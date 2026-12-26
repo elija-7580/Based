@@ -12,6 +12,8 @@ struct StartScreen: View {
         GeometryReader { room in
             if let step = store.startSteps[id] { content(step, StartRoom(room)) }
         }
+        // A tap belongs to the step it was made on: a second one on "Continue" must not skip the next.
+        .environment(\.seat, id)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("start-step-\(id)")
     }
@@ -37,12 +39,14 @@ private struct StartQuestion: View {
     @Environment(\.dynamicTypeSize) private var type
     /// Large text needs the height for itself: no figure, and the buttons stay below while the words roll.
     private var big: Bool { type.isAccessibilitySize }
+    /// Lying on its side a phone is too low for that. There they roll along.
+    private var stays: Bool { big && room.height > room.width }
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 words
-                if !big { buttons.padding(.top, 24) }
+                if !stays { buttons.padding(.top, 24) }
                 if let foot = step.foot { Text(foot).font(.subheadline).foregroundStyle(StartInk.soft).padding(.top, 16) }
                 if !big { runner }
             }
@@ -52,7 +56,7 @@ private struct StartQuestion: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if big { buttons.padding(.horizontal, 16).padding(.vertical, 12).background(Palette.desk(step.tone)) }
+            if stays { buttons.padding(.horizontal, 16).padding(.vertical, 12).background(Palette.desk(step.tone)) }
         }
         .ignoresSafeArea(.container, edges: big ? [] : .bottom)
         .background(Palette.desk(step.tone))
@@ -124,15 +128,22 @@ private struct StartForm: View {
     let step: StartModel.Step
     let room: StartRoom
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var still
     @FocusState private var focus: String?
-    /// Fields that have had the keyboard by themselves once.
+    /// Fields that got the keyboard by themselves, as long as they are there.
     @State private var asked: Set<String> = []
     @State private var scans = false
     @State private var leaves = false
+    /// The one tap that leads away from these fields, and what it still has to do.
+    @State private var parts = false
+    @State private var parting: Task<Void, Never>?
 
     private var fields: [StartModel.Field] { step.fields ?? [] }
     private var wanting: [String] { fields.filter { $0.focus == true }.map(\.id) }
     private var busy: Bool { step.busy == true }
+    /// The same sentence once more is a new failure (`tries`).
+    private var trouble: Trouble { Trouble(text: step.error, tries: step.tries) }
+    private struct Trouble: Equatable { let text: String?; let tries: Int? }
 
     var body: some View {
         ScrollViewReader { reader in
@@ -140,25 +151,40 @@ private struct StartForm: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
                 .safeAreaInset(edge: .bottom, spacing: 0) { footer }
-                .onChange(of: step.error) { _, error in
-                    guard let error else { return }
+                .onChange(of: trouble, initial: true) { old, now in
+                    guard let error = now.text else { return }
                     Haptics.shared.play(.error)
-                    withAnimation(.easeOut(duration: 0.2)) { reader.scrollTo("error", anchor: .bottom) }
-                    UIAccessibility.post(notification: .announcement, argument: error)
+                    // A link that can't be read opens this step with its error. Then the step slides in first.
+                    show("error", saying: error, in: reader, late: old == now)
+                }
+                .onChange(of: step.code?.value) { _, number in
+                    guard let number, let code = step.code else { return }
+                    show("code", saying: spoken(number) + ". " + code.text, in: reader)
                 }
         }
         .background(Palette.desk(step.tone))
         .modifier(StartClock(tone: step.tone))
         .onChange(of: wanting, initial: true) { _, now in
-            guard let next = now.last(where: { !asked.contains($0) }) else { return }
-            asked.formUnion(now)
-            focus = next
+            let next = now.last { !asked.contains($0) }
+            asked = Set(now)
+            if let next { focus = next }
         }
         .onChange(of: busy) { _, now in if now { focus = nil } }
         .sheet(isPresented: $scans) {
-            PairScanner { text, taken in store.call(ScreenStore.Part.start.rawValue, "scan", [text]) { taken($0 as? Bool == true) } }
+            PairScanner { text, taken in store.call(ScreenStore.Part.start.rawValue, "scan", [text], seat: step.id) { taken($0 as? Bool == true) } }
         }
     }
+
+    /// Brings what is new below the fields into sight, and VoiceOver says it.
+    private func show(_ id: String, saying words: String, in reader: ScrollViewProxy, late: Bool = false) {
+        Task {
+            if late { try? await Task.sleep(for: .milliseconds(600)) }
+            withAnimation(still ? nil : .easeOut(duration: 0.2)) { reader.scrollTo(id, anchor: .bottom) }
+            UIAccessibility.post(notification: .announcement, argument: words)
+        }
+    }
+
+    private func spoken(_ number: String) -> String { number.map { String($0) }.joined(separator: " ") }
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -168,7 +194,7 @@ private struct StartForm: View {
                 StartField(store: store, field: field, focus: $focus, last: field.id == fields.last?.id, leaves: leaves) { go(after: field.id) }
             }
             if step.link == true || step.tools?.isEmpty == false { ways }
-            if let code = step.code { number(code) }
+            if let code = step.code { number(code).id("code") }
             if let error = step.error {
                 Text(error).font(.subheadline.weight(.medium)).foregroundStyle(Palette.danger).fixedSize(horizontal: false, vertical: true)
                     .id("error").accessibilityIdentifier("start-error")
@@ -183,7 +209,7 @@ private struct StartForm: View {
                 guard let back = step.back else { return }
                 Haptics.shared.play(.soft)
                 focus = nil
-                leave { store.act(.start, "go", back) }
+                leave { store.act(.start, seat: step.id, "go", back) }
             } label: {
                 SignView(name: "chevron.backward", size: 24).foregroundStyle(StartInk.full).frame(width: 44, height: 44).contentShape(Rectangle())
             }
@@ -200,25 +226,36 @@ private struct StartForm: View {
         }
     }
 
-    /// The secret field empties itself for iOS first, then the step changes.
+    /// The secret field empties itself for iOS first, then the step changes. Until then the first tap counts, no other.
     private func leave(_ act: @escaping @MainActor () -> Void) {
+        guard !parts else { return }
+        parts = true
         leaves = true
-        Task {
+        parting?.cancel()
+        parting = Task {
             try? await Task.sleep(for: .milliseconds(60))
+            parts = false
             act()
             try? await Task.sleep(for: .milliseconds(400))
-            leaves = false
+            if !Task.isCancelled { leaves = false }
         }
+    }
+
+    /// Asked for a link, iOS may be told not to give it. That is something else than none.
+    private func paste() {
+        let board = UIPasteboard.general
+        let text: String? = board.hasStrings || board.hasURLs ? board.string : ""
+        if let text { store.act(.start, seat: step.id, "link", text) } else { store.act(.start, seat: step.id, "link", NSNull()) }
     }
 
     private var ways: some View {
         Flow(spacing: 8) {
             if step.link == true {
                 if PairScanner.hasCamera { StartPill(label: "Scan QR code", id: "scan") { focus = nil; scans = true } }
-                StartPill(label: "Paste pairing link", id: "paste") { store.act(.start, "link", UIPasteboard.general.string ?? "") }
+                StartPill(label: "Paste pairing link", id: "paste") { paste() }
             }
             ForEach(step.tools ?? []) { tool in
-                StartPill(label: tool.label, id: tool.id) { leave { store.act(.start, "press", tool.id) } }.disabled(tool.disabled == true)
+                StartPill(label: tool.label, id: tool.id) { leave { store.act(.start, seat: step.id, "press", tool.id) } }.disabled(tool.disabled == true)
             }
         }
     }
@@ -227,7 +264,7 @@ private struct StartForm: View {
     private func number(_ code: StartModel.Code) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(code.value).font(.largeTitle.bold().monospacedDigit()).tracking(4).foregroundStyle(StartInk.full)
-                .accessibilityLabel(code.value.map(String.init).joined(separator: " "))
+                .accessibilityLabel(spoken(code.value))
             Text(code.text).font(.subheadline).foregroundStyle(StartInk.soft).fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -256,7 +293,7 @@ private struct StartForm: View {
         guard let at = fields.firstIndex(where: { $0.id == id }) else { return }
         if at + 1 < fields.count { focus = fields[at + 1].id } else {
             Haptics.shared.play(.medium)
-            store.act(.start, "submit")
+            store.act(.start, seat: step.id, "submit")
         }
     }
 }
@@ -360,6 +397,7 @@ private struct StartTour: View {
             }
             Button { choose(card.button.id) } label: { Text(card.button.label).frame(maxWidth: .infinity) }
                 .buttonStyle(SoftStyle())
+                .disabled(card.button.disabled == true)
                 .accessibilityIdentifier("start-\(card.button.id)")
         }
         .padding(16)
@@ -383,7 +421,7 @@ private struct StartTour: View {
 
     private func choose(_ id: String) {
         Haptics.shared.play(.medium)
-        store.act(.start, "press", id)
+        store.act(.start, seat: step.id, "press", id)
     }
 }
 

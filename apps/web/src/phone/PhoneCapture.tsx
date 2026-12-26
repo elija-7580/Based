@@ -14,6 +14,7 @@ import { useNativeForm } from "../mobile/nativeForm.js";
 import { mirrorRecording } from "../mobile/nativeRecording.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { forgetVoice, recoverVoice, stageVoice } from "./recovery.js";
+import { setFilingQueue } from "./filingQueue.js";
 import { filing, waiting } from "./filing.js";
 import { dropFile, keepFile, keptFile, noteDraft } from "./noteDraft.js";
 import { copied, noteForm, SAVED } from "./noteForm.js";
@@ -151,6 +152,9 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const pending = notes.filter(n => waiting(n.data));
   const truncated = notifications.length >= 300;
   const queueTitle = pending.length ? "Waiting for filing" : truncated ? "Recent captures" : "Filed notes";
+  const queued = inbox && (notes.length > 0 || truncated);
+  useEffect(() => { if (native) setFilingQueue(queued ? { title: queueTitle, count: pending.length, open: () => show("queue") } : undefined); }, [native, queued, queueTitle, pending.length]);
+  useEffect(() => () => setFilingQueue(undefined), []);
   const open = (page: string) => { close(); openPage(page); };
   const receipt = (data: NotificationData) => {
     const { page, label } = filing(data);
@@ -306,6 +310,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     if (panel === "text" && (text.trim() || picked)) void save(picked ? { ...note, file: picked } : note);
   };
   const close = () => {
+    // A file still on its way belongs to the note that closes here, not to the next one.
+    pieces.drop();
     draft.current = undefined;
     show(undefined);
   };
@@ -362,7 +368,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const play = (data?: NotificationData) => data?.captureFile?.mime?.startsWith("audio/")
     ? <Playback key={data.captureFile.id} client={client} file={data.captureFile} /> : null;
   return <>
-    {inbox && (notes.length || truncated) ? <section className="phone-pending">
+    {queued && !native ? <section className="phone-pending">
       <BasedNavRow label={queueTitle} count={pending.length} testID="phone-pending" onClick={() => show("queue")} />
     </section> : null}
     {writable && openRecording ? <section className="phone-capture">

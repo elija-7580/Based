@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChartPoint } from "@based/core";
 import { describeChart, MARKS, type ChartData } from "./logic/chart.js";
-import { clustersIn, openPins, projectRows, regionOf, viewportOf } from "./map/pins.js";
+import { centerOf, clustersIn, openPins, projectRows, regionOf, viewportOf } from "./map/pins.js";
 import { fitBounds } from "./map/geo.js";
 import type { LocatedRow } from "./map/rows.js";
 
@@ -27,6 +27,13 @@ describe("describeChart", () => {
     expect(d.total).toBe("5");
     expect(d.soft).toBeUndefined();
   });
+  it("ein Ring ohne Wert über null sagt es und nennt die echte Summe, und riesige Werte bleiben endlich", () => {
+    const none = describeChart(data("donut", [point("a", 0), point("b", -3)]));
+    expect(none.total).toBe("0");
+    expect(none.note).toContain("above zero");
+    const huge = describeChart(data("bar", [point("a", Number.MAX_VALUE), point("b", Number.MAX_VALUE)]));
+    expect(Number.isFinite(huge.marks.reduce((sum, m) => sum + m.value, 0) * 1.12)).toBe(true);
+  });
   it("eine Zahl hat Wert und Namen", () => {
     expect(describeChart(data("number", [], { number: 42 }))).toMatchObject({ marks: [], number: { text: "42", label: "Count" } });
   });
@@ -37,6 +44,16 @@ describe("describeChart", () => {
   });
   it("Unendlich wird eine Zahl, die JSON kennt", () => {
     expect(describeChart(data("bar", [point("a", Infinity)])).marks[0]).toMatchObject({ value: 0, text: "Infinity" });
+  });
+  it("auch die größten Werte ergeben zusammen eine Zahl", () => {
+    const { marks } = describeChart(data("pie", [point("a", Number.MAX_VALUE), point("b", Number.MAX_VALUE)]));
+    expect(Number.isFinite(marks.reduce((sum, m) => sum + m.value, 0) * 1.3)).toBe(true);
+  });
+  it("ein Kreis ohne Wert über null nennt seine wahre Summe und sagt, warum er leer ist", () => {
+    const d = describeChart(data("donut", [point("a", 0), point("b", -3)]));
+    expect(d.total).toBe("0");
+    expect(d.note).toContain("nothing to draw");
+    expect(describeChart(data("bar", [point("a", 0)])).note).toBeUndefined();
   });
 });
 
@@ -62,5 +79,10 @@ describe("Pins", () => {
     const to = openPins(pair.items, vp, size);
     expect("vp" in to && to.vp.zoom).toBeGreaterThan(vp.zoom);
     expect(openPins([rows[0]!, at("same", 48.2082, 16.3738)], vp, size)).toEqual({ rows: ["wien", "same"] });
+  });
+  it("ein Cluster an der Datumsgrenze steht dort, nicht auf der anderen Seite der Welt", () => {
+    expect(centerOf(rows.slice(0, 2)).lon).toBeCloseTo(16.37385, 5);
+    expect(Math.abs(centerOf([at("a", 10, 179.9), at("b", 20, -179.9)]).lon)).toBeCloseTo(180, 5);
+    expect(centerOf([at("a", 0, -179.8), at("b", 0, 179.9), at("c", 0, -179.8)]).lon).toBeCloseTo(-179.9, 5);
   });
 });

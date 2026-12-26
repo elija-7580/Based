@@ -187,7 +187,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const filtered = !!scoped(view, scope).filter?.items.length || !!view.groupBy;
 
   const check = (rowID: string, done: boolean, stay: boolean) => {
-    // Das Kästchen meldet sich einen Augenblick später. Ist inzwischen eine andere Datenbank offen, gilt der Status der eigenen.
+    // Gehört die Zeile inzwischen in eine andere Datenbank, gilt deren Status.
     if (store.blocks.get(rowID)?.parent !== "d:" + db.id) { checkRow(store, rowID, done); return; }
     if (locked || !completion) return;
     // Abgehakt bleibt die Zeile stehen, auch wenn die Ansicht Erledigtes ausblendet (wie in der gezeichneten Liste).

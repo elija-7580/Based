@@ -274,7 +274,7 @@ export class PageThings {
     if (media) {
       if (!sourced(b)) return still ? {} : { pick: media };
       const asset = b.props?.asset, url = String(b.props?.url ?? ""), name = asset?.name || blockTypeLabel(b);
-      if ((media === "audio" || media === "video") && host.recording()) return { say: "Stop the recording first. Then this plays." };
+      if ((media === "audio" || media === "video") && !this.sounds()) return { say: "Stop the recording first. Then this plays." };
       const show = media === "audio" || media === "video" ? media : "file";
       if (show !== "file") this.meetings.hush();
       if (!asset && !url.startsWith(ASSET_URL_PREFIX)) return show === "file" ? { open: web(url) } : { show, name, url: web(url) };
@@ -329,6 +329,9 @@ export class PageThings {
       }
     } finally { this.running.delete(id); }
   }
+
+  /** Darf jetzt etwas klingen? Die Hülle fragt nach dem Laden noch einmal: Inzwischen kann eine Aufnahme begonnen haben. */
+  sounds(): boolean { return !this.host.recording() && !this.meetings.starting; }
 
   // MARK: Dateien
 

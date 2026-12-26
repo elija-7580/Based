@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import type { SystemListProps, SystemQuestion } from "@based/database-ui";
-import { nativeRows } from "./nativeScreens.js";
+import { afterTick, nativeRows } from "./nativeScreens.js";
 import { nativeViews } from "./nativeViews.js";
 
 const none = () => undefined;
@@ -13,11 +14,42 @@ const ask = (q: Partial<SystemQuestion> & { type: string }) => {
   return nativeViews({ ...base, form }, nativeRows()).model.form!.questions[0]!;
 };
 
+describe("Ein Haken", () => {
+  it("gilt nach einem Augenblick, und zwar der Zeile, die beim Tipp dastand", () => {
+    vi.useFakeTimers();
+    const run = vi.fn(), rows = nativeRows();
+    rows.row({ id: "r", title: "Task", lead: { check: true } }, none, [{ id: "swipe", label: "Later", run: none }, { id: "done", label: "Complete", leaves: true, run }]);
+    rows.row({ id: "plain", title: "Mail" }, none, [{ id: "archive", label: "Archive", leaves: true, run }]);
+    rows.on.check("r");
+    rows.on.check("plain");
+    expect(run).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(400);
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+  it("wartet nicht, wenn die App verschwindet, und gilt nur einmal", () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    afterTick(run);
+    document.dispatchEvent(new Event("visibilitychange"));
+    expect(run).toHaveBeenCalledTimes(1);
+    document.dispatchEvent(new Event("visibilitychange"));
+    vi.advanceTimersByTime(400);
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.useRealTimers();
+  });
+});
+
 describe("Fragen eines Formulars als Felder von iOS", () => {
   it("wenige Antworten stehen als Zeilen da, viele in einem Menü, mehrere wählbare immer als Zeilen", () => {
     expect(ask({ type: "select", choices: options(3) })).toMatchObject({ required: true, options: { choices: options(3) }, items: [] });
     expect(ask({ type: "select", choices: options(9) }).items[0]).toMatchObject({ kind: "pick", value: "o1", choices: expect.arrayContaining([{ id: "", label: "Choose an option" }]) });
     expect(ask({ type: "multiSelect", choices: options(9) }).options).toMatchObject({ many: true });
+  });
+  it("eine Auswahl ohne Antworten sagt, was zu tun ist", () => {
+    const empty = ask({ type: "status", choices: [] });
+    expect(empty.options).toBeUndefined();
+    expect(empty.items).toMatchObject([{ kind: "info", value: expect.stringContaining("Add options") }]);
   });
   it("jede Art bekommt ihr Feld und ihre Tastatur", () => {
     expect(ask({ type: "email", text: "" }).items[0]).toMatchObject({ kind: "text", keys: "email" });

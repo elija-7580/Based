@@ -20,7 +20,7 @@ const CARDS = 3;
 const openPage = (id: string) => { window.location.hash = `page-${id}`; };
 const upper = (text: string) => text.replace(/^./, (c) => c.toUpperCase());
 
-interface Hands { answer(key: string, allow: boolean): void; open(key: string): void; tick(id: string, on: boolean): void; decide(key: string, allow: boolean): void; showAll(): void; more(): void }
+interface Hands { answer(key: string, allow: boolean): void; open(key: string): void; tick(id: string, on: boolean): void; /** Antwortet, wenn alle beantwortet sind; `undefined`: Der Tipp gilt nicht. */ decide(key: string, allow: boolean): Promise<true> | undefined; showAll(): void; more(): void }
 
 /** Meldet ein Modell nach oben, sobald es sich ändert, und nimmt es beim Gehen zurück. */
 function useReport<T>(id: string, model: T | undefined, onModel: (id: string, model: T | undefined) => void) {
@@ -65,6 +65,10 @@ function OneTurn({ client, turn, ids, live, onModel, hands }: TurnRequests & { c
   /** Worüber die Knöpfe unter der Liste entscheiden: genau diese Seiten in genau diesen Fassungen. */
   const key = JSON.stringify(t.chosen.map((r) => [r.id, r.revision]));
   const line = !n ? undefined : live ? waitingLine(n) : readOnly ? readOnlyLine(n) : undefined;
+  const asks = decides ? shown.flatMap((r) => cards[r.id] ?? []) : [], total = decides ? n : 0;
+  // Zählt erst, wenn die Karten dazu dastehen: Der Verlauf rückt dann nach, und beim Aufklappen bleibt die Zahl gleich.
+  const [waits, setWaits] = useState(0);
+  if (waits !== total && (!decides || asks.length === shown.length)) setWaits(total);
   const model: NativeAsked | undefined = !found.length && !unread || (live && !n) ? undefined : {
     id: turn, ...(line ? { line } : {}),
     outcomes: live ? [] : summaryOf(answered).map((s) => ({ id: s.status, ...(OUTCOME[s.status] ?? ANSWERED), text: s.text, ...(s.status === "failed" && s.reason ? { reason: s.reason } : {}) })),
@@ -76,7 +80,7 @@ function OneTurn({ client, turn, ids, live, onModel, hands }: TurnRequests & { c
       ...(t.hidden ? { all: `Show all ${t.rows.length} to decide` } : {}), allow: t.allow, deny: t.deny, ...(t.status ? { status: t.status } : {}), ...(t.missed ? { missed: missedLine(t.missed) } : {}),
       ...(t.busy ? { busy: true as const } : {}), ...(t.off ? { off: true as const } : {}),
     } } : {}),
-    asks: decides ? shown.flatMap((r) => cards[r.id] ?? []) : [],
+    asks, ...(waits ? { waits } : {}),
     ...(unread ? { more: "Try again" } : decides && shown.length < single.length ? { more: `Show ${single.length - shown.length} more requests` } : {}),
     ...(unread ? { error: UNREAD } : decides && refused ? { error: REFUSED } : {}),
   };
@@ -87,7 +91,11 @@ function OneTurn({ client, turn, ids, live, onModel, hands }: TurnRequests & { c
       open: (read) => { const r = single.find((x) => read === cardKey(turn, x)), id = r && trashedPage(r.input); if (id) openPage(id); },
       tick: (id, on) => { if (!t.busy) t.toggle(id, on); },
       // `read`: was in der Hülle angehakt zu lesen war. Hat sich seither etwas geändert, gilt der Tipp nicht.
-      decide: (read, allow) => { if (decides && read === key && !t.off && !t.hidden) { feel(allow ? "success" : "light"); void t.decide(allow); } },
+      decide: (read, allow) => {
+        if (!decides || read !== key || t.off || t.hidden) return undefined;
+        feel(allow ? "success" : "light");
+        return t.decide(allow).then(() => true as const);
+      },
       showAll: t.showAll, more: () => { if (unread) asked.retry(); else setOpen(true); },
     });
   });

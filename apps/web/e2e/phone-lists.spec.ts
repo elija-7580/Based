@@ -101,16 +101,6 @@ test("Suchen, löschen mit Undo, eine Zeile öffnet sich als Seite", async ({ pa
   await expect(page.getByTestId("row-peek")).toHaveCount(0);
 });
 
-test("Filter und Sort öffnen ihr Blatt über der Liste", async ({ page }) => {
-  await tasks(page);
-  await act(page, "list", "tool", "sort");
-  await expect(page.locator(".dbui-popover")).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.covered).toBe(true);
-  await page.keyboard.press("Escape");
-  await expect(page.locator(".dbui-popover")).toHaveCount(0);
-  await expect.poll(async () => (await bars(page))?.covered).toBe(false);
-});
-
 test("Eine Datenbankseite ist dieselbe Liste; als Tabelle bleibt sie eine der App", async ({ page }) => {
   const id = await page.evaluate(() => (window as unknown as Shell).__based.client.command({ op: "createDatabase", rows: 3, title: "Reading list" }));
   await go(page, "page-" + id);

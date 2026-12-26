@@ -11,9 +11,11 @@ import { idOf, mirrorHandlers, nameOf, readMirror, type PanelItem, type PanelVie
 import { nativeScreens, useNativePart } from "./nativeScreens.js";
 
 /** Bereiche, die hier entstehen. Die übrigen haben ihren eigenen Schirm oder bringen eine Seite mit Editor mit. */
-const AREAS: ReadonlySet<Route["name"]> = new Set(["team", "agent", "project", "connections", "drive", "calls", "call", "customers", "customer", "foryou", "coding", "meetings", "trash", "settings", "library", "notifications", "mail", "tasks"]);
+const AREAS: ReadonlySet<Route["name"]> = new Set(["team", "agent", "project", "connections", "drive", "calls", "call", "customers", "customer", "foryou", "coding", "meetings", "trash", "settings", "library", "notifications", "mail", "tasks", "home"]);
 /** Diese zeigen beim Laden schon ihren eigenen Schirm oder gleich danach: Ein leerer davor wäre nur ein Zucken. */
-const OWN: ReadonlySet<Route["name"]> = new Set(["library", "notifications", "mail", "tasks"]);
+const OWN: ReadonlySet<Route["name"]> = new Set(["library", "notifications", "mail", "tasks", "home"]);
+/** Home hat seinen eigenen Schirm; hier entstehen nur die Tage und was man darin öffnet. */
+const HOME = ".home-agenda, .home-preview";
 const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label"];
 
 /** Liest nach jeder Änderung neu, kurz gesammelt: Ein Bereich zeichnet oft in mehreren Schritten hintereinander. */
@@ -22,7 +24,7 @@ function follow(root: Element, read: () => void) {
   const now = () => { clearTimeout(wait); wait = undefined; read(); };
   const soon = () => { wait ??= setTimeout(now, 60); };
   // Ein Dialog, der aufgeht, wartet nicht: Bis das Blatt da ist, stünde sonst kurz die Fassung des Webs im Bild und die Leisten verschwänden.
-  const watch = new MutationObserver((seen) => { if (seen.some((x) => x.attributeName === "open")) now(); else soon(); }), events = ["input", "change", "toggle"];
+  const watch = new MutationObserver((seen) => { if (seen.some((x) => x.attributeName === "open" || [...x.addedNodes].some((n) => n instanceof Element && n.matches(".dbui-popover, .page-talk, .page-assignment, .based-form")))) now(); else soon(); }), events = ["input", "change", "toggle"];
   watch.observe(root, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: SEEN });
   for (const name of events) root.addEventListener(name, soon, true);
   read();
@@ -48,7 +50,7 @@ function Mirror({ page, own }: { page: string; own: boolean }) {
     const panel = mark.current!.closest(".panel")!;
     let last = "";
     return follow(panel, () => {
-      const seen = panel.querySelector("[data-native-page]:not([data-native-mirror])") ? undefined : readMirror(panel, pressed);
+      const seen = panel.querySelector("[data-native-page]:not([data-native-mirror])") || page === "home" && !panel.querySelector(HOME) ? undefined : readMirror(panel, pressed);
       // „Loading…“ allein ist kein Satz zum Lesen, sondern das Rad von iOS.
       const waits = !!seen && !seen.sections.length && /^Loading/.test(seen.detail ?? "");
       if (waits) delete seen.detail;
@@ -70,8 +72,10 @@ function Mirror({ page, own }: { page: string; own: boolean }) {
 }
 
 /** Dialoge und Auswahlen, die iOS als Blatt zeigen kann. Hinweise, Tipps und was ein eigenes Blatt hat, gehören nicht dazu. */
-const SHEET = "dialog[open], [popover]:popover-open";
+const SHEET = "dialog[open], .dialog-backdrop > [role=dialog], [data-native-screen] :is(.dbui-popover, .page-talk .based-form, .page-assignment:not(dialog *), [data-native-dialog] .based-form), [popover]:popover-open";
 const NOT_SHEET = "[role=tooltip], .based-toast, .vh-toast, [data-testid=phone-ask-sheet], [data-testid=phone-note], :has(.row-peek-body), :has([data-native-page])";
+/** So heißen die Werkzeuge der Liste, die das Blatt öffnen. */
+const TOOL: Record<string, string> = { "Assign a task": "Assign to agent", Filters: "Filter", Sorts: "Sort", Grouping: "Group" };
 const LEAVE = /^(cancel|close|done|not now)$/i;
 
 /** Eine Auswahl ohne Überschrift heißt wie der Knopf, der sie öffnete („Planner model: Task default“ → „Planner model“). */
@@ -94,11 +98,11 @@ function readSheet(at: Element, pressed: Pressed): NativeForm | undefined {
   }) }));
   const save = main.at(-1);
   const heading = at.getAttribute("aria-label") ?? at.ownerDocument.getElementById(at.getAttribute("aria-labelledby") ?? "")?.textContent?.trim();
-  const title = view.title ?? (heading || sections[0]?.title || openerOf(at));
+  const title = view.title ?? (TOOL[heading ?? ""] ?? (heading || sections[0]?.title || openerOf(at)));
   if (sections[0]?.title === title) delete sections[0].title;
   const items = sections.flatMap((s) => s.items);
   return {
-    id: idOf(at), title, ...(items.length <= 6 && !items.some((x) => x.kind === "text" || x.kind === "blocks") ? { half: true as const } : {}), ...(view.detail ? { lead: { title, lines: [view.detail] } } : {}),
+    id: idOf(at), title, ...(view.back ? { back: view.back } : {}), ...(items.length <= 6 && !items.some((x) => x.kind === "text" || x.kind === "blocks") ? { half: true as const } : {}), ...(view.detail ? { lead: { title, lines: [view.detail] } } : {}),
     sections: [...sections.filter((s) => s.items.length || s.note || s.fold), ...(main.length > 1 ? [{ id: "main", items: main.slice(0, -1) }] : []),
       ...(view.empty ? [{ id: "empty", items: [{ kind: "words" as const, id: "empty", label: [view.empty.title, view.empty.text].filter(Boolean).join(". "), tone: "quiet" as const }, ...(view.empty.press ? [{ kind: "button" as const, id: view.empty.press, label: view.empty.button! }] : [])] }] : [])],
     ...(save && "label" in save ? { save: { label: save.label, ...("disabled" in save && save.disabled ? { disabled: true as const } : {}) } } : {}),

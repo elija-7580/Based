@@ -70,6 +70,16 @@ describe("Board für die Hülle: Stücke", () => {
     expect(shell.items.size).toBe(1000);
   });
 
+  it("ein abgelehntes Stück eines alten Anfangs zählt nicht noch einmal", () => {
+    const shell = new Shell(), { feed } = open(Array.from({ length: 900 }, (_, i) => note("n" + i, i * 10, 0)), shell);
+    feed.start();
+    const old = [...shell.sent];
+    expect(old.map((p) => feed.runs(p))).toEqual([true, true, true]);
+    feed.start();
+    expect(old.map((p) => feed.runs(p))).toEqual([false, false, false]);
+    expect(feed.runs(shell.sent.at(-1)!)).toBe(true);
+  });
+
   it("eine Änderung schickt nur dieses Objekt; Verschobenes kommt ohne seine Schritte, seine Verbindung mit", () => {
     const { ctl, feed, shell } = open([note("a", 0, 0), note("b", 300, 0, "a1"), note("c", 0, 300, "a2"), made({ id: "l", kind: "connector", z: "a3", from: { id: "a", side: "auto" }, to: { id: "b", side: "auto" }, shape: "curved" })]);
     ctl.pointerDown({ x: 50, y: 40 });
@@ -218,6 +228,47 @@ describe("Board für die Hülle: Finger", () => {
     expect(session.get(one)).toBeDefined();
     hand.touch("up", [30, 60], CAM, false);
     expect(session.get(one)).toBeUndefined();
+  });
+
+  it("VoiceOver wählt genau das genannte Objekt, auch unter einem anderen", () => {
+    const { hand, ctl } = open([note("low", 100, 100, "a0"), note("top", 100, 100, "a1")]);
+    expect(hand.tap(150, 140, CAM, false)).toBe("chosen");
+    expect([...ctl.selection]).toEqual(["top"]);
+    expect(hand.pick("low")).toBe("chosen");
+    expect([...ctl.selection]).toEqual(["low"]);
+    expect(hand.pick("gone")).toBe("empty");
+    expect([...ctl.selection]).toEqual(["low"]);
+  });
+
+  it("getippter Text überlebt, dass sein Feld ohne ihn zugeht", () => {
+    const { hand, ctl, session } = open([note("a", 100, 100), note("b", 300, 100, "a1"), made({ id: "f", kind: "frame", z: "Zz", w: 900, h: 600 })]);
+    ctl.startEdit("a");
+    hand.type("Half a thought", 40);
+    ctl.present(0);
+    expect(session.get("a")).toMatchObject({ text: "Half a thought" });
+    ctl.present(undefined);
+    // Eine Sperre nimmt gerade nichts an: Er kommt nach, wenn sie fällt.
+    ctl.startEdit("b");
+    hand.type("Later", 40);
+    session.setLocked(true);
+    expect(ctl.editing).toBeUndefined();
+    expect(session.get("b")!.kind === "note" && session.get("b")).not.toHaveProperty("text", "Later");
+    session.setLocked(false);
+    expect(session.get("b")).toMatchObject({ text: "Later" });
+    expect(ctl.editing).toBeUndefined();
+    // Ist das Objekt weg, bleibt es weg.
+    ctl.startEdit("a");
+    hand.type("Too late", 40);
+    session.remove(["a"]);
+    expect(session.get("a")).toBeUndefined();
+  });
+
+  it("gesperrt liegt wieder die Auswahl in der Hand: Eine Leiste, um sie zu wechseln, gibt es dann nicht", () => {
+    const { hand, ctl, session } = open([note("a", 100, 100)]);
+    ctl.setTool("lasso");
+    session.setLocked(true);
+    expect(ctl.tool).toBe("select");
+    expect(hand.tap(150, 140, CAM, false)).toBe("chosen");
   });
 
   it("eine Seite als kleine Karte öffnet sich mit dem zweiten Tipp", () => {

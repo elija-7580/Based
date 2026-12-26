@@ -94,6 +94,15 @@ describe("Tabelle in der Seite der iPhone-App", () => {
     expect(grid(p.store, "T")[0]).toBe("Name|Bold x");
   });
 
+  it("ändert neben Link, Farbe und Erwähnung einen Buchstaben, und alles andere bleibt, wie es war", () => {
+    const cell = [{ t: "Site", m: { link: "https://x.org" } }, { t: " red", m: { color: "red" } }, { t: "Plan", m: {}, mention: { page: { _0: "p1" } } }, { t: " end", m: { i: true } }];
+    const p = open([block("T", "table", "b:P", "a0", { props: { tableColumns: 1 } }), block("r1", "tableRow", "b:T", "a0", { props: { cells: [cell] } } as Partial<Block>)]);
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 0, cols: 1, text: "Site redPlan ends" });
+    expect(cmd.runsOf(cmd.tableModel(p.store, "T")!.rows[0]!.cells[0])).toEqual([...cell.slice(0, 3), { t: " ends", m: { i: true } }]);
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 0, cols: 1, text: "Site rudPlan ends" });
+    expect(p.table("T").rows[0]!.cells[0]).toEqual([{ t: "Site", link: "https://x.org" }, { t: " rud", color: "red" }, { t: "Plan", link: "based://page/p1", atom: true }, { t: " ends", m: "i" }]);
+  });
+
   it("färbt eine Zelle, ihre Zeile oder ihre Spalte, und nur was sich ändert geht hinüber", () => {
     const p = open(small()), at = { op: "table", id: "T", do: "color", row: 1, rid: "r2", cols: 2 } as const;
     expect(p.edit({ ...at, col: 0, color: "greenBackground", write: true })).toMatchObject({ cell: { id: "T", row: 1, col: 0 }, tables: [{ at: 1, gone: 1, rows: [{ id: "r2", colors: ["greenBackground", null] }] }] });

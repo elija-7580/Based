@@ -81,12 +81,23 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     private(set) var reading: String?
     @ObservationIgnored private let voice = AVSpeechSynthesizer()
     @ObservationIgnored private var current: AVSpeechUtterance?
+    @ObservationIgnored private var live: NSObjectProtocol?
 
-    override init() { super.init(); voice.delegate = self }
+    override init() {
+        super.init()
+        voice.delegate = self
+        // A recording begins: it must not hear this, and the sound is its own from now on.
+        live = NotificationCenter.default.addObserver(forName: RecordingStatus.live, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stop(giveBack: false) }
+        }
+    }
+    deinit { if let live { NotificationCenter.default.removeObserver(live) } }
 
-    func read(_ text: String, of id: String) {
+    /// False: something records, and reading aloud would end it.
+    func read(_ text: String, of id: String) -> Bool {
         stop()
-        guard !text.isEmpty else { return }
+        guard !RecordingStatus.on else { return false }
+        guard !text.isEmpty else { return true }
         let next = AVSpeechUtterance(string: text)
         if let language = NLLanguageRecognizer.dominantLanguage(for: text)?.rawValue, Locale.current.language.languageCode?.identifier != language {
             next.voice = AVSpeechSynthesisVoice.speechVoices().first { $0.language.hasPrefix(language) }
@@ -96,14 +107,15 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
         current = next
         reading = id
         voice.speak(next)
+        return true
     }
 
-    func stop() {
+    func stop(giveBack: Bool = true) {
         guard reading != nil else { return }
         current = nil
         reading = nil
         voice.stopSpeaking(at: .immediate)
-        rest()
+        if giveBack { rest() }
     }
 
     private func rest() { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
@@ -159,8 +171,8 @@ struct ChatScreen: View {
             }
             .onChange(of: store.turns.beat) { if atEnd { toEnd(reader, animated: false) } }
             .onChange(of: store.chat?.approval?.key) { _, key in if key != nil { toEnd(reader, animated: true) } }
-            // Requests arrive after the words. Unfolding them must not move what is being read.
-            .onChange(of: store.asked.count) { old, now in if now > old, atEnd { toEnd(reader, animated: true) } }
+            // Requests arrive after the words, also in an answer that has some. Unfolding them must not move what is being read.
+            .onChange(of: requests) { old, now in if now > old, atEnd { toEnd(reader, animated: true) } }
             .onChange(of: store.chat?.focus, initial: true) { _, focus in
                 guard let focus else { return }
                 Task { try? await Task.sleep(for: .milliseconds(250)); withAnimation(.snappy) { reader.scrollTo(focus.at, anchor: .top) } }
@@ -180,6 +192,8 @@ struct ChatScreen: View {
         })
         .onDisappear { speaker.stop() }
     }
+
+    private var requests: Int { store.asked.values.reduce(0) { $0 + 1 + ($1.waits ?? 0) } }
 
     private func toEnd(_ reader: ScrollViewProxy, animated: Bool) {
         if animated { withAnimation(.snappy) { reader.scrollTo(Self.end, anchor: .bottom) } } else { reader.scrollTo(Self.end, anchor: .bottom) }
@@ -231,6 +245,8 @@ private struct TurnView: View {
     let store: ScreenStore
     let turn: Turn
     let speaker: Speaker
+    /// Wanted to read aloud while something records.
+    @State private var busy = false
 
     var body: some View {
         let model = turn.model
@@ -243,6 +259,7 @@ private struct TurnView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .id(model.id)
+        .alert("Stop the recording first. Then this can be read aloud.", isPresented: $busy) { Button("OK", role: .cancel) {} }
     }
 
     /// The workspace knows the text: copying and reading come back as an errand.
@@ -252,7 +269,7 @@ private struct TurnView: View {
         store.call(ScreenStore.Part.chat.rawValue, "tool", [turn.id, tool]) { value in
             guard let errand = value as? [String: Any] else { return }
             if let text = errand["copy"] as? String { UIPasteboard.general.string = text; Haptics.shared.play(.success) }
-            if let text = errand["speak"] as? String { speaker.read(text, of: turn.id) }
+            if let text = errand["speak"] as? String { if !speaker.read(text, of: turn.id) { Haptics.shared.play(.warning); busy = true } }
         }
     }
 }
@@ -543,7 +560,7 @@ private struct ChatComposer: View {
         .onChange(of: text) { old, new in
             let own = new != given
             given = nil
-            if own { store.act(.chat, "type", new, AskSheet.cursor(old, new)) }
+            if own { store.act(.chat, seat: from?.id, "type", new, AskSheet.cursor(old, new)) }
         }
     }
 
@@ -590,9 +607,10 @@ private struct ChatComposer: View {
     @ViewBuilder private var go: some View {
         let stops = field.running == true && empty, off = !stops && (empty || !field.send || !field.write)
         Button {
-            if stops { Haptics.shared.play(.medium); store.act(.chat, "stop"); return }
+            if stops { Haptics.shared.play(.medium); store.act(.chat, seat: field.draft.id, "stop"); return }
             Haptics.shared.play(.soft)
-            store.act(.chat, "send", text)
+            // To the chat it was written in, even if another one opens at this moment.
+            store.act(.chat, seat: from?.id, "send", text)
             focus = false
             sent()
         } label: {

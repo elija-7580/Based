@@ -490,6 +490,12 @@ describe("Diagramm, Berechnungen, Anzeige", () => {
     expect(chartPoints(e, rows, db, { ...base, xPropertyID: "st" }).map((p) => [p.label, p.value])).toEqual([["Todo", 1], ["Doing", 1], ["Done", 1]]);
     expect(chartPoints(e, rows, db, { ...base, xPropertyID: "tags", yPropertyID: "est", aggregate: "sum" }).map((p) => [p.label, p.value])).toEqual([["A", 6], ["B", 3]]);
     expect(chartPoints(e, rows, db, { ...base, xPropertyID: "est", sortByValue: true, limit: 1 }).map((p) => p.label)).toEqual(["1", "Other"]);
+    // Eine Zeile mit mehreren Optionen steht hinter „Other“ einmal, und „é“ ist „é“, wie auch immer es geschrieben ist.
+    const [one, two] = rows as [typeof rows[0], typeof rows[0]];
+    const tagged = { ...one!, values: { ...one!.values, tags: pv("multiSelect", ["x", "y", "z"]) } };
+    expect(chartPoints(e, [tagged], db, { ...base, xPropertyID: "tags", limit: 1 }).at(-1)).toMatchObject({ label: "Other", value: 2, rowIDs: [tagged.id] });
+    const named = [{ ...one!, values: { note: pv("text", "Caf\u00e9") } }, { ...two!, values: { note: pv("text", "Cafe\u0301") } }];
+    expect(chartPoints(e, named, db, { ...base, xPropertyID: "note" }).map((p) => p.value)).toEqual([2]);
     expect(chartNumber(e, rows, db, { ...base, kind: "number" })).toBe(3);
     expect(chartNumber(e, rows, db, { ...base, kind: "number", yPropertyID: "f", aggregate: "average" })).toBe(6);
   });

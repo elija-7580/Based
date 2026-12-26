@@ -18,6 +18,8 @@ struct MailWeb: View {
     @State private var html: String?
     @State private var height: CGFloat = 0
     @State private var failed = false
+    @State private var asked = 0
+    @Environment(\.seat) private var seat
 
     var body: some View {
         MailFrame(html: html, paper: paper, height: $height, follow: follow)
@@ -32,7 +34,10 @@ struct MailWeb: View {
     }
 
     private func load() {
-        store.call(part.rawValue, "document", [message]) { value in
+        asked += 1
+        let now = asked
+        store.call(part.rawValue, "document", [message], seat: seat) { value in
+            guard now == asked else { return }
             if let text = value as? String { html = text; failed = false } else if html == nil { failed = true }
         }
     }

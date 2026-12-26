@@ -23,6 +23,8 @@ struct ComposeSheet: View {
     let store: ScreenStore
     @State private var taken: String?
     @State private var subject = ""
+    /// The subject as the workspace heard it last.
+    @State private var told = ""
     @State private var pen = MailPen()
     /// The tools for the words stand in the bar instead of those for the mail.
     @State private var formats = false
@@ -36,6 +38,8 @@ struct ComposeSheet: View {
     @State private var reading = 0
     @State private var fault: String?
     @FocusState private var focus: String?
+    /// The message that stands here. What is said about it must not reach the next one.
+    private var seat: String? { (store.compose ?? store.lastCompose)?.id }
 
     var body: some View {
         NavigationStack {
@@ -47,15 +51,21 @@ struct ComposeSheet: View {
                     .toolbar { buttons(model) }
                     .safeAreaInset(edge: .bottom, spacing: 0) { tools(model) }
                     .task(id: model.id) { await take(model) }
+                    .environment(\.seat, model.id)
             }
         }
         .confirmationDialog("Keep this message?", isPresented: Binding(get: { store.leavesCompose }, set: { store.leavesCompose = $0 }), titleVisibility: .visible) {
-            Button("Save draft") { rest(); store.act(.compose, "save") }
-            Button("Discard", role: .destructive) { Haptics.shared.play(.medium); store.act(.compose, "close", true) }
+            Button("Save draft") { rest(); store.act(.compose, seat: seat, "save") }
+            Button("Discard", role: .destructive) { Haptics.shared.play(.medium); store.act(.compose, seat: seat, "close", true) }
             // Without the role: iOS 26 leaves a cancel button out of this window and only a tap beside it would lead back.
             Button("Keep writing") {}
         }
-        .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { attach(urls) } }
+        .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): attach(urls)
+            case .failure(let error): if (error as? CocoaError)?.code != .userCancelled { say("This file could not be opened. Try again.") }
+            }
+        }
         .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 10, matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
         .fullScreenCover(isPresented: $takesPhoto) { PhotoTaker { attach($0) }.ignoresSafeArea() }
         .onChange(of: photos) { _, now in if !now.isEmpty { photos = []; attach(now) } }
@@ -64,21 +74,35 @@ struct ComposeSheet: View {
     private func take(_ model: ComposeModel) async {
         guard taken != model.id else { return }
         subject = model.subject
+        told = model.subject
         write(model)
         typed = [:]
         quote = false
         fault = nil
         taken = model.id
         try? await Task.sleep(for: .milliseconds(450))
-        if !Task.isCancelled { if model.focus == "to", model.to.isEmpty { focus = "to" } else { pen.focus() } }
+        // Whoever was quicker has chosen a field already.
+        guard !Task.isCancelled, focus == nil, !pen.writes else { return }
+        if model.focus == "to", model.to.isEmpty { focus = "to" } else { pen.focus() }
     }
 
     private func write(_ model: ComposeModel) {
-        pen.changed = { store.act(.compose, "body", $0.map(\.plain)) }
-        pen.asked = { store.act(.compose, "at", $0) }
-        pen.address = { typed, done in store.call(ScreenStore.Part.compose.rawValue, "link", [typed]) { done($0 as? String) } }
+        // Only these two and not the sheet: it holds the pen, and neither would ever go.
+        let store = self.store, seat = model.id, part = ScreenStore.Part.compose.rawValue
+        pen.changed = { lines, done in store.call(part, "body", [lines.map(\.plain)], seat: seat) { _ in done() } }
+        pen.asked = { store.act(.compose, seat: seat, "at", $0) }
+        pen.address = { typed, done in store.call(part, "link", [typed], seat: seat) { done($0 as? String) } }
         pen.load(model.body?.lines ?? [])
-        formats = pen.lines.contains { $0.kind != "text" || $0.runs.contains { $0.m != nil || $0.link != nil } }
+        formats = isStyled
+    }
+
+    private var isStyled: Bool { pen.lines.contains { $0.kind != "text" || $0.runs.contains { $0.m != nil || $0.link != nil } } }
+
+    /// The workspace has written the text itself.
+    private func renew(_ model: ComposeModel) {
+        guard taken == model.id, let body = model.body else { return }
+        pen.renew(body.lines)
+        if isStyled { formats = true }
     }
 
     /// The keyboard goes, wherever it stands.
@@ -88,21 +112,27 @@ struct ComposeSheet: View {
     }
 
     private func mention(_ id: String) {
-        store.call(ScreenStore.Part.compose.rawValue, "mention", [id]) { value in
+        let before = pen.question
+        store.call(ScreenStore.Part.compose.rawValue, "mention", [id, before], seat: seat) { value in
             guard let said = value as? [String: Any], let text = said["text"] as? String, let gone = said["gone"] as? Int else { return }
-            pen.insert(text, over: gone)
+            pen.insert(text, over: gone, of: before)
         }
+    }
+
+    /// What was typed last is on its way, so only the workspace knows whether something would be lost.
+    private func close() {
+        Haptics.shared.play(.soft)
+        let open = typed.values.contains { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
+        rest()
+        if open { store.leavesCompose = true; return }
+        store.call(ScreenStore.Part.compose.rawValue, "leave", [], seat: seat) { if $0 as? Bool == false { store.leavesCompose = true } }
     }
 
     // MARK: Bar
 
     @ToolbarContentBuilder private func buttons(_ model: ComposeModel) -> some ToolbarContent {
         ToolbarItem(placement: .cancellationAction) {
-            Button("Close", sign: "xmark") {
-                Haptics.shared.play(.soft)
-                rest()
-                if model.dirty == true { store.leavesCompose = true } else { store.act(.compose, "close", true) }
-            }
+            Button("Close", sign: "xmark") { close() }
             .labelStyle(.iconOnly).tint(.primary).disabled(model.busy == true)
         }
         ToolbarItem(placement: .confirmationAction) {
@@ -123,7 +153,7 @@ struct ComposeSheet: View {
         guard let next = open.first else {
             Haptics.shared.play(.light)
             rest()
-            store.act(.compose, "send")
+            store.act(.compose, seat: seat, "send")
             return
         }
         person(next.key, next.value, true) { fits in
@@ -144,7 +174,7 @@ struct ComposeSheet: View {
                     HStack(alignment: .top, spacing: 8) {
                         people("to", "To", model.to, model.problems["to"])
                         if !model.copies {
-                            Button("Cc") { Haptics.shared.play(.selection); store.act(.compose, "set", "copies", ""); focus = "cc" }
+                            Button("Cc") { Haptics.shared.play(.selection); store.act(.compose, seat: seat, "set", "copies", ""); focus = "cc" }
                                 .foregroundStyle(Palette.quiet).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).buttonStyle(PressStyle()).accessibilityLabel("Add Cc and Bcc")
                         }
                     }
@@ -156,15 +186,12 @@ struct ComposeSheet: View {
                 line {
                     TextField("Subject", text: $subject, axis: .vertical).lineLimit(1...3).font(.body.weight(.semibold)).focused($focus, equals: "subject").submitLabel(.next)
                         .frame(minHeight: 48).accessibilityIdentifier("compose-subject")
-                        .onChange(of: subject) { _, new in
-                            // A subject has one line; Return goes on to the text.
-                            if new.contains(where: \.isNewline) { subject = new.replacingOccurrences(of: "\n", with: ""); pen.focus() } else { tell("subject", new, model.subject) }
-                        }
+                        .onChange(of: subject) { old, new in tell(old, new) }
                 }
                 if let delivery = model.delivery, delivery.value == "later" {
                     line {
                         VStack(alignment: .leading, spacing: 2) {
-                            DayField(label: "Send", value: delivery.day, time: delivery.time) { store.act(.compose, "set", "at", $0) }.frame(minHeight: 48)
+                            DayField(label: "Send", value: delivery.day, time: delivery.time) { store.act(.compose, seat: seat, "set", "at", $0) }.frame(minHeight: 48)
                             if let note = delivery.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.bottom, 10) }
                         }
                     }
@@ -183,7 +210,7 @@ struct ComposeSheet: View {
                         if pen.empty { Text("Write something…").foregroundStyle(Palette.quiet).padding(.top, 3).allowsHitTesting(false).accessibilityHidden(true) }
                     }
                     .padding(.vertical, 14)
-                    .onChange(of: model.body?.rev) { if taken == model.id, let body = model.body { pen.load(body.lines) } }
+                    .onChange(of: model.body?.rev) { renew(model) }
                 if !model.files.isEmpty || model.originals != nil || reading > 0 { attached(model) }
                 if let signature = model.signature, signature.on {
                     Text(signature.text).font(.subheadline).foregroundStyle(Palette.quiet).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
@@ -208,17 +235,17 @@ struct ComposeSheet: View {
 
     private func people(_ id: String, _ label: String, _ list: [ChoiceModel], _ problem: String?) -> some View {
         PeopleField(id: id, label: label, people: list, problem: problem, typed: Binding(get: { typed[id] ?? "" }, set: { typed[id] = $0 }), focus: $focus, find: { words, done in
-            store.call(ScreenStore.Part.compose.rawValue, "find", [words]) { done(BarsController.decode([ChoiceModel].self, $0) ?? []) }
-        }, set: { text, on, done in person(id, text, on, done) }, calm: { store.act(.compose, "set", "typed", id) })
+            store.call(ScreenStore.Part.compose.rawValue, "find", [words], seat: seat) { done(BarsController.decode([ChoiceModel].self, $0) ?? []) }
+        }, set: { text, on, done in person(id, text, on, done) }, calm: { store.act(.compose, seat: seat, "set", "typed", id) })
     }
 
     private func person(_ line: String, _ text: String, _ on: Bool, _ done: @escaping (Bool) -> Void) {
-        store.call(ScreenStore.Part.compose.rawValue, "person", [line, text, on]) { done($0 as? Bool != false) }
+        store.call(ScreenStore.Part.compose.rawValue, "person", [line, text, on], seat: seat) { done($0 as? Bool == true) }
     }
 
     private func choice(_ label: String, _ pick: ComposeModel.Pick, _ name: String) -> some View {
         Menu {
-            Picker(label, selection: Binding(get: { pick.value }, set: { Haptics.shared.play(.selection); store.act(.compose, "set", name, $0) })) {
+            Picker(label, selection: Binding(get: { pick.value }, set: { Haptics.shared.play(.selection); store.act(.compose, seat: seat, "set", name, $0) })) {
                 ForEach(pick.choices) { Text($0.label).tag($0.id) }
             }
         } label: {
@@ -233,10 +260,20 @@ struct ComposeSheet: View {
         .buttonStyle(.plain).accessibilityLabel(label).accessibilityValue(pick.choices.first { $0.id == pick.value }?.label ?? "")
     }
 
-    private func tell(_ name: String, _ new: String, _ known: String) {
+    private func tell(_ old: String, _ new: String) {
+        // A subject has one line. Return goes on to the text, in words put in at once a break is a space.
+        if new.contains(where: \.isNewline) {
+            let parts = new.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+            if parts.count == 2, old.hasSuffix(parts[1]) {
+                subject = parts.joined()
+                pen.focus()
+            } else { subject = parts.filter { !$0.isEmpty }.joined(separator: " ") }
+            return
+        }
         // What the sheet took over from the workspace is no news for it.
-        guard taken != nil, new != known else { return }
-        store.act(.compose, "set", name, new)
+        guard taken != nil, new != told else { return }
+        told = new
+        store.act(.compose, seat: seat, "set", "subject", new)
     }
 
     private func quotes(_ quoted: String) -> some View {
@@ -261,7 +298,7 @@ struct ComposeSheet: View {
             if let originals = model.originals {
                 Text(originals.title).font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
                 ForEach(originals.choices) { file in
-                    Answer(value: file.on == true) { store.act(.compose, "set", "original", file.id, $0) } content: { on in
+                    Answer(value: file.on == true) { store.act(.compose, seat: seat, "set", "original", file.id, $0) } content: { on in
                         Toggle(isOn: on) {
                             HStack(spacing: 8) { Text(file.label).lineLimit(1).truncationMode(.middle); Text(file.detail ?? "").foregroundStyle(Palette.quiet).lineLimit(1).layoutPriority(1) }.font(.subheadline)
                         }
@@ -274,7 +311,7 @@ struct ComposeSheet: View {
                     Image(sign: file.symbol).foregroundStyle(Palette.quiet).frame(width: 24).accessibilityHidden(true)
                     Text(file.name).lineLimit(1).truncationMode(.middle).frame(maxWidth: .infinity, alignment: .leading)
                     Text(file.size).monospacedDigit().foregroundStyle(Palette.quiet)
-                    Button { Haptics.shared.play(.light); store.act(.compose, "detach", file.id) } label: {
+                    Button { Haptics.shared.play(.light); store.act(.compose, seat: seat, "detach", file.id) } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 44, height: 48).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle()).accessibilityLabel("Remove \(file.name)")
@@ -293,8 +330,18 @@ struct ComposeSheet: View {
     /// The server takes 15 MiB with one mail. Something much larger isn't even read.
     nonisolated private static let most = 16 << 20
 
+    nonisolated private static func read(_ url: URL) -> String? {
+        do {
+            let handle = try FileHandle(forReadingFrom: url)
+            defer { try? handle.close() }
+            let data = try handle.read(upToCount: most + 1) ?? Data()
+            return data.count <= most ? data.base64EncodedString() : nil
+        } catch { return nil }
+    }
+
     private func attach(_ urls: [URL]) {
         fault = nil
+        let seat = self.seat
         for url in urls {
             reading += 1
             Task {
@@ -302,24 +349,26 @@ struct ComposeSheet: View {
                     let open = url.startAccessingSecurityScopedResource()
                     defer { if open { url.stopAccessingSecurityScopedResource() } }
                     let facts = try? url.resourceValues(forKeys: [.fileSizeKey, .contentTypeKey, .isDirectoryKey])
-                    guard facts?.isDirectory != true, facts?.fileSize ?? 0 <= Self.most, let data = try? Data(contentsOf: url), data.count <= Self.most else { return nil }
-                    return (facts?.contentType?.preferredMIMEType ?? "application/octet-stream", data.base64EncodedString())
+                    guard facts?.isDirectory != true, facts?.fileSize ?? 0 <= Self.most, let data = Self.read(url) else { return nil }
+                    return (facts?.contentType?.preferredMIMEType ?? "application/octet-stream", data)
                 }.value
-                hand(url.lastPathComponent, made?.type, made?.data)
+                hand(url.lastPathComponent, made?.type, made?.data, seat)
             }
         }
     }
 
     private func attach(_ items: [PhotosPickerItem]) {
         fault = nil
+        let seat = self.seat
         for (index, item) in items.enumerated() {
             reading += 1
             let type = item.supportedContentTypes.first { $0.conforms(to: .image) || $0.conforms(to: .movie) } ?? .jpeg
-            let name = (type.conforms(to: .movie) ? "Video" : "Photo") + (items.count > 1 ? " \(index + 1)" : "") + "." + (type.preferredFilenameExtension ?? "jpg")
+            let name = (type.conforms(to: .movie) ? "Video" : "Photo") + (items.count > 1 ? " \(index + 1)" : "")
             Task {
-                let data = try? await item.loadTransferable(type: Data.self)
-                let text = await Task.detached(priority: .userInitiated) { data.flatMap { $0.count <= Self.most ? $0.base64EncodedString() : nil } }.value
-                hand(name, type.preferredMIMEType, text)
+                guard let file = try? await item.loadTransferable(type: PickedFile.self) else { hand(name, nil, nil, seat); return }
+                let text = await Task.detached(priority: .userInitiated) { Self.read(file.url) }.value
+                hand(file.name(name, type), file.type(type), text, seat)
+                file.remove()
             }
         }
     }
@@ -327,20 +376,28 @@ struct ComposeSheet: View {
     private func attach(_ photo: UIImage) {
         fault = nil
         reading += 1
+        let seat = self.seat
         Task {
             let text = await Task.detached(priority: .userInitiated) { photo.jpegData(compressionQuality: 0.85)?.base64EncodedString() }.value
-            hand("Photo.jpg", "image/jpeg", text)
+            hand("Photo.jpg", "image/jpeg", text, seat)
         }
     }
 
-    private func hand(_ name: String, _ type: String?, _ data: String?) {
+    private func hand(_ name: String, _ type: String?, _ data: String?, _ seat: String?) {
         guard let data else {
             reading -= 1
-            fault = "“\(name)” could not be attached. One mail takes up to 15 MiB."
-            Haptics.shared.play(.error)
+            if seat == store.compose?.id { say("“\(name)” could not be attached. One mail takes up to 15 MiB.") }
             return
         }
-        store.call(ScreenStore.Part.compose.rawValue, "attach", [name, type ?? "application/octet-stream", data]) { _ in reading -= 1 }
+        store.call(ScreenStore.Part.compose.rawValue, "attach", [name, type ?? "application/octet-stream", data], seat: seat) { value in
+            reading -= 1
+            if value == nil || value is NSNull, seat == store.compose?.id { say("“\(name)” could not be attached. Try again.") }
+        }
+    }
+
+    private func say(_ words: String) {
+        fault = words
+        Haptics.shared.play(.error)
     }
 
     // MARK: Tools
@@ -396,7 +453,7 @@ struct ComposeSheet: View {
         }
         if let signature = model.signature {
             Menu {
-                Toggle("Signature", isOn: Binding(get: { signature.on }, set: { Haptics.shared.play(.selection); store.act(.compose, "set", "signature", "", $0) }))
+                Toggle("Signature", isOn: Binding(get: { signature.on }, set: { Haptics.shared.play(.selection); store.act(.compose, seat: seat, "set", "signature", "", $0) }))
                 if let kinds = model.signatures { entries("Which one", kinds, "slot") }
             } label: { sign("signature") }
                 .accessibilityLabel("Signature").accessibilityValue(signature.on ? "On" : "Off")
@@ -417,13 +474,13 @@ struct ComposeSheet: View {
     private func group(_ title: String, _ choices: [ChoiceModel], _ value: String) -> some View {
         Section(title) {
             ForEach(choices) { choice in
-                Toggle(choice.label, isOn: Binding(get: { choice.id == value }, set: { _ in Haptics.shared.play(.selection); store.act(.compose, "set", "delivery", choice.id) }))
+                Toggle(choice.label, isOn: Binding(get: { choice.id == value }, set: { _ in Haptics.shared.play(.selection); store.act(.compose, seat: seat, "set", "delivery", choice.id) }))
             }
         }
     }
 
     private func entries(_ label: String, _ pick: ComposeModel.Pick, _ name: String) -> some View {
-        Picker(label, selection: Binding(get: { pick.value }, set: { Haptics.shared.play(.selection); store.act(.compose, "set", name, $0) })) {
+        Picker(label, selection: Binding(get: { pick.value }, set: { Haptics.shared.play(.selection); store.act(.compose, seat: seat, "set", name, $0) })) {
             ForEach(pick.choices) { choice in
                 Text(choice.label).tag(choice.id)
             }

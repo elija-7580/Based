@@ -4,11 +4,12 @@
 // Bereiche ohne eigenen Schirm in der iPhone-App: Was sie zeichnen, kommt als `panel` in der Hülle an, jeder Dialog als
 // `form`, und ein Tipp dort bewirkt dasselbe wie im Browser (mobile/nativeMirror.ts, mobile/NativePanel.tsx).
 import { expect, test, type Page } from "@playwright/test";
+import { installModelsFake } from "./models-fake.js";
 import { act, bars, openShell, part, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
-interface Item { id: string; kind: string; label: string; value?: string; on?: boolean; tap?: true; disabled?: true; detail?: string; choices?: { id: string; label: string }[]; items?: { label?: string }[]; row?: { id: string; title: string; detail?: string; lead?: object; actions?: { id: string; label: string }[] }; points?: { label: string; value: number }[] }
+interface Item { id: string; kind: string; label: string; value?: string; link?: true; on?: boolean; tap?: true; disabled?: true; detail?: string; choices?: { id: string; label: string }[]; items?: { label?: string }[]; row?: { id: string; title: string; detail?: string; end?: string; lead?: object; actions?: { id: string; label: string }[] }; points?: { label: string; value: number }[] }
 interface Panel { page: string; title: string; detail?: string; search?: { placeholder: string }; tabs?: { id: string; choices: { id: string; label: string; on?: true }[] }; tools?: Item[]; empty?: { title: string; press?: string; pressOther?: string }; sections: { title?: string; fold?: string; open?: boolean; count?: string; items: Item[] }[] }
 
 const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
@@ -229,4 +230,59 @@ test("Leere Personen: neu anlegen oder Kontakte verbinden", async ({ page }) => 
   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:connections");
   // Nach einem ganzen Satz steht kein „·“, zwischen den Angaben schon.
   expect((await item(page, "Google Contacts")).row!.detail).toBe("Sync your contacts with People in both directions. Works in People · Read and write · Sign in with Google");
+});
+
+test("Modelle: jedes Konto ist eine Zeile und öffnet sein Blatt", async ({ page }) => {
+  await go(page, "prefs-agents");
+  const claude = await item(page, "Claude");
+  expect(claude).toMatchObject({ kind: "row", tap: true, row: { detail: "Subscription", lead: { symbol: "logo.claude" } } });
+  // Einmal wählen, nicht dreimal: kein Knopf je Anbieter und keine Auswahl „Provider“ daneben.
+  expect((await items(page)).filter((x) => /ChatGPT|Provider/.test(x.label)).map((x) => x.label)).toEqual(["ChatGPT"]);
+  expect(await item(page, "Permission")).toMatchObject({ kind: "menu", value: "Ask before edits", detail: "Reads freely, asks before writing" });
+  await act(page, "panel", "tap", claude.id);
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Claude");
+  await item(page, "Open Sync & server", "form");
+  await act(page, "form", "close");
+  await expect.poll(() => part(page, "form")).toBeFalsy();
+  await act(page, "panel", "tap", (await item(page, "OpenAI")).id);
+  expect(await item(page, "API key", "form")).toMatchObject({ kind: "text", keys: "secret" });
+  expect((await bars(page))!.covered).toBe(false);
+});
+
+test("Import und Export sind Blätter von iOS", async ({ page }) => {
+  await go(page, "prefs-workspace");
+  const open = async (label: string) => { const row = await item(page, label); await act(page, "panel", "action", row.id, row.row!.actions![0]!.id); };
+  await open("Export");
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Export workspace");
+  const format = await item(page, "Format", "form");
+  expect(format).toMatchObject({ kind: "pick", detail: "ZIP with .md and .csv files, sub-pages in folders, assets/" });
+  expect(format.choices!.map((c) => c.label)).toEqual(["Markdown", "HTML", "Based archive"]);
+  expect((await bars(page))!.covered).toBe(false);
+  await act(page, "form", "set", format.id, choice(format, "Based archive"));
+  const file = page.waitForEvent("download");
+  await act(page, "form", "save");
+  await file;
+  await act(page, "form", "close");
+  await expect.poll(() => part(page, "form")).toBeFalsy();
+  await open("Import");
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Import");
+  expect((await item(page, "Obsidian", "form")).row!.detail).toContain("Choose the vault folder");
+  const files = page.waitForEvent("filechooser");
+  await act(page, "form", "save");
+  await (await files).setFiles({ name: "Trip.md", mimeType: "text/markdown", buffer: Buffer.from("# Trip\n\nLisbon") });
+  await item(page, /^Imported 1 page/, "form");
+});
+
+test("Modelle: mit Abo steht da, womit der Chat antwortet, und jede Angabe nur einmal", async ({ page }) => {
+  await page.addInitScript(installModelsFake);
+  await page.reload();
+  await go(page, "prefs-agents");
+  await expect.poll(() => item(page, "Model")).toMatchObject({ kind: "info", link: true, value: "Claude" });
+  await expect.poll(async () => (await item(page, "Claude")).row).toMatchObject({ end: "In use", lead: { symbol: "logo.claude" } });
+  const said = JSON.stringify(await panel(page));
+  expect(said).not.toMatch(/2\.1\.358|· Default|Claude Code/);
+  await act(page, "panel", "tap", (await item(page, "Claude")).id);
+  expect(await item(page, "Status", "form")).toMatchObject({ value: "Connected, in use" });
+  expect(JSON.stringify(await part(page, "form"))).not.toContain("2.1.358");
+  expect((await items(page, "form")).filter((x) => x.kind === "button").map((x) => x.label)).toEqual(["Check connection"]);
 });

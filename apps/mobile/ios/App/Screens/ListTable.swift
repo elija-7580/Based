@@ -58,6 +58,7 @@ struct TableGrid<Tail: View>: View {
     /// Something was put down on a row.
     let drop: ([String], String, SectionModel) -> Bool
     @ViewBuilder let tail: (SectionModel) -> Tail
+    @Environment(\.seat) private var seat
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
     @ScaledMetric(relativeTo: .body) private var height: CGFloat = 54
 
@@ -82,7 +83,7 @@ struct TableGrid<Tail: View>: View {
                         ForEach(list.sections) { section($0, seen) }
                         if list.more == true {
                             ProgressView().frame(width: seen, height: 44).modifier(Pinned())
-                                .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })").onAppear { store.act(.list, "more") }
+                                .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })").onAppear { store.act(.list, seat: seat, "more") }
                         } else if columns.contains(where: { $0.foot != nil }) { foot(seen) }
                     }
                     .padding(.bottom, 72)
@@ -121,7 +122,7 @@ struct TableGrid<Tail: View>: View {
 
     @ViewBuilder private func section(_ section: SectionModel, _ seen: CGFloat) -> some View {
         if let title = section.title {
-            GroupBar(title: title, state: section.state, count: section.count ?? section.rows.count, open: section.open != false) { store.act(.list, "toggle", section.id) }
+            GroupBar(title: title, state: section.state, count: section.count ?? section.rows.count, open: section.open != false) { store.act(.list, seat: seat, "toggle", section.id) }
                 .frame(width: seen).modifier(Pinned())
         }
         ForEach(store.rows(section.rows)) { row in
@@ -146,9 +147,9 @@ struct TableGrid<Tail: View>: View {
     private func name(_ row: RowModel) -> some View {
         HStack(spacing: 4) {
             if row.lead?.check == true {
-                CheckButton(title: row.title, on: row.lead?.on == true) { store.act(.list, "check", row.id, $0) }
+                CheckButton(title: row.title, on: row.lead?.on == true) { store.act(.list, seat: seat, "check", row.id, $0) }
             }
-            Button { store.tap(.list, row) } label: {
+            Button { store.tap(.list, row, seat: seat) } label: {
                 HStack(spacing: 8) {
                     if let emoji = row.lead?.emoji { Text(emoji).accessibilityHidden(true) }
                     // Locked: how it stands, nothing to tap.
@@ -169,11 +170,11 @@ struct TableGrid<Tail: View>: View {
 
     @ViewBuilder private func field(_ row: RowModel, _ column: ColumnModel, _ cell: CellModel) -> some View {
         if cell.check == true {
-            Button { Haptics.shared.play(.selection); store.act(.list, "cell", row.id, column.id, cell.on != true) } label: { room(CheckBox(on: cell.on == true), column) }
+            Button { Haptics.shared.play(.selection); store.act(.list, seat: seat, "cell", row.id, column.id, cell.on != true) } label: { room(CheckBox(on: cell.on == true), column) }
                 .buttonStyle(PressStyle())
                 .accessibilityLabel("\(column.label), \(row.title)").accessibilityValue(cell.on == true ? "On" : "Off")
         } else {
-            Button { store.tap(.list, row) } label: { room(value(cell), column) }
+            Button { store.tap(.list, row, seat: seat) } label: { room(value(cell), column) }
                 .buttonStyle(PressStyle())
                 .accessibilityLabel(column.label).accessibilityValue(cell.on.map { $0 ? "On" : "Off" } ?? cell.text ?? "Empty")
         }

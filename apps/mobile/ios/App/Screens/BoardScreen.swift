@@ -15,6 +15,7 @@ struct BoardScreen: View {
     @State private var photos: [PhotosPickerItem] = []
     @State private var adding = 0
     @State private var fault: String?
+    @State private var porter = BoardPorter()
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
     private static let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -35,13 +36,21 @@ struct BoardScreen: View {
         .ignoresSafeArea(.keyboard)
         .background(Palette.ground.ignoresSafeArea())
         .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 10, matching: .images, preferredItemEncoding: .compatible)
-        .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { add(urls) } }
+        .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
+            switch result {
+            case .success(let urls): add(urls)
+            case .failure(let error): if (error as? CocoaError)?.code != .userCancelled { say("This file couldn’t be opened. Try again.") }
+            }
+        }
         .onChange(of: photos) {
             guard !photos.isEmpty else { return }
             add(photos)
             photos = []
         }
     }
+
+    /// Only to this board: if another one lies there by now, nothing happens.
+    private func act(_ name: String, _ values: Any...) { store.call(ScreenStore.Part.board.rawValue, name, values, seat: doc.id) }
 
     // MARK: Head
 
@@ -51,16 +60,16 @@ struct BoardScreen: View {
                 Text("\(slide.at) of \(slide.of)").font(.callout.weight(.semibold)).monospacedDigit().padding(.leading, 4)
                 Text(slide.title).font(.callout).foregroundStyle(Palette.quiet).lineLimit(1).padding(.leading, 8)
                 Spacer(minLength: 8)
-                sign("xmark", "Stop presenting", "present-end") { store.act(.board, "present", false) }
+                sign("xmark", "Stop presenting", "present-end") { act("present", false) }
             } else {
                 if model.readOnly == true { Text("View only").font(.subheadline).foregroundStyle(Palette.quiet).padding(.leading, 4) } else {
-                    sign("arrow.uturn.left", "Undo", "undo", off: model.undo != true) { store.act(.board, "undo") }
-                    sign("arrow.uturn.right", "Redo", "redo", off: model.redo != true) { store.act(.board, "redo") }
+                    sign("arrow.uturn.left", "Undo", "undo", off: model.undo != true) { act("undo") }
+                    sign("arrow.uturn.right", "Redo", "redo", off: model.redo != true) { act("redo") }
                 }
                 Spacer(minLength: 8)
                 Button {
                     Haptics.shared.play(.selection)
-                    store.act(.board, "fit")
+                    act("fit")
                 } label: { Text("Fit").modifier(PillLook()) }
                     .buttonStyle(PressStyle()).disabled(model.count == 0).opacity(model.count == 0 ? 0.4 : 1)
                     .accessibilityLabel("Show the whole board").accessibilityIdentifier("board-fit")
@@ -73,8 +82,8 @@ struct BoardScreen: View {
     @ViewBuilder private func more(_ model: BoardModel) -> some View {
         if model.count > 0 {
             Menu {
-                Button("Select all", sign: "checkmark") { Haptics.shared.play(.soft); store.act(.board, "all") }
-                if model.slides != nil { Button("Present frames", sign: "rectangle.on.rectangle") { Haptics.shared.play(.soft); store.act(.board, "present", true) } }
+                Button("Select all", sign: "checkmark") { Haptics.shared.play(.soft); act("all") }
+                if model.slides != nil { Button("Present frames", sign: "rectangle.on.rectangle") { Haptics.shared.play(.soft); act("present", true) } }
             } label: { ControlSymbol(name: "ellipsis") }
                 .tint(.primary).accessibilityLabel("Board options").accessibilityIdentifier("board-more")
         }
@@ -184,7 +193,7 @@ struct BoardScreen: View {
     private func button(_ tool: BoardModel.Tool, on: Bool) -> some View {
         Button {
             Haptics.shared.play(.selection)
-            store.act(.board, "tool", tool.id)
+            act("tool", tool.id)
         } label: {
             ControlSymbol(name: tool.symbol).background(on ? Palette.raised : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -200,7 +209,7 @@ struct BoardScreen: View {
             } label: { ControlSymbol(name: entry.symbol) }
                 .tint(.primary).accessibilityLabel(entry.label).accessibilityIdentifier("board-add-file")
         } else {
-            sign(entry.symbol, entry.label, "add-" + entry.id) { store.act(.board, entry.id) }
+            sign(entry.symbol, entry.label, "add-" + entry.id) { act(entry.id) }
         }
     }
 
@@ -211,13 +220,13 @@ struct BoardScreen: View {
             shelf(pen.colors, "board-ink-") {
                 HStack(spacing: 0) {
                     ForEach(pen.colors) { color in
-                        swatch(color, "board-ink-") { store.act(.board, "ink", ["color": color.id]) }
+                        swatch(color, "board-ink-") { act("ink", ["color": color.id]) }
                     }
                     bar
                     ForEach(pen.widths) { width in thickness(width, pen) }
                     bar
                     ForEach(pen.saved) { kept in saved(kept) }
-                    if pen.saves == true { sign("plus", "Remember this pen", "save") { store.act(.board, "save") } }
+                    if pen.saves == true { sign("plus", "Remember this pen", "save") { act("save") } }
                     if let snap = pen.snap { shapes(snap) }
                 }
                 .padding(.vertical, 4)
@@ -231,7 +240,7 @@ struct BoardScreen: View {
         let on = width.id == pen.width
         return Button {
             Haptics.shared.play(.selection)
-            store.act(.board, "ink", ["width": width.id])
+            act("ink", ["width": width.id])
         } label: {
             Capsule().fill(color(pen.ink)).frame(width: 22, height: CGFloat(min(20, max(2, width.size))))
                 .frame(width: 44, height: 44).background(on ? Palette.raised : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -245,7 +254,7 @@ struct BoardScreen: View {
     private func saved(_ kept: BoardModel.Saved) -> some View {
         Button {
             Haptics.shared.play(.selection)
-            store.act(.board, "saved", kept.id)
+            act("saved", kept.id)
         } label: {
             SignView(name: kept.marker == true ? "highlighter" : "pencil.tip", size: 22).foregroundStyle(color(kept.ink))
                 .frame(width: 44, height: 44).background(kept.on == true ? Palette.raised : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -258,7 +267,7 @@ struct BoardScreen: View {
     private func shapes(_ on: Bool) -> some View {
         Button {
             Haptics.shared.play(.selection)
-            store.act(.board, "snap")
+            act("snap")
         } label: {
             ControlSymbol(name: "square.on.circle").background(on ? Palette.raised : Color.clear, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
@@ -301,12 +310,12 @@ struct BoardScreen: View {
                 HStack(spacing: 0) {
                     Text(chosen.title).font(.subheadline.weight(.semibold)).lineLimit(1).padding(.leading, 16)
                     Spacer(minLength: 8)
-                    ForEach(quick(chosen)) { action in sign(action.symbol ?? "ellipsis", action.label, "do-" + action.id) { store.act(.board, "action", action.id) } }
-                    if chosen.actions.count > quick(chosen).count { menu(chosen.actions) }
-                    sign("xmark", "Clear selection", "clear") { store.act(.board, "clear") }
+                    ForEach(quick(chosen)) { action in sign(action.symbol ?? "ellipsis", action.label, "do-" + action.id) { act("action", action.id, "", chosen.key) } }
+                    if chosen.actions.count > quick(chosen).count { menu(chosen) }
+                    sign("xmark", "Clear selection", "clear") { act("clear") }
                 }
                 .padding(.trailing, 4)
-                ForEach(chosen.rows) { row in colors(row) }
+                ForEach(chosen.rows) { row in colors(row, chosen.key) }
             }
             .padding(.vertical, 4)
         }
@@ -319,33 +328,45 @@ struct BoardScreen: View {
         return ["text", "open", "duplicate", "delete"].compactMap { id in chosen.actions.first { $0.id == id } }
     }
 
-    private func menu(_ actions: [RowModel.Action]) -> some View {
-        Menu {
-            ForEach(actions) { action in entry(action) }
+    /// The rest: what stands there itself is not said twice.
+    private func menu(_ chosen: BoardModel.Chosen) -> some View {
+        let shown = Set(quick(chosen).map(\.id))
+        return Menu {
+            ForEach(chosen.actions.filter { !shown.contains($0.id) }) { action in entry(action, chosen.key) }
         } label: { ControlSymbol(name: "ellipsis") }
             .tint(.primary).accessibilityLabel("More for the selection").accessibilityIdentifier("board-actions")
     }
 
-    @ViewBuilder private func entry(_ action: RowModel.Action) -> some View {
+    /// Several objects may differ: then none of the choices is ticked.
+    private func ticked(_ action: RowModel.Action, _ choices: [ChoiceModel], _ key: Int) -> Binding<String?> {
+        Binding<String?>(get: { choices.first { $0.on == true }?.id }, set: { next in
+            guard let next else { return }
+            Haptics.shared.play(.selection)
+            act("action", action.id, next, key)
+        })
+    }
+
+    /// `key` says for which selection it was drawn: by the time a tap arrives there may be another one.
+    @ViewBuilder private func entry(_ action: RowModel.Action, _ key: Int) -> some View {
         if let choices = action.choices {
-            Picker(selection: Binding(get: { choices.first { $0.on == true }?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(.board, "action", action.id, $0) })) {
-                ForEach(choices) { Text($0.label).tag($0.id) }
+            Picker(selection: ticked(action, choices, key)) {
+                ForEach(choices) { Text($0.label).tag(Optional($0.id)) }
             } label: { Label(action.label, sign: action.symbol ?? "ellipsis") }
                 .pickerStyle(.menu)
         } else {
             Button(action.label, sign: action.symbol ?? "ellipsis", role: action.danger == true ? .destructive : nil) {
                 Haptics.shared.play(action.danger == true ? .light : .soft)
-                store.act(.board, "action", action.id)
+                act("action", action.id, "", key)
             }
         }
     }
 
-    private func colors(_ row: BoardModel.Row) -> some View {
+    private func colors(_ row: BoardModel.Row, _ key: Int) -> some View {
         shelf(row.colors, "board-\(row.id)-") {
             HStack(spacing: 0) {
                 Text(row.label).font(.footnote).foregroundStyle(Palette.quiet).padding(.trailing, 8)
                 ForEach(row.colors) { color in
-                    swatch(color, "board-\(row.id)-") { store.act(.board, "color", row.id, color.id) }
+                    swatch(color, "board-\(row.id)-") { act("color", row.id, color.id, key) }
                 }
             }
         }
@@ -355,50 +376,68 @@ struct BoardScreen: View {
 
     // MARK: Files
 
-    private nonisolated static let most = 100 << 20, piece = 3 << 20
-
     private func add(_ items: [PhotosPickerItem]) {
         for (index, item) in items.enumerated() {
             let type = item.supportedContentTypes.first { $0.conforms(to: .image) } ?? .jpeg
-            let name = "Photo" + (items.count > 1 ? " \(index + 1)" : "") + "." + (type.preferredFilenameExtension ?? "jpg")
-            adding += 1
-            Task {
-                let data = try? await item.loadTransferable(type: Data.self)
-                await hand(name, type.preferredMIMEType, data)
-                adding -= 1
+            let name = "Photo" + (items.count > 1 ? " \(index + 1)" : "")
+            carry {
+                guard let file = try? await item.loadTransferable(type: PickedFile.self) else { say("“\(name)” couldn’t be read."); return }
+                defer { file.remove() }
+                await hand(file.url, file.name(name, type), file.type(type))
             }
         }
     }
 
     private func add(_ urls: [URL]) {
         for url in urls {
-            adding += 1
-            Task {
-                let read = await Task.detached(priority: .userInitiated) { () -> (type: String?, data: Data)? in
-                    let open = url.startAccessingSecurityScopedResource()
-                    defer { if open { url.stopAccessingSecurityScopedResource() } }
-                    let facts = try? url.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey, .fileSizeKey])
-                    guard facts?.isDirectory != true, facts?.fileSize ?? 0 <= Self.most, let data = try? Data(contentsOf: url) else { return nil }
-                    return (facts?.contentType?.preferredMIMEType, data)
-                }.value
-                await hand(url.lastPathComponent, read?.type, read?.data)
-                adding -= 1
+            carry {
+                let open = url.startAccessingSecurityScopedResource()
+                defer { if open { url.stopAccessingSecurityScopedResource() } }
+                let facts = try? url.resourceValues(forKeys: [.contentTypeKey, .isDirectoryKey])
+                if facts?.isDirectory == true { say("“\(url.lastPathComponent)” is a folder."); return }
+                await hand(url, url.lastPathComponent, facts?.contentType?.preferredMIMEType ?? "application/octet-stream")
             }
         }
     }
 
-    /// Piece by piece: a large photo in one message would stop the finger. The first question goes without content.
-    @MainActor private func hand(_ name: String, _ type: String?, _ data: Data?) async {
-        guard let data else {
-            say("“\(name)” couldn’t be read, or it is larger than 100 MB.")
+    /// One after the other: the workspace puts together one file at a time.
+    private func carry(_ work: @escaping @MainActor () async -> Void) {
+        let before = porter.last
+        adding += 1
+        porter.last = Task { @MainActor in
+            await before?.value
+            await work()
+            adding -= 1
+        }
+    }
+
+    /// Piece by piece from the disk: a large photo in one message would stop the finger. The first question goes without
+    /// content: the workspace says whether so much fits.
+    @MainActor private func hand(_ url: URL, _ name: String, _ type: String) async {
+        let counted = await Task.detached(priority: .userInitiated) { () -> Int? in
+            guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+            defer { try? handle.close() }
+            return (try? handle.seekToEnd()).map { Int($0) }
+        }.value
+        guard let size = counted else {
+            say("“\(name)” couldn’t be read.")
             return
         }
         var at = 0, first = true
-        while first || at < data.count {
-            let end = first ? 0 : min(data.count, at + Self.piece), from = at
-            let text = await Task.detached(priority: .userInitiated) { data.subdata(in: from ..< max(from, end)).base64EncodedString() }.value
-            let answer = await ask([name, type ?? "application/octet-stream", data.count, from, text])
-            guard let answer else {
+        while first || at < size {
+            let from = at
+            var text = ""
+            if !first {
+                let read = await Task.detached(priority: .userInitiated) { try? ThingFiles.read(url, at: from) }.value
+                guard let piece = read, piece.count > 0 else {
+                    say("“\(name)” couldn’t be read.")
+                    return
+                }
+                text = piece.text
+                at += piece.count
+            }
+            first = false
+            guard let answer = await ask([name, type, size, from, text]) else {
                 say("“\(name)” couldn’t be added. Try again.")
                 return
             }
@@ -406,8 +445,6 @@ struct BoardScreen: View {
                 say(words)
                 return
             }
-            if !first { at = end }
-            first = false
         }
         Haptics.shared.play(.success)
     }
@@ -420,10 +457,13 @@ struct BoardScreen: View {
 
     @MainActor private func ask(_ values: [Any]) async -> [String: Any]? {
         await withCheckedContinuation { (done: CheckedContinuation<[String: Any]?, Never>) in
-            store.call(ScreenStore.Part.board.rawValue, "take", values) { done.resume(returning: $0 as? [String: Any]) }
+            store.call(ScreenStore.Part.board.rawValue, "take", values, seat: doc.id) { done.resume(returning: $0 as? [String: Any]) }
         }
     }
 }
+
+/// Holds the last file on its way, so that the next one waits for it.
+private final class BoardPorter { var last: Task<Void, Never>? }
 
 private struct BoardFoot: PreferenceKey {
     static let defaultValue: CGFloat = 0

@@ -584,6 +584,8 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     /// The first start and its tour, over everything else.
     private var start: StartStage?
     private var leaving: DispatchWorkItem?
+    /// Counts how often the first start came or went, so an older fade doesn't end a newer one.
+    private var turns = 0
     /// The workspace shows a sheet of its own. The start steps aside for it.
     private var covered = false
     /// The bars have a place to go with. During the first start they are there, but empty.
@@ -599,15 +601,24 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
 
     override init() {
         super.init()
-        store.call = { [weak self] part, name, values, done in
-            self?.run("return await window.basedScreens?.act(part, name, ...values) ?? null", ["part": part, "name": name, "values": values], then: done)
+        store.bridge = { [weak self] part, seat, name, values, done in
+            guard let self else { done?(nil); return }
+            if let seat {
+                run("return await window.basedScreens?.from(part, seat, name, ...values) ?? null", ["part": part, "seat": seat, "name": name, "values": values], then: done)
+            } else {
+                run("return await window.basedScreens?.act(part, name, ...values) ?? null", ["part": part, "name": name, "values": values], then: done)
+            }
         }
     }
 
     /// The page starts anew: what it said before no longer has anyone who answers.
     func pageReset() {
-        store.reset()
+        store.reset(anew: true)
         store.endStart()
+        covered = false
+        isPlaced = false
+        // Whoever waits for the sign-in is gone with the page.
+        SignInWindow.shared.close()
         sheets.update()
         lay()
         begin()
@@ -659,7 +670,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         case "signin":
             // Without an address the workspace is done with the page. The answer to the first call comes once it is closed.
             guard let text = body["url"] as? String else { SignInWindow.shared.close(); reply(true, nil); return }
-            SignInWindow.shared.open(text, over: webView?.window) { reply(true, nil) }
+            SignInWindow.shared.open(text, over: webView?.window) { reply($0, nil) }
         case "print":
             guard let html = body["html"] as? String else { reply(false, nil); return }
             PrintSheet.shared.print(html, title: body["title"] as? String ?? "", ended: { reply($0, nil) })
@@ -732,6 +743,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         if let model = store.start {
             leaving?.cancel()
             leaving = nil
+            turns += 1
             let made = start ?? StartStage(store: store)
             if start == nil {
                 start = made
@@ -752,9 +764,11 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         } else if let made = start, leaving == nil {
             StartMemory.tone = nil
             made.view.isUserInteractionEnabled = false
+            turns += 1
+            let turn = turns
             // What lies below is being drawn for the first time. A moment later it stands there complete.
             let work = DispatchWorkItem { [weak self] in
-                UIView.animate(withDuration: 0.25, animations: { made.view.alpha = 0 }) { _ in self?.end(made) }
+                UIView.animate(withDuration: 0.25, animations: { made.view.alpha = 0 }) { _ in if self?.turns == turn { self?.end(made) } }
             }
             leaving = work
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)

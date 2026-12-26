@@ -76,6 +76,7 @@ export interface NativeAsked {
   /** Seiten für den Papierkorb, zusammen zu entscheiden. `key`: die angehakten in den Fassungen, die dastehen. Mit `all` fehlen noch welche: erst zeigen, dann entscheiden. */
   pages?: { key: string; title: string; text: string; rows: { id: string; page: string; title: string; detail?: string; on: boolean }[]; all?: string; allow: string; deny: string; status?: string; missed?: string; busy?: true; off?: true };
   asks: NativeApproval[]; more?: string; error?: string;
+  /** So viele sind hier zu entscheiden, zugeklappte mitgezählt: Kommt eine dazu, rückt der Verlauf nach, beim Aufklappen nicht. */ waits?: number;
 }
 export interface NativeButton { id: string; label: string; primary?: true; quiet?: true; symbol?: string; disabled?: true }
 /** Hinweis mit eigenen Knöpfen: über einer Liste, an einer Unterhaltung oder an einer Nachricht. */
@@ -225,7 +226,7 @@ export type NativePost = { id: string; who: string; when: string } & ({ text: Na
 export type NativePart = keyof NativeParts;
 export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
 
-type Shell = Window & { basedShell?: { screens?: boolean }; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown } };
+type Shell = Window & { basedShell?: { screens?: boolean }; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown; /** Wie `act`, aber nur, solange der Teil noch von dort ist (`nativeSeat`). `null`: Es kam nicht an. */ from(part: string, seat: string, name: string, ...values: unknown[]): unknown } };
 
 /** Zeichnet diese Hülle die Schirme selbst? Steht fest, bevor die Seite lädt. */
 export const nativeScreens = (): boolean => (window as Shell).basedShell?.screens === true && barsPort() !== undefined;
@@ -233,16 +234,35 @@ export const nativeScreens = (): boolean => (window as Shell).basedShell?.screen
 /** Kommt vor jedem Tipp: Die Fläche hält fest, wie sie aussieht (phone/pageSlide.ts), denn einen Klick gibt es hier nicht. */
 export const NATIVE_TAP = "based:native-tap";
 
-const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object }>();
+/**
+ * Wessen Platz ein Teil einnimmt (`seat`): welche Liste in welcher Ansicht, welches Formular, welcher Schritt, welches Gespräch. Es geht mit dem Teil hinaus und kommt
+ * mit dem Tipp zurück, denn ein Tipp braucht seine Zeit: Steht bis dahin eine andere Liste da, gilt er nicht ihr.
+ */
+export function nativeSeat(part: NativePart, model: unknown): string | undefined {
+  const m = model as { page?: string; id?: string; at?: string; visit?: number; views?: { id: string; on?: boolean }[]; field?: { draft: { id: string } } };
+  switch (part) {
+    case "list": return `${m.page}\n${m.views?.find((v) => v.on)?.id ?? ""}`;
+    case "form": case "compose": return m.id;
+    case "start": return m.at;
+    case "graph": return String(m.visit);
+    case "chat": return m.field?.draft.id ?? m.page;
+    default: return m.page;
+  }
+}
+
+const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object; seat: string | undefined }>();
 /** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
 export const sendPart = (part: NativePart | "text" | "turns" | "net" | "objects", model: unknown, failed?: () => void) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => failed?.()); };
 
 function install() {
   const shell = window as Shell;
-  shell.basedScreens ??= { act(part, name, ...values) {
-    window.dispatchEvent(new Event(NATIVE_TAP));
-    return (parts.get(part as NativePart)?.on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values) ?? null;
-  } };
+  shell.basedScreens ??= {
+    act(part, name, ...values) {
+      window.dispatchEvent(new Event(NATIVE_TAP));
+      return (parts.get(part as NativePart)?.on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values) ?? null;
+    },
+    from(part, seat, name, ...values) { return parts.get(part as NativePart)?.seat === seat ? this.act(part, name, ...values) : null; },
+  };
 }
 
 /** Schließt die Suche der Hülle, bevor es woanders hingeht. */
@@ -256,16 +276,17 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
   const owner = useMemo(() => ({}), []);
   const run = useEffectEvent((name: string, values: unknown[]) => (on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values));
   const refused = useEffectEvent(() => failed?.());
-  const next = model && nativeScreens() ? JSON.stringify(model) : "";
+  const seat = model && nativeSeat(part, model);
+  const next = model && nativeScreens() ? JSON.stringify(seat === undefined ? model : { ...model, seat }) : "";
   useEffect(() => {
     if (!next) return;
     install();
     // Die nächste Freigabe rückt an dieselbe Stelle: Der neue Besitzer übernimmt, bevor der alte geht.
     const handlers: NativeHandlers = new Proxy({}, { get: (_, name: string) => (...values: unknown[]) => run(name, values) });
     const old = parts.get(part);
-    parts.set(part, { sent: next, on: handlers, owner });
+    parts.set(part, { sent: next, on: handlers, owner, seat });
     if (old?.sent !== next) sendPart(part, JSON.parse(next), () => refused());
-  }, [part, next, owner]);
+  }, [part, next, owner, seat]);
   const shown = !!next;
   // Folgt im selben Augenblick ein anderer Besitzer, geht der Teil nur über: Ein Blatt schlösse sich sonst und käme neu.
   useEffect(() => () => {
@@ -280,21 +301,35 @@ export function keepPart<K extends NativePart>(part: K, change: (model: NativePa
   const held = parts.get(part);
   if (!held) return undefined;
   const owner = {}, model = change(JSON.parse(held.sent) as NativeParts[K]);
-  parts.set(part, { sent: JSON.stringify(model), on: {}, owner });
+  parts.set(part, { sent: JSON.stringify(model), on: {}, owner, seat: held.seat });
   sendPart(part, model);
   return () => { if (parts.get(part)?.owner === owner) { parts.delete(part); sendPart(part, null); } };
 }
 
+const TICK_MS = 350;
+/**
+ * Ein Haken steht erst einen Augenblick da, dann ändert sich die Liste. `run` ist beim Tipp schon an seine Zeile und ihre Datenbank gebunden:
+ * Wer inzwischen weitergeht, verliert den Haken nicht, und er trifft nichts anderes. Verschwindet die App, geschieht es sofort.
+ */
+export function afterTick(run: () => unknown) {
+  const now = () => { clearTimeout(wait); document.removeEventListener("visibilitychange", now); run(); };
+  const wait = setTimeout(now, TICK_MS);
+  document.addEventListener("visibilitychange", now);
+}
+
 /** Zeilen und was sie tun, an einer Stelle geschrieben: `row` merkt sich die Handlung zur Kennung. */
 export function nativeRows() {
-  const taps = new Map<string, () => unknown>(), acts = new Map<string, (value?: string) => unknown>();
+  const taps = new Map<string, () => unknown>(), acts = new Map<string, (value?: string) => unknown>(), checks = new Map<string, () => unknown>();
   return {
     row(row: Omit<NativeRow, "actions">, tap: () => unknown, actions: readonly (NativeAction & { run: (value?: string) => unknown })[] = []): NativeRow {
       taps.set(row.id, tap);
       for (const a of actions) acts.set(row.id + "\n" + a.id, a.run);
+      const done = row.lead && "check" in row.lead ? actions.find((a) => a.leaves) : undefined;
+      if (done) checks.set(row.id, () => done.run());
       return { ...row, ...(actions.length ? { actions: actions.map(({ run: _, edge, ...a }) => ({ ...a, ...(edge && phoneGestures.get() !== "off" ? { edge } : {}) })) } : {}) };
     },
-    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string, value?: string) => { acts.get(id + "\n" + action)?.(value); } },
+    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string, value?: string) => { acts.get(id + "\n" + action)?.(value); },
+      /** Das Kästchen vor der Zeile. */ check: (id: string) => { const run = checks.get(id); if (run) afterTick(run); } },
   };
 }
 

@@ -122,9 +122,10 @@ struct GalleryCard: View {
     let store: ScreenStore
     let row: RowModel
     let size: String
+    @Environment(\.seat) private var seat
 
     var body: some View {
-        Button { store.tap(.list, row) } label: {
+        Button { store.tap(.list, row, seat: seat) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 if let cover = row.cover { CoverView(store: store, cover: cover).frame(height: size == "small" ? 88 : size == "large" ? 200 : 120) }
                 VStack(alignment: .leading, spacing: 4) {
@@ -184,6 +185,7 @@ struct SpanChart: View {
     let store: ScreenStore
     let list: ListModel
     let axis: ListModel.Axis
+    @Environment(\.seat) private var seat
 
     private static let now = "now"
     private static let height: CGFloat = 60
@@ -203,7 +205,7 @@ struct SpanChart: View {
                                 ForEach(list.sections) { section(list, $0, room.size.width) }
                                 if list.more == true {
                                     ProgressView().frame(width: room.size.width, height: 44).modifier(Pinned())
-                                        .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })").onAppear { store.act(.list, "more") }
+                                        .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })").onAppear { store.act(.list, seat: seat, "more") }
                                 }
                             }
                             .padding(.bottom, 72)
@@ -284,7 +286,7 @@ struct SpanChart: View {
 
     @ViewBuilder private func section(_ list: ListModel, _ section: SectionModel, _ seen: CGFloat) -> some View {
         if let title = section.title {
-            Button { Haptics.shared.play(.selection); store.act(.list, "toggle", section.id) } label: {
+            Button { Haptics.shared.play(.selection); store.act(.list, seat: seat, "toggle", section.id) } label: {
                 HStack(spacing: 6) {
                     if let state = section.state { GroupMark(state: state) }
                     Text(title).font(.subheadline.weight(.semibold))
@@ -323,7 +325,7 @@ struct SpanChart: View {
                     .accessibilityHidden(true)
                 away(x(span[0]), x(span[1] + 1), seen)
             }
-            Button { store.tap(.list, row) } label: {
+            Button { store.tap(.list, row, seat: seat) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     if let emoji = row.lead?.emoji { Text(emoji) }
                     Text(row.title).font(.body).lineLimit(1).strikethrough(row.lead?.on == true, color: Palette.quiet)

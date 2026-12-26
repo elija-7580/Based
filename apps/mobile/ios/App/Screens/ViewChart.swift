@@ -36,10 +36,14 @@ struct ChartSections: View {
     let store: ScreenStore
     let title: String
     let chart: ChartModel
+    @Environment(\.seat) private var seat
+    @AccessibilityFocusState private var heard: Bool
 
     var body: some View {
         Section {
             ChartPlot(title: title, chart: chart, picked: chart.picked?.id, pick: pick)
+                .accessibilityFocused($heard)
+                .onChange(of: chart.picked?.id) { _, id in tell(id) }
                 .padding(.vertical, 8)
                 .listRowBackground(Palette.card).listRowSeparator(.hidden)
         } footer: { footer }
@@ -52,7 +56,12 @@ struct ChartSections: View {
 
     private func pick(_ id: String) {
         Haptics.shared.play(.selection)
-        store.act(.list, "pick", id)
+        store.act(.list, seat: seat, "pick", id)
+    }
+
+    /// The rows appear below, out of earshot. Once they are gone, so is their "Close", and VoiceOver goes back to the chart.
+    private func tell(_ id: String?) {
+        if id == nil { heard = true } else if let title = chart.picked?.title { UIAccessibility.post(notification: .announcement, argument: title) }
     }
 
     @ViewBuilder private var footer: some View {
@@ -84,6 +93,10 @@ struct ChartPlot: View {
     var picked: String?
     var pick: ((String) -> Void)?
     @ScaledMetric(relativeTo: .caption2) private var unit: CGFloat = 1
+    /// So many values are named where it only shows.
+    private static let few = 5
+    /// So many lying bars are one picture. A single one of all 200 would be taller than what the screen can hold.
+    private static let piece = 40
 
     var body: some View {
         if let number = chart.number { figure(number) } else {
@@ -112,7 +125,7 @@ struct ChartPlot: View {
     /// A bar needs room for its own value and name. When all of them don't fit, they are pushed sideways.
     private var slot: CGFloat {
         let letters = chart.values ? chart.marks.map(\.text.count).max() ?? 0 : 0
-        return max(44, min(120, CGFloat(letters) * 7 + 12)) * unit
+        return max(44, min(180, CGFloat(letters) * 7 + 12)) * unit
     }
 
     private var bars: some View {
@@ -121,7 +134,7 @@ struct ChartPlot: View {
             let width = pick == nil ? room.size.width : max(room.size.width, slot * count)
             ScrollView(.horizontal, showsIndicators: false) {
                 StandingBars(chart: chart, picked: picked, slot: width / count, need: slot)
-                    .chartOverlay { proxy in ChartTap(proxy: proxy) { at, plot in choose(at.x / plot.width) } }
+                    .chartOverlay { proxy in ChartTap(proxy: proxy) { at, plot in choose(at.x / plot.width, of: chart.marks) } }
                     .frame(width: width, height: room.size.height)
             }
             .scrollDisabled(width <= room.size.width + 1)
@@ -134,7 +147,7 @@ struct ChartPlot: View {
     private var line: some View {
         GeometryReader { room in
             LinePlot(chart: chart, picked: picked, slot: room.size.width / CGFloat(max(1, chart.marks.count)), need: slot)
-                .chartOverlay { proxy in ChartTap(proxy: proxy) { at, plot in choose(at.x / plot.width) } }
+                .chartOverlay { proxy in ChartTap(proxy: proxy) { at, plot in choose(at.x / plot.width, of: chart.marks) } }
         }
         .frame(height: height)
         .allowsHitTesting(pick != nil)
@@ -142,12 +155,33 @@ struct ChartPlot: View {
     }
 
     private var lying: some View {
-        let marks = pick == nil ? Array(chart.marks.prefix(5)) : chart.marks
-        return LyingBars(chart: chart, marks: marks, picked: picked, names: 104 * unit)
-            .chartOverlay { proxy in ChartTap(proxy: proxy) { at, plot in choose(at.y / plot.height) } }
-            .frame(height: CGFloat(marks.count) * 44 * max(1, unit))
+        let marks = pick == nil ? Array(chart.marks.prefix(Self.few)) : chart.marks
+        let row = 44 * max(1, unit)
+        return VStack(alignment: .leading, spacing: 4) {
+            GeometryReader { room in
+                VStack(spacing: 0) {
+                    ForEach(Array(stride(from: 0, to: marks.count, by: Self.piece)), id: \.self) { start in
+                        // Large text leaves the bars at least half of the width.
+                        lyingPart(Array(marks[start..<min(marks.count, start + Self.piece)]), names: min(104 * unit, room.size.width * 0.45), row: row)
+                    }
+                }
+            }
+            .frame(height: CGFloat(marks.count) * row)
             .allowsHitTesting(pick != nil)
             .modifier(words)
+            others
+        }
+    }
+
+    private func lyingPart(_ marks: [ChartModel.Mark], names: CGFloat, row: CGFloat) -> some View {
+        LyingBars(chart: chart, marks: marks, picked: picked, names: names)
+            .chartOverlay { proxy in ChartTap(proxy: proxy) { at, plot in choose(at.y / plot.height, of: marks) } }
+            .frame(height: CGFloat(marks.count) * row)
+    }
+
+    /// What a chart that only shows leaves out.
+    @ViewBuilder private var others: some View {
+        if pick == nil, chart.marks.count > Self.few { Text("\(chart.marks.count - Self.few) more").font(.footnote).foregroundStyle(Palette.quiet) }
     }
 
     private var round: some View {
@@ -158,7 +192,12 @@ struct ChartPlot: View {
                 .frame(width: min(260, height), height: min(260, height))
                 .allowsHitTesting(pick != nil)
                 .modifier(words)
-            if chart.legend { VStack(spacing: 0) { ForEach(chart.marks.prefix(pick == nil ? 5 : 200)) { legend($0) } } }
+            if chart.legend {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(chart.marks.prefix(pick == nil ? Self.few : chart.marks.count)) { legend($0) }
+                    others
+                }
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -175,31 +214,35 @@ struct ChartPlot: View {
             RoundedRectangle(cornerRadius: 3, style: .continuous).fill(chart.color(mark)).frame(width: 12, height: 12).accessibilityHidden(true)
             Text(mark.label).fontWeight(picked == mark.id ? .semibold : .regular).foregroundStyle(Color.primary).multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            Text(mark.text).monospacedDigit().foregroundStyle(Palette.quiet)
+            if chart.values { Text(mark.text).monospacedDigit().foregroundStyle(Palette.quiet) }
         }
         .font(.subheadline)
     }
 
     /// Values share the plot evenly, so the place of the finger says which one it is. Nobody has to hit a small bar.
-    private func choose(_ part: CGFloat) {
-        guard part.isFinite, !chart.marks.isEmpty else { return }
-        let at = min(chart.marks.count - 1, max(0, Int(part * CGFloat(chart.marks.count))))
-        pick?(chart.marks[at].id)
+    private func choose(_ part: CGFloat, of marks: [ChartModel.Mark]) {
+        guard part.isFinite, !marks.isEmpty else { return }
+        let at = min(marks.count - 1, max(0, Int(part * CGFloat(marks.count))))
+        pick?(marks[at].id)
     }
 
-    /// Clockwise from the top, as the slices lie.
+    /// Clockwise from the top, as the slices lie. The hole of a ring belongs to none of them.
     private func chooseSlice(_ at: CGPoint, _ size: CGSize) {
         let x = Double(at.x - size.width / 2), y = Double(at.y - size.height / 2)
-        guard hypot(x, y) <= Double(max(size.width, size.height)) / 2 else { return }
-        let sum = chart.marks.reduce(0) { $0 + max(0, $1.value) }
+        let away = hypot(x, y), edge = Double(min(size.width, size.height)) / 2
+        guard away <= edge, chart.kind != "donut" || away >= edge * Double(Slices.hole) else { return }
+        let slices = chart.marks.filter { $0.value > 0 }
+        let sum: Double = slices.reduce(0) { $0 + $1.value }
         guard sum > 0 else { return }
         var turn = atan2(x, -y) / (2 * Double.pi)
         if turn < 0 { turn += 1 }
         var seen = 0.0
-        for mark in chart.marks {
-            seen += max(0, mark.value) / sum
-            if turn <= seen { pick?(mark.id); return }
+        for mark in slices {
+            seen += mark.value / sum
+            if turn < seen { pick?(mark.id); return }
         }
+        // The parts rarely add up to exactly one.
+        if let last = slices.last { pick?(last.id) }
     }
 }
 
@@ -348,12 +391,13 @@ private struct LyingBars: View {
 }
 
 private struct Slices: View {
+    static let hole: CGFloat = 0.58
     let chart: ChartModel
     let picked: String?
 
     var body: some View {
         Chart(chart.marks) { mark in
-            SectorMark(angle: .value("Value", max(0, mark.value)), innerRadius: .ratio(chart.kind == "donut" ? 0.58 : 0), angularInset: 1)
+            SectorMark(angle: .value("Value", max(0, mark.value)), innerRadius: .ratio(chart.kind == "donut" ? Self.hole : 0), angularInset: 1)
                 .foregroundStyle(chart.color(mark))
                 .opacity(picked == nil || picked == mark.id ? 1 : 0.4)
         }
@@ -366,20 +410,46 @@ private struct ChartWords: ViewModifier {
     let title: String
     let chart: ChartModel
     let pick: ((String) -> Void)?
+    /// The value VoiceOver stands on, where there are too many for a list of actions.
+    @State private var at: Int?
+    private static let most = 24
 
-    func body(content: Content) -> some View {
-        let sound = ChartSound(title: title, chart: chart)
-        return content
+    @ViewBuilder func body(content: Content) -> some View {
+        if let pick, chart.marks.count > Self.most {
+            spoken(content, stand ?? ChartSound(title: title, chart: chart).summary)
+                .accessibilityHint("Swipe up or down to go through the values, double-tap to show the rows")
+                .accessibilityAdjustableAction { turn($0) }
+                .accessibilityAction { if let at, chart.marks.indices.contains(at) { pick(chart.marks[at].id) } }
+        } else {
+            spoken(content, ChartSound(title: title, chart: chart).summary)
+                .accessibilityActions { actions }
+        }
+    }
+
+    private func spoken(_ content: Content, _ value: String) -> some View {
+        content
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Chart of \(title)")
-            .accessibilityValue(sound.summary)
-            .accessibilityChartDescriptor(sound)
-            .accessibilityActions { actions }
+            .accessibilityValue(value)
+            .accessibilityChartDescriptor(ChartSound(title: title, chart: chart))
             .accessibilityIdentifier("chart-plot")
     }
 
     @ViewBuilder private var actions: some View {
-        if let pick { ForEach(chart.marks.prefix(24)) { mark in Button("Show \(mark.label), \(mark.text)") { pick(mark.id) } } }
+        if let pick { ForEach(chart.marks) { mark in Button("Show \(mark.label), \(mark.text)") { pick(mark.id) } } }
+    }
+
+    private var stand: String? {
+        guard let at, chart.marks.indices.contains(at) else { return nil }
+        return "\(chart.marks[at].label), \(chart.marks[at].text)"
+    }
+
+    private func turn(_ way: AccessibilityAdjustmentDirection) {
+        switch way {
+        case .increment: at = min(chart.marks.count - 1, (at ?? -1) + 1)
+        case .decrement: at = max(0, (at ?? 1) - 1)
+        @unknown default: break
+        }
     }
 }
 
@@ -393,11 +463,22 @@ private struct ChartSound: AXChartDescriptorRepresentable {
         return chart.marks.count == 1 ? "\(most.label), \(most.text)" : "\(chart.marks.count) values. Highest: \(most.label), \(most.text)."
     }
 
+    /// Two groups may have the same name. The audio graph tells its values apart by nothing else.
+    private var names: [String] {
+        var count: [String: Int] = [:]
+        return chart.marks.map { mark in
+            let n = (count[mark.label] ?? 0) + 1
+            count[mark.label] = n
+            return n == 1 ? mark.label : "\(mark.label) (\(n))"
+        }
+    }
+
     func makeChartDescriptor() -> AXChartDescriptor {
         let low: Double = min(0, chart.marks.map(\.value).min() ?? 0)
-        let x = AXCategoricalDataAxisDescriptor(title: "Group", categoryOrder: chart.marks.map(\.label))
+        let names = self.names
+        let x = AXCategoricalDataAxisDescriptor(title: "Group", categoryOrder: names)
         let y = AXNumericDataAxisDescriptor(title: "Value", range: low...chart.top, gridlinePositions: []) { $0.formatted() }
-        let points = chart.marks.map { AXDataPoint(x: $0.label, y: $0.value, additionalValues: [], label: "\($0.label), \($0.text)") }
+        let points = zip(names, chart.marks).map { name, mark in AXDataPoint(x: name, y: mark.value, additionalValues: [], label: "\(name), \(mark.text)") }
         let series = AXDataSeriesDescriptor(name: title, isContinuous: chart.kind == "line" || chart.kind == "area", dataPoints: points)
         return AXChartDescriptor(title: title, summary: summary, xAxis: x, yAxis: y, additionalAxes: [], series: [series])
     }

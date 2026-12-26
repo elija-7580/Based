@@ -92,7 +92,7 @@ enum MailInk {
         let made = NSMutableAttributedString()
         for line in lines {
             let style = block(line.kind, line.start == true, 1)
-            for run in line.runs { made.append(NSAttributedString(string: run.t, attributes: attributes(style, MailLook(run)))) }
+            for run in line.runs { made.append(NSAttributedString(string: MailPen.clean(run.t), attributes: attributes(style, MailLook(run)))) }
             made.append(NSAttributedString(string: "\n", attributes: attributes(style, MailLook())))
         }
         if made.length == 0 { made.append(NSAttributedString(string: "\n", attributes: attributes(block("text", false, 1), MailLook()))) }
@@ -136,7 +136,8 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     private(set) var empty = true
 
     @ObservationIgnored private(set) var lines: [MailLine] = []
-    @ObservationIgnored var changed: (([MailLine]) -> Void)?
+    /// What the lines are now. The answer says that the workspace has them.
+    @ObservationIgnored var changed: (([MailLine], @escaping () -> Void) -> Void)?
     /// The line up to the caret, whenever an "@" stands in it. The workspace knows whether that is a question.
     @ObservationIgnored var asked: ((String) -> Void)?
     /// Makes an address out of what was typed, or nothing.
@@ -148,7 +149,14 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     @ObservationIgnored private var applying = false
     /// Breaks just typed: the lines behind them go on with the list, they do not begin a new one.
     @ObservationIgnored private var broken: NSRange?
-    @ObservationIgnored private var question = ""
+    @ObservationIgnored private(set) var question = ""
+    /// Counts the texts put in from outside. What was asked about an earlier one no longer has a place here.
+    @ObservationIgnored private var edition = 0
+    /// How often the lines went to the workspace, and how many of these it has answered.
+    @ObservationIgnored private var sent = 0
+    @ObservationIgnored private var heard = 0
+    /// Lines of the workspace that came while a word was being composed.
+    @ObservationIgnored private var waiting: [MailLine]?
     @ObservationIgnored private var size: DynamicTypeSize?
     private struct Moment { let text: NSAttributedString; let at: NSRange }
 
@@ -178,6 +186,9 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
 
     func load(_ next: [MailLine]) {
         lines = next
+        edition += 1
+        heard = sent
+        waiting = nil
         let nothing = Self.blank(next)
         if nothing != empty { empty = nothing }
         question = ""
@@ -189,7 +200,22 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
         view.selectedRange = NSRange(location: 0, length: 0)
         applying = false
         settle(again: true)
+        // As the field says it, so that leaving it untouched is no change.
+        lines = read()
         view.invalidateIntrinsicContentSize()
+    }
+
+    /// The workspace has written the lines of this text anew. What the hand wrote is on its way there and counts more.
+    func renew(_ next: [MailLine]) {
+        guard sent == heard, next != lines else { return }
+        guard let view else { load(next); return }
+        if view.markedTextRange != nil { waiting = next; return }
+        let caret = view.selectedRange.location, writing = view.isFirstResponder
+        load(next)
+        guard writing, view.textStorage.length > 0 else { return }
+        let place = min(caret, view.textStorage.length - 1)
+        view.selectedRange = NSRange(location: (view.textStorage.string as NSString).rangeOfComposedCharacterSequence(at: place).location, length: 0)
+        settle(again: true)
     }
 
     /// Text sizes chosen in iOS count for what is already written.
@@ -232,12 +258,22 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
 
     private func tell() {
         guard let view, view.markedTextRange == nil else { return }
-        let now = read()
-        guard now != lines else { return }
+        let now = read(), held = waiting
+        waiting = nil
+        guard now != lines else {
+            if let held { renew(held) }
+            return
+        }
         lines = now
         let nothing = Self.blank(now)
         if nothing != empty { empty = nothing }
-        changed?(now)
+        guard let changed else { return }
+        sent += 1
+        let mine = sent
+        changed(now) { [weak self] in
+            guard let self else { return }
+            self.heard = max(self.heard, mine)
+        }
     }
 
     // MARK: Changing
@@ -336,7 +372,7 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
     }
 
     /// Line breaks of every kind become the one that ends a line here; other signs nobody sees stay out.
-    private static func clean(_ text: String) -> String {
+    fileprivate static func clean(_ text: String) -> String {
         guard text.unicodeScalars.contains(where: { odd($0) }) else { return text }
         var made = text.replacingOccurrences(of: "\r\n", with: "\n")
         for sign in ["\r", "\u{2028}", "\u{2029}", "\u{85}", "\u{0B}", "\u{0C}"] { made = made.replacingOccurrences(of: sign, with: "\n") }
@@ -369,13 +405,13 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
         replace(view.selectedRange, Self.clean(text), typing)
     }
 
-    /// Puts words in the place of the last ones before the caret, for what was chosen from a list.
-    func insert(_ text: String, over count: Int) {
-        guard let view else { return }
-        let caret = view.selectedRange.location, from = max(0, caret - count)
+    /// Puts words in the place of the last ones before the caret, for what was chosen from a list. Only while the line up to
+    /// the caret (`question`) is still the one that was asked about.
+    func insert(_ text: String, over count: Int, of before: String) {
+        guard let view, view.isEditable, view.markedTextRange == nil, before == question, count > 0, count <= (before as NSString).length else { return }
         var look = typing
         look.link = ""
-        replace(NSRange(location: from, length: caret - from), Self.clean(text), look)
+        replace(NSRange(location: view.selectedRange.location - count, length: count), Self.clean(text), look)
     }
 
     func toggle(_ mark: String) {
@@ -441,24 +477,24 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
             input.clearButtonMode = .whileEditing
             input.accessibilityIdentifier = "mail-link"
         }
-        let words = (view.textStorage.string as NSString).substring(with: at)
+        let words = (view.textStorage.string as NSString).substring(with: at), text = edition
         ask.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.focus() })
-        if !old.isEmpty { ask.addAction(UIAlertAction(title: "Remove link", style: .destructive) { [weak self] _ in self?.connect(at, words, "", "") }) }
+        if !old.isEmpty { ask.addAction(UIAlertAction(title: "Remove link", style: .destructive) { [weak self] _ in self?.connect(at, words, "", "", in: text) }) }
         ask.addAction(UIAlertAction(title: "Done", style: .default) { [weak self, weak ask] _ in
             let typed = (ask?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard let self else { return }
-            if typed.isEmpty { if old.isEmpty { self.focus() } else { self.connect(at, words, "", "") }; return }
+            if typed.isEmpty { if old.isEmpty { self.focus() } else { self.connect(at, words, "", "", in: text) }; return }
             self.address?(typed) { [weak self] href in
-                if let href { self?.connect(at, words, href, typed) } else { self?.refuse() }
+                if let href { self?.connect(at, words, href, typed, in: text) } else { self?.refuse() }
             }
         })
         host.present(ask, animated: true)
     }
 
     /// Only where the words still stand: the workspace may have written the text anew in the meantime.
-    private func connect(_ at: NSRange, _ words: String, _ href: String, _ typed: String) {
+    private func connect(_ at: NSRange, _ words: String, _ href: String, _ typed: String, in text: Int) {
         focus()
-        guard let storage = view?.textStorage, at.upperBound <= storage.length, (storage.string as NSString).substring(with: at) == words else { return }
+        guard text == edition, let storage = view?.textStorage, at.upperBound <= storage.length, (storage.string as NSString).substring(with: at) == words else { return }
         if at.length == 0 {
             var look = typing
             look.link = href

@@ -13,12 +13,15 @@ struct ListScreen: View {
     /// The group the field for a new row stands in. Nil while there is none.
     @State var entry: String?
     @State private var draft = ""
+    /// The draft came back, because the workspace was elsewhere by then. It waits without calling the keyboard.
+    @State private var waits = false
     /// Return takes the focus for a moment. That is no farewell.
     @State private var stays = false
     @FocusState private var focus: Field?
     private enum Field { case entry, search }
 
     private var list: ListModel? { store.lists[page] }
+    var seat: String? { list?.seat }
     private var root: Bool { store.roots.contains("list:" + page) }
     /// Who stands where nothing is yet.
     private var figure: (name: String, tone: String)? {
@@ -45,6 +48,8 @@ struct ListScreen: View {
             .onChange(of: focus) { old, new in if old == .entry, new == nil, !stays { close() } }
             // Coming back, the workspace shows everything again: the field must not claim otherwise.
             .onChange(of: list?.searching) { _, new in if new != true, focus != .search { closeSearch() } }
+            // Last, so that the bar below and the sheet have it too.
+            .environment(\.seat, list?.seat)
     }
 
     @ViewBuilder private var content: some View {
@@ -55,7 +60,7 @@ struct ListScreen: View {
             case .timeline: timeline(list)
             case .table: table(list)
             case .map: if let map = list.map { places(list, map) } else { rows }
-            case .form: if let form = list.form { QuestionScreen(store: store, page: page, form: form) { head(list) } } else { rows }
+            case .form: if let form = list.form { QuestionScreen(store: store, page: page, form: form) { head(list); notes(list) }.id(list.seat) } else { rows }
             case .calendar, .chart, .dashboard, nil: rows
             }
         } else { rows }
@@ -70,6 +75,11 @@ struct ListScreen: View {
                 let end = list.create != nil && entry != shown.id ? Self.dayEnd : shown.rows.last?.id
                 if let end { withAnimation(.snappy) { reader.scrollTo(end, anchor: .bottom) } }
             }
+            // The rows of a value stand below the chart, maybe far below. As little as brings the first of them into sight.
+            .onChange(of: list?.chart?.picked?.id) {
+                guard let first = list?.chart?.picked?.rows.first?.id else { return }
+                withAnimation(.snappy) { reader.scrollTo(first) }
+            }
         }
     }
 
@@ -77,24 +87,22 @@ struct ListScreen: View {
         List {
             if let list {
                 head(list)
-                if let notes = list.notes, !notes.isEmpty {
-                    Section { ForEach(notes) { note in NoteCard(note: note) { store.act(.list, "button", note.id, $0.id) }.listRowBackground(Palette.card) } }
-                }
+                notes(list)
                 if let month = list.month {
                     Section {
-                        MonthView(model: month) { store.act(.list, "day", $0) } turn: { store.act(.list, "month", $0) }
+                        MonthView(model: month) { store.act(.list, seat: list.seat, "day", $0) } turn: { store.act(.list, seat: list.seat, "month", $0) }
                             .listRowBackground(Palette.card).listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8))
                     }
                 }
                 if entry == Self.top, let create = list.create { Section { entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "") } }
-                if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle", figure: figure) { closeSearch(); store.act(.list, "clear") } } }
+                if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle", figure: figure) { closeSearch(); store.act(.list, seat: list.seat, "clear") } } }
                 if let chart = list.chart { ChartSections(store: store, title: list.title, chart: chart) }
                 if let dashboard = list.dashboard { WidgetSections(store: store, dashboard: dashboard) }
                 ForEach(list.sections) { section(list, $0) }
                 if list.more == true {
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
                         .id("more-\(list.sections.reduce(list.chart?.picked?.rows.count ?? 0) { $0 + $1.rows.count })")
-                        .onAppear { store.act(.list, "more") }
+                        .onAppear { store.act(.list, seat: list.seat, "more") }
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -106,6 +114,15 @@ struct ListScreen: View {
     }
 
     // MARK: Head
+
+    /// Why this can only be read, and the way out of it.
+    @ViewBuilder private func notes(_ list: ListModel) -> some View {
+        if let notes = list.notes, !notes.isEmpty { Section { ForEach(notes) { reason(list, $0).listRowBackground(Palette.card) } } }
+    }
+
+    private func reason(_ list: ListModel, _ note: NoteModel) -> some View {
+        NoteCard(note: note) { store.act(.list, seat: list.seat, "button", note.id, $0.id) }
+    }
 
     private func head(_ list: ListModel) -> some View {
         Section {
@@ -119,7 +136,7 @@ struct ListScreen: View {
         if let scopes = list.scopes, let first = scopes.first {
             let chosen = list.scope ?? first.id, name = list.scopeLabel ?? "Project", symbol = list.scopeSymbol ?? "folder"
             Menu {
-                Picker(name, selection: Binding(get: { chosen }, set: { Haptics.shared.play(.selection); store.act(.list, "scope", $0) })) {
+                Picker(name, selection: Binding(get: { chosen }, set: { Haptics.shared.play(.selection); store.act(.list, seat: list.seat, "scope", $0) })) {
                     ForEach(scopes) { Text($0.label).tag($0.id) }
                 }
             } label: {
@@ -137,7 +154,7 @@ struct ListScreen: View {
         let nameless = list.views.isEmpty && (list.tabs?.count ?? 0) < 2
         return ScreenControls(store: store, part: .list, note: root && nameless ? list.detail ?? "" : nil, tabs: list.tabs ?? [], tab: list.tab, views: list.views, tools: list.tools,
                               find: list.views.isEmpty || list.form != nil || list.dashboard != nil ? nil : "Search this list", searches: searches) {
-            if searches { closeSearch(); store.act(.list, "search", "") } else { searches = true; focus = .search }
+            if searches { closeSearch(); store.act(.list, seat: list.seat, "search", "") } else { searches = true; focus = .search }
         } extra: { scope(list) }
     }
 
@@ -150,14 +167,14 @@ struct ListScreen: View {
                 .submitLabel(.search).autocorrectionDisabled().textInputAutocapitalization(.never)
         }
         .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
-        .onChange(of: words) { store.act(.list, "search", words) }
+        .onChange(of: words) { store.act(.list, seat: seat, "search", words) }
     }
 
     // MARK: Rows
 
     @ViewBuilder private func section(_ list: ListModel, _ section: SectionModel) -> some View {
         let rows = store.rows(section.rows)
-        if section.faces == true { FaceShelf(title: section.title, rows: rows) { store.tap(.list, $0) } }
+        if section.faces == true { FaceShelf(title: section.title, rows: rows) { store.tap(.list, $0, seat: list.seat) } }
         else if section.title != nil || !rows.isEmpty {
             Section {
                 ForEach(rows) { row in
@@ -183,7 +200,7 @@ struct ListScreen: View {
             Text(String(section.count ?? section.rows.count)).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
             Spacer(minLength: 8)
             if month.day != month.today {
-                Button("Today") { Haptics.shared.play(.selection); store.act(.list, "day", month.today) }
+                Button("Today") { Haptics.shared.play(.selection); store.act(.list, seat: seat, "day", month.today) }
                     .font(.subheadline.weight(.medium)).foregroundStyle(Palette.accent).frame(minHeight: 44).contentShape(Rectangle())
                     .buttonStyle(.plain).accessibilityIdentifier("list-today")
             }
@@ -194,7 +211,7 @@ struct ListScreen: View {
     private func header(_ title: String, _ section: SectionModel) -> some View {
         Button {
             Haptics.shared.play(.selection)
-            store.act(.list, "toggle", section.id)
+            store.act(.list, seat: seat, "toggle", section.id)
         } label: {
             HStack(spacing: 6) {
                 if let state = section.state { GroupMark(state: state) }
@@ -217,7 +234,7 @@ struct ListScreen: View {
         let before = to < rows.count ? rows[to] : nil
         guard before?.id != rows[at].id, let next = before ?? rows.last, next.id != rows[at].id else { return }
         Haptics.shared.play(.medium)
-        store.act(.list, "move", rows[at].id, next.id, before == nil ? "after" : "before", group)
+        store.act(.list, seat: seat, "move", rows[at].id, next.id, before == nil ? "after" : "before", group)
     }
 
     // MARK: Board
@@ -228,6 +245,7 @@ struct ListScreen: View {
             if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon).padding(.horizontal, 4) }
             if hasControls(list) { controls(list) }
             if searches { searchField.padding(.top, 4) }
+            ForEach(list.notes ?? []) { reason(list, $0).padding(12).background(Palette.card, in: Self.card).padding(.top, 8) }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
     }
@@ -275,7 +293,7 @@ struct ListScreen: View {
                     }
                     ForEach(store.rows(section.rows)) { card(list, $0, in: section) }
                     if let count = section.count, count > section.rows.count {
-                        Color.clear.frame(height: 1).id("more-\(section.rows.count)").onAppear { store.act(.list, "more") }
+                        Color.clear.frame(height: 1).id("more-\(section.rows.count)").onAppear { store.act(.list, seat: list.seat, "more") }
                     }
                 }
                 .padding(.horizontal, 8).padding(.bottom, 24)
@@ -314,7 +332,7 @@ struct ListScreen: View {
                 }
                 if list.more == true {
                     ProgressView().frame(maxWidth: .infinity, minHeight: 44)
-                        .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })").onAppear { store.act(.list, "more") }
+                        .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })").onAppear { store.act(.list, seat: list.seat, "more") }
                 }
             }
         }
@@ -347,7 +365,7 @@ struct ListScreen: View {
             if entry == Self.top, let create = list.create {
                 entryField(create, group: "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
             }
-            PlaceMap(store: store, model: map).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
+            PlaceMap(store: store, model: map).id(list.seat).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
         }
         .background(Palette.ground.ignoresSafeArea())
         .buttonStyle(.borderless)
@@ -362,11 +380,12 @@ struct ListScreen: View {
     }
 
     func drop(_ ids: [String], before: String?, in section: SectionModel) -> Bool {
-        // Text dragged in from another app is no row of this list.
-        guard let id = ids.first, id != before, list?.sections.contains(where: { $0.rows.contains { $0.id == id } }) == true else { return false }
+        // Text dragged in from another app is no row of this list, several rows would arrive as one, and meanwhile the list
+        // may have been locked.
+        guard ids.count == 1, let id = ids.first, id != before, list?.create != nil, list?.sections.contains(where: { $0.rows.contains { $0.id == id } }) == true else { return false }
         Haptics.shared.play(.medium)
         let last = section.rows.last { $0.id != id }?.id
-        store.act(.list, "move", id, before ?? last ?? "", before == nil ? "after" : "before", section.id)
+        store.act(.list, seat: seat, "move", id, before ?? last ?? "", before == nil ? "after" : "before", section.id)
         return true
     }
 
@@ -396,12 +415,13 @@ struct ListScreen: View {
                 .onSubmit { add(to: group) }
         }
         .listRowBackground(Palette.card)
-        .onAppear { focus = .entry }
+        .onAppear { if !waits { focus = .entry } }
     }
 
     func write(in group: String) {
         guard entry != group else { focus = .entry; return }
-        draft = ""
+        if !waits { draft = "" }
+        waits = false
         withAnimation(.snappy) { entry = group }
     }
 
@@ -410,8 +430,9 @@ struct ListScreen: View {
         let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { close(); return }
         Haptics.shared.play(.light)
-        store.act(.list, "add", title, group, entry == Self.top)
+        send(title, to: group, top: entry == Self.top)
         draft = ""
+        waits = false
         stays = true
         focus = .entry
         Task {
@@ -425,9 +446,29 @@ struct ListScreen: View {
     private func close() {
         guard let group = entry else { return }
         let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !title.isEmpty { store.act(.list, "add", title, group == Self.top ? (list?.sections.first { $0.title != nil }?.id ?? "") : group, group == Self.top) }
+        // Another view may stand here by now, without that group.
+        let top = group == Self.top || !holds(group)
         draft = ""
+        waits = false
         withAnimation(.snappy) { entry = nil }
+        if !title.isEmpty { send(title, to: top ? (list?.sections.first { $0.title != nil }?.id ?? "") : group, top: top) }
+    }
+
+    private func holds(_ group: String) -> Bool {
+        guard let list else { return false }
+        return list.sections.contains { $0.id == group } || (list.lanes ?? []).contains { lane in lane.sections.contains { $0.id == group } }
+    }
+
+    /// What did not arrive goes back into the field: one may have left the list with the words still in it.
+    private func send(_ title: String, to group: String, top: Bool) {
+        store.call(ScreenStore.Part.list.rawValue, "add", [title, group, top], seat: seat) { value in
+            guard value as? Bool != true else { return }
+            if entry == nil {
+                waits = true
+                entry = top ? Self.top : group
+            }
+            draft = [title, draft].filter { !$0.isEmpty }.joined(separator: " ")
+        }
     }
 
     // MARK: Undo
@@ -436,7 +477,7 @@ struct ListScreen: View {
         if let note = list?.note {
             HStack(spacing: 12) {
                 Text(note.text).font(.subheadline.weight(.medium))
-                Button(note.button) { store.undo() }
+                Button(note.button) { store.undo(seat: seat) }
                     .font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
             }
             .foregroundStyle(.primary).tint(.primary)
@@ -452,12 +493,13 @@ struct ListScreen: View {
 struct CardRow: View {
     let store: ScreenStore
     let row: RowModel
+    @Environment(\.seat) private var seat
     var body: some View {
         HStack(spacing: 4) {
             if row.lead?.check == true {
-                CheckButton(title: row.title, on: row.lead?.on == true) { store.act(.list, "check", row.id, $0) }
+                CheckButton(title: row.title, on: row.lead?.on == true) { store.act(.list, seat: seat, "check", row.id, $0) }
             }
-            Button { store.tap(.list, row) } label: {
+            Button { store.tap(.list, row, seat: seat) } label: {
                 RowLine(row: row, lines: 2, showsLead: row.lead?.check != true).padding(.vertical, 12)
             }
             .buttonStyle(PressStyle())
@@ -530,7 +572,7 @@ private struct DaySheet: View {
 
     private func choose(_ day: String) {
         Haptics.shared.play(.selection)
-        store.act(.list, "action", asked.row.id, asked.action.id, day)
+        store.act(.list, seat: asked.seat, "action", asked.row.id, asked.action.id, day)
         dismiss()
     }
 

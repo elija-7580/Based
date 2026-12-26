@@ -7,7 +7,7 @@
 import { flushSync } from "react-dom";
 import { linkFrom, tidyLines, type MailLine } from "./mailText.js";
 import type { PanelItem, PanelSection } from "./nativeMirror.js";
-import { useNativePart, type NativeChoice } from "./nativeScreens.js";
+import { useNativePart, type NativeChoice, type NativeRow } from "./nativeScreens.js";
 
 interface Base { id: string; label: string; symbol?: string; detail?: string; disabled?: true }
 export type NativeItem = Base & (
@@ -17,19 +17,20 @@ export type NativeItem = Base & (
   | { kind: "rich"; lines: MailLine[]; rev: number; placeholder?: string }
   /** HTML zum Ansehen, ohne Skripte. Die Hülle holt es über `document`, sobald `rev` wechselt. */
   | { kind: "frame"; rev: number }
-  | { kind: "toggle"; on: boolean }
+  | { kind: "toggle"; on: boolean; /** Was sich außerdem mit der Zeile tun lässt, im Menü an ihrem Ende. */ row?: NativeRow }
   /** Menü mit wenigen Antworten; `segments` zeigt sie nebeneinander. */
   | { kind: "pick" | "segments"; value: string; choices: NativeChoice[] }
   /** Viele Antworten: Das Blatt sucht darin und holt sie über `find`. */
   | { kind: "find"; value: string }
   /** Mehrere kurze Antworten nebeneinander, jede an oder aus. */
   | { kind: "chips"; choices: NativeChoice[] }
-  /** Empfänger: jede Adresse eine Marke. `set` meldet eine dazu (an) oder weg (aus); `false` heißt: Das ist keine Adresse, der Text bleibt stehen. */
+  /** Empfänger: jede Adresse eine Marke. `set` meldet eine dazu (an) oder weg (aus); zurück kommt `true`, sonst bleibt der Text stehen (`false`: Das ist keine Adresse). */
   | { kind: "people"; people: NativeChoice[] }
   /** Tag („2026-12-25“), mit `time` auch die Uhrzeit („14:30“). `none`: Der Tag darf fehlen, so heißt das dann. */
   | { kind: "date"; value: string; time?: string; min?: string; none?: string }
+  /** Nur die Uhrzeit („09:00“). */ | { kind: "time"; value: string }
   /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
-  | { kind: "info"; value?: string; link?: true }
+  | { kind: "info"; value?: string; link?: true; /** Der Tipp führt auf eine weitere Seite des Blatts: Name und Wert stehen da, am Ende der Pfeil. */ more?: true }
   | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true }
   /** Foto, Kamera oder Datei wählen; sie kommt in Stücken über `take`. */
   | { kind: "attach" });
@@ -41,7 +42,7 @@ export interface NativeForm {
   sections: (Omit<PanelSection, "items"> & { items: (NativeItem | PanelItem)[] })[];
   /** Auswahl mit Suchfeld (nativeMirror.ts); meldet `search`. */ search?: { placeholder: string; value: string }; tabs?: { id: string; choices: NativeChoice[] };
   /** Knopf rechts oben; ohne ihn steht dort nichts. Links steht `close` (sonst „Cancel“ bzw. „Done“). */
-  save?: { label: string; disabled?: true }; close?: string; busy?: true; error?: string;
+  save?: { label: string; disabled?: true }; close?: string; /** Eine Seite tiefer: Links oben steht der Pfeil zurück, er meldet sich mit `press` und dieser Kennung. */ back?: string; busy?: true; error?: string;
   /** Beginnt auf halber Höhe. */ half?: true; /** Angefangenes: Wegwischen fragt erst nach. */ dirty?: true;
 }
 /** Was ein Knopf der Hülle noch aufträgt: in die Zwischenablage legen oder das Teilen-Blatt von iOS öffnen. */
@@ -49,7 +50,7 @@ export type NativeErrand = { copy: string } | { share: string } | void;
 export interface NativeFormHandlers {
   /** Datum mit Uhrzeit: „2026-12-25 14:30“. Schalter: Wahrheitswert. Chips: Kennung und an oder aus. */
   set?: (id: string, value: string | boolean, on?: boolean) => unknown;
-  press?: (id: string) => NativeErrand | Promise<NativeErrand>;
+  press?: (id: string) => NativeErrand | Promise<NativeErrand>; /** Ein Tipp auf eine Zeile (`row` mit `tap`). */ tap?: (id: string) => void;
   find?: (id: string, words: string) => NativeChoice[] | Promise<NativeChoice[]>;
   /** Zeilen eines Felds mit Formatierung. */ lines?: (id: string, lines: MailLine[]) => void; /** Das HTML zu `frame`. */ document?: (id: string) => string | undefined;
   /** Die Hand hat ein Feld verlassen. */ leave?: (id: string) => void;
@@ -70,7 +71,7 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
   useNativePart("form", form, {
     // Sofort übernommen: „Save“ kommt gleich danach und muss den Buchstaben davor schon kennen.
     set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
-    press: async (id: string) => (await on.press?.(id)) ?? null,
+    press: async (id: string) => (await on.press?.(id)) ?? null, tap: (id: string) => { on.tap?.(id); },
     find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
     lines: (id: string, lines: unknown) => { flushSync(() => on.lines?.(id, tidyLines(lines))); }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
     take: async (id: string, name: string, type: string, size: number, at: number, data: string) => (await on.take?.(id, name, type, size, at, data)) ?? null,

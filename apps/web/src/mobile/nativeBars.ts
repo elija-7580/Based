@@ -39,9 +39,9 @@ const HEAD_BUTTONS = ":is(.area-actions, .area-more, .page-tools, .phone-home-to
 /** Eine Zeile „an der Seite“ ist ein Popover ohne `open`; am Telefon nimmt auch sie den ganzen Schirm. Ein geschlossenes Popover von Astryx steht mit `aria-modal` weiter im Baum. */
 const MODAL = ":is(dialog[open], [aria-modal=true]:not(dialog, [popover]:not(:popover-open) *), dialog:has(.row-peek-body)):not([data-native-sheet])";
 /** Was über einem Schirm aus SwiftUI liegt und einen Tipp braucht: Hinweise mit „Undo“, wartende Aufnahmen. */
-const ISLAND = ".based-toast, .phone-pending, .app-notice, .vh-toast";
+const ISLAND = ".based-toast, .app-notice, .vh-toast";
 /** Auswahl und Blätter einer Liste (Filter, Sort …): über einem Schirm aus SwiftUI bekommt das Web dafür alle Finger. */
-const OVER = ".dbui-popover";
+const OVER = ".dbui-popover:not([data-native-sheet])";
 /** Am ersten Wort erkennt man, was anlegt; jeder Bereich nennt es gleich (elements.md, „Knöpfe und Menüs“). */
 const CREATES = /^(new|compose)\b/i;
 const ids = new WeakMap<Element, string>();

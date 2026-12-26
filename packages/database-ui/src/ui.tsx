@@ -266,7 +266,7 @@ const PATHS: Record<string, string> = {
 
 export function Icon({ name, size = 16, label }: { name: string; size?: number; label?: string }) {
   return (
-    <svg className="dbui-icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"
+    <svg className="dbui-icon" data-icon={"db-" + name} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"
       strokeLinejoin="round" role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       <path d={PATHS[name] ?? PATHS.more} />
     </svg>

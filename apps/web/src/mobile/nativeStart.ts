@@ -34,7 +34,7 @@ export interface NativeStartStep {
   cards?: { id: string; title: string; text: string; button: NativeButton }[];
   fields?: NativeStartField[]; /** Die Zahl, die man am anderen Gerät antippt. */ code?: { value: string; text: string };
   /** Leise Wege neben den Feldern. */ tools?: NativeButton[]; /** Ein Kopplungslink lässt sich einfügen (`link`) oder scannen (`scan` sagt, ob es einer war). */ link?: true;
-  status?: string; error?: string; foot?: string; buttons: NativeButton[]; busy?: true;
+  status?: string; error?: string; /** Zählt die Fehler: Derselbe Satz noch einmal ist ein neuer und wird wieder gemeldet. */ tries?: number; foot?: string; buttons: NativeButton[]; busy?: true;
 }
 export interface NativeStart { at: string; steps: NativeStartStep[] }
 

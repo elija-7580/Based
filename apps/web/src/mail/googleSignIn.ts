@@ -45,13 +45,13 @@ export async function googleServerSignIn(server: GoogleMailServer, start: object
     const watch = popup || sheet ? window.setInterval(() => {
       if (!(sheet ?? popup)?.closed) return;
       window.clearInterval(watch);
-      window.setTimeout(stop, CLOSED_GRACE_MS);
+      window.setTimeout(stop, sheet?.failed ? 0 : CLOSED_GRACE_MS);
     }, 500) : undefined;
     let code: string;
     try {
       code = await waitAtServer(server, grant.state, wait.signal);
     } catch (e) {
-      if (wait.signal.aborted && !signal.aborted) throw new Error("The Google sign-in window was closed before it finished. Try again.");
+      if (wait.signal.aborted && !signal.aborted) throw new Error(sheet?.failed ? "The Google sign-in window couldn’t open. Try again." : "The Google sign-in window was closed before it finished. Try again.");
       throw e;
     } finally {
       window.clearInterval(watch);
