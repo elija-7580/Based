@@ -23,14 +23,16 @@ final class BlockStyle: NSObject {
     override var hash: Int { look.id.hashValue }
 
     /// The room for bullet, number, circle or chevron.
-    var lead: CGFloat {
+    private(set) lazy var lead: CGFloat = {
         switch look.kind {
-        case "bullet", "number", "toggle": 24
+        case "bullet", "toggle": 24
+        // "100." needs more room than "1.", and all of them more with large text.
+        case "number": max(24, ceil(((look.mark ?? "") as NSString).size(withAttributes: [.font: PageInkFonts.body(digits: true)]).width) + 6)
         case "todo", "callout": 32
         case "quote": 16
         default: look.folds ? 28 : 0
         }
-    }
+    }()
     static let step: CGFloat = 24, pad: CGFloat = 14
     /// Where the words begin.
     var indent: CGFloat { CGFloat(look.depth) * Self.step + lead + (look.boxed ? Self.pad : 0) }
@@ -118,7 +120,14 @@ enum PageInk {
     /// Text at the end of the page, where no block is yet.
     static var plain: [NSAttributedString.Key: Any] { attributes(BlockStyle(.init()), RunStyle()) }
 
-    static func block(_ lines: [PageLine], _ at: Int) -> BlockStyle {
+    /// How deep the first line on the ground of this one lies.
+    static func depth(_ lines: [PageLine], _ at: Int) -> Int {
+        var first = at
+        while first > 0, lines[first - 1].box == lines[at].box { first -= 1 }
+        return lines[first].depth
+    }
+
+    static func block(_ lines: [PageLine], _ at: Int, _ depth: Int) -> BlockStyle {
         let line = lines[at]
         var look = BlockStyle.Look()
         look.id = line.id
@@ -134,22 +143,20 @@ enum PageInk {
             look.boxColor = line.boxColor
             look.top = at == 0 || lines[at - 1].box != box
             look.bottom = at == lines.count - 1 || lines[at + 1].box != box
-            var first = at
-            while first > 0, lines[first - 1].box == box { first -= 1 }
-            look.boxDepth = lines[first].depth
+            look.boxDepth = depth
         }
         return BlockStyle(look)
     }
 
-    /// One line with its break, as it should stand in the text view.
-    static func line(_ lines: [PageLine], _ at: Int) -> NSAttributedString {
-        let line = lines[at], block = block(lines, at)
+    /// One line with its break, as it should stand in the text view. `depth`: that of its ground.
+    static func line(_ lines: [PageLine], _ at: Int, _ depth: Int) -> NSAttributedString {
+        let line = lines[at], block = block(lines, at, depth)
         let made = NSMutableAttributedString()
         if let thing = line.thing {
             var look = attributes(block, RunStyle())
             let card = BlockAttachment(thing: thing, indent: block.indent, side: block.look.boxed ? BlockStyle.pad : 0)
             // A card speaks for itself.
-            if thing.card == nil { card.accessibilityLabel = [thing.title, thing.detail].compactMap { $0 }.joined(separator: ", ") }
+            if thing.card == nil { card.accessibilityLabel = [thing.title, thing.detail == thing.title ? nil : thing.detail].compactMap { $0 }.joined(separator: ", ") }
             look[.attachment] = card
             made.append(NSAttributedString(string: "\u{FFFC}", attributes: look))
         }
@@ -175,7 +182,11 @@ final class BlockAttachment: NSTextAttachment {
 
     required init?(coder: NSCoder) { nil }
 
-    static let caption: CGFloat = 26
+    static func line(_ style: UIFont.TextStyle) -> CGFloat { ceil(UIFont.preferredFont(forTextStyle: style).lineHeight) }
+    /// Room for the caption of a picture, and for a link: its name and its place below each other. They grow with the text.
+    static var caption: CGFloat { max(26, line(.footnote) + 10) }
+    static var rows: (name: CGFloat, place: CGFloat) { (max(22, line(.subheadline)), max(22, line(.footnote))) }
+    static var link: CGFloat { max(64, rows.name + rows.place + 20) }
 
     /// Size of a picture in a column of this width. Small ones stay small, as in the browser.
     static func size(of image: UIImage?, in width: CGFloat) -> CGSize {
@@ -197,8 +208,8 @@ final class BlockAttachment: NSTextAttachment {
         else if let source = thing.image {
             height = Self.size(of: MainActor.assumeIsolated { PagePictures.shared.held(source) }, in: width).height + (thing.detail == nil ? 0 : Self.caption)
         }
-        else if thing.lead != nil, thing.detail == nil { height = 40 }
-        else { height = 64 }
+        else if thing.lead != nil, thing.detail == nil { height = max(40, Self.line(.body) + 16) }
+        else { height = Self.link }
         // One point less than the column, so the break behind it stays on this line.
         return CGRect(x: 0, y: 0, width: width - 1, height: height)
     }
@@ -298,13 +309,14 @@ final class BlockFragment: NSTextLayoutFragment {
             if let lead = thing.lead { sign(lead, CGPoint(x: area.minX + 12, y: area.midY)) }
             write(thing.title, .preferredFont(forTextStyle: .body).weight(.medium), .label, CGRect(x: area.minX + 32, y: area.minY, width: area.width - 32, height: area.height), underlined: true)
         } else {
-            let card = UIBezierPath(roundedRect: CGRect(x: area.minX + 0.5, y: area.minY + 0.5, width: area.width - 1, height: 63), cornerRadius: 12)
+            let height = BlockAttachment.link, rows = BlockAttachment.rows
+            let card = UIBezierPath(roundedRect: CGRect(x: area.minX + 0.5, y: area.minY + 0.5, width: area.width - 1, height: height - 1), cornerRadius: 12)
             Palette.wellColor.setFill()
             card.fill()
-            if let lead = thing.lead { sign(lead, CGPoint(x: area.minX + 24, y: area.minY + 32)) }
-            let room = CGRect(x: area.minX + 48, y: area.minY + 10, width: area.width - 60, height: 22)
+            if let lead = thing.lead { sign(lead, CGPoint(x: area.minX + 24, y: area.minY + height / 2)) }
+            let room = CGRect(x: area.minX + 48, y: area.minY + (height - rows.name - rows.place) / 2, width: area.width - 60, height: rows.name)
             write(thing.title, .preferredFont(forTextStyle: .subheadline).weight(.semibold), .label, room)
-            write(thing.detail ?? "", .preferredFont(forTextStyle: .footnote), Palette.quietColor, room.offsetBy(dx: 0, dy: 22))
+            write(thing.detail ?? "", .preferredFont(forTextStyle: .footnote), Palette.quietColor, CGRect(x: room.minX, y: room.maxY, width: room.width, height: rows.place))
         }
     }
 
@@ -323,7 +335,7 @@ final class BlockFragment: NSTextLayoutFragment {
             edge.fill()
             symbol("photo", 24, .regular, Palette.quietColor, CGPoint(x: place.midX, y: place.midY))
         }
-        if let caption { write(caption, .preferredFont(forTextStyle: .footnote), Palette.quietColor, CGRect(x: area.minX, y: place.maxY + 4, width: area.width, height: 20)) }
+        if let caption { write(caption, .preferredFont(forTextStyle: .footnote), Palette.quietColor, CGRect(x: area.minX, y: place.maxY + 4, width: area.width, height: max(20, BlockAttachment.line(.footnote)))) }
     }
 
     private func sign(_ lead: RowModel.Lead, _ center: CGPoint) {

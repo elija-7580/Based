@@ -12,6 +12,8 @@ protocol PageFieldHost: AnyObject {
     func pasteIn(plain: Bool)
     func history(_ op: String)
     func laidOut()
+    /// What VoiceOver can do with the circles and chevrons on the screen.
+    func deeds() -> [UIAccessibilityCustomAction]
 }
 
 /// The text of a page. Selection, dictation, autocorrection and the loupe are those of iOS; what has a meaning for the
@@ -34,6 +36,11 @@ final class PageField: UITextView {
 
     override var inputAccessoryView: UIView? { get { isEditable ? bar : nil } set { bar = newValue } }
     override var undoManager: UndoManager? { isEditable ? history : nil }
+
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { (super.accessibilityCustomActions ?? []) + (host?.deeds() ?? []) }
+        set { super.accessibilityCustomActions = newValue }
+    }
 
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if !(gesture is UIPanGestureRecognizer), isTaken(gesture.location(in: self)) { return false }
@@ -136,6 +143,8 @@ final class PageHeader: UIView, UITextViewDelegate {
     private let icon = UIButton(type: .system)
     private let emoji = EmojiField()
     private var model: PageModel?
+    /// The title written here that the workspace has not confirmed yet.
+    private var said: String?
     /// The part of the cover that lies under the clock and the bar.
     var above: CGFloat = 0 { didSet { if above != oldValue { setNeedsLayout() } } }
     var margin: CGFloat = 20
@@ -180,6 +189,7 @@ final class PageHeader: UIView, UITextViewDelegate {
     func show(_ next: PageModel, store: ScreenStore) {
         let old = model
         model = next
+        if next.title == said { said = nil }
         title.isEditable = next.readOnly != true
         // Who is writing sees what they write; the answers come later than the next key.
         if !title.isFirstResponder, title.text != next.title { title.text = next.title }
@@ -257,12 +267,17 @@ final class PageHeader: UIView, UITextViewDelegate {
     }
     func textViewDidEndEditing(_ view: UITextView) {
         sign()
-        if let model, title.text != model.title, title.text.isEmpty { title.text = model.title }
+        // Somebody else may have renamed the page meanwhile. Who only looked in here sees that now.
+        if let model, title.text != model.title, said == nil || title.text.isEmpty { title.text = model.title }
         resized?()
     }
     func textViewDidChange(_ view: UITextView) {
-        if view.markedTextRange == nil { renamed?(view.text) }
+        if view.markedTextRange == nil { rename(view.text) }
         resized?()
+    }
+    private func rename(_ text: String) {
+        said = text
+        renamed?(text)
     }
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         guard text.contains("\n") else { return true }
@@ -271,13 +286,13 @@ final class PageHeader: UIView, UITextViewDelegate {
             guard ready?() != false else { return false }
             let rest = whole.substring(from: range.upperBound)
             view.text = whole.substring(to: range.location)
-            renamed?(view.text)
+            rename(view.text)
             resized?()
             left?(rest)
         } else {
             // Pasted lines become one title.
             view.text = whole.replacingCharacters(in: range, with: text.split(whereSeparator: \.isNewline).joined(separator: " "))
-            renamed?(view.text)
+            rename(view.text)
             resized?()
         }
         return false
