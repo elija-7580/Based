@@ -8,7 +8,7 @@ import { VirtualList } from "@based/ui";
 import { unreadCount, unreadLabel } from "@based/brain/inbox";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode } from "react";
 import { requestSettingsSection } from "../shell/quickCommands.js";
-import { useLayoutOptions, updateLayout } from "../shell/layoutOptions.js";
+import { useLayoutOptions } from "../shell/layoutOptions.js";
 import "./workspace.css";
 import { BasedIconButton, BasedNavRow } from "@based/ui/astryx";
 import { commandVisible as navCommandVisible, featureVisible } from "../shell/beta.js";
@@ -31,6 +31,7 @@ import { collapsedSections, expandedPages, recentPages, sidebarNavPrefs, startPa
 import { AreaFamily, useAreaColumnRoom, useAreaSubFilled } from "../shell/areaSidebar.js";
 import { CalendarPlaces, TasksPlaces, TeamPlaces } from "../shell/areaPlaces.js";
 import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navPlace, navRoute, pinNav, shownLayout, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
+import { resetSidebar } from "../shell/resetSidebar.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
 import { meetingHost } from "../editorSlot.js";
@@ -754,10 +755,6 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         ) : null}
       </div>
   );
-  const resetNavigation = () => {
-    sidebarNavPrefs.set({ pinned: [], hidden: [] });
-    updateLayout({ actions: "regular", create: true, railLabels: false });
-  };
   return (
     <>
     {tiny ? (
@@ -852,7 +849,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           onPin={() => changeNav((p) => pinNav(p, navMenu.id))} onUnpin={() => changeNav((p) => unpinNav(p, navMenu.id))} onHide={() => changeNav((p) => hideNav(p, navMenu.id))}
           onToggle={(id, on) => changeNav((p) => (on ? showNav(p, id) : hideNav(p, id)))}
           onLower={() => changeNav((p) => moveNav(p, navMenu.id, "footer", undefined, { advanced, ai, workspace: !railOnly }))}
-          onReset={resetNavigation} />
+          onReset={resetSidebar} />
       ) : null}
       {menu && picked.size > 1 && picked.has(menu.id) ? (
         <BulkMenu

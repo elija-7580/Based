@@ -69,7 +69,7 @@ export function toolOf(name: string, input?: JSONValue): { tool: string | undefi
 }
 
 /** „crm_pipeline_list“ → „List crm pipeline“; ohne erkennbares Tätigkeitswort bleibt die Reihenfolge. */
-function humanize(tool: string): string {
+export function humanize(tool: string): string {
   const words = tool.split("_").filter(Boolean);
   const at = VERBS.has(words[0]!) ? 0 : VERBS.has(words.at(-1)!) ? words.length - 1 : -1;
   const ordered = at > 0 ? [words[at]!, ...words.slice(0, at)] : words;
@@ -93,6 +93,13 @@ export function stepLabel(name: string, input?: JSONValue): string {
   return title || "Step";
 }
 
+/** Der Befehl aus dem rohen Aufruf. Der Titel eines Agenten kann ihn auch nur beschreiben. */
+function rawCommand(input: JSONValue | undefined): string | undefined {
+  const command = obj(obj(input)?.rawInput)?.command;
+  const text = Array.isArray(command) ? command.filter((x) => typeof x === "string").join(" ") : command;
+  return typeof text === "string" && text.trim() ? text.trim() : undefined;
+}
+
 const MAILS = new Set(["mail_send", "mail_draft"]);
 
 /** Woran der Schritt arbeitet (Titel, Suchwort, Pfad, Befehl). Nie die Art aus dem Protokoll („execute“). */
@@ -114,7 +121,8 @@ export function stepTarget(part: Pick<ChatPart, "detail" | "input" | "toolName">
     const args = obj(raw?.arguments) ?? raw;
     if (isCommand(part)) {
       // Wofür der Befehl da ist, sagt mehr als der Befehl. Wartet er auf ein Ja, steht immer der Befehl selbst da.
-      return part.status !== "waiting" && typeof raw?.description === "string" && raw.description.trim() ? raw.description.trim() : part.toolName.trim();
+      if (part.status === "waiting") return rawCommand(part.input) ?? part.toolName.trim();
+      return typeof raw?.description === "string" && raw.description.trim() ? raw.description.trim() : part.toolName.trim();
     }
     if (typeof input.path === "string" && input.path) return input.path;
     return args ? toolSummary(args) : "";
@@ -185,8 +193,10 @@ export const isCommand = (part: Pick<ChatPart, "toolName" | "input">): boolean =
 export function approvalDetail(name: string, input: JSONValue | undefined): string | undefined {
   const o = obj(input);
   if (!o || typeof o.kind !== "string") return undefined;
-  if (o.kind === "execute" && !basedTool(name)) return name.trim();
-  for (const v of [o.argument, o.detail]) if (typeof v === "string" && v.trim()) return v.trim();
+  const tool = basedTool(name);
+  // Zuerst, was wirklich liefe. Der Titel gilt nur ohne diese Angabe, auch bei einem Befehl aus einem Wort („ls“).
+  const command = o.kind === "execute" ? [o.argument, rawCommand(input), tool === undefined || tool === name.trim() ? name : undefined] : [o.argument];
+  for (const v of [...command, o.detail]) if (typeof v === "string" && v.trim()) return v.trim();
   return undefined;
 }
 

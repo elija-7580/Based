@@ -688,7 +688,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <div ref={messages} className="chat-scroll" data-testid="chat-messages">
                 {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
-                  <ChatMessages key={s.chatID ?? ""} client={client} onGrow={settle} title={titleOf} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(key, ok) => controller.answer(key, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
+                  <ChatMessages key={s.chatID ?? ""} client={client} onGrow={settle} title={titleOf} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(key, ok) => controller.answer(key, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (token) => void controller.undoTool(token) }}
                     actions={messageActions} />
                 )}
               </div>

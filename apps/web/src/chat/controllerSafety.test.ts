@@ -1,0 +1,431 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Pläne, Löschen, Anhängen, Zusammenfassen und Modellwahl im Chat – Controller gegen den echten ChatHost.
+import { MemoryPersistence, WorkspaceStore, attachSearchIndex, plainText, type JSONValue } from "@based/core";
+import { Redactor, ScriptedEngine, type ChatRequest, type ScriptStep, type StoredChatEvent } from "@based/brain";
+import { describe, expect, it } from "vitest";
+import { ChatHost, type ChatLoaded, type ToolCatalog } from "../worker/chat.js";
+import type { AiConfig } from "./aiConfig.js";
+import { ChatController, type ChatBackend, type ChatControllerOptions } from "./controller.js";
+import { turnOutcome } from "./runtime.js";
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const until = async (ok: () => boolean) => {
+  for (let i = 0; i < 500 && !ok(); i++) await wait(2);
+  expect(ok()).toBe(true);
+};
+
+function setup(turns: ScriptStep[][], o: { permission?: string; config?: object; options?: Partial<ChatControllerOptions> } = {}) {
+  const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
+  const search = attachSearchIndex(store);
+  const host = new ChatHost(store, () => search.index);
+  const call = <T>(a: Parameters<ChatHost["handle"]>[0]) => Promise.resolve(host.handle(a)).then((r) => structuredClone(r) as T);
+  const backend: ChatBackend = {
+    chatList: () => call({ op: "list" }),
+    chatCreate: () => call({ op: "create" }),
+    chatLoad: (id) => call<ChatLoaded>({ op: "load", id }),
+    chatSave: (id, base, events, _meta, expectedEvents) => call({ op: "save", id, base, events, ...(expectedEvents === undefined ? {} : { expectedEvents }) }),
+    chatDelete: (id) => call({ op: "delete", id }),
+    chatToolSpecs: () => call<ToolCatalog>({ op: "toolSpecs" }),
+    chatTool: (name, input: JSONValue) => call({ op: "tool", name, input }),
+  };
+  const settings = { permission: o.permission ?? "askEdits" };
+  const config = {
+    subscribe: () => () => undefined, getState: () => ({ loaded: true, settings }), serverModel: () => undefined, activeModel: () => undefined,
+    modelFor: () => ({ choice: undefined }), isLocal: () => false, needsApproval: () => false, needsDeviceModel: () => false, resetSessions: () => undefined, leavePlan: () => { settings.permission = "askEdits"; }, ...o.config,
+  } as unknown as AiConfig;
+  const c = new ChatController({ backend, config, saveEveryMs: 1, ...o.options });
+  const seen: ChatRequest[] = [];
+  if (turns.length) {
+    let n = 0;
+    c.setEngineFactory((ctx) => {
+      const script = turns[Math.min(n++, turns.length - 1)]!;
+      return new ScriptedEngine({ script: (r) => { seen.push(r); return script; }, tools: ctx.tools, policy: ctx.policy });
+    });
+  }
+  const idle = async () => {
+    await wait(0);
+    await until(() => !c.getState().running && c.getState().waiting.length === 0);
+    await wait(5);
+  };
+  const say = async (text: string) => { c.send(text); await idle(); return c.getState().chatID!; };
+  const titles = () => [...store.blocks.values()].filter((b) => b.type === "page").map((b) => plainText(b.text));
+  return { store, host, backend, c, idle, say, titles, seen, settings };
+}
+
+const page = (title: string): ScriptStep => ({ tool: "create_page", input: { title } });
+const said = (events: readonly StoredChatEvent[]) => events.filter((e) => e.type === "userMessage" || e.type === "text").map((e) => (e as { text: string }).text);
+const types = (events: readonly StoredChatEvent[]) => events.map((e) => e.type);
+
+describe("A plan", () => {
+  const plan = (...rest: ScriptStep[][]) => setup([[page("One"), page("Two"), page("Three"), { text: "The plan." }], ...rest], { permission: "plan" });
+
+  it("counts as running, stops on Stop, records what it did and keeps the steps that never began", async () => {
+    const { c, backend, say, titles, host, settings } = plan();
+    const id = await say("plan it");
+    const tool = backend.chatTool;
+    let release!: () => void;
+    backend.chatTool = async (name, input) => {
+      if ((input as { title: string }).title === "Two") await new Promise<void>((r) => { release = r; });
+      return tool(name, input);
+    };
+    const run = c.runPlan();
+    await until(() => !!release);
+    expect(c.getState()).toMatchObject({ running: true, active: { [id]: "running" }, plan: undefined });
+    c.stop();
+    await run;
+    expect(c.getState().running).toBe(false);
+    expect(c.getState().plan?.steps.map((s) => (s.arguments as { title: string }).title)).toEqual(["Three"]);
+    const saved = host.chats.load(id);
+    expect(saved.filter((e) => e.type === "notice").at(-1)).toMatchObject({ text: "Ran 1 of 3 steps." });
+    expect(saved.filter((e) => e.type === "toolResult").at(-1)).toMatchObject({ isError: true, output: expect.stringContaining("Check whether it was done") });
+    expect(saved.at(-1)).toMatchObject({ type: "failed", stopped: true });
+    expect(settings.permission).toBe("plan");
+    release();
+    backend.chatTool = tool;
+    await c.runPlan();
+    expect(titles().filter((t) => t === "One")).toHaveLength(1);
+    expect(titles()).toContain("Three");
+    expect(c.getState().plan).toBeUndefined();
+    expect(host.chats.load(id).at(-1)).toMatchObject({ type: "result", isError: false });
+  });
+
+  it("stands in the chat once when its save arrived but the answer to it was lost", async () => {
+    const { c, backend, say, host } = plan([{ text: "Next." }]);
+    const id = await say("plan it");
+    const save = backend.chatSave;
+    backend.chatSave = async (...args) => { await save(...args); throw new Error("connection lost"); };
+    await c.runPlan();
+    backend.chatSave = save;
+    await say("next");
+    const saved = host.chats.load(id);
+    expect(saved.filter((e) => e.type === "notice" && e.text === "Ran the plan: 3 steps.")).toHaveLength(1);
+    expect(saved.at(-1)).toMatchObject({ type: "result", isError: false });
+  });
+
+  it("stays available when a step cannot even be checked, with the finished steps in the chat", async () => {
+    let checks = 0;
+    const { c, say, titles, host } = setup([[page("One"), page("Two"), { text: "The plan." }]], {
+      permission: "plan", options: { rules: async () => () => { if (++checks === 4) throw new Error("worker gone"); return undefined; } },
+    });
+    const id = await say("plan it");
+    await c.runPlan();
+    expect(titles()).toContain("One");
+    expect(titles()).not.toContain("Two");
+    expect(host.chats.load(id).filter((e) => e.type === "notice").at(-1)).toMatchObject({ text: "Ran 1 of 2 steps. worker gone" });
+    expect(c.getState().plan?.steps).toEqual([{ name: "create_page", arguments: { title: "Two" } }]);
+    await c.runPlan();
+    expect(titles().filter((x) => x === "One" || x === "Two")).toEqual(["One", "Two"]);
+  });
+
+  it("is only offered after an answer that finished", async () => {
+    const failed = setup([[page("One"), { fail: "overloaded" }]], { permission: "plan" });
+    await failed.say("plan it");
+    expect(failed.c.getState().plan).toBeUndefined();
+    const stopped = setup([[page("One"), { hold: true }]], { permission: "plan" });
+    stopped.c.send("plan it");
+    await until(() => stopped.c.getState().events.some((e) => e.type === "toolResult"));
+    stopped.c.stop();
+    await stopped.idle();
+    expect(stopped.c.getState().plan).toBeUndefined();
+  });
+
+  it("belongs to the latest answer: the next message replaces it", async () => {
+    const { c, say } = plan([{ text: "Fine, nothing to do." }]);
+    await say("plan it");
+    expect(c.getState().plan?.steps).toHaveLength(3);
+    await say("actually, leave it");
+    expect(c.getState().plan).toBeUndefined();
+  });
+
+  it("is still there after visiting another chat, unless its chat went on elsewhere or it was dismissed", async () => {
+    const { c, say, host } = plan();
+    const id = await say("plan it");
+    c.newChat();
+    await c.open(id);
+    expect(c.getState().plan?.steps).toHaveLength(3);
+    c.newChat();
+    host.chats.append(id, [{ type: "userMessage", text: "from the phone", at: 1 }]);
+    await c.open(id);
+    expect(c.getState().plan).toBeUndefined();
+    const again = await say("plan it again");
+    c.dismissPlan();
+    c.newChat();
+    await c.open(again);
+    expect(c.getState().plan).toBeUndefined();
+  });
+
+  it("finished in the background is offered when its chat is opened", async () => {
+    const { c, idle } = setup([[page("One"), { wait: 30 }, { text: "The plan." }]], { permission: "plan" });
+    c.send("plan it");
+    await until(() => c.getState().events.some((e) => e.type === "toolResult"));
+    const id = c.getState().chatID!;
+    c.newChat();
+    await until(() => Object.keys(c.getState().active).length === 0);
+    await idle();
+    await c.open(id);
+    expect(c.getState().plan?.steps).toHaveLength(1);
+  });
+
+  it("runs through the connection it was made with, not a later one of the same name", async () => {
+    const { c, say } = setup([[{ tool: "crm_add", input: {} }, { text: "The plan." }]], { permission: "plan" });
+    const used: string[] = [];
+    const account = (name: string) => () => ({ specs: [{ name: "crm_add", description: "x", inputSchema: { type: "object" as const } }], isWrite: () => true, call: async () => { used.push(name); return { text: "ok", isError: false }; } });
+    c.hooks = { tools: account("reviewed") };
+    await say("plan it");
+    c.hooks = { tools: account("other") };
+    await c.runPlan();
+    expect(used).toEqual(["reviewed"]);
+  });
+
+  it("is kept when the tools cannot be loaded, and they load on the next try", async () => {
+    const { c, backend, say, titles } = plan();
+    const id = await say("plan it");
+    const specs = backend.chatToolSpecs, steps = c.getState().plan!.steps;
+    const inner = c as unknown as { catalog: undefined; patch(s: object, p: object): void; slot: object };
+    inner.catalog = undefined;
+    inner.patch(inner.slot, { plan: { chatID: id, steps } });
+    backend.chatToolSpecs = async () => { throw new Error("worker gone"); };
+    await c.runPlan();
+    expect(c.getState().plan?.steps).toHaveLength(3);
+    expect(c.getState().error).toContain("nothing was changed");
+    backend.chatToolSpecs = specs;
+    await c.runPlan();
+    expect(titles()).toEqual(expect.arrayContaining(["One", "Two", "Three"]));
+  });
+});
+
+describe("Deleting a chat", () => {
+  it("ends the answer first, and nothing writes to the chat afterwards", async () => {
+    const { c, backend, idle } = setup([[{ text: "One." }, { hold: true }]]);
+    c.send("first");
+    await until(() => c.getState().events.some((e) => e.type === "text"));
+    const id = c.getState().chatID!, order: string[] = [];
+    const save = backend.chatSave, del = backend.chatDelete;
+    backend.chatSave = async (...a) => { order.push("save"); return save(...a); };
+    backend.chatDelete = async (x) => { order.push("delete"); return del(x); };
+    const { step } = await c.remove(id);
+    await idle();
+    await wait(20);
+    expect(step).toBeTruthy();
+    expect(order.at(-1)).toBe("delete");
+    expect(order).toContain("save");
+  });
+
+  it("does not wait forever for an answer that ignores Stop, and drops what it still says", async () => {
+    const { c, backend, host } = setup([[]]);
+    let finish!: () => void;
+    c.setEngineFactory(() => ({ label: "t", async *run() { yield { type: "text", text: "One." }; await new Promise<void>((r) => { finish = r; }); yield { type: "text", text: "Late." }; } }));
+    c.send("first");
+    await until(() => !!finish);
+    const id = c.getState().chatID!;
+    await c.remove(id);
+    expect(host.chats.get(id)).toBeUndefined();
+    let late = 0;
+    const save = backend.chatSave;
+    backend.chatSave = async (...a) => { late += 1; return save(...a); };
+    finish();
+    await wait(20);
+    expect(late).toBe(0);
+    expect(c.getState()).toMatchObject({ error: undefined, active: {} });
+  });
+
+  it("stops summarizing it", async () => {
+    const { c, host, say } = setup([[{ text: "One." }]]);
+    const id = await say("first");
+    let signal: AbortSignal | undefined, answer!: (s: string) => void;
+    c.maskedWrite = async () => async (_s, _p, sig) => { signal = sig; return new Promise<string>((r) => { answer = r; }); };
+    const compacting = c.compact();
+    await until(() => !!signal);
+    await c.remove(id);
+    expect(signal!.aborted).toBe(true);
+    answer("Summary");
+    await expect(compacting).rejects.toThrow("Summarizing was stopped.");
+    expect(host.chats.get(id)).toBeUndefined();
+  });
+});
+
+describe("The history stays complete", () => {
+  it("a message after a failed load brings the history back, for the model and on screen", async () => {
+    const { c, backend, say, idle, seen } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+    const id = await say("first");
+    c.newChat();
+    const load = backend.chatLoad;
+    backend.chatLoad = async () => { throw new Error("busy"); };
+    await c.open(id);
+    expect(c.getState().error).toBe("busy");
+    backend.chatLoad = load;
+    c.send("second");
+    await idle();
+    expect(seen.at(-1)!.history?.map((m) => m.content)).toEqual(["first", "One."]);
+    expect(said(c.getState().events)).toEqual(["first", "One.", "second", "Two."]);
+  });
+
+  it("what is added while an answer is being written stays, after that answer", async () => {
+    const { c, host, say, idle } = setup([[{ text: "One." }], [{ text: "Two. " }, { wait: 30 }, { text: "Done." }]]);
+    const id = await say("first");
+    c.send("second");
+    await until(() => said(c.getState().events).includes("Two. "));
+    await c.appendEvents([{ type: "memoryDecision", id: "m1", decision: "saved" }]);
+    await idle();
+    for (const events of [host.chats.load(id), c.getState().events]) {
+      const at = types(events).indexOf("memoryDecision");
+      expect(at).toBeGreaterThan(types(events).lastIndexOf("result"));
+      expect(said(events)).toEqual(["first", "One.", "second", "Two. ", "Done."]);
+    }
+  });
+
+  it("a chosen comparison and a message sent at the same moment end up in one chat", async () => {
+    const { c, host, backend, idle } = setup([[{ text: "Next." }]]);
+    const create = backend.chatCreate;
+    backend.chatCreate = async () => { await wait(10); return create(); };
+    const chosen = c.acceptComparison(undefined, "Compare", { model: "m", text: "Chosen", usage: [], ms: 1 });
+    c.send("Continue");
+    const id = await chosen;
+    await idle();
+    expect(host.chats.list()).toHaveLength(1);
+    expect(said(host.chats.load(id))).toEqual(["Compare", "Chosen", "Continue", "Next."]);
+    expect(said(c.getState().events)).toEqual(["Compare", "Chosen", "Continue", "Next."]);
+  });
+
+  it("a comparison that could not be saved leaves no empty chat and can be chosen again", async () => {
+    const { c, host, backend } = setup([[{ text: "Next." }]]);
+    const save = backend.chatSave, answer = { model: "m", text: "Chosen", usage: [], ms: 1 };
+    backend.chatSave = async () => { throw new Error("disk full"); };
+    await expect(c.acceptComparison(undefined, "Compare", answer)).rejects.toThrow("disk full");
+    expect(host.chats.list()).toEqual([]);
+    backend.chatSave = save;
+    const id = await c.acceptComparison(undefined, "Compare", answer);
+    expect(said(host.chats.load(id))).toEqual(["Compare", "Chosen"]);
+  });
+
+  it("a long chat is summarized in parts, so no message is left out", async () => {
+    const { c, say } = setup([[{ text: "x".repeat(50_000) }]]);
+    await say("FIRST question");
+    await say("SECOND question");
+    const prompts: string[] = [];
+    c.maskedWrite = async () => async (_s, prompt) => { prompts.push(prompt); return `Summary ${prompts.length}`; };
+    expect(await c.compact()).toBe(2);
+    expect(prompts.length).toBeGreaterThan(1);
+    expect(prompts.join("")).toContain("FIRST question");
+    expect(prompts.join("")).toContain("SECOND question");
+    expect(Math.max(...prompts.map((p) => p.length))).toBeLessThan(61_000);
+    expect(prompts[1]).toContain("Earlier summary:\nSummary 1");
+    expect(c.getState().events.at(-1)).toMatchObject({ type: "compacted", summary: `Summary ${prompts.length}` });
+  });
+
+  it("a save that failed stays reported while the answer goes on, and nothing follows an unsaved answer", async () => {
+    const { c, backend, say, idle } = setup([[{ text: "One." }], [{ text: "Two. " }, { wait: 30 }, { text: "Three." }]]);
+    await say("first");
+    let after = 0;
+    c.hooks = { after: async () => { after += 1; return undefined; } };
+    backend.chatSave = async () => { throw new Error("disk full"); };
+    c.send("second");
+    await until(() => c.getState().error !== undefined);
+    const errors = new Set<string | undefined>();
+    const off = c.subscribe(() => errors.add(c.getState().error));
+    await idle();
+    off();
+    expect([...errors]).toEqual(["Couldn't save this chat: disk full"]);
+    expect(after).toBe(0);
+  });
+
+  it("regenerating an earlier answer ends the edit of a message that went with it", async () => {
+    const { c, say, idle } = setup([[{ text: "One." }], [{ text: "Two." }], [{ text: "New." }], [{ text: "Last." }]]);
+    await say("first");
+    await say("second");
+    c.edit(2);
+    await c.rewrite(1, "again");
+    await idle();
+    expect(c.getState().editing).toBeUndefined();
+    await say("third");
+    expect(said(c.getState().events)).toEqual(["first", "New.", "third", "Last."]);
+  });
+});
+
+describe("Which model gets what", () => {
+  type Choice = { kind: string; model: string; ref: string };
+  const local: Choice = { kind: "openai", model: "local", ref: "local" }, external: Choice = { kind: "openai", model: "external", ref: "external" };
+
+  it("a message that waited for a model on this device is answered there, even if another one is chosen meanwhile", async () => {
+    let now = local;
+    const asked: string[] = [];
+    const { c, idle } = setup([], { config: {
+      activeModel: () => now, modelFor: () => ({ choice: now }), isLocal: (m: Choice) => m === local,
+      engine: async (m: Choice) => { asked.push(m.ref); return new ScriptedEngine({ script: [{ wait: 20 }, { text: "ok" }] }); },
+      provider: async () => { throw new Error("no title"); },
+    } });
+    c.send("first");
+    c.send("private, for the local model");
+    now = external;
+    c.send("written after the switch");
+    await idle();
+    expect(asked).toEqual(["local", "local", "external"]);
+  });
+
+  it("the settings' own hiding stays on unless this turn really wrapped the engine", async () => {
+    const own: boolean[] = [];
+    const plan: Choice = { kind: "claude", model: "auto", ref: "claude/auto" };
+    const { c, say } = setup([], { config: {
+      activeModel: () => plan, modelFor: () => ({ choice: plan }),
+      engine: async (_m: Choice, o: { ownMask?: boolean }) => { own.push(!!o.ownMask); return new ScriptedEngine({ script: [{ fail: "x" }] }); },
+    } });
+    c.hooks = { prepare: async () => ({ wrapProvider: (p) => p }) };
+    await say("one");
+    c.hooks = { prepare: async () => ({ wrapEngine: (e) => e }) };
+    await say("two");
+    expect(own).toEqual([false, true]);
+  });
+
+  it("the chat remembers that details are hidden while the answer is still being written", async () => {
+    const { c, host, idle } = setup([[{ text: "One." }, { hold: true }], [{ text: "Two." }]]);
+    c.hooks = { prepare: async () => ({ wrapEngine: (e) => e, finish: () => [] }) };
+    c.send("about Anna");
+    await until(() => c.getState().events.some((e) => e.type === "text"));
+    await until(() => host.chats.load(c.getState().chatID!).some((e) => e.type === "redaction"));
+    c.stop();
+    await idle();
+    expect(types(host.chats.load(c.getState().chatID!)), "nothing was hidden in the end").not.toContain("redaction");
+  });
+
+  it("the preview while writing never shows a placeholder instead of the detail", async () => {
+    const { c } = setup([[{ event: { type: "text", text: "Dear Anna, " } }, { event: { type: "text", text: "Dear Anna, write to <EMAIL_7>" } }]]);
+    c.hooks = { mask: async () => new Redactor({ names: [] }) };
+    const shown: string[] = [];
+    const masked = await (c as unknown as { masked(o: object): Promise<{ write: (s: string, p: string, signal: AbortSignal, o: object) => Promise<string> }> }).masked({ redacted: true });
+    await expect(masked.write("s", "p", new AbortController().signal, { onText: (t: string) => shown.push(t) })).rejects.toThrow("mixed up details");
+    expect(shown).toEqual(["Dear Anna, "]);
+  });
+});
+
+describe("Actions on an answer", () => {
+  it("“Save as page” opens the page that was made, whatever the title says", async () => {
+    const { c, store, say } = setup([[{ text: "# Budget (id: old-one)\nNumbers." }]]);
+    await say("budget?");
+    const { id } = await c.saveAnswerAsPage(1);
+    expect(plainText(store.blocks.get(id!)?.text)).toBe("Budget (id: old-one)");
+  });
+
+  it("Undo belongs to one step, not to a call id that comes up again, and can be tried again after it failed", async () => {
+    const { c, backend } = setup([[]]);
+    let broken = true, calls = 0;
+    backend.chatUndoTool = async () => { calls += 1; if (broken) throw new Error("worker gone"); return { text: "Undone.", isError: false }; };
+    await c.undoTool("s:1");
+    expect(c.getState().undone["s:1"]).toEqual({ text: "worker gone", ok: false });
+    broken = false;
+    await Promise.all([c.undoTool("s:1"), c.undoTool("s:1")]);
+    await c.undoTool("s:1");
+    expect(calls).toBe(2);
+    expect(c.getState().undone).toEqual({ "s:1": { text: "Undone.", ok: true } });
+  });
+
+  it("the run record says how the answer ended", () => {
+    const text: StoredChatEvent = { type: "text", text: "Hi" };
+    expect(turnOutcome([text, { type: "result", text: "Hi", isError: false }])).toEqual({ status: "done" });
+    expect(turnOutcome([text, { type: "result", text: "No sources.", isError: true }])).toEqual({ status: "failed", reason: "No sources." });
+    expect(turnOutcome([text, { type: "failed", message: "Stopped.", stopped: true }])).toEqual({ status: "cancelled", reason: "Stopped." });
+    expect(turnOutcome([text, { type: "failed", message: "overloaded" }])).toMatchObject({ status: "failed" });
+    expect(turnOutcome([text])).toMatchObject({ status: "failed" });
+  });
+});

@@ -127,7 +127,7 @@ test("nach mehreren Fehlern gibt es genau ein Retry", async ({ page }) => {
 
 test("zwei Chats zugleich: der erste arbeitet weiter und steht im Verlauf als „Working…“", async ({ page }) => {
   await open(page);
-  await script(page, [[{ text: "First chat is still going, word by word, until it is done." }], [{ text: "Second." }]], 250);
+  await script(page, [[{ text: "First chat is still going, word by word, until it is done." }], [{ text: "Second." }]], 700);
   await ask(page, "first question", false);
   await expect(answers(page).first()).toContainText("First");
   await panel(page).getByRole("button", { name: "New chat" }).click();

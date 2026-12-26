@@ -13,9 +13,9 @@ import { useCompanyLabel, useCompanySignIn } from "../../components/CompanySignI
 import { useSecondFactor } from "../../components/SecondFactor.js";
 import { startCompanySignIn } from "../../shell/companySignIn.js";
 import { Row } from "./parts.js";
-import { RecoveryCodes, sessionKey, useSignInSecurity } from "./SignInSecurity.js";
+import { RecoveryCodes, SignOutFailed, sessionKey, useSignInSecurity } from "./SignInSecurity.js";
 
-type Step = "create" | "signin" | "again" | "password" | "codes" | "token-off" | "token-on" | "signout";
+type Step = "create" | "signin" | "again" | "password" | "codes" | "token-off" | "token-on" | "signout" | "still-in";
 
 export interface AccountGroupProps {
   /** Zählt hoch, wenn der Firmen-Login geändert wurde. */
@@ -110,6 +110,17 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
       await load();
     } catch (e) { if (mine()) setError(second.explain(e, fallback)); } finally { if (mine()) setBusy(false); }
   };
+  const leave = () => {
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    void (info?.admin ? signOutMember : signOut)(server).then(() => { setBusy(false); onSignedOut(); }, (e: unknown) => {
+      setBusy(false);
+      if (latest.current.token !== server.token) return;
+      setError(e instanceof Error ? e.message : "Could not sign out.");
+      setStep("still-in");
+    });
+  };
   const showCodes = (list: string[]) => setCodes(list);
 
   const submit = () => {
@@ -160,7 +171,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   }
   if (!info || (!info.configured && !info.manage)) return null;
   const few = info.configured && info.recoveryCodes < 3;
-  const dialog = step && step !== "signout" && step !== "again" ? {
+  const dialog = step && step !== "signout" && step !== "still-in" && step !== "again" ? {
     create: { title: "Create your Based account", subtitle: "The account lives on your server. Nothing is sent anywhere else.", action: "Create account" },
     signin: { title: "Sign in on this device", subtitle: `Enter the password for ${info.login ?? "your account"}. This device gets its own key in place of the token.`, action: "Sign in" },
     password: { title: "Change password", subtitle: "", action: "Change password" },
@@ -225,6 +236,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}
       description="This device loses access to the server and stops syncing. Pages already stored here stay."
       onClose={close}
-      onConfirm={() => void run(async () => { await (info?.admin ? signOutMember : signOut)(server); onSignedOut(); }, "Could not sign out.")} />
+      onConfirm={leave} />
+    {step === "still-in" ? <SignOutFailed error={error} onClose={close} onRetry={() => { setStep(undefined); leave(); }} /> : null}
   </>;
 }
