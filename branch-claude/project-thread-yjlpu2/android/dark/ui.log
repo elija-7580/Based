@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798261717917.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798264265641.json
 
-BUILD SUCCESSFUL in 26s
+BUILD SUCCESSFUL in 15s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -96,113 +96,28 @@ FAILED: walk (dark)
 com.friedrichulrich.based.BasedUITest:
 Error in walk(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-The swipe shows no action
-Missing: Hide
-Missing: Content plan
-The database is not drawn by Compose
-The back gesture did not lead home
-Missing: Library
-The library is not drawn by Compose
-Missing: the options
-Missing: back
-Missing: back
-Missing: back
-Missing: back
-Missing: back
-Missing: capsule home
-Missing: Launch plan
-The page did not open
-Missing: the page menu
-The page menu did not open
-Missing: back
-Missing: Ask Based
-No field to ask
-Missing: Close
-Missing: the answer
-Missing: Close
-Missing: the search
-Search opened without the keyboard
 Missing: back
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 461.16
+Time: 149.458
 There was 1 failure:
 1) walk(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
+Missing: back
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
 == views (dark)
 == page (dark)
 == row (dark)
-FAILED: row (dark)
-
-com.friedrichulrich.based.BasedUITest:
-Error in row(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-The sub-task “Label the boxes” is missing
-The sub-task “Wrap the glasses” is missing
-The comment is missing
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
-
-
-Time: 120.973
-There was 1 failure:
-1) row(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-The sub-task “Label the boxes” is missing
-The sub-task “Wrap the glasses” is missing
-The comment is missing
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == calendar (dark)
 == mail (dark)
-FAILED: mail (dark)
-
-com.friedrichulrich.based.BasedUITest:
-Error in mail(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-Missing: Archive
-The archived mail stays
-The answer was not sent
-Missing: back
-Missing: the button for something new
-Missing: the person offered
-A word was taken for an address
-Deleting the word took the address before it
-Missing: Subject
-The sheet stays after saving
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
-
-
-Time: 168.401
-There was 1 failure:
-1) mail(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-Missing: Archive
-The archived mail stays
-The answer was not sent
-Missing: back
-Missing: the button for something new
-Missing: the person offered
-A word was taken for an address
-Deleting the word took the address before it
-Missing: Subject
-The sheet stays after saving
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == chat (dark)
 == panel (dark)
 == looks (dark)
