@@ -57,9 +57,9 @@ export function TasksPlaces({ snap, route, onNavigate, ai }: Props & { ai: boole
   const waiting = tasks.filter((t) => needsUser(t.data.state) && !isIssue(t)).length;
   return (
     <AreaSidebar label="Tasks" sub={<>
-      <BasedNavRow label="Task list" current={at === "" || (at === "issues" && !issues)} onClick={() => onNavigate({ name: "tasks" })} testID="tasks-nav-tasks" />
-      {issues ? <BasedNavRow label="GitHub issues" count={openIssues(tasks)} current={at === "issues"} onClick={() => onNavigate({ name: "tasks", at: "issues" })} testID="tasks-nav-issues" /> : null}
-      {ai ? <BasedNavRow label="Requests" count={waiting} current={at === "requests"} onClick={() => onNavigate({ name: "tasks", at: "requests" })} testID="tasks-nav-requests" /> : null}
+      <BasedNavRow label="Task list" icon={<Icon name="tasks" size={16} />} current={at === "" || (at === "issues" && !issues)} onClick={() => onNavigate({ name: "tasks" })} testID="tasks-nav-tasks" />
+      {issues ? <BasedNavRow label="GitHub issues" icon={<Icon name="branch" size={16} />} count={openIssues(tasks)} current={at === "issues"} onClick={() => onNavigate({ name: "tasks", at: "issues" })} testID="tasks-nav-issues" /> : null}
+      {ai ? <BasedNavRow label="Requests" icon={<Icon name="inbox" size={16} />} count={waiting} current={at === "requests"} onClick={() => onNavigate({ name: "tasks", at: "requests" })} testID="tasks-nav-requests" /> : null}
     </>} />
   );
 }
