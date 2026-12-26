@@ -67,6 +67,13 @@ Seiten über die API.
   Seite steht als `unreadable` im Bericht und trägt kein `notionEdited`, damit der nächste volle Lauf sie noch einmal holt.
 - Reiter und Dashboard-Widgets dürfen Quellen aus anderen Containern zeigen; sie werden mit eingelesen. Ein Widget bestimmt
   weder den Namen noch die Zeilenfolge der Datenbank. Nicht geteilte Quellen stehen im Bericht.
+- Zeigt ein Container mehrere Quellen, behält jede beim erneuten Einlesen ihren Block und ihre Ansichten, auch wenn Notion sie
+  in anderer Reihenfolge oder nicht mehr alle nennt. Eine Quelle, die ihr Container nicht nennt, bekommt einen eigenen Block daneben.
+- Spalten gelten nach ihrer ID. Führt die ID eines Rollups ins Leere, bleiben die Werte aus Notion, auch wenn eine andere Spalte
+  inzwischen so heißt. Ein Zeilenwert, zu dessen ID es keine Spalte gibt, zählt nur für eine gleichnamige derselben Art; sonst
+  nennt ihn der Bericht.
+- Zeigt eine Relation auf eine nicht geteilte Datenbank, ist sie Text. Filter darauf fallen auch in verknüpften Ansichten weg
+  und stehen im Bericht.
 - Eine geteilte Zeile, deren Datenbank nicht geteilt ist, kommt als eigene Seite an. War die Datenbank früher lesbar, bleiben
   Zeile und Werte in Based stehen.
 - Filtert oder sortiert eine verknüpfte Ansicht nach Erstell- oder Bearbeitungszeit und die Quelle hat dafür keine Spalte,

@@ -59,6 +59,7 @@ export interface HybridStructureResult {
 /** Schreibt die Struktur. Vorhandenes bleibt an seinem Platz, außer Notion hat es verschoben. */
 export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructureWire, parent = "w"): HybridStructureResult {
   const deviations = [...wire.deviations];
+  keepContainers(store, wire);
   const metas = new Map(wire.metas.map((m) => [m.id, m]));
 
   // In Based gelöschte Seiten bleiben gelöscht (mit allem darunter).
@@ -186,6 +187,37 @@ export function commitHybridStructure(store: WorkspaceStore, wire: HybridStructu
   let pending = 0;
   for (const b of store.blocks.values()) if (live(b) && importPendingSource(b) !== undefined) pending += 1;
   return { report, pending, deviations };
+}
+
+/**
+ * Zeigt ein Container mehrere Quellen, trägt die erste seine ID und jede weitere eine abgeleitete. Nennt Notion sie später
+ * in anderer Reihenfolge oder gibt nicht mehr alle her, bleibt jede Quelle trotzdem in ihrem Block: sonst stünde sie samt
+ * ihren Ansichten im Block einer anderen, und deren Zeilen wären nirgends zu sehen.
+ */
+function keepContainers(store: WorkspaceStore, wire: HybridStructureWire) {
+  const { blocks, databases, views, roots } = wire.builder;
+  const renamed = new Map<string, string>();
+  for (const d of databases) {
+    const was = store.databases.get(d.id)?.blockID;
+    if (was === undefined || was === d.blockID || store.blocks.get(was)?.props?.databaseID !== d.id) continue;
+    if (was === derivedID(d.blockID, "source", d.id) || d.blockID === derivedID(was, "source", d.id)) renamed.set(d.blockID, was);
+  }
+  if (renamed.size === 0) return;
+  // Steht dort jetzt eine Quelle, die es in Based noch nicht gab, wird sie eine der weiteren.
+  const taken = new Set(renamed.values());
+  for (const b of blocks) {
+    if (taken.has(b.id) && !renamed.has(b.id) && b.props?.databaseID !== undefined) renamed.set(b.id, derivedID(b.id, "source", b.props.databaseID));
+  }
+  const standIns = new Map([...renamed].map(([from, to]) => [derivedID(from, "view"), derivedID(to, "view")]));
+  for (const b of blocks) {
+    if (!renamed.has(b.id)) continue;
+    b.id = renamed.get(b.id)!;
+    if (b.props?.viewIDs) b.props.viewIDs = b.props.viewIDs.map((v) => standIns.get(v) ?? v);
+  }
+  for (const d of databases) d.blockID = renamed.get(d.blockID) ?? d.blockID;
+  for (const v of views) { v.id = standIns.get(v.id) ?? v.id; v.blockID = renamed.get(v.blockID) ?? v.blockID; }
+  for (const m of wire.metas) m.id = renamed.get(m.id) ?? m.id;
+  roots.forEach((r, i) => { roots[i] = renamed.get(r) ?? r; });
 }
 
 // MARK: Zeitspalten für verknüpfte Ansichten

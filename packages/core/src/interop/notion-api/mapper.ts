@@ -125,6 +125,8 @@ export interface NotionLinkedDatabase {
   /** Datenquelle → API-Objekt mit Schema. */
   sources: ReadonlyMap<string, JSONValue>;
   users?: ReadonlyMap<string, string>;
+  /** Relationsziele, die Notion nicht hergibt: solche Spalten sind in Based Text, wie beim Import der Quelle selbst. */
+  missing?: ReadonlySet<string>;
 }
 
 /** Spalte „Created time“ / „Last edited time“, die Notion nicht führt, ein Filter oder eine Sortierung aber braucht. */
@@ -148,6 +150,7 @@ export function mapLinkedDatabase(linked: NotionLinkedDatabase, now?: () => numb
     for (const prop of Object.values(jobj(at(src, "properties")) ?? {})) {
       const db = nid(at(prop, "relation", "database_id"));
       const target = nid(at(prop, "relation", "data_source_id")) ?? db;
+      if (target !== undefined && linked.missing?.has(target)) continue;
       if (target === db && db !== undefined) snap.databases.set(db, { id: db, data_sources: [{ id: db }] });
       if (target && !linked.sources.has(target)) snap.dataSources.set(target, {});
     }
@@ -181,6 +184,8 @@ class Mapper {
   /** Bedingungen dieser Ansicht, die in Based mehr durchlassen als in Notion. */
   private widened = 0;
   readonly stampProperties: { databaseID: string; property: PropertySchema }[] = [];
+  /** Werte ohne Spalte im Schema: „Datenbank / Spalte“ → Anzahl. */
+  private readonly unplaced = new Map<string, number>();
   private widgetCache: Set<string> | undefined;
 
   constructor(private readonly snap: NotionSnapshot, private readonly builder: ImportBuilder, private readonly opts: NotionMapOptions = {}) {}
@@ -481,7 +486,7 @@ class Mapper {
     const src = this.snap.dataSources.get(ds);
     if (src === undefined) return;
     const id = nid(at(src, "parent", "database_id")) ?? derivedID(ds, "container");
-    if (this.mappedContainers.has(id)) { if (!this.owner.has(ds)) this.owner.set(ds, id); return; }
+    if (this.mappedContainers.has(id)) { this.mapExtraSource(ds, id); return; }
     this.mappedContainers.add(id);
     this.owner.set(ds, id);
     const p: BlockProps = { databaseID: ds };
@@ -491,6 +496,21 @@ class Mapper {
     const b = this.block("databasePage", src, "w", text, p);
     b.id = id;
     this.builder.add(b, true);
+  }
+
+  /** Eine weitere Quelle, die ihr Container nicht nennt: ein eigener Block neben ihm, sonst wären ihre Zeilen nirgends zu sehen. */
+  private mapExtraSource(ds: string, container: string) {
+    const src = this.snap.dataSources.get(ds)!;
+    const id = derivedID(container, "source", ds);
+    this.owner.set(ds, id);
+    const p: BlockProps = { databaseID: ds };
+    const icon = this.icon(at(src, "icon")); if (icon !== undefined) p.icon = icon;
+    p.viewIDs = this.mapViews(id, container, ds, false);
+    let text = this.richText(at(src, "title")); if (isEmptyRT(text)) text = "Untitled";
+    const beside = this.builder.block(container);
+    const b = this.block("databasePage", src, beside?.parent ?? "w", text, p);
+    b.id = id;
+    this.builder.add(b, beside === undefined || this.builder.roots.includes(container));
   }
 
   private finish() {
@@ -507,6 +527,10 @@ class Mapper {
       }
       for (const ds of ready) { open.delete(ds); this.mapSource(ds, this.owner.get(ds)!); }
     }
+    this.addStampProperties();
+    if (this.unplaced.size > 0) {
+      this.builder.warnings.push(`${[...this.unplaced].map(([where, n]) => `${where} (${n})`).join(", ")}: values of a property that the database doesn't have (anymore) were left out. If it changed in Notion during the import, import again.`);
+    }
     const skipped = [...this.unsupported.values()].reduce((a, b) => a + b, 0);
     if (skipped > 0) {
       const kinds = [...this.unsupported.keys()].sort().join(", ");
@@ -514,6 +538,21 @@ class Mapper {
     }
     if (this.approximations > 0) this.builder.notes.push(`${this.approximations} view filter(s) were approximated.`);
     this.builder.warnings.push(...this.snap.warnings);
+  }
+
+  /**
+   * Zeitspalten, die erst eine Ansicht in einer Zeile verlangt hat: da stand das Schema der Quelle schon fest. In den
+   * übrigen Tabellen bleiben sie verborgen; ohne Eintrag erschienen sie dort von selbst.
+   */
+  private addStampProperties() {
+    for (const { databaseID, property } of this.stampProperties) {
+      const db = this.builder.database(databaseID);
+      if (db === undefined) continue;
+      if (!db.properties.some((p) => p.id === property.id)) db.properties.push(property);
+      for (const v of this.builder.views) {
+        if (v.databaseID === databaseID && v.type === "table" && !v.properties?.some((p) => p.id === property.id)) v.properties = [...(v.properties ?? []), { id: property.id, visible: false }];
+      }
+    }
   }
 
   /** Eine Datenquelle mit Schema und Zeilen. */
@@ -538,7 +577,8 @@ class Mapper {
       this.mappedPages.add(rid);
       const values: Record<string, PropertyValue> = {};
       for (const [name, v] of Object.entries(jobj(at(page, "properties")) ?? {})) {
-        const s = this.prop(ds, jstr(at(v, "id")), name);
+        const s = this.prop(ds, v, name);
+        if (!s) { const where = `“${plainRT(title)}” / ${name}`; this.unplaced.set(where, (this.unplaced.get(where) ?? 0) + 1); }
         if (!s || s.type === "title") continue;
         const pv = this.value(v, s, ds, rid);
         if (pv !== undefined) {
@@ -672,15 +712,16 @@ class Mapper {
         const cfg = at(p, "rollup");
         const relID = jstr(at(cfg, "relation_property_id"));
         const relName = jstr(at(cfg, "relation_property_name"));
-        const rel = (relID !== undefined ? index.get(relID) ?? index.get(pct(relID)) : undefined) ?? (relName !== undefined ? index.get("name:" + relName) : undefined);
+        const rel = relID !== undefined ? index.get(relID) ?? index.get(pct(relID)) : relName !== undefined ? index.get("name:" + relName) : undefined;
         let target: PropertySchema | undefined;
         const tds = rel?.type === "relation" ? rel.relation?.databaseID : undefined;
         const tsrc = tds !== undefined ? this.snap.dataSources.get(tds) : undefined;
         if (tds !== undefined && tsrc !== undefined) {
           const tid = jstr(at(cfg, "rollup_property_id")), tname = jstr(at(cfg, "rollup_property_name"));
-          // Die ID ist eindeutig; der Name kann veraltet sein und inzwischen eine andere Spalte meinen.
+          // Die ID ist eindeutig; der Name kann veraltet sein und inzwischen eine andere Spalte meinen. Führt sie ins Leere,
+          // bleiben die Werte aus Notion.
           const all = Object.entries(jobj(at(tsrc, "properties")) ?? {});
-          const hit = all.find(([, tp]) => tid !== undefined && sameID(jstr(at(tp, "id")) ?? "", tid)) ?? all.find(([tn]) => tn === tname);
+          const hit = all.find(([tn, tp]) => (tid !== undefined ? sameID(jstr(at(tp, "id")) ?? "", tid) : tn === tname));
           if (hit) {
             const [tn, tp] = hit;
             target = { id: at(tp, "type") === "title" ? TITLE_ID : notionPropertyID(tds, jstr(at(tp, "id")) ?? tn), name: tn, type: "text" };
@@ -722,7 +763,7 @@ class Mapper {
       for (const [name, v] of Object.entries(jobj(at(this.snap.pages.get(rid), "properties")) ?? {})) {
         const type = jstr(at(v, "type"));
         if (type !== "select" && type !== "status" && type !== "multi_select") continue;
-        const s = this.prop(ds, jstr(at(v, "id")), name);
+        const s = this.prop(ds, v, name);
         if (s?.options === undefined) continue;
         const body = at(v, type);
         for (const o of Array.isArray(body) ? body : [body]) if (jobj(o) !== undefined) this.optionID(o!, ds, s.id);
@@ -747,10 +788,16 @@ class Mapper {
     return "text";
   }
 
-  private prop(ds: string, pnid: string | undefined, name: string): PropertySchema | undefined {
+  /** Spalte eines Zeilenwerts. Kennt das Schema seine ID nicht, gilt der Name nur, wenn auch die Art stimmt. */
+  private prop(ds: string, value: JSONValue, name: string): PropertySchema | undefined {
     const idx = this.propIndex.get(ds);
     if (!idx) return undefined;
-    if (pnid !== undefined) { const s = idx.get(pnid) ?? idx.get(pct(pnid)); if (s) return s; }
+    const pnid = jstr(at(value, "id"));
+    if (pnid !== undefined) {
+      const s = idx.get(pnid) ?? idx.get(pct(pnid));
+      if (s) return s;
+      if (at(this.snap.dataSources.get(ds), "properties", name, "type") !== at(value, "type")) return undefined;
+    }
     return idx.get("name:" + name);
   }
 
