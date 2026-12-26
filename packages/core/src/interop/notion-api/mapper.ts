@@ -662,7 +662,7 @@ class Mapper {
         if (f !== undefined) { s.type = "formula"; s.formula = f; this.liveFormula.add(ds + "|" + s.id); }
         else {
           s.type = this.staticType(ds, pnid, "formula");
-          addDescription(s, `Formula in Notion: ${readableNotionFormula(expr, names)} — imported as values.`);
+          addDescription(s, `Formula in Notion${expr === "" ? "" : ": " + readableNotionFormula(expr, names)} — imported as values.`);
         }
       } else {
         const cfg = at(p, "rollup");
@@ -689,7 +689,8 @@ class Mapper {
           if (jstr(at(cfg, "function")) === "show_unique") addDescription(s, "Shows unique values in Notion; here repeated values appear each time.");
         } else {
           s.type = this.staticType(ds, pnid, "rollup");
-          addDescription(s, `Rollup in Notion (${jstr(at(cfg, "function")) ?? ""}) — imported as values.`);
+          const how = jstr(at(cfg, "function"));
+          addDescription(s, `Rollup in Notion${how === undefined ? "" : ` (${how})`} — imported as values.`);
         }
       }
       const i = schema.findIndex((x) => x.id === s.id);

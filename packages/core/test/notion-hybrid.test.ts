@@ -39,6 +39,19 @@ function outline(store: WorkspaceStore, parent = "w", depth = 0): string[] {
 const kinds = (list: { kind: string }[]) => [...new Set(list.map((d) => d.kind))].sort();
 
 describe("Notion-Hybrid-Import (BSD-317)", () => {
+  it("eine Datenbank auf einer Zeilenseite liegt dort und nicht lose oben, auch wenn ihre Kennung vor der des Elternteils kommt", async () => {
+    const w = smallWorld();
+    const inner = w.database(uid(2, 9), uid(0, 9), "Milestones", { parent: IDS.ADA, inline: true });
+    w.row(inner, uid(6, 1), "Kickoff");
+    w.pages.get(IDS.ADA)!.body.push({ t: "db", id: inner.id });
+    const { store, run } = setup(w);
+    await run("full");
+    expect(store.blocks.get(inner.id)).toMatchObject({ type: "databaseInline", parent: "b:" + IDS.ADA });
+    expect(store.databases.get(inner.ds)?.blockID).toBe(inner.id);
+    expect(store.blocks.get(uid(6, 1))?.parent).toBe("d:" + inner.ds);
+    expect(store.children("w")).toEqual([IDS.HOME, IDS.OTHER]);
+  });
+
   it("Struktur zuerst: Baum, Datenbanken, Ansichten und Zeilenwerte stehen, bevor Inhalt geladen ist", async () => {
     const w = smallWorld();
     const { store, run, state } = setup(w);
