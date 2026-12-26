@@ -10,11 +10,13 @@
 //    bleibt der Record im Arbeitsbereich.
 //  - API-Schlüssel von KI-Anbietern, wenn der Mensch das am Formular so gewählt hat.
 //  - Links abonnierter Kalender (die Adresse ist dort das Geheimnis).
+//  - Infomaniak kDrive (Kennung und Anwendungspasswort, kdrive.ts).
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Connection } from "@based/brain";
 import { BasedOAuthProvider, oauthRefFor, renewSignIn, SignInRequired, type OAuthRecord, type StaticClient } from "@based/brain/mcp";
 import { MailError } from "@based/brain/mail";
 import { DRIVE_MCP_URL, driveFileURL, driveRequest, type DriveAccess, type DriveUpload } from "./google-drive.js";
+import { KDriveClient, KDriveError, type KDriveLogin } from "./kdrive.js";
 import { MailVault } from "./mail/store.js";
 
 /** Nach so langer Zeit ohne Record im Arbeitsbereich wird die Anmeldung dazu vergessen. */
@@ -31,7 +33,9 @@ export type ConnectionGrant =
 interface ConnectionRow { google?: { accountID: string; service: string }; id: string; url: string; auth: ConnectionGrant["auth"]; sealed: string; savedAt: number; signIn?: true; missingSince?: number; access?: DriveAccess }
 interface ModelRow { kind: string; baseURL?: string; models: string[]; sealed: string; savedAt: number }
 interface CalendarRow { id: string; name: string; host: string; zone?: string; paused?: true; sealed: string; savedAt: number }
-interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[] }
+interface KDriveRow { driveID: string; email: string; sealed: string; savedAt: number; signIn?: true; chat?: true; agents?: true }
+/** `kdrive` fehlt in Dateien vor dem 26.12.2026. */
+interface FileData { v: 1; connections: ConnectionRow[]; models: ModelRow[]; calendars: CalendarRow[]; kdrive?: KDriveRow }
 
 export interface SharedConnectionInfo {
   id: string; url: string; auth: ConnectionGrant["auth"];
@@ -47,6 +51,9 @@ export interface SharedConnectionInfo {
 export interface SharedModelInfo { kind: string; baseURL?: string; models: string[] }
 /** `zone`: Zeitzone des Geräts, das den Link abgelegt hat; ohne Angabe unbekannt. */
 export interface SharedCalendarInfo { id: string; name: string; host: string; zone?: string; paused?: true }
+
+/** `chat`: Chats dürfen lesen. `agents`: Agenten dürfen lesen und nach Zustimmung anlegen und ändern. */
+export interface SharedKDriveInfo { driveID: string; email: string; chat: boolean; agents: boolean; signIn: boolean }
 
 /** Anfrage an ein Google-Workspace-Werkzeug über das Gmail-Konto (MailService.workspaceTool). */
 export type GoogleRelay = (input: { accountID: string; service: string; key: string; message: unknown; session?: string | undefined; version?: string | undefined }, signal: AbortSignal) =>
@@ -354,5 +361,54 @@ export class SharedAccounts {
     if (this.data.calendars.length === before) return false;
     this.save();
     return true;
+  }
+
+  // MARK: Infomaniak kDrive
+
+  kDrive(): SharedKDriveInfo | undefined {
+    const r = this.data.kdrive;
+    return r && { driveID: r.driveID, email: r.email, chat: r.chat === true, agents: r.agents === true, signIn: r.signIn === true };
+  }
+  /** Erst anmelden, dann ablegen: eine falsche Anmeldung ersetzt nie eine, die funktioniert. */
+  async putKDrive(login: KDriveLogin, use: { chat: boolean; agents: boolean }, signal?: AbortSignal): Promise<SharedKDriveInfo> {
+    try { await new KDriveClient(login, this.request).list("", signal); }
+    catch (e) { throw e instanceof KDriveError ? new SharedAccountError(e.message, e.status === 401 ? 400 : 502) : e; }
+    this.data.kdrive = { driveID: login.driveID, email: login.email, sealed: this.seal(`kdrive:${login.driveID}:${login.email}`, login.password), savedAt: this.now(), ...(use.chat ? { chat: true as const } : {}), ...(use.agents ? { agents: true as const } : {}) };
+    this.save();
+    return this.kDrive()!;
+  }
+  /** Gilt sofort, auch für laufende Agenten (kdrive-tools.ts fragt bei jedem Aufruf). */
+  setKDriveUse(use: { chat?: boolean | undefined; agents?: boolean | undefined }): SharedKDriveInfo {
+    const row = this.data.kdrive;
+    if (!row) throw new SharedAccountError("kDrive is not on the server.", 404);
+    for (const key of ["chat", "agents"] as const) if (use[key] !== undefined) { if (use[key]) row[key] = true; else delete row[key]; }
+    this.save();
+    return this.kDrive()!;
+  }
+  removeKDrive(): boolean {
+    if (!this.data.kdrive) return false;
+    delete this.data.kdrive;
+    this.save();
+    return true;
+  }
+  /** Nur im Server: mit der gespeicherten Anmeldung arbeiten. */
+  async withKDrive<T>(use: (drive: KDriveClient) => Promise<T>): Promise<T> {
+    const row = this.data.kdrive;
+    if (!row) throw new SharedAccountError("kDrive is not on the server.", 404);
+    const flag = (signIn: boolean) => {
+      if (this.data.kdrive !== row || (row.signIn === true) === signIn) return;
+      if (signIn) row.signIn = true; else delete row.signIn;
+      this.save();
+    };
+    const password = this.open<string>(`kdrive:${row.driveID}:${row.email}`, row.sealed);
+    if (password === undefined) { flag(true); throw this.needsSignIn(); }
+    try {
+      const result = await use(new KDriveClient({ driveID: row.driveID, email: row.email, password }, this.request));
+      flag(false);
+      return result;
+    } catch (e) {
+      if (e instanceof KDriveError && e.status === 401) { flag(true); throw this.needsSignIn(); }
+      throw e;
+    }
   }
 }

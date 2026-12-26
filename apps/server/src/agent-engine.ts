@@ -5,6 +5,7 @@ import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, Model
 import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
 import { pdfTextNode } from "./drive-tools.js";
+import { kDrivePermits, kDriveTools } from "./kdrive-tools.js";
 import type { WorkspaceStore } from "@based/core";
 import { serverPrivateTools } from "./private-actions.js";
 import { serverStationTools } from "./stations/transport.js";
@@ -317,7 +318,9 @@ export class ServerAgents {
       const stations = runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, permitted) : undefined;
       const actions = runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action), runID) : undefined;
       const linked = runID ? await this.c.connections?.host(() => runScope(this.store, runID)) : undefined;
-      const tools = combineToolHosts(workspace, ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail, { pdf: pdfTextNode })] : []),
+      const { shared } = this.c;
+      const drive = shared && runID ? kDriveTools(shared, kDrivePermits(shared, () => runScope(this.store, runID))) : undefined;
+      const tools = combineToolHosts(workspace, ...(drive ? [drive] : []), ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail, { pdf: pdfTextNode })] : []),
         ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(this.c.github ? [this.c.github] : []), ...(folders ? [folders] : []), ...(linked ? [linked] : []));
       const local = this.localTools.forRun(agents, req, this.c.env);
       const host = local.length ? combineToolHosts(tools, ...local) : tools;
