@@ -276,7 +276,8 @@ private fun Capsules(shell: Shell, bars: BarsState, modifier: Modifier) {
         bars.tabs.forEach { tab ->
             val on = tab.id == open
             val back by animateColorAsState(if (on) palette.chosen else palette.chosen.copy(alpha = 0f), label = "capsule")
-            Box(Modifier.weight(1f, false)) {
+            // The open one takes the room its name needs, the others never share it.
+            Box(if (on) Modifier.weight(1f, false) else Modifier) {
                 Row(Modifier.shadow(if (on) 5.dp else 0.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)).background(back, CircleShape).clip(CircleShape).clickable(role = Role.Tab) { shell.choose(tab.id) }
                     .semantics { contentDescription = tab.label; selected = on; testTag = "tab-" + tab.id; tab.badge?.let { stateDescription = "$it new" } }
                     .height(38.dp).animateContentSize().padding(horizontal = if (on) 13.dp else 9.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {

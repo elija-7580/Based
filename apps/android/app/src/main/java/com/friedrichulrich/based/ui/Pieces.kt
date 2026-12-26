@@ -39,6 +39,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -315,7 +316,8 @@ fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Uni
     var said by remember(on) { mutableStateOf<Boolean?>(null) }
     val scope = rememberCoroutineScope()
     val ticked = said ?: on
-    Box(Modifier.offset((-8).dp).size(44.dp).clip(CircleShape).clickable(said == null, role = Role.Checkbox) {
+    // As wide in its row as a sign with its gap, so all titles stand on one edge.
+    Box(Modifier.width(40.dp).offset((-6).dp).requiredSize(44.dp).clip(CircleShape).clickable(said == null, role = Role.Checkbox) {
         val next = !on
         said = next
         store.haptics.play(if (next) Haptics.Kind.Medium else Haptics.Kind.Light)

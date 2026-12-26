@@ -298,7 +298,8 @@ html[data-phone] .based-row[data-actions="hover"] .based-row-end {
   align-items: flex-end;
 }
 html[data-phone] .based-row[data-actions="hover"] .based-row-meta {
-  visibility: visible;
+  /* Nicht „visible“: Was eine native App selbst zeichnet, bleibt im Web unsichtbar (native.css). */
+  visibility: inherit;
   order: -1;
   max-inline-size: 35vw;
   overflow: hidden;

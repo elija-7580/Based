@@ -34,6 +34,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -54,7 +55,7 @@ import java.io.File
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,7 +79,8 @@ class BasedWebView(context: Context) : WebView(context) {
  * live in the workspace (apps/web), which lies in the app and runs without a server.
  */
 class MainActivity : ComponentActivity() {
-    private val scope: CoroutineScope = MainScope()
+    /** With the clock of the screen: what moves in Shell.kt runs in here. */
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + AndroidUiDispatcher.Main)
     private lateinit var haptics: Haptics
     private lateinit var shell: Shell
     private lateinit var root: FrameLayout

@@ -242,9 +242,10 @@ private fun GroupHead(shell: Shell, title: String, section: Section, modifier: M
     val turn by animateFloatAsState(if (section.open == false) -90f else 0f, label = "fold")
     Row(modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "toggle", section.id) }.heightIn(min = 44.dp).semantics { stateDescription = if (section.open == false) "Collapsed" else "Expanded" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         section.state?.let { StateDisc(it, 15.dp) }
-        Words(title, Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
-        Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
-        Fill()
+        Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+            Words(title, Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
+            Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
+        }
         SignView("chevron.down", Modifier.rotate(turn), 16.dp, palette.quiet)
     }
 }
@@ -277,9 +278,10 @@ private fun Board(shell: Shell, name: String, list: ListModel, entry: String?, w
                     Column(Modifier.width(width).fillMaxHeight().padding(bottom = 8.dp).background(palette.well, RoundedCornerShape(20.dp))) {
                         Row(Modifier.heightIn(min = 46.dp).padding(start = 14.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                             section.state?.let { StateDisc(it, 15.dp) }
-                            Words(section.title ?: "", Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
-                            Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
-                            Fill()
+                            Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
+                                Words(section.title ?: "", Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
+                                Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
+                            }
                             list.create?.let { SignButton("plus", it.label + " in " + section.title.orEmpty(), color = palette.quiet) { write(section.id) } }
                         }
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = room.bottom + 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

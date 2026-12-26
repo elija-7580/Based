@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -88,7 +89,7 @@ fun ApprovalCard(store: Store, part: Part, model: ApprovalModel) {
                 if (full) model.details.forEach { Column { Words(it.label, style = Type.foot, color = palette.quiet); Words(it.value, style = Type.sub) } }
             }
         }
-        if (model.details.isNotEmpty() || (model.body?.length ?: 0) > 160) TextButton(if (full) "Show less" else "Show all", color = palette.quiet, style = Type.sub.medium()) { store.haptics.play(Haptics.Kind.Soft); full = !full }
+        if (model.details.isNotEmpty() || (model.body?.length ?: 0) > 160) TextButton(if (full) "Show less" else "Show all", Modifier.offset((-8).dp), color = palette.quiet, style = Type.sub.medium()) { store.haptics.play(Haptics.Kind.Soft); full = !full }
         model.note?.takeIf { it.isNotEmpty() }?.let { Words(it, style = Type.sub) }
         model.error?.takeIf { it.isNotEmpty() }?.let { Trouble(it) }
         if (model.decide) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

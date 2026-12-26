@@ -77,7 +77,7 @@ fun MonthView(shell: Shell, model: Month, modifier: Modifier = Modifier, turn: (
     }) {
         Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Words(Day.month(seen), Modifier.weight(1f), Type.body.semi())
-            SignButton("chevron.left", "Previous month", size = 20.dp) { go(-1) }
+            SignButton("chevron.backward", "Previous month", size = 20.dp) { go(-1) }
             SignButton("chevron.right", "Next month", size = 20.dp) { go(1) }
         }
         Row { repeat(7) { Words(Day.name(3 + model.weekStart + it).take(2), Modifier.weight(1f).padding(vertical = 4.dp), Type.tiny.semi(), palette.quiet, align = TextAlign.Center) } }

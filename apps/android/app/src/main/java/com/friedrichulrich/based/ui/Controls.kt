@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,7 +42,7 @@ fun ScreenControls(
     when {
         name != null -> Words(name, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, Type.head, lines = 1)
         note != null -> Words(note, Modifier.weight(1f).padding(start = 4.dp), Type.sub, palette.quiet, 1)
-        else -> { ShowMenu(shell, part, tabs, tab, views, modifier = Modifier.weight(1f, false)); Fill() }
+        else -> Box(Modifier.weight(1f)) { ShowMenu(shell, part, tabs, tab, views) }
     }
     extra()
     if (name != null) ShowMenu(shell, part, tabs, tab, views, small = true)

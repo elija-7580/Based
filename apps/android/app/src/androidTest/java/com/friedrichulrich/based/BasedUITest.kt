@@ -93,7 +93,11 @@ class BasedUITest {
         press("native-search", "the search")
         type(words)
         pause(1.0)
-        row(name)
+        // The field says the same words and stands above what it found.
+        val field = wait(id("search-field"))?.visibleBounds?.bottom ?: 0
+        var hit: UiObject2? = null
+        for (i in 0..20) { hit = device.findObjects(By.textStartsWith(name)).firstOrNull { runCatching { it.visibleCenter.y > field }.getOrDefault(false) }; if (hit != null) break; pause(0.3) }
+        tap(hit, name)
     }
 
     private fun drag(from: Point, to: Point, steps: Int = 25) { device.swipe(from.x, from.y, to.x, to.y, steps); pause(0.8) }
@@ -134,8 +138,8 @@ class BasedUITest {
         photo("00-start")
         check(device.findObject(id("native-create")) == null, "There are bars before the workspace exists")
         tap(begin, "Start on this device")
-        for (step in 1..4) {
-            val next = wait(By.textStartsWith("Continue")) ?: break
+        for (step in 1..6) {
+            val next = wait(By.textStartsWith("Continue").enabled(true)) ?: break
             photo("00-tour-$step")
             tap(next, "Continue")
         }
