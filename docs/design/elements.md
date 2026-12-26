@@ -252,7 +252,7 @@ Aus einem Durchgang über alle Bereiche in 900 × 600, 1280 × 820 und 1728 × 1
 - **Eingabefeld auf Home:** in niedrigen Fenstern (≤ 43rem) in Ruhe eine Zeile, mit Fokus oder Text wieder ganz.
 - **Reiter einer Datenbank:** passt nicht jede Ansicht, steht der Rest mit Namen im Menü „More views“; die gezeigte bleibt stehen.
 - **Runs im schmalen Fenster:** unter 720 px Liste mit denselben Gruppen statt Board (`narrowList`). Es rollt nur die Liste.
-- **Agents:** reicht es nicht für drei Spalten, stehen die Agenten als Zeile über den Aufgaben.
+- **Agents:** wer arbeitet, ist am Schreibtisch immer eine senkrechte Liste (Elijá, 26. 12. 2026). Reicht es nicht für drei Spalten, liegt die Vorschau unter den Aufgaben; nur am Telefon ist die Auswahl eine Zeile zum Schieben.
 - **Liste und Vorschau:** ohne Auswahl gehört die Fläche der Liste (höchstens 64rem). Mit Auswahl trennt `PaneDivider` beide
   (ziehen, Pfeiltasten, Doppelklick setzt zurück); die Teilung merkt sich das Gerät.
 - **Leere Suche:** Satz mit dem Suchtext und „Clear search“ (`ghost`); der Fokus geht zurück ins Feld.

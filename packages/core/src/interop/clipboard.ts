@@ -58,7 +58,7 @@ export class ClipboardHTMLImporter {
     return (href) => {
       const id = pageIDFromLink(href);
       if (id !== undefined && exists(id)) return id;
-      if (!href.includes("notion.so") && !href.includes("notion.site")) return undefined;
+      if (!["notion.so", "notion.site", "notion.com"].some((h) => href.includes(h))) return undefined;
       const path = href.split("?").find((p) => p.length > 0) ?? href;
       let start = -1;
       for (let i = path.length - 32; i >= 0; i--) if (/^[0-9a-fA-F]{32}$/.test(path.slice(i, i + 32))) { start = i; break; }
