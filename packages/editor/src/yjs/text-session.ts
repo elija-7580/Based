@@ -328,7 +328,8 @@ export class TextSession {
     // Getippt, aber noch nicht als Record geschrieben: Wer den Record änderte, kannte das nicht. Beides bleibt.
     const both = (id: string, b: Block): boolean => {
       const old = before?.get(`block:${id}`), yt = this.texts.get(id);
-      if (!yt || old?.kind !== "block" || !this.pending.has(id)) return false;
+      // War er schon vorher woanders, gehört sein Text dem Dokument dort
+      if (!yt || old?.kind !== "block" || !this.pending.has(id) || !inRoot(this.store, this.rootID, old.data, true)) return false;
       const typed = richTextOf(yt), merged = mergeConcurrentText(old.data.text, b.text, typed);
       if (JSON.stringify(merged) !== JSON.stringify(typed ?? "")) writeRuns(yt, merged);
       return true;
@@ -340,8 +341,16 @@ export class TextSession {
         if (b && b.trashedAt === undefined && blockCommands.TEXT_TYPES.has(b.type) && !inRoot(this.store, this.rootID, b) && both(id, b)) moved.push(id);
       }
     }, TEXT_STORE_ORIGIN);
+    // Mit einer Spalte oder einem Toggle ziehen auch die Blöcke darin um, ohne selbst geändert zu sein
+    const gone = ids.some((id) => {
+      const b = this.store.blocks.get(id), old = before?.get(`block:${id}`);
+      return b !== undefined && old?.kind === "block" && old.data.parent !== b.parent && !inRoot(this.store, this.rootID, b, true) && inRoot(this.store, this.rootID, old.data, true);
+    });
+    const inside = gone ? [...this.texts.keys()].filter((id) => !ids.includes(id) && !inRoot(this.store, this.rootID, this.store.blocks.get(id), true)) : [];
+    moved.push(...inside.filter((id) => this.pending.has(id)));
     if (moved.length > 0) this.materialize(moved, true);
     doc.transact(() => {
+      for (const id of inside) this.texts.delete(id);
       for (const id of ids) {
         const b = this.store.blocks.get(id);
         const has = this.texts.has(id);

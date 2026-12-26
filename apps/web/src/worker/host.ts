@@ -1738,11 +1738,16 @@ export class StoreHost {
    */
   private onlyText(pageID: string, upserts: readonly WireRecord[]): WireRecord[] {
     const rest = (r: WireRecord) => ({ kind: r.kind, data: { ...r.data, text: undefined, updatedAt: undefined, updatedBy: undefined } }) as unknown as WireRecord;
+    const inside = (b: Block | undefined) => {
+      for (let n = 0; b && n < 400; n++, b = this.store.blocks.get(b.parent.slice(2))) if (b.parent === `b:${pageID}`) return true;
+      return false;
+    };
     return upserts.flatMap((r): WireRecord[] => {
       const now = this.store.record(recordKey(r));
       if (r.kind !== "block") return [r];
-      if (now?.kind !== "block") {
-        // Die Löschung hat das Fenster wegen seiner eigenen offenen Änderung überhört
+      if (now?.kind !== "block" || !inside(now.data)) {
+        // Gelöscht oder auf eine andere Seite gezogen: Das Fenster hat es wegen seiner eigenen offenen Änderung überhört.
+        // Den Text schreibt dann das Dokument der anderen Seite.
         if (this.openPages.has(pageID)) this.notePageChange(pageID, recordKey(r));
         this.scheduleFlush();
         return [];

@@ -200,6 +200,47 @@ describe("Was gemerkt wird", () => {
   });
 });
 
+describe("Ausgangsstände auf der Platte", () => {
+  const texts = (d: Device) => d.persistence.bases("x").map((b) => (b.record.kind === "block" ? b.record.data.text : ""));
+  it("scheitern danach viele Pushs, bleibt der letzte bestätigte Stand", async () => {
+    const { server, a } = await pair("null");
+    a.type("bestätigt");
+    await a.sync.syncOnce();
+    const fetcher: typeof fetch = async (i, o) => {
+      if (String(i).includes("/push")) throw new TypeError("lost");
+      return server.fetch(i, o);
+    };
+    Object.assign(a.sync, { fetcher });
+    for (let i = 0; i < 12; i++) {
+      a.type(`Versuch ${i}`);
+      await a.sync.syncOnce().catch(() => undefined);
+    }
+    expect(texts(a)).toContain("bestätigt");
+    expect(texts(a)).toContain("Versuch 11");
+    expect(texts(a).length).toBeLessThanOrEqual(8);
+  });
+  it("bricht Echtzeit-Text immer wieder ab, wächst die Liste nicht ohne Ende", async () => {
+    const { a } = await pair();
+    a.type("los");
+    for (let i = 0; i < 260; i++) a.persistence.sentLive([["x", `Stand ${i}`]], false);
+    expect(texts(a).at(-1)).toBe("Stand 259");
+    expect(texts(a).length).toBeLessThanOrEqual(202);
+  });
+  it("ein Beobachter ändert denselben Block noch einmal: Dessen Ausgangsstand bleibt der zusammengeführte", async () => {
+    const { server, a, b } = await pair();
+    a.type("Gemeinsam OFFA");
+    b.type("ONB Gemeinsam");
+    await b.sync.syncOnce();
+    let once = true;
+    a.store.observe((c) => { if (c.name === "Merge" && once) { once = false; a.store.transact("Weg", (tx) => tx.remove(keyOf("block", "x"))); } });
+    await a.sync.syncOnce();
+    expect(once).toBe(false);
+    expect(a.persistence.editedBlocks().has("x")).toBe(false);
+    await a.sync.syncOnce();
+    expect(server.store.blocks.has("x")).toBe(false);
+  });
+});
+
 describe("Vorhandene Beta-Daten", () => {
   const dir = fileURLToPath(new URL("./fixtures/beta/", import.meta.url));
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".sqlite"))) {

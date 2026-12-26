@@ -4,7 +4,7 @@
 // Text, den dieses Gerät an Yjs vorbei ändert, während eine Seite mit Echtzeit-Text offen ist: Agenten, Rückgängig aus
 // dem Worker, ein Fenster ohne Verbindung. Das Fenster leitet seinen Text aus dem Y.Doc ab und schriebe den alten Stand
 // darüber. Deshalb schreibt genau ein verbundenes Fenster die Änderung noch einmal, als wäre sie dort getippt.
-import { mergeConcurrentText, runsOf, toRichText, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
+import { mergeConcurrentText, runsOf, toRichText, type RecordKeyString, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
 import { APART_TAKE_MS, type ApartEdit } from "./protocol.js";
 
 /** Stand des Sync: Nummer der letzten Änderung eines Blocks, und bis wohin alles gesendet ist. */
@@ -40,6 +40,8 @@ export class ApartText {
 
   /** Eine Änderung in diesem Worker. `live`: Blöcke, deren Text ein Fenster selbst über Yjs schickt. */
   note(change: StoreChange, live: ReadonlySet<string>) {
+    // Zusammengeführt und neu vorgemerkt: Bis das hinausgeht, ist auch die Änderung darin noch nicht beim Server
+    if (change.name === "Merge") for (const e of this.entries.values()) if (change.keys.includes(`block:${e.id}` as RecordKeyString)) e.seq = this.sync.seqOf(e.id);
     if ((change.origin !== "local" && change.origin !== "undo" && change.origin !== "redo") || change.name === "Merge") return;
     const now = Date.now();
     let found: Entry[] = [];
@@ -78,6 +80,8 @@ export class ApartText {
       const now = this.store.blocks.get(e.id), text = withEdit(e, now?.text);
       if (!now || sameText(text, now.text)) return;
       this.store.transact("Edit", (tx) => tx.update(e.id, (b) => { if (text === undefined) delete b.text; else b.text = text; }), { undoable: false });
+      // Nicht gespeichert (Platte voll): Sie steht weiter nur hier
+      if (this.store.isReadOnly) this.entries.set(e.key, Object.assign(e, { lost: this.orElseHere(e) }));
     }, APART_TAKE_MS);
   }
 

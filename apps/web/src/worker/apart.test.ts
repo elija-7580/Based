@@ -113,6 +113,33 @@ it("zwei Änderungen am selben Block gehen an dasselbe Fenster, eine spätere wa
   expect(apart.take([c])).toHaveLength(1);
 });
 
+it("vom Server zurückgegeben und neu vorgemerkt: gilt noch nicht als gesendet", () => {
+  observe();
+  type("one two three");
+  store.transact("Merge", (tx) => tx.update("x", (b) => { b.text = "zero one two three"; }), { undoable: false });
+  pushed = 1;
+  derive("one two");
+  expect(offered).toHaveLength(2);
+  vi.advanceTimersByTime(6000);
+  expect(text()).toBe("one two three");
+});
+
+it("scheitert das Speichern, wird es wiederholt", () => {
+  observe();
+  type("one two three");
+  derive("zero one two");
+  const real = store.transact.bind(store);
+  let full = true;
+  vi.spyOn(store, "isReadOnly", "get").mockImplementation(() => tried && full);
+  let tried = false;
+  vi.spyOn(store, "transact").mockImplementation((...args) => { tried = true; if (!full) real(...args); });
+  vi.advanceTimersByTime(6000);
+  expect(text()).toBe("zero one two");
+  full = false;
+  vi.advanceTimersByTime(6000);
+  expect(text()).toBe("zero one two three");
+});
+
 it("führt mit dem zusammen, was inzwischen getippt wurde, und schreibt nichts doppelt", () => {
   const edit = { before: "one two", after: "one two three" };
   expect(withEdit(edit, "zero one two")).toBe("zero one two three");

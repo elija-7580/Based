@@ -81,6 +81,8 @@ const CLOCK_MAX_KEY = "clock.max";
 /** `meta`-Schlüssel je Block: Ausgangsstände (`bases`). Ältere Versionen lesen sie nicht. */
 const BASE_PREFIX = "sync.base.";
 const BASE_END = "sync.base/"; // „/“ folgt im Zeichensatz auf „.“
+/** So viele unbestätigte Texte über Yjs je Block merkt sich die Datei höchstens. */
+const LIVE_KEPT = 200;
 /** Größere Schreibvorgänge (Import, Wiederherstellen) sind kein Tippen: dafür wird nichts gemerkt. */
 const BASE_MAX_WRITE = 2000;
 /** Wie `SERVER_KEY` und `PUSHED_KEY` in client.ts. */
@@ -439,6 +441,10 @@ export class SqlitePersistence implements Persistence {
   write(upserts: WireRecord[], deletions: RecordKeyString[], tombstones: Map<RecordKeyString, Stamp>, local: boolean, derived = false): void {
     const flag = derived ? LOCAL_DERIVED : local ? 1 : 0;
     this.guard("write", () => {
+      const later = new Map(this.later);
+      // Einmal: Was ein Beobachter dieser Änderung gleich selbst schreibt, hat damit nichts zu tun
+      const staged = this.stagedBases;
+      this.stagedBases = undefined;
       this.db.exec("BEGIN IMMEDIATE");
       try {
         const logChange = (kind: string, id: string, deleted: boolean, stamp: Stamp | undefined, own = flag) => {
@@ -453,7 +459,6 @@ export class SqlitePersistence implements Persistence {
         // Aus dem Y.Doc abgeleitet, aber es wartet noch eine eigene Änderung an diesem Record: die muss weiter hinaus.
         const waits = new Set(derived ? upserts.flatMap((r) => { const e = this.change(keyOf(r.kind, r.data.id)); return e?.local && e.seq > this.metaInt(PUSH_CURSOR_KEY) ? [r] : []; }) : []);
         if (!derived) this.keepBases(upserts, deletions, flag === 1);
-        const staged = this.stagedBases;
         if (staged) this.writeBases(staged);
         for (const r of upserts) {
           this.db.run(UPSERT_SQL, [r.kind, r.data.id, utf8(canonicalStringify(r.data))]);
@@ -485,6 +490,7 @@ export class SqlitePersistence implements Persistence {
           // nichts offen
         }
         this.based = undefined; // zurückgedreht: beim nächsten Mal neu lesen
+        for (const [key, value] of later) this.later.set(key, value);
         throw e;
       }
     });
@@ -579,7 +585,12 @@ export class SqlitePersistence implements Persistence {
       if (from?.kind !== "block") continue;
       const { stamp: _, text: __, ...rest } = from.data;
       const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
-      next.set(id, confirmed ? [{ at: 0, record }, ...list.slice(sure + 1)] : [...list, { at: 0, record, open: true }]);
+      if (confirmed) next.set(id, [{ at: 0, record }, ...list.slice(sure + 1)]);
+      else {
+        // Bricht die Verbindung immer wieder ab, bleiben die neuesten
+        let over = list.filter((b) => b.open && !b.record.data.stamp).length + 1 - LIVE_KEPT;
+        next.set(id, [...list.filter((b) => !(b.open && !b.record.data.stamp && over-- > 0)), { at: 0, record, open: true }]);
+      }
     }
     this.saveBases(next);
   }
@@ -637,8 +648,10 @@ export class SqlitePersistence implements Persistence {
   }
 
   /** Alles vergessen (anderer Server: seine Stände haben damit nichts zu tun). */
-  clearBases(): void {
-    this.saveBases(new Map([...this.editedBlocks()].map((id) => [id, []])));
+  clearBases(and: Record<string, string | undefined> = {}): void {
+    const none = new Map([...this.editedBlocks()].map((id): [string, BlockBase[]] => [id, []]));
+    this.setMetas({ ...Object.fromEntries([...none.keys()].map((id) => [BASE_PREFIX + id, undefined])), ...and });
+    this.trackBases(none);
   }
 
   /**
