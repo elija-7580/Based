@@ -236,7 +236,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     @objc private func keyboard(_ note: Notification) {
         guard let frame = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect, let window = view.window else { return }
         let over = note.name == UIResponder.keyboardWillHideNotification ? 0 : max(0, view.bounds.maxY - view.convert(window.convert(frame, from: window.screen.coordinateSpace), from: window).minY)
-        let inset = max(0, over - view.safeAreaInsets.bottom)
+        // A little air, or the line one writes in would touch the bar above the keyboard.
+        let inset = over > view.safeAreaInsets.bottom ? over - view.safeAreaInsets.bottom + 12 : 0
         guard field.contentInset.bottom != inset else { return }
         field.contentInset.bottom = inset
         field.verticalScrollIndicatorInsets.bottom = inset

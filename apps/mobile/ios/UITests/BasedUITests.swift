@@ -81,6 +81,17 @@ final class BasedUITests: XCTestCase {
         return native.waitForExistence(timeout: 4) ? native : app.webViews.descendants(matching: .any).matching(said).firstMatch
     }
 
+    /// XCTest also calls a button tappable that lies below the field of a chat. The finger rolls until it stands free.
+    private func free(_ element: XCUIElement) {
+        let height = app.frame.height
+        for _ in 0..<8 where !element.exists || !(height * 0.18..<height * 0.78).contains(element.frame.midY) {
+            // A long list draws only what is near: what is not there yet lies further down.
+            let up = !element.exists || element.frame.midY > height / 2, from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.65 : 0.3))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: up ? -height * 0.25 : height * 0.25)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            pause(0.6)
+        }
+    }
+
     private var list: XCUIElement { app.collectionViews.firstMatch }
 
     /// A list of SwiftUI only knows the rows near the screen, so one further down has to be looked for.
@@ -807,13 +818,15 @@ final class BasedUITests: XCTestCase {
         photo("74b-requests-pages")
         let all = app.buttons["Show all 8 to decide"].firstMatch
         XCTAssertFalse(app.buttons["Allow all 8"].exists, "Pages out of sight could be allowed")
+        free(all)
         press(all, "Show all 8 to decide")
         let garden = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Garden sketch")).firstMatch
+        free(garden)
         press(garden, "the tick of one page")
         let allow = app.buttons["Allow 7"].firstMatch
         XCTAssertTrue(allow.waitForExistence(timeout: 5), "The button does not count")
         photo("74c-requests-ticks")
-        for _ in 0..<3 where !allow.isHittable { app.swipeUp(velocity: .slow); pause(0.6) }
+        free(allow)
         photo("74d-requests-buttons")
         press(allow, "Allow 7")
         let moved = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Move 7 pages to the Trash")).firstMatch
@@ -823,7 +836,7 @@ final class BasedUITests: XCTestCase {
         // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
         for _ in 0..<2 {
             let deny = app.buttons["Deny"].firstMatch
-            for _ in 0..<3 where !(deny.exists && deny.isHittable) { app.swipeUp(velocity: .slow); pause(0.6) }
+            free(deny)
             press(deny, "Deny")
             pause(1.5)
         }
@@ -1369,7 +1382,11 @@ final class BasedUITests: XCTestCase {
         photo("125b-still-unlocked")
 
         bar("native-Page menu")
-        press(app.buttons["Move to Trash"].firstMatch, "Move to Trash")
+        // Above the keyboard the menu is longer than its room, and iOS only knows the entries near it. The finger rolls inside the menu.
+        let trash = app.buttons["Move to Trash"].firstMatch, low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.44))
+        for _ in 0..<5 where !(trash.exists && trash.isHittable) { low.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.14))); pause(0.8) }
+        photo("125c-still-menu")
+        press(trash, "Move to Trash")
         tab("Home")
         press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
         press(app.buttons["Trash"].firstMatch, "Trash")
@@ -1405,7 +1422,8 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Notes"].firstMatch, "Notes")
         XCTAssertTrue((text.value as? String ?? "").contains("Paper is the open question."), "The notes are not in the text")
         photo("120b-meeting-notes")
-        press(app.buttons["Transcript"].firstMatch, "Transcript")
+        app.buttons["Transcript"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        pause(1.2)
         XCTAssertTrue(named("Good morning").waitForExistence(timeout: 5) || app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Good morning")).firstMatch.exists, "No transcript")
         photo("120c-meeting-transcript")
         press(app.buttons["Speaker 2"].firstMatch, "a speaker")

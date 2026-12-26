@@ -369,7 +369,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       <BasedIconButton label="Record a voice note" testID="voice-note" icon={<Icon name="mic" size={22} />} onClick={toggleVoiceNote} />
     </section> : null}
     {voice === "recording" && recording.current ? <RecordingBar session={recording.current} onStop={stop} />
-      : voice === "starting" ? <BasedRecordingBar testID="phone-recording" tone="quiet" label="Starting microphone…"
+      : voice === "starting" ? <BasedRecordingBar testID="phone-recording" tone="quiet" label="Starting…"
           action={<BasedButton variant="secondary" label="Cancel" onClick={cancel} />} />
       : voice === "saving" ? <BasedRecordingBar testID="phone-recording" tone="quiet" label="Saving voice note…" />
       : voice === "failed" ? <BasedRecordingBar testID="phone-recording" tone="failed" label="Voice note not saved"
