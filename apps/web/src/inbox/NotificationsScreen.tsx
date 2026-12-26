@@ -20,6 +20,7 @@ import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSumma
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedEmpty, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
+import { LateDetail } from "../shell/LateDetail.js";
 import { StatusCircle } from "@based/ui";
 import { showMenu, useRowGestures } from "@based/ui/native";
 import { useNow } from "../home/hooks.js";
@@ -155,7 +156,10 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   // zweite die Meldung öffnet und nicht auf „Allow“ landet.
   const fresh = useRef<InboxRow | undefined>(undefined);
   const panesRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLElement>(null);
+  const latePreview = useRef(false);
   const pick = (row: InboxRow) => {
+    latePreview.current = false;
     if (!current) {
       fresh.current = row;
       panesRef.current?.setAttribute("data-fresh", "");
@@ -284,7 +288,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       return;
     }
     switch (k.do) {
-      case "move": setSelected(moveSelection(keys, selected, k.by)); break;
+      // Steht die Vorschau daneben, folgt sie ein Bild später (shell/LateDetail.tsx); schmal ersetzt sie die Liste sofort.
+      case "move": latePreview.current = !!previewRef.current?.getClientRects().length; setSelected(moveSelection(keys, selected, k.by)); break;
       case "open": if (!current) return; if (k.beside) asSplit(() => open(current)); else open(current); break;
       case "done": if (current) done(current); else return; break;
       // Nicht am gezeichneten Hinweis prüfen: zwischen Antwort und Zeichnen gäbe es sonst eine Lücke, in der Z verloren geht.
@@ -385,7 +390,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
               ))}
             </ul>
             {current && !sheet ? <PaneDivider initial={0.4} label="Resize list and preview" storageKey="based.inbox.share" /> : null}
-            <section className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
+            <section ref={previewRef} className="inbox-preview" aria-label="Preview" data-testid="notifications-preview">
+              <LateDetail id={sheet ? "sheet" : current?.key} late={latePreview.current}>
               {sheet && state.agents ? <PhoneRequest key={"sheet-" + sheet.id} client={client} snap={state.agents} runID={sheet.id} approvals={sheet.approvals} writable={writable} onOpen={() => { setSelected(undefined); onNavigate({ name: "agent", id: sheet.id }); }} onClose={() => setSelected(undefined)} /> : current ? <Preview row={current} client={client} state={state} onNavigate={onNavigate} onSetup={() => onNavigate({ name: "settings", page: "meetings" })} onFiling={ideaFiling.open} capture={currentCapture} revision={failedAt ?? 0} writable={writable} onOriginal={() => {
                 const route = targetRoute(current.head.target);
                 if (route) onNavigate(route);
@@ -395,6 +401,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
                   <p className="t-desc">Pick a notification to see it here.</p>
                 </div>
               )}
+              </LateDetail>
             </section>
           </>
         )}

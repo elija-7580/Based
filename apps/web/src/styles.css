@@ -1184,6 +1184,10 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 }
 .main[data-dock="right"]::after { content: "Open on the right"; inset-inline: 51% var(--space-4); }
 
+/* Nicht vererbt: sonst rechnete jeder Schritt am Teiler (und jedes Öffnen der Vorschau im Eingang) beide Hälften ganz neu.
+   Die zwei Spalten holen sich den Wert ausdrücklich. */
+@property --pane-share { syntax: "*"; inherits: false; }
+.panes.split > .panel[data-pane], .inbox-panes > :is(.inbox-list, .inbox-preview) { --pane-share: inherit; }
 .panes.split > .panel[data-pane="left"] { flex-grow: var(--pane-share, 0.5); }
 .panes.split > .panel[data-pane="right"] { flex-grow: calc(1 - var(--pane-share, 0.5)); order: 2; }
 .panes.split > .pane-divider, .inbox-panes > .pane-divider {

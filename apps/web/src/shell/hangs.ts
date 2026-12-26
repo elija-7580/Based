@@ -20,6 +20,7 @@ import { readMarkers, removeMarker } from "./hangMarkers.js";
 import { matchShortcut } from "./shortcuts.js";
 
 const TICK_MS = 50;
+const requestEmptyFrame = () => { globalThis.requestAnimationFrame?.(() => undefined); };
 /** BSD-596: so lange nach dem letzten Anlass (Eingabe, Fokus, Store-Nachricht) misst die Kette weiter. */
 export const ACTIVE_MS = 2000;
 const TAB_KEY = "based.diagnostics.tab";
@@ -346,6 +347,9 @@ export function installHangMonitor(win: Window & typeof globalThis = globalThis 
 
   // BSD-596: Anlässe zum Messen – jede Eingabe (Erfassungsphase, passiv; nur ein Vergleich je Ereignis)
   for (const type of ["keydown", "pointerdown", "pointermove", "wheel", "input", "touchstart"]) win.addEventListener(type, armHangWatch, { capture: true, passive: true });
+  // WebKit schließt die Dauer einer Eingabe erst mit dem nächsten Bild ab, fordert dafür aber keins an: eine Taste ohne
+  // sichtbare Wirkung (gehaltenes ⌘, ⇧) „dauerte“ so bis zum Loslassen oder länger. Je Eingabe ein leeres Bild anfordern.
+  if (isWebKit()) for (const type of ["keydown", "keyup", "pointerdown", "pointerup"]) win.addEventListener(type, requestEmptyFrame, { capture: true, passive: true });
 
   // Breadcrumbs: Route/Ansicht, Tastenkürzel, Klickziel, Escape; Slash-Befehle über noteBreadcrumb (Kern)
   setBreadcrumbSink(breadcrumb);
