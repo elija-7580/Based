@@ -55,11 +55,11 @@ function service() {
 /** Der Zugang zum Based-Server, nur so viel, wie die Laufzeit davon braucht. */
 function sharedServer() {
   const rows = new Map<string, { url: string; grant: SharedGrant }>();
-  const state = { offline: false, refresh: async () => undefined as void, onPut: async () => undefined as void };
+  const state = { offline: false, url: "https://based.example", refresh: async () => undefined as void, onPut: async () => undefined as void };
   const getState = (): SharedState => ({ available: true, manage: true, drive: true, unreachable: false, models: [], calendars: [],
     connections: [...rows].map(([id, r]) => ({ id, url: r.url, auth: r.grant.auth, signIn: false, at: 1 })) });
   const client = {
-    getState, subscribe: () => () => undefined, canShare: () => true, url: () => "https://based.example", refresh: () => state.refresh(),
+    getState, subscribe: () => () => undefined, canShare: () => true, url: () => state.url, refresh: () => state.refresh(),
     find: (c: { id: string; data: { url?: string } }) => getState().connections.find((x) => x.id === c.id && x.url === c.data.url),
     fetchFor: () => async () => new Response(null, { status: 405 }),
     putConnection: async (id: string, at: string, grant: SharedGrant) => { rows.set(id, { url: at, grant }); await state.onPut(); },
@@ -72,7 +72,10 @@ function setup(shared?: SharedAccountsClient) {
   const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
   const host = new AgentHost(store);
   const fail = { op: "" };
+  /** Hält das Schreiben eines Records an, bis der Test es weiterlässt. */
+  const hold = { update: async (_: AgentAction) => undefined as void };
   const backend = { agents: async (a: AgentAction) => {
+    if (a.op === "updateConnection") await hold.update(a);
     if (a.op === fail.op) throw new Error("This workspace is read-only.");
     return structuredClone(await host.handle(a));
   } } as unknown as ConnectionsBackend;
@@ -84,7 +87,7 @@ function setup(shared?: SharedAccountsClient) {
   const mcp = service();
   const rt = new McpRuntime(backend, () => secrets, mcp.fetch, {}, shared);
   open.push(rt);
-  return { rt, secrets, vault, fail, mcp };
+  return { rt, secrets, vault, fail, hold, mcp, backend };
 }
 
 describe("saving a connection", () => {
@@ -118,6 +121,37 @@ describe("saving a connection", () => {
     const c = await rt.add(tracker, "good", true);
     await expect(rt.update(c.id, { name: " ", url: "https://other.example/mcp" }, "fresh")).rejects.toThrow();
     expect(server.rows.get(c.id)).toMatchObject({ url, grant: { token: "good" } });
+  });
+
+  it("leaves the shared sign-in alone when the workspace takes no changes", async () => {
+    const server = sharedServer(), { rt, fail } = setup(server.client);
+    const c = await rt.add(tracker, "good", true);
+    fail.op = "updateConnection";
+    await expect(rt.update(c.id, { url: "https://other.example/mcp" }, "fresh")).rejects.toThrow("read-only");
+    expect(server.rows.get(c.id)).toMatchObject({ url, grant: { token: "good" } });
+    expect(rt.getState().connections[0]!.data.url).toBe(url);
+  });
+
+  it("keeps a newer token when an older change fails late", async () => {
+    const { rt, hold, secrets } = setup();
+    const c = await rt.add(tracker, "good");
+    let refuse!: () => void;
+    hold.update = (a) => (a as { patch: { name?: string } }).patch.name === "Older" ? new Promise<void>((_, no) => { refuse = () => no(new Error("The worker stopped.")); }) : Promise.resolve();
+    const older = rt.update(c.id, { name: "Older" }, "older");
+    await vi.waitFor(() => expect(refuse).toBeDefined());
+    await rt.update(c.id, { name: "Newer" }, "newer");
+    refuse();
+    await expect(older).rejects.toThrow("The worker stopped.");
+    expect(await secrets.getSecret(c.data.secretRef!)).toBe("newer");
+  });
+
+  it("keeps no token for a connection that was removed meanwhile", async () => {
+    const { rt, hold, secrets, backend } = setup();
+    const c = await rt.add(tracker, "good");
+    hold.update = async () => { await backend.agents({ op: "removeConnection", id: c.id }); };
+    await rt.update(c.id, { name: "Renamed" }, "fresh");
+    expect(rt.getState().connections).toEqual([]);
+    expect(await secrets.getSecret(c.data.secretRef!)).toBeUndefined();
   });
 
   it("moves the token that is current when sharing ends", async () => {
@@ -155,6 +189,41 @@ describe("removing or pausing a connection", () => {
     server.state.offline = false;
     await rt.refresh();
     await vi.waitFor(() => expect(server.rows.size).toBe(0));
+  });
+
+  it("removes a shared sign-in only from the server it was left on", async () => {
+    const server = sharedServer(), { rt } = setup(server.client);
+    const c = await rt.add(tracker, "good", true);
+    server.state.offline = true;
+    await rt.remove(c.id);
+    server.state.offline = false;
+    server.state.url = "https://other.example";
+    await rt.refresh();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(server.rows.size).toBe(1);
+    server.state.url = "https://based.example";
+    await rt.refresh();
+    await vi.waitFor(() => expect(server.rows.size).toBe(0));
+  });
+
+  it("deletes nothing later that belongs to a connection which is back", async () => {
+    const server = sharedServer(), { rt, vault, secrets, backend } = setup(server.client);
+    const c = await rt.add(tracker, "good");
+    vault.broken = true;
+    await expect(rt.remove(c.id)).rejects.toThrow("is removed");
+    vault.broken = false;
+    await backend.agents({ op: "addConnection", id: c.id, input: { ...tracker, withSecret: true } });
+    await secrets.setSecret(c.data.secretRef!, "fresh");
+    await rt.refresh();
+    expect(await secrets.getSecret(c.data.secretRef!)).toBe("fresh");
+    await rt.share(c.id);
+    server.state.offline = true;
+    await rt.remove(c.id);
+    server.state.offline = false;
+    await backend.agents({ op: "addConnection", id: c.id, input: { ...tracker, withSecret: true } });
+    await rt.refresh();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(server.rows.size).toBe(1);
   });
 
   it("applies at once, while the server is still answering or when it fails", async () => {

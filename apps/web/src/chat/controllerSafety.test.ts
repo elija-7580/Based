@@ -156,6 +156,29 @@ describe("A plan", () => {
     expect(c.getState().plan).toBeUndefined();
   });
 
+  it("is not offered again when its answer was replaced elsewhere by one of the same length", async () => {
+    const { c, say, host } = plan();
+    const id = await say("plan it");
+    c.newChat();
+    const other = host.chats.load(id).map((e) => (e.type === "userMessage" ? { ...e, text: "plan something else", at: 1 } : e));
+    host.chats.save(id, 0, other);
+    await c.open(id);
+    expect(said(c.getState().events)).toContain("plan something else");
+    expect(c.getState().plan).toBeUndefined();
+  });
+
+  it("whose save went through without an answer keeps what another device added behind it", async () => {
+    const { c, backend, say, host } = plan([{ text: "Next." }]);
+    const id = await say("plan it");
+    const save = backend.chatSave;
+    backend.chatSave = async (...args) => { await save(...args); throw new Error("connection lost"); };
+    await c.runPlan();
+    backend.chatSave = save;
+    host.chats.append(id, [{ type: "toolUse", id: "elsewhere", name: "create_page", input: { title: "One" } }, { type: "toolResult", id: "elsewhere", output: "ok", isError: false }]);
+    await say("next");
+    expect(host.chats.load(id).filter((e) => (e as { id?: string }).id === "elsewhere")).toHaveLength(2);
+  });
+
   it("finished in the background is offered when its chat is opened", async () => {
     const { c, idle } = setup([[page("One"), { wait: 30 }, { text: "The plan." }]], { permission: "plan" });
     c.send("plan it");
@@ -231,6 +254,57 @@ describe("Deleting a chat", () => {
     expect(c.getState()).toMatchObject({ error: undefined, active: {} });
   });
 
+  it("that fails keeps the waiting messages, and they go on", async () => {
+    const { c, backend, host, idle } = setup([[{ text: "One." }, { hold: true }], [{ text: "Two." }], [{ text: "Three." }]]);
+    c.send("first");
+    await until(() => c.getState().events.some((e) => e.type === "text"));
+    const id = c.getState().chatID!;
+    c.send("second");
+    c.send("third");
+    backend.chatDelete = async () => { throw new Error("worker gone"); };
+    await expect(c.remove(id)).rejects.toThrow("worker gone");
+    await idle();
+    expect(said(host.chats.load(id))).toEqual(["first", "One.", "second", "Two.", "third", "Three."]);
+  });
+
+  it("holds back a new message until it is certain: it goes on when the chat stays, and never starts when it is gone", async () => {
+    for (const fails of [true, false]) {
+      const { c, backend, host, idle, say, seen } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+      const id = await say("first");
+      const del = backend.chatDelete;
+      let decide!: () => void;
+      backend.chatDelete = async (x) => { await new Promise<void>((r) => { decide = r; }); if (fails) throw new Error("worker gone"); return del(x); };
+      const removing = c.remove(id).catch(() => undefined);
+      await until(() => !!decide);
+      c.send("second");
+      await expect(c.rewrite(1, "again")).resolves.toBeUndefined();
+      await wait(20);
+      expect(seen).toHaveLength(1);
+      decide();
+      await removing;
+      await idle();
+      expect(seen).toHaveLength(fails ? 2 : 1);
+      if (fails) expect(said(host.chats.load(id))).toEqual(["first", "One.", "second", "Two."]);
+      else expect(host.chats.get(id)).toBeUndefined();
+      expect(c.getState()).toMatchObject({ running: false, error: undefined });
+    }
+  });
+
+  it("keeps its plan when it fails, and the plan does not run meanwhile", async () => {
+    const { c, backend, say, titles } = setup([[page("One"), { text: "The plan." }]], { permission: "plan" });
+    const id = await say("plan it");
+    let fail!: () => void;
+    backend.chatDelete = async () => { await new Promise<void>((r) => { fail = r; }); throw new Error("worker gone"); };
+    const removing = c.remove(id).catch(() => undefined);
+    await until(() => !!fail);
+    await c.runPlan();
+    expect(titles()).not.toContain("One");
+    fail();
+    await removing;
+    await c.runPlan();
+    expect(titles()).toContain("One");
+  });
+
   it("stops summarizing it", async () => {
     const { c, host, say } = setup([[{ text: "One." }]]);
     const id = await say("first");
@@ -300,6 +374,85 @@ describe("The history stays complete", () => {
     expect(said(host.chats.load(id))).toEqual(["Compare", "Chosen"]);
   });
 
+  it("a comparison whose save went through without an answer stays, also when more was written behind it", async () => {
+    const { c, host, backend, say } = setup([[{ text: "Next." }]]);
+    const save = backend.chatSave, answer = { model: "m", text: "Chosen", usage: [], ms: 1 };
+    backend.chatSave = async (...a) => { await save(...a); host.chats.append(a[0], [{ type: "memoryDecision", id: "m1", decision: "saved" }]); throw new Error("connection lost"); };
+    const id = await c.acceptComparison(undefined, "Compare", answer);
+    backend.chatSave = save;
+    expect(host.chats.list().map((x) => x.id)).toEqual([id]);
+    await say("Continue");
+    expect(said(host.chats.load(id))).toEqual(["Compare", "Chosen", "Continue", "Next."]);
+    expect(types(host.chats.load(id))).toContain("memoryDecision");
+    expect(said(c.getState().events)).toEqual(["Compare", "Chosen", "Continue", "Next."]);
+  });
+
+  it("a new chat for a comparison is only removed when it is certainly empty", async () => {
+    for (const busy of [true, false]) {
+      const { c, host, backend } = setup([[]]);
+      const load = backend.chatLoad;
+      backend.chatSave = async (id) => {
+        if (!busy) host.chats.append(id, [{ type: "userMessage", text: "from the phone", at: 1 }]);
+        throw new Error("connection lost");
+      };
+      if (busy) backend.chatLoad = async () => { throw new Error("busy"); };
+      await expect(c.acceptComparison(undefined, "Compare", { model: "m", text: "Chosen", usage: [], ms: 1 })).rejects.toThrow("connection lost");
+      backend.chatLoad = load;
+      expect(host.chats.list()).toHaveLength(1);
+    }
+  });
+
+  it("Stop while a comparison is being added leaves no trace of it", async () => {
+    const { c, host, backend } = setup([[]]);
+    const create = backend.chatCreate;
+    let go!: () => void;
+    backend.chatCreate = async () => { await new Promise<void>((r) => { go = r; }); return create(); };
+    const chosen = c.acceptComparison(undefined, "Compare", { model: "m", text: "Chosen", usage: [], ms: 1 });
+    const outcome = expect(chosen).rejects.toThrow("Stopped");
+    await until(() => !!go);
+    c.stop();
+    go();
+    await outcome;
+    expect(host.chats.list()).toEqual([]);
+    expect(c.getState()).toMatchObject({ chatID: undefined, events: [], running: false });
+  });
+
+  it("what is added just as an answer is being rewritten stays", async () => {
+    const { c, host, backend, say, idle } = setup([[{ text: "One." }], [{ text: "New." }]]);
+    const id = await say("first");
+    const load = backend.chatLoad;
+    let go: (() => void) | undefined;
+    backend.chatLoad = async (x) => { const loaded = await load(x); if (!go) await new Promise<void>((r) => { go = r; }); return loaded; };
+    const rewriting = c.rewrite(1, "again");
+    await until(() => !!go);
+    const added = c.appendEvents([{ type: "memoryDecision", id: "m1", decision: "saved" }]);
+    await wait(10);
+    go!();
+    await Promise.all([rewriting, added]);
+    await idle();
+    for (const events of [host.chats.load(id), c.getState().events]) {
+      expect(said(events)).toEqual(["first", "New."]);
+      expect(types(events).filter((t) => t === "memoryDecision")).toHaveLength(1);
+    }
+  });
+
+  it("adding something after a failed load brings the history back, for the next message too", async () => {
+    const { c, host, backend, say, idle, seen } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+    const id = await say("first");
+    c.newChat();
+    const load = backend.chatLoad;
+    backend.chatLoad = async () => { throw new Error("busy"); };
+    await c.open(id);
+    backend.chatLoad = load;
+    await c.appendEvents([{ type: "memoryDecision", id: "m1", decision: "saved" }]);
+    expect(said(c.getState().events)).toEqual(["first", "One."]);
+    expect(c.getState().error).toBeUndefined();
+    c.send("second");
+    await idle();
+    expect(seen.at(-1)!.history?.map((m) => m.content)).toEqual(["first", "One."]);
+    expect(said(host.chats.load(id))).toEqual(["first", "One.", "second", "Two."]);
+  });
+
   it("a long chat is summarized in parts, so no message is left out", async () => {
     const { c, say } = setup([[{ text: "x".repeat(50_000) }]]);
     await say("FIRST question");
@@ -364,6 +517,30 @@ describe("Which model gets what", () => {
     expect(asked).toEqual(["local", "local", "external"]);
   });
 
+  it("a message that waited for a model on this device goes nowhere when that model is gone; Retry sends it to the chosen one", async () => {
+    let now = local, there = true;
+    const asked: string[] = [];
+    const { c, idle } = setup([], { config: {
+      activeModel: () => now, modelFor: () => ({ choice: now }), isLocal: (m: Choice) => there && m === local,
+      engine: async (m: Choice) => { asked.push(m.ref); return new ScriptedEngine({ script: [{ wait: 20 }, { text: "ok" }] }); },
+      provider: async () => { throw new Error("no title"); },
+    }, options: { web: async () => ({}) as never } });
+    c.send("first");
+    c.send("private, for the local model");
+    c.research("private too");
+    await until(() => asked.length === 1);
+    now = external;
+    there = false;
+    await idle();
+    expect(asked).toEqual(["local"]);
+    const failed = c.getState().events.filter((e) => e.type === "failed");
+    expect(failed).toHaveLength(2);
+    for (const e of failed) expect(e).toMatchObject({ message: expect.stringContaining("no longer set up") });
+    await c.rewrite(2, "again");
+    await idle();
+    expect(asked).toEqual(["local", "external"]);
+  });
+
   it("the settings' own hiding stays on unless this turn really wrapped the engine", async () => {
     const own: boolean[] = [];
     const plan: Choice = { kind: "claude", model: "auto", ref: "claude/auto" };
@@ -387,6 +564,21 @@ describe("Which model gets what", () => {
     c.stop();
     await idle();
     expect(types(host.chats.load(c.getState().chatID!)), "nothing was hidden in the end").not.toContain("redaction");
+  });
+
+  it("nothing goes to the model before the chat remembers that details are hidden", async () => {
+    const { c, backend, idle, seen } = setup([[{ text: "One." }]]);
+    c.hooks = { prepare: async () => ({ wrapEngine: (e) => e, finish: () => [] }) };
+    const save = backend.chatSave;
+    let go: (() => void) | undefined;
+    backend.chatSave = async (...a) => { if (!go && a[2].some((e) => e.type === "redaction")) await new Promise<void>((r) => { go = r; }); return save(...a); };
+    c.send("about Anna");
+    await until(() => !!go);
+    await wait(20);
+    expect(seen).toHaveLength(0);
+    go!();
+    await idle();
+    expect(seen).toHaveLength(1);
   });
 
   it("the preview while writing never shows a placeholder instead of the detail", async () => {

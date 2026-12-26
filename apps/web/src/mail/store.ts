@@ -226,6 +226,9 @@ interface MovedMail { readonly t: MailThreadSummary; readonly to: string; readon
 interface DraftWrite { server: string; key: string; kept: KeptDraft | undefined }
 interface DraftPut { write: DraftWrite; files?: readonly File[] | undefined }
 type MarkFlags = Parameters<MailApi["setFlags"]>[1];
+const flagsOf = (m: Pick<MailMessage, "unread" | "flagged" | "flagColor">, by: "unread" | "flagged"): MarkFlags => (by === "unread" ? { unread: m.unread } : m.flagged && m.flagColor ? { flagColor: m.flagColor } : { flagged: m.flagged });
+/** Woran man einen Stand vergleicht: eine Flagge ohne Farbe ist rot. */
+const lookOf = (f: MarkFlags) => f.flagColor ?? (f.flagged ? "red" : f.unread ? "unread" : "");
 /** Ein Schritt für mehrere ging nicht bei allen: das sagt derselbe Hinweis, der auch „Undo“ anbietet. */
 const partly = (said: string, failed: number, what: string) => (failed > 0 ? `${said} · ${failed} could not be ${what}` : said);
 interface UnreadChange { accountId: string; view: string; delta: number }
@@ -602,6 +605,8 @@ export class MailStore {
 
   private accountsAsked = 0;
   private accountsShown = 0;
+  /** Angelegt, geändert oder entfernt: Was vorher gefragt wurde, kennt das noch nicht und zählt nicht mehr. */
+  private accountsChanged() { this.accountsShown = ++this.accountsAsked; }
   private async loadAccounts() {
     if (!this.api) return;
     const api = this.api, run = ++this.accountsAsked;
@@ -647,6 +652,9 @@ export class MailStore {
   /** „Edit“ am Hinweis: der Text kommt als Entwurf zurück; der Hinweis ist damit erledigt. */
   async editDelivery(id: string): Promise<void> {
     const queue = this.api?.delivery;
+    // „Edit“ und „Retry“ schließen sich aus: sonst ginge die alte Fassung hinaus, während man die neue schreibt.
+    if (this.resending.has(id)) return;
+    this.resending.add(id);
     try {
       await this.restoreDelivery(id);
       // Bleibt der Hinweis stehen, ginge mit „Retry“ dieselbe Nachricht neben dem Entwurf noch einmal hinaus.
@@ -654,6 +662,7 @@ export class MailStore {
         if (queue === this.deliveryApi()) this.toast(`The message is open as a draft, but the earlier one could not be dismissed. ${message(e)} Check Scheduled before you send.`, "error");
       });
     } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); }
+    finally { this.resending.delete(id); }
     await this.loadAccounts();
   }
   async dismissDelivery(id: string): Promise<void> {
@@ -1192,9 +1201,10 @@ export class MailStore {
     const api = this.api, session = this.session, t = this.summary(id), before = this.sender(address);
     // Welche Nachrichten mitgehen, steht jetzt fest, nicht erst nach der Antwort: bis dahin kann eine andere Liste da sein.
     const from = t && this.toMove(t);
-    const here = t && from?.ids.length && this.isRole(t.accountId, from.origin, "inbox") ? { t, ...from } : undefined;
+    const here = t && from?.ids.length && this.isRole(t.accountId, from.origin, "inbox") ? { t, ...from } : undefined, moves = this.moves.get(id);
     if (!await this.setSender(address, { blocked: true, name }, undefined, api) || session !== this.session) return;
-    const back = here && await this.moveOne(id, "junk", here);
+    // Wer sie inzwischen selbst abgelegt hat, dessen Wahl gilt.
+    const go = this.moves.get(id) === moves ? here : undefined, back = go && await this.moveOne(id, "junk", go);
     if (session !== this.session) return;
     // Blockieren nimmt VIP und „Bilder immer laden“ weg; der Rückweg stellt auch das wieder her.
     const was: MailSenderPatch = { blocked: false, ...(before?.vip ? { vip: true } : {}), ...(before?.images ? { images: true } : {}) };
@@ -1207,7 +1217,7 @@ export class MailStore {
       await back?.redo();
       await this.refresh();
     } });
-    if (here && !back) this.toast(`${name} is blocked, but this conversation could not be moved to Junk.`, "error", undo);
+    if (go && !back) this.toast(`${name} is blocked, but this conversation could not be moved to Junk.`, "error", undo);
     else this.toast(`${name} is blocked. New mail goes to Junk.`, "info", undo);
     void this.loadFolders();
   }
@@ -1287,7 +1297,10 @@ export class MailStore {
     const t = adds ? this.summary(id) : undefined, own = t && this.toMove(t)?.ids;
     if (own?.length) return own;
     const open = this.state.open;
-    if (open?.id === id && open.messages.length) return open.messages.map((m) => m.id);
+    if (open?.id === id && open.messages.length) {
+      const mine = (m: MailMessage) => this.state.folders.some((f) => f.accountId === m.accountId && f.path === m.folder && (f.role === "sent" || f.role === "drafts"));
+      return open.messages.filter((m) => !adds || !mine(m)).map((m) => m.id);
+    }
     return [...(this.summary(id)?.messageIds ?? [])];
   }
 
@@ -1343,7 +1356,9 @@ export class MailStore {
   private dropUnmatched(id: string): Partial<MailState> {
     const { view, unreadOnly } = this.state.selection, { threads, cursor, openId } = this.state;
     const t = this.serverThreads.find((x) => x.id === id), now = this.overlayOf(id);
-    if (!t || id === openId || !((view === "flagged" && !(now?.flagged ?? t.flagged)) || (unreadOnly && !(now?.unread ?? t.unread)))) return {};
+    // Nur was der Server bestätigt hat, nimmt die Zeile weg: Lehnt er eine noch laufende Änderung ab, muss sie noch da sein.
+    const gone = (k: "flagged" | "unread") => !!t && !t[k] && !now?.[k];
+    if (!t || id === openId || !((view === "flagged" && gone("flagged")) || (unreadOnly && gone("unread")))) return {};
     this.serverThreads = this.serverThreads.filter((x) => x !== t);
     const at = threads.findIndex((x) => x.id === id), next = threads[at + 1] ?? threads[at - 1];
     return cursor === id && next ? { cursor: next.id } : {};
@@ -1455,44 +1470,75 @@ export class MailStore {
   }
 
   /**
-   * Unterhaltungen markieren, die noch nicht so sind; bei mehreren gewählten ein Hinweis, dessen „Undo“ jeder ihren
-   * vorigen Stand zurückgibt. Er ist je Unterhaltung bekannt: waren in einer nicht offenen nur einzelne Nachrichten
-   * ungelesen oder markiert, trägt ihn danach die neueste.
+   * Stand dieser Nachrichten, soweit er hier schon feststeht: die Unterhaltung ist offen, es ist nur eine Nachricht, oder
+   * keine der Zeile ist ungelesen (markiert). Sonst sagt die Zeile nur, dass es mindestens eine ist.
+   */
+  private knownFlags(id: string, mail: readonly string[], by: "unread" | "flagged"): Map<string, MarkFlags> | undefined {
+    const { open, threads } = this.state, row = threads.find((t) => t.id === id);
+    if (open?.id === id && mail.every((m) => open.messages.some((x) => x.id === m))) return new Map(open.messages.map((m) => [m.id, flagsOf(m, by)]));
+    if (!row || !mail.every((m) => row.messageIds.includes(m)) || (row[by] && (mail.length > 1 || row.count > 1))) return undefined;
+    return new Map(mail.map((m) => [m, flagsOf(row, by)]));
+  }
+
+  /** Dasselbe vom Server. Was in der Unterhaltung nicht vorkommt (Papierkorb, neue Kennung), einzeln; Verschwundenes fehlt. */
+  private async askFlags(api: MailApi, id: string, mail: readonly string[], by: "unread" | "flagged"): Promise<Map<string, MarkFlags>> {
+    const gone = (e: unknown) => { if (errorStatus(e) === 404) return undefined; throw e; };
+    const found = (await api.thread(id).catch(gone))?.messages ?? [];
+    const all = await Promise.all(mail.map(async (m) => [m, found.find((x) => x.id === m) ?? await (api.message(m) as Promise<MailMessage | undefined>).catch(gone)] as const));
+    return new Map(all.flatMap(([m, now]) => (now ? [[m, flagsOf(now, by)] as const] : [])));
+  }
+
+  /**
+   * Unterhaltungen markieren, die noch nicht so sind; bei mehreren gewählten ein Hinweis, dessen „Undo“ jeder Nachricht
+   * ihren vorigen Stand zurückgibt. Was seither jemand anders markiert hat, bleibt dabei, wie es ist.
    */
   private async markMany(ids: readonly string[], flags: MarkFlags, said: (n: number) => string, failure: string): Promise<void> {
-    const api = this.api, session = this.session, { unread, flagColor } = flags, flagged = flagColor ? true : flags.flagged;
+    const api = this.api, session = this.session, { unread, flagColor } = flags, flagged = flagColor ? true : flags.flagged, by = unread !== undefined ? "unread" : "flagged";
     const rows = this.state.threads.filter((t) => ids.includes(t.id) && (unread !== undefined ? t.unread !== unread : t.flagged !== flagged || (!!flagColor && t.flagColor !== flagColor)));
     if (!api || !rows.length) return;
     const patch: Overlay = unread !== undefined ? { unread } : { flagged: !!flagged, ...(flagColor ? { flagColor } : {}) };
+    const many = ids.length > 1;
     const job = Promise.all(rows.map(async (t) => {
-      const mail = this.messageIds(t.id, !!(unread || flagged)), open = this.state.open?.id === t.id ? this.state.open.messages : [];
-      const before = mail.map((id, i) => {
-        const m = open.find((x) => x.id === id) ?? (i === mail.length - 1 ? t : { unread: false, flagged: false, flagColor: undefined });
-        const was: MarkFlags = unread !== undefined ? { unread: m.unread } : m.flagged && m.flagColor ? { flagColor: m.flagColor } : { flagged: m.flagged };
-        return { id, was };
-      });
+      const mail = this.messageIds(t.id, !!(unread || flagged));
+      let before = this.knownFlags(t.id, mail, by);
       const count = unread === undefined ? undefined : this.unreadChange(t, unread ? 1 : -1);
-      return await this.optimistic(t.id, patch, (a, mids) => a.setFlags(mids, flags), failure, count, {}, mail) ? before : undefined;
+      const done = await this.optimistic(t.id, patch, async (a, mids) => {
+        // Danach weiß es niemand mehr. Kommt keine Antwort, wird trotzdem markiert; „Undo“ sagt dann, was fehlt.
+        if (many) before ??= await this.askFlags(a, t.id, mids, by).catch(() => undefined);
+        await a.setFlags(mids, flags);
+      }, failure, count, {}, mail);
+      return done ? { id: t.id, mail, before } : undefined;
     })).then((all) => all.filter((b) => b !== undefined));
-    if (ids.length === 1) { await job; return; }
+    if (!many) { await job; return; }
     let failed = false, taken = false;
     const again = async () => { await Promise.all([this.reloadAll(), this.reloadOpen()]); };
+    // Zurück oder noch einmal, nur für Nachrichten, die noch so sind, wie der Schritt davor sie ließ. Antwort: bei wie vielen Unterhaltungen etwas stehen blieb.
+    const shift = async (back: boolean) => {
+      const groups = new Map<string, string[]>(), same = (a: MarkFlags, b: MarkFlags) => lookOf(a) === lookOf(b);
+      const left = await Promise.all((await job).map(async ({ id, mail, before }) => {
+        if (!before) return true;
+        const now = this.knownFlags(id, mail, by) ?? await this.askFlags(api, id, mail, by);
+        let stays = false;
+        for (const m of mail) {
+          const was = before.get(m), at = now.get(m), [from, to] = back ? [flags, was] : [was, flags];
+          if (!from || !to || !at) { stays = true; continue; }
+          if (same(at, to)) continue;
+          if (same(at, from)) groups.set(JSON.stringify(to), [...(groups.get(JSON.stringify(to)) ?? []), m]); else stays = true;
+        }
+        return stays;
+      }));
+      for (const [to, mail] of groups) await api.setFlags(mail, JSON.parse(to) as MarkFlags);
+      return left.filter(Boolean).length;
+    };
     const undo = this.offer(said(rows.length), async () => {
       taken = true;
-      const groups = new Map<string, string[]>();
-      for (const { id, was } of (await job).flat()) {
-        const key = JSON.stringify(was);
-        if (key !== JSON.stringify(flags)) groups.set(key, [...(groups.get(key) ?? []), id]);
-      }
-      try { for (const [was, mail] of groups) await api.setFlags(mail, JSON.parse(was) as MarkFlags); }
+      let left = 0;
+      try { left = await shift(true); }
       catch (e) { if (session === this.session) { this.toast(`Could not undo. ${message(e)}`, "error"); await again(); } throw e; }
       if (session !== this.session) return;
-      this.toast("Undone", "info");
+      this.toast(partly("Undone", left, "restored"), "info");
       await again();
-    }, { valid: () => !failed, redo: async () => {
-      await api.setFlags((await job).flat().map((m) => m.id), flags);
-      await again();
-    } });
+    }, { valid: () => !failed, redo: async () => { await shift(false); await again(); } });
     const mine = this.offers, done = await job;
     failed = !done.length;
     // Der nächste Schritt hat schon seinen eigenen Hinweis.
@@ -1543,6 +1589,8 @@ export class MailStore {
     return only !== undefined && others.size === 1 ? { origin: only, ids: inside(only) } : undefined;
   }
 
+  /** Wie oft jede Unterhaltung verschoben wurde: `block` sieht daran, ob es jemand tat, während der Server antwortete. */
+  private readonly moves = new Map<string, number>();
   /**
    * Eine Unterhaltung verschieben, ohne Hinweis; gibt Rückweg und Wiederholung zurück (oder nichts, wenn es scheiterte).
    * `given`: was gemeint ist, steht schon fest, auch wenn die Liste inzwischen eine andere ist.
@@ -1550,6 +1598,7 @@ export class MailStore {
   private async moveOne(id: string, to: string, given?: { t: MailThreadSummary; origin: string; ids: string[] }): Promise<{ undo: (quiet: boolean) => Promise<void>; redo: () => Promise<void> } | undefined> {
     const t = given?.t ?? this.summary(id), api = this.api;
     if (!t || !api) return undefined;
+    this.moves.set(id, (this.moves.get(id) ?? 0) + 1);
     const from = given ?? this.toMove(t);
     const elsewhere = () => { this.toast("Open this conversation in its own mailbox to move it.", "error"); return undefined; };
     if (!from) return elsewhere();
@@ -1557,7 +1606,9 @@ export class MailStore {
     if (this.samePlace(t, origin, to)) return undefined;
     const at = this.state.threads.findIndex((x) => x.id === id);
     const next = at < 0 && given ? undefined : (this.state.threads[at + 1] ?? this.state.threads[at - 1])?.id;
-    const wasOpen = this.state.openId === id;
+    // Steht hier inzwischen ein anderer Ordner mit anderen Nachrichten derselben Unterhaltung, bleibt dort alles, wie es ist.
+    const row = given && this.serverThreads.find((x) => x.id === id), away = !!row && !row.messageIds.some((m) => moved.includes(m));
+    const wasOpen = this.state.openId === id && !away;
     if (!moved.length) {
       if (!t.reminder) return elsewhere();
       if (to !== "archive") { this.toast("This conversation is only here as a reminder. Open it in its own mailbox to move it.", "error"); return undefined; }
@@ -1577,10 +1628,10 @@ export class MailStore {
     }
     const step: MovedMail = { t, to, origin, moved: true, mail: this.marked(t, moved) };
     // Wird sie gerade erst als gelesen markiert (beim Öffnen), hat der Zähler sie schon abgezogen.
-    const unread = this.overlayOf(id)?.unread ?? (this.summary(id) ?? t).unread, restore = this.stepAway(wasOpen, next);
-    const ok = await this.optimistic(id, { removed: true }, () => api.move(moved, to), "Could not move the conversation.", unread ? { accountId: t.accountId, view: origin, delta: -1 } : undefined, {
+    const unread = this.overlayOf(id)?.unread ?? (this.summary(id) ?? t).unread, restore = this.stepAway(wasOpen, away ? this.state.cursor : next);
+    const ok = await this.optimistic(id, away ? {} : { removed: true }, () => api.move(moved, to), "Could not move the conversation.", unread ? { accountId: t.accountId, view: origin, delta: -1 } : undefined, {
       ...(wasOpen ? { openId: undefined, open: undefined, openLoading: false, composing: undefined, preview: undefined } : {}),
-      cursor: next,
+      ...(away ? {} : { cursor: next }),
     }, moved);
     if (!ok) restore();
     return ok ? { undo: (quiet) => this.moveBack(api, step, quiet), redo: () => this.moveAgain(api, step) } : undefined;
@@ -1926,8 +1977,10 @@ export class MailStore {
       const id = asked?.content === content ? asked.id : crypto.randomUUID();
       this.deliveryIDs.set(uid, { id, content });
       const entry = await queue.enqueue({ id, timing, input: payload });
+      // Nur die eigene Kennung: Nach einem Serverwechsel kann derselbe Entwurf inzwischen einen neueren Auftrag haben.
+      const settled = () => { if (this.deliveryIDs.get(uid)?.id === id) this.deliveryIDs.delete(uid); };
       if (entry.state === "failed" || entry.state === "cancelled") {
-        this.deliveryIDs.delete(uid);
+        settled();
         throw new Error(entry.reason ?? "Delivery was cancelled.");
       }
       if (entry.state === "uncertain") {
@@ -1936,7 +1989,7 @@ export class MailStore {
         void this.loadAccounts();
         return false;
       }
-      this.deliveryIDs.delete(uid);
+      settled();
       this.done(job);
       void this.loadAccounts();
       if (entry.state !== "queued") {
@@ -1946,21 +1999,24 @@ export class MailStore {
       const delay = "delay" in timing;
       // Zurücknehmen geht nur am Server, der die Mail hält; dort steht sie unter „Scheduled“.
       if (queue !== this.deliveryApi()) { this.toast(delay ? "Sending shortly" : "Scheduled · " + deliveryDate(entry.at), "info"); return true; }
+      // Der gesicherte Entwurf, an dem die Anhänge hingen, liegt jetzt im Papierkorb: ab hier gehören sie zum Entwurf selbst.
+      const own = draft.savedAs && draft.included?.length ? deliveryDraft(payload).files ?? [] : undefined;
       const cancel = async () => {
         try {
           await queue.cancel(id);
           if (this.deliveryApi() !== queue) return;
           void this.loadAccounts();
-          // Der gesicherte Entwurf, an dem die Anhänge hingen, liegt im Papierkorb: ab jetzt gehören sie zum Entwurf selbst.
-          const copy = draft.savedAs && draft.included?.length ? await queue.copy(id).catch(() => undefined) : undefined;
-          if (this.deliveryApi() !== queue) return;
           const { original, included, savedAs: _, ...rest } = draft;
-          const again: MailDraft = copy ? { ...rest, files: deliveryDraft(copy).files ?? [] } : { ...rest, ...(original ? { original } : {}), ...(included ? { included } : {}) };
+          const again: MailDraft = own ? { ...rest, files: own } : { ...rest, ...(original ? { original } : {}), ...(included ? { included } : {}) };
           const canOpen = !this.state.composing && !this.state.sending && !this.state.drafts[key] && (key === NEW_DRAFT || this.state.open?.id === key);
           if (canOpen) {
             this.set({ drafts: { ...this.state.drafts, [key]: again }, composing: key, sendError: undefined });
             this.toast("Sending cancelled", "info");
-          } else this.toast("Cancelled · Open Scheduled to edit a copy", "info");
+            return;
+          }
+          // Dort steht ein anderer Text, oder man ist woanders: der zurückgeholte wartet an seinem Platz, sonst zur Seite gelegt.
+          this.set({ drafts: { ...this.state.drafts, [this.state.drafts[key] ? asideKey(key, again) : key]: again } });
+          this.toast(key === NEW_DRAFT ? "Sending cancelled. The draft opens again after the current message." : "Sending cancelled. The draft waits in its conversation.", "info");
         } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); throw e; }
       };
       const until = delay ? Math.min(Date.now() + timing.delay * 1000, entry.at) : entry.at;
@@ -2026,6 +2082,7 @@ export class MailStore {
     const session = this.session, account = await this.need().addAccount(input);
     // Inzwischen ein anderer Server: dort gibt es dieses Konto nicht.
     if (session !== this.session) return account;
+    this.accountsChanged();
     this.set({ accounts: [...this.state.accounts.filter((a) => a.id !== account.id), account] });
     void this.refresh().then(() => this.runLoop());
     return account;
@@ -2034,6 +2091,7 @@ export class MailStore {
   async updateAccount(id: string, patch: MailAccountPatch): Promise<MailAccount> {
     const session = this.session, account = await this.need().updateAccount(id, patch);
     if (session !== this.session) return account;
+    this.accountsChanged();
     this.set({ accounts: this.state.accounts.map((a) => (a.id === id ? account : a)) });
     return account;
   }
@@ -2057,7 +2115,11 @@ export class MailStore {
     await this.need().removeAccount(id);
     if (session !== this.session) return;
     // Auch unter „All inboxes“ bleibt nichts davon offen; ein angefangener Text wartet, bis jemand einen anderen Absender wählt.
-    if (this.state.openId && this.summary(this.state.openId)?.accountId === id) this.close();
+    this.accountsChanged();
+    const { openId } = this.state, shown = openId && this.summary(openId);
+    if (shown && shown.accountId === id) this.close();
+    // Lädt noch und steht in keiner Liste: zu welchem Konto sie gehört, weiß nur der Server. Die alte Antwort gilt nicht mehr.
+    else if (openId && !shown && this.state.openLoading) void this.open(openId);
     this.serverThreads = this.serverThreads.filter((t) => t.accountId !== id);
     this.publishThreads({ accounts: this.state.accounts.filter((a) => a.id !== id), folders: this.state.folders.filter((f) => f.accountId !== id) });
     if (this.state.selection.accountId === id) this.select({ accountId: undefined, view: "inbox" });

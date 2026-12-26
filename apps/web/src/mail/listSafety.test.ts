@@ -110,6 +110,28 @@ describe("blocking a sender", () => {
     expect(f.at("t9")).toEqual(["Archive", "INBOX"]);
   });
 
+  it("leaves a conversation where someone filed it before the server answered", async () => {
+    const f = mailbox(five());
+    await ready(f);
+    const answer = hold(f.api, "setSender"), done = store.block("t2", "m2@x.example", "Kim");
+    await store.archive("t2");
+    answer.open(); await done;
+    expect(f.at("t2")).toEqual(["Archive"]);
+    expect(toast()).toBe("Kim is blocked. New mail goes to Junk.");
+  });
+
+  it("another mailbox that shows the same conversation keeps its row and what is open", async () => {
+    const f = mailbox([...five(), msg("kept", "t2", { folder: "Archive" })]);
+    await ready(f);
+    const answer = hold(f.api, "setSender"), done = store.block("t2", "m2@x.example", "Kim");
+    store.select({ view: "archive" }); await settled();
+    await store.open("t2");
+    answer.open(); await done;
+    expect(f.at("t2")).toEqual(["Junk", "Archive"]);
+    expect(ids()).toEqual(["t2"]);
+    expect(store.getState()).toMatchObject({ openId: "t2", cursor: "t2" });
+  });
+
   it("says when the conversation could not be moved, and Undo still unblocks", async () => {
     const f = mailbox(five());
     await ready(f);
@@ -238,6 +260,76 @@ describe("marking", () => {
     expect(toast()).toBe("Removed 2 flags");
     await store.undo();
     expect(colors()).toEqual(["green", undefined, "blue"]);
+  });
+
+  const looks = (f: ReturnType<typeof mailbox>) => f.db.messages.map((m) => `${m.id}:${m.unread ? "unread" : "read"}:${m.flagged ? m.flagColor : "none"}`);
+  const mixed = () => mailbox([msg("old", "t1", { unread: true, flagged: true, flagColor: "green" }), msg("new", "t1"), msg("m2", "t2", { unread: true, flagged: true, flagColor: "blue" })]);
+
+  it("several, not open: Undo gives each message of a conversation back its own state", async () => {
+    const f = mixed(), before = looks(f);
+    await ready(f);
+    for (const change of [() => store.setUnreadMany(["t1", "t2"], false), () => store.setFlagColor(["t1", "t2"], "purple"), () => store.setFlaggedMany(["t1", "t2"], false)]) {
+      await change();
+      expect(looks(f)).not.toEqual(before);
+      const after = looks(f);
+      await undoNext(run);
+      expect(looks(f)).toEqual(before);
+      await redoNext();
+      expect(looks(f)).toEqual(after);
+      await undoNext(run);
+      expect(looks(f)).toEqual(before);
+    }
+  });
+
+  it("several, although their earlier state is unknown: they are marked, and Undo names what it could not restore", async () => {
+    const f = mixed();
+    await ready(f);
+    f.api.thread = async () => { throw new Error("Offline."); };
+    await store.setUnreadMany(["t1", "t2"], false);
+    expect(f.db.messages.some((m) => m.unread)).toBe(false);
+    await store.undo();
+    expect(f.db.messages.filter((m) => m.unread).map((m) => m.id)).toEqual(["m2"]);
+    expect(toast()).toBe("Undone · 1 could not be restored");
+  });
+
+  it("Undo and Redo for several leave alone what was marked otherwise since", async () => {
+    const f = mailbox(five());
+    await ready(f);
+    const colors = () => f.db.messages.slice(0, 3).map((m) => (m.flagged ? m.flagColor : undefined));
+    await store.setFlagColor(["t1", "t2", "t3"], "purple");
+    await store.setFlagColor(["t2"], "green");
+    // Auch von einem anderen Gerät, sobald die Liste es zeigt.
+    await f.api.setFlags(["m3"], { flagColor: "blue" });
+    await store.refresh();
+    await undoNext(run);
+    expect(colors()).toEqual([undefined, "green", "blue"]);
+    expect(toast()).toBe("Undone · 2 could not be restored");
+    await redoNext();
+    expect(colors()).toEqual(["purple", "green", "blue"]);
+  });
+
+  it("a rejected change keeps the row in Flagged or Unread, although another change went through meanwhile", async () => {
+    const f = mailbox(five().map((m) => ({ ...m, unread: true, flagged: true, flagColor: "red" as const })));
+    await ready(f);
+    store.select({ view: "flagged" }); await settled();
+    const flag = hold(f.api, "setFlags"), unflag = store.toggleFlag("t2");
+    await store.setUnread("t2", false);
+    flag.fail(new Error("Read-only.")); await unflag;
+    expect(ids()).toEqual(["t1", "t2", "t3", "t4", "t5"]);
+    store.select({ view: "inbox", unreadOnly: true }); await settled();
+    const read = hold(f.api, "setFlags"), reading = store.setUnread("t3", false);
+    await store.toggleFlag("t3");
+    read.fail(new Error("Read-only.")); await reading;
+    expect(ids()).toContain("t3");
+  });
+
+  it("a conversation from several other mailboxes, opened by a link: a flag never reaches the sent message", async () => {
+    const f = mailbox([msg("m1", "t1", { folder: "Archive" }), msg("m1b", "t1", { folder: "Junk" }), msg("mine", "t1", { folder: "Sent" }), msg("m2", "t2")]);
+    await ready(f);
+    await store.open("t1");
+    await store.toggleFlag("t1");
+    await store.setUnread("t1", true);
+    expect(f.db.flags.map((c) => c.ids)).toEqual([["m1", "m1b"], ["m1", "m1b"]]);
   });
 
   it("several at once: names what could not be changed", async () => {

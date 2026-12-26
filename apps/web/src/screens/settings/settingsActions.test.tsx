@@ -6,12 +6,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushSync } from "react-dom";
 import { askableAddress } from "../../shell/join.js";
 import { currentLayout, updateLayout } from "../../shell/layoutOptions.js";
-import { lastStep, undoNext } from "../../shell/pageUndo.js";
+import { lastStep, redoNext, undoNext } from "../../shell/pageUndo.js";
 import { secretVault, sidebarNavPrefs, syncConfig } from "../../shell/storage.js";
 import { later, mount, settle } from "../../shell/testDom.js";
 import type { ShellState } from "../../worker/client.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import { signedOutHere, signOutMember } from "../../shell/members.js";
+import { AccountGroup } from "./AccountGroup.js";
 import { MemberAccount } from "./MemberAccount.js";
 import { MembersGroup } from "./MembersGroup.js";
 import { settingsRegistry, type SettingsSectionProps } from "./registry.js";
@@ -150,6 +151,47 @@ it("a name being typed survives a rename from another device", async () => {
   expect(page.field("Workspace name")!.value).toBe("Remote 2");
 });
 
+const named = (workspaceName: string) => ({ nodes: {}, trash: [], workspaceName });
+
+it("a name on its way survives a rename from another device until it is saved", async () => {
+  let saving = later<void>();
+  const page = open("workspace", "workspace", { command: () => saving.promise }, named("Old"));
+  const name = () => page.field("Workspace name")!;
+  const submit = (text: string) => { name().focus(); page.type("Workspace name", text); name().blur(); };
+  submit("Mine");
+  page.update(named("Remote"));
+  expect(name().value).toBe("Mine");
+  saving.reject(new Error("busy"));
+  await vi.waitFor(() => expect(page.text()).toContain("Couldn’t save the name"));
+  expect(name().value).toBe("Mine");
+  // Gespeichert, und danach kommt wieder ein anderer Name: Der gilt.
+  saving = later<void>();
+  submit("Mine ");
+  page.update(named("Mine"));
+  expect(name().value).toBe("Mine");
+  saving.resolve();
+  await settle();
+  page.update(named("Remote 2"));
+  expect(name().value).toBe("Remote 2");
+  // Unterwegs überholt: Das Feld zeigt, was gilt, und schickt den eigenen Namen nicht noch einmal.
+  saving = later<void>();
+  submit("Mine again");
+  page.update(named("Remote 3"));
+  saving.resolve();
+  await vi.waitFor(() => expect(name().value).toBe("Remote 3"));
+});
+
+it("a name that could not be saved after leaving the page is still reported", async () => {
+  const saving = later<void>(), showNotice = vi.fn();
+  const page = open("workspace", "workspace", { command: () => saving.promise, showNotice }, named("Old"));
+  page.field("Workspace name")!.focus();
+  page.type("Workspace name", "Mine");
+  page.field("Workspace name")!.blur();
+  page.render(null);
+  saving.reject(new Error("busy"));
+  await vi.waitFor(() => expect(showNotice).toHaveBeenCalledWith("Couldn’t rename the workspace to “Mine”. Try again."));
+});
+
 it("a name or icon that could not be saved says so and keeps the typed name", async () => {
   const command = vi.fn(async () => { throw new Error("busy"); }), showNotice = vi.fn();
   const page = open("workspace", "workspace", { command, showNotice }, { nodes: {}, trash: [], workspaceName: "Old", workspaceIcon: "🌱" });
@@ -181,6 +223,19 @@ it("resetting the sidebar can be undone completely, and not over a newer arrange
   page.press("Reset sidebar");
   sidebarNavPrefs.set({ pinned: ["drive"], hidden: [] });
   expect(lastStep()).toBeUndefined();
+});
+
+it("repeating the reset keeps the way back to what was arranged in between", async () => {
+  const back = () => undoNext(async (s) => { await (s.undo as () => Promise<unknown>)(); return true; });
+  const newer = { pinned: ["drive"], hidden: ["mail"] };
+  sidebarNavPrefs.set({ pinned: ["graph"], hidden: [] });
+  open("sidebar", "areas", {}).press("Reset sidebar");
+  await back();
+  sidebarNavPrefs.set(newer);
+  await redoNext();
+  expect(sidebarNavPrefs.get()).toEqual({ pinned: [], hidden: [] });
+  await back();
+  expect(sidebarNavPrefs.get()).toEqual(newer);
 });
 
 // MARK: Konto
@@ -220,6 +275,35 @@ it("the owner reads it too when signing out did not work", async () => {
   inDialog("Sign out");
   await vi.waitFor(() => expect(dialogText()).toContain("You are still signed in"));
   expect(saved).toBeDefined();
+});
+
+it("a late answer to an earlier sign-out changes nothing for the sign-in that is current now", async () => {
+  const outs = [later<Response>(), later<Response>()], left = vi.fn();
+  let n = 0;
+  serve((url) => url.endsWith("/account/v1/logout") ? outs[n++]!.promise : url.endsWith("/account/v1") ? Response.json({ configured: true, login: "me@a", session: true, manage: true, tokenRemote: false, recoveryCodes: 9 }) : undefined);
+  const draw = (token: string) => <AccountGroup server={{ url: "https://a.example", token }} onSession={async () => {}} onSignedOut={left} />;
+  ui = mount(draw("bdo_a"));
+  const signOut = async () => {
+    const item = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((e) => e.textContent?.startsWith("Sign out"));
+    await vi.waitFor(() => expect(ui!.button("Manage")).toBeDefined());
+    ui!.press("Manage");
+    await vi.waitFor(() => expect(item()).toBeDefined());
+    flushSync(() => item()!.click());
+    await vi.waitFor(() => expect(dialogText()).toContain("Sign out on this device?"));
+    inDialog("Sign out");
+  };
+  // Solange das Abmelden läuft, nimmt die Zeile darunter nichts an.
+  const waiting = () => ui!.button("Allow…")!.disabled || ui!.button("Allow…")!.getAttribute("aria-disabled") === "true";
+  await signOut();
+  ui.render(draw("bdo_b"));
+  await signOut();
+  expect(waiting()).toBe(true);
+  outs[0]!.resolve(Response.json({ ok: true }));
+  await settle();
+  expect(left).not.toHaveBeenCalled();
+  expect(waiting()).toBe(true);
+  outs[1]!.resolve(Response.json({ ok: true }));
+  await vi.waitFor(() => expect(left).toHaveBeenCalledOnce());
 });
 
 it("a member can sign out and load the account again while the server does not answer", async () => {

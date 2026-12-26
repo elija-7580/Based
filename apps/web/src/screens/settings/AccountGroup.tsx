@@ -98,10 +98,10 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     if (denied && hasAccount && takeSignInAgain()) { setLogin(""); open("again"); }
   }, [denied, hasAccount]);
   const close = () => { if (!busy && !browser.busy) { browser.cancel(); setStep(undefined); } };
+  // Nach einem Wechsel der Anmeldung (auch dem eigenen) gehört der Dialog schon der neuen.
+  const mine = () => sessionKey(latest.current) === session;
   const run = async (work: () => Promise<void>, fallback: string) => {
     if (busy) return;
-    // Nach einem Wechsel der Anmeldung (auch dem eigenen) gehört der Dialog schon der neuen.
-    const mine = () => sessionKey(latest.current) === session;
     setBusy(true);
     setError("");
     try {
@@ -114,9 +114,9 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
     if (busy) return;
     setBusy(true);
     setError("");
-    void (info?.admin ? signOutMember : signOut)(server).then(() => { setBusy(false); onSignedOut(); }, (e: unknown) => {
+    void (info?.admin ? signOutMember : signOut)(server).then(() => { if (mine()) { setBusy(false); onSignedOut(); } }, (e: unknown) => {
+      if (!mine()) return;
       setBusy(false);
-      if (latest.current.token !== server.token) return;
       setError(e instanceof Error ? e.message : "Could not sign out.");
       setStep("still-in");
     });

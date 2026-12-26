@@ -365,6 +365,122 @@ it("a cancelled message holds its own attachments, not those of the draft in Tra
   expect([draft().original, draft().included, draft().savedAs]).toEqual([undefined, undefined, undefined]);
 });
 
+it("a cancelled message keeps its attachments although the server does not hand out a copy", async () => {
+  await start();
+  store.reviewCopy(msg("saved", "work", 3000, { from: { address: "work@me.example" }, folder: "Drafts", to: [{ address: "alice@x.example" }], hasAttachments: true, attachments: [pdf("one")] }));
+  expect(await plan()).toBe(true);
+  const id = (sent(A, "POST delivery")[0] as { id: string }).id;
+  servers[A]!.answers[`GET delivery/${id}/copy`] = () => new Refused(502, "No answer.");
+  await store.undo();
+  expect(await draft().files![0]!.text()).toBe("x");
+  expect([draft().original, draft().included, draft().savedAs]).toEqual([undefined, undefined, undefined]);
+});
+
+it("a cancelled message stays a draft although another one is being written, also after a restart", async () => {
+  await start();
+  write({ text: "First" });
+  expect(await plan()).toBe(true);
+  write({ text: "Second" });
+  await store.undo();
+  expect(draft().text).toBe("Second");
+  expect(store.getState().toast?.text).toBe("Sending cancelled. The draft opens again after the current message.");
+  store.dispose();
+  await start();
+  expect(Object.values(store.getState().drafts).map((d) => d.text).sort()).toEqual(["First", "Second"]);
+  store.compose("new");
+  expect(await store.send(NEW_DRAFT, inputOf(draft()))).toBe(true);
+  store.compose("new");
+  expect(draft().text).toBe("First");
+});
+
+it("a cancelled reply waits in its conversation when something else is open", async () => {
+  await start();
+  await store.open("t1");
+  store.compose("reply");
+  store.updateDraft("t1", { text: "Yes" });
+  expect(await plan("t1")).toBe(true);
+  store.close();
+  write();
+  await store.undo();
+  expect(store.getState().composing).toBe(NEW_DRAFT);
+  expect(store.getState().toast?.text).toBe("Sending cancelled. The draft waits in its conversation.");
+  store.closeComposer();
+  await store.open("t1");
+  expect(store.getState().composing).toBe("t1");
+  expect(draft("t1")).toMatchObject({ mode: "reply", text: "Yes", replyTo: "bob" });
+});
+
+it("a late answer about an earlier version leaves the operation of the newer one alone", async () => {
+  await start();
+  const release = hold(A, "POST delivery", (b) => entry({ id: (b as { id: string }).id }));
+  write();
+  const first = plan();
+  await move(B);
+  await move(A);
+  servers[A]!.answers["POST delivery"] = () => new Refused(502, "No answer.");
+  store.updateDraft(NEW_DRAFT, { text: "Edited" });
+  expect(await plan()).toBe(false);
+  await release();
+  await first;
+  await plan();
+  const ids = sent(A, "POST delivery").map((b) => (b as { id: string }).id);
+  expect(ids).toHaveLength(3);
+  expect(ids[2]).toBe(ids[1]);
+});
+
+it("Edit and Retry of the same message never run at the same time", async () => {
+  await start();
+  servers[A]!.answers["GET delivery/d1/copy"] = () => ({ accountId: "work", to: [{ address: "anna@x.example" }], subject: "Hi", text: "Again" });
+  const dismissed = hold(A, "POST delivery/d1/dismiss"), editing = store.editDelivery("d1");
+  await settled();
+  await store.retryDelivery("d1");
+  await dismissed();
+  await editing;
+  expect(sent(A, "POST delivery/d1/retry")).toEqual([]);
+  expect(draft().text).toBe("Again");
+  store.closeComposer(true);
+  const retried = hold(A, "POST delivery/d1/retry"), retrying = store.retryDelivery("d1");
+  await store.editDelivery("d1");
+  expect(draft()).toBeUndefined();
+  await retried();
+  await retrying;
+});
+
+it("an answer from before an account was changed or removed does not bring back the old state", async () => {
+  await start();
+  const seen = new Set<string>();
+  servers[A]!.answers["PATCH accounts/work"] = () => ({ account: { ...box("work"), name: "Office" } });
+  const change = hold(A, "GET accounts", () => ({ accounts: [box("work"), box("home")] })), first = store.refresh();
+  await store.updateAccount("work", { name: "Office" });
+  store.subscribe(() => { seen.add(store.getState().accounts.map((a) => a.name).join()); });
+  await change();
+  await first;
+  store.notify("Checked");
+  expect([...seen]).toEqual(["Office,home"]);
+  const removal = hold(A, "GET accounts", () => ({ accounts: [box("work"), box("home")] })), second = store.refresh();
+  servers[A]!.accounts = [box("home")];
+  delete servers[A]!.answers["GET accounts"];
+  await store.removeAccount("work");
+  seen.clear();
+  await removal();
+  await second;
+  store.notify("Checked");
+  expect([...seen]).toEqual(["home"]);
+});
+
+it("a conversation still loading from a link does not open once its account is removed", async () => {
+  await start();
+  const late = hold(A, "GET threads/t9", () => ({ thread: { id: "t9", accountId: "work", subject: "Late", participants: [], snippet: "", date: 1, count: 1, unread: false, flagged: false, hasAttachments: false, messageIds: ["m9"], messages: [msg("m9", "kim", 1, { threadId: "t9" })] } }));
+  const opening = store.open("t9");
+  await settled();
+  servers[A]!.accounts = [box("home")];
+  servers[A]!.answers["GET threads/t9"] = () => new Refused(404, "This conversation does not exist.");
+  await store.removeAccount("work");
+  await late();
+  await opening;
+  expect(store.getState().open).toBeUndefined();
+});
+
 it("a new server never inherits a loading list (101)", async () => {
   await start();
   const release = hold(A, "GET threads", () => ({ threads: [], more: false }));

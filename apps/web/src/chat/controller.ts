@@ -277,6 +277,8 @@ const earlierSave = (saved: readonly StoredChatEvent[], turn: readonly StoredCha
   return saved.every((e) => PASSING.has(e.type) || (e.type === "redaction" && e.count === 0) || own.some((x) => canonicalEqual(x, e)));
 };
 
+const lastAsked = (events: readonly StoredChatEvent[]): StoredChatEvent | undefined => events.findLast((e) => e.type === "userMessage");
+
 const wasRedacted = (events: readonly StoredChatEvent[]): boolean => events.some((e) => e.type === "redaction");
 
 export type MaskedWrite = (system: string, prompt: string, signal: AbortSignal, opts?: { maxTokens?: number }) => Promise<string>;
@@ -333,8 +335,10 @@ export class ChatController {
   private view = 0;
   /** Gespeicherte Ereignisse je Chat (verdichtet – nicht dasselbe wie die angezeigten mit allen Deltas). */
   private stored = new Map<string, number>();
-  /** Nicht ausgeführte Pläne verlassener Chats und wie lang der Chat da war: Ging er woanders weiter, gilt der Plan nicht mehr. */
-  private readonly plans = new Map<string, { plan: NonNullable<ChatViewState["plan"]>; events: number | undefined }>();
+  /** Nicht ausgeführte Pläne verlassener Chats, wie lang der Chat da war und die letzte Frage darin: Ging er woanders weiter, gilt der Plan nicht mehr. */
+  private readonly plans = new Map<string, { plan: NonNullable<ChatViewState["plan"]>; events: number | undefined; asked: StoredChatEvent | undefined }>();
+  /** Chats, die gerade gelöscht werden: Neue Arbeit darin beginnt erst, wenn feststeht, ob es sie noch gibt. */
+  private readonly removals = new Map<string, Promise<{ step?: string | undefined; open: boolean }>>();
   /** Die Werkzeuge, mit denen ein Plan entstand: Er läuft über genau diese Verbindungen, nicht über gleichnamige neue. */
   private readonly planHosts = new WeakMap<object, ToolHost>();
 
@@ -378,7 +382,7 @@ export class ChatController {
 
   private keepPlan(slot: Slot) {
     if (!slot.chatID) return;
-    if (slot.plan && !slot.gone) this.plans.set(slot.chatID, { plan: slot.plan, events: this.stored.get(slot.chatID) });
+    if (slot.plan && !slot.gone) this.plans.set(slot.chatID, { plan: slot.plan, events: this.stored.get(slot.chatID), asked: lastAsked(slot.events) });
     else this.plans.delete(slot.chatID);
   }
 
@@ -389,14 +393,10 @@ export class ChatController {
     return run;
   }
 
-  /** Wartet, bis nichts mehr zum Schreiben ansteht. */
-  private async quiet() {
-    for (let s: Promise<unknown> | undefined; s !== this.saving;) await (s = this.saving);
-  }
-
   /** `work` hat den Chat für sich: Nachrichten warten so lange, „Stop“ bricht ab, Löschen wartet. */
   private async exclusive<T>(slot: Slot, text: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
     if (slot.queue.isBusy) throw new Error("Can't change the chat while Based is answering.");
+    if (this.removing(slot)) throw new Error("This chat is being deleted.");
     const result = new Promise<T>((done, failed) => { slot.queue.submit(text, { text, work: (signal) => work(signal).then(done, failed) }); });
     const mine = slot.turn;
     try {
@@ -490,7 +490,9 @@ export class ChatController {
       this.stored.set(id, loaded.events.length);
       const kept = this.plans.get(id);
       this.plans.delete(id);
-      this.patch(slot, { events: loaded.events, ...(kept?.events === loaded.events.length ? { plan: kept.plan } : {}) });
+      // Eine neu geschriebene Antwort kann genauso lang sein, ihre Frage hat aber eine neue Zeit.
+      const same = kept?.events === loaded.events.length && canonicalEqual(kept.asked, lastAsked(loaded.events));
+      this.patch(slot, { events: loaded.events, ...(kept && same ? { plan: kept.plan } : {}) });
     });
     // Eine Nachricht, die schon jetzt kommt (von Home, aus einem Anruf), wartet auf den Verlauf.
     slot.opening = opening.catch(() => undefined);
@@ -506,13 +508,21 @@ export class ChatController {
 
   /**
    * Chat löschen. Eine laufende Antwort darin endet vorher: sie schriebe sonst in einen Chat, den es nicht mehr gibt.
+   * Wartende Nachrichten fallen erst weg, wenn er wirklich gelöscht ist; scheitert es, geht es mit ihnen weiter.
    * Gibt die Kennung für „Undo“ zurück und ob der Chat offen war.
    */
-  async remove(id: string): Promise<{ step?: string | undefined; open: boolean }> {
+  remove(id: string): Promise<{ step?: string | undefined; open: boolean }> {
+    const already = this.removals.get(id);
+    if (already) return already;
+    const removal = this.removeChat(id).finally(() => this.removals.delete(id));
+    this.removals.set(id, removal);
+    return removal;
+  }
+
+  private async removeChat(id: string): Promise<{ step?: string | undefined; open: boolean }> {
     const open = this.state.chatID === id;
     const slots = () => [this.slot, ...this.background].filter((s) => s.chatID === id);
     const stop = (s: Slot) => {
-      s.queue.clear();
       s.side?.abort();
       s.queue.stopCurrent();
     };
@@ -528,6 +538,7 @@ export class ChatController {
       return deleted;
     });
     for (const s of slots()) {
+      s.queue.clear();
       stop(s);
       this.background.delete(s);
     }
@@ -628,6 +639,7 @@ export class ChatController {
    */
   private replaceFrom(index: number, slot: Slot, req: TurnRequest): Promise<void> {
     if (index < 0 || slot.queue.isBusy) return Promise.reject(new Error("Can't change the chat while Based is answering."));
+    if (this.removing(slot)) return Promise.reject(new Error("This chat is being deleted."));
     return new Promise((saved, failed) => { slot.queue.submit(req.text, { ...req, replaces: { index, saved, failed } }); });
   }
 
@@ -849,7 +861,7 @@ export class ChatController {
    */
   async runPlan(): Promise<void> {
     const plan = this.state.plan;
-    if (!plan || plan.chatID !== this.state.chatID || this.state.running) return;
+    if (!plan || plan.chatID !== this.state.chatID || this.state.running || this.removals.has(plan.chatID)) return;
     const host = this.planHosts.get(plan) ?? this.toolHost(), catalog = this.catalog;
     let rules: ChatRules | undefined;
     try {
@@ -865,7 +877,7 @@ export class ChatController {
       return;
     }
     // The user can switch chats, dismiss the plan or click twice while the worker loads permissions.
-    if (this.state.plan !== plan || this.state.chatID !== plan.chatID || this.state.running) return;
+    if (this.state.plan !== plan || this.state.chatID !== plan.chatID || this.state.running || this.removals.has(plan.chatID)) return;
     const slot = this.slot;
     this.patch(slot, { plan: undefined, error: undefined });
     await this.exclusive(slot, "Run plan", (signal) => this.executePlan(slot, plan, host, rules, signal)).catch((e: unknown) => this.patch(slot, { error: message(e) }));
@@ -878,15 +890,16 @@ export class ChatController {
       this.planHosts.set(left, host);
       this.patch(slot, { plan: left });
     };
+    let start: number;
     try {
       await this.flush(slot);
-      await this.known(slot, plan.chatID);
+      start = await this.known(slot, plan.chatID);
     } catch (e) {
       offer(plan.steps);
       throw e;
     }
     const turn: StoredChatEvent[] = [], total = plan.steps.length;
-    const w = this.writer(slot, plan.chatID, slot.events, this.stored.get(plan.chatID)!, turn);
+    const w = this.writer(slot, plan.chatID, slot.events, start, turn);
     w.accept(true);
     let begun = "", called = false, started = 0, done = 0, failed = 0, problem: unknown;
     const watched: ToolHost = Object.create(host, { call: { value: (...a: Parameters<ToolHost["call"]>) => { called = true; return host.call(...a); } } });
@@ -1076,8 +1089,10 @@ export class ChatController {
     const slot = this.slot;
     const changed = () => new Error("The conversation changed or is unavailable. Reopen comparison in the intended chat.");
     if (expected !== this.state.chatID || this.state.loading || this.state.running) throw changed();
-    return this.exclusive(slot, prompt, async () => {
+    return this.exclusive(slot, prompt, async (signal) => {
+      const goOn = () => { if (signal.aborted) throw new Error("Stopped, so the answer wasn't added to the chat."); };
       await this.flush(slot);
+      goOn();
       if (slot.unsaved) throw new Error("Your last message isn't saved yet. Retry it first.");
       if (slot.error) throw changed();
       const events: StoredChatEvent[] = [
@@ -1085,13 +1100,23 @@ export class ChatController {
         { type: "text", text: answer.text }, ...answer.usage, { type: "result", text: answer.text, isError: false },
         ...(redaction?.count ? [{ type: "redaction", count: redaction.count, kinds: redaction.kinds }] : []),
       ];
-      const id = expected ?? (await this.o.backend.chatCreate()).id;
+      const created = expected === undefined ? await this.o.backend.chatCreate() : undefined;
+      if (created) this.stored.set(created.id, created.events);
+      const id = expected ?? created!.id;
       try {
+        goOn();
         await this.append(slot, id, events);
       } catch (e) {
-        // Der eben angelegte Chat ist leer: Er bliebe sonst in der Liste, und der nächste Versuch legte noch einen an.
-        if (!expected) await this.o.backend.chatDelete(id).catch(() => undefined);
-        throw e;
+        const now = await this.o.backend.chatLoad(id).then((l) => l.events, () => undefined);
+        // Blieb nur die Antwort des Workers aus, steht alles schon da: Gespeichert wird in einem Schritt.
+        if (now?.some((x) => canonicalEqual(x, events[0]))) {
+          this.stored.set(id, now.length);
+          this.patch(slot, { events: now });
+        } else {
+          // Ein leerer, eben angelegter Chat bliebe sonst in der Liste, und der nächste Versuch legte noch einen an.
+          if (created && now?.length === 0) await this.o.backend.chatDelete(id).catch(() => undefined);
+          throw e;
+        }
       }
       this.patch(slot, { chatID: id, lastRoute: undefined, plan: undefined });
       return id;
@@ -1102,30 +1127,45 @@ export class ChatController {
   async appendEvents(events: StoredChatEvent[], slot = this.slot): Promise<void> {
     const id = slot.chatID;
     if (!id || events.length === 0) return;
-    // Endet der Turn inzwischen, nimmt er nichts mehr an; der nächste läuft vielleicht schon.
-    while (slot.add) if (await slot.add(events)) return;
-    await this.flush(slot);
-    await this.append(slot, id, events);
+    do {
+      // Endet der Turn inzwischen, nimmt er nichts mehr an; der nächste läuft vielleicht schon.
+      while (slot.add) if (await slot.add(events)) return;
+      await this.flush(slot);
+    } while (!await this.append(slot, id, events));
   }
 
-  private append(slot: Slot, id: string, events: readonly StoredChatEvent[]): Promise<void> {
+  /** `false`: Bis das an der Reihe war, hat eine Antwort begonnen; sie muss es annehmen. */
+  private append(slot: Slot, id: string, events: readonly StoredChatEvent[]): Promise<boolean> {
     return this.chain(async () => {
       if (slot.gone) throw new Error("This chat was deleted.");
-      const base = this.stored.get(id) ?? (await this.o.backend.chatLoad(id)).events.length;
+      if (slot.add) return false;
+      await this.load(slot, id);
+      const base = this.stored.get(id)!;
       const r = await this.o.backend.chatSave(id, base, [...events], undefined, base);
       this.stored.set(id, r.events);
       this.patch(slot, { events: [...slot.events, ...events] });
+      return true;
     });
   }
 
-  /** Wartet auf alle Schreiber; danach stehen Verlauf und Länge des Chats fest. */
-  private async known(slot: Slot, id: string): Promise<void> {
-    if (this.stored.get(id) === undefined) {
-      const loaded = (await this.o.backend.chatLoad(id)).events;
-      this.stored.set(id, loaded.length);
-      this.patch(slot, { events: loaded });
-    }
-    await this.quiet();
+  /** Den Verlauf holen, falls er fehlt (das Öffnen ist gescheitert). */
+  private async load(slot: Slot, id: string): Promise<void> {
+    if (this.stored.get(id) !== undefined) return;
+    const loaded = (await this.o.backend.chatLoad(id)).events;
+    this.stored.set(id, loaded.length);
+    this.patch(slot, { events: loaded, error: undefined });
+  }
+
+  /**
+   * Wartet auf alle Schreiber; danach stehen Verlauf und Länge des Chats fest. Wer gleich darauf ohne weiteres Warten
+   * seinen `writer` anlegt, ist vor dem nächsten in der Reihe da (`append` sieht ihn dann). `index`: ab da wird ersetzt;
+   * ergibt die Stelle im gespeicherten Verlauf.
+   */
+  private known(slot: Slot, id: string, index?: number): Promise<number> {
+    return this.chain(async () => {
+      await this.load(slot, id);
+      return index === undefined ? this.stored.get(id)! : this.storedIndex(id, index, slot.events);
+    });
   }
 
   /** Zeigt und speichert `turn` hinter `prior`; im Store beginnt er bei `start`. */
@@ -1192,9 +1232,15 @@ export class ChatController {
     return this.o.config?.getState().settings.permission ?? "askEdits";
   }
 
+  private removing(slot: Slot) {
+    return slot.chatID === undefined ? undefined : this.removals.get(slot.chatID);
+  }
+
   private startTurn(slot: Slot, req: TurnRequest): RunningTurn {
     const abort = new AbortController();
-    const done = (req.work ? req.work(abort.signal) : this.runTurn(slot, req, abort.signal)).catch((e: unknown) => this.patch(slot, { error: message(e) })).finally(() => { slot.add = undefined; });
+    const begin = () => (req.work ? req.work(abort.signal) : this.runTurn(slot, req, abort.signal));
+    const removal = this.removing(slot);
+    const done = (removal ? removal.catch(() => undefined).then(() => (slot.gone ? undefined : begin())) : begin()).catch((e: unknown) => this.patch(slot, { error: message(e) })).finally(() => { slot.add = undefined; });
     slot.turn = done;
     return {
       done,
@@ -1210,7 +1256,9 @@ export class ChatController {
   /** `now` ist das Modell, das jetzt gewählt ist. Eine Nachricht, die für eins auf dem Gerät gewartet hat, bleibt auf dem Gerät. */
   private staysLocal(req: TurnRequest, now: ModelChoice | undefined): ModelChoice | undefined {
     const cfg = this.o.config;
-    return req.local && cfg?.isLocal(req.local) && !(now && cfg.isLocal(now)) ? req.local : now;
+    if (!req.local || this.override || (now && cfg?.isLocal(now))) return now;
+    if (cfg?.isLocal(req.local)) return req.local;
+    throw new Error(localGone);
   }
 
   private async runTurn(slot: Slot, req: TurnRequest, signal: AbortSignal): Promise<void> {
@@ -1232,14 +1280,9 @@ export class ChatController {
       const shown = slot.events;
       await this.flush(slot);
       if (req.replaces && slot.events !== shown) throw new Error("This chat changed on another device. Try again.");
-      await this.known(slot, id);
       // Ereignisse vor diesem Turn: so viele, wie gespeichert sind (der Turn schreibt nur seinen Teil neu).
-      prior = slot.events;
-      start = this.stored.get(id)!;
-      if (req.replaces) {
-        start = await this.storedIndex(id, req.replaces.index, prior);
-        prior = prior.slice(0, req.replaces.index);
-      }
+      start = await this.known(slot, id, req.replaces?.index);
+      prior = req.replaces ? slot.events.slice(0, req.replaces.index) : slot.events;
     } catch (e) {
       if (req.replaces) { req.replaces.failed(e); return; }
       turn.push({ type: "failed", message: "Based couldn't save this chat, so nothing was sent. " + message(e) });
@@ -1290,7 +1333,7 @@ export class ChatController {
       if (typeof web === "string") turn.push({ type: "failed", message: web });
       else if (!this.canWrite()) turn.push({ type: "failed", message: this.modelHint() });
       else {
-        const m = await this.masked({ text, ...(redacted ? { redacted: true } : {}), ...(req.choice ? { choice: req.choice } : {}) }, this.staysLocal(req, this.o.config?.activeModel())).catch((e: unknown) => { turn.push(unprepared(e)); return undefined; });
+        const m = await (async () => this.masked({ text, ...(redacted ? { redacted: true } : {}), ...(req.choice ? { choice: req.choice } : {}) }, this.staysLocal(req, this.o.config?.activeModel())))().catch((e: unknown) => { turn.push(unprepared(e)); return undefined; });
         if (m) {
           for await (const e of runResearch({ question, web, signal, refuse: this.o.webRefusal, write: (sys, p, sig) => m.write(sys, p, sig, { maxTokens: 8192 }) })) {
             turn.push(e);
@@ -1339,9 +1382,10 @@ export class ChatController {
     };
     // Einmal wählen: Was die Schwärzung prüft, muss das Modell sein, das dann antwortet.
     const now = this.override ? undefined : this.o.config?.modelFor({ text });
-    const kept = this.staysLocal(req, now?.choice), routed = kept === now?.choice ? now : { choice: kept };
-    let prep: TurnPrep | undefined;
+    let routed = now, prep: TurnPrep | undefined;
     try {
+      const kept = this.staysLocal(req, now?.choice);
+      if (kept !== now?.choice) routed = { choice: kept };
       prep = await this.hooks.prepare?.(text, { chatID: id, reach: this.reachOf(routed?.choice), ...(routed?.choice && viaSession(routed.choice.kind) ? { planAgent: true } : {}), ...(redacted ? { redacted } : {}), choice: req.choice, signal, ...(req.about ? { about: req.about } : {}) });
     } catch (e) {
       // Ohne die Vorbereitung ginge der Text womöglich ungeschwärzt nach außen.
@@ -1355,7 +1399,7 @@ export class ChatController {
     const masking = !chosen && (prep?.wrapEngine || prep?.wrapProvider) ? redactionChosen() : undefined;
     if (masking) {
       turn.push(masking);
-      void save();
+      await save();
     }
     // Erst nach `prepare`: dort werden Web, verbundene Apps, Ordner und Buchungslinks geladen. Davor gebaut, fehlten sie
     // in der ersten Nachricht nach dem Start, und später galt immer der Stand der Nachricht davor.
@@ -1419,6 +1463,7 @@ function inParts(messages: readonly string[], max: number): string[] {
 }
 
 const unsavedError = (e: unknown): string => "Couldn't save this chat: " + message(e);
+const localGone = "It was written for a model on this device that is no longer set up. Retry sends it to the model you have chosen now.";
 const unprepared = (e: unknown): StoredChatEvent => ({ type: "failed", message: "Based couldn't prepare this message, so nothing was sent. " + message(e) });
 
 export function message(e: unknown): string {

@@ -16,11 +16,12 @@ const now = () => {
 const apply = ({ nav, look }: typeof START) => { sidebarNavPrefs.set(nav); updateLayout(look); };
 
 export function resetSidebar(): void {
-  const before = now();
+  let before = now();
   apply(START);
   const reset = JSON.stringify(now());
   offerUndo("Sidebar reset", async () => apply({ nav: before.nav ?? START.nav, look: before.look }), {
-    redo: async () => apply(START),
+    // Auch was zwischen Undo und Wiederholen neu angeordnet wurde, holt das nächste Undo zurück.
+    redo: async () => { before = now(); apply(START); },
     // Hat inzwischen jemand neu angeordnet, bleibt das stehen.
     valid: () => JSON.stringify(now()) === reset,
   });

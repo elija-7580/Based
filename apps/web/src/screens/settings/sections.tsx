@@ -10,7 +10,7 @@ import { TEAMSPACE_ICONS } from "../../components/TeamspaceDialog.js";
 import { Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { BasedDialog, BasedButton, BasedConfirm, BasedField, BasedPopover, BasedSwitcher } from "@based/ui/astryx";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Appearance } from "../../appearance.js";
 import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
@@ -517,7 +517,8 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
                 ))}
               </HStack>
             </BasedPopover>
-            <WorkspaceName name={state.outline?.workspaceName ?? ""} onRename={(name) => client.command({ op: "renameWorkspace", name })} />
+            <WorkspaceName name={state.outline?.workspaceName ?? ""} onRename={(name) => client.command({ op: "renameWorkspace", name })}
+              onLost={(name) => client.showNotice(`Couldn’t rename the workspace to “${name}”. Try again.`)} />
           </HStack>
         </Row>
       </Group>
@@ -539,23 +540,37 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
   );
 }
 
-/** BSD-205: Workspace-Name, gespeichert beim Verlassen des Feldes oder mit Enter. */
-function WorkspaceName({ name, onRename }: { name: string; onRename: (name: string) => Promise<unknown> }) {
+/** BSD-205: Workspace-Name, gespeichert beim Verlassen des Feldes oder mit Enter. `onLost`: das scheiterte erst, als das Feld nicht mehr da war. */
+function WorkspaceName({ name, onRename, onLost }: { name: string; onRename: (name: string) => Promise<unknown>; onLost: (name: string) => void }) {
   const [value, setValue] = useState(name);
   const [prev, setPrev] = useState(name);
-  const [sent, setSent] = useState<string>();
+  const [sent, setSent] = useState<{ text: string; saved: boolean }>();
   const [failed, setFailed] = useState(false);
-  // Ein neuer Name von einem anderen Gerät ersetzt nur, was hier niemand gerade ändert.
+  const latest = useRef({ name, value });
+  latest.current = { name, value };
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // Ein neuer Name von einem anderen Gerät ersetzt nur, was hier niemand gerade ändert. Bis der eigene gespeichert ist,
+  // bleibt er stehen: Scheitert das Speichern, steht er noch zum Wiederholen da.
   if (prev !== name) {
     setPrev(name);
-    if (value === prev || value === sent) setValue(name);
+    if (value === prev || (value === sent?.text && (sent.saved || name === value.trim()))) setValue(name);
   }
   const commit = () => {
     setFailed(false);
     if (!value.trim() || value.trim() === name) return setValue(name);
-    setSent(value);
-    // Gescheitert: der getippte Name bleibt stehen, Enter versucht es noch einmal.
-    void onRename(value).catch(() => { setSent(undefined); setFailed(true); });
+    const mine = { text: value, saved: false };
+    setSent(mine);
+    void onRename(value).then(() => {
+      setSent((s) => (s === mine ? { ...mine, saved: true } : s));
+      // Unterwegs kam ein anderer Name: Jetzt gilt, was der Arbeitsbereich sagt.
+      if (latest.current.value === value && latest.current.name !== name) setValue(latest.current.name);
+    }, () => {
+      if (!here.current) return onLost(value.trim());
+      // Gescheitert: der getippte Name bleibt stehen, Enter versucht es noch einmal.
+      setSent((s) => (s === mine ? undefined : s));
+      setFailed(true);
+    });
   };
   return (
     <span data-testid="workspace-name" onBlur={commit}>
