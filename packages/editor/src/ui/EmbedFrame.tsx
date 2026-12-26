@@ -4,6 +4,7 @@
 // Rahmen), steht statt der Fehlertafel von YouTube das Vorschaubild mit Link zum Video da.
 import type { EmbedTarget } from "@based/core";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { PlayIcon } from "./icons.js";
 
 /** Fehlernummer aus einer Nachricht des YouTube-Players (`{"event":"onError","info":153}`), sonst `undefined`. */
 export function playerError(data: unknown): number | undefined {
@@ -75,7 +76,7 @@ function VideoPreview({ video, href, shape }: { video: string; href: string; sha
     <a className="bx2-embed-frame bx2-video-preview" style={shape} href={href} target="_blank" rel="noopener noreferrer" data-testid="video-preview">
       {image ? <img src={`https://i.ytimg.com/vi/${video}/hqdefault.jpg`} alt="" loading="lazy" draggable={false} referrerPolicy="no-referrer" onError={() => setImage(false)} /> : null}
       <span className="bx2-video-preview-label">
-        <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M7 4.5v15l12-7.5z" /></svg>
+        <PlayIcon />
         Watch on YouTube
       </span>
     </a>
