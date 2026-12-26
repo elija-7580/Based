@@ -58,6 +58,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { NativeCompose } from "../mobile/NativeCompose.js";
 import { NativeMailAccount } from "../mobile/NativeMailAccount.js";
 import { NativeSignature } from "../mobile/NativeMailSignature.js";
+import { NativeSavedSearch } from "../mobile/NativeSavedSearch.js";
 import { NativeMailBlank, NativeMailbox, NativeMailList, NativeThread } from "../mobile/NativeMail.js";
 import { useWebDraft } from "../mobile/mailText.js";
 import { nativeScreens, type NativeNote } from "../mobile/nativeScreens.js";
@@ -447,14 +448,15 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   const dialogs = <div className="mail-fill" hidden={!filling}><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxForm store={store} /><ComposeDialog store={store} client={client} /></div>;
   const windows = <MailboxDialog store={store} />;
 
-  // In der iPhone-App zeichnet iOS Liste, Unterhaltung, Schreiben, Konto und Signatur. Die gespeicherte Suche und Entwürfe mit Bildern oder fremdem HTML stehen weiter hier.
+  // In der iPhone-App zeichnet iOS Liste, Unterhaltung, Schreiben, Konto und Signatur. Entwürfe mit Bildern oder fremdem HTML stehen weiter hier.
   const phone = useIsPhone(), shell = phone && nativeScreens();
   const webDraft = useWebDraft(shell ? s.composing : undefined, s.composing ? s.drafts[s.composing] : undefined);
-  const native = shell && !s.savedForm && !webDraft;
+  const native = shell && !webDraft;
   const sheets = !native ? null : <>
     {s.composing ? <NativeCompose key={s.composing} draftKey={s.composing} store={store} client={client} /> : null}
     {s.accountDialog ? <NativeMailAccount dialog={s.accountDialog} accounts={s.accounts} store={store} /> : null}
     {s.signatureDialog !== undefined ? <NativeSignature store={store} /> : null}
+    {s.savedForm ? <NativeSavedSearch key={s.savedForm.id ?? "new"} input={s.savedForm} s={s} store={store} /> : null}
     {s.mailboxDialog && s.mailboxDialog.mode !== "delete" ? <NativeMailbox dialog={s.mailboxDialog} store={store} /> : null}
   </>;
 

@@ -54,9 +54,12 @@ const numberMark = (n: number, depth: number) => (depth % 3 === 1 ? String.fromC
 
 const imageOf = (b: Block) => (b.type !== "image" ? undefined : b.props?.asset ? ASSET_URL_PREFIX + b.props.asset.id : typeof b.props?.url === "string" && b.props.url ? b.props.url : undefined);
 
-/** Kann iOS diese Seite ganz zeichnen? Sonst bleibt sie im Web, samt allem, was man dort damit tun kann. */
-export function nativePageFits(store: WorkspaceStore, pageID: string): boolean {
-  return cmd.flatPage(store, pageID).every(({ block: b }) => !!TEXT[b.type] || thingFits(b));
+/**
+ * Kann iOS diese Seite ganz zeichnen? Sonst bleibt sie im Web, samt allem, was man dort damit tun kann. Wer nur liest
+ * (`still`), klappt auf, ohne dass die Seite davon erfährt: Dann zählt auch, was gerade zugeklappt ist.
+ */
+export function nativePageFits(store: WorkspaceStore, pageID: string, still = false): boolean {
+  return cmd.flatPage(store, pageID, still ? () => true : undefined).every(({ block: b }) => !!TEXT[b.type] || thingFits(b));
 }
 
 export function nativeRuns(text: RichText | undefined): NativeRun[] {
@@ -113,6 +116,9 @@ export class PageText {
   private off: (() => void) | undefined;
 
   private readonly tables: PageTables;
+  /** Auf- und zugeklappt, während man hier nur lesen darf. Steht nirgends in der Seite. */
+  private folds = new Map<string, boolean>();
+
   /** Zelle, in der es nach diesem Befehl weitergeht. */
   private cell: NativeCellPlace | undefined;
 
@@ -136,12 +142,11 @@ export class PageText {
   }
 
   private describe(): NativeLine[] {
-    const { store, pageID } = this.host;
     const next = new Map<string, Held>();
     const counts: number[] = [], owners: string[] = [];
     // Kinder eines Callouts und eines farbigen Abschnitts liegen auf dessen Grund.
     const boxes: { depth: number; id: string; color: string }[] = [];
-    const flat = cmd.flatPage(store, pageID);
+    const flat = this.flat();
     const out = flat.map(({ id, block: b, depth }) => {
       counts.length = owners.length = depth + 1;
       // Die nächste Spalte steht darunter, ihre Liste beginnt aber wieder bei 1.
@@ -167,7 +172,7 @@ export class PageText {
       }
       const line: NativeLine = {
         id, depth, kind: kind ?? "thing", ...(mark ? { mark } : {}), ...(color && box?.id !== id ? { color } : {}), ...(box ? { box: box.id, ...(box.color ? { boxColor: box.color } : {}) } : {}),
-        ...(folds ? { folds: true as const } : {}), ...((b.type === "todo" && b.props?.checked === true) || (cmd.isToggle(b) && !cmd.isCollapsed(b)) ? { on: true as const } : {}),
+        ...(folds ? { folds: true as const } : {}), ...((b.type === "todo" && b.props?.checked === true) || (cmd.isToggle(b) && (this.folds.get(id) ?? !cmd.isCollapsed(b))) ? { on: true as const } : {}),
         ...(kind ? { runs: nativeRuns(b.text) } : { thing: card ?? this.thing(b, page, target) }),
       };
       const same = old && JSON.stringify(old.line) === JSON.stringify(line) ? old.line : line;
@@ -213,7 +218,9 @@ export class PageText {
     });
   }
 
-  private text(): string { return cmd.flatText(cmd.flatPage(this.host.store, this.host.pageID)); }
+  private flat() { return cmd.flatPage(this.host.store, this.host.pageID, this.folds.size ? (b) => this.folds.get(b.id) : undefined); }
+
+  private text(): string { return cmd.flatText(this.flat()); }
 
   /** Stelle im Textfeld → Stelle in der Seite. */
   private map(page: string): (pos: number) => number {
@@ -255,6 +262,34 @@ export class PageText {
     const caret = cmd.flatRange(cmd.flatPage(store, pageID), focus);
     this.pin = e.op === "text" && caret && caret.from === caret.to ? { field: e.from + e.insert.length, page: caret.from } : undefined;
     this.publish({ answered: true, ...(caret ? { caret } : {}) });
+  }
+
+  /**
+   * Hier darf man inzwischen nur lesen (gesperrt, im Papierkorb), das Feld wusste es beim Tippen noch nicht. Es wartet auf
+   * seine Antwort: Es bekommt die ganze Seite neu, wie sie ist, auch die Zellen seiner Tabellen.
+   */
+  refuse(feed: string, seq: number): void {
+    if (feed !== this.feed || seq <= this.ack || this.stopped) return;
+    this.ack = 0;
+    this.asking = undefined;
+    this.publish({ first: true });
+  }
+
+  /** Auf- oder zuklappen, ohne die Seite zu ändern. */
+  peek(id: string): void {
+    const b = this.host.store.blocks.get(id);
+    if (!b || !cmd.isToggle(b)) return;
+    this.folds.set(id, !(this.folds.get(id) ?? !cmd.isCollapsed(b)));
+    this.held.delete(id);
+    this.later();
+  }
+
+  /** Man darf wieder schreiben: Es gilt, was in der Seite steht. */
+  unpeek(): void {
+    if (!this.folds.size) return;
+    for (const id of this.folds.keys()) this.held.delete(id);
+    this.folds.clear();
+    this.later();
   }
 
   private command(e: Exclude<PageEdit, { op: "text" }>, map: (pos: number) => number): EditorFocus | undefined {
@@ -320,11 +355,11 @@ export class PageText {
 
   /** Auswahl für die Zwischenablage. Ganze Blöcke behalten, was sie sind; ein Stück einer Zeile ist nur Text. `rev`: der Stand, den das Feld zeigt. */
   copy(from: number, to: number, rev?: number): { text: string; based?: string } {
-    const { store, pageID } = this.host;
+    const { store } = this.host;
     const page = this.text();
     if (rev !== undefined) this.adopt(rev, page);
     const map = this.map(page), a = map(from), b = map(to);
-    const all = cmd.flatPage(store, pageID), lines = all.filter((l) => l.start < b && l.start + l.length > a || l.start >= a && l.start + l.length <= b);
+    const all = this.flat(), lines = all.filter((l) => l.start < b && l.start + l.length > a || l.start >= a && l.start + l.length <= b);
     const whole = lines.length > 1 || (lines.length === 1 && !cmd.isTextBlock(lines[0]!.block));
     if (!whole) return { text: page.slice(a, b).replaceAll(cmd.FLAT_BREAK, "\n") };
     const ids = cmd.flatRoots(store, all, lines.map((l) => l.id));

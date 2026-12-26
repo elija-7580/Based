@@ -1337,4 +1337,47 @@ final class BasedUITests: XCTestCase {
         pause(1)
         photo("94-start-done")
     }
+
+    /// Pages one can only read: locked, then in the Trash. What stands above them says why and leads out, and nothing
+    /// written there reaches the page.
+    func testStill() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let text = app.textViews["page-text"].firstMatch
+        let holds = { (words: String) in (text.value as? String ?? "").contains(words) }
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "House rules"), "House rules")
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The locked page is not drawn by iOS")
+        XCTAssertTrue(any("page-notes").waitForExistence(timeout: 5), "Nothing says that the page is locked")
+        pause(1)
+        photo("120-still-locked")
+        text.tap()
+        pause(0.8)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "A locked page takes the keyboard")
+        press(app.buttons["Unlock"].firstMatch, "Unlock")
+        XCTAssertTrue(any("page-notes").waitForNonExistence(timeout: 5), "The note stays after unlocking")
+        text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The page can't be written after unlocking")
+        photo("120b-still-unlocked")
+
+        bar("native-Page menu")
+        press(app.buttons["Move to Trash"].firstMatch, "Move to Trash")
+        tab("Home")
+        press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
+        press(app.buttons["Trash"].firstMatch, "Trash")
+        row("House rules")
+        XCTAssertTrue(any("page-notes").waitForExistence(timeout: 10), "Nothing says that the page is in the Trash")
+        XCTAssertTrue(holds("Shoes stay at the door."), "The page in the Trash is empty")
+        pause(1)
+        photo("121-still-trash")
+        press(app.buttons["Delete forever"].firstMatch, "Delete forever")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "It deletes without a question")
+        photo("121b-still-forever")
+        press(app.alerts.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertTrue(any("page-notes").exists, "Cancel did not keep the page")
+        press(app.buttons["Restore"].firstMatch, "Restore")
+        XCTAssertTrue(any("page-notes").waitForNonExistence(timeout: 8), "The page did not come back")
+        photo("121c-still-restored")
+    }
 }

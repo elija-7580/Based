@@ -62,3 +62,6 @@ html[data-phone] .artifact-panel button {
 .artifact-connection { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .artifact-connection span { margin-right: auto; overflow-wrap: anywhere; }
 .artifact-preview > :not(iframe, article) { margin-top: var(--space-2); flex: none; }
+/* iPhone-App: Name und Knöpfe stehen in der Leiste von iOS (mobile/NativeArtifactBar.tsx); das Artefakt bekommt den ganzen Platz. */
+.artifact-panel[data-framed] { flex: 1; margin: 0; padding: calc(var(--bar-top, 0px) + var(--space-2)) var(--space-3) var(--space-3); background: none; border-radius: 0; }
+.artifact-panel[data-framed] > :is(.artifact-back, .area-actions) { position: absolute; visibility: hidden; pointer-events: none; }

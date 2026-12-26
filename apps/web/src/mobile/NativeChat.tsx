@@ -144,7 +144,7 @@ export function NativeSkill({ draft, onSave, onClose }: { draft: SkillDraft; onS
 // MARK: Verlauf
 
 /** Eigene Nachricht: Klartext bleibt Klartext, nur was Based als Ding kennt, wird ein Sprung. */
-function runsOf(text: string): { t: string; link?: string }[] {
+export function runsOf(text: string): { t: string; link?: string }[] {
   const out: { t: string; link?: string }[] = [];
   let last = 0;
   for (const { ref, label, start, end } of readMentions(text)) {
@@ -158,7 +158,7 @@ function runsOf(text: string): { t: string; link?: string }[] {
   return out;
 }
 
-const ARTIFACT_SYMBOL = { html: "macwindow", svg: "photo", markdown: "doc.richtext" } as const;
+export const ARTIFACT_SYMBOL = { html: "macwindow", svg: "photo", markdown: "doc.richtext" } as const;
 
 interface TurnsInput {
   s: Pick<ChatViewState, "running" | "reconnecting" | "approvals" | "undone" | "undoSession" | "compacting">; items: readonly TranscriptItem[]; chat: string;
@@ -314,7 +314,7 @@ function useNativeTurns(input: TurnsInput) {
 }
 
 /** Ein Tipp auf einen Link in einer Nachricht. Web-Adressen öffnet die Hülle selbst. */
-function openLink(href: string) {
+export function openLink(href: string) {
   const cited = href.startsWith("based-cite:") ? citationTarget(href) : undefined;
   if (cited) { jumpToBlock(cited.pageID, cited.blockID); return; }
   const ref = objectFromLink(href), route = ref && routeOfObject(ref);
@@ -440,7 +440,7 @@ export function NativeConversation(p: NativeConversationProps) {
     answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked) return; setAnswered((d) => new Set(d).add(read)); controller.answer(ask.call.id, allow); },
   });
   return <>
-    {/* Ein offenes Artefakt zeigt weiter das Web: Es läuft in seinem eigenen, abgeschirmten Rahmen. */}
+    {/* Ein offenes Artefakt zeigt weiter das Web: Es läuft in seinem eigenen, abgeschirmten Rahmen. Knöpfe und Name stehen in der Leiste von iOS (NativeArtifactBar.tsx). */}
     {shelf?.panel ? <ArtifactDock /> : <div hidden data-native-page={"chat:" + PAGE} data-native-title={p.title} />}
     {p.fromList && !shelf?.panel ? <span data-native-back=""><BasedButton label="Back to chats" onClick={p.onChats} /></span> : null}
     {shelf?.panel || !p.onNew ? null : <AreaActions main={{ label: "New chat", onClick: p.onNew }} />}

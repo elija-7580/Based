@@ -157,6 +157,11 @@
           v: 1, state: 'done', input: 'Export button does nothing', result: 'Noted', createdAt: now, updatedAt: now, attempts: 0, log: [], source: 'GitHub', projectID: 'seed-site',
           githubIssue: { repo: 'studio/site', number: 131, title: 'Export button does nothing', state: 'open', updatedAt: ms, receivedAt: ms, labels: ['bug', 'export'], pulls: [{ number: 140, title: 'Export works in Safari again', state: 'open', checks: 'failing', updatedAt: ms }] } } } } });
       }); }
+  // Eine gesperrte Seite mit zugeklapptem Abschnitt (testStill). Den Papierkorb füllt der Test selbst.
+  { const id = await c.command({ op: 'createPage', title: 'House rules' }), { store } = await c.openPage(id), now = (Date.now() - 978307200000) / 1000;
+    const line = (name, type, sk, text, parent = id) => ({ kind: 'block', data: { id: id + '-' + name, type, parent: 'b:' + parent, sk, text, createdAt: now, updatedAt: now } });
+    store.transact('Seed', (tx) => { [line('a', 'text', 'b0', 'Shoes stay at the door.'), line('t', 'toggle', 'b1', 'Quiet hours'), line('k', 'text', 'b0', 'After ten in the evening.', id + '-t'), line('d', 'todo', 'b2', 'Sign and return')].forEach((r) => tx.put(r));
+      tx.update(id, (page) => { page.props = { ...page.props, format: { ...page.props?.format, locked: true } }; }); }); }
   // Diagramm, Karte, Formular und Dashboard (testDrawnViews).
   { const v = (type, value) => ({ [type]: { _0: value } }), at = (lat, lon, name) => v('place', JSON.stringify({ lat, lon, name })), all = { properties: ['title', 'kd', 'pl', 'vs', 'ml'].map((id) => ({ id, visible: true })) };
     const chart = (kind, more) => ({ type: 'chart', chart: { kind, xPropertyID: 'kd', aggregate: 'count', dateBucket: 'month', showLegend: true, showValues: true, sortByValue: false, ...more }, ...all });
