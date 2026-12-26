@@ -10,7 +10,7 @@ import {
   addItem, conditionItem, countConditions, describeCondition, groupItem, isComplete, itemAt, newCondition, removeItem, replaceItem,
   scoped, setCombinator, topConditions, valueKind, EMPTY_FILTER,
 } from "./logic/filters.js";
-import { columnWidth, fillWidths, flatten, galleryColumns, hasStoredWidths, lazyIndex, nextRowIndex, sameKeys, taskWidths } from "./logic/layout.js";
+import { columnWidth, fillWidths, fitColumns, flatten, galleryColumns, hasStoredWidths, lazyIndex, nextRowIndex, sameKeys, taskWidths } from "./logic/layout.js";
 import { defaultIsAgentEdit, editText, fromInputValue, optionTone, parseNumberInput, rowStatus, parseTextInput, toInputValue, withDate } from "./logic/values.js";
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 
@@ -164,6 +164,21 @@ describe("Layout-Logik", () => {
     expect(hasStoredWidths(view())).toBe(false);
     expect(hasStoredWidths(view({ properties: [{ id: "n", visible: true }] }))).toBe(false);
     expect(hasStoredWidths(view({ properties: [{ id: "n", visible: true, width: 120 }] }))).toBe(true);
+  });
+  it("Schmale Tabellen geben zuerst kurze Werte frei und lassen gespeicherte Breiten stehen", () => {
+    const widths = [280, 180, 180, 180];
+    const types = ["title", "status", "date", "number"] as const;
+    expect(fitColumns(widths, types, 468, false)).toEqual([180, 112, 104, 72]);
+    expect(fitColumns(widths, types, 400, false)).toEqual([172, 112, 104, 72]);
+    expect(fitColumns(widths, types, 960, false)).toEqual([420, 180, 180, 180]);
+    expect(fitColumns(widths, types, 468, true)).toEqual(widths);
+    expect(fitColumns(widths, types, 720, false)[0]).toBe(280);
+    expect(fitColumns(widths, types, 0, false)).toEqual(widths);
+    const grouped = [260, 160, 110, 120, 130];
+    for (const available of [492, 499, 500, 501]) {
+      expect(taskWidths(grouped, available, 192, [true, true, false, true], true)).toEqual([192, 72, 72, available - 408, 72]);
+      expect(taskWidths(grouped, available, 192, [false, false, false, false], true)).toEqual([192, 120, 96, 112, 112]);
+    }
   });
   it("Aufgabenliste: der Name bekommt den freien Platz, die übrigen Spalten geben zuerst nach", () => {
     const grouped = [260, 160, 110, 120, 130];
