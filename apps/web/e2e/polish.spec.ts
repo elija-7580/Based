@@ -1515,3 +1515,24 @@ test("Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N
     }
   }
 });
+
+test("Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste", async ({ page }) => {
+  await fresh(page);
+  await page.evaluate(async () => {
+    const { client } = (globalThis as unknown as { __based: { client: { agents: (q: unknown) => Promise<unknown> } } }).__based;
+    for (const name of ["Researcher", "Writer", "Planner"]) await client.agents({ op: "createAgent", input: { name } });
+    location.hash = "#team";
+  });
+  const who = page.getByRole("navigation", { name: "Choose an agent" });
+  for (const [width, height] of [[1728, 1000], [1280, 820], [900, 600], [720, 600]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(who.getByRole("button", { name: /Planner/ })).toBeAttached();
+    const rows = await who.locator(".agents-list .based-choice").evaluateAll((els) => els.map((el) => { const r = el.getBoundingClientRect(); return { x: Math.round(r.x), y: r.y, bottom: r.bottom }; }));
+    expect(rows.length, `${width}`).toBeGreaterThan(2);
+    for (let i = 1; i < rows.length; i++) {
+      expect(rows[i]!.x, `${width}`).toBe(rows[0]!.x);
+      expect(rows[i]!.y, `${width}`).toBeGreaterThanOrEqual(rows[i - 1]!.bottom - 1);
+    }
+    expect(await who.evaluate((el) => el.scrollWidth - el.clientWidth), `${width}`).toBeLessThanOrEqual(0);
+  }
+});
