@@ -267,7 +267,7 @@ test("Bilddatei ablegen; Ausrichtung rechts und zurück nach links; Ersetzen und
   expect(await blockEditor(page).locator('.bx2-block[data-type="image"]').first().getAttribute("data-block-id")).toBe(blockID);
 });
 
-// Bildschirmfotos für docs/design/screens (nur mit BASED_SCREENSHOTS=1, Chromium): Bild mit Leiste (Mitte, Caption) und
+// Bildschirmfotos für test-results/screens (nur mit BASED_SCREENSHOTS=1, Chromium): Bild mit Leiste (Mitte, Caption) und
 // Vollbild, in 1280 × 820, 900 × 600 und 1728 × 1000, hell und dunkel.
 test("Bildschirmfotos: Bild-Block mit Leiste und Vollbild", async ({ page, browserName }) => {
   test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium");
@@ -294,11 +294,11 @@ test("Bildschirmfotos: Bild-Block mit Leiste und Vollbild", async ({ page, brows
       await bxImg(page).hover();
       await expect(bxTools(page)).toBeVisible();
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-image-block-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-image-block-${w}x${h}-${theme}.png` });
       await bxTools(page).getByRole("button", { name: "View full size" }).click();
       await expect(page.getByTestId("image-viewer")).toBeVisible();
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-image-viewer-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-image-viewer-${w}x${h}-${theme}.png` });
       await page.keyboard.press("Escape");
     }
   }

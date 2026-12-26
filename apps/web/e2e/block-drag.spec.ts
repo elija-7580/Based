@@ -5,7 +5,7 @@ import { expectFaster } from "./perf.js";
 // ⌘Z holt in einem Schritt zurück; das Geisterbild folgt in jedem Bild ohne Layout-Arbeit. Davor/danach und Spalten
 // prüft block-editor.spec („Ziehen am Griff“).
 
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = "test-results/screens/";
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.newEditor", "true"));

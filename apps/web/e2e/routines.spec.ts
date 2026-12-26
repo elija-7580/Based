@@ -6,7 +6,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 // Team → Routines mit Auslösern (Elija 11.12.2026): Routine „When a page is created“ über den Dialog anlegen, Fehler
 // am Feld, ändern, „Run now“, eine neue Seite löst sie aus (Verlauf nennt die Seite), pausieren, „When a row changes“
 // mit Datenbank und Property, entfernen. Scripted-Engine, ohne Netz.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-routines-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-routines-<zustand>-<theme>-<breite>.png.
 
 const hook = (page: Page, fn: string, ...args: unknown[]) =>
   page.evaluate(([f, a]) => ((globalThis as unknown as { __basedTasks: Record<string, (...x: unknown[]) => unknown> }).__basedTasks[f as string]!)(...(a as unknown[])), [fn, args] as const);
@@ -31,7 +31,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.waitForTimeout(300);
     for (const l of show) await l.scrollIntoViewIfNeeded();
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-routines-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-routines-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize(SIZES[0]!);
 }

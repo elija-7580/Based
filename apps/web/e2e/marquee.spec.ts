@@ -5,7 +5,7 @@ import { expectFaster } from "./perf.js";
 // leeren Stelle der Seite – rechts neben kurzem Text, in einer leeren Zeile, zwischen Blöcken, im Rand; wer im Text
 // beginnt, markiert Text. Ein bloßer Klick rechts neben dem Text setzt den Cursor ans Zeilenende.
 
-const SHOTS = process.env.BASED_MARQUEE_SHOTS ?? "../../docs/design/screens/";
+const SHOTS = process.env.BASED_MARQUEE_SHOTS ?? "test-results/screens/";
 
 async function pageWith(page: Page, theme: "light" | "dark" = "light", size = { width: 1280, height: 820 }): Promise<void> {
   await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);

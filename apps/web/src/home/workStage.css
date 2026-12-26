@@ -15,6 +15,8 @@
   .based-work-main { --work-cols: minmax(0, 1fr) auto; }
   .based-work-main > .based-faces, .based-work-main > .based-work-time { display: none; }
   .based-work-row[data-child] .based-work-main { padding-inline-start: calc(var(--control-md) + var(--space-6)); }
+  /* Ohne Spalte für die Zeit löst die Aktion den Stand ab, statt über ihm zu liegen. */
+  .based-work-row:is(:hover, :has(:focus-visible, .based-work-actions [aria-expanded="true"])):has(> .based-work-actions) .based-work-status { opacity: 0; }
 }
 
 /* Zeitachse: Tage als Spalten, heute mit Linie, je Projekt eine Gruppe. */
