@@ -80,6 +80,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   const [invalid, setInvalid] = useState(false);
   const done = useRef(false);
   const field = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const finish = useRef<(now?: string) => void>(() => {});
   // Abnahme G-3: „@“ an einer Wortgrenze öffnet die Objekt-Auswahl der Shell. Sie liegt als Dialog über dem Feld;
   // Escape und Klicks gehören ihr (holdPopovers), das Feld bleibt offen und bekommt danach den Fokus zurück.
   const mentions = useContext(ShellSlots).mentions;
@@ -108,14 +109,18 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     const el = field.current;
     if (!el) return;
     const take = () => {
-      const pending = typeAhead?.current ?? null;
+      const typedAhead = typeAhead?.current ?? null;
       if (typeAhead) typeAhead.current = null;
+      // Ein Enter am Ende kam ebenfalls vor dem Fokus: Der Text ist fertig.
+      const entered = typedAhead?.endsWith("\n") ?? false;
+      const pending = entered ? typedAhead!.slice(0, -1) : typedAhead;
       if (pending !== null && initialText !== undefined && pending !== initialText) {
         el.value = pending;
         setText(pending);
       }
       // type="email" kennt keine Auswahl-API und wirft hier (InvalidStateError); der Cursor steht dort ohnehin am Ende.
       try { el.setSelectionRange(el.value.length, el.value.length); } catch { /* Feldtyp ohne Auswahl */ }
+      if (entered) { finish.current(el.value); return; }
       // Abnahme G-3: Das „@“, das die Zelle geöffnet hat, öffnet auch die Auswahl.
       if (mentions && prop.type === "text" && el.value === "@" && initialText === "@") setPicking({ text: "@", start: 1, range: [0, 1] });
     };
@@ -125,10 +130,10 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     return () => el.removeEventListener("focus", take);
   }, []);
   const taskTitle = prop.type === "title" && !!onCommitNext && isTaskTracker(store.blocks.get(db.blockID));
-  const commit = () => {
+  const commit = (now?: string) => {
     if (done.current) return true;
     // Buffered input and Enter can arrive together, before React has rendered the new title.
-    const value = taskTitle ? field.current?.value ?? text : text;
+    const value = now !== undefined ? now : taskTitle ? field.current?.value ?? text : text;
     if (!mayWrite() || (value === opened && initialText === undefined) || value === editText(store.blocks.get(row.id) ?? row, prop)) { done.current = true; return true; }
     const v = parseTextInput(prop.type, value, prop.numberFormat);
     if (v === undefined) { setInvalid(true); return false; }
@@ -149,6 +154,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
   }, [store]);
   /** Eine neue Aufgabe ohne Namen und ohne Angaben bleibt nicht stehen (logic/draftRow.ts). */
   const leave = () => { if (prop.type === "title") dropDraft(store, row.id); };
+  finish.current = (now) => { if (commit(now)) { leave(); onClose(); onCommitNext?.(); } };
   const multiline = prop.type === "text";
   const common = {
     className: "dbui-input" + (invalid ? " invalid" : ""),
@@ -160,7 +166,7 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
       if (taskTitle && (e.nativeEvent.isComposing || e.keyCode === 229)) return;
       if (e.key === "Enter" && !(multiline && e.shiftKey)) {
         e.preventDefault();
-        if (commit()) { leave(); onClose(); onCommitNext?.(); }
+        finish.current();
         return;
       }
       if (e.key === "Tab" && onTab && !e.metaKey && !e.ctrlKey && !e.altKey) {

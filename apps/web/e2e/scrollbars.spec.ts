@@ -85,7 +85,7 @@ test("Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfot
       await page.locator(".shell-database.inline").scrollIntoViewIfNeeded();
       await page.locator(".shell-database.inline").hover();
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/${prefix}-${theme}${s.suffix}.png` });
+      await page.screenshot({ path: `test-results/screens/${prefix}-${theme}${s.suffix}.png` });
     }
   }
 });

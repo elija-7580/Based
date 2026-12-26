@@ -48,6 +48,8 @@ export interface CalendarEvent {
   people?: EventPerson[];
   /** Nur bei Kalendern mit Schreibrecht (CalDAV): Adresse der Datei, zum Ändern. */
   ref?: string;
+  /** Based-Kalender: jemand anderes hat den Termin geschrieben (Buchung, importierte Datei). */
+  outside?: boolean;
   /** Mit `ref`: Gäste oder Wiederholung – in Based nicht änderbar. */
   locked?: boolean;
   /** Mit `ref`: Fassung der Datei auf dem Server (ETag), als der Termin gelesen wurde. Wer ändert, gibt sie mit:

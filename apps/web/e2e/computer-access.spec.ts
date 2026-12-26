@@ -38,7 +38,7 @@ for (const theme of ["light", "dark"]) test("Computer folders · scoped AI acces
     expect(clipped).toBe(false);
     expect(await dialog.evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBeTruthy();
     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium")
-      await page.screenshot({ path: `../../docs/design/screens/web-drive-computer-${theme}-${width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-drive-computer-${theme}-${width}.png` });
   }
   await save.click();
   await open.click();

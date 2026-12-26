@@ -3,13 +3,13 @@
 //
 // Einmal anmelden, überall nutzen (22.12.2026): zwei Geräte (eigene Profile) am selben echten Based-Server. Was das
 // erste verbindet, gilt auf dem zweiten ohne neue Eingabe, und kein Geheimnis kommt dort an.
-// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/konto-ueberall-<name>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/konto-ueberall-<name>-<theme>-<breite>.png.
 import { fork, type ChildProcess } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Browser, type Page } from "@playwright/test";
 
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 const SIZES = [[1280, 820], [900, 600], [1728, 1000]] as const;
 let server: ChildProcess, at: { url: string; token: string };
 const ask = (m: object) => new Promise<string[]>((r) => { server.once("message", (v: { seen: string[] }) => r(v.seen)); server.send(m); });

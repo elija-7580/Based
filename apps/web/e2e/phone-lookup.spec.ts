@@ -111,7 +111,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
       await seed(page);
       const shots = process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium";
-      const base = "../../docs/design/screens/phone-P1-";
+      const base = "test-results/screens/phone-P1-";
       await find(page, "Reiseplanung", shots && width === 844 && theme === "dark" ? base + "find-after.png" : undefined);
       const panel = page.locator(".panel");
       const body = page.locator(".bx2-field").first();

@@ -127,7 +127,7 @@ async function looks(page: Page, dialog: Locator) {
       expect(await dialog.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
       if (!process.env.BASED_SCREENSHOTS) continue;
       await page.waitForTimeout(300); // Einblendung abwarten
-      await page.screenshot({ path: `../../docs/design/screens/web-server-restored-${width}x${height}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-server-restored-${width}x${height}-${theme}.png` });
     }
   }
   await page.emulateMedia({ colorScheme: "light" });

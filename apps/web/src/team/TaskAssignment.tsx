@@ -78,6 +78,9 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     }
     setRecipient(requested.to === "auto" ? "auto" : recipientKey(requested.to));
     setError(undefined);
+    // Sofort zum Formular, sonst ginge ein Escape bis zum nächsten Bild ins Leere. Noch nicht ins Feld: Dort landete die Taste,
+    // die das Formular geöffnet hat.
+    root.current?.focus({ preventScroll: true });
     // Das Bild kann spät kommen (Safari unter Last): Wer inzwischen selbst weitergegangen ist, behält seinen Fokus.
     // Sonst landet ein Enter auf „Set up a model“ im Textfeld und vergibt die Aufgabe.
     const before = document.activeElement;

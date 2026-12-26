@@ -34,45 +34,45 @@ Schmales Fenster mit zwei getrennt scrollbaren Spalten. Bei geringer Höhe haben
 
 Mehr Platz für häufige Aktionen. Der Kopf enthält ein Workspace-Menü, die drei Punkte und den Schalter zum Einklappen. Name und Symbol gehören in die Einstellungen. Create und Search lassen sich separat einblenden und gemeinsam in drei Größen einstellen.
 
-![Sidebar und Einstellungen · 1](screens/web-workspace-sidebar.png)
+![Sidebar und Einstellungen · 1](screens/archive/web-workspace-sidebar.png)
 
 Im Menü der Übersicht lassen sich Kalender, Briefing, Projekte, Fortschritt und Seiten einzeln ausblenden. Freigaben bleiben in allen Arbeitsfiltern erhalten.
 
-![Sidebar und Einstellungen · 2](screens/web-workspace-overview.png)
+![Sidebar und Einstellungen · 2](screens/archive/web-workspace-overview.png)
 
 Workspace settings öffnet General. Hier liegen Name, Symbol, Speicherstatus und Export.
 
-![Sidebar und Einstellungen · 3](screens/web-workspace-settings.png)
+![Sidebar und Einstellungen · 3](screens/archive/web-workspace-settings.png)
 
 ## 3 · Tastatur und Erstellen
 
 Gedrückt halten blendet die Tasten am Ziel ein. Auf dem Mac gilt ⌘, bei einer PC-Tastatur Strg. Die feste Hinweiszeile ist standardmäßig aus. In der ersten Fassung wurde Calendar abgeschnitten. Die Beschriftungen brauchen jetzt weniger Platz.
 
-![Tastatur und Erstellen · 1](screens/web-key-dark-900.png)
+![Tastatur und Erstellen · 1](screens/archive/web-key-dark-900.png)
 
 Über Create → Customize lassen sich ⌘N und die Ziffern 1 bis 9 mit verfügbaren Erstellaktionen belegen. Das Plus öffnet immer das Menü. Eine bereits belegte Ziffer tauscht den Platz.
 
-![Tastatur und Erstellen · 2](screens/web-customize-light-1280.png)
+![Tastatur und Erstellen · 2](screens/archive/web-customize-light-1280.png)
 
 ## 4 · Kontext und Eingabefokus
 
 Der horizontale Versatz der Seitenvorschau wurde doppelt gezählt. Das Slash-Menü öffnet jetzt im sichtbaren Bereich am Text. Geprüft wurden ein Schrägstrich im Titel, das Einfügen einer Überschrift per Slash und anschließendes Weiterschreiben.
 
-![Kontext und Eingabefokus · 1](screens/web-side-peek-slash-light-1280.png)
+![Kontext und Eingabefokus · 1](screens/archive/web-side-peek-slash-light-1280.png)
 
 Ein seitliches Formular erhält die Firmenansicht im Hintergrund. Based leitet aus der Domain einen änderbaren Namensvorschlag ab und prüft auf mögliche Duplikate. Diese Funktion benötigt kein externes Modell.
 
-![Kontext und Eingabefokus · 2](screens/web-workspace-company.png)
+![Kontext und Eingabefokus · 2](screens/archive/web-workspace-company.png)
 
 ## 5 · Library, Seiten und eigene Datenbanken
 
 In Library → CRM öffnet Database → Open as database die Originaldatenbank. Der Stern fügt sie zu Favorites hinzu. Im Test wurde die Firmentabelle in Partners umbenannt. Für Pflanzen und Erde führt New → Blank database zu einem eigenen Schema.
 
-![Library, Seiten und eigene Datenbanken · 1](screens/web-crm-native-database-dark-1280.png)
+![Library, Seiten und eigene Datenbanken · 1](screens/archive/web-crm-native-database-dark-1280.png)
 
 Embed in page zeigt dieselben Datensätze mit eigenen Ansichten und Filtern. Freigegebene Agenten können Seiten anheften und verknüpfte Ansichten anlegen. Die CRM-Zuordnung und die Vertriebsfunktionen brauchen weiterhin die ursprünglichen Feld-IDs. Eine beliebige Datenbank kann diesen Spezialindex noch nicht übernehmen.
 
-![Library, Seiten und eigene Datenbanken · 2](screens/web-crm-native-embedded-dark-1280.png)
+![Library, Seiten und eigene Datenbanken · 2](screens/archive/web-crm-native-embedded-dark-1280.png)
 
 ## 6 · Termine und Gespräche
 
@@ -82,79 +82,79 @@ Kalender, Meetings und Calls haben eine gemeinsame Navigation. Bei wenig Platz �
 
 Besprechungsnotizen bleiben mit dem Kalender erreichbar. Der Test deckt keinen echten Telefonanruf und keine produktive Gesprächsaufzeichnung ab.
 
-![Termine und Gespräche · 2](screens/web-workspace-meetings.png)
+![Termine und Gespräche · 2](screens/archive/web-workspace-meetings.png)
 
 ## 7 · Modellwahl und Agenten
 
 Chat und Home verwenden die gleiche Modellwahl. Beim ersten Aufruf stehen Anbieter, lokale Modelle und der Weg zur vollständigen Einrichtung bereit. Die Navigation hebt den aktuellen Chat hervor.
 
-![Modellwahl und Agenten · 1](screens/web-workspace-chat.png)
+![Modellwahl und Agenten · 1](screens/archive/web-workspace-chat.png)
 
 Die Einrichtung zeigt die benötigten Angaben und die Berechtigungsstufe. Die Wahl des Hauptagenten bleibt von der Chatwahl getrennt. Die Einrichtung wurde ohne echtes Anbieter-Abo geprüft.
 
-![Modellwahl und Agenten · 2](screens/web-workspace-model-setup.png)
+![Modellwahl und Agenten · 2](screens/archive/web-workspace-model-setup.png)
 
 Die KI-Funktionen sind pro Gerät zunächst aus. Unter Settings → Agents & AI → AI features lassen sie sich einschalten.
 
-![Modellwahl und Agenten · 3](screens/web-workspace-agent-settings.png)
+![Modellwahl und Agenten · 3](screens/archive/web-workspace-agent-settings.png)
 
 ## 8 · Apple und Google
 
 Ein gemeinsames Apple-Menü bündelt iCloud, Ordner, Kontakte und Kalenderabos. Mail und Kalender teilen ein App-Passwort. Für Kontakte kann der Server nach Zustimmung die vorhandene Kalenderanmeldung verwenden. Zugriff auf iCloud Drive braucht eine Ordnerfreigabe.
 
-![Apple und Google · 1](screens/web-workspace-apple.png)
+![Apple und Google · 1](screens/archive/web-workspace-apple.png)
 
 Der Google-Dialog bündelt die gewünschten Workspace-Dienste. Der Browser-Test mit simulierten Endpunkten verband Drive und Docs mit einer Anmeldung. Die eigene Google-OAuth-Konfiguration, die Serverfreigaben für den vollständigen Posteingang und Kontakte sowie Rechte von Hintergrundagenten bleiben getrennt.
 
-![Apple und Google · 2](screens/web-accounts-workspace-light-1280.png)
+![Apple und Google · 2](screens/archive/web-accounts-workspace-light-1280.png)
 
 Das Menü trennt Workspace, Drive, den vollständigen Posteingang, Kontakte und Kalenderabos.
 
-![Apple und Google · 3](screens/web-workspace-google.png)
+![Apple und Google · 3](screens/archive/web-workspace-google.png)
 
 Die Ordnerauswahl kann synchronisierte Mac-Ordner freigeben. Lesezugriff durch Hintergrundagenten setzt eine eigene Erlaubnis für den jeweiligen Ordner und Agenten voraus.
 
-![Apple und Google · 4](screens/web-workspace-drive.png)
+![Apple und Google · 4](screens/archive/web-workspace-drive.png)
 
 ## 9 · Server und Geräte
 
 Desktop-Funktionen in einem Testprofil mit simulierter Mac-Brücke. Start & sync verbindet den lokalen Server. Bei einem bestehenden Server genügt das Einfügen des Kopplungslinks. Die Bestätigung am anderen Gerät bleibt erhalten. Gespeicherte Schlüssel stehen nicht mehr im Formular.
 
-![Server und Geräte · 1](screens/web-pairing-sync-light-1280.png)
+![Server und Geräte · 1](screens/archive/web-pairing-sync-light-1280.png)
 
 Über Workspace → Add a device gelangt man zu Sync & server. Claude, Cursor und Codex haben getrennte Konfigurationen. Der Zugriff auf den Server ist pro App widerrufbar. Der erste Entwurf schnitt den Eintrag für Codex ab. Die manuelle Adresse steht jetzt unter den Apps.
 
-![Server und Geräte · 2](screens/web-pairing-ai-apps-dark-1280.png)
+![Server und Geräte · 2](screens/archive/web-pairing-ai-apps-dark-1280.png)
 
 ## 10 · Graph mit 20.000 Seiten und 16.999 Verbindungen
 
 Der bisherige Graph verlor bei großen Importen seine Konturen. Die Übersicht gruppiert einfache Unterseiten und blendet isolierte Seiten aus. Suche und All pages erreichen weiterhin den vollständigen Bestand. Kopf und Zoomleiste liegen außerhalb der Zeichenfläche.
 
-![Graph mit 20.000 Seiten und 16.999 Verbindungen · 1](screens/web-graph-overview-light-1280.png)
+![Graph mit 20.000 Seiten und 16.999 Verbindungen · 1](screens/archive/web-graph-overview-light-1280.png)
 
 Fit und Beschriftungen richten sich nach der verfügbaren Fläche. Verdeckte Namen erscheinen beim Auswählen oder Zoomen. Viele wechselseitig verknüpfte Seiten können weiterhin ein dichtes Netz ergeben.
 
-![Graph mit 20.000 Seiten und 16.999 Verbindungen · 2](screens/web-graph-overview-dark-900.png)
+![Graph mit 20.000 Seiten und 16.999 Verbindungen · 2](screens/archive/web-graph-overview-dark-900.png)
 
 ## 11 · Suche und Wartezeit
 
 Lokale Treffer erscheinen, während langsamere Quellen noch suchen. Der Test mit einer künstlichen Mail-Wartezeit von 750 ms ergab für den ersten lokalen Treffer 13 statt 774 ms im Median aus fünf Läufen. Gemessen wurde die Datenrückgabe ohne Darstellung. Die separate Messung im Chromium-Browser ergab vom Eingabeereignis bis zum Bild nach dem ersten sichtbaren Seitentreffer 79 ms im Median aus sieben Durchläufen mit einem kleinen Arbeitsbereich. Die Werte reichten von 59 bis 288 ms. Mit mehreren parallelen Prüfungen waren es einmal 321 ms.
 
-![Suche und Wartezeit · 1](screens/web-workspace-search.png)
+![Suche und Wartezeit · 1](screens/archive/web-workspace-search.png)
 
 Zum Vergleich wurden 20.000 Kontakte und 60.000 Textblöcke verwendet. Die sieben Eingaben bis project benötigten in der Kontaktliste zusammen 34 statt 204 ms CPU-Zeit. Einzelne exakte Abfragen schwankten unter Last. Die Library zeigt dieselbe gefundene Seite und die favorisierte Pflanzendatenbank.
 
-![Suche und Wartezeit · 2](screens/web-workspace-library.png)
+![Suche und Wartezeit · 2](screens/archive/web-workspace-library.png)
 
 ## 12 · Mobil und kleine Fenster
 
 Auf dem Smartphone folgen Liste und Eingabe aufeinander. Bei voller Liste war der Eingabebereich teilweise unterhalb des ersten Bildschirms. Die Liste passt sich jetzt an die Höhe an. Der zusätzliche Tab ist frei belegbar.
 
-![Mobil und kleine Fenster · 1](screens/web-workspace-home-dark-390.png)
+![Mobil und kleine Fenster · 1](screens/archive/web-workspace-home-dark-390.png)
 
 Bei schmalen Datenbanken wechselte der Ansichtsname zu früh in die Kürzung. Die Werkzeuge nutzen eine weitere Zeile. Im Google-Dialog bleiben die Aktionen erreichbar, während die Dienstauswahl scrollt.
 
-![Mobil und kleine Fenster · 2](screens/web-crm-native-database-dark-390.png)
+![Mobil und kleine Fenster · 2](screens/archive/web-crm-native-database-dark-390.png)
 
 ## Grenzen und nächste Freigabe
 

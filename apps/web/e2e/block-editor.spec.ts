@@ -401,7 +401,7 @@ test("Blockmenü: Farbe, Code-Sprache, Callout-Icon, einfache Tabelle, Datum per
   await expect(fields(page).last().locator(".bx2-mention[data-date]")).toHaveText(/^@[A-Z][a-z]{2} \d{1,2}, \d{4}$/); // Datum aus dem Wert (BSD-407 Teil 6.4)
   await page.keyboard.press("Escape");
   await page.mouse.move(0, 0);
-  if (test.info().project.name === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-block-editor-embeds-1280x820-light.png" });
+  if (test.info().project.name === "chromium") await page.screenshot({ path: "test-results/screens/web-block-editor-embeds-1280x820-light.png" });
 });
 
 test("⌘⌥-Kürzel, Textfarbe, Spalten per Slash, Toggle-Überschrift, Syntax-Hervorhebung", async ({ page }) => {
@@ -497,12 +497,12 @@ for (const theme of ["light", "dark"] as const) {
     for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
       await page.setViewportSize({ width: w, height: h });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.screenshot({ path: `../../docs/design/screens/web-block-editor-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-block-editor-${w}x${h}-${theme}.png` });
     }
     // Griff sichtbar am zweiten Block
     await page.setViewportSize({ width: 1280, height: 820 });
     await editor(page).locator(".bx2-block").nth(1).locator(".bx2-row").hover();
-    await page.screenshot({ path: `../../docs/design/screens/web-block-editor-handle-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-block-editor-handle-${theme}.png` });
   });
 }
 
@@ -582,7 +582,7 @@ test("Blockmenü-Fotos: Suchfeld, gefiltert, leer", async ({ page, browserName }
       expect(box.x).toBeGreaterThanOrEqual(0);
       const shot = async (name: string) => {
         await page.waitForTimeout(200);
-        if (browserName === "chromium" && process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `../../docs/design/screens/web-block-editor-menu-${name}-${theme}-${w}x${h}.png` });
+        if (browserName === "chromium" && process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `test-results/screens/web-block-editor-menu-${name}-${theme}-${w}x${h}.png` });
       };
       await shot("open");
       await page.keyboard.type("co");
@@ -882,7 +882,7 @@ test("HTML-Codeblock: Font „Based“ gilt auch im Rahmen, Rollbalken wie in de
     for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
       await page.setViewportSize({ width: w, height: h });
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-editor-html-font-based-${theme}-${w}x${h}.png` });
+      await page.screenshot({ path: `test-results/screens/web-editor-html-font-based-${theme}-${w}x${h}.png` });
     }
   }
 });

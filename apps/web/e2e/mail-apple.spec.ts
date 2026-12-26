@@ -181,7 +181,7 @@ test("Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernim
   const option = page.getByRole("option").filter({ hasText: "Jonas Weber" });
   await expect(option).toBeVisible({ timeout: 15_000 });
   await expect(option).toContainText("jonas.weber@atelier.test");
-  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-mail-recipients-suggest-light-1280.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-mail-recipients-suggest-light-1280.png" });
   await page.keyboard.press("Enter");
   await expect(dialog.getByText("Jonas Weber", { exact: true })).toBeVisible();
   await expect(to).toHaveValue("");
@@ -199,7 +199,7 @@ test("Empfänger: Vorschläge beim Tippen, jede Adresse ein Chip, Komma übernim
   await page.keyboard.type("mara@northwind.test");
   await dialog.getByLabel("Subject").fill("Chips and suggestions");
   await dialog.locator(".mail-body textarea").fill("Hello both.");
-  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "../../docs/design/screens/web-mail-recipients-chips-light-1280.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: "test-results/screens/web-mail-recipients-chips-light-1280.png" });
   await page.keyboard.press("ControlOrMeta+Enter");
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   await expect.poll(async () => {
@@ -218,7 +218,7 @@ for (const theme of ["light", "dark"] as const) test(`Ordner verwalten: anlegen,
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-mail-mailbox-${name}-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-mail-mailbox-${name}-${theme}-${size.width}.png` });
     }
     await page.setViewportSize({ width: 1280, height: 820 });
   };
@@ -354,7 +354,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.mouse.move(0, 0);
         await page.waitForTimeout(300);
         await fits(page, scope);
-        if (shots) await page.screenshot({ path: `../../docs/design/screens/web-mail-${name}-${theme}-${size.width}.png` });
+        if (shots) await page.screenshot({ path: `test-results/screens/web-mail-${name}-${theme}-${size.width}.png` });
       }
       await page.setViewportSize(SIZES[0]!);
     };
@@ -406,7 +406,7 @@ for (const theme of ["light", "dark"] as const) test(`Liste neben der Lesefläch
       await page.setViewportSize(size);
       await page.mouse.move(0, 0);
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-mail-split-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-mail-split-${theme}-${size.width}.png` });
     }
     await page.setViewportSize({ width: 1728, height: 1000 });
   }

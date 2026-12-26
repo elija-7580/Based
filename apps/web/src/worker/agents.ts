@@ -74,6 +74,7 @@ export type AgentAction =
    */
   | { op: "answerRequest"; id: string; ok: boolean }
   | { op: "main" }
+  | { op: "agents" }
   /** Regeln des Besitzers für alle Agenten (brain agents/companyPolicy.ts); `null`: keine. */
   | { op: "company" }
   | { op: "saveMain"; expectedScope?: AgentWriteScope | null; patch: Partial<AgentData> & { rules?: string; mode?: AgentData["permissions"]["mode"] }; clear?: (keyof AgentData)[] }
@@ -368,6 +369,7 @@ export class AgentHost {
       case "resolveRequest": return this.tools().then((t) => this.checked(() => t.resolveRequest(a.id, a.ok)));
       case "answerRequest": return this.checked(() => answerToolRequest(this.store, a.id, a.ok));
       case "main": return s.main();
+      case "agents": return s.agents();
       case "company": return companyPolicyRecord(this.store) ?? null;
       case "saveMain": return this.checked(() => s.saveMain((d) => {
         if (a.expectedScope !== undefined && JSON.stringify(d.writeScope ?? null) !== JSON.stringify(a.expectedScope))

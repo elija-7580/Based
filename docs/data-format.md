@@ -159,6 +159,7 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
 - Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte unterliegen anschließend dem normalen Merge der Workspace-Records.
 - Optional enthält der Termin Notizen (`notes`), einen HTTP- oder HTTPS-Link (`url`), die IANA-Zeitzone (`zone`) und die Verfügbarkeit (`free`). Nur `free: true` gibt den Zeitraum für Buchungen frei. Bei neuen ganztägigen Terminen bestimmen `day` und `endDay` die Kalendertage in der jeweiligen Anzeigezone. Das Ende ist exklusiv. Ältere Einträge behalten ihre gespeicherten Zeiten bis zur nächsten Bearbeitung.
 - Eigene Erinnerung (23. 12. 2026): optional trägt der Termin `remind`, ganze Minuten vor dem Beginn (0 bis 40 320), `-1` heißt keine Erinnerung. Fehlt das Feld, gilt die Einstellung des Geräts (`based.calendar.remind`, steht nicht im Workspace). Das Feld wird nur geschrieben, wenn jemand im Termin eine eigene Zeit wählt; „Default“ nimmt es wieder weg. Bestehende Termine werden nicht umgeschrieben, ältere Apps lassen das Feld stehen und erinnern nach ihrer Geräte-Einstellung. Ein bearbeiteter Einzeltermin einer Serie (`exceptions`) kann seinen eigenen Wert tragen. Verbundene Kalender (CalDAV) bekommen das Feld nicht.
+- Herkunft (26. 12. 2026): optional trägt der Termin `outside: true`, wenn ihn jemand anderes geschrieben hat (Buchung über einen Link, importierte Kalenderdatei). Das Feld entsteht nur beim Anlegen und bleibt beim Bearbeiten stehen. Agenten behandeln solche Termine als fremden Text. Bestehende Termine werden nicht umgeschrieben: ältere Buchungen erkennt Based am Titel („… · Name (Adresse)“), ältere Importe gelten weiter als eigene. Ältere Apps lassen das Feld stehen.
 - Eine Serie bleibt ein Record. `recurrence.frequency` ist `daily`, `weekly`, `monthly` oder `yearly`. Das Intervall beträgt 1 bis 999. Für Wochenserien kann `weekdays` mehrere Wochentage enthalten (Sonntag = 0, Wochenbeginn Montag). `until` schließt den letzten lokalen Kalendertag ein. Serien behalten ihre lokale Startzeit beim Wechsel der Sommerzeit. Monate ohne passenden Tag werden übersprungen.
 - In `exceptions` verweist das ursprüngliche Startdatum im Format `YYYY-MM-DD` auf den bearbeiteten Einzeltermin oder auf `null` bei einer Absage. Ein verschobener Einzeltermin behält diese Kennung. Änderungen benötigen die aktuelle Revision und einen Geltungsbereich (`occurrence` oder `series`). Eine neue Regel darf bearbeitete Einzelfälle nicht verwerfen. Ältere Clients verstehen nur den Ausgangstermin und sollten Serien nicht bearbeiten.
 - Die Kalenderwahl zur Anzeige gehört dem Gerät. Ausgeblendete Ereignisse zählen bei der Verfügbarkeitsplanung weiterhin. Beim ICS-Export der sichtbaren Woche bleiben interne Referenzen, Teilnehmer und Alarme im Arbeitsbereich.
@@ -238,6 +239,8 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 `agentRun.props.run` kann `writeTracking: true` und `writeAttempt: string` enthalten. Der Name des zuletzt begonnenen Schreibwerkzeugs bleibt nach fehlender Empfangsbestätigung erhalten. Keine Argumente im Marker. Ältere Läufe mit Chat und ohne Nachweis nicht automatisch wiederholen. `notification.props.notification.runID` verweist optional auf den ursprünglichen Lauf. Bei einem neuen Versuch kommt der Zähler zur Herleitung der Meldungskennung hinzu. Unveränderte Kennungen für den ersten Versuch. Keine Migration.
 
 `agentRun.props.run` kann außerdem `retryAt: number` (Swift-Sekunden, frühester Beginn des nächsten Versuchs, nur solange `status` „queued“ ist) und `autoRetries: number` (automatische Versuche seit dem letzten Start von Hand) enthalten. Ältere Versionen kennen `retryAt` nicht und beginnen den Lauf sofort, das ist unschädlich. Keine Migration.
+
+`agentRun.props.run` und `agentPlan.props.plan` können `foreign: true` tragen (26. 12. 2026): der Lauf hat Text gelesen, den andere geschrieben haben, oder stammt von so einem Lauf. Agenten fragen dann vor Webabrufen und neuen Routinen. Das Feld wird nur gesetzt, nie zurückgenommen. Fehlt es, gilt wie bisher, was der Lauf selbst liest. Ältere Versionen lassen es stehen. Keine Migration.
 
 ### Schreibziele von Agenten (18.12.2026)
 
@@ -393,3 +396,21 @@ Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine
 eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein
 Feld ändert seine Bedeutung, kein Versionswechsel, keine Migration.
+
+### 26.12.2026 · Ausgangsstände für das Zusammenführen
+
+Ändert ein Gerät einen Block, den der Server schon hat, steht der Stand von vorher im `meta`-Wert `sync.base.<Block-ID>`
+der lokalen Datei: eine Liste `[{ at, data, open? }]`, zuerst der gemeinsame Stand vor der eigenen Änderung (`at: 0`),
+dann bis zu sieben hinausgeschickte mit dem Zeitpunkt (ms), vor dem kein anderes Gerät sie haben konnte. `open: true`
+steht an einem Push, auf den noch keine Antwort kam: Ob der Server diesen Stand hat, ist offen. Daraus führt der
+Abgleich zwei gleichzeitige Änderungen zusammen (`docs/sync-protocol.md`); danach ist der Stand des Servers der einzige
+Eintrag. Ein hier neu angelegter Block hat keinen Stand vorher; bis zum ersten Push steht dort nur die leere Liste `[]`.
+Texte, die bei Echtzeit-Text über Yjs hinausgingen, kommen ebenso dazu: bestätigt als gemeinsamer Stand, sonst mit
+`open: true`. `data` hat dann keinen `stamp`, ebenso wenn der Stand vorher aus dem
+Y.Doc abgeleitet war: Er benennt keine Fassung des Servers. Kommt der Block von außen neu, entfällt der Eintrag; ohne
+Server entsteht keiner. Ab 200 Einträgen vergisst das Gerät, was seit 24 Stunden hinausgeschickt und seither unberührt
+ist. Er gehört dem Gerät und geht nicht in den Sync; nur die Stempel daraus nennt der Push in `seen`. Er darf verloren
+gehen: Fehlt er (Datei einer älteren Version, noch nicht hinausgeschickte Änderung von vor dem Update), gilt wie bisher
+der spätere Stand. Ältere Versionen lesen ihn nicht. Hat danach eine ältere Version in dieselbe Datei geschrieben, kann
+ein Eintrag veraltet sein: Es wird dann gegen einen älteren gemeinsamen Stand zusammengeführt. Kein Record und keine
+Tabelle ändert sich, keine Migration.

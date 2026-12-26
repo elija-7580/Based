@@ -50,8 +50,9 @@ im Inhalt: er gehört in die Kopfzeile oder an die Überschrift seines Abschnitt
 eine Linie, die Felder darin haben keinen eigenen Rahmen.
 
 **7 · Zeilen.** Einzeilig, `md` (32): Kreis oder Icon, Titel in `ink`, Kontext in `description`, Zeit rechts. Zwei Zeilen
-nur, wo der zweite Satz zur Wahl nötig ist (Eingang, Connections, Einstellungen). Gewählt ist `accent-soft`, wo rechts
-die Vorschau dazu steht; der Ort in einer Navigation ist `selected`.
+nur, wo der zweite Satz zur Wahl nötig ist (Eingang, Connections, Einstellungen). Gewählt ist `selected`, in
+Listen wie in der Navigation; überfahren `surface-raised`. Kein blauer Balken (Elijá, 26. 12. 2026: „das ist ja richtig arsch“).
+Eine Aktion am Zeilenende löst die Zeit ab, sie liegt nie über einem Verlauf.
 
 **8 · Datenbank.** Nur waagrechte Linien. Status als Kreis mit Text, „Priority“ als Balken mit Text (`PriorityIcon`:
 ein bis drei Balken, „Urgent“ ein volles Feld mit „!“), jede andere Auswahl als neutrale Marke (`surface-raised`) mit
@@ -311,7 +312,11 @@ nichts läuft in einem Chat zum Scrollen auf.
   darüber rollt als Ganzes unter dem Feld durch, ihre Laufleiste liegt im Seitenrand und verschiebt den Inhalt nicht.
 - **Projektbaum** `BasedWorkRow`: Projekt, darunter eingerückt höchstens vier Schritte. Spalten Status, Progress, Agents,
   Activity. Offen steht, wo etwas passiert. Klick auf ein Projekt wählt es für das Eingabefeld, der Pfeil am Zeilenende
-  öffnet seine Seite, Klick auf einen Schritt öffnet ihn auf der Bühne.
+  öffnet seine Seite, Klick auf einen Schritt öffnet ihn auf der Bühne. Der Pfeil steht beim Darüberfahren an der Stelle der Zeit.
+- **Needs you** klappt in der eigenen Zeile auf (`HomePreview inline`, Elijá, 26. 12. 2026): Überschrift, wer fragt, die Frage
+  einmal, darunter die Antworten. Die erste Antwort ist der eine kräftige Knopf. Projekte bleiben darunter stehen, rechts steht
+  der Eintrag nicht noch einmal. Alles andere (Aufgabe, Termin, Fertiges) öffnet weiter die Vorschau auf der Fläche.
+- **Rollbalken** der beiden Spalten erscheinen nur, solange gerollt wird; oben läuft der Inhalt weich aus.
 - **Zeitachse** `BasedWorkBar`: Tage als Spalten, heute mit Linie. Geplantes ist gestrichelt und steht unter und hinter dem,
   worauf es wartet; die Verbindung zeichnet eine Linie.
 - **Geöffnetes** (`home/RequestView.tsx`): großer Titel, Verlauf aus `BasedMoment` (Punkt, Satz, wer, Uhrzeit), darin die
@@ -695,7 +700,7 @@ Ein Element in Ruhe ist weiß mit feiner Kante oder nichts (v12, siehe oben).
 | Ruhe | `bg` mit feiner Kante `control-edge` (Feld, sekundärer Button, Filter) oder keine (Ghost, Zeile) |
 | Überfahren | `surface-raised`; liegt das Element schon auf `surface-raised`: `selected` |
 | Gedrückt | wie Überfahren, keine Verkleinerung |
-| Ausgewählt, aktiv | `accent-soft`; in der Navigation zusätzlich gefülltes Icon. Im Umschalter: `bg` + `shadow-control` |
+| Ausgewählt, aktiv | `selected`; in der Navigation zusätzlich gefülltes Icon. Im Umschalter: `bg` + `shadow-control` |
 | Tastatur-Fokus | 2 px `focus-ring`, 2 px Abstand; in Zellen und Zeilen innen. Nur bei `:focus-visible` |
 | In Bearbeitung | derselbe Fokusrahmen bleibt stehen, das Eingabefeld darin hat keinen eigenen Rahmen |
 | Deaktiviert | 40 % Deckkraft, kein Überfahren |
@@ -876,7 +881,7 @@ lange die Ausweichplätze; eigenes CSS darf `position-try-fallbacks` dort nicht 
 
 ## 7 · Umstellung
 
-**Stand 17. 11. 2026 (erste Runde, Fotos `screens/web-elements-v11-*.png`):** umgesetzt sind die Standardgröße (kein
+**Stand 17. 11. 2026 (erste Runde, Fotos `screens/archive/web-elements-v11-*.png`):** umgesetzt sind die Standardgröße (kein
 `size="sm"` mehr außerhalb der Datenbank, Wächter-Bestand 0), `lg` = 40 px, Felder als Flächen mit Fokusrahmen, die
 eine Tastenkappe (`BasedKeys`, Seitenleiste, Tabs, ⌘-Anzeige, Übersicht), ein Rahmen in der Tabelle, der Kopf von
 Library und Meetings und die Sprachliste im Code-Block. **18. 11. (BSD-525):** `BasedSwitcher`, `BasedPicker`,

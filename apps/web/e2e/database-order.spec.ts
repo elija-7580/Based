@@ -110,6 +110,24 @@ test("Eine neue Zeile bleibt da, auch wenn der Filter sie nicht zeigt", async ({
   await expect(rows).toHaveCount(0);
 });
 
+test("Name und Enter, bevor das Feld den Fokus hat: der Name steht in der neuen Zeile", async ({ page }) => {
+  await open(page);
+  // Das Popover ist im ersten Bild noch unsichtbar, dann greift der Fokus später. Hier dauert das immer eine Weile.
+  await page.evaluate(() => {
+    const focus = HTMLElement.prototype.focus;
+    HTMLElement.prototype.focus = function (options) {
+      if (this.closest(".dbui-cell-editor")) setTimeout(() => focus.call(this, options), 400);
+      else focus.call(this, options);
+    };
+  });
+  await page.locator(".dbui-new-row").click();
+  await expect(page.locator(".dbui-cell-editor")).toBeAttached();
+  await page.keyboard.type("Fresh row");
+  await page.keyboard.press("Enter");
+  await expect(page.locator(".dbui-vrow[data-row-id]").last()).toContainText("Fresh row");
+  await expect(page.locator(".dbui-cell-editor")).toHaveCount(0);
+});
+
 test("„+ New“ und sofort lostippen: kein Buchstabe geht verloren", async ({ page }) => {
   await open(page);
   // Klick und erste Zeichen in einem Zug, bevor ein Bild gezeichnet ist

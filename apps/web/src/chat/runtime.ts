@@ -1,6 +1,6 @@
 // BSD-159: der eine ChatController der App und der Haken für Tests/E2E (`globalThis.__basedChat`): eine
 // ScriptedEngine statt eines echten Anbieters einsetzen – deterministisch, ohne Netz.
-import { chatTitleFrom, combineToolHosts, companyPolicies, MAIN_AGENT_ID, mainArgument, Permissions, ScriptedEngine, targetPage, type AgentData, type ChatEvent, type ScriptStep, type StoredChatEvent } from "@based/brain";
+import { callRules, chatTitleFrom, combineToolHosts, companyPolicies, MAIN_AGENT_ID, Permissions, ScriptedEngine, touchedPages, type AgentData, type ChatEvent, type ProjectData, type Rec, type ScriptStep, type StoredChatEvent } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
 import { aiConfig } from "./aiConfig.js";
 import { BrainClient } from "../brain/client.js";
@@ -96,12 +96,13 @@ export function chatController(client: StoreClient): ChatController {
         const [main] = await Promise.all([client.agents<AgentData>({ op: "main" }), loadCompanyRules(client)]);
         if (!main.permissions.rules.trim() && companyPolicies().length === 0) return undefined;
         const perms = Permissions.from(main.permissions.rules, main.permissions.mode);
+        const projects = await client.agents<Rec<ProjectData>[]>({ op: "projects" });
         return async (call) => {
-          const target = targetPage(call.arguments);
-          const paths = target ? await client.chatPagePaths(target).catch(() => null) : undefined;
-          if (paths === null) return "deny";
+          const ids = touchedPages(call.arguments);
+          const paths = await Promise.all(ids.map((id) => client.chatPagePaths(id))).catch(() => undefined);
+          if (!paths) return "deny";
           // „Vor jeder Änderung fragen“ prüft der Turn selbst (engine.ts), hier ist nicht bekannt, ob der Aufruf schreibt.
-          return perms.ruleVerdict({ tool: "based." + call.name, argument: mainArgument(call.arguments), paths }, false)?.effect;
+          return callRules(perms, call.name, call.arguments, { paths: new Map(ids.map((id, i) => [id, paths[i]!])), projects });
         };
       },
     });
