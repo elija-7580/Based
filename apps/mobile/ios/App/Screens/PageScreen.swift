@@ -287,7 +287,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     }
 
     private func send(_ edit: [String: Any]) {
-        guard !doc.feed.isEmpty, field.isEditable || ["check", "fold"].contains(edit["op"] as? String) else { return }
+        // The workspace takes nothing from a page that is only for reading, and the text would wait for its answer forever.
+        guard !doc.feed.isEmpty, field.isEditable else { return }
         sent = field.selectedRange
         store.act(.page, "edit", doc.feed, shown, doc.next(), edit)
         laidOut()
