@@ -155,6 +155,7 @@ test("Auch der Wert einer Textspalte führt zur Zeilenseite", async ({ page }) =
   await grid.focus();
   await page.keyboard.press("Alt+c");
   await page.getByTestId("type-text").click();
+  await page.keyboard.press("Enter"); // der Name steht zum Tippen bereit, Enter übernimmt ihn
   await expect(grid).toBeFocused();
   await page.keyboard.press("End");
   await page.keyboard.press("Enter");

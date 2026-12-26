@@ -15,6 +15,9 @@ export interface StepOptions {
 const host = globalThis as { setImmediate?: (f: () => void) => unknown; setTimeout: (f: () => void, ms: number) => unknown };
 const nextTurn = () => new Promise<void>((resolve) => { if (host.setImmediate) host.setImmediate(resolve); else host.setTimeout(resolve, 0); });
 
+/** Lange Arbeit, die nach jedem kleinen Stück (Ziel: unter 2 ms) anhält und am Ende ihr Ergebnis zurückgibt. */
+export type Work<T> = Generator<void, T, void>;
+
 /** Zeitscheiben für eine Arbeit: in der Schleife `if (steps.due) await steps.pause();`. */
 export class Steps {
   private readonly slice: number;
@@ -35,7 +38,7 @@ export class Steps {
   }
 
   /** Einen Generator zu Ende laufen lassen; jedes `yield` ist eine Stelle, an der unterbrochen werden darf. */
-  async run<T>(work: Generator<void, T>): Promise<T> {
+  async run<T>(work: Work<T>): Promise<T> {
     for (;;) {
       const r = work.next();
       if (r.done) return r.value;
@@ -45,7 +48,7 @@ export class Steps {
 }
 
 /** Denselben Generator am Stück ausführen. */
-export function runAtOnce<T>(work: Generator<void, T>): T {
+export function runAtOnce<T>(work: Work<T>): T {
   for (;;) {
     const r = work.next();
     if (r.done) return r.value;
@@ -53,7 +56,7 @@ export function runAtOnce<T>(work: Generator<void, T>): T {
 }
 
 /** Stabil sortieren wie `Array.sort`, mit Unterbrechungen: kurze Läufe sortieren, dann paarweise mischen. */
-export function* sortSteps<T>(list: readonly T[], compare: (a: T, b: T) => number): Generator<void, T[]> {
+export function* sortSteps<T>(list: readonly T[], compare: (a: T, b: T) => number): Work<T[]> {
   let runs: T[][] = [];
   for (let i = 0; i < list.length; i += 2_048) { runs.push(list.slice(i, i + 2_048).sort(compare)); yield; }
   while (runs.length > 1) {

@@ -149,7 +149,8 @@ async function openAssets(warnings: string[]) {
 let queue: Promise<void> = Promise.resolve();
 self.addEventListener("message", (e: MessageEvent<RequestMessage>) => {
   const msg = e.data;
-  queue = queue.then(() => host.handle(msg));
+  // Ein Fehler nach der Antwort (beim Melden der Änderungen) darf die Schlange nicht anhalten: Danach käme nichts mehr dran.
+  queue = queue.then(() => host.handle(msg)).catch((e: unknown) => console.error("store worker:", e));
 });
 // Lebenszeichen: Skript geladen, Nachrichten kommen an (leader.ts startet sonst einen neuen Worker).
 post({ type: "boot" });

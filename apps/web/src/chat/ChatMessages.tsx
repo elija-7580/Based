@@ -23,7 +23,7 @@ import { StatusCircle } from "@based/ui";
 import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
 import { ChatRequests } from "./ChatRequests.js";
 import type { StoreClient } from "../worker/client.js";
-import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, type StepGroup } from "./steps.js";
+import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, waitingTarget, type StepGroup } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
@@ -240,8 +240,7 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   const same = group.parts.every(p => stepTarget(p) === stepTarget(part));
   const command = isCommand(part);
   const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
-  // Wartet der Schritt, gilt der festgelegte Aufruf (bei einer Antwort steht erst dort der Betreff).
-  const target = targetName(many && !same ? "" : approval && command && wanted ? wanted : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part), title);
+  const target = targetName(many && !same ? "" : waitingTarget(part, approval), title);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many || !part.undo ? undefined : undo?.results[part.undo];
   const misses = group.parts.filter((p) => p.status === "failed").length;

@@ -3,7 +3,6 @@
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,18 +10,11 @@ import { afterEach, expect } from "vitest";
 import type { AppOptions } from "../src/app.js";
 import { silentLogger } from "../src/log.js";
 import { startPeerSync } from "../src/peer-sync.js";
+import { freePort } from "./free-port.js";
 import { startApp } from "./helpers.js";
 
 const cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => { for (const f of cleanup.splice(0).reverse()) await f(); });
-
-async function port() {
-  const s = createServer();
-  await new Promise<void>(resolve => s.listen(0, "127.0.0.1", resolve));
-  const p = (s.address() as { port: number }).port;
-  await new Promise<void>(resolve => s.close(() => resolve()));
-  return p;
-}
 
 export const script = fileURLToPath(new URL("../../../scripts/peer-identity.sh", import.meta.url));
 export async function pair(first: Partial<AppOptions> = {}, second: Partial<AppOptions> = {}) {
@@ -38,7 +30,7 @@ export async function pair(first: Partial<AppOptions> = {}, second: Partial<AppO
   cleanup.push(() => local.close());
   const remote = await startApp({ scheduleEvery: false, ...second, node: "pc" });
   cleanup.push(() => remote.close());
-  const address = { host: "127.0.0.1", port: await port() };
+  const address = { host: "127.0.0.1", port: await freePort() };
   const credentials = (self: string, other: string) => ({
     ...address, privateKey: join(self, "tls.key"), cert: join(self, "public.pem"), peerCert: join(other, "public.pem"),
   });

@@ -199,6 +199,8 @@ Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf j
    Sort und Group öffnen dieselbe Liste der Felder (`PropertyPicker`): ein Klick aufs Feld setzt die Regel. Der aktive
    Reiter, Rechtsklick auf einen Reiter und der Knopf „View settings“ öffnen dasselbe Blatt. Neue Listen, Boards und
    Galerien zeigen die ersten drei Felder (Status, Auswahl, Person, Datum). Karten weiß mit feiner Kante.
+   Nach dem Anlegen einer Spalte bleibt das Popover offen und ihr Name steht markiert zum Tippen bereit (26. 12. 2026);
+   Enter, Escape oder ein Klick daneben übernimmt ihn. Relation, Rollup und Formel zeigen darunter ihre Einstellungen.
 8. **Leerzustand:** `BasedEmpty` mit derselben Aktion, demselben Namen und derselben Taste wie im Kopf.
 
 ### Einstellungen: Übersicht, drei Gruppen, keine Reiter (seit 25. 12. 2026)

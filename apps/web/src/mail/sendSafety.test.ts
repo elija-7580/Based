@@ -192,6 +192,23 @@ it("while one message goes out, another can be written, but not sent at the same
   expect(await store.send("t1", inputOf(draft("t1")))).toBe(true);
 });
 
+it("the notice that another message is still being sent goes once that one is done", async () => {
+  for (const refused of [false, true]) {
+    await start();
+    await store.open("t1");
+    write();
+    const release = hold(A, "POST send", () => (refused ? new Refused(500, "Offline.") : {})), going = store.send(NEW_DRAFT, inputOf(draft()));
+    store.compose("reply");
+    store.updateDraft("t1", { text: "Typed" });
+    await store.send("t1", inputOf(draft("t1")));
+    expect(store.getState().sendError).toMatch(/still being sent/);
+    await release();
+    expect(await going).toBe(!refused);
+    expect(store.getState()).toMatchObject({ composing: "t1", sending: false, sendError: undefined });
+    store.dispose();
+  }
+});
+
 it("Undo of a discarded draft keeps it although another message was started (40)", async () => {
   await start();
   write({ text: "First" });
@@ -490,6 +507,19 @@ it("a new server never inherits a loading list (101)", async () => {
   await move(B);
   expect(store.getState().listLoading).toBe(false);
   await release();
+});
+
+it("a new server starts without the pages and the reader error of the previous one", async () => {
+  await start();
+  servers[A]!.answers["GET threads"] = () => ({ threads: [], more: true });
+  servers[A]!.answers["GET threads/t1"] = () => new Refused(500, "Offline.");
+  store.select({ view: "archive" });
+  await store.open("t1");
+  await settled();
+  expect(store.getState()).toMatchObject({ more: true, openError: "Offline." });
+  servers[B]!.accounts = [];
+  await move(B);
+  expect(store.getState()).toMatchObject({ more: false, openError: undefined });
 });
 
 it("Retry of a connection works again after the same server connected anew (101)", async () => {

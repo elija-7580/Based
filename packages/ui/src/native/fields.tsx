@@ -42,6 +42,8 @@ function useField(p: FieldProps, parse: (t: string) => string | undefined, open:
     onChange: (e: ChangeEvent<HTMLInputElement>) => {
       const text = e.target.value;
       setDraft(text);
+      // Wer tippt, hat sich gegen die Liste entschieden: Sonst nahm Enter deren halbe Stunde statt der getippten Zeit.
+      if (e.target.dataset.field === "time") layer.current?.close();
       const parsed = parse(text);
       if (parsed !== undefined) { if (parsed !== p.value) p.onChange(parsed); } else if (text.trim() === "" && p.clearable && p.value !== "") p.onChange("");
     },
