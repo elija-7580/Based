@@ -7,7 +7,7 @@ Base 2c57fcfc, separate worktree. Only invented accounts and documents. The desi
 | A · Accounts | Draft | Two fake sessions, filesystem separation and 16 server tests passed. Real sign-ins and Linux remain open. |
 | B · Switching | Draft | 70 ACP and plan tests, three fake account and restart checks. Timed continuation currently covers Coding with explicit reset timestamps. |
 | C · Programs | Draft | 46 registry entries. Fake discovery, approval, writing and cancellation passed. No vendor handshake or real MCP client. |
-| D · Herdr | Planned | Fake socket, reconnect and human intervention |
+| D · Herdr | Draft | Protocol 22 fake socket, reconnect and a simulated human answer passed. Real machine still needed. |
 | E · Git | Planned | Dirty and ignored files |
 | F · Interface | Planned | Both browser engines |
 | G · Live Notion | Draft #465 | Fake MCP and Chromium approval flow passed. WebKit failed at login. |

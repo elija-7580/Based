@@ -58,6 +58,13 @@ ACP in a cell means the Based client implements the operation if the adapter sup
 | VT Code | ACP | `vtcode acp` | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Registry only |
 
 | Hermes, custom commands | ACP | Owner enabled | ACP | ACP | ACP inbox | Cancel | Handover | Adapter dependent | Events if offered | Custom registration only |
+| Herdr 0.9.5 | Local JSON socket 22 | Task and optional worktree | Explicit | Recent 60 lines | In Herdr | In Herdr | In Herdr | Program default | Unknown | Fake socket |
 | Any compatible tool client | MCP | Client starts based mcp | Client | Client | Client and Based permissions | Client | Client | Client | Client | Setup text only |
 
 The offline command index is a projection of [ACP registry metadata](https://cdn.agentclientprotocol.com/registry/v1/latest/registry.json) ([Apache 2.0](https://github.com/agentclientprotocol/registry/blob/main/LICENSE)). Run `node scripts/update-agent-registry.mjs` and review the command names and arguments before release. Local executable names inferred from package names may differ by distribution. Packages, icons and launch scripts are excluded.
+
+## Herdr
+
+Agents → Runtimes has one switch. It starts off. Based checks the [default Unix socket](https://herdr.dev/tui/docs/socket-api/) and [Herdr 0.9.5 protocol](https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/api/herdr-api.schema.json) for each operation. Only agents reporting an allowed coding folder appear. There is no remote socket selector. The new-task flow uses the server user's existing program setup. Separate Based login profiles require using Coding for launches.
+
+Select a task, choose a folder and write the prompt. After inspecting the result, add the displayed text to the task as a comment if appropriate. This association lasts while Runtimes stays open. Nothing marks the task done. Herdr estimates activity from the screen. A blocked agent needs a person in Herdr. A lost connection requires checking the pane before sending again.
