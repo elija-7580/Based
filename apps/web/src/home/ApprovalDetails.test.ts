@@ -68,3 +68,7 @@ it("resolves page ids only in fields that name pages; content stays word for wor
   expect(shown({ parent: "P1", title: "P1", text: "P1" })).toMatchObject({ parent: "Garden", title: "P1", text: "P1" });
   expect(shown({ text: "P1" }, { from: "a@b.test", to: "c@d.test", cc: "", subject: "P1", text: "P1" })).toMatchObject({ subject: "P1", text: "P1" });
 });
+
+it("a tool that sends more than facts shows all of it", () => {
+  expect(shown({ to: "ann@example.org", text: "Hello", facts: ["Likes tea"] })).toMatchObject({ to: "ann@example.org", text: "Hello", facts: expect.stringContaining("Likes tea") });
+});

@@ -4,9 +4,9 @@
 // Aufnahme, Transkription und Ablage kommen als Schnittstellen herein: im Browser MediaRecorder + Asset-Speicher,
 // in Tests Fakes. Ohne Transcriber funktionieren Aufnahme und Notizen mit Zeitstempel trotzdem.
 import {
-  addMeetingTrack, appendTranscript, applyMeetingSummary, findMeetingSection, isRecordingCutNote, meetingContextText, meetingInfo, meetingNotesText,
+  addMeetingTrack, appendTranscript, applyMeetingSummary, findMeetingSection, isRecordingCutNote, meetingContextText, micLostNote, meetingInfo, meetingNotesText,
   meetingTranscript, meetingVocabulary, mergedSpeakers, ME_SPEAKER, OTHERS_SPEAKER, parseKey, plainText, replaceTranscript,
-  setMeetingStatus, stampNote, transcriptText, unstampedNotes, updateMeeting,
+  setMeetingStatus, stampNote, timecode, transcriptText, unstampedNotes, updateMeeting,
   type AudioTrackRole, type MeetingTrack, type SpeakerTurn, type StoreChange, type TranscriptSegment, type WorkspaceStore,
 } from "@based/core";
 import { runTurn, type ChatEngine } from "./engine.js";
@@ -124,6 +124,8 @@ export interface CaptureOptions {
   onChunk: (chunk: AudioChunk) => void;
   /** Hinweis, der erst während der Aufnahme entsteht (z. B. „vom Systemton kommt nichts“). */
   onWarning?: ((message: string) => void) | undefined;
+  /** Es kommt nichts mehr an (Mikrofon abgezogen, keine andere Spur): die Aufnahme endet hier. */
+  onEnded?: (() => void) | undefined;
   /** Wofür aufgenommen wird: der Host sichert die Stücke schon während der Aufnahme unter diesem Meeting. */
   meeting?: { id: string; /** Beginn dieser Aufnahme im Meeting (Sekunden). */ offset: number } | undefined;
 }
@@ -242,6 +244,8 @@ export interface MeetingRecorderOptions {
   deferTranscription?: () => boolean | Promise<boolean>;
   /** Engine für die Zusammenfassung; `undefined` = keine KI eingerichtet. */
   engine?: () => Promise<ChatEngine | undefined> | ChatEngine | undefined;
+  /** Die Aufnahme endet von selbst (`CaptureOptions.onEnded`): der Host räumt dabei auf wie beim Stop von Hand. */
+  end?: () => Promise<void>;
   /** Takt für die Uhr (ms; Standard 250). 0 = kein Takt (Tests). */
   tickMs?: number;
   /** Wo man das Mikrofon freigibt, wenn es gesperrt ist (Host: Browser oder Mac-App). Standard: Browser. */
@@ -262,6 +266,8 @@ interface Session {
   timer: ReturnType<typeof setInterval> | undefined;
   /** Live-Transkription aus (Transkript kommt später). */
   deferred: boolean;
+  /** Warum die Aufnahme von selbst endete. */
+  note?: string;
 }
 
 /** Eine Aufnahme gleichzeitig je Gerät; der Dienst schreibt in den Store, den `start` bekommt. */
@@ -306,7 +312,17 @@ export class MeetingRecorder {
   }
 
   async start(store: WorkspaceStore, meetingID: string, opts: { systemAudio?: boolean } = {}): Promise<void> {
-    if (this.session || this.state.recording) return;
+    // `starting` gilt schon vor dem ersten Warten: die Frage nach dem Mikrofon dauert, und ein zweiter Druck auf Record
+    // öffnete sonst eine zweite Aufnahme, die niemand mehr anhält.
+    if (this.session || this.starting || this.state.recording) return;
+    this.starting = true;
+    try { await this.begin(store, meetingID, opts); }
+    finally { this.starting = false; }
+  }
+
+  private starting = false;
+
+  private async begin(store: WorkspaceStore, meetingID: string, opts: { systemAudio?: boolean }): Promise<void> {
     const info = meetingInfo(store, meetingID);
     if (!info) return;
     this.errors.delete(meetingID);
@@ -315,6 +331,7 @@ export class MeetingRecorder {
     const deferred = this.o.transcriber?.() !== undefined && (await this.o.deferTranscription?.()) === true;
     const pending: AudioChunk[] = [];
     const box: { session?: Session } = {};
+    let ended = false;
     const onChunk = (c: AudioChunk) => {
       if (!box.session) pending.push(c);
       else this.transcribeLive(box.session, c);
@@ -327,6 +344,10 @@ export class MeetingRecorder {
         onChunk,
         onWarning: (warning) => {
           if (box.session && this.session === box.session) this.set({ warning });
+        },
+        onEnded: () => {
+          if (!box.session) ended = true;
+          else if (this.session === box.session) this.micLost(box.session);
         },
       });
     } catch (e) {
@@ -353,6 +374,13 @@ export class MeetingRecorder {
     const transcription: TranscriptionMode = t === undefined ? "off" : deferred ? "deferred" : t.live ? "live" : "after";
     this.set({ meetingID, recording: true, paused: false, elapsed: base, roles, warning: capture.warning, transcription });
     for (const c of pending) this.transcribeLive(s, c);
+    if (ended) this.micLost(s);
+  }
+
+  /** Ohne Mikrofon zählte die Uhr weiter, aufgenommen würde nichts: anhalten, sichern und sagen, bis wohin es reicht. */
+  private micLost(s: Session) {
+    s.note = micLostNote(timecode(s.base + s.capture.elapsed()));
+    void (this.o.end ? this.o.end() : this.stop());
   }
 
   pause() {
@@ -399,6 +427,8 @@ export class MeetingRecorder {
       }
       updateMeeting(s.store, s.meetingID, (m) => { m.duration = Math.max(m.duration ?? 0, elapsed); }, { name: "Recording", undoable: false });
       setMeetingStatus(s.store, s.meetingID, "processing");
+      // Erst nach dem Status (er räumt Meldungen weg); `finalize` behält den Satz.
+      if (s.note) updateMeeting(s.store, s.meetingID, (m) => { m.error = s.note; }, { name: "Meeting status", undoable: false });
     } finally {
       this.set({ processing: this.state.processing.filter((x) => x !== s.meetingID) });
     }

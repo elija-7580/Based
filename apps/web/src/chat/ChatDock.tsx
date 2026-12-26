@@ -43,6 +43,7 @@ function useChats(client: StoreClient): readonly ChatInfo[] {
       void client.chatList().catch(() => undefined);
       restoreLastChat(chatController(client));
     }
+    if (state.chats) chatController(client).follow(state.chats);
   }, [client, state.ready, state.chats]);
   return state.chats ?? [];
 }

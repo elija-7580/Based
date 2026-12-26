@@ -10,7 +10,8 @@ import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { Token } from "@astryxdesign/core/Token";
 import type { CodingSessionView, FileMatch } from "@based/brain";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useKeptDraft } from "../shell/useKeptDraft.js";
 import { atQuery, atState, filterCommands, nextMode, removeAt, slashQuery } from "./composerInput.js";
 import type { CodingModel } from "./model.js";
 
@@ -19,8 +20,11 @@ type Menu =
   | { kind: "file"; items: FileMatch[]; at: { start: number; query: string } };
 
 export function Composer({ model, session }: { model: CodingModel; session: CodingSessionView }) {
-  const [text, setText] = useState("");
-  const [files, setFiles] = useState<string[]>([]);
+  // Text und Dateien bleiben je Sitzung stehen, auch wenn man inzwischen eine andere oder „Setup“ ansieht.
+  const [text, setText] = useKeptDraft("coding:" + session.id);
+  const [paths, setPaths] = useKeptDraft("coding-files:" + session.id);
+  const files = useMemo(() => (paths ? paths.split("\n") : []), [paths]);
+  const setFiles = (next: readonly string[]) => setPaths(next.join("\n"));
   const [caret, setCaret] = useState(0);
   const [menu, setMenu] = useState<Menu>();
   const [active, setActive] = useState(0);
@@ -91,7 +95,7 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
       if (byKey && !now.fresh) return;
       const r = removeAt(text, now.at);
       setText(r.text);
-      setFiles((fs) => (fs.includes(f.path) ? fs : [...fs, f.path]));
+      if (!files.includes(f.path)) setFiles([...files, f.path]);
       place(r.caret);
     }
     setMenu(undefined);
@@ -134,7 +138,7 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
       ) : null}
       {files.length > 0 ? (
         <HStack gap={1} wrap="wrap" data-testid="coding-file-chips">
-          {files.map((f) => <Token key={f} label={`@${f.slice(f.lastIndexOf("/") + 1)}`} description={f} onRemove={() => setFiles((fs) => fs.filter((x) => x !== f))} />)}
+          {files.map((f) => <Token key={f} label={`@${f.slice(f.lastIndexOf("/") + 1)}`} description={f} onRemove={() => setFiles(files.filter((x) => x !== f))} />)}
         </HStack>
       ) : null}
       <HStack gap={2} vAlign="end" className="coding-composer">

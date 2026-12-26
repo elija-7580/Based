@@ -37,7 +37,7 @@ import type { AddEntryResult, CompanyItem, Created, PersonItem, PipelineEntry, P
 import { isPersonalDomain, normalizeDomain, normalizeEmail, parseDomains } from "./domains.js";
 import { amount, dateLabel, dueLabel, durationLabel, fullDate, matchCalls, relativeTime } from "./model.js";
 import { CustomersSidebar } from "./CustomersSidebar.js";
-import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
+import { AddRelationDialog, NewContactDialog, NewPipelineDialog, RowLink, Tile, companyLabel, matchesOf, message, personLabel, useCalendarEvents, useOverview } from "./parts.js";
 import { NetworkView } from "./Network.js";
 import { PrivateNote } from "./PrivateNote.js";
 import { LastContact, Timeline } from "./Timeline.js";
@@ -216,7 +216,9 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
           if (!q) patch.companyID = null;
           else {
             const low = q.toLowerCase(), domain = /[./]/.test(low) && !low.includes(" ") ? normalizeDomain(low) : undefined;
-            const hit = data?.companies.find((c) => c.name.toLowerCase() === low || (domain !== undefined && c.domains.includes(domain)));
+            const hits = matchesOf(data?.companies ?? [], q);
+            if (hits.length > 1) throw new Error(`${hits.length} companies are called “${q}”. Enter the domain of the one you mean${hits.some((c) => c.domains[0]) ? `, like ${hits.find((c) => c.domains[0])!.domains[0]}` : ""}.`);
+            const hit = hits[0] ?? data?.companies.find((c) => c.name.toLowerCase() === low || (domain !== undefined && c.domains.includes(domain))); // auch eine archivierte
             patch.companyID = hit?.id ?? (await client.customers<Created>({ op: "createCompany", ...(domain ? { domain: q } : { name: q }) })).id;
           }
         }

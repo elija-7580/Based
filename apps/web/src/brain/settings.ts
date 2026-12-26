@@ -75,6 +75,13 @@ export class BrainSettingsStore {
 
   constructor() {
     this.state = parseBrainSettings(read(KEY));
+    // Ein anderes Fenster hat gespeichert: gilt sofort auch hier.
+    globalThis.addEventListener?.("storage", (e) => { if ((e as StorageEvent).key === null || (e as StorageEvent).key === KEY) this.reread(); });
+  }
+
+  private reread() {
+    this.state = parseBrainSettings(read(KEY));
+    for (const fn of this.listeners) fn();
   }
 
   getState = (): BrainSettings => this.state;
@@ -85,7 +92,7 @@ export class BrainSettingsStore {
   };
 
   update(f: (s: BrainSettings) => BrainSettings) {
-    this.state = parseBrainSettings(f(structuredClone(this.state)));
+    this.state = parseBrainSettings(f(parseBrainSettings(read(KEY) ?? this.state))); // vom gespeicherten Stand, nicht vom eigenen: sonst fiele zurück, was ein anderes Fenster änderte
     write(KEY, this.state);
     for (const fn of this.listeners) fn();
   }

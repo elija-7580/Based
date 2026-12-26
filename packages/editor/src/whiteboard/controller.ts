@@ -107,7 +107,7 @@ type Gesture =
 /** Strich, der gerade entsteht (Weltkoordinaten) – die Ansicht zeichnet ihn über die fertige Fläche. */
 export interface LiveInk { points: readonly InkPoint[]; tool: "pen" | "highlighter"; color: string; width: number; sim: boolean }
 /** Text, der gerade bearbeitet wird: ein vorhandenes Objekt oder ein neuer Text an einer Stelle. */
-export interface BoardEdit { id: string | undefined; kind: "text" | "note" | "shape" | "frame" | "connector"; rect: Rect; text: string }
+export interface BoardEdit { id: string | undefined; kind: "text" | "note" | "shape" | "frame" | "connector"; rect: Rect; text: string; /** Zählt jede Bearbeitung: das Eingabefeld bleibt dasselbe, auch wenn sein Objekt erst entsteht. */ n: number }
 
 /** Was die Ansicht zeichnet. */
 export interface BoardScene {
@@ -256,7 +256,34 @@ export class BoardController {
     });
   }
 
+  /** Getippt, aber noch nicht übernommen (die Ansicht meldet jede Eingabe). */
+  private draft: { text: string; height?: number } | undefined;
+  private edits = 0;
+  draftEdit(text: string, height?: number) {
+    if (this.editing) this.draft = { text, ...(height !== undefined ? { height } : {}) };
+  }
+  /** Eine offene Bearbeitung übernehmen, bevor etwas anderes sie ablöst: nichts Getipptes geht still verloren. */
+  private settleEdit() {
+    const e = this.editing;
+    if (!e) return;
+    this.commitEdit(this.draft?.text ?? e.text, this.draft?.height !== undefined ? { height: this.draft.height } : {});
+  }
+  /** Getipptes sichern, ohne das Schreiben zu beenden (Tipp-Pause, Wechsel in eine andere App, Neuladen). */
+  saveDraft() {
+    const e = this.editing, d = this.draft;
+    if (!e || !d || d.text.replace(/\s+$/, "") === "") return;
+    const tool = this.tool, selection = this.selection;
+    const id = this.commitEdit(d.text, d.height !== undefined ? { height: d.height } : {});
+    this.tool = tool;
+    this.selection = id ? new Set([id]) : selection;
+    this.editing = e;
+    e.id = id;
+    e.text = d.text;
+    this.changed();
+  }
+
   destroy() {
+    this.settleEdit();
     this.stopSession();
     this.listeners.clear();
   }
@@ -707,14 +734,17 @@ export class BoardController {
     if (!r) return false;
     const text = (isConnector(o) ? o.label : o.text) ?? "";
     const rect = isConnector(o) ? { x: r.x + r.w / 2 - 80, y: r.y + r.h / 2 - 14, w: 160, h: 28 } : { x: o.x, y: o.y, w: o.w, h: o.kind === "frame" ? 42 : o.h };
-    this.editing = { id, kind: o.kind as BoardEdit["kind"], rect, text };
+    if (this.editing?.id === id) return true;
+    this.settleEdit();
+    this.editing = { id, kind: o.kind as BoardEdit["kind"], rect, text, n: ++this.edits };
     this.select([id], { quiet: true });
     return true;
   }
   /** Neuer Text an einer Stelle (Text-Werkzeug, Doppelklick ins Leere). Das Objekt entsteht erst mit dem ersten Zeichen. */
   startText(world: Point, initial = ""): boolean {
     if (this.readOnly) return false;
-    this.editing = { id: undefined, kind: "text", rect: { x: Math.round(world.x), y: Math.round(world.y - TEXT_LINE / 2), w: TEXT_WIDTH, h: TEXT_LINE }, text: initial };
+    this.settleEdit();
+    this.editing = { n: ++this.edits, id: undefined, kind: "text", rect: { x: Math.round(world.x), y: Math.round(world.y - TEXT_LINE / 2), w: TEXT_WIDTH, h: TEXT_LINE }, text: initial };
     this.tool = "select";
     this.select([], { quiet: true });
     return true;
@@ -727,6 +757,7 @@ export class BoardController {
     const e = this.editing;
     if (!e) return undefined;
     this.editing = undefined;
+    this.draft = undefined;
     const value = text.replace(/\s+$/, "");
     let id = e.id;
     if (!id) {
@@ -738,6 +769,8 @@ export class BoardController {
     } else {
       const o = this.session.get(id);
       if (o && o.kind === "text" && value === "") this.session.remove([id]);
+      // Nichts geändert: nichts schreiben. Sonst überschriebe bloßes Ansehen, was jemand inzwischen geändert hat.
+      else if (value === e.text.replace(/\s+$/, "")) { /* unberührt */ }
       else if (o && isConnector(o)) this.session.patch(new Map([[id, { label: value === "" ? undefined : value }]]));
       else if (o) this.session.patch(new Map([[id, { text: value === "" ? undefined : value, ...(o.kind === "text" && opts.height ? { h: Math.max(TEXT_LINE, Math.ceil(opts.height)) } : {}) }]]));
     }

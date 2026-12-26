@@ -6,6 +6,7 @@ import { BasedButton, BasedDialog, BasedInlineForm, BasedTextArea } from "@based
 import type { StoreClient } from "../worker/client.js";
 import { Icon } from "../icons.js";
 import { saveCapture } from "./capture.js";
+import { useDraftOwner } from "../shell/draftGuard.js";
 import "./capture.css";
 
 /** `inline`: schreibt auf der Seite, dort wo sie geöffnet wurde (Home, Inbox). Sonst als Fläche am Rand (⌘K) oder Blatt (Telefon). */
@@ -27,17 +28,26 @@ export function CaptureDialog({ client, initial, inline, onClose }: {
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
-  const submit = async () => {
-    if (submitting.current || (!file && !text.trim())) return;
+  // Zurück und jeder andere Weg hinaus fragen (Prüfung 26.12.2026, C01-1). Auf der Seite fragt das Formular selbst nach
+  // dem Text; eine angehängte Datei kennt es nicht.
+  const changed = text !== (initial?.text ?? "") && !!text.trim();
+  useDraftOwner({
+    label: "New idea", dirty: () => !submitting.current && (inline ? !!file && !changed : !!file || changed),
+    save: () => submit(), discard: () => onClose(),
+  });
+  const submit = async (): Promise<boolean> => {
+    if (submitting.current || (!file && !text.trim())) return false;
     submitting.current = true;
     setBusy(true);
     try {
       const page = await saveCapture(client, { id, source: "inbox", at: Date.now(), text, ...(file ? { file } : {}) });
       onClose(page);
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not save. Your note is still here.");
       submitting.current = false;
       setBusy(false);
+      return false;
     }
   };
   const choose = (input: HTMLInputElement) => {

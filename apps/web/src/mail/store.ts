@@ -794,7 +794,7 @@ export class MailStore {
     if (!this.api || !id || this.state.openLoading) return;
     const run = this.openRun;
     try {
-      const thread = await this.api.thread(id);
+      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
       if (run === this.openRun && this.state.openId === id) { this.openRaw = thread; this.set({ open: this.withOverlay(thread) }); }
     } catch { /* die offene Unterhaltung bleibt, wie sie ist */ }
   }
@@ -937,6 +937,12 @@ export class MailStore {
   // MARK: Unterhaltung
 
   /** Unterhaltung öffnen; sie gilt damit als gelesen. */
+  /** Liegt die Liste gerade im Ordner Drafts? Dann gehören die Entwürfe zur geöffneten Unterhaltung. */
+  private inDrafts(): boolean {
+    const { view, accountId } = this.state.selection;
+    return view === "drafts" || this.state.folders.some((f) => f.role === "drafts" && f.path === view && f.accountId === accountId);
+  }
+
   async open(id: string): Promise<void> {
     if (!this.api) return;
     const run = ++this.openRun;
@@ -947,9 +953,9 @@ export class MailStore {
     // Eine unberührte Antwort von vorhin zielt auf die damals letzte Nachricht: nicht wieder zeigen, „Reply“ beginnt neu.
     const stale = !keep && !sendingAt(this.state, id) && this.state.drafts[id] && !draftHasText(this.state.drafts[id]);
     const drafts = stale ? this.dropDraft(id) : this.state.drafts;
-    this.set({ openId: id, cursor: id, preview: undefined, open: keep, openLoading: !keep, openError: undefined, drafts, composing: drafts[id] ? id : undefined, sendError: undefined });
+    this.set({ openId: id, cursor: id, picked: undefined, preview: undefined, open: keep, openLoading: !keep, openError: undefined, drafts, composing: drafts[id] ? id : undefined, sendError: undefined });
     try {
-      const thread = await this.api.thread(id);
+      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
       if (run !== this.openRun) return;
       this.openRaw = thread;
       this.set({ open: this.withOverlay(thread), openLoading: false });
@@ -1741,6 +1747,12 @@ export class MailStore {
 
   // MARK: Schreiben
 
+  /** Die Nachricht, auf die „Reply“ antwortet: die letzte, die kein eigener Entwurf ist. */
+  answerable(messages: readonly MailMessage[]): MailMessage | undefined {
+    const draft = (m: MailMessage) => this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder);
+    return messages.filter((m) => !draft(m)).at(-1) ?? messages.at(-1);
+  }
+
   /** Entwurf des eigenen Kontos aus dem Ordner Drafts, auch auf einem anderen Gerät angefangen. */
   canReview(m: MailMessage): boolean {
     return this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder)
@@ -1783,7 +1795,7 @@ export class MailStore {
       return;
     }
     if (!thread) return;
-    const msg = messageId === undefined ? thread.messages.at(-1) : thread.messages.find((m) => m.id === messageId);
+    const msg = messageId === undefined ? this.answerable(thread.messages) : thread.messages.find((m) => m.id === messageId);
     if (!msg) {
       // Nie still auf eine andere Nachricht antworten als die gewählte.
       if (messageId !== undefined) this.toast("That message has moved or is gone. Choose the message to answer again.", "error");

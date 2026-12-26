@@ -8,6 +8,7 @@ import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { AssignForm, AssignSource, useMayAssign } from "../components/AssignSource.js";
 import type { ActivityItem } from "@based/brain";
+import { useKeptDraft } from "../shell/useKeptDraft.js";
 import "./tasks.css";
 import { commentBody, commentText } from "../shell/composeMention.js";
 import { useComposeMention } from "../components/useComposeMention.js";
@@ -44,7 +45,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
   // Neu laden, wenn sich Läufe oder Kommentare ändern (der Worker schickt dann einen neuen Agenten-Stand).
   const agents = useSyncExternalStore(c ? (l) => c.subscribe(l) : noSub, () => c?.getState().agents);
   const [items, setItems] = useState<ActivityItem[] | undefined | null>(null);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useKeptDraft("task:" + rowID);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [editing, setEditing] = useState<{ id: string; body: string }>();
@@ -56,7 +57,7 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
   }, [c, rowID]);
   useEffect(load, [load, agents]);
   const edits = useRef(0);
-  const edit = useCallback((value: string) => { edits.current++; setDraft(value); }, []);
+  const edit = useCallback((value: string) => { edits.current++; setDraft(value); }, [setDraft]);
   const mention = useComposeMention(c, edit);
   const target = useRef<HTMLLIElement>(null);
   const composer = useRef<HTMLFormElement>(null);

@@ -357,6 +357,13 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     return { trashed: now?.trashedAt !== undefined, forever: mayDeleteForever(), locked: !!now && !!store && pageFormat(store, pageID).locked, mayUnlock: state.status.state !== "readonly" && !guestReadOnly,
       importing: importPendingSource(now) !== undefined, shared: sharedNotice, ...(native && restored ? { restored: { copied: restored.copied } } : {}) };
   };
+  // Genau die Wiederherstellung, nicht das Letzte, was seither irgendwo geschah.
+  const undoRestore = () => {
+    const step = restored?.step;
+    setRestored(undefined);
+    void (step ? client.command<boolean>({ op: "undoStep", step }) : Promise.resolve(false)).catch(() => false)
+      .then((ok) => { if (!ok) client.showNotice("This page has changed since, so the restore stays. Version history still has the earlier version."); });
+  };
   const onNote = async (note: string, pressed: string) => {
     const deed = noteDeed(standing(), note, pressed);
     if (deed === "restore") void restoreTargets(client, [pageID], outline?.trash ?? []).then((ids) => client.command({ op: "restore", ids }));
@@ -366,7 +373,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       void client.command({ op: "deleteForever", ids: [pageID] });
       onNavigate({ name: "trash" });
     } else if (deed === "unlock" && store) setPageFormat(store, pageID, { locked: false });
-    else if (deed === "undo") { setRestored(undefined); void client.command({ op: "undo" }); }
+    else if (deed === "undo") undoRestore();
     else if (deed === "dismiss") setRestored(undefined);
   };
   // Ein gesperrtes Board zeigt iOS auch, dort lässt es sich nur ansehen. Was nur das Web zeigen kann, meldet NativeBoard selbst.
@@ -399,7 +406,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const files = assets();
     body = <BoardView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage}
       renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
-      {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string) => files.resolveFileUrl(u) } : {})} />;
+      {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />;
   } else if (dbID) {
     const View = slots.DatabaseView;
     body = View
@@ -545,10 +552,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       {restored && !native ? (
         <div className="vh-toast" role="status" data-testid="restored-banner">
           <span>{restoredText(restored.copied)}</span>
-          <button type="button" className="btn" onClick={() => {
-            setRestored(undefined);
-            void client.command({ op: "undo" });
-          }}>Undo</button>
+          <button type="button" className="btn" onClick={undoRestore}>Undo</button>
           <button type="button" className="btn ghost" onClick={() => setRestored(undefined)}>Dismiss</button>
         </div>
       ) : null}

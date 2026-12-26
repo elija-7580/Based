@@ -66,12 +66,17 @@ export async function waitAtServer(server: { url: string; token: string }, state
   const until = Date.now() + WAIT_MS;
   while (Date.now() < until) {
     if (signal?.aborted) throw new Error("Cancelled.");
-    const res = await fetch(`${server.url.replace(/\/+$/, "")}/local/oauth/result?state=${encodeURIComponent(state)}`, { headers: { Authorization: `Bearer ${server.token}` } });
+    const res = await fetch(`${server.url.replace(/\/+$/, "")}/local/oauth/result?state=${encodeURIComponent(state)}`, { headers: { Authorization: `Bearer ${server.token}` }, ...(signal ? { signal } : {}) })
+      .catch((e: unknown) => { throw signal?.aborted ? new Error("Cancelled.") : e; });
     if (res.status === 404) throw new Error("Your local Based server is too old for this sign-in. Update the app and try again.");
     const body = (await res.json().catch(() => ({}))) as { code?: string; error?: string; pending?: boolean };
     if (body.code) return body.code;
     if (body.error) throw new Error(`Sign-in cancelled: ${body.error}.`);
-    await new Promise((r) => setTimeout(r, 1500));
+    await new Promise<void>((r) => {
+      const go = () => { clearTimeout(timer); signal?.removeEventListener("abort", go); r(); };
+      const timer = setTimeout(go, 1500);
+      signal?.addEventListener("abort", go);
+    });
   }
   throw new Error("The sign-in took too long. Try again.");
 }

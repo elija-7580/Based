@@ -153,6 +153,13 @@ export class PageReplica {
     this.receive(records, gone.filter((k) => !have.has(k)));
   }
 
+  /** Noch einmal offen halten (laufendes Hochladen); das Ergebnis lässt genau einmal los. */
+  hold(): () => void {
+    this.refs += 1;
+    let held = true;
+    return () => { if (held) { held = false; this.close(); } };
+  }
+
   close() {
     this.refs -= 1;
     if (this.refs > 0) return;

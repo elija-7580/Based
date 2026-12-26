@@ -5,6 +5,7 @@
 // Zeile der Datenbank „Runs“ ist eine gewöhnliche Seite: Titel, Eigenschaften, das Ergebnis als Inhalt. Darunter
 // steht, was nur ein Lauf hat: worauf er wartet, die Freigabe, Stop und Retry, die Nachfrage an den Agenten und die
 // Schritte. Im Peek und auf der ganzen Seite (Steckplatz `RowActivity`, wie tasks/TaskActivity.tsx).
+import { useKeptDraft } from "../shell/useKeptDraft.js";
 import { isRunFinished } from "@based/brain";
 import { agentDetail } from "@based/brain/home";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -33,7 +34,7 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
   const rt = tasksRuntime(client);
   const ui = useSyncExternalStore(snap ? rt.subscribe : noSub, rt.getState);
   const now = useNow(1000);
-  const [ask, setAsk] = useState("");
+  const [ask, setAsk] = useKeptDraft("follow:" + runID);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string>();
   useEffect(() => { if (state.ready && !snap) void client.agentSnapshot().catch(() => undefined); }, [state.ready, snap, client]);
@@ -52,7 +53,7 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
     Promise.resolve().then(f).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
   };
   const retry = () => act(() => client.agents({ op: "retryRun", id: runID, attempt: info!.attempt }));
-  const stop = () => act(async () => { rt.agents.cancel(runID); await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } }); });
+  const stop = () => act(() => rt.stopRun(runID));
   const transcript = () => act(async () => { await chatController(client).open(r.chatID!); openChatPanel(); });
   const followUp = () => {
     const text = ask.trim();

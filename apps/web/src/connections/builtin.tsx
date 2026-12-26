@@ -45,14 +45,14 @@ function sourceOf(id: string, subscribe: (fn: () => void) => () => void, rest: P
 }
 
 /** Formular im Dialog: Felder untereinander, Aktionen rechts unten, die primäre zuletzt. */
-export function ConnectionForm({ children, submit, busy = false, disabled = false, onSubmit, onCancel, cancel = "Cancel" }: { children: ReactNode; submit: string; busy?: boolean; disabled?: boolean; onSubmit: () => void; onCancel?: (() => void) | undefined; cancel?: string }) {
+export function ConnectionForm({ children, submit, busy = false, disabled = false, onSubmit, onCancel, cancel = "Cancel", waits = false }: { children: ReactNode; submit: string; busy?: boolean; /** Wartet auf den Menschen (Anmeldung im Browser): Abbrechen geht auch währenddessen. */ waits?: boolean; disabled?: boolean; onSubmit: () => void; onCancel?: (() => void) | undefined; cancel?: string }) {
   return (
     // noValidate: die Meldung des Browsers („Please enter a URL“) ist ein fremdes Element und stand nur beim ersten
     // Versuch da; Fehler zeigt jedes Formular selbst am Feld.
     <form className="conn-form" noValidate onSubmit={(e) => { e.preventDefault(); if (!busy && !disabled) onSubmit(); }}>
       <div className="conn-fields">{children}</div>
       <div className="conn-form-actions">
-        {onCancel ? <BasedButton label={cancel} variant="ghost" onClick={onCancel} disabled={busy} /> : null}
+        {onCancel ? <BasedButton label={cancel} variant="ghost" onClick={onCancel} disabled={busy && !waits} /> : null}
         <BasedButton type="submit" label={submit} variant="primary" busy={busy} disabled={disabled} />
       </div>
     </form>
@@ -177,7 +177,9 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
     void serverAccess().then((s) => (s ? sharedGoogleClient(s) : false)).then((ok) => { if (live) setServerClient(ok); }, () => undefined);
     return () => { live = false; };
   }, [google]);
-  const needClient = google && hasClient === false;
+  // Falsch eingetragen oder bei Google gelöscht: der gespeicherte Client lässt sich hier ersetzen.
+  const [otherClient, setOtherClient] = useState(false);
+  const needClient = google && (hasClient === false || otherClient);
   const problem = needClient ? googleClientProblem(clientID) : undefined;
   const [signedIn, setSignedIn] = useState<Connection[]>();
   // Snapshot once. The runtime publishes provisional records during sign-in.
@@ -208,7 +210,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
       let pending = signedIn;
       if (!pending) {
         popup = reserveSignInWindow();
-        if (needClient) await googleClient.set({ client_id: clientID, client_secret: clientSecret });
+        if (needClient) { await googleClient.set({ client_id: clientID, client_secret: clientSecret }); setHasClient(true); setOtherClient(false); }
         if (google) pending = await connectGoogleServices(rt, selected, login, secretVault());
         else {
           if (entry.id === "notion" && rt.getState().connections.some(c=>c.data.catalogID==="notion")) throw new Error("Manage the existing Notion connection to sign in again.");
@@ -249,7 +251,7 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
   };
   if (viaServer) return <AddMailConnection google onDone={onDone} onCancel={() => setViaServer(false)} />;
   return (
-    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel}>
+    <ConnectionForm submit={signedIn ? (busy ? "Testing connection…" : "Test again") : busy ? "Waiting for the sign-in…" : `Sign in with ${provider}`} busy={busy} disabled={(google && (hasClient === undefined || !selected.length)) || (needClient && (!clientID.trim() || Boolean(problem)))} onSubmit={go} onCancel={onCancel} waits={!signedIn}>
       {google ? signedIn ? <p className="t-desc" role="status">
         Google sign-in complete. {busy ? "Checking your tools…" : "Test again checks only the tools below. No new sign-in."}
       </p> : <>
@@ -298,6 +300,8 @@ function OAuthForm({ rt, entry, onDone, onCancel }: { rt: McpRuntime; entry: Cat
           <BasedField label="Client secret" disabled={busy} type="password" value={clientSecret} onChange={setClientSecret} autoComplete="off" placeholder="GOCSPX-…" hint="Stored encrypted on this device and only sent to Google." />
         </>
       ) : null}
+      {google && hasClient && !signedIn ? <BasedButton variant="ghost" label={otherClient ? "Keep the saved Google client" : "Use a different Google client"} disabled={busy}
+        onClick={() => { setOtherClient(!otherClient); setError(undefined); }} /> : null}
       {signedIn ? null : <ShareCheck share={share} disabled={busy} then={google && !serverDrive ? "Google Drive still signs in on each device." : "Your agents can use it once you let them."} />}
       {error ? <p className="t-desc conn-error" role="alert" data-testid="connection-error">{error}</p> : null}
     </ConnectionForm>
@@ -339,9 +343,9 @@ const toolSource = (client: StoreClient): ConnectionSource => {
         ...(c.data.enabled
           ? [
             rt.getState().status[c.id]?.signIn
-              ? { id: "reconnect", label: "Sign in again", run: async () => {
+              ? { id: "reconnect", label: "Sign in again", waits: true, run: async (signal?: AbortSignal) => {
                 const everywhere = rt.getState().status[c.id]?.place === "everywhere";
-                await signIn(c);
+                await signIn(c, signal ? { signal } : {});
                 if (everywhere) await rt.share(c.id);
                 await rt.verify(c.id);
               } }

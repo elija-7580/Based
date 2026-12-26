@@ -312,8 +312,10 @@ export function installMailFake(opts: MailFakeOptions) {
       const limit = Math.min(100, q.limit ?? 50);
       return { threads: list.slice(0, limit), more: list.length > limit };
     },
-    thread: (id: string) => {
-      const ms = visible().filter((m) => m.threadId === id).sort((a, b) => a.date - b.date);
+    // Wie beim echten Server: gesicherte Antworten gehören zur Unterhaltung, kommen aber nur auf Wunsch mit.
+    thread: (id: string, opts?: { drafts?: boolean }) => {
+      const all = visible().filter((m) => m.threadId === id), rest = all.filter((m) => m.folder !== "Drafts");
+      const ms = (opts?.drafts || !rest.length ? all : rest).sort((a, b) => a.date - b.date);
       if (!ms.length) throw error({ message: "This conversation no longer exists.", status: 404 });
       return { ...marked(summaries(ms)[0]!), messages: ms.map((m) => ({ ...m })) };
     },
@@ -339,9 +341,9 @@ export function installMailFake(opts: MailFakeOptions) {
       add({ threadId: re?.threadId ?? `t-sent-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, cc: input.cc ?? [], subject: input.subject, text: input.text, date: Date.now(), folder: "Sent" });
       bump();
     },
-    saveDraft: (input: { accountId: string; to: Addr[]; subject: string; text: string; html?: string }) => {
+    saveDraft: (input: { accountId: string; to: Addr[]; subject: string; text: string; html?: string; replyTo?: string }) => {
       control.drafts.push(input);
-      add({ threadId: `t-draft-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}), date: Date.now(), folder: "Drafts" });
+      add({ threadId: messages.find((m) => m.id === input.replyTo)?.threadId ?? `t-draft-${n}`, accountId: input.accountId, from: me[input.accountId] ?? me.work!, to: input.to, subject: input.subject, text: input.text, ...(input.html ? { html: input.html } : {}), date: Date.now(), folder: "Drafts" });
       bump();
     },
   };

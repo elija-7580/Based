@@ -10,6 +10,19 @@ export function setPreUpdateArchive(source: (() => Promise<Uint8Array>) | undefi
   archiveSource = source;
 }
 
+/** Darf die App jetzt neu starten? main.tsx fragt offene Entwürfe und wartet auf das Speichern; ein Satz nennt, was dagegen spricht. */
+let restartCheck: (() => Promise<string | true>) | undefined;
+export function setRestartCheck(check: (() => Promise<string | true>) | undefined): void {
+  restartCheck = check;
+}
+/** Hinweis in der App, solange das Update lädt (main.tsx: `client.showNotice`). */
+let tell: ((message: string) => void) | undefined;
+export function setUpdateNotice(show: ((message: string) => void) | undefined): void {
+  tell = show;
+}
+export const updateNotice = (message: string) => tell?.(message);
+export const readyToRestart = async (): Promise<string | true> => (await restartCheck?.()) ?? true;
+
 /** Dateizugriff im pre-update-Ordner der App (Tauri fs). */
 export async function tauriPreUpdateTarget(): Promise<BackupTarget> {
   const fs = await import("@tauri-apps/plugin-fs");

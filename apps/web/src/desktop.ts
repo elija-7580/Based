@@ -138,6 +138,7 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
   }
   if (checking) return;
   checking = true;
+  let accepted = false;
   lastUpdateCheck = Date.now();
   try {
     const { check } = await import("@tauri-apps/plugin-updater");
@@ -154,7 +155,11 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
     });
     if (!yes) { declinedUpdates.add(update.version); return; }
     // BSD-456: vor dem Installieren den ganzen Workspace sichern (auch ohne lokalen Server); scheitert das, kein Update.
-    const { backupBeforeUpdate } = await import("./desktop/preUpdate.js");
+    accepted = true;
+    const { backupBeforeUpdate, readyToRestart, updateNotice } = await import("./desktop/preUpdate.js");
+    // Der Neustart fragt nichts mehr: Entwürfe, Aufnahme und Ungespeichertes zuerst, dann enthält sie auch die Sicherung.
+    const ready = await readyToRestart();
+    if (ready !== true) { if (ready) await showMessage(ready, { title: "Update not installed" }); return; }
     const { preUpdateFailureText } = await import("@based/core");
     const { diagnosticsLog } = await import("./shell/diagnostics.js");
     const saved = await backupBeforeUpdate(update.currentVersion, update.version);
@@ -164,7 +169,11 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
       return;
     }
     diagnosticsLog.add("info", `pre-update backup: ${saved.name} (${saved.records} records, ${saved.bytes} bytes)`);
+    updateNotice("Installing the update. Based restarts by itself.");
     await update.downloadAndInstall();
+    // Das Laden dauert, und inzwischen lässt sich weiterarbeiten.
+    const still = await readyToRestart();
+    if (still !== true) { await showMessage(`${still ? `${still} ` : ""}The update is installed and starts the next time you open the app.`, { title: "Update installed" }); return; }
     // Neustart nach dem Update ist ein gewolltes Ende – sonst meldete der nächste Start „didn't close normally“.
     const { markSessionEnd } = await import("./shell/diagnostics.js");
     markSessionEnd();
@@ -172,8 +181,13 @@ export async function checkForUpdates(opts: { interactive: boolean }) {
     await relaunch();
   } catch (e) {
     // Ohne Netz oder ohne signiertes Release still bleiben; nur auf ausdrückliche Nachfrage melden.
-    if (!opts.interactive) return;
+    // Wer „Install and Restart“ gedrückt hat, erfährt es auch bei der stillen Suche.
+    if (!opts.interactive && !accepted) return;
     const message = e instanceof Error ? e.message : String(e);
+    if (accepted) {
+      await showMessage(`The update could not be installed: ${message}`, { title: "Update failed" });
+      return;
+    }
     if (isMissingUpdateManifest(message)) {
       // Noch kein signiertes Update-Paket (Secret fehlt): wenigstens sagen, ob eine neuere DMG bereitliegt.
       const app = await appIdentity();

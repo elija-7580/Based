@@ -1068,7 +1068,8 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   if (!id) return null;
   const subject = summary?.subject.trim() || "(no subject)";
   const at = s.threads.findIndex((t) => t.id === id);
-  const last = thread?.messages[thread.messages.length - 1];
+  const last = thread && store.answerable(thread.messages);
+  const saved = thread?.messages.filter((m) => store.canReview(m)).at(-1);
   const many = !!last && new Set([...last.to, ...last.cc, last.from].map((a) => a.address.toLowerCase()).filter((a) => !self.has(a))).size > 1;
   const draft = s.drafts[id];
   // Eine angefangene Antwort an alle braucht ihren Knopf, auch wenn die letzte Nachricht nur einen Absender hat.
@@ -1086,10 +1087,10 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
     return <>
       <NativeThread key={id} s={s} store={store} client={client} thread={thread} title={subject} frame={frame} acts={{ ...act, remind: act.remindAt }} menu={menu}
         buttons={[
-          ...(last && store.canReview(last) ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
+          ...(saved ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
           { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
           { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
-        ]} onButton={(b) => { if (b === "review") { if (last) store.reviewCopy(last); } else act.compose(b as ComposeMode); }} />
+        ]} onButton={(b) => { if (b === "review") { if (saved) store.reviewCopy(saved); } else act.compose(b as ComposeMode); }} />
       {canLink && client && via && thread ? <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} drawn /> : null}
       {client && thread && assigning === id ? <BasedDialog open onClose={() => setAssigning(undefined)} title="Assign to agent">
         <AssignForm client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} close={() => setAssigning(undefined)} />
@@ -1146,7 +1147,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
                 <Composer key={draft?.uid} client={client} draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
-                  {last && store.canReview(last) ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(last)} /> : null}
+                  {saved ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(saved)} /> : null}
                   <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
                   {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
                   <span data-mail-compose="forward"><BasedButton label={store.unfinished(id, "forward") ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>

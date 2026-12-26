@@ -31,6 +31,7 @@ describe("Zustandsmaschine", () => {
     answer: { type: "answer", option: "A" },
     confirm: { type: "confirm" },
     dismiss: { type: "dismiss", noteID: "n" },
+    stop: { type: "stop", noteID: "n" },
     executed: { type: "executed", applied: ["a1"], undo: [], result: "ok" },
     returned: { type: "returned", result: "Still waiting" },
     fail: { type: "fail", error: "boom" },
@@ -40,12 +41,12 @@ describe("Zustandsmaschine", () => {
 
   it("jeder Übergang: erlaubt → neuer Zustand, sonst TransitionError; Eingabe bleibt immer erhalten", () => {
     const expected: Record<string, Record<string, string>> = {
-      received: { understand: "understanding", wait: "received", filed: "filed", fail: "failed" },
-      understanding: { understand: "understanding", wait: "received", planned: "executing", planInvalid: "understanding", filed: "filed", fail: "failed" },
-      question: { planned: "executing", answer: "understanding", dismiss: "filed", fail: "failed", returned: "delegated" },
-      proposal: { confirm: "executing", dismiss: "filed", fail: "failed" },
-      executing: { executed: "done", fail: "failed" },
-      delegated: { returned: "delegated" },
+      received: { understand: "understanding", wait: "received", filed: "filed", fail: "failed", stop: "filed" },
+      understanding: { understand: "understanding", wait: "received", planned: "executing", planInvalid: "understanding", filed: "filed", fail: "failed", stop: "filed" },
+      question: { planned: "executing", answer: "understanding", dismiss: "filed", fail: "failed", returned: "delegated", stop: "filed" },
+      proposal: { confirm: "executing", dismiss: "filed", fail: "failed", stop: "filed" },
+      executing: { executed: "done", fail: "failed", stop: "filed" },
+      delegated: { returned: "delegated", stop: "filed" },
       done: { undo: "undone" },
       failed: { retry: "received" },
       filed: { retry: "received" },
@@ -108,6 +109,22 @@ describe("Auftrag zuerst speichern", () => {
     expect(JSON.stringify(row!.values)).toContain('"day":"2026-11-11"');
     // Run des Hauptagenten zum Auftrag
     expect(agents.runs().find((x) => x.data.taskID === t.id)?.data).toMatchObject({ kind: "main", status: "done" });
+  });
+
+  it("„Stop“ während der Planung: nichts wird angelegt, der Lauf ist abgebrochen und bleibt es, die Eingabe steht im Eingang", async () => {
+    const { agents, backend, store } = setup();
+    const r = runner(backend, new RulesPlannerEngine({ delayMs: 60 }));
+    const t = await r.submit("Write a page with ideas for the trip");
+    await vi.waitFor(() => expect(agents.task(t.id).data.runID).toBeDefined());
+    const runID = agents.task(t.id).data.runID!;
+    await r.cancel(t.id);
+    agents.stopRun(runID);
+    await r.resume();
+    await r.idle();
+    expect(agents.run(runID)!.data.status).toBe("cancelled");
+    expect(agents.task(t.id).data).toMatchObject({ state: "filed", noteID: expect.any(String) });
+    expect(agents.task(t.id).data.applied).toBeUndefined();
+    expect(plainText(store.blocks.get(agents.task(t.id).data.noteID!)?.text)).toContain("ideas for the trip");
   });
 
   it("Neustart mitten im Ausführen: läuft weiter, keine doppelte Aktion", async () => {

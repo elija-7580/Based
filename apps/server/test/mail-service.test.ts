@@ -645,3 +645,15 @@ describe("Mail im Server: kaputte Dateien", () => {
     expect(lines.join("\n")).not.toMatch(/example\.org|secret/);
   });
 });
+
+describe("MailService: Antwort als Entwurf (Prüfung 26.12.2026)", () => {
+  it("der Entwurf einer Antwort steht im Gespräch nur, wo danach gefragt wird", async () => {
+    const { service, account } = track(await connected({}, async (b) => { await b.deliver({ from: "ann@example.org", subject: "One", text: "1", messageId: "<one@x>", date: Date.UTC(2026, 11, 20) }); }));
+    const first = (await until(async () => { const t = (await service.threads({ folder: "inbox" })).threads; return t.length ? t : undefined; }, "inbox"))[0]!;
+    const original = (await service.thread(first.id)).messages.at(-1)!;
+    await service.saveDraft({ accountId: account.id, to: [original.from], subject: "Re: " + first.subject, text: "half written", replyTo: original.id });
+    expect((await service.thread(first.id)).messages.map((m) => m.text)).not.toContain("half written");
+    const all = (await service.thread(first.id, { drafts: true })).messages;
+    expect(all.some((m) => m.text.includes("half written"))).toBe(true);
+  });
+});

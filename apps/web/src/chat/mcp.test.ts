@@ -118,6 +118,27 @@ describe("McpRuntime", () => {
     expect(JSON.stringify(store.allRecords())).not.toContain("good");
   });
 
+  it("beim Start kurz ohne Netz: der nächste Abgleich verbindet von selbst, ohne „Reconnect“", async () => {
+    const { rt, mcp } = setup();
+    const answer = mcp.fetch;
+    let down = true;
+    const net = new McpRuntime((rt as unknown as { backend: ConnectionsBackend }).backend, (rt as unknown as { secrets: () => SecretStore }).secrets,
+      (async (...a: Parameters<typeof fetch>) => { if (down) throw new TypeError("Failed to fetch"); return answer(...a); }) as typeof fetch);
+    const c = await net.add({ name: "Tracker", transport: "http", url: "https://mcp.example/mcp" }, "good");
+    await net.ready();
+    expect(net.getState().status[c.id]!.status).toBe("failed");
+    down = false;
+    // Nicht bei jedem Abgleich sofort wieder: erst nach einer Pause, oder wenn das Netz zurück ist.
+    await net.refresh();
+    await net.ready();
+    expect(net.getState().status[c.id]!.status).toBe("failed");
+    await net.retryNow();
+    await net.ready();
+    expect(net.getState().status[c.id]!.status).toBe("ready");
+    expect(net.tools()?.specs).toHaveLength(2);
+    await net.close();
+  });
+
   it("falsches Token: Fehler im Zustand, keine Werkzeuge; neues Token verbindet neu", async () => {
     const { rt } = setup();
     const c = await rt.add({ name: "Tracker", transport: "http", url: "https://mcp.example/mcp" }, "bad");

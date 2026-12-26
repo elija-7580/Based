@@ -371,7 +371,7 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *                                                    (`atOnce=1`: bei einer Suche nicht auf den Mailserver warten;
  *                                                     mit `q` sucht auch der Mailserver im ganzen Ordner; am Ende des
  *                                                     Zwischenspeichers werden ältere Köpfe nachgeladen)
- *   GET    /mail/v1/threads/:id                      → {thread, texts}      (mit Nachrichten und Inhalt; `?have=<texts>`: ohne `text`/`html`, `same: true`)
+ *   GET    /mail/v1/threads/:id                      → {thread, texts}      (mit Nachrichten und Inhalt; `?have=<texts>`: ohne `text`/`html`, `same: true`; `?drafts=1`: mit gesicherten Entwürfen)
  *   GET    /mail/v1/messages/:id                     → {message}
  *   GET    /mail/v1/messages/:id/source               → original .eml bytes
  *   GET    /mail/v1/messages/:id/attachments/:att    → Bytes (Content-Disposition: attachment)
@@ -414,7 +414,8 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   correspondents?(q: string, limit?: number): Promise<MailAddress[]>;
   /** `searching`: der Mailserver sucht noch in älteren Mails; die Liste ändert sich über `wait`, sobald er fertig ist. */
   threads(query?: MailThreadQuery, opts?: MailListOptions): Promise<{ threads: MailThreadSummary[]; more: boolean; searching?: boolean | undefined }>;
-  thread(id: string): Promise<MailThread>;
+  /** `drafts`: gesicherte Entwürfe der Unterhaltung mitgeben (beim Öffnen aus dem Ordner Drafts); ältere Server lassen sie weg. */
+  thread(id: string, opts?: { drafts?: boolean }): Promise<MailThread>;
   /** Kennungen von Unterhaltungen in die ihrer Nachrichten auflösen, ohne Inhalte; andere bleiben stehen. Fehlt bei älteren Servern (404). */
   messageIds?(ids: readonly string[]): Promise<{ ids: string[]; threads: number }>;
   message(id: string): Promise<MailMessage>;

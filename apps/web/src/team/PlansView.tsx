@@ -95,7 +95,12 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const hasRows = rows.length > 0;
   useEffect(() => { if (hasRows) list.current?.focus({ preventScroll: true }); }, [hasRows]);
 
-  const row = rows[keys.index] ?? rows[0];
+  // Ordnet sich die Liste neu, meint die alte Zeilennummer ein Bild lang einen fremden Plan: das schlösse ein offenes
+  // Formular samt Text (Prüfung 26.12.2026, C05-2). Bis der Index stimmt, gilt der gewählte Plan.
+  const moved = useRef(keys.index);
+  const stays = moved.current === keys.index ? rows.find((r) => r.id === chosen.current) : undefined;
+  useEffect(() => { moved.current = keys.index; }, [keys.index]);
+  const row = stays ?? rows[keys.index] ?? rows[0];
   const plan = row ? snap?.plans?.find((p) => p.id === row.id) : undefined;
   const cols = useMemo(() => (plan && snap ? planColumns(plan.data, snap.runs, snap.agents ?? []) : []), [plan, snap]);
   // Platz der Fläche in Rastereinheiten: danach richtet sich die Breite der Kacheln und welche Wellen zu sehen sind.

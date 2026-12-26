@@ -62,6 +62,11 @@ export interface PageEditorProps {
   /** `based-asset:<id>`- und andere URLs für Medien auflösen. */
   resolveFileUrl?: (url: string) => Promise<string>;
   uploadFile?: (file: File, blockId?: string) => Promise<string>;
+  /**
+   * Die Seite offen halten, bis eine laufende Arbeit fertig ist (Hochladen, Suche): was danach in ihren Store geschrieben
+   * wird, soll auch ankommen, wenn man inzwischen woanders ist. Gibt das Loslassen zurück.
+   */
+  keepOpen?: () => () => void;
   theme?: "light" | "dark";
   className?: string;
   /** BSD-226: Aufnahme, Wiedergabe und Zusammenfassung für Meeting-Blöcke (`/meet`). */

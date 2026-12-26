@@ -17,7 +17,8 @@ import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, ShareAPIError, publishedLink, shareErrorMessage, shareURL, type PageAccess, type ShareLinkInfo, type ShareRole } from "@based/sync";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { ActivePane } from "../shell/areaSidebar.js";
 import type { Route } from "../shell/router.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
 import { changeLinkRole, guestAppHint, shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, linkSecretName, looksLikeEmail, memberByLogin, membersToAdd, ownAccessLinks, pendingInvites, type ShareMember } from "./shareModel.js";
@@ -40,7 +41,10 @@ export function isShareShortcut(e: { metaKey: boolean; ctrlKey: boolean; altKey:
 /** Knopf „Share“ in der Kopfzeile und das Panel dazu. */
 export function ShareButton({ pageID, title, onNavigate }: Props) {
   const [open, setOpen] = useState(false);
+  // Geteilte Ansicht: jede Hälfte hat ihren Knopf, die Taste gilt der aktiven.
+  const active = useContext(ActivePane);
   useEffect(() => {
+    if (!active) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || !isShareShortcut(e)) return;
       e.preventDefault();
@@ -48,7 +52,7 @@ export function ShareButton({ pageID, title, onNavigate }: Props) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [active]);
   return (
     <>
       <BasedButton label="Share" variant="ghost" keys="Mod+Alt+S" onClick={() => setOpen(true)} />

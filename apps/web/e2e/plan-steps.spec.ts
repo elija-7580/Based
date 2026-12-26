@@ -60,3 +60,26 @@ async function shots(page: Page, name: string) {
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; document.documentElement.style.colorScheme = "light"; });
   if (back) await page.setViewportSize(back);
 }
+
+test("Schritt ohne Titel, aber mit Anweisung: wird genannt statt still weggelassen; Verlassen fragt", async ({ page }) => {
+  await page.goto("/#team-plans");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("team-plans-empty")).toBeVisible();
+  await page.locator("body").press("n");
+  const dialog = page.getByTestId("team-plan-form");
+  await dialog.getByRole("radio", { name: "Blank" }).click();
+  await dialog.getByLabel("Goal").fill("Plan the offsite");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("F2");
+  const steps = page.getByTestId("team-plan-steps-form");
+  await steps.getByRole("button", { name: "Add step" }).click();
+  await steps.getByLabel("Instructions").nth(1).fill("Ask three hotels for a quote");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(steps.getByRole("alert")).toHaveText("Step 2 needs a title.");
+  await page.evaluate(() => { location.hash = "library"; });
+  const ask = page.getByRole("dialog", { name: "Unsaved changes" });
+  await expect(ask).toBeVisible();
+  await ask.getByRole("button", { name: "Keep editing" }).click();
+  await expect(steps.getByLabel("Instructions").nth(1)).toHaveValue("Ask three hotels for a quote");
+});

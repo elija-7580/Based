@@ -79,7 +79,7 @@ function Body({ p }: { p: Props }) {
   return (
     <InPeek.Provider value={true}>
       <div ref={bodyRef} className="row-peek-body" data-testid="row-peek" data-row-id={p.rowID} data-mode={p.mode} tabIndex={-1} data-autofocus={titleFirst(p) ? undefined : ""}>
-        <BasedDetailPanel title={<Title p={p} />} fields={<RowProperties key={p.rowID} rowID={p.rowID} />} />
+        <BasedDetailPanel title={<Title key={"title:" + p.rowID} p={p} />} fields={<RowProperties key={p.rowID} rowID={p.rowID} />} />
         <div className="row-peek-content" data-testid="row-peek-content">
           {settled !== p.rowID
             ? <p className="t-desc row-peek-loading" aria-busy="true">Opening…</p>

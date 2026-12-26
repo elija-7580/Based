@@ -215,7 +215,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   // Änderung am Postfach fragt sie nach der offenen Unterhaltung, und die Texte sind fast alles daran.
   router.add("GET", "/mail/v1/threads/:id", async ({ params, url }) => {
     try {
-      const thread = await mail.thread(params.id!);
+      const thread = await mail.thread(params.id!, { drafts: url.searchParams.get("drafts") === "1" });
       const hash = createHash("sha256");
       for (const m of thread.messages) hash.update(JSON.stringify([m.id, m.text, m.html ?? null]));
       const texts = hash.digest("base64url").slice(0, 22);
