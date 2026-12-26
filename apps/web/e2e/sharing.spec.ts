@@ -98,6 +98,15 @@ test("Veröffentlichen → /p/<id> ohne Token lesbar → zurückziehen → 404",
   await expect(dialog.getByText("Invited · hasn't joined yet")).toBeVisible();
   // General access: nur Eingeladene → jeder mit dem Link; ⌘↩ kopiert den Link
   await expect(dialog.getByRole("button", { name: "Only people invited" })).toBeVisible();
+  // Solange nur Eingeladene Zugriff haben, fragt „Copy link“ erst; Abbrechen öffnet nichts
+  await a.keyboard.press("ControlOrMeta+Enter");
+  const ask = a.getByRole("alertdialog", { name: "Let anyone with the link view this page?" }).or(a.getByRole("dialog", { name: "Let anyone with the link view this page?" }));
+  await expect(ask).toBeVisible();
+  await expect.poll(() => ask.evaluate((el) => getComputedStyle(el).opacity)).toBe("1");
+  if (browserName === "chromium") await a.screenshot({ path: join(screens, "web-share-confirm-light.png") });
+  await ask.getByRole("button", { name: "Cancel" }).click();
+  await expect(ask).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Only people invited" })).toBeVisible();
   await dialog.getByRole("button", { name: "Only people invited" }).click();
   await a.getByRole("menuitem", { name: /Anyone with the link/ }).click();
   await expect(dialog.getByRole("button", { name: "Anyone with the link" })).toBeVisible({ timeout: 10_000 });

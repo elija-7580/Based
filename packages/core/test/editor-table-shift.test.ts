@@ -35,4 +35,32 @@ describe("Zeilen und Spalten mitten in einer Tabelle", () => {
     cmd.addTableColumn(s, "T");
     expect(grid(s)).toEqual(["a||c|", "d||f|"]);
   });
+
+  it("färbt Zelle, Zeile und Spalte in je einem Schritt und lässt eine Zelle in einer farbigen Spalte wieder leer", () => {
+    const s = make(), props = (id: string) => s.blocks.get(id)!.props!, look = () => ["r1", "r2"].map((id) => [0, 1, 2].map((c) => cmd.tableCellColor(props("T"), props(id), c) ?? "-").join(" "));
+    expect(look()).toEqual(["- red blue", "- red -"]);
+    expect(cmd.setTableColor(s, "T", 1, 0, "greenBackground")).toBe(true);
+    expect(cmd.setTableColor(s, "T", 1, 1, undefined)).toBe(true);
+    expect(look()).toEqual(["- red blue", "greenBackground - -"]);
+    expect(cmd.setTableColor(s, "T", 1, 1, "default")).toBe(false);
+    cmd.setTableColor(s, "T", 0, 2, "yellowBackground", "row");
+    cmd.setTableColor(s, "T", 0, 0, "pink", "column");
+    expect(look()).toEqual(["pink yellowBackground yellowBackground", "pink - -"]);
+    cmd.addTableRow(s, "T");
+    expect(cmd.tableCellColor(props("T"), props(cmd.tableModel(s, "T")!.rows[2]!.id!), 0)).toBe("pink");
+    s.undo(); s.undo();
+    expect(look()).toEqual(["yellowBackground yellowBackground yellowBackground", "greenBackground - -"]);
+    s.undo(); s.undo(); s.undo();
+    expect(look()).toEqual(["- red blue", "- red -"]);
+    expect([cmd.setTableColor(s, "T", 9, 0, "red"), cmd.setTableColor(s, "T", 0, 3, "red")]).toEqual([false, false]);
+  });
+
+  it("färbt auch eine alte Tabelle ohne eigene Zeilen, in einem Schritt", () => {
+    const s = new WorkspaceStore({ persistence: new MemoryPersistence([blk("P", "page", "w", "a0", {}), blk("T", "table", "b:P", "a0", { tableColumns: 2, cells: ["a", "b", "c", "d"] })]), node: "n" });
+    cmd.setTableColor(s, "T", 1, 1, "blueBackground");
+    const row = s.blocks.get(cmd.tableModel(s, "T")!.rows[1]!.id!)!;
+    expect([grid(s), row.props!.cellColors]).toEqual([["a|b", "c|d"], [null, "blueBackground"]]);
+    s.undo();
+    expect([grid(s), cmd.tableModel(s, "T")!.rows[0]!.id]).toEqual([["a|b", "c|d"], undefined]);
+  });
 });

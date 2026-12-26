@@ -3,7 +3,7 @@
 Pages are shared through your own `based-server`, so a link opens in any browser on any system — and in the
 Based app where it's installed (Universal Links). Workspaces that sync only through iCloud can't share links.
 
-In the app: **Share** (⌥⌘S) on any page, like Notion: type a name or email and press Enter to invite (the owner also picks members of the server from a list), set **General access** (only people invited / anyone with the link + role), **Copy link** (⌘↩) always gives you a link, and the **Publish** tab puts a read-only copy on the web.
+In the app: **Share** (⌥⌘S) on any page, like Notion: type a name or email and press Enter to invite (the owner also picks members of the server from a list), set **General access** (only people invited / anyone with the link + role), **Copy link** (⌘↩) gives you that link and asks first if it would open the page to anyone, and the **Publish** tab puts a read-only copy on the web.
 
 A server that's only in your Tailscale network (`*.ts.net`, `100.64.0.0/10`) or on localhost can't be reached by others; the panel says so. Based doesn't send email itself: **Email invite** opens your mail program with the invite link filled in.
 
@@ -178,7 +178,7 @@ In the web client: **Share** in the page header (`apps/web/src/components/Share.
 in `@based/sync` `ShareAPI`). Mapping onto the server model: an invite = invite link with `uses: 1` and the typed name
 or email as `label` (listed as "Invited" until it's used); "Anyone with the link" = the page's active access link
 (changing its role keeps the link – `changeLinkRole` in `shareModel.ts`; only a server without that route gets the
-old behaviour, a new link replacing the old one); "Copy link" makes a view-only access link if there is none, and never
+old behaviour, a new link replacing the old one); "Copy link" makes a view-only access link if there is none (after a confirmation), and never
 revokes one: if this device doesn't hold the link's secret, it makes another link with the same role. Changing the role
 or choosing "Only people invited" applies to all of the page's access links. Link
 secrets exist on the server only as hashes, so the device keeps them encrypted in its secret store
