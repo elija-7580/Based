@@ -152,7 +152,7 @@ async function math(tex: string): Promise<Painted> {
       if (el instanceof SVGSVGElement) { svg(pen, el); continue; }
       if (el.closest("svg")) continue;
       const c = getComputedStyle(el), r = el.getBoundingClientRect();
-      if (c.backgroundColor !== "transparent" && c.backgroundColor !== "rgba(0, 0, 0, 0)") { pen.fillStyle = c.backgroundColor; pen.fillRect(r.left, r.top, r.width, r.height); }
+      if (!/^transparent$|, 0\)$/.test(c.backgroundColor)) { pen.fillStyle = c.backgroundColor; pen.fillRect(r.left, r.top, r.width, r.height); }
       const side = (name: "Top" | "Right" | "Bottom" | "Left") => (c[`border${name}Style`] === "none" ? 0 : parseFloat(c[`border${name}Width`]) || 0);
       const [t, e, b, s] = [side("Top"), side("Right"), side("Bottom"), side("Left")];
       if (t) { pen.fillStyle = c.borderTopColor; pen.fillRect(r.left, r.top, r.width, t); }

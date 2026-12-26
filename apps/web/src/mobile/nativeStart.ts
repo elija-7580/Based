@@ -69,7 +69,7 @@ export function useNativeStart(model: NativeStart, on: NativeHandlers): boolean 
 let release: (() => void) | undefined;
 /** Die Frage ist beantwortet, der Workspace lädt noch: Der Schritt bleibt beschäftigt stehen, statt einer leeren Fläche Platz zu machen. */
 export function holdNativeStart() {
-  release = keepPart("start", (m) => ({ ...m, steps: m.steps.map((s) => s.id === m.at ? { ...s, busy: true } : s) }));
+  release = keepPart("start", (m) => ({ ...m, steps: m.steps.map((s) => s.id === m.at ? { ...s, busy: true as const } : s) }));
 }
 /** Der Workspace steht. Führt inzwischen die Tour den Teil weiter, geschieht nichts. */
 export function releaseNativeStart() { release?.(); release = undefined; }

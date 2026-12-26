@@ -85,7 +85,7 @@ const web = (url: string) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "https://
 /** `<title>` oder die erste Überschrift einer HTML-Datei. */
 export function htmlTitle(code: string): string | undefined {
   const found = /<title[^>]*>([^<]+)<\/title>/i.exec(code)?.[1] ?? /<h[1-3][^>]*>([\s\S]*?)<\/h[1-3]>/i.exec(code)?.[1]?.replace(/<[^>]+>/g, "");
-  const text = found?.replace(/&amp;/g, "&").replace(/&(?:nbsp|#160);/g, " ").replace(/\s+/g, " ").trim();
+  const text = found?.replace(/&amp;/g, "&").replace(/&(?:nbsp|\x23160);/g, " ").replace(/\s+/g, " ").trim();
   return text ? text.slice(0, 120) : undefined;
 }
 
