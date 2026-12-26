@@ -397,7 +397,10 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   falsche Zahl beendet die Kopplung, ebenso ein zweites Gerät mit demselben Code (abfotografiert). Ablauf am Server:
   `/pairing/start` → `{ticket, code}`, `/pairing/claim` mit `ticket` oder `code` und optional `name`, `/pairing/status`
   → bei `claimed` drei Zahlen (`choices`), `/pairing/approve` mit `picked: true`. Ältere Apps schicken die sechs
-  Ziffern ohne `picked` und dürfen sich vertippen. Nur gescannte Geräte können selbst keine weiteren hinzufügen, dafür
+  Ziffern ohne `picked` und dürfen sich vertippen. Eine offene Seite erneuert ihren Code mit `renews`; läuft
+  inzwischen eine andere Kopplung, antwortet der Server 409. Geht die Antwort mit dem Schlüssel verloren, bekommt
+  derselbe Beleg einen neuen, solange der alte unbenutzt ist. `/pairing/cancel` meldet `issued: true`, wenn das Gerät
+  schon verbunden ist. Nur gescannte Geräte können selbst keine weiteren hinzufügen, dafür
   melden sie sich mit dem Konto an. Ein Server im Tailnet ist nur mit Tailscale am neuen Gerät erreichbar.
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
   Konto: nach 30 Fehlversuchen in 10 Minuten, egal von welchen Adressen, nimmt der Server so lange keine neue
