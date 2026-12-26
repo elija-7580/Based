@@ -230,3 +230,27 @@ test("Models are grouped by provider; a connected provider lists all its models,
   await picker.getByRole("option", { name: /^Anthropic, Add an API key/ }).click();
   await expect(page.locator(".chat-title")).toHaveText("Chat settings");
 });
+
+test("Named subscription keeps the model readable across reload and explicit return to the original account", async ({ page }) => {
+  const account = "11111111-2222-4333-8444-555555555555";
+  await page.route("https://home.example/coding/accounts", route => route.fulfill({ json: { accounts: [
+    { id: "codex", name: "Personal", provider: "codex", original: true },
+    { id: account, name: "Work", provider: "codex" },
+  ] } }));
+  await page.route("https://home.example/coding/accounts/*/models", route => route.fulfill({ json: PLAN_MODELS.codex }));
+  await subscriptions(page, true);
+  const control = page.getByRole("button", { name: "Account: Personal" });
+  await control.click();
+  await page.getByRole("menuitem", { name: "Work", exact: true }).click();
+  const work = page.getByRole("button", { name: "Account: Work" });
+  await expect(work).toBeVisible();
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("based.ai.models")!));
+  expect(await saved()).toMatchObject({ model: "chatgpt/auto", account });
+  await page.reload();
+  await expect(work).toBeVisible();
+  await work.click();
+  await page.getByRole("menuitem", { name: "Personal", exact: true }).click();
+  await expect(control).toBeVisible();
+  expect((await saved()).account).toBeUndefined();
+  expect((await saved()).model).toBe("chatgpt/auto");
+});

@@ -145,3 +145,19 @@ describe("Modelle der Abos in der Auswahl", () => {
     expect(config.taskModel("chatgpt/gpt-a@high")?.ref).toBe("chatgpt/gpt-a@high");
   });
 });
+
+it("stores the account beside the previous model format and restores it independently", () => {
+  const { config, local } = setup();
+  const account = "11111111-2222-4333-8444-555555555555";
+  const model = "chatgpt/gpt-a@medium";
+  config.setModel(model, account);
+  const stored = JSON.parse(local.get("based.ai.models")!);
+  expect(stored).toMatchObject({ model, account });
+  expect(stored.taskDefault).not.toContain(account);
+  const restored = new AiConfig({ storage: { getItem: k => local.get(k) ?? null, setItem: () => {} }, secrets: () => new SecretStore(memoryKV()), server: () => ({ url: SERVER, token: "t" }) });
+  expect(restored.activeModel()).toMatchObject({ ref: model, model: "gpt-a@medium", account });
+  expect(restored.taskModel(model, account)).toMatchObject({ ref: model, account });
+  expect(restored.taskModel(model)?.account).toBeUndefined();
+  config.setModel(model);
+  expect(JSON.parse(local.get("based.ai.models")!).account).toBeUndefined();
+});

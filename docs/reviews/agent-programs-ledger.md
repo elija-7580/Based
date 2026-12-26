@@ -5,7 +5,7 @@ Base 2c57fcfc, separate worktree. Only invented accounts and documents. The desi
 | Slice | State | Evidence still needed |
 | --- | --- | --- |
 | A · Accounts | Draft | Two fake sessions, filesystem separation and 16 server tests passed. Real sign-ins and Linux remain open. |
-| B · Switching | Planned | Handover and restart |
+| B · Switching | Draft | 70 ACP and plan tests, three fake account and restart checks. Timed continuation currently covers Coding with explicit reset timestamps. |
 | C · Programs | Planned | Registry, custom and MCP |
 | D · Herdr | Planned | Fake socket, reconnect and human intervention |
 | E · Git | Planned | Dirty and ignored files |

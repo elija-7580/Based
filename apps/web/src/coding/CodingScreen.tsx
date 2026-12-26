@@ -25,7 +25,8 @@ const TerminalView = lazy(() => import("./TerminalView.js").then((m) => ({ defau
 import { codingModelFor, useCodingConnection } from "./connection.js";
 import type { CodingModel } from "./model.js";
 import "./coding.css";
-import { BasedSwitcher } from "@based/ui/astryx";
+import { useAccounts, runtimeRequest } from "./Accounts.js";
+import { BasedButton, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 
 type Pane = "sessions" | "history" | "setup";
 
@@ -160,7 +161,7 @@ function Sessions({ model }: { model: CodingModel }) {
               <Text type="supporting" className="coding-mono">{current.cwd}</Text>
               <Selector label="Permissions" isLabelHidden value={current.mode} width="auto"
                 options={PERMISSIONS.map((p) => ({ value: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
-              <SwitchAgent model={model} from={current.id} cwd={current.cwd} />
+              <SwitchAgent key={current.id} model={model} from={current.id} cwd={current.cwd} />
               <Button variant="ghost" onClick={() => void model.close(current.id)} isDisabled={current.state === "closed"} label="End session" />
             </HStack>
             <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal")}
@@ -189,16 +190,20 @@ function NewSession({ model }: { model: CodingModel }) {
   const [cwd, setCwd] = useState("");
   const [busy, setBusy] = useState(false);
   const chosen = agent ?? s.agents[0]?.id;
+  const [account,setAccount]=useState<string>();
+  const accounts=useAccounts(model.client.opts).filter(a=>a.provider===chosen&&!a.disconnected);
+  const selected=accounts.find(a=>a.id===account);
   const start = async () => {
     if (!chosen || !cwd.trim()) return;
     setBusy(true);
-    await model.create({ agent: chosen, cwd: cwd.trim() });
+    await model.create({ agent: chosen, cwd: cwd.trim(), ...(selected && !selected.original && {account:selected.id}) });
     setBusy(false);
   };
   return (
     <Card padding={3}>
       <VStack gap={2}>
         <Selector label="Agent" value={chosen ?? ""} width="100%" options={s.agents.map((a) => ({ value: a.id, label: a.name, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))} onChange={(v) => v && setAgent(v)} />
+        {accounts.some(a=>!a.original)?<BasedPicker label="Account" value={selected?.id??chosen??""} options={accounts.map(a=>({id:a.id,label:a.name}))} onChange={setAccount}/>:null}
         <TextInput label="Folder on the server" placeholder="/home/me/code/project" value={cwd} onChange={setCwd} onEnter={() => void start()} />
         <Button variant="primary" onClick={() => void start()} isDisabled={busy || !chosen || !cwd.trim()} data-testid="coding-start" label={busy ? "Starting…" : "Start session"} />
       </VStack>
@@ -208,11 +213,32 @@ function NewSession({ model }: { model: CodingModel }) {
 
 function SwitchAgent({ model, from, cwd }: { model: CodingModel; from: string; cwd: string }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
-  return (
-    <Selector label="Switch agent" isLabelHidden placeholder="Switch agent…" value="" width="auto"
-      options={s.agents.map((a) => ({ value: a.id, label: `Continue with ${a.name}`, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))}
-      onChange={(v) => v && void model.create({ agent: v, cwd, handoffFrom: from })} />
-  );
+  const accounts=useAccounts(model.client.opts);
+  const session=s.sessions.find(x=>x.id===from);
+  const [note,setNote]=useState("");
+  const [busy,wait]=useState(false);
+  if(!session || session.state==="running" || session.state==="starting")return null;
+  const options=s.agents.flatMap(a=>{
+    const rows=accounts.filter(x=>x.provider===a.id);
+    return rows.length?rows.filter(x=>!x.disconnected).map(x=>({id:x.id,label:"Continue with "+x.name+" · "+a.name})):
+      [{id:a.id,label:"Continue with "+a.name}];
+  });
+  const switchTo=async(id:string)=>{
+    const row=accounts.find(x=>x.id===id);
+    wait(true);
+    try{
+      const next=await model.create({agent:row?.provider??id,...(row && !row.original && {account:id}),cwd,handoffFrom:from});
+      if(session.limit && next?.state==="idle")await model.client.prompt(next.id,"Continue the previous request. Check the current work first, and do not repeat completed actions.");
+    }finally{wait(false);}
+  };
+  const reset=session.limit?.reset;
+  return <>
+    {busy?<span role="status">Switching…</span>:<BasedPicker label="Switch agent" emptyLabel="Switch agent…" value="" options={options} onChange={id=>void switchTo(id)}/>}
+    {session.limit?<section role="status"><p>{session.limit.message}</p>
+      {reset && reset>Date.now()?<BasedButton label={"Resume at "+new Date(reset).toLocaleString()} onClick={()=>void runtimeRequest(model.client.opts,"resets/"+from,{action:"schedule"}).then(()=>setNote("Scheduled for this account."),e=>setNote(String(e)))}/>:<p>The program did not give a future reset time.</p>}
+      <BasedButton label="Stop" onClick={()=>void runtimeRequest(model.client.opts,"resets/"+from,{action:"stop"}).then(()=>setNote("Stopped. Nothing will run."),e=>setNote(String(e)))}/>
+      {note}</section>:null}
+  </>;
 }
 
 function History({ model, onOpened }: { model: CodingModel; onOpened: () => void }) {

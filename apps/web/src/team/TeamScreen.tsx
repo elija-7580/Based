@@ -276,6 +276,7 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
   const [role, setRole] = useState(cur?.data.role ?? "");
   const [instructions, setInstructions] = useState(cur?.data.instructions ?? "");
   const [model, setModel] = useState(cur?.data.model ?? SAME);
+  const [account, setAccount] = useState(cur?.data.account);
   // Skills und Verbindungen je Agent (11.12.2026): feste Skills gehen in jeden Lauf; Verbindungen schränken ein (leer = alle freigegebenen).
   const [skills, setSkills] = useState<string[]>(cur?.data.skills ?? []);
   const [conns, setConns] = useState<string[] | null>(cur ? cur.data.connections ?? null : []);
@@ -297,7 +298,7 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
     if (!name.trim()) return setError("Give the agent a name.");
     setBusy(true);
     const changed = JSON.stringify(scope) !== JSON.stringify(originalScope);
-    const input = { ...(changed ? { writeScope: scope ?? null } : {}), name, role, instructions, model: model === SAME ? "" : model, skills, connections: conns };
+    const input = { ...(changed ? { writeScope: scope ?? null } : {}), name, role, instructions, model: model === SAME ? "" : model, account: account ?? null, skills, connections: conns };
     client.agents(id ? { op: "updateAgent", id, patch: input, ...(changed ? { expectedScope: originalScope ?? null } : {}) } : { op: "createAgent", input }).then(onClose, (e: unknown) => { setBusy(false); setError(message(e)); });
   };
   return (
@@ -317,7 +318,7 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
         <BasedTextArea label="Instructions" value={instructions} onChange={setInstructions} rows={5} />
         <div className="agent-edit-model">
         <ModelPicker config={aiConfig()} testID="team-agent-model" fixed={{ value: model, id: SAME, label: "Task default",
-          detail: "", scope: "This agent and its routines · After saving", onChange: setModel }} />
+          detail: "", scope: "This agent and its routines · After saving", account, onChange: (ref, next) => { setModel(ref); setAccount(next); } }} />
         </div>
         <p className="t-desc">Applies to future runs, including routines run by this agent.</p>
         <fieldset className="team-members" data-testid="team-agent-skills">

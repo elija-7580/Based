@@ -89,8 +89,9 @@ export function chatgptStatus(input: { agentEnabled: boolean; path: string | und
 
 /** Was die Engine vom Server braucht (erfüllt `CodingClient`). */
 export interface CodexChatBackend {
+  accountStatus?(id:string):Promise<PlanStatus>;
   chatgpt(): Promise<ChatGPTStatus>;
-  create(input: { agent: string; cwd: string; mode?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView>;
+  create(input: { account?: string; agent: string; cwd: string; mode?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView>;
   session(id: string): Promise<CodingSessionView>;
   prompt(id: string, prompt: string): Promise<void>;
   /** `eventsOnly`: die Sitzung selbst wird nicht gebraucht. */
@@ -102,6 +103,7 @@ export interface CodexChatBackend {
 }
 
 export interface CodexChatEngineOptions {
+  account?: string;
   backend: CodexChatBackend;
   level: ComputeLevel;
   /** Bestimmtes Modell des Abos, wie die CLI es nennt; ohne: ihr Standard. */
@@ -189,7 +191,7 @@ export class CodexChatEngine implements ChatEngine {
 
   private cacheKey(): string | undefined {
     // Je Chat und Wahl eine Sitzung: ein anderes Modell beginnt eine neue (mit Transkript).
-    return this.o.key !== undefined ? `${this.o.key}\n${this.o.model || this.o.thinking ? `${this.o.model ?? ""}@${this.o.thinking ?? ""}` : this.o.level}` : undefined;
+    return this.o.key !== undefined ? `${this.o.key}\n${this.o.account ? this.o.account+"\n" : ""}${this.o.model || this.o.thinking ? `${this.o.model ?? ""}@${this.o.thinking ?? ""}` : this.o.level}` : undefined;
   }
 
   /** Bestehende Sitzung des Chats (noch nutzbar) oder neue; `fresh` = der Agent kennt den Verlauf noch nicht. */
@@ -202,10 +204,13 @@ export class CodexChatEngine implements ChatEngine {
       if (view && (view.state === "idle" || view.state === "running")) return { view, fresh: false };
       this.o.sessions.delete(key!);
     }
-    const status: PlanStatus = await this.reach<PlanStatus>(() => this.o.plan ? this.o.plan.status() : b.chatgpt(), signal, START_WAIT_MS);
+    const account = this.o.account;
+    if (account && !b.accountStatus) throw new Error("This server cannot use named accounts.");
+    const status: PlanStatus = await this.reach<PlanStatus>(() => account ? b.accountStatus!(account) : this.o.plan ? this.o.plan.status() : b.chatgpt(), signal, START_WAIT_MS);
     if (!status.ready || !status.cwd) throw new Error(status.summary + (status.fix ? ` (${status.fix})` : ""));
     if (signal.aborted) throw new AbortError();
-    const starting = b.create({ agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, ...(this.o.model ? { model: this.o.model } : {}), ...(this.o.thinking ? { thinking: this.o.thinking } : {}), purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}) });
+    if (account && status.agent !== (this.o.plan ? "claude" : "codex")) throw new Error("Select an account for this program.");
+    const starting = b.create({ ...(account && {account}), agent: status.agent, cwd: status.cwd, mode: sessionMode(this.o.policy?.beforeWrite && this.o.policy.mode === "free" ? "askEdits" : this.o.policy?.mode), effort: this.o.level, ...(this.o.model ? { model: this.o.model } : {}), ...(this.o.thinking ? { thinking: this.o.thinking } : {}), purpose: "chat", ...(this.o.connections ? { connections: this.o.connections } : {}) });
     // Stopp, während die CLI noch startet: nicht darauf warten, und die Sitzung danach gleich beenden.
     const view = await Promise.race([starting, aborted(signal)]);
     if (!view) {
@@ -249,7 +254,10 @@ export class CodexChatEngine implements ChatEngine {
     const parts: string[] = [];
     const system = [this.o.system, request.system].filter((x): x is string => !!x?.trim()).join("\n\n");
     if (system) parts.push(`# Instructions\n\n${system}`);
-    if (fresh && (request.history?.length ?? 0) > 0) parts.push(handoffTranscript(request.history!, "Based"));
+    if (fresh && (request.history?.length ?? 0) > 0) {
+      emit({type:"notice", text:"Started a new "+this.agentName+" session with the Based transcript."});
+      parts.push(handoffTranscript(request.history!, "Based"));
+    }
     parts.push(request.prompt);
     // Eine neue Sitzung kann schon einen Hinweis tragen (Modell nicht angenommen): von vorn lesen.
     let since = fresh ? 0 : view.eventCount;

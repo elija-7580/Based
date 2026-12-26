@@ -61,6 +61,7 @@ export interface AiSettings {
   providers: Record<ProviderKind, ProviderSettings>;
   /** Gewähltes Modell als „<anbieter>/<modell>“. */
   model?: string;
+  account?: string;
   /** Old installations also saved automatic adoptions as model. Only new explicit choices pin a plan. */
   pinnedPlan?: true;
   pinnedDevice?: true;
@@ -77,6 +78,7 @@ export interface AiSettings {
 }
 
 export interface ModelChoice {
+  account?: string;
   source?: "plan" | "server";
   ref: string;
   kind: ProviderKind;
@@ -162,6 +164,7 @@ function sanitize(raw: unknown): AiSettings {
     if (Array.isArray(p.models)) out.providers[k].models = p.models.filter((m): m is string => typeof m === "string" && m !== "" && (k !== "chatgpt" || isComputeLevel(m)) && (k !== "claude" || CLAUDE_PLAN_MODELS.includes(m)));
   }
   if (typeof r.model === "string") out.model = r.model;
+  if (typeof r.account === "string" && /^[a-f0-9-]{36}$/.test(r.account) && /^(chatgpt|claude)\//.test(out.model ?? "")) out.account = r.account;
   if (typeof r.taskDefault === "string" && (r.taskDefault === "server" || r.taskDefault.includes("/"))) out.taskDefault = r.taskDefault;
   if (Array.isArray(r.favorites)) out.favorites = [...new Set(r.favorites.filter(id => typeof id === "string" && id.includes("/")))];
   if (Array.isArray(r.disabledPlans)) out.disabledPlans = r.disabledPlans.filter(id => id === "chatgpt" || id === "claude");
@@ -394,6 +397,7 @@ export class AiConfig {
     const gone = isPlanKind(kind) ? next.providers[kind].models.length === 0 : chosen !== undefined && !next.providers[kind].models.includes(chosen.model);
     if (!next.pinnedServer && chosen && chosen.kind === kind && gone) {
       delete next.model;
+      delete next.account;
       delete next.pinnedPlan;
       delete next.pinnedDevice;
     }
@@ -427,6 +431,13 @@ export class AiConfig {
     }
   }
 
+  private readonly lastSubscription = new Map<string,string>();
+  private rememberPlan(key:string|undefined,ref:string) {
+    if(!key)return;
+    const before=this.lastSubscription.get(key);
+    if(before && before!==ref)this.resetSessions(key);
+    this.lastSubscription.set(key,ref);
+  }
   resetSessions(chatID: string) {
     // The chosen turn was saved outside any ongoing CLI session. Rebuild from history next time.
     for (const key of this.codexSessions.keys()) {
@@ -479,7 +490,12 @@ export class AiConfig {
     return next;
   }
 
-  taskModel(ref?: string) {
+  taskModel(ref?: string, account?: string): ModelChoice | undefined {
+    const choice = this.taskChoice(ref);
+    return account && choice && isPlanKind(choice.kind) ? { ...choice, account } : choice;
+  }
+
+  private taskChoice(ref?: string) {
     if (ref) return this.withChoice(this.models().find(m => m.usable && (this.rowRef(m.ref) === this.rowRef(ref) || (!splitModelRef(ref) && m.model === ref))), ref) ?? this.planFallback(this.models(), ref);
     const saved = this.state.settings.taskDefault;
     if (!saved) return this.activeModel();
@@ -497,8 +513,10 @@ export class AiConfig {
   }
 
   /** Ein bestimmtes Modell wählen – schaltet Low/Auto/High aus (genaue Wahl gewinnt immer). */
-  setModel(ref: string | undefined) {
+  setModel(ref: string | undefined, account?: string) {
     const next = this.chatSettings();
+    if (account && ref && /^(chatgpt|claude)\//.test(ref)) next.account = account;
+    else delete next.account;
     if (ref !== undefined) this.approvedDefault = undefined;
     if (ref && /^(chatgpt|claude)\//.test(ref)) next.pinnedPlan = true;
     else delete next.pinnedPlan;
@@ -516,7 +534,7 @@ export class AiConfig {
   /** BSD-242: Low/Auto/High einschalten (`undefined` = wieder das gewählte Modell). */
   setCompute(level: ComputeLevel | undefined) {
     const next = this.chatSettings();
-    if (level) { delete next.pinnedServer; delete next.pinnedPlan; delete next.pinnedDevice; }
+    if (level) { delete next.account; delete next.pinnedServer; delete next.pinnedPlan; delete next.pinnedDevice; }
     if (level) next.compute = level;
     else delete next.compute;
     this.save(next);
@@ -793,6 +811,12 @@ export class AiConfig {
   }
 
   activeModel(): ModelChoice | undefined {
+    const choice = this.activeChoice();
+    const { account, model } = this.state.settings;
+    return account && choice && choice.ref === model && isPlanKind(choice.kind) ? { ...choice, account } : choice;
+  }
+
+  private activeChoice(): ModelChoice | undefined {
     const server = this.serverModel();
     if (this.runtime && (this.explicitPlan || this.state.settings.pinnedServer)) return this.serverChoice();
     if (this.state.settings.model && this.runtime) {
@@ -887,12 +911,14 @@ export class AiConfig {
     if (choice.kind === "chatgpt") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("ChatGPT runs through Codex on your based-server. Connect one in Settings → Sync & server.");
-      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, true), sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, onReconnect: o.onReconnect, ...(o.connections ? { connections: "chat" } : {}) });
+      this.rememberPlan(o.key, JSON.stringify([choice.ref, choice.account]));
+      return new CodexChatEngine({ backend, ...(choice.account && { account: choice.account }), ...planSessionChoice(choice.model, true), sessions: this.codexSessions, key: o.key, policy: o.policy, system: o.system, onReconnect: o.onReconnect, ...(o.connections ? { connections: "chat" } : {}) });
     }
     if (choice.kind === "claude") {
       const backend = this.codingClient(o.fetch);
       if (!backend) throw new Error("Your Claude plan runs through Claude Code in the Based app on your Mac or on a based-server. Connect one in Settings → Sync & server.");
-      return new CodexChatEngine({ backend, ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, onReconnect: o.onReconnect, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
+      this.rememberPlan(o.key, JSON.stringify([choice.ref, choice.account]));
+      return new CodexChatEngine({ backend, ...(choice.account && { account: choice.account }), ...planSessionChoice(choice.model, false), sessions: this.codexSessions, key: o.key !== undefined ? `claude\n${o.key}` : undefined, policy: o.policy, system: o.system, onReconnect: o.onReconnect, plan: claudePlanAgent(backend), ...(o.connections ? { connections: "chat" } : {}) });
     }
     let provider = await this.provider(choice, { fetch: o.fetch, onReconnect: o.onReconnect, ownMask: o.ownMask });
     if (o.wrapProvider) provider = o.wrapProvider(provider);

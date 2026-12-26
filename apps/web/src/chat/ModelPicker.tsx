@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedConfirm, BasedPicker, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
+import { useAccounts } from "../coding/Accounts.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
 import type { AiConfig, ProviderKind } from "./aiConfig.js";
@@ -22,7 +23,8 @@ interface Props {
     detail: string;
     scope: string;
     api?: boolean;
-    onChange: (ref: string) => void;
+    account?: string | undefined;
+    onChange: (ref: string, account?: string) => void;
   };
   testID: string;
   label?: string;
@@ -43,14 +45,16 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
   const value = fixed ? fixed.value && config.rowRef(fixed.value) : currentChoice(config, rows);
   const selected = rows.find(row => row.id === value);
   // Die ganze Wahl (mit Denkstufe): beim Agenten sein gespeichertes Modell, im Chat das aktive.
-  const chosen = fixed ? fixed.value ? config.taskModel(fixed.value) : undefined : value === "server" || selected?.level ? undefined : config.activeModel();
+  const chosen = fixed ? fixed.value ? config.taskModel(fixed.value, fixed.account) : undefined : value === "server" || selected?.level ? undefined : config.activeModel();
   const active = chosen && selected?.choice ? chosen : selected?.choice;
+  const provider=chosen?.kind==="chatgpt"?"codex":chosen?.kind==="claude"?"claude":undefined;
+  const accounts=useAccounts(provider?config.codingClient()?.opts:undefined).filter(a=>a.provider===provider&&!a.disconnected);
   const thinking = config.thinking(chosen);
   const think = (effort: string) => {
     if (!chosen) return;
     const ref = config.withThinking(chosen.ref, effort);
-    if (fixed) fixed.onChange(ref);
-    else config.setModel(ref);
+    if (fixed) fixed.onChange(ref, chosen.account);
+    else config.setModel(ref, chosen.account);
   };
   const title = short && selected ? shortTitle(config, selected, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Default" : "")
     : selected ? [selected.label, selected.detail].filter(Boolean).join(" · ")
@@ -58,7 +62,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
   const scope = fixed?.scope ?? "From the next reply · All chats on this device";
   const apply = (row: ModelRow) => {
     if (!fixed) applyRow(config, row, chosen?.ref);
-    else if (!row.catalog || config.addModel(row.id)) fixed.onChange(row.id === fixed.id ? row.id : config.keepThinking(row.id, chosen?.ref));
+    else if (!row.catalog || config.addModel(row.id)) fixed.onChange(row.id === fixed.id ? row.id : config.keepThinking(row.id, chosen?.ref), chosen && row.id.startsWith(chosen.kind + "/") ? chosen.account : undefined);
   };
   const pick = (id: string) => {
     const row = rows.find(r => r.id === id);
@@ -88,6 +92,13 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
         };
       })} onFavorite={ref => config.toggleFavorite(ref)} onChange={pick} onOpen={() => { void config.loadPlanModels(); void config.loadCatalogs(); }}
       footer={setup && <BasedButton label={setup.label} variant="ghost" icon={<Icon name="settings" size={16} />} onClick={() => setup.open()} />} />
+    {!disabled && chosen && provider && (accounts.length>1 || accounts.some(a=>!a.original) || chosen.account) ? <BasedPicker label="Account"
+      value={chosen.account??provider} options={accounts.map(a=>({id:a.id,label:a.name}))}
+      onChange={id => {
+        const account = id === provider ? undefined : id;
+        if (fixed) fixed.onChange(chosen.ref, account);
+        else config.setModel(chosen.ref, account);
+      }}/>:null}
     {thinking && short !== "name" && <BasedPicker label="Thinking" testID={testID + "-thinking"} value={thinking.value} defaultValue=""
       emptyLabel={"Thinking: " + (thinking.standard?.name ?? "Default")} onChange={think}
       options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },

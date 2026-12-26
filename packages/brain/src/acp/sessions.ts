@@ -5,7 +5,7 @@
 // der alten Sitzung geht als Transkript an den neuen Agenten.
 import type { ChatEvent, StoredChatEvent } from "../events.js";
 import { runTurn } from "../engine.js";
-import type { ChatMessage } from "../messages.js";
+
 import { historyFromEvents } from "../history.js";
 import { companyPolicyKey } from "../agents/companyPolicy.js";
 import { Permissions, parseMode } from "../agents/permissions.js";
@@ -25,7 +25,16 @@ export type CodingSessionState = "starting" | "idle" | "running" | "failed" | "c
 /** Verbindungen einer Chat-Sitzung: „chat“ = der Mensch selbst, sonst das, was der Lauf dieses Agenten darf. */
 export type ChatConnections = "chat" | { run: string };
 
+export interface PlanLimit { message:string; reset?:number }
+export function planLimit(message:string):PlanLimit|undefined {
+  if(!/(?:usage|rate|plan|weekly|daily|session)[ _-]*limit|quota (?:exceeded|exhausted)|out of credits/i.test(message))return;
+  const raw=/(?:resets?|retry)[^\d]{0,20}(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)|\d{10,13}\b)/i.exec(message)?.[1];
+  const reset=raw && (/^\d+$/.test(raw)?Number(raw)*(raw.length===10?1000:1):Date.parse(raw));
+  return {message:message.slice(0,350),...(reset && Number.isFinite(reset)?{reset}:{})};
+}
+
 export interface CodingSessionView {
+  limit?: PlanLimit | undefined;
   id: string;
   agentId: string;
   account?: string;
@@ -128,7 +137,8 @@ class Session {
   /** Reihenfolge des Beendens. */
   ended = 0;
   /** Verlauf früherer Agenten (Agentenwechsel), geht beim ersten Prompt als Transkript mit. */
-  handoffHistory: ChatMessage[] = [];
+  limit: PlanLimit | undefined;
+  chat = false;
   constructor(
     readonly id: string,
     readonly agent: AgentDefinition,
@@ -192,7 +202,7 @@ export class CodingSessions {
   }
 
   /** Sitzung anlegen und Agenten starten. `handoffFrom`: Verlauf dieser Sitzung geht an den neuen Agenten. */
-  async create(input: { account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
+  async create(input: { recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
     // Eine ausdrückliche Wahl (Modell oder Stufe) setzt die Sitzung selbst; der Override gilt nur für die alte Form.
@@ -209,7 +219,9 @@ export class CodingSessions {
     if (open >= (this.o.maxSessions ?? 8)) throw new CodingError("too many open sessions", 429);
     const from = input.handoffFrom !== undefined ? this.sessions.get(input.handoffFrom) : undefined;
     if (input.handoffFrom !== undefined && !from) throw new CodingError("handoff session not found", 404);
-    const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? "askEdits";
+    if (from && (from.state === "running" || from.state === "starting" || input.resume || from.chat || input.purpose==="chat" || from.cwd!==cwd)) throw new CodingError("Wait until this session is idle and use its current folder.",409);
+    if(from?.state==="idle" && from.agent.id===input.agentId && (from.account??from.agent.id)===(input.account??input.agentId)) return this.view(from);
+    const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? from?.mode ?? "askEdits";
     const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id, input.account);
     this.release();
     this.sessions.set(s.id, s);
@@ -220,7 +232,11 @@ export class CodingSessions {
       if (s.state === "closed") throw new Error("The session was closed while it was starting.");
       if (companyPolicyKey() !== rules) throw new Error("The rules for all agents changed while this session was starting. Start it again.");
     };
-    if (from) s.handoffHistory = [...from.handoffHistory, ...historyFromEvents(from.events)];
+    s.chat=input.purpose==="chat";
+    if (from || input.recovery) {
+      for(const event of from?.events ?? input.recovery ?? []) s.events.push(event);
+      s.events.push({type:"notice",text:"Started a new "+agent.name+" session with the Based transcript."});
+    }
     try {
       const proc = await this.takeSpare(agent, cwd, permissions) ?? await this.o.connect(agent, cwd, [cwd], permissions);
       s.agentProcess = proc;
@@ -447,13 +463,17 @@ export class CodingSessions {
     if (s.state === "running") throw new CodingError("a turn is already running", 409);
     if (s.state !== "idle" || !s.engine) throw new CodingError(`session is ${s.state}`, 409);
     const engine = s.engine;
-    const history = [...s.handoffHistory, ...historyFromEvents(s.events)];
+    const history = historyFromEvents(s.events);
+    s.limit=undefined;
     const ctl = new AbortController();
     const round = this.round, closedAll = () => this.round !== round;
     s.turn = ctl;
     for (const p of placeholdersIn(text)) s.placeholders.add(p);
     s.state = "running";
-    const push = (e: StoredChatEvent) => { s.events.push(e); s.wake(); };
+    const push = (e: StoredChatEvent) => {
+      if(e.type==="failed" && typeof e.message==="string" && !s.chat) s.limit=planLimit(e.message);
+      s.events.push(e); s.wake();
+    };
     push({ type: "userMessage", text: links.length > 0 ? `${text}\n\n${links.map((l) => "@" + l.name).join(" ")}` : text, at: (this.o.now ?? Date.now)() });
     void (async () => {
       try {
@@ -551,6 +571,7 @@ export class CodingSessions {
       id: s.id,
       agentId: s.agent.id,
       ...(s.account && { account: s.account }),
+      ...(s.limit && {limit:s.limit}),
       agentName: s.agent.name,
       cwd: s.cwd,
       state: s.state,

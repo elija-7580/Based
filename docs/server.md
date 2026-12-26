@@ -885,3 +885,11 @@ Werkzeug `remember`. Die Herkunft kommt aus dem laufenden Auftrag.
 Im Reiter Memory nach Agent filtern und bei Bedarf „Forget“ wählen. Der Besitzer kann auch
 `DELETE /agents/v1/:agentID/memories/:id` aufrufen. Der Eintrag wandert bei passender Zuordnung in den
 Papierkorb. Frühere Laufprotokolle bleiben erhalten.
+
+### Personal subscriptions and switching
+
+Use only your own login in the provider's official program on a private single-owner host. [OpenAI's terms](https://openai.com/policies/terms-of-use/) prohibit sharing credentials, making an account available to others and circumventing usage restrictions. [Anthropic's consumer terms](https://www.anthropic.com/legal/consumer-terms) also restrict account sharing. Its [Claude Code guidance](https://code.claude.com/docs/en/legal-and-compliance) reserves consumer OAuth for supported first-party use. For programmatic integrations use the supported API or a commercial arrangement. Check that the provider permits your particular adapter and workflow before connecting it. An account picker does not grant permission to resell access or evade a limit.
+
+Use Agents → Runtimes for sign-in and plan reports. Account names are private to the server. Select an account next to the model. The same idle Coding session keeps its process. Switching programs or isolated accounts starts a new session and sends its transcript on the next prompt. Review what the destination may see. There is no automatic rotation. A provider may omit usage or a reset time.
+
+A Coding failure with an explicit future reset offers one scheduled continuation on that account. Stop cancels it. The server stores this specific transcript in a private resume.json inside .based-agent-accounts until cancellation or dispatch. A restart recreates the session with permission checks. The job is claimed before dispatch. If the machine fails during dispatch, check the result manually. An unknown time never schedules a guessed retry.

@@ -92,7 +92,7 @@ export class CodingModel {
     if (id) void this.runEvents(id);
   }
 
-  async create(input: { agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string }): Promise<CodingSessionView | undefined> {
+  async create(input: { account?:string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string }): Promise<CodingSessionView | undefined> {
     const s = await this.guard(() => this.client.create(input));
     if (!s) return undefined;
     await this.refreshSessions();
@@ -196,6 +196,7 @@ export class CodingModel {
           // Servers, auch für die Rechte (ein anderes Gerät kann sie geändert haben).
           const agentMode = agentEpoch === agent.epoch && agent.pending === 0 ? r.session.agentMode : cur?.agentMode;
           const permission = modeEpoch === mode.epoch && mode.pending === 0 ? r.session.mode : cur?.mode;
+          if(cur && cur.limit?.message!==r.session.limit?.message)this.patchSession(id,{limit:r.session.limit});
           if (cur && permission !== undefined && cur.mode !== permission) this.patchSession(id, { mode: permission });
           if (cur && (cur.agentMode !== agentMode || JSON.stringify(cur.commands) !== JSON.stringify(r.session.commands) || JSON.stringify(cur.modes) !== JSON.stringify(r.session.modes))) {
             this.patchSession(id, { agentMode, commands: r.session.commands, modes: r.session.modes });
