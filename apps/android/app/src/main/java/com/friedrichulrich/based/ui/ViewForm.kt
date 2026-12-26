@@ -14,10 +14,12 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
@@ -36,7 +38,9 @@ import com.friedrichulrich.based.model.Empty
 import com.friedrichulrich.based.model.QuestionsModel
 import com.friedrichulrich.based.text
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A form of a database, to be filled in. Questions, what is required and what is wrong come from the workspace
  *  (packages/database-ui/src/logic/form.ts), the fields are those of every sheet (FormSheet.kt). */
@@ -66,9 +70,10 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
             if (answer != "false") return@launch
             store.haptics.play(Haptics.Kind.Error)
             delay(200)
-            val now = store.lists[page]?.form ?: return@launch
+            // The answer may arrive before the words that say what is wrong.
+            val now = withTimeoutOrNull(1500) { snapshotFlow { store.lists[page]?.form }.first { form -> form?.error != null || form?.questions?.any { it.error != null } == true } } ?: return@launch
             val first = now.questions.distinctBy { it.id }.indexOfFirst { it.error != null }
-            if (first >= 0) state.animateScrollToItem((if (now.error != null) 3 else 2) + first)
+            state.animateScrollToItem(if (first < 0) 2 else (if (now.error != null) 3 else 2) + first)
         }
     }
 
@@ -108,7 +113,7 @@ private fun QuestionCard(shell: Shell, question: QuestionsModel.Question, spots:
             Words(question.title, Modifier.weight(1f).alignByBaseline(), Type.body.semi())
             if (question.required == true) Words("Required", Modifier.alignByBaseline(), Type.foot, palette.quiet)
         }
-        choices.forEachIndexed { at, choice -> GroupPiece(at == 0, at == count - 1) {
+        choices.forEachIndexed { at, choice -> key(choice.id) { GroupPiece(at == 0, at == count - 1) {
             // Chosen once more, a single answer goes away again, as in the browser.
             Answer(choice.on == true, { on ->
                 store.haptics.play(Haptics.Kind.Selection)
@@ -119,8 +124,8 @@ private fun QuestionCard(shell: Shell, question: QuestionsModel.Question, spots:
                     if (on) SignView("checkmark", color = palette.accent)
                 }
             }
-        } }
-        question.items.forEachIndexed { index, item -> val at = choices.size + index; GroupPiece(at == 0, at == count - 1) { FormRow(shell, Part.list, item, spots, item.disabled != true, false) {} } }
+        } } }
+        question.items.forEachIndexed { index, item -> val at = choices.size + index; key(item.id) { GroupPiece(at == 0, at == count - 1) { FormRow(shell, Part.list, item, spots, item.disabled != true, false) {} } } }
         question.error?.let { error -> GroupPiece(count == 1, true) { Wrong(error) } }
         question.help?.let { Words(it, Modifier.padding(horizontal = Margin + 4.dp).padding(top = 8.dp), Type.foot, palette.quiet) }
     }

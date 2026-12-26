@@ -56,7 +56,7 @@ private const val MARK = "\u200B"
 @Composable
 fun PeopleField(
     shell: Shell, id: String, label: String, people: List<Choice>, typed: String, change: (String) -> Unit, focus: FocusRequester, find: suspend (String) -> List<Choice>,
-    set: suspend (String, Boolean) -> Boolean, modifier: Modifier = Modifier, problem: String? = null, calm: () -> Unit = {}, focused: (Boolean) -> Unit = {},
+    set: suspend (String, Boolean) -> Boolean, modifier: Modifier = Modifier, problem: String? = null, calm: () -> Unit = {}, focused: (Boolean) -> Unit = {}, enabled: Boolean = true,
 ) {
     val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(false) }
@@ -72,7 +72,7 @@ fun PeopleField(
             FlowRow(Modifier.weight(1f), Arrangement.spacedBy(6.dp), Arrangement.Center) {
                 people.forEach { person ->
                     MenuBox({ listOf(Entry(heading = person.id), Entry("Copy address", "doc.on.doc") { copy(shell.context, shell.haptics, person.id) }, Entry("Remove", "xmark", danger = true) { shell.haptics.play(Haptics.Kind.Light); scope.launch { set(person.id, false) } }) }) { open ->
-                        Box(Modifier.press(act = open).heightIn(min = 48.dp), Alignment.Center) { Words(person.label, Modifier.background(palette.raised, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), Type.sub.medium(), lines = 1) }
+                        Box(Modifier.press(enabled, act = open).heightIn(min = 48.dp), Alignment.Center) { Words(person.label, Modifier.background(palette.raised, CircleShape).padding(horizontal = 12.dp, vertical = 6.dp), Type.sub.medium(), lines = 1) }
                     }
                 }
                 BasicTextField(TextFieldValue(MARK + typed, hand), { next ->
@@ -89,7 +89,7 @@ fun PeopleField(
                     // A comma ends an address, a space only a complete one: names have spaces too.
                     val end = text.lastOrNull()
                     if (text.length > typed.length && (end == ',' || end == ';' || end == ' ' && '@' in text && '<' !in text)) { change(text.dropLast(1)); add(text.dropLast(1).trim()) } else change(text)
-                }, Modifier.widthIn(min = 100.dp).heightIn(min = 48.dp).focusRequester(focus).onFocusChanged { if (on && !it.isFocused) finish(); on = it.isFocused; focused(on) }.semantics { contentDescription = label; testTag = "people-$id" },
+                }, Modifier.widthIn(min = 100.dp).heightIn(min = 48.dp).focusRequester(focus).onFocusChanged { if (on && !it.isFocused) finish(); on = it.isFocused; focused(on) }.semantics { contentDescription = label; testTag = "people-$id" }, enabled,
                     singleLine = true, textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, KeyboardType.Email, ImeAction.Next),
                     keyboardActions = KeyboardActions { if (typed.isBlank()) manager.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) else finish() }, decorationBox = { Box(Modifier.heightIn(min = 48.dp), Alignment.CenterStart) { it() } })
             }

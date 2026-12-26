@@ -45,6 +45,8 @@ import com.friedrichulrich.based.model.FormModel
 import com.friedrichulrich.based.text
 import java.io.File
 import java.io.InputStream
+import java.io.OutputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -62,28 +64,35 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
     /** On its way: how much has arrived. */
     var arrived by remember { mutableStateOf<Double?>(null) }
     var fault by remember { mutableStateOf<String?>(null) }
+    /** The sheet the file was chosen for. */
+    var sheet by remember { mutableStateOf<String?>(null) }
     // The camera may cost the app its place in memory. Where the picture goes is still known then.
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
 
-    fun run(name: String, work: suspend () -> Unit) {
-        if (arrived != null) return
+    /** `false` when one is on its way already. */
+    fun run(name: () -> String, work: suspend () -> Unit): Boolean {
+        if (arrived != null) return false
         fault = null
         arrived = 0.0
+        sheet = shell.store.form?.id
         shell.scope.launch {
             try { work(); shell.haptics.play(Haptics.Kind.Success) }
-            catch (stop: kotlinx.coroutines.CancellationException) { throw stop }
-            catch (wrong: Exception) { fault = (wrong as? Fault)?.message ?: "“$name” could not be read."; shell.haptics.play(Haptics.Kind.Error) }
-            arrived = null
+            catch (stop: CancellationException) { throw stop }
+            catch (wrong: Exception) { fault = (wrong as? Fault)?.message ?: "“${name()}” could not be read."; shell.haptics.play(Haptics.Kind.Error) }
+            finally { arrived = null }
         }
+        return true
     }
     suspend fun tell(name: String, type: String, size: Long, at: Long, data: String) {
+        // Another sheet may have a field of the same name. What was meant for this one ends with it.
+        if (shell.store.form?.id != sheet) throw CancellationException()
         val said = shell.store.ask(part, "take", item.id, name, type, size, at, data) as? JsonObject ?: throw Fault("“$name” couldn’t be added. Try again.")
         said["say"].text?.let { throw Fault(it) }
     }
     suspend fun hand(name: String, type: String, file: File) {
         val size = file.length()
         tell(name, type, size, 0, "")
-        file.inputStream().use { from ->
+        withContext(Dispatchers.IO) { file.inputStream() }.use { from ->
             val piece = ByteArray(PIECE)
             var at = 0L
             while (at < size) {
@@ -98,18 +107,21 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
     fun chosen(uri: Uri) {
         // Another app must not make Based read its own files for it.
         if (uri.scheme != "content" || uri.authority?.startsWith(context.packageName) == true) return
-        val (given, size) = facts(context, uri)
-        run(given) {
-            val type = context.contentResolver.getType(uri) ?: "application/octet-stream"
+        var given = "File"
+        run({ given }) {
+            // The app behind it may be slow, or ask a server first.
+            val (facts, type) = withContext(Dispatchers.IO) { facts(context, uri) to (context.contentResolver.getType(uri) ?: "application/octet-stream") }
+            val size = facts.second
+            given = facts.first
             // Too large is said before anything is read.
             if (size > 0) tell(given, type, size, 0, "")
-            val copy = MainActivity.keep(context, given, ByteArray(0))
+            val copy = withContext(Dispatchers.IO) { MainActivity.keep(context, given, ByteArray(0)) }
             try {
                 // The web view can't show the photos of an iPhone or of some cameras (HEIC).
                 val plain = type == "image/heic" || type == "image/heif"
                 withContext(Dispatchers.IO) {
-                    if (plain) copy.outputStream().use { ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, _, _ -> decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
-                    else (context.contentResolver.openInputStream(uri) ?: throw Fault("“$given” could not be read.")).use { from -> copy.outputStream().use(from::copyTo) }
+                    if (plain) jpeg(context, uri, copy, given)
+                    else (context.contentResolver.openInputStream(uri) ?: throw Fault("“$given” could not be read.")).use { from -> copy.outputStream().use { copied(from, it, given) } }
                 }
                 if (plain) hand(given.substringBeforeLast('.') + ".jpg", "image/jpeg", copy) else hand(given, type, copy)
             } finally { copy.delete() }
@@ -121,12 +133,12 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
     val camera = rememberLauncherForActivityResult(TakePicture()) { taken ->
         val file = shot?.let(::File)
         shot = null
-        if (taken && file != null) run("Photo.jpg") { hand("Photo.jpg", "image/jpeg", file); file.delete() }
+        if (file != null && !(taken && run({ "Photo.jpg" }) { try { hand("Photo.jpg", "image/jpeg", file) } finally { file.delete() } })) file.delete()
     }
     fun take() {
-        val file = MainActivity.keep(context, "Photo.jpg", ByteArray(0))
+        val file = runCatching { MainActivity.keep(context, "Photo.jpg", ByteArray(0)) }.getOrElse { fault = "There is no room for a photo."; return }
         shot = file.path
-        runCatching { camera.launch(FileProvider.getUriForFile(context, context.packageName + ".files", file)) }.onFailure { shot = null; fault = "No app can take a photo." }
+        runCatching { camera.launch(FileProvider.getUriForFile(context, context.packageName + ".files", file)) }.onFailure { shot = null; file.delete(); fault = "No app can take a photo." }
     }
     // Based may use the camera for the code that pairs a device. Android then asks for it here as well.
     val allowed = rememberLauncherForActivityResult(RequestPermission()) { if (it) take() else fault = "Based may not use the camera. Allow it in the settings of Android." }
@@ -146,6 +158,34 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
             }
         }
         fault?.let { Words(it, Modifier.padding(bottom = 12.dp), Type.foot, palette.danger) }
+    }
+}
+
+/** A picture in a form the web view can show. One with more points than any phone needs is read smaller, or the memory wouldn't do. */
+private fun jpeg(context: Context, uri: Uri, to: File, name: String) {
+    val image = try {
+        ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.setTargetSampleSize(sampleOf(info.size.width, info.size.height))
+        }
+    } catch (_: OutOfMemoryError) { throw Fault("“$name” is too large for the memory of this phone.") }
+    if (!to.outputStream().use { image.compress(Bitmap.CompressFormat.JPEG, 90, it) }) throw Fault("“$name” could not be read.")
+}
+
+/** By how much a picture is read smaller, so that no more than 50 million points are left. */
+internal fun sampleOf(width: Int, height: Int): Int { var by = 1; while (width.toLong() / by * (height / by) > 50_000_000) by *= 2; return by }
+
+/** Not every app says how large its file is. The workspace takes less than this, so nothing beyond needs to be read. */
+private const val MOST = 100L shl 20
+internal fun copied(from: InputStream, to: OutputStream, name: String, most: Long = MOST) {
+    val piece = ByteArray(1 shl 16)
+    var all = 0L
+    while (true) {
+        val count = from.read(piece)
+        if (count < 0) return
+        all += count
+        if (all > most) throw Fault("“$name” is too large.")
+        to.write(piece, 0, count)
     }
 }
 
