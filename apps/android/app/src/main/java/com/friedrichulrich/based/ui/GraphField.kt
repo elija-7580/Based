@@ -222,7 +222,8 @@ internal class GraphField(
         // The middle stays the middle.
         if (fits || old.width <= 0) view = all() else view = GraphView(view.k, view.x + (wide - old.width) / 2, view.y + (high - old.height) / 2)
         reach()
-        sync()
+        // It may have been rolling: a net that waited for the end of that would wait for ever.
+        if (touched) sync() else rest()
     }
 
     private fun halt() {
@@ -307,7 +308,8 @@ internal class GraphField(
         pulled = -1
         if (flies || rolls) return
         moves = false
-        waiting?.let(::take)
+        // It may hold the page that was asked for in the meantime.
+        waiting?.let { take(it); reach() }
         sync()
     }
 
@@ -330,14 +332,15 @@ internal class GraphField(
         return if (nearest < 24) best else -1
     }
 
-    fun tap(at: Offset, time: Long) {
+    /** The page under a finger, before a net that waited takes the place of the one that was touched. */
+    fun hit(at: Offset): String = net?.ids?.getOrNull(page(at)) ?: ""
+
+    fun tap(id: String, at: Offset, time: Long) {
         val old = last
         last = null
         val near = old != null && (old.at - at).getDistance() < 30 * density
         // The first tap may have moved the page out from under the finger.
         if (old != null && near && old.id.isNotEmpty() && time - old.time < 450) { choose(old.id); return }
-        val node = page(at)
-        val id = net?.ids?.getOrNull(node) ?: ""
         // Twice on a page opens it, twice beside one comes closer.
         if (id.isEmpty() && old != null && near && time - old.time < 300) { zoom(2.2f, at); return }
         last = Tap(id, at, time)
@@ -434,7 +437,8 @@ internal class GraphField(
         val left = (shot.area.left - shot.view.x) * by + view.x
         val top = (shot.area.top - shot.view.y) * by + view.y
         val seen = GraphBox(left, top, left + shot.area.width * by, top + shot.area.height * by)
-        return pulled < 0 && !seen.inset(24f).contains(GraphBox(0f, 0f, width, height))
+        // On a low field a new picture has less than that around it.
+        return pulled < 0 && !seen.inset(min(24f, width * 0.15f), min(24f, height * 0.11f)).contains(GraphBox(0f, 0f, width, height))
     }
 
     private fun take(picture: GraphPicture) {
@@ -550,9 +554,10 @@ private suspend fun AwaitPointerEventScope.follow(field: GraphField) {
                     pulls -> field.drop()
                     moved && !cancelled -> { val fast = speed.calculateVelocity(); field.roll(if (count == 1) Offset(fast.x, fast.y) else Offset.Zero) }
                     else -> {
+                        val hit = field.hit(start)
                         field.rest()
                         if (cancelled || lifted || moved || stops) return
-                        if (most == 1) field.tap(start, time) else if (most == 2) field.zoom(1 / 2.2f, middle)
+                        if (most == 1) field.tap(hit, start, time) else if (most == 2) field.zoom(1 / 2.2f, middle)
                     }
                 }
                 return

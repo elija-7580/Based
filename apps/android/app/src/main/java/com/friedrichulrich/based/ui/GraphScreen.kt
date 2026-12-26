@@ -283,7 +283,8 @@ private fun Spots(store: Store, field: GraphField, model: GraphModel) {
     val net = field.settled ?: return
     val picked = model.selected?.id?.let { net.places[it] }
     val marks = model.search?.marks?.takeIf { it.rev == net.rev }
-    val nodes = remember(net.ids, picked, marks) {
+    // `near` is another one with every net of the workspace, also when only a link has changed, but not while a page is pulled.
+    val nodes = remember(net.near, picked, marks) {
         when {
             picked != null -> listOf(picked) + net.near[picked].distinct().filter { it != picked }.sorted().take(SPOKEN)
             marks != null -> marks.at.filter { it in net.ids.indices }.distinct().sorted().take(SPOKEN)
