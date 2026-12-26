@@ -86,6 +86,9 @@ class Turns {
         return order.size == patch.order.size
     }
 
+    /** Something in it became taller without new words: a picture arrived. */
+    fun grew() { beat++ }
+
     fun clear() { held.clear(); all = emptyList(); chat = "" }
 }
 

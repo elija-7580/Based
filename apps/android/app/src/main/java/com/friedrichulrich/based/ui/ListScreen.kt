@@ -366,11 +366,15 @@ private fun CoverView(store: Store, cover: Cover, modifier: Modifier) {
 
 private val pictures = object : android.util.LruCache<String, ImageBitmap>(48 * 1024 * 1024) { override fun sizeOf(key: String, value: ImageBitmap) = value.width * value.height * 4 }
 
+/** What was loaded before and is still there. */
+fun heldPicture(source: String): ImageBitmap? = pictures.get(source)
+
 /** A picture of the workspace, by the name the workspace gave it. It is read no larger than a phone can show. */
 suspend fun picture(store: Store, part: Part, source: String): ImageBitmap? {
     pictures.get(source)?.let { return it }
     // Files of the workspace come through it, anything else from its address.
     val image = if (source.startsWith("https:") || source.startsWith("http:")) withContext(Dispatchers.IO) { runCatching { java.net.URL(source).openStream().use { it.readBytes() } }.getOrNull()?.let { small(it, 1600) } }
+    else if (source.startsWith("data:")) withContext(Dispatchers.Default) { small(source, 1600) }
     else store.ask(part, "image", source).text?.let { withContext(Dispatchers.Default) { small(it, 1600) } }
     return image?.also { pictures.put(source, it) }
 }

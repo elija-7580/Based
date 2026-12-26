@@ -168,7 +168,7 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
                 model.status?.let { Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) { StateMark(it.state); Words(it.text, color = palette.quiet) } }
                 model.lines.forEach { Marked(it) }
                 Group(store, Part.ask, model.steps)
-                if (model.answer.isNotEmpty()) AnswerView(model.answer)
+                if (model.answer.isNotEmpty()) AnswerView(model.answer, store = store, part = Part.ask)
                 if (model.buttons.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     model.buttons.forEach { button -> SmallButton(button) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.ask, "press", button.id) } }
                 }

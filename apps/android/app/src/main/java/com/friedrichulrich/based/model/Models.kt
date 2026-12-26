@@ -114,6 +114,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
 @Serializable data class Block(
     val kind: String, val text: String? = null, val level: Int? = null, val mark: String? = null, val depth: Int? = null,
     val cells: List<String>? = null, val head: Boolean? = null,
+    /** A picture: what it is loaded by, and where it lies if that is somewhere else. */
+    val src: String? = null, val host: String? = null,
 )
 
 @Serializable data class AskModel(

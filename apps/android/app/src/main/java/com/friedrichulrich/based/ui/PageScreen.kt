@@ -304,9 +304,9 @@ private fun Suggestions(shell: Shell, rows: List<PageSuggestion>, pick: (String)
 }
 
 @Composable
-internal fun PanelLine(label: String, symbol: String?, modifier: Modifier, color: Color = palette.text, on: Boolean = false, act: () -> Unit) =
+internal fun PanelLine(label: String, symbol: String?, modifier: Modifier, color: Color = palette.text, on: Boolean = false, swatch: Pair<Color, Color>? = null, act: () -> Unit) =
     Row(modifier.clip(RoundedCornerShape(12.dp)).background(if (on) palette.well else Color.Transparent).press(act = act).heightIn(min = 46.dp).padding(horizontal = 10.dp).semantics { selected = on }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        if (symbol == null) Spacer(Modifier.size(20.dp)) else SignView(symbol, size = 20.dp, color = if (color == palette.text) palette.quiet else color)
+        if (swatch != null) SwatchView(swatch) else if (symbol == null) Spacer(Modifier.size(20.dp)) else SignView(symbol, size = 20.dp, color = if (color == palette.text) palette.quiet else color)
         Words(label, style = Type.sub.medium(), color = color, lines = 1)
     }
 
@@ -329,7 +329,7 @@ private fun TurnPanel(shell: Shell, kind: String, turn: (String) -> Unit) = Plat
     }
 }
 
-private val Colors = listOf("gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red")
+internal val Colors = listOf("gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red")
 
 @Composable
 private fun ColorPanel(shell: Shell, choose: (String) -> Unit) = Plate {

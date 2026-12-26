@@ -22,6 +22,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
@@ -44,6 +45,8 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import com.friedrichulrich.based.Part
+import com.friedrichulrich.based.Store
 import com.friedrichulrich.based.model.Block
 
 /** What a tapped link does. Each screen says it itself: a thing of Based goes back to the workspace. */
@@ -79,20 +82,20 @@ fun Marked(text: String, modifier: Modifier = Modifier, style: TextStyle = Local
     Text(remember(text, link, open) { marked(text, link, open) }, modifier, color, style = style)
 }
 
-/** An answer in its pieces. */
+/** An answer in its pieces. `store` and `part` say who fetches the pictures. Without them they are only named. */
 @Composable
-fun AnswerView(blocks: List<Block>, modifier: Modifier = Modifier) {
+fun AnswerView(blocks: List<Block>, modifier: Modifier = Modifier, store: Store? = null, part: Part = Part.chat) {
     // Rows of a table belong together, everything else stands alone.
     val groups = remember(blocks) {
         val all = ArrayList<ArrayList<Block>>()
         for (block in blocks) if (block.kind == "row" && block.head != true && all.lastOrNull()?.last()?.kind == "row") all.last().add(block) else all.add(arrayListOf(block))
         all
     }
-    SelectionContainer(modifier.fillMaxWidth().semantics { testTag = "native-answer" }) { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { groups.forEach { Piece(it) } } }
+    SelectionContainer(modifier.fillMaxWidth().semantics { testTag = "native-answer" }) { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { groups.forEach { Piece(it, store, part) } } }
 }
 
 @Composable
-private fun Piece(group: List<Block>) {
+private fun Piece(group: List<Block>, store: Store?, part: Part) {
     val block = group[0]
     val text = block.text ?: ""
     val well = Modifier.background(palette.well, RoundedCornerShape(14.dp)).horizontalScroll(rememberScrollState()).padding(14.dp)
@@ -107,6 +110,7 @@ private fun Piece(group: List<Block>) {
             Words(block.mark ?: "•", color = palette.quiet)
             Marked(text)
         }
+        "image" -> if (store != null && block.src != null) key(block.src) { AnswerPicture(block.src, text, block.host, store, part) } else Marked(text.ifEmpty { "Image" })
         "row" -> Grid(group, well)
         else -> Marked(text)
     }

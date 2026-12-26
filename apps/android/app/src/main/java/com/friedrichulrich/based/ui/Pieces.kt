@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
@@ -196,18 +197,27 @@ fun Pill(label: String, modifier: Modifier = Modifier, symbol: String? = null, m
 /** An entry of a menu. Without a label it divides, with a heading it names what follows. */
 class Entry(
     val label: String? = null, val symbol: String? = null, val detail: String? = null, val heading: String? = null, val on: Boolean? = null,
-    val danger: Boolean = false, val enabled: Boolean = true, val choices: List<Entry>? = null, val stays: Boolean = false, val pick: () -> Unit = {},
+    val danger: Boolean = false, val enabled: Boolean = true, val choices: List<Entry>? = null, val stays: Boolean = false,
+    /** A small field of this colour instead of a sign, and the colour of its edge. */
+    val swatch: Pair<Color, Color>? = null, val pick: () -> Unit = {},
 )
+
+/** The entry whose choices are shown after these steps into the menu. */
+fun List<Entry>.below(way: List<String>): Entry? = way.fold(null as Entry?) { at, label -> (if (at == null) this else at.choices.orEmpty()).firstOrNull { it.label == label } }
+
+/** The edge has the ink of the same colour, or the pale ones look alike. */
+@Composable
+fun SwatchView(swatch: Pair<Color, Color>) = Box(Modifier.size(20.dp).background(swatch.first, RoundedCornerShape(5.dp)).border(1.dp, swatch.second.copy(alpha = 0.55f), RoundedCornerShape(5.dp)))
 
 @Composable
 fun EntryMenu(open: Boolean, entries: List<Entry>, offset: IntOffset = IntOffset.Zero, close: () -> Unit) {
-    var deeper by remember(open) { mutableStateOf<String?>(null) }
+    var way by remember(open) { mutableStateOf(emptyList<String>()) }
     val density = LocalDensity.current
     val at = with(density) { androidx.compose.ui.unit.DpOffset(offset.x.toDp(), offset.y.toDp()) }
     DropdownMenu(open && entries.isNotEmpty(), close, Modifier.widthIn(min = 220.dp, max = 320.dp), at, shape = RoundedCornerShape(18.dp), containerColor = palette.panel, shadowElevation = 10.dp) {
-        val inside = entries.firstOrNull { it.label != null && it.label == deeper }
+        val inside = entries.below(way)
         if (inside != null) {
-            MenuLine(Entry(inside.label, "chevron.backward")) { deeper = null }
+            MenuLine(Entry(inside.label, "chevron.backward")) { way = way.dropLast(1) }
             HorizontalDivider(color = palette.line)
         }
         (inside?.choices ?: entries).forEachIndexed { index, entry ->
@@ -215,7 +225,7 @@ fun EntryMenu(open: Boolean, entries: List<Entry>, offset: IntOffset = IntOffset
                 if (index > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.line)
                 entry.heading?.takeIf { it.isNotEmpty() }?.let { Words(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Type.foot.semi(), palette.quiet) }
             } else MenuLine(entry) {
-                if (entry.choices != null) deeper = entry.label else { entry.pick(); if (!entry.stays) close() }
+                if (entry.choices != null) way = way + entry.label else { entry.pick(); if (!entry.stays) close() }
             }
         }
     }
@@ -227,7 +237,7 @@ private fun MenuLine(entry: Entry, act: () -> Unit) {
     DropdownMenuItem(
         { Column { Words(entry.label ?: "", style = Type.body, color = color); entry.detail?.takeIf { it.isNotEmpty() }?.let { Words(it, style = Type.foot, color = palette.quiet) } } },
         act, Modifier.alpha(if (entry.enabled) 1f else 0.4f).semantics { if (entry.on == true) stateDescription = "Selected" },
-        leadingIcon = entry.symbol?.let { { SignView(it, size = 21.dp, color = color) } },
+        leadingIcon = entry.swatch?.let { { SwatchView(it) } } ?: entry.symbol?.let { { SignView(it, size = 21.dp, color = color) } },
         trailingIcon = if (entry.choices != null) { { SignView("chevron.forward", size = 15.dp, color = palette.quiet) } } else if (entry.on == true) { { SignView("checkmark", size = 19.dp, color = palette.accent) } } else null,
         enabled = entry.enabled, contentPadding = PaddingValues(horizontal = 16.dp),
     )

@@ -236,14 +236,23 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         send(spot, "op" to "table", "do" to "leave")
     }
 
-    private fun run(what: String, spot: TableSpot) {
+    private fun run(what: String, spot: TableSpot, vararg more: Pair<String, Any?>) {
         val writes = at?.id == spot.id
         if (writes) say()
         if (writes && what == "delete") { at = null; release() }
-        if (writes && what != "delete") send(spot, "op" to "table", "do" to what, "write" to true) else send(spot, "op" to "table", "do" to what)
+        if (writes && what != "delete") send(spot, "op" to "table", "do" to what, "write" to true, *more) else send(spot, "op" to "table", "do" to what, *more)
     }
 
-    fun options(sheet: TableSheet, row: Int, col: Int): List<Entry> {
+    /** The colours that can lie behind a cell, its row or its column. `now` has the check. */
+    private fun grounds(colors: Palette, spot: TableSpot, now: String?, whole: String? = null): List<Entry> = (listOf<String?>(null) + Colors).map { name ->
+        val color = name?.let { it + PageInk.GROUND }
+        Entry(name?.replaceFirstChar(Char::uppercase) ?: "Default", on = whole == null && color == now?.takeIf { it != "default" }, swatch = (name?.let { colors.grounds[it] } ?: colors.paper) to (name?.let { colors.inks[it] } ?: colors.quiet)) {
+            shell.haptics.play(Haptics.Kind.Selection)
+            run("color", spot, *listOfNotNull(color?.let { "color" to it }, whole?.let { "whole" to it }).toTypedArray())
+        }
+    }
+
+    fun options(colors: Palette, sheet: TableSheet, row: Int, col: Int): List<Entry> {
         val words = sheet.plain(row, col)
         val read = sheet.runs(row, col).mapNotNull { run -> run.link?.let { link -> Entry("Open “${run.t}”", "link") { field.follow(link) } } } +
             listOfNotNull(if (words.isEmpty()) null else Entry("Copy", "doc.on.doc") { copy(shell.context, shell.haptics, words) })
@@ -253,6 +262,8 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
             Entry(label, symbol, on = on, danger = danger, enabled = enabled) { shell.haptics.play(if (danger) Haptics.Kind.Medium else Haptics.Kind.Soft); run(what, spot) }
         return (if (read.isEmpty()) read else read + Entry()) + listOf(
             act("Add row below", "table.row.below", "row"), act("Add column to the right", "table.column.right", "column"), Entry(),
+            // The whole row and column first, or they would lie below nine colours.
+            Entry("Color", "paintpalette", choices = listOf(Entry("Whole row", choices = grounds(colors, spot, null, "row")), Entry("Whole column", choices = grounds(colors, spot, null, "column")), Entry()) + grounds(colors, spot, sheet.color(row, col))), Entry(),
             act("Header row", null, "headerRow", on = sheet.headerRow), act("Header column", null, "headerColumn", on = sheet.headerColumn), Entry(),
             act("Delete row", "trash", "deleteRow", true, enabled = sheet.rows.size > 1), act("Delete column", "trash", "deleteColumn", true, enabled = sheet.cols > 1), act("Delete table", "trash", "delete", true),
         )
@@ -397,7 +408,7 @@ private fun TableCell(tables: PageTables, sheet: TableSheet, measure: TableMeasu
     var menu by remember { mutableStateOf<List<Entry>?>(null) }
     var held by remember { mutableStateOf(IntOffset.Zero) }
     val tap by rememberUpdatedState { at: Offset? -> tables.tap(sheet, row, col, at?.let { measure.letter(row, col, width, it) }) }
-    val hold by rememberUpdatedState { at: Offset -> held = IntOffset(at.x.toInt(), at.y.toInt() - height); menu = tables.options(sheet, row, col).takeIf { it.isNotEmpty() } }
+    val hold by rememberUpdatedState { at: Offset -> held = IntOffset(at.x.toInt(), at.y.toInt() - height); menu = tables.options(colors, sheet, row, col).takeIf { it.isNotEmpty() } }
     Box(Modifier.offset { IntOffset(plan.lefts[col], plan.tops[row]) }.size(with(density) { width.toDp() }, with(density) { height.toDp() }).background(ground(colors, sheet, row, col))
         .pointerInput(Unit) { detectTapGestures(onLongPress = { hold(it) }, onTap = { tap(it) }) }
         .clearAndSetSemantics {
@@ -463,16 +474,20 @@ private fun CellField(tables: PageTables, sheet: TableSheet, plan: TablePlan, ed
 fun TableBar(shell: Shell, tables: PageTables, doc: PageDoc, modifier: Modifier = Modifier) {
     val spot = tables.at ?: return
     val sheet = doc.tables[spot.id] ?: return
+    val colors = palette
     var more by remember(spot.id) { mutableStateOf(false) }
+    var way by remember(spot, more) { mutableStateOf(emptyList<String>()) }
     Column(modifier) {
         // A menu would take the keyboard away, and with it the cell from under the eyes.
         if (more) Plate {
             Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(6.dp).semantics { testTag = "table-options" }) {
-                val entries = remember(sheet.version, spot) { tables.options(sheet, spot.row, spot.col) }
-                entries.forEach { entry ->
+                val entries = remember(sheet.version, spot, colors) { tables.options(colors, sheet, spot.row, spot.col) }
+                val inside = entries.below(way)
+                if (inside?.label != null) PanelLine(inside.label, "chevron.backward", Modifier.fillMaxWidth()) { way = way.dropLast(1) }
+                (inside?.choices ?: entries).forEach { entry ->
                     val label = entry.label
                     if (label == null) Box(Modifier.padding(vertical = 4.dp).fillMaxWidth().height(1.dp).background(palette.line))
-                    else if (entry.enabled) PanelLine(label, if (entry.on == true) "checkmark" else entry.symbol, Modifier.fillMaxWidth(), if (entry.danger) palette.danger else palette.text, entry.on == true) { more = false; entry.pick() }
+                    else if (entry.enabled) PanelLine(label, if (entry.on == true) "checkmark" else entry.symbol ?: if (entry.choices != null) "chevron.forward" else null, Modifier.fillMaxWidth(), if (entry.danger) palette.danger else palette.text, entry.on == true, entry.swatch) { if (entry.choices != null) way = way + label else { more = false; entry.pick() } }
                 }
             }
         }

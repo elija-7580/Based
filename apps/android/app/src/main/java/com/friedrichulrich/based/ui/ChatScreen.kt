@@ -228,7 +228,7 @@ private fun Mark(store: Store, model: TurnModel) {
     var open by remember { mutableStateOf(false) }
     Column(Modifier.animateContentSize(), Arrangement.spacedBy(10.dp)) {
         Unfold(open, { store.haptics.play(Haptics.Kind.Selection); open = !open }) { Words(model.label ?: "", Modifier.weight(1f, false), Type.sub, palette.quiet) }
-        if (open) model.pieces.orEmpty().forEach { Quietly { AnswerView(it.blocks.orEmpty()) } }
+        if (open) model.pieces.orEmpty().forEach { Quietly { AnswerView(it.blocks.orEmpty(), store = store) } }
     }
 }
 
@@ -273,9 +273,9 @@ private fun Answered(store: Store, model: TurnModel, reading: Boolean, use: (Str
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
         model.activity?.let { ActivityLine(store, model.id, it) }
         model.pieces.orEmpty().forEach { piece ->
-            piece.blocks?.let { AnswerView(it) }
+            piece.blocks?.let { AnswerView(it, store = store) }
             piece.steps?.let { Steps(store, model.id, it) }
-            piece.thought?.let { Quoted { CompositionLocalProvider(LocalTextStyle provides Type.sub) { AnswerView(it) } } }
+            piece.thought?.let { Quoted { CompositionLocalProvider(LocalTextStyle provides Type.sub) { AnswerView(it, store = store) } } }
             piece.artifact?.let { artifact ->
                 Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "artifact", model.id, piece.id) }.fillMaxWidth().card().padding(horizontal = 16.dp, vertical = 12.dp).semantics { testTag = "chat-artifact" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     SignView(artifact.symbol, size = 25.dp, color = palette.quiet)

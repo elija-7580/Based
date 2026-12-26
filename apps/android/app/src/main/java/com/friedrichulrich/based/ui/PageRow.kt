@@ -241,7 +241,7 @@ private fun Activity(shell: Shell, model: TalkModel, ask: (Asked) -> Unit) = Col
                         Words(post.`when`, Modifier.weight(1f), Type.sub, palette.quiet, 1)
                         if (post.source != null) MenuBox({ listOf(Entry("Edit", "pencil") { soft { ask(Asked.Edit(post)) } }, Entry("Delete", "trash", danger = true) { ask(Asked.Remove(post)) }) }) { SignButton("ellipsis", "Comment actions", Modifier.height(28.dp), color = palette.quiet, act = it) }
                     }
-                    AnswerView(post.text.orEmpty())
+                    AnswerView(post.text.orEmpty(), store = store, part = Part.talk)
                 }
             }
         }
