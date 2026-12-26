@@ -93,7 +93,7 @@ final class ArtifactFrame: NSObject, WKNavigationDelegate, WKScriptMessageHandle
 
     private func tell(_ what: String, from view: WKWebView) {
         guard view === page, let id else { return }
-        store.call(ScreenStore.Part.frame.rawValue, what, [id])
+        store.call(ScreenStore.Part.frame.rawValue, what, [id], nil)
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
