@@ -465,7 +465,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         if turned { item.titleView = root ? capsules : nil }
         // iOS may keep the view it was given and show it again beside a later title.
         if searched { place.isHidden = true }
-        let title = !root && (state.screen == nil ? state.showsTitle : stage.scrolled || ScreenStage.isChat(state.screen) || state.screen == "graph") ? store.heading(state.screen) ?? state.title : ""
+        let title = !root && (state.screen == nil ? state.showsTitle : stage.scrolled || ScreenStage.isChat(state.screen) || state.screen == "graph" || ScreenStage.isBoard(state.screen)) ? store.heading(state.screen) ?? state.title : ""
         if item.title != title { item.title = title }
         if old == nil || turned || old?.back != state.back || old?.root != state.root { item.leftBarButtonItem = root ? nil : way(state.back) }
         if old == nil || turned || old?.actions != state.actions || old?.screen != state.screen {

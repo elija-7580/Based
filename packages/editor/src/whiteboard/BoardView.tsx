@@ -4,17 +4,18 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { registerContextItems } from "@based/ui/native";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
-import { boardFileView, boardPagesWithoutCard, continueList, insertBoardPageCards, isShape, screenToWorld, zoomLabel, type Camera, type ConnectorShape, type WBShape, type WorkspaceStore } from "@based/core";
+import { boardPagesWithoutCard, continueList, insertBoardPageCards, isShape, screenToWorld, zoomLabel, type Camera, type WBShape, type WorkspaceStore } from "@based/core";
 import { BlockIcon, type BlockIconName } from "../blocks/icons.js";
-import { BOARD_TOOLS, BoardController, FILL_COLORS, HIGHLIGHT_COLORS, isEditTool, minimapTransform, PEN_COLORS, SNAP_HOLD_MS, STROKE_COLORS, type BoardEdit, type BoardFile, type BoardTool, type ColorRow } from "./controller.js";
+import { BOARD_TOOLS, BoardController, FILL_COLORS, isEditTool, minimapTransform, PEN_COLORS, SNAP_HOLD_MS, STROKE_COLORS, type BoardEdit, type BoardTool, type ColorRow } from "./controller.js";
 import { BoardImageCache } from "./images.js";
-import { BoardPdfCache, pdfPageSizes } from "./pdf.js";
+import { BoardPdfCache } from "./pdf.js";
 import { BoardTextCache } from "./texts.js";
 import { PREVIEW_HEADER } from "./render.js";
 import { boardTaskAt, boardTextHeight } from "./markdown.js";
 import { PASTE_TEXT_MAX } from "./controller.js";
 import { drawBoardObjects, drawBoardOverlay, drawLiveInk, drawMinimap, fillToken, highlightToken, penToken, readBoardTheme, type BoardTheme } from "./render.js";
 import { BoardSession } from "./session.js";
+import { boardCameras as cameras, COLOR_NAMES, EDIT_TYPE, highlightPalette, isEmbed, LINE_SHAPES, loadPresets, PRESETS_MAX, readBoardFiles, ROW_LABEL, samePreset, saveBoardFile, storePresets, WIDTH_NAMES, type InkPreset } from "./surface.js";
 import "./board.css";
 
 export interface BoardViewProps {
@@ -46,20 +47,6 @@ export interface BoardEmbed {
   bindCamera?: ((read: (() => Camera) | undefined) => void) | undefined;
 }
 
-/** Gemerkte Stifte je Gerät (höchstens so viele). */
-interface InkPreset { tool: "pen" | "highlighter"; color: string; width: number }
-const PRESETS_KEY = "based.board.pens";
-const PRESETS_MAX = 5;
-function loadPresets(): InkPreset[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(PRESETS_KEY) ?? "[]");
-    return Array.isArray(raw) ? raw.filter((p): p is InkPreset => !!p && (p.tool === "pen" || p.tool === "highlighter") && typeof p.color === "string" && typeof p.width === "number").slice(0, PRESETS_MAX) : [];
-  } catch {
-    return [];
-  }
-}
-const samePreset = (a: InkPreset, b: InkPreset) => a.tool === b.tool && a.color === b.color && a.width === b.width;
-
 interface FileHost {
   upload: ((file: File) => Promise<string>) | undefined; resolve: ((url: string) => Promise<string>) | undefined; titles?: ReadonlyMap<string, string> | undefined;
   pickPage?: (() => Promise<string | undefined>) | undefined; renderPage?: ((pageID: string, editable: boolean) => ReactNode) | undefined;
@@ -71,9 +58,6 @@ const HTML_PREVIEW_BYTES = 2 * 1024 * 1024;
 const EMBEDS_MAX = 4;
 /** Vorschau ohne Netz und ohne Skripte: die Datei darf nichts nachladen und nichts ausführen. */
 const HTML_GUARD = `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; media-src data: blob:; style-src 'unsafe-inline'; font-src data:"><base target="_blank">`;
-const isEmbed = (o: { kind: string; style?: Record<string, unknown> | undefined }) =>
-  (o.kind === "file" && (o.style?.view === "html" || o.style?.view === "video" || o.style?.view === "audio")) || (o.kind === "page" && o.style?.full === true);
-
 /** Eingebetteter Inhalt einer Vorschau-Karte (HTML, Video, Audio) – nur da, solange die Karte zu sehen ist. */
 function BoardEmbed({ obj, camera, active, resolve, renderPage }: { obj: WBShape; camera: Camera; active: boolean; resolve: ((url: string) => Promise<string>) | undefined; renderPage?: ((pageID: string, editable: boolean) => ReactNode) | undefined }) {
   const view = obj.kind === "page" ? "page" : String(obj.style?.view);
@@ -113,36 +97,11 @@ function BoardEmbed({ obj, camera, active, resolve, renderPage }: { obj: WBShape
   );
 }
 
-/** Maße eines Bildes lesen, ohne es ganz zu entpacken zu behalten. */
-async function imageSize(file: File): Promise<{ width: number; height: number } | undefined> {
-  if (!file.type.startsWith("image/") || typeof createImageBitmap !== "function") return undefined;
-  try {
-    const bmp = await createImageBitmap(file);
-    const size = { width: bmp.width, height: bmp.height };
-    bmp.close();
-    return size;
-  } catch {
-    return undefined; // z. B. SVG in manchen Browsern, kaputte Datei: dann eben als Dateikarte
-  }
-}
-
 const TOOL_ICONS: Record<BoardTool, BlockIconName> = {
   select: "boardSelect", hand: "boardHand", pen: "boardPen", highlighter: "boardHighlighter", eraser: "boardEraser", lasso: "boardLasso",
   text: "boardText", note: "boardNote", shape: "boardShape", connector: "boardConnector", frame: "boardFrame",
 };
-const COLOR_NAMES: Record<string, string> = {
-  ink: "Default", gray: "Gray", brown: "Brown", orange: "Orange", green: "Green", blue: "Blue", purple: "Purple", pink: "Pink", red: "Red",
-  sky: "Sky", rose: "Rose", mint: "Mint", calm: "Calm", lilac: "Lilac",
-};
-/** Textmarker-Farben ohne die eigene Marker-Farbe (die gehört den Agenten, Entwurf „Based – Whiteboard“). */
-function highlightPalette(): readonly string[] {
-  const own = typeof document === "undefined" ? undefined : document.documentElement.dataset.marker;
-  return HIGHLIGHT_COLORS.filter((c) => c !== own);
-}
 const tokenOf = (row: ColorRow, c: string) => (row === "fill" ? fillToken(c) : row === "highlight" ? highlightToken(c) : penToken(c));
-const ROW_LABEL: Record<ColorRow, string> = { stroke: "Color", fill: "Fill", highlight: "Highlight" };
-/** Formen einer Verbindung im Kontextmenü (Seiteninhalt BSD-267: gebogen ist Standard). */
-const LINE_SHAPES: readonly (readonly [ConnectorShape, string])[] = [["curved", "Curved line"], ["straight", "Straight line"], ["elbow", "Elbow line"]];
 /** Hinweise zum Werkzeug: jeder nur beim ersten Mal (Elija 17.11.: „nur einmal als Einleitung“). */
 const HINTS_KEY = "based.board.hintsSeen";
 function hintSeen(tool: string): boolean {
@@ -155,8 +114,6 @@ function markHintSeen(tool: string) {
     localStorage.setItem(HINTS_KEY, JSON.stringify([...seen]));
   } catch { /* ohne Speicher: dann eben wieder */ }
 }
-const WIDTH_NAMES = ["Fine", "Medium", "Bold"] as const;
-/** Schrift des Eingabefelds je Objektart – dieselben Maße, mit denen render.ts den Text zeichnet. */
 /** Text-Eingabefeld so hoch wie sein Inhalt. */
 const grow = (t: HTMLTextAreaElement) => { t.style.height = "auto"; t.style.height = `${t.scrollHeight}px`; };
 /** Steht die Einfügemarke in einer Listenzeile? (Dann rückt Tab ein, statt den nächsten Zettel anzulegen.) */
@@ -210,16 +167,10 @@ function markdownKey(e: ReactKeyboardEvent<HTMLTextAreaElement>): boolean {
   } else replaceRange(t, a, b, `${wrap}${inner}${wrap}`, [a + wrap.length, b + wrap.length]);
   return true;
 }
-const EDIT_TYPE: Record<BoardEdit["kind"], { size: number; weight: number; leading: number; pad: number }> = {
-  text: { size: 17, weight: 400, leading: 1.5, pad: 0 }, note: { size: 15, weight: 500, leading: 1.4, pad: 14 }, shape: { size: 14, weight: 500, leading: 1.4, pad: 12 },
-  frame: { size: 13, weight: 600, leading: 1.4, pad: 14 }, connector: { size: 12, weight: 500, leading: 1.4, pad: 6 },
-};
 /** Sobald in dieser Sitzung ein Stift benutzt wurde, verschiebt der Finger (statt zu zeichnen). */
 let penSeen = false;
 /** Obergrenze der Canvas-Pixel: große Bildschirme mit hoher Dichte zeichnen mit etwas weniger Auflösung statt zu ruckeln. */
 const MAX_CANVAS_PIXELS = 9_000_000;
-/** Kamera je Board für diese Sitzung der App merken (Tab-Wechsel, Vor/Zurück). */
-const cameras = new Map<string, Camera>();
 const isApple = () => typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform ?? "");
 const modKey = (key: string) => (isApple() ? `⌘${key}` : `Ctrl+${key}`);
 
@@ -240,17 +191,7 @@ export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl,
       camera: embedCamera.current ?? cameras.get(pageID),
       onOpenPage: (id) => openPage.current?.(id),
       taskAt: boardTaskAt,
-      // Öffnen heißt sichern: eine Datei (etwa HTML) läuft nie im Fenster der App.
-      onOpenFile: (o) => {
-        const resolve = host.current.resolve;
-        if (!o.ref || !resolve) return;
-        void resolve(o.ref).then((url) => {
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = String(o.style?.name ?? "file");
-          a.click();
-        }).catch(() => undefined);
-      },
+      onOpenFile: (o) => saveBoardFile(o, host.current.resolve),
     });
     setCtl(controller);
     return () => {
@@ -297,7 +238,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
   // Ein umbenannter Seitentitel soll auf seiner Karte gleich stimmen.
   useEffect(() => { ctl.refresh(); }, [ctl, titles]);
   const [presets, setPresets] = useState<InkPreset[]>(loadPresets);
-  const savePresets = (next: InkPreset[]) => { setPresets(next); try { localStorage.setItem(PRESETS_KEY, JSON.stringify(next)); } catch { /* Speicher voll oder gesperrt: gilt dann nur für diese Sitzung */ } };
+  const savePresets = (next: InkPreset[]) => { setPresets(next); storePresets(next); };
   const picker = useRef<HTMLInputElement>(null);
   // Gleichbleibende Funktion für die eingebetteten Vorschauen (die App reicht bei jedem Zeichnen eine neue herein).
   const resolveFile = useRef((url: string) => host.current.resolve?.(url) ?? Promise.reject(new Error("no file store"))).current;
@@ -308,20 +249,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
     if (!upload || ctl.readOnly || list.length === 0) return;
     setBusyFiles((n) => n + list.length);
     try {
-      const done: BoardFile[] = [];
-      for (const file of list) {
-        try {
-          const name = file.name || "Untitled", mime = file.type || "application/octet-stream";
-          const view = boardFileView(name, mime);
-          // PDF: Seitenmaße lesen, damit jede Seite als eigenes Objekt in ihrer Form entsteht. Scheitert das
-          // (verschlüsselt, kaputt), bleibt es eine Dateikarte.
-          const [ref, size, pages] = await Promise.all([
-            upload(file), view === "image" ? imageSize(file) : undefined,
-            view === "pdf" ? file.arrayBuffer().then(pdfPageSizes).catch(() => undefined) : undefined,
-          ]);
-          done.push({ ref, name, mime, size: file.size, ...(size ?? {}), ...(pages?.length ? { pages } : {}) });
-        } catch { /* diese Datei ließ sich nicht ablegen; die anderen kommen trotzdem */ }
-      }
+      const done = await readBoardFiles(list, upload);
       ctl.addFiles(done, at ? screenToWorld(ctl.camera, at) : undefined);
     } finally {
       setBusyFiles((n) => n - list.length);
