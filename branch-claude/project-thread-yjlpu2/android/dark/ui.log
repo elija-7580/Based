@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798246566694.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798261717917.json
 
-BUILD SUCCESSFUL in 18s
+BUILD SUCCESSFUL in 26s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -90,30 +90,6 @@ Performing Streamed Install
 Success
 Night mode: yes
 == firstStart (dark)
-FAILED: firstStart (dark)
-
-com.friedrichulrich.based.BasedUITest:
-Error in firstStart(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-Missing: Continue
-Missing: Continue
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
-
-
-Time: 33.941
-There was 1 failure:
-1) firstStart(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-Missing: Continue
-Missing: Continue
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == walk (dark)
 FAILED: walk (dark)
 
@@ -149,97 +125,43 @@ Search opened without the keyboard
 Missing: back
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
 
 
-Time: 430.41
+Time: 461.16
 There was 1 failure:
 1) walk(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
 == views (dark)
 == page (dark)
-FAILED: page (dark)
-
-com.friedrichulrich.based.BasedUITest:
-Error in page(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-The page says “sk about the studio|Light|Heating||## Costs|Rent and vanA|” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|”
-The page says “sk about the studio|Light|Heating||## Costs|Rent and van|A|Call the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
-Missing: Color
-Missing: Color
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
-
-
-Time: 114.349
-There was 1 failure:
-1) page(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-The page says “sk about the studio|Light|Heating||## Costs|Rent and vanA|” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|”
-The page says “sk about the studio|Light|Heating||## Costs|Rent and van|A|Call the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
-Missing: Color
-Missing: Color
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == row (dark)
 FAILED: row (dark)
 
 com.friedrichulrich.based.BasedUITest:
 Error in row(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-Missing: Search or create
 The sub-task “Label the boxes” is missing
 The sub-task “Wrap the glasses” is missing
-Missing: Write a comment
-Missing: Send
+The comment is missing
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
 
 
-Time: 126.172
+Time: 120.973
 There was 1 failure:
 1) row(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
-Missing: Search or create
 The sub-task “Label the boxes” is missing
 The sub-task “Wrap the glasses” is missing
-Missing: Write a comment
-Missing: Send
+The comment is missing
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
 
 FAILURES!!!
 Tests run: 1,  Failures: 1
 == calendar (dark)
-FAILED: calendar (dark)
-
-com.friedrichulrich.based.BasedUITest:
-Error in calendar(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-The next day did not come
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
-
-
-Time: 76.588
-There was 1 failure:
-1) calendar(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-The next day did not come
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == mail (dark)
 FAILED: mail (dark)
 
@@ -248,81 +170,39 @@ Error in mail(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
 Missing: Archive
 The archived mail stays
-Missing: the newsletter
-Missing: the long conversation
-Missing: Reply
-No sheet to write in
-Missing: compose-text
-Missing: Send
-No field for the addresses
+The answer was not sent
+Missing: back
+Missing: the button for something new
 Missing: the person offered
 A word was taken for an address
 Deleting the word took the address before it
 Missing: Subject
-Missing: the text
-Missing: Close
-What was written goes without a question
-Missing: Save draft
+The sheet stays after saving
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
 
 
-Time: 255.096
+Time: 168.401
 There was 1 failure:
 1) mail(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
 Missing: Archive
 The archived mail stays
-Missing: the newsletter
-Missing: the long conversation
-Missing: Reply
-No sheet to write in
-Missing: compose-text
-Missing: Send
-No field for the addresses
+The answer was not sent
+Missing: back
+Missing: the button for something new
 Missing: the person offered
+A word was taken for an address
+Deleting the word took the address before it
+Missing: Subject
+The sheet stays after saving
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:145)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
 == chat (dark)
 == panel (dark)
-FAILED: panel (dark)
-
-com.friedrichulrich.based.BasedUITest:
-Error in panel(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-Missing: back
-Missing: back
-Missing: back
-Missing: back
-Missing: capsule home
-Missing: the sign of the workspace
-Missing: Projects
-Projects is not drawn by Compose
-Missing: back
-Missing: back
-Missing: back
-Missing: back
-Missing: back
-Missing: capsule home
-Missing: the sign of the workspace
-Missing: Connections
-Connections is not drawn by Compose
-Missing: back
-Missing: back
-Missing: back
-Missing: back
-Missing: back
-Missing: capsule home
-Missing: the sign of the workspace
-Missing: People
-People is not drawn by Compose
-Missing: back
-Missing: back
-Missing: back
-Missing: back
-Missing: back
-Missing: capsule home
-Missing: the sign of the workspace
-Missing: Settings
-Settings is not drawn by Compose
-Missing: Appearance
 == looks (dark)
