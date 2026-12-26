@@ -92,20 +92,29 @@ export const isMeetingPart = (b: Block): boolean => b.type === "meetingSection" 
 
 /**
  * Was von diesen Zeilen gelöscht werden darf. Eine Besprechung geht nur ganz: wenn alles gewählt ist, was von ihr dasteht.
- * Mit einer synchronisierten Kopie geht nur sie, nie der Inhalt ihres Originals auf einer anderen Seite.
+ * Nimmt sie gerade auf, bleibt auch der Block stehen, unter dem sie liegt. Reicht die Auswahl über den Rand einer
+ * synchronisierten Kopie, geht höchstens die Kopie, nie der Inhalt ihres Originals auf einer anderen Seite.
  */
 export function flatDoomed(store: WorkspaceStore, lines: readonly FlatLine[], ids: ReadonlySet<string>, meetings?: FlatMeetings): Set<string> {
-  const out = new Set(ids);
+  const out = new Set(ids), vias = lines.filter((l) => ids.has(l.id)).map((l) => l.via ?? []);
+  /** So viele Kopien umschließen die ganze Auswahl. */
+  const within = vias.reduce((n, via) => { let same = 0; while (same < n && via[same] === vias[0]![same]) same++; return same; }, vias[0]?.length ?? 0);
   lines.forEach((l, i) => {
     if (!out.has(l.id)) return;
-    if (l.via?.some((copy) => ids.has(copy))) { out.delete(l.id); return; }
+    if ((l.via?.length ?? 0) > within) { out.delete(l.id); return; }
     if (isMeetingPart(l.block)) { out.delete(l.id); return; }
-    if (l.block.type !== "meeting" || !meetings) return;
+    if (!meetings) return;
+    if (l.block.type !== "meeting") { if (recordsBelow(store, l.id, meetings)) out.delete(l.id); return; }
     let whole = !meetings.busy?.(l.id);
     for (let n = i + 1; whole && n < lines.length && isWithin(store, lines[n]!.block, l.id); n++) whole = ids.has(lines[n]!.id);
     if (!whole) out.delete(l.id);
   });
   return out;
+}
+
+/** Läuft unter diesem Block eine Aufnahme, auch in etwas Zugeklapptem? */
+function recordsBelow(store: WorkspaceStore, id: string, meetings: FlatMeetings): boolean {
+  return !!meetings.busy && liveChildren(store, id).some((child) => (store.blocks.get(child)?.type === "meeting" && meetings.busy!(child)) || recordsBelow(store, child, meetings));
 }
 
 function isWithin(store: WorkspaceStore, b: Block, meetingID: string): boolean {
@@ -148,7 +157,9 @@ export function flatRoots(store: WorkspaceStore, lines: readonly FlatLine[], ids
   // Mit einer Kopie ist ihr Inhalt schon gemeint.
   const shown = new Set(lines.filter((l) => l.via?.some((copy) => chosen.has(copy))).map((l) => l.id));
   if (ids.length > 1) for (const l of lines) {
-    for (let id = parentBlockID(l.block), n = 0; id && n < 1000; id = parentBlockID(store.blocks.get(id)!), n++) {
+    // Was man durch eine Kopie sieht, endet an ihrem Original: Die Spalten darum stehen auf dessen Seite.
+    const copy = store.blocks.get(l.via?.at(-1) ?? ""), home = copy && copyOf(store, copy)?.id;
+    for (let id = parentBlockID(l.block), n = 0; id && id !== home && n < 1000; id = parentBlockID(store.blocks.get(id)!), n++) {
       if (!store.blocks.has(id)) break;
       if (store.blocks.get(id)!.type !== "columnList") continue;
       const inside = all.get(id);

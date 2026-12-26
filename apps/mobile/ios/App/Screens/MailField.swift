@@ -441,21 +441,24 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
             input.clearButtonMode = .whileEditing
             input.accessibilityIdentifier = "mail-link"
         }
+        let words = (view.textStorage.string as NSString).substring(with: at)
         ask.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.focus() })
-        if !old.isEmpty { ask.addAction(UIAlertAction(title: "Remove link", style: .destructive) { [weak self] _ in self?.connect(at, "", "") }) }
+        if !old.isEmpty { ask.addAction(UIAlertAction(title: "Remove link", style: .destructive) { [weak self] _ in self?.connect(at, words, "", "") }) }
         ask.addAction(UIAlertAction(title: "Done", style: .default) { [weak self, weak ask] _ in
             let typed = (ask?.textFields?.first?.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard let self else { return }
-            if typed.isEmpty { if old.isEmpty { self.focus() } else { self.connect(at, "", "") }; return }
+            if typed.isEmpty { if old.isEmpty { self.focus() } else { self.connect(at, words, "", "") }; return }
             self.address?(typed) { [weak self] href in
-                if let href { self?.connect(at, href, typed) } else { self?.refuse() }
+                if let href { self?.connect(at, words, href, typed) } else { self?.refuse() }
             }
         })
         host.present(ask, animated: true)
     }
 
-    private func connect(_ at: NSRange, _ href: String, _ typed: String) {
+    /// Only where the words still stand: the workspace may have written the text anew in the meantime.
+    private func connect(_ at: NSRange, _ words: String, _ href: String, _ typed: String) {
         focus()
+        guard let storage = view?.textStorage, at.upperBound <= storage.length, (storage.string as NSString).substring(with: at) == words else { return }
         if at.length == 0 {
             var look = typing
             look.link = href

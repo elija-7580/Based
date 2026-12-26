@@ -101,7 +101,9 @@ function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string
     if (still.current) return;
     const ok = store.databases.has(id) || await client.includeDatabase(pageID, id).catch(() => false), a = store.blocks.get(asked.after);
     const made = ok && a && !still.current ? createLinkedView(store, id, a.parent, "table", { position: { after: a.id } }) : undefined;
-    if (made && a && asked.replace && a.trashedAt === undefined) store.transact("Remove empty block", (tx) => tx.remove(`block:${a.id}`));
+    // Nur der leere Absatz, der dafür dastand: Ein anderes Gerät kann inzwischen darin geschrieben haben.
+    const empty = a && a.trashedAt === undefined && cmd.isFlatText(a) && !plainText(a.text) && !store.children("b:" + a.id).length;
+    if (made && a && asked.replace && empty) store.transact("Remove empty block", (tx) => tx.remove(`block:${a.id}`));
   };
   useNativeForm(asked && describe(asked, asked.kind === "database" ? "" : store.blocks.get(asked.id)?.type ?? "", store, found, fault), {
     set: (_, value) => { if (asked) { ask({ ...asked, text: String(value) }); setFault(undefined); } },

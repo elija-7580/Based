@@ -101,6 +101,15 @@ describe("Besprechung auf einer Seite der App", () => {
     expect(a.shape()).toEqual(["m", "ns"]);
   });
 
+  it("lässt sich auch auf einer inzwischen gesperrten Seite anhalten", async () => {
+    const a = open({ readOnly: true });
+    a.tape!.set({ recording: true, meetingID: "m", roles: ["microphone"] });
+    await a.settle();
+    expect(a.head().buttons).toMatchObject([{ id: "pause" }, { id: "stop", primary: true }]);
+    await a.act("m", "stop");
+    expect(a.tape!.calls).toEqual(["stop"]);
+  });
+
   it("nimmt woanders auf: kein zweiter Start, kein Griff in die fremde Aufnahme", async () => {
     const a = open({ meeting: DONE });
     a.tape!.set({ recording: true, meetingID: "other" });

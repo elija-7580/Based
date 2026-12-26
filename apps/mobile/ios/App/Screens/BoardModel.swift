@@ -177,6 +177,12 @@ final class BoardDoc {
         guard let feed = patch["feed"] as? String, let rev = patch["rev"] as? Int, let set = patch["set"] as? [[String: Any]], let gone = patch["gone"] as? [String] else { return false }
         let first = patch["first"] as? Bool == true
         guard first || feed == self.feed && rev == self.rev + 1 else { return false }
+        // Read before anything changes: a piece counts as a whole or not at all.
+        var read: [BoardItem] = []
+        for value in set {
+            guard let item = BoardItem(value, old: first ? nil : (value["id"] as? String).flatMap { items[$0] }) else { return false }
+            read.append(item)
+        }
         self.feed = feed
         self.rev = rev
         if first {
@@ -193,9 +199,8 @@ final class BoardDoc {
             spoil(old.reach)
             sorts = true
         }
-        for value in set {
-            let old = (value["id"] as? String).flatMap { items[$0] }
-            guard let item = BoardItem(value, old: old) else { return false }
+        for item in read {
+            let old = items[item.id]
             items[item.id] = item
             placed[item.id] = item
             if !first { spoil(item.reach) }

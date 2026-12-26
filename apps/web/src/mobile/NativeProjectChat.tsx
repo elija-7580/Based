@@ -60,9 +60,11 @@ export function NativeProjectChat({ snap, projectID, entries, status, history, c
 }
 
 function Thread({ snap, project, entries, status, history, pick }: { snap: AgentSnapshot; project: AgentSnapshot["projects"][number]; entries: readonly Entry[]; status: string; history: History; pick: () => void }) {
-  const shelf = useShelf(), artifact = useShelfOpen(), sent = useRef(new Map<string, string>()), order = useRef("");
+  const shelf = useShelf(), artifact = useShelfOpen(), sent = useRef(new Map<string, string>()), order = useRef(""), told = useRef(project.id);
   const turns = projectTurns(entries, (id) => snap.projects.find((p) => p.id === id)?.name);
   useEffect(() => {
+    // Ein anderes Projekt: Was die Hülle vom vorigen hat, zählt nicht.
+    if (told.current !== project.id) { told.current = project.id; sent.current.clear(); order.current = "\n"; }
     const set = turns.filter((t) => { const next = JSON.stringify(t), same = sent.current.get(t.id) === next; sent.current.set(t.id, next); return !same; }), ids = turns.map((t) => t.id);
     if (!set.length && order.current === ids.join()) return;
     order.current = ids.join();

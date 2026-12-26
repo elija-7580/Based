@@ -7,12 +7,12 @@
 // ist, nie eine Angabe je Zeile. Gezeichnet wird das in apps/mobile/ios/App/Screens/View*.swift.
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  calendarDateProperty, isCompleted, plainText, QueryEngine, setCompleted, watchDatabase,
-  type Block, type Database, type DatabaseView, type QueryResult, type WorkspaceStore,
+  calendarDateProperty, isCompleted, plainText, QueryEngine, watchDatabase,
+  type Block, type Database, type DatabaseView, type QueryResult,
 } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
 import { DBContext, RowNoun, ShellSlots, useDatabaseContext, useDB, type DBContextValue } from "../context.js";
-import { checkable } from "../logic/appRows.js";
+import { checkable, checkRow, hasAppRows, sourceLocked } from "../logic/appRows.js";
 import { chartData, describeChart, type SystemChart } from "../logic/chart.js";
 import { dueLabel } from "../logic/due.js";
 import { countConditions, scoped } from "../logic/filters.js";
@@ -93,11 +93,6 @@ function brief(engine: QueryEngine, db: Database, view: DatabaseView, row: Block
   return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when ? { due: completion ? dueLabel(when, date) : { ...dueLabel(when, date), tone: undefined } } : {}), ...(done === undefined ? {} : { done, ...(locked ? { fixed: true as const } : {}) }), commands: [] };
 }
 
-function check(store: WorkspaceStore, rowID: string, done: boolean) {
-  const db = store.databases.get(store.blocks.get(rowID)?.parent?.slice(2) ?? ""), completion = db && checkable(store, db);
-  if (completion) setCompleted(store, rowID, completion, done);
-}
-
 /** Was jeder dieser Schirme mit der Liste gemeinsam hat. */
 function useFrame(p: SystemViewProps, layout: SystemListProps["layout"], count: number): SystemListProps {
   const { store, locked, onOpenPage } = useDB();
@@ -106,7 +101,7 @@ function useFrame(p: SystemViewProps, layout: SystemListProps["layout"], count: 
   return {
     noun, layout, views: p.views, onView: p.onView, tools: p.tools, entry: p.entry, groups: [], more: false, sortable: false, note: undefined, count, locked, searching: p.search !== "",
     ...(p.within ? { within: p.within } : {}),
-    onSearch: p.onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => { if (!locked) check(store, id, done); }, onAdd: (title) => { addRow(null, { title }); }, onToggle: nothing, onMove: nothing, onMore: nothing, onCell: nothing,
+    onSearch: p.onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => { if (!locked) checkRow(store, id, done); }, onAdd: (title) => { addRow(null, { title }); }, onToggle: nothing, onMove: nothing, onMore: nothing, onCell: nothing,
   };
 }
 
@@ -209,7 +204,7 @@ function FormScreen(p: SystemViewProps): ReactNode {
     },
     onSubmit: submit, onAgain: dismiss,
   };
-  return renderSystemList?.({ ...frame, form }) ?? null;
+  return renderSystemList?.({ ...frame, locked: frame.locked || hasAppRows(store, db), form }) ?? null;
 }
 
 interface Shown { id: string; view: DatabaseView | undefined; db: Database | undefined }
@@ -255,7 +250,7 @@ function DashboardScreen(p: SystemViewProps): ReactNode {
     }
     const date = view.type === "calendar" || view.type === "timeline" ? calendarDateProperty(from, view) : undefined, place = view.type === "map" ? mapProperty(from, view) : undefined;
     const rows = view.type === "map" ? mapRows(result.rows, place?.id).located.map((l) => l.row) : nextUp(from, view, result);
-    return { ...base, opens: true, count: result.rows.length, rows: rows.slice(0, EXTRACT).map((r) => brief(engine, from, view, r, locked, date)), ...(rows.length ? {} : { note: result.rows.length ? place || view.type !== "map" ? "Nothing with a date or place yet." : "Add a Place property to show pages on a map." : "No pages yet." }) };
+    return { ...base, opens: true, count: result.rows.length, rows: rows.slice(0, EXTRACT).map((r) => brief(engine, from, view, r, locked || sourceLocked(store, from), date)), ...(rows.length ? {} : { note: result.rows.length ? place || view.type !== "map" ? "Nothing with a date or place yet." : "Add a Place property to show pages on a map." : "No pages yet." }) };
   }), [engine, version, p.view, db, scope, store, locked]);
   const open = widgets.find((w) => w.id === p.place.widget);
   if (open?.view && open.db) {
@@ -273,8 +268,8 @@ interface InsideProps { view: DatabaseView; place: SystemPlace; onPlace: (next: 
 
 /** Widget aus einer anderen Datenbank, als eigener Schirm: eigener Kontext wie im Browser (Dashboard.tsx). */
 function Foreign(p: InsideProps): ReactNode {
-  const outer = useDB();
-  const ctx: DBContextValue | undefined = useDatabaseContext(outer.store, p.view.databaseID, { readOnly: outer.locked, onOpenPage: outer.onOpenPage, isAgentEdit: outer.isAgentEdit, weekStart: outer.weekStart });
+  const outer = useDB(), source = outer.store.databases.get(p.view.databaseID);
+  const ctx: DBContextValue | undefined = useDatabaseContext(outer.store, p.view.databaseID, { readOnly: outer.locked || !!source && sourceLocked(outer.store, source), onOpenPage: outer.onOpenPage, isAgentEdit: outer.isAgentEdit, weekStart: outer.weekStart });
   return ctx ? <DBContext.Provider value={ctx}><RowNoun.Provider value={undefined}><Inside {...p} /></RowNoun.Provider></DBContext.Provider> : null;
 }
 

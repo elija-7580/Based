@@ -272,7 +272,12 @@ export class PageText {
    * seine Antwort: Es bekommt die ganze Seite neu, wie sie ist, auch die Zellen seiner Tabellen.
    */
   refuse(feed: string, seq: number): void {
-    if (feed !== this.feed || seq <= this.ack || this.stopped) return;
+    if (feed === this.feed && seq > this.ack) this.again();
+  }
+
+  /** Die ganze Seite noch einmal von vorn. */
+  again(): void {
+    if (this.stopped) return;
     this.ack = 0;
     this.asking = undefined;
     this.publish({ first: true });

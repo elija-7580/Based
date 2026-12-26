@@ -2,12 +2,12 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { blockCommands as cmd, MemoryPersistence, plainText, WorkspaceStore, type Block, type BlockProps, type WireRecord } from "@based/core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Painted } from "./nativePaint.js";
+import type { Drawn } from "./nativePaint.js";
 import { nativePageFits, PageText, type NativeThing, type PagePatch } from "./pageText.js";
 import { htmlTitle, PageThings, TAKE_MAX, type PageThingsHost } from "./pageThings.js";
 
 // Gemalt wird im Browser (apps/web/e2e/phone-native-things.spec.ts); hier zählt, was daraus für die Karte folgt.
-const drawn = vi.hoisted(() => ({ out: undefined as Painted | undefined, then: [] as (() => void)[] }));
+const drawn = vi.hoisted(() => ({ out: undefined as Drawn | undefined, then: [] as (() => void)[] }));
 vi.mock("./nativePaint.js", () => ({
   mathSource: (tex: string) => "paint:math:light:" + tex, diagramSource: (code: string) => "paint:mermaid:light:" + code,
   painted: (_: string, then: () => void) => { if (!drawn.out) drawn.then.push(then); return drawn.out; },
@@ -104,7 +104,7 @@ describe("Blöcke ohne Text", () => {
   it("zeigt eine Formel als Bild, sobald es da ist, und bis dahin ihren Text", () => {
     const a = open([block("q", "equation", "a0", { expression: "a^2" }), block("z", "equation", "a1", { expression: "" })]);
     expect(a.thing("q")).toMatchObject({ title: "a^2", card: { look: "words", taps: true } });
-    drawn.out = { size: [40, 20], png: "x" };
+    drawn.out = { size: [40, 20] };
     for (const then of drawn.then) then();
     expect(a.calls).toContain("later");
     expect(a.thing("q")).toMatchObject({ title: "a^2", card: { look: "picture", image: "paint:math:light:a^2", size: [40, 20] } });
@@ -117,7 +117,7 @@ describe("Blöcke ohne Text", () => {
     const a = open([block("h", "code", "a0", { language: "html" }, "<title>Price &amp; plan</title><p>Hi</p>"), block("m", "code", "a1", { language: "mermaid" }, "graph TD\nA-->B"), block("n", "code", "a2", { language: "html" }, "")]);
     expect(a.thing("h")).toMatchObject({ title: "Price & plan", detail: "HTML page" });
     expect((await a.things.act("h", "tap")).html).toContain("<!doctype html><title>");
-    drawn.out = { size: [100, 80], png: "x" };
+    drawn.out = { size: [100, 80] };
     expect(await a.things.act("m", "tap")).toEqual({ image: "paint:mermaid:light:graph TD\nA-->B", name: "Diagram" });
     await a.things.act("m", "edit");
     await a.things.act("n", "tap");
@@ -156,6 +156,20 @@ describe("Blöcke ohne Text", () => {
       vi.advanceTimersByTime(500);
       await a.things.act("n", "tap");
       expect(a.calls).toContain("web");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("führt nach der Rückfrage nichts aus, was nicht bestätigt wurde", async () => {
+    const steps = (text: string) => ({ buttonLabel: "Go", buttonActions: [{ kind: "confirm", message: text }, { kind: "openURL", url: "example.org" }] }) as unknown as BlockProps;
+    let still = false, during = () => undefined as void;
+    const a = open([block("b", "button", "a0", steps("Sure?"))], { readOnly: () => still, confirm: async () => { during(); return true; } });
+    vi.useFakeTimers({ now: 10_000 });
+    try {
+      during = () => { a.store.transact("Edit", (tx) => tx.update("b", (b) => { b.props = steps("Other"); })); };
+      expect(await a.things.act("b", "tap")).toEqual({ say: "This button was changed. Tap it again to run it." });
+      vi.advanceTimersByTime(500);
+      during = () => { still = true; };
+      expect(await a.things.act("b", "tap")).toEqual({});
     } finally { vi.useRealTimers(); }
   });
 

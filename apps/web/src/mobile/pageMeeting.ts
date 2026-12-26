@@ -136,7 +136,8 @@ export class PageMeetings implements cmd.FlatMeetings {
     const tracks = this.playable(id), playback = s?.playback?.meetingID === id ? s.playback : undefined, part = this.part(id), can = !!tape && !still && tape.canRecord();
     const live = liveStatus({ recording: here, paused: !!s?.paused, processing, pending: waits, transcription: s?.transcription, pendingReason: s?.transcription === "deferred" ? tape?.pendingReason?.() : undefined });
     const buttons: NativeMeetingButton[] = here
-      ? still ? [] : [s!.paused ? { id: "resume", label: "Resume", symbol: "play.fill" } : { id: "pause", label: "Pause", symbol: "pause.fill" }, { id: "stop", label: "Stop", symbol: "stop.fill", primary: true }]
+      // Auch auf einer inzwischen gesperrten Seite: Eine laufende Aufnahme muss man immer anhalten können.
+      ? [s!.paused ? { id: "resume", label: "Resume", symbol: "play.fill" } : { id: "pause", label: "Pause", symbol: "pause.fill" }, { id: "stop", label: "Stop", symbol: "stop.fill", primary: true }]
       : [
         ...(can ? [{ id: "start", label: tracks ? "Continue recording" : tape.hasTranscriber() ? "Start transcribing" : "Start recording", symbol: "mic", primary: true as const, ...(elsewhere || processing ? { disabled: true as const } : {}) }] : []),
         ...(tracks && !playback ? [{ id: "play", label: "Play recording", symbol: "play.fill", ...(elsewhere ? { disabled: true as const } : {}) }] : []),
@@ -275,6 +276,12 @@ export class PageMeetings implements cmd.FlatMeetings {
       }
       case "hush": crumb("meeting stop playback"); tape?.stopPlayback(); return {};
       case "chip": { const page = meetingInfo(store, id)?.context?.find((c) => c.id === value); if (page?.kind === "page" && page.pageID) this.host.open(page.pageID); return {}; }
+      // Nur die eigene Aufnahme: Die Karte kann einen Augenblick alt sein.
+      case "pause": case "resume": case "stop":
+        if (!tape || !this.now?.recording || this.now.meetingID !== id) return {};
+        crumb(`meeting ${what}`);
+        if (what === "pause") tape.pause(); else if (what === "resume") tape.resume(); else await tape.stop();
+        return {};
     }
     if (still) return {};
     switch (what) {
@@ -290,12 +297,6 @@ export class PageMeetings implements cmd.FlatMeetings {
         crumb("meeting start");
         this.chosen.set(id, "notes");
         await tape.start(store, id, { systemAudio: tape.systemAudioByDefault?.() === true });
-        return {};
-      // Nur die eigene Aufnahme: Die Karte kann einen Augenblick alt sein.
-      case "pause": case "resume": case "stop":
-        if (!this.now?.recording || this.now.meetingID !== id) return {};
-        crumb(`meeting ${what}`);
-        if (what === "pause") tape.pause(); else if (what === "resume") tape.resume(); else await tape.stop();
         return {};
       case "transcribe": crumb("meeting transcribe now"); void tape.transcribeNow?.(store, id); return {};
       case "summarize": if (!this.now?.summarizing.includes(id)) { crumb("meeting summarize"); void tape.summarize(store, id); } return {};

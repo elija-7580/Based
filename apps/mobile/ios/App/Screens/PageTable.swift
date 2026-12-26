@@ -64,10 +64,14 @@ final class TableSheet {
 
     var size: CGSize { CGSize(width: lefts.last ?? 0, height: tops.last ?? 0) }
 
-    /// False when it doesn't fit to what is here.
+    static func fits(_ patch: PageTablePatch, on count: Int) -> Bool {
+        patch.at >= 0 && patch.gone >= 0 && patch.at + patch.gone <= (patch.first == true ? 0 : count)
+    }
+
+    /// False when it doesn't fit to what is here. Then nothing has changed.
     func take(_ patch: PageTablePatch) -> Bool {
+        guard Self.fits(patch, on: rows.count) else { return false }
         if patch.first == true { rows = []; sizes = []; heights = [] }
-        guard patch.at >= 0, patch.gone >= 0, patch.at + patch.gone <= rows.count else { return false }
         let place = patch.at..<(patch.at + patch.gone)
         rows.replaceSubrange(place, with: patch.rows)
         sizes.replaceSubrange(place, with: [[CGSize]?](repeating: nil, count: patch.rows.count))
@@ -105,7 +109,7 @@ final class TableSheet {
     func isHeader(_ row: Int, _ col: Int) -> Bool { headerRow && row == 0 || headerColumn && col == 0 }
 
     private func color(_ row: Int, _ col: Int) -> String? {
-        if let colors = rows[row].colors, colors.indices.contains(col), let own = colors[col] { return own }
+        if rows.indices.contains(row), let colors = rows[row].colors, colors.indices.contains(col), let own = colors[col] { return own }
         return tints.indices.contains(col) ? tints[col] : nil
     }
 
@@ -486,7 +490,8 @@ private final class TableBar: UIView {
 /// The tables of a page: puts them over their room and writes in their cells.
 @MainActor
 final class PageTables: NSObject, UITextViewDelegate {
-    private struct Place { let id: String; var row: Int; let col: Int; var rid: String? }
+    /// A cell, in a table that had so many columns and rows: columns have no name of their own, nor have rows of old tables.
+    private struct Place { let id: String; var row: Int; var col: Int; var rid: String?; let cols: Int; var count: Int }
     /// A table on the screen: its look, where it lies in the text container and at which character.
     private struct Hit { let style: BlockStyle; let top: CGFloat; let spot: Int }
 
@@ -618,14 +623,18 @@ final class PageTables: NSObject, UITextViewDelegate {
     /// The cell being written may stand elsewhere now, be gone, or say something else (Undo, another device).
     private func follow() {
         guard var place = at, let sheet = doc.tables[place.id] else { return }
-        let row = place.rid.flatMap { rid in sheet.rows.firstIndex { $0.id == rid } } ?? (place.rid == nil ? place.row : -1)
-        guard sheet.rows.indices.contains(row), place.col < sheet.cols else {
+        let row = place.rid.flatMap { rid in sheet.rows.firstIndex { $0.id == rid } } ?? (place.rid == nil && place.count == sheet.rows.count ? place.row : -1)
+        guard sheet.rows.indices.contains(row), place.cols == sheet.cols else {
+            // Another cell may stand in its place now. What is in the field no longer belongs anywhere.
+            sent = cell.said
+            sheet.write(nil)
             // With the place to go on already said, the keyboard stays.
-            if want?.cell.id != place.id { cell.resignFirstResponder() }
+            if want?.cell.id != place.id { at = nil; cell.resignFirstResponder() }
             return
         }
         place.row = row
         place.rid = sheet.rows[row].id
+        place.count = sheet.rows.count
         at = place
         // What was typed counts until the workspace has all of it.
         if doc.settled, cell.markedTextRange == nil, cell.said == sent, sheet.plain(row, place.col) != sent { fill(place, sheet) }
@@ -647,7 +656,7 @@ final class PageTables: NSObject, UITextViewDelegate {
         guard field.isEditable, let view = views[id], view.window != nil, let sheet = doc.tables[id], sheet.rows.indices.contains(row), col >= 0, col < sheet.cols else { return }
         moving = true
         finish()
-        let place = Place(id: id, row: row, col: col, rid: sheet.rows[row].id)
+        let place = Self.spot(sheet, row, col)
         at = place
         fill(place, sheet)
         if cell.superview !== view.board { view.board.addSubview(cell) }
@@ -695,12 +704,17 @@ final class PageTables: NSObject, UITextViewDelegate {
     private func say() {
         guard let at, cell.said != sent else { return }
         sent = cell.said
-        send?(about(at.id, at.row, at.col, ["op": "cell", "text": sent]))
+        send?(Self.about(at, ["op": "cell", "text": sent]))
     }
 
-    private func about(_ id: String, _ row: Int, _ col: Int, _ more: [String: Any]) -> [String: Any] {
-        var made: [String: Any] = ["id": id, "row": row, "col": col]
-        if let rows = doc.tables[id]?.rows, rows.indices.contains(row), let rid = rows[row].id { made["rid"] = rid }
+    private static func spot(_ sheet: TableSheet, _ row: Int, _ col: Int) -> Place {
+        Place(id: sheet.id, row: row, col: col, rid: sheet.rows.indices.contains(row) ? sheet.rows[row].id : nil, cols: sheet.cols, count: sheet.rows.count)
+    }
+
+    /// Says which cell was meant when the hand was there, not which one stands in its place by now.
+    private static func about(_ place: Place, _ more: [String: Any]) -> [String: Any] {
+        var made: [String: Any] = ["id": place.id, "row": place.row, "col": place.col, "cols": place.cols]
+        if let rid = place.rid { made["rid"] = rid }
         return made.merging(more) { $1 }
     }
 
@@ -748,12 +762,12 @@ final class PageTables: NSObject, UITextViewDelegate {
         let last = sheet.rows.count - 1
         switch tool {
         case "next":
-            if at.col < sheet.cols - 1 { begin(at.id, at.row, at.col + 1) } else if at.row < last { begin(at.id, at.row + 1, 0) } else { run("row", at.id, at.row, 0) }
+            if at.col < sheet.cols - 1 { begin(at.id, at.row, at.col + 1) } else if at.row < last { begin(at.id, at.row + 1, 0) } else { var first = at; first.col = 0; run("row", first) }
         case "previous":
             if at.col > 0 { begin(at.id, at.row, at.col - 1) } else if at.row > 0 { begin(at.id, at.row - 1, sheet.cols - 1) } else { Haptics.shared.play(.warning) }
         case "down":
             if at.row < last { begin(at.id, at.row + 1, at.col) } else { leave() }
-        case "row", "column": run(tool, at.id, at.row, at.col)
+        case "row", "column": run(tool, at)
         case "undo":
             say()
             send?(["op": "undo"])
@@ -771,14 +785,14 @@ final class PageTables: NSObject, UITextViewDelegate {
         // Before the field of the page takes over: it sends what it has first.
         say()
         field.becomeFirstResponder()
-        send?(about(place.id, place.row, place.col, ["op": "table", "do": "leave"]))
+        send?(Self.about(place, ["op": "table", "do": "leave"]))
     }
 
-    private func run(_ what: String, _ id: String, _ row: Int, _ col: Int) {
-        let writes = at?.id == id
+    private func run(_ what: String, _ place: Place) {
+        let writes = at?.id == place.id
         if writes { say() }
         if what == "delete" { cell.resignFirstResponder() }
-        var edit = about(id, row, col, ["op": "table", "do": what])
+        var edit = Self.about(place, ["op": "table", "do": what])
         if writes, what != "delete" { edit["write"] = true }
         send?(edit)
     }
@@ -795,10 +809,11 @@ final class PageTables: NSObject, UITextViewDelegate {
         let words = sheet.plain(row, col)
         if !words.isEmpty { read.append(UIAction(title: "Copy", image: Sign.image("doc.on.doc")) { _ in UIPasteboard.general.string = words }) }
         guard field.isEditable else { return read.isEmpty ? nil : UIMenu(children: read) }
+        let place = Self.spot(sheet, row, col)
         let act = { [weak self] (title: String, symbol: String?, what: String, look: UIMenuElement.Attributes, on: Bool) -> UIAction in
             UIAction(title: title, image: symbol.flatMap { Sign.image($0) }, attributes: look, state: on ? .on : .off) { [weak self] _ in
                 Haptics.shared.play(look.contains(.destructive) ? .medium : .soft)
-                self?.run(what, id, row, col)
+                self?.run(what, place)
             }
         }
         let add = [act("Add row below", "table.row.below", "row", [], false), act("Add column to the right", "table.column.right", "column", [], false)]

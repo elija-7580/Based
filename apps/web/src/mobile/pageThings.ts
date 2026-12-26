@@ -12,7 +12,7 @@ import {
 import { ASSET_URL_PREFIX, blockTypeLabel, uploadedProps, type MeetingHost } from "@based/editor";
 import type { SystemConfirm } from "@based/ui/native";
 import { FilePieces } from "./filePieces.js";
-import { diagramSource, mathSource, painted, type Painted } from "./nativePaint.js";
+import { diagramSource, mathSource, painted, type Drawn } from "./nativePaint.js";
 import type { NativeAction, NativeLead } from "./nativeScreens.js";
 import { PageMeetings, type NativeMeeting } from "./pageMeeting.js";
 import type { NativeThing } from "./pageText.js";
@@ -176,7 +176,7 @@ export class PageThings {
 
   /** Ein Ergebnis als Bild. Bis es da ist, und wenn es nicht geht, steht an seiner Stelle, woraus es entsteht. */
   private drawn(words: string, source: string, symbol: string, taps: boolean, name = words): NativeThing {
-    const image: Painted | undefined = painted(source, () => this.host.later());
+    const image: Drawn | undefined = painted(source, () => this.host.later());
     const can = taps ? { taps: true as const } : {};
     if (image && "size" in image) return { title: name, card: { look: "picture", image: source, size: image.size, ...can } };
     return { title: words.length > 600 ? words.slice(0, 600) + "…" : words, ...(image ? { detail: image.error.slice(0, 160) } : {}), lead: { symbol }, card: { look: "words", ...can } };
@@ -289,7 +289,7 @@ export class PageThings {
         if (!code.trim()) { if (!still) host.form({ kind: "code", id: b.id }); return {}; }
         if (codePreviewKind(b.props?.language) === "html") return { html: host.html(code), name: htmlTitle(code) ?? "HTML" };
         const source = diagramSource(code), image = painted(source, () => host.later());
-        if (image && "png" in image) return { image: source, name: "Diagram" };
+        if (image && "size" in image) return { image: source, name: "Diagram" };
         if (!still) host.form({ kind: "code", id: b.id });
         return {};
       }
@@ -308,8 +308,13 @@ export class PageThings {
     this.running.add(id);
     const out: NativeThingErrand = {};
     try {
+      // Bestätigt ist, was beim Tippen dastand. Hat jemand den Knopf inzwischen geändert oder die Seite gesperrt, läuft nichts weiter.
+      const plan = () => JSON.stringify(effectiveButtonActions(store.blocks.get(id)?.props)), meant = plan();
+      const stale = (): NativeThingErrand | undefined => (this.host.readOnly() ? out : plan() !== meant ? { ...out, say: "This button was changed. Tap it again to run it." } : undefined);
       for (let from = 0, added: Record<number, string> = {}; ;) {
         for (const a of effectiveButtonActions(store.blocks.get(id)?.props).slice(from)) if (a.kind === "addPage" && a.targetID && !store.databases.has(a.targetID)) await this.host.include(a.targetID).catch(() => false);
+        const late = stale();
+        if (late) return late;
         const { effects, pause } = runButton(store, id, { from, added, pageExists: (p) => this.host.pageExists(p) });
         for (const e of effects) {
           if (e.kind === "open") this.host.open(e.id);

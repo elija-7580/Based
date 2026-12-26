@@ -55,6 +55,21 @@ describe("Auswahl über eine synchronisierte Kopie", () => {
     expect([text(t), text(t, "Q")]).toEqual([`before\n${O}\none\ntwo\nXafter\n`, `${O}\none\ntwo\n`]);
   });
 
+  it("löscht über „Delete“ nichts im Original, wenn die Auswahl darin beginnt oder endet", () => {
+    const s = copied(), lines = cmd.flatPage(s, "P"), doomed = (...ids: string[]) => [...cmd.flatDoomed(s, lines, new Set(ids))];
+    expect(doomed("two", "z")).toEqual(["z"]);
+    expect(doomed("a", "C", "one")).toEqual(["a", "C"]);
+    expect(doomed("one", "two")).toEqual(["one", "two"]);
+  });
+
+  it("bewegt die Spalten nicht, in denen das Original auf seiner Seite steht", () => {
+    const s = make([blk("L", "columnList", "b:Q", "a0"), blk("c1", "column", "b:L", "a0"), blk("c2", "column", "b:L", "a1"), blk("other", "text", "b:c2", "a0", { text: "other" }),
+      blk("S", "syncedBlock", "b:c1", "a0", { props: { syncSource: "S" } }), blk("one", "text", "b:S", "a0", { text: "one" }), blk("two", "text", "b:S", "a1", { text: "two" }),
+      blk("C", "syncedBlock", "b:P", "a0", { props: { syncSource: "S" } }), blk("z", "text", "b:P", "a1", { text: "z" })]), lines = cmd.flatPage(s, "P");
+    expect(cmd.flatRoots(s, lines, ["C", "one", "two"])).toEqual(["C"]);
+    expect(cmd.flatRoots(s, lines, ["one", "two"])).toEqual(["one", "two"]);
+  });
+
   it("kopiert eine ausgewählte Kopie einmal, nicht noch einmal mit ihrem Inhalt", () => {
     const s = copied(), lines = cmd.flatPage(s, "P");
     expect(cmd.flatRoots(s, lines, lines.map((l) => l.id))).toEqual(["a", "C", "z"]);

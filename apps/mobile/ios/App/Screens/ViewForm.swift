@@ -23,6 +23,8 @@ struct QuestionScreen<Head: View>: View {
     let form: QuestionsModel
     @ViewBuilder let head: Head
     @FocusState private var focus: String?
+    /// On its way: a second tap would send another, empty answer.
+    @State private var sending = false
 
     var body: some View {
         ScrollViewReader { reader in
@@ -33,7 +35,7 @@ struct QuestionScreen<Head: View>: View {
             .screenList()
             .scrollDismissesKeyboard(.interactively)
         }
-        .onChange(of: form.done != nil) { _, sent in if sent { focus = nil; Haptics.shared.play(.success) } }
+        .onChange(of: form.done != nil) { _, sent in sending = false; if sent { focus = nil; Haptics.shared.play(.success) } }
     }
 
     private func thanks(_ done: QuestionsModel.Done) -> some View {
@@ -111,9 +113,13 @@ struct QuestionScreen<Head: View>: View {
 
     /// What is wrong is said by the workspace. The first of it comes into sight.
     private func submit(_ reader: ScrollViewProxy) {
+        guard !sending, form.done == nil else { return }
+        sending = true
         Haptics.shared.play(.light)
         focus = nil
         store.call(ScreenStore.Part.list.rawValue, "press", ["submit"]) { value in
+            // Sent, the thanks take its place and let go of it.
+            if value as? Bool != true { sending = false }
             guard value as? Bool == false else { return }
             Haptics.shared.play(.error)
             Task {

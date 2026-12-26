@@ -212,7 +212,7 @@ test.describe("in der App", () => {
 test("Issue: was der Server erlaubt, steht im Menü; kommentiert wird im Blatt von iOS", async ({ page, context, browserName }) => {
   test.setTimeout(120_000);
   // Ein echter Server von Based; nur seine Antworten zu GitHub stehen hier.
-  const port = 20_000 + Number(process.env.BASED_E2E_PORT ?? 4173) + 1900 + (browserName === "webkit" ? 100 : 0), url = `http://127.0.0.1:${port}`, dir = mkdtempSync(join(tmpdir(), "based-e2e-lanes-"));
+  const port = 20_000 + Number(process.env.BASED_E2E_PORT ?? 4173) + 2100 + (browserName === "webkit" ? 100 : 0), url = `http://127.0.0.1:${port}`, dir = mkdtempSync(join(tmpdir(), "based-e2e-lanes-"));
   const server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", new URL(test.info().project.use.baseURL!).origin], {
     cwd: fileURLToPath(new URL("../../server", import.meta.url)), env: { ...process.env, BASED_TOKEN: "e2e-lanes-token-0123456789abcdef", BASED_LOG_LEVEL: "warning" }, stdio: ["ignore", "ignore", "inherit"], detached: true,
   });

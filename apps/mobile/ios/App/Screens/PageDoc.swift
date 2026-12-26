@@ -76,7 +76,11 @@ final class PageDoc {
         if row != old { modelChanged?() }
     }
 
+    /// False when it doesn't fit to what is here. Then nothing has changed, and the workspace begins anew.
     func take(_ patch: PagePatch) -> Bool {
+        let first = patch.first == true
+        guard first || patch.feed == feed, patch.at >= 0, patch.gone >= 0, patch.at + patch.gone <= (first ? 0 : lines.count) else { return false }
+        guard (patch.tables ?? []).allSatisfy({ TableSheet.fits($0, on: tables[$0.id]?.rows.count ?? 0) }) else { return false }
         if patch.first == true {
             feed = patch.feed
             seq = 0
@@ -84,7 +88,6 @@ final class PageDoc {
             suggest = []
             changed = nil
         }
-        guard patch.feed == feed, patch.at >= 0, patch.gone >= 0, patch.at + patch.gone <= lines.count else { return false }
         lines.replaceSubrange(patch.at..<patch.at + patch.gone, with: patch.lines)
         rev = patch.rev
         ack = patch.ack
@@ -99,16 +102,15 @@ final class PageDoc {
             let end = old.upperBound > patch.at + patch.gone ? old.upperBound + shift : min(old.upperBound, new.upperBound)
             changed = min(old.lowerBound, new.lowerBound)..<max(end, new.upperBound)
         } else { changed = new }
-        var read = true
         for table in patch.tables ?? [] {
             let sheet = tables[table.id] ?? TableSheet(id: table.id)
             tables[table.id] = sheet
-            if !sheet.take(table) { read = false }
+            _ = sheet.take(table)
         }
         // Before the text: it asks the tables for their height.
         if !tables.isEmpty { tablesChanged?((patch.tables ?? []).map(\.id), patch.cell) }
         textChanged?()
-        return read
+        return true
     }
 
     /// The text view shows `lines` now.

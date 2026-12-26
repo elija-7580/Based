@@ -18,8 +18,8 @@ export interface TablePatch {
 export interface NativeCellPlace { id: string; row: number; col: number }
 /** `row` zählt, wie die Hülle die Tabelle gerade zeigt; `rid` ist die Kennung dieser Zeile und gilt zuerst. */
 export type TableEdit =
-  | { op: "cell"; id: string; row: number; rid?: string; col: number; text: string }
-  | { op: "table"; id: string; do: "row" | "column" | "deleteRow" | "deleteColumn" | "headerRow" | "headerColumn" | "delete" | "leave"; row: number; rid?: string; col: number; /** Die Tastatur steht in dieser Tabelle und soll dort bleiben. */ write?: true };
+  | { op: "cell"; id: string; row: number; rid?: string; col: number; /** So viele Spalten hatte die Tabelle, als die Hand dort war. */ cols?: number; text: string }
+  | { op: "table"; id: string; do: "row" | "column" | "deleteRow" | "deleteColumn" | "headerRow" | "headerColumn" | "delete" | "leave"; row: number; rid?: string; col: number; cols?: number; /** Die Tastatur steht in dieser Tabelle und soll dort bleiben. */ write?: true };
 
 const rowBlocks = (store: WorkspaceStore, id: string) => store.children("b:" + id).map((c) => store.blocks.get(c)!).filter((b) => b.type === "tableRow" && b.trashedAt === undefined);
 const cellsOf = (cells: readonly RichText[] | undefined) => (cells ?? []).map((c) => nativeRuns(c).map((r) => ({ ...r, t: r.t.replaceAll(cmd.FLAT_BREAK, "\n") })));
@@ -74,6 +74,8 @@ export function editTable(store: WorkspaceStore, e: TableEdit): { cell?: NativeC
   const row = e.rid === undefined ? e.row : m.rows.findIndex((r) => r.id === e.rid);
   // Die Zeile gibt es nicht mehr: Ein anderes Gerät hat sie gelöscht.
   if (row < 0 && !(e.op === "table" && /^(header|delete$|leave)/.test(e.do))) return {};
+  // Spalten haben keine Kennung: Sind es andere geworden, stünde an dieser Stelle womöglich eine fremde Zelle.
+  if (e.cols !== undefined && e.cols !== m.cols && !(e.op === "table" && /^(header|delete$|leave|row$|deleteRow)/.test(e.do))) return {};
   if (e.op === "cell") {
     store.atomic("Edit table", () => {
       if (!m.rows.length && e.text) cmd.addTableRow(store, id);

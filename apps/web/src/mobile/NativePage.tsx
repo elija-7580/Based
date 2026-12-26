@@ -53,7 +53,8 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
     const pages = pageDirectory(), objects = objectSearch(), hidden = hiddenBlockTypes();
     const lead = (id: string): NativeLead => { const ref = pages?.get(id); return pageLead(ref?.icon, ref?.kind === "database" || store.blocks.get(id)?.type === "databasePage"); };
     const made = new PageText({
-      store, pageID, send: (patch) => sendPart("text", patch),
+      // Passte ein Stück nicht zu dem, was die Hülle hat, ist nichts davon angekommen: noch einmal von vorn.
+      store, pageID, send: (patch) => sendPart("text", patch, () => { if (!patch.first && text.current === made) made.again(); }),
       page: (id) => ({ title: pages?.get(id)?.title ?? "", lead: lead(id) }),
       // Formeln im Text und „Ask AI“ brauchen eigene Fenster; die gibt es in iOS noch nicht.
       slash: slashItemsFor(false, hidden).filter((i) => !i.inline), things, linkDatabase,

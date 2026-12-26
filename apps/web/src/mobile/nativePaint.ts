@@ -12,6 +12,8 @@ import { loadTeX, renderTeX } from "../equation.js";
 export const PAINT = "paint:";
 /** Fertig (Größe in Punkten), missglückt mit einem Satz dazu, oder `undefined`: noch in Arbeit. */
 export type Painted = { size: [width: number, height: number]; png: string } | { error: string };
+/** Was man von einem Bild weiß, auch wenn es selbst schon wieder vergessen ist. */
+export type Drawn = { size: [width: number, height: number] } | { error: string };
 
 /** Mehr als das zeigt kein Telefon, und iOS verkleinert größere Bilder ohnehin (PagePictures). */
 const MOST = 1600, SHARP = 3, KEPT = 60;
@@ -26,7 +28,9 @@ export const diagramSource = (code: string) => `${PAINT}mermaid:${look()}:${code
 export const coverSource = (cover: PageCoverValue) => { const css = coverBackground(cover); return css && `${PAINT}cover:${look()}:${css}`; };
 export const iconSource = (icon: string) => (parsePhosphorIcon(icon) ? `${PAINT}icon:${look()}:${icon}` : undefined);
 
-const done = new Map<string, Painted>(), busy = new Map<string, Promise<Painted>>();
+// Behalten werden nur die letzten Bilder, die Größe aber von jedem: Sonst fehlte auf einer Seite mit mehr als `KEPT` Formeln
+// immer eine, sie würde neu gemalt, verdrängte die nächste, und die Seite zeichnete sich ohne Ende neu.
+const done = new Map<string, Painted>(), known = new Map<string, Drawn>(), busy = new Map<string, Promise<Painted>>();
 
 export function paint(source: string): Promise<Painted> {
   const held = done.get(source);
@@ -39,14 +43,15 @@ export function paint(source: string): Promise<Painted> {
     busy.delete(source);
     if (done.size >= KEPT) done.delete(done.keys().next().value!);
     done.set(source, out);
+    known.set(source, "size" in out ? { size: out.size } : out);
     return out;
   });
   busy.set(source, made);
   return made;
 }
 /** Was schon da ist; sonst beginnt die Arbeit, und `then` läuft, wenn sie fertig ist. */
-export function painted(source: string, then: () => void): Painted | undefined {
-  const held = done.get(source);
+export function painted(source: string, then: () => void): Drawn | undefined {
+  const held = known.get(source);
   if (!held) void paint(source).then(then);
   return held;
 }

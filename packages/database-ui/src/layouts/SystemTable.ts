@@ -45,7 +45,7 @@ export function tableColumns(engine: QueryEngine, db: Database, view: DatabaseVi
 export function tableCell(engine: QueryEngine, db: Database, row: Block, p: PropertySchema, locked: boolean): SystemCell {
   if (p.type === "checkbox") {
     const c = valueCase(row.values?.[p.id]);
-    return { on: c?.[0] === "checkbox" && c[1] === true, ...(locked ? {} : { check: true as const }) };
+    return { on: c?.[0] === "checkbox" && c[1] === true, ...(locked || c && c[0] !== "checkbox" ? {} : { check: true as const }) };
   }
   if (p.type === "formula" || p.type === "rollup") {
     const v = engine.value(row, p, db);

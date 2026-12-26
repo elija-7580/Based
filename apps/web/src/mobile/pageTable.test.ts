@@ -162,4 +162,24 @@ describe("Spalten in der Seite der iPhone-App", () => {
     expect(p.store.blocks.get(list)!.type).toBe("columnList");
     expect(p.store.children("b:" + list).map((c) => p.store.children("b:" + c).map((t) => plainText(p.store.blocks.get(t)!.text)))).toEqual([["L"], ["R"]]);
   });
+
+  it("schreibt nicht in eine fremde Spalte, wenn inzwischen eine dazukam", () => {
+    const p = open(small());
+    cmd.addTableColumn(p.store, "T", 0);
+    const before = grid(p.store, "T");
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 1, cols: 2, text: "wrong" });
+    p.edit({ op: "table", id: "T", do: "deleteColumn", row: 0, rid: "r1", col: 1, cols: 2 });
+    expect(grid(p.store, "T")).toEqual(before);
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 2, cols: 3, text: "right" });
+    expect(grid(p.store, "T")[0]).toBe("Name||right");
+    p.edit({ op: "table", id: "T", do: "deleteRow", row: 1, rid: "r2", col: 0, cols: 2 });
+    expect(grid(p.store, "T")).toHaveLength(1);
+  });
+
+  it("schickt nach einem Stück, das nicht passte, die ganze Seite neu", () => {
+    const p = open(small());
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 0, text: "New" });
+    p.page.again();
+    expect(p.last()).toMatchObject({ first: true, ack: 0, tables: [{ id: "T", first: true }] });
+  });
 });

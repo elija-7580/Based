@@ -2,22 +2,25 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Die angefangene Notiz am Handy. Im Browser gehört sie dem Tab. In der iPhone-App endet der Tab mit der App; dort liegt
-// sie deshalb auch auf dem Gerät, samt Foto oder Datei. Sie wird nie synchronisiert und gilt nicht für Gäste.
+// sie deshalb auch auf dem Gerät, samt Foto oder Datei, je Kennung des Geräts: Ein neu angelegter Workspace sieht nichts
+// vom alten. Sie wird nie synchronisiert und gilt nicht für Gäste.
 import { composerDraft } from "../shell/composerDraft.js";
 import { isGuest } from "../shell/guest.js";
 import { indexedDBKV } from "../shell/secrets.js";
 import { deviceNode } from "../shell/storage.js";
 
+const key = () => (isGuest() ? undefined : deviceNode.get());
 const TEXT = "based:unsent-note";
 
 export function noteDraft(lasting: boolean) {
-  const tab = composerDraft("phone-inbox"), on = lasting && !isGuest();
+  const tab = composerDraft("phone-inbox");
   const device = (next?: string): string => {
-    if (!on) return "";
+    const own = lasting && key(), at = `${TEXT}:${own}`;
+    if (!own) return "";
     try {
-      if (next) localStorage.setItem(TEXT, next);
-      else if (next === "") localStorage.removeItem(TEXT);
-      return localStorage.getItem(TEXT) ?? "";
+      if (next) localStorage.setItem(at, next);
+      else if (next === "") localStorage.removeItem(at);
+      return localStorage.getItem(at) ?? "";
     } catch { return ""; }
   };
   return {
@@ -28,7 +31,6 @@ export function noteDraft(lasting: boolean) {
 }
 
 const files = indexedDBKV("based-phone-file-v1");
-const key = () => (isGuest() ? undefined : deviceNode.get());
 interface Slot { bytes: ArrayBuffer; name: string; type: string }
 // Nacheinander: Ein Löschen darf die Datei nicht überholen, die davor noch geschrieben wird.
 let last: Promise<unknown> = Promise.resolve();

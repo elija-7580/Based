@@ -4,7 +4,8 @@
 import { beforeEach, expect, it } from "vitest";
 import { noteDraft } from "./noteDraft.js";
 
-beforeEach(() => { sessionStorage.clear(); localStorage.clear(); });
+const device = (node: string) => localStorage.setItem("based.device", JSON.stringify(node));
+beforeEach(() => { sessionStorage.clear(); localStorage.clear(); device("one"); });
 
 it("behält den Entwurf in der App über deren Ende, im Browser nur im Tab", () => {
   noteDraft(true).write("one");
@@ -25,4 +26,13 @@ it("vergisst nur, was wirklich gespeichert wurde", () => {
   draft.acknowledge("newer");
   sessionStorage.clear();
   expect(noteDraft(true).read()).toBe("");
+});
+
+it("zeigt einem neu angelegten Workspace nichts vom alten", () => {
+  noteDraft(true).write("private");
+  sessionStorage.clear();
+  device("two");
+  expect(noteDraft(true).read()).toBe("");
+  device("one");
+  expect(noteDraft(true).read()).toBe("private");
 });

@@ -10,7 +10,7 @@ import {
   spanLabel, startOfMonth, TASK_REPEATS, TIMELINE_SCALES, timelineRange, timelineTicks, updateView, valueCase, values, ymdOf,
   type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type QueryResult, type RowSpan, type TaskRepeat, type TimelineScale,
 } from "@based/core";
-import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
+import { canEdit, checkable, checkRow, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import type { CircleState } from "@based/ui";
 import { RowNoun, ShellSlots, useDB } from "../context.js";
 import { circleOfOption } from "../ui.js";
@@ -186,6 +186,8 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const filtered = !!scoped(view, scope).filter?.items.length || !!view.groupBy;
 
   const check = (rowID: string, done: boolean, stay: boolean) => {
+    // Das Kästchen meldet sich einen Augenblick später. Ist inzwischen eine andere Datenbank offen, gilt der Status der eigenen.
+    if (store.blocks.get(rowID)?.parent !== "d:" + db.id) { checkRow(store, rowID, done); return; }
     if (locked || !completion) return;
     // Abgehakt bleibt die Zeile stehen, auch wenn die Ansicht Erledigtes ausblendet (wie in der gezeichneten Liste).
     if (stay) engine.keep(scoped(view, scope), rowID);

@@ -99,4 +99,12 @@ describe("Besprechung im fortlaufenden Text", () => {
     t.undo();
     expect(shape(t, WORDS)).toEqual(["Before", "m", "t1", "t2", "After"]);
   });
+
+  it("lässt auch einen zugeklappten Block stehen, unter dem gerade aufgenommen wird", () => {
+    const s = make();
+    s.transact("Move", (tx) => { tx.put(blk("T", "toggle", "b:P", "a05", { text: "Folded" })); tx.update("m", (b) => { b.parent = "b:T"; }); });
+    const doomed = (busy: boolean) => { const m = open("notes", busy), lines = cmd.flatPage(s, "P", m); expect(lines.map((l) => l.id)).toEqual(["a", "T", "z"]); return [...cmd.flatDoomed(s, lines, new Set(["a", "T"]), m)]; };
+    expect(doomed(true)).toEqual(["a"]);
+    expect(doomed(false)).toEqual(["a", "T"]);
+  });
 });
