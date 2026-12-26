@@ -28,7 +28,14 @@ export function dump(store: WorkspaceStore, since: number): unknown[] {
   const records = store.allRecords().filter((r) => r.kind !== "workspace")
     .sort((a, b) => (rank[a.kind]! - rank[b.kind]!) || (a.data.id < b.data.id ? -1 : a.data.id > b.data.id ? 1 : 0));
   // Über JSON, damit Zahlen und Schlüssel wie im Fixture verglichen werden.
-  return records.map((r) => norm(JSON.parse(canonicalStringify(r))));
+  return records.map((r) => norm(JSON.parse(canonicalStringify(withoutImportMarks(r)))));
+}
+
+/** Merkfelder des Reimport-Schutzes für Spalten und Ansichten kennt nur der TS-Stack (docs/data-format.md); die Fixtures stammen aus Swift. */
+function withoutImportMarks(r: WireRecord): unknown {
+  const { importedSchema: _s, importViews: _v, ...data } = r.data as Record<string, unknown>;
+  if (r.kind === "view") delete data.importFingerprint;
+  return { ...r, data };
 }
 
 // MARK: reimport

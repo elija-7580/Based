@@ -210,8 +210,13 @@ export function collapse(s: string): string {
   return out;
 }
 
+/** Tiefer schachtelt auch ein Browser nicht: Elemente darunter fallen weg, ihr Text bleibt im letzten Element. */
+const MAX_DEPTH = 512;
+
 export function parseHTML(html: string): HTMLNode {
   const s = Array.from(html);
+  /** Offene Elemente jenseits von `MAX_DEPTH`. */
+  const tooDeep: string[] = [];
   const stack: HTMLNode[] = [new HTMLNode("#root")];
   let i = 0;
   let text = "";
@@ -226,6 +231,7 @@ export function parseHTML(html: string): HTMLNode {
     let idx = -1;
     for (let k = stack.length - 1; k >= 0; k--) if (stack[k]!.tag === tag) { idx = k; break; }
     if (idx <= 0) return;
+    tooDeep.length = 0;
     while (stack.length > idx) {
       const n = stack.pop()!;
       top().children.push(n);
@@ -235,6 +241,11 @@ export function parseHTML(html: string): HTMLNode {
     let j = k;
     for (const c of p) { if (j >= s.length || s[j] !== c) return false; j++; }
     return true;
+  };
+  /** `</title>` auch als `</TITLE >`, aber nicht `</titles>`. */
+  const endsRaw = (tag: string, k: number) => {
+    const end = k + 2 + tag.length;
+    return s[k + 1] === "/" && s.slice(k + 2, end).join("").toLowerCase() === tag && (end >= s.length || s[end] === ">" || s[end] === "/" || isWhite(s[end]));
   };
   const isWhite = (c: string | undefined) => c !== undefined && WHITE.test(c);
 
@@ -283,12 +294,16 @@ export function parseHTML(html: string): HTMLNode {
       selfClosing = false;
     }
     i = j + 1;
-    if (closing) { close(name); continue; }
+    if (closing) {
+      const k = tooDeep.lastIndexOf(name);
+      if (k >= 0) tooDeep.length = k; else close(name);
+      continue;
+    }
     const node = new HTMLNode(name, attrs);
     if (VOID_TAGS.has(name) || selfClosing) { top().children.push(node); continue; }
     if (RAW_TAGS.has(name)) {
       let k = i;
-      while (k < s.length && !(s[k] === "<" && starts("</" + name, k))) k++;
+      while (k < s.length && !(s[k] === "<" && endsRaw(name, k))) k++;
       node.children = [new HTMLNode("", new Map(), [], s.slice(i, Math.min(k, s.length)).join(""))];
       top().children.push(node);
       while (k < s.length && s[k] !== ">") k++;
@@ -297,7 +312,7 @@ export function parseHTML(html: string): HTMLNode {
     }
     if (name === "li" && top().tag === "li") close("li");
     if (name === "p" && top().tag === "p") close("p");
-    stack.push(node);
+    if (stack.length > MAX_DEPTH) tooDeep.push(name); else stack.push(node);
   }
   flushText();
   while (stack.length > 1) { const n = stack.pop()!; top().children.push(n); }

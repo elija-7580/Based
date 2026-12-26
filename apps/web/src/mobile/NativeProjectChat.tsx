@@ -18,6 +18,7 @@ import type { History } from "../shell/router.js";
 import { useNativePicks } from "./nativeForm.js";
 import { ARTIFACT_SYMBOL, openLink, runsOf } from "./NativeChat.js";
 import { NativeGone } from "./NativeGone.js";
+import { picture } from "./nativePicture.js";
 import { sendPart, useNativePart, type NativePiece, type NativeStep, type NativeTurn, type TurnsPatch } from "./nativeScreens.js";
 
 type Entry = ReturnType<typeof projectThread>[number];
@@ -80,7 +81,7 @@ function Thread({ snap, project, entries, status, history, pick }: { snap: Agent
     ...(entries.length ? {} : { empty: { title: "No requests yet", text: "Questions, delegated steps and results appear here.", symbol: "bubble.left" } }),
     notes: [{ id: "status", symbol: "folder", lines: [status], buttons: [{ id: "project", label: "Open project" }, { id: "context", label: "Choose context…", quiet: true }] }],
   }, {
-    link: openLink, button: (note: string, button: string) => { if (note === "status") press[button]?.(); },
+    link: openLink, image: picture, button: (note: string, button: string) => { if (note === "status") press[button]?.(); },
     open: (_: string, run: string) => { const kind = snap.runs.find((r) => r.id === run)?.data.kind; if (kind) history.navigate(kind === "request" ? { name: "notifications", request: run } : { name: "agent", id: run }); },
     tool: (turn: string, tool: string) => {
       const at = entry(turn);

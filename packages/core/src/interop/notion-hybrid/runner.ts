@@ -8,11 +8,12 @@
 // Fortsetzen: welche Seiten noch Inhalt brauchen, steht an den Seiten selbst (`importPending`). Der kleine
 // `HybridImportState` daneben merkt sich nur Phase, Zeitmarke für den Delta-Abgleich und den Bericht.
 import type { WorkspaceStore } from "../../store/store.js";
-import type { AssetSink } from "../builder.js";
+import type { AssetSink, LazyAsset } from "../builder.js";
 import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
 import { ImportCancelled } from "../zip.js";
 import { commitHybridContent, commitHybridStructure, hybridPending, hybridStructureToWire, type HybridContentResult, type HybridPendingPage, type HybridStructureResult, type HybridStructureWire } from "./commit.js";
-import { fetchApiPageContent, readZipPageContent, type HybridPageContent } from "./content.js";
+import { addLinkedViews, fetchApiPageContent, readZipPageContent, type HybridPageContent } from "./content.js";
+import { LinkedDatabases } from "./linked.js";
 import { HybridImportError, type NotionExportIndex } from "./export-index.js";
 import { crawlHybridStructure, type HybridDeviation, type HybridDeviationKind } from "./structure.js";
 
@@ -89,10 +90,14 @@ export interface HybridImportOptions {
   apiConcurrency?: number | undefined;
   exportedAt?: number | undefined;
   exportSkewHours?: number | undefined;
+  /** Siehe `HybridStructureOptions.exportOnly`. */
+  exportOnly?: boolean | undefined;
   zipName?: string | undefined;
   /** Uhr für Zeitmarken (Tests). */
   clock?: (() => Date) | undefined;
   isCancelled?: (() => boolean) | undefined;
+  /** Dateien der Struktur (Icons, Titelbilder, Datei-Eigenschaften) auslagern statt im Speicher halten. */
+  spill?: ((data: Uint8Array) => LazyAsset) | undefined;
   /** Nach jedem Schreibschritt: der Oberfläche Luft lassen. */
   yield?: (() => Promise<void>) | undefined;
 }
@@ -193,7 +198,7 @@ export class HybridNotionImport {
     s.nextWatermark = new Date(this.now().getTime() - WATERMARK_OVERLAP_MS).toISOString();
     this.onProgress?.({ phase: "structure", fraction: 0, message: delta ? "Checking Notion for changes…" : "Reading the workspace structure from Notion…", done: 0, total: 0 });
     const structure = await crawlHybridStructure(this.client, this.index, {
-      downloadFiles: this.options.downloadFiles, exportedAt: s.exportedAt, exportSkewHours: this.options.exportSkewHours, assets: this.assets,
+      downloadFiles: this.options.downloadFiles, exportedAt: s.exportedAt, exportSkewHours: this.options.exportSkewHours, exportOnly: this.options.exportOnly, assets: this.assets, spill: this.options.spill,
       ...(delta && s.watermark !== undefined ? { editedSince: s.watermark } : {}),
       onProgress: (done, total, message) => this.onProgress?.({ phase: "structure", fraction: Math.min(0.95, done / Math.max(total, 1)), message, done: 0, total: 0 }),
     });
@@ -226,7 +231,8 @@ export class HybridNotionImport {
     const s = this.state;
     const queue = await this.target.pending();
     const total = Math.max(queue.length, 1);
-    let done = 0;
+    const linked = new LinkedDatabases(this.client);
+    let done = 0, stopped = false;
     const zip: HybridPendingPage[] = [];
     const api: HybridPendingPage[] = [];
     for (const p of queue) (p.source === "zip" ? zip : api).push(p);
@@ -262,9 +268,11 @@ export class HybridNotionImport {
       const index = this.index;
       if (index === undefined) return;
       const size = Math.max(1, this.options.zipBatch ?? 40);
-      while (zip.length > 0) {
+      while (zip.length > 0 && !stopped) {
         this.checkCancel();
-        const batch = take(zip, size).map((p) => readZipPageContent(index, p.id, { assets: this.assets }) ?? ({ pageID: p.id, source: "zip", builder: emptyWire(), failed: "not in the export", warnings: [] } satisfies HybridPageContent));
+        const read = take(zip, size).map((p) => readZipPageContent(index, p.id, { assets: this.assets }) ?? ({ pageID: p.id, source: "zip", builder: emptyWire(), failed: "not in the export", warnings: [] } satisfies HybridPageContent));
+        // Je Schreibschritt sind das bis zu 40 Seiten: nur wenige zugleich fragen, damit die Drossel sie nicht staut.
+        const batch = await eachLimited(read, LINKED_PAGES_AT_ONCE, (c) => { this.checkCancel(); return addLinkedViews(c, linked); });
         await apply(batch);
         report(queue.find((q) => q.id === batch[batch.length - 1]!.pageID)?.title ?? "");
         await (this.options.yield?.() ?? Promise.resolve());
@@ -273,29 +281,47 @@ export class HybridNotionImport {
     const apiLane = async () => {
       const n = Math.max(1, this.options.apiConcurrency ?? 3);
       // Auch Seiten, die das ZIP nicht lesen konnte, landen hier – deshalb erst enden, wenn beide Listen leer sind.
-      for (;;) {
+      while (!stopped) {
         if (api.length === 0) { if (zip.length === 0 || this.index === undefined) break; await tick(); continue; }
         this.checkCancel();
         const pages = take(api, n);
-        const batch = await Promise.all(pages.map((p) => fetchApiPageContent(this.client, p.id, { assets: this.assets, downloadFiles: this.options.downloadFiles })));
+        const batch = await Promise.all(pages.map((p) => fetchApiPageContent(this.client, p.id, { assets: this.assets, downloadFiles: this.options.downloadFiles, linked })));
         await apply(batch);
         report(pages[pages.length - 1]!.title);
       }
     };
-    await Promise.all([zipLane(), apiLane()]);
-    if (api.length > 0) { this.checkCancel(); await apiLaneDrain(api, take, apply, this.client, this.assets, this.options, () => this.checkCancel()); }
+    // Scheitert eine Spur, hört die andere nach ihrem Schritt auf – erst dann gilt der Lauf als beendet und nichts schreibt mehr nach.
+    const lane = (run: () => Promise<void>) => run().catch((e: unknown) => { stopped = true; throw e; });
+    for (const r of await Promise.allSettled([lane(zipLane), lane(apiLane)])) if (r.status === "rejected") throw r.reason;
+    if (api.length > 0) { this.checkCancel(); await apiLaneDrain(api, take, apply, this.client, this.assets, this.options, linked, () => this.checkCancel()); }
+    for (const n of linked.notes) if (!s.warnings.includes(n)) s.warnings.push(n);
     report("");
   }
+}
+
+const LINKED_PAGES_AT_ONCE = 3;
+
+/** Wie `Promise.all(list.map(f))`, aber höchstens `n` zugleich; nach einem Fehler beginnt nichts Neues. */
+async function eachLimited<T, R>(list: readonly T[], n: number, f: (x: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(list.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, async () => {
+    while (next < list.length) {
+      const i = next++;
+      try { out[i] = await f(list[i]!); } catch (e) { next = list.length; throw e; }
+    }
+  }));
+  return out;
 }
 
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 async function apiLaneDrain(api: HybridPendingPage[], take: (l: HybridPendingPage[], n: number) => HybridPendingPage[], apply: (b: HybridPageContent[]) => Promise<void>,
-                            client: NotionClient, assets: AssetSink | undefined, options: HybridImportOptions, check: () => void) {
+                            client: NotionClient, assets: AssetSink | undefined, options: HybridImportOptions, linked: LinkedDatabases, check: () => void) {
   while (api.length > 0) {
     check();
     const pages = take(api, Math.max(1, options.apiConcurrency ?? 3));
-    await apply(await Promise.all(pages.map((p) => fetchApiPageContent(client, p.id, { assets, downloadFiles: options.downloadFiles }))));
+    await apply(await Promise.all(pages.map((p) => fetchApiPageContent(client, p.id, { assets, downloadFiles: options.downloadFiles, linked }))));
   }
 }
 
@@ -313,6 +339,7 @@ const LABEL: Record<HybridDeviationKind, (n: number) => string> = {
   danglingRelation: (n) => `${n} row${n === 1 ? " has" : "s have"} relations to pages that weren't imported (not shared with the integration)`,
   deletedInNotion: (n) => `${n} page${n === 1 ? "" : "s"} no longer exist${n === 1 ? "s" : ""} in Notion — kept in Based`,
   unreadable: (n) => `${n} page${n === 1 ? "" : "s"} couldn't be read`,
+  linkedViews: (n) => `${n} linked database${n === 1 ? "" : "s"} whose views Notion didn't (fully) return — kept the views already in Based, or added a plain table`,
 };
 
 /** Abweichungen als Warnzeilen: je Art eine Zeile mit Anzahl und den ersten Titeln. */
