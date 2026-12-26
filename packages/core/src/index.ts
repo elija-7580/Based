@@ -62,7 +62,7 @@ export type { TreeLayout, TreeLayoutOptions } from "./graph/tree-layout.js";
 export { PRIVATE_SECTION, SHARED_SECTION, buildOutline, buildOutlineByWalk, iconText, pageAncestors, pageLocation, pageTitles, sectionKey, structureSignature } from "./store/outline.js";
 export type { Outline, OutlineNode, OutlineSection, TrashEntry } from "./store/outline.js";
 // BSD-156: Import und Export (Notion-HTML, Markdown/CSV, Workspace-Archiv, ZIP)
-export { ImportIDs, changedSinceImport, contentFingerprint, derivedID, importFingerprint, IMPORT_FINGERPRINT_KEY, notionIDInName, notionUUID, versionHash } from "./interop/importids.js";
+export { ImportIDs, changedSinceImport, contentFingerprint, derivedID, importFingerprint, IMPORT_FINGERPRINT_KEY, notionIDInFileName, notionIDInName, notionUUID, versionHash } from "./interop/importids.js";
 export { ImportFiles, basename, bytesSource, dirname, extname, joinPath, normalizePath, stripExtension, subSource } from "./interop/files.js";
 export type { ByteSource, LazyFile } from "./interop/files.js";
 export {
@@ -71,7 +71,7 @@ export {
 } from "./interop/prepare-files.js";
 // BSD-665: Import-Nutzlast als übertragbare Bytes (kein Klonen im Hauptthread)
 export { isPackedImportPayload, packImportPayload, packValue, unpackImportPayload, unpackValue, type PackedImportPayload, type PackedImportRecords } from "./interop/payload-codec.js";
-export { DEFAULT_ZIP_LIMITS, ImportCancelled, ZIP_EAGER_BYTES, ZipError, crc32, extractZip, isZip, readZipEntries, sanitizedZipPath, writeZip, zipEntryData, zipEntryStart } from "./interop/zip.js";
+export { DEFAULT_ZIP_LIMITS, ImportCancelled, ZIP_EAGER_BYTES, ZipError, crc32, extractZip, isExportArchive, isZip, readZipEntries, sanitizedZipPath, writeZip, zipEntryData, zipEntryStart } from "./interop/zip.js";
 export type { ExtractOptions, ExtractResult, ZipEntry, ZipErrorKind, ZipLimits, ZipWriteEntry } from "./interop/zip.js";
 export { extractTar, isTar } from "./interop/tar.js";
 export { convertForeignExport } from "./interop/foreign/index.js";
@@ -107,7 +107,7 @@ export type { HTMLExportOptions, HTMLExportResult } from "./interop/html-export.
 export { ASSETS_FOLDER, defaultHTMLPageLink, encodeExportPath, exportSummary, planWorkspaceExport, relativeExportPath, subpages, topLevelPages, uniqueExportName, writeExportZip } from "./interop/workspace-export.js";
 export type { ExportFormat, ExportPlan, ExportPlanOptions, ExportReport } from "./interop/workspace-export.js";
 export { ARCHIVE_FORMAT, ARCHIVE_PLAIN_VERSION, ARCHIVE_VERSION, ArchiveError, PACKAGE_EXTENSION, PACKAGE_RECORDS, applyImported, applyImportedRecords, archiveAssetRefs, archiveEntryPath,
-  archiveDamage, assetRefForEntry, encodeArchive, importArchive, importArchiveRecords, isArchive, loadArchive, mergeWorkspace, readArchive, writeArchive, writeArchivePackage } from "./interop/archive.js";
+  archiveDamage, archiveHeaderLine, archiveRecordLine, assetRefForEntry, compareArchiveRecords, encodeArchive, importArchive, importArchiveRecords, isArchive, loadArchive, mergeWorkspace, readArchive, writeArchive, writeArchivePackage } from "./interop/archive.js";
 export type { ArchiveHeader, ArchiveImportResult, ArchiveReadResult, LoadedArchive } from "./interop/archive.js";
 export * from "./backup/backup.js";
 export { Steps, type StepOptions } from "./backup/steps.js";
@@ -204,6 +204,10 @@ export type { NotionTransport, NotionResponse, NotionImportOptions as NotionAPII
 // BSD-230: Datei-Verweise auf den synchronisierten Speicher umschreiben.
 export { ASSET_URL_SCHEME, assetIDsInStore, migrateAssetURLBlocks, remapAssetRefs, remapStoreAssets } from "./interop/asset-ids.js";
 export * from "./interop/notion-hybrid/index.js";
+// Abgleich eines alten Notion-Imports mit einem neuen (liest nur, führt nichts aus).
+export { IMPORT_MARK_KEYS, withImportMarksOf, withoutImportMarks } from "./interop/import-marks.js";
+export { planReimport } from "./interop/reimport-plan/index.js";
+export type { ChangeItem, PlanAction, PlanEntry, PlanInput, PlanMatch, PlanWarning, PlanWorkspace, ReimportPlan } from "./interop/reimport-plan/index.js";
 export { graphemes, firstGrapheme, graphemeCount, cutText } from "./graphemes.js";
 export { BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, contentBlocks, describeButtonAction, effectiveButtonActions, isKnownButtonAction, runButton, setButton } from "./store/button-ops.js";
 export type { ButtonAction, ButtonActionKind, ButtonEffect, ButtonPause, OpenMode, RunButtonOptions } from "./store/button-ops.js";
@@ -282,3 +286,6 @@ export { OBJECT_TYPES, objectLink, pageIDOfLink, parseObjectLink } from "./model
 export type { KnownObjectType, ObjectLinkRef } from "./model/objectLink.js";
 export { insertMention, mentionParts, mentionPlain, mentionRefs, mentionSource, mentionValue, readMentions, startsMention } from "./model/mentionText.js";
 export type { MentionPart } from "./model/mentionText.js";
+// Notion-Import ohne Token: HTML-Export und eine Beschreibung der Datenbanken.
+export { OFFLINE_FINDING, notionExportDatabases, offlineNotionSource, type OfflineNotionSource, type OfflineStats } from "./interop/notion-offline/source.js";
+export { FINDING as DESCRIPTION_FINDING, OfflineFindings, inspectNotionDescription, parseNotionDescription, type NotionDescription } from "./interop/notion-offline/description.js";
