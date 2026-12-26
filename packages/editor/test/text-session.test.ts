@@ -121,6 +121,56 @@ const page = () => [
 ];
 
 describe("Echtzeit-Text: Server und zwei Geräte", () => {
+  const lone = (persistence = new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("Q", "page", "w:root", "a1"), blk("t", "text", "b:P", "a0", { text: "milk" })])) => {
+    const store = new WorkspaceStore({ persistence, node: "server", now: () => 1000 });
+    const doc = new Y.Doc(), session = new TextSession(store, "P", { doc, role: "server", debounceMs: 60_000 });
+    return { store, doc, session, y: () => doc.getMap<Y.Text>(TEXTS).get("t"), text: () => plainText(store.blocks.get("t")?.text) };
+  };
+
+  it("Block wird auf eine andere Seite gezogen, während Getipptes wartet: Es steht danach im Record", () => {
+    const { store, doc, session, y, text } = lone();
+    doc.transact(() => y()!.insert(4, " tea"), "device");
+    store.transact("Move", (tx) => tx.update("t", (b) => { b.parent = "b:Q"; }));
+    expect(text()).toBe("milk tea");
+    expect(y()).toBeUndefined();
+    // Das Dokument der alten Seite schreibt nicht mehr in diesen Block
+    doc.transact(() => { const old = new Y.Text(); doc.getMap<Y.Text>(TEXTS).set("t", old); old.insert(0, "alt"); }, "device");
+    session.flush();
+    expect(text()).toBe("milk tea");
+    session.close();
+  });
+
+  it("Speichern scheitert: Das Getippte wird später noch einmal geschrieben", () => {
+    const persistence = new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("t", "text", "b:P", "a0", { text: "milk" })]);
+    const { store, doc, session, y, text } = lone(persistence), write = persistence.write.bind(persistence);
+    doc.transact(() => y()!.insert(4, " tea"), "device");
+    persistence.write = () => { throw new Error("disk full"); };
+    session.flush();
+    expect(text()).toBe("milk");
+    persistence.write = write;
+    store.retryWrites();
+    session.flush();
+    expect(text()).toBe("milk tea");
+    session.close();
+  });
+
+  it("Agent ändert am Server einen Text, während Getipptes noch nicht als Record steht: beides bleibt", () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("t", "text", "b:P", "a0", { text: "milk and tea" })]), node: "server", now: () => 1000 });
+    const doc = new Y.Doc(), session = new TextSession(store, "P", { doc, role: "server", debounceMs: 60_000 });
+    const y = doc.getMap<Y.Text>(TEXTS).get("t")!;
+    doc.transact(() => y.insert(y.length, " now"), "device");
+    store.transact("Agent", (tx) => tx.update("t", (b) => { b.text = "oat milk and tea"; }));
+    expect(plainText(richTextOf(y))).toBe("oat milk and tea now");
+    session.flush();
+    expect(plainText(store.blocks.get("t")?.text)).toBe("oat milk and tea now");
+    // Ändert der Agent nur etwas anderes am Block, bleibt das Getippte ebenso
+    doc.transact(() => y.insert(y.length, "!"), "device");
+    store.transact("Agent", (tx) => tx.update("t", (b) => { b.props = { ...b.props, color: "red" } as never; }));
+    session.flush();
+    expect(plainText(store.blocks.get("t")?.text)).toBe("oat milk and tea now!");
+    session.close();
+  });
+
   it("Server füllt alle Textblöcke der Seite (auch in Spalten), keine aus Unterseiten; Geräte übernehmen", () => {
     const c = cluster(page());
     expect([...c.server.doc.getMap(TEXTS).keys()].sort()).toEqual(["a", "h", "x"]);

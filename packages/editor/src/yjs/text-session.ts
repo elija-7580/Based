@@ -18,7 +18,7 @@
 //
 // Das alte Seiten-Y.Doc (`page:<id>`, y-prosemirror) gibt es nicht mehr (BSD-407 Teil 4c): sein Inhalt stand immer in
 // den Records, aus denen dieses Dokument gefüllt wird.
-import { blockCommands, isPageLike, plainText, runsOf, toRichText, type Block, type RichText, type WorkspaceStore } from "@based/core";
+import { blockCommands, isPageLike, mergeConcurrentText, plainText, runsOf, toRichText, type Block, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
 import * as Y from "yjs";
 
 /** Y.Map mit den Texten im Dokument. */
@@ -185,10 +185,10 @@ export function textBlocksOf(store: WorkspaceStore, rootID: string): Set<string>
   return out;
 }
 
-/** Liegt der Block (noch) in dieser Seite? */
-function inRoot(store: WorkspaceStore, rootID: string, b: Block | undefined): boolean {
+/** Liegt der Block (noch) in dieser Seite? `trashed`: auch unter etwas, das gerade in den Papierkorb kam. */
+function inRoot(store: WorkspaceStore, rootID: string, b: Block | undefined, trashed = false): boolean {
   for (let cur = b, n = 0; cur && n < 400; n++) {
-    if (cur.trashedAt !== undefined) return false;
+    if (cur.trashedAt !== undefined && !trashed) return false;
     if (!cur.parent.startsWith("b:")) return false;
     const pid = cur.parent.slice(2);
     if (pid === rootID) return true;
@@ -206,6 +206,8 @@ export type LiveText = readonly [blockID: string, text: RichText | undefined];
 /** So viele unbestätigte Texte je Block, und so viele Zeichen zusammen (die Verbindung bestätigt sonst nach Millisekunden). */
 const MAX_UNCONFIRMED = 200;
 const MAX_UNCONFIRMED_CHARS = 200_000;
+/** So lange wartet der Server nach einem fehlgeschlagenen Schreiben, bevor er es noch einmal versucht. */
+const RETRY_MS = 5000;
 
 export interface TextSessionOptions {
   doc: Y.Doc;
@@ -283,7 +285,7 @@ export class TextSession {
       const ids = change.keys.filter((k) => k.startsWith("block:")).map((k) => k.slice(6));
       if (ids.length === 0) return;
       this.guarded(() => {
-        if (opts.role === "server") this.fromStoreServer(ids, change.origin);
+        if (opts.role === "server") this.fromStoreServer(ids, change.origin, change.before);
         else this.fromStoreDevice(ids, change.origin);
       });
     });
@@ -319,10 +321,26 @@ export class TextSession {
     writeRuns(yt, b.text);
   }
 
-  private fromStoreServer(ids: string[], origin: string) {
+  private fromStoreServer(ids: string[], origin: string, before: StoreChange["before"]) {
     const parts = origin === "remote" ? this.opts.participants?.() : undefined;
     const doc = this.opts.doc;
-    const stale: string[] = [];
+    const stale: string[] = [], moved: string[] = [];
+    // Getippt, aber noch nicht als Record geschrieben: Wer den Record änderte, kannte das nicht. Beides bleibt.
+    const both = (id: string, b: Block): boolean => {
+      const old = before?.get(`block:${id}`), yt = this.texts.get(id);
+      if (!yt || old?.kind !== "block" || !this.pending.has(id)) return false;
+      const typed = richTextOf(yt), merged = mergeConcurrentText(old.data.text, b.text, typed);
+      if (JSON.stringify(merged) !== JSON.stringify(typed ?? "")) writeRuns(yt, merged);
+      return true;
+    };
+    doc.transact(() => {
+      // Auf eine andere Seite gezogen: Das Getippte kommt noch in den Record, bevor sein Y.Text hier verschwindet
+      for (const id of ids) {
+        const b = this.store.blocks.get(id);
+        if (b && b.trashedAt === undefined && blockCommands.TEXT_TYPES.has(b.type) && !inRoot(this.store, this.rootID, b) && both(id, b)) moved.push(id);
+      }
+    }, TEXT_STORE_ORIGIN);
+    if (moved.length > 0) this.materialize(moved, true);
     doc.transact(() => {
       for (const id of ids) {
         const b = this.store.blocks.get(id);
@@ -338,6 +356,7 @@ export class TextSession {
           stale.push(id);
           continue;
         }
+        if (both(id, b)) continue; // `flush` schreibt es gleich als Record
         this.toY(id);
       }
     }, TEXT_STORE_ORIGIN);
@@ -395,7 +414,19 @@ export class TextSession {
     }
     const ids = [...this.pending];
     this.pending.clear();
-    if (ids.length) this.materialize(ids);
+    if (ids.length === 0) return;
+    const again = () => {
+      for (const id of ids) this.pending.add(id);
+      if (!this.closed) this.timer ??= setTimeout(() => this.guarded(() => this.flush()), RETRY_MS);
+    };
+    try {
+      this.materialize(ids);
+    } catch (e) {
+      again();
+      throw e;
+    }
+    // Ließ es sich nicht speichern (Platte voll), meldet das der Store, nicht `transact`
+    if (this.store.isReadOnly) again();
   }
 
   /**
@@ -441,13 +472,15 @@ export class TextSession {
   }
 
   /** Y.Text → Records (Server: normale Transaktion, wird gepusht; Gerät: „derived“, wird nicht gepusht). */
-  private materialize(ids: readonly string[]): LiveText[] {
+  private materialize(ids: readonly string[], elsewhere = false): LiveText[] {
     const changes: [string, RichText | undefined][] = [];
     for (const id of ids) {
       const yt = this.texts.get(id);
       const b = this.store.blocks.get(id);
       if (!yt || !b || b.trashedAt !== undefined || !blockCommands.TEXT_TYPES.has(b.type)) continue;
       if (this.opts.role === "device" && this.unbound.has(id)) continue;
+      // Ein Block einer anderen Seite gehört deren Dokument
+      if (!elsewhere && !inRoot(this.store, this.rootID, b, true)) continue;
       const text = richTextOf(yt);
       if (JSON.stringify(text ?? "") !== JSON.stringify(b.text ?? "")) changes.push([id, text]);
     }
@@ -476,6 +509,7 @@ export class TextSession {
     if (left.length > 0) this.opts.onSent?.(left, false);
     if (this.opts.role === "server") this.flush();
     this.closed = true;
+    clearTimeout(this.timer);
     this.unobserve();
     this.texts.unobserveDeep(this.onY);
   }
