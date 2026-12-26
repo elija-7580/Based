@@ -26,6 +26,7 @@ import { LIVE_TEXT_WAIT_MS, liveTextOn } from "./worker/protocol.js";
 import { WorkerYDocStore } from "./worker/ydocStore.js";
 import { createCollab, pageCollab, prefixedDocStore } from "./collab.js";
 import { syncConfig } from "./shell/storage.js";
+import { usePresenceMe } from "./shell/presenceMe.js";
 
 const HIDDEN_BLOCKS = hiddenBlockTypes();
 
@@ -88,7 +89,7 @@ export function usePageCollab(pageID: string) {
   return useMemo(() => (textCollab && collabOn ? pageCollab(textCollab, pageID, () => false) : undefined), [pageID, collabOn]);
 }
 
-export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBlock, embedded, comments, onComment, onOpenComments }: PageEditorProps) {
+export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBlock, embedded, comments, onComment, onOpenComments, onPeers }: PageEditorProps) {
   const theme = useRootTheme();
   const client = editorClient();
   const directory = pageDirectory();
@@ -115,6 +116,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
     include: (id: string) => client.includeDatabase(pageID, id),
   } : undefined), [client, pageID]);
   const pageCollabSource = usePageCollab(pageID);
+  const me = usePresenceMe(!!pageCollabSource);
   // BSD-225: „Ask AI“ über die Chat-Engine (Modell aus Einstellungen → Models; in Tests die Skript-Engine).
   // AI-Schalter (shell/ai.ts): ohne AI kein „Ask AI“ (Slash, Leertaste, Formatleiste).
   const aiOn = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
@@ -126,7 +128,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   return (
     <div className="shell-editor">
       <Editor store={store} pageID={pageID} editable={!readOnly} onOpenPage={onOpenPage} blockLink={linkToBlock} onCopy={copyWithNote} focusBlock={focusBlock} comments={comments} onComment={onComment} onOpenComments={onOpenComments} theme={theme} renderDatabase={renderDatabase} {...(renderBoard ? { renderBoard } : {})} renderEquation={renderEquation} renderEquationHTML={renderEquationHTML}
-        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
+        {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource, me, onPeers } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
         {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} />
       {client && !hideBacklinks && !embedded ? <div className="shell-backlinks">
         <Backlinks client={client} pageID={pageID} onOpenPage={onOpenPage} />

@@ -283,6 +283,10 @@ Wörter und Reihenfolge; die Anordnung gehört dem Gerät. Am Rechner keine wei�
   Abschaltbar („Recent pages“). Im leeren Workspace heißt der Abschnitt „Start here“ und trägt den Schnellstart.
 - **Gesichter der Agenten** (`BasedFaces`): Anfangsbuchstabe auf einem der fünf Tische, derselbe Agent überall in derselben Farbe
   (`faceTone`, auch am iPhone).
+- **Wer eine Seite offen hat** (`BasedPresence`, seit 26. 12. 2026): links von „Share“ je Gerät ein Kreis (24 px in 32 px Klickfläche)
+  mit Anfangsbuchstabe auf einer Tischfarbe (`desk-*`, Schrift immer in heller Tinte), dieselbe wie an der Schreibmarke im Text; höchstens vier, dann „+N“. Der Name steht im Tooltip,
+  ein Klick rollt zur Schreibmarke. Andere heißen wie die Person, die eigenen Geräte wie das Gerät („iPhone“). An der
+  Schreibmarke steht der Name 3 s nach jeder Bewegung, danach nur der Strich in `ink` mit einem Punkt in der Farbe; die Auswahl liegt wie ein Textmarker unter der Schrift. Niemand da: nichts zu sehen. Am Telefon nur die Schreibmarken.
 - **Leere Bereiche** zeigen `EmptyDesk` (siehe **Leerzustand**), überall in derselben Höhe unter dem Kopf.
 - **Inbox** trägt überall die Ablage (`inbox`). Die Glocke gehört Benachrichtigungen des Systems (Einstellung, Stummschalten).
 - **Freigabe mit Einzelheiten** (`ApprovalRequest`, `details` an `BasedApproval`): wer möchte was (fett), dann die Angaben, dann

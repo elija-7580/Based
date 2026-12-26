@@ -4,7 +4,7 @@
 import { TODAY_NAME } from "../shell/names";
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
-import { BasedButton, BasedKeys, BasedPageHeader, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
+import { BasedButton, BasedKeys, BasedPageHeader, BasedPresence, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
 import { systemUI, type MenuEntry } from "@based/ui/native";
 import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
@@ -12,7 +12,7 @@ import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
-import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
+import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden, type PagePeer } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -225,6 +225,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     return () => el.removeEventListener("bx:leave-top", on);
   }, []);
 
+  // Wer diese Seite gerade auch offen hat (Echtzeit-Text)
+  const [peers, setPeers] = useState<PagePeer[]>([]);
   const store = replica?.store;
   const page = store?.blocks.get(pageID);
   // Bei einem direkten Treffer enthält die Replik mitunter nur die Zeile.
@@ -411,7 +413,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const Activity = page?.parent.startsWith("d:") ? slots.RowActivity : undefined;
     const RunBody = page?.parent === "d:" + WORKSPACE_RUNS_DATABASE_ID ? slots.RunBody : undefined;
     const text = Editor
-          ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock}
+          ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock} onPeers={setPeers}
             {...(discussed ? { comments: talk?.threads, onOpenComments, ...(talk?.canComment ? { onComment } : {}) } : {})} />
           : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />;
     body = (
@@ -488,6 +490,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </>}>
         <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : sharedNotice && state.status.state === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : sharedNotice && state.status.state === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[state.status.state]}</span>
         {/* Eigene Gruppe: am Telefon eine Kapsel rechts oben (phone/console.css), am Rechner einfach die Knöpfe. */}
+        {/* Am Telefon ist im Kopf kein Platz dafür; die Schreibmarken im Text zeigen es auch dort. */}
+        {phone ? null : <BasedPresence peers={peers} />}
         <span className="page-tools">
         {board ? assign : null}
         {page && !trashed ? (

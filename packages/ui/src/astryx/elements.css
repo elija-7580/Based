@@ -290,6 +290,14 @@
 .based-faces { --face-ring: var(--bg); }
 .based-faces > span + span { margin-inline-start: calc(-1 * var(--space-1)); box-shadow: 0 0 0 var(--space-half) var(--face-ring); }
 
+/* Wer die Seite offen hat (BasedPresence): Tischfarben, dieselben wie an den Schreibmarken im Editor (.bx2-peer) */
+.based-presence { display: inline-flex; flex: none; align-items: center; user-select: none; -webkit-user-select: none; }
+.based-presence > * { display: grid; place-items: center; box-sizing: border-box; width: var(--space-6); height: var(--control-md); padding: 0; border: 0; border-radius: var(--radius-md); background: none; font: inherit; }
+.based-presence > button { cursor: pointer; }
+.based-presence > button:hover > .based-presence-face { box-shadow: 0 0 0 var(--space-half) var(--bg), 0 0 0 calc(2 * var(--space-half)) var(--control-edge); }
+.based-presence > button:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
+.based-presence-face { display: grid; place-items: center; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-pill); background: var(--desk, var(--surface-raised)); color: var(--ink); font-size: var(--type-meta-size); font-weight: var(--weight-heading); line-height: 1; }
+
 /* Projektbaum: Projekt, darunter eingerückt seine Schritte; Spalten für Stand, Fortschritt, wer, wann. */
 .based-work-row { position: relative; border-radius: var(--radius-md); }
 .based-work-main { display: grid; grid-template-columns: var(--work-cols, minmax(0, 1fr) 5.5rem 6rem 4rem 3rem); align-items: center; gap: var(--space-3); width: 100%; min-height: calc(var(--control-lg) + var(--space-1)); padding: 0 var(--space-3) 0 calc(var(--control-md) + var(--space-1)); border: 0; border-radius: inherit; background: none; color: var(--ink); font: inherit; font-size: var(--type-ui-size); text-align: start; cursor: pointer; }
