@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -176,7 +177,8 @@ private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
     val told = remember { mutableStateListOf<Int>() }
     LaunchedEffect(side) {
         snapshotFlow { if (side.isScrollInProgress) null else shown }.collect { new ->
-            if (new == null || new == now.day || told.lastOrNull() == new) return@collect
+            // The last wish counts, not what the workspace says meanwhile: from A to B and back again must end at A.
+            if (new == null || new == (told.lastOrNull() ?: now.day)) return@collect
             store.haptics.play(Haptics.Kind.Selection)
             told.add(new)
             store.act(Part.calendar, "day", new)
@@ -212,10 +214,11 @@ private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
                 Box(Modifier.width(Gutter).height(hour * 24)) { for (at in 1..23) Words(Day.clock(at * 60), Modifier.offset(y = hour * at - 8.dp).fillMaxWidth(), Type.tiny.digits(), palette.quiet, align = TextAlign.Center) }
                 BoxWithConstraints(Modifier.height(hour * 24).weight(1f)) {
                     val width = maxWidth / count
-                    val (wide, high) = with(density) { width.toPx() to hour.toPx() }
+                    val high = with(density) { hour.toPx() }
+                    /** Day, minute, and how far from the left edge of the day. */
                     fun place(at: Offset): Triple<Int, Int, Float>? {
                         val item = side.layoutInfo.visibleItemsInfo.firstOrNull { at.x >= it.offset && at.x < it.offset + it.size } ?: return null
-                        return Triple(item.key as Int, (at.y / high * 60).toInt(), (at.x - item.offset) / wide)
+                        return Triple(item.key as Int, (at.y / high * 60).toInt(), at.x - item.offset)
                     }
                     LazyRow(Modifier.fillMaxSize().pointerInput(count, hour, width) {
                         var at = Offset.Zero
@@ -223,11 +226,9 @@ private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
                         var moved = false
                         detectDragGesturesAfterLongPress({ start ->
                             at = start; began = start; moved = false
-                            val (day, minute, share) = place(start) ?: return@detectDragGesturesAfterLongPress
+                            val (day, minute, aside) = place(start) ?: return@detectDragGesturesAfterLongPress
                             val hit = store.rows(now.on(day)?.rows.orEmpty()).lastOrNull { row ->
-                                val spot = row.spot?.takeIf { it.size == 4 } ?: return@lastOrNull false
-                                val left = spot[2].toFloat() / spot[3]
-                                minute >= spot[0] && minute <= maxOf(spot[1], spot[0] + 24) && share >= left && share <= left + 1f / spot[3]
+                                row.spot?.takeIf { it.size == 4 }?.let { eventBox(it, hour.value, roomOf(width, count > 1).value) }?.contains(Offset(aside / density.density, start.y / density.density)) == true
                             }
                             held = if (hit != null) hit.spot!!.takeIf { hit.moves == true }?.let { Held(hit, day, day, it[0], it[1] - it[0], minute - it[0]) }
                                 else if (now.create == true) Held(null, day, day, (minute / 30 * 30).coerceIn(0, 23 * 60), 60, 30) else null
@@ -235,8 +236,9 @@ private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
                         }, onDragEnd = {
                             val last = held?.takeIf { !it.landed }
                             if (last != null) {
-                                val row = last.row
-                                if (row != null && row.spot?.first() == last.minute && last.from == last.day) held = null else {
+                                // It may have changed or gone while the finger held it. What another hand did is not written over.
+                                val row = last.row?.let { row -> now.on(last.from)?.rows?.firstOrNull { it.id == row.id && it.moves == true && it.spot?.take(2) == row.spot?.take(2) } }
+                                if (last.row != null && (row == null || row.spot?.first() == last.minute && last.from == last.day)) held = null else {
                                     if (row != null) store.act(Part.calendar, "move", row.id, last.day, last.minute) else store.act(Part.calendar, "create", last.day, last.minute)
                                     store.haptics.play(Haptics.Kind.Light)
                                     // It stays where it was let go until the workspace has moved it, but never for long.
@@ -293,6 +295,17 @@ private fun WholeDay(shell: Shell, model: CalendarModel, visible: List<Int>, nar
     }
 }
 
+/** What a day leaves for its events beside the line of the next one. */
+private fun roomOf(width: Dp, narrow: Boolean) = width - if (narrow) 2.dp else 10.dp
+
+/** Where an event stands in its day, in dp. It is drawn there, and there the finger finds it. `spot`: from, to, column, columns.
+ *  A short event still holds a line of text. */
+internal fun eventBox(spot: List<Int>, hour: Float, room: Float): Rect {
+    val part = room / maxOf(spot[3], 1)
+    val (left, top) = part * spot[2] + 1 to hour * spot[0] / 60
+    return Rect(left, top, left + maxOf(8f, part - 2), top + maxOf(22f, hour * (spot[1] - spot[0]) / 60 - 1))
+}
+
 /** One day: its hours, what is in them, and the line of now. */
 @Composable
 private fun DayColumn(shell: Shell, model: CalendarModel, day: Int, hour: Dp, width: Dp, narrow: Boolean, held: Held?) {
@@ -300,7 +313,7 @@ private fun DayColumn(shell: Shell, model: CalendarModel, day: Int, hour: Dp, wi
     fun y(minute: Int) = hour * (minute / 60f)
     // A short event still holds a line of text.
     fun high(from: Int, to: Int) = maxOf(22.dp, y(to) - y(from) - 1.dp)
-    val room = width - if (narrow) 2.dp else 10.dp
+    val room = roomOf(width, narrow)
     val (line, off) = palette.raised to palette.well.copy(alpha = 0.5f)
     Box(Modifier.width(width).fillMaxHeight()) {
         Canvas(Modifier.fillMaxSize()) {
@@ -314,8 +327,8 @@ private fun DayColumn(shell: Shell, model: CalendarModel, day: Int, hour: Dp, wi
         }
         store.rows(model.on(day)?.rows.orEmpty()).forEach { row ->
             val spot = row.spot?.takeIf { it.size == 4 } ?: return@forEach
-            val part = room / maxOf(spot[3], 1)
-            EventBlock(row, high(spot[0], spot[1]), narrow || spot[3] > 1, Modifier.offset(part * spot[2] + 1.dp, y(spot[0])).size(maxOf(8.dp, part - 2.dp), high(spot[0], spot[1])).alpha(if (held?.row?.id == row.id) 0.35f else 1f)
+            val box = eventBox(spot, hour.value, room.value)
+            EventBlock(row, box.height.dp, narrow || spot[3] > 1, Modifier.offset(box.left.dp, box.top.dp).size(box.width.dp, box.height.dp).alpha(if (held?.row?.id == row.id) 0.35f else 1f)
                 .press { if (held == null) store.tap(Part.calendar, row) })
         }
         if (held?.day == day) Column(Modifier.offset(1.dp, y(held.minute)).size(room, high(held.minute, held.minute + held.length)).shadow(6.dp, RoundedCornerShape(8.dp)).background(palette.inks[held.row?.tint ?: "blue"] ?: palette.quiet, RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp)) {

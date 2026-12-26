@@ -148,9 +148,10 @@ private fun TableName(store: Store, row: RowModel, extra: () -> List<Entry>) {
 @Composable
 private fun TableCell(store: Store, row: RowModel, column: ColumnModel, cell: CellModel, modifier: Modifier) {
     if (cell.check == true) {
-        val on = cell.on == true
-        Box(modifier.press(role = Role.Checkbox) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.list, "cell", row.id, column.id, !on) }
-            .semantics { contentDescription = column.label + ", " + row.title; stateDescription = if (on) "On" else "Off"; toggleableState = ToggleableState(on) }.padding(horizontal = 12.dp), side(column)) { TickBox(on) }
+        Answer(cell.on == true, { store.act(Part.list, "cell", row.id, column.id, it) }) { on, say ->
+            Box(modifier.press(role = Role.Checkbox) { store.haptics.play(Haptics.Kind.Selection); say(!on) }
+                .semantics { contentDescription = column.label + ", " + row.title; stateDescription = if (on) "On" else "Off"; toggleableState = ToggleableState(on) }.padding(horizontal = 12.dp), side(column)) { TickBox(on) }
+        }
         return
     }
     val said = cell.on?.let { if (it) "On" else "Off" } ?: cell.text?.takeIf { it.isNotEmpty() } ?: cell.pills?.joinToString { it.label }?.takeIf { it.isNotEmpty() } ?: "Empty"
