@@ -37,6 +37,8 @@ export interface PageTalkHost {
   request: TalkRequest | undefined; onRequest: (r: TalkRequest | undefined) => void; onTalk: (t: PageTalk) => void;
   /** Zur Textstelle eines Gesprächs springen; `undefined`, wenn der Wortlaut nicht mehr da ist. */
   reveal: (threadID: string) => (() => void) | undefined;
+  /** Die Gespräche, die gerade im Text stehen, als Text zum Vergleichen; `subscribe` meldet jede Änderung daran. */
+  placed: { get: () => string; subscribe: (changed: () => void) => () => void };
 }
 type Feed = { comments: PageComment[]; canComment: boolean };
 
@@ -104,6 +106,9 @@ export function PageDiscussion(props: Props) {
     {request && props.place ? createPortal(<Discussion key={JSON.stringify(request)} {...props} request={request} known={known} api={api} draft={draft} setDraft={setDraft} close={close} />, props.place) : null}
   </>;
 }
+
+const unchanged = () => () => undefined;
+const nowhere = () => "";
 
 type Change = { body: string } | { resolved: boolean } | { remove: true };
 
@@ -186,6 +191,8 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
       replies.get(c.threadID)!.push(c);
     }
   }
+  // Wird der Wortlaut gelöscht, sagt es das Gespräch sofort und nicht erst beim nächsten Abgleich (26.12.2026).
+  useSyncExternalStore(text?.placed.subscribe ?? unchanged, text?.placed.get ?? nowhere);
   // Gehen die Kommentare zusammen mit der Seite auf, zeichnet der Editor die Stellen erst danach: kurz nachsehen, statt
   // „No longer in the text“ stehen zu lassen.
   const [looks, look] = useReducer((n: number) => n + 1, 0);
