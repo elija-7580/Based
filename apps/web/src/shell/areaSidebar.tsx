@@ -16,7 +16,7 @@
 // steht nicht mehr in der Hauptleiste, sondern in einer eigenen Spalte des Bereichs daneben (`AreaColumn`). Die
 // Hauptleiste zeigt überall dieselben Bereiche und darunter den Seitenbaum. In der geteilten Ansicht gilt die Spalte
 // der aktiven Hälfte.
-import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useInsertionEffect, useLayoutEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /** Ist diese Fläche die aktive Hälfte (oder die einzige)? Setzt App.tsx um jede Fläche. */
@@ -53,9 +53,34 @@ let family = 0;
 let subSlot: HTMLElement | null = null;
 let filled = 0;
 let subs = 0;
+let column: HTMLElement | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((f) => f());
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+
+const columnShown = () => filled > 0 || subs > 0 || family > 0;
+/**
+ * Zählt mit, solange `on` gilt, und zeigt oder versteckt die Spalte noch im selben Zug (vor den Layout-Effekten).
+ * Käme das erst einen Zug später, stünde der neue Bereich zuerst in der falschen Breite, und der Browser rechnete ihn
+ * mit allen Container-Abfragen ein zweites Mal (bis 80 ms in WebKit).
+ */
+function useColumnCount(on: boolean, count: (by: 1 | -1) => void) {
+  useInsertionEffect(() => {
+    if (!on) return;
+    const add = (by: 1 | -1) => { count(by); if (column) column.hidden = !columnShown(); };
+    add(1);
+    return () => add(-1);
+    // `count` ist je Aufrufer dieselbe Funktion auf Modulebene.
+  }, [on, count]);
+  useLayoutEffect(() => {
+    if (!on) return;
+    emit();
+    return emit;
+  }, [on]);
+}
+const countFilled = (by: 1 | -1) => { filled += by; };
+const countSubs = (by: 1 | -1) => { subs += by; };
+const countFamily = (by: 1 | -1) => { family += by; };
 
 /** Für die Hülle: Ziel der Leisten und ob gerade ein Bereich eine eigene zeigt. */
 export const areaSlot = {
@@ -84,19 +109,8 @@ export function AreaSidebar({ label, sub, children }: { label: string; sub?: Rea
   const subEl = useSyncExternalStore(subscribe, areaSlot.subElement, () => null);
   const filledNow = useAreaSidebarFilled();
   const collection = children !== undefined && children !== null && children !== false;
-  useEffect(() => {
-    if (!active || !collection) return;
-    filled += 1;
-    emit();
-    return () => { filled -= 1; emit(); };
-  }, [active, collection]);
-  const nested = !!sub;
-  useEffect(() => {
-    if (!active || !nested) return;
-    subs += 1;
-    emit();
-    return () => { subs -= 1; emit(); };
-  }, [active, nested]);
+  useColumnCount(active && collection, countFilled);
+  useColumnCount(active && !!sub, countSubs);
   if (!active) return null;
   return (
     <>
@@ -112,11 +126,7 @@ export function AreaSidebar({ label, sub, children }: { label: string; sub?: Rea
  */
 export function AreaFamily({ label, children }: { label: string; children: ReactNode }) {
   const el = useSyncExternalStore(subscribe, areaSlot.familyElement, () => null);
-  useEffect(() => {
-    family += 1;
-    emit();
-    return () => { family -= 1; emit(); };
-  }, []);
+  useColumnCount(true, countFamily);
   return el ? createPortal(<div className="area-sidebar area-family" role="group" aria-label={label} data-testid="area-family">{children}</div>, el) : null;
 }
 
@@ -144,15 +154,17 @@ export function useAreaSidebarShown(): boolean {
   return active && !!slot && !folded;
 }
 
+const setColumn = (el: HTMLElement | null) => { column = el; };
+
 /**
  * Spalte des offenen Bereichs zwischen Hauptleiste und Fläche: oben seine Unterseiten, darunter seine Sammlungen.
  * Ohne beides ist sie nicht da. Ist die Hauptleiste eingeklappt (⌘\, schmales Fenster), blendet das Stylesheet sie
  * aus, und der Umschalter im Kopf des Bereichs übernimmt (`useAreaSidebarShown`).
  */
 export function AreaColumn() {
-  const shown = useSyncExternalStore(subscribe, () => filled > 0 || subs > 0 || family > 0, () => false);
+  const shown = useSyncExternalStore(subscribe, columnShown, () => false);
   return (
-    <aside className="area-column" hidden={!shown} data-testid="area-column">
+    <aside ref={setColumn} className="area-column" hidden={!shown} data-testid="area-column">
       <div className="area-sub-slot" ref={areaSlot.setSub} />
       <div className="area-family-slot" ref={areaSlot.setFamily} />
       <div className="area-slot" ref={areaSlot.set} />

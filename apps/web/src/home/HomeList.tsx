@@ -6,7 +6,7 @@
 // Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { StatusCircle } from "@based/ui";
+import { StatusCircle, useFirstRows } from "@based/ui";
 import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
 import { MAIL_REVIEW } from "./today.js";
@@ -90,17 +90,23 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
     return () => observer.disconnect();
   }, [selected]);
   const shown = list.groups.filter((g) => !elsewhere?.has(g.id));
+  // Keine Zeile ist niedriger als 26 px: was unter das Fenster fällt, kommt nach dem ersten Bild, bis dahin hält eine Fläche den Platz.
+  const total = shown.reduce((n, g) => n + g.items.length, 0);
+  const first = useFirstRows(total, 26, !!selected);
+  let left = first;
   const isSelected = (key: string) => key === selected || !!picked?.has(key);
   return (
     <div ref={ref} className="home-list" data-has-selected={shown.some((g) => g.items.some((it) => isSelected(it.key))) ? "" : undefined} role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-multiselectable={onPick ? true : undefined} aria-label="Needs your attention" data-testid="home-list"
       onScroll={track} onFocus={track} aria-activedescendant={active ? rowID(active) : undefined}>
-      {shown.map((g) => (
-        <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
+      {shown.map((g) => {
+        const items = left < g.items.length ? g.items.slice(0, left) : g.items;
+        left -= items.length;
+        return items.length || !g.items.length ? <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
           <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
             <span>{g.label}</span>
             <span className="home-group-count">{g.items.filter((it) => it.kind !== "more").length}</span>
           </div>
-          {g.items.map((it) => {
+          {items.map((it) => {
             const mail = it.key === MAIL_REVIEW;
             const more = it.kind === "more";
             const time = mail ? "Review" : homeItemTime(it, nowMs, true);
@@ -131,8 +137,9 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
                 }} onDoubleClick={(e) => { if (!mail && !more && !e.shiftKey && !e.metaKey && !e.ctrlKey) onOpen(it); }} />
             );
           })}
-        </div>
-      ))}
+        </div> : null;
+      })}
+      {first < total ? <div aria-hidden="true" style={{ height: `calc(var(--control-md) * ${total - first})` }} /> : null}
     </div>
   );
 }

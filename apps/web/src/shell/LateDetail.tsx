@@ -5,16 +5,10 @@
 // Kommt schon die nächste Taste, wird eine halbfertige Vorschau verworfen.
 import { startTransition, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
+import { afterPaint } from "@based/ui";
 
 /** Tasten, die nur weiterwandern oder selbst nichts tun: sie warten nicht auf die Vorschau. */
 const PASSES = new Set(["ArrowDown", "ArrowUp", "j", "k", "J", "K", "Home", "End", "Shift", "Meta", "Control", "Alt"]);
-
-/** Nach dem nächsten Bild; ein verborgenes Fenster zeichnet keins, dann nach 100 ms. */
-function afterPaint(run: () => void): () => void {
-  let timer = setTimeout(run, 100);
-  const frame = requestAnimationFrame(() => { clearTimeout(timer); timer = setTimeout(run, 0); });
-  return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
-}
 
 /**
  * Zeichnet die Vorschau zu `id`. Mit `late` bleibt nach einem Wechsel von `id` ein Bild lang die alte stehen, damit die
