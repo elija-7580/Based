@@ -126,6 +126,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const [note, setNote] = useState(() => restoredDraft(first));
   const { text } = note, now = useRef(note);
   now.current = note;
+  const [unkept, setUnkept] = useState({ text: false, file: false });
+  const keepText = (value: string) => { const lost = !unsent.write(value); setUnkept((is) => (is.text === lost ? is : { ...is, text: lost })); };
   const [picked, setPicked] = useState<File>();
   const mark = useRef(markOf(first));
   // Die Datei von vorhin kommt später als der Text. Bis dahin wartet „Save“, sonst ginge die Notiz ohne sie hinaus.
@@ -135,7 +137,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   // Auch ohne Text liegt der Entwurf auf dem Gerät, solange eine Datei dazugehört: Seine Kennung verhindert, dass ein zweiter Versuch eine zweite Seite anlegt.
   const write = (next: ReturnType<typeof textDraft>, file: boolean) => {
     setNote(next);
-    unsent.write(next.text || file ? stored(next, mark.current) : "");
+    keepText(next.text || file ? stored(next, mark.current) : "");
   };
   const edit = (value: string) => write(textDraft(value), !!picked || !!mark.current);
   const player = useNotePlayer(client ?? undefined);
@@ -163,7 +165,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     setPicked(file);
     // Another file is another note: a retry must not land in the page of the first.
     write(textDraft(said), !!file);
-    if (file) await keepFile(file, mark.current); else await dropFile();
+    const lost = file ? !await keepFile(file, mark.current) : (await dropFile(), false);
+    setUnkept((is) => (is.file === lost ? is : { ...is, file: lost }));
   };
   const [error, setError] = useState("");
   const recording = useRef<Recording | undefined>(undefined);
@@ -220,7 +223,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       // The file goes first. If the app ends in between, the draft still has its id, and saving it again makes no second page.
       if (chosen) { setPicked(undefined); await dropFile(); }
       else if (item.file) await forgetVoice(item).catch(() => {});
-      if (item.text || chosen) { passed.current = true; unsent.acknowledge(stored(typed as typeof note, mark.current)); mark.current = undefined; setNote(textDraft("")); }
+      if (item.text || chosen) { passed.current = true; unsent.acknowledge(stored(typed as typeof note, mark.current)); mark.current = undefined; setNote(textDraft("")); setUnkept({ text: false, file: false }); }
       show("saved");
       feel("success");
     } catch (e) {
@@ -379,7 +382,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   };
   const spoken = !!draft.current?.file && draft.current.file !== picked;
   useNativeForm(native && client && panel ? noteForm({
-    panel, text, file: picked, fetching, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
+    panel, text, file: picked, fetching, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
     queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,
   }) : undefined, {
     set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,

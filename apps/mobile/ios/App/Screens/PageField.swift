@@ -52,7 +52,8 @@ final class PageField: UITextView {
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
         case #selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:)): return isEditable && selectedRange.length > 0
-        case #selector(paste(_:)), #selector(pasteAndMatchStyle(_:)): return isEditable && (UIPasteboard.general.hasStrings || UIPasteboard.general.contains(pasteboardTypes: [PageScreen.blocks]))
+        case #selector(pasteAndMatchStyle(_:)): return isEditable && UIPasteboard.general.hasStrings
+        case #selector(paste(_:)): return isEditable && (UIPasteboard.general.hasStrings || UIPasteboard.general.contains(pasteboardTypes: [PageScreen.blocks]))
         default: return super.canPerformAction(action, withSender: sender)
         }
     }
@@ -124,6 +125,8 @@ final class PageHeader: UIView, UITextViewDelegate {
     var renamed: ((String) -> Void)?
     /// Return in the title: what stood behind the caret goes on in the text.
     var left: ((String) -> Void)?
+    /// Whether the text below can take what Return sends there. Until then the title stays whole.
+    var ready: (() -> Bool)?
     var iconPicked: ((String) -> Void)?
     var resized: (() -> Void)?
     let title = UITextView()
@@ -265,6 +268,7 @@ final class PageHeader: UIView, UITextViewDelegate {
         guard text.contains("\n") else { return true }
         let whole = view.text as NSString
         if text == "\n" {
+            guard ready?() != false else { return false }
             let rest = whole.substring(from: range.upperBound)
             view.text = whole.substring(to: range.location)
             renamed?(view.text)

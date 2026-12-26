@@ -104,6 +104,8 @@ export class PageThings {
   private readonly taking = new FilePieces(TAKE_MAX, (name) => `“${name}” is larger than ${MB(TAKE_MAX)}. Files of that size can’t be stored.`);
   private running = new Set<string>();
   private started = 0;
+  /** Welche Datei ein Block hatte, als ihr erstes Stück hinausging. */
+  private reading = new Map<string, string>();
   readonly meetings: PageMeetings;
 
   constructor(private readonly host: PageThingsHost) {
@@ -115,6 +117,7 @@ export class PageThings {
     this.tables.clear();
     this.meetings.stop();
     this.holding = undefined;
+    this.reading.clear();
     this.taking.drop();
   }
 
@@ -242,6 +245,9 @@ export class PageThings {
 
   // MARK: Was ein Tipp bewirkt
 
+  /** Zeigt diese Seite den Block? */
+  here(id: string): boolean { return cmd.flatPage(this.host.store, this.host.pageID, this.meetings).some((l) => l.id === id); }
+
   /** Fragt ein frisch eingefügter Block gleich nach seinem Inhalt? */
   asks(b: Block | undefined): boolean {
     if (!b) return false;
@@ -253,6 +259,8 @@ export class PageThings {
     const { host } = this, { store } = host, b = store.blocks.get(id);
     if (!b || b.trashedAt !== undefined) return {};
     const still = host.readOnly();
+    // Ein später Tipp: Der Block steht inzwischen auf einer anderen Seite. Dort ändert von hier aus niemand etwas.
+    if (!still && !this.here(id)) return {};
     if (b.type === "meeting" && what === "delete" && this.meetings.busy(id)) return { say: "Stop the recording first. Then you can delete this meeting." };
     if (cmd.isMeetingPart(b) || (b.type === "meeting" && what !== "delete" && what !== "duplicate")) return this.meetings.act(b, what, value);
     if (what === "row") {
@@ -310,7 +318,7 @@ export class PageThings {
     try {
       // Bestätigt ist, was beim Tippen dastand. Hat jemand den Knopf inzwischen geändert oder die Seite gesperrt, läuft nichts weiter.
       const plan = () => JSON.stringify(effectiveButtonActions(store.blocks.get(id)?.props)), meant = plan();
-      const stale = (): NativeThingErrand | undefined => (this.host.readOnly() ? out : plan() !== meant ? { ...out, say: "This button was changed. Tap it again to run it." } : undefined);
+      const stale = (): NativeThingErrand | undefined => (this.host.readOnly() ? out : plan() !== meant || !this.here(id) ? { ...out, say: "This button was changed. Tap it again to run it." } : undefined);
       for (let from = 0, added: Record<number, string> = {}; ;) {
         for (const a of effectiveButtonActions(store.blocks.get(id)?.props).slice(from)) if (a.kind === "addPage" && a.targetID && !store.databases.has(a.targetID)) await this.host.include(a.targetID).catch(() => false);
         const late = stale();
@@ -339,6 +347,8 @@ export class PageThings {
   async file(id: string, at: number): Promise<NativeFilePiece> {
     const b = this.host.store.blocks.get(id), asset = b?.props?.asset, url = String(b?.props?.url ?? ""), key = asset?.id ?? (url.startsWith(ASSET_URL_PREFIX) ? url.slice(ASSET_URL_PREFIX.length) : "");
     if (!b || !key) return { error: "This file is gone." };
+    // Aus zwei Fassungen würde eine kaputte Datei: Alle Stücke sind von der, mit der es begann.
+    if (at === 0) this.reading.set(id, key); else if (this.reading.get(id) !== key) return { error: "This file was replaced while it loaded. Open it again." };
     if (this.holding?.id !== key) {
       const got = await this.host.asset(key);
       if ("error" in got) return got;
@@ -347,19 +357,27 @@ export class PageThings {
     }
     const { file, name, type } = this.holding, end = Math.min(file.size, at + PIECE);
     const data = await base64(file.slice(at, end));
-    if (end >= file.size) this.holding = undefined;
+    if (end >= file.size) { this.holding = undefined; this.reading.delete(id); }
     return { name, type, size: file.size, data, ...(end < file.size ? { next: end } : {}) };
   }
 
   /** Eine ausgewählte Datei, Stück für Stück. Die erste Frage kommt ohne Inhalt: Passt sie überhaupt? */
   async take(id: string, name: string, type: string, size: number, at: number, data: string): Promise<{ say?: string; done?: true }> {
-    const { store } = this.host, gone = () => { const b = store.blocks.get(id); return !b || b.trashedAt !== undefined || this.host.readOnly(); };
-    if (gone()) { this.taking.drop(); return { say: "This block is gone." }; }
+    const { store } = this.host, kind = store.blocks.get(id)?.type;
+    /** Warum die Datei hier nicht mehr hingehört: Zwischen Auswählen und Hochladen kann ein anderes Gerät den Block geändert haben. */
+    const why = (): string | undefined => {
+      const b = store.blocks.get(id);
+      if (!b || b.trashedAt !== undefined || this.host.readOnly() || b.type !== kind || !mediaOf(b) || !this.here(id)) return "This block is gone.";
+      return sourced(b) ? `This block already has a file by now. “${name}” wasn’t added.` : undefined;
+    };
+    const before = why();
+    if (before) { this.taking.drop(); return { say: before }; }
     const file = this.taking.take(id, name, type, size, at, data);
     if (!(file instanceof File)) return file;
     try {
       const url = await this.host.upload(file);
-      if (gone()) return {};
+      const after = why();
+      if (after) return { say: after };
       cmd.setBlockProps(store, [id], uploadedProps(url, file), store.blocks.get(id)!.type === "image" ? "Add image" : "Upload");
       return { done: true };
     } catch { return { say: `“${name}” couldn’t be added. Try again.` }; }

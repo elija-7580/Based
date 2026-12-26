@@ -12,15 +12,24 @@ import { meetingHost, pageDirectory } from "../editorSlot.js";
 import { loadTeX, renderTeX } from "../equation.js";
 import type { StoreClient } from "../worker/client.js";
 import { readRecording } from "./nativeBars.js";
-import { isMeetingForm, meetingText, useMeetingForm, type MeetingForm } from "./meetingForm.js";
+import { CHANGED, isMeetingForm, meetingText, useMeetingForm, type MeetingForm } from "./meetingForm.js";
 import { useNativeForm, type NativeForm } from "./nativeForm.js";
 import { PageThings, type ThingForm } from "./pageThings.js";
 
-type Asked = ThingForm & { text: string };
-type ThingAsked = Exclude<ThingForm, MeetingForm> & { text: string };
+/** `was`: was dort stand, als das Blatt aufging. */
+type Asked = ThingForm & { text: string; was: string };
+type ThingAsked = Exclude<ThingForm, MeetingForm> & { text: string; was: string };
 
-/** iOS macht aus geraden Anführungszeichen runde und aus „--“ einen Strich. In Code und Formeln heißt das etwas anderes; standen dort schon welche, bleiben sie. */
-export const straight = (text: string, before: string) => (/[“”„‘’—]/.test(before) ? text : text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replaceAll("—", "--"));
+/** Angefangenes, das eine Sperre oder der Papierkorb unterbrochen hat. Es steht wieder da, sobald das Blatt noch einmal aufgeht. */
+const drafts = new Map<string, { text: string; was: string }>();
+const draftKey = (a: ThingForm) => ("id" in a ? [a.kind, a.id, "speaker" in a ? a.speaker : ""].join(":") : undefined);
+
+/** Was in diesem Block jetzt steht. */
+function heldText(store: WorkspaceStore, a: ThingForm): string {
+  if (isMeetingForm(a)) return meetingText(store, a);
+  const b = "id" in a ? store.blocks.get(a.id) : undefined;
+  return a.kind === "equation" ? b?.props?.expression ?? "" : a.kind === "code" ? plainText(b?.text) : a.kind === "link" ? b?.props?.url ?? "" : "";
+}
 
 export function useNativeThings({ client, store, pageID, readOnly, later, open, web }: {
   client: StoreClient; store: WorkspaceStore; pageID: string; readOnly: boolean; later: () => void; open: (id: string) => void; web: (blockID: string) => void;
@@ -34,9 +43,8 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
     pageExists: (id) => { const held = store.blocks.get(id); if (held) return held.trashedAt === undefined; const ref = pageDirectory()?.get(id); return !(ref?.missing || ref?.trashed); },
     include: (id) => client.includeDatabase(pageID, id),
     form: (next) => {
-      if (isMeetingForm(next)) { ask({ ...next, text: meetingText(store, next) }); return; }
-      const b = "id" in next ? store.blocks.get(next.id) : undefined;
-      ask({ ...next, text: next.kind === "equation" ? b?.props?.expression ?? "" : next.kind === "code" ? plainText(b?.text) : next.kind === "link" ? b?.props?.url ?? "" : "" });
+      const text = heldText(store, next);
+      ask({ ...next, text, was: text, ...drafts.get(draftKey(next) ?? "") });
     },
     confirm: async (what) => await systemUI()?.confirm(what).catch(() => false) ?? false,
     recording: () => readRecording() !== undefined || meetingHost()?.getState().recording === true, meetings: meetingHost,
@@ -50,9 +58,17 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
     things.meetings.start();
     return () => { off(); things.stop(); };
   }, [things]);
-  useThingForm(client, store, pageID, readOnly, asked && !isMeetingForm(asked) ? asked : undefined, ask);
-  useMeetingForm(store, readOnly, asked && isMeetingForm(asked) ? asked : undefined, (text) => ask((now) => now && { ...now, text }), () => ask(undefined));
-  const linkDatabase = useCallback((after: string, replace: boolean) => ask({ kind: "database", after, replace, text: "" }), []);
+  // Gesperrt oder in den Papierkorb gelegt, während das Blatt offen war: Es schließt, das Angefangene bleibt für danach.
+  useEffect(() => {
+    if (!readOnly || !asked) return;
+    const key = draftKey(asked);
+    if (key && asked.kind !== "contextPage" && asked.text !== asked.was) drafts.set(key, { text: asked.text, was: asked.was });
+    ask(undefined);
+  }, [readOnly, asked]);
+  const show = (next: Asked | undefined) => { if (!next && asked) drafts.delete(draftKey(asked) ?? ""); ask(next); };
+  useThingForm(client, store, pageID, readOnly, asked && !isMeetingForm(asked) ? asked : undefined, show, (id) => things.here(id));
+  useMeetingForm(store, readOnly, asked && isMeetingForm(asked) ? asked : undefined, (change) => ask((now) => now && { ...now, ...change }), () => show(undefined));
+  const linkDatabase = useCallback((after: string, replace: boolean) => ask({ kind: "database", after, replace, text: "", was: "" }), []);
   return { things, linkDatabase, on: {
     thing: (id: string, what: string, value?: string) => things.act(id, what, value),
     file: (id: string, at: number) => things.file(id, at), sounds: () => things.sounds(),
@@ -60,7 +76,7 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
   } };
 }
 
-function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string, readOnly: boolean, asked: ThingAsked | undefined, ask: (next: ThingAsked | undefined) => void) {
+function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string, readOnly: boolean, asked: ThingAsked | undefined, ask: (next: ThingAsked | undefined) => void, here: (id: string) => boolean) {
   const [fault, setFault] = useState<string>();
   const [found, setFound] = useState<{ id: string; title: string; path?: string | undefined }[]>([]);
   const words = asked?.kind === "database" ? asked.text : undefined;
@@ -72,26 +88,33 @@ function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string
     return () => { live = false; };
   }, [client, words]);
   const close = () => ask(undefined);
-  // Gesperrt oder in den Papierkorb gelegt, während das Blatt offen war: Es schließt, und nichts davon kommt noch an.
+  // Gesperrt oder in den Papierkorb gelegt, während noch etwas unterwegs war: Nichts davon kommt noch an.
   const still = useRef(readOnly);
   useLayoutEffect(() => { still.current = readOnly; }, [readOnly]);
-  useEffect(() => { if (readOnly && asked) ask(undefined); }, [readOnly, asked, ask]);
+  /** Ein anderes Gerät hat den Block geändert, während das Blatt offen war. Erst ein zweites „Done“ ersetzt das. */
+  const changed = (a: ThingAsked) => {
+    const now = heldText(store, a);
+    if (now === a.was || now === a.text) return false;
+    ask({ ...a, was: now });
+    setFault(CHANGED);
+    return true;
+  };
   const save = async () => {
     if (!asked || asked.kind === "database") return;
     const text = asked.text.trim(), b = store.blocks.get(asked.id);
-    if (!b || b.trashedAt !== undefined || still.current) { close(); return; }
+    if (!b || b.trashedAt !== undefined || still.current || asked.text === asked.was) { close(); return; }
+    if (changed(asked)) return;
     if (asked.kind === "link") {
       if (!text) { close(); return; }
       cmd.setBlockProps(store, [b.id], { url: /^[a-z]+:/i.test(text) ? text : "https://" + text }, "Add link");
-    } else if (asked.kind === "code") cmd.setBlockText(store, b.id, straight(asked.text, plainText(b.text)));
+    } else if (asked.kind === "code") cmd.setBlockText(store, b.id, asked.text);
     else {
-      const tex = straight(text, b.props?.expression ?? "");
       await loadTeX();
-      const made = tex ? renderTeX(tex, true) : undefined;
+      const made = text ? renderTeX(text, true) : undefined;
       // Wie im Browser gesagt, aber vor dem Schließen: Auf der Seite stünde sonst nur der Fehler.
       if (made && "error" in made) { setFault(made.error); return; }
-      if (still.current) return;
-      cmd.setBlockProps(store, [b.id], { expression: tex }, "Edit equation");
+      if (still.current || changed(asked)) return;
+      cmd.setBlockProps(store, [b.id], { expression: text }, "Edit equation");
     }
     close();
   };
@@ -100,7 +123,8 @@ function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string
     close();
     if (still.current) return;
     const ok = store.databases.has(id) || await client.includeDatabase(pageID, id).catch(() => false), a = store.blocks.get(asked.after);
-    const made = ok && a && !still.current ? createLinkedView(store, id, a.parent, "table", { position: { after: a.id } }) : undefined;
+    // Der Absatz kann inzwischen auf einer anderen Seite oder im Papierkorb liegen.
+    const made = ok && a && !still.current && here(a.id) ? createLinkedView(store, id, a.parent, "table", { position: { after: a.id } }) : undefined;
     // Nur der leere Absatz, der dafür dastand: Ein anderes Gerät kann inzwischen darin geschrieben haben.
     const empty = a && a.trashedAt === undefined && cmd.isFlatText(a) && !plainText(a.text) && !store.children("b:" + a.id).length;
     if (made && a && asked.replace && empty) store.transact("Remove empty block", (tx) => tx.remove(`block:${a.id}`));
