@@ -21,6 +21,7 @@ import { TaskCard } from "../home/TaskCard.js";
 import { Icon, type IconName } from "../icons.js";
 import { linkOf, objectFromLink, routeOfObject } from "../shell/objects.js";
 import { useNativeDraft } from "../mobile/nativeDraft.js";
+import { picture } from "../mobile/nativePicture.js";
 import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
 import { useModel } from "../ai/model.js";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -179,7 +180,7 @@ export function NativeAsk(props: PhoneAskProps) {
     ...(missing ? { notice: config.serverModel() !== undefined ? { text: model.fix ?? "Model unavailable. Check your connection or sign-in." } : { text: "New requests will wait.", button: "Set up a model" } } : {}),
     ...(failed ?? error ? { error: (failed ?? error)! } : {}),
   }, {
-    ...rows.on, close: onClose, about: () => setWithPage(!about), model: () => leave({ name: "settings", page: "agents" }),
+    ...rows.on, image: picture, close: onClose, about: () => setWithPage(!about), model: () => leave({ name: "settings", page: "agents" }),
     type, send: (value: string) => void submit(type(value)),
     press: (id: string) => { if (id.startsWith("option:") && card) act(() => rt.runner.answer(card.id, id.slice(7))); else press[id]?.(); },
     link: (href: string) => { const ref = objectFromLink(href), route = ref && routeOfObject(ref); if (route) leave(route); },
