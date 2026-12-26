@@ -367,8 +367,9 @@ export const isExportPart = (path: string) => /-Part-\d+$/i.test(stripExtension(
 /**
  * Gehört diese innere .zip zum Export? Seine Archive liegen ganz oben oder heißen so. Ein ZIP in einem Seitenordner hat
  * jemand angehängt: es bleibt eine Datei, sonst fehlt der Anhang und sein Inhalt erscheint als fremde Seiten.
+ * Notion setzt dem Namen manchmal eine Kennung voran („<hex>_Export-….zip“, „<hex>_ExportBlock-….zip“).
  */
-export const isExportArchive = (rel: string) => !rel.includes("/") || isExportPart(rel) || /^Export(Block)?-/i.test(basename(rel));
+export const isExportArchive = (rel: string) => !rel.includes("/") || isExportPart(rel) || /^([0-9a-f-]+_)?Export(Block)?-/i.test(basename(rel));
 function nestedPrefix(dest: string): string {
   return isExportPart(dest) ? dirname(dest) : stripExtension(dest);
 }

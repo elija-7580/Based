@@ -72,6 +72,8 @@ export class NotionClient {
   private readonly token: string;
   private readonly minInterval: number;
   private nextSlot = 0;
+  /** Bis dahin hat Notion um Ruhe gebeten (429). Rückt nur nach hinten und gilt für alle Anfragen dieses Clients. */
+  private pausedUntil = 0;
   requestCount = 0;
   /** Letzte fehlgeschlagene Anfrage („HTTP 404 [GET /v1/pages/…]: …“) für den Bericht. */
   lastFailure: string | undefined;
@@ -88,11 +90,15 @@ export class NotionClient {
   }
 
   private async waitForSlot(): Promise<void> {
-    const now = Date.now();
-    const slot = Math.max(now, this.nextSlot);
-    this.nextSlot = slot + this.minInterval;
-    if (slot > now) await this.sleep(slot - now, this.signal);
-    if (this.signal?.aborted) throw new NotionAPIError("cancelled", "");
+    for (;;) {
+      const now = Date.now();
+      const slot = Math.max(now, this.nextSlot, this.pausedUntil);
+      this.nextSlot = slot + this.minInterval;
+      if (slot > now) await this.sleep(slot - now, this.signal);
+      if (this.signal?.aborted) throw new NotionAPIError("cancelled", "");
+      // Kam während des Wartens eine Pause dazu, liegt der reservierte Platz darin: hinter ihr neu anstellen.
+      if (slot >= this.pausedUntil) return;
+    }
   }
 
   url(path: string, query: Record<string, string> = {}): string {
@@ -126,8 +132,11 @@ export class NotionClient {
         attempt++;
         if (attempt > 6) throw new NotionAPIError("http", message, r.status);
         const ra = Number(r.headers["retry-after"]);
-        const wait = Number.isFinite(ra) && r.headers["retry-after"] !== undefined && r.headers["retry-after"] !== "" ? ra : Math.min(30, 2 ** attempt * 0.5);
-        this.nextSlot = Date.now() + wait * 1000;
+        const asked = Number.isFinite(ra) && r.headers["retry-after"] !== undefined && r.headers["retry-after"] !== "";
+        const wait = (asked ? ra : Math.min(30, 2 ** attempt * 0.5)) * 1000;
+        // Ratenlimit (oder eine ausdrückliche Bitte): alle warten. Ein einzelner Serverfehler bremst nur diese Anfrage.
+        if (asked || r.status < 500) this.pausedUntil = Math.max(this.pausedUntil, Date.now() + wait);
+        else await this.sleep(wait, this.signal);
         continue;
       }
       const qk = Object.keys(query).sort();
@@ -208,6 +217,27 @@ export function isNotionHost(href: string): boolean {
   let host: string;
   try { host = new URL(href).hostname.toLowerCase(); } catch { return false; }
   return ["notion.so", "notion.site", "notion.com"].some((d) => host === d || host.endsWith("." + d));
+}
+
+/** Erste Pfadteile, hinter denen bei Notion Dateien und Bilder liegen, keine Seiten. */
+const FILE_PATHS = new Set(["f", "image", "signed", "icons", "images", "static", "api"]);
+
+/**
+ * Seite oder Datenbank, auf die ein Link im Inhalt zeigt. Strenger als `notionTarget`: Dateien (file.notion.so, signierte
+ * Bild- und Icon-Pfade) tragen auch IDs, sind aber keine Seiten. Die ID muss den letzten Pfadteil abschließen.
+ */
+export function notionPageLink(href: string): string | undefined {
+  let u: URL;
+  try { u = new URL(href, "https://www.notion.so"); } catch { return undefined; }
+  if (!/^https?:$/.test(u.protocol) || !isNotionHost(u.href)) return undefined;
+  if (/^(file|files|img|images|api|s3[^.]*)\./.test(u.hostname.toLowerCase())) return undefined;
+  const parts = u.pathname.split("/").filter(Boolean);
+  if (parts.length > 1 && FILE_PATHS.has(parts[0]!.toLowerCase())) return undefined;
+  const peek = u.searchParams.get("p");
+  const id = peek === null ? undefined : notionUUID(peek);
+  if (id !== undefined) return id;
+  const last = parts[parts.length - 1] ?? "";
+  return /(^|[^0-9a-f])([0-9a-f]{32}|[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(last) ? notionIDInName(last) : undefined;
 }
 
 /** Was importiert wird: Link oder ID einer Seite/Datenbank (notion.so, notion.site, app.notion.com). */
