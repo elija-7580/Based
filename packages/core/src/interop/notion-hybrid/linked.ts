@@ -28,6 +28,7 @@ const PERSON_KEYS = ["people", "created_by", "last_edited_by"];
 
 export class LinkedDatabases {
   private readonly sources = new Map<string, Promise<JSONValue | undefined>>();
+  private readonly databases = new Map<string, Promise<JSONValue | undefined>>();
   private readonly bySource = new Map<string, Promise<SourceViews>>();
   private readonly names = new Map<string, Promise<string | undefined>>();
   private users: Promise<Map<string, string>> | undefined;
@@ -63,11 +64,11 @@ export class LinkedDatabases {
       this.notes.add(`Notion couldn't return all views of the linked database ${container} (${failed instanceof Error ? failed.message : String(failed)}).`);
     }
     if (partial) this.notes.add(`Notion listed views of the linked database ${container} that it didn't return.`);
-    if (sources.size === 0) return failed === undefined && !partial ? undefined : { views: [], properties: [], unreadable: true };
-    const mapped = mapLinkedDatabase({ container, views: raw, sources, users: await this.people(raw) });
-    for (const n of mapped.notes) this.notes.add(n);
     const unshared = tabSources(raw).filter((id) => !sources.has(id));
     if (unshared.length > 0) this.notes.add(`The linked database ${container} has views of ${unshared.length} database${unshared.length === 1 ? "" : "s"} that ${unshared.length === 1 ? "isn't" : "aren't"} shared with the integration.`);
+    if (sources.size === 0) return failed === undefined && !partial && unshared.length === 0 ? undefined : { views: [], properties: [], unreadable: true };
+    const mapped = mapLinkedDatabase({ container, views: raw, sources, users: await this.people(raw), missing: await this.missingTargets(sources) });
+    for (const n of mapped.notes) this.notes.add(n);
     return { views: mapped.views, properties: mapped.properties, unreadable: failed !== undefined || partial || unshared.length > 0 };
   }
 
@@ -100,8 +101,33 @@ export class LinkedDatabases {
       out.push(...mine);
       // Zu welchem Container eine unlesbare Ansicht gehört, sagt Notion nicht: gemeldet wird, wer keine bekam.
       if (failed !== undefined && mine.length === 0) onError(failed);
+      else if (failed !== undefined) this.notes.add(`Notion couldn't return all views of database ${database} (${failed instanceof Error ? failed.message : String(failed)}); a linked database may lack a tab.`);
     }
     return out;
+  }
+
+  /**
+   * Relationsziele, die Notion nicht hergibt. Der Import der Quelle macht aus so einer Spalte Text; ein Filter auf
+   * Seiten-IDs stünde dann wirkungslos in der Ansicht, ohne dass der Bericht ihn nennt.
+   */
+  private async missingTargets(sources: ReadonlyMap<string, JSONValue>): Promise<Set<string>> {
+    const out = new Set<string>();
+    for (const src of sources.values()) {
+      for (const prop of Object.values(jobj(at(src, "properties")) ?? {})) {
+        const ds = nid(at(prop, "relation", "data_source_id")), db = nid(at(prop, "relation", "database_id"));
+        const target = ds ?? db;
+        if (target === undefined || sources.has(target) || out.has(target)) continue;
+        const own = ds !== undefined ? [ds] : jarr(at(await this.database(target), "data_sources")).flatMap((x) => { const id = nid(at(x, "id")); return id ? [id] : []; });
+        if (own.length !== 1 || (await this.source(own[0]!, () => undefined)) === undefined) out.add(target);
+      }
+    }
+    return out;
+  }
+
+  private database(id: string): Promise<JSONValue | undefined> {
+    let p = this.databases.get(id);
+    if (p === undefined) { p = this.client.get(`databases/${id}`); this.databases.set(id, p); }
+    return this.tolerate<JSONValue | undefined>(p, undefined);
   }
 
   private source(id: string, onError: (e: unknown) => void): Promise<JSONValue | undefined> {

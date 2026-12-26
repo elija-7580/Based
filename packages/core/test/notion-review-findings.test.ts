@@ -534,3 +534,33 @@ describe("Notion-Zuordnung: Container und ihre Quellen", () => {
     }
   });
 });
+
+describe("Notion-Zuordnung: verknüpfte Datenbanken", () => {
+  it("Filter auf eine Relation, deren Ziel nicht geteilt ist: die Spalte ist Text, der Filter fällt weg und steht im Bericht", async () => {
+    for (const shared of [true, false]) {
+      const w = withLinked([view(1, "Ada", IDS.TASKS_DS, { filter: { property: "ow", relation: { contains: IDS.ADA } } })], IDS.NOTES);
+      w.databases.get(IDS.PEOPLE)!.shared = shared;
+      const { store, run } = setup(w);
+      const r = await run("full");
+      const owner = store.databases.get(IDS.TASKS_DS)!.properties.find((p) => p.name === "Owner")!;
+      expect(owner.type).toBe(shared ? "relation" : "text");
+      const [v] = viewsOf(store, LINKED);
+      expect(new QueryEngine(store).run(v!).rows.map((x) => x.id)).toEqual(shared ? [IDS.T1] : [IDS.T1, IDS.T2]);
+      expect(r.state.warnings.some((x) => /View “Ada”: 1 filter condition/.test(x))).toBe(!shared);
+    }
+  });
+  it("ist keine ihrer Quellen geteilt, steht sie im Bericht", async () => {
+    const { run } = setup(withLinked([view(1, "A", uid(3, 9))]));
+    const r = await run("full");
+    expect(kindsOf(r)).toEqual(["linkedViews"]);
+    expect(r.state.warnings.join("\n")).toMatch(/views of 1 database that isn't shared/);
+  });
+  it("Umweg über die Quelle: ein Serverfehler bei einer Ansicht steht im Bericht, auch wenn die anderen ankamen", async () => {
+    const w = withLinked([view(1, "A", IDS.TASKS_DS), view(2, "B", IDS.TASKS_DS)]);
+    w.viewsByLinkedContainer = false;
+    const { store, run } = setup(w);
+    const r = await run("full", (p) => (p === "views/" + uid(0x98, 2) ? 502 : undefined));
+    expect(viewsOf(store, LINKED).map((v) => v.name)).toEqual(["A"]);
+    expect(r.state.warnings.join("\n")).toMatch(/couldn't return all views of database/);
+  });
+});
