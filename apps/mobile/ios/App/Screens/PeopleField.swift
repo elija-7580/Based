@@ -9,6 +9,8 @@ struct PeopleField: View {
     let label: String
     let people: [ChoiceModel]
     var problem: String?
+    /// Something that `focus` does not know has the hand, the text of a mail for one.
+    var elsewhere: () -> Bool = { false }
     /// Kept outside, and told to the workspace with every letter: "Send" also takes what was typed and not finished.
     @Binding var typed: String
     let focus: FocusState<String?>.Binding
@@ -95,8 +97,8 @@ struct PeopleField: View {
             typed = rest
             if rest.isEmpty { found = [] } else if focus.wrappedValue != id || Self.ends(rest) { finish(again: focus.wrappedValue == id) }
         }
-        // Return takes the focus for a moment.
-        if again { Task { try? await Task.sleep(for: .milliseconds(80)); focus.wrappedValue = id } }
+        // Return takes the focus for a moment. Whoever has chosen another field by then stays there.
+        if again { Task { try? await Task.sleep(for: .milliseconds(80)); if focus.wrappedValue == nil, !elsewhere() { focus.wrappedValue = id } } }
     }
 
     /// What was typed after the address that has just become a mark.

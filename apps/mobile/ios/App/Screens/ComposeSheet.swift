@@ -36,6 +36,8 @@ struct ComposeSheet: View {
     @State private var takesPhoto = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var reading = 0
+    /// Where the hand was when it asked for Cc. The line only stands once the workspace has answered.
+    @State private var asksCopies: (field: String?, writes: Bool)?
     /// What went wrong here, above all files that are missing. It stays until files are chosen again, whatever else changes.
     @State private var faults: [String] = []
     @FocusState private var focus: String?
@@ -81,6 +83,7 @@ struct ComposeSheet: View {
         quote = false
         faults = []
         reading = 0
+        asksCopies = nil
         taken = model.id
         try? await Task.sleep(for: .milliseconds(450))
         // Whoever was quicker has chosen a field already.
@@ -194,13 +197,13 @@ struct ComposeSheet: View {
                     HStack(alignment: .top, spacing: 8) {
                         people("to", "To", model.to, model.problems["to"])
                         if !model.copies {
-                            Button("Cc") { Haptics.shared.play(.selection); store.act(.compose, seat: seat, "set", "copies", ""); focus = "cc" }
+                            Button("Cc") { Haptics.shared.play(.selection); asksCopies = (field: focus, writes: pen.writes); store.act(.compose, seat: seat, "set", "copies", "") }
                                 .foregroundStyle(Palette.quiet).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).buttonStyle(PressStyle()).accessibilityLabel("Add Cc and Bcc")
                         }
                     }
                 }
                 if model.copies {
-                    line { people("cc", "Cc", model.cc, model.problems["cc"]) }
+                    line { people("cc", "Cc", model.cc, model.problems["cc"]) }.onAppear { copy() }
                     line { people("bcc", "Bcc", model.bcc, model.problems["bcc"]) }
                 }
                 line {
@@ -219,7 +222,7 @@ struct ComposeSheet: View {
                 if let after = model.after, after.value != "none", let task = after.choices.first(where: { $0.id == after.value }) {
                     line {
                         VStack(alignment: .leading, spacing: 2) {
-                            Label(task.label, sign: "checkmark.circle").lineLimit(1)
+                            Label(task.label, sign: "checkmark.circle").lineLimit(2)
                             if let note = after.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet) }
                         }
                         .font(.subheadline).padding(.vertical, 12)
@@ -254,9 +257,16 @@ struct ComposeSheet: View {
     }
 
     private func people(_ id: String, _ label: String, _ list: [ChoiceModel], _ problem: String?) -> some View {
-        PeopleField(id: id, label: label, people: list, problem: problem, typed: Binding(get: { typed[id] ?? "" }, set: { begin(id, $0) }), focus: $focus, find: { words, done in
+        PeopleField(id: id, label: label, people: list, problem: problem, elsewhere: { pen.writes }, typed: Binding(get: { typed[id] ?? "" }, set: { begin(id, $0) }), focus: $focus, find: { words, done in
             store.call(ScreenStore.Part.compose.rawValue, "find", [words], seat: seat) { done(BarsController.decode([ChoiceModel].self, $0) ?? []) }
         }, set: { text, on, done in person(id, text, on, done) })
+    }
+
+    /// Cc takes the hand now that its line is there, unless the hand has gone somewhere else meanwhile.
+    private func copy() {
+        guard let asked = asksCopies else { return }
+        asksCopies = nil
+        Task { if focus == asked.field, pen.writes == asked.writes { focus = "cc" } }
     }
 
     private func person(_ line: String, _ text: String, _ on: Bool, _ done: @escaping (Bool) -> Void) {
@@ -284,7 +294,7 @@ struct ComposeSheet: View {
         // A subject has one line. Return goes on to the text, in words put in at once a break is a space.
         if new.contains(where: \.isNewline) {
             let parts = new.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
-            if parts.count == 2, old.hasSuffix(parts[1]) {
+            if Self.returned(old, parts) {
                 subject = parts.joined()
                 pen.focus()
             } else { subject = parts.filter { !$0.isEmpty }.joined(separator: " ") }
@@ -294,6 +304,15 @@ struct ComposeSheet: View {
         guard taken != nil, new != told else { return }
         told = new
         store.act(.compose, seat: seat, "set", "subject", new)
+    }
+
+    /// Return only puts a break in, perhaps in place of words chosen before, and at the end iOS may correct the last word
+    /// with it. Whatever brings words of its own was put in.
+    private static func returned(_ old: String, _ parts: [Substring]) -> Bool {
+        guard parts.count == 2 else { return false }
+        if old.hasPrefix(parts[0]), old.hasSuffix(parts[1]), parts[0].count + parts[1].count <= old.count { return true }
+        guard parts[1].isEmpty, let last = old.split(whereSeparator: \.isWhitespace).last else { return false }
+        return parts[0].hasPrefix(old[..<last.startIndex]) && !parts[0].dropFirst(old.distance(from: old.startIndex, to: last.startIndex)).contains(where: \.isWhitespace)
     }
 
     private func quotes(_ quoted: String) -> some View {
