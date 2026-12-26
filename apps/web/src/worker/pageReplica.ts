@@ -128,7 +128,7 @@ export class PageReplica {
   }
 
   /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */
-  receive(upserts: WireRecord[], deletions: RecordKeyString[]) {
+  receive(upserts: WireRecord[], deletions: RecordKeyString[], corrected?: readonly RecordKeyString[]) {
     const take = upserts.filter((r) => {
       const key = recordKey(r);
       if (!this.inflight.has(key)) return true;
@@ -138,7 +138,7 @@ export class PageReplica {
     const del = deletions.filter((k) => !this.inflight.has(k));
     for (const r of take) this.baseline.set(recordKey(r), r);
     for (const key of del) this.baseline.delete(key);
-    if (take.length || del.length) this.store.applyRemote(take, del);
+    if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
   }
 
   /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */

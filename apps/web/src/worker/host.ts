@@ -219,7 +219,7 @@ export class StoreHost {
   private readonly stepScope = Math.random().toString(36).slice(2);
   private flushQueued = false;
   private openPages = new Map<string, Set<RecordKeyString>>();
-  private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString> }>();
+  private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString>; corrected?: Set<RecordKeyString> }>();
   /** Volltextindex für Quick Find: einmal gebaut, danach inkrementell (geänderte Records vor der nächsten Suche). */
   private index: SearchIndex | undefined;
   /** Solange der Index noch entsteht: der Rest des Aufbaus. */
@@ -1139,7 +1139,7 @@ export class StoreHost {
     for (const pageID of this.syncedDirty) this.refreshSyncedDeps(pageID);
     this.syncedDirty.clear();
     for (const [pageID, d] of this.pageDelta) {
-      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions] });
+      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
     }
     this.pageDelta.clear();
     const chats = this.chatHost?.takeList();
@@ -1524,7 +1524,7 @@ export class StoreHost {
     return { found: true, records };
   }
 
-  private notePageChange(pageID: string, key: RecordKeyString) {
+  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
     const keys = this.openPages.get(pageID)!;
     let d = this.pageDelta.get(pageID);
     if (!d) this.pageDelta.set(pageID, (d = { upserts: new Map(), deletions: new Set() }));
@@ -1538,6 +1538,7 @@ export class StoreHost {
       d.upserts.delete(key);
       d.deletions.add(key);
     }
+    if (corrected) (d.corrected ??= new Set()).add(key);
   }
 
   /** Records einer Seite für die Replik im Hauptthread; danach kommen Änderungen als `pageChanges`. */
@@ -1747,8 +1748,8 @@ export class StoreHost {
       if (r.kind !== "block") return [r];
       if (now?.kind !== "block" || !inside(now.data)) {
         // Gelöscht oder auf eine andere Seite gezogen: Das Fenster hat es wegen seiner eigenen offenen Änderung überhört.
-        // Den Text schreibt dann das Dokument der anderen Seite.
-        if (this.openPages.has(pageID)) this.notePageChange(pageID, recordKey(r));
+        // Den Text schreibt dann das Dokument der anderen Seite. Die Fassung des Fensters ist jünger, gilt aber nicht.
+        if (this.openPages.has(pageID)) this.notePageChange(pageID, recordKey(r), true);
         this.scheduleFlush();
         return [];
       }

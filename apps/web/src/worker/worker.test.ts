@@ -105,6 +105,8 @@ describe("Store-Worker-Schnittstelle", () => {
     const stored = (host as unknown as { store: WorkspaceStore }).store;
     const other = createPage(stored, { title: "Q" });
     stored.transact("Move", (tx) => tx.update(id, (b) => { b.parent = "b:" + other; b.text = "neu auf Q"; }));
+    // Das Fenster tippt danach, seine Fassung trägt also den jüngeren Stempel
+    for (const t = Date.now(); Date.now() < t + 3;);
     page.store.transact("Edit", (tx) => tx.update(id, (b) => { b.text = "alt von P"; }), { undoable: false, derived: true });
     await vi.waitFor(() => expect(page.store.blocks.get(id)).toMatchObject({ parent: "b:" + other, text: "neu auf Q" }));
     expect(stored.blocks.get(id)).toMatchObject({ parent: "b:" + other, text: "neu auf Q" });
