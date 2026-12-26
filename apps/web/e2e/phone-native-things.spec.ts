@@ -113,7 +113,7 @@ test("Eine Datei kommt in Stücken hinein und wieder heraus", async ({ page }) =
   }, id);
   expect(back).toEqual({ said: [{}, {}, { done: true }], got: [3 << 20, 4_000_000 - (3 << 20)], same: true, name: "Paper samples.zip" });
   await expect.poll(() => card(page, "f")).toMatchObject({ title: "Paper samples.zip", detail: "3.8 MB", card: { look: "row", taps: true } });
-  expect(await ask(page, "page", "thing", id, "tap")).toEqual({ show: "file", name: "Paper samples.zip" });
+  expect(await ask(page, "page", "thing", id, "tap")).toEqual({ show: "file", name: "Paper samples.zip", source: expect.any(String) });
   // Ein Bild steht danach als Bild da, und die Hülle kann es holen.
   const image = (await line(page, "i"))!.id, dot = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
   const size = Buffer.from(dot, "base64").length;

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import ImageIO
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// A picture in an answer. What lies in the workspace stands there at once. Another address is asked only after a tap:
 /// loading it already tells its owner that somebody reads this answer.
@@ -14,6 +16,9 @@ struct AnswerPicture: View {
     @State private var image: UIImage?
     @State private var loading = false
     @State private var failed = false
+    /// On its way to be shown large.
+    @State private var opening: Task<Void, Never>?
+    @State private var spot = PictureSpot()
     @Environment(\.openURL) private var openURL
 
     private static let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -24,6 +29,8 @@ struct AnswerPicture: View {
             .onAppear {
                 if let held = PagePictures.shared.held(source) { image = held } else if host == nil { load() }
             }
+            .onDisappear { opening?.cancel(); opening = nil }
+            .background(PictureSpot.Mark(spot: spot).accessibilityHidden(true))
     }
 
     private func picture(_ image: UIImage) -> some View {
@@ -77,14 +84,56 @@ struct AnswerPicture: View {
     }
 
     private func enlarge(_ image: UIImage) {
+        guard opening == nil else { return }
         Haptics.shared.play(.soft)
-        let name = title + ".png"
-        Task {
-            let file = await Task.detached(priority: .userInitiated) { () -> URL? in
-                guard let data = image.pngData(), let file = try? ThingFiles.make(name, "image/png") else { return nil }
-                do { try data.write(to: file); return file } catch { ThingFiles.remove(file); return nil }
-            }.value
+        let name = title
+        // What stands in the answer may have been made smaller, and moves no more. Large, and for sharing, it is the file itself.
+        let whole = host == nil || max(image.size.width, image.size.height) * image.scale >= PagePictures.most - 1
+        opening = Task {
+            let data = whole ? await PagePictures.shared.original(source, from: store, part: part) : nil
+            let file = await Task.detached(priority: .userInitiated) { Self.file(data, image, name) }.value
+            // Somebody went on in the meantime.
+            guard !Task.isCancelled, spot.seen else {
+                if let file { ThingFiles.remove(file) }
+                if !Task.isCancelled { opening = nil }
+                return
+            }
+            opening = nil
             if let file { LargeFile.show(file) }
         }
+    }
+
+    /// The picture as it came, or else as it stands here.
+    nonisolated private static func file(_ data: Data?, _ image: UIImage, _ name: String) -> URL? {
+        var whole = data, type = UTType.png
+        if let data, let found = CGImageSourceCreateWithData(data as CFData, nil), let kind = CGImageSourceGetType(found), let known = UTType(kind as String) { type = known } else { whole = image.pngData() }
+        let ending = type.preferredFilenameExtension ?? "png"
+        // "photo.jpg" keeps its name.
+        let full = UTType(filenameExtension: (name as NSString).pathExtension) == type ? name : name + "." + ending
+        guard let whole, let file = try? ThingFiles.make(full, type.preferredMIMEType ?? "image/png") else { return nil }
+        do { try whole.write(to: file); return file } catch { ThingFiles.remove(file); return nil }
+    }
+}
+
+/// Whether a picture can be seen right now. A screen below another one only hides, and SwiftUI does not say so.
+@MainActor
+private final class PictureSpot {
+    weak var view: UIView?
+    var seen: Bool {
+        guard view?.window != nil else { return false }
+        var next = view
+        while let here = next { if here.isHidden { return false }; next = here.superview }
+        return true
+    }
+
+    struct Mark: UIViewRepresentable {
+        let spot: PictureSpot
+        func makeUIView(context: Context) -> UIView {
+            let made = UIView()
+            made.isUserInteractionEnabled = false
+            spot.view = made
+            return made
+        }
+        func updateUIView(_ view: UIView, context: Context) { spot.view = view }
     }
 }
