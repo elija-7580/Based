@@ -32,7 +32,7 @@ export interface NativeStartStep {
   ways?: { id: string; title: string; detail: string }[];
   desks?: { title: string; choices: { id: string; title: string; tone: Tone; figure: FigureName }[] };
   cards?: { id: string; title: string; text: string; button: NativeButton }[];
-  fields?: NativeStartField[]; /** Sechs Ziffern zum Abtippen am anderen Gerät. */ code?: { value: string; text: string };
+  fields?: NativeStartField[]; /** Die Zahl, die man am anderen Gerät antippt. */ code?: { value: string; text: string };
   /** Leise Wege neben den Feldern. */ tools?: NativeButton[]; /** Ein Kopplungslink lässt sich einfügen (`link`) oder scannen (`scan` sagt, ob es einer war). */ link?: true;
   status?: string; error?: string; foot?: string; buttons: NativeButton[]; busy?: true;
 }

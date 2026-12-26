@@ -51,14 +51,16 @@ export function painted(source: string, then: () => void): Painted | undefined {
   return held;
 }
 
-function sheet(width: number, height: number, sharp = Math.min(SHARP, MOST / Math.max(width, height))) {
+/** Das Bild hat genau die Größe, die dazu gesagt wird; sonst zöge iOS es auf ganze Punkte auseinander. */
+function sheet(drawnWidth: number, drawnHeight: number, sharp = Math.min(SHARP, MOST / Math.max(drawnWidth, drawnHeight))) {
+  const width = Math.ceil(drawnWidth), height = Math.ceil(drawnHeight);
   const canvas = document.createElement("canvas");
   canvas.width = Math.max(1, Math.round(width * sharp));
   canvas.height = Math.max(1, Math.round(height * sharp));
   const pen = canvas.getContext("2d");
   if (!pen) throw new Error("No room to draw");
   pen.scale(sharp, sharp);
-  return { pen, end: (): Painted => ({ size: [Math.ceil(width), Math.ceil(height)], png: canvas.toDataURL("image/png").split(",")[1]! }) };
+  return { pen, end: (): Painted => ({ size: [width, height], png: canvas.toDataURL("image/png").split(",")[1]! }) };
 }
 
 /** Eine Farbe der Tokens als Wert, den die Leinwand versteht. */

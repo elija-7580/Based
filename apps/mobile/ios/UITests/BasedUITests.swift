@@ -1308,7 +1308,7 @@ final class BasedUITests: XCTestCase {
         press(address, "the address")
         address.typeText("https://sync.example.invalid\n")
         pause(0.8)
-        app.secureTextFields["start-field-token"].firstMatch.typeText("bdo_test")
+        app.textFields["start-field-token"].firstMatch.typeText("bdo_test")
         XCTAssertTrue(app.buttons["start-send"].firstMatch.isHittable, "The button lies below the keyboard")
         photo("91b-start-join-keyboard")
         press(app.buttons["start-account"].firstMatch, "Sign in with email")

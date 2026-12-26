@@ -223,7 +223,7 @@ private struct StartForm: View {
         }
     }
 
-    /// Six digits to be typed on the other device.
+    /// The number to choose on the other device.
     private func number(_ code: StartModel.Code) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(code.value).font(.largeTitle.bold().monospacedDigit()).tracking(4).foregroundStyle(StartInk.full)

@@ -326,6 +326,8 @@ struct StartField: View {
     let done: () -> Void
     @State private var text = ""
     @State private var told: [String] = []
+    /// The field was open before it became secret: a short code is typed in the open, a token is not.
+    @State private var open = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -340,7 +342,8 @@ struct StartField: View {
         }
         .disabled(field.disabled == true)
         .opacity(field.disabled == true ? 0.6 : 1)
-        .onAppear { if told.isEmpty { text = field.value } }
+        .onAppear { if told.isEmpty { text = field.value; open = field.keys != "secret" } }
+        .onChange(of: field.keys) { _, new in if new != "secret" { open = true } }
         .onChange(of: text) { _, new in
             guard new != told.last ?? field.value else { return }
             told.append(new)
@@ -351,13 +354,16 @@ struct StartField: View {
         }
     }
 
+    /// Swapping the field under the finger would take the keyboard and what was typed, so it closes once the finger has left.
+    private var secret: Bool { field.keys == "secret" && !(open && focus.wrappedValue == field.id && field.disabled != true) }
+
     /// iOS offers to save whatever stands in a secret field when it goes. A device token is no password: while it is sent
     /// or left, the field is empty for iOS and shows the dots as its placeholder.
     private var veiled: Bool { field.keys == "secret" && field.fill == nil && (leaves || field.disabled == true) }
 
     private var input: some View {
         Group {
-            if field.keys == "secret" { SecureField(veiled ? String(repeating: "•", count: text.count) : field.placeholder ?? "", text: veiled ? .constant("") : $text) } else { TextField(field.placeholder ?? "", text: $text) }
+            if secret { SecureField(veiled ? String(repeating: "•", count: text.count) : field.placeholder ?? "", text: veiled ? .constant("") : $text) } else { TextField(field.placeholder ?? "", text: $text) }
         }
         .focused(focus, equals: field.id)
         .textContentType(fill)

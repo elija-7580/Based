@@ -126,10 +126,12 @@ start("open a workspace: what is typed arrives, a wrong token is said, back lead
   await press(page, "join");
   await expect.poll(() => at(page)).toBe("join");
   expect(await step(page)).toMatchObject({ tone: "sun", figure: "plug", title: "Open your workspace", back: "question", link: true, buttons: [{ id: "send", label: "Connect", primary: true, disabled: true }] });
-  expect((await step(page)).fields!.map((f) => [f.id, f.keys])).toEqual([["url", "url"], ["token", "secret"]]);
+  expect((await step(page)).fields!.map((f) => [f.id, f.keys])).toEqual([["url", "url"], ["token", "code"]]);
   await act(page, "start", "set", "url", "https://sync.example");
   await act(page, "start", "set", "token", "bdo_test");
   await expect.poll(async () => (await step(page)).fields!.map((f) => f.value)).toEqual(["https://sync.example", "bdo_test"]);
+  // Der kurze Code zum Abtippen steht offen da, ein Token nicht.
+  expect((await step(page)).fields![1]!.keys).toBe("secret");
   expect((await step(page)).buttons[0]!.disabled).toBeUndefined();
   await act(page, "start", "submit");
   await expect.poll(async () => (await step(page)).error).toContain("Access denied");
@@ -182,7 +184,8 @@ start.describe("in the browser of a phone", () => {
     await page.goto("/");
     await expect(page.getByTestId("workspace-start")).toBeVisible();
     await page.getByRole("button", { name: "Open an existing workspace" }).click();
-    await expect(page.getByLabel("Server address or pairing link")).toBeFocused();
+    // Am Handy öffnet sich die Tastatur nicht von selbst: Der Knopf zum Scannen steht darüber.
+    await expect(page.getByLabel("Server address or pairing link")).toBeVisible();
     await page.getByRole("button", { name: "Back" }).click();
     await page.getByRole("button", { name: "Start on this device" }).click();
     await ready(page);
