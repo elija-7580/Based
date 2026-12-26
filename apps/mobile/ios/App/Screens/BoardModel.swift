@@ -13,7 +13,7 @@ struct BoardModel: Decodable, Equatable {
     /// `ink` is the name of a colour in BoardDoc.inks.
     struct Ink: Decodable, Equatable, Identifiable { let id: String; let label: String; let ink: String; let on: Bool? }
     struct Width: Decodable, Equatable, Identifiable { let id: Int; let label: String; let size: Double }
-    struct Saved: Decodable, Equatable, Identifiable { let id: Int; let label: String; let ink: String; let width: Int; let marker: Bool?; let on: Bool? }
+    struct Saved: Decodable, Equatable, Identifiable { let id: String; let label: String; let ink: String; let width: Int; let marker: Bool?; let on: Bool? }
     struct Pen: Decodable, Equatable {
         let color: String; let ink: String; let width: Int; let colors: [Ink]; let widths: [Width]; let saved: [Saved]; let saves: Bool?; let snap: Bool?
     }
@@ -178,15 +178,18 @@ enum BoardOutbox {
         }
     }
 
-    static func strokes(on page: String) -> [BoardStroke] {
-        guard let folder = place(of: page) else { return [] }
-        return queue.sync { () -> [BoardStroke] in
+    /// There may be hundreds of them: nobody waits for the files, `done` comes later on the main thread.
+    static func strokes(on page: String, done: @escaping @MainActor ([BoardStroke]) -> Void) {
+        guard let folder = place(of: page) else { return }
+        queue.async {
             let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
             let read: [BoardStroke] = files.compactMap { (file: URL) -> BoardStroke? in
                 guard file.pathExtension == "json", let data = try? Data(contentsOf: file) else { return nil }
                 return try? JSONDecoder().decode(BoardStroke.self, from: data)
             }
-            return read.sorted { $0.time < $1.time }
+            let sorted = read.sorted { $0.time < $1.time }
+            guard !sorted.isEmpty else { return }
+            Task { @MainActor in done(sorted) }
         }
     }
 }
@@ -243,8 +246,23 @@ final class BoardDoc {
 
     init(id: String) {
         self.id = id
-        strokes = BoardOutbox.strokes(on: id)
+        BoardOutbox.strokes(on: id) { [weak self] in self?.add(waited: $0) }
     }
+
+    /// Strokes an earlier start left behind. By now the board may lie here with some of them, and new ones may have been drawn.
+    private func add(waited: [BoardStroke]) {
+        let known = echoed.union(strokes.map(\.id))
+        var older: [BoardStroke] = []
+        for stroke in waited where !known.contains(stroke.id) { if items[stroke.id] != nil { drop(stroke.id) } else { older.append(stroke) } }
+        guard !older.isEmpty else { return }
+        strokes = older + strokes
+        changed?(nil)
+        // Before the first pieces are here, their end asks for the strokes.
+        if whole { began?() }
+    }
+
+    /// The workspace has begun anew, and what lies here is still the board before: it can be looked at, no more.
+    var renews: Bool { coming?.first == true }
 
     func take(_ next: BoardModel) { if next != model { model = next } }
 
@@ -280,11 +298,12 @@ final class BoardDoc {
     /// All pieces are there: objects, colours and what lies over them change in one step.
     private func lay(_ next: Coming) {
         var spoilt: Change?
-        func spoil(_ rect: CGRect) {
+        // Where an object paints is known once all of its steps are read. That is only asked for while it counts.
+        func spoil(_ rect: @autoclosure () -> CGRect) {
             switch spoilt {
             case .some(.all): break
-            case .some(.part(let old)): spoilt = .part(old.union(rect))
-            case .none: spoilt = .part(rect)
+            case .some(.part(let old)): spoilt = .part(old.union(rect()))
+            case .none: spoilt = .part(rect())
             }
         }
         if next.first {
@@ -295,6 +314,8 @@ final class BoardDoc {
             for item in next.set { items[item.id] = item }
             list = items.values.sorted(by: Self.below)
         } else {
+            // Many new ones are read by the painter, not here where the finger waits.
+            if next.set.filter({ items[$0.id]?.drawing !== $0.drawing }).count > 64 { spoilt = .all }
             // A few find their place by themselves, for many it is quicker to sort once.
             let sorts = next.gone.count + next.set.filter { items[$0.id]?.z != $0.z }.count > 64
             for id in next.gone {
