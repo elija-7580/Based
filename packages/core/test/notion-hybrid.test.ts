@@ -3,7 +3,7 @@
 // Relationen über Teilbäume, Abbruch + Fortsetzen, Idempotenz, Delta-Abgleich.
 import { describe, expect, it } from "vitest";
 import {
-  HybridImportError, HybridNotionImport, MemoryHybridState, MemoryPersistence, NotionClient, WorkspaceStore, hybridDeviationWarnings, hybridDiagnosticReport,
+  HybridImportError, HybridNotionImport, MemoryAssetSink, MemoryHybridState, MemoryPersistence, NotionClient, WorkspaceStore, hybridDeviationWarnings, hybridDiagnosticReport,
   hybridPending, importPendingSource, openNotionExport, storeHybridTarget, writeZip, ZIP_ONLY_ROOT,
 } from "../src/index.js";
 import type { Block, HybridImportOptions, HybridMode } from "../src/index.js";
@@ -39,6 +39,19 @@ function outline(store: WorkspaceStore, parent = "w", depth = 0): string[] {
 const kinds = (list: { kind: string }[]) => [...new Set(list.map((d) => d.kind))].sort();
 
 describe("Notion-Hybrid-Import (BSD-317)", () => {
+  it("eine Datenbank auf einer Zeilenseite liegt dort und nicht lose oben, auch wenn ihre Kennung vor der des Elternteils kommt", async () => {
+    const w = smallWorld();
+    const inner = w.database(uid(2, 9), uid(0, 9), "Milestones", { parent: IDS.ADA, inline: true });
+    w.row(inner, uid(6, 1), "Kickoff");
+    w.pages.get(IDS.ADA)!.body.push({ t: "db", id: inner.id });
+    const { store, run } = setup(w);
+    await run("full");
+    expect(store.blocks.get(inner.id)).toMatchObject({ type: "databaseInline", parent: "b:" + IDS.ADA });
+    expect(store.databases.get(inner.ds)?.blockID).toBe(inner.id);
+    expect(store.blocks.get(uid(6, 1))?.parent).toBe("d:" + inner.ds);
+    expect(store.children("w")).toEqual([IDS.HOME, IDS.OTHER]);
+  });
+
   it("Struktur zuerst: Baum, Datenbanken, Ansichten und Zeilenwerte stehen, bevor Inhalt geladen ist", async () => {
     const w = smallWorld();
     const { store, run, state } = setup(w);
@@ -233,6 +246,31 @@ describe("Notion-Hybrid-Import (BSD-317)", () => {
     expect(store.blocks.size).toBe(reference.store.blocks.size);
   });
 
+  it("bricht das Lesen über die API ab, schreibt danach auch der ZIP-Teil nichts mehr nach", async () => {
+    const w = smallWorld();
+    w.pages.get(IDS.OTHER)!.inZip = false;
+    w.broken.add("blocks/");
+    const { store, run } = setup(w);
+    const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
+    const failed = await run("full", { options: { zipBatch: 1, yield: () => wait(5) } }).then(() => undefined, (e: unknown) => e);
+    expect(failed).toBeDefined();
+    const left = hybridPending(store).length;
+    expect(left).toBeGreaterThan(1);
+    await wait(80);
+    expect(hybridPending(store).length).toBe(left);
+  });
+
+  it("Seiten mit „#“, „?“ oder einer UUID im Titel bekommen ihren Inhalt aus dem Export", async () => {
+    const w = smallWorld();
+    const titles = ["C# Guide", "What now?", `Ticket ${uid(7, 7)} notes`];
+    titles.forEach((t, i) => w.page(uid(1, 50 + i), t, { body: [{ t: "p", id: uid(0xb, 50 + i), text: "Text of " + t }] }));
+    const { store, run } = setup(w);
+    const r = await run("full");
+    expect(r.state.deviations).toEqual([]);
+    expect(r.state.done.viaApi).toBe(0);
+    titles.forEach((t, i) => { expect(plain(store.blocks.get(uid(0xb, 50 + i))?.text)).toBe("Text of " + t); });
+  });
+
   it("Fortsetzen ohne ZIP wartet auf das ZIP statt Inhalt zu verlieren; Abbruch mitten in der Struktur beginnt die Struktur neu", async () => {
     const w = smallWorld();
     const { store, run } = setup(w);
@@ -255,6 +293,38 @@ describe("Notion-Hybrid-Import (BSD-317)", () => {
     const ok = await s2.run("resume");
     expect(ok.remaining).toBe(0);
     expect(outline(s2.store)).toEqual(outline(store));
+  });
+
+  it("Dateien: einmal und sofort geladen, ausgelagert statt im Speicher; eine tote Datei hält den Import nicht auf", async () => {
+    const w = smallWorld();
+    const file = (name: string, sig: number) => ({ type: "file", file: { url: `https://files.example/${name}?sig=${sig}` } });
+    w.pages.get(IDS.SPEC)!.cover = file("cover.png", 1);
+    w.pages.get(IDS.NOTES)!.cover = file("gone.png", 1);
+    const world = w.transport();
+    const loads: string[] = [];
+    let before = -1;
+    const client = new NotionClient("secret_x", {
+      send: async (method, url, headers, body, signal) => {
+        if (!url.startsWith("https://files.example/")) return world.send(method, url, headers, body, signal);
+        if (loads.length === 0) before = w.get("database");
+        loads.push(url);
+        return url.includes("gone") ? { status: 403, headers: {}, body: new Uint8Array(0) } : { status: 200, headers: {}, body: new Uint8Array([1, 2, 3]) };
+      },
+    }, { requestsPerSecond: 0, sleep: async () => {} });
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" });
+    const sink = new MemoryAssetSink();
+    const spilled: number[] = [];
+    const rep = await new HybridNotionImport(client, openNotionExport(w.zip()), storeHybridTarget(store), sink, {
+      spill: (data) => { spilled.push(data.length); return { size: data.length, load: () => data }; },
+    }).run("full");
+    expect(rep.remaining).toBe(0);
+    expect(loads).toHaveLength(2);
+    expect(before).toBe(0); // vor den Datenbanken, solange die Adresse gilt
+    expect(spilled).toEqual([3]);
+    expect([...sink.files.values()].map((f) => f.ref.name)).toEqual(["cover.png"]);
+    expect(store.blocks.get(IDS.SPEC)!.props?.cover).toMatchObject({ asset: { _0: { size: 3 } } });
+    expect(rep.state.warnings.some((x) => x.startsWith("File gone.png"))).toBe(true);
+    expect(rep.state.warnings.join("\n")).not.toContain("sig=");
   });
 
   it("geöffnete Seite wird vorgezogen", async () => {

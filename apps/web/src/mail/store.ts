@@ -14,7 +14,7 @@ import { reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
-import { deviceDrafts, DraftsSessionOnly, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
+import { deviceDrafts, draftScope, DraftsSessionOnly, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
 import { syncConfig } from "../shell/storage.js";
 
@@ -211,7 +211,7 @@ export interface MailStoreOptions {
   sleep?: ((ms: number, signal: AbortSignal) => Promise<void>) | undefined;
   /** Wo angefangene Mails bleiben. Standard: IndexedDB, mit fester `api` nirgends. */
   drafts?: DraftKeeper | undefined;
-  /** Unter welchem Namen die Entwürfe liegen (Tests); sonst die Adresse des Servers. */
+  /** Wem die Entwürfe gehören (Tests); sonst Server und angemeldetes Konto (`draftScope`). */
   scope?: (() => Promise<string | undefined>) | undefined;
   hidden?: (() => boolean) | undefined;
   onVisibility?: ((fn: () => void) => () => void) | undefined;
@@ -431,14 +431,14 @@ export class MailStore {
   }
 
   /**
-   * Unter welchem Namen Entwürfe auf dem Gerät liegen: die Adresse des Servers. Steht sie gerade nicht fest, gelten sie
-   * nur für diese Sitzung, und beim nächsten Auffrischen wird noch einmal gefragt.
+   * Unter wessen Namen Entwürfe liegen (`draftScope`). Sagt es der Server gerade nicht, gelten sie nur für diese Sitzung,
+   * und beim nächsten Auffrischen wird noch einmal gefragt.
    */
   private scope: Promise<string | undefined> | undefined;
-  private askScope = () => this.opts.scope?.() ?? Promise.resolve(this.server?.url ?? "local");
+  private askScope = () => this.opts.scope?.() ?? (this.server ? draftScope(this.server, this.keeper) : Promise.resolve("local"));
   private restoring: { generation: number; done: Promise<void> } | undefined;
 
-  /** Einmal je Server; ein zweiter Aufruf während des Ladens wartet auf den ersten. */
+  /** Einmal je Server und Konto; ein zweiter Aufruf während des Ladens wartet auf den ersten. */
   private restoreDrafts(generation: number): Promise<void> {
     if (!this.keeper) return Promise.resolve();
     if (this.restoring?.generation === generation) return this.restoring.done;

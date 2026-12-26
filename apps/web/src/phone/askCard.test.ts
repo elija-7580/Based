@@ -26,6 +26,18 @@ describe("Antwort in Stücken", () => {
       { kind: "row", cells: ["Name", "Due"], head: true }, { kind: "row", cells: ["Rent", "1 May"] }, { kind: "text", text: "Done" }]);
     expect(answerBlocks("either | or")).toEqual([{ kind: "text", text: "either | or" }]);
   });
+  it("stellt Bilder für sich; fremde nennen ihren Ort, damit sie erst auf Wunsch laden", () => {
+    expect(answerBlocks("Here it is:\n![Floor plan](based-asset:abc) as **asked**.")).toEqual([
+      { kind: "text", text: "Here it is:" }, { kind: "image", src: "based-asset:abc", text: "Floor plan" }, { kind: "text", text: "as **asked**." }]);
+    expect(answerBlocks("- Before ![Cat](https://www.example.com/a_(1).png \"A cat\")\n- ![](data:image/png;base64,AAAA)")).toEqual([
+      { kind: "item", text: "Before", mark: "•", depth: 0 }, { kind: "image", src: "https://www.example.com/a_(1).png", text: "Cat", host: "example.com" }, { kind: "image", src: "data:image/png;base64,AAAA", text: "" }]);
+    expect(answerBlocks("[![Badge](https://b.example/x.svg)](https://ci.example/run) passed")).toEqual([{ kind: "image", src: "https://b.example/x.svg", text: "Badge", host: "b.example" }, { kind: "text", text: "passed" }]);
+  });
+  it("lässt Bilder in Code, Überschriften und Tabellen Text sein, und andere Adressen auch", () => {
+    expect(answerBlocks("Write `![a](https://x.example/a.png)`.")).toEqual([{ kind: "text", text: "Write `![a](https://x.example/a.png)`." }]);
+    expect(answerBlocks("# ![Logo](https://x.example/a.png) Based\n![Evil](javascript:alert(1)) and ![File](file:///etc/x)")).toEqual([{ kind: "heading", text: "Logo Based", level: 1 }, { kind: "text", text: "Evil and File" }]);
+    expect(answerBlocks("| A |\n|---|\n| ![Cat](https://x.example/a.png) |")).toMatchObject([{ kind: "row" }, { kind: "row", cells: ["Cat"] }]);
+  });
   it("verlinkt nackte Adressen von Based genau einmal", () => {
     expect(answerBlocks("See based://page/a1.")).toEqual([{ kind: "text", text: "See [based://page/a1](based://page/a1)." }]);
     expect(answerBlocks("See [Plan](based://page/a1).")).toEqual([{ kind: "text", text: "See [Plan](based://page/a1)." }]);
