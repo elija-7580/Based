@@ -84,7 +84,7 @@ struct AnswerPicture: View {
                 guard let data = image.pngData(), let file = try? ThingFiles.make(name, "image/png") else { return nil }
                 do { try data.write(to: file); return file } catch { ThingFiles.remove(file); return nil }
             }.value
-            if let file { LargeFile.show(file, in: UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first) }
+            if let file { LargeFile.show(file) }
         }
     }
 }

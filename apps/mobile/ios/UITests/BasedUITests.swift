@@ -993,6 +993,18 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
     }
 
+    /// An item of the open menu. Above the keyboard a menu is longer than its place, and the finger rolls to the rest.
+    private func option(_ name: String) -> XCUIElement {
+        let wanted = app.buttons[name].firstMatch
+        _ = wanted.waitForExistence(timeout: 3)
+        for _ in 0..<4 where !(wanted.exists && wanted.isHittable) {
+            let held = ["Header row", "Color", "Yellow", "Whole column", "Default"].lazy.map { self.app.buttons[$0].firstMatch }.first { $0.exists && $0.isHittable }
+            held?.swipeUp(velocity: .slow)
+            pause(0.6)
+        }
+        return wanted
+    }
+
     /// A page with columns and a table: writing in cells, adding and removing, and a table made with "/".
     func testTable() throws {
         try launch()
@@ -1019,22 +1031,22 @@ final class BasedUITests: XCTestCase {
         field.typeText("Lift")
         press(menu, "Table options")
         photo("85c-table-options")
-        press(app.buttons["Header column"].firstMatch, "Header column")
+        press(option("Header column"), "Header column")
         pause(0.8)
         press(menu, "Table options")
-        press(app.buttons["Color"].firstMatch, "Color")
+        press(option("Color"), "Color")
         pause(0.6)
         photo("85h-table-colors")
-        press(app.buttons["Green"].firstMatch, "Green")
+        press(option("Green"), "Green")
         pause(0.8)
         XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the colour")
         photo("85k-table-cell-green")
         press(menu, "Table options")
-        press(app.buttons["Color"].firstMatch, "Color")
-        press(app.buttons["Whole column"].firstMatch, "Whole column")
+        press(option("Color"), "Color")
+        press(option("Whole column"), "Whole column")
         pause(0.6)
         photo("85i-table-column-colors")
-        press(app.buttons["Yellow"].firstMatch, "Yellow")
+        press(option("Yellow"), "Yellow")
         pause(0.8)
         press(app.buttons["table-close"].firstMatch, "Hide keyboard")
         photo("85j-table-colored")
@@ -1078,12 +1090,6 @@ final class BasedUITests: XCTestCase {
         press(scroll(to: "Library"), "Library")
         press(scroll(to: "Room plan"), "Room plan")
         func cell(_ row: Int, _ col: Int) -> XCUIElement { app.descendants(matching: .any)["table-cell-\(row)-\(col)"].firstMatch }
-        // Above the keyboard the menu is longer than its place: what deletes lies at its far end, and the finger rolls there.
-        func option(_ name: String) -> XCUIElement {
-            let wanted = app.buttons[name].firstMatch
-            for _ in 0..<3 where !(wanted.exists && wanted.isHittable) { app.buttons["Color"].firstMatch.swipeDown(velocity: .slow); pause(0.6) }
-            return wanted
-        }
         let field = app.textViews["table-field"].firstMatch, menu = app.buttons["table-more"].firstMatch
         press(cell(1, 1), "a cell")
         XCTAssertTrue(field.waitForExistence(timeout: 8), "A tap does not write in the cell")

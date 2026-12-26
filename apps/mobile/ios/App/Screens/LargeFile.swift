@@ -8,8 +8,9 @@ import UIKit
 final class LargeFile: UINavigationController, QLPreviewControllerDataSource {
     private var file: URL?
 
-    /// Above whatever `window` shows right now. The file goes with the screen.
-    static func show(_ file: URL, in window: UIWindow?) {
+    /// Above whatever stands there right now. The file lies in a folder of its own, and both go with the screen.
+    static func show(_ file: URL) {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
         guard var top = window?.rootViewController else { ThingFiles.remove(file); return }
         let style = top.overrideUserInterfaceStyle
         while let next = top.presentedViewController, !next.isBeingDismissed { top = next }

@@ -357,12 +357,15 @@ final class PageBar: UIView {
             UIAction(title: "Default", image: Sign.image("textformat")) { [weak self] _ in self?.colored?("") },
             UIMenu(title: "Text color", children: [palette("", "", Palette.inks)]), UIMenu(title: "Background", children: [palette("", "Background", Palette.grounds)])
         ])
+        // Above the keyboard a menu opens upwards, and iOS would turn it around.
+        buttons[.color]?.preferredMenuElementOrder = .fixed
         buttons[.color]?.showsMenuAsPrimaryAction = true
     }
     required init?(coder: NSCoder) { nil }
 
     func menu(more items: [UIMenuElement]) {
         buttons[.more]?.menu = UIMenu(children: items)
+        buttons[.more]?.preferredMenuElementOrder = .fixed
         buttons[.more]?.showsMenuAsPrimaryAction = true
     }
 
