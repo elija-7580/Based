@@ -919,6 +919,7 @@ final class BasedUITests: XCTestCase {
         try launch()
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
         tab("Chat")
+        if !find("Moving the studio").waitForExistence(timeout: 10) { tab("Chat") }
         row("Moving the studio")
         XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
         for _ in 0..<4 where !(any("chat-activity").exists && any("chat-activity").isHittable) { app.swipeDown(velocity: .slow) }
