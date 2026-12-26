@@ -107,7 +107,8 @@ class ThingPlayer(private val context: Context, private val scope: CoroutineScop
 
     private fun begin() {
         val made = player ?: return
-        sound.requestAudioFocus(focus)
+        // During a call nobody gets the sound.
+        if (sound.requestAudioFocus(focus) != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) { playing = false; return }
         made.start()
         clock?.cancel()
         clock = scope.launch { while (isActive) { if (!held) at = made.currentPosition / 1000.0; delay(250) } }
@@ -117,6 +118,7 @@ class ThingPlayer(private val context: Context, private val scope: CoroutineScop
         playing = false
         clock?.cancel()
         if (ready) player?.takeIf { it.isPlaying }?.pause()
+        sound.abandonAudioFocusRequest(focus)
     }
     fun resume() { playing = true; if (ready) begin() }
 
@@ -148,8 +150,8 @@ class ThingPlayer(private val context: Context, private val scope: CoroutineScop
 fun PlayScale(at: Double, length: Double, modifier: Modifier = Modifier, move: (Double) -> Unit, drop: () -> Unit) {
     val most = maxOf(1.0, length)
     Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Slider(at.coerceIn(0.0, most).toFloat(), { move(it.toDouble()) }, Modifier.weight(1f).semantics { contentDescription = "Position"; stateDescription = clockWords(at) }, valueRange = 0f..most.toFloat(), onValueChangeFinished = drop,
-            colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent, inactiveTrackColor = palette.raised))
+        Slider(at.coerceIn(0.0, most).toFloat(), { move(it.toDouble()) }, Modifier.weight(1f).semantics { contentDescription = "Position"; stateDescription = clockWords(at) }, enabled = length > 0, valueRange = 0f..most.toFloat(), onValueChangeFinished = drop,
+            colors = SliderDefaults.colors(thumbColor = palette.accent, activeTrackColor = palette.accent, inactiveTrackColor = palette.raised, disabledThumbColor = palette.accent, disabledActiveTrackColor = palette.accent, disabledInactiveTrackColor = palette.raised))
         val left = clockWords(maxOf(0.0, length - at))
         Words(left, Modifier.semantics { contentDescription = "Time left $left" }, Type.foot.digits(), palette.quiet, 1)
     }
@@ -192,6 +194,8 @@ fun FilmView(name: String, address: Uri, failed: () -> Unit, close: () -> Unit) 
     var held by remember { mutableStateOf(false) }
     var at by remember { mutableDoubleStateOf(0.0) }
     var length by remember { mutableDoubleStateOf(0.0) }
+    /** Some films don't say how long they are. */
+    var ready by remember { mutableStateOf(false) }
     LaunchedEffect(view) {
         val film = view ?: return@LaunchedEffect
         while (isActive) { if (!held) at = film.currentPosition / 1000.0; delay(250) }
@@ -199,7 +203,7 @@ fun FilmView(name: String, address: Uri, failed: () -> Unit, close: () -> Unit) 
     Box(Modifier.weight(1f).fillMaxWidth().background(Color.Black), Alignment.Center) {
         AndroidView({ context ->
             VideoView(context).apply {
-                setOnPreparedListener { length = maxOf(0, it.duration) / 1000.0; if (playing) start() }
+                setOnPreparedListener { ready = true; length = maxOf(0, it.duration) / 1000.0; if (playing) start() }
                 setOnCompletionListener { playing = false; at = length }
                 setOnErrorListener { _, _, _ -> close(); failed(); true }
                 setVideoURI(address)
@@ -207,13 +211,13 @@ fun FilmView(name: String, address: Uri, failed: () -> Unit, close: () -> Unit) 
                 view = this
             }
         }, onRelease = { it.stopPlayback() })
-        if (length == 0.0) Ring(28.dp)
+        if (!ready) Ring(28.dp)
     }
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
         SignButton(if (playing) "pause.fill" else "play.fill", if (playing) "Pause" else "Play") {
             val film = view ?: return@SignButton
             playing = !playing
-            if (!playing) film.pause() else { if (at >= length - 0.3) film.seekTo(0); film.start() }
+            if (!playing) film.pause() else { if (length > 0 && at >= length - 0.3) film.seekTo(0); film.start() }
         }
         PlayScale(at, length, Modifier.weight(1f), { held = true; at = it }) { view?.seekTo((at * 1000).toInt()); held = false }
     }

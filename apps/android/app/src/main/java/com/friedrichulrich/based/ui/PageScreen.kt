@@ -123,7 +123,7 @@ fun PageScreen(shell: Shell, page: String) {
     val titleFocus = remember(page) { FocusRequester() }
     var panel by remember(page) { mutableStateOf(Panel.None) }
     var asked by remember(page) { mutableStateOf<Asked?>(null) }
-    var linking by remember(page) { mutableStateOf<Triple<Int, Int, String>?>(null) }
+    var linking by remember(page) { mutableStateOf<PageField.Piece?>(null) }
     var finding by remember(page) { mutableStateOf(false) }
     val follow = remember(store) { { link: String ->
         if (link.startsWith("based:")) store.act(Part.page, "open", link) else MainActivity.visit(shell.context, link.toUri())
@@ -143,11 +143,13 @@ fun PageScreen(shell: Shell, page: String) {
         val above = with(density) { (room.top + 12.dp).toPx() }
         val under = with(density) { 16.dp.toPx() }
         val side = with(density) { margin.roundToPx() }
+        // Before its words are there, and while it slides past, nobody would take what is written on it.
+        val still = model?.readOnly == true || !open || !field.fed
         SideEffect {
             if (field.paddingLeft != side) field.setPadding(side, 0, side, 0)
             field.follow = follow
             tables.release = { focuses.clearFocus(true) }
-            field.readOnly = model?.readOnly == true
+            field.readOnly = still
             field.up = { titleFocus.requestFocus() }
             // The bar covers the top of the column, so the line needs that much air above it.
             field.moved = { place -> scope.launch { reach.bringIntoView(Rect(0f, place.top - above, 1f, place.bottom + under)) } }
@@ -156,8 +158,8 @@ fun PageScreen(shell: Shell, page: String) {
         val writing = field.writing && open
         val cell = tables.at != null && open
         val foot = when { writing || finding || cell -> maxOf(keys, room.bottom) + BarTall + 8.dp; else -> keys }
-        // The keyboard has just taken half of the screen: the line one writes in must still be seen.
-        LaunchedEffect(foot > room.bottom && writing) { if (writing) { delay(60); field.reveal() } }
+        // The keyboard has just taken half of the screen: once it stands, the line one writes in must still be seen.
+        LaunchedEffect(foot, writing) { if (writing) { delay(60); field.reveal() } }
         LaunchedEffect(writing) { if (!writing) panel = Panel.None }
         // The back gesture puts the keyboard away, and with it the writing.
         var typed by remember(field) { mutableStateOf(false) }
@@ -167,9 +169,9 @@ fun PageScreen(shell: Shell, page: String) {
         val focus = model?.focus
         LaunchedEffect(focus, open, field) {
             if (!open || focus == null || focus.rev == doc.focused) return@LaunchedEffect
-            doc.focused = focus.rev
             // The screen is still sliding in.
             delay(360)
+            doc.focused = focus.rev
             if (focus.at == "title") titleFocus.requestFocus() else { field.enter(); field.edit("op" to "end") }
         }
         SideEffect {
@@ -183,7 +185,7 @@ fun PageScreen(shell: Shell, page: String) {
         LaunchedEffect(find, open) { if (open && find != null && find != doc.found) { doc.found = find; finding = true } }
 
         Column(Modifier.fillMaxSize().padding(bottom = foot).verticalScroll(scroll)) {
-            if (model != null) PageHead(shell, doc, model, titleFocus, margin, { titleEnd = it - with(density) { room.top.roundToPx() } }) { rest -> field.enter(); field.setSelection(0); field.edit("op" to "start", "text" to rest) }
+            if (model != null) PageHead(shell, doc, model, !still, titleFocus, margin, { titleEnd = it - with(density) { room.top.roundToPx() } }) { rest -> field.enter(); field.setSelection(0); field.edit("op" to "start", "text" to rest) }
             model?.notes?.takeIf { it.isNotEmpty() }?.let { PageNotes(shell, it, Modifier.padding(horizontal = margin).padding(bottom = 16.dp)) }
             doc.fields?.let { fields -> if (fields.fields.isNotEmpty() || fields.failed != null) FieldsView(shell, doc, fields, Modifier.padding(horizontal = margin).padding(bottom = 16.dp), follow) { asked = it } }
             Box(Modifier.onPlaced { textTop = it.positionInParent().y.toInt() }) {
@@ -193,7 +195,7 @@ fun PageScreen(shell: Shell, page: String) {
             }
             PageBelow(shell, doc, model, Modifier.padding(horizontal = margin), follow) { asked = it }
             // The rest of the page belongs to the text: a tap below the last line goes on writing.
-            Box(Modifier.fillMaxWidth().height(room.bottom + if (writing || cell || doc.talk != null) 24.dp else 160.dp).clickable(null, null, model?.readOnly != true && doc.talk == null) { field.enter(); field.edit("op" to "end") })
+            Box(Modifier.fillMaxWidth().height(room.bottom + if (writing || cell || doc.talk != null) 24.dp else 160.dp).clickable(null, null, !still && doc.talk == null) { field.enter(); field.edit("op" to "end") })
         }
 
         if (writing && !finding) Column(Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp)) {
@@ -212,7 +214,7 @@ fun PageScreen(shell: Shell, page: String) {
         if (cell && !finding) TableBar(shell, tables, doc, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp))
         key(field) { ThingsHost(shell, things, field, open) }
         if (finding) FindBar(field, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp)) { finding = false; field.look("") }
-        linking?.let { (from, to, old) -> LinkAsk(old, { linking = null }) { address -> linking = null; field.link(from, to, address) } }
+        linking?.let { on -> LinkAsk(on.link, { linking = null }) { address -> linking = null; field.link(on, address) } }
     }
     asked?.let { RowSheet(shell, doc, it) { asked = null } }
     // The bar names the page once its title has gone under it.
@@ -223,10 +225,9 @@ fun PageScreen(shell: Shell, page: String) {
 
 /** Cover, icon, title and the quiet line below it. */
 @Composable
-private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, focus: FocusRequester, margin: Dp, ends: (Int) -> Unit, left: (String) -> Unit) {
+private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boolean, focus: FocusRequester, margin: Dp, ends: (Int) -> Unit, left: (String) -> Unit) {
     val store = shell.store
     val room = LocalRoom.current
-    val editable = model.readOnly != true
     var title by remember(doc) { mutableStateOf(TextFieldValue(model.title, TextRange(model.title.length))) }
     var writing by remember { mutableStateOf(false) }
     // Who is writing sees what they write; the answers come later than the next key.

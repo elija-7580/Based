@@ -176,6 +176,34 @@ describe("Seite als Text der iPhone-App", () => {
     expect(kinds(store, pageID)).toEqual(["bulletedList:Eins", "bulletedList:Zwei", "bulletedList:Eins", "bulletedList:Zwei"]);
   });
 
+  it("schneidet ein Diagramm oder einen Trenner allein aus und fügt es wieder ein", () => {
+    for (const [type, props] of [["code", { language: "mermaid" }], ["divider", {}]] as const) {
+      const { store, pageID, field } = open(["Eins", "graph TD", "Drei"]);
+      store.transact("Art", (tx) => tx.update("b1", (b) => { b.type = type; b.props = { ...props }; if (type === "divider") delete b.text; }));
+      field.page.later();
+      field.settle();
+      const before = kinds(store, pageID);
+      const at = cmd.flatText(cmd.flatPage(store, pageID)).indexOf(cmd.FLAT_OBJECT);
+      const copy = field.page.copy(at, at + 1);
+      expect(copy.text).not.toContain(cmd.FLAT_OBJECT);
+      expect(JSON.parse(copy.based!)).toMatchObject({ roots: ["b1"] });
+      field.edit({ op: "text", from: at, to: at + 1, insert: "" });
+      field.settle();
+      expect(kinds(store, pageID)).toEqual(["text:Eins", "text:Drei"]);
+      field.edit({ op: "paste", from: 4, to: 4, ...copy, text: "" });
+      field.settle();
+      expect(kinds(store, pageID)).toEqual(before);
+    }
+  });
+
+  it("fügt neben einem Diagramm ein, nicht in seinen Code", () => {
+    const { store, pageID, field } = open(["graph TD", "Zwei"]);
+    store.transact("Art", (tx) => tx.update("b0", (b) => { b.type = "code"; b.props = { language: "mermaid" }; }));
+    field.edit({ op: "paste", from: 1, to: 1, text: "Neu" });
+    field.settle();
+    expect(kinds(store, pageID)).toEqual(["code:graph TD", "text:Neu", "text:Zwei"]);
+  });
+
   it("bleibt gleich, egal wie sich Tippen und Antworten verschränken", () => {
     let seed = 7;
     const roll = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };

@@ -88,6 +88,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     var marksOn by mutableStateOf(""); private set
     /** Nothing but one empty line: the page says what it is for. */
     var blank by mutableStateOf(false); private set
+    /** The words of the page have arrived. Before that nobody would take what is typed here. */
+    var fed by mutableStateOf(false); private set
     /** What "Find in page" has found, and which of them is meant. */
     var hits by mutableStateOf<List<IntRange>>(emptyList()); private set
     var hit by mutableStateOf(0); private set
@@ -114,7 +116,13 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     /** How high the text was when it was painted last. */
     private var painted = 0
     private var plain = true
+    /** What "Find in page" looks for. */
+    private var sought = ""
     private val pictures = HashMap<String, Bitmap>()
+    private val loading = HashSet<String>()
+    // Marked with the shift key towards the beginning, the start of a selection lies behind its end.
+    private val low get() = min(selectionStart, selectionEnd)
+    private val high get() = max(selectionStart, selectionEnd)
     private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
     private val send = Runnable { flush() }
     private val taken: () -> Unit = { apply() }
@@ -123,6 +131,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     init {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         id = R.id.page_text
+        // Android would keep the whole page with the state of the app, too much for it, and later write that old text over the new one.
+        isSaveEnabled = false
         background = null
         setPadding(margin, 0, margin, 0)
         includeFontPadding = false
@@ -176,6 +186,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         val edit = mutableMapOf<String, Any?>("op" to "text", "from" to out.from, "to" to out.to, "insert" to words)
         marks?.let { if (words.isNotEmpty()) { edit["marks"] = it; marks = null } }
         tell(edit)
+        if (sought.isNotEmpty()) seek()
         if (hasFocus()) reveal()
     }
 
@@ -192,12 +203,12 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         tell(mapOf(*edit))
     }
 
-    fun here(op: String, vararg more: Pair<String, Any?>) = edit("op" to op, "from" to selectionStart, "to" to selectionEnd, *more)
+    fun here(op: String, vararg more: Pair<String, Any?>) = edit("op" to op, "from" to low, "to" to high, *more)
 
     private fun tell(edit: Map<String, Any?>) {
         // The workspace answers no edit of a locked page, and the field would wait for it.
         if (doc.feed.isEmpty() || readOnly) return
-        sent = selectionStart to selectionEnd
+        sent = low to high
         store.act(Part.page, "edit", doc.feed, shown, doc.next(), edit)
         blank = false
     }
@@ -218,7 +229,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         val (head, tail) = apart(text, seen)
         val outEnd = text.length - tail
         val inEnd = seen.length - tail
-        val before = selectionStart to selectionEnd
+        val before = low to high
         // Lines the difference touches, and one more on each side: a ground ends where its neighbour is another.
         var first = changed.first
         var last = changed.last
@@ -228,7 +239,9 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         last = min(lines.size - 1, last + 1)
         beginBatchEdit()
         if (differs) text.replace(head, outEnd, seen, head, inEnd)
-        for (at in first..last) dress(lines, at, starts[at], starts[at + 1])
+        var top = -1
+        for (at in first..last) { top = BlockLook.top(lines, at, top); dress(lines, at, top, starts[at], starts[at + 1]) }
+        if (pictures.isNotEmpty()) pictures.keys.retainAll(lines.mapNotNullTo(HashSet()) { it.thing?.image })
         doc.shown()
         shown = doc.rev
         known = seen
@@ -239,7 +252,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         }
         val from = next.first.coerceIn(0, text.length)
         val to = next.second.coerceIn(from, text.length)
-        if (selectionStart != from || selectionEnd != to) setSelection(from, to)
+        if (low != from || high != to) setSelection(from, to)
         endBatchEdit()
         if (differs && hasFocus()) {
             // The keyboard still holds the word it was writing. It has to look at the text again.
@@ -249,17 +262,18 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         applying = false
         sent = null
         settle()
-        blank = lines.isEmpty() || lines.size == 1 && lines[0].kind == "text" && lines[0].text.isEmpty()
-        if (hits.isNotEmpty() && differs) hits = emptyList()
+        fed = doc.feed.isNotEmpty()
+        blank = fed && lines.isEmpty() || lines.size == 1 && lines[0].kind == "text" && lines[0].text.isEmpty()
+        if (sought.isNotEmpty() && differs) seek()
         if (hasFocus() && (from to to) != before) reveal()
         invalidate()
         doc.begin?.let { id -> doc.begin = null; post { begins(id) } }
     }
 
     /** Everything about how a line looks lies in its spans. They are only touched where they differ: a line laid out again costs time. */
-    private fun dress(lines: List<PageLine>, at: Int, from: Int, to: Int) {
+    private fun dress(lines: List<PageLine>, at: Int, top: Int, from: Int, to: Int) {
         val line = lines[at]
-        val look = BlockLook.of(lines, at)
+        val look = BlockLook.of(lines, at, top)
         class Want(val from: Int, val to: Int, val span: Any, val flags: Int)
         val want = ArrayList<Want>()
         want += Want(from, to, BlockSpan(look, ink), Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
@@ -295,9 +309,9 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     }
 
     private fun load(source: String) {
-        if (source in pictures) return
+        if (source in pictures || !loading.add(source)) return
         scope.launch {
-            val image = picture(store, Part.page, source)?.asAndroidBitmap() ?: return@launch
+            val image = try { picture(store, Part.page, source)?.asAndroidBitmap() ?: return@launch } finally { loading.remove(source) }
             pictures[source] = image
             // The room was a guess. Now that the picture is there, its line is laid out again.
             relay { it.thing.image == source }
@@ -333,7 +347,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
             if (at < 0 || at >= length()) return@mapNotNull null
             val indent = ink.dp(span.look.indent).roundToInt()
             val side = if (span.look.boxed) ink.dp(BlockLook.PAD - BlockLook.OVER).roundToInt() else 0
-            ThingPlace(span.look.id, span.thing, span.look, totalPaddingLeft + indent, totalPaddingTop + layout.getLineBaseline(layout.getLineForOffset(at)) - span.height.roundToInt(), max(ink.dp(40).roundToInt(), room - indent - side), hasFocus() && selectionStart <= at && selectionEnd > at)
+            ThingPlace(span.look.id, span.thing, span.look, totalPaddingLeft + indent, totalPaddingTop + layout.getLineBaseline(layout.getLineForOffset(at)) - span.height.roundToInt(), max(ink.dp(40).roundToInt(), room - indent - side), hasFocus() && low <= at && high > at)
         }.distinctBy { it.id }
         if (now != places) places = now
         // Android keeps a picture of the words. When a card above them grows, it goes on showing them as they were, or cuts them off.
@@ -360,17 +374,17 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
         if (start == end && start == length() && start > 0 && text[start - 1] == '\n' && (start == 1 || text[start - 2] == '\n')) { setSelection(start - 1); return }
         marks = null
-        if (doc.suggest.isNotEmpty() && (start to end) != sent) edit("op" to "close")
+        if (doc.suggest.isNotEmpty() && (low to high) != sent) edit("op" to "close")
         settle()
         if (hasFocus()) reveal()
     }
 
     /** The block at the caret, and how the text before it looks. */
     private fun style(): Pair<BlockLook, RunSpan?>? {
-        val at = selectionStart
+        val at = low
         val look = text.getSpans(at, min(at + 1, length()), BlockSpan::class.java).firstOrNull { at >= text.getSpanStart(it) && at < text.getSpanEnd(it) }?.look ?: return null
         // With a selection its first letter counts, otherwise the letter before the caret, if it is one of this line.
-        val from = if (selectionEnd > at || at == 0 || text[at - 1] == '\n') at else at - 1
+        val from = if (high > at || at == 0 || text[at - 1] == '\n') at else at - 1
         return look to runs(from).lastOrNull()
     }
     /** The one that says the most comes last. */
@@ -408,7 +422,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     // Commands
 
     fun format(mark: String) {
-        if (selectionEnd > selectionStart) { here("format", "key" to mark); return }
+        if (high > low) { here("format", "key" to mark); return }
         flush()
         val now = marks ?: style()?.second?.marks.orEmpty()
         marks = if (mark in now) now.replace(mark, "") else now + mark
@@ -416,29 +430,34 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     }
 
     fun color(name: String) {
-        if (selectionEnd > selectionStart) here("format", "key" to "color", "value" to name.ifEmpty { false })
+        if (high > low) here("format", "key" to "color", "value" to name.ifEmpty { false })
         else if (name.isEmpty()) here("color") else here("color", "color" to name)
     }
 
     /** "/" and "@" as if they were typed: what they offer is filtered by typing on. */
     fun sign(sign: String) {
-        val at = selectionStart
+        val at = low
         val free = at == 0 || text[at - 1].let { it.isWhitespace() || it == '(' }
-        text.replace(selectionStart, selectionEnd, if (free) "" else " ")
+        text.replace(at, high, if (free) "" else " ")
         flush()
         text.insert(selectionStart, sign)
         flush()
         keyboard.showSoftInput(this, 0)
     }
 
-    /** The address at the caret, and what a link would stand on. */
-    fun linked(): Triple<Int, Int, String>? = if (selectionEnd > selectionStart) Triple(selectionStart, selectionEnd, style()?.second?.link.orEmpty()) else null
-    fun link(from: Int, to: Int, address: String) {
+    /** A stretch of the text as it was. While an address is typed or the clipboard is filled, the page goes on changing. */
+    class Piece(val from: Int, val to: Int, val whole: String, val things: List<String>, val link: String)
+    private fun piece(from: Int, to: Int) = Piece(from, to, text.toString(), things(from, to), style()?.second?.link.orEmpty())
+    /** The cards, pictures and tables in a stretch: in the text all of them are the same character. */
+    private fun things(from: Int, to: Int) = text.getSpans(from, to, ThingSpan::class.java).map { text.getSpanStart(it) to it.look.id }.filter { it.first in from until to }.sortedBy { it.first }.map { it.second }
+    /** Where it is now. Null when it isn't there any more, or no longer the same. */
+    private fun again(old: Piece) = stillAt(old.whole, text, old.from, old.to)?.takeIf { (from, to) -> things(from, to) == old.things }
+
+    /** What a link would stand on, with the address it has. */
+    fun linked(): Piece? = if (high > low) piece(low, high) else null
+    fun link(on: Piece, address: String) {
         enter()
-        // Another device may have made the page shorter while the address was typed.
-        val a = from.coerceIn(0, length())
-        val b = to.coerceIn(a, length())
-        if (a == b) return
+        val (a, b) = again(on) ?: run { store.haptics.play(Haptics.Kind.Warning); return }
         setSelection(a, b)
         edit("op" to "format", "from" to a, "to" to b, "key" to "link", "value" to address.ifEmpty { false })
     }
@@ -460,6 +479,11 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
                 if (before > 0 && after == 0 && atStart) { backspaceAtStart(); return true }
                 return super.deleteSurroundingText(before, after)
             }
+            // Some keyboards count in whole letters.
+            override fun deleteSurroundingTextInCodePoints(before: Int, after: Int): Boolean {
+                if (before > 0 && after == 0 && atStart) { backspaceAtStart(); return true }
+                return super.deleteSurroundingTextInCodePoints(before, after)
+            }
         }
     }
     override fun onCheckIsTextEditor() = !readOnly
@@ -477,8 +501,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     }
 
     private fun soften() {
-        val at = selectionStart
-        text.replace(at, selectionEnd, "\n")
+        val at = low
+        text.replace(at, high, "\n")
         text.setSpan(SoftMark(), at, at + 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         flush()
     }
@@ -510,21 +534,28 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     }
 
     private fun copyOut(cut: Boolean) {
-        val (from, to) = selectionStart to selectionEnd
+        val (from, to) = low to high
         if (from == to) return
         flush()
+        val held = piece(from, to)
         val plain = plain(from, to).replace(SOFT, '\n').replace("\uFFFC", "")
         setSelection(to)
         val state = shown
         scope.launch {
             val copy = store.ask(Part.page, "copy", from, to, state) as? JsonObject
             val words = copy?.get("text").text ?: plain
+            // Nothing but pictures or cards, and nobody said what they are: the clipboard keeps what it has.
+            if (copy == null && words.isEmpty()) { store.haptics.play(Haptics.Kind.Warning); return@launch }
             val clip = ClipData("Based", arrayOf("text/plain", BLOCKS), ClipData.Item(words))
             copy?.get("based").text?.let { clip.addItem(ClipData.Item(android.content.Intent().putExtra(BLOCKS, it))) }
             val board = context.getSystemService(ClipboardManager::class.java)
-            // Android takes about a megabyte. A page longer than that goes without its blocks, and nothing is cut that isn't kept.
-            val kept = runCatching { board.setPrimaryClip(clip) }.isSuccess || runCatching { board.setPrimaryClip(ClipData.newPlainText("Based", words)) }.isSuccess
-            if (cut && kept) edit("op" to "text", "from" to from, "to" to to, "insert" to "")
+            // Android takes about a megabyte. A page longer than that goes without its blocks, and nothing is cut that isn't kept:
+            // without them a picture or a table would not come back.
+            val kept = runCatching { board.setPrimaryClip(clip) }.isSuccess || runCatching { board.setPrimaryClip(ClipData.newPlainText("Based", words)) }.isSuccess && held.things.isEmpty()
+            if (!cut || readOnly) return@launch
+            // Only what was copied goes, wherever it stands by now.
+            val now = if (kept && copy != null) again(held) else null
+            if (now != null) edit("op" to "text", "from" to now.first, "to" to now.second, "insert" to "") else store.haptics.play(Haptics.Kind.Warning)
         }
     }
 
@@ -532,25 +563,32 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return
         val item = clip.getItemAt(0)
         val words = (item.text ?: item.uri?.takeIf { it.scheme == "http" || it.scheme == "https" })?.toString().orEmpty()
-        if (words.isEmpty()) return
         val more = ArrayList<Pair<String, Any?>>()
-        if (plain) more += "plain" to true else {
+        if (!plain) {
             item.htmlText?.let { more += "html" to it }
             if (clip.itemCount > 1) clip.getItemAt(1).intent?.getStringExtra(BLOCKS)?.let { more += "based" to it }
         }
+        // A picture alone has no words, but its block.
+        if (words.isEmpty() && more.isEmpty()) return
+        if (plain) more += "plain" to true
         here("paste", "text" to words, *more.toTypedArray())
     }
 
     // Find in page
 
     fun look(words: String) {
-        val all = ArrayList<IntRange>()
-        if (words.isNotBlank()) {
-            var at = text.indexOf(words, 0, true)
-            while (at >= 0) { all += at until at + words.length; at = text.indexOf(words, at + words.length, true) }
-        }
-        hits = all
+        sought = if (words.isBlank()) "" else words
+        seek()
         go(0)
+    }
+    /** The text may change while the search is open. What was meant stays meant, as far as there is still so much. */
+    private fun seek() {
+        val all = ArrayList<IntRange>()
+        var at = if (sought.isEmpty()) -1 else text.indexOf(sought, 0, true)
+        while (at >= 0) { all += at until at + sought.length; at = text.indexOf(sought, at + sought.length, true) }
+        hits = all
+        hit = hit.coerceIn(0, max(0, all.size - 1))
+        invalidate()
     }
     fun go(to: Int) {
         if (hits.isEmpty()) { invalidate(); return }
@@ -745,6 +783,13 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
         override fun getIntrinsicWidth() = ink.dp(2).roundToInt()
     }
+}
+
+/** Where a stretch of `old` lies in `now`: untouched in front of or behind what changed. Null when the change reaches into it. */
+internal fun stillAt(old: CharSequence, now: CharSequence, from: Int, to: Int): Pair<Int, Int>? {
+    val (head, tail) = apart(old, now)
+    val moved = now.length - old.length
+    return if (to <= head) from to to else if (from >= old.length - tail) from + moved to to + moved else null
 }
 
 /** Stands on a break inside a block. The page writes it as U+2028, at which Android would not begin a new line. */
