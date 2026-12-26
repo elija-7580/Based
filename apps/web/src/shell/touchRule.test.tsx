@@ -4,7 +4,7 @@
 import { BasedSwitcher } from "@based/ui/astryx";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { holdTouchRule } from "./touchRule.js";
 
 /** Stylesheets mit der `touch-action`-Regel: `<style>` (jsdom) und zugewiesene (Browser). */
@@ -28,4 +28,10 @@ test("ein Umschalter kommt und geht, ohne dass ein Stylesheet dazukommt, sich ä
     same();
   } finally { release(); root.unmount(); host.remove(); }
   expect(sheets()).toEqual([]);
+});
+
+test("Chromium bekommt die Regel nicht: es verlöre dadurch beim Start die geladenen Schriften", () => {
+  const vendor = vi.spyOn(navigator, "vendor", "get").mockReturnValue("Google Inc.");
+  const release = holdTouchRule();
+  try { expect(sheets()).toEqual([]); } finally { release(); vendor.mockRestore(); }
 });
