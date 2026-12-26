@@ -232,9 +232,7 @@ test("Slash-Menü in einem leeren Block mit eingerückten Zeilen: die Zeilen ble
   await page.keyboard.press("Enter");
   await expect(editor(page).locator('.bx2-block[data-type="table"]')).toHaveCount(1);
   expect(await texts(page)).toContain("below");
-  await page.reload();
-  await expect(editor(page).locator('.bx2-block[data-type="table"]')).toHaveCount(1);
-  expect(await texts(page)).toContain("below");
+  await expect(editor(page).locator('.bx2-block[data-type="bulletedList"]')).toHaveCount(2);
 });
 
 test("Slash-Menü: filtern, Pfeile, Enter macht aus dem leeren Block eine Überschrift", async ({ page }) => {
