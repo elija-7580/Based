@@ -284,3 +284,18 @@ it("kam nach dem letzten Push noch etwas über Yjs an, beruht der Stand des Serv
   expect(ws.store.blocks.get("x")?.text).toBe("milk tea! suXgar");
   expect(t.app.sync.store.blocks.get("x")?.text).toBe("milk tea! suXgar");
 });
+
+it("kam nur ein Teil des über Yjs Geschickten an, bleibt auch der Rest", async () => {
+  const t = await setup();
+  t.ws.store.setText("x", "milk tea");
+  await t.sync.syncOnce();
+  // Alles ging über Yjs hinaus, der Server bekam vor dem Abriss nur einen Teil
+  t.ws.store.setText("x", "milk tea sugar Q");
+  t.ws.persistence.sentLive([["x", "milk tea sugar Q"]], false);
+  t.store.setText("x", "milk tea sugar");
+  t.ws.store.setText("x", "my milk tea sugar Q");
+  await t.sync.syncOnce();
+  await t.sync.syncOnce();
+  expect(t.here()).toBe("my milk tea sugar Q");
+  expect(t.at()).toBe("my milk tea sugar Q");
+});
