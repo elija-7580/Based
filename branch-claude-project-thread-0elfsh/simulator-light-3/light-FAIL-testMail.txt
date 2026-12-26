@@ -1,0 +1,799 @@
+Failed to synthesize event: Neither element nor any descendant has keyboard focus. Event dispatch snapshot: TextView, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
+
+Element debug description:
+Attributes: TextView, 0x11b617980, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
+
+Element subtree:
+ →TextView, 0x11b617980, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
+
+    Other, 0x11b617ac0, {{349.0, 284.0}, {30.0, 132.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+      Other, 0x11b617c00, {{376.0, 287.0}, {3.0, 126.0}}
+    Other, 0x11b617d40, {{20.0, 383.0}, {362.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+      Other, 0x11b617e80, {{23.0, 410.0}, {356.0, 3.0}}
+Path to element:
+ →Application, 0x121f0fac0, pid: 40506, label: 'Based'
+  ↳Window (Main), 0x121f0f0c0, {{0.0, 0.0}, {402.0, 874.0}}
+   ↳Other, 0x11b6143c0, {{0.0, 0.0}, {402.0, 874.0}}
+    ↳Other, 0x11b614640, {{0.0, 62.0}, {402.0, 812.0}}
+     ↳Other, 0x11b614780, {{0.0, 62.0}, {402.0, 812.0}}
+      ↳Other, 0x11b6148c0, {{0.0, 62.0}, {402.0, 812.0}}
+       ↳Other, 0x11b614a00, {{0.0, 62.0}, {402.0, 812.0}}
+        ↳Other, 0x11b614b40, {{0.0, 62.0}, {402.0, 812.0}}
+         ↳Other, 0x11b614c80, {{0.0, 62.0}, {402.0, 812.0}}
+          ↳Other, 0x11b615540, {{0.0, 62.0}, {402.0, 812.0}}
+           ↳Other, 0x11b615680, {{0.0, 62.0}, {402.0, 812.0}}
+            ↳Other, 0x11b6157c0, {{0.0, 62.0}, {402.0, 812.0}}
+             ↳Other, 0x11b615900, {{0.0, 62.0}, {402.0, 812.0}}
+              ↳ScrollView, 0x11b615a40, {{0.0, 62.0}, {402.0, 812.0}}
+               ↳Other, 0x11b615f40, {{0.0, 132.0}, {402.0, 458.0}}
+                ↳TextView, 0x11b617980, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
+
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x121e55680, pid: 40506, label: 'Based'
+  }
+  ↪︎Find: Descendants matching type Any
+    Output: {
+      Window (Main), 0x121ddd7c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Window, 0x121e4bd40, {{0.0, 0.0}, {402.0, 874.0}}
+      Window, 0x121e503c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121ddd900, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df2940, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121e4be80, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121e50500, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121ddda40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df2800, {{-402.0, -874.0}, {1206.0, 2622.0}}
+      Other, 0x121df26c0, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e50000, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121e50140, {{0.0, 539.0}, {402.0, 335.0}}
+      Other, 0x121e50640, {{0.0, 539.0}, {402.0, 335.0}}
+      Other, 0x121dddb80, {{-402.0, -874.0}, {1206.0, 2622.0}}
+      Other, 0x121dddcc0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df2580, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e50280, {{0.0, 539.0}, {402.0, 335.0}}, identifier: 'inputView'
+      Other, 0x121e50780, {{0.0, 539.0}, {402.0, 44.0}}, identifier: 'SystemInputAssistantView'
+      Other, 0x121e51680, {{0.0, 539.0}, {402.0, 335.0}}
+      Other, 0x121e51a40, {{0.0, 583.0}, {402.0, 233.0}}
+      Other, 0x121e54dc0, {{0.0, 583.0}, {402.0, 291.0}}
+      Other, 0x121ddde00, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df1cc0, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e508c0, {{0.0, 539.0}, {402.0, 44.0}}
+      Other, 0x121e517c0, {{0.0, 539.0}, {402.0, 335.0}}
+      Keyboard, 0x121e51b80, {{0.0, 583.0}, {402.0, 233.0}}
+      Button, 0x121e54f00, {{8.5, 805.7}, {68.1, 68.7}}, label: 'Emoji'
+      Button, 0x121e55180, {{325.4, 805.4}, {68.1, 68.7}}, identifier: 'dictation', label: 'Dictate'
+      NavigationBar, 0x121dddf40, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Mail'
+      Other, 0x121dde300, {{0.0, 0.0}, {402.0, 874.0}}
+      ScrollView, 0x121df0500, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df3840, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df35c0, {{16.0, 798.0}, {370.0, 52.0}}
+      Other, 0x121df1e00, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e50a00, {{0.0, 539.0}, {402.0, 44.0}}, identifier: 'CenterPageView'
+      Other, 0x121e51900, {{0.0, 539.0}, {402.0, 335.0}}
+      Other, 0x121e51cc0, {{0.0, 583.0}, {402.0, 233.0}}
+      StaticText, 0x121e55040, {{8.5, 805.7}, {0.0, 0.0}}
+      StaticText, 0x121e552c0, {{325.4, 805.4}, {0.0, 0.0}}
+      Button, 0x121dde080, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'native-back', label: 'Back'
+      StaticText, 0x121dde1c0, {{184.7, 73.7}, {32.7, 20.7}}, label: 'Mail'
+      Other, 0x121dde440, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df0640, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df0a00, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df3200, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+      Other, 0x121df3980, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df3700, {{16.0, 798.0}, {52.0, 52.0}}
+      Other, 0x121df2d00, {{78.0, 798.0}, {246.0, 52.0}}
+      Other, 0x121df2440, {{334.0, 798.0}, {52.0, 52.0}}
+      Other, 0x121df1f40, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e50b40, {{0.0, -61.0}, {402.0, 1244.0}}
+      Other, 0x121e50dc0, {{0.0, 539.0}, {402.0, 44.0}}
+      Other, 0x121e51e00, {{0.0, 583.0}, {402.0, 233.0}}, identifier: 'UIKeyboardLayoutStar Preview'
+      Other, 0x121dde580, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df0780, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121df0b40, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121df3ac0, {{336.0, 868.0}, {7.0, 3.0}}
+      Other, 0x121df3480, {{16.0, 798.0}, {52.0, 52.0}}
+      Other, 0x121df2f80, {{78.0, 798.0}, {246.0, 52.0}}
+      Other, 0x121df2bc0, {{334.0, 798.0}, {52.0, 52.0}}
+      Other, 0x121df1a40, {{0.0, 62.0}, {402.0, 812.0}}
+      ScrollView, 0x121e50c80, {{0.0, 539.0}, {402.0, 44.0}}
+      Other, 0x121e50f00, {{0.0, 539.0}, {402.0, 44.0}}, label: 'Typing Predictions'
+      Key, 0x121e51f40, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Left'
+      Key, 0x121e52080, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Right'
+      Key, 0x121e521c0, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Left'
+      Key, 0x121e52300, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Right'
+      Key, 0x121e52440, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Left'
+      Key, 0x121e52580, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Right'
+      Key, 0x121e526c0, {{4.7, 590.0}, {39.3, 54.0}}, label: 'q'
+      Key, 0x121e52800, {{44.0, 590.0}, {39.7, 54.0}}, label: 'w'
+      Key, 0x121e52940, {{83.7, 590.0}, {39.3, 54.0}}, label: 'e'
+      Key, 0x121e52a80, {{123.0, 590.0}, {39.7, 54.0}}, label: 'r'
+      Key, 0x121e52bc0, {{162.7, 590.0}, {39.3, 54.0}}, label: 't'
+      Key, 0x121e52d00, {{202.0, 590.0}, {39.7, 54.0}}, label: 'y'
+      Key, 0x121e52e40, {{241.7, 590.0}, {39.3, 54.0}}, label: 'u'
+      Key, 0x121e52f80, {{281.0, 590.0}, {39.7, 54.0}}, label: 'i'
+      Key, 0x121e530c0, {{320.7, 590.0}, {39.3, 54.0}}, label: 'o'
+      Key, 0x121e53200, {{360.0, 590.0}, {39.7, 54.0}}, label: 'p'
+      Key, 0x121e53340, {{24.3, 644.0}, {39.3, 54.0}}, label: 'a'
+      Key, 0x121e53480, {{63.7, 644.0}, {39.7, 54.0}}, label: 's'
+      Key, 0x121e535c0, {{103.3, 644.0}, {39.3, 54.0}}, label: 'd'
+      Key, 0x121e53700, {{142.7, 644.0}, {39.7, 54.0}}, label: 'f'
+      Key, 0x121e53840, {{182.3, 644.0}, {39.3, 54.0}}, label: 'g'
+      Key, 0x121e53980, {{221.7, 644.0}, {39.7, 54.0}}, label: 'h'
+      Key, 0x121e53ac0, {{261.3, 644.0}, {39.3, 54.0}}, label: 'j'
+      Key, 0x121e53c00, {{300.7, 644.0}, {39.7, 54.0}}, label: 'k'
+      Key, 0x121e53d40, {{340.3, 644.0}, {39.3, 54.0}}, label: 'l'
+      Button, 0x121e53e80, {{4.7, 698.0}, {51.3, 54.0}}, identifier: 'shift', label: 'shift'
+      Key, 0x121e54000, {{63.7, 698.0}, {39.7, 54.0}}, label: 'z'
+      Key, 0x121e54140, {{103.3, 698.0}, {39.3, 54.0}}, label: 'x'
+      Key, 0x121e54280, {{142.7, 698.0}, {39.7, 54.0}}, label: 'c'
+      Key, 0x121e543c0, {{182.3, 698.0}, {39.3, 54.0}}, label: 'v'
+      Key, 0x121e54500, {{221.7, 698.0}, {39.7, 54.0}}, label: 'b'
+      Key, 0x121e54640, {{261.3, 698.0}, {39.3, 54.0}}, label: 'n'
+      Key, 0x121e54780, {{300.7, 698.0}, {39.7, 54.0}}, label: 'm'
+      Key, 0x121e548c0, {{348.0, 698.0}, {51.7, 54.0}}, identifier: 'delete', label: 'delete'
+      Key, 0x121e54a00, {{4.7, 752.0}, {98.7, 54.0}}, identifier: 'more', label: 'numbers'
+      Key, 0x121e54b40, {{103.3, 752.0}, {197.3, 54.0}}, identifier: 'space', label: ' '
+      Button, 0x121e54c80, {{300.7, 752.0}, {99.0, 54.0}}, identifier: 'Next:', label: 'next'
+      Other, 0x121dde6c0, {{0.0, 0.0}, {402.0, 874.0}}
+      WebView, 0x121e066c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Image, 0x121df1040, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+      Other, 0x121df1180, {{0.0, 0.0}, {402.0, 106.0}}
+      Other, 0x121df12c0, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121df1540, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121df1900, {{0.0, 0.0}, {402.0, 170.8}}
+      Button, 0x121df3340, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+      Other, 0x121df2e40, {{78.0, 798.0}, {246.0, 52.0}}
+      Button, 0x121df2a80, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'Compose'
+      NavigationBar, 0x121df1680, {{0.0, 78.0}, {402.0, 54.0}}, identifier: 'New message'
+      Other, 0x121e48140, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e4bac0, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e51040, {{0.0, 539.0}, {402.0, 44.0}}
+      Other, 0x121dde800, {{0.0, 0.0}, {402.0, 874.0}}
+      WebView, 0x121e06580, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121df1400, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121df17c0, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121df30c0, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121df3e80, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121df1b80, {{78.0, 798.0}, {246.0, 52.0}}
+      Button, 0x121df0c80, {{20.0, 82.0}, {36.0, 36.0}}, label: 'Close'
+      StaticText, 0x121df0f00, {{145.3, 89.7}, {111.3, 20.7}}, label: 'New message'
+      Other, 0x121df0dc0, {{317.0, 82.0}, {65.0, 36.0}}, identifier: 'compose-send', label: 'Send'
+      Other, 0x121e48280, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e4bc00, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e51180, {{0.0, 539.0}, {402.0, 44.0}}
+      Other, 0x121dde940, {{0.0, 0.0}, {402.0, 116.0}}
+      Other, 0x121ddea80, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121e05cc0, {{0.0, 0.0}, {402.0, 874.0}}
+      WebView, 0x121e048c0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121e68b40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121e68a00, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+      Other, 0x121e68f00, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+      Button, 0x121df2080, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+      Button, 0x121df2300, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+      Other, 0x121df08c0, {{317.0, 82.0}, {65.0, 36.0}}
+      Other, 0x121e483c0, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e512c0, {{0.0, 539.0}, {134.0, 44.0}}, label: '“list”'
+      Other, 0x121e51400, {{134.0, 539.0}, {134.0, 44.0}}, label: 'listening'
+      Other, 0x121e51540, {{268.0, 539.0}, {134.0, 44.0}}, label: 'listen'
+      CollectionView, 0x121ddebc0, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121e04dc0, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121e69040, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121e69180, {{396.0, 119.0}, {3.0, 668.0}}
+      Other, 0x121e692c0, {{65.0, 784.0}, {272.0, 3.0}}
+      StaticText, 0x121df21c0, {{96.0, 813.7}, {101.3, 20.3}}, label: 'No model yet'
+      Button, 0x121e48000, {{317.0, 82.0}, {65.0, 36.0}}, identifier: 'compose-send', label: 'Send'
+      Other, 0x121e48500, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121dded00, {{-16.0, -210.7}, {434.0, 1075.7}}
+      Cell, 0x121ddee40, {{16.0, -78.3}, {370.0, 94.3}}
+      Other, 0x121e60140, {{0.0, -0.0}, {402.0, 874.0}}
+      Other, 0x121dff980, {{0.0, -0.0}, {402.0, 874.0}}
+      Cell, 0x121dff480, {{16.0, 16.0}, {370.0, 94.3}}
+      Other, 0x121dfd680, {{41.0, 15.0}, {329.0, 1.0}}
+      Cell, 0x121dfd7c0, {{16.0, 110.3}, {370.0, 94.3}}
+      Other, 0x121e12f80, {{41.0, 109.3}, {329.0, 1.0}}
+      Cell, 0x121e12d00, {{16.0, 204.7}, {370.0, 94.3}}
+      Other, 0x121e88780, {{41.0, 203.7}, {329.0, 1.0}}
+      Cell, 0x121e88000, {{16.0, 299.0}, {370.0, 94.3}}
+      Other, 0x121e892c0, {{41.0, 298.0}, {329.0, 1.0}}
+      Cell, 0x121e89400, {{16.0, 393.3}, {370.0, 94.3}}
+      Other, 0x121e8aa80, {{41.0, 392.3}, {329.0, 1.0}}
+      Cell, 0x121e8a580, {{16.0, 487.7}, {370.0, 94.3}}
+      Other, 0x121e88500, {{41.0, 486.7}, {329.0, 1.0}}
+      Cell, 0x121e883c0, {{16.0, 582.0}, {370.0, 94.3}}
+      Other, 0x121e052c0, {{41.0, 581.0}, {329.0, 1.0}}
+      Cell, 0x121e05180, {{16.0, 676.3}, {370.0, 94.3}}
+      Other, 0x121e07700, {{41.0, 675.3}, {329.0, 1.0}}
+      Cell, 0x121e075c0, {{16.0, 770.7}, {370.0, 94.3}}
+      Other, 0x121e06800, {{41.0, 769.7}, {329.0, 1.0}}
+      Other, 0x121e06940, {{369.0, 116.0}, {30.0, 423.0}}, label: 'Vertical scroll bar, 8 pages', value: 19%
+      Other, 0x121e688c0, {{0.0, 0.0}, {402.0, 874.0}}
+      ScrollView, 0x121e48640, {{0.0, 62.0}, {402.0, 812.0}}
+      Button, 0x121e4b0c0, {{18.0, 483.0}, {48.0, 48.0}}, identifier: 'compose-format', label: 'Format'
+      Button, 0x121e4b200, {{66.0, 483.0}, {48.0, 48.0}}, identifier: 'compose-attach', label: 'Attach'
+      Button, 0x121e4b5c0, {{114.0, 483.0}, {48.0, 48.0}}, identifier: 'compose-delivery', label: 'Delivery', value: 10 s to undo
+      Button, 0x121e4b980, {{336.0, 483.0}, {48.0, 48.0}}, identifier: 'keyboard.chevron.compact.down', label: 'Hide keyboard'
+      Other, 0x121ddef80, {{16.0, -78.3}, {370.0, 94.3}}
+      Other, 0x121ddf340, {{16.0, -78.3}, {370.0, 94.3}}
+      Other, 0x121e60280, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121e60000, {{0.0, 603.8}, {402.0, 129.4}}
+      Other, 0x121dff0c0, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121dffc00, {{0.0, 603.8}, {402.0, 129.4}}
+      Other, 0x121dfee40, {{16.0, 16.0}, {370.0, 94.3}}
+      Other, 0x121dfdcc0, {{16.0, 16.0}, {370.0, 94.3}}
+      Other, 0x121e78000, {{16.0, 110.3}, {370.0, 94.3}}
+      Other, 0x121e130c0, {{16.0, 110.3}, {370.0, 94.3}}
+      Other, 0x121e12e40, {{16.0, 204.7}, {370.0, 94.3}}
+      Other, 0x121e126c0, {{16.0, 204.7}, {370.0, 94.3}}
+      Other, 0x121e88140, {{16.0, 299.0}, {370.0, 94.3}}
+      Other, 0x121e89040, {{16.0, 299.0}, {370.0, 94.3}}
+      Other, 0x121e8a080, {{16.0, 393.3}, {370.0, 94.3}}
+      Other, 0x121e8a300, {{16.0, 393.3}, {370.0, 94.3}}
+      Other, 0x121e8a6c0, {{16.0, 487.7}, {370.0, 94.3}}
+      Other, 0x121e8b480, {{16.0, 487.7}, {370.0, 94.3}}
+      Other, 0x121e8b5c0, {{16.0, 582.0}, {370.0, 94.3}}
+      Other, 0x121e04500, {{16.0, 582.0}, {370.0, 94.3}}
+      Other, 0x121e05040, {{16.0, 676.3}, {370.0, 94.3}}
+      Other, 0x121e057c0, {{16.0, 676.3}, {370.0, 94.3}}
+      Other, 0x121e07980, {{16.0, 770.7}, {370.0, 94.3}}
+      Other, 0x121e06d00, {{16.0, 770.7}, {370.0, 94.3}}
+      Other, 0x121e06a80, {{396.0, 180.3}, {3.0, 100.3}}
+      Other, 0x121e68780, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121e48780, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e48a00, {{0.0, 62.0}, {402.0, 812.0}}
+      Other, 0x121e48b40, {{0.0, 132.0}, {402.0, 458.0}}
+      Other, 0x121e4abc0, {{369.0, 132.0}, {30.0, 343.0}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+      Button, 0x121e4b340, {{66.0, 483.0}, {48.0, 48.0}}
+      Button, 0x121e4b700, {{114.0, 483.0}, {48.0, 48.0}}
+      Other, 0x121ddf0c0, {{16.0, -78.3}, {370.0, 94.3}}
+      Other, 0x121ddf480, {{16.0, -78.3}, {370.0, 94.3}}
+      Image, 0x121dff200, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+      Other, 0x121dfe080, {{0.0, 0.0}, {402.0, 106.0}}
+      Other, 0x121dfdb80, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121dfe1c0, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121dfed00, {{0.0, 0.0}, {402.0, 170.8}}
+      Image, 0x121dffac0, {{-120.0, 608.4}, {642.0, 249.6}}, identifier: 'AdditionalDimmingOverlay'
+      Other, 0x121dffe80, {{0.0, 603.8}, {402.0, 129.4}}
+      Other, 0x121dff5c0, {{0.0, 603.8}, {402.0, 129.4}}
+      Other, 0x121dfd900, {{16.0, 16.0}, {370.0, 94.3}}
+      Other, 0x121dfde00, {{16.0, 16.0}, {370.0, 94.3}}
+      Other, 0x121e78280, {{16.0, 110.3}, {370.0, 94.3}}
+      Other, 0x121e13980, {{16.0, 110.3}, {370.0, 94.3}}
+      Other, 0x121e12a80, {{16.0, 204.7}, {370.0, 94.3}}
+      Other, 0x121e13480, {{16.0, 204.7}, {370.0, 94.3}}
+      Other, 0x121e88dc0, {{16.0, 299.0}, {370.0, 94.3}}
+      Other, 0x121e88f00, {{16.0, 299.0}, {370.0, 94.3}}
+      Other, 0x121e89900, {{16.0, 393.3}, {370.0, 94.3}}
+      Other, 0x121e8a1c0, {{16.0, 393.3}, {370.0, 94.3}}
+      Other, 0x121e8b200, {{16.0, 487.7}, {370.0, 94.3}}
+      Other, 0x121e8b340, {{16.0, 487.7}, {370.0, 94.3}}
+      Other, 0x121e88280, {{16.0, 582.0}, {370.0, 94.3}}
+      Other, 0x121e043c0, {{16.0, 582.0}, {370.0, 94.3}}
+      Other, 0x121e070c0, {{16.0, 676.3}, {370.0, 94.3}}
+      Other, 0x121e05900, {{16.0, 676.3}, {370.0, 94.3}}
+      Other, 0x121e06e40, {{16.0, 770.7}, {370.0, 94.3}}
+      Other, 0x121e06f80, {{16.0, 770.7}, {370.0, 94.3}}
+      Other, 0x121e68640, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+      Other, 0x121e488c0, {{0.0, 62.0}, {402.0, 124.8}}
+      Button, 0x121e48c80, {{20.0, 132.0}, {362.0, 44.0}}, label: 'From', value: ann@work.example
+      Button, 0x121e492c0, {{46.3, 177.3}, {131.3, 44.0}}, label: 'Lena Hoffmann', value: lena@northwind.exa...
+      TextField, 0x121e49680, {{181.7, 188.3}, {148.3, 22.0}}, identifier: 'people-to', label: 'To', value: ​
+      Button, 0x121e497c0, {{338.0, 176.3}, {44.0, 44.0}}, label: 'Add Cc and Bcc'
+      TextField, 0x121e49900, {{20.0, 234.7}, {362.0, 22.0}}, identifier: 'compose-subject', value: Room list, Keyboard Focused
+      TextView, 0x121e4a580, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
+
+      Other, 0x121e4ad00, {{396.0, 135.0}, {3.0, 295.3}}
+      Image, 0x121e4b480, {{66.0, 483.0}, {48.0, 48.0}}
+      Image, 0x121e4b840, {{114.0, 483.0}, {48.0, 48.0}}
+      Other, 0x121ddf200, {{16.0, -78.3}, {370.0, 94.3}}
+      Other, 0x121ddf5c0, {{16.0, -78.3}, {370.0, 94.3}}
+      Other, 0x121dfdf40, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121dfe940, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121dff840, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121dfef80, {{0.0, 0.0}, {402.0, 170.8}}
+      Other, 0x121dffd40, {{0.0, 603.8}, {402.0, 129.4}}
+      Other, 0x121dff700, {{0.0, 603.8}, {402.0, 129.4}}
+      Other, 0x121dff340, {{0.0, 603.8}, {402.0, 129.4}}
+      Other, 0x121dfda40, {{16.0, 16.0}, {370.0, 94.3}}
+      Other, 0x121dfe300, {{16.0, 16.0}, {370.0, 94.3}}
+      Other, 0x121e78140, {{16.0, 110.3}, {370.0, 94.3}}
+      Other, 0x121e12bc0, {{16.0, 110.3}, {370.0, 94.3}}
+      Other, 0x121e135c0, {{16.0, 204.7}, {370.0, 94.3}}
+      Other, 0x121e13e80, {{16.0, 204.7}, {370.0, 94.3}}
+      Other, 0x121e89180, {{16.0, 299.0}, {370.0, 94.3}}
+      Other, 0x121e88c80, {{16.0, 299.0}, {370.0, 94.3}}
+      Other, 0x121e8a440, {{16.0, 393.3}, {370.0, 94.3}}
+      Other, 0x121e89540, {{16.0, 393.3}, {370.0, 94.3}}
+      Other, 0x121e88640, {{16.0, 487.7}, {370.0, 94.3}}
+      Other, 0x121e8a800, {{16.0, 487.7}, {370.0, 94.3}}
+      Other, 0x121e04640, {{16.0, 582.0}, {370.0, 94.3}}
+      Other, 0x121e04780, {{16.0, 582.0}, {370.0, 94.3}}
+      Other, 0x121e05540, {{16.0, 676.3}, {370.0, 94.3}}
+      Other, 0x121e04b40, {{16.0, 676.3}, {370.0, 94.3}}
+      Other, 0x121e07340, {{16.0, 770.7}, {370.0, 94.3}}
+      Other, 0x121e07840, {{16.0, 770.7}, {370.0, 94.3}}
+      Other, 0x121e68500, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+      Image, 0x121e68c80, {{0.0, 437.0}, {1.0, 1.0}}, label: 'Examples ready', Focused
+      Button, 0x121e48dc0, {{20.0, 132.0}, {362.0, 44.0}}
+      Button, 0x121e49400, {{46.3, 177.3}, {131.3, 44.0}}
+      Other, 0x121e49a40, {{20.0, 234.7}, {0.0, 0.0}}, identifier: '_UITextSelectionRangeAdjustmentContainerView'
+      Other, 0x121e4a300, {{20.0, 242.7}, {362.0, 11.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+      Other, 0x121e4a6c0, {{349.0, 284.0}, {30.0, 132.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+      Other, 0x121e4a940, {{20.0, 383.0}, {362.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+      Button, 0x121ddf700, {{16.0, -78.3}, {370.0, 94.3}}, label: 'Unread, Lena Hoffmann, Has attachments, 22:56, Quarterly numbers are in, Hi Ann, the Q4 numbers are attached. Revenue is up 12 % on last quarter, mostly from the two new accounts. Could you look at page 3 before Thursday? See https://northwind.example/reports/q4 for the li'
+      Button, 0x121dfebc0, {{16.0, 16.0}, {370.0, 94.3}}, label: 'Tom Becker, 22:55, Accepted: Budget review, Tom Becker accepted this invitation.'
+      Button, 0x121e13d40, {{16.0, 110.3}, {370.0, 94.3}}, label: 'Mara Lindqvist, Has attachments, 22:20, Floor plan and room list, Hi Ann, here is the floor plan, the list of rooms and the contract. Tell me which room you would like. Mara'
+      Button, 0x121e12940, {{16.0, 204.7}, {370.0, 94.3}}, label: 'Mara Lindqvist … me, Lena Hoffmann  6, 18:20, Offsite planning, Great. One more thing: who brings the whiteboard markers this time?'
+      Button, 0x121e8a940, {{16.0, 299.0}, {370.0, 94.3}}, label: 'Facilities and Workplace Experience Team, 17:20, Reminder about the upcoming maintenance window for the building access system, the elevators in the east wing and the visitor parking deck!!!!!!!!!!!!, The maintenance window is on Saturday from 08:00 to 14:00. Badges keep working, the elevators do not.'
+      Button, 0x121e8b840, {{16.0, 393.3}, {370.0, 94.3}}, label: 'DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDo, 16:20, DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgese, DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgese'
+      Button, 0x121e8b700, {{16.0, 487.7}, {370.0, 94.3}}, label: 'The Weekly Brief, 14:20, This week: five ideas for calmer mornings, View in browser https://weeklybrief.example/v/8841?utm=mail Five ideas https://weeklybrief.example/c/1?utm=mail Read more https://weeklybrief.example/c/2?utm=mail Unsubscribe https://weeklybrief.examp'
+      Button, 0x121e05400, {{16.0, 582.0}, {370.0, 94.3}}, label: 'Lena Hoffmann, 11:20, Lunch on Friday?, Hello Ann, just a short note about “Lunch on Friday?”. Let me know what you think. Lena'
+      Button, 0x121e07480, {{16.0, 676.3}, {370.0, 94.3}}, label: 'Jonas Weber, 06:20, Invoice 2026-118, Hello Ann, just a short note about “Invoice 2026-118”. Let me know what you think. Jonas'
+      Button, 0x121e06bc0, {{16.0, 770.7}, {370.0, 94.3}}, label: 'Mara Lindqvist, 01:20, Notes from the client call, Hello Ann, just a short note about “Notes from the client call”. Let me know what you think. Mara'
+      Other, 0x121e68000, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+      Other, 0x121e68280, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+      Other, 0x121e683c0, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+      StaticText, 0x121e48f00, {{20.0, 143.8}, {39.3, 20.3}}, label: 'From'
+      StaticText, 0x121e49040, {{67.3, 143.8}, {148.3, 20.3}}, label: 'ann@work.example'
+      Image, 0x121e49180, {{225.0, 151.3}, {9.7, 5.7}}, identifier: 'chevron.down', label: 'Go Down'
+      StaticText, 0x121e49540, {{46.3, 177.3}, {131.3, 44.0}}, label: 'Lena Hoffmann'
+      Other, 0x121e49b80, {{20.0, 234.7}, {0.0, 0.0}}, identifier: 'com.apple.text.grabber.leading'
+      Other, 0x121e49f40, {{20.0, 234.7}, {0.0, 0.0}}, identifier: 'com.apple.text.grabber.leading'
+      Other, 0x121e4a440, {{23.0, 250.7}, {356.0, 3.0}}
+      Other, 0x121e4a800, {{376.0, 287.0}, {3.0, 126.0}}
+      Other, 0x121e4aa80, {{23.0, 410.0}, {356.0, 3.0}}
+      Other, 0x121ddf840, {{24.0, -54.0}, {9.0, 9.0}}, label: 'Unread'
+      StaticText, 0x121ddf980, {{41.0, -61.3}, {121.7, 20.3}}, label: 'Lena Hoffmann'
+      Image, 0x121ddfac0, {{307.7, -60.0}, {15.0, 15.0}}, label: 'Has attachments'
+      StaticText, 0x121ddfc00, {{328.7, -59.3}, {41.3, 18.0}}, label: '22:56'
+      StaticText, 0x121ddfd40, {{41.0, -39.0}, {174.3, 18.0}}, label: 'Quarterly numbers are in'
+      StaticText, 0x121ddfe80, {{41.0, -19.0}, {325.3, 18.0}}, label: 'Hi Ann, the Q4 numbers are attached. Revenue is up 12 % on last quarter, mostly from the two new accounts. Could you look at page 3 before Thursday? See https://northwind.example/reports/q4 for the li'
+      Other, 0x121dfe440, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+      StaticText, 0x121dfea80, {{41.0, 33.0}, {90.0, 20.3}}, label: 'Tom Becker'
+      StaticText, 0x121dfe800, {{328.7, 35.0}, {41.3, 18.0}}, label: '22:55'
+      StaticText, 0x121dfe580, {{41.0, 55.3}, {172.0, 18.0}}, label: 'Accepted: Budget review'
+      StaticText, 0x121dfe6c0, {{41.0, 75.3}, {248.0, 18.0}}, label: 'Tom Becker accepted this invitation.'
+      Other, 0x121e13340, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+      StaticText, 0x121e13840, {{41.0, 127.3}, {112.0, 20.3}}, label: 'Mara Lindqvist'
+      Image, 0x121e13700, {{307.7, 128.7}, {15.0, 15.0}}, label: 'Has attachments'
+      StaticText, 0x121e13ac0, {{328.7, 129.3}, {41.3, 18.0}}, label: '22:20'
+      StaticText, 0x121e13200, {{41.0, 149.7}, {160.3, 18.0}}, label: 'Floor plan and room list'
+      StaticText, 0x121e13c00, {{41.0, 169.7}, {324.7, 18.0}}, label: 'Hi Ann, here is the floor plan, the list of rooms and the contract. Tell me which room you would like. Mara'
+      Other, 0x121e12800, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+      StaticText, 0x121e89680, {{41.0, 221.7}, {277.3, 20.3}}, label: 'Mara Lindqvist … me, Lena Hoffmann  6'
+      StaticText, 0x121e88b40, {{328.7, 223.7}, {41.3, 18.0}}, label: '18:20'
+      StaticText, 0x121e88a00, {{41.0, 244.0}, {108.3, 18.0}}, label: 'Offsite planning'
+      StaticText, 0x121e888c0, {{41.0, 264.0}, {323.7, 18.0}}, label: 'Great. One more thing: who brings the whiteboard markers this time?'
+      Other, 0x121e89e00, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+      StaticText, 0x121e89cc0, {{41.0, 316.0}, {276.0, 20.3}}, label: 'Facilities and Workplace Experience Team'
+      StaticText, 0x121e89b80, {{328.7, 318.0}, {41.3, 18.0}}, label: '17:20'
+      StaticText, 0x121e89a40, {{41.0, 338.3}, {326.0, 18.0}}, label: 'Reminder about the upcoming maintenance window for the building access system, the elevators in the east wing and the visitor parking deck!!!!!!!!!!!!'
+      StaticText, 0x121e897c0, {{41.0, 358.3}, {323.0, 18.0}}, label: 'The maintenance window is on Saturday from 08:00 to 14:00. Badges keep working, the elevators do not.'
+      Other, 0x121e8af80, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+      StaticText, 0x121e8ae40, {{41.0, 410.3}, {278.7, 20.3}}, label: 'DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDo'
+      StaticText, 0x121e8ad00, {{328.7, 412.3}, {41.3, 18.0}}, label: '16:20'
+      StaticText, 0x121e8abc0, {{41.0, 432.7}, {326.3, 18.0}}, label: 'DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgese'
+      StaticText, 0x121e89f40, {{41.0, 452.7}, {326.3, 18.0}}, label: 'DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgese'
+      Other, 0x121e8bac0, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+      StaticText, 0x121e8bc00, {{41.0, 504.7}, {128.7, 20.3}}, label: 'The Weekly Brief'
+      StaticText, 0x121e8bd40, {{328.7, 506.7}, {41.3, 18.0}}, label: '14:20'
+      StaticText, 0x121e8b0c0, {{41.0, 527.0}, {283.3, 18.0}}, label: 'This week: five ideas for calmer mornings'
+      StaticText, 0x121e8b980, {{41.0, 547.0}, {327.3, 18.0}}, label: 'View in browser https://weeklybrief.example/v/8841?utm=mail Five ideas https://weeklybrief.example/c/1?utm=mail Read more https://weeklybrief.example/c/2?utm=mail Unsubscribe https://weeklybrief.examp'
+      Other, 0x121e07d40, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+      StaticText, 0x121e07ac0, {{41.0, 599.0}, {116.7, 20.3}}, label: 'Lena Hoffmann'
+      StaticText, 0x121e07200, {{328.7, 601.0}, {41.3, 18.0}}, label: '11:20'
+      StaticText, 0x121e07e80, {{41.0, 621.3}, {116.7, 18.0}}, label: 'Lunch on Friday?'
+      StaticText, 0x121e04a00, {{41.0, 641.3}, {326.7, 18.0}}, label: 'Hello Ann, just a short note about “Lunch on Friday?”. Let me know what you think. Lena'
+      Other, 0x121e06300, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+      StaticText, 0x121e061c0, {{41.0, 693.3}, {99.7, 20.3}}, label: 'Jonas Weber'
+      StaticText, 0x121e06080, {{328.7, 695.3}, {41.3, 18.0}}, label: '06:20'
+      StaticText, 0x121e05b80, {{41.0, 715.7}, {118.0, 18.0}}, label: 'Invoice 2026-118'
+      StaticText, 0x121e07c00, {{41.0, 735.7}, {321.3, 18.0}}, label: 'Hello Ann, just a short note about “Invoice 2026-118”. Let me know what you think. Jonas'
+      Other, 0x121e05e00, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+      StaticText, 0x121e04f00, {{41.0, 787.7}, {112.0, 20.3}}, label: 'Mara Lindqvist'
+      StaticText, 0x121e04c80, {{328.7, 789.7}, {41.3, 18.0}}, label: '01:20'
+      StaticText, 0x121e05680, {{41.0, 810.0}, {171.3, 18.0}}, label: 'Notes from the client call'
+      StaticText, 0x121e06440, {{41.0, 830.0}, {327.7, 18.0}}, label: 'Hello Ann, just a short note about “Notes from the client call”. Let me know what you think. Mara'
+      Other, 0x121e68140, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+      Other, 0x121e49cc0, {{12.8, 221.2}, {16.5, 16.5}}
+      Other, 0x121e49e00, {{20.0, 234.7}, {2.0, 0.0}}
+      Other, 0x121e4a080, {{12.8, 221.2}, {16.5, 16.5}}
+      Other, 0x121e4a1c0, {{20.0, 234.7}, {2.0, 0.0}}
+    }
+    ↪︎Find: Elements matching predicate '"compose-text" IN identifiers'
+      Output: {
+        TextView, 0x121dd2580, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
+
+      }
+      ↪︎Find: First Match
+        Output: {
+          TextView, 0x121c7a580, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
+
+        }
+
+Attributes: Application, 0x12426b5c0, pid: 40506, label: 'Based'
+Element subtree:
+ →Application, 0x12426b5c0, pid: 40506, label: 'Based'
+    Window (Main), 0x12426b840, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x12426b700, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x12426b200, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x12426b480, {{-402.0, -874.0}, {1206.0, 2622.0}}
+          Other, 0x12426b340, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x12426ae40, {{0.0, 0.0}, {402.0, 874.0}}
+              NavigationBar, 0x12426ad00, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Mail'
+                Button, 0x12426a940, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'native-back', label: 'Back'
+                StaticText, 0x12426aa80, {{184.7, 73.7}, {32.7, 20.7}}, label: 'Mail'
+              Other, 0x12426abc0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x12426a300, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x12426a440, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x12426a800, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x12426a6c0, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x12426a580, {{0.0, 0.0}, {402.0, 116.0}}
+                        Other, 0x12426a080, {{0.0, 0.0}, {402.0, 874.0}}
+                          CollectionView, 0x124269e00, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x124269f40, {{-16.0, -210.7}, {434.0, 1075.7}}
+                            Cell, 0x124269040, {{16.0, -78.3}, {370.0, 94.3}}
+                              Other, 0x124269400, {{16.0, -78.3}, {370.0, 94.3}}
+                                Other, 0x124269540, {{16.0, -78.3}, {370.0, 94.3}}
+                                  Other, 0x124269680, {{16.0, -78.3}, {370.0, 94.3}}
+                              Other, 0x1242692c0, {{16.0, -78.3}, {370.0, 94.3}}
+                                Other, 0x124269180, {{16.0, -78.3}, {370.0, 94.3}}
+                                  Other, 0x124268780, {{16.0, -78.3}, {370.0, 94.3}}
+                                    Button, 0x124268280, {{16.0, -78.3}, {370.0, 94.3}}, label: 'Unread, Lena Hoffmann, Has attachments, 22:56, Quarterly numbers are in, Hi Ann, the Q4 numbers are attached. Revenue is up 12 % on last quarter, mostly from the two new accounts. Could you look at page 3 before Thursday? See https://northwind.example/reports/q4 for the li'
+                                      Other, 0x1242683c0, {{24.0, -54.0}, {9.0, 9.0}}, label: 'Unread'
+                                      StaticText, 0x124268500, {{41.0, -61.3}, {121.7, 20.3}}, label: 'Lena Hoffmann'
+                                      Image, 0x124268140, {{307.7, -60.0}, {15.0, 15.0}}, label: 'Has attachments'
+                                      StaticText, 0x124268000, {{328.7, -59.3}, {41.3, 18.0}}, label: '22:56'
+                                      StaticText, 0x121f0f0c0, {{41.0, -39.0}, {174.3, 18.0}}, label: 'Quarterly numbers are in'
+                                      StaticText, 0x121f0e080, {{41.0, -19.0}, {325.3, 18.0}}, label: 'Hi Ann, the Q4 numbers are attached. Revenue is up 12 % on last quarter, mostly from the two new accounts. Could you look at page 3 before Thursday? See https://northwind.example/reports/q4 for the li'
+                            Other, 0x121f0f200, {{0.0, -0.0}, {402.0, 874.0}}
+                              Other, 0x121f0d680, {{0.0, 0.0}, {402.0, 170.8}}
+                              Other, 0x121f0ed00, {{0.0, 603.8}, {402.0, 129.4}}
+                            Other, 0x121f0f980, {{0.0, -0.0}, {402.0, 874.0}}
+                              Other, 0x121f0f840, {{0.0, 0.0}, {402.0, 170.8}}
+                                Image, 0x121f0fc00, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+                                Other, 0x121f0e440, {{0.0, 0.0}, {402.0, 106.0}}
+                                Other, 0x121f0ea80, {{0.0, 0.0}, {402.0, 170.8}}
+                                  Other, 0x121f0f5c0, {{0.0, 0.0}, {402.0, 170.8}}
+                                Other, 0x121f0ee40, {{0.0, 0.0}, {402.0, 170.8}}
+                                  Other, 0x121f0fe80, {{0.0, 0.0}, {402.0, 170.8}}
+                                Other, 0x121f0e580, {{0.0, 0.0}, {402.0, 170.8}}
+                                  Other, 0x121f0f480, {{0.0, 0.0}, {402.0, 170.8}}
+                                  Other, 0x121f0e6c0, {{0.0, 0.0}, {402.0, 170.8}}
+                              Other, 0x121f0e800, {{0.0, 603.8}, {402.0, 129.4}}
+                                Image, 0x121f0d7c0, {{-120.0, 608.4}, {642.0, 249.6}}, identifier: 'AdditionalDimmingOverlay'
+                                Other, 0x121f0d900, {{0.0, 603.8}, {402.0, 129.4}}
+                                  Other, 0x121f0da40, {{0.0, 603.8}, {402.0, 129.4}}
+                                Other, 0x121f0dcc0, {{0.0, 603.8}, {402.0, 129.4}}
+                                  Other, 0x121f0de00, {{0.0, 603.8}, {402.0, 129.4}}
+                                  Other, 0x121f0e300, {{0.0, 603.8}, {402.0, 129.4}}
+                            Cell, 0x121f0f340, {{16.0, 16.0}, {370.0, 94.3}}
+                              Other, 0x121f0fd40, {{16.0, 16.0}, {370.0, 94.3}}
+                                Other, 0x121f0ef80, {{16.0, 16.0}, {370.0, 94.3}}
+                                  Other, 0x121f0f700, {{16.0, 16.0}, {370.0, 94.3}}
+                              Other, 0x121f0ebc0, {{16.0, 16.0}, {370.0, 94.3}}
+                                Other, 0x121f0e940, {{16.0, 16.0}, {370.0, 94.3}}
+                                  Other, 0x121f0df40, {{16.0, 16.0}, {370.0, 94.3}}
+                                    Button, 0x121f0e1c0, {{16.0, 16.0}, {370.0, 94.3}}, label: 'Tom Becker, 22:55, Accepted: Budget review, Tom Becker accepted this invitation.'
+                                      Other, 0x121f0db80, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+                                      StaticText, 0x121f0fac0, {{41.0, 33.0}, {90.0, 20.3}}, label: 'Tom Becker'
+                                      StaticText, 0x1242ba440, {{328.7, 35.0}, {41.3, 18.0}}, label: '22:55'
+                                      StaticText, 0x1242baa80, {{41.0, 55.3}, {172.0, 18.0}}, label: 'Accepted: Budget review'
+                                      StaticText, 0x1242babc0, {{41.0, 75.3}, {248.0, 18.0}}, label: 'Tom Becker accepted this invitation.'
+                            Other, 0x1242ba800, {{41.0, 15.0}, {329.0, 1.0}}
+                            Cell, 0x1242ba940, {{16.0, 110.3}, {370.0, 94.3}}
+                              Other, 0x1242ba580, {{16.0, 110.3}, {370.0, 94.3}}
+                                Other, 0x1242ba6c0, {{16.0, 110.3}, {370.0, 94.3}}
+                                  Other, 0x1242ba300, {{16.0, 110.3}, {370.0, 94.3}}
+                              Other, 0x1242ba1c0, {{16.0, 110.3}, {370.0, 94.3}}
+                                Other, 0x1242ba080, {{16.0, 110.3}, {370.0, 94.3}}
+                                  Other, 0x1242b9f40, {{16.0, 110.3}, {370.0, 94.3}}
+                                    Button, 0x1242b9e00, {{16.0, 110.3}, {370.0, 94.3}}, label: 'Mara Lindqvist, Has attachments, 22:20, Floor plan and room list, Hi Ann, here is the floor plan, the list of rooms and the contract. Tell me which room you would like. Mara'
+                                      Other, 0x1242b9cc0, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+                                      StaticText, 0x1242b9b80, {{41.0, 127.3}, {112.0, 20.3}}, label: 'Mara Lindqvist'
+                                      Image, 0x1242b9a40, {{307.7, 128.7}, {15.0, 15.0}}, label: 'Has attachments'
+                                      StaticText, 0x1242b9900, {{328.7, 129.3}, {41.3, 18.0}}, label: '22:20'
+                                      StaticText, 0x1242b97c0, {{41.0, 149.7}, {160.3, 18.0}}, label: 'Floor plan and room list'
+                                      StaticText, 0x1242b9680, {{41.0, 169.7}, {324.7, 18.0}}, label: 'Hi Ann, here is the floor plan, the list of rooms and the contract. Tell me which room you would like. Mara'
+                            Other, 0x1242b9540, {{41.0, 109.3}, {329.0, 1.0}}
+                            Cell, 0x1242b9400, {{16.0, 204.7}, {370.0, 94.3}}
+                              Other, 0x1242b92c0, {{16.0, 204.7}, {370.0, 94.3}}
+                                Other, 0x1242b9180, {{16.0, 204.7}, {370.0, 94.3}}
+                                  Other, 0x1242b9040, {{16.0, 204.7}, {370.0, 94.3}}
+                              Other, 0x1242b8f00, {{16.0, 204.7}, {370.0, 94.3}}
+                                Other, 0x1242b8dc0, {{16.0, 204.7}, {370.0, 94.3}}
+                                  Other, 0x1242b8c80, {{16.0, 204.7}, {370.0, 94.3}}
+                                    Button, 0x1242b8b40, {{16.0, 204.7}, {370.0, 94.3}}, label: 'Mara Lindqvist … me, Lena Hoffmann  6, 18:20, Offsite planning, Great. One more thing: who brings the whiteboard markers this time?'
+                                      Other, 0x1242b8a00, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+                                      StaticText, 0x1242b88c0, {{41.0, 221.7}, {277.3, 20.3}}, label: 'Mara Lindqvist … me, Lena Hoffmann  6'
+                                      StaticText, 0x1242b8780, {{328.7, 223.7}, {41.3, 18.0}}, label: '18:20'
+                                      StaticText, 0x1242b8640, {{41.0, 244.0}, {108.3, 18.0}}, label: 'Offsite planning'
+                                      StaticText, 0x1242b8500, {{41.0, 264.0}, {323.7, 18.0}}, label: 'Great. One more thing: who brings the whiteboard markers this time?'
+                            Other, 0x1242b83c0, {{41.0, 203.7}, {329.0, 1.0}}
+                            Cell, 0x1242b8280, {{16.0, 299.0}, {370.0, 94.3}}
+                              Other, 0x1242b8140, {{16.0, 299.0}, {370.0, 94.3}}
+                                Other, 0x1242b8000, {{16.0, 299.0}, {370.0, 94.3}}
+                                  Other, 0x1242a1180, {{16.0, 299.0}, {370.0, 94.3}}
+                              Other, 0x1242a12c0, {{16.0, 299.0}, {370.0, 94.3}}
+                                Other, 0x1242a1040, {{16.0, 299.0}, {370.0, 94.3}}
+                                  Other, 0x1242a0c80, {{16.0, 299.0}, {370.0, 94.3}}
+                                    Button, 0x1242a0dc0, {{16.0, 299.0}, {370.0, 94.3}}, label: 'Facilities and Workplace Experience Team, 17:20, Reminder about the upcoming maintenance window for the building access system, the elevators in the east wing and the visitor parking deck!!!!!!!!!!!!, The maintenance window is on Saturday from 08:00 to 14:00. Badges keep working, the elevators do not.'
+                                      Other, 0x1242a0f00, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+                                      StaticText, 0x1242a08c0, {{41.0, 316.0}, {276.0, 20.3}}, label: 'Facilities and Workplace Experience Team'
+                                      StaticText, 0x1242a0a00, {{328.7, 318.0}, {41.3, 18.0}}, label: '17:20'
+                                      StaticText, 0x1242a0b40, {{41.0, 338.3}, {326.0, 18.0}}, label: 'Reminder about the upcoming maintenance window for the building access system, the elevators in the east wing and the visitor parking deck!!!!!!!!!!!!'
+                                      StaticText, 0x1242a0780, {{41.0, 358.3}, {323.0, 18.0}}, label: 'The maintenance window is on Saturday from 08:00 to 14:00. Badges keep working, the elevators do not.'
+                            Other, 0x1242a0500, {{41.0, 298.0}, {329.0, 1.0}}
+                            Cell, 0x1242a0640, {{16.0, 393.3}, {370.0, 94.3}}
+                              Other, 0x1242a0280, {{16.0, 393.3}, {370.0, 94.3}}
+                                Other, 0x1242a03c0, {{16.0, 393.3}, {370.0, 94.3}}
+                                  Other, 0x1242a1400, {{16.0, 393.3}, {370.0, 94.3}}
+                              Other, 0x1242a1540, {{16.0, 393.3}, {370.0, 94.3}}
+                                Other, 0x1242a17c0, {{16.0, 393.3}, {370.0, 94.3}}
+                                  Other, 0x1242a1900, {{16.0, 393.3}, {370.0, 94.3}}
+                                    Button, 0x1242a1680, {{16.0, 393.3}, {370.0, 94.3}}, label: 'DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDo, 16:20, DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgese, DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgese'
+                                      Other, 0x1242a1a40, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+                                      StaticText, 0x1242a1b80, {{41.0, 410.3}, {278.7, 20.3}}, label: 'DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDo'
+                                      StaticText, 0x1242a1cc0, {{328.7, 412.3}, {41.3, 18.0}}, label: '16:20'
+                                      StaticText, 0x1242a30c0, {{41.0, 432.7}, {326.3, 18.0}}, label: 'DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgese'
+                                      StaticText, 0x1242a3200, {{41.0, 452.7}, {326.3, 18.0}}, label: 'DonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgesellschaftskapitänsmützenabzeichenDonaudampfschifffahrtsgese'
+                            Other, 0x1242a3340, {{41.0, 392.3}, {329.0, 1.0}}
+                            Cell, 0x1242a3480, {{16.0, 487.7}, {370.0, 94.3}}
+                              Other, 0x1242a3e80, {{16.0, 487.7}, {370.0, 94.3}}
+                                Other, 0x1242a3d40, {{16.0, 487.7}, {370.0, 94.3}}
+                                  Other, 0x1242a3c00, {{16.0, 487.7}, {370.0, 94.3}}
+                              Other, 0x1242a3ac0, {{16.0, 487.7}, {370.0, 94.3}}
+                                Other, 0x1242a3980, {{16.0, 487.7}, {370.0, 94.3}}
+                                  Other, 0x1242a3840, {{16.0, 487.7}, {370.0, 94.3}}
+                                    Button, 0x1242a3700, {{16.0, 487.7}, {370.0, 94.3}}, label: 'The Weekly Brief, 14:20, This week: five ideas for calmer mornings, View in browser https://weeklybrief.example/v/8841?utm=mail Five ideas https://weeklybrief.example/c/1?utm=mail Read more https://weeklybrief.example/c/2?utm=mail Unsubscribe https://weeklybrief.examp'
+                                      Other, 0x1242a35c0, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+                                      StaticText, 0x1242a2d00, {{41.0, 504.7}, {128.7, 20.3}}, label: 'The Weekly Brief'
+                                      StaticText, 0x1242a2e40, {{328.7, 506.7}, {41.3, 18.0}}, label: '14:20'
+                                      StaticText, 0x1242a2f80, {{41.0, 527.0}, {283.3, 18.0}}, label: 'This week: five ideas for calmer mornings'
+                                      StaticText, 0x1242a1e00, {{41.0, 547.0}, {327.3, 18.0}}, label: 'View in browser https://weeklybrief.example/v/8841?utm=mail Five ideas https://weeklybrief.example/c/1?utm=mail Read more https://weeklybrief.example/c/2?utm=mail Unsubscribe https://weeklybrief.examp'
+                            Other, 0x1242a1f40, {{41.0, 486.7}, {329.0, 1.0}}
+                            Cell, 0x1242a2080, {{16.0, 582.0}, {370.0, 94.3}}
+                              Other, 0x1242a2440, {{16.0, 582.0}, {370.0, 94.3}}
+                                Other, 0x1242a2580, {{16.0, 582.0}, {370.0, 94.3}}
+                                  Other, 0x1242a26c0, {{16.0, 582.0}, {370.0, 94.3}}
+                              Other, 0x1242a2800, {{16.0, 582.0}, {370.0, 94.3}}
+                                Other, 0x1242a2bc0, {{16.0, 582.0}, {370.0, 94.3}}
+                                  Other, 0x1242a2a80, {{16.0, 582.0}, {370.0, 94.3}}
+                                    Button, 0x1242a2940, {{16.0, 582.0}, {370.0, 94.3}}, label: 'Lena Hoffmann, 11:20, Lunch on Friday?, Hello Ann, just a short note about “Lunch on Friday?”. Let me know what you think. Lena'
+                                      Other, 0x1242a21c0, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+                                      StaticText, 0x1242a2300, {{41.0, 599.0}, {116.7, 20.3}}, label: 'Lena Hoffmann'
+                                      StaticText, 0x121edd7c0, {{328.7, 601.0}, {41.3, 18.0}}, label: '11:20'
+                                      StaticText, 0x121edd900, {{41.0, 621.3}, {116.7, 18.0}}, label: 'Lunch on Friday?'
+                                      StaticText, 0x121edda40, {{41.0, 641.3}, {326.7, 18.0}}, label: 'Hello Ann, just a short note about “Lunch on Friday?”. Let me know what you think. Lena'
+                            Other, 0x121eddcc0, {{41.0, 581.0}, {329.0, 1.0}}
+                            Cell, 0x121edde00, {{16.0, 676.3}, {370.0, 94.3}}
+                              Other, 0x121ede300, {{16.0, 676.3}, {370.0, 94.3}}
+                                Other, 0x121ede440, {{16.0, 676.3}, {370.0, 94.3}}
+                                  Other, 0x121ede580, {{16.0, 676.3}, {370.0, 94.3}}
+                              Other, 0x121ede6c0, {{16.0, 676.3}, {370.0, 94.3}}
+                                Other, 0x121ede800, {{16.0, 676.3}, {370.0, 94.3}}
+                                  Other, 0x121edea80, {{16.0, 676.3}, {370.0, 94.3}}
+                                    Button, 0x121edebc0, {{16.0, 676.3}, {370.0, 94.3}}, label: 'Jonas Weber, 06:20, Invoice 2026-118, Hello Ann, just a short note about “Invoice 2026-118”. Let me know what you think. Jonas'
+                                      Other, 0x121edee40, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+                                      StaticText, 0x121edf340, {{41.0, 693.3}, {99.7, 20.3}}, label: 'Jonas Weber'
+                                      StaticText, 0x121edf480, {{328.7, 695.3}, {41.3, 18.0}}, label: '06:20'
+                                      StaticText, 0x121edf5c0, {{41.0, 715.7}, {118.0, 18.0}}, label: 'Invoice 2026-118'
+                                      StaticText, 0x121edf700, {{41.0, 735.7}, {321.3, 18.0}}, label: 'Hello Ann, just a short note about “Invoice 2026-118”. Let me know what you think. Jonas'
+                            Other, 0x121edfe80, {{41.0, 675.3}, {329.0, 1.0}}
+                            Cell, 0x121edfd40, {{16.0, 770.7}, {370.0, 94.3}}
+                              Other, 0x121edfc00, {{16.0, 770.7}, {370.0, 94.3}}
+                                Other, 0x121edfac0, {{16.0, 770.7}, {370.0, 94.3}}
+                                  Other, 0x121edf980, {{16.0, 770.7}, {370.0, 94.3}}
+                              Other, 0x121edf840, {{16.0, 770.7}, {370.0, 94.3}}
+                                Other, 0x121edef80, {{16.0, 770.7}, {370.0, 94.3}}
+                                  Other, 0x121edf0c0, {{16.0, 770.7}, {370.0, 94.3}}
+                                    Button, 0x121edf200, {{16.0, 770.7}, {370.0, 94.3}}, label: 'Mara Lindqvist, 01:20, Notes from the client call, Hello Ann, just a short note about “Notes from the client call”. Let me know what you think. Mara'
+                                      Other, 0x121eded00, {{0.0, 0.0}, {0.0, 0.0}}, label: 'Unread'
+                                      StaticText, 0x121ede940, {{41.0, 787.7}, {112.0, 20.3}}, label: 'Mara Lindqvist'
+                                      StaticText, 0x121eddf40, {{328.7, 789.7}, {41.3, 18.0}}, label: '01:20'
+                                      StaticText, 0x121ede1c0, {{41.0, 810.0}, {171.3, 18.0}}, label: 'Notes from the client call'
+                                      StaticText, 0x121ede080, {{41.0, 830.0}, {327.7, 18.0}}, label: 'Hello Ann, just a short note about “Notes from the client call”. Let me know what you think. Mara'
+                            Other, 0x121eddb80, {{41.0, 769.7}, {329.0, 1.0}}
+                            Other, 0x121edd680, {{369.0, 116.0}, {30.0, 423.0}}, label: 'Vertical scroll bar, 8 pages', value: 19%
+                              Other, 0x124288000, {{396.0, 180.3}, {3.0, 100.3}}
+                            Other, 0x124288140, {{369.0, 116.0}, {30.0, 423.0}}, label: 'Vertical scroll bar, 8 pages', value: 19%
+                              Other, 0x124288280, {{396.0, 180.3}, {3.0, 100.3}}
+                    WebView, 0x1242883c0, {{0.0, 0.0}, {402.0, 874.0}}
+                      WebView, 0x124288500, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x124288640, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x124288780, {{0.0, 0.0}, {402.0, 170.8}}
+                        WebView, 0x1242888c0, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x124288a00, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x124288b40, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x124288c80, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x124288dc0, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+                                  Other, 0x124288f00, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+                                    Other, 0x124289040, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+                                      Other, 0x124289180, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                    Other, 0x1242892c0, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+                                    Other, 0x124289400, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+                                  Image, 0x124289540, {{0.0, 437.0}, {1.0, 1.0}}, label: 'Examples ready', Focused
+                        Other, 0x124289680, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x1242897c0, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x124289900, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x124289a40, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x124289b80, {{65.0, 784.0}, {272.0, 3.0}}
+                        Other, 0x124289cc0, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x124289e00, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x124289f40, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x12428a080, {{65.0, 784.0}, {272.0, 3.0}}
+              ScrollView, 0x12428a1c0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x12428a300, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x12428a440, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x12428a580, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x12428a6c0, {{0.0, 0.0}, {402.0, 170.8}}
+                    Image, 0x12428a800, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+                    Other, 0x12428a940, {{0.0, 0.0}, {402.0, 106.0}}
+                    Other, 0x12428aa80, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x12428abc0, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x12428ad00, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x12428ae40, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x12428af80, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x12428b0c0, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x12428b200, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x12428b340, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x12428b480, {{336.0, 868.0}, {7.0, 3.0}}
+                Other, 0x12428b5c0, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x12428b700, {{336.0, 868.0}, {7.0, 3.0}}
+              Other, 0x12428b840, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x12428b980, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x12428bac0, {{16.0, 798.0}, {370.0, 52.0}}
+                Other, 0x12428bc00, {{16.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x12428bd40, {{16.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x12428be80, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+                Other, 0x124290000, {{78.0, 798.0}, {246.0, 52.0}}
+                  Other, 0x124290140, {{78.0, 798.0}, {246.0, 52.0}}
+                    Other, 0x124290280, {{78.0, 798.0}, {246.0, 52.0}}
+                      Other, 0x1242903c0, {{78.0, 798.0}, {246.0, 52.0}}
+                        Button, 0x124290500, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+                          StaticText, 0x124290640, {{96.0, 813.7}, {101.3, 20.3}}, label: 'No model yet'
+                        Button, 0x124290780, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+                Other, 0x1242908c0, {{334.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x124290a00, {{334.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x124290b40, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'Compose'
+      Other, 0x124290c80, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x124290dc0, {{-402.0, -874.0}, {1206.0, 2622.0}}
+        Other, 0x124290f00, {{0.0, 62.0}, {402.0, 812.0}}
+          Other, 0x124291040, {{0.0, 62.0}, {402.0, 812.0}}
+            Other, 0x124291180, {{0.0, 62.0}, {402.0, 812.0}}
+              Other, 0x1242912c0, {{0.0, 62.0}, {402.0, 812.0}}
+                Other, 0x124291400, {{0.0, 62.0}, {402.0, 812.0}}
+                  Other, 0x124291540, {{0.0, 62.0}, {402.0, 812.0}}
+                    NavigationBar, 0x124291680, {{0.0, 78.0}, {402.0, 54.0}}, identifier: 'New message'
+                      Button, 0x1242917c0, {{20.0, 82.0}, {36.0, 36.0}}, label: 'Close'
+                      StaticText, 0x124291900, {{145.3, 89.7}, {111.3, 20.7}}, label: 'New message'
+                      Other, 0x124291a40, {{317.0, 82.0}, {65.0, 36.0}}, identifier: 'compose-send', label: 'Send'
+                        Other, 0x124291b80, {{317.0, 82.0}, {65.0, 36.0}}
+                          Button, 0x124291cc0, {{317.0, 82.0}, {65.0, 36.0}}, identifier: 'compose-send', label: 'Send'
+                    Other, 0x124291e00, {{0.0, 62.0}, {402.0, 812.0}}
+                      Other, 0x124291f40, {{0.0, 62.0}, {402.0, 812.0}}
+                        Other, 0x124292080, {{0.0, 62.0}, {402.0, 812.0}}
+                          Other, 0x1242921c0, {{0.0, 62.0}, {402.0, 812.0}}
+                            ScrollView, 0x124292300, {{0.0, 62.0}, {402.0, 812.0}}
+                              Other, 0x124292440, {{0.0, 62.0}, {402.0, 812.0}}
+                                Other, 0x124292580, {{0.0, 62.0}, {402.0, 124.8}}
+                              Other, 0x1242926c0, {{0.0, 62.0}, {402.0, 812.0}}
+                              Other, 0x124292800, {{0.0, 132.0}, {402.0, 458.0}}
+                                Button, 0x124292940, {{20.0, 132.0}, {362.0, 44.0}}, label: 'From', value: ann@work.example
+                                  Button, 0x124292a80, {{20.0, 132.0}, {362.0, 44.0}}
+                                    StaticText, 0x124292bc0, {{20.0, 143.8}, {39.3, 20.3}}, label: 'From'
+                                    StaticText, 0x124292d00, {{67.3, 143.8}, {148.3, 20.3}}, label: 'ann@work.example'
+                                    Image, 0x124292e40, {{225.0, 151.3}, {9.7, 5.7}}, identifier: 'chevron.down', label: 'Go Down'
+                                Button, 0x124292f80, {{46.3, 177.3}, {131.3, 44.0}}, label: 'Lena Hoffmann', value: lena@northwind.exa...
+                                  Button, 0x1242930c0, {{46.3, 177.3}, {131.3, 44.0}}
+                                    StaticText, 0x124293200, {{46.3, 177.3}, {131.3, 44.0}}, label: 'Lena Hoffmann'
+                                TextField, 0x124293340, {{181.7, 188.3}, {148.3, 22.0}}, identifier: 'people-to', label: 'To', value: ​
+                                Button, 0x124293480, {{338.0, 176.3}, {44.0, 44.0}}, label: 'Add Cc and Bcc'
+                                TextField, 0x1242935c0, {{20.0, 234.7}, {362.0, 22.0}}, identifier: 'compose-subject', value: Room list, Keyboard Focused
+                                  Other, 0x124293700, {{20.0, 234.7}, {0.0, 0.0}}, identifier: '_UITextSelectionRangeAdjustmentContainerView'
+                                    Other, 0x124293840, {{20.0, 234.7}, {0.0, 0.0}}, identifier: 'com.apple.text.grabber.leading'
+                                      Other, 0x124293980, {{12.8, 221.2}, {16.5, 16.5}}
+                                      Other, 0x124293ac0, {{20.0, 234.7}, {2.0, 0.0}}
+                                    Other, 0x124293c00, {{20.0, 234.7}, {0.0, 0.0}}, identifier: 'com.apple.text.grabber.leading'
+                                      Other, 0x124293d40, {{12.8, 221.2}, {16.5, 16.5}}
+                                      Other, 0x124293e80, {{20.0, 234.7}, {2.0, 0.0}}
+                                  Other, 0x121cb8000, {{20.0, 242.7}, {362.0, 11.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                    Other, 0x121cb8140, {{23.0, 250.7}, {356.0, 3.0}}
+                                TextView, 0x121cb8280, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
+
+                                  Other, 0x121cb83c0, {{349.0, 284.0}, {30.0, 132.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                                    Other, 0x121cb8500, {{376.0, 287.0}, {3.0, 126.0}}
+                                  Other, 0x121cb8640, {{20.0, 383.0}, {362.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                                    Other, 0x121cb8780, {{23.0, 410.0}, {356.0, 3.0}}
+                              Other, 0x121cb88c0, {{369.0, 132.0}, {30.0, 343.0}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                                Other, 0x121cb8a00, {{396.0, 135.0}, {3.0, 295.3}}
+                              Other, 0x121cb8b40, {{369.0, 132.0}, {30.0, 343.0}}, label: 'Vertical scroll bar, 2 pages', value: 0%
+                                Other, 0x121cb8c80, {{396.0, 135.0}, {3.0, 295.3}}
+                            Button, 0x121cb8dc0, {{18.0, 483.0}, {48.0, 48.0}}, identifier: 'compose-format', label: 'Format'
+                            Button, 0x121cb8f00, {{66.0, 483.0}, {48.0, 48.0}}, identifier: 'compose-attach', label: 'Attach'
+                              Button, 0x121cb9040, {{66.0, 483.0}, {48.0, 48.0}}
+                                Image, 0x121cb9180, {{66.0, 483.0}, {48.0, 48.0}}
+                            Button, 0x121cb92c0, {{114.0, 483.0}, {48.0, 48.0}}, identifier: 'compose-delivery', label: 'Delivery', value: 10 s to undo
+                              Button, 0x121cb9400, {{114.0, 483.0}, {48.0, 48.0}}
+                                Image, 0x121cb9540, {{114.0, 483.0}, {48.0, 48.0}}
+                            Button, 0x121cb9680, {{336.0, 483.0}, {48.0, 48.0}}, identifier: 'keyboard.chevron.compact.down', label: 'Hide keyboard'
+                    Other, 0x121cb97c0, {{0.0, 62.0}, {402.0, 812.0}}
+                      Other, 0x121cb9900, {{0.0, 62.0}, {402.0, 812.0}}
+    Window, 0x121cb9a40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121cb9b80, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x121cb9cc0, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x121cb9e00, {{0.0, 539.0}, {402.0, 335.0}}
+          Other, 0x121cb9f40, {{0.0, 539.0}, {402.0, 335.0}}, identifier: 'inputView'
+    Window, 0x121cba080, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x121cba1c0, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x121cba300, {{0.0, 539.0}, {402.0, 335.0}}
+          Other, 0x121cba440, {{0.0, 539.0}, {402.0, 44.0}}, identifier: 'SystemInputAssistantView'
+            Other, 0x121cba580, {{0.0, 539.0}, {402.0, 44.0}}
+              Other, 0x121cba6c0, {{0.0, 539.0}, {402.0, 44.0}}, identifier: 'CenterPageView'
+                Other, 0x121cba800, {{0.0, -61.0}, {402.0, 1244.0}}
+                  ScrollView, 0x121cba940, {{0.0, 539.0}, {402.0, 44.0}}
+                Other, 0x121cbaa80, {{0.0, 539.0}, {402.0, 44.0}}
+                  Other, 0x121cbabc0, {{0.0, 539.0}, {402.0, 44.0}}, label: 'Typing Predictions'
+                    Other, 0x121cbad00, {{0.0, 539.0}, {402.0, 44.0}}
+                      Other, 0x121cbae40, {{0.0, 539.0}, {402.0, 44.0}}
+                        Other, 0x121cbaf80, {{0.0, 539.0}, {134.0, 44.0}}, label: '“list”'
+                        Other, 0x121cbb0c0, {{134.0, 539.0}, {134.0, 44.0}}, label: 'listening'
+                        Other, 0x121cbb200, {{268.0, 539.0}, {134.0, 44.0}}, label: 'listen'
+          Other, 0x121cbb340, {{0.0, 539.0}, {402.0, 335.0}}
+            Other, 0x121cbb480, {{0.0, 539.0}, {402.0, 335.0}}
+              Other, 0x121cbb5c0, {{0.0, 539.0}, {402.0, 335.0}}
+          Other, 0x121cbb700, {{0.0, 583.0}, {402.0, 233.0}}
+            Keyboard, 0x121cbb840, {{0.0, 583.0}, {402.0, 233.0}}
+              Other, 0x121cbb980, {{0.0, 583.0}, {402.0, 233.0}}
+                Other, 0x121cbbac0, {{0.0, 583.0}, {402.0, 233.0}}, identifier: 'UIKeyboardLayoutStar Preview'
+                  Key, 0x121cbbc00, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Left'
+                  Key, 0x121cbbd40, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Right'
+                  Key, 0x121cbbe80, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Left'
+                  Key, 0x121cb0000, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Right'
+                  Key, 0x121cb0140, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Left'
+                  Key, 0x121cb0280, {{0.0, 583.0}, {0.0, 0.0}}, label: 'Padding-Right'
+                  Key, 0x121cb03c0, {{4.7, 590.0}, {39.3, 54.0}}, label: 'q'
+                  Key, 0x121cb0500, {{44.0, 590.0}, {39.7, 54.0}}, label: 'w'
+                  Key, 0x121cb0640, {{83.7, 590.0}, {39.3, 54.0}}, label: 'e'
+                  Key, 0x121cb0780, {{123.0, 590.0}, {39.7, 54.0}}, label: 'r'
+                  Key, 0x121cb08c0, {{162.7, 590.0}, {39.3, 54.0}}, label: 't'
+                  Key, 0x121cb0a00, {{202.0, 590.0}, {39.7, 54.0}}, label: 'y'
+                  Key, 0x121cb0b40, {{241.7, 590.0}, {39.3, 54.0}}, label: 'u'
+                  Key, 0x121cb0c80, {{281.0, 590.0}, {39.7, 54.0}}, label: 'i'
+                  Key, 0x121cb0dc0, {{320.7, 590.0}, {39.3, 54.0}}, label: 'o'
+                  Key, 0x121cb0f00, {{360.0, 590.0}, {39.7, 54.0}}, label: 'p'
+                  Key, 0x121cb1040, {{24.3, 644.0}, {39.3, 54.0}}, label: 'a'
+                  Key, 0x121cb1180, {{63.7, 644.0}, {39.7, 54.0}}, label: 's'
+                  Key, 0x121cb12c0, {{103.3, 644.0}, {39.3, 54.0}}, label: 'd'
+                  Key, 0x121cb1400, {{142.7, 644.0}, {39.7, 54.0}}, label: 'f'
+                  Key, 0x121cb1540, {{182.3, 644.0}, {39.3, 54.0}}, label: 'g'
+                  Key, 0x121cb1680, {{221.7, 644.0}, {39.7, 54.0}}, label: 'h'
+                  Key, 0x121cb17c0, {{261.3, 644.0}, {39.3, 54.0}}, label: 'j'
+                  Key, 0x121cb1900, {{300.7, 644.0}, {39.7, 54.0}}, label: 'k'
+                  Key, 0x121cb1a40, {{340.3, 644.0}, {39.3, 54.0}}, label: 'l'
+                  Button, 0x121cb1b80, {{4.7, 698.0}, {51.3, 54.0}}, identifier: 'shift', label: 'shift'
+                  Key, 0x121cb1cc0, {{63.7, 698.0}, {39.7, 54.0}}, label: 'z'
+                  Key, 0x121cb1e00, {{103.3, 698.0}, {39.3, 54.0}}, label: 'x'
+                  Key, 0x121cb1f40, {{142.7, 698.0}, {39.7, 54.0}}, label: 'c'
+                  Key, 0x121cb2080, {{182.3, 698.0}, {39.3, 54.0}}, label: 'v'
+                  Key, 0x121cb21c0, {{221.7, 698.0}, {39.7, 54.0}}, label: 'b'
+                  Key, 0x121cb2300, {{261.3, 698.0}, {39.3, 54.0}}, label: 'n'
+                  Key, 0x121cb2440, {{300.7, 698.0}, {39.7, 54.0}}, label: 'm'
+                  Key, 0x121cb2580, {{348.0, 698.0}, {51.7, 54.0}}, identifier: 'delete', label: 'delete'
+                  Key, 0x121cb26c0, {{4.7, 752.0}, {98.7, 54.0}}, identifier: 'more', label: 'numbers'
+                  Key, 0x121cb2800, {{103.3, 752.0}, {197.3, 54.0}}, identifier: 'space', label: ' '
+                  Button, 0x121cb2940, {{300.7, 752.0}, {99.0, 54.0}}, identifier: 'Next:', label: 'next'
+          Other, 0x121cb2a80, {{0.0, 583.0}, {402.0, 291.0}}
+            Button, 0x121cb2bc0, {{8.5, 805.7}, {68.1, 68.7}}, label: 'Emoji'
+              StaticText, 0x121cb2d00, {{8.5, 805.7}, {0.0, 0.0}}
+            Button, 0x121cb2e40, {{325.4, 805.4}, {68.1, 68.7}}, identifier: 'dictation', label: 'Dictate'
+              StaticText, 0x121cb2f80, {{325.4, 805.4}, {0.0, 0.0}}
+            Button, 0x121cb30c0, {{325.4, 805.4}, {68.1, 68.7}}, identifier: 'dictation', label: 'Dictate'
+              StaticText, 0x121cb3200, {{325.4, 805.4}, {0.0, 0.0}}
+Path to element:
+ →Application, 0x12426b5c0, pid: 40506, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x121cb3340, pid: 40506, label: 'Based'
+  }

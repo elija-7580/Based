@@ -1,0 +1,9 @@
+Timestamp               Ty Process[PID:TID]
+2026-12-26 23:11:50.218 F  Based[20661:edeb] [com.apple.renderbox:error] building pipeline stroke_lines-oaca5pa8feba4 took 1.951381 seconds
+2026-12-26 23:11:51.000 F  Based[20661:edeb] [com.apple.WebKit:Process] GPU process (0x1111181e0) took 3.523635 seconds to launch
+2026-12-26 23:11:51.013 F  Based[20661:edeb] [com.apple.WebKit:Process] WebContent process (0x1110d00c0) took 3.629837 seconds to launch
+2026-12-26 23:11:53.121 F  Based[20661:edeb] [com.apple.WebKit:Process] Networking process (0x111150190) took 2.102991 seconds to launch
+2026-12-26 23:12:08.621 F  Based[20661:edeb] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-26 23:12:15.607 F  Based[20661:edeb] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
+2026-12-26 23:13:01.016 F  Based[22726:103eb] [com.apple.WebKit:Process] Networking process (0x111154190) took 1.017024 seconds to launch
+2026-12-26 23:13:12.108 F  Based[22726:103eb] [com.apple.runtime-issues:SwiftUI] Adding 'ScreenEdge' as a subview of UIHostingController.view is not supported and may result in a broken view hierarchy. Add your view above UIHostingController.view in a common superview or insert it into your SwiftUI content in a UIViewRepresentable instead.
