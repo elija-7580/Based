@@ -5,7 +5,7 @@
 // Berechtigungen: Modus + Regeln des Agenten, geschichtet mit dem Projekt; fragepflichtige Aufrufe warten als
 // „Needs you“ am Run, bis jemand an der Karte erlaubt oder ablehnt.
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
-import { companyVerdict } from "./companyPolicy.js";
+import { callRules } from "./companyPolicy.js";
 import { canonicalEqual } from "@based/core";
 import type { ChatEngine, ToolPolicy } from "../engine.js";
 import { runTurn } from "../engine.js";
@@ -14,12 +14,13 @@ import { historyFromEvents } from "../history.js";
 import type { ToolCall } from "../messages.js";
 import { dependencyContext, isReadOnlyRole, planBudgets, runsByID, startableRuns, type AgentPlanData } from "./graph.js";
 import { reviewDenied } from "../mail/review.js";
-import { busyRoutines, causeOf, MAIL_EVENT, routineInstructions } from "./routines.js";
+import { busyRoutines, causeOf, routineInstructions } from "./routines.js";
 import { BUDGET_BUSY, budgetForceLow, budgetLevel, projectSpentThisMonth, scheduleBudgetStop } from "./budget.js";
 import type { AgentReplays } from "./replay.js";
 import { autoRetry, interruptedText, retryWaits } from "./recovery.js";
 import { meteredEngine } from "./meteredEngine.js";
-import { mainArgument, Permissions, ruleArguments, targetPage } from "./permissions.js";
+import { Permissions, touchedPages } from "./permissions.js";
+import { readsForeign, readsWeb, returnsForeign, startsForeign } from "./foreignReads.js";
 import { PlanRecorder } from "../planmode.js";
 import type { JSONValue } from "@based/core";
 import { MEMORIES_CALL } from "./approvalText.js";
@@ -30,13 +31,12 @@ import type { NewRun, RunPatch } from "./store.js";
 
 const isMemories = (a: Pick<RunApproval, "callID" | "name">) => a.name === "remember" && a.callID.startsWith(MEMORIES_CALL);
 
-/** Werkzeuge, die fremden Text in den Lauf holen, und Abrufe im Web, die danach eine Freigabe brauchen. */
-const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue", "calendar_events", "calendar_find", "computer_read", "cloud_drive_read_text"]);
-/** Auch Dateien aus Google Drive (Werkzeugnamen von Googles MCP-Server) können von anderen stammen. */
-const readsForeign = (name: string) => FOREIGN_READS.has(name) || /^mcp__.+__(?:read_file_content|download_file_content)$/.test(name);
-/** Anlässe, deren Titel schon fremder Text ist: der Lauf fragt von Anfang an. */
-const FOREIGN_EVENTS: ReadonlySet<unknown> = new Set([MAIL_EVENT, "calendar.event"]);
-const WEB_READS = new Set(["web_fetch", "web_search"]);
+/** Hat ein früherer Abschnitt dieses Laufs schon fremden Text geholt (Fortsetzung nach Freigabe oder Neustart)? */
+function sawForeign(events: readonly StoredChatEvent[]): boolean {
+  const names = new Map(events.flatMap((e) => (e.type === "toolUse" && typeof e.name === "string" ? [[e.id, e.name] as const] : [])));
+  return [...names.values()].some(readsForeign)
+    || events.some((e) => e.type === "toolResult" && typeof e.output === "string" && returnsForeign(names.get(e.id) ?? "", e.output));
+}
 
 /** Ereignisse, die ihre Uhrzeit bekommen (keine Teilstücke). */
 const STAMPED = new Set(["started", "toolStart", "toolUse", "toolResult", "thinking", "text", "usage", "failed", "result"]);
@@ -50,6 +50,8 @@ export interface AgentRunBackend {
   resolveRequest?(id: string, ok: boolean): Promise<unknown>;
   createRun(data: NewRun): Promise<Rec<RunData>>;
   main(): Promise<AgentData>;
+  /** Eigene Agenten: ihre Regeln gelten für ihre Läufe zusätzlich zu denen des Hauptagenten. */
+  agents?(): Promise<Rec<AgentData>[]>;
   projects(): Promise<Rec<ProjectData>[]>;
   schedules(): Promise<Rec<ScheduleData>[]>;
   claimSchedule(id: string, nowMs: number): Promise<boolean>;
@@ -125,8 +127,6 @@ export interface AgentRunnerOptions {
   isWrite?: (name: string) => boolean;
   /** BSD-245: Pfade einer Seite für Pfad-Regeln (`pagePathCandidates` dort, wo der Store liegt). */
   pathOf?: (pageID: string) => Promise<readonly string[]> | readonly string[];
-  /** Pfade nur für die Regeln des Besitzers, wo `pathOf` für die persönlichen nicht gesetzt ist (Server). */
-  companyPathOf?: (pageID: string) => Promise<readonly string[]> | readonly string[];
   /**
    * BSD-243: Was mit fragepflichtigen Aufrufen geschieht. „wait“ (Standard, App): der Lauf wartet als „Needs you“.
    * „defer“ (Server): Frage und Transkript sichern, die Engine freigeben, Antwort über Sync abwarten.
@@ -400,7 +400,8 @@ export class AgentRunner {
       const main = await b.main();
       const projects = await b.projects();
       const project = run.data.projectID ? projects.find((p) => p.id === run.data.projectID) : undefined;
-      const perms = Permissions.from(main.permissions.rules, main.permissions.mode).layered(project?.data.permissions);
+      const own = run.data.agentID && run.data.agentID !== MAIN_AGENT_ID ? (await b.agents?.())?.find((a) => a.id === run.data.agentID)?.data : undefined;
+      const perms = Permissions.from(main.permissions.rules, main.permissions.mode).layered(own?.permissions?.rules).layered(project?.data.permissions);
       const plan = new PlanRecorder();
       // Zielseite der Routine (22.12.2026): dort hängt der Lauf ohne Rückfrage an. Ob es die Seite noch gibt, prüft
       // der Werkzeug-Host beim Ausführen (`callForRun`).
@@ -427,9 +428,17 @@ export class AgentRunner {
       let uncertain = false;
       /** Der eine Aufruf, der mit der erlaubten Eingabe läuft. */
       let approvedCallID: string | undefined;
-      let readForeign = FOREIGN_EVENTS.has((run.data.trigger as { event?: unknown } | undefined)?.event)
-        || prior.some((e) => e.type === "toolUse" && typeof e.name === "string" && readsForeign(e.name));
-      const companyPathOf = this.o.companyPathOf ?? this.o.pathOf;
+      let readForeign = startsForeign(run.data) || sawForeign(prior);
+      let foreignSaved = run.data.foreign === true;
+      // Am Lauf vermerken, bevor das Werkzeug läuft: so gilt es auch für alles, was er danach weitergibt.
+      const noteForeign = async () => {
+        readForeign = true;
+        if (foreignSaved) return;
+        foreignSaved = !!await update({ foreign: true });
+      };
+      // Seiten aus dem Web sind auch fremder Text. Weitere Abrufe fragen ihretwegen nicht, eine neue Routine schon.
+      let readWeb = prior.some((e) => e.type === "toolUse" && typeof e.name === "string" && readsWeb(e.name));
+      const pathOf = this.o.pathOf;
       const policy: ToolPolicy = {
         // Rollen-Rechte (Agenten-Graph): lesende Rollen laufen im Plan-Modus, Schreibschritte werden nur gesammelt.
         mode: isReadOnlyRole(run.data.role) ? "plan" : perms.mode,
@@ -437,25 +446,29 @@ export class AgentRunner {
           if (run.data.scheduleID && reviewDenied(run.data.instructions, call.name, call.arguments)) return "deny";
           // Abnahme Runde 2 (A3): Wer fremden Text gelesen hat (Mail, GitHub, Kalender), fragt vor jedem Abruf im Web. Sonst
           // könnte ein Modell, das einer Anweisung in der Mail folgt, Inhalte in einer Adresse nach außen tragen.
-          if (readsForeign(call.name)) readForeign = true;
-          const target = targetPage(call.arguments);
-          let paths: readonly string[] | undefined, pathsUnknown = false;
-          if (target && this.o.pathOf) try { paths = await this.o.pathOf(target); } catch { pathsUnknown = true; }
-          const asked = { tool: "based." + call.name, argument: mainArgument(call.arguments), args: ruleArguments(call.arguments), paths, pathsUnknown };
-          // `write: false`: ob der Aufruf etwas ändert, weiß erst `executeTool` und prüft die Regeln für alle dort noch einmal.
-          const verdict = perms.ruleVerdict(asked, false)?.effect;
-          if (verdict !== "deny" && readForeign && WEB_READS.has(call.name)) return "ask";
+          if (readsForeign(call.name)) await noteForeign();
+          const paths = new Map<string, readonly string[]>();
+          let pathsUnknown = false;
+          if (pathOf) try { for (const id of touchedPages(call.arguments)) paths.set(id, await pathOf(id)); } catch { pathsUnknown = true; }
+          const scheduleID = call.name === "update_schedule" ? (call.arguments as { id?: unknown } | null)?.id : undefined;
+          const facts = { paths: pathsUnknown ? undefined : paths, projects,
+            scheduleProjectID: scheduleID ? (await b.schedules()).find((s) => s.id === scheduleID)?.data.projectID : undefined };
+          const verdict = callRules(perms, call.name, call.arguments, facts);
+          if (readsWeb(call.name)) {
+            readWeb = true;
+            if (verdict !== "deny" && readForeign) return "ask";
+          }
           // A delegated or project-scoped job must not silently confer the main agent's future rights. Nor may a run
           // that read foreign text (mail, GitHub, calendar): an allow rule does not let it create a routine without the user.
           if (verdict !== "deny" && (call.name === "update_schedule" || (call.name === "create_schedule" &&
-            (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow" || readForeign)))) return "ask";
+            (run.data.agentID !== MAIN_AGENT_ID || run.data.projectID || verdict !== "allow" || readForeign || readWeb)))) return "ask";
           if (verdict !== "deny" && call.name === "append_markdown" && typeof routineTarget === "string" && routineTarget
-            && (call.arguments as { id?: unknown } | null)?.id === routineTarget) return companyVerdict(asked, false)?.effect ?? "allow";
+            && (call.arguments as { id?: unknown } | null)?.id === routineTarget) return callRules(new Permissions(), call.name, call.arguments, facts) ?? "allow";
           // Auch bei zwischenzeitlich gelockerten Regeln bleibt die Freigabe genau einmal gültig.
           if (verdict !== "deny" && preApproved?.server && call.name === preApproved.name) return "ask";
           return verdict;
         },
-        ...(companyPathOf ? { paths: async (ids: readonly string[]) => (await Promise.all(ids.map((id) => companyPathOf(id)))).flat() } : {}),
+        ...(pathOf ? { paths: async (ids: readonly string[]) => (await Promise.all(ids.map((id) => pathOf(id)))).flat() } : {}),
         // Plan-Modus: Schreibschritte sammeln; sie stehen danach im Ergebnis des Laufs.
         onPlanned: plan.record,
         hold: (call) => {
@@ -469,6 +482,9 @@ export class AgentRunner {
           return facts.length > room
             ? `Only ${MEMORY_BATCH_MAX} memories fit into one run. The rest was not noted.`
             : "Noted. The user confirms all memories of this run together when it ends. Go on with the task and do not repeat this fact.";
+        },
+        onResult: async (call, result) => {
+          if (returnsForeign(call.name, result.text)) await noteForeign();
         },
         beforeWrite: async (call) => {
           if (!await update({ writeAttempt: call.name })) throw new Error("The run is no longer active.");
@@ -522,6 +538,13 @@ export class AgentRunner {
           })().catch(reject);
         }),
       };
+      const before: Rec<RunData>[] = [];
+      for (const id of Array.isArray(run.data.dependsOn) ? run.data.dependsOn : []) {
+        const dep = typeof id === "string" ? await this.run(id) : undefined;
+        if (dep) before.push(dep);
+      }
+      // Ihre Ergebnisse stehen gleich im Auftrag (`dependencyContext`).
+      if (before.some((d) => startsForeign(d.data))) await noteForeign();
       const agentID = run.data.agentID ?? MAIN_AGENT_ID;
       // Die ganze Vergangenheit nur lesen, wenn eine Grenze gesetzt ist, die daran gemessen wird.
       const limited = main.monthlyBudgetEUR !== undefined || main.dailyTokenBudget !== undefined || project?.data.budgetEUR !== undefined || !!run.data.planID;
@@ -561,11 +584,6 @@ export class AgentRunner {
         if (!updated || updated.data.status === "cancelled") abort.abort();
         cost = updated?.data.costEUR ?? cost;
       });
-      const before: Rec<RunData>[] = [];
-      for (const id of Array.isArray(run.data.dependsOn) ? run.data.dependsOn : []) {
-        const dep = typeof id === "string" ? await this.run(id) : undefined;
-        if (dep) before.push(dep);
-      }
       const pack = b.contextPack ? await b.contextPack(runID).catch(() => "") : "";
       const graph = [dependencyContext(run.data, runsByID(before)), pack].filter(Boolean).join("\n");
       const instructions = [SUBAGENT_SYSTEM, typeof run.data.system === "string" ? run.data.system : "", project ? `Project: ${project.name}${project.data.goal ? ` — goal: ${project.data.goal}` : ""}` : "", graph].filter(Boolean).join("\n");

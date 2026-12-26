@@ -13,7 +13,7 @@ import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
 import type { DirectHandlers } from "./mcp-direct.js";
 import { shortName } from "./names.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, UNNOTED_WRITE, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -77,9 +77,24 @@ function projectsForOption(store: WorkspaceStore, databaseID: string, optionID: 
   return index.ids.get(JSON.stringify([databaseID, optionID])) ?? [];
 }
 
-/** Regeln des Besitzers für alle (brain companyPolicy.ts) zu diesem Aufruf, mit allen Seiten, die er berührt. */
+/**
+ * Regeln des Besitzers für alle (brain companyPolicy.ts) zu diesem Aufruf, mit allen Seiten, die er berührt. Ein Projekt
+ * zählt unter Name und Kennung, egal wie der Aufruf es nennt; eine Routine gehört zu ihrem gespeicherten Projekt.
+ */
 function companyRule(store: WorkspaceStore, tool: string, input: Record<string, unknown>, ids: readonly string[], write: boolean) {
-  return companyVerdictIn(store, tool, input, write, ids);
+  if (!companyPolicies().length) return undefined;
+  const agents = new AgentStore(store);
+  const ref = (tool === "update_schedule" ? agents.schedules().find((s) => s.id === input.id)?.data.projectID : undefined) ?? input.project ?? input.project_id ?? input.projectID;
+  const project = typeof ref === "string" && ref ? projectOf(agents, ref) : undefined;
+  const all = [input, ...(project ? [{ ...input, project: project.id }, { ...input, project: project.name }] : [])]
+    .flatMap((i) => companyVerdictIn(store, tool, i, write, ids) ?? []);
+  return all.find((v) => v.effect === "deny") ?? all[0];
+}
+
+/** Projekt nach Kennung, sonst nach Name (ohne Groß/Klein). */
+function projectOf(agents: AgentStore, ref: string) {
+  const projects = agents.projects();
+  return projects.find((p) => p.id === ref) ?? projects.find((p) => p.name.toLowerCase() === ref.toLowerCase());
 }
 
 /** Seiten, die ein Aufruf nennt: Ziel, `ids`, einzelne Zeilen, beim Leeren der ganze Papierkorb. */
@@ -181,8 +196,14 @@ export interface McpServerOptions {
   extra?: ToolHost | undefined;
   /** Platzhalter der aufrufenden Abo-Sitzung: Aufrufe damit werden abgelehnt (redact/session.ts). */
   placeholders?: (() => ReadonlySet<string>) | undefined;
-  /** Weitere Verbote für `extra` (Regeln des Agenten und Projekts, für die ein Lauf arbeitet). */
-  refuse?: ((name: string, write: boolean) => string | undefined) | undefined;
+  /** Weitere Verbote (Regeln des Agenten und Projekts, für die ein Lauf arbeitet). `asks`: der Aufruf fragt ohnehin im Eingang. */
+  refuse?: ((name: string, asks: boolean, args: unknown) => string | undefined) | undefined;
+  /** Legt dieser Aufrufer eine Routine nur mit Rückfrage an, auch mit einer Erlaubt-Regel (delegierter Lauf, fremder Text gelesen)? */
+  askRoutine?: (() => boolean) | undefined;
+  /** Antwort eines Werkzeugs, bevor der Client sie sieht. */
+  onResult?: ((name: string, output: string) => void) | undefined;
+  /** Schreibt etwas zur Antwort eines schreibenden Werkzeugs, in derselben Transaktion wie das Werkzeug. */
+  within?: ((name: string, output: string) => void) | undefined;
 }
 
 /** Felder, die sagen, wohin etwas geht. Sie stehen in der Vorschau zuerst und nie gekürzt. */
@@ -321,18 +342,19 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     // Lesen kann über MCP niemand bestätigen: die Rückfrage im Eingang führt nur Änderungen aus.
     if (company && !write) return fail(`This needs the user's approval in Based (${company.reason}). MCP clients can't ask for it.`);
     if (extra && isExtra(name)) {
-      const refused = opts.refuse?.(name, extra.isWrite(name)) ?? mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
+      const refused = opts.refuse?.(name, extra.isWrite(name) || mustAsk(name) !== undefined, args) ?? mcpRuleRefusal(pages.store, name, args, extra.isWrite(name) || mustAsk(name) !== undefined);
       if (refused) return fail(refused);
       if (extra.isWrite(name) || mustAsk(name) !== undefined) {
         // Gefragt wird nach dem fertigen Aufruf (Empfänger, Konto, beantwortete Mail), und genau der läuft nach „Allow“.
         let input: JSONValue;
         try { input = await extra.settle?.(name, args) ?? args; } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }
-        const late = mcpRuleRefusal(pages.store, name, input, true);
+        const late = opts.refuse?.(name, true, input) ?? mcpRuleRefusal(pages.store, name, input, true);
         if (late) return fail(late);
         return text(createToolRequest(pages.store, { name, input, actor: opts.appActor ?? client(), onCreated: (id) => opts.registerEffect?.(id, name, input), title: externalRequestTitle(name, input), preview: requestPreview(input), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
       try {
         const r = await extra.call(name, args);
+        opts.onResult?.(name, r.text);
         return r.isError ? fail(r.text) : text(r.text);
       } catch (e) {
         return fail(`Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
@@ -340,7 +362,8 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
     }
     // Jedes schreibende Werkzeug prüft vorher die Regeln (BSD-221 Teil 3e) – neue Werkzeuge automatisch.
     if (def) {
-      const refused = mcpRuleRefusal(pages.store, name, args);
+      const refused = mcpRuleRefusal(pages.store, name, args)
+        ?? opts.refuse?.(name, protectedWrite(name, asObject(args)) || ["update_project", "create_schedule", "update_schedule"].includes(name), args);
       if (refused) return fail(refused);
       if (["task_assign", "assign_task", "delegate_task"].includes(name) && !pages.canAssign(args)) return fail("Assignment is not allowed by the permission rules in Based.");
       if (!args || typeof args !== "object" || Array.isArray(args)) return fail("Expected an object.");
@@ -384,15 +407,14 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
           let projectApproval = false;
           const ref = schedule?.data.projectID ?? (typeof input.project === "string" ? input.project : "");
           if (ref) {
-            const projects = agents.projects();
-            const project = projects.find((p) => p.id === ref) ?? projects.find((p) => p.name.toLowerCase() === ref.toLowerCase());
+            const project = projectOf(agents, ref);
             if (!project) return fail("No such project.");
             const local = Permissions.from(project.data.permissions ?? "").ruleVerdict({ tool: "based." + name, argument: mainArgument(input) });
             if (local?.effect === "deny") return fail("Not allowed by the project rules in Based.");
             if (!schedule) input.project = project.id;
             projectApproval = local?.effect === "ask";
           }
-          if (projectApproval || rule?.effect !== "allow" || input.delete === true || (schedule && schedule.data.agentID !== MAIN_AGENT_ID)) {
+          if (company || projectApproval || opts.askRoutine?.() || rule?.effect !== "allow" || input.delete === true || (schedule && schedule.data.agentID !== MAIN_AGENT_ID)) {
             return text(createToolRequest(pages.store, {
               name, input, onCreated: register(input), actor: opts.appActor ?? client(), title: name === "create_schedule" ? "Create a background routine" : "Change a background routine",
               preview: JSON.stringify(input, null, 2), ...(pages.requestPlace ? { place: pages.requestPlace } : {}),
@@ -404,8 +426,7 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
         try {
           const input = checkArgs(def, args);
           const ref = String(input.project);
-          const projects = new AgentStore(pages.store).projects();
-          const project = projects.find((p) => p.id === ref) ?? projects.find((p) => p.name.toLowerCase() === ref.toLowerCase());
+          const project = projectOf(new AgentStore(pages.store), ref);
           if (!project) return fail(`No project “${ref}” (list_projects shows them).`);
           const rule = Permissions.from(project.data.permissions ?? "").ruleVerdict({ tool: "based.update_project", argument: mainArgument(input) });
           if (rule?.effect === "deny") return fail(`Not allowed by the project rules in Based (${rule.reason}).`);
@@ -422,7 +443,11 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
       }
     }
     // BSD-522: alles, was ein MCP-Client schreibt, gilt als von einem Agenten (Seite „ai“ bzw. „mixed“, Autor je Block).
-    const r = await tools.call(name, args, undefined, opts.appActor ?? client());
+    const within = opts.within;
+    const r = await tools.call(name, args, undefined, opts.appActor ?? client(), within && ((output) => within(name, output)));
+    try { opts.onResult?.(name, r.text); } catch (e) {
+      return !r.isError && def?.write ? text(UNNOTED_WRITE) : fail(`Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
     return r.isError ? fail(r.text) : text(r.text);
   };
   return {
@@ -475,18 +500,23 @@ export function createMcpServer(pages: Pages, opts: McpServerOptions = {}, metho
       contents: [{ uri: uri.href, mimeType: "text/markdown", text: GUIDE[topic]! }],
     }));
   }
+  // Dieselbe Prüfung wie beim Werkzeug `read_page`: was dort nicht lesbar ist, steht auch nicht mit Titel in der Liste.
+  const barred = (id: string) => {
+    const rule = companyRule(pages.store, "read_page", { id }, [id], false);
+    return rule ? `Not allowed on this server (${rule.reason}).` : mcpRuleRefusal(pages.store, "read_page", { id }) ?? opts.refuse?.("read_page", false, { id });
+  };
   server.registerResource(
     "page",
     new ResourceTemplate(`${PAGE_URI}{id}`, {
       list: () => ({
-        resources: pages.allPages(500).filter((id) => !companyRule(pages.store, "read_page", { id }, [id], false)).map((id) => ({ uri: PAGE_URI + id, name: pages.title(id), mimeType: "text/markdown" })),
+        resources: pages.allPages(500).filter((id) => !barred(id)).map((id) => ({ uri: PAGE_URI + id, name: pages.title(id), mimeType: "text/markdown" })),
       }),
     }),
     { title: "Based page", mimeType: "text/markdown" },
     (uri, vars) => {
       const id = String(Array.isArray(vars.id) ? vars.id[0] : vars.id);
-      const barred = companyRule(pages.store, "read_page", { id }, [id], false);
-      if (barred) throw new Error(`Not allowed on this server (${barred.reason}).`);
+      const refused = barred(id);
+      if (refused) throw new Error(refused);
       return { contents: [{ uri: uri.href, mimeType: "text/markdown", text: pages.read(id) }] };
     },
   );

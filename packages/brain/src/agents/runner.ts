@@ -4,7 +4,7 @@
 //   executing → done; zwei ungültige Pläne/Fehler → als Notiz abgelegt („filed“). Jeder Schritt steht im Record, bevor
 //   der nächste beginnt: nach einem Neustart setzt `resume()` an der letzten Stelle fort; das Ausführen ist idempotent.
 // Mehrere Tabs/Geräte: ein Auftrag wird nur bearbeitet, wer ihn per Lease hält (`claim`).
-import { companyAsksBeforeChanges } from "./companyPolicy.js";
+import { companyAsksBeforeChanges, projectArguments } from "./companyPolicy.js";
 import { isAbort } from "../messages.js";
 import { ModelEngine, type ChatEngine } from "../engine.js";
 import { REVIEW_SYSTEM, reviewText } from "./goalReview.js";
@@ -87,10 +87,12 @@ export function taskSafety(ctx: PlanningContext, projectID?: string, minConfiden
   const left = remaining(ctx.spentEUR, ctx.main.monthlyBudgetEUR);
   const projectLeft = remaining(project?.spentEUR ?? 0, project?.budgetEUR);
   const rules: RuleDecider = (a) => {
-    const p = "projectID" in a && a.projectID ? ctx.projects.find((x) => x.id === a.projectID) : project;
+    const named = a.type === "file_to_project" && a.projectName ? a.projectName.trim().toLowerCase() : undefined;
+    const p = "projectID" in a && a.projectID ? ctx.projects.find((x) => x.id === a.projectID)
+      : (named ? ctx.projects.find((x) => x.name.toLowerCase() === named) : undefined) ?? project;
     const perms = p === project ? base : base.layered(p?.permissions);
     const arg = a.type === "file_to_project" ? a.projectName ?? p?.name : mainArgument(a as unknown as Record<string, unknown>);
-    return perms.ruleVerdict({ tool: "based." + a.type, argument: arg, args: ruleArguments({ ...a, ...(p ? { projectName: p.name } : {}) }) }, false);
+    return perms.ruleVerdict({ tool: "based." + a.type, argument: arg, args: [...ruleArguments(a), ...projectArguments({ ...a, ...(p ? { projectID: p.id } : {}) }, ctx.projects)] }, false);
   };
   return {
     mode: base.mode, rules, fixedMode: companyAsksBeforeChanges(),

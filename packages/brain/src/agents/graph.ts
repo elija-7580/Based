@@ -53,6 +53,8 @@ export interface AgentPlanData {
   /** Auftrag (Hauptagent) oder Lauf, aus dem der Plan entstand. */
   taskID?: string;
   runID?: string;
+  /** Von einem Lauf angelegt, der fremden Text gelesen hat: seine Läufe tragen denselben Vermerk (`RunData.foreign`). */
+  foreign?: boolean;
   [key: string]: unknown;
 }
 

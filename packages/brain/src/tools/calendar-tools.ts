@@ -54,7 +54,7 @@ function format(ms: number, allDay = false) {
 function describe(e: CalendarEvent) {
   return { id: e.id, ref: e.ref, title: e.title, start: format(e.startMs, e.allDay), end: format(e.endMs, e.allDay),
     allDay: e.allDay, location: e.location, taskID: e.taskID, notes: e.notes, url: e.url, zone: e.zone,
-    free: e.free === true, recurrence: e.recurrence, seriesID: e.seriesID, ...(e.remind !== undefined ? { remind: e.remind } : {}),
+    free: e.free === true, ...(e.outside ? { outside: true } : {}), recurrence: e.recurrence, seriesID: e.seriesID, ...(e.remind !== undefined ? { remind: e.remind } : {}),
     ...(e.seriesFields ? { seriesStart: format(e.seriesFields.startMs, e.seriesFields.allDay), seriesEnd: format(e.seriesFields.endMs, e.seriesFields.allDay) } : {}) };
 }
 function windowFor(a: Args) {
