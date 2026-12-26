@@ -569,6 +569,17 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     weak var webView: BasedWebView?
     var enabled = false
     private(set) var controller: BarsController?
+    /// The first start and its tour, over everything else.
+    private var start: StartStage?
+    private var leaving: DispatchWorkItem?
+    /// The workspace shows a sheet of its own. The start steps aside for it.
+    private var covered = false
+    /// The bars have a place to go with. During the first start they are there, but empty.
+    private(set) var isPlaced = false
+    /// The first start is on the screen. It is light, so the clock on it is dark.
+    var isStarting: Bool { start != nil && leaving == nil && !covered }
+    /// Something new stands on the screen, or has left it.
+    var changed: (() -> Void)?
     private let store = ScreenStore()
     private lazy var sheets = ScreenSheets(store: store) { [weak self] in self?.host.map { self!.top($0) } }
 
@@ -582,7 +593,9 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     /// The page starts anew: what it said before no longer has anyone who answers.
     func pageReset() {
         store.reset()
+        store.endStart()
         sheets.update()
+        begin()
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
@@ -600,13 +613,21 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
                 // On the root, so the status bar, alerts and menus follow a look chosen in Settings. Otherwise iOS decides.
                 host?.overrideUserInterfaceStyle = state.look == "dark" ? .dark : state.look == "light" ? .light : .unspecified
                 install().show(state)
+                covered = state.covered
+                isPlaced = state.plain != true
             } else { remove() }
+            begin()
             reply(true, nil)
         case "part":
             guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
             sheets.update()
             self.controller?.redrawn()
+            if part == ScreenStore.Part.start.rawValue { begin() }
             reply(true, nil)
+        case "open":
+            // The workspace can't open windows here. Which address may leave the app it has checked (shell/support.ts).
+            guard let text = body["url"] as? String, let url = URL(string: text), url.scheme?.lowercased() == "https" else { reply(false, nil); return }
+            UIApplication.shared.open(url) { opened in reply(opened, nil) }
         case "menu":
             guard let items = BarsController.decode([BarsMenuItem].self, body["items"]),
                   let at = BarsController.decode(BarsRect.self, body["at"]), let webView else { reply(-1, nil); return }
@@ -684,11 +705,62 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         return made
     }
 
+    /// Shows the first start above everything that lies there, or lets it go.
+    private func begin() {
+        defer { changed?() }
+        guard let host else { return }
+        if let model = store.start {
+            leaving?.cancel()
+            leaving = nil
+            let made = start ?? StartStage(store: store)
+            if start == nil {
+                start = made
+                host.addChild(made)
+                made.view.frame = host.view.bounds
+                made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                made.view.alpha = 0
+                host.view.addSubview(made.view)
+                made.didMove(toParent: host)
+            }
+            host.view.bringSubviewToFront(made.view)
+            made.show(model)
+            made.view.isUserInteractionEnabled = !covered
+            made.view.accessibilityElementsHidden = covered
+            let look: CGFloat = covered ? 0 : 1
+            if made.view.alpha != look { UIView.animate(withDuration: 0.2) { made.view.alpha = look } }
+            StartMemory.tone = model.steps.first { $0.id == model.at }?.tone
+        } else if let made = start, leaving == nil {
+            StartMemory.tone = nil
+            made.view.isUserInteractionEnabled = false
+            // What lies below is being drawn for the first time. A moment later it stands there complete.
+            let work = DispatchWorkItem { [weak self] in
+                UIView.animate(withDuration: 0.25, animations: { made.view.alpha = 0 }) { _ in self?.end(made) }
+            }
+            leaving = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        }
+    }
+
+    /// Unless the next one has begun meanwhile.
+    private func end(_ made: StartStage) {
+        guard store.start == nil, start === made else { return }
+        start = nil
+        leaving = nil
+        made.willMove(toParent: nil)
+        made.view.removeFromSuperview()
+        made.removeFromParent()
+        store.forgetStart()
+        changed?()
+    }
+
     /// Without bars (iPad, a shared link, a reload) the workspace fills the screen itself.
     func remove() {
+        covered = false
+        isPlaced = false
         guard let made = controller, let host, let webView else { return }
         controller = nil
-        pageReset()
+        store.reset()
+        sheets.update()
         webView.gives = false
         webView.translatesAutoresizingMaskIntoConstraints = false
         host.view.addSubview(webView)

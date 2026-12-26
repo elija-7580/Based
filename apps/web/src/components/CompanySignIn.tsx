@@ -28,6 +28,8 @@ export interface CompanySignIn {
   /** Direkt aus dem Klick aufrufen. `begin` fragt den Server nach der Adresse des Anbieters. */
   start: (serverURL: string, begin: () => Promise<CompanyFlow>, onError?: (e: unknown) => void) => void;
   cancel: () => void;
+  /** Dasselbe wie `panel`, für die iPhone-App: der Satz und, wenn der Code abzutippen ist, das Feld dazu. */
+  code: { text: string; field?: { label: string; value: string; placeholder: string; set: (code: string) => void }; send: () => void } | undefined;
   /** Der Rückweg: von selbst oder mit dem Code aus dem Browser. */
   panel: () => React.ReactNode;
 }
@@ -89,11 +91,15 @@ export function useCompanySignIn(onDone: (device: SyncConfig | undefined) => voi
   const cancel = () => { abort.current?.abort(); setCurrent(undefined); setCode(""); setError(""); };
   const send = () => { if (current && code.trim() && !busy) void finish(current, code); };
 
+  const text = current?.returns ? "Finish signing in in the other window. Based continues here on its own." : "Finish signing in in your browser. It then shows a code. Type it in here.";
+  const label = "Code from the browser", placeholder = "xxxx-xxxx";
+
   return {
     waiting: !!current, busy, error, start, cancel,
-    panel: () => !current ? null : current.returns ? <p className="t-desc" role="status" data-testid="company-waiting">Finish signing in in the other window. Based continues here on its own.</p> : <>
-      <p className="t-desc" role="status" data-testid="company-waiting">Finish signing in in your browser. It then shows a code. Type it in here.</p>
-      <BasedField label="Code from the browser" autoComplete="off" autoFocus value={code} onChange={setCode} disabled={busy} placeholder="xxxx-xxxx" onEnter={send} />
+    code: current && { text, send, ...(current.returns ? {} : { field: { label, placeholder, value: code, set: setCode } }) },
+    panel: () => !current ? null : current.returns ? <p className="t-desc" role="status" data-testid="company-waiting">{text}</p> : <>
+      <p className="t-desc" role="status" data-testid="company-waiting">{text}</p>
+      <BasedField label={label} autoComplete="off" autoFocus value={code} onChange={setCode} disabled={busy} placeholder={placeholder} onEnter={send} />
       <BasedButton label="Continue" type="button" variant="primary" busy={busy} disabled={!code.trim()} onClick={send} />
     </>,
   };

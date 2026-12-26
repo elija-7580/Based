@@ -1243,4 +1243,60 @@ final class BasedUITests: XCTestCase {
         pause(0.6)
         photo("69c-signature")
     }
+
+    /// The first start beyond its straight way: a workspace that exists already, what the finger does in the tour, and the
+    /// choice at its end. The script installs the app anew for every test, so the first question comes.
+    func testStart() throws {
+        app = XCUIApplication()
+        app.launch()
+        photo("90-start-launch")
+        let begin = app.buttons["start-begin"].firstMatch
+        XCTAssertTrue(begin.waitForExistence(timeout: 90), "The first question is not drawn by SwiftUI")
+        pause(2)
+        photo("90-start-question")
+
+        press(app.buttons["start-join"].firstMatch, "Open an existing workspace")
+        let address = app.textFields["start-field-url"].firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 8), "No field for the address")
+        photo("91-start-join")
+        XCTAssertFalse(app.buttons["start-send"].firstMatch.isEnabled, "Connect without an address")
+        press(address, "the address")
+        address.typeText("https://sync.example.invalid\n")
+        pause(0.8)
+        app.secureTextFields["start-field-token"].firstMatch.typeText("bdo_test")
+        XCTAssertTrue(app.buttons["start-send"].firstMatch.isHittable, "The button lies below the keyboard")
+        photo("91b-start-join-keyboard")
+        press(app.buttons["start-account"].firstMatch, "Sign in with email")
+        XCTAssertTrue(app.textFields["start-field-email"].firstMatch.waitForExistence(timeout: 5), "No field for the email")
+        photo("91c-start-account")
+        // Back with the finger from the edge.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3)))
+        XCTAssertTrue(begin.waitForExistence(timeout: 8), "The edge does not lead back")
+        pause(1)
+
+        press(begin, "Start on this device")
+        let tour = app.buttons["start-next"].firstMatch
+        XCTAssertTrue(tour.waitForExistence(timeout: 30), "The tour is not drawn by SwiftUI")
+        pause(1)
+        photo("92-start-tour")
+        let left = { self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.55)).press(forDuration: 0.05, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.55))) }
+        left()
+        XCTAssertTrue(app.descendants(matching: .any)["Your data stays on this device"].firstMatch.waitForExistence(timeout: 5), "The finger does not lead on")
+        pause(1)
+        photo("92b-start-tour-data")
+        press(app.buttons["start-back"].firstMatch, "Back")
+        XCTAssertFalse(app.buttons["start-back"].firstMatch.exists, "Back did not lead to the first step")
+        press(app.buttons["start-skip"].firstMatch, "Skip")
+        let template = app.buttons["start-tasks"].firstMatch
+        XCTAssertTrue(template.waitForExistence(timeout: 5), "No templates")
+        photo("93-start-choice")
+        app.swipeUp()
+        pause(0.8)
+        photo("93b-start-choice-below")
+        press(template, "the template")
+        XCTAssertTrue(template.waitForNonExistence(timeout: 15), "The start stays after the choice")
+        pause(1)
+        photo("94-start-done")
+    }
 }

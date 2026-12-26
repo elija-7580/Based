@@ -14,6 +14,7 @@ import type { MailLine } from "./mailText.js";
 import type { NativeForm } from "./nativeForm.js";
 import type { NativeChart, NativeDashboard, NativeMap, NativeQuestions } from "./nativeViews.js";
 import type { PanelView } from "./nativeMirror.js";
+import type { NativeStart } from "./nativeStart.js";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
@@ -194,6 +195,8 @@ export interface NativeParts {
     /** Steigt die Zahl, passt sich die Ansicht ein; mit `focus` rückt ein Knoten in die Mitte, sobald er da ist. */
     fit: number; focus?: { id: string; rev: number }; empty?: NativeEmpty;
   };
+  /** Der erste Start und die Tour (nativeStart.ts), über allem anderen. */
+  start: NativeStart;
   talk: { page: string; items: NativePost[]; quick: NativeChoice[]; /** Darf man schreiben? */ writable?: true; assign?: true; busy?: true; error?: string; focus?: string };
 }
 /** Eine Eigenschaft: ein SystemField (packages/database-ui) mit Zeichen und Tastatur. */
@@ -213,7 +216,7 @@ export const NATIVE_TAP = "based:native-tap";
 
 const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object }>();
 /** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
-export const sendPart = (part: NativePart | "text" | "turns" | "net", model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
+export const sendPart = (part: NativePart | "text" | "turns" | "net", model: unknown, failed?: () => void) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => failed?.()); };
 
 function install() {
   const shell = window as Shell;
@@ -228,11 +231,12 @@ export const closeNativeSearch = () => { void (parts.get("search")?.on["close"] 
 
 /**
  * Hält einen Teil der Hülle auf dem Stand der Seite. `model` ist `undefined`, solange er nicht gezeigt wird; `on` nennt,
- * was ein Tipp dort bewirkt. Aufrufen darf man es überall, ohne Hülle geschieht nichts.
+ * was ein Tipp dort bewirkt. Aufrufen darf man es überall, ohne Hülle geschieht nichts. `failed`: Die Hülle konnte es nicht lesen.
  */
-export function useNativePart<K extends NativePart>(part: K, model: NativeParts[K] | undefined, on: NativeHandlers) {
+export function useNativePart<K extends NativePart>(part: K, model: NativeParts[K] | undefined, on: NativeHandlers, failed?: () => void) {
   const owner = useMemo(() => ({}), []);
   const run = useEffectEvent((name: string, values: unknown[]) => (on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values));
+  const refused = useEffectEvent(() => failed?.());
   const next = model && nativeScreens() ? JSON.stringify(model) : "";
   useEffect(() => {
     if (!next) return;
@@ -241,7 +245,7 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
     const handlers: NativeHandlers = new Proxy({}, { get: (_, name: string) => (...values: unknown[]) => run(name, values) });
     const old = parts.get(part);
     parts.set(part, { sent: next, on: handlers, owner });
-    if (old?.sent !== next) sendPart(part, JSON.parse(next));
+    if (old?.sent !== next) sendPart(part, JSON.parse(next), () => refused());
   }, [part, next, owner]);
   const shown = !!next;
   // Folgt im selben Augenblick ein anderer Besitzer, geht der Teil nur über: Ein Blatt schlösse sich sonst und käme neu.
@@ -250,6 +254,16 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
     parts.delete(part);
     queueMicrotask(() => { if (!parts.has(part)) sendPart(part, null); });
   }, [part, owner, shown]);
+}
+
+/** Lässt einen Teil stehen, wenn sein Besitzer geht und der nächste noch lädt. Zurück kommt, was ihn schließt, falls ihn dann niemand übernommen hat. */
+export function keepPart<K extends NativePart>(part: K, change: (model: NativeParts[K]) => NativeParts[K]): (() => void) | undefined {
+  const held = parts.get(part);
+  if (!held) return undefined;
+  const owner = {}, model = change(JSON.parse(held.sent) as NativeParts[K]);
+  parts.set(part, { sent: JSON.stringify(model), on: {}, owner });
+  sendPart(part, model);
+  return () => { if (parts.get(part)?.owner === owner) { parts.delete(part); sendPart(part, null); } };
 }
 
 /** Zeilen und was sie tun, an einer Stelle geschrieben: `row` merkt sich die Handlung zur Kennung. */

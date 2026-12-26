@@ -12,7 +12,8 @@ export type Client = { command(c: unknown): Promise<string>; agents(c: unknown):
 export type Shell = Window & { parts: Record<string, Part | null>; bars?: { tab: string; screen?: string; back?: string; root?: boolean; plain?: boolean; creates?: boolean; workspace?: string; covered: boolean; ask?: string; actions: { id: string; label: string; create?: boolean }[] }; /** Verschwanden die Leisten je? Ein kurzes Zucken sieht der letzte Stand nicht. */ hid?: boolean; __based: { client: Client };
   basedBars?: Record<string, (...v: unknown[]) => unknown>; basedScreens?: { act(...v: unknown[]): unknown }; webkit?: unknown; basedShell?: unknown };
 
-export async function openShell(page: Page) {
+/** Nur der Mitschreiber. Der erste Start kommt vor dem Workspace und wartet nicht auf ihn. */
+export async function installShell(page: Page) {
   await page.addInitScript(() => {
     const shell = window as unknown as Shell;
     shell.parts = {};
@@ -36,6 +37,10 @@ export async function openShell(page: Page) {
       return m.op === "menu" ? -1 : true;
     } } } };
   });
+}
+
+export async function openShell(page: Page) {
+  await installShell(page);
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
 }

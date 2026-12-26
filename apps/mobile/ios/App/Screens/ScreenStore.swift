@@ -135,7 +135,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, panel, graph, net }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, panel, graph, net, start }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -170,6 +170,9 @@ final class ScreenStore {
     @ObservationIgnored private var docs: [String: PageDoc] = [:]
     /// The list the workspace is showing.
     @ObservationIgnored private var page = ""
+    /// The first start and its tour, above everything else. The steps stay readable while one slides away.
+    private(set) var start: StartModel?
+    private(set) var startSteps: [String: StartModel.Step] = [:]
     var dating: Dating?
     /// Screens at the start of a place. Its capsule says the name already, so they begin with their content.
     private(set) var roots: Set<String> = ["home", "inbox"]
@@ -211,6 +214,11 @@ final class ScreenStore {
         case .panel: if let next = read(PanelModel.self) { panels[next.page] = next } else { return empty }
         case .graph: if let next = read(GraphModel.self) { graph = next } else { return empty }
         case .net: if let next = GraphNet(value) { net = next } else { return empty }
+        case .start:
+            let next = read(StartModel.self).flatMap { model in model.steps.contains(where: { $0.id == model.at }) ? model : nil }
+            for step in next?.steps ?? [] where startSteps[step.id] != step { startSteps[step.id] = step }
+            start = next
+            return empty || next != nil
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
@@ -221,6 +229,11 @@ final class ScreenStore {
 
     /// A page that loads again starts from nothing: no sheet may stay that nobody answers.
     func reset() { approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; gone = [] }
+
+    /// The first start needs no bars and outlives them. Only a page that loads anew ends it.
+    func endStart() { start = nil }
+    /// Its table is gone from the screen, and with it what was typed there.
+    func forgetStart() { if start == nil { startSteps = [:] } }
 
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }

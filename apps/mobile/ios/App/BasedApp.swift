@@ -73,11 +73,19 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     private let message = UILabel()
     private let retry = UIButton(type: .system)
     private let progress = UIActivityIndicatorView(style: .medium)
+    private let status = UIStackView()
+    /// The table of the first start, from the first frame until the first question stands on it.
+    private var table: UIView?
     private var opening: Task<Void, Never>?
+
+    /// Tables are light in the dark too.
+    override var preferredStatusBarStyle: UIStatusBarStyle { table != nil || bars.isStarting ? .darkContent : .default }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = Palette.groundColor
+        // Asked before the web view exists: it makes the folder that tells a new device from a known one.
+        let tone = UIDevice.current.userInterfaceIdiom == .phone ? StartMemory.launchTone : nil
         let config = WKWebViewConfiguration()
         config.userContentController.addScriptMessageHandler(inbox, contentWorld: .page, name: "basedCapture")
         config.userContentController.addScriptMessageHandler(bars, contentWorld: .page, name: "basedBars")
@@ -90,6 +98,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         inbox.webView = browser
         bars.webView = browser
         bars.host = self
+        bars.changed = { [weak self] in self?.settle() }
         browser.navigationDelegate = self
         browser.uiDelegate = self
         browser.scrollView.contentInsetAdjustmentBehavior = .never
@@ -106,13 +115,17 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         retry.addTarget(self, action: #selector(start), for: .touchUpInside)
         // The first thing one sees of Based: a figure on its table, as in the first start.
         let figure = UIHostingConfiguration { FigureDesk(name: "run", tone: "sun", height: 132).frame(maxWidth: 300) }.margins(.all, 0).makeContentView()
-        let status = UIStackView(arrangedSubviews: [figure, progress, message, retry])
+        for part in [figure, progress, message, retry] as [UIView] { status.addArrangedSubview(part) }
         status.setCustomSpacing(24, after: figure)
         status.axis = .vertical
         status.spacing = 12
         status.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(status)
         view.addSubview(browser)
+        if let tone { lay(tone) }
+        view.addSubview(status)
+        // On the table the figure is there already, and its paper is light.
+        figure.isHidden = tone != nil
+        status.overrideUserInterfaceStyle = tone == nil ? .unspecified : .light
         NSLayoutConstraint.activate([
             status.centerYAnchor.constraint(equalTo: view.centerYAnchor),
             status.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 32),
@@ -124,11 +137,54 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         start()
     }
 
+    /// The first question comes up on the table that lies here since the first frame, with the figure at its place.
+    private func lay(_ tone: String) {
+        let made = UIHostingController(rootView: StartLaunch(tone: tone, figure: StartMemory.tone == nil ? "run" : nil))
+        addChild(made)
+        made.view.backgroundColor = Palette.desks[tone]
+        made.overrideUserInterfaceStyle = .light
+        made.view.frame = view.bounds
+        made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        made.view.isUserInteractionEnabled = false
+        view.addSubview(made.view)
+        made.didMove(toParent: self)
+        table = made.view
+    }
+
+    /// The table goes when something else has covered it: the first step, a place with its bars, or the workspace itself.
+    private func settle() {
+        defer { setNeedsStatusBarAppearanceUpdate() }
+        guard let table else { return }
+        if bars.isStarting { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.clear() } }
+        else if bars.isPlaced { clear() } else {
+            // Bars without a place yet: the tour is still being read, and its table lies here.
+            view.bringSubviewToFront(table)
+            view.bringSubviewToFront(status)
+        }
+    }
+
+    private func clear() {
+        guard let gone = table else { return }
+        table = nil
+        for child in children where child.view === gone {
+            child.willMove(toParent: nil)
+            gone.removeFromSuperview()
+            child.removeFromParent()
+        }
+        status.overrideUserInterfaceStyle = .unspecified
+        status.isHidden = !browser.isHidden
+        setNeedsStatusBarAppearanceUpdate()
+    }
+
     @objc private func start() {
         browser.isHidden = true
         message.text = "Opening Based…"
         retry.isHidden = true
         progress.startAnimating()
+        // A start is short. Only one that takes longer says so.
+        status.isHidden = false
+        status.alpha = 0
+        UIView.animate(withDuration: 0.25, delay: 1.2, options: .allowUserInteraction) { [weak self] in self?.status.alpha = 1 }
         host.start(ready: { [weak self] in
             guard let self else { return }
             self.opening = Task { [weak self] in await self?.prepareWorkspace() }
@@ -183,12 +239,17 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         inbox.enabled = false
         bars.enabled = false
         bars.remove()
+        bars.pageReset()
         browser.stopLoading()
         host.stop()
         browser.isHidden = true
         progress.stopAnimating()
         message.text = "Based couldn’t load the local workspace. Your data is still on this device."
         retry.isHidden = false
+        status.layer.removeAllAnimations()
+        status.alpha = 1
+        status.isHidden = false
+        view.bringSubviewToFront(status)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { bars.pageReset() }
@@ -197,6 +258,9 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         inbox.pageReset()
         progress.stopAnimating()
         browser.isHidden = false
+        status.isHidden = true
+        // Whatever comes, comes soon. On a device where the workspace draws its start itself nothing would ever say so.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.clear() }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
