@@ -833,13 +833,13 @@ final class PageThings: NSObject {
     }
 }
 
-extension PageThings: QLPreviewControllerDataSource, QLPreviewControllerDelegate {
+extension PageThings: QLPreviewControllerDataSource, @preconcurrency QLPreviewControllerDelegate {
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { shown == nil ? 0 : 1 }
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { (shown ?? FileManager.default.temporaryDirectory) as NSURL }
     func previewControllerDidDismiss(_ controller: QLPreviewController) { hold(nil) }
 }
 
-extension PageThings: AVPlayerViewControllerDelegate {
+extension PageThings: @preconcurrency AVPlayerViewControllerDelegate {
     func playerViewController(_ playerViewController: AVPlayerViewController, willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
         coordinator.animate(alongsideTransition: nil) { [weak self, weak playerViewController] context in
             guard !context.isCancelled else { return }
