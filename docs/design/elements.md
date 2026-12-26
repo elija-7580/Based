@@ -881,7 +881,7 @@ lange die Ausweichplätze; eigenes CSS darf `position-try-fallbacks` dort nicht 
 
 ## 7 · Umstellung
 
-**Stand 17. 11. 2026 (erste Runde, Fotos `screens/web-elements-v11-*.png`):** umgesetzt sind die Standardgröße (kein
+**Stand 17. 11. 2026 (erste Runde, Fotos `screens/archive/web-elements-v11-*.png`):** umgesetzt sind die Standardgröße (kein
 `size="sm"` mehr außerhalb der Datenbank, Wächter-Bestand 0), `lg` = 40 px, Felder als Flächen mit Fokusrahmen, die
 eine Tastenkappe (`BasedKeys`, Seitenleiste, Tabs, ⌘-Anzeige, Übersicht), ein Rahmen in der Tabelle, der Kopf von
 Library und Meetings und die Sprachliste im Code-Block. **18. 11. (BSD-525):** `BasedSwitcher`, `BasedPicker`,

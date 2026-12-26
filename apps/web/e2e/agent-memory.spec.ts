@@ -6,7 +6,7 @@ import { reviewShots } from "./reviewShots.js";
 // Etappe 7 (Plan „Based benutzbar machen“): Gedächtnis je Agent. Was ein Agent in seinem Lauf mit `remember` ablegt,
 // trägt „Saved by:“; Agents → Memory zeigt es je Agent mit Quelle, „Open“ und „Forget“. `remember` gibt es nur in
 // Läufen auf dem Server und über MCP (Entscheidung 2); hier steht die Memory deshalb gleich in der Form, die es schreibt.
-// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-agent-memory-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-agent-memory-<theme>-<breite>.png.
 
 type Client = { command: (c: unknown) => Promise<string>; request: (m: unknown) => Promise<string> };
 const MAIN = "00000000-0000-4000-8000-0000000a6e17";
@@ -55,7 +55,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.setViewportSize(size);
         await page.waitForTimeout(300);
         await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-agent-memory-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-agent-memory-${theme}-${size.width}.png` });
       }
       await page.setViewportSize({ width: 1280, height: 820 });
     }

@@ -145,7 +145,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.mouse.move(0, 0);
         await d.getByRole("heading", { level: 1 }).click({ position: { x: 1, y: 1 }, trial: true });
         await page.waitForTimeout(250);
-        await page.screenshot({ path: `../../docs/design/screens/project-page-${width}-${theme}.png` });
+        await page.screenshot({ path: `test-results/screens/project-page-${width}-${theme}.png` });
       }
     });
   }

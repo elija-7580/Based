@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Geteilte Ansicht (Elija 11.12.2026, Aufbau wie Macro): ⌥-Klick oder „Open in split view“ öffnet ein Ziel neben der
 // offenen Ansicht. Jede Hälfte ist ein Tab mit eigenem Verlauf; Seitenleiste und Icon-Leiste wirken auf die aktive
-// Hälfte. Checkliste: drei Größen, hell und dunkel, Fotos docs/design/screens/web-split-….
+// Hälfte. Checkliste: drei Größen, hell und dunkel, Fotos test-results/screens/web-split-….
 
 type Client = { command: (c: Record<string, unknown>) => Promise<unknown> };
 const command = (page: Page, c: Record<string, unknown>) => page.evaluate((cmd) => (globalThis as unknown as { __based: { client: Client } }).__based.client.command(cmd), c);
@@ -114,7 +114,7 @@ for (const theme of ["light", "dark"] as const) {
         expect(b.x + b.width, `${side} ${width}`).toBeLessThanOrEqual(width);
         expect(b.width, `${side} ${width}`).toBeGreaterThanOrEqual(360);
       }
-      if (browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-split-${width}x${height}-${theme}.png` });
+      if (browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-split-${width}x${height}-${theme}.png` });
     }
   });
 }
@@ -134,7 +134,7 @@ test("Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fal
   const title = (await row.locator(".lib-title").boundingBox())!;
   expect(title.width).toBeGreaterThan(r.width / 2);
   expect(title.x + title.width).toBeLessThanOrEqual(r.x + r.width);
-  if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: "../../docs/design/screens/web-split-library-light-1728.png" });
+  if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: "test-results/screens/web-split-library-light-1728.png" });
 });
 
 // Codex-Review F08 (13.12.2026): zwei Bereiche mit eigenen Tasten nebeneinander – nur die aktive Hälfte reagiert.

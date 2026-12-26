@@ -5,7 +5,7 @@ import { pickView } from "./pick-view.js";
 
 // Tastatur am Desktop, die Lücken in Meetings, People, Zeitachse und Kalender (Elija 22.12.2026): jeder Ablauf hier läuft
 // ganz ohne Maus. Die Kappe am Knopf ist die Belegung (shell/screenKeys.ts); ⌘/Strg halten zeigt, was keinen Knopf hat.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-keys-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-keys-<zustand>-<theme>-<breite>.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 const APPLE_MS = 978_307_200_000;
@@ -35,7 +35,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const size of SIZES) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-keys-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-keys-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize(SIZES[0]!);
 }

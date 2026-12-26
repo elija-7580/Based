@@ -81,7 +81,7 @@ test("Mail: gespeicherte Suche – Fotos, Kanten und Zugänglichkeit", async ({ 
         await page.setViewportSize(size);
         const box = page.getByTestId("mail-list");
         await expect.poll(() => box.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-        if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-saved-${what}-${theme}-${size.width}.png`, animations: "disabled" });
+        if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-mail-saved-${what}-${theme}-${size.width}.png`, animations: "disabled" });
       }
       await page.setViewportSize(SIZES[0]);
     };

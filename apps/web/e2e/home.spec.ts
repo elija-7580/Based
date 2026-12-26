@@ -186,7 +186,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
   await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toContainText("create page");
   await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toContainText("Sync engines compared");
   await expect(lanes.getByTestId("run-steps").locator(".run-step").last()).toContainText("Wrote");
-  if (process.env.BASED_SCREENSHOTS === "1") await lanes.screenshot({ path: "../../docs/design/screens/web-run-lanes-light.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await lanes.screenshot({ path: "test-results/screens/web-run-lanes-light.png" });
   await lanes.locator('.run-lane-bar[data-lane="tool"]').press("Enter");
   await expect(lanes.getByTestId("run-steps").locator(".run-step").first()).toBeFocused();
   await page.goBack();
@@ -361,7 +361,7 @@ test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z
 
 // „Good morning“ (Elija 11.12.2026) in der einen Liste: Datum unter der Begrüßung, rechts die Woche als Grafik, Suche
 // neben „New page“ und der Composer. Liste und rechte Spalte in drei Fenstergrößen, hell und dunkel.
-// Fotos: docs/design/screens/web-home-list-<theme>-<breite>.png und web-home-preview-<theme>-<breite>.png.
+// Fotos: test-results/screens/web-home-list-<theme>-<breite>.png und web-home-preview-<theme>-<breite>.png.
 for (const theme of ["light", "dark"] as const) {
   test(`Good morning: Liste, Woche und Vorschau in drei Größen (${theme})`, async ({ page, browserName }) => {
     // Mit Kalender zeigt die Agenda die Woche; ohne ihn steht hier der Überblick „fällig je Tag“
@@ -434,7 +434,7 @@ for (const theme of ["light", "dark"] as const) {
       }
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
         await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-home-list-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-home-list-${theme}-${size.width}.png` });
       }
       await row(page, "Pay rent").click();
       await expect(page.getByTestId("home-preview")).toBeVisible();
@@ -444,7 +444,7 @@ for (const theme of ["light", "dark"] as const) {
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") {
         await page.mouse.move(0, 0);
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-home-preview-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-home-preview-${theme}-${size.width}.png` });
       }
       await page.getByTestId("home-preview-close").click();
       await expect(page.getByTestId("home-preview")).toHaveCount(0);
@@ -459,7 +459,7 @@ async function photo(page: Page, of: Page | Locator, name: string) {
   if (process.env.BASED_SCREENSHOTS !== "1") return;
   await page.mouse.move(0, 0);
   await page.waitForTimeout(300);
-  await of.screenshot({ path: `../../docs/design/screens/${name}.png` });
+  await of.screenshot({ path: `test-results/screens/${name}.png` });
 }
 
 async function seed(page: Page) {
