@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import AuthenticationServices
+import UIKit
+
+/// The page of a service to sign in at, as iOS shows it for that (apps/web/src/mobile/signInSheet.ts). No password and no
+/// code passes through here: the service hands the code to the Based server, which redeems it. This only knows open and closed.
+@MainActor
+final class SignInWindow: NSObject, ASWebAuthenticationPresentationContextProviding {
+    static let shared = SignInWindow()
+    private var session: ASWebAuthenticationSession?
+    private var ended: (() -> Void)?
+    private var window: UIWindow?
+    /// Which page is open. One that was closed for the next must not end the next.
+    private var turn = 0
+
+    func open(_ text: String, over window: UIWindow?, ended: @escaping () -> Void) {
+        close()
+        // iOS opens web addresses only. The workspace asks for nothing else, so anything else counts as closed.
+        guard let window, let url = URL(string: text), url.scheme?.lowercased() == "https" else { ended(); return }
+        self.window = window
+        self.ended = ended
+        turn += 1
+        let mine = turn
+        let made = ASWebAuthenticationSession(url: url, callbackURLScheme: nil) { [weak self] _, _ in
+            Task { @MainActor in if let self, self.turn == mine { self.finish() } }
+        }
+        made.presentationContextProvider = self
+        session = made
+        if !made.start() { finish() }
+    }
+
+    func close() {
+        session?.cancel()
+        finish()
+    }
+
+    private func finish() {
+        turn += 1
+        let tell = ended
+        ended = nil
+        session = nil
+        window = nil
+        tell?()
+    }
+
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor { window ?? ASPresentationAnchor() }
+}

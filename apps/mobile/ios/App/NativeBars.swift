@@ -618,6 +618,13 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply(false, nil) })
             alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in reply(true, nil) })
             top(host).present(alert, animated: true)
+        case "signin":
+            // Without an address the workspace is done with the page. The answer to the first call comes once it is closed.
+            guard let text = body["url"] as? String else { SignInWindow.shared.close(); reply(true, nil); return }
+            SignInWindow.shared.open(text, over: webView?.window) { reply(true, nil) }
+        case "print":
+            guard let html = body["html"] as? String else { reply(false, nil); return }
+            PrintSheet.shared.print(html, title: body["title"] as? String ?? "", ended: { reply($0, nil) })
         default: reply(nil, "Unknown request.")
         }
     }

@@ -56,7 +56,10 @@ import { idleFocus } from "../shell/idleFocus.js";
 import { useRowGestures } from "@based/ui/native";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { NativeCompose } from "../mobile/NativeCompose.js";
+import { NativeMailAccount } from "../mobile/NativeMailAccount.js";
+import { NativeSignature } from "../mobile/NativeMailSignature.js";
 import { NativeMailBlank, NativeMailbox, NativeMailList, NativeThread } from "../mobile/NativeMail.js";
+import { useWebDraft } from "../mobile/mailText.js";
 import { nativeScreens, type NativeNote } from "../mobile/nativeScreens.js";
 
 /** Unter dieser Breite (in rem) stehen nur die ersten Ansichten als Reiter, der Rest im Menü „More“. */
@@ -444,17 +447,24 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   const dialogs = <div className="mail-fill" hidden={!filling}><AccountDialog s={s} store={store} /><SignatureDialog store={store} /><MailboxForm store={store} /><ComposeDialog store={store} client={client} /></div>;
   const windows = <MailboxDialog store={store} />;
 
-  // In der iPhone-App zeichnet iOS Liste, Unterhaltung und Schreiben. Konto, Signatur, gespeicherte Suche und Entwürfe mit Formatierung stehen weiter hier.
-  const phone = useIsPhone();
-  const native = phone && nativeScreens() && !s.accountDialog && !s.signatureDialog && !s.savedForm && (!s.composing || s.drafts[s.composing]?.html === undefined);
+  // In der iPhone-App zeichnet iOS Liste, Unterhaltung, Schreiben, Konto und Signatur. Die gespeicherte Suche und Entwürfe mit Bildern oder fremdem HTML stehen weiter hier.
+  const phone = useIsPhone(), shell = phone && nativeScreens();
+  const webDraft = useWebDraft(shell ? s.composing : undefined, s.composing ? s.drafts[s.composing] : undefined);
+  const native = shell && !s.savedForm && !webDraft;
+  const sheets = !native ? null : <>
+    {s.composing ? <NativeCompose key={s.composing} draftKey={s.composing} store={store} client={client} /> : null}
+    {s.accountDialog ? <NativeMailAccount dialog={s.accountDialog} accounts={s.accounts} store={store} /> : null}
+    {s.signatureDialog !== undefined ? <NativeSignature store={store} /> : null}
+    {s.mailboxDialog && s.mailboxDialog.mode !== "delete" ? <NativeMailbox dialog={s.mailboxDialog} store={store} /> : null}
+  </>;
 
   const previewed = s.preview && s.open?.messages.find((m) => m.id === s.preview!.messageId);
 
   if (!ready) {
     return (
       <div className={"mail mail-blank" + (s.availability === "loading" ? "" : " content")} data-testid="mail-screen" data-state={s.availability === "ready" ? (s.error ? "error" : "no-account") : s.availability} ref={root}>
-        {dialogs}
-        <div className="form-behind" hidden={filling}><Blank s={s} store={store} onNavigate={onNavigate} native={native} /></div>
+        {native ? sheets : dialogs}
+        <div className="form-behind" hidden={filling && !native}><Blank s={s} store={store} onNavigate={onNavigate} native={native} /></div>
         {toast}{windows}
       </div>
     );
@@ -463,8 +473,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   if (native) return (
     <div className="mail" data-testid="mail-screen" data-state="ready" data-pane={s.openId ? "thread" : "list"} ref={root}>
       {s.openId ? <Reader client={client} s={s} store={store} act={act} covered={false} native /> : <ThreadList client={client} s={s} store={store} act={act} compact tabs={false} split={false} layout={undefined} onLayout={chooseLayout} native />}
-      {s.composing ? <NativeCompose key={s.composing} draftKey={s.composing} store={store} client={client} /> : null}
-      {s.mailboxDialog && s.mailboxDialog.mode !== "delete" ? <NativeMailbox dialog={s.mailboxDialog} store={store} /> : null}
+      {sheets}
       {toast}{windows}
     </div>
   );
@@ -1045,7 +1054,7 @@ function Reader({ client, s, store, act, covered, native = false }: { /** iOS ze
   if (native) {
     const continues = (mode: ComposeMode, word: string, other: string) => (draft?.mode === mode ? "Continue " + word : other);
     const menu: BasedMenuItem[] = [
-      ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id), onRedirect: undefined }) : [])
+      ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id), onPrint: () => void printConversation(store), onRedirect: undefined }) : [])
         .flatMap((e): BasedMenuItem[] => ("run" in e && e.run ? [{ label: e.label, ...(e.danger ? { danger: true } : {}), onSelect: () => { void e.run!(); } }] : "separator" in e ? [{}] : [])),
       ...(thread && mayAssign ? [{}, { label: "Assign to agent…", onSelect: () => setAssigning(id) }] : []),
     ];

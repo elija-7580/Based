@@ -34,6 +34,7 @@ struct ListScreen: View {
 
     var body: some View {
         content
+            .safeAreaInset(edge: .bottom, spacing: 0) { if let picks = list?.picks { PickBar(store: store, picks: picks) } }
             .overlay(alignment: .bottom) { note }
             .animation(.snappy, value: list?.note)
             .sheet(item: Binding(get: { store.dating?.page == page ? store.dating : nil }, set: { if $0 == nil { store.dating = nil } })) { DaySheet(store: store, asked: $0) }
@@ -150,7 +151,9 @@ struct ListScreen: View {
         if section.faces == true { FaceShelf(title: section.title, rows: rows) { store.tap(.list, $0) } }
         else if section.title != nil || !rows.isEmpty {
             Section {
-                ForEach(rows) { ListRow(store: store, part: .list, row: $0, letter: page == "mail") }
+                ForEach(rows) { row in
+                    if let picks = list.picks { PickRow(store: store, row: row, on: picks.ids.contains(row.id), letter: page == "mail") } else { ListRow(store: store, part: .list, row: row, letter: page == "mail") }
+                }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
                 if let create = list.create, section.open != false {
                     if entry == section.id { entryField(create, group: section.id) } else if entry != Self.top { newButton(create, in: section.id).id(list.month != nil && section.id == list.sections.first?.id ? Self.dayEnd : "new-" + section.id) }

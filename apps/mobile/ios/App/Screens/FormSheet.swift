@@ -24,6 +24,10 @@ struct FormModel: Decodable, Equatable {
         let row: RowModel?; let tap: Bool?; let bold: Bool?; let tone: String?; let blocks: [AskModel.Block]?; let items: [BarsMenuItem]?; let points: [Point]?
         /// The label of a field stands above it, because the placeholder says something else.
         let named: Bool?
+        /// What the keychain may offer, and what is wrong with the value.
+        let fills: String?; let problem: String?
+        /// Text with formatting: its lines, and a number that moves on when the workspace changes them. A `frame` only has the number.
+        let lines: [MailLine]?; let rev: Int?
     }
     let id: String; let title: String; let lead: Lead?; let sections: [Part]
     let save: Save?; let close: String?; let busy: Bool?; let error: String?; let half: Bool?; let dirty: Bool?; let search: Search?; let tabs: Tabs?
@@ -166,7 +170,17 @@ struct FormRow: View {
 
     var body: some View {
         switch item.kind {
-        case "text": FormText(store: store, part: part, item: item, focus: focus)
+        case "text":
+            // The field keeps its place when the problem comes, or the keyboard would leave with it.
+            VStack(alignment: .leading, spacing: 4) {
+                if item.keys == "secret" { FormSecret(store: store, part: part, item: item, focus: focus) } else if item.keys == "code" { FormCode(store: store, part: part, item: item) } else { FormText(store: store, part: part, item: item, focus: focus) }
+                if let problem = item.problem {
+                    Text(problem).font(.footnote).foregroundStyle(Palette.danger).frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier("form-\(item.id)-problem")
+                }
+            }
+        case "rich": FormRich(store: store, part: part, item: item)
+        // The document comes from the workspace, which keeps scripts out of it.
+        case "frame": MailWeb(store: store, part: part, message: item.id, rev: String(item.rev ?? 0), paper: false, follow: { UIApplication.shared.open($0) }).accessibilityElement(children: .contain).accessibilityLabel(item.label)
         case "toggle":
             Answer(value: item.on == true) { store.act(part, "set", item.id, $0) } content: { on in
                 Toggle(isOn: on) { name }.tint(Palette.action)
@@ -297,6 +311,124 @@ struct FormRow: View {
     }
 }
 
+/// Text with formatting, its bar right above it.
+private struct FormRich: View {
+    let store: ScreenStore
+    let part: ScreenStore.Part
+    let item: FormModel.Item
+    @State private var pen = MailPen()
+    @State private var begun = false
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            MailTools(pen: pen).padding(.leading, -8)
+            MailField(pen: pen, label: item.label, identifier: "form-\(item.id)", enabled: enabled, least: 110)
+                .overlay(alignment: .topLeading) {
+                    if pen.empty, let hint = item.placeholder { Text(hint).foregroundStyle(Palette.quiet).padding(.top, 3).allowsHitTesting(false).accessibilityHidden(true) }
+                }
+        }
+        .onAppear { begin() }
+        .onChange(of: item.rev) { pen.load(item.lines ?? []) }
+    }
+
+    private func begin() {
+        // A row that comes back into sight still holds what was written.
+        guard !begun else { return }
+        begun = true
+        pen.changed = { store.act(part, "lines", item.id, $0.map(\.plain)) }
+        pen.address = { typed, done in store.call(part.rawValue, "link", [typed]) { done($0 as? String) } }
+        pen.load(item.lines ?? [])
+    }
+}
+
+/// Code stands as it was typed: iOS would turn its quotes into curly ones.
+private struct FormCode: UIViewRepresentable {
+    let store: ScreenStore
+    let part: ScreenStore.Part
+    let item: FormModel.Item
+    @Environment(\.isEnabled) private var enabled
+
+    @MainActor
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var tell: (String) -> Void = { _ in }
+        func textViewDidChange(_ view: UITextView) { if view.markedTextRange == nil { tell(view.text) } }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> UITextView {
+        let view = UITextView()
+        view.delegate = context.coordinator
+        view.backgroundColor = .clear
+        view.textContainerInset = UIEdgeInsets(top: 8, left: 0, bottom: 8, right: 0)
+        view.textContainer.lineFragmentPadding = 0
+        view.font = UIFontMetrics(forTextStyle: .footnote).scaledFont(for: .monospacedSystemFont(ofSize: 13, weight: .regular))
+        view.adjustsFontForContentSizeCategory = true
+        view.autocorrectionType = .no
+        view.autocapitalizationType = .none
+        view.spellCheckingType = .no
+        view.smartQuotesType = .no
+        view.smartDashesType = .no
+        view.smartInsertDeleteType = .no
+        view.inlinePredictionType = .no
+        view.accessibilityLabel = item.label
+        view.accessibilityIdentifier = "form-\(item.id)"
+        view.text = item.value ?? ""
+        return view
+    }
+
+    func updateUIView(_ view: UITextView, context: Context) {
+        context.coordinator.tell = { store.act(part, "set", item.id, $0) }
+        view.isEditable = enabled
+        // Who is writing is ahead of the answers.
+        if !view.isFirstResponder, view.text != item.value ?? "" { view.text = item.value ?? "" }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+        guard let width = proposal.width, width.isFinite, width > 0 else { return nil }
+        return CGSize(width: width, height: 180)
+    }
+}
+
+private func contentType(_ fills: String?) -> UITextContentType? {
+    switch fills {
+    case "username": .username
+    case "password": .password
+    case "name": .name
+    default: nil
+    }
+}
+
+/// A password goes one way only. The workspace never sends it back, and what was typed lives as long as the sheet.
+private struct FormSecret: View {
+    let store: ScreenStore
+    let part: ScreenStore.Part
+    let item: FormModel.Item
+    let focus: FocusState<String?>.Binding
+    @State private var text = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            if item.named == true { Text(item.label).font(.footnote).foregroundStyle(Palette.quiet).accessibilityHidden(true) }
+            field
+            if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
+        }
+    }
+
+    private var field: some View {
+        SecureField(item.placeholder ?? item.label, text: $text)
+            .focused(focus, equals: item.id)
+            .textContentType(contentType(item.fills))
+            .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
+            .privacySensitive()
+            .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
+            .onSubmit { store.act(part, "submit", item.id) }
+            .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { store.act(part, "leave", item.id) } }
+            .onChange(of: text) { _, new in store.act(part, "set", item.id, new) }
+    }
+}
+
 /// The hand writes here, the workspace hears every letter. What it says back counts only when it is none of those.
 private struct FormText: View {
     let store: ScreenStore
@@ -333,15 +465,14 @@ private struct FormText: View {
 
     private var field: some View {
         Group {
-            if item.keys == "secret" { SecureField(item.placeholder ?? item.label, text: $text) } else {
-                TextField(item.placeholder ?? item.label, text: $text, axis: item.long == true ? .vertical : .horizontal)
-                    .lineLimit(item.long == true ? 3...12 : 1...1)
-            }
+            TextField(item.placeholder ?? item.label, text: $text, axis: item.long == true ? .vertical : .horizontal)
+                .lineLimit(item.long == true ? 3...12 : 1...1)
         }
         .focused(focus, equals: item.id)
         .keyboardType(item.keys == "url" ? .URL : item.keys == "email" ? .emailAddress : item.keys == "number" ? .numbersAndPunctuation : .default)
         .textInputAutocapitalization(item.keys == nil ? .sentences : .never)
         .autocorrectionDisabled(item.keys != nil)
+        .textContentType(contentType(item.fills))
         .submitLabel(.done)
         // Some fields save with Return, others once the hand leaves them.
         .onSubmit { if item.long != true { store.act(part, "submit", item.id) } }

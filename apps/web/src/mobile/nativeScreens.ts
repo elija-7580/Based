@@ -10,6 +10,7 @@ import { PAGE_TONES, pageTone } from "../home/pageTone.js";
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
 import type { SystemField, SystemListProps } from "@based/database-ui";
+import type { MailLine } from "./mailText.js";
 import type { NativeForm } from "./nativeForm.js";
 import type { PanelView } from "./nativeMirror.js";
 import type { CircleState } from "@based/ui";
@@ -114,6 +115,8 @@ export interface NativeParts {
     /** Kalender: Die erste Gruppe gehört zu `day`; `marks` zählt je Tag. Tage zählen seit 1970, der Monat meldet sich mit `month`. */
     month?: { day: number; today: number; weekStart: number; marks: Record<number, number> };
     axis?: SystemListProps["axis"]; cards?: SystemListProps["cards"];
+    /** Auswahl mehrerer Zeilen. Solange es da ist, wählt ein Tipp (`pick`), unten steht, was mit den gewählten geht (`picked`); `all` und `done` melden `pickAll` und `pickDone`. */
+    picks?: { ids: string[]; title: string; all?: string; done: string; buttons: NativeAction[] };
   };
   /** Seite mit Text (NativePage.tsx). Der Text selbst kommt als `PagePatch` (pageText.ts), hier steht, was um ihn herum steht. */
   page: {
@@ -142,7 +145,8 @@ export interface NativeParts {
   /** Schreiben (NativeCompose.tsx). Betreff und Text gelten beim Öffnen und wenn `id` wechselt; danach schreibt das Blatt sie. */
   compose: {
     id: string; title: string; from?: { value: string; choices: NativeChoice[] }; to: NativeChoice[]; cc: NativeChoice[]; bcc: NativeChoice[]; copies: boolean;
-    subject: string; text: string; quoted?: string; focus: "to" | "text"; files: NativeMailFile[]; originals?: { title: string; choices: NativeChoice[] }; weight?: string;
+    subject: string; text: string; /** Der eigene Text als Zeilen (MailField.swift); meldet `body`. `rev` wechselt nur, wenn das Web ihn selbst ändert. */ body?: { lines: MailLine[]; rev: number };
+    /** Vorschläge für „@“. */ suggest?: { rows: NativeRow[]; note?: string }; quoted?: string; focus: "to" | "text"; files: NativeMailFile[]; originals?: { title: string; choices: NativeChoice[] }; weight?: string;
     signature?: { on: boolean; text: string }; signatures?: { value: string; choices: NativeChoice[] };
     delivery?: { value: string; choices: NativeChoice[]; day?: string; time?: string; note?: string }; after?: { value: string; choices: NativeChoice[]; note?: string };
     problems: { to?: string; cc?: string; bcc?: string }; error?: string; busy?: true; dirty?: true; send: string;

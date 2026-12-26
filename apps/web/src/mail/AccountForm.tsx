@@ -43,7 +43,9 @@ function readServer(s: ServerText, what: string): { value?: MailServerSettings; 
   return { value: { host, port, secure: s.secure } };
 }
 
-export function AccountForm({ account, onDone, onCancel, onSignature, extraActions, provider }: AccountFormProps) {
+/** Zustand, Prüfung und Verbinden des Formulars: dasselbe im Browser und als Blatt der iPhone-App (mobile/NativeMailAccount.tsx). */
+export function useAccountForm({ account, onDone, provider: given }: Pick<AccountFormProps, "account" | "onDone" | "provider">) {
+  const [provider, setProvider] = useState(given);
   const editing = !!account;
   const google = account?.auth === "google";
   const [signIn, setSignIn] = useState(false);
@@ -134,6 +136,30 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
     }
   };
 
+  /** Kalender, den dieselbe Anmeldung mit verbindet (iCloud, Fastmail) – nur beim Anlegen. */
+  const linkedCalendar = !editing && step === 2 ? accountPlan(email.trim())?.calendar : undefined;
+  const offerGoogle = account ? supportsGmailLabels(account) && account.user.toLowerCase() === account.email.toLowerCase()
+    : step === 1 || /^(?:imap|imap4)\.(?:gmail|googlemail)\.com$/i.test(imap.host);
+  return {
+    editing, google, target, signIn, setSignIn, provider, setProvider, email, setEmail, valid: validEmail(email.trim()), password, setPassword, senderName, setSenderName, user, setUser, imap, setImap, smtp, setSmtp,
+    step, preset, settingsOpen, setSettingsOpen, errors, setErrors, busy, secret, applyEmail, submit, linkedCalendar, offerGoogle,
+    googleLabel: google ? "Sign in to Gmail again" : "Sign in with Google",
+    passwordHint: editing ? "Leave empty to keep the current password." : "Stored on your Based server only.",
+    /** Was vor dem Verbinden zu wissen ist, ohne den Link zum App-Passwort. */
+    note: !preset ? "" : [
+      preset.appPassword && !/(?:app(?:lication)?[- ](?:specific )?|device )password/i.test(preset.note ?? "") ? `${preset.provider} needs an app password here, not your normal password.` : "",
+      preset.note ?? "", linkedCalendar ? `This also connects your ${linkedCalendar.name} calendars.` : "",
+      !preset.appPassword && !preset.note ? `${preset.provider} settings detected.` : "",
+    ].filter(Boolean).join(" "),
+    signature: !account ? "" : hasSignature(account.signature) ? (account.signature.html ? "HTML signature" : account.signature.text.split("\n")[0]!) : account.replySignature || account.forwardSignature ? "Custom signatures" : "None yet",
+    reconnect: account?.state === "reconnect" ? (account.stateText ?? "This account cannot connect.") + (google ? "" : " Check the password and the server settings.") : undefined,
+    action: step === 1 ? "Continue" : editing ? (busy ? "Saving…" : "Save") : busy ? "Connecting…" : "Connect",
+  };
+}
+
+export function AccountForm({ account, onDone, onCancel, onSignature, extraActions, provider }: AccountFormProps) {
+  const f = useAccountForm({ account, onDone, provider });
+  const { editing, google, target, email, setEmail, password, setPassword, senderName, setSenderName, user, setUser, imap, setImap, smtp, setSmtp, step, preset, settingsOpen, setSettingsOpen, errors, setErrors, busy, secret, applyEmail, submit, offerGoogle } = f;
   const err = (f: FieldName) => (errors[f] ? { error: errors[f] } : {});
   const server = (label: "IMAP" | "SMTP", value: ServerText, set: (v: ServerText) => void, field: "imap" | "smtp") => (
     <div className="mail-form-server" role="group" aria-label={`${label} server`}>
@@ -143,41 +169,34 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
     </div>
   );
 
-  /** Kalender, den dieselbe Anmeldung mit verbindet (iCloud, Fastmail) – nur beim Anlegen. */
-  const linkedCalendar = !editing && step === 2 ? accountPlan(email.trim())?.calendar : undefined;
-  if (signIn) return <GoogleMailForm target={target} accountID={account?.id} email={validEmail(email.trim()) ? email.trim() : undefined} onBack={() => setSignIn(false)} onDone={onDone} />;
-  const offerGoogle = account ? supportsGmailLabels(account) && account.user.toLowerCase() === account.email.toLowerCase()
-    : step === 1 || /^(?:imap|imap4)\.(?:gmail|googlemail)\.com$/i.test(imap.host);
+  if (f.signIn) return <GoogleMailForm target={target} accountID={account?.id} email={f.valid ? email.trim() : undefined} onBack={() => f.setSignIn(false)} onDone={onDone} />;
   return (
     <div className="mail-form" data-testid="mail-account-form">
       <div className="mail-form-fields">
       {target ? <p className="t-desc">Mail and credentials are stored on {serverPlace(target)}.</p> : null}
-      {account?.state === "reconnect" ? <p className="mail-form-alert" role="alert">{account.stateText ?? "This account cannot connect."}{google ? "" : " Check the password and the server settings."}</p> : null}
+      {f.reconnect ? <p className="mail-form-alert" role="alert">{f.reconnect}</p> : null}
       {/* Schritt 1 geht mit Enter oder „Continue“ weiter; danach belegt eine geänderte Adresse die Serverdaten neu. */}
-      <div onBlur={() => { if (!editing && step === 2 && validEmail(email.trim())) applyEmail(); }}>
+      <div onBlur={() => { if (!editing && step === 2 && f.valid) applyEmail(); }}>
         <BasedField label="Email address" type="email" value={email} onChange={(v) => { setEmail(v); if (errors.email) setErrors({}); }} placeholder="you@example.com" autoComplete="email" autoFocus={!editing} disabled={editing || busy} {...err("email")} onEnter={() => void submit()} />
       </div>
       {offerGoogle ? <div>
-        <BasedButton label={google ? "Sign in to Gmail again" : "Sign in with Google"} variant="secondary" disabled={busy} onClick={() => { setPassword(""); setSignIn(true); }} />
+        <BasedButton label={f.googleLabel} variant="secondary" disabled={busy} onClick={() => { setPassword(""); f.setSignIn(true); }} />
       </div> : null}
       {step === 2 ? (
         <>
           {!google && preset ? (
             <p className="t-desc mail-form-note" data-testid="mail-preset-note">
-              {preset.appPassword && !/(?:app(?:lication)?[- ](?:specific )?|device )password/i.test(preset.note ?? "") ? `${preset.provider} needs an app password here, not your normal password. ` : null}
-              {preset.note ? `${preset.note} ` : null}
-              {linkedCalendar ? `This also connects your ${linkedCalendar.name} calendars. ` : null}
+              {f.note ? f.note + " " : null}
               {preset.appPassword ? <a href={preset.appPassword.url} target="_blank" rel="noreferrer noopener">{preset.appPassword.label}</a> : null}
-              {!preset.appPassword && !preset.note ? `${preset.provider} settings detected.` : null}
             </p>
           ) : null}
           {!google ? <BasedField label={secret} type="password" value={password} onChange={(v) => { setPassword(v); if (errors.password) setErrors({}); }} autoComplete={editing ? "off" : "current-password"} autoFocus={!editing} disabled={busy}
-            {...(editing ? { hint: "Leave empty to keep the current password." } : { hint: "Stored on your Based server only." })} {...err("password")} onEnter={() => void submit()} /> : null}
+            hint={f.passwordHint} {...err("password")} onEnter={() => void submit()} /> : null}
           <BasedField label="Your name" value={senderName} onChange={setSenderName} placeholder="Sender name (optional)" autoComplete="name" disabled={busy} onEnter={() => void submit()} />
           {account && onSignature ? (
             <div className="mail-form-toggle" data-testid="mail-account-signature">
               <BasedButton label="Signature…" variant="ghost" disabled={busy} onClick={onSignature} />
-              <span className="t-desc mail-form-summary">{hasSignature(account.signature) ? (account.signature.html ? "HTML signature" : account.signature.text.split("\n")[0]) : account.replySignature || account.forwardSignature ? "Custom signatures" : "None yet"}</span>
+              <span className="t-desc mail-form-summary">{f.signature}</span>
             </div>
           ) : null}
           {!google ? <div className="mail-form-toggle">
@@ -198,7 +217,7 @@ export function AccountForm({ account, onDone, onCancel, onSignature, extraActio
       <div className="mail-form-actions">
         <span className="mail-form-extra">{extraActions}</span>
         {onCancel ? <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={onCancel} /> : null}
-        <BasedButton label={step === 1 ? "Continue" : editing ? (busy ? "Saving…" : "Save") : busy ? "Connecting…" : "Connect"} variant="primary" busy={busy} onClick={() => void submit()} />
+        <BasedButton label={f.action} variant="primary" busy={busy} onClick={() => void submit()} />
       </div>
     </div>
   );
