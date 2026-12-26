@@ -106,8 +106,12 @@ struct CalendarScreen: View {
             }
             .padding(.horizontal, 16)
             if let empty = model.empty { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "calendar") { store.act(.calendar, "clear") }.frame(maxHeight: .infinity) } else {
-                if model.layout == .day { WeekStrip(store: store, model: model).padding(.horizontal, 8).padding(.bottom, 8) }
-                HourGrid(store: store, model: model, count: model.layout == .day ? 1 : max(2, model.columns)).id(model.layout == .day ? 1 : model.columns)
+                // The columns are as wide as the screen allows: beyond this size a number would only be cut ("2…"). The list has room for every size.
+                VStack(spacing: 0) {
+                    if model.layout == .day { WeekStrip(store: store, model: model).padding(.horizontal, 8).padding(.bottom, 8) }
+                    HourGrid(store: store, model: model, count: model.layout == .day ? 1 : max(2, model.columns)).id(model.layout == .day ? 1 : model.columns)
+                }
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             }
         }
     }
@@ -207,7 +211,7 @@ private struct WeekStrip: View {
         } label: {
             VStack(spacing: 4) {
                 Text(String(DayName.name(day).prefix(1))).font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
-                Text(DayName.number(day)).font(.title3.weight(chosen || today ? .semibold : .regular)).monospacedDigit()
+                Text(DayName.number(day)).font(.title3.weight(chosen || today ? .semibold : .regular)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
                     .foregroundStyle(chosen ? (today ? Color.white : Palette.ground) : today ? Palette.accent : weekend ? Palette.quiet : Color.primary)
                     .frame(width: 38, height: 38).background(chosen ? (today ? Palette.action : Color.primary) : .clear, in: Circle())
                 Circle().fill(Palette.quiet).frame(width: 5, height: 5).opacity(count > 0 ? 1 : 0)
