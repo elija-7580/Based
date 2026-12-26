@@ -201,6 +201,9 @@ export type { NotionTransport, NotionResponse, NotionImportOptions as NotionAPII
 // BSD-230: Datei-Verweise auf den synchronisierten Speicher umschreiben.
 export { ASSET_URL_SCHEME, assetIDsInStore, migrateAssetURLBlocks, remapAssetRefs, remapStoreAssets } from "./interop/asset-ids.js";
 export * from "./interop/notion-hybrid/index.js";
+// Abgleich eines alten Notion-Imports mit einem neuen (liest nur, führt nichts aus).
+export { planReimport } from "./interop/reimport-plan/index.js";
+export type { ChangeItem, PlanAction, PlanEntry, PlanInput, PlanMatch, PlanWarning, PlanWorkspace, ReimportPlan } from "./interop/reimport-plan/index.js";
 export { graphemes, firstGrapheme, graphemeCount } from "./graphemes.js";
 export { BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, contentBlocks, describeButtonAction, effectiveButtonActions, isKnownButtonAction, runButton, setButton } from "./store/button-ops.js";
 export type { ButtonAction, ButtonActionKind, ButtonEffect, ButtonPause, OpenMode, RunButtonOptions } from "./store/button-ops.js";
