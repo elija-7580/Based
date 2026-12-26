@@ -3,9 +3,14 @@
 
 import { expect, it } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentStop, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { tooTight, between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentStop, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
+it("zeigt die Woche nur, wo jeder Tag lesbar bleibt", () => {
+  expect(tooTight(640,7)).toBe(true);
+  expect(tooTight(980,7)).toBe(false);
+  expect(tooTight(640,5)).toBe(false);
+});
 const event = (a:number,b:number):CalendarEvent=>({id:String(a),title:"Talk",calendarID:LOCAL_CALENDAR.id,
   startMs:atMinutes(d,a),endMs:atMinutes(d,b),allDay:false,ref:"a"});
 it("keeps civil dates at leap and month boundaries",()=>{

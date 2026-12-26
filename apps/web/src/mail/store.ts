@@ -663,6 +663,9 @@ export class MailStore {
 
   /** Suche: die Eingabe steht sofort im Feld, gefragt wird kurz danach. */
   search(q: string) {
+    // Eine andere Suche ist eine andere Liste: Die offene Unterhaltung schließt, sonst antwortet man jemandem, nach dem
+    // man gar nicht gesucht hat (Astra, 26.12.2026, Befund 5). Angefangenes bleibt auf dem Gerät.
+    if (q.trim() && q.trim() !== this.state.selection.q?.trim() && this.state.openId) this.close();
     this.set({ selection: { ...this.state.selection, q } });
     clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => void this.loadList(), 200);
@@ -1324,9 +1327,16 @@ export class MailStore {
   closeComposer(discard = false) {
     const key = this.state.composing;
     if (!key) return;
-    const drafts = { ...this.state.drafts };
-    if (discard || !draftHasText(drafts[key])) delete drafts[key];
+    const drafts = { ...this.state.drafts }, gone = drafts[key];
+    if (discard || !draftHasText(gone)) delete drafts[key];
     this.set({ composing: undefined, drafts, sendError: undefined });
+    if (!discard || !gone || !draftHasText(gone)) return;
+    // Verworfenes kommt mit Undo oder ⌘Z zurück, egal über welchen Weg es ging (Astra, 26.12.2026, Befund 25).
+    this.offer("Draft discarded", async () => {
+      if (draftHasText(this.state.drafts[key])) { this.toast("Finish the current message first.", "info"); return; }
+      this.set({ drafts: { ...this.state.drafts, [key]: gone }, toast: undefined, ...(key === NEW_DRAFT || this.state.openId === key ? { composing: key } : {}) });
+    });
+    this.toast("Draft discarded", "info", true);
   }
 
   private dropDraft(key: string) {
@@ -1670,6 +1680,8 @@ const addressText = (a: readonly { name?: string | undefined; address: string }[
 export function draftHasText(d: MailDraft | undefined): boolean {
   if (!d) return false;
   if (d.files?.length || d.included?.length) return true;
+  // Eine Weiterleitung beginnt ohne Empfänger: Wer schon einen eingetragen hat, hat angefangen.
+  if (d.mode === "forward" && (d.to.trim() || d.cc.trim() || d.bcc.trim())) return true;
   return d.mode === "new" ? !!(d.text.trim() || d.subject.trim() || d.to.trim() || d.cc.trim() || d.bcc.trim()) : d.text.trim() !== d.initial.trim();
 }
 

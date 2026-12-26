@@ -32,9 +32,9 @@ export interface BasedApprovalProps {
   details?: ReactNode;
 }
 
-/** Zwei Zeilen für `text`: wofür, darunter wer was will. Der Titel öffnet die Einzelheiten. */
-export function BasedApprovalText({ title, detail, onOpen }: { title: string; detail?: string | undefined; onOpen: () => void }) {
-  return <span className="based-approval-lines">
+/** Zwei Zeilen für `text`: oben, was geschieht, darunter der Zusammenhang. Der Titel öffnet die Einzelheiten; mit `wrap` bricht er um, statt das Ziel abzuschneiden. */
+export function BasedApprovalText({ title, detail, wrap, onOpen }: { title: string; detail?: string | undefined; wrap?: boolean; onOpen: () => void }) {
+  return <span className="based-approval-lines" data-wrap={wrap ? "" : undefined}>
     <button type="button" className="based-approval-title" title={title} onClick={onOpen}>{title}</button>
     {detail ? <span className="based-approval-detail" title={detail}>{detail}</span> : null}
   </span>;
@@ -178,7 +178,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
         <span ref={buttons} className="based-approval-actions">
           <BasedButton label={denyLabel} {...(active ? { keys: ACTION_KEYS.deny } : {})} disabled={busy || hold} onClick={() => answer("deny")} />
           {always ? <BasedButton label="Always allow" {...(active ? { keys: ACTION_KEYS.allowAlways } : {})} disabled={busy || hold || !free} onClick={() => answer("always")} /> : null}
-          <BasedButton label="Allow" variant="primary" {...(active ? { keys: ACTION_KEYS.allow } : {})} busy={busy} disabled={hold || !free} onClick={() => answer("allow")} />
+          {/* Blau ist nur die Freigabe, auf die Y zielt: eine Entscheidung nach der anderen (Astra, 26.12.2026, Befund 46). */}
+          <BasedButton label="Allow" variant={active ? "primary" : "secondary"} {...(active ? { keys: ACTION_KEYS.allow } : {})} busy={busy} disabled={hold || !free} onClick={() => answer("allow")} />
         </span>
       )}
     </div>

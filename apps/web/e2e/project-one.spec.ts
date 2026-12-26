@@ -178,6 +178,8 @@ test("Roadmap: Meilensteine anlegen, Aufgaben stehen unter dem richtigen, erledi
   await dialog.getByRole("button", { name: /^Add milestone/ }).click();
   await expect(dialog).toContainText("Enter a date like 2027-01-31.");
   await page.keyboard.press("Escape");
+  await expect(dialog).toContainText("Not saved yet. Press Esc again to discard.");
+  await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 
   // in umgekehrter Reihenfolge angelegt: gezeigt wird nach Datum

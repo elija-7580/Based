@@ -5,6 +5,7 @@ import {
   SpanIndex, calendarDateProperty, calendarEndProperty, canWriteSpan, resizeSpan, rowSpans, shiftSpan, today,
   type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowSpan, type SpanProperties,
 } from "@based/core";
+import { isAppProperty } from "../logic/appRows.js";
 import { useDB } from "../context.js";
 import type { DateDrag } from "./dateDrag.js";
 
@@ -30,7 +31,7 @@ export function useViewSpans(view: DatabaseView, result: QueryResult): ViewSpans
     const byID = new Map(dated.map((s) => [s.row.id, s]));
     return {
       dateProp, endProp, props, dated, undated, byID, index: new SpanIndex(dated),
-      writable: !locked && props !== undefined && canWriteSpan(store, db.id, props),
+      writable: !locked && props !== undefined && !isAppProperty(store, db, props.dateID) && canWriteSpan(store, db.id, props),
     };
   }, [result, dateProp, endProp, engine, db, locked, version, store]);
 }
