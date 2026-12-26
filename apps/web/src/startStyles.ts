@@ -28,5 +28,4 @@ import "./components/pageAssignment.css";
 import "./shell/breadcrumbs.css";
 import "./components/share.css";
 import "./components/pageDiscussion.css";
-import "./components/history.css";
 import "./home/backgroundWork.css";
