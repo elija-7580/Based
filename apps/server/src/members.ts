@@ -22,6 +22,7 @@ import type { OwnerDevices } from "./devices.js";
 import { bearer, error, tooMany, type Caller, type RouteResult, type Router } from "./router.js";
 import type { SharePrincipal, ShareService } from "./share.js";
 import type { SecondFactorCheck } from "./two-factor.js";
+import { shortName } from "./names.js";
 
 export type MemberRole = "admin" | "member";
 export const MEMBER_ROLES: readonly MemberRole[] = ["admin", "member"];
@@ -34,7 +35,7 @@ const SCRYPT = { N: 1 << 15, r: 8, p: 1 } as const;
 const KEY_BYTES = 32;
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const derive = (password: string, salt: Buffer, p: { N: number; r: number; p: number }) => scryptSync(password.normalize("NFKC"), salt, KEY_BYTES, { ...p, maxmem: 256 * p.N * p.r });
-const cleanName = (value: unknown, fallback: string) => (typeof value === "string" && value.trim() ? value.trim().slice(0, 80) : fallback);
+const cleanName = (value: unknown, fallback: string) => (typeof value === "string" && value.trim() ? shortName(value) : fallback);
 const isRole = (value: unknown): value is MemberRole => value === "admin" || value === "member";
 
 export interface Member { id: string; login: string; name: string; role: MemberRole; createdAt: number; shareUser: string | undefined;

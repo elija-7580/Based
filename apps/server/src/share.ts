@@ -14,6 +14,7 @@ import { isPageLike, isTrashed, keyOf, parseKey, withImportMarksOf, withoutImpor
 import { asText, type SqlitePersistence } from "@based/sync";
 import { SharedAssets } from "./share-assets.js";
 import { OLDEST_SEQ_KEY, type DecodedPush, type PullPage, type PushReply, type SyncService, type WireDeletion } from "./sync.js";
+import { shortName } from "./names.js";
 
 export type ShareRole = "view" | "comment" | "edit" | "full";
 export const SHARE_ROLES: readonly ShareRole[] = ["view", "comment", "edit", "full"];
@@ -612,7 +613,7 @@ export class ShareService {
     }
     const secret = secureToken("bdl_");
     const link: SharingLink = { id: secureToken("", 9), kind, pageID, role, secretHash: sha256(secret), createdAt: this.now };
-    if (opts.label) link.label = opts.label.slice(0, 80);
+    if (opts.label) link.label = shortName(opts.label);
     if (opts.expiresInDays !== undefined) link.expiresAt = this.now + opts.expiresInDays * 86_400;
     if (kind === "invite" && opts.uses !== undefined) link.usesLeft = opts.uses;
     const creator = by.kind === "user" ? by.user.id : opts.creator;
@@ -686,7 +687,7 @@ export class ShareService {
 
   /** Nutzer ohne Token und ohne Freigabe: sieht nichts, bis ihm jemand eine Seite freigibt. */
   createUser(name: string): ShareUser {
-    const user: ShareUser = { id: secureToken("", 9), name: name.trim().slice(0, 80) || "Member", createdAt: this.now, tokenHashes: [] };
+    const user: ShareUser = { id: secureToken("", 9), name: shortName(name) || "Member", createdAt: this.now, tokenHashes: [] };
     this.state.users.push(user);
     this.save();
     return user;
@@ -718,7 +719,7 @@ export class ShareService {
   renameUser(userID: string, name: string) {
     const user = this.state.users.find((u) => u.id === userID);
     if (!user) return;
-    user.name = name.trim().slice(0, 80) || user.name;
+    user.name = shortName(name) || user.name;
     this.save();
   }
 

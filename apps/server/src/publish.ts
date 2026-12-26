@@ -1,7 +1,7 @@
 // Veröffentlichte Seiten (Publish to web, BSD-219) und die kleinen HTML-Seiten für Share-Links. Alles server-
 // gerendert, ohne JavaScript und ohne fremde Ressourcen: Stylesheet aus den Design-Tokens, Bilder vom eigenen Server,
 // HTML-Blöcke als eigenes Dokument mit `sandbox` (opaque Origin). Strenge CSP auf jeder Antwort.
-import { escapeAttribute, escapeText, exportHTMLPage, HTMLExporter, isPageLike, isTrashed, titleOf, type WorkspaceStore } from "@based/core";
+import { embedTarget, escapeAttribute, escapeText, exportHTMLPage, HTMLExporter, isPageLike, isTrashed, titleOf, type WorkspaceStore } from "@based/core";
 import { exportStylesheet } from "@based/design-tokens/export-css";
 import type { RouteResult } from "./router.js";
 import { ROLE_LABEL, type SharingLink, type ShareService } from "./share.js";
@@ -36,7 +36,7 @@ export function embedHosts(store: WorkspaceStore, pageID: string): string[] {
       if (!b || b.trashedAt !== undefined || isPageLike(b)) continue;
       if (b.type === "embed" && typeof b.props?.url === "string") {
         try {
-          const u = new URL(b.props.url);
+          const u = new URL(embedTarget(b.props.url)?.src ?? b.props.url);
           if (u.protocol === "https:") out.add(u.origin);
         } catch { /* keine URL */ }
       }

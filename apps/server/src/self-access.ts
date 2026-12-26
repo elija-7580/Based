@@ -8,7 +8,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import type { IncomingMessage } from "node:http";
 import type { CodingSessions } from "@based/brain";
-import { tokenEquals } from "./router.js";
+import { requestURL, tokenEquals } from "./router.js";
 
 /** Eine beendete oder gescheiterte Sitzung hat keinen Zugang mehr. */
 export function liveSession(coding: CodingSessions | undefined, id: string): boolean {
@@ -27,7 +27,9 @@ export class SelfAccess {
   }
 
   accepts(token: string, req: Pick<IncomingMessage, "url" | "headers" | "socket">): boolean {
-    const { search, searchParams } = new URL(req.url ?? "/", "http://localhost");
+    const url = requestURL(req);
+    if (!url) return false;
+    const { search, searchParams } = url;
     const session = searchParams.get("session");
     return tokenEquals(token, this.sign(search)) && fromThisMachine(req) && session !== null && this.live(session);
   }

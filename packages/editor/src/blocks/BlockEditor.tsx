@@ -20,10 +20,12 @@ import { EmojiPicker } from "../ui/EmojiPicker.js";
 import { ImageViewer, imageAt, type ImageView } from "../ui/ImageViewer.js";
 import { PageOutline } from "../ui/Outline.js";
 import { DatabasePicker, MovePicker, PageTargetPicker, type DatabaseRef, type DatabaseSource } from "../ui/MovePicker.js";
+import { EmbedFrame } from "../ui/EmbedFrame.js";
 import { fetchBookmarkPreview } from "../ui/linkPreview.js";
 import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer, BasedMenuOption } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
 import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
+import { blockDirection } from "./direction.js";
 import { EditorController, scrollParent, type Caret } from "./controller.js";
 import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, objectMenuIcon, offsetOf, renderRich, selectionIn, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
@@ -1000,9 +1002,11 @@ export function BlockEditor(props: PageEditorProps) {
       ctrl.setCaret({ id: next, from: 0, to: 0 }, { x, edge: dir < 0 ? "last" : "first" });
       return;
     }
-    if ((key === "ArrowLeft" && c.from === 0 && c.to === 0) || (key === "ArrowRight" && c.from === len && c.to === len)) {
+    // Von rechts nach links geschrieben führt der linke Pfeil im Text weiter, der rechte zurück.
+    const back = el.closest(".bx2-row")?.getAttribute("dir") === "rtl" ? "ArrowRight" : "ArrowLeft";
+    if ((key === "ArrowLeft" || key === "ArrowRight") && c.from === c.to && c.from === (key === back ? 0 : len)) {
       if (e.shiftKey || e.altKey || mod) return;
-      const dir = key === "ArrowLeft" ? -1 : 1;
+      const dir = key === back ? -1 : 1;
       const next = ctrl.neighbourText(id, dir);
       if (!next) return;
       e.preventDefault();
@@ -1779,7 +1783,7 @@ const BlockView = memo(function BlockView({ id, depth, number }: { id: string; d
   return (
     <div className={"bx2-block" + (section ? " bx2-section bx2-color-" + section : "")} data-block-id={id} data-type={b.type} data-selected={selected ? "" : undefined} data-depth={depth}>
       <Gutter id={id} />
-      <div className={"bx2-row" + (color && !section ? " bx2-color-" + color : "")}>
+      <div className={"bx2-row" + (color && !section ? " bx2-color-" + color : "")} dir={blockDirection(b)}>
         <BlockContent block={b} depth={depth} number={number} />
         <CommentMark id={id} places={places} onOpen={props.onOpenComments} />
       </div>
@@ -1999,16 +2003,7 @@ function OtherContent({ block: b, depth }: { block: Block; depth: number }) {
       if (!url) return <UrlPrompt block={b} />;
       // BSD-407: bekannte Anbieter (YouTube, Vimeo, Loom, Figma, …) als iframe, alles andere als Karte
       const frame = b.type === "embed" ? embedTarget(url) : undefined;
-      if (frame) {
-        return (
-          <figure className="bx2-embed bx2-embed-frame-wrap" data-embed="" data-provider={frame.provider} contentEditable={false}>
-            <iframe className="bx2-embed-frame" src={frame.src} title={`${frame.provider} embed`} style={{ aspectRatio: String(frame.aspect) }}
-              sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-forms" allow="fullscreen; picture-in-picture; encrypted-media"
-              referrerPolicy="strict-origin-when-cross-origin" loading="lazy" />
-            <figcaption className="bx2-muted"><a href={url} target="_blank" rel="noopener noreferrer">{frame.provider} · {url}</a></figcaption>
-          </figure>
-        );
-      }
+      if (frame) return <EmbedFrame target={frame} url={url} source={props.embedSource} fallback={<BookmarkCard block={b} url={url} />} />;
       return <BookmarkCard block={b} url={url} />;
     }
     case "video": case "audio": case "file": case "pdf":
@@ -2462,7 +2457,7 @@ function TableCell({ text, label, at, onFocus, onText, onKeyDown }: { text: stri
     if (!(e.nativeEvent as InputEvent | undefined)?.isComposing) onText(e.currentTarget.textContent ?? "");
   };
   return (
-    <span ref={ref} className="bx2-cell" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-label={label} data-cell={at}
+    <span ref={ref} className="bx2-cell" dir="auto" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-label={label} data-cell={at}
       onFocus={onFocus} onInput={save} onBlur={(e) => onText(e.currentTarget.textContent ?? "")} onKeyDown={onKeyDown} />
   );
 }

@@ -205,7 +205,7 @@ export * from "./interop/notion-hybrid/index.js";
 export { IMPORT_MARK_KEYS, withImportMarksOf, withoutImportMarks } from "./interop/import-marks.js";
 export { planReimport } from "./interop/reimport-plan/index.js";
 export type { ChangeItem, PlanAction, PlanEntry, PlanInput, PlanMatch, PlanWarning, PlanWorkspace, ReimportPlan } from "./interop/reimport-plan/index.js";
-export { graphemes, firstGrapheme, graphemeCount } from "./graphemes.js";
+export { graphemes, firstGrapheme, graphemeCount, cutText } from "./graphemes.js";
 export { BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, contentBlocks, describeButtonAction, effectiveButtonActions, isKnownButtonAction, runButton, setButton } from "./store/button-ops.js";
 export type { ButtonAction, ButtonActionKind, ButtonEffect, ButtonPause, OpenMode, RunButtonOptions } from "./store/button-ops.js";
 export {
