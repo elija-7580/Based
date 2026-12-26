@@ -23,7 +23,7 @@ import { EmbeddedPage } from "../components/Embedded.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
 import { startPage } from "../shell/storage.js";
-import { openPageWindow } from "../desktop.js";
+import { hasAddressBar, openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
 import { BoardView, ExportDialog, MoveDialog, VersionHistory } from "../components/viewParts.js";
 import { CoverPicker, PageCoverBand, uploadPageIcon, useImageURL } from "../components/PageCover.js";
@@ -837,7 +837,7 @@ function pageCommands(actions: PageActions | undefined) {
     // Am Telefon steht „Share“ hier statt im Kopf, und die Seiten rundherum gibt es nur auf Wunsch.
     if (actions.share) commands.push({ label: "Share…", icon: "teamspace", run: actions.share });
     if (actions.tree) commands.push({ label: "Pages around this one", icon: "sidebar", run: actions.tree });
-    commands.push({ label: "Copy link", icon: "link", run: actions.copyLink });
+    commands.push({ label: "Copy link", icon: "link", run: actions.copyLink, ...(hasAddressBar() ? {} : { keys: "Mod+L" }) });
     if (actions.openWindow) commands.push({ label: "Open in new window", icon: "expand", run: actions.openWindow });
     if (!actions.board) commands.push({ label: "Find in page", icon: "search", run: actions.find, keys: "Mod+F" });
     if (actions.assign) commands.push({ label: "Assign to agent…", icon: "agent", run: actions.assign });
