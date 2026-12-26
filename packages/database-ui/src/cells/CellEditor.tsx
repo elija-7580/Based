@@ -304,6 +304,7 @@ function DateEditor({ row, prop, anchor, onClose }: CellEditorProps) {
   return (
     <Popover anchor={anchor} onClose={onClose} className="dbui-date-editor" layoutKey={`${d?.end !== undefined}${time}`} label={`Edit ${prop.name}`}>
       <div className="dbui-date-form" onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing && (e.target as Element).matches('[data-field="time"]')) { e.preventDefault(); onClose(); return; }
         if (!(e.target as Element).matches('[data-field="date"]') || e.nativeEvent.isComposing || !calendar.current?.key(e)) return;
         e.preventDefault();
         if (e.key === "Enter") onClose();
