@@ -133,7 +133,9 @@ struct ChatScreen: View {
     var body: some View {
         ScrollViewReader { reader in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 18) {
+                // Not a lazy stack: it only guesses the height of what is out of sight. In a conversation longer than the screen
+                // "Scroll to latest" then never came to rest, and the app froze.
+                VStack(alignment: .leading, spacing: 18) {
                     if let model = store.chat { content(model) } else { ProgressView().frame(maxWidth: .infinity).padding(.top, 48) }
                     Color.clear.frame(height: 1).id(Self.end).accessibilityHidden(true)
                 }
