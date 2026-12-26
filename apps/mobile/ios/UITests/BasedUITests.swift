@@ -44,7 +44,12 @@ final class BasedUITests: XCTestCase {
 
     /// The capsules stand at the start of a place. From deeper down the way there leads back first, as for a person.
     private func tab(_ name: String, line: UInt = #line) {
-        if name == "Search" { press(app.buttons["native-search"].firstMatch, "the search", line: line); return }
+        if name == "Search" {
+            press(app.buttons["native-search"].firstMatch, "the search", line: line)
+            // A cold simulator takes its time until the field is there.
+            XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 15), "The search does not open", line: line)
+            return
+        }
         let wanted = capsule(name)
         for _ in 0..<5 where !wanted.exists { bar("native-back", line: line) }
         press(wanted, "capsule \(name)", line: line)
@@ -57,7 +62,12 @@ final class BasedUITests: XCTestCase {
     private var top: XCUIElement { app.staticTexts["home-date"].firstMatch }
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
-        let wanted = find(words)
+        var wanted = find(words)
+        if !wanted.exists {
+            // Home only knows the rows near the screen. Like a person, the finger rolls on until it is there.
+            wanted = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+            free(wanted)
+        }
         shelf(to: wanted)
         press(wanted, words, line: line)
     }
@@ -287,6 +297,8 @@ final class BasedUITests: XCTestCase {
             photo("04c-inbox-done")
         } else { XCTFail("Missing: the second request in the inbox") }
         row("Send the issue to 240 readers")
+        XCTAssertTrue(app.buttons["Deny"].firstMatch.waitForExistence(timeout: 15), "The request does not open")
+        pause(1)
         photo("05-request")
         // Without a mail account nobody can check who gets it, so the mail must not be allowed. What can be is on Home.
         XCTAssertTrue(app.buttons["Deny"].firstMatch.isHittable, "The decision is cut off")
@@ -301,6 +313,8 @@ final class BasedUITests: XCTestCase {
         tab("Home")
         row("Content plan")
         XCTAssertTrue(app.descendants(matching: .any)["list-view"].firstMatch.waitForExistence(timeout: 10), "The database is not drawn by SwiftUI")
+        // The screen may still be sliding in, and until it stands the edge moves nothing.
+        pause(1.5)
         photo("07-database")
         // From the edge, back to Home, which lies below.
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
@@ -355,6 +369,9 @@ final class BasedUITests: XCTestCase {
         row("When does the lease")
         photo("12-answer")
         press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        // The answer lies further down.
+        app.swipeDown(velocity: .fast)
+        pause(1)
 
         // Allowed on Home: the next request takes its place.
         let allow = app.buttons["Allow"].firstMatch
@@ -1464,10 +1481,13 @@ final class BasedUITests: XCTestCase {
 
         // Pushed, brought closer and shown as a whole again.
         press(any("graph-fit"), "Fit")
-        let whole = page("Launch plan").frame
+        // A page outside stands at the edge. So the one that moved furthest counts, not one that lay at the edge before.
+        let marks = ["Launch plan", "Shops", "Studio move", "Movers"].map { (name: $0, at: page($0).frame) }
         let away = { () -> CGFloat in
-            let now = page("Launch plan").frame
-            return hypot(now.midX - whole.midX, now.midY - whole.midY)
+            marks.map { mark in
+                let now = page(mark.name).frame
+                return hypot(now.midX - mark.at.midX, now.midY - mark.at.midY)
+            }.max() ?? 0
         }
         field.swipeLeft(velocity: .slow)
         field.pinch(withScale: 2, velocity: 2)
@@ -1961,12 +1981,12 @@ final class BasedUITests: XCTestCase {
         try launch()
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
         openOnly("Tasks this week")
-        XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The tasks do not open")
+        XCTAssertTrue(any("list-options").waitForExistence(timeout: 15), "The tasks do not open")
         let circle = app.buttons["Complete Review the landing page copy"].firstMatch
         XCTAssertTrue(circle.waitForExistence(timeout: 8), "The task has no circle")
         circle.tap()
         app.navigationBars.buttons["native-back"].firstMatch.tap()
-        row("Content plan")
+        openOnly("Content plan")
         XCTAssertTrue(find("January issue").waitForExistence(timeout: 10), "The other database does not open")
         tab("Home")
         row("Tasks this week")
@@ -2014,7 +2034,7 @@ final class BasedUITests: XCTestCase {
         try launch()
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
         openOnly("Tasks this week")
-        XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The tasks do not open")
+        XCTAssertTrue(any("list-options").waitForExistence(timeout: 15), "The tasks do not open")
         for (name, photoName) in [("Filter", "D0-filter"), ("Sort", "D1-sort"), ("Group", "D2-group"), ("View settings", "D3-settings")] {
             press(app.buttons["View options"].firstMatch, "View options")
             press(item(name), name)
@@ -2065,7 +2085,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "31 March")).firstMatch.waitForExistence(timeout: 8), "The answer is not in the chat")
         photo("B1-answer-in-chat")
         bar("native-back")
-        XCTAssertTrue(top.waitForExistence(timeout: 8), "The chat does not lead home")
+        XCTAssertTrue(capsule("Home").waitForExistence(timeout: 8), "The chat does not lead home")
         XCTAssertTrue(capsule("Home").isSelected, "Home is not the place that is open")
         photo("B1b-home-after-chat")
         tab("Inbox")

@@ -18,7 +18,6 @@ struct AnswerPicture: View {
     @State private var failed = false
     /// On its way to be shown large.
     @State private var opening: Task<Void, Never>?
-    @State private var spot = PictureSpot()
     @Environment(\.openURL) private var openURL
 
     private static let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -30,7 +29,6 @@ struct AnswerPicture: View {
                 if let held = PagePictures.shared.held(source) { image = held } else if host == nil { load() }
             }
             .onDisappear { opening?.cancel(); opening = nil }
-            .background(PictureSpot.Mark(spot: spot).accessibilityHidden(true))
     }
 
     private func picture(_ image: UIImage) -> some View {
@@ -87,13 +85,15 @@ struct AnswerPicture: View {
         guard opening == nil else { return }
         Haptics.shared.play(.soft)
         let name = title
+        // A screen below another one only hides, and SwiftUI does not say so.
+        let screen = store.open
         // What stands in the answer may have been made smaller, and moves no more. Large, and for sharing, it is the file itself.
         let whole = host == nil || max(image.size.width, image.size.height) * image.scale >= PagePictures.most - 1
         opening = Task {
             let data = whole ? await PagePictures.shared.original(source, from: store, part: part) : nil
             let file = await Task.detached(priority: .userInitiated) { Self.file(data, image, name) }.value
             // Somebody went on in the meantime.
-            guard !Task.isCancelled, spot.seen else {
+            guard !Task.isCancelled, store.open == screen else {
                 if let file { ThingFiles.remove(file) }
                 if !Task.isCancelled { opening = nil }
                 return
@@ -112,28 +112,5 @@ struct AnswerPicture: View {
         let full = UTType(filenameExtension: (name as NSString).pathExtension) == type ? name : name + "." + ending
         guard let whole, let file = try? ThingFiles.make(full, type.preferredMIMEType ?? "image/png") else { return nil }
         do { try whole.write(to: file); return file } catch { ThingFiles.remove(file); return nil }
-    }
-}
-
-/// Whether a picture can be seen right now. A screen below another one only hides, and SwiftUI does not say so.
-@MainActor
-private final class PictureSpot {
-    weak var view: UIView?
-    var seen: Bool {
-        guard view?.window != nil else { return false }
-        var next = view
-        while let here = next { if here.isHidden { return false }; next = here.superview }
-        return true
-    }
-
-    struct Mark: UIViewRepresentable {
-        let spot: PictureSpot
-        func makeUIView(context: Context) -> UIView {
-            let made = UIView()
-            made.isUserInteractionEnabled = false
-            spot.view = made
-            return made
-        }
-        func updateUIView(_ view: UIView, context: Context) { spot.view = view }
     }
 }

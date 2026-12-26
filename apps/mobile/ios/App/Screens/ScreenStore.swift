@@ -196,6 +196,8 @@ final class ScreenStore {
     @ObservationIgnored private var boards: [String: BoardDoc] = [:]
     /// The list the workspace is showing.
     @ObservationIgnored private var page = ""
+    /// The screen on top, as ScreenStage names it.
+    @ObservationIgnored var open: String?
     /// The first start and its tour, above everything else. The steps stay readable while one slides away.
     private(set) var start: StartModel?
     private(set) var startSteps: [String: StartModel.Step] = [:]

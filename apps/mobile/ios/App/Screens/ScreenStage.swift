@@ -11,7 +11,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     private var watch: NSKeyValueObservation?
     private(set) weak var list: UIScrollView?
     /// The screen drawn last. It stays while the workspace shows a page of its own above.
-    private(set) var screen: String?
+    private(set) var screen: String? { didSet { store.open = screen } }
     /// The one below the search: closing it uncovers Home or the inbox again.
     private var base: String?
     /// True once the large title has gone under the bar.
@@ -243,7 +243,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         layout = next
         looks = 0
         // The old one stays in place until SwiftUI has drawn.
-        for wait in [0.05, 0.4] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.follow() } }
+        for wait in [0.05, 0.4, 1, 2.5] { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.follow() } }
     }
 
     /// SwiftUI makes its list when it draws, so the first look may come too early.
@@ -298,7 +298,10 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         while let at = up, !(at is UIScrollView) { up = at.superview }
         guard let scroll = up as? UIScrollView, let name = hosts.first(where: { mark.isDescendant(of: $0.value.view) })?.key else { return }
         titles[name] = mark.convert(mark.bounds, to: scroll).maxY
-        if name == screen, let list { moved(list) }
+        guard name == screen else { return }
+        // A list that came late brings its title along: from here on it is the one that moves.
+        follow()
+        if let list { moved(list) }
     }
 
     private static func list(in view: UIView) -> UIScrollView? {
