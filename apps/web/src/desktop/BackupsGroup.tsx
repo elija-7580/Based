@@ -8,7 +8,7 @@
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { BasedButton, BasedConfirm } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedShowMore } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { isTauri } from "../desktop.js";
@@ -126,12 +126,16 @@ export function BackupsGroup() {
       {message ? <Text type="supporting" color="secondary" role="status" data-testid="backup-message">{message}</Text> : null}
       {info && info.snapshots.length > 0 ? (
         <VStack gap={1}>
-          <List aria-label="Backups" data-testid="backup-list">
-            {info.snapshots.slice(0, 12).map((x) => (
-              <ListItem key={x.name} label={new Date(x.at).toLocaleString()} description={relative(new Date(x.at))}
-                endContent={<BasedButton label="Restore…" variant="ghost" disabled={busy} onClick={() => void ask(x)} />} />
-            ))}
-          </List>
+          <BasedShowMore items={info.snapshots} limit={12} noun="backups">
+            {(shown) => (
+              <List aria-label="Backups" data-testid="backup-list">
+                {shown.map((x) => (
+                  <ListItem key={x.name} label={new Date(x.at).toLocaleString()} description={relative(new Date(x.at))}
+                    endContent={<BasedButton label="Restore…" variant="ghost" disabled={busy} onClick={() => void ask(x)} />} />
+                ))}
+              </List>
+            )}
+          </BasedShowMore>
         </VStack>
       ) : null}
       <BasedConfirm open={!!confirm} onClose={() => { ++asked.current; setConfirm(undefined); }} title="Restore this backup?" danger={false}

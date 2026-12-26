@@ -205,6 +205,8 @@ interface RelatedSet {
 const SYNC_JUST_NOW_MS = 10_000;
 /** So lange wartet eine Seite beim Öffnen auf die Auskunft, ob der Server wieder da ist. */
 const PENDING_CHECK_MS = 2_000;
+/** So lange gehen Dateien den Records voraus, die sie nennen; danach überholen die Records. */
+const FILES_FIRST_MS = 2_000;
 
 export class StoreHost {
   ws: OpenedWorkspace | undefined;
@@ -426,7 +428,8 @@ export class StoreHost {
           // The acknowledgement must also work across tabs where status broadcasts can arrive later.
           reply(!this.sync?.serverChange);
           break;
-        case "syncNow": await this.sync?.syncNow(); reply(true); break;
+        // Eine Runde kann am Netz hängen: sie darf keine andere Anfrage aufhalten.
+        case "syncNow": later((this.sync?.syncNow() ?? Promise.resolve()).then(() => true)); break;
         case "confirmServerChange": reply(this.confirmServerChange(msg.to)); break;
         case "commitImport": reply(await this.commitImport(msg.payload, msg.parent)); break;
         case "importAsset": reply(await this.importAsset(msg.assetID, msg.bytes, msg.name, msg.mime)); break;
@@ -904,7 +907,10 @@ export class StoreHost {
     switch (a.op) {
       case "list": return h.list(a.pageID);
       case "content": return h.content(a.pageID, a.versionID);
-      case "restore": return h.restore(a.pageID, a.versionID);
+      case "restore": {
+        const before = this.store?.lastUndoStep, r = h.restore(a.pageID, a.versionID), step = this.store?.lastUndoStep;
+        return step !== undefined && step !== before ? { ...r, step: `${this.stepScope}:${step}` } : r;
+      }
     }
   }
 
@@ -2258,7 +2264,10 @@ export class StoreHost {
         await this.settleLiveText(everything);
         if (this.sync !== sync) return;
         if (everything) await this.assets?.enqueueAll();
-        await this.assets?.flush();
+        // Dateien zuerst, aber eine große oder hängende hält den Text nicht auf: sie lädt daneben weiter.
+        const files = this.assets?.flush();
+        files?.catch(() => undefined);
+        await (everything ? files : Promise.race([files, new Promise((done) => setTimeout(done, FILES_FIRST_MS))]));
       },
     });
     this.sync = sync;

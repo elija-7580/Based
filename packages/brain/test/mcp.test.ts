@@ -112,6 +112,28 @@ describe("McpConnection", () => {
     expect((await bad.call("search_issues", { query: "x" })).isError).toBe(true);
   });
 
+  it("Server neu gestartet, Sitzung unbekannt (404): meldet sich einmal neu an und ruft dann auf", async () => {
+    let session = 0;
+    const calls: string[] = [];
+    const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+      if ((init?.method ?? "GET") !== "POST") return new Response(null, { status: 405 });
+      const msg = JSON.parse(String(init!.body)) as { id?: number; method: string };
+      const id = new Headers(init!.headers).get("mcp-session-id");
+      if (msg.method !== "initialize" && id !== "s" + session) return new Response("Session not found", { status: 404 });
+      calls.push(msg.method);
+      if (msg.id === undefined) return new Response(null, { status: 202 });
+      const result = msg.method === "initialize" ? { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "s", version: "1" } }
+        : msg.method === "tools/list" ? { tools: [{ name: "search", inputSchema: { type: "object" } }] } : { content: [{ type: "text", text: "found" }] };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result }), { headers: { "Content-Type": "application/json", ...(msg.method === "initialize" ? { "mcp-session-id": "s" + session } : {}) } });
+    }) as typeof fetch;
+    const c = new McpConnection("Tracker", () => httpTransport("https://mcp.example/mcp", { fetch: fetchImpl }));
+    await c.connect();
+    session += 1;
+    expect(await c.call("search", {})).toEqual({ text: "found", isError: false });
+    expect(calls.filter((x) => x === "tools/call")).toHaveLength(1);
+    await c.close();
+  });
+
   it("toolResultText: Ressourcen, Links, strukturierte Inhalte", () => {
     expect(toolResultText({ content: [{ type: "resource", resource: { uri: "file:///a", text: "inhalt" } }, { type: "resource", resource: { uri: "file:///b" } }] })).toBe("inhalt\nfile:///b");
     expect(toolResultText({ content: [{ type: "resource_link", uri: "https://x/1", name: "Issue 1" }] })).toBe("Issue 1: https://x/1");

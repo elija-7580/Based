@@ -69,7 +69,8 @@ export function autofillValue(p: PropertySchema, answer: string): PropertyValue 
   }
 }
 
-export interface AutofillProgress { done: number; total: number; filled: number }
+/** `failed`/`error`: Zeilen ohne Antwort und der letzte Grund (nur gesetzt, wenn es welche gab). */
+export interface AutofillProgress { done: number; total: number; filled: number; failed?: number; error?: string }
 
 /** Fertige Anweisungen für Text-Spalten (wie AppFlowys AI Summary / AI Translate). */
 export const AUTOFILL_PRESETS: readonly { label: string; instruction: string }[] = [
@@ -134,8 +135,10 @@ export async function proposeAutofill(store: WorkspaceStore, db: Database, p: Pr
       const before = valueText(p, r.values?.[p.id]);
       const after = valueText(p, v);
       if (v !== undefined && after !== before) out.push({ rowID: r.id, databaseID: db.id, title: titleOf(store, r.id) || "Untitled", before, after, value: v, was: r.values?.[p.id] });
-    } catch {
+    } catch (e) {
       if (signal.aborted) break;
+      s.failed = (s.failed ?? 0) + 1;
+      s.error = e instanceof Error ? e.message : String(e);
     }
     s.done++;
     onProgress?.({ ...s, filled: out.length });

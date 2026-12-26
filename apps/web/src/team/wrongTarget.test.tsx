@@ -13,7 +13,7 @@ import type { StoreClient } from "../worker/client.js";
 
 const stopped = vi.hoisted(() => vi.fn());
 const undoable = vi.hoisted(() => vi.fn(async () => true));
-vi.mock("../tasks/runtime.js", () => ({ tasksRuntime: () => ({ agents: { cancel: stopped } }) }));
+vi.mock("../tasks/runtime.js", () => ({ tasksRuntime: () => ({ agents: { cancel: stopped }, stopRun: async (id: string) => { stopped(id); } }) }));
 vi.mock("../shell/pageUndo.js", () => ({ runUndoable: undoable }));
 vi.mock("../components/ModelState.js", () => ({ ModelState: () => null }));
 vi.mock("../chat/AiSettingsSection.js", () => ({ AiSettingsSection: () => null }));
@@ -28,6 +28,7 @@ const scroll = HTMLElement.prototype.scrollIntoView;
 let host: HTMLElement;
 let root: Root;
 beforeEach(() => {
+  sessionStorage.clear(); // Angefangenes bleibt im Tab liegen, auch von Test zu Test
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   proto.showModal = function () { this.open = true; };
   proto.close = function () { this.open = false; };

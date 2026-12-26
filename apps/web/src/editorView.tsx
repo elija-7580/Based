@@ -108,6 +108,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
   const files = assets();
   const uploadFile = useMemo(() => (files ? (f: File) => files.uploadFile(f) : undefined), [files]);
   const resolveFileUrl = useMemo(() => (files ? (u: string) => files.resolveFileUrl(u) : undefined), [files]);
+  const keepOpen = useMemo(() => (client ? () => client.holdPage(pageID) : undefined), [client, pageID]);
   const linkToBlock = useMemo(() => blockLink(pageID), [pageID]);
   const loadSynced = useMemo(() => (client ? (source: string) => client.includeSynced(pageID, source) : undefined), [client, pageID]);
   const databases = useMemo(() => (client ? {
@@ -127,7 +128,7 @@ export function ShellPageEditor({ store, pageID, readOnly, onOpenPage, focusBloc
     <div className="shell-editor">
       <Editor store={store} pageID={pageID} editable={!readOnly} onOpenPage={onOpenPage} blockLink={linkToBlock} onCopy={copyWithNote} focusBlock={focusBlock} comments={comments} onComment={onComment} onOpenComments={onOpenComments} theme={theme} renderDatabase={renderDatabase} {...(renderBoard ? { renderBoard } : {})} renderEquation={renderEquation} renderEquationHTML={renderEquationHTML}
         {...(directory ? { pages: directory } : {})} {...(objects ? { objects } : {})} {...(loadSynced ? { loadSynced } : {})} {...(meeting ? { meeting } : {})} {...(HIDDEN_BLOCKS.size ? { hiddenBlocks: HIDDEN_BLOCKS } : {})} {...(pageCollabSource ? { collab: pageCollabSource } : {})} {...(copyPages ? { duplicatePages: copyPages } : {})} {...(databases ? { databases } : {})} {...(ai ? { ai } : {})} {...(fetchLinkPreview ? { fetchLinkPreview } : {})} {...(frames ? { embedSource: frames } : {})}
-        {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} />
+        {...(uploadFile && resolveFileUrl ? { uploadFile, resolveFileUrl } : {})} {...(keepOpen ? { keepOpen } : {})} />
       {client && !hideBacklinks && !embedded ? <div className="shell-backlinks">
         <Backlinks client={client} pageID={pageID} onOpenPage={onOpenPage} />
         {!store.blocks.get(pageID)?.parent.startsWith("d:") &&

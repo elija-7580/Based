@@ -8,7 +8,7 @@ import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockComma
 import { mermaidPreview } from "./mermaid.js";
 import { appearanceKey, watchAppearance } from "./hostAppearance.js";
 import { HTML_DOCUMENT_HEIGHT, HTML_PREVIEW_HEIGHT, htmlPreviewDoc, htmlPreviewHeight, htmlThemeAt, hostFontFaces, hostScheme, isHtmlDocument, rememberHeight, rememberedHeight } from "./htmlPreview.js";
-import { isEmojiIcon, type ObjectMentionRef, type PageRef } from "../ui/env.js";
+import { isEmojiIcon, type ObjectMentionRef, type PageDirectory, type PageRef } from "../ui/env.js";
 import { createContext, Fragment, memo, useId, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { PageEditorProps } from "../ui/props.js";
 import { ASSET_URL_PREFIX, SYNC_CLIPBOARD_PREFIX, syncSourceFromClipboard } from "./prefixes.js";
@@ -29,7 +29,7 @@ import { blockSubs } from "./blockSubs.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
 import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, typedAt, type Caret } from "./controller.js";
-import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, objectMenuIcon, offsetOf, renderRich, selectionIn, type MentionInfo } from "./dom.js";
+import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, followLink, objectMenuIcon, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
 import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AITurn, type EditorAI } from "../ui/ai.js";
@@ -165,7 +165,7 @@ export function BlockEditor(props: PageEditorProps) {
     if (!ok && databases.include) ok = await databases.include(db.id).catch(() => false);
     const a = store.blocks.get(req.after);
     const made = ok && a ? createLinkedView(store, db.id, a.parent, "table", { position: { after: req.after } }) : undefined;
-    if (!made) return;
+    if (!made) { notify("Couldn’t add the database. Try again."); return; }
     // Während die Datenbank geholt wurde, kann in der Zeile etwas gelandet sein: dann bleibt sie stehen.
     if (req.replace && isEmptyLine(store, req.after)) store.transact("Remove empty block", (tx) => tx.remove(`block:${req.after}`));
     ctrl.select([made.blockID]);
@@ -374,11 +374,7 @@ export function BlockEditor(props: PageEditorProps) {
               if ("offset" in s) ctrl.stored = { id: s.blockId, at: s.offset, marks: null };
             }
           }
-          if (data === "/" && pos !== undefined && !block) openSlash(id, pos - 1);
-          else if (slashRef.current) updateSlash(id);
-          if (data === "@" && pos !== undefined && props.pages) openMention(id, pos - 1);
-          else if (data === "[" && pos !== undefined && pos >= 2 && props.pages && plainText(store.blocks.get(id)?.text)[pos - 2] === "[") openMention(id, pos - 2, "[[");
-          else if (mentionRef.current) updateMention(id);
+          menusAfter(id, data, pos, !!block);
           break;
         }
         case "insertReplacementText": {
@@ -422,6 +418,19 @@ export function BlockEditor(props: PageEditorProps) {
       }
     };
 
+    /** Nach getipptem Text: „/“ und „@“ öffnen ihr Menü, ein offenes sucht weiter. */
+    const menusAfter = (id: string, data: string, pos: number | undefined, block = false) => {
+      const b = store.blocks.get(id), text = plainText(b?.text);
+      // Nur am Anfang eines Wortes und nie im Code (wie in der iPhone-App): „ada@example.com“, „100 km/h“ und
+      // „@media“ sind Text. Sonst nähme das nächste Enter einen Eintrag aus dem Menü.
+      const starts = pos !== undefined && b?.type !== "code" && (pos === 1 || /[\s(]/.test(text[pos - 2] ?? ""));
+      if (data === "/" && starts && !block) openSlash(id, pos - 1);
+      else if (slashRef.current) updateSlash(id);
+      if (data === "@" && starts && props.pages) openMention(id, pos - 1);
+      else if (data === "[" && pos !== undefined && pos >= 2 && b?.type !== "code" && props.pages && text[pos - 2] === "[") openMention(id, pos - 2, "[[");
+      else if (mentionRef.current) updateMention(id);
+    };
+
     const onCompositionStart = (e: CompositionEvent) => {
       const id = idOf(e.target);
       if (!id) return;
@@ -435,7 +444,21 @@ export function BlockEditor(props: PageEditorProps) {
       const start = compStart;
       compStart = undefined;
       const el = ctrl.editable(id);
-      if (e.data) run(cmd.replaceText(store, R(start), e.data));
+      if (e.data) {
+        const f = cmd.replaceText(store, R(start), e.data);
+        run(f);
+        // Tottasten der deutschen Tastatur („`“, „´“ + e) kommen als Komposition: Kürzel und Menüs gelten auch dann.
+        const pos = f && "offset" in f ? f.offset : undefined;
+        if (pos === undefined) return;
+        const block = e.data === "`" ? cmd.applyMarkdownShortcut(store, id, pos) : undefined;
+        const s = block || (e.data !== "`" && e.data !== "~") ? undefined : cmd.applyInlineMarkdown(store, id, pos);
+        if (block) run(block);
+        else if (s) {
+          run(s);
+          if ("offset" in s) ctrl.stored = { id: s.blockId, at: s.offset, marks: null };
+        }
+        menusAfter(id, e.data, pos, !!block);
+      }
       else if (el) {
         renderRich(el, store.blocks.get(id)?.text, atomRenderer(props));
         ctrl.setCaret(start);
@@ -520,9 +543,11 @@ export function BlockEditor(props: PageEditorProps) {
         if (!f) return;
         run(f);
         after = f.blockId;
+        const release = props.keepOpen?.();
         void props.uploadFile?.(file, f.blockId)
           .then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload"))
-          .catch(() => notify(`“${file.name}” couldn’t be added. Try again.`));
+          .catch(() => notify(`“${file.name}” couldn’t be added. Try again.`))
+          .finally(release);
       }
     };
     const onDrop = (e: DragEvent) => {
@@ -736,12 +761,17 @@ export function BlockEditor(props: PageEditorProps) {
     const el = ctrl.editable(id);
     if (!el) return;
     const st: MentionState = { id, at, trigger, query: "", index: 0, ...menuAnchor(el), items: [] };
+    mentionRef.current = st;
     setMention(st);
     void searchMention(st);
   };
   const searchMention = async (st: MentionState) => {
     const items = await findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
-    setMention((cur) => (cur && cur.id === st.id && cur.at === st.at && cur.query === st.query ? { ...cur, items, index: 0 } : cur));
+    const cur = mentionRef.current;
+    if (!cur || cur.id !== st.id || cur.at !== st.at || cur.query !== st.query) return;
+    // Enter kam vor den Treffern: jetzt den ersten nehmen.
+    if (cur.enter) { if (items[0]) chooseMention(items[0]); else setMention(undefined); return; }
+    setMention({ ...cur, items, found: st.query, index: 0 });
   };
   const updateMention = (id: string) => {
     const s = mentionRef.current;
@@ -751,7 +781,8 @@ export function BlockEditor(props: PageEditorProps) {
     if (!c || c.from < s.at + s.trigger.length || text.slice(s.at, s.at + s.trigger.length) !== s.trigger) { setMention(undefined); return; }
     const query = text.slice(s.at + s.trigger.length, c.from).replace(/\]\]$/, "");
     if (/\s\s/.test(query) || query.length > 40) { setMention(undefined); return; }
-    const next = { ...s, query };
+    const next = { ...s, query, enter: false };
+    mentionRef.current = next;
     setMention(next);
     void searchMention(next);
   };
@@ -760,6 +791,10 @@ export function BlockEditor(props: PageEditorProps) {
   const resolveWikilink = async (id: string, at: number, title: string) => {
     const pages = props.pages;
     if (!pages) return;
+    const release = props.keepOpen?.();
+    try { await placeWikilink(pages, id, at, title); } finally { release?.(); }
+  };
+  const placeWikilink = async (pages: PageDirectory, id: string, at: number, title: string) => {
     let found: PageRef[] = [];
     try { found = await pages.search(title); } catch { /* Suche nicht erreichbar */ }
     const lower = title.toLowerCase();
@@ -813,7 +848,7 @@ export function BlockEditor(props: PageEditorProps) {
     setLinkState(undefined);
     if (!l) return;
     if (value !== undefined) {
-      cmd.formatText(store, [R(l.caret)], "link", value.trim() || false);
+      cmd.formatText(store, [R(l.caret)], "link", typedLink(value) || false);
       ctrl.setCaret({ id: l.caret.id, from: l.caret.to, to: l.caret.to });
     } else ctrl.setCaret(l.caret);
   };
@@ -851,6 +886,14 @@ export function BlockEditor(props: PageEditorProps) {
       if (e.key === "Escape") { e.preventDefault(); setSlash(undefined); return; }
     }
     const m = mentionRef.current;
+    // Die gezeigten Treffer gehören noch zur vorigen Eingabe: auf die neuen warten, statt jemand anderen einzusetzen.
+    if (m && m.query && m.found !== m.query && (e.key === "Enter" || e.key === "Tab")) {
+      e.preventDefault();
+      const next = { ...m, enter: true };
+      mentionRef.current = next;
+      setMention(next);
+      return;
+    }
     if (m && m.items.length) {
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -1670,6 +1713,14 @@ export function BlockEditor(props: PageEditorProps) {
   useLayoutEffect(() => hostRenders.drawn(props), [hostRenders, props]);
   const ctx = useMemo<Ctx>(() => ({ ctrl, store, props: stableProps, editable, notify, places }), [ctrl, store, stableProps, editable, notify, places]);
   // ADR 0016 (E7): Echtzeit-Text und Präsenz über /collab (Dokument `text:<seite>`)
+  // Links im Text: ⌘-Klick öffnet sie. Ein einfacher Klick setzt beim Schreiben die Schreibmarke; auf gesperrten Seiten ist
+  // es ein gewöhnlicher Link.
+  const onLinkClick = (e: React.MouseEvent) => {
+    const a = editable && e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("[data-editable-id] a[href]") : null;
+    if (!a) return;
+    e.preventDefault();
+    if (e.metaKey || e.ctrlKey) followLink(a.ownerDocument, a.getAttribute("href")!);
+  };
   const presence = useRealtime(store, pageID, props.collab, ctrl, props.presenceName);
   const slashItems = slash ? filterSlash(slashItems_, slash.query) : [];
 
@@ -1677,7 +1728,7 @@ export function BlockEditor(props: PageEditorProps) {
     <EditorCtx.Provider value={ctx}>
     <HostRenderCtx.Provider value={hostRenders}>
       <div ref={rootRef} className={"bx2-editor" + (props.className ? " " + props.className : "")} data-testid="block-editor" data-root={pageID} data-theme={props.theme} data-collab={presence ? "" : undefined} data-long={long ? "" : undefined} data-empty={empty && editable ? "" : undefined}
-        tabIndex={-1} onKeyDown={onKeyDown} onPointerDown={onPointerDown} writingsuggestions="false">
+        tabIndex={-1} onKeyDown={onKeyDown} onPointerDown={onPointerDown} onClick={onLinkClick} writingsuggestions="false">
         <BlockList parent={pageID} depth={0} />
         {editable ? <div className="bx2-tail" onClick={onTailClick} data-testid="block-editor-tail" data-hint={document.documentElement.hasAttribute("data-phone") ? "Write something…" : "Write something, or press / for commands"} /> : null}
         {presence ? <PresenceLayer presence={presence} ctrl={ctrl} store={store} root={rootRef.current} /> : null}
@@ -2258,12 +2309,13 @@ function ImageBlock({ block: b }: { block: Block }) {
   const upload = async (f: File | undefined, label = "Add image") => {
     if (!f || !props.uploadFile) return;
     setBusy(true);
+    const release = props.keepOpen?.();
     try {
       const url = await props.uploadFile(f, b.id);
       // Ersetzen: die neue Datei gilt, ein älterer Verweis fällt weg (ein Undo-Schritt)
       cmd.setBlockProps(store, [b.id], uploadedProps(url, f), label);
     } catch { notify(`“${f.name}” couldn’t be added. Try again.`);
-    } finally { setBusy(false); }
+    } finally { setBusy(false); release?.(); }
   };
   // Breite am Rand ziehen (wie Notion); gespeichert in Pixeln, ein Undo-Schritt beim Loslassen. Mittig wächst das Bild
   // nach beiden Seiten (doppelter Weg), sonst nur zur gezogenen Seite.
@@ -2359,7 +2411,7 @@ function useFileURL(raw: string | undefined): string | undefined {
   const { props } = useLiveCtx();
   const [src, setSrc] = useState<string | undefined>(raw && !raw.startsWith(ASSET_URL_PREFIX) ? raw : undefined);
   useEffect(() => {
-    if (!raw) return;
+    if (!raw) { setSrc(undefined); return; }
     if (!raw.startsWith(ASSET_URL_PREFIX) || !props.resolveFileUrl) { setSrc(raw); return; }
     let alive = true;
     void props.resolveFileUrl(raw).then((u) => { if (alive) setSrc(u); }).catch(() => undefined);
@@ -2408,9 +2460,10 @@ function FileBlock({ block: b }: { block: Block }) {
     const upload = async (f: File | undefined) => {
       if (!f || !props.uploadFile) return;
       setBusy(true);
+      const release = props.keepOpen?.();
       try { cmd.setBlockProps(store, [b.id], uploadedProps(await props.uploadFile(f, b.id), f), "Upload"); }
       catch { notify(`“${f.name}” couldn’t be added. Try again.`); }
-      finally { setBusy(false); }
+      finally { setBusy(false); release?.(); }
     };
     return (
       <div className="bx2-embed bx2-image" data-embed="" contentEditable={false}>
@@ -2890,7 +2943,7 @@ function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number;
             {st.kind === "addPage" ? (
               <>
                 <BasedButton label={st.targetID ? dbTitle(st.targetID) : "Choose a database…"} onClick={() => setPicking({ step: i, kind: "database" })} />
-                <input className="bx2-link-input" aria-label="Page name" placeholder="Page name" defaultValue={st.title ?? ""}
+                <input className="bx2-link-input" aria-label="Page name" placeholder="Page name" key={"t" + (st.title ?? "")} defaultValue={st.title ?? ""}
                   onBlur={(e) => { if ((st.title ?? "") !== e.target.value) change(i, { title: e.target.value }); }} />
               </>
             ) : null}
@@ -2903,11 +2956,11 @@ function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number;
               </select>
             ) : null}
             {st.kind === "openURL" ? (
-              <input className="bx2-link-input" aria-label="Link" placeholder="https://…" defaultValue={st.url ?? ""}
+              <input className="bx2-link-input" aria-label="Link" placeholder="https://…" key={"u" + (st.url ?? "")} defaultValue={st.url ?? ""}
                 onBlur={(e) => { if ((st.url ?? "") !== e.target.value.trim()) change(i, { url: e.target.value.trim() }); }} />
             ) : null}
             {st.kind === "confirm" ? (
-              <input className="bx2-link-input" aria-label="Message" placeholder="Are you sure?" defaultValue={st.message ?? ""}
+              <input className="bx2-link-input" aria-label="Message" placeholder="Are you sure?" key={"m" + (st.message ?? "")} defaultValue={st.message ?? ""}
                 onBlur={(e) => { if ((st.message ?? "") !== e.target.value) change(i, { message: e.target.value }); }} />
             ) : null}
             {st.kind === "insertBlocks" ? <span className="bx2-muted">Inserts the blocks below after the button.</span> : null}
@@ -3814,7 +3867,7 @@ function DatePopover({ state, onChange, onClose }: { state: { id: string; from: 
   );
 }
 // `trigger`: „@“ (Seiten und Daten) oder „[[“ (nur Seiten, wie im alten Editor).
-interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[] }
+interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[]; /** Suche, zu der `items` gehört. */ found?: string; /** Enter gedrückt, bevor die Treffer da waren. */ enter?: boolean }
 
 function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoose: (r: MentionItem) => void; onHover: (i: number) => void }) {
   const firstDate = state.items.findIndex((x) => x.kind === "date");
@@ -3867,8 +3920,17 @@ function LinkPopover({ x, y, value, onDone }: { x: number; y: number; value: str
         onKeyDown={(e) => {
           if (e.key === "Enter") { e.preventDefault(); onDone(v); }
           else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onDone(undefined); }
-        }} onBlur={() => onDone(undefined)} />
-      {value ? <button type="button" className="bx2-menu-item" onPointerDown={(e) => e.preventDefault()} onClick={() => onDone("")}><span className="bx2-menu-text">Remove link</span></button> : null}
+        }} onBlur={(e) => {
+          // Nur die App gewechselt, um die Adresse zu kopieren: offen lassen.
+          const doc = e.currentTarget.ownerDocument;
+          if (doc.hasFocus() && doc.activeElement !== e.currentTarget) onDone(undefined);
+        }} />
+      {value ? (["Open link", "Remove link"] as const).map((label) => (
+        <button key={label} type="button" className="bx2-menu-item" onPointerDown={(e) => e.preventDefault()}
+          onClick={(e) => { if (label === "Remove link") { onDone(""); return; } followLink(e.currentTarget.ownerDocument, value); onDone(undefined); }}>
+          <span className="bx2-menu-text">{label}</span>
+        </button>
+      )) : null}
     </div>
   );
 }

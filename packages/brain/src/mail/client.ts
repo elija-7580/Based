@@ -61,9 +61,9 @@ export function httpMailApi(opts: MailHttpOptions): MailApi {
   const id = encodeURIComponent;
   /** Texte der zuletzt geholten Unterhaltung; beim Auffrischen schickt der Server sie nicht noch einmal. */
   let last: { id: string; texts: string; messages: Map<string, { text: string; html?: string | undefined }> } | undefined;
-  const thread = async (t: string): Promise<MailThread> => {
+  const thread = async (t: string, opts: { drafts?: boolean } = {}): Promise<MailThread> => {
     const known = last?.id === t ? last : undefined;
-    const got = await call<{ thread: MailThread; texts?: string; same?: boolean }>("GET", `/mail/v1/threads/${id(t)}${query({ have: known?.texts })}`);
+    const got = await call<{ thread: MailThread; texts?: string; same?: boolean }>("GET", `/mail/v1/threads/${id(t)}${query({ have: known?.texts, drafts: opts.drafts })}`);
     if (!got.same) {
       last = got.texts ? { id: t, texts: got.texts, messages: new Map(got.thread.messages.map((m) => [m.id, { text: m.text, ...(m.html !== undefined ? { html: m.html } : {}) }])) } : undefined;
       return got.thread;

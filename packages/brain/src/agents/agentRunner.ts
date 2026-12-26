@@ -145,7 +145,7 @@ export interface AgentRunnerOptions {
 export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Answer the request directly in the requested format. Use workspace tools only when needed, then report the result and affected pages. Stay within the task. The user reads only your last message: make it the complete result, never an announcement of what you are about to do.";
 
 export class AgentRunner {
-  private readonly owner: string;
+  private owner: string;
   private stopped = false;
   private running = new Map<string, AbortController>();
   /** Läufe, deren Übernahme gerade läuft: sie zählen schon als belegter Platz. */
@@ -158,6 +158,11 @@ export class AgentRunner {
 
   constructor(private readonly o: AgentRunnerOptions) {
     this.owner = o.owner ?? "agents-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  /** Neue Kennung, solange noch nichts läuft (ein duplizierter Tab hat die Kennung des ersten geerbt). */
+  rename(owner: string) {
+    if (!this.running.size && !this.claiming.size) this.owner = owner;
   }
 
   private now = () => (this.o.now ?? Date.now)();

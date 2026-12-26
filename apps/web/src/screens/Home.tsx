@@ -351,10 +351,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     });
 
   const stopRun = (runID: string) =>
-    act(async () => {
-      rt.agents.cancel(runID);
-      await client.agents({ op: "updateRun", id: runID, patch: { status: "cancelled", lease: null } });
-    });
+    act(() => rt.stopRun(runID));
 
   const saveAsPage = (card: AnsweredCard) =>
     act(async () => {

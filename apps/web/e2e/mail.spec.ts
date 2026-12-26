@@ -2062,3 +2062,21 @@ test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der 
   await page.keyboard.press("Escape");
   await expect(fill).toBeHidden();
 });
+
+test("Eine Antwort als Entwurf: steht nicht in der Unterhaltung und lässt sich aus Drafts fortsetzen", async ({ page }) => {
+  await start(page, { accounts: 1 });
+  await row(page, "Offsite planning").click();
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await page.keyboard.press("r");
+  const composer = page.getByTestId("mail-composer");
+  await expect(composer.getByLabel("Message")).toBeFocused();
+  await page.keyboard.insertText("Half an answer");
+  await composer.getByRole("button", { name: "Save draft" }).click();
+  await expect(composer).toHaveCount(0);
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await back(page);
+  await openView(page, "Drafts");
+  await row(page, "Offsite planning").click();
+  await page.getByRole("button", { name: "Continue draft" }).first().click();
+  await expect(page.getByTestId("mail-composer").getByLabel("Message")).toContainText("Half an answer");
+});

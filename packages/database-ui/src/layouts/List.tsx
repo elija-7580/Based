@@ -52,7 +52,7 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
   task: TaskRow | undefined;
   row: Block; props: PropertySchema[]; agent: boolean; icons: boolean; onMenu: (row: Block, el: HTMLElement) => void;
   groupID: string | null; drag: DragRow; drop: string | undefined; onEdit: EditProp | undefined;
-  onTool: ((row: Block, tool: RowTool) => void) | undefined;
+  onTool: ((row: Block, tool: RowTool, byKey?: boolean) => void) | undefined;
   /** Zeilen der App (Runs) legt nur ein Lauf an: dort fehlt „Duplicate“. */
   canDuplicate: boolean;
 }) {
@@ -74,7 +74,7 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
         if (!onTool || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || !(e.target as Element).matches(".dbui-list-title")) return;
         const tool: RowTool | null = e.key.toLowerCase() === "d" ? "duplicate" : e.key === "Backspace" ? "delete" : null;
         if (!tool) return;
-        e.preventDefault(); e.stopPropagation(); onTool(row, tool);
+        e.preventDefault(); e.stopPropagation(); onTool(row, tool, true);
       }}>
       {agent ? <span className="dbui-agent-bar" role="img" aria-label="Changed by Based" /> : <span className="dbui-agent-bar off" aria-hidden />}
       {task && <span className="dbui-list-check"><Check checked={done} label={`${done ? "Reopen" : "Complete"} ${rowTitle(row)}`} onToggle={task.onToggle && (() => task.onToggle!(row, !done))} /></span>}
@@ -233,7 +233,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     };
   } } : undefined);
   /** Duplizieren oder Löschen aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫; nach dem Löschen steht der Fokus auf der Nachbarzeile. */
-  const tool = useRef<(row: Block, t: RowTool) => void>(() => undefined);
+  const tool = useRef<(row: Block, t: RowTool, byKey?: boolean) => void>(() => undefined);
   // Handy: Serieneingabe wie in der Tabelle, und nur dort, wo die neue Zeile auch am sichtbaren Ende landet.
   const typeToEdit = useContext(TypeToEdit);
   const canAppend = stacked && !locked && typeToEdit && !scope && !search && !view.sorts?.length && !view.filter?.items.length
@@ -258,16 +258,19 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     setEntering(false);
     if (returnFocus) requestAnimationFrame(() => [...(wrap.current?.querySelectorAll<HTMLElement>(".dbui-list-title") ?? [])].at(-1)?.focus());
   };
-  tool.current = (row, t) => {
-    if (t === "duplicate") { if (hasAppRows(store, db)) return; dbops.duplicateRows(store, [row.id]); return; }
-    const order = result.rows.map((r) => r.id);
-    const k = order.indexOf(row.id);
-    const next = order[k + 1] ?? order[k - 1];
-    deleteRows(store, [row.id]);
-    setDeleted(justDeleted(store, 1));
+  tool.current = (row, t, byKey) => {
+    // Tasten gelten der Auswahl, das Werkzeug einer Zeile dieser Zeile (und der Auswahl, wenn sie dazugehört).
+    const ids = pick.has(row.id) || (byKey && pick.ids.length) ? [...pick.ids] : [row.id];
+    if (t === "duplicate") { if (hasAppRows(store, db)) return; dbops.duplicateRows(store, ids); return; }
+    const all = order(), rest = all.filter((id) => !ids.includes(id) || id === row.id);
+    const k = rest.indexOf(row.id);
+    const next = ids.includes(row.id) ? rest[k + 1] ?? rest[k - 1] : row.id;
+    deleteRows(store, ids);
+    pick.clear();
+    setDeleted(justDeleted(store, ids.length));
     if (next) requestAnimationFrame(() => wrap.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(next)}"] .dbui-list-title`)?.focus());
   };
-  const onTool = useMemo(() => (locked || touchOnly() ? undefined : (row: Block, t: RowTool) => tool.current(row, t)), [locked]);
+  const onTool = useMemo(() => (locked || touchOnly() ? undefined : (row: Block, t: RowTool, byKey?: boolean) => tool.current(row, t, byKey)), [locked]);
   // Mehrere auf einmal, in der Reihenfolge der Gruppen; am Telefon wischt man stattdessen.
   const order = useCallback(() => (result.groups ? [...new Set(result.groups.flatMap((g) => g.rows.map((r) => r.id)))] : result.rows.map((r) => r.id)), [result]);
   const markDone = (ids: string[]) => {

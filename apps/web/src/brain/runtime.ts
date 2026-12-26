@@ -118,6 +118,8 @@ export class BrainChat {
 
   setDraft(text: string) {
     const s = this.settings.getState();
+    // Anderer Text, andere Frage: Hinweis und Wahl galten dem vorigen.
+    if (text !== this.state.draft) this.dismissPrivacyCheck();
     const sensitive = text.trim() ? this.find(text) : [];
     if (text.trim() === "") {
       if (this.routeTimer) clearTimeout(this.routeTimer);
@@ -164,7 +166,8 @@ export class BrainChat {
     this.set({ redactOnce: on });
   }
 
-  private decision: "raw" | "redact" | undefined;
+  /** `seen`: was der Hinweis gezeigt hat; nur dafür gilt „Send anyway“. */
+  private decision: { choice: "raw" | "redact"; seen: ReadonlySet<string> } | undefined;
   private raw: string[] = [];
 
   /**
@@ -176,8 +179,9 @@ export class BrainChat {
     this.raw = [];
     if (!s.check) return true;
     const hits = this.find(text);
-    const g = privacyGate({ hits: hits.length, reach, redactAlways: s.enabled || this.state.redactOnce, decision: this.decision });
-    if (g === "send" && this.decision === "raw" && reach !== "local") this.raw = hits.map((h) => h.value);
+    const d = this.decision, decision = d?.choice === "raw" && !hits.every((h) => d.seen.has(h.value)) ? undefined : d?.choice;
+    const g = privacyGate({ hits: hits.length, reach, redactAlways: s.enabled || this.state.redactOnce, decision });
+    if (g === "send" && decision === "raw" && reach !== "local") this.raw = hits.map((h) => h.value);
     this.decision = undefined;
     if (g === "ask") {
       this.set({ privacyCheck: { text, hits } });
@@ -190,7 +194,7 @@ export class BrainChat {
 
   /** Wahl im Hinweis; die nächste Sendung dieser Nachricht nimmt sie (ChatView löst das Senden aus). */
   decide(d: "raw" | "redact") {
-    this.decision = d;
+    this.decision = { choice: d, seen: new Set(this.state.privacyCheck?.hits.map((h) => h.value)) };
     this.set({ privacyCheck: undefined });
   }
 

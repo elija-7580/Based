@@ -792,6 +792,11 @@ export class StoreClient {
   }
 
   /** @internal */
+  /** Eine offene Seite offen halten, bis eine Arbeit an ihr fertig ist (Hochladen, Suche). */
+  holdPage(pageID: string): () => void {
+    return this.replicas.get(pageID)?.hold() ?? (() => undefined);
+  }
+
   _release(r: PageReplica) {
     if (this.replicas.get(r.pageID) !== r) return;
     this.replicas.delete(r.pageID);

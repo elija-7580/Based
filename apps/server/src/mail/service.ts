@@ -2012,13 +2012,13 @@ export class MailService implements MailApi {
   }
 
   /** Die Nachrichten einer Unterhaltung, wie man sie liest: ohne Papierkorb, Spam und Entwürfe, jede Mail einmal. */
-  private conversation(id: string, bodies = true): MessageRow[] {
+  private conversation(id: string, bodies = true, drafts = false): MessageRow[] {
     const linked = this.linkedThread(id);
     const all = (bodies ? this.store.threadMessages(linked.thread) : this.store.threadHeads(linked.thread)).filter((m) => linked.account === undefined || m.accountId === linked.account);
     if (all.length === 0) return [];
     const roles = new Map(this.store.folders(all[0]!.accountId).map((f) => [f.path, f.role]));
     // Papierkorb, Spam und Entwürfe gehören nicht in die Unterhaltung – außer sie besteht nur daraus.
-    const hidden = (m: MessageRow) => { const r = roles.get(m.folder); return r === "trash" || r === "junk" || r === "drafts"; };
+    const hidden = (m: MessageRow) => { const r = roles.get(m.folder); return r === "trash" || r === "junk" || (r === "drafts" && !drafts); };
     const visible = all.some((m) => !hidden(m)) ? all.filter((m) => !hidden(m)) : all;
     // Dieselbe Mail in zwei Ordnern (Gmail: Posteingang und Alle Nachrichten) nur einmal; der Posteingang gewinnt.
     const rank = (m: MessageRow) => ["inbox", "sent", "other", "archive", "drafts", "junk", "trash"].indexOf(roles.get(m.folder) ?? "other");
@@ -2045,8 +2045,9 @@ export class MailService implements MailApi {
     return { ids: [...out], threads };
   }
 
-  async thread(id: string): Promise<MailThread> {
-    const rows = this.conversation(id);
+  /** `drafts`: gesicherte Entwürfe mitgeben, sonst wäre eine gesicherte Antwort im Ordner Drafts nicht zu sehen (Prüfung 26.12.2026, C07-1). */
+  async thread(id: string, opts: { drafts?: boolean } = {}): Promise<MailThread> {
+    const rows = this.conversation(id, true, opts.drafts);
     if (rows.length === 0) throw new MailError("This conversation does not exist (it may have been moved or deleted).", 404);
     const messages: MailMessage[] = [];
     // Alle fehlenden Inhalte zugleich anfordern, dann der Reihe nach einsammeln.

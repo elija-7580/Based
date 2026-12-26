@@ -415,3 +415,20 @@ describe("Speicher-Modus bei laufendem Sync (BSD-287)", () => {
     expect(st.detail).toContain("OPFS busy");
   });
 });
+
+describe("Große Datei, langsames Netz (Prüfung 26.12.2026)", () => {
+  it("ein hängender Upload hält Texte nicht länger als kurz auf", async () => {
+    const server = fakeServer(), pushed: string[] = [];
+    const d = device((async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = new URL(String(input)).pathname;
+      if (init?.method === "PUT") return new Promise<Response>((_ok, no) => init.signal?.addEventListener("abort", () => no(new DOMException("aborted", "AbortError"))));
+      if (path === "/sync/v2/push") pushed.push(typeof init?.body === "string" ? init.body : new TextDecoder().decode(init?.body as Uint8Array));
+      return server.fetcher(input, init);
+    }) as typeof fetch);
+    await d.client.init({ sync });
+    await d.client.assetPut("film.png", png(5000).slice().buffer, "image/png");
+    await d.client.command({ op: "createPage", title: "Written meanwhile" } as never);
+    await expect.poll(() => pushed.length, { timeout: 6000 }).toBeGreaterThan(0);
+  }, 10_000);
+});
+

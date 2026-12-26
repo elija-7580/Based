@@ -104,14 +104,21 @@ export function taskSafety(ctx: PlanningContext, projectID?: string, minConfiden
 }
 
 export class TaskRunner {
-  private readonly owner: string;
+  private owner: string;
   private inFlight = new Map<string, Promise<void>>();
   private abort = new AbortController();
+  /** Je Auftrag, damit „Stop“ nur diesen einen beendet. */
+  private stops = new Map<string, AbortController>();
   /** Pause nach Überlast oder Limit, nur im Speicher: ein Neustart darf sofort wieder fragen. */
   private pauses = new Map<string, { tries: number; until: number }>();
 
   constructor(private readonly o: TaskRunnerOptions) {
     this.owner = o.owner ?? "runner-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  /** Neue Kennung, solange noch nichts läuft (ein duplizierter Tab hat die Kennung des ersten geerbt). */
+  rename(owner: string) {
+    if (!this.inFlight.size) this.owner = owner;
   }
 
   /** Eingabe → Auftrag (zuerst gespeichert, auch offline) → im Hintergrund planen. */
@@ -172,6 +179,12 @@ export class TaskRunner {
   stop() {
     this.abort.abort();
     this.abort = new AbortController();
+  }
+
+  /** „Stop“ an einem Auftrag: die laufende Anfrage ans Modell endet, danach beginnt hier nichts mehr. Wartet, bis er ruht. */
+  async cancel(id: string): Promise<void> {
+    this.stops.get(id)?.abort();
+    await this.inFlight.get(id);
   }
 
   // MARK: Knöpfe der Karte
@@ -270,7 +283,9 @@ export class TaskRunner {
   private async process(id: string): Promise<void> {
     const b = this.o.backend;
     // Das Signal dieses Laufs: `stop()` setzt für spätere Aufträge ein neues ein.
-    const stop = this.abort.signal;
+    const own = new AbortController();
+    this.stops.set(id, own);
+    const stop = AbortSignal.any([this.abort.signal, own.signal]);
     if (!!(await b.task(id)).data.serverRequest !== !!this.o.serverProjects) return;
     if (!(await b.claim(id, this.owner, TASK_LEASE_SECONDS))) return;
     // Solange dieser Prozess am Auftrag arbeitet, verlängert er die Lease. Wird er geschlossen, läuft sie nach zwei
@@ -348,6 +363,7 @@ export class TaskRunner {
               break;
             }
             this.pauses.delete(id);
+            if (stop.aborted) return;
             const r = assess(attempt.parse.plan, taskSafety(await b.planningContext(), t.data.projectID, this.o.minConfidence));
             await b.apply(id, { type: "planned", plan: attempt.parse.plan, decisions: r.decisions, next: r.next, ...(r.question ? { question: r.question } : {}), ...(r.proposal ? { proposal: r.proposal } : {}) });
             break;
@@ -363,6 +379,7 @@ export class TaskRunner {
       }
     } finally {
       clearInterval(renew);
+      this.stops.delete(id);
       await b.release(id, this.owner).catch(() => undefined);
     }
   }

@@ -1,7 +1,7 @@
 // BSD-226: Aufnahmedienst der Meeting-Notizen mit Fake-Aufnahme, festem Transkript und ScriptedEngine.
 import { describe, expect, it } from "vitest";
 import {
-  createMeeting, findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, MemoryPersistence, citations, recordingCutNote, updateMeeting, WorkspaceStore,
+  createMeeting, findMeetingSection, meetingInfo, meetingSummaryTexts, meetingTranscript, MemoryPersistence, citations, micLostNote, recordingCutNote, updateMeeting, WorkspaceStore,
   type AudioTrackRole,
 } from "@based/core";
 import {
@@ -14,6 +14,7 @@ class FakeCapture implements AudioCapture {
   paused = false;
   get target() { return this.opts.meeting; }
   constructor(readonly roles: AudioTrackRole[], private readonly opts: CaptureOptions, readonly warning?: string) {}
+  end() { this.opts.onEnded?.(); }
   advance(seconds: number) {
     const start = this.t;
     if (!this.paused) this.t += seconds;
@@ -321,5 +322,42 @@ describe("Abgerissene Aufnahme", () => {
     await rec.start(store, m);
     expect(meetingInfo(store, m)!.error).toBeUndefined();
     await rec.stop();
+  });
+});
+
+describe("MeetingRecorder: Start und Mikrofon (Prüfung 26.12.2026)", () => {
+  it("zweimal Record, während noch nach dem Mikrofon gefragt wird: eine Aufnahme", async () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" });
+    const m = createMeeting(store, { parent: "w" });
+    let asked = 0, allow = () => {};
+    const rec = new MeetingRecorder({
+      capture: async (o) => { asked += 1; await new Promise<void>((r) => { allow = r; }); return new FakeCapture(["microphone"], o); },
+      saveAudio: async (t) => ({ id: "a", name: t.name, mime: t.mime }), tickMs: 0,
+    });
+    const first = rec.start(store, m), second = rec.start(store, m);
+    await second;
+    await expect.poll(() => asked).toBe(1);
+    allow();
+    await first;
+    expect(rec.getState().recording).toBe(true);
+    await rec.stop();
+    // Danach geht ein neuer Start wieder.
+    const again = rec.start(store, m);
+    await expect.poll(() => asked).toBe(2);
+    allow();
+    await again;
+    expect(rec.getState().recording).toBe(true);
+    await rec.stop();
+  });
+
+  it("Mikrofon abgezogen: die Aufnahme endet, das Bisherige ist gesichert, und der Block sagt warum", async () => {
+    const { rec, store, m, cap, saved } = setup({ transcriber: false });
+    await rec.start(store, m);
+    cap().advance(12);
+    cap().end();
+    await expect.poll(() => meetingInfo(store, m)?.status).toBe("done");
+    expect(rec.getState().recording).toBe(false);
+    expect(saved).toHaveLength(1);
+    expect(meetingInfo(store, m)).toMatchObject({ duration: 12, error: micLostNote("0:12") });
   });
 });

@@ -48,7 +48,7 @@ export class BoardPdfCache {
   private queue: Promise<void> = Promise.resolve();
   private clock = 0;
   private dead = false;
-  constructor(private readonly resolve: (ref: string) => Promise<string> | undefined, private readonly onLoad: () => void) {}
+  constructor(private readonly resolve: (ref: string, wanted: () => boolean) => Promise<string> | undefined, private readonly onLoad: () => void) {}
 
   /**
    * Die Seite als Bild, mindestens `pxWidth` breit (auf Stufen gerundet, damit Zoomen nicht ständig neu rechnet).
@@ -66,8 +66,11 @@ export class BoardPdfCache {
     if (!want) {
       this.pages.set(key(tier), { at: ++this.clock, tier, state: "loading" });
       // Zuerst schnell eine kleine Fassung, dann die gewünschte.
-      if (!best && tier > TIERS[0]) { this.pages.set(key(TIERS[0]), { at: ++this.clock, tier: TIERS[0], state: "loading" }); this.render(ref, page, TIERS[0], key(TIERS[0])); }
-      this.render(ref, page, tier, key(tier));
+      if (!best && tier > TIERS[0]) { this.pages.set(key(TIERS[0]), { at: ++this.clock, tier: TIERS[0], state: "loading" }); void this.render(ref, page, TIERS[0], key(TIERS[0])); }
+      void this.render(ref, page, tier, key(tier));
+    } else if (want.state === "failed") {
+      // Nach einer Weile noch einmal versuchen (die Datei kommt vielleicht erst vom Server).
+      if (++this.clock - want.at > 600) this.pages.delete(key(tier));
     } else want.at = ++this.clock;
     if (best) best.at = ++this.clock;
     return (want?.canvas ?? best?.canvas);
@@ -77,7 +80,7 @@ export class BoardPdfCache {
     let d = this.docs.get(ref);
     if (!d) {
       d = (async () => {
-        const url = await this.resolve(ref);
+        const url = await this.resolve(ref, () => !this.dead);
         if (!url) throw new Error("no file store");
         const data = await (await fetch(url)).arrayBuffer();
         return (await pdfjs()).getDocument({ data }).promise;
@@ -91,18 +94,23 @@ export class BoardPdfCache {
   /** Eine Seite als JPEG (base64), für eine Hülle, die selbst zeichnet und ihre Bilder selbst hält. `undefined`: nicht zu lesen. */
   async picture(ref: string, page: number, width = TIERS[2]): Promise<string | undefined> {
     const key = `${ref}#${page}@${width}`;
-    if (!this.pages.get(key)?.canvas) { this.pages.set(key, { at: ++this.clock, tier: width, state: "loading" }); this.render(ref, page, width, key); }
+    if (!this.pages.get(key)?.canvas) { this.pages.set(key, { at: ++this.clock, tier: width, state: "loading" }); await this.render(ref, page, width, key); }
     await this.queue;
     const made = this.pages.get(key)?.canvas?.toDataURL("image/jpeg", 0.88).split(",")[1];
     if (!made) this.pages.delete(key);
     return made;
   }
 
-  private render(ref: string, page: number, width: number, key: string) {
-    this.queue = this.queue.then(async () => {
+  /**
+   * Geladen wird nebeneinander, gezeichnet nacheinander: eine Datei, die noch unterwegs ist, hält die anderen nicht auf.
+   */
+  private async render(ref: string, page: number, width: number, key: string) {
+    const doc = await this.doc(ref).catch(() => undefined);
+    await (this.queue = this.queue.then(async () => {
       if (this.dead) return;
       try {
-        const p = await (await this.doc(ref)).getPage(page);
+        if (!doc) throw new Error("not readable");
+        const p = await doc.getPage(page);
         const base = p.getViewport({ scale: 1 });
         const viewport = p.getViewport({ scale: width / base.width });
         const canvas = document.createElement("canvas");
@@ -115,9 +123,9 @@ export class BoardPdfCache {
         this.onLoad();
       } catch {
         const e = this.pages.get(key);
-        if (e && !this.dead) e.state = e.canvas ? "ready" : "failed";
+        if (e && !this.dead) { e.state = e.canvas ? "ready" : "failed"; e.at = ++this.clock; }
       }
-    });
+    }));
   }
 
   private evict() {

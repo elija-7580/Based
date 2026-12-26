@@ -40,6 +40,7 @@ export type AgentAction =
   | { op: "addTaskUsage"; id: string; usage: { inputTokens: number; outputTokens: number; costUSD: number }; model?: string }
   | { op: "execute"; id: string; confirmed?: boolean }
   | { op: "undo"; id: string }
+  | { op: "stopRun"; id: string }
   | { op: "fileNote"; id: string; reason: string; dismiss?: boolean }
   | { op: "deleteTask"; id: string }
   | { op: "planningContext" }
@@ -315,6 +316,7 @@ export class AgentHost {
       case "addTaskUsage": return s.addTaskUsage(a.id, a.usage, a.model);
       case "execute": return this.checked(() => s.execute(a.id, a.confirmed));
       case "undo": return this.checked(() => s.undo(a.id));
+      case "stopRun": return this.checked(() => s.stopRun(a.id));
       case "fileNote": return this.checked(() => s.fileNote(a.id, a.reason, a.dismiss));
       case "deleteTask": return s.deleteTask(a.id);
       case "planningContext": return s.planningContext();

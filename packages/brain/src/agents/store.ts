@@ -29,6 +29,7 @@ import { scheduledRun } from "./agentRunner.js";
 import { AGENT_INSTRUCTIONS_MAX, AGENT_NAME_MAX, AGENT_ROLE_MAX, agentName, agentSystem, assignmentTitle, SQUAD_MEMBERS_MAX, squadLeadSystem, squadMembers } from "./squads.js";
 import { computeWaves, PLAN_NODES_MAX, PLAN_TYPE, planFromTemplate, validatePlan, type AgentPlanData, type PlanNode } from "./graph.js";
 import { newTask, readTask, TASK_TYPE, taskTitle, transition, type TaskData, type TaskEvent } from "./task.js";
+import { isFinished } from "./taskState.js";
 
 /** Rank IDs only. The store remains the authority on what can enter a prompt. */
 export type RankAgentFacts = (query: string, eligible: ReadonlySet<string>) => Promise<readonly string[]>;
@@ -417,7 +418,7 @@ export class AgentStore {
     this.writeTask(id, next);
     // Run des Hauptagenten folgt dem Auftrag
     if (next.runID && (next.state === "done" || next.state === "failed" || next.state === "filed" || next.state === "question" || next.state === "proposal")) {
-      const status: RunData["status"] = next.state === "done" || next.state === "filed" ? "done" : next.state === "failed" ? "failed" : "needsYou";
+      const status: RunData["status"] = event.type === "stop" ? "cancelled" : next.state === "done" || next.state === "filed" ? "done" : next.state === "failed" ? "failed" : "needsYou";
       this.updateRun(next.runID, { status, ...(next.result ? { result: next.result } : next.error ? { result: next.error } : {}) });
     } else if (next.runID && (event.type === "retry" || next.state === "delegated")) {
       this.updateRun(next.runID, { retry: event.type === "retry", status: "running", result: next.result ?? "" });
@@ -540,6 +541,20 @@ export class AgentStore {
     const t = this.task(id);
     const noteID = fileAsNote(this.store, id, t.data.input);
     return this.apply(id, dismiss ? { type: "dismiss", noteID } : { type: "filed", noteID, reason });
+  }
+
+  /**
+   * „Stop“ an einem Lauf. Der Lauf des Hauptagenten folgt seinem Auftrag: ohne dessen Ende liefe er weiter und
+   * überschriebe „cancelled“ (Prüfung 26.12.2026, C05-3). Weitergegebene Läufe enden mit.
+   */
+  stopRun(id: string): Rec<RunData> | undefined {
+    const run = this.run(id), taskID = run?.data.taskID;
+    const task = run?.data.kind === "main" && taskID ? this.taskView(taskID)?.data : undefined;
+    if (!task || !taskID || task.runID !== id || isFinished(task.state)) return this.updateRun(id, { requireOpen: true, status: "cancelled", lease: null });
+    const steps = task.delegatedRunIDs ?? [];
+    this.apply(taskID, { type: "stop", noteID: fileAsNote(this.store, taskID, task.input) });
+    for (const step of steps) this.updateRun(step, { requireOpen: true, status: "cancelled", lease: null });
+    return this.run(id);
   }
 
   /** Korrektur als persönliches Beispiel (ADR 0013 §5): fließt als Few-Shot in künftige Pläne. */

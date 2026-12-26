@@ -207,7 +207,9 @@ export function PdfView({ bytes, name, startPage }: { bytes: ArrayBuffer; name: 
       keep.current = undefined;
       boxes.current = next;
       // Einmal nach dem ersten Layout: zur gewünschten Seite springen.
-      const first = start.current ? next[start.current - 1] : undefined;
+      // Erst in der Größe, die bleibt: solange „Fit width“ noch nicht gerechnet ist, läge die Seite gleich woanders.
+      const fits = !fit || !sizes || Math.abs(zoom - fitWidthScale(availableWidth(el), Math.max(...sizes.map((s) => s.width)))) < 0.005;
+      const first = start.current && fits ? next[start.current - 1] : undefined;
       if (first) { el.scrollTop = first.top; start.current = undefined; }
       setPage(currentPage(next, el.scrollTop, el.clientHeight) || 1);
       // Die Textebene passt nicht mehr zum Maßstab: weg damit, das Bild bleibt als Platzhalter.

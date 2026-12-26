@@ -14,7 +14,7 @@ import { MAP_HEIGHTS } from "../map/geo.js";
 import { mapProperty } from "../layouts/Map.js";
 import { groupable, groupProperty } from "../layouts/shared.js";
 import { PropertyPicker } from "./PropertyPicker.js";
-import { Icon, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
+import { Icon, leaveOnEnter, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
 
 export const LAYOUTS = ["table", "board", "list", "gallery", "chart", "calendar", "timeline", "form", "map"];
 const LAYOUT_LABELS: Record<string, string> = { table: "Table", board: "Board", list: "List", gallery: "Gallery", chart: "Chart", calendar: "Calendar", timeline: "Timeline", dashboard: "Dashboard", form: "Form", map: "Map" };
@@ -197,10 +197,10 @@ function ChartSection({ view }: { view: DatabaseView }) {
       <Toggle label="Show legend" checked={c?.showLegend ?? true} onChange={(on) => set((x) => { x.showLegend = on; })} />
       <Toggle label="Sort by value" checked={c?.sortByValue ?? false} onChange={(on) => set((x) => { x.sortByValue = on; })} />
       <label className="dbui-field"><span className="dbui-field-label">Show top</span>
-        <input className="dbui-input small" type="number" min={0} aria-label="Limit" defaultValue={c?.limit ?? ""} onBlur={(e) => set((x) => { const n = Number(e.target.value); if (n > 0) x.limit = Math.floor(n); else delete x.limit; })} />
+        <input className="dbui-input small" type="number" min={0} aria-label="Limit" defaultValue={c?.limit ?? ""} onKeyDown={leaveOnEnter} onBlur={(e) => { const n = Math.max(0, Math.floor(Number(e.target.value) || 0)); if (n !== (c?.limit ?? 0)) set((x) => { if (n > 0) x.limit = n; else delete x.limit; }); }} />
       </label>
       <label className="dbui-field"><span className="dbui-field-label">Caption</span>
-        <input className="dbui-input" aria-label="Caption" defaultValue={c?.caption ?? ""} onBlur={(e) => set((x) => { const t = e.target.value.trim(); if (t) x.caption = t; else delete x.caption; })} />
+        <input className="dbui-input" aria-label="Caption" defaultValue={c?.caption ?? ""} onKeyDown={leaveOnEnter} onBlur={(e) => { const t = e.target.value.trim(); if (t !== (c?.caption ?? "")) set((x) => { if (t) x.caption = t; else delete x.caption; }); }} />
       </label>
     </section>
   );

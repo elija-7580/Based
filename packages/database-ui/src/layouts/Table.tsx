@@ -16,7 +16,7 @@ import { TableHistoryContext } from "../tableVisit.js";
 import { CellEditor } from "../cells/CellEditor.js";
 import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { CellView } from "../cells/CellView.js";
-import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
+import { ClearSearch, InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
 import { columnWidth, fillWidths, flatten, hasStoredWidths, lazyIndex, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
@@ -542,10 +542,11 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ row, anchor: el }), []);
   const onStatus = useCallback((row: Block, el: HTMLElement) => { setActive({ rowID: row.id, col: 0 }); setStage({ row, anchor: el }); }, []);
   /** Zeile duplizieren oder löschen – aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫. Gewählte Zeilen zählen mit. */
-  const rowAction = useRef<(rowID: string, tool: "duplicate" | "delete") => void>(() => undefined);
-  rowAction.current = (rowID, tool) => {
+  const rowAction = useRef<(rowID: string, tool: "duplicate" | "delete", byKey?: boolean) => void>(() => undefined);
+  rowAction.current = (rowID, tool, byKey) => {
     if (locked) return;
-    const ids = selected.has(rowID) ? [...selected] : [rowID];
+    // Tasten gelten der Auswahl, auch wenn die aktive Zelle daneben steht; das Werkzeug einer Zeile gilt dieser Zeile.
+    const ids = selected.has(rowID) || (byKey && selected.size) ? [...selected] : [rowID];
     if (tool === "duplicate") { if (appRows) return; dbops.duplicateRows(store, ids); return; }
     // Nach dem Löschen steht die aktive Zelle auf der nächsten Zeile (sonst auf der vorigen).
     if (active && ids.includes(active.rowID)) {
@@ -568,11 +569,24 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const activeRow = active?.rowID;
   useEffect(() => (activeRow ? () => { dropDraft(store, activeRow); } : undefined), [activeRow, store]);
 
+  const clearSearch = useContext(ClearSearch);
+  const uncovered = useRef<string | null>(null);
   // Neue Zeile: hinscrollen und den Titel bearbeiten, sobald sie gerendert ist.
   useEffect(() => {
     if (!pendingEdit) return;
     const i = rowIndex(pendingEdit);
-    if (i < 0) { typeAhead.current = null; setPendingEdit(null); return; }
+    if (i < 0) {
+      // Die neue Zeile gibt es, sie steht nur nicht da: Gruppe eingeklappt, hinter „Load more“ oder nicht in der Suche.
+      const groups = result.groups?.filter((g) => g.rows.some((r) => r.id === pendingEdit)) ?? [];
+      const there = groups.length > 0 || result.rows.some((r) => r.id === pendingEdit);
+      if (groups.length && groups.every((g) => collapsed.has(g.id))) { setCollapsed((s) => { const n = new Set(s); n.delete(groups[0]!.id); return n; }); return; }
+      const at = there && inline ? all.filter((it) => it.kind === "row").findIndex((it) => it.kind === "row" && it.row.id === pendingEdit) : -1;
+      if (at >= limit) { setLimit(at + 1); return; }
+      if (!there && search && clearSearch && uncovered.current !== pendingEdit) { uncovered.current = pendingEdit; clearSearch(); return; }
+      typeAhead.current = null;
+      setPendingEdit(null);
+      return;
+    }
     virtualizer.scrollToIndex(i, { align: "auto" });
     const id = requestAnimationFrame(() => {
       const titleCol = props.findIndex((p) => p.type === "title");
@@ -583,7 +597,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       setPendingEdit(null);
     });
     return () => cancelAnimationFrame(id);
-  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit, store]);
+  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit, store, result, collapsed, inline, all, limit, search, clearSearch]);
 
   useLayoutEffect(() => {
     if (!requestEdit) return;
@@ -783,7 +797,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       case "Backspace": case "Delete": {
         e.preventDefault();
         // ⌘⌫: die Zeile (bzw. die gewählten Zeilen) löschen, mit „Undo“ in der Leiste darüber.
-        if (mod && !locked) { rowAction.current(active.rowID, "delete"); break; }
+        if (mod && !locked) { rowAction.current(active.rowID, "delete", true); break; }
         if (isMulti(range)) { clearRange(range); break; }
         const p = props[active.col];
         if (p && !locked && canEdit(store, db, p)) setValue(store, active.rowID, p.id, null);
@@ -810,7 +824,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             break;
           }
           // Ohne Zellbereich bleibt ⌘D wie bisher „Zeile duplizieren“.
-          rowAction.current(active.rowID, "duplicate");
+          rowAction.current(active.rowID, "duplicate", true);
           break;
         }
         const p = props[active.col];
@@ -959,7 +973,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     } else setLiveWidths((m) => ({ ...(stored ? m : shown.current), ...m, [id]: w }));
   }, [store, view.id, stored, locked]);
 
-  const rowOrder = useMemo(() => result.rows.map((r) => r.id), [result.rows]);
+  // In der Reihenfolge, in der die Zeilen dastehen: gruppiert also Gruppe für Gruppe. Sonst wählte ⇧-Klick andere Zeilen
+  // als die dazwischen.
+  const rowOrder = useMemo(() => (result.groups ? [...new Set(result.groups.flatMap((g) => g.rows.map((r) => r.id)))] : result.rows.map((r) => r.id)), [result]);
   // Gelöschte oder herausgefilterte Zeilen fallen aus der Auswahl.
   useEffect(() => {
     if (!selected.size) return;

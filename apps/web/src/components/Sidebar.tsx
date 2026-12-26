@@ -84,6 +84,8 @@ interface Props {
 }
 
 interface Menu {
+  /** Zeile, in der das Menü aufging: dort öffnet „Rename“ das Feld (eine Seite kann mehrfach dastehen). */
+  key: string;
   id: string;
   x: number;
   y: number;
@@ -452,7 +454,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         picked={picked.has(row.id)}
         onPick={pick}
         favorite={outline?.favorites.includes(row.id) ?? false}
-        renaming={renaming === row.id && !row.key.startsWith("fav/")}
+        renaming={renaming === row.key}
         dropClass={dropClass}
         onOpen={open}
         onToggle={toggle}
@@ -461,7 +463,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         onMenu={(id, x, y) => {
           // Rechtsklick außerhalb der Auswahl: nur diese Seite.
           if (picked.size && !picked.has(id)) clearPicked();
-          setMenu({ id, x, y });
+          setMenu({ id, x, y, key: row.key });
         }}
         onRename={commitRename}
         onCancelRename={() => setRenaming(undefined)}
@@ -878,7 +880,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           canNest={outline?.nodes[menu.id]?.kind === "page"}
           onClose={() => setMenu(undefined)}
           onFavorite={(on) => void client.command({ op: "favorite", ids: [menu.id], on })}
-          onRename={() => setRenaming(menu.id)}
+          onRename={() => setRenaming(menu.key)}
           onAdd={() => void addInside(menu.id)}
           onMove={() => setMoving([menu.id])}
           onDuplicate={() => void client.command({ op: "duplicate", ids: [menu.id] })}

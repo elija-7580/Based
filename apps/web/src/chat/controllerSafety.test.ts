@@ -660,3 +660,43 @@ describe("Actions on an answer", () => {
     expect(turnOutcome([text])).toMatchObject({ status: "failed" });
   });
 });
+
+describe("A chat that went on elsewhere (review 26.12.2026)", () => {
+  const elsewhere = (host: ChatHost, id: string, text: string) => {
+    const before = host.chats.load(id).length;
+    host.handle({ op: "save", id, base: before, events: [{ type: "userMessage", text }, { type: "text", text: "Sure." }, { type: "result", text: "", isError: false }] as StoredChatEvent[] });
+  };
+
+  it("the open chat shows it, and the next message includes it", async () => {
+    const { c, host, say, seen, backend } = setup([[{ text: "One." }], [{ text: "Two." }]]);
+    const id = await say("first");
+    elsewhere(host, id, "from the phone");
+    c.follow(await backend.chatList());
+    await until(() => said(c.getState().events).includes("from the phone"));
+
+    elsewhere(host, id, "and one more");
+    await say("second");
+    expect(JSON.stringify(seen.at(-1)!.history)).toContain("and one more");
+    expect(c.getState().error).toBeUndefined();
+    expect(said(host.chats.load(id))).toEqual(["first", "One.", "from the phone", "Sure.", "and one more", "Sure.", "second", "Two."]);
+  });
+});
+
+describe("Running a plan that sends something out", () => {
+  it("asks on a card before that step", async () => {
+    const { c, backend, say, titles } = setup([[page("One"), { tool: "trash_forever", input: { ids: ["x"] } }, { text: "The plan." }]], { permission: "plan" });
+    const specs = backend.chatToolSpecs, tool = backend.chatTool, ran: string[] = [];
+    backend.chatToolSpecs = async () => { const s = await specs(); return { ...s, specs: [...s.specs, { name: "mail_send", description: "", inputSchema: {} }], write: [...s.write, "mail_send"] }; };
+    backend.chatTool = async (name, input) => { ran.push(name); return name === "mail_send" ? { text: "sent", isError: false } : tool(name, input); };
+    await say("plan it");
+    const plan = c.getState().plan!;
+    plan.steps.splice(1, plan.steps.length, { name: "mail_send", arguments: { to: "ann@example.org" } });
+    const run = c.runPlan();
+    await until(() => c.getState().approvals.length === 1);
+    expect(titles()).toContain("One");
+    expect(ran).not.toContain("mail_send");
+    c.answer(c.getState().approvals[0]!.key, false);
+    await run;
+    expect(ran).not.toContain("mail_send");
+  });
+});
