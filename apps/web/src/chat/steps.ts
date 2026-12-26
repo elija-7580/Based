@@ -5,7 +5,9 @@
 // ganz schlimm aus“). Ein Werkzeug heißt, was es tut („Read mail“), nicht wie es im Protokoll steht
 // („based: mail_list execute“); gleiche Schritte hintereinander stehen einmal mit Anzahl. Rein, ohne DOM.
 import { createdPageID } from "./artifacts.js";
-import { BRAIN_TOOL_LABELS, toolSummary, type ChatPart, type JSONValue, type ToolCall } from "@based/brain";
+import { basedTool, BRAIN_TOOL_LABELS, toolOf, toolSummary, type ChatPart, type JSONValue, type ToolCall } from "@based/brain";
+
+export { basedTool, toolOf };
 
 const LABELS: Record<string, string> = {
   search: "Search", calendar_events: "Read calendar", workspace_calendar_find: "Find events", workspace_calendar_free: "Find free times",
@@ -45,28 +47,6 @@ const WRITE_NAMES = new Set(["find_replace"]);
 const READ_KINDS = new Set(["read", "search", "fetch", "think"]);
 
 const obj = (v: JSONValue | undefined): Record<string, JSONValue> | undefined => (v !== null && typeof v === "object" && !Array.isArray(v) ? v : undefined);
-
-/**
- * Der Name des Based-Werkzeugs hinter dem, was ein Agent meldet: „based: mail_list“ (Codex), „mcp__based__mail_list“
- * (Claude Code), „based.mail_list“. `undefined`, wenn es kein Based-Werkzeug ist (dann ist der Titel schon ein Satz).
- */
-export function basedTool(name: string): string | undefined {
-  const m = /^(?:based\s*[:./]\s*|mcp__based__)([a-z][a-z0-9_]*)$/i.exec(name.trim());
-  if (m) return m[1]!.toLowerCase();
-  return /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(name) ? name : undefined;
-}
-
-/**
- * Werkzeug und Angaben hinter einem Schritt. „run_tool“ ist nur die Tür zu allen weiteren Werkzeugen: gezeigt wird, was
- * dahinter läuft („Move to Trash“), nie die Tür selbst.
- */
-export function toolOf(name: string, input?: JSONValue): { tool: string | undefined; args: Record<string, JSONValue> | undefined } {
-  const tool = basedTool(name), given = obj(input), raw = obj(given?.rawInput);
-  const args = typeof given?.kind === "string" ? obj(raw?.arguments) ?? raw : given;
-  if (tool !== "run_tool" || typeof args?.name !== "string") return { tool, args };
-  const inner = basedTool(args.name);
-  return inner && inner !== "run_tool" ? { tool: inner, args: obj(args.args) } : { tool, args: undefined };
-}
 
 /** „crm_pipeline_list“ → „List crm pipeline“; ohne erkennbares Tätigkeitswort bleibt die Reihenfolge. */
 export function humanize(tool: string): string {
