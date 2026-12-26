@@ -2,10 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Zweite Spalte (Elijá 26.12.2026): Name des Bereichs als Kopf, Leiste eine Farbe bis zum Fensterrand, bei Agents nur die
-// täglichen Orte und der Rest unter „More“, eine Zeile je Chat nach Tagen, Suche als Zeichen, Skills als eigener Ort.
+// täglichen Orte und der Rest unter „More“, eine Zeile je Chat nach Tagen, Suche als Zeichen. Skills: team-skills.spec.ts.
 import { expect, test, type Page } from "@playwright/test";
-
-const SKILL = "---\nname: tidy-notes\ndescription: Tidy up meeting notes\n---\n\n# Tidy notes\n\nSort by topic.\n";
 
 async function open(page: Page, hash: string, width = 1280, height = 820) {
   await page.setViewportSize({ width, height });
@@ -108,20 +106,4 @@ test("Chats: eine Zeile je Chat unter ihrem Tag, „…“ erst beim Überfahren
   await field.press("Escape");
   await expect(field).toHaveCount(0);
   await expect(side.getByRole("button", { name: "Search chats", exact: true })).toBeFocused();
-});
-
-test("Skills: importieren, ausschalten, öffnen", async ({ page }) => {
-  await open(page, "#team-skills");
-  await expect(page.getByTestId("team-skills-empty")).toBeVisible();
-  await page.getByTestId("team-skill-import").setInputFiles({ name: "SKILL.md", mimeType: "text/markdown", buffer: Buffer.from(SKILL) });
-  const row = page.getByTestId("team-skills").getByRole("listitem", { name: "tidy-notes" });
-  await expect(row).toContainText("Tidy up meeting notes");
-  await row.hover();
-  await row.getByRole("button", { name: "Turn off tidy-notes" }).click();
-  await expect(row).toContainText("Off");
-  await page.reload();
-  await expect(row).toContainText("Off");
-  await row.hover();
-  await row.getByRole("button", { name: "Open tidy-notes" }).click();
-  await expect(page.getByLabel("Page title")).toHaveValue("tidy-notes");
 });
