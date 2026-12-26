@@ -156,6 +156,9 @@ export class CalDavClient {
   }
 
   private async request(method: string, url: string, o: { body?: string; depth?: "0" | "1"; headers?: Record<string, string> } = {}) {
+    // Adressen stehen in den Antworten des Servers. Die Anmeldung geht nie unverschlüsselt weiter, wenn sie verschlüsselt begann.
+    const target = URL.canParse(url) ? new URL(url) : undefined;
+    if (this.basic && (!target || (target.protocol !== "https:" && !(target.protocol === "http:" && /^http:/i.test(this.creds.server))))) throw new CalDavError("The calendar server named an address that is not secure (https).", 400);
     const send = async (fresh: boolean) => {
       const headers: Record<string, string> = { Authorization: await this.authorization(fresh), ...(o.depth ? { Depth: o.depth } : {}), ...(o.body ? { "Content-Type": method === "PUT" ? "text/calendar; charset=utf-8" : "application/xml; charset=utf-8" } : {}), ...(o.headers ?? {}) };
       try {

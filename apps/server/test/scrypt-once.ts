@@ -15,5 +15,11 @@ export function scryptOnce(crypto: Crypto): Crypto {
     if (!hash) known.set(key, hash = crypto.scryptSync(password, salt, length, options));
     return Buffer.from(hash);
   };
-  return { ...crypto, scryptSync: scryptSync as Crypto["scryptSync"] };
+  const scrypt = (password: string, salt: Buffer, length: number, options: import("node:crypto").ScryptOptions, done: (e: Error | null, out: Buffer) => void) => {
+    const key = JSON.stringify([password, salt.toString("hex"), length, options]);
+    const hash = known.get(key);
+    if (hash) return void setImmediate(done, null, Buffer.from(hash));
+    crypto.scrypt(password, salt, length, options, (e, out) => { if (!e) known.set(key, out); done(e, out && Buffer.from(out)); });
+  };
+  return { ...crypto, scrypt: scrypt as Crypto["scrypt"], scryptSync: scryptSync as Crypto["scryptSync"] };
 }

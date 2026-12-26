@@ -8,7 +8,7 @@ import type { AssetStore } from "./assets.js";
 import { assetFileInfo } from "./board-files.js";
 import { fileTools, LinkPreviews, prepareForTool } from "./file-tools.js";
 import { serverDriveTools } from "./drive-tools.js";
-import { exportTools } from "./export-tools.js";
+import { exportTools, type ExportNote } from "./export-tools.js";
 import { importTools } from "./import-tools.js";
 
 export { PAGE_URI, ToolError };
@@ -107,6 +107,9 @@ export class Pages {
   /** Werkzeuge zum Teilen (nur wo es einen ShareService gibt: HTTP-Server). Vor dem ersten `tools()` setzen. */
   shareTools: ((ctx: ToolCtx) => ToolDef[]) | undefined;
 
+  /** Ein Agent hat eine Datei ausgegeben (Protokoll, nur im HTTP-Server). */
+  onExport: ((note: ExportNote) => void) | undefined;
+
   canAssign: (args: unknown) => boolean = () => false;
 
   tools(opts: { assets?: AssetStore | undefined; localFiles?: boolean | undefined } = {}): WorkspaceTools {
@@ -117,7 +120,7 @@ export class Pages {
       t = new WorkspaceTools(this.store, {
         index: () => this.index, graph: () => this.graph, brain: () => this.brain, vectors: () => this.vectors?.(), images: () => this.images?.(),
         ...(this.requestPlace ? { requestPlace: this.requestPlace } : {}),
-        ...(assets ? { fileInfo: (ref: string) => assetFileInfo(assets, ref), extra: (ctx: ToolCtx) => [...domainTools(ctx, input => this.canAssign(input)), ...fileTools(assets, opts.localFiles === true)(ctx), ...exportTools(assets, opts.localFiles === true)(ctx), ...importTools(assets, opts.localFiles === true)(ctx), ...serverDriveTools(assets)(ctx), ...(this.shareTools?.(ctx) ?? [])], before: (name: string, input: JSONValue) => prepareForTool(assets, this.store, this.previews)(name, input), linkPreview: (url: string) => this.previews.get(url) } : {}),
+        ...(assets ? { fileInfo: (ref: string) => assetFileInfo(assets, ref), extra: (ctx: ToolCtx) => [...domainTools(ctx, input => this.canAssign(input)), ...fileTools(assets, opts.localFiles === true)(ctx), ...exportTools(assets, opts.localFiles === true, (note) => this.onExport?.(note))(ctx), ...importTools(assets, opts.localFiles === true)(ctx), ...serverDriveTools(assets)(ctx), ...(this.shareTools?.(ctx) ?? [])], before: (name: string, input: JSONValue) => prepareForTool(assets, this.store, this.previews)(name, input), linkPreview: (url: string) => this.previews.get(url) } : {}),
       });
       this.toolSets.set(key, t);
     }

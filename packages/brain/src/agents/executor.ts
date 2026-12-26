@@ -55,6 +55,7 @@ export interface ExecuteInput {
   taskID: string;
   input: string;
   plan: ValidPlan;
+  /** Je Aktion. Fehlt eine, gilt „propose“: ändernde Aktionen laufen dann nur nach einer Bestätigung. */
   decisions: Record<string, Decision>;
   targets: Record<string, string>;
   /** Run des Hauptagenten (Eltern der Unteragenten). */
@@ -79,6 +80,20 @@ export interface ExecuteResult {
 
 /** Start und Wiederaufnahme müssen auch nach einem Absturz dieselben Teilaufträge erkennen. */
 export const planStepRunID = (planID: string, nodeID: string) => derivedID(PLAN_TYPE, planID, nodeID);
+
+/**
+ * Was nach einem Neustart noch nachweislich vom Plan stammt und seitdem unverändert ist. Alle Records eines Commits
+ * tragen dasselbe `updatedAt`, das der Zielseite liegt höchstens Sekunden nach ihrem `createdAt`. Ist die Zielseite selbst schon
+ * geändert, fehlt der Nachweis: dann bleibt alles stehen.
+ */
+function untouched(store: WorkspaceStore, target: string): string[] {
+  const own = store.blocks.get(target);
+  if (!own || !(own.updatedAt - own.createdAt < 5)) return [];
+  return [target, ...store.descendants(target).filter((id) => {
+    const b = store.blocks.get(id);
+    return b?.updatedAt === own.updatedAt && b.createdAt <= own.updatedAt;
+  })];
+}
 
 const stampOf = (r: WireRecord | undefined): string | null => (r?.data.stamp ? stampToString(r.data.stamp) : r ? "" : null);
 
@@ -120,11 +135,12 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
   const lines: string[] = [];
   let answer: string | undefined, projectID: string | undefined;
   const runs = (a: PlannedAction) => {
-    const d = x.decisions[a.id] ?? "auto";
-    return d === "auto" || (d === "propose" && x.confirmed);
+    const d = x.decisions[a.id] ?? (a.type === "answer" ? "auto" : "propose");
+    // Ein Graph startet viele Läufe: ohne Bestätigung nie, egal was gespeichert ist (wie safety.ts).
+    return (d === "auto" && a.type !== "plan_graph") || ((d === "auto" || d === "propose") && x.confirmed);
   };
   let captured: Tx | undefined;
-  const preexisting: string[] = [];
+  const preexisting: string[] = [], changed: string[] = [];
   const name = x.plan.summary ? `Main agent: ${x.plan.summary}` : "Main agent";
   // Der Tracker des Bereichs „Tasks“ entsteht vor dem Plan, nicht in seinem Undo-Schritt: „Undo“ an der Karte nimmt
   // die Aufgabe zurück, nie den Tracker mit den Aufgaben anderer.
@@ -150,7 +166,9 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
       if (store.blocks.has(target)) {
         // lief schon (Neustart mitten im Ausführen): für Undo trotzdem merken
         applied.push(a.id);
-        preexisting.push(target, ...store.descendants(target));
+        const ours = untouched(store, target);
+        preexisting.push(...ours);
+        if (ours.length === 0) changed.push(target);
         continue;
       }
       switch (a.type) {
@@ -246,6 +264,8 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
     const key = keyOf("block", id);
     if (!tx.before.has(key)) undo.push({ key, before: null, after: stampOf(store.record(key)) });
   }
+  // `after: null` passt nie zu einem vorhandenen Record: „Undo“ meldet ihn als behalten.
+  for (const id of changed) undo.push({ key: keyOf("block", id), before: null, after: null });
   const result = lines.length > 0 ? lines.join(" · ") : answer !== undefined ? "Answered" : "Nothing to do";
   const out: ExecuteResult = { applied, skipped, undo, result };
   if (delegatedRunIDs.length) out.delegatedRunIDs = delegatedRunIDs;
@@ -258,7 +278,8 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
 export function undoChanges(store: WorkspaceStore, undo: readonly UndoEntry[], name = "Undo main agent"): { restored: number; kept: number } {
   let restored = 0, kept = 0;
   const removing = new Set<string>();
-  for (const e of undo) if (e.before === null && e.key.startsWith("block:")) removing.add(e.key.slice(6));
+  // Nur was wirklich geht, zählt: ein seitdem geänderter Absatz hält die Seiten darüber fest.
+  for (const e of undo) if (e.before === null && e.key.startsWith("block:") && stampOf(store.record(e.key as RecordKeyString)) === e.after) removing.add(e.key.slice(6));
   store.transact(name, (tx) => {
     for (const e of [...undo].reverse()) {
       const key = e.key as RecordKeyString;

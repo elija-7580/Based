@@ -72,6 +72,10 @@ export interface ICSWindow {
 export const ICS_MAX_EVENTS = 5000;
 export const ICS_MAX_OCCURRENCES = 2000;
 const MAX_STEPS = 20000;
+/** So viele Vorkommen rechnet ein Fenster etwa aus, über alle Reihen des Kalenders; danach folgen nur noch einzelne Termine. */
+const MAX_WORK = 10_000_000;
+/** Der späteste Zeitpunkt, den ein `Date` kennt. */
+const MAX_TIME = 8.64e15;
 
 export interface Prop { name: string; params: Record<string, string>; value: string }
 /** Zeit „an der Wand“: als wäre sie UTC gerechnet, dazu woher sie stammt. */
@@ -330,7 +334,7 @@ const daysIn = (y: number, mo: number) => new Date(Date.UTC(y, mo + 1, 0)).getUT
 
 /** Die Tage eines Monats, die `BYDAY` mit Ordnungszahl meint (z. B. 2TU, -1FR) oder alle dieses Wochentags. */
 function monthDays(y: number, mo: number, byday: string[]): number[] {
-  const n = daysIn(y, mo);
+  const n = daysIn(y, mo), firstDow = new Date(Date.UTC(y, mo, 1)).getUTCDay();
   const out = new Set<number>();
   for (const item of byday) {
     const m = /^([+-]?\d+)?([A-Z]{2})$/.exec(item);
@@ -338,7 +342,7 @@ function monthDays(y: number, mo: number, byday: string[]): number[] {
     const dow = WEEKDAYS.indexOf(m[2]!);
     if (dow < 0) continue;
     const days: number[] = [];
-    for (let d = 1; d <= n; d++) if (new Date(Date.UTC(y, mo, d)).getUTCDay() === dow) days.push(d);
+    for (let d = ((dow - firstDow + 7) % 7) + 1; d <= n; d += 7) days.push(d);
     if (!m[1]) days.forEach((d) => out.add(d));
     else {
       const ord = Number(m[1]);
@@ -369,11 +373,11 @@ function occurrences(e: Raw, untilWall: number): number[] {
     if (u) until = Math.min(until, u.date ? u.wall + DAY - 1 : u.wall + (u.zone === "utc" && e.start.zone !== "utc" ? DAY : 0));
   }
   const s = utcParts(first);
-  const byday = r.BYDAY ? r.BYDAY.split(",") : [];
+  const byday = r.BYDAY ? [...new Set(r.BYDAY.split(","))] : [];
   const out: number[] = [];
   const push = (wall: number): boolean => {
     if (wall < first) return true;
-    if (wall > until || out.length >= count) return false;
+    if (!(wall <= MAX_TIME) || wall > until || out.length >= count) return false;
     out.push(wall);
     return out.length < count;
   };
@@ -386,13 +390,13 @@ function occurrences(e: Raw, untilWall: number): number[] {
     }
   } else if (freq === "WEEKLY") {
     const wkst = Math.max(0, WEEKDAYS.indexOf(r.WKST ?? "MO"));
-    const days = (byday.length ? byday.map((d) => WEEKDAYS.indexOf(d.slice(-2))).filter((d) => d >= 0) : [s.dow]).sort((a, b) => ((a - wkst + 7) % 7) - ((b - wkst + 7) % 7));
+    const days = (byday.length ? [...new Set(byday.map((d) => WEEKDAYS.indexOf(d.slice(-2))))].filter((d) => d >= 0) : [s.dow]).sort((a, b) => ((a - wkst + 7) % 7) - ((b - wkst + 7) % 7));
     const weekStart = first - s.time - ((s.dow - wkst + 7) % 7) * DAY;
     outer: for (let w = weekStart; steps++ < MAX_STEPS; w += interval * 7 * DAY) {
       for (const d of days) if (!push(w + ((d - wkst + 7) % 7) * DAY + s.time)) break outer;
     }
   } else if (freq === "MONTHLY") {
-    const bymonthday = r.BYMONTHDAY ? r.BYMONTHDAY.split(",").map(Number).filter((n) => Number.isInteger(n) && n !== 0) : [];
+    const bymonthday = r.BYMONTHDAY ? [...new Set(r.BYMONTHDAY.split(",").map(Number))].filter((n) => Number.isInteger(n) && n !== 0) : [];
     outer: for (let i = 0; steps++ < MAX_STEPS; i += interval) {
       const y = s.y + Math.floor((s.mo + i) / 12), mo = (s.mo + i) % 12;
       const n = daysIn(y, mo);
@@ -446,9 +450,11 @@ function expand(raws: readonly Raw[], window: ICSWindow): CalendarEvent[] {
   const out: CalendarEvent[] = [];
   // Wandzeit und echte Zeit liegen höchstens gut einen Tag auseinander: so weit über das Fenster hinaus rechnen.
   const untilWall = window.toMs + 2 * DAY;
+  let work = 0;
   for (const e of raws) {
-    if (e.cancelled) continue;
+    if (e.cancelled || (e.rrule && work > MAX_WORK)) continue;
     const walls = e.recurrenceID !== undefined ? [e.start.wall] : occurrences(e, untilWall);
+    work += walls.length;
     const skip = e.recurrenceID === undefined ? moved.get(e.uid) : undefined;
     const ex = e.exdates.length ? new Set(e.exdates) : undefined;
     const repeats = Boolean(e.rrule) || e.recurrenceID !== undefined;

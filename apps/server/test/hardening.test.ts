@@ -58,6 +58,22 @@ describe("Long-Poll (BSD-75)", () => {
     expect(all).not.toContain("after=0");
   });
 
+  it("jedes Gerät hat seine eigene Grenze", async () => {
+    const app = await startApp({ maxWaitsPerClient: 1 });
+    apps.push(app);
+    const pair = async (name: string) => {
+      const r = await post(`${app.url}/devices`, { name });
+      return { ...auth, Authorization: `Bearer ${(r.body as { token: string }).token}` };
+    };
+    const phone = await pair("Phone"), laptop = await pair("Laptop");
+    const wait = (headers: Record<string, string>) => fetch(`${app.url}/sync/v2/wait?after=${app.sync.seq}&timeout=30`, { headers }).catch(() => undefined);
+    void wait(phone);
+    await expect.poll(() => app.sync.waiting).toBe(1);
+    expect((await wait(phone))?.status).toBe(429);
+    void wait(laptop);
+    await expect.poll(() => app.sync.waiting).toBe(2);
+  });
+
   it("Gesamtgrenze", async () => {
     const app = await startApp({ maxWaitsPerClient: 10, maxWaits: 1 });
     apps.push(app);

@@ -140,7 +140,8 @@ export class CaptureTriage {
     const capture = this.capture(id);
     if (!capture) return;
     const { data, page } = capture;
-    const { store, imageText } = this.opts;
+    const { store, imageText, now } = this.opts;
+    if (toMs(data.at) > now() + 60_000) return; // Dated ahead: not a capture made after the consent yet.
     if (!store.blocks.has(page) || isTrashed(store, page)) return;
     const file = data.captureFile;
     const pieces: string[] = [];
@@ -193,12 +194,13 @@ export class CaptureTriage {
         if (current?.prompt !== item.prompt || current.hash !== item.hash) return;
         const result = parseTriageReply(reply, item.file);
         if (!result) return;
+        if (item.hash) this.filing?.prepare(id, result.body.split(" · ")[0]!, item.hash, result.captureSuggestion?.filename);
         store.transact("Summarize capture", tx => updateRecord<NotificationData>(tx, NOTIFICATION_TYPE, id, data => {
           Object.assign(data, result, { captureSummaryBy: model.label });
         }), { undoable: false });
         done = true;
         if (this.filing && item.hash) {
-          this.filing.enqueue(id, result.body.split(" · ")[0]!, item.hash, result.captureSuggestion?.filename);
+          this.filing.enqueue(id);
           await this.filing.cycle();
         }
       } catch {

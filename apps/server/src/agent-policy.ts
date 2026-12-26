@@ -112,7 +112,7 @@ export class AgentPolicy {
 
 const noStore = (value: unknown): RouteResult => ({ status: 200, json: value, headers: { "Cache-Control": "no-store" } });
 
-export function registerAgentPolicy(router: Router, policy: AgentPolicy, account: OwnerAccount, withPassword: (req: Parameters<Parameters<Router["add"]>[2]>[0]["req"], caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => RouteResult | undefined, audit?: AuditLog) {
+export function registerAgentPolicy(router: Router, policy: AgentPolicy, account: OwnerAccount, withPassword: (req: Parameters<Parameters<Router["add"]>[2]>[0]["req"], caller: Caller<unknown> | undefined, v: Record<string, unknown>, path: string) => Promise<RouteResult>, audit?: AuditLog) {
   // Nur der Besitzer: das Haupt-Token oder ein Gerät, das mit seinem Konto angemeldet ist. Ein Admin sieht die Regeln.
   const owner = canManage(account);
   const view = (caller: Caller<unknown> | undefined) => {
@@ -121,7 +121,7 @@ export function registerAgentPolicy(router: Router, policy: AgentPolicy, account
     return noStore({ policy: rules, active: limitsAnything(now), ...(updatedAt === undefined ? {} : { updatedAt }), canChange: owner(caller), hasAccount: account.state().configured });
   };
   router.add("GET", "/agents/v1/policy", ({ caller }) => view(caller));
-  router.add("POST", "/agents/v1/policy", ({ req, caller, body }) => {
+  router.add("POST", "/agents/v1/policy", async ({ req, caller, body }) => {
     if (!owner(caller)) return error("Only the owner of this server can change the rules for all agents", 403);
     let v: Record<string, unknown>;
     try { v = (JSON.parse(body.toString("utf8")) as Record<string, unknown> | null) ?? {}; } catch { return error("invalid request", 400); }
@@ -129,7 +129,7 @@ export function registerAgentPolicy(router: Router, policy: AgentPolicy, account
     if (!checked.ok) return error(checked.error, 400);
     // Mit Passwort: ein Agent mit Befehlszeile auf dem Server kann an das Haupt-Token kommen, an das Passwort nicht.
     // Ist der zweite Faktor des Besitzers an, verlangt `withPassword` auch den Code.
-    const refused = withPassword(req, caller, v, "/agents/v1/policy");
+    const refused = await withPassword(req, caller, v, "/agents/v1/policy");
     if (refused) return refused;
     policy.set(checked.policy);
     const groups = Object.values(checked.policy.groups ?? {});

@@ -3,7 +3,7 @@
 
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ACTIVITY_FILTERS, activityActor, activityText, exportActivity, readActivity, type ActivityEntry } from "./activityLog.js";
+import { ACTIVITY_FILTERS, activityActor, activityText, exportActivity, readActivity, readRetention, saveRetention, type ActivityEntry } from "./activityLog.js";
 
 const server = { url: "https://based.example.org", token: "t" };
 const entry = (action: string, over: Partial<ActivityEntry> = {}): ActivityEntry => ({ seq: 1, at: 0, action, actor: { kind: "owner", label: "owner@example.org" }, ...over });
@@ -52,5 +52,21 @@ describe("activity log", () => {
     const file = await exportActivity(server, "csv", "members", new Date("2026-12-24T12:00:00Z"));
     expect(file).toMatchObject({ name: "based-activity-2026-12-24.csv", mime: "text/csv" });
     expect([...file.data.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+  });
+
+  it("reads and sets how long entries are kept", async () => {
+    answer(404, { error: "not found" });
+    expect(await readRetention(server)).toBeUndefined();
+    answer(200, { years: 2, canChange: true, hasAccount: true, expired: { 1: 7 } });
+    expect(await readRetention(server, true)).toEqual({ years: 2, canChange: true, hasAccount: true, expired: { 1: 7 } });
+    await saveRetention(server, 1, "pw");
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1]![1]!.body))).toEqual({ years: 1, current: "pw" });
+    expect(activityText(entry("log_retention_changed", { detail: { from: 0, to: 1 } }))).toBe("Set this log to keep entries for 1 year");
+    expect(activityText(entry("log_retention_changed", { detail: { from: 1, to: 0 } }))).toBe("Set this log to keep entries forever");
+    expect(activityText(entry("log_entries_removed", { detail: { count: 12, before: "2025-12-26" } }))).toBe("Deleted 12 expired entries from this log, all from before Dec 26, 2025");
+    expect(activityText(entry("log_entries_missed", { detail: { count: 1 } }))).toBe("1 entry is missing here because it could not be saved");
+    expect(activityText(entry("log_entries_missed", { detail: { count: 3 } }))).toBe("3 entries are missing here because they could not be saved");
+    expect(activityText(entry("log_export_stopped", { detail: { reason: "access_ended" } }))).toBe("An export of this log stopped because the access ended");
+    expect(activityText(entry("content_exported", { detail: { agent: true } }))).toBe("An agent exported the whole workspace as a file");
   });
 });
