@@ -5,7 +5,9 @@
 // Tokens auf Zeit, Erneuern mit Wechsel, Widerruf in Based und durch die App.
 import { createHash } from "node:crypto";
 import { afterEach, expect, it, vi } from "vitest";
-import { ACCESS_TTL_MS, REFRESH_REUSE_GRACE_MS, redirectKey } from "../src/mcp-oauth.js";
+import { openNodeDatabase } from "@based/sync/node";
+import { OwnerDevices } from "../src/devices.js";
+import { ACCESS_TTL_MS, MAX_OAUTH_CLIENTS, McpGrants, PENDING_CLIENT_MS, REFRESH_REUSE_GRACE_MS, redirectKey } from "../src/mcp-oauth.js";
 import { auth, get, post, startApp, TOKEN } from "./helpers.js";
 
 vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
@@ -169,18 +171,19 @@ it("turns a code into short-lived tokens that work on /mcp only, and rotates the
   expect(next.body.refresh_token).not.toBe(refresh);
   expect((await t.mcp(access)).status).toBe(401);
   expect((await t.mcp(next.body.access_token)).status).toBe(200);
-  // Dasselbe Token gleich noch einmal (Antwort ging verloren): die App bekommt ein weiteres Paar, beide gelten.
+  // Dasselbe Token gleich noch einmal (Antwort ging verloren oder zwei Anfragen zugleich): dieselbe Antwort noch einmal.
   const again = await renew(refresh);
   expect(again.status).toBe(200);
-  expect((await t.mcp(again.body.access_token)).status).toBe(200);
+  expect([again.body.access_token, again.body.refresh_token]).toEqual([next.body.access_token, next.body.refresh_token]);
   expect((await t.mcp(next.body.access_token)).status).toBe(200);
   expect((await renew(refresh.replace("bdr_", "bdr_x"))).body.error).toBe("invalid_grant");
-  // Zugangstoken läuft nach einer Stunde ab; Erneuern geht weiter, das nie benutzte Paar endet dabei.
+  // Zugangstoken läuft nach einer Stunde ab; Erneuern geht weiter.
   t.advance(ACCESS_TTL_MS + 1);
   expect((await t.mcp(next.body.access_token)).status).toBe(401);
   const third = await renew(next.body.refresh_token!);
   expect((await t.mcp(third.body.access_token)).status).toBe(200);
-  // Das zweite Paar meldet sich danach doch noch: zwei Stellen hatten den Zugang, er endet ganz.
+  // Nach der Kulanzzeit kommt das verbrauchte Token noch einmal: zwei Stellen hatten den Zugang, er endet ganz.
+  t.advance(REFRESH_REUSE_GRACE_MS + 1);
   expect((await renew(again.body.refresh_token!)).body.error).toBe("invalid_grant");
   expect((await t.mcp(third.body.access_token)).status).toBe(401);
   expect((await renew(third.body.refresh_token!)).body.error).toBe("invalid_grant");
@@ -197,6 +200,8 @@ it("ends the whole connection when an old refresh token shows up after the grace
   expect((await renew(first.refresh_token!)).body.error).toBe("invalid_grant");
   expect((await t.mcp(next.body.access_token)).status).toBe(401);
   expect((await renew(next.body.refresh_token!)).body.error).toBe("invalid_grant");
+  const log = (await get(t.app.url + "/audit/v1")).body!.entries as { action: string; actor: { kind: string }; detail?: object }[];
+  expect(log.filter((e) => e.action === "app_revoked")).toMatchObject([{ actor: { kind: "server" }, detail: { reason: "refresh_token_reused" } }]);
 });
 
 it("ends access when the app is removed in Based or disconnects itself", async () => {
@@ -236,4 +241,54 @@ it("lets Claude Code return to any loopback port", async () => {
   expect((await t.allow(client, { redirect_uri: "http://localhost:53124/other" })).status).toBe(400);
   const granted = await t.token({ grant_type: "authorization_code", code: ok.to!.searchParams.get("code")!, code_verifier: VERIFIER, client_id: client, redirect_uri: "http://localhost:53124/callback" });
   expect(granted.status).toBe(200);
+});
+
+it("keeps approved apps and other addresses' registrations when one address registers many", async () => {
+  let now = 1_800_000_000_000;
+  const db = openNodeDatabase(":memory:"), devices = new OwnerDevices(db);
+  const grants = new McpGrants(db, devices, () => now++);
+  const approved = grants.register("Claude", [CLAUDE], "a")!;
+  grants.code(approved, CLAUDE, CHALLENGE);
+  const waiting = grants.register("Claude", [CLAUDE], "b")!;
+  for (let i = 0; i < MAX_OAUTH_CLIENTS * 2; i++) grants.register("Other", [CLAUDE], "c");
+  expect(grants.client(approved.id)).toBeDefined();
+  expect(grants.client(waiting.id)).toBeDefined();
+  expect(db.all("SELECT id FROM mcp_oauth_clients WHERE approved IS NULL")).toHaveLength(MAX_OAUTH_CLIENTS);
+  // Nach einer Woche ohne Zustimmung geht ein Eintrag; ein erlaubter bleibt, auch nach einem Neustart.
+  now += PENDING_CLIENT_MS;
+  new McpGrants(db, devices, () => now).register("Later", [CLAUDE], "b");
+  expect(grants.client(approved.id)).toBeDefined();
+  expect(db.all("SELECT id FROM mcp_oauth_clients")).toHaveLength(2);
+});
+
+it("takes over connected apps from a table without the approval column", () => {
+  const db = openNodeDatabase(":memory:"), devices = new OwnerDevices(db);
+  db.exec("CREATE TABLE mcp_oauth_clients (id TEXT PRIMARY KEY, name TEXT NOT NULL, redirects TEXT NOT NULL, created REAL NOT NULL)");
+  db.exec("CREATE TABLE mcp_oauth_tokens (hash TEXT PRIMARY KEY, kind TEXT NOT NULL, device TEXT NOT NULL, client TEXT NOT NULL, expires REAL NOT NULL, spent REAL)");
+  for (const id of ["used", "unused"]) db.run("INSERT INTO mcp_oauth_clients VALUES(?, 'Claude', ?, 1)", [id, JSON.stringify([CLAUDE])]);
+  db.run("INSERT INTO mcp_oauth_tokens VALUES('h', 'refresh', 'd', 'used', 9e15, NULL)");
+  const grants = new McpGrants(db, devices);
+  grants.register("New", [CLAUDE]);
+  expect(grants.client("used")).toBeDefined();
+  expect(grants.client("unused")).toBeUndefined();
+});
+
+it("keeps the connection when two renewals overlap and the first answer arrives last, also after a restart in between", () => {
+  let now = 1_800_000_000_000;
+  const db = openNodeDatabase(":memory:"), devices = new OwnerDevices(db, () => now);
+  const grants = new McpGrants(db, devices, () => now), app = grants.register("Claude", [CLAUDE])!;
+  const first = grants.exchange({ code: grants.code(app, CLAUDE, CHALLENGE), verifier: VERIFIER, client: app.id, redirect: CLAUDE })!;
+  const late = grants.refresh(first.refresh_token, app.id)!, early = grants.refresh(first.refresh_token, app.id)!;
+  // Die App arbeitet mit der Antwort weiter, die zuerst da war, und erneuert noch einmal; dann kommt die andere an.
+  const used = grants.refresh(early.refresh_token, app.id)!;
+  now += 1_000;
+  const after = grants.refresh(late.refresh_token, app.id);
+  expect(after?.refresh_token).toBe(used.refresh_token);
+  expect(grants.device(used.access_token)).toBeDefined();
+  // Nach einem Neustart fehlt das Gemerkte: dann gibt es wie bisher ein weiteres Paar.
+  expect(new McpGrants(db, devices, () => now).refresh(late.refresh_token, app.id)).toBeDefined();
+  // Ein entfernter Zugang bekommt auch in der Kulanzzeit nichts mehr.
+  devices.remove(grants.device(used.access_token)!);
+  expect(grants.refresh(late.refresh_token, app.id)).toBeUndefined();
+  db.close();
 });

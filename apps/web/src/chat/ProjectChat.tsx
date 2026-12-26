@@ -23,6 +23,9 @@ import { AiSettingsSection } from "./AiSettingsSection.js";
 import { ChatMark, ChatScope } from "./ChatScope.js";
 import { projectThread } from "./projectThread.js";
 import { AnswerMarkdown } from "./ChatMessages.js";
+import { NativeProjectChat } from "../mobile/NativeProjectChat.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { ArtifactDock, ArtifactMenu, ArtifactText, ArtifactWorkspace } from "./ArtifactWorkspace.js";
 import "./chat.css";
 
@@ -43,7 +46,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const inputID = useId();
   const thread = useRef<HTMLDivElement>(null);
   const project = snap?.projects.find((p) => p.id === projectID);
-  const writable = state.ready && state.status.state !== "readonly" && project?.data.status === "active";
+  const writable = state.ready && state.status.state !== "readonly" && !isGuest() && project?.data.status === "active";
   const entries = useMemo(() => project && snap ? projectThread(snap, projectID) : [], [snap, project, projectID]);
   const sources = useMemo(() => entries.flatMap(({ request }) =>
     request?.data.state === "done" ? [request.data.answer || request.data.result || ""] : []).reverse(), [entries]);
@@ -62,8 +65,11 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const status = !state.ready ? "Connecting…" : state.status.state === "readonly" ? "Read-only workspace"
     : !snap ? "Loading project…" : !project ? "This project is unavailable. Choose another context."
       : project.data.status === "paused" ? "This project is paused." : project.data.status === "done" ? "This project is complete." : undefined;
+  // iPhone-App: Wo nichts zu schreiben ist, zeichnet iOS den Chat; ein laufendes Projekt steht weiter hier.
+  const native = useIsPhone() && nativeScreens() && state.ready && !!snap && !!status;
   return <ArtifactWorkspace project history={history} inputID={writable && !disabled ? inputID : undefined}
     markdown={text => <AnswerMarkdown text={text} streaming={false} />} client={client} scope={projectID} sources={settings ? [] : sources}>
+  {native ? <NativeProjectChat snap={snap} projectID={projectID} entries={entries} status={status} history={history} choose={choose} /> :
   <section className="chat-view chat-page project-chat" data-testid="chat-page" aria-label="Main agent">
     <AreaSidebar label="Main agent">
       <BasedNavRow label="General chat" icon={<Icon name="chat" />} onClick={() => choose("")} />
@@ -160,6 +166,6 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
       </div>
       <ArtifactDock />
     </div>
-  </section>
+  </section>}
   </ArtifactWorkspace>;
 }

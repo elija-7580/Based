@@ -5,12 +5,17 @@
 // Versionsnummer der Mac-App. Läuft in ci/typecheck/run-ts.sh (node --test).
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { test } from "node:test";
 
 const root = new URL("..", import.meta.url).pathname;
+
+/** Dateien im Asset-Speicher heißen nach ihrem SHA-256. */
+const named = (text) => createHash("sha256").update(text).digest("hex");
+const asset = (text) => `based.assets/${named(text).slice(0, 2)}/${named(text)}`;
 
 /** Eine Funktion aus einem Skript holen, das sich beim Laden sonst selbst ausführt. */
 function fn(file, name) {
@@ -120,17 +125,24 @@ test("Sicherung: jede Konten- und Schlüsseldatei des Servers steht in der versc
   for (const script of ["deploy/backup.sh", "deploy/restore.sh"]) execFileSync("sh", ["-n", join(root, script)]);
 });
 
+/** Alle Dateien eines Ordners mit Inhalt. */
+const readAll = (dir) => Object.fromEntries(readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => [join(e.parentPath, e.name).slice(dir.length + 1), readFileSync(join(e.parentPath, e.name), "utf8")]));
+function put(dir, files) {
+  for (const [f, text] of Object.entries(files)) { mkdirSync(dirname(join(dir, f)), { recursive: true }); writeFileSync(join(dir, f), text); }
+}
+
 // Führt Funktionen aus backup.sh in einem Ordner statt in /data und /backup aus; `sqlite3` ist nachgestellt.
 function backupRun(call, setup) {
   const dir = mkdtempSync(join(tmpdir(), "based-backup-"));
   try {
-    for (const d of ["bin", "data/based.assets/ab", "data/based.assets/partial", "backup"]) mkdirSync(join(dir, d), { recursive: true });
+    for (const d of ["bin", "data/based.assets/partial", "backup"]) mkdirSync(join(dir, d), { recursive: true });
     writeFileSync(join(dir, "bin/sqlite3"), '#!/bin/sh\ncase "$*" in *.backup*) for a; do :; done; cp "$2" "${a#.backup }" ;; *) grep -q damaged "$1" && echo "row 1 missing" || echo ok ;; esac\n', { mode: 0o755 });
     setup(dir);
-    const src = ["workspace_copy", "plain_assets"].map((n) => fn("deploy/backup.sh", n)).join("\n").replaceAll("/data/", `${dir}/data/`).replaceAll("/backup/", `${dir}/backup/`);
-    const r = spawnSync("sh", ["-c", `set -u\n${src}\n${call.replaceAll("/backup/", `${dir}/backup/`)}`], { encoding: "utf8", env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+    writeFileSync(join(dir, "bin/age"), '#!/bin/sh\n{ echo "for $2"; cat "$5"; } > "$4"\n', { mode: 0o755 });
+    const src = ["db_copy", "workspace_copy", "asset_ok", "plain_assets", "encrypted_assets", "retire"].map((n) => fn("deploy/backup.sh", n)).join("\n").replaceAll("/data/", `${dir}/data/`).replaceAll("/backup/", `${dir}/backup/`).replaceAll("store=/backup", `store=${dir}/backup`);
+    const r = spawnSync("dash", ["-c", `set -u\n${src}\n${call.replaceAll("/backup/", `${dir}/backup/`)}`], { encoding: "utf8", env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
     const read = (f) => existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : undefined;
-    return { status: r.status, stderr: r.stderr, day: read("backup/day.sqlite"), asset: read("backup/based.assets/ab/file"), partial: existsSync(join(dir, "backup/based.assets/partial")), tmp: existsSync(join(dir, "backup/based.assets/ab/file.tmp")) };
+    return { status: r.status, stderr: r.stderr, day: read("backup/day.sqlite"), read: readAll(join(dir, "backup")), names: readdirSync(join(dir, "backup")).sort(), partial: existsSync(join(dir, "backup/based.assets/partial")) };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -146,12 +158,395 @@ test("Sicherung: eine beschädigte Kopie des Workspace zählt nicht", () => {
 });
 
 test("Sicherung: eine abgebrochene Kopie einer Datei wird beim nächsten Mal vollständig", () => {
-  const r = backupRun("plain_assets", (d) => {
-    writeFileSync(join(d, "data/based.assets/ab/file"), "whole file");
-    writeFileSync(join(d, "data/based.assets/partial/x.part"), "unfinished");
-    mkdirSync(join(d, "backup/based.assets/ab"), { recursive: true });
-    writeFileSync(join(d, "backup/based.assets/ab/file"), "whol");
-  });
+  const r = backupRun("plain_assets", (d) => put(d, { [`data/${asset("whole file")}`]: "whole file", "data/based.assets/partial/x.part": "unfinished", [`backup/${asset("whole file")}`]: "whol" }));
   assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual([r.asset, r.partial, r.tmp], ["whole file", false, false]);
+  assert.deepEqual(r.read, { [asset("whole file")]: "whole file" });
+});
+
+test("Sicherung: eine beschädigte Datei auf dem Server ersetzt keine gute Kopie und hält die übrigen nicht auf", () => {
+  const files = (d) => put(d, { [`data/${asset("one")}`]: "o", [`data/${asset("two")}`]: "two", [`backup/${asset("one")}`]: "one" });
+  const plain = backupRun("plain_assets", files);
+  assert.equal(plain.status, 0, plain.stderr);
+  assert.match(plain.stderr, /damaged on the server/);
+  assert.deepEqual(plain.read, { [asset("one")]: "one", [asset("two")]: "two" });
+  const locked = backupRun("RECIPIENT=age1b; encrypted_assets", files).read;
+  assert.deepEqual(Object.keys(locked).filter((f) => f.endsWith(".age")), [`${asset("two").replace("assets", "assets.age")}.age`]);
+});
+
+test("Sicherung: ein neuer Schlüssel verschlüsselt alle Dateien neu, die alten bleiben bis zu ihrer letzten Sicherung", () => {
+  const age = asset("one").replace("based.assets/", "");
+  const run = (call, days) => backupRun(call, (d) => put(d, { [`data/${asset("one")}`]: "one", ...Object.fromEntries(days.map((day) => [`backup/based-${day}.tar.age`, "x"])) })).read;
+  const twice = "RECIPIENT=age1a; encrypted_assets && encrypted_assets && RECIPIENT=age1b && encrypted_assets && encrypted_assets";
+  const both = Object.entries(run(twice, [])).filter(([f]) => f.endsWith(`${age}.age`)).map(([f, text]) => [f.replace(/-[\d-]+(?=\/)/, "-old").replace(age, "one"), text]).sort();
+  assert.deepEqual(both, [["based.assets.age-old/one.age", "for age1a\none"], ["based.assets.age/one.age", "for age1b\none"]]);
+  const old = (days) => Object.keys(run("mkdir /backup/based.assets.age-2026-12-10-010203 && touch /backup/based.assets.age-2026-12-10-010203/x && retire", days)).some((f) => f.includes("age-2026"));
+  assert.equal(old(["2026-12-09", "2026-12-11"]), true);
+  assert.equal(old(["2026-12-10", "2026-12-11"]), true);
+  assert.equal(old(["2026-12-11", "2026-12-12"]), false);
+});
+
+test("Sicherung: ein gescheiterter Versuch lässt die gute Kopie desselben Tages stehen", () => {
+  const r = backupRun("workspace_copy /backup/day.sqlite", (d) => {
+    writeFileSync(join(d, "backup/day.sqlite"), "earlier");
+    writeFileSync(join(d, "data/based.sqlite"), "damaged");
+  });
+  assert.equal(r.status, 1);
+  assert.equal(r.day, "earlier");
+  assert.deepEqual(r.names, ["day.sqlite"]);
+});
+
+test("Sicherung: nach einer langen Pause bleiben die neuesten sieben, sonst gilt die Woche", () => {
+  const day = (ago) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+  const run = (days) => backupRun("retire", (d) => {
+    for (const ago of days) for (const f of [`based-${day(ago)}.sqlite`, `collab-${day(ago)}.sqlite`, `based-${day(ago)}.tar.age`]) writeFileSync(join(d, "backup", f), "x");
+    writeFileSync(join(d, "backup/based-notes.sqlite"), "mine");
+  }).names;
+  const names = (days) => [...days.flatMap((ago) => [`based-${day(ago)}.sqlite`, `collab-${day(ago)}.sqlite`, `based-${day(ago)}.tar.age`]), "based-notes.sqlite"].sort();
+  assert.deepEqual(run([0, 30, 31, 32, 33, 34, 35, 36, 37]), names([0, 30, 31, 32, 33, 34, 35]));
+  assert.deepEqual(run([0, 1, 2, 3, 4, 5, 6, 8, 9]), names([0, 1, 2, 3, 4, 5, 6]));
+});
+
+const untouched = { "based.sqlite": "now", "based.sqlite-wal": "now wal", "based.sqlite-journal": "now journal", "based.collab.sqlite": "now text", "based.mail.sqlite": "mail" };
+
+/**
+ * restore.sh ganz ausführen: `docker` ist nachgestellt und lässt die Skripte für den Container hier laufen, mit eigenen
+ * Ordnern statt /data und /backup. `mv` scheitert, sobald es `failMove` als Ziel bekommt.
+ */
+function restoreRun(t, { failMove = "", healthy = true, kill = 0 } = {}) {
+  const dir = serverDir(t);
+  mkdirSync(join(dir, "bin"));
+  put(dir, { "deploy/restore.sh": readFileSync(join(root, "deploy/restore.sh"), "utf8") });
+  put(join(dir, "data"), { ...untouched, [asset("one")]: "one" });
+  put(join(dir, "backup"), { "based-2026-12-20.sqlite": "then", "collab-2026-12-20.sqlite": "then text", "based-2026-12-19.sqlite": "damaged", "based-2026-12-18.sqlite": "empty", [asset("one")]: "one", [asset("two")]: "two" });
+  const bin = (name, text) => writeFileSync(join(dir, "bin", name), `#!/bin/bash\n${text}\n`, { mode: 0o755 });
+  bin("sqlite3", 'case "$2" in SELECT*) grep -q empty "$1" && echo 0 || echo 1 ;; *) grep -q damaged "$1" && echo "row 1 missing" || echo ok ;; esac');
+  // `kill`: beim wievielten mv im Tausch alles stehen bleibt, als wäre der Strom weg.
+  bin("age", 'for a; do f=$a; done; [ "$1" = -d ] && grep -q "for $(cat "$3")" "$f" || { echo "no identity matched" >&2; exit 1; }\nif [ "$4" = -o ]; then tail -n +2 "$f" > "$5"; else tail -n +2 "$f"; fi');
+  bin("sleep", "exit 0");
+  bin("mv", `if [ -n "${failMove}" ]; then for a; do case "$a" in *${failMove}*) if [ ! -e ${dir}/failed ]; then : > ${dir}/failed; echo "mv: no" >&2; exit 1; fi ;; esac; done; fi\nif [ -e ${dir}/swapping ]; then echo x >> ${dir}/moves; if [ "$(wc -l < ${dir}/moves)" = "$(cat ${dir}/kill)" ]; then kill -9 $PPID; exit 1; fi; fi
+exec /bin/mv "$@"`);
+  writeFileSync(join(dir, "kill"), String(kill));
+  bin("docker", `echo "$*" | head -n1 | cut -c1-40 >> ${dir}/calls
+case "$1 $2" in
+  "compose config") printf '"name": "x_based-data"\\n"name": "x_based-backup"\\n' ;;
+  "compose ps") echo id ;;
+  "inspect -f") echo ${healthy ? "healthy" : "starting"} ;;
+  "run --rm") from=; while [ "$1" != -c ]; do case "$1" in *:/from:ro) from=\${1%:/from:ro} ;; esac; shift; done; s=$2; shift 2; [ $# = 0 ] || shift
+    case "$s" in *put_back*) : > ${dir}/swapping ;; *) rm -f ${dir}/swapping ;; esac
+    s=\${s//\\/from/\${from:-/nowhere}}
+    s=\${s//\\/data/${dir}/data}; s=\${s//\\/backup/${dir}/backup}; s=\${s//\\/run\\/key/${dir}}
+    exec bash -c "$s" restore "$@" ;;
+esac`);
+  const run = (...args) => spawnSync("sh", [join(dir, "deploy/restore.sh"), ...args], { encoding: "utf8", env: { ...process.env, PATH: `${join(dir, "bin")}:${process.env.PATH}`, BASED_RESTORE_TRIES: "2" } });
+  const data = () => Object.fromEntries(Object.entries(readAll(join(dir, "data"))).map(([f, text]) => [f.replace(/before-restore-[\d-]+/, "before"), text]));
+  return { dir, run, data, folders: () => readdirSync(join(dir, "data")).sort(), calls: () => readFileSync(join(dir, "calls"), "utf8") };
+}
+
+test("Zurückspielen: Stand und Dateien des Tages, der vorige liegt vollständig daneben", (t) => {
+  const r = restoreRun(t);
+  const out = r.run("2026-12-20");
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stdout, /Restored 2026-12-20/);
+  assert.deepEqual(r.data(), { "based.sqlite": "then", "based.collab.sqlite": "then text", "based.mail.sqlite": "mail", [asset("one")]: "one", [asset("two")]: "two", "before/based.sqlite": "now", "before/based.sqlite-wal": "now wal", "before/based.sqlite-journal": "now journal", "before/based.collab.sqlite": "now text" });
+});
+
+test("Zurückspielen: eine beschädigte Sicherung rührt den Server nicht an und hinterlässt nichts", (t) => {
+  const r = restoreRun(t);
+  for (const day of ["2026-12-19", "2026-12-18"]) assert.equal(r.run(day).status, 1);
+  assert.deepEqual(r.data(), { ...untouched, [asset("one")]: "one" });
+  assert.doesNotMatch(r.calls(), /compose stop/);
+  assert.ok(!r.folders().some((f) => f.startsWith(".restore")));
+});
+
+test("Zurückspielen: scheitert der Tausch, ist der vorige Stand wieder da und der Server läuft", (t) => {
+  for (const failMove of ["data/based.collab.sqlite", ".restore-*/based.sqlite"]) {
+    const r = restoreRun(t, { failMove });
+    const out = r.run("2026-12-20");
+    assert.equal(out.status, 1);
+    assert.match(out.stderr, /Everything is back as it was/);
+    const now = Object.fromEntries(Object.entries(r.data()).filter(([f]) => !f.startsWith(".restore") && !f.startsWith("based.assets")));
+    assert.deepEqual(now, untouched);
+    assert.match(r.calls(), /compose stop[\s\S]*compose start/);
+  }
+});
+
+test("Zurückspielen: an jeder Stelle unterbrochen, bringt undo den vorigen Stand vollständig zurück", (t) => {
+  const state = (r) => Object.fromEntries(Object.entries(r.data()).filter(([f]) => !f.startsWith("based.assets")));
+  let stops = 0;
+  for (let kill = 1; kill < 30; kill++) {
+    const r = restoreRun(t, { kill });
+    const out = r.run("2026-12-20");
+    if (out.status === 0) break;
+    stops++;
+    assert.match(out.stderr, /undo/);
+    // Auch der Rückweg selbst wird einmal unterbrochen.
+    rmSync(join(r.dir, "moves"));
+    writeFileSync(join(r.dir, "kill"), "1");
+    r.run("undo");
+    writeFileSync(join(r.dir, "kill"), "0");
+    r.run("undo");
+    assert.deepEqual(state(r), untouched, `mv ${kill}`);
+    assert.match(r.calls(), /compose start based\ncompose start backup\n$/);
+    assert.equal(r.run("undo").status, 0);
+    assert.deepEqual(r.folders().filter((f) => /restor/.test(f)), []);
+  }
+  assert.ok(stops >= 7, String(stops));
+});
+
+test("Zurückspielen: nicht neben einem Update; der Backup-Dienst steht während des Tauschs", (t) => {
+  const r = restoreRun(t);
+  const busy = spawnSync("flock", [join(r.dir, "deploy"), "sh", join(r.dir, "deploy/restore.sh"), "2026-12-20"], { encoding: "utf8" });
+  assert.equal(busy.status, 1);
+  assert.match(busy.stderr, /another restore or an update/);
+  assert.equal(r.run("2026-12-20").status, 0);
+  assert.match(r.calls(), /compose stop -t 30 based\ncompose stop -t 1 backup\nrun [^\n]*\ncompose start based\n[\s\S]*compose start backup/);
+});
+
+/** Eine verschlüsselte Sicherung, wie backup.sh sie schreibt; `age` ist nachgestellt (Zeile „for <Schlüssel>“, dann Klartext). */
+function sealed(r, day, key, files) {
+  put(join(r.dir, "pack", `based-${day}`), files);
+  const tar = execFileSync("tar", ["-C", join(r.dir, "pack"), "-cf", "-", `based-${day}`]);
+  writeFileSync(join(r.dir, `backup/based-${day}.tar.age`), Buffer.concat([Buffer.from(`for ${key}\n`), tar]));
+  writeFileSync(join(r.dir, `${key}.txt`), key);
+  return join(r.dir, `${key}.txt`);
+}
+
+test("Zurückspielen: Konten, die es an dem Tag nicht gab, gehen mit zur Seite, aber nur bei vollständigen Sicherungen", (t) => {
+  for (const complete of [true, false]) {
+    const r = restoreRun(t);
+    put(join(r.dir, "data"), { "based.caldav.json": "newer", "based.signin.key": "key" });
+    const key = sealed(r, "2026-12-21", "k1", { "based.sqlite": "then", "based.contacts.json": "then", ...(complete ? { "based.backup-complete": "" } : {}) });
+    const out = r.run("2026-12-21", key);
+    assert.equal(out.status, 0, out.stderr);
+    const now = r.data();
+    assert.deepEqual([now["based.contacts.json"], now["based.signin.key"], now["based.backup-complete"]], ["then", "key", undefined]);
+    assert.deepEqual([now["based.caldav.json"], now["based.mail.sqlite"]], complete ? [undefined, undefined] : ["newer", "mail"]);
+    if (complete) assert.deepEqual([now["before/based.caldav.json"], now["before/based.mail.sqlite"]], ["newer", "mail"]);
+  }
+});
+
+test("Zurückspielen: gibt es beide Arten für einen Tag, entscheidet der Schlüssel", (t) => {
+  const plain = restoreRun(t);
+  sealed(plain, "2026-12-20", "k1", { "based.sqlite": "sealed" });
+  assert.equal(plain.run("2026-12-20").status, 0);
+  assert.equal(plain.data()["based.sqlite"], "then");
+  const locked = restoreRun(t);
+  const key = sealed(locked, "2026-12-20", "k1", { "based.sqlite": "sealed" });
+  assert.equal(locked.run("2026-12-20", key).status, 0);
+  assert.equal(locked.data()["based.sqlite"], "sealed");
+});
+
+test("Zurückspielen: eine unlesbare Datei hält den Rest nicht auf, eine beschädigte hier wird ersetzt", (t) => {
+  const r = restoreRun(t);
+  const age = (text, from = "") => `backup/${asset(text).replace("based.assets", `based.assets.age${from}`)}.age`;
+  put(r.dir, { [`data/${asset("one")}`]: "o", [`backup/${asset("two")}`]: "tw", [`data/based.assets/unreferenced.json`]: "{}",
+    [age("three")]: "for k1\nthree", [age("four")]: "for k1\nfou", [age("five", "-2026-12-01-000000")]: "for k1\nfive", [age("six", "-2026-12-01-000000")]: "for k0\nsix" });
+  const out = r.run("2026-12-20", sealed(r, "2026-12-20", "k1", { "based.sqlite": "then" }));
+  assert.equal(out.status, 0, out.stderr);
+  assert.match(out.stderr, /2 files of the backup are damaged/);
+  const files = Object.entries(r.data()).filter(([f]) => f.startsWith("based.assets/"));
+  assert.deepEqual(Object.fromEntries(files), { "based.assets/unreferenced.json": "{}", [asset("one")]: "one", [asset("three")]: "three", [asset("five")]: "five" });
+});
+
+test("Zurückspielen: auch aus der Sicherung von vor einem Update", (t) => {
+  const r = restoreRun(t);
+  put(join(r.dir, "pre"), { "based.sqlite": "before update", "based.mail.sqlite": "before update", "based.backup-complete": "", ".env": "x", "files.txt": "x" });
+  const out = r.run(join(r.dir, "pre"));
+  assert.equal(out.status, 0, out.stderr);
+  const now = r.data();
+  assert.deepEqual([now["based.sqlite"], now["based.mail.sqlite"], now["based.collab.sqlite"], now[".env"]], ["before update", "before update", undefined, undefined]);
+});
+
+test("Zurückspielen: solange es unterbrochen ist, startet der Server nicht", (t) => {
+  const dir = serverDir(t);
+  const start = () => spawnSync("sh", ["-c", readFileSync(join(root, "deploy/entrypoint.sh"), "utf8").replaceAll("/data/", `${dir}/`)], { cwd: dir, encoding: "utf8", env: { HOME: join(dir, "home"), PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+  mkdirSync(join(dir, "bin"));
+  writeFileSync(join(dir, "bin/node"), "#!/bin/sh\necho started\n", { mode: 0o755 });
+  assert.equal(start().stdout, "started\n");
+  writeFileSync(join(dir, ".restoring"), "");
+  assert.deepEqual([start().status, start().stdout], [1, ""]);
+});
+
+test("Zurückspielen: antwortet der Server danach nicht, gilt es nicht als fertig", (t) => {
+  const r = restoreRun(t, { healthy: false });
+  const out = r.run("2026-12-20");
+  assert.equal(out.status, 1);
+  assert.doesNotMatch(out.stdout, /Restored/);
+  assert.match(out.stderr, /does not answer/);
+});
+
+test("Update: nach einer Unterbrechung laufen Quelle und Image von vorher wieder", (t) => {
+  const run = (dir) => bash(
+    `log() { echo "$*" >&2; }\ndie() { log "$*"; exit 7; }\nwait_healthy() { :; }\ndc() { echo "dc $*"; }\ndocker() { echo "docker $*"; }\nBACKUP_ROOT=$DIR\n${fn("deploy/update-server.sh", "recover_interrupted")}\nif recover_interrupted; then echo recovered; else echo nothing; fi`,
+    { DIR: dir },
+  );
+  const at = (dir, src, commit) => { mkdirSync(join(dir, src)); writeFileSync(join(dir, src, ".deployed-commit"), commit); };
+  const commit = (dir) => readFileSync(join(dir, "src/.deployed-commit"), "utf8");
+
+  const idle = serverDir(t);
+  at(idle, "src", "neu");
+  at(idle, "src.old-alt", "alt");
+  assert.equal(run(idle).trim(), "nothing");
+  assert.equal(commit(idle), "neu");
+
+  // Abgebrochen nach dem Tausch, und zwischen den beiden Schritten des Tauschs (src fehlt).
+  for (const swapped of [true, false]) {
+    const dir = serverDir(t);
+    if (swapped) at(dir, "src", "neu");
+    at(dir, "src.old-alt", "alt");
+    writeFileSync(join(dir, ".update-running"), "alt based-server-based\n");
+    const out = run(dir);
+    assert.match(out, /docker tag based-server-based:before-update based-server-based:latest[\s\S]*dc up -d --no-build based backup[\s\S]*recovered/);
+    assert.equal(commit(dir), "alt");
+    assert.ok(!existsSync(join(dir, ".update-running")));
+  }
+});
+
+test("Update: ein neues backup.sh kommt an, und der Sicherungsdienst startet damit neu", (t) => {
+  const run = (dir, started) => bash(
+    `log() { echo "$*"; }\ndc() { if [ "$1" = ps ]; then echo id; else echo "dc $*"; fi; }\ndocker() { date -u -d "@$STARTED" +%FT%T.123456789Z; }\n${fn("deploy/update-server.sh", "adopt_scripts")}\nadopt_scripts "$DIR/src.old" "$DIR/src"`,
+    { DIR: dir, STARTED: String(Math.floor(Date.now() / 1000) + started) },
+  );
+  const at = (mine) => {
+    const dir = serverDir(t);
+    put(dir, { "src.old/deploy/backup.sh": "alt", "src.old/deploy/restore.sh": "gleich", "src/deploy/backup.sh": "neu", "src/deploy/restore.sh": "gleich", "backup.sh": mine, "restore.sh": "gleich" });
+    return dir;
+  };
+  const text = (dir) => readFileSync(join(dir, "backup.sh"), "utf8");
+
+  const plain = at("alt");
+  assert.match(run(plain, -60), /backup\.sh übernommen[\s\S]*dc restart backup/);
+  assert.equal(text(plain), "neu");
+  // Der Dienst läuft schon mit dem neuen Skript: kein weiterer Neustart.
+  assert.equal(run(plain, 60), "");
+  // Von Hand kopiert, aber nie neu gestartet.
+  assert.match(run(at("neu"), -60), /^dc restart backup/);
+  // Eine eigene Fassung bleibt.
+  const own = at("eigen");
+  assert.match(run(own, 60), /ist angepasst und bleibt/);
+  assert.equal(text(own), "eigen");
+});
+
+test("Update: der Vermerk liegt, solange die neue Quelle ungeprüft an ihrem Platz ist", () => {
+  const update = fn("deploy/update-server.sh", "cmd_update");
+  const order = ['recover_interrupted', '> "$DIR/.update-running"', 'mv "$DIR/src" "$DIR/src.old-$old"', 'build_and_start "$repo"', 'rm -f "$DIR/.update-running"\n\n'].map((s) => update.indexOf(s));
+  assert.ok(order.every((n, i) => n >= 0 && (i === 0 || n > order[i - 1])), String(order));
+});
+
+test("Update: eine abgebrochene Sicherung verdrängt keine vollständige", (t) => {
+  const dir = serverDir(t);
+  for (const d of ["bin", "data", "root", "based-pre-update-x"]) mkdirSync(join(dir, d));
+  for (const n of [1, 2, 3]) mkdirSync(join(dir, "root", `based-pre-update-2026-01-0${n}-000000`));
+  mkdirSync(join(dir, "root/based-pre-update-2026-01-04-000000.partial"));
+  for (const f of [".env", "docker-compose.yml", "data/based.sqlite"]) writeFileSync(join(dir, f), "x");
+  const run = (copy) => {
+    writeFileSync(join(dir, "bin/sqlite3"), `#!/bin/bash\ncase "$*" in *.backup*) ${copy} ;; *) echo ok ;; esac\n`, { mode: 0o755 });
+    return spawnSync("bash", ["-c", `set -euo pipefail\nlog() { :; }\ndie() { exit 7; }\ndata_dir() { echo "$DIR/data"; }\ndeployed_commit() { echo alt; }\nKEEP_BACKUPS=3 BACKUP_ROOT=$DIR/root\n${fn("deploy/update-server.sh", "backup_data")}\nbackup_data; echo "$BK"`], { encoding: "utf8", env: { ...process.env, DIR: dir, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+  };
+  const whole = () => readdirSync(join(dir, "root")).filter((f) => !f.endsWith(".partial"));
+  assert.equal(run("exit 1").status, 7);
+  assert.equal(whole().length, 3);
+  const good = run('for a; do :; done; a=${a#*\\\'}; echo copy > "${a%\\\'}"');
+  assert.equal(good.status, 0, good.stderr);
+  assert.ok(existsSync(join(good.stdout.trim(), "based.sqlite")));
+  assert.equal(whole().length, 3);
+  assert.equal(readdirSync(join(dir, "root")).length, 3);
+});
+
+test("Web-App: scheitert der Tausch, bleiben die laufende App und ihr Rückweg", (t) => {
+  const dir = serverDir(t);
+  app(join(dir, "web"), "B");
+  app(join(dir, "web.old"), "A");
+  app(join(dir, "web.new"), "C");
+  // Das Verschieben von index.html ist der letzte Schritt; genau einmal scheitern lassen.
+  const once = 'mv() { if [ "$1" = -f ] && [ ! -e "$DIR/failed" ]; then : > "$DIR/failed"; return 1; fi; command mv "$@"; }';
+  assert.throws(() => web(dir, `${once}\ninstall_web || exit 7`), { status: 7 });
+  const versions = ["web", "web.old"].map((name) => [readFileSync(join(dir, name, "index.html"), "utf8"), ...readdirSync(join(dir, name, "assets"))]);
+  assert.deepEqual(versions, [["B", "index-B.js"], ["A", "index-A.js"]]);
+  assert.ok(!existsSync(join(dir, "web.keep")));
+});
+
+test("Update: ein Protokoll, das sich nicht schreiben lässt, hält das Skript nicht an", () => {
+  const log = readFileSync(join(root, "deploy/update-server.sh"), "utf8").match(/^log\(\) .*$/m)[0];
+  assert.equal(bash(`LOG=/nicht/da/update.log\n${log}\nlog "zurück" 2>/dev/null\necho weiter`), "weiter\n");
+});
+
+test("Rückweg: das Image lässt sich auch ohne laufenden Container bestimmen", () => {
+  const fns = ["container_id", "image_repo"].map((n) => readFileSync(join(root, "deploy/update-server.sh"), "utf8").match(new RegExp(`^${n}\\(\\) \\{(?:.*\\}$|\\n[\\s\\S]*?^\\})`, "m"))[0]).join("\n");
+  const repo = (ids, inspect) => bash(`die() { exit 7; }\ndc() { case "$1 $2" in "ps -aq") echo "${ids}" ;; "config --images") echo based-server-based ;; esac; }\ndocker() { ${inspect}; }\n${fns}\nimage_repo`).trim();
+  assert.equal(repo("abc", 'echo "mine-based:latest"'), "mine-based");
+  assert.equal(repo("", "return 1"), "based-server-based");
+});
+
+test("Rückweg: scheitert der Bau des alten Stands, bleibt alles für einen zweiten Versuch liegen", (t) => {
+  const dir = serverDir(t);
+  put(dir, { "src/v": "neu", "src.old-alt/v": "alt", "logs/x": "" });
+  const run = (build) => spawnSync("bash", ["-c", `set -euo pipefail\nLOG=x RUN_FREE_MB=1 BACKUP_ROOT=x\nlog() { :; }\ndie() { echo "$*"; exit 7; }\nfree_mb() { echo 9; }\nwait_healthy() { :; }\ndc() { [ "$1" != build ] || ${build}; }\ndocker() { [ "$1 $2" != "image inspect" ]; }\n${fn("deploy/update-server.sh", "restore_previous")}\nrestore_previous repo alt`], { encoding: "utf8", env: { ...process.env, DIR: dir } });
+  const src = () => ["src/v", "src.old-alt/v", "src.failed/v"].map((f) => existsSync(join(dir, f)) ? readFileSync(join(dir, f), "utf8") : undefined);
+  assert.equal(run("return 1").status, 7);
+  assert.deepEqual(src(), ["neu", "alt", undefined]);
+  const again = run("return 0");
+  assert.equal(again.status, 0, again.stderr);
+  assert.deepEqual(src(), ["alt", undefined, "neu"]);
+});
+
+test("Update: die Prüfung verlangt die Liste der gesicherten Dateien und einen Workspace mit Inhalt", (t) => {
+  const dir = serverDir(t);
+  put(dir, { "data/based.sqlite": "full", "bk/based.sqlite": "full" });
+  const check = () => spawnSync("bash", ["-c", `set -euo pipefail\nBK=$DIR/bk\nlog() { :; }\nwait_healthy() { :; }\nhealth_url() { :; }\nhas_claude_token() { return 1; }\ndata_dir() { echo $DIR/data; }\ncurl() { echo 401; }\nhas_records() { if [ -s "$1" ]; then echo 1; else echo 0; fi; }\n${fn("deploy/update-server.sh", "verify_running")}\nif verify_running; then exit 0; else exit 7; fi`], { encoding: "utf8", env: { ...process.env, DIR: dir } }).status;
+  assert.equal(check(), 7);
+  put(dir, { "bk/files.txt": "based.sqlite\n" });
+  assert.equal(check(), 0);
+  put(dir, { "data/based.sqlite": "" });
+  assert.equal(check(), 7);
+});
+
+test("Mac-Skript: lässt sich der neue Stand nicht laden, wird nichts Altes gebaut", (t) => {
+  const dir = serverDir(t);
+  const git = (...args) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { encoding: "utf8" });
+  mkdirSync(join(dir, "from"));
+  git("init", "-q", "-b", "main", "from");
+  git("-C", "from", "commit", "-q", "--allow-empty", "-m", "one");
+  git("clone", "-q", "from", "src");
+  const run = (ref) => spawnSync("bash", ["-c", `set -euo pipefail\nsay() { :; }\ndie() { exit 1; }\n${fn("scripts/update.sh", "prepare_source")}\ncommit=$(prepare_source)\necho "build $commit"`], { encoding: "utf8", env: { ...process.env, CACHE: dir, SRC: join(dir, "src"), HERE: dir, REF: ref } });
+  assert.match(run("origin/main").stdout, /^build [0-9a-f]{40}\n$/);
+  assert.equal(run("origin/fehlt").stdout, "");
+  rmSync(join(dir, "from"), { recursive: true });
+  assert.equal(run("origin/main").stdout, "");
+});
+
+test("Sicherung: der Stand für die App steht in zwei kleinen Dateien, lesbar für den Server", () => {
+  const dir = mkdtempSync(join(tmpdir(), "based-status-"));
+  try {
+    const run = (call) => spawnSync("sh", ["-c", `set -u\numask 077\n${fn("deploy/backup.sh", "report").replaceAll("/status", `${dir}/status`)}\n${call}`], { encoding: "utf8" });
+    // Ohne den Ordner (ältere docker-compose.yml): still nichts.
+    assert.deepEqual([run("report ok checked").status, existsSync(join(dir, "status"))], [0, false]);
+    mkdirSync(join(dir, "status"));
+    assert.equal(run("report ok checked; report failed files").status, 0);
+    assert.match(readFileSync(join(dir, "status/ok"), "utf8"), /^\d{10} checked\n$/);
+    assert.match(readFileSync(join(dir, "status/failed"), "utf8"), /^\d{10} files\n$/);
+    assert.equal(statSync(join(dir, "status/ok")).mode & 0o777, 0o644);
+    assert.equal(existsSync(join(dir, "status/ok.tmp")), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("Sicherung: ein ganzer Durchgang meldet Erfolg und Fehlschlag", () => {
+  const dir = mkdtempSync(join(tmpdir(), "based-backup-run-"));
+  try {
+    for (const d of ["bin", "data/based.assets/ab", "backup", "status"]) mkdirSync(join(dir, d), { recursive: true });
+    writeFileSync(join(dir, "bin/sqlite3"), '#!/bin/sh\ncase "$*" in *.backup*) for a; do :; done; cp "$2" "${a#.backup }" ;; *) grep -q damaged "$1" && echo "row 1 missing" || echo ok ;; esac\n', { mode: 0o755 });
+    // Statt zu warten, endet das Skript nach dem ersten Durchgang.
+    writeFileSync(join(dir, "bin/sleep"), "#!/bin/sh\nkill $PPID\n", { mode: 0o755 });
+    const src = readFileSync(join(root, "deploy/backup.sh"), "utf8").replaceAll("/data/", `${dir}/data/`).replaceAll("/backup/", `${dir}/backup/`).replaceAll("/status", `${dir}/status`);
+    writeFileSync(join(dir, "backup.sh"), src);
+    const once = (text) => {
+      rmSync(join(dir, "status"), { recursive: true, force: true });
+      mkdirSync(join(dir, "status"));
+      writeFileSync(join(dir, "data/based.sqlite"), text);
+      spawnSync("bash", [join(dir, "backup.sh")], { encoding: "utf8", timeout: 20_000, env: { PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
+      return ["ok", "failed"].map((f) => (existsSync(join(dir, "status", f)) ? readFileSync(join(dir, "status", f), "utf8").split(" ")[1].trim() : undefined));
+    };
+    assert.deepEqual(once("fine"), ["checked", undefined]);
+    assert.deepEqual(once("damaged"), [undefined, "workspace"]);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

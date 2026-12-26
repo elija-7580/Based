@@ -139,6 +139,36 @@ describe("server-only automatic filing rules", () => {
     expect(readdirSync(f.folder)).toEqual([]);
   });
 
+  it("continues after a stop between the journal and the workspace", async () => {
+    const f = await fixture();
+    f.triage.configure(true, f.model.label);
+    await f.filing.add("Invoice", f.root);
+    await f.upload();
+    // Stopped after the classification was written, before the job was queued.
+    f.filing.enqueue = () => { throw Error("stopped"); };
+    f.capture("queued");
+    await f.triage.cycle();
+    expect(f.note("queued").captureSummaryBy).toBe(f.model.label);
+    f.triage.stop();
+    const second = f.start();
+    await second.cycle();
+    expect(f.note("queued").captureFiling?.status).toBe("copied");
+    expect(readdirSync(f.folder)).toEqual(["Studio April.pdf"]);
+
+    // Stopped after the result was journalled, before the receipt was written.
+    rmSync(join(f.folder, "Studio April.pdf"));
+    const receipt = second.filing!["receipt"].bind(second.filing);
+    second.filing!["receipt"] = (job, status, reason) => { if (status === "pending") receipt(job, status, reason); };
+    f.capture("written");
+    await second.cycle();
+    expect(f.note("written").captureFiling?.status).toBe("pending");
+    second.stop();
+    await f.start().cycle();
+    expect(f.note("written").captureFiling).toEqual({ status: "copied", filename: "Studio April.pdf", folder: "Invoices" });
+    expect(readdirSync(f.folder)).toEqual(["Studio April.pdf"]);
+    expect(f.model.textOnlyOnce).toHaveBeenCalledTimes(2);
+  });
+
   it("limits delayed sync attempts, and never retries a revoked or expired job", async () => {
     const f = await fixture();
     f.triage.configure(true, f.model.label);

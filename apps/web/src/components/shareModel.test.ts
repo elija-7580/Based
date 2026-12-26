@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
 import { ShareAPIError, type PageAccess, type ShareLinkInfo } from "@based/sync";
-import { changeLinkRole, guestAppHint, shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
+import { changeLinkRole, guestAppHint, shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, looksLikeEmail, ownAccessLinks, pendingInvites, memberByLogin, membersToAdd } from "./shareModel.js";
 import { isShareShortcut } from "./Share.js";
 
 const link = (id: string, kind: ShareLinkInfo["kind"], extra: Partial<ShareLinkInfo> = {}): ShareLinkInfo => ({ id, kind, role: "view", pageID: "p", label: null, active: true, ...extra });
@@ -81,5 +81,19 @@ describe("Rechte eines Links ändern (Abnahme G-4)", () => {
     expect(guestAppHint(false)).toContain("BASED_WEB_URL");
     expect(guestAppHint(true)).toBeUndefined();
     expect(guestAppHint(undefined)).toBeUndefined();
+  });
+});
+
+describe("members in the share panel", () => {
+  const members = [{ login: "mia@example.org", name: "Mia", shareUser: "u1" }, { login: "ben@example.org", name: "Ben", shareUser: "u2" }, { login: "admin@example.org", name: "Ada" }];
+  it("offers members without access, by name or email", () => {
+    expect(membersToAdd(members, undefined, "").map((m) => m.name)).toEqual(["Ben", "Mia"]);
+    expect(membersToAdd(members, undefined, " MIA@").map((m) => m.name)).toEqual(["Mia"]);
+    const access = { pageID: "p", links: [], people: [{ id: "g", userID: "u1", name: "Mia", pageID: "p", role: "view" as const, inherited: false }] };
+    expect(membersToAdd(members, access, "").map((m) => m.name)).toEqual(["Ben"]);
+  });
+  it("takes a typed address for the member's account, admins and strangers excepted", () => {
+    expect(memberByLogin(members, " Mia@Example.org ")?.shareUser).toBe("u1");
+    expect([memberByLogin(members, "mia"), memberByLogin(members, "admin@example.org")]).toEqual([undefined, undefined]);
   });
 });

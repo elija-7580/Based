@@ -65,7 +65,6 @@
 .sidebar-view .tree-row.active { background: var(--selected); color: var(--ink); font-weight: var(--weight-heading); }
 .layout-options { display: grid; gap: var(--space-3); justify-items: start; min-width: 0; }
 .layout-options > p { margin: 0; }
-.workspace-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-3); }
 @container workspace (max-width: 14rem) {
  .sidebar-view :is(.workspace-nav,.workspace-tools) .rail-btn { padding-inline: var(--space-1); gap: var(--space-1); }
 }
@@ -113,6 +112,10 @@
 .chat-setup { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); padding-block: var(--space-2); }
 .chat-setup p { margin: 0; flex: 1 0 100%; }
 .chat-setup .ai-actions { flex-wrap: wrap; }
+/* Niedriges Fenster: ein Satz und ein Weg in einer Zeile; die Anbieter stehen dahinter (Astra, 26. 12. 2026, Befund 71). */
+@media (max-height: 43rem) {
+  .shell:not([data-phone]) .chat-setup { flex-wrap: nowrap; p { flex: 0 1 auto; } .ai-actions { display: none; } }
+}
 
 html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + var(--space-2)); }
 .sidebar-view .synced-row .synced:is([data-state="local"], [data-state="synced"]):not([data-assets]) .synced-text {
@@ -123,7 +126,7 @@ html:has(.rail):not(:has(.rail-named)) { --rail-width: calc(var(--control-lg) + 
 .sidebar-view .tree-type { max-width: 40%; overflow: hidden; flex-shrink: 0; }
 .sidebar-view .tree-type > * { background: none; color: var(--muted); font-weight: var(--type-meta-weight); }
 .sidebar-view .tree-type > *::before { display: none; }
-.tree-row:is(:hover,:focus-within) > .tree-type { display: none; }
+.tree-row:hover > .tree-type, .tree-row:focus-within > .tree-type { display: none; }
 .shell[data-settings] > :is(.sidebar,.sidebar-peek-zone,.sidebar-show,.sidebar-resize),
 .shell[data-settings] > .main > .tabbar,
 .shell[data-settings] .panes.split > :not(.panel[data-active]) { display: none; }

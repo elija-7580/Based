@@ -1,7 +1,7 @@
 // Eingefügtes HTML (Notion-Zwischenablage, Webseiten, Google Docs, Mail …) → Based-Blöcke.
 // Port von Swift BasedCore Interop/ClipboardHTML.swift (ClipboardHTMLImporter).
 import type { BlockProps, RichText } from "../model/records.js";
-import { ENUMS } from "../model/schema.js";
+import { ENUMS } from "../model/enums.js";
 import { parseSwiftDouble } from "../query/value.js";
 import { graphemes, HTMLNode, isBlank, parseHTML, collapse, pageIDFromLink, trimNewlines } from "./html.js";
 import { normalize, plain, PLAIN, runsLength, slice, toRichText, type Marks, type Run } from "./runs.js";

@@ -4,7 +4,7 @@
 import { stripCalendarDays } from "../model/calendar-day.js";
 import { canonicalStringify } from "../json.js";
 import type { Block } from "../model/records.js";
-import { ENUMS } from "../model/schema.js";
+import { ENUMS } from "../model/enums.js";
 
 const HEX = "0123456789abcdef";
 const DASHED = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;

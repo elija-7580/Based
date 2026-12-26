@@ -5,6 +5,7 @@
 import {
   canonicalStringify,
   compareStamps,
+  fastBlock,
   SKELETON_TYPES,
   StampClock,
   keyOf,
@@ -17,6 +18,7 @@ import {
   type Persistence,
   type RecordKeyString,
   type RecordKind,
+  type SharedStrings,
   type Stamp,
   type StoreOptions,
   type WireRecord,
@@ -36,6 +38,8 @@ export interface ChangeEntry {
    */
   derived: boolean;
   deletedStamp: Stamp | undefined;
+  /** Die Löschung trägt einen Stempel, er lässt sich aber nicht lesen (anders als eine Löschung ohne Stempel, vor v3). */
+  stampUnreadable?: true;
 }
 
 /** Wert der Spalte `changes.local`: 0 angekommen, 1 lokal (pushen), 2 abgeleitet (BSD-220, nicht pushen). */
@@ -76,7 +80,7 @@ export function decodeStamp(text: string | undefined): Stamp | undefined {
   if (!text) return undefined;
   try {
     const v = JSON.parse(text) as Partial<Stamp>;
-    if (typeof v.millis === "number" && typeof v.counter === "number" && typeof v.node === "string") {
+    if (typeof v?.millis === "number" && typeof v.counter === "number" && typeof v.node === "string") {
       return { millis: v.millis, counter: v.counter, node: v.node };
     }
   } catch {
@@ -84,6 +88,11 @@ export function decodeStamp(text: string | undefined): Stamp | undefined {
   }
   return undefined;
 }
+
+const deletionStamp = (value: SqlRow[string] | undefined): { deletedStamp: Stamp | undefined; stampUnreadable?: true } => {
+  const text = asText(value), deletedStamp = decodeStamp(text);
+  return text && !deletedStamp ? { deletedStamp, stampUnreadable: true } : { deletedStamp };
+};
 
 /**
  * Ein Stempel mit halben Millisekunden macht den Record ungültig. Solche Zeilen schrieb ein Gerät, dessen Uhr der
@@ -95,6 +104,21 @@ function withWholeStamp(data: unknown): unknown {
   const stamp = (data as { stamp?: { millis?: unknown } } | null)?.stamp;
   if (!stamp || typeof stamp !== "object" || typeof stamp.millis !== "number" || !Number.isFinite(stamp.millis) || Number.isInteger(stamp.millis)) return undefined;
   return { ...(data as object), stamp: { ...stamp, millis: Math.round(stamp.millis) } };
+}
+
+/**
+ * Steht in einer flach gelesenen Liste je Zeile genau eine Gruppe (Nummer, Art, ID, Daten), in aufsteigender Reihenfolge
+ * bis `last`? Daten, die kein einzelner JSON-Wert sind, verschieben die Gruppen – dann stimmt das nicht mehr.
+ */
+function isWholeBatch(flat: unknown, rows: number, after: number, last: number, mark: number): flat is unknown[] {
+  if (!Array.isArray(flat) || flat.length !== rows * 5) return false;
+  let prev = after;
+  for (let i = 0; i < flat.length; i += 5) {
+    const r = flat[i] as unknown;
+    if (typeof r !== "number" || r <= prev || typeof flat[i + 1] !== "string" || typeof flat[i + 2] !== "string" || flat[i + 4] !== mark) return false;
+    prev = r;
+  }
+  return prev === last;
 }
 
 export class SqlitePersistence implements Persistence {
@@ -119,20 +143,22 @@ export class SqlitePersistence implements Persistence {
       return undefined;
     };
     if (!KINDS.has(kind)) return fail(`unknown record kind ${kind}`);
+    let data: unknown;
     try {
-      const data = JSON.parse(asText(row.data) ?? "") as unknown;
-      const parsed = safeParseRecord({ kind, data });
-      if (parsed.ok) return parsed.record;
-      const repaired = withWholeStamp(data);
-      const again = repaired === undefined ? undefined : safeParseRecord({ kind, data: repaired });
-      return again?.ok ? again.record : fail(parsed.error.message);
+      data = JSON.parse(asText(row.data) ?? "");
     } catch (e) {
       return fail(String(e));
     }
+    return this.decodeParsed(kind, id, data);
   }
 
   /** Wie `decode`, für eine Zeile, deren JSON schon gelesen ist (`scanRecords`). Dieselbe Prüfung, dieselben Meldungen. */
-  private decodeParsed(kind: RecordKind, id: string, data: unknown): WireRecord | undefined {
+  private decodeParsed(kind: RecordKind, id: string, data: unknown, pool?: SharedStrings): WireRecord | undefined {
+    if (kind === "block") {
+      // Gewöhnliche Blöcke: gleiche Prüfung, ohne den Weg durch Zod (`fastBlock`); sonst entscheidet Zod wie immer.
+      const block = fastBlock(data, pool);
+      if (block) return { kind, data: block };
+    }
     const fail = (error: string) => {
       const key = keyOf(kind, id);
       if (!this.undecodableKeys.has(key)) {
@@ -156,59 +182,81 @@ export class SqlitePersistence implements Persistence {
    * `SCAN_BATCH` Zeilen einen JSON-Text zusammen, der in einem Stück herauskommt und einmal gelesen wird.
    *
    * Gleich bleibt, was geprüft wird: Jede Zeile läuft durch dieselbe Schema-Prüfung. Eine Zeile, deren Daten kein
-   * gültiges JSON sind (`json_valid`), steht im Stück nur mit ihrer Zeilennummer und wird einzeln über `decode`
-   * gelesen – mit derselben Fehlermeldung wie bisher. Lässt sich ein Stück nicht lesen (z. B. ein NUL-Zeichen in den
-   * Daten), wird genau dieses Stück Zeile für Zeile gelesen. Die Datei wird nie verändert.
+   * gültiges JSON sind (`json_valid`), wird einzeln über `decode` gelesen – mit derselben Fehlermeldung wie bisher.
+   * Lässt sich ein Stück nicht lesen (z. B. ein NUL-Zeichen in den Daten), wird genau dieses Stück Zeile für Zeile
+   * gelesen. Die Datei wird nie verändert.
    */
   private scanRecords(only: RecordKind | undefined, each: (r: WireRecord) => void, skip?: (id: string) => boolean): void {
-    const filter = only ? ` AND kind = '${only}'` : "";
-    const range = `FROM records WHERE rowid > ?${filter} ORDER BY rowid LIMIT ${SCAN_BATCH}`;
-    const batchSQL =
-      `SELECT max(r) AS last, '[' || group_concat(j) || ']' AS batch FROM (SELECT rowid AS r, '{"r":' || rowid || ',"k":' || json_quote(kind)` +
-      ` || ',"i":' || json_quote(id) || CASE WHEN json_valid(${JSON_TEXT}) THEN ',"d":' || ${JSON_TEXT} ELSE ',"x":1' END || '}' AS j ${range})`;
-    const single = (rowid: number) => {
-      const row = first(this.db, "SELECT kind, id, data FROM records WHERE rowid = ?", [rowid]);
-      if (!row || skip?.(asText(row.id) ?? "")) return;
-      const r = this.decode(row);
+    const pool: SharedStrings = new Map();
+    for (let after: number | undefined = 0; after !== undefined; ) after = this.scanChunk(after, only, each, skip, pool);
+  }
+
+  /** Ein Stück von `scanRecords` hinter der Zeile `after`; gibt die letzte gelesene Zeile zurück, am Ende `undefined`. */
+  private scanChunk(after: number, only: RecordKind | undefined, each: (r: WireRecord) => void, skip?: (id: string) => boolean, pool?: SharedStrings, limit = SCAN_BATCH): number | undefined {
+    // NOT INDEXED: der Reihe nach durch die Tabelle. Mit einem Index über `kind` (auch dem des Schlüssels) sammelt und
+    // sortiert SQLite sonst für jedes Stück alle Zeilen der Art (gemessen 25.12.: 42 statt 4 ms je 1 024 Zeilen).
+    const range = `FROM records NOT INDEXED WHERE rowid > ?${only ? ` AND kind = '${only}'` : ""} ORDER BY rowid LIMIT ${limit}`;
+    const row = (kind: string, id: string, data: unknown) => {
+      if (skip?.(id)) return;
+      const r = this.decodeParsed(kind as RecordKind, id, data, pool);
       if (r) each(r);
     };
-    /** Rückweg für ein Stück: wie bisher Zeile für Zeile. */
-    const plain = (after: number): number => {
-      let last = after;
-      for (const row of this.db.all(`SELECT rowid AS r, kind, id, data ${range}`, [after])) {
-        last = asInt(row.r);
-        if (skip?.(asText(row.id) ?? "")) continue;
-        const r = this.decode(row);
-        if (r) each(r);
+    // Der übliche Weg: alle Werte in einer flachen Liste (Zeilennummer, Art, ID, Daten …), ohne jede Zeile vorher von
+    // SQLite prüfen zu lassen. Eine kaputte Zeile macht die ganze Liste unlesbar oder verschiebt sie; beides fällt hier
+    // auf, bevor ein Record daraus wird, und dann liest der gründliche Weg darunter dasselbe Stück.
+    // Hinter jeder Zeile steht `mark`, eine Zufallszahl: Zwischen zweien steht genau eine Zeile, also genau ein JSON-Wert.
+    // Ohne sie konnten zwei kaputte Zeilen, die einander ergänzen, die gültige zwischen ihnen verschlucken und ersetzen.
+    const mark = 1 + Math.floor(Math.random() * 1e9);
+    let flat: unknown[] | undefined;
+    let end: number | undefined;
+    try {
+      const head = first(this.db, `SELECT max(r) AS last, count(*) AS n, '[' || group_concat(j) || ']' AS batch FROM (SELECT rowid AS r, rowid || ',' || json_quote(kind) || ',' || json_quote(id) || ',' || ${JSON_TEXT} || ',${mark}' AS j ${range})`, [after]);
+      if (head?.last == null) return undefined;
+      const parsed = JSON.parse(asText(head.batch) ?? "") as unknown;
+      end = asInt(head.last);
+      if (isWholeBatch(parsed, asInt(head.n), after, end, mark)) flat = parsed;
+    } catch {
+      // unlesbar oder zu groß: gründlich, siehe unten
+    }
+    if (flat) {
+      for (let i = 0; i < flat.length; i += 5) row(flat[i + 1] as string, flat[i + 2] as string, flat[i + 3]);
+      return end;
+    }
+    // Stück mit einer kaputten Zeile: SQLite prüft jede einzeln (`json_valid`).
+    let rows: { r: number; k: string; i: string; d?: unknown; x?: 1 }[] | undefined;
+    let last = after;
+    try {
+      const head = first(this.db, `SELECT max(r) AS last, '[' || group_concat(j) || ']' AS batch FROM (SELECT rowid AS r, '{"r":' || rowid || ',"k":' || json_quote(kind)` +
+        ` || ',"i":' || json_quote(id) || CASE WHEN json_valid(${JSON_TEXT}) THEN ',"d":' || ${JSON_TEXT} ELSE ',"x":1' END || '}' AS j ${range})`, [after]);
+      if (head?.last == null) return undefined;
+      last = asInt(head.last);
+      rows = JSON.parse(asText(head.batch) ?? "") as typeof rows;
+    } catch {
+      rows = undefined;
+    }
+    if (rows) {
+      for (const r of rows) {
+        if (r.x) this.scanRow(r.r, each, skip);
+        else row(r.k, r.i, r.d);
       }
       return last;
-    };
-    for (let after = 0; ; ) {
-      let rows: { r: number; k: string; i: string; d?: unknown; x?: 1 }[] | undefined;
-      let last = after;
-      try {
-        const head = first(this.db, batchSQL, [after]);
-        if (head?.last == null) return;
-        last = asInt(head.last);
-        rows = JSON.parse(asText(head.batch) ?? "") as typeof rows;
-      } catch {
-        rows = undefined;
-      }
-      if (!rows) {
-        const end = plain(after);
-        if (end === after) return;
-        after = end;
-        continue;
-      }
-      for (const row of rows) {
-        if (row.x) single(row.r);
-        else if (!skip?.(row.i)) {
-          const r = this.decodeParsed(row.k as RecordKind, row.i, row.d);
-          if (r) each(r);
-        }
-      }
-      after = last;
     }
+    // Rückweg für ein Stück: Zeile für Zeile.
+    end = undefined;
+    for (const r of this.db.all(`SELECT rowid AS r, kind, id, data ${range}`, [after])) {
+      end = asInt(r.r);
+      if (skip?.(asText(r.id) ?? "")) continue;
+      const got = this.decode(r);
+      if (got) each(got);
+    }
+    return end;
+  }
+
+  private scanRow(rowid: number, each: (r: WireRecord) => void, skip?: (id: string) => boolean): void {
+    const row = first(this.db, "SELECT kind, id, data FROM records WHERE rowid = ?", [rowid]);
+    if (!row || skip?.(asText(row.id) ?? "")) return;
+    const r = this.decode(row);
+    if (r) each(r);
   }
 
   // MARK: Laden nach Bedarf (ADR 0017 Stufe B)
@@ -240,13 +288,27 @@ export class SqlitePersistence implements Persistence {
       this.ensureLazyIndexes();
       return this.guard("load", () => {
         const out: WireRecord[] = [];
-        const rows = [
-          ...this.db.all("SELECT kind, id, data FROM records WHERE kind != 'block'"),
-          ...this.db.all(`SELECT kind, id, data FROM records WHERE kind = 'block' AND ${SKELETON_SQL} = 1`),
-        ];
-        for (const row of rows) {
-          const r = this.decode(row);
-          if (r) out.push(r);
+        const add = (r: WireRecord | undefined) => { if (r) out.push(r); };
+        for (const row of this.db.all("SELECT kind, id, data FROM records WHERE kind != 'block'")) add(this.decode(row));
+        // Wie `scanChunk` in Stücken, je Stück ein Text aus SQLite; hier der Reihe nach über den Index (kind, id).
+        const pool: SharedStrings = new Map();
+        for (let after = "", op = ">="; ; op = ">") {
+          const range = `FROM records WHERE kind = 'block' AND ${SKELETON_SQL} = 1 AND id ${op} ? ORDER BY id`;
+          let flat: unknown[] | undefined;
+          try {
+            const head = first(this.db, `SELECT count(*) AS n, '[' || group_concat(j) || ']' AS batch FROM (SELECT json_quote(id) || ',' || ${JSON_TEXT} AS j ${range} LIMIT ${SCAN_BATCH})`, [after]);
+            if (asInt(head?.n) === 0) break;
+            const parsed = JSON.parse(asText(head?.batch) ?? "") as unknown;
+            if (Array.isArray(parsed) && parsed.length === asInt(head?.n) * 2 && parsed.every((x, i) => i % 2 === 1 || typeof x === "string")) flat = parsed;
+          } catch {
+            // Zeile für Zeile, siehe unten
+          }
+          if (!flat) {
+            // Eine unlesbare Zeile (selten): den Rest einzeln lesen.
+            for (const row of this.db.all(`SELECT kind, id, data ${range}`, [after])) add(this.decode(row));
+            break;
+          }
+          for (let i = 0; i < flat.length; i += 2) add(this.decodeParsed("block", (after = flat[i] as string), flat[i + 1], pool));
         }
         return out;
       });
@@ -270,6 +332,12 @@ export class SqlitePersistence implements Persistence {
         const out: Block[] = [];
         this.scanRecords("block", (r) => { if (r.kind === "block") out.push(r.data); }, skip);
         return out;
+      }),
+    loadRemainingChunk: (after, limit, skip) =>
+      this.guard("load", () => {
+        const blocks: Block[] = [];
+        const next = this.scanChunk(after, "block", (r) => { if (r.kind === "block") blocks.push(r.data); }, skip, new Map(), limit);
+        return { blocks, next };
       }),
     scanBlocks: (containing, each, opts) =>
       this.guard("load", () => {
@@ -351,12 +419,16 @@ export class SqlitePersistence implements Persistence {
     this.guard("write", () => {
       this.db.exec("BEGIN IMMEDIATE");
       try {
+        const pushed = derived ? this.metaInt("sync.v2.pushed") : 0;
         const logChange = (kind: string, id: string, deleted: boolean, stamp: Stamp | undefined) => {
+          // Wartet eine eigene Änderung an diesem Record noch auf den Push (Häkchen, Verschieben), bleibt sie es auch, wenn
+          // gleich danach nur der Echtzeit-Text dazukommt: sonst ginge sie nie hinaus.
+          const before = derived ? this.change(keyOf(kind as RecordKind, id)) : undefined;
           this.db.run(LOG_SQL, [
             kind,
             id,
             deleted ? 1 : 0,
-            flag,
+            before?.local && before.seq > pushed ? 1 : flag,
             deleted && stamp ? encodeStamp(stamp) : null,
           ]);
         };
@@ -410,6 +482,12 @@ export class SqlitePersistence implements Persistence {
     const i = key.indexOf(":");
     const row = first(this.db, "SELECT deleted_stamp FROM changes WHERE kind = ? AND id = ? AND deleted = 1", [key.slice(0, i), key.slice(i + 1)]);
     return decodeStamp(asText(row?.deleted_stamp));
+  }
+
+  deletionFloor(maxMillis: number): Stamp | undefined {
+    const at = (field: string) => `json_extract(deleted_stamp, '$.${field}')`;
+    return this.guard("read tombstones", () => decodeStamp(asText(first(this.db,
+      `SELECT deleted_stamp FROM changes WHERE deleted = 1 AND CASE WHEN json_valid(deleted_stamp) THEN ${at("millis")} <= ? END ORDER BY ${at("millis")} DESC, ${at("counter")} DESC LIMIT 1`, [Math.floor(maxMillis)])?.deleted_stamp)));
   }
 
   raiseTombstones(stamps: ReadonlyMap<RecordKeyString, Stamp>, unknown: boolean): void {
@@ -475,7 +553,7 @@ export class SqlitePersistence implements Persistence {
           deleted: asInt(r.deleted) !== 0,
           local: asInt(r.local) !== 0 && asInt(r.local) !== LOCAL_DERIVED,
           derived: asInt(r.local) === LOCAL_DERIVED,
-          deletedStamp: decodeStamp(asText(r.deleted_stamp)),
+          ...deletionStamp(r.deleted_stamp),
         })),
     );
   }
@@ -487,7 +565,7 @@ export class SqlitePersistence implements Persistence {
       const r = first(this.db, "SELECT seq, deleted, local, deleted_stamp FROM changes WHERE kind = ? AND id = ?", [key.slice(0, i), key.slice(i + 1)]);
       if (!r) return undefined;
       const local = asInt(r.local);
-      return { seq: asInt(r.seq), key, deleted: asInt(r.deleted) !== 0, local: local !== 0 && local !== LOCAL_DERIVED, derived: local === LOCAL_DERIVED, deletedStamp: decodeStamp(asText(r.deleted_stamp)) };
+      return { seq: asInt(r.seq), key, deleted: asInt(r.deleted) !== 0, local: local !== 0 && local !== LOCAL_DERIVED, derived: local === LOCAL_DERIVED, ...deletionStamp(r.deleted_stamp) };
     });
   }
 
@@ -684,6 +762,24 @@ export function openWorkspace(
  */
 export function revertPropertyRecords(db: SqlDatabase): number {
   if (!hasPropertyRecords(db)) return 0;
+  // Die Umstellung löscht alle Property-Zeilen. Kann diese Version eine davon (oder ihre Datenbank) nicht lesen, stünde
+  // sie danach nirgends mehr.
+  const lost = db.all("SELECT kind, id, data FROM records WHERE kind IN ('database', 'property')").filter((row) => {
+    try {
+      const data = JSON.parse(asText(row.data) ?? "") as unknown;
+      return !safeParseRecord({ kind: asText(row.kind), data }).ok && !safeParseRecord({ kind: asText(row.kind), data: withWholeStamp(data) }).ok;
+    } catch {
+      return true;
+    }
+  }).length;
+  if (lost > 0) throw new PersistenceError(`reverting property records stopped: ${lost} database or property record${lost === 1 ? "" : "s"} can't be read by this version; nothing was changed`, "migration");
+  // Spalten, deren Datenbank hier (noch) fehlt, hätten im alten Format keinen Platz. Ist sie gelöscht, gehen sie mit ihr.
+  const homeless = db.all(`SELECT p.data AS data FROM records p WHERE p.kind = 'property'`).filter((row) => {
+    const id = (JSON.parse(asText(row.data) ?? "null") as { databaseID?: string } | null)?.databaseID ?? "";
+    return first(db, "SELECT 1 AS x FROM records WHERE kind = 'database' AND id = ?", [id]) === undefined
+      && first(db, "SELECT 1 AS x FROM changes WHERE kind = 'database' AND id = ? AND deleted = 1", [id]) === undefined;
+  }).length;
+  if (homeless > 0) throw new PersistenceError(`reverting property records stopped: ${homeless} propert${homeless === 1 ? "y belongs" : "ies belong"} to a database that is missing on this device; nothing was changed`, "migration");
   const { store } = openWorkspace(db, { node: "revert" });
   const databases = store.exportRecords().filter((r) => r.kind === "database");
   db.exec("BEGIN IMMEDIATE");

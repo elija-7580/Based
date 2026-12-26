@@ -71,6 +71,9 @@ export function storeRunBackend(agents: AgentStore, chats: ChatStore, rankFacts?
 /** Höchstens so viele Ereignisse legt der Server am Stück an; der Rest folgt gleich danach, dazwischen kommen Anfragen dran. */
 const EVENTS_PER_TURN = 10;
 
+/** So lange wartet das Beenden auf Projektaufträge; ein Modell, das den Abbruch nicht beachtet, hält es nicht auf. */
+const PROJECT_STOP_MS = 2_000;
+
 export class Scheduler {
   private readonly owner: string;
   private readonly calendarFailures = new Map<string, number>();
@@ -113,7 +116,8 @@ export class Scheduler {
       ? new AgentRunner({
         replays: opts.replays ?? configuredReplays(opts.log),
         deviceID: opts.deviceID, pinnedOnly: opts.pinnedOnly, backend: storeRunBackend(this.agents, new ChatStore(store), opts.rankFacts), engine: opts.engine, owner: this.owner, now: this.now,
-        runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run),
+        runTimeoutMs: opts.runTimeoutMs ?? 15 * 60_000, canStart: (run) => this.tasks!.ready(run)
+          && !(run.data.resume?.server && opts.ledger?.askedElsewhere(run.data.resume.server)),
         approvals: "defer", autoRetry: true, onFree: () => this.wakeRunner(), companyPathOf: (id) => pagePathCandidates(store, id), ...(opts.recover ? { recover: opts.recover } : {}), ...(opts.deadOwner ? { deadOwner: opts.deadOwner } : {}), ...(opts.ledger ? { approvalGate: approvalGate(opts.ledger) } : {}),
       })
       : undefined;
@@ -305,9 +309,11 @@ export class Scheduler {
     this.timer = undefined;
     this.unobserve?.();
     this.unobserve = undefined;
-    this.projects?.stop();
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    const projects = this.projects && Promise.race([this.projects.stop(), new Promise<void>((r) => { limit = setTimeout(r, PROJECT_STOP_MS); })]);
     this.home?.stop();
-    return this.runner?.shutdown().catch(() => this.opts.log?.warning("scheduler: could not hand over active runs"));
+    await Promise.all([projects, this.runner?.shutdown().catch(() => this.opts.log?.warning("scheduler: could not hand over active runs"))]);
+    clearTimeout(limit);
   }
 
   /** Eine Runde: fällige Zeitpläne anlegen, dann (mit Modell) wartende Läufe starten. */

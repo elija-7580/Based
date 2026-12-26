@@ -207,7 +207,7 @@ export function RowPeek(p: Props) {
     : null;
   const subtitle = <span className="row-peek-position" data-testid="row-peek-position">{position}</span>;
   return (
-    <BasedDetailOverlay open={isOpen} onOpenChange={onOpenChange} title={p.databaseTitle}
+    <BasedDetailOverlay open={isOpen} onOpenChange={onOpenChange} title={p.databaseTitle} page={!!p.row && p.row.trashedAt === undefined}
       subtitle={subtitle} navigation={nav} expand={full}
       side={p.mode === "centerPeek" ? undefined : {
         width, handle: <ResizeHandle width={width} onWidth={(w) => peekWidthPref.set(w)} />,

@@ -7,7 +7,7 @@ import type { IconName } from "../icons.js";
 
 const SYMBOL: Partial<Record<IconName, string>> = {
   home: "house", bell: "tray", inbox: "tray", tasks: "checkmark.circle", calendar: "calendar", mail: "envelope", library: "books.vertical",
-  search: "magnifyingglass", agent: "person.2", chat: "bubble.left", comments: "text.bubble", settings: "gearshape", drive: "folder", folder: "folder",
+  search: "magnifyingglass", agent: "person.2", chat: "bubble.left", comments: "text.bubble", settings: "gearshape", drive: "externaldrive", folder: "folder",
   mic: "mic", plus: "plus", more: "ellipsis", back: "chevron.backward", forward: "chevron.forward", close: "xmark", check: "checkmark",
   page: "doc.text", database: "tablecells", board: "rectangle.on.rectangle", star: "star", trash: "trash", restore: "arrow.uturn.backward",
   edit: "square.and.pencil", duplicate: "plus.square.on.square", move: "folder", link: "link", export: "square.and.arrow.up", history: "clock.arrow.circlepath",

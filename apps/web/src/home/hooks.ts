@@ -9,7 +9,8 @@ export function useNow(everyMs: number): number {
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
     const start = () => {
-      setNow(Date.now());
+      // Direkt nach dem ersten Zeichnen (oder einem Wechsel des Takts) stimmt die Uhr noch: nicht gleich alles neu zeichnen.
+      setNow((was) => { const at = Date.now(); return at >= was && at - was < Math.min(everyMs, 1000) ? was : at; });
       timer = setInterval(() => setNow(Date.now()), everyMs);
     };
     const stop = () => {

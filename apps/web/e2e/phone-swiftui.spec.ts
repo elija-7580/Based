@@ -40,9 +40,14 @@ test("Home beschreibt sich und zeichnet nichts doppelt", async ({ page }) => {
   await expect.poll(async () => (await bars(page))?.screen).toBe("page:" + id);
   await tab(page, "home");
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
-  await page.evaluate(() => { location.hash = "graph"; });
+  await page.evaluate(async () => {
+    const { client } = (window as unknown as { __based: { client: Shell["__based"]["client"] & { openPage(id: string): Promise<{ store: { transact(label: string, run: (tx: { put(record: unknown): void }) => void): void } }> } } }).__based;
+    const id = await client.command({ op: "createPage" }), { store } = await client.openPage(id);
+    store.transact("Seed", (tx) => tx.put({ kind: "block", data: { id: id + "-m", type: "transcript", parent: "b:" + id, sk: "b", createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "seed" } } }));
+    location.hash = "page-" + id;
+  });
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
-  // Eine Seite des Webs (die Einstellungen zeichnet inzwischen auch SwiftUI) deckt den Schirm darunter ganz zu.
+  // Eine Seite des Webs (hier mit einem Transkript, dem seine Besprechung fehlt) deckt den Schirm darunter ganz zu.
   await expect.poll(() => page.evaluate(() => { const c = getComputedStyle(document.querySelector(".shell")!); return c.backgroundColor !== "rgba(0, 0, 0, 0)" || c.backgroundImage !== "none"; })).toBe(true);
 });
 

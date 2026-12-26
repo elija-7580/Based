@@ -3,6 +3,7 @@
 // und schreiben), darunter Eigenschaften (Stand, Fortschritt, Budget, Prüfung) zum Ändern an der Stelle, „Now“ (was
 // läuft oder wartet), der Text der Projektseite zum Schreiben, Aufgaben, Meilensteine, Verbundenes und der Verlauf.
 // Das Eingabefeld an den Hauptagenten steht unten fest wie auf Home. Leere Abschnitte erklären sich nicht, sie fehlen.
+import { dateText } from "@based/core";
 import { guarded } from "../shell/ViewBoundary.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { changeProject, type ProjectPatch } from "./projectChange.js";
@@ -11,7 +12,10 @@ import { Heading } from "@astryxdesign/core/Heading";
 import { toMs, type domain, type ProjectStatus } from "@based/brain";
 import { projectDetail, taskCard } from "@based/brain/home";
 import { ProgressCircle, StatusCircle, circleOf, type CircleState } from "@based/ui";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Icon } from "../icons.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
+import { TaskAssignment } from "../team/TaskAssignment.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { Composer } from "../components/Composer.js";
@@ -27,6 +31,7 @@ import { parseBudget, ProjectEditDialog } from "./ProjectEditDialog.js";
 import { ProjectRoadmap } from "./ProjectRoadmap.js";
 import { formatDay } from "./milestoneDay.js";
 import { useNow, when } from "./hooks.js";
+import "../team/team.css";
 import "./home.css";
 
 const STATUS: Record<ProjectStatus, string> = { active: "Active", paused: "Paused", done: "Done" };
@@ -59,6 +64,10 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const writable = state.status.state !== "readonly";
   const ask = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
+  const [assigning, setAssigning] = useState<{ to: "auto" }>();
+  useEffect(() => setAssigning(undefined), [projectID]);
+  const phone = useIsPhone();
+  const ui = useSyncExternalStore(rt.subscribe, rt.getState);
   const active = useContext(ActivePane);
   // F2 bearbeitet das Projekt (Codex-Review F22) – nicht aus einem Eingabefeld, nur im aktiven Bereich
   useEffect(() => {
@@ -102,7 +111,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   }
   const p = d.project;
   const canAssign = writable && p.data.status === "active";
-  const fmtDay = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const fmtDay = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   const option = tasks?.linked[0];
   const toTasks = (view?: "timeline") => {
     if (!option) return;
@@ -165,7 +174,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
     <div className="project-page project-overview" data-testid="project-detail">
       <div className="project-page-scroll">
       <div className="project-page-inner">
-        <AreaActions main={canAssign ? { label: "Assign task", icon: null, onClick: () => ask.current?.querySelector("textarea")?.focus() } : undefined}
+        <AreaActions main={canAssign && !assigning ? { label: "Assign task", icon: null, onClick: () => { if (phone) ask.current?.querySelector("textarea")?.focus(); else setAssigning({ to: "auto" }); } } : undefined}
           more={[
             ...(writable ? [{ label: "Edit project…", description: "Permissions, server work and everything else", keys: ACTION_KEYS.edit, onSelect: () => setEditing(true) }] : []),
             { label: "Open chat", description: "Everything about this project so far", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
@@ -196,7 +205,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                 ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" testID="project-budget" onClose={() => setEdit(undefined)}
                     onSave={(text) => { const v = parseBudget(text); if (v === undefined) throw new Error(`Enter an amount like 20 or 12.50.${p.data.budgetEUR === undefined ? "" : ` The limit is still ${eur(p.data.budgetEUR)}.`}`); return update({ budgetEUR: v }); }} />
                 : <>
-                    <BasedEditableText label="Budget" value={budget} empty="No limit" onEdit={writable ? () => setEdit("budget") : undefined} testID="project-budget-text" />
+                    <BasedEditableText label="Budget" value={budget} empty="No limit" onEdit={writable ? () => setEdit("budget") : undefined} testID="project-budget-text" {...(phone ? {} : { mark: <Icon name="edit" size={16} /> })} />
                     {writable && p.data.budgetEUR !== undefined ? <BasedButton variant="ghost" label="Remove limit" onClick={() => void update({ budgetEUR: null }).catch(say)} /> : null}
                   </>}
             </BasedPropertyRow>
@@ -268,7 +277,11 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
 
       {editing && writable ? null : (
         <div className="project-page-dock" ref={ask} key={p.id}>
-          {canAssign
+          {canAssign && assigning
+            // Dasselbe Formular wie unter Agents, an der Stelle des Eingabefelds, mit diesem Projekt (Astra, 26.12.2026, Befund 13)
+            ? <TaskAssignment client={client} snap={snap} projectID={p.id} requested={assigning} ready={ui.ready} readOnly={!writable} onNavigate={onNavigate}
+                onAssigned={() => setAssigning(undefined)} onCancel={() => setAssigning(undefined)} />
+            : canAssign
             ? <Composer client={client} showDetails={showDetails} hide={["agent", "compute", "permission"]} label={`Tell Based about ${p.name}`} inputID="project-ask" draftKey={"project-ask-" + p.id} placeholder="Give this project a next step…"
                 onSubmit={async (text) => { await rt.submit(text, { projectID: p.id }); }} />
             : writable ? <p className="project-page-closed t-desc">

@@ -8,7 +8,7 @@ import { optionTone } from "./logic/values.js";
 
 // MARK: Popover
 
-interface StackEntry { el: HTMLElement; anchor: Element | null; close: () => void }
+interface StackEntry { el: HTMLElement; anchor: Element | null; close: (by?: "escape") => void }
 const stack: StackEntry[] = [];
 let listening = false;
 
@@ -37,7 +37,7 @@ function onKey(e: KeyboardEvent) {
   if (!top) return;
   e.stopPropagation();
   e.preventDefault();
-  top.close();
+  top.close("escape");
 }
 function listen() {
   if (listening || typeof document === "undefined") return;
@@ -50,7 +50,8 @@ export type Anchor = HTMLElement | DOMRect | { x: number; y: number };
 
 export interface PopoverProps {
   anchor: Anchor;
-  onClose: () => void;
+  /** `escape`: mit der Taste geschlossen; sonst durch einen Klick daneben. */
+  onClose: (by?: "escape") => void;
   children: ReactNode;
   label?: string;
   className?: string;
@@ -139,7 +140,7 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     const el = ref.current;
     if (!el) return;
     listen();
-    const entry: StackEntry = { el, anchor: anchor instanceof HTMLElement ? anchor : null, close: () => closeRef.current() };
+    const entry: StackEntry = { el, anchor: anchor instanceof HTMLElement ? anchor : null, close: (by) => closeRef.current(by) };
     stack.push(entry);
     // ⇧F10 drückt den „⋯“-Knopf der Zeile, der Fokus stand aber auf Karte oder Raster: dorthin geht er zurück. Am Knopf
     // wären Pfeile und Leertaste danach tot, und Enter öffnete wieder das Menü statt der Zeile.

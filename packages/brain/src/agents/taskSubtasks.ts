@@ -28,11 +28,18 @@ export function taskSubtasks(store: WorkspaceStore, rowID: string): SubtaskItem[
   return out;
 }
 
-/** Neue Unteraufgabe mit Titel; gibt ihre Kennung zurück. */
+/**
+ * Neue Unteraufgabe mit Titel; gibt ihre Kennung zurück. Sie steht im Projekt ihrer Aufgabe (Astra, 26.12.2026,
+ * Befund 10): ohne das fehlte sie, sobald man nach dem Projekt filterte.
+ */
 export function addSubtask(store: WorkspaceStore, rowID: string, title: string): string | undefined {
-  const db = taskRowDatabase(store, store.blocks.get(rowID));
+  const row = store.blocks.get(rowID);
+  const db = taskRowDatabase(store, row);
   const sub = subtasksProperty(db);
   const parent = sub?.relation?.syncedPropertyID;
   if (!db || !parent) return undefined;
-  return addRow(store, db.id, { title: title.trim(), values: { [parent]: pv("relation", [rowID]) } });
+  const project = db.properties.find((p) => p.type === "select" && p.name === "Project");
+  const of = project && valueCase(row?.values?.[project.id])?.[1];
+  const known = typeof of === "string" && project!.options?.some((o) => o.id === of);
+  return addRow(store, db.id, { title: title.trim(), values: { [parent]: pv("relation", [rowID]), ...(known ? { [project!.id]: pv("select", of) } : {}) } });
 }

@@ -5,9 +5,10 @@
 // filtern und als CSV oder JSON holen. Nur lesen; Server: apps/server/src/audit.ts.
 import { BasedButton, BasedEmpty, BasedMenu, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { download } from "../../components/ImportExport.js";
+import { download } from "../../shell/download.js";
 import { ACTIVITY_FILTERS, activityActor, activityText, exportActivity, readActivity, type ActivityEntry } from "../../shell/activityLog.js";
 import { syncConfig } from "../../shell/storage.js";
+import { ActivityRetention } from "./ActivityRetention.js";
 import { Group, Lines, Note, Row } from "./parts.js";
 import type { SettingsSectionProps } from "./registry.js";
 
@@ -62,6 +63,7 @@ export function ActivityLogSection({ state }: SettingsSectionProps) {
         { label: "JSON", description: "For other programs", onSelect: () => void save("json") },
       ]} /></span>
     </Row>
+    {server && access === "ok" && entries ? <ActivityRetention key={server.url + server.token} server={server} onChanged={() => void load()} /> : null}
     {error ? <><p role="alert" className="dialog-error">{error}</p>{entries ? null : <span><BasedButton label="Try again" disabled={busy} onClick={() => void load()} /></span>}</> : null}
     {entries?.length ? <Lines gap={3} testID="activity-list">
       {entries.map((e) => <Row key={e.seq} label={activityText(e, (id) => state.titles.get(id))} hint={`${activityActor(e)} · ${when(e.at)}`} />)}

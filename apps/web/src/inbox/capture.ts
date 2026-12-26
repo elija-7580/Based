@@ -13,14 +13,13 @@ export async function prepareCapture(client: StoreClient, input: CaptureInput): 
   if (file) {
     if (!file.size) throw new Error("The file is empty.");
     if (file.size > 64 * 1024 * 1024) throw new Error("Choose a file up to 64 MB.");
-    if (item.source !== "inbox" && file.type === "text/plain" && file.size < 128 * 1024) {
+    // Eine kleine geteilte Textdatei wird selbst zur Notiz. Mit eigener Notiz dazu bleibt sie eine Datei, damit beides ankommt.
+    if (item.source !== "inbox" && file.type === "text/plain" && file.size < 128 * 1024 && !item.text?.trim()) {
       const text = await file.text();
-      if (text.trim()) item.text = text;
+      if (text.trim()) return { ...item, text };
     }
-    if (!item.text || input.source === "inbox" || file.type !== "text/plain") {
-      const asset = await client.assetPut(file.name, await file.arrayBuffer(), file.type || "application/octet-stream");
-      return { ...item, asset };
-    }
+    const asset = await client.assetPut(file.name, await file.arrayBuffer(), file.type || "application/octet-stream");
+    return { ...item, asset };
   }
   return item;
 }

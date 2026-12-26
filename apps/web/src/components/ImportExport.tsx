@@ -6,34 +6,23 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedButton, BasedSwitcher } from "@based/ui/astryx";
 import { useReturnFocus } from "@based/ui/native";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { download } from "../shell/download.js";
 import { exportStylesheet } from "../shell/exportCss.js";
+import { useModalFocus } from "../shell/modalFocus.js";
 import { printHTML } from "../shell/print.js";
 import type { StoreClient } from "../worker/client.js";
 import { CopyReport, NotionImport } from "./NotionImport.js";
 import { ImportCancelledError, prepareInWorker, readFiles, type PreparingImport } from "../worker/importClient.js";
 import type { ExportFile, ImportSummary, PageExportFormat, WorkspaceExportFormat } from "../worker/interop.js";
 
-/** Datei im Browser herunterladen. */
-export function download(file: Omit<ExportFile, "summary"> & Partial<Pick<ExportFile, "summary">>) {
-  const url = URL.createObjectURL(new Blob([file.data as BlobPart], { type: file.mime }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = file.name;
-  a.style.display = "none";
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-}
-
 function Dialog({ title, onClose, busy, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   useReturnFocus(); // BSD-304
-  useEffect(() => box.current?.focus(), []);
+  useModalFocus(box);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape" && !busy) {
         e.preventDefault();
         onClose();
@@ -269,13 +258,23 @@ function ExportDialogContent({ client, pageID, onClose }: { client: StoreClient;
       setBusy(false);
     }
   };
+  const choose = (value: typeof format) => { setFormat(value); setPartial(undefined); setResult(undefined); };
+  // Eine Gruppe, ein Tab-Stopp: darin wählen die Pfeiltasten.
+  const arrows = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[e.key];
+    if (!step || busy) return;
+    e.preventDefault();
+    const i = (formats.findIndex((f) => f.value === format) + step + formats.length) % formats.length;
+    choose(formats[i]!.value);
+    e.currentTarget.querySelectorAll<HTMLElement>("[role=radio]")[i]?.focus();
+  };
   const zip = subpages || images === "folder";
   return (
     <Dialog title={pageID ? "Export page" : "Export workspace"} onClose={onClose} busy={busy}>
       <div id={labelID} className="t-meta">Format</div>
-      <div role="radiogroup" aria-labelledby={labelID} className="dialog-options">
+      <div role="radiogroup" aria-labelledby={labelID} className="dialog-options" data-arrow-nav="off" onKeyDown={arrows}>
         {formats.map((f) => (
-          <button key={f.value} type="button" role="radio" aria-checked={format === f.value} className="option" aria-selected={format === f.value} disabled={busy} onClick={() => { setFormat(f.value); setPartial(undefined); setResult(undefined); }}>
+          <button key={f.value} type="button" role="radio" aria-checked={format === f.value} tabIndex={format === f.value ? 0 : -1} className="option" disabled={busy} onClick={() => choose(f.value)}>
             <span className="grow">
               <strong>{f.label}</strong>
               <span className="t-desc" style={{ display: "block" }}>{f.hint}</span>

@@ -9,7 +9,7 @@
 // Das ganze Skript ist EINE Transaktion (`store.atomic`); eine falsche Zeile wird mit Grund gemeldet und allein
 // zurückgedreht, der Rest gilt.
 import type { Block, BlockProps, RichText } from "../model/records.js";
-import { ENUMS } from "../model/schema.js";
+import { ENUMS } from "../model/enums.js";
 import type { Tx, WorkspaceStore } from "../store/store.js";
 import { insertPage, isPageLike, sortKeys, type InsertPosition } from "../store/pages.js";
 import { createDatabase, createLinkedView } from "../store/database-ops.js";

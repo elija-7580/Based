@@ -4,11 +4,13 @@
 //   • Zeitbogen: erledigt links, Needs you am Scheitel, geplant rechts, laufende Läufe im inneren Ring
 //   • Kopf (Kosten im Zeitrahmen) und Begrüßungssatz aus echten Ereignissen
 //   • Agent-Detail und Projekt-Detail (Kennzahlen, Timeline je Beteiligtem, Protokoll)
+import { dateText } from "@based/core";
 import { dependencyState } from "../agents/graph.js";
 import { retryText, retryWaits } from "../agents/recovery.js";
 import { BUDGET_BUSY, projectSpentThisMonth } from "../agents/budget.js";
 import { actionLabel, graphWaves, type GraphStepView, type PlannedAction } from "../agents/plan.js";
-import { isRunFinished, toMs, type AgentData, type ProjectData, type Rec, type RunData, type ScheduleData } from "../agents/records.js";
+import { isRunFinished, toMs } from "../agents/basics.js";
+import type { AgentData, ProjectData, Rec, RunData, ScheduleData } from "../agents/records.js";
 import type { AgentSnapshot, TaskView } from "../agents/store.js";
 import { resultLine } from "../agents/resultLine.js";
 import { isFinished, needsUser, requestTitle, type TaskData } from "../agents/task.js";
@@ -740,7 +742,7 @@ export function projectDetail(projectID: string, snapshot: AgentSnapshot, nowMs:
       && r.data.status === "done" && toMs(r.data.endedAt ?? r.data.startedAt) >= weekAgo).length;
   const upNext = snapshot.schedules.filter((s) => s.data.projectID === projectID && s.data.enabled && s.data.nextAt !== undefined).sort((a, b) => a.data.nextAt! - b.data.nextAt!);
   const spent = projectSpentThisMonth(snapshot.runs, projectID, nowMs);
-  const month = new Date(nowMs).toLocaleDateString("en-GB", { month: "long" });
+  const month = dateText(nowMs, { month: "long" });
   const metrics: Metric[] = [
     { label: "Running", value: String(running.filter((r) => r.data.status === "running").length) },
     { label: "Done this week", value: String(doneWeek) },

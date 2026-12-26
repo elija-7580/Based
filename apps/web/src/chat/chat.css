@@ -223,11 +223,11 @@
 .chat-main .composer-bar:has(> .based-picker) > .based-quick { flex-shrink: 100; }
 /* Mit Denkstufe wird die Leiste früher eng: dann zeigt der Freigabe-Modus seine Kurzfassung (wie sonst erst ganz schmal). */
 @container chat-body (max-width: 42rem) {
-  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] { padding-inline: var(--space-1); flex: none; }
+  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] { --pill-chevron: none; padding-inline: var(--space-1); flex: none; }
   .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-icon { display: inline-flex; }
   .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-label { display: none; }
   .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] .pill-short { display: inline; }
-  .chat-main .composer-bar:has(> .based-picker) .pill[data-option="permission"] > svg { display: none; }
+  .chat-main .composer-bar .pill[data-option="permission"] > svg { display: var(--pill-chevron, inline); }
 }
 @container chat-body (max-width: 34rem) {
   .chat-main .composer-bar { gap: var(--space-1); }
@@ -304,6 +304,9 @@ html[data-phone] .ai-settings .ai-actions button { min-height: var(--phone-hit);
 
 /* Keep the reading column aligned with the input. A detached reader owns the scroll position. */
 .chat-main { position: relative; }
+/* Unsichtbare Beschriftungen im Verlauf (Listen, Kopierknöpfe) messen an ihm. Sonst ragen sie mit seiner ganzen Länge aus
+   der Fläche, und der Bereich lässt sich samt Kopfzeile wegrollen: unter dem Eingabefeld blieb Leere (26.12.2026). */
+.chat-scroll { position: relative; }
 .chat-main > [data-testid="chat-messages"] { overscroll-behavior: contain; overflow-anchor: none; }
 /* Rund und am Rand der Lesespalte: in der Mitte lag der breite Knopf über dem Text, den man gerade liest. */
 .chat-latest { height: 0; position: relative; z-index: 1; bottom: calc(var(--control-md) + var(--space-2)); display: flex; justify-content: flex-end; width: 100%; max-width: calc(var(--page-measure) + var(--space-7) * 2); margin-inline: auto; padding-inline: var(--space-4); box-sizing: border-box; pointer-events: none; }

@@ -92,12 +92,17 @@ function sealed(target: FolderTarget, cfg: Config, protocol: number): FolderTarg
   };
 }
 
+const LOST_HISTORY = "Peer checkpoint outside retained local history";
+
 function replication(app: PeerApp, cfg: Config, target: FolderTarget, log: Logger) {
   const { sync, assets } = app;
   const { store, persistence } = sync;
   const key = `peer.v1.${cfg.space}.${cfg.device}.${cfg.peer ?? roster(cfg).join(".")}`;
   let saved = persistence.meta(key);
   const state = saved === undefined ? undefined : JSON.parse(saved) as FolderSyncState;
+  // Beim allerersten Start gibt es im neuen Log noch nichts, dem früher aufgeräumte Löschungen fehlen könnten.
+  if (state === undefined && sync.oldestSeq > 0) persistence.setMeta(key + ".base", String(sync.oldestSeq));
+  const base = Number(persistence.meta(key + ".base") ?? 0);
   const runner = new FolderSync({
     store, target, device: cfg.device, enabled: true, exportRemote: true, changeLog: persistence,
     ...(state ? { state } : {}), segmentBytes: 4 << 20,
@@ -120,6 +125,9 @@ function replication(app: PeerApp, cfg: Config, target: FolderTarget, log: Logge
       saved = text;
     },
   });
+  // Solange der Abgleich eingerichtet ist und wartet (Gegenstelle aus), bleiben Löschungen, die er noch nicht hat.
+  const hold = () => runner.state().pushedSeq ?? 0;
+  sync.holds.add(hold);
   const blobs = serverBlobs(assets);
   const files = new FolderAssets(target, blobs);
   let pending = new Set<string>();
@@ -136,8 +144,8 @@ function replication(app: PeerApp, cfg: Config, target: FolderTarget, log: Logge
     const marker = await target.read("manifest");
     if (Buffer.from(marker).toString() !== "based.peer.v1") throw new Error("Peer workspace mismatch");
     const current = runner.state();
-    if ((current.pushedSeq ?? 0) < sync.oldestSeq || (current.pushedSeq ?? 0) > sync.seq) {
-      throw new Error("Peer checkpoint outside retained local history");
+    if (((current.pushedSeq ?? 0) < sync.oldestSeq && sync.oldestSeq > base) || (current.pushedSeq ?? 0) > sync.seq) {
+      throw new Error(LOST_HISTORY);
     }
     const mine = await target.list("devices/" + cfg.device);
     if (current.nextSeq > 1 && !mine.includes(String(current.nextSeq - 1).padStart(12, "0") + ".jsonl")) {
@@ -179,7 +187,7 @@ function replication(app: PeerApp, cfg: Config, target: FolderTarget, log: Logge
     return result;
   }
 
-  return { round, stop() { unobserve(); runner.stop(); } };
+  return { round, stop() { sync.holds.delete(hold); unobserve(); runner.stop(); } };
 }
 
 export async function startPeerSync(app: PeerApp, configFile: string, log: Logger) {
@@ -231,8 +239,11 @@ export async function startPeerSync(app: PeerApp, configFile: string, log: Logge
     active = run().finally(() => { active = undefined; });
     return active;
   }
-  const tick = () => void round().catch(() => {
-    if (!abort.signal.aborted) log.warning("peer sync paused, check connection, certificates, workspace key and history");
+  const tick = () => void round().catch((e: unknown) => {
+    if (abort.signal.aborted) return;
+    // Das löst sich nicht von selbst: eigens melden, nicht als vorübergehende Störung.
+    if (e instanceof Error && e.message === LOST_HISTORY) log.error("peer sync stopped: older deletions are gone, start a new peer log (docs/peer-sync.md)");
+    else log.warning("peer sync paused, check connection, certificates, workspace key and history");
   });
   const timer = setInterval(tick, cfg.intervalMs);
   timer.unref();

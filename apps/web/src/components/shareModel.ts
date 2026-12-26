@@ -12,10 +12,15 @@ export type GeneralAccess =
   /** `own`: der Link liegt auf dieser Seite (änderbar); sonst von einer Seite darüber geerbt. */
   | { mode: "link"; role: ShareRole; link: ShareLinkInfo; own: boolean };
 
-/** „Wer den Link hat“: der aktive Access-Link dieser Seite, sonst einer von weiter oben, sonst nur Eingeladene. */
+const WIDTH: Record<ShareRole, number> = { view: 0, comment: 1, edit: 2, full: 3 };
+
+/**
+ * „Wer den Link hat“: der aktive Access-Link dieser Seite, sonst einer von weiter oben, sonst nur Eingeladene. Haben
+ * mehrere eigene Links verschiedene Rollen, zählt die weiteste: das Panel zeigt nie weniger, als jemand wirklich darf.
+ */
 export function generalAccess(access: PageAccess | undefined): GeneralAccess {
   const links = (access?.links ?? []).filter((l) => l.kind === "access" && l.active);
-  const own = links.find((l) => !l.inherited);
+  const own = links.filter((l) => !l.inherited).reduce<ShareLinkInfo | undefined>((a, l) => (a && WIDTH[a.role] >= WIDTH[l.role] ? a : l), undefined);
   const link = own ?? links[0];
   return link ? { mode: "link", role: link.role, link, own: !link.inherited } : { mode: "restricted" };
 }
@@ -110,3 +115,16 @@ export function guestAppHint(guestApp: boolean | undefined): string | undefined 
     ? "People you share with can only read this page in their browser. To let them comment and edit, set the address of your Based web app on the server (BASED_WEB_URL)."
     : undefined;
 }
+
+export interface ShareMember { login: string; name: string; shareUser: string }
+
+/** Mitglieder am Server, die diese Seite noch nicht erreichen, passend zum Getippten (Name oder Adresse), nach Namen. */
+export function membersToAdd(members: readonly { login: string; name: string; shareUser?: string }[], access: PageAccess | undefined, typed: string): ShareMember[] {
+  const has = new Set((access?.people ?? []).map((p) => p.userID)), q = typed.trim().toLowerCase();
+  return members.filter((m): m is ShareMember => !!m.shareUser && !has.has(m.shareUser) && (!q || m.name.toLowerCase().includes(q) || m.login.toLowerCase().includes(q)))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Wer die Adresse eines Mitglieds eintippt, meint dessen Konto: eine Einladung per Link machte daraus einen zweiten Zugang. */
+export const memberByLogin = <T extends { login: string; shareUser?: string }>(members: readonly T[], typed: string): (T & { shareUser: string }) | undefined =>
+  members.find((m): m is T & { shareUser: string } => !!m.shareUser && m.login.toLowerCase() === typed.trim().toLowerCase());

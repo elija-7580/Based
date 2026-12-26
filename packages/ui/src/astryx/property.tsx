@@ -23,16 +23,17 @@ export function BasedPropertyRow({ label, children, testID }: BasedPropertyRowPr
 
 /**
  * Text, der beim Anklicken an seiner Stelle zum Feld wird (Titel, Ziel, Betrag). `empty`: gedämpfter Platzhalter,
- * wenn noch nichts dasteht. Ohne `onEdit` ist es schlichter Text.
+ * wenn noch nichts dasteht. Ohne `onEdit` ist es schlichter Text. `mark`: Zeichen dahinter, wo der Text neben Menüs
+ * mit Pfeil steht und sonst wie eine feste Angabe aussähe.
  */
-export function BasedEditableText({ label, value, empty, onEdit, testID }: {
-  label: string; value: string; empty?: string; onEdit?: (() => void) | undefined; testID?: string;
+export function BasedEditableText({ label, value, empty, onEdit, testID, mark }: {
+  label: string; value: string; empty?: string; onEdit?: (() => void) | undefined; testID?: string; mark?: ReactNode;
 }) {
   if (!onEdit) return <span className="based-editable" data-empty={value ? undefined : ""} data-testid={testID}>{value || empty}</span>;
   return (
-    <span className="based-editable" role="button" tabIndex={0} aria-description={`Edit ${label.toLowerCase()}`} data-empty={value ? undefined : ""} data-testid={testID}
+    <span className="based-editable" role="button" tabIndex={0} aria-label={value || empty ? undefined : label} aria-description={`Edit ${label.toLowerCase()}`} data-empty={value ? undefined : ""} data-testid={testID}
       onClick={onEdit} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onEdit(); } }}>
-      {value || empty}
+      {value || empty}{mark ? <span className="based-editable-mark" aria-hidden="true">{mark}</span> : null}
     </span>
   );
 }

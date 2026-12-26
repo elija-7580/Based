@@ -50,6 +50,37 @@ describe("Stempel aus der Zukunft (BSD-279)", () => {
   });
 });
 
+describe("dieselbe Änderung kommt noch einmal, weil die Antwort verloren ging", () => {
+  it("überstimmt nicht, was ein anderes Gerät inzwischen geschrieben hat", async () => {
+    const app = await startApp();
+    apps.push(app);
+    const first = { records: [page("r1", "Uhr geht vor", Date.now() + 3 * HOUR, "skewed")], deletions: [] };
+    await post(`${app.url}/sync/v2/push`, first);
+    await post(`${app.url}/sync/v2/push`, { records: [page("r1", "danach", Date.now() + 50, "ok")], deletions: [] });
+    await new Promise((r) => setTimeout(r, 80));
+    const again = await post(`${app.url}/sync/v2/push`, first);
+    expect(app.sync.store.blocks.get("r1")?.text).toBe("danach");
+    // Das Gerät bekommt den Stand des Servers und übernimmt ihn (restamped).
+    expect((again.body as { newer: WireRecord[] }).newer.map((r) => (r.data as { text?: string }).text)).toEqual(["danach"]);
+    expect((again.body as { restamped?: unknown[] }).restamped).toEqual([{ kind: "block", id: "r1" }]);
+    // Eine neue Änderung desselben Geräts bekommt wieder einen frischen Stempel.
+    await post(`${app.url}/sync/v2/push`, { records: [page("r1", "neu", Date.now() + 4 * HOUR, "skewed")], deletions: [] });
+    expect(app.sync.store.blocks.get("r1")?.text).toBe("neu");
+  });
+
+  it("eine wiederholte Löschung entfernt nicht, was danach wiederhergestellt wurde", async () => {
+    const app = await startApp();
+    apps.push(app);
+    await post(`${app.url}/sync/v2/push`, { records: [page("r2", "a", Date.now())], deletions: [] });
+    const del = { records: [], deletions: [{ kind: "block", id: "r2", stamp: { millis: Date.now() + 3 * HOUR, counter: 0, node: "skewed" } }] };
+    await post(`${app.url}/sync/v2/push`, del);
+    await post(`${app.url}/sync/v2/push`, { records: [page("r2", "wieder da", Date.now() + 50, "ok")], deletions: [] });
+    await new Promise((r) => setTimeout(r, 80));
+    await post(`${app.url}/sync/v2/push`, del);
+    expect(app.sync.store.blocks.get("r2")?.text).toBe("wieder da");
+  });
+});
+
 describe("BSD-427: Gerät übernimmt den neuen Stempel des Servers", () => {
   it("Antwort nennt den neu gestempelten Record (restamped + newer mit Server-Stempel)", async () => {
     const app = await startApp();

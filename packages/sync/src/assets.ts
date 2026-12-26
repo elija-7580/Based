@@ -166,9 +166,20 @@ export class AssetSync {
 
   // MARK: Zustand
 
+  /** Die gespeicherte Warteschlange ließ sich nicht lesen: vor dem nächsten Schreiben noch einmal, statt sie zu ersetzen. */
+  private unread = false;
+
   private loadQueue(): QueuedUpload[] {
+    let text: string | undefined;
     try {
-      const v = JSON.parse(this.metaStore.meta(ASSET_QUEUE_KEY) ?? "[]") as unknown;
+      text = this.metaStore.meta(ASSET_QUEUE_KEY);
+    } catch {
+      this.unread = true;
+      return [];
+    }
+    this.unread = false;
+    try {
+      const v = JSON.parse(text ?? "[]") as unknown;
       if (!Array.isArray(v)) return [];
       return v.filter((x): x is QueuedUpload => typeof x === "object" && x !== null && isAssetHash((x as QueuedUpload).hash) && typeof (x as QueuedUpload).size === "number");
     } catch {
@@ -177,6 +188,12 @@ export class AssetSync {
   }
 
   private saveQueue() {
+    if (this.unread) {
+      const stored = this.loadQueue();
+      if (this.unread) throw new AssetError("http", "The list of waiting uploads can't be read");
+      const known = new Set(this.queue.map((q) => q.hash));
+      this.queue = [...stored.filter((q) => !known.has(q.hash)), ...this.queue];
+    }
     this.metaStore.setMeta(ASSET_QUEUE_KEY, this.queue.length > 0 ? JSON.stringify(this.queue) : undefined);
   }
 
@@ -222,8 +239,10 @@ export class AssetSync {
     this.emit();
   }
 
+  /** Danach gehört die gespeicherte Warteschlange vielleicht schon einem Nachfolger: ein laufender Upload schreibt sie nicht mehr. */
   stop() {
     this.stopped = true;
+    this.generation += 1;
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;
   }
@@ -288,6 +307,7 @@ export class AssetSync {
    * stellt sicher, dass kein Record darauf zeigt. Schon hochgeladene Bytes bleiben auf dem Server (kein Löschweg).
    */
   async discard(hash: string) {
+    if (this.stopped) this.queue = this.loadQueue();
     const before = this.queue.length;
     this.queue = this.queue.filter((q) => q.hash !== hash);
     if (this.queue.length !== before) { this.saveQueue(); this.emit(); }
@@ -297,15 +317,24 @@ export class AssetSync {
   /** Einen lokal vorhandenen Blob (erneut) zum Hochladen vormerken. */
   /** Alles, was auf diesem Gerät liegt, noch einmal anbieten; was der Server schon hat, kostet je Datei eine Nachfrage. */
   async enqueueAll() {
-    const known = new Set(this.queue.map((q) => q.hash));
-    const more = (await this.blobs.list()).filter((h) => !known.has(h));
+    const local = await this.blobs.list();
+    const before = this.queue;
+    const known = new Set(before.map((q) => q.hash));
+    const more = local.filter((h) => !known.has(h));
     if (more.length === 0) return;
-    this.queue.push(...more.map((hash) => ({ hash, size: 0 })));
-    this.saveQueue();
+    this.queue = before.concat(more.map((hash) => ({ hash, size: 0 })));
+    try {
+      this.saveQueue();
+    } catch (e) {
+      // Nicht gespeichert, nicht vorgemerkt: sonst hielte der nächste Versuch die Dateien für erledigt.
+      this.queue = before;
+      throw e;
+    }
     this.emit();
   }
 
   enqueue(hash: string, size: number) {
+    if (this.stopped) this.queue = this.loadQueue();
     const existing = this.queue.find((q) => q.hash === hash);
     if (existing) delete existing.failed;
     else this.queue.push({ hash, size });
@@ -361,7 +390,7 @@ export class AssetSync {
       if (limits === null) throw new AssetError("unsupported", "This sync server doesn't store files");
       for (const item of [...this.queue]) {
         if (item.failed) continue;
-        const outcome = await this.upload(item, limits);
+        const outcome = await this.upload(item, limits, switched);
         if (switched()) return;
         if (outcome === "done") this.queue = this.queue.filter((q) => q.hash !== item.hash);
         else item.failed = outcome;
@@ -385,7 +414,7 @@ export class AssetSync {
     this.emit();
   }
 
-  private async upload(item: QueuedUpload, limits: ServerLimits): Promise<"done" | "too-large" | "rejected" | "missing"> {
+  private async upload(item: QueuedUpload, limits: ServerLimits, switched: () => boolean): Promise<"done" | "too-large" | "rejected" | "missing"> {
     const bytes = await this.blobs.get(item.hash);
     if (!bytes) {
       // Nicht still aus der Warteschlange nehmen: ein Record nennt die Datei vielleicht, und kein Gerät hat sie mehr.
@@ -397,19 +426,23 @@ export class AssetSync {
     const path = `sync/v2/asset/${item.hash}`;
     const statusRes = await this.http("GET", `${path}/status`);
     if (!statusRes.ok) throw new AssetError("http", `HTTP ${statusRes.status} on asset status`, statusRes.status);
-    const status = (await statusRes.json()) as { complete?: boolean; received?: number };
-    if (status.complete) return "done"; // der Server hat die Datei schon (anderes Gerät, früherer Versuch)
-    let offset = typeof status.received === "number" && status.received <= bytes.length ? status.received : 0;
+    const status = (await statusRes.json()) as { complete?: boolean; received?: number; size?: number } | null;
+    // Aus der Warteschlange nur auf ein eindeutiges Ja, das zu dieser Datei passt.
+    const complete = (r: { complete?: unknown; size?: unknown } | null) => r?.complete === true && (r.size === undefined || r.size === bytes.length);
+    if (complete(status)) return "done"; // der Server hat die Datei schon (anderes Gerät, früherer Versuch)
+    let offset = typeof status?.received === "number" && status.received <= bytes.length ? status.received : 0;
     const step = Math.max(1, Math.min(this.chunkSize, limits.chunkBytes));
     let restarts = 0;
     for (;;) {
+      // Der Rest der Datei gehört nicht auf einen anderen Server; `flush` fängt dort von vorn an.
+      if (switched()) throw new AssetError("http", "sync server changed during the upload");
       this.uploadedBytes = offset;
       this.emit();
       const chunk = bytes.subarray(offset, Math.min(offset + step, bytes.length));
       const res = await this.http("PUT", `${path}?offset=${offset}&total=${bytes.length}`, { body: chunk });
-      const reply = (await res.json().catch(() => ({}))) as { complete?: boolean; received?: number };
+      const reply = (await res.json().catch(() => ({}))) as { complete?: boolean; received?: number; size?: number };
       if (res.ok) {
-        if (reply.complete) return "done";
+        if (complete(reply)) return "done";
         const next = typeof reply.received === "number" ? reply.received : offset + chunk.length;
         if (next >= bytes.length) throw new AssetError("http", "asset upload did not complete");
         // Ein Server, der Stücke annimmt, ohne voranzukommen, darf den Upload nicht endlos kreisen lassen: Fehler,

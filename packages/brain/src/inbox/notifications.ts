@@ -7,14 +7,16 @@
 // fällige Zeilen, Termine), wie sie zu Zeilen je Entität werden, Filter und Datums-Gruppen. Geschrieben wird in
 // ./store.ts. Zeiten im Record in Swift-Sekunden wie überall im Store; die reinen Funktionen rechnen in ms.
 import { approvalText } from "../agents/approvalText.js";
-import { derivedID, mentionPlain } from "@based/core";
+import { dateText, derivedID, mentionPlain } from "@based/core";
 import type { CalendarEvent } from "../calendar/ics.js";
 import { dayStart } from "../home/brief.js";
 import type { DueItem } from "../home/due.js";
-import { fromMs, toMs, type Rec, type RunData } from "../agents/records.js";
+import { fromMs, toMs } from "../agents/basics.js";
+import type { Rec, RunData } from "../agents/records.js";
 import { runActorName } from "../agents/squads.js";
 import { resultLine } from "../agents/resultLine.js";
-import { needsUser, type TaskData } from "../agents/task.js";
+import { needsUser } from "../agents/taskState.js";
+import type { TaskData } from "../agents/task.js";
 
 export const NOTIFICATION_TYPE = "notification";
 
@@ -260,7 +262,7 @@ export function dueNotifications(items: readonly DueItem[], nowMs: number): Noti
   return out;
 }
 
-const clock = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const clock = (ms: number) => dateText(ms, { hour: "2-digit", minute: "2-digit" });
 
 /** Termine, die in der nächsten Viertelstunde beginnen oder gerade laufen (ganztägige nicht). */
 export function eventNotifications(events: readonly CalendarEvent[], nowMs: number): NotificationDraft[] {
@@ -415,8 +417,8 @@ export function shortAge(ms: number, nowMs: number): string {
   if (ms >= dayStart(nowMs)) return `${Math.floor(diff / 3_600_000)} h`;
   if (ms >= dayStart(nowMs, -1)) return "Yesterday";
   const d = new Date(ms);
-  if (ms >= dayStart(nowMs, -6)) return d.toLocaleDateString("en-GB", { weekday: "short" });
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  if (ms >= dayStart(nowMs, -6)) return dateText(d, { weekday: "short" });
+  return dateText(d, { day: "numeric", month: "short" });
 }
 
 /** „Researcher finished · Draft the launch plan“ – Text für Screenreader und Desktop-Hinweis. */

@@ -20,6 +20,8 @@ das Aussehen bleibt „Based Default“ (ADR 0012).
 |---|---|
 | `packages/design-tokens/src/astryx.ts` | `astryxThemeSpec({ density })`: die Abbildung Based-Token → Astryx-Token als reine Funktion, getestet in `test/astryx.test.ts` (Werte, Kontraste, kein Marker, keine fremde Schrift) |
 | `apps/web/src/astryxTheme.ts` | ruft damit nur `defineTheme` auf (Laufzeit-Theme, keine generierte Datei) |
+| `apps/web/scripts/astryx-theme.ts`, `astryx-css.ts` | nur im Bau: rechnet das Theme aus `astryxTheme.ts` vorab aus und nimmt aus `astryx.css` die Regeln heraus, deren Klassen kein eingebundener Baustein nennt. Fehlt doch eine, bricht der Bau ab |
+| `apps/web/src/icuMessage.ts` | setzt die englischen Astryx-Meldungen zusammen, im Bündel statt `intl-messageformat` (Alias in `vite.config.ts`); der Test vergleicht mit dem Original |
 | `apps/web/src/astryxIcons.tsx` | Icons für Astryx-Komponenten im Based-Strich (ersetzt Lucide aus dem neutralen Theme) |
 
 Abbildung in Kürze:
@@ -145,8 +147,7 @@ für Zeilen: `screens/settings/parts.tsx` (`Group`, `Row`, `Value`). Adresse ein
 - Umstellung auf die Based-Bausteine läuft über Backlog-Einträge „Design · Umstellung …“ (Stand 12. 11.: 10 von 63
   Oberflächen nutzen die Wrapper, 41 importieren Astryx direkt, 153 rohe `<button>`, Editor-Menüs im
   Ariakit-Standard). Reihenfolge: Editor-Menüs → Seitenmenü/Quick Find → Sidebar → Dialoge → Rest.
-- Scrim im Dunkeln: `--color-overlay` mischt wie `.dialog-backdrop` 16 % `ink` – im Dunkeln hellt das auf. Ein
-  eigenes Token `scrim` wäre sauberer (Designentscheidung).
+- Schleier hinter Suche und Dialogen: Token `scrim` (auch `--color-overlay`), dunkelt in beiden Themen ab.
 - Tokens für Diagramm- und Syntaxfarben, falls Astryx-Charts/CodeBlock genutzt werden.
 - Glas (`data-material="glass"`) für Astryx-Popover und -Dialoge auf Apple-Plattformen.
 - Bundle-Größe beobachten (Komponenten einzeln importieren: `@astryxdesign/core/Button`).

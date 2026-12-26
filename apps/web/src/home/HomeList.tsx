@@ -5,7 +5,7 @@
 // Tab-Stopp, die Auswahl wandert mit j/k bzw. ↑/↓ (Home.tsx hört auf die Tasten, auch ohne Fokus in der Liste).
 // Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StatusCircle } from "@based/ui";
 import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -26,6 +26,17 @@ export function homeObject(it: HomeItem): string | undefined {
   if (it.runID) return objectAttr("run", it.runID);
   if (it.projectID) return objectAttr("project", it.projectID);
   return undefined;
+}
+
+/** Aufgaben gleichen Namens aus verschiedenen Datenbanken: nur bei ihnen steht die Quelle auch in der schmalen Agenda. */
+export function sameNamed(items: readonly HomeItem[]): ReadonlySet<string> {
+  const first = new Map<string, string | undefined>(), twice = new Set<string>();
+  for (const { kind, title, context } of items) {
+    if (kind !== "due") continue;
+    if (!first.has(title)) first.set(title, context);
+    else if (first.get(title) !== context) twice.add(title);
+  }
+  return twice;
 }
 
 export const rowID = (key: string) => "home-row-" + key.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -66,6 +77,7 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
     if (row?.dataset.key !== cursor) setCursor(row?.dataset.key);
   };
   useLayoutEffect(track);
+  const twins = useMemo(() => sameNamed(list.items), [list]);
   const active = selected ?? (desktop ? cursor : undefined);
   // Auswahl per Tastatur bleibt im Blick, ohne dass die Liste bei jedem Klick springt
   useEffect(() => {
@@ -77,10 +89,12 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
     observer.observe(host);
     return () => observer.disconnect();
   }, [selected]);
+  const shown = list.groups.filter((g) => !elsewhere?.has(g.id));
+  const isSelected = (key: string) => key === selected || !!picked?.has(key);
   return (
-    <div ref={ref} className="home-list" role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-multiselectable={onPick ? true : undefined} aria-label="Needs your attention" data-testid="home-list"
+    <div ref={ref} className="home-list" data-has-selected={shown.some((g) => g.items.some((it) => isSelected(it.key))) ? "" : undefined} role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-multiselectable={onPick ? true : undefined} aria-label="Needs your attention" data-testid="home-list"
       onScroll={track} onFocus={track} aria-activedescendant={active ? rowID(active) : undefined}>
-      {list.groups.filter((g) => !elsewhere?.has(g.id)).map((g) => (
+      {shown.map((g) => (
         <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
           <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
             <span>{g.label}</span>
@@ -95,13 +109,13 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
             const fresh = it.kind === "finished" && since !== undefined && it.atMs > since;
             const detail = failed && it.context !== "Failed" ? ["Failed", it.context].filter(Boolean).join(" · ") : it.context;
             return (
-              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected || !!picked?.has(it.key)} className="home-row" testID={mail ? "home-review-replies" : more ? "home-more" : "home-row"} title={it.title}
+              <BasedListRow key={it.key} id={rowID(it.key)} option selected={isSelected(it.key)} className="home-row" testID={mail ? "home-review-replies" : more ? "home-more" : "home-row"} title={it.title}
                 {...(mail ? { tabIndex: -1 as const } : {})}
                 icon={it.kind === "due" ? <StatusCircle state="open" size={16} /> : <Icon name={mail ? "mail" : failed ? "stop" : more && it.expanded ? "up" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
                 description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}
                 {...(time ? { meta: time, metaTone: g.id === "overdue" ? "strong" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
-                data={{ picked: picked?.has(it.key) ? "" : undefined, cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
+                data={{ picked: picked?.has(it.key) ? "" : undefined, cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, source: it.kind === "due" && twins.has(it.title) ? "" : undefined, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
                 onClick={(e) => {
                   if (desktop) ref.current?.focus({ preventScroll: true });
                   // „… more to-dos in pages“ klappt auf, statt eine Vorschau zu öffnen

@@ -127,6 +127,15 @@ export function dropZone(offsetY: number, height: number, canNest: boolean): "be
 }
 
 /**
+ * Darf die gezogene Seite dorthin? Sie muss hier bekannt sein (nicht aus einem anderen Workspace), und wer sie oder ihren
+ * neuen Platz nur ansehen darf, verschiebt nichts (Gast mit „Can view“). `mayEdit` ist für den Besitzer immer wahr.
+ */
+export function mayDrop(outline: Outline | undefined, id: string, row: SidebarRow, zone: "before" | "inside" | "after", mayEdit: (id: string) => boolean): boolean {
+  if (!outline?.nodes[id] || !mayEdit(id)) return false;
+  return row.kind !== "page" || mayEdit(zone === "inside" ? row.id : outline.nodes[row.id]?.parent ?? row.id);
+}
+
+/**
  * Die Plätze von „Recent“ aus dem ganzen Verlauf: die jüngsten Seiten, die es noch gibt und die nicht schon unter
  * Favorites stehen, auf ihren bisherigen Plätzen. Erst aussieben, dann Plätze vergeben: sonst landet neu Geöffnetes
  * hinter den sichtbaren Zeilen und Recent veraltet.

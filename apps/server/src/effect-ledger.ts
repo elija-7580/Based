@@ -13,8 +13,14 @@ function fingerprint(tool: string, args: unknown) {
   return createHash("sha256").update(canonical).digest("hex");
 }
 
+/** So lange darf ein anderer Server desselben Workspaces eine Zustimmung ausführen, die hier niemand angefragt hat. */
+export const OTHER_SERVER_MS = 60_000;
+
 export class EffectLedger {
-  constructor(private readonly db: SqlDatabase, private readonly now = Date.now) {
+  /** Zustimmungen ohne Eintrag hier: wann sie zuerst zu sehen waren. */
+  private readonly unknown = new Map<string, number>();
+
+  constructor(private readonly db: SqlDatabase, private readonly now = Date.now, readonly otherServerMs = OTHER_SERVER_MS) {
     db.exec(`CREATE TABLE IF NOT EXISTS server_effects (
       id TEXT PRIMARY KEY, device TEXT, tool TEXT NOT NULL, digest TEXT NOT NULL,
       requested INTEGER NOT NULL, state TEXT NOT NULL, changed INTEGER NOT NULL
@@ -36,6 +42,18 @@ export class EffectLedger {
   record(id: string, device: string | undefined, tool: string, args: unknown) {
     const at = this.now();
     this.db.run("INSERT INTO server_effects VALUES (?, ?, ?, ?, ?, 'pending', ?)", [id, device ?? null, tool, fingerprint(tool, args), at, at]);
+  }
+
+  /**
+   * Hat vermutlich ein anderer Server gefragt? Zwei eigene Server am selben Workspace sehen beide die Zustimmung, aber
+   * nur einer kennt die Anfrage. Der andere wartet erst; meldet sich niemand, gilt sie als ungültig.
+   */
+  askedElsewhere(id: string): boolean {
+    if (this.db.all("SELECT 1 FROM server_effects WHERE id=?", [id]).length) { this.unknown.delete(id); return false; }
+    const at = Date.now(), since = this.unknown.get(id) ?? at;
+    if (this.unknown.size > 1000) this.unknown.clear();
+    this.unknown.set(id, since);
+    return at - since < this.otherServerMs;
   }
 
   /** App-Zugang, über den die Anfrage kam. */

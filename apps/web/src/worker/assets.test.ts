@@ -10,6 +10,7 @@ import { assetIDsInStore, makeBlock, MemoryAssetSink } from "@based/core";
 import { MemoryAssetStore } from "./assets.js";
 import { drainDeferred, packImportPayload, prepareFiles, StreamingAssetSink, type ImportFile } from "./importer.js";
 import { StoreHost } from "./host.js";
+import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import type { Endpoint, Event, RequestMessage, StatusInfo } from "./protocol.js";
 
 /** Asset-Routen wie apps/server (dort gegen den echten Server getestet), hier nur so viel wie der Client braucht. */
@@ -368,6 +369,18 @@ describe("pendingLocal (BSD-252)", () => {
     // Eine weitere Änderung stößt die nächste Runde an (die Wiederholung nach dem Netzfehler käme erst später).
     await a.client.command({ op: "createPage", parent: homePageID!, title: "Child" });
     await expect.poll(() => a.client.pendingLocal(homePageID!), { timeout: 8_000 }).toBe(false);
+  }, 15_000);
+
+  it("der Server ist nach einem Neustart zurück: schon die erste Frage merkt es", async () => {
+    const server = fakeServer();
+    const a = device(server.fetcher, { migrateDelayMs: 60_000 });
+    const { homePageID } = await a.client.init({ sync });
+    await expect.poll(() => a.host.status().sync ?? a.host.status().state).toBe("synced");
+    server.state.offline = true;
+    await a.client.syncNow();
+    await expect.poll(() => a.host.status().sync ?? a.host.status().state).toBe("offline");
+    server.state.offline = false;
+    expect(await a.client.pendingLocal(homePageID!)).toBe(false);
   }, 15_000);
 });
 

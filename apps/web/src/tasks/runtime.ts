@@ -13,6 +13,7 @@ import { BrainClient } from "../brain/client.js";
 import { maskPeople } from "../brain/mask.js";
 import { aiConfig, type AiConfig } from "../chat/aiConfig.js";
 import type { StoreClient } from "../worker/client.js";
+import { reuse } from "../worker/reuse.js";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
 import { calendarStore } from "../calendar/store.js";
 import { bookingTools, loadBookingTools } from "../calendar/bookingTools.js";
@@ -132,11 +133,13 @@ export class TasksRuntime {
   };
 
   private refresh() {
-    this.state = {
+    const next = reuse(this.state, {
       active: this.agents.activeRuns,
       approvals: this.agents.pendingApprovals.map((a) => ({ runID: a.runID, callID: a.call.id, name: a.call.name, input: a.call.arguments })),
       ready: this.isReady(),
-    };
+    });
+    if (next === this.state) return; // jede Änderung an irgendeinem Lauf ruft hierher; Home zeichnet nur, wenn es sie betrifft
+    this.state = next;
     for (const fn of this.listeners) fn();
   }
 
@@ -285,7 +288,7 @@ export class TasksRuntime {
   /** ModelEngine für ein Modell („anbieter/modell“ aus den Einstellungen), sonst die Vorgabe für lokale Aufträge. */
   private async modelEngine(ref: string | undefined, extra?: { tools: ToolHost; policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]["policy"] }, maxTokens?: number): Promise<ChatEngine | undefined> {
     const choice = this.config.taskModel(ref);
-    if (ref && !choice) throw new Error("Selected model unavailable. Reconnect its provider in Settings → Connections → AI models, then retry.");
+    if (ref && !choice) throw new Error("Selected model unavailable. Reconnect its provider in Settings → Models, then retry.");
     if (!choice) return undefined;
     // BSD-257: ChatGPT (Codex) läuft als Sitzung auf dem Server; API-Modelle als ModelEngine.
     const engine = await this.config.engine(choice, { ...(extra ? { tools: extra.tools, policy: extra.policy } : {}), maxTokensPerReply: maxTokens });

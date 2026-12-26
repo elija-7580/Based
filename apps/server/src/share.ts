@@ -82,6 +82,9 @@ export interface ShareState {
 export type SharePrincipal = { kind: "owner" } | { kind: "user"; user: ShareUser } | { kind: "link"; link: SharingLink };
 export const OWNER: SharePrincipal = { kind: "owner" };
 
+/** Längste Laufzeit eines Links: hundert Jahre. Ohne Angabe gilt er unbegrenzt. */
+export const MAX_LINK_DAYS = 36_500;
+
 export class ShareError extends Error {
   constructor(readonly status: 400 | 403 | 404, message: string) {
     super(message);
@@ -165,6 +168,10 @@ export class ShareService {
   private readonly unobserve: () => void;
   /** BSD-284: Long-Polls wecken, wenn eine Freigabe neuen Inhalt sichtbar macht (setzt die App). */
   onScopeChange?: () => void;
+  /** Für Schritte mit eigener Transaktion, während eine Änderung samt Protokolleintrag offen ist (audit.ts `afterCommit`). */
+  later: (step: () => void) => void = (step) => step();
+  /** Seit dem Laden wurde `state` geändert. */
+  private touched = false;
 
   constructor(
     readonly store: WorkspaceStore,
@@ -326,9 +333,19 @@ export class ShareService {
 
   /** Nach jeder Änderung an Nutzern, Freigaben oder Links. Zuerst fällt weg, was daraus abgeleitet ist. */
   private save() {
+    this.touched = true;
     this.known = undefined;
     this.near = undefined;
     this.persistence.setMeta(META_KEY, JSON.stringify(this.state));
+  }
+
+  /** Die Datenbank hat eine Änderung zurückgenommen: `state` gilt wieder so, wie es dort steht. */
+  reload() {
+    if (!this.touched) return;
+    this.known = undefined;
+    this.near = undefined;
+    this.state = ShareService.load(this.persistence);
+    this.touched = false;
   }
 
   private get now(): SwiftDate {
@@ -605,6 +622,8 @@ export class ShareService {
     if (kind === "publish" && role !== "view") throw new ShareError(400, "Published pages are read-only.");
     if (kind === "access" && role === "full") throw new ShareError(400, "Anonymous links can't have full access; use an invite.");
     if (opts.expiresInDays !== undefined && !(opts.expiresInDays > 0)) throw new ShareError(400, "expiresInDays must be positive.");
+    // Weiter weg gibt es kein Datum mehr, und die Liste der Freigaben ließe sich nicht mehr anzeigen.
+    if (opts.expiresInDays !== undefined && opts.expiresInDays > MAX_LINK_DAYS) throw new ShareError(400, `expiresInDays can be at most ${MAX_LINK_DAYS}.`);
     if (opts.uses !== undefined && !(Number.isInteger(opts.uses) && opts.uses > 0)) throw new ShareError(400, "uses must be a positive integer.");
     // Eine Seite hat höchstens einen aktiven Publish-Link: erneutes Veröffentlichen gibt denselben zurück.
     if (kind === "publish") {
@@ -623,14 +642,15 @@ export class ShareService {
     return { link, secret };
   }
 
-  revokeLink(id: string, by: SharePrincipal) {
+  /** Rückgabe: der Link, wenn er bis eben galt. */
+  revokeLink(id: string, by: SharePrincipal): SharingLink | undefined {
     const l = this.state.links.find((x) => x.id === id);
     if (!l) throw new ShareError(404, "Not found.");
     if (!canShare(this.rolePage(by, l.pageID)) && by.kind !== "owner") throw new ShareError(403, "Needs full access.");
-    if (l.revokedAt === undefined) {
-      l.revokedAt = this.now;
-      this.save();
-    }
+    if (l.revokedAt !== undefined) return undefined;
+    l.revokedAt = this.now;
+    this.save();
+    return l;
   }
 
   /**
@@ -745,16 +765,18 @@ export class ShareService {
     return ended;
   }
 
-  setGrant(userID: string, pageID: string, role: ShareRole | null, by: SharePrincipal) {
+  /** Rückgabe: hat sich etwas geändert? */
+  setGrant(userID: string, pageID: string, role: ShareRole | null, by: SharePrincipal): boolean {
     if (!this.state.users.some((u) => u.id === userID)) throw new ShareError(404, "Not found.");
     const mine = this.rolePage(by, pageID);
     if (!canShare(mine)) throw new ShareError(403, "Sharing needs full access to the page.");
     if (role !== null && RANK[role] > RANK[mine!]) throw new ShareError(403, "You can't give more access than you have.");
-    const before = this.state.grants.some((g) => g.userID === userID && g.pageID === pageID);
+    const old = this.state.grants.find((g) => g.userID === userID && g.pageID === pageID)?.role ?? null, before = old !== null;
     this.state.grants = this.state.grants.filter((g) => !(g.userID === userID && g.pageID === pageID));
     if (role !== null) this.state.grants.push({ id: secureToken("", 9), pageID, userID, role, createdAt: this.now });
     this.save();
-    if (role !== null && !before) this.relogForScope(pageID);
+    if (role !== null && !before) this.later(() => this.relogForScope(pageID));
+    return old !== role;
   }
 
   /** Anzeigename eines eingeladenen Nutzers. */
@@ -969,7 +991,7 @@ export function linkJSON(l: SharingLink, active: boolean) {
     label: l.label ?? null,
     active,
     createdAt: new Date(fromSwiftDate(l.createdAt)).toISOString(),
-    ...(l.expiresAt !== undefined ? { expiresAt: new Date(fromSwiftDate(l.expiresAt)).toISOString() } : {}),
+    ...(l.expiresAt !== undefined && Number.isFinite(new Date(fromSwiftDate(l.expiresAt)).getTime()) ? { expiresAt: new Date(fromSwiftDate(l.expiresAt)).toISOString() } : {}),
     ...(l.usesLeft !== undefined ? { usesLeft: l.usesLeft } : {}),
     ...(l.kind === "publish" ? { path: `/p/${l.id}`, allowEmbeds: l.allowEmbeds === true } : {}),
   };

@@ -18,7 +18,7 @@ import { CardDavClient, carddavServerFor, syncContacts, type ContactsSyncReport,
 import { ContactSources, type StoredContactSource } from "./contact-sources.js";
 import { configuredClient } from "./mail/gmail.js";
 import type { MailService } from "./mail/service.js";
-import type { CalDavAccounts } from "./caldav.js";
+import { limitedText, type CalDavAccounts } from "./caldav.js";
 import type { Logger } from "./log.js";
 import { error, json, type Router } from "./router.js";
 
@@ -65,9 +65,9 @@ export interface ContactsSyncOptions {
 
 export const contactsFile = (db: string | undefined) => (db === undefined || db === ":memory:" ? undefined : db.replace(/(\.sqlite)?$/, ".contacts.json"));
 
-const nodeFetch: CalDavFetch = async (url, init) => {
+export const nodeFetch: CalDavFetch = async (url, init) => {
   const res = await fetch(url, { ...init, redirect: "follow", signal: AbortSignal.timeout(60_000) });
-  return { status: res.status, headers: res.headers, text: () => res.text() };
+  return { status: res.status, headers: res.headers, text: () => limitedText(res) };
 };
 
 export class ContactsSync {

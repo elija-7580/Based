@@ -469,6 +469,13 @@ test("Mail 22. 12.: Hinweise des Systems und Zahl am Dock – Plugin eingebunden
   assert.match(readFileSync(new URL("../src-tauri/Cargo.toml", import.meta.url), "utf8"), /^tauri-plugin-notification = "2"$/m);
 });
 
+test("Start der Mac-App: Befehle, die Prozesse starten oder im Takt andere Dienste fragen, laufen nicht im Hauptthread", () => {
+  const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  for (const cmd of ["system_audio_status", "mic_users", "power_on_battery"]) {
+    assert.match(lib, new RegExp(`#\\[tauri::command\\(async\\)\\]\\nfn ${cmd}\\(`), cmd);
+  }
+});
+
 test("YouTube in Seiten: Zwischenseite nur auf diesem Gerät, eingebunden und erreichbar für die Oberfläche", () => {
   const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
   assert.match(lib, /generate_handler!\[[^\]]*\bvideo_player_address\b/);

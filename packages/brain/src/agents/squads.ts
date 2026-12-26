@@ -6,7 +6,8 @@
 // Aufgabe an einen Squad wird ein Lauf der Leitung, die sie mit dem Werkzeug `delegate_task` an die Mitglieder
 // verteilt (jede Weitergabe ist wieder ein Lauf, mit `parentID` der Leitung). Hier: die reinen Texte und Prüfungen;
 // geschrieben wird im AgentStore (store.ts), ausgeführt vom AgentRunner wie jeder andere Lauf.
-import { MAIN_AGENT_ID, type AgentData, type Rec, type RunData, type SquadData } from "./records.js";
+import { MAIN_AGENT_ID } from "./basics.js";
+import type { AgentData, Rec, RunData, SquadData } from "./records.js";
 
 export const AGENT_NAME_MAX = 60;
 export const AGENT_ROLE_MAX = 120;

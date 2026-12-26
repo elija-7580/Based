@@ -6,24 +6,11 @@ import type { Block, PropertyValue } from "../model/records.js";
 import { keysBetween } from "../sortkeys.js";
 import { addOption, addProperty, addRow, addView, createDatabase, pv as v, setGroupHidden } from "./database-ops.js";
 import { createPage } from "./pages.js";
+import type { StarterTemplateID } from "./starter-template-list.js";
 import type { WorkspaceStore } from "./store.js";
 
-export type StarterTemplateID = "tasks" | "notes" | "journal" | "wiki";
-
-export interface StarterTemplate {
-  readonly id: StarterTemplateID;
-  readonly title: string;
-  readonly description: string;
-  /** Symbolname (apps/web icons.tsx), kein Emoji. */
-  readonly icon: string;
-}
-
-export const STARTER_TEMPLATES: readonly StarterTemplate[] = [
-  { id: "tasks", title: "Tasks", description: "A board from Not started to Done.", icon: "check" },
-  { id: "notes", title: "Notes", description: "A list of notes with tags.", icon: "edit" },
-  { id: "journal", title: "Journal", description: "One entry per day, on a calendar.", icon: "calendar" },
-  { id: "wiki", title: "Wiki", description: "Pages for how things work.", icon: "outline" },
-];
+export { STARTER_TEMPLATES } from "./starter-template-list.js";
+export type { StarterTemplate, StarterTemplateID } from "./starter-template-list.js";
 
 type Line = readonly [type: string, text: string];
 

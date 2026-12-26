@@ -7,6 +7,7 @@
 //  - Rückgabe = der neue Fokus `{ blockId, offset }` / `{ blockId, range }` / `{ blockId, selected }`, oder
 //    `undefined`, wenn der Befehl hier nichts tut (dann gibt es auch keine Transaktion).
 //  - Nur bestehende Records, RichText und Sortierschlüssel; kein neues Datenformat.
+import { newBlockID } from "../block-id.js";
 import type { Block, BlockProps, RichText } from "../../model/records.js";
 import { keyBetween } from "../../sortkeys.js";
 import { graphemes } from "../../graphemes.js";
@@ -39,7 +40,7 @@ export interface TextRange {
   to: number;
 }
 
-export const newBlockID = () => globalThis.crypto.randomUUID().toUpperCase();
+export { newBlockID };
 
 // MARK: Hilfen in der Transaktion
 
@@ -98,7 +99,12 @@ function tidyColumns(store: WorkspaceStore, tx: Tx, columnListIDs: Iterable<stri
     const empty = liveChildren(store, listID).filter((col) => store.blocks.get(col)?.type === "column" && store.children("b:" + col).length === 0);
     if (empty.length > 0) store.deleteBlocksIn(tx, empty);
     const cols = liveChildren(store, listID);
-    if (cols.length <= 1) dissolveIn(store, tx, listID);
+    if (cols.length <= 1) {
+      // Lagen die Spalten selbst in einer Spalte, kann auch die jetzt leer sein.
+      const outer = columnListOf(store, listID);
+      dissolveIn(store, tx, listID);
+      if (outer) tidyColumns(store, tx, [outer]);
+    }
     else if (empty.length > 0) for (const c of cols) clearRatio(tx, c);
   }
 }

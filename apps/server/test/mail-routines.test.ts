@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -298,4 +299,68 @@ it("drops a delayed delivery when the routine no longer matches the mail, and ke
   const db = (two.app.mail as unknown as { store: { db: { all(q: string): Record<string, unknown>[] } } }).store.db;
   expect(db.all("SELECT * FROM mail_routine_pending")).toHaveLength(0);
   expect(db.all("SELECT * FROM mail_triage WHERE active=1")).toHaveLength(0);
+});
+
+const triageRows = (app: Awaited<ReturnType<typeof startApp>>) => (app.mail as unknown as { store: { db: { all(q: string): Record<string, unknown>[] } } }).store.db.all("SELECT * FROM mail_triage");
+
+it("keeps a prepared answer for the mail it was written for", async () => {
+  const { start, deliver, box } = setup();
+  const before = await start();
+  const draft = vi.spyOn(before.app.mail, "prepareReply").mockImplementation(() => new Promise<void>(() => {}));
+  await deliver();
+  await until(() => draft.mock.calls.length);
+  await before.stop();
+  box.expunge("INBOX", 1);
+  await box.deliver({ from: "anna@example.org", messageId: "<one@example.org>", subject: "Plan", text: "A different question.", date: Date.now() });
+  const after = await start();
+  const run = await until(() => after.agents.runs().find(r => ["done", "failed"].includes(r.data.status)));
+  expect([run.data.status, run.data.mailTaskID]).toEqual(["failed", undefined]);
+  expect((await after.app.mail.reviewBatch(after.account.id)).rows).toEqual([]);
+});
+
+it.each(["routine", "rights", "lease"] as const)("checks the %s again after the model answered", async (what) => {
+  const { start, deliver } = setup();
+  const { agents, app, account, model } = await start();
+  const answer = model.run.bind(model);
+  vi.spyOn(model, "run").mockImplementation(async function* (...args) {
+    yield* answer(...args);
+    if (what === "routine") agents.updateSchedule(agents.schedules()[0]!.id, { enabled: false });
+    else if (what === "rights") agents.saveMain(d => { d.permissions.mode = "askEdits"; });
+    else agents.updateRun(agents.runs()[0]!.id, { lease: { owner: "server:other", until: fromMs(Date.now()) + 300 } });
+  });
+  const prepare = vi.spyOn(app.mail, "prepareReply");
+  await deliver();
+  await until(() => model.requests.length);
+  if (what === "lease") await new Promise(r => setTimeout(r, 300));
+  else await until(() => agents.runs()[0]?.data.status === "failed");
+  expect(prepare).not.toHaveBeenCalled();
+  expect(triageRows(app).map(r => r.answer)).toEqual([null]);
+  expect(agents.runs()[0]!.data.mailTaskID).toBeUndefined();
+  expect((await app.mail.reviewBatch(account.id)).rows).toEqual([]);
+});
+
+it("handles two senders with the same Message-ID as two mails", async () => {
+  const { start, deliver, box } = setup();
+  const { agents, app } = await start();
+  await deliver();
+  await until(() => agents.runs().some(r => r.data.status === "done"));
+  await box.deliver({ from: "bob@example.org", messageId: "<one@example.org>", subject: "Plan B", text: "Lunch?", date: Date.now() });
+  await until(() => agents.runs().length === 2);
+  await deliver();
+  await until(async () => (await app.mail.folders()).some(f => f.role === "inbox" && f.total === 3));
+  await new Promise(r => setTimeout(r, 200));
+  expect(agents.runs()).toHaveLength(2);
+});
+
+it("does not repeat a mail that an earlier version already handed to the routine", async () => {
+  const { start, deliver, box } = setup();
+  const { agents, app, account } = await start(null);
+  const key = createHash("sha256").update(JSON.stringify([account.id, "<one@example.org>"])).digest("hex");
+  const event = { messageId: "old", key, accountID: account.id, account: account.email, subject: "Plan", from: { address: "anna@example.org" } };
+  expect(app.scheduler.mailReceived(event)).toBe(1);
+  await deliver();
+  await box.deliver({ from: "anna@example.org", messageId: "<two@example.org>", subject: "Plan", text: "Next", date: Date.now() });
+  await until(() => agents.runs().length === 2);
+  await new Promise(r => setTimeout(r, 200));
+  expect(agents.runs()).toHaveLength(2);
 });

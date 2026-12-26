@@ -8,7 +8,9 @@ import { dbops, deleteRows, isCompleted, isTaskTracker, personLabel, plainText,
   setValues, visiblePropertyIDs, type Block, type Database, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore,
 } from "@based/core";
 import { cellString, decodeTSV, encodeTSV, isMulti, pasteable, planPaste, rangeRect, type CellRange } from "../logic/cellRange.js";
+import { dropDraft, noteDraft } from "../logic/draftRow.js";
 import { rowTitle } from "../logic/rowTitle.js";
+import { justDeleted, undoThis, type Deleted } from "../logic/undoNote.js";
 import { useScrollEdges } from "../scrollEdges.js";
 import { TableHistoryContext } from "../tableVisit.js";
 import { CellEditor } from "../cells/CellEditor.js";
@@ -17,11 +19,13 @@ import { CellView } from "../cells/CellView.js";
 import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
-import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
+import { columnWidth, fillWidths, flatten, hasStoredWidths, lazyIndex, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
+import { useItemKeys } from "./itemKeys.js";
+import { RowTools } from "./RowTools.js";
 import { GestureNote, GroupHeader, groupProperty, type NoteAction, NoRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
 
 // Zeile in Bedienhöhe `md` (32 px, 14.12.2026: dichter, wie Notion/Linear); vorher 36.
@@ -31,8 +35,12 @@ const GUTTER = 48; // Auswahl-Kästchen + Zeilen-Menü (BSD-213)
 /** Rechts frei: „+“ im Kopf und in den Zeilen Duplizieren/Löschen, damit sie keinen Wert der letzten Spalte verdecken. */
 const TAIL = 64;
 
+/** Ab dieser Breite trägt „Open“ in der Namensspalte sein Wort. */
+const OPEN_LABEL_WIDTH = 320;
+
 interface Active { rowID: string; col: number }
-interface Editing extends Active { anchor: Anchor; initialText?: string }
+/** Bearbeitet wird eine Property, nicht eine Spalte: sortiert jemand die Spalten um, bleibt das Feld bei seiner. */
+interface Editing { rowID: string; propID: string; anchor: Anchor; initialText?: string }
 
 interface RowProps {
   row: Block;
@@ -53,6 +61,8 @@ interface RowProps {
   onToggle: (row: Block, p: PropertySchema) => void;
   /** Werkzeuge am Ende der Zeile (14.12.2026): Duplizieren, Löschen (das Menü bleibt am Griff links). Fehlt: gesperrt, keine Werkzeuge. */
   onTool: ((row: Block, tool: RowTool) => void) | undefined;
+  /** Zeilen der App (Runs) legt nur ein Lauf an: dort fehlt „Duplicate“. */
+  canDuplicate: boolean;
   /** BSD-213: Zeile ausgewählt (Kästchen); `onSelect(row, shift)`. Fehlt: keine Auswahl (gesperrt). */
   selected: boolean;
   onSelect: ((row: Block, shift: boolean) => void) | undefined;
@@ -70,7 +80,7 @@ export const touchOnly = (): boolean => globalThis.matchMedia?.("(hover: none)")
 
 export type RowTool = "duplicate" | "delete";
 
-const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, activeCol, range, agent, wrap, onCell, onMenu, onOpen, onToggle, onTool, selected, onSelect, status, onStatus }: RowProps) {
+const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, activeCol, range, agent, wrap, onCell, onMenu, onOpen, onToggle, onTool, canDuplicate, selected, onSelect, status, onStatus }: RowProps) {
   const stage = status?.options?.find((o) => o.id === valueCase(row.values?.[status.id])?.[1]);
   const [c0, c1] = range ? range.split(":").map(Number) as [number, number] : [-1, -2];
   return (
@@ -101,8 +111,9 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
           )}
           <CellView row={row} prop={p} wrap={wrap} blankEmptyTitle onToggleCheckbox={() => onToggle(row, p)} />
           {p.type === "title" && onOpen && (
-            <button type="button" className="dbui-open-btn" tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen(row.id); }} aria-label={`Open ${rowTitle(row)}`}>
-              <Icon name="open" size={12} />Open
+            // Der Name endet vor dem Knopf (styles.css), statt unter ihm zu verschwinden; in einer schmalen Spalte bleibt nur das Zeichen.
+            <button type="button" className="dbui-open-btn" data-tip="Open" data-wide={widths[col]! < OPEN_LABEL_WIDTH ? undefined : ""} tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen(row.id); }} aria-label={`Open ${rowTitle(row)}`}>
+              <Icon name="open" size={12} />{widths[col]! < OPEN_LABEL_WIDTH ? null : "Open"}
             </button>
           )}
         </BasedTableCell>
@@ -112,8 +123,10 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       {onTool && (
         <div className="dbui-row-tools" role="gridcell" aria-label="Row tools">
           <span className="dbui-row-tools-in" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-            <BasedIconButton size="sm" label={`Duplicate ${rowTitle(row)}`} tooltip={range ? "Duplicate" : `Duplicate (${visibleKeys("Mod+D")})`} icon={<Icon name="copy" size={14} />} onClick={() => onTool(row, "duplicate")} />
-            <BasedIconButton size="sm" label={`Delete ${rowTitle(row)}`} tooltip={`Delete (${visibleKeys("Mod+Backspace")})`} icon={<Icon name="trash" size={14} />} onClick={() => onTool(row, "delete")} />
+            <RowTools tools={[
+              ...(canDuplicate ? [{ label: `Duplicate ${rowTitle(row)}`, tooltip: range ? "Duplicate" : `Duplicate (${visibleKeys("Mod+D")})`, icon: "copy", run: () => onTool(row, "duplicate") }] : []),
+              { label: `Delete ${rowTitle(row)}`, tooltip: `Delete (${visibleKeys("Mod+Backspace")})`, icon: "trash", run: () => onTool(row, "delete") },
+            ]} />
           </span>
         </div>
       )}
@@ -133,7 +146,7 @@ export function completeRows(store: WorkspaceStore, db: Database, ids: readonly 
 }
 export const completedNote = (n: number) => `${n} marked done`;
 
-export function SelectionBar({ ids, onClear, onDeleted, onDone }: { ids: string[]; onClear: () => void; onDeleted: (n: number) => void; onDone?: ((ids: string[]) => void) | undefined }) {
+export function SelectionBar({ ids, onClear, onDeleted, onDone }: { ids: string[]; onClear: () => void; onDeleted: (d: Deleted) => void; onDone?: ((ids: string[]) => void) | undefined }) {
   const { store, db, locked, rowActions } = useDB();
   const { people, assignees } = useContext(ShellSlots);
   const [known, setKnown] = useState<string[]>([]);
@@ -164,20 +177,19 @@ export function SelectionBar({ ids, onClear, onDeleted, onDone }: { ids: string[
       {rowActions?.openInTabs && <button type="button" className="dbui-chip" onClick={() => rowActions.openInTabs!(ids)}>Open in new tabs</button>}
       {rowActions?.copyLinks && <button type="button" className="dbui-chip" onClick={() => rowActions.copyLinks!(ids)}>Copy links</button>}
       {!locked && !hasAppRows(store, db) && <button type="button" className="dbui-chip" onClick={() => { dbops.duplicateRows(store, ids); onClear(); }}>Duplicate</button>}
-      {!locked && <button type="button" className="dbui-chip danger" onClick={() => { deleteRows(store, ids); onClear(); onDeleted(n); }}>Delete</button>}
+      {!locked && <button type="button" className="dbui-chip danger" onClick={() => { deleteRows(store, ids); const gone = justDeleted(store, n); onClear(); onDeleted(gone); }}>Delete</button>}
       <BasedKeys keys="Esc" />
       <BasedIconButton label="Clear selection" size="sm" icon={<Icon name="close" size={14} />} onClick={onClear} />
     </div>
   );
 }
 
-/** Nach dem Löschen: Hinweis mit „Undo“ (⌘Z wirkt ohnehin). */
-export function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
-  const { store } = useDB();
+/** Nach dem Löschen: Hinweis mit „Undo“ für genau dieses Löschen (⌘Z wirkt ohnehin). */
+export function DeletedBar({ deleted: { n, undo }, onDone }: { deleted: Deleted; onDone: () => void }) {
   return (
     <div className="dbui-selection-bar" role="status" data-testid="deleted-bar">
       <span className="dbui-data">Deleted {n} {n === 1 ? "page" : "pages"}</span>
-      <BasedButton label="Undo" size="sm" variant="ghost" keys="Mod+Z" onClick={() => { store.undo(); onDone(); }} />
+      <BasedButton label="Undo" size="sm" variant="ghost" keys="Mod+Z" onClick={() => { undo(); onDone(); }} />
     </div>
   );
 }
@@ -185,7 +197,7 @@ export function DeletedBar({ n, onDone }: { n: number; onDone: () => void }) {
 function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; width: number; view: DatabaseView; onResize: (w: number, done: boolean) => void; drag: ColumnDrag }) {
   const [anchor, setAnchor] = useState<Anchor | null>(null);
   const [autofill, setAutofill] = useState(false);
-  const { store, db } = useDB();
+  const { store, db, locked } = useDB();
   const { ai } = useContext(ShellSlots);
   const start = useRef<{ x: number; w: number } | null>(null);
   const original = useRef<number | null>(null);
@@ -217,9 +229,9 @@ function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; wid
         <span className="dbui-clip">{p.name}</span>
         {p.autofill?.auto ? <span className="dbui-th-auto" title="AI fills new rows" data-testid="column-autofill">Auto</span> : null}
       </button>
-      <span className="dbui-resize" role="separator" tabIndex={0} aria-valuemin={MIN_COLUMN_WIDTH} aria-valuenow={Math.round(width)}
+      {!locked && <span className="dbui-resize" role="separator" tabIndex={0} aria-valuemin={MIN_COLUMN_WIDTH} aria-valuenow={Math.round(width)}
         aria-valuetext={`${Math.round(width)} pixels`} onKeyDown={resizeKey} onBlur={() => { original.current = null; }}
-        title="Left / Right to resize, Shift for larger steps, Escape to reset" aria-orientation="vertical" aria-label={`Resize ${p.name}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} />
+        title="Left / Right to resize, Shift for larger steps, Escape to reset" aria-orientation="vertical" aria-label={`Resize ${p.name}`} onPointerDown={down} onPointerMove={move} onPointerUp={up} />}
       {anchor && <LivePropertyMenu id={p.id} view={view} anchor={anchor} onClose={() => setAnchor(null)} onAutofill={() => setAutofill(true)} />}
       {autofill && ai ? <AutofillDialog store={store} db={db} p={p} ai={ai} onClose={() => setAutofill(false)} /> : null}
     </div>
@@ -277,14 +289,19 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const grid = gridRef.current;
     const view = grid?.ownerDocument.defaultView;
     if (!grid || !view) return;
-    const onScroll = () => {
+    // Erst im Bild danach messen, einmal für alle Rollereignisse: dann stehen die neuen Zeilen schon, und die Messung
+    // rechnet das Layout nicht zwischen zwei Änderungen ein weiteres Mal (25.12.2026).
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
       const h = hot.current;
       if (!h.row) return;
       const under = grid.ownerDocument.elementFromPoint(h.x, h.y);
       setHot(under && grid.contains(under) ? under.closest<HTMLElement>(".dbui-vrow") : null);
     };
+    const onScroll = () => { if (hot.current.row && !frame) frame = view.requestAnimationFrame(measure); };
     view.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => { view.removeEventListener("scroll", onScroll, { capture: true }); setHot(null); };
+    return () => { view.cancelAnimationFrame(frame); view.removeEventListener("scroll", onScroll, { capture: true }); setHot(null); };
   }, [setHot]);
   const history = useContext(TableHistoryContext);
   const [visit] = useState(() => history?.restore);
@@ -303,13 +320,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const [pendingEdit, setPendingEdit] = useState<string | null>(null);
   // BSD-213: Zeilen-Mehrfachauswahl (Kästchen, ⇧-Klick = Bereich, alle wählen) mit Sammelaktionen.
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => visit?.selected ?? new Set());
-  const [deleted, setDeleted] = useState(0);
+  const [deleted, setDeleted] = useState<Deleted | null>(null);
   const [note, setNote] = useState<NoteAction | null>(null);
-  useEffect(() => { if (selected.size) { setDeleted(0); setNote(null); } }, [selected]);
+  useEffect(() => { if (selected.size) { setDeleted(null); setNote(null); } }, [selected]);
   const markDone = (ids: string[]) => {
     const n = completeRows(store, db, ids);
     setSelected(new Set());
-    if (n) setNote({ text: completedNote(n), label: "Undo", run: () => store.undo() });
+    if (n) setNote({ text: completedNote(n), label: "Undo", run: undoThis(store) });
     gridRef.current?.focus({ preventScroll: true });
   };
   const selectAnchor = useRef<string | null>(null);
@@ -347,8 +364,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const saved = props.map((p) => columnWidth(view, db, p.id));
   // Aufgaben: der Name bekommt den Platz, den die übrigen Spalten nicht brauchen. Ganz schmal bleibt neben ihm der
   // Zuständige sichtbar; sein Kreis nimmt den Platz der entfallenen Spalte „Status“ nur zum Teil ein.
+  const unused = useMemo(() => props.slice(-4).map((p) => !result.rows.some((r) => r.values?.[p.id] !== undefined)), [props, result.rows]);
   const defaults = (noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person"
-    ? taskWidths(saved, room - GUTTER - TAIL, status ? 200 : Math.min(260, Math.max(160, room - GUTTER - 280))) : undefined) ?? saved;
+    ? taskWidths(saved, room - GUTTER - TAIL, status ? 200 : Math.min(260, Math.max(160, room - GUTTER - 280)), unused) : undefined) ?? saved;
   const baseKey = defaults.join(",");
   const filledWidths = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - TAIL, stored), [baseKey, room, stored]);
   const widthKey = props.map((p, i) => liveWidths[p.id] ?? filledWidths[i]).join(",");
@@ -363,12 +381,18 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const update = () => setView_((v) => (Math.abs(v.left - el.scrollLeft) < 40 && v.width === el.clientWidth ? v : { left: el.scrollLeft, width: el.clientWidth }));
+    let width = el.clientWidth;
+    const update = () => {
+      const left = el.scrollLeft;
+      setView_((v) => (Math.abs(v.left - left) < 40 && v.width === width ? v : { left, width }));
+    };
     update();
-    el.addEventListener("scroll", update, { passive: true });
-    const ro = new ResizeObserver(update);
+    // `capture`: vor dem Virtualisierer lesen. Der tauscht beim Rollen die Zeilen aus, danach kostete jedes Lesen ein
+    // ganzes Layout. Die Breite ändert sich beim Rollen nicht, sie kommt vom ResizeObserver.
+    el.addEventListener("scroll", update, { passive: true, capture: true });
+    const ro = new ResizeObserver(() => { width = el.clientWidth; update(); });
     ro.observe(el);
-    return () => { el.removeEventListener("scroll", update); ro.disconnect(); };
+    return () => { el.removeEventListener("scroll", update, { capture: true }); ro.disconnect(); };
   }, []);
   const overscanPx = 400;
   let from = 0;
@@ -379,12 +403,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const freeze = !touchOnly() && widths.length > 1 && room - widths[0]! >= MIN_COLUMN_WIDTH * 2;
   // BSD-255: inline in einer Seite nur die ersten Zeilen, „Load more“ holt die nächsten (kein eigener Scroller).
   const inline = useContext(InlineView);
-  const edges = useScrollEdges(scrollRef);
+  const edges = useScrollEdges(scrollRef, 1, !!inline);
   const typeToEdit = useContext(TypeToEdit);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
   // Aufgaben nach Status: „New“ steht einmal, bei dem Stand, mit dem eine Aufgabe beginnt. Die anderen Köpfe haben ihr „+“.
   const start = status && (status.statusGroups?.[0]?.optionIDs[0] ?? status.options?.[0]?.id);
-  const all = useMemo(() => flatten(result, { collapsed, newRow: locked || appRows ? false : start ? { in: start } : true }), [result, collapsed, locked, appRows, start]);
+  const flat = useRef<FlatItem[]>([]);
+  const all = useMemo(() => (flat.current = flatten(result, { collapsed, newRow: locked || appRows ? false : start ? { in: start } : true }, flat.current)), [result, collapsed, locked, appRows, start]);
   const { items, hidden } = useMemo(() => (inline ? limitRows(all, limit) : { items: all, hidden: 0 }), [all, inline, limit]);
 
   // Nur fortsetzen, wenn die nächste Zeile tatsächlich am sichtbaren Ende landet.
@@ -409,12 +434,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (appending && indices.at(-1) !== range.count - 1) indices.push(range.count - 1);
     return indices;
   }, [appending]);
+  const getItemKey = useItemKeys(items);
   const virtualizer = useVirtualizer({
     rangeExtractor,
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) => (items[i]?.kind === "group" ? GROUP_HEIGHT : rowHeight),
-    getItemKey: (i) => items[i]?.key ?? i,
+    getItemKey,
     overscan: 8,
     initialOffset: visit?.top ?? 0,
     paddingStart: rowHeight,
@@ -444,7 +470,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     entry.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [appending, entering, result.rows.length]);
 
-  const rowIndex = useCallback((rowID: string) => items.findIndex((it) => it.kind === "row" && it.row.id === rowID), [items]);
+  // `getItemKey` wechselt genau dann, wenn andere Zeilen da sind oder anders stehen.
+  const indexOfItem = useMemo(() => lazyIndex(items, (it) => (it.kind === "row" ? it.row.id : undefined)), [getItemKey]);
+  const rowIndex = useCallback((rowID: string) => indexOfItem(rowID), [indexOfItem]);
 
   const cellEl = (rowID: string, col: number) => gridRef.current?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(rowID)}:${col}"]`) ?? null;
 
@@ -485,11 +513,11 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       revealCol(col);
       requestAnimationFrame(() => requestAnimationFrame(() => {
         el = cellEl(rowID, col);
-        if (el) setEditing({ rowID, col, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
+        if (el) setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
       }));
       return;
     }
-    if (el) setEditing({ rowID, col, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
+    if (el) setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
   }, [store, db, props, locked, revealCol]);
 
   // BSD-372: Ein Klick auf eine Zelle fokussiert die Tabelle selbst. Der Fokus-Handler darf dann nicht „erste Zelle“
@@ -502,14 +530,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     // Zweiter Klick eines Doppelklicks auf die Zelle, deren Editor schon offen ist: nichts tun. Der Fokus an die
     // Tabelle (unten) nähme ihn dem Feld des Editors weg, und was danach getippt wird, ginge verloren (22.12.2026).
     const open = editingNow.current;
-    if (open && open.rowID === row.id && open.col === col) return;
+    if (open && open.rowID === row.id && open.propID === props[col]?.id) return;
     setRange(null);
     setActive({ rowID: row.id, col });
     focusByPointer.current = true;
     gridRef.current?.focus({ preventScroll: true });
     focusByPointer.current = false;
     const p = props[col];
-    if (p && p.type !== "checkbox" && canEdit(store, db, p) && !locked) setEditing({ rowID: row.id, col, anchor: el });
+    if (p && p.type !== "checkbox" && canEdit(store, db, p) && !locked) setEditing({ rowID: row.id, propID: p.id, anchor: el });
   }, [store, db, props, locked]);
   const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ row, anchor: el }), []);
   const onStatus = useCallback((row: Block, el: HTMLElement) => { setActive({ rowID: row.id, col: 0 }); setStage({ row, anchor: el }); }, []);
@@ -528,13 +556,17 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     }
     deleteRows(store, ids);
     setSelected(new Set());
-    setDeleted(ids.length);
+    setDeleted(justDeleted(store, ids.length));
   };
   const onTool = useCallback((row: Block, tool: RowTool) => rowAction.current(row.id, tool), []);
   const onToggle = useCallback((row: Block, p: PropertySchema) => {
     const c = valueCase(row.values?.[p.id]);
     setValue(store, row.id, p.id, pv("checkbox", !(c?.[0] === "checkbox" && c[1] === true)));
   }, [store]);
+
+  // Eine neue, unberührte Aufgabe geht mit, sobald man ihre Zeile verlässt (logic/draftRow.ts).
+  const activeRow = active?.rowID;
+  useEffect(() => (activeRow ? () => { dropDraft(store, activeRow); } : undefined), [activeRow, store]);
 
   // Neue Zeile: hinscrollen und den Titel bearbeiten, sobald sie gerendert ist.
   useEffect(() => {
@@ -569,6 +601,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const newRow = (groupID: string | null) => {
     const id = addRow(groupID);
     if (!id) return;
+    noteDraft(store, db, id);
     // Bis der Editor offen ist, vergehen ein paar Bilder. Der Fokus lag so lange auf „New“: wer gleich lostippte,
     // verlor den ersten Buchstaben. Die Tabelle nimmt ihn und sammelt (BSD-536).
     typeAhead.current = "";
@@ -590,7 +623,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   };
 
   /** Zeilen-IDs in Anzeigereihenfolge (ohne Gruppenköpfe und „+ New“) – Grundlage für Bereiche. */
-  const visibleOrder = useMemo(() => items.flatMap((it) => (it.kind === "row" ? [it.row.id] : [])), [items]);
+  const visibleOrder = useMemo(() => { const ids: string[] = []; for (const it of items) if (it.kind === "row") ids.push(it.row.id); return ids; }, [getItemKey]);
+  const indexInOrder = useMemo(() => lazyIndex(visibleOrder, (id) => id), [visibleOrder]);
 
   /** Nächste Zelle für Tab/⇧Tab: am Rand weiter in die nächste/vorige Zeile; `null` am Ende des Rasters. */
   const tabFrom = (cell: Active, dir: 1 | -1): { cell: Active; index: number } | null => {
@@ -678,7 +712,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       if (!e.repeat) markDone([...selected]);
       return;
     }
-    if (!active) {
+    // Eine Zeile, die der Filter oder eine zugeklappte Gruppe verbirgt, trifft keine Taste: ⌘⌫ löschte sie sonst ungesehen.
+    if (!active || rowIndex(active.rowID) < 0) {
       if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) {
         e.preventDefault();
         setActive(firstCell());
@@ -910,12 +945,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const resize = useCallback((id: string) => (w: number, done: boolean) => {
     // Füllt die Tabelle noch die Breite, hält das erste Ziehen alle gezeigten Breiten fest – sonst sprängen die anderen
     // Spalten auf ihre Standardbreite zurück.
+    if (locked) { setLiveWidths({}); return; }
     if (done) {
       if (stored) setColumnWidth(store, view.id, id, Math.round(w));
       else setColumnWidths(store, view.id, { ...Object.fromEntries(Object.entries(shown.current).map(([k, v]) => [k, Math.round(v)])), [id]: Math.round(w) });
       setLiveWidths({});
     } else setLiveWidths((m) => ({ ...(stored ? m : shown.current), ...m, [id]: w }));
-  }, [store, view.id, stored]);
+  }, [store, view.id, stored, locked]);
 
   const rowOrder = useMemo(() => result.rows.map((r) => r.id), [result.rows]);
   // Gelöschte oder herausgefilterte Zeilen fallen aus der Auswahl.
@@ -942,20 +978,24 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const columnDrag = useColumnDrag({ store, view, locked: locked || touchOnly(), first: props[0]?.type === "title" ? props[0].id : undefined });
 
   const editingRow = editing ? store.blocks.get(editing.rowID) : undefined;
-  const editingProp = editing ? props[editing.col] : undefined;
+  const editingCol = editing ? props.findIndex((p) => p.id === editing.propID) : -1;
+  const editingProp = props[editingCol];
+  // Zeile oder Spalte ist weg (gelöscht, ausgeblendet): das Feld ist zu, die Tabelle nimmt wieder Tasten an.
+  const editingGone = !!editing && !(editingRow && editingProp);
+  useEffect(() => { if (editingGone) setEditing(null); }, [editingGone]);
   const menuRow = menu ? store.blocks.get(menu.row.id) : undefined;
   const stageRow = stage ? store.blocks.get(stage.row.id) : undefined;
   const vItems = virtualizer.getVirtualItems();
   const rect = isMulti(range) ? rangeRect(range, visibleOrder) : undefined;
   const rangeOf = (rowID: string) => {
     if (!rect) return "";
-    const k = visibleOrder.indexOf(rowID);
+    const k = indexInOrder(rowID);
     return k >= rect.r0 && k <= rect.r1 ? `${rect.c0}:${rect.c1}` : "";
   };
 
   return (
     <div className="dbui-scroll" ref={scrollRef} data-testid="table-scroll" data-more-right={inline && edges.right ? "" : undefined} data-freeze={freeze ? "" : undefined} onKeyDown={(e) => { if (e.key === "Escape" && selected.size && !editing) { setSelected(new Set()); } }}>
-      {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} onDone={markDone} /> : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
+      {selected.size > 0 ? <SelectionBar ids={[...selected]} onClear={() => setSelected(new Set())} onDeleted={setDeleted} onDone={markDone} /> : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar deleted={deleted} onDone={() => setDeleted(null)} /> : null}
       <BasedTableGrid className="dbui-table" aria-label={view.name} aria-rowcount={result.rows.length + 1} aria-colcount={props.length}
         aria-activedescendant={active && !editing ? activeCellID(active.rowID, active.col) : undefined}
         data-editing={editing ? "" : undefined} data-row-entry-start={startEntry ? "" : undefined}
@@ -1016,7 +1056,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
               onContextMenu={(e) => { if ((e.target as Element).closest("input, textarea, [contenteditable='true']")) return; e.preventDefault(); setMenu({ row: it.row, anchor: { x: e.clientX, y: e.clientY } }); }}
               aria-rowindex={vi.index + 2} ref={wrap ? virtualizer.measureElement : undefined}>
               <TableRow row={it.row} from={from} to={to} lead={lead} props={props} widths={widths} activeCol={active?.rowID === it.row.id ? active.col : -1} range={rangeOf(it.row.id)} agent={isAgentEdit(it.row)} wrap={wrap}
-                onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} onTool={locked || touchOnly() ? undefined : onTool} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} status={status} onStatus={locked ? undefined : onStatus} />
+                onCell={onCell} onMenu={onMenu} onOpen={onOpenPage} onToggle={onToggle} onTool={locked || touchOnly() ? undefined : onTool} canDuplicate={!appRows} selected={selected.has(it.row.id)} onSelect={locked ? undefined : onSelect} status={status} onStatus={locked ? undefined : onStatus} />
             </BasedTableRow>
           );
         })}
@@ -1040,14 +1080,14 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
         <CellEditor row={editingRow} prop={editingProp} anchor={editing.anchor} initialText={editing.initialText} typeAhead={typeAhead}
           onClose={() => { typeAhead.current = null; setEditing(null); gridRef.current?.focus({ preventScroll: true }); }}
           onTab={(dir) => {
-            const next = tabFrom({ rowID: editing.rowID, col: editing.col }, dir);
+            const next = tabFrom({ rowID: editing.rowID, col: editingCol }, dir);
             if (next) goTo(next.cell, false);
           }}
           onCommitNext={() => {
             setRange(null);
             const n = nextRowIndex(items, rowIndex(editing.rowID), 1);
             const it = n >= 0 ? items[n] : undefined;
-            if (it?.kind === "row") { setActive({ rowID: it.row.id, col: editing.col }); virtualizer.scrollToIndex(n, { align: "auto" }); }
+            if (it?.kind === "row") { setActive({ rowID: it.row.id, col: editingCol }); virtualizer.scrollToIndex(n, { align: "auto" }); }
             else if (canAppend && editingProp.type === "title") { setActive(null); setEntering(true); }
           }} />
       )}

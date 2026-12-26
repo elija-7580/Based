@@ -3,9 +3,9 @@
 
 import { useEffect, useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
-import { parsePairingLink } from "../shell/pairing.js";
+import { isInvitation, parsePairingLink } from "../shell/pairing.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
-import { assertEmptyDevice, inspectWorkspace, joinTarget } from "../shell/join.js";
+import { assertEmptyDevice, inspectWorkspace, joinTarget, PairingUnreachable } from "../shell/join.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn } from "../shell/account.js";
 import { isMemberSession, joinWithCode, openAsMember } from "../shell/members.js";
 import { startCompanySignIn } from "../shell/companySignIn.js";
@@ -14,8 +14,16 @@ import { useSecondFactor } from "../components/SecondFactor.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import { LogoIntro } from "../components/LogoIntro.js";
 import { Figure } from "./Desk.js";
-import { PairingCode, ScanPairing, useInvitation, usePairing } from "./Pairing.js";
+import { useNativeStart, type NativeStartField, type NativeStartStep } from "../mobile/nativeStart.js";
+import { PAIRING_CODE_TEXT, PairingCode, readPairingLink, ScanPairing, useInvitation, usePairing } from "./Pairing.js";
 import "./welcome.css";
+
+/** Die erste Frage. Sie liegt in der iPhone-App auch unter „Open your workspace“, wenn der Finger zurückzieht. */
+const QUESTION = {
+  title: "Where do you want to start?", lead: "Start with an empty workspace stored on this device, or connect to the workspace on your other devices.",
+  foot: "You can connect mail, calendars and models later in Connections.",
+};
+const OPEN_TITLE = "Open your workspace", CODE_LABEL = "Code or device token";
 
 export function WorkspaceStart({ begin }: { begin: () => void }) {
   const [join, setJoin] = useState(false);
@@ -48,8 +56,12 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   // „invite“ (24.12.2026): Einmal-Code eines Mitglieds (Einladung oder Zurücksetzen); die Adresse steckt im Code.
   const companyName = useCompanyLabel(url, join && byAccount && (mode === "account" || mode === "invite"));
   const ready = byAccount ? !second.missing && !!password && (mode === "invite" ? !!code.trim() : !!login.trim() && (mode === "account" || !!code.trim())) : !!token.trim();
+  /** Eine andere Adresse ist ein anderer Server: was für den vorigen eingegeben wurde, geht nie an den neuen, und eine
+   *  Firmen-Anmeldung, die dort noch läuft, öffnet hier nichts mehr. */
+  const forget = () => { setPassword(""); setCode(""); second.reset(); company.cancel(); };
   useInvitation((incoming) => {
     if (busy) return;
+    forget();
     setJoin(true);
     setError("error" in incoming ? incoming.error : "");
     setUrl("config" in incoming ? incoming.config.url : "");
@@ -58,6 +70,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const changeAddress = (input: string) => {
     const pair = parsePairingLink(input);
     const badLink = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    forget();
     setUrl(pair?.url ?? (badLink ? "" : input));
     setToken(pair?.token ?? "");
     setError(badLink ? "Invalid or insecure link. Create a new link on the other device." : "");
@@ -96,8 +109,12 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         await enter(mode === "invite" ? await joinWithCode(server, code, password, undefined, second.value) : mode === "recover" ? await recoverAccount(server, login, code, password, undefined, second.value) : await signIn(server, login, password, undefined, second.value));
       } else {
         let target = { url, token };
-        if (ticket) {
-          target = await pairing.redeem(target);
+        if (isInvitation(token)) {
+          target = await pairing.redeem(target).catch((e: unknown) => {
+            // The code is spent or wrong: make room for a new one instead of a Connect button that cannot work.
+            if (!(e instanceof PairingUnreachable)) { setToken(""); setChosen(true); }
+            throw e;
+          });
           // Keep the issued token in this screen if the network drops or storage fails. A retry must not redeem twice.
           setToken(target.token);
         }
@@ -114,21 +131,79 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     company.start(server, async () => { await prepare(); return startCompanySignIn(server, mode === "invite" ? code : undefined); });
   };
   const waiting = busy || company.busy;
+  const leave = () => { if (company.waiting) return company.cancel(); setJoin(false); changeAddress(""); setMode("token"); setChosen(false); };
+  // Der kurze Code zum Abtippen steht offen da, ein Token nicht.
+  const secretToken = token.startsWith("bd") || token.length > 9;
+  const scannable = !ticket && !company.waiting && mode !== "invite" && mode !== "recover";
+  const lead = !join ? QUESTION.lead
+    : ticket ? "Check the server address. Connect only if you created this invitation on your other device."
+    : mode === "account" ? "Sign in with the account on your Based server. If your other device shows a short code, choose Use a code."
+    : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once. All other devices and connected apps are signed out."
+    : mode === "invite" ? "Enter the code you got from the person who manages this workspace, and choose your password. The code works once."
+    : "On a device that already has your workspace, open Settings, Sync & server, and choose Add device. Scan the code it shows, or type its address and short code here.";
+  const foot = !join ? QUESTION.foot
+    : byAccount ? "Signing in gives this device its own key. You can sign it out later in Sync & server on any signed-in device."
+    : "This device gets its own key. You can revoke it later under Devices on your other device.";
+  const submitLabel = !byAccount ? "Connect" : mode === "recover" ? "Reset password" : mode === "invite" ? "Set password and sign in" : "Sign in";
+  const companyLabel = companyName ? (mode === "invite" ? `Join with ${companyName} instead` : `Sign in with ${companyName}`) : "";
+  const problem = error || company.error;
+
+  // Dieselben Felder und Wege für die iPhone-App (mobile/nativeStart.ts).
+  const off = waiting ? { disabled: true as const } : {};
+  const fields: (NativeStartField & { set: (value: string) => void })[] = !join ? [] : [
+    { id: "url", label: "Server address or pairing link", value: url, keys: "url", ...off, set: changeAddress },
+    ...(ticket ? [] : company.waiting ? (company.code?.field ? [{ id: "company", label: company.code.field.label, value: company.code.field.value, placeholder: company.code.field.placeholder, keys: "code" as const, focus: true as const, ...(company.busy ? off : {}), set: company.code.field.set }] : [])
+      : byAccount ? [
+        ...(mode === "invite" ? [] : [{ id: "email", label: "Email", value: login, keys: "email" as const, fill: "username" as const, ...off, set: setLogin }]),
+        ...(mode === "account" ? [] : [{ id: "code-" + mode, label: mode === "invite" ? "Invite or reset code" : "Recovery code", value: code, placeholder: mode === "invite" ? "bdi_…" : "xxxx-xxxx-xxxx", keys: "code" as const, ...off, set: setCode }]),
+        { id: "password-" + mode, label: mode === "account" ? "Password" : "New password", value: password, keys: "secret" as const, fill: mode === "account" ? "password" as const : "new-password" as const, ...(mode === "account" ? {} : { hint: "At least 12 characters." }), ...off, set: setPassword },
+        ...(second.needed ? [{ id: "second", label: "Code from your authenticator app", value: second.code, keys: "code" as const, fill: "one-time-code" as const, hint: "Six digits. A recovery code works too.", focus: true as const, ...off, set: second.setCode }] : []),
+      ] : [{ id: "token", label: CODE_LABEL, value: token, placeholder: "XXXX-XXXX", keys: secretToken ? "secret" as const : "code" as const, ...off, set: setToken }]),
+  ];
+  const tool = (id: string, label: string, run: () => void, disabled = waiting) => ({ id, label, run, ...(disabled ? { disabled: true as const } : {}) });
+  const tools = !join || ticket || company.waiting || pairing.code ? [] : byAccount ? [
+    ...(companyLabel ? [tool("company", companyLabel, () => withCompany(), waiting || (mode === "invite" && !code.trim()))] : []),
+    ...(mode === "account" ? [tool("recover", "Forgot password?", () => choose("recover")), tool("invite", "Have a code?", () => { setCode(""); choose("invite"); })]
+      : [tool("account", "Back to sign in", () => { setCode(""); choose("account"); })]),
+    tool("token", "Use a code", () => choose("token")),
+  ] : [tool("account", "Sign in with email", () => choose("account"))];
+  const question: NativeStartStep = {
+    id: "question", tone: "sun", figure: "run", logo: true, whole: true, ...QUESTION,
+    buttons: [{ id: "begin", label: "Start on this device", primary: true }, { id: "join", label: "Open an existing workspace" }],
+  };
+  const canSend = company.waiting ? !!company.code?.field?.value.trim() && !company.busy : !waiting && !!url.trim() && ready;
+  const opened: NativeStartStep = {
+    id: "join", tone: "sun", figure: "plug", title: OPEN_TITLE, lead, ...(waiting || company.waiting ? {} : { back: "question" }), foot,
+    fields: fields.map(({ set: _, ...field }) => field), tools: tools.map(({ run: _, ...t }) => t), ...(scannable && !waiting ? { link: true as const } : {}),
+    ...(company.code ? { status: company.code.text } : {}), ...(pairing.code ? { code: { value: pairing.code, text: PAIRING_CODE_TEXT } } : {}), ...(problem ? { error: problem } : {}), ...(waiting ? { busy: true as const } : {}),
+    buttons: pairing.code ? [{ id: "cancel", label: "Cancel pairing" }] : [
+      ...(company.waiting && !company.code?.field ? [] : [{ id: "send", label: company.waiting ? "Continue" : submitLabel, primary: true as const, ...(canSend || waiting ? {} : { disabled: true as const }) }]),
+      ...(company.waiting ? [{ id: "leave", label: "Cancel", quiet: true as const }] : []),
+    ],
+  };
+  const read = (text: string) => { const link = readPairingLink(text); if (link) changeAddress(link); return !!link; };
+  const send = () => { if (company.waiting) company.code?.send(); else if (canSend) void connect(); };
+  const native = useNativeStart(join ? { at: "join", steps: [question, opened] } : { at: "question", steps: [question] }, {
+    go: (to: string) => { if (to === "question" && !waiting) leave(); },
+    set: (id: string, value: string) => { fields.find((f) => f.id === id)?.set(value); },
+    submit: send,
+    link: (text: string) => { if (!read(text)) setError("Copy a single-use pairing link from your other device first."); },
+    scan: (text: string) => read(text),
+    press: (id: string) => {
+      const run = { begin, join: () => setJoin(true), send, cancel: pairing.cancel, leave }[id];
+      if (run) run(); else tools.find((t) => t.id === id && !t.disabled)?.run();
+    },
+  });
   return <main className="content welcome workspace-start" data-testid="workspace-start" data-tone="sun" data-theme="light">
     <div className="column">
       <header className="welcome-head">
         <LogoIntro />
-        <h1 className="t-title">{join ? "Open your workspace" : "Where do you want to start?"}</h1>
-        <p className="t-desc welcome-lead">{join
-          ? ticket ? "Check the server address. Connect only if you created this invitation on your other device."
-            : mode === "account" ? "Sign in with the account on your Based server."
-            : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once. All other devices and connected apps are signed out."
-            : mode === "invite" ? "Enter the code you got from the person who manages this workspace, and choose your password. The code works once."
-            : "Open Sync & server on your other device and choose Pair a device. Paste the link here or enter your server and device token."
-          : "Start with an empty workspace stored on this device, or pair with your existing Based server to sync across devices."}</p>
+        <h1 className="t-title">{join ? OPEN_TITLE : QUESTION.title}</h1>
+        <p className="t-desc welcome-lead">{lead}</p>
       </header>
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
-        <BasedField label="Server address or pairing link" autoFocus={!ticket} autoComplete="off" disabled={waiting} value={url} onChange={changeAddress} />
+        {scannable ? <ScanPairing disabled={waiting} onLink={changeAddress} /> : null}
+        <BasedField label="Server address or pairing link" autoFocus={!ticket && !native && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={changeAddress} />
         {ticket ? null : company.waiting ? company.panel() : byAccount ? <>
           {mode === "invite" ? <BasedField label="Invite or reset code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="bdi_…" />
             : <BasedField label="Email" type="email" inputMode="email" autoComplete="username" disabled={waiting} value={login} onChange={setLogin} />}
@@ -136,32 +211,31 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
           <BasedField label={mode === "account" ? "Password" : "New password"} type="password" autoComplete={mode === "account" ? "current-password" : "new-password"} disabled={waiting} value={password} onChange={setPassword}
             {...(mode === "account" ? {} : { hint: "At least 12 characters." })} />
           {second.field({ disabled: waiting })}
-          {companyName ? <div className="tour-actions"><BasedButton label={mode === "invite" ? `Join with ${companyName} instead` : `Sign in with ${companyName}`} type="button" disabled={waiting || (mode === "invite" && !code.trim())} onClick={withCompany} /></div> : null}
+          {companyName ? <div className="tour-actions"><BasedButton label={companyLabel} type="button" disabled={waiting || (mode === "invite" && !code.trim())} onClick={withCompany} /></div> : null}
           <div className="tour-actions">
             {mode === "account" ? <>
               <BasedButton label="Forgot password?" type="button" variant="ghost" disabled={waiting} onClick={() => choose("recover")} />
               <BasedButton label="Have a code?" type="button" variant="ghost" disabled={waiting} onClick={() => { setCode(""); choose("invite"); }} />
             </> : <BasedButton label="Back to sign in" type="button" variant="ghost" disabled={waiting} onClick={() => { setCode(""); choose("account"); }} />}
-            <BasedButton label="Use a device token" type="button" variant="ghost" disabled={waiting} onClick={() => choose("token")} />
+            <BasedButton label="Use a code" type="button" variant="ghost" disabled={waiting} onClick={() => choose("token")} />
           </div>
         </> : <>
-          <ScanPairing disabled={waiting} onLink={changeAddress} />
-          <BasedField label="Device token" type="password" autoComplete="off" disabled={waiting} value={token} onChange={setToken} />
+          <BasedField label={CODE_LABEL} placeholder="XXXX-XXXX" type={secretToken ? "password" : "text"} autoComplete="off" disabled={waiting} value={token} onChange={setToken} />
           <div className="tour-actions">
             <BasedButton label="Sign in with email" type="button" variant="ghost" disabled={waiting} onClick={() => choose("account")} />
           </div>
         </>}
         {pairing.code ? <PairingCode {...pairing} /> : null}
-        {error || company.error ? <p role="alert" className="t-desc dialog-error">{error || company.error}</p> : null}
+        {problem ? <p role="alert" className="t-desc dialog-error">{problem}</p> : null}
         {!pairing.code ? <footer className="tour-actions">
-          <BasedButton label="Back" type="button" variant="ghost" disabled={waiting} onClick={() => { if (company.waiting) return company.cancel(); setJoin(false); changeAddress(""); setMode("token"); setChosen(false); setPassword(""); setCode(""); }} />
-          {company.waiting ? null : <BasedButton label={!byAccount ? "Connect" : mode === "recover" ? "Reset password" : mode === "invite" ? "Set password and sign in" : "Sign in"} type="submit" variant="primary" busy={busy} disabled={waiting || !url.trim() || !ready} />}
+          <BasedButton label="Back" type="button" variant="ghost" disabled={waiting} onClick={leave} />
+          {company.waiting ? null : <BasedButton label={submitLabel} type="submit" variant="primary" busy={busy} disabled={waiting || !url.trim() || !ready} />}
         </footer> : null}
       </form> : <div className="welcome-choices">
         <BasedButton label="Start on this device" variant="primary" onClick={begin} />
         <BasedButton label="Open an existing workspace" onClick={() => setJoin(true)} />
       </div>}
-      <p className="t-desc">{join ? byAccount ? "Signing in gives this device its own key. You can sign it out later in Sync & server on any signed-in device." : "A device token gives this device access to the workspace. You can revoke it later from the main device." : "You can connect mail, calendars and models later in Connections."}</p>
+      <p className="t-desc">{foot}</p>
     </div>
     <Figure name={join ? "plug" : "run"} />
   </main>;

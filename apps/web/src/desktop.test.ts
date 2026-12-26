@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { clipboardData, isMobileShell, isTauri, trackFullscreen, updatePrompt, upToDateText } from "./desktop.js";
+import { describe, expect, it, vi } from "vitest";
+import { clipboardData, isMobileShell, isTauri, openExternal, trackFullscreen, updatePrompt, upToDateText } from "./desktop.js";
 
 describe("desktop (BSD-164)", () => {
   it("Vollbild: die Wurzel trägt data-fullscreen, solange die Webview den Bildschirm füllt (Elija 24.12.2026)", () => {
@@ -88,5 +88,24 @@ describe("Update-Suche im laufenden Betrieb (Elija 22.11.)", () => {
     expect(shouldOfferUpdate("0.2.14", declined, false)).toBe(true);
     // „Check for Updates…“ von Hand fragt immer
     expect(shouldOfferUpdate("0.2.13", declined, true)).toBe(true);
+  });
+});
+
+describe("openExternal in der iPhone-App", () => {
+  it("gibt die Adresse an iOS weiter, eine Hülle ohne diese Bitte lässt das Fenster des Browsers", async () => {
+    const post = vi.fn<(m: unknown) => Promise<unknown>>(async () => true), open = vi.fn();
+    vi.stubGlobal("webkit", { messageHandlers: { basedBars: { postMessage: post } } });
+    vi.stubGlobal("open", open);
+    vi.stubGlobal("window", globalThis);
+    try {
+      await openExternal("https://auth.openai.com/codex/device");
+      expect(post).toHaveBeenCalledWith({ op: "open", url: "https://auth.openai.com/codex/device" });
+      expect(open).not.toHaveBeenCalled();
+      await expect(openExternal("https://elsewhere.example/")).rejects.toThrow("not allowed");
+      expect(post).toHaveBeenCalledOnce();
+      post.mockRejectedValueOnce(new Error("Unknown request."));
+      await openExternal("https://auth.openai.com/codex/device");
+      expect(open).toHaveBeenCalledOnce();
+    } finally { vi.unstubAllGlobals(); }
   });
 });

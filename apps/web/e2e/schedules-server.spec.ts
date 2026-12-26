@@ -17,7 +17,7 @@ let dataDir: string;
 let serverURL: string;
 
 test.beforeAll(async ({ browserName }) => {
-  const port = 20_000 + webPort + 900 + (browserName === "webkit" ? 50 : 0);
+  const port = 20_000 + webPort + 1000 + (browserName === "webkit" ? 50 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-sched-"));
   // Schlüssel nur, damit der Server „runsOnServer“ meldet; es wird kein Lauf gestartet.

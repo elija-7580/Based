@@ -47,7 +47,7 @@ export type TextPart = { text: string; href?: string };
 /** Adressen im Text als Links: nur http(s) und mailto, Satzzeichen am Ende gehören nicht dazu. */
 export function linkParts(text: string): TextPart[] {
   const out: TextPart[] = [];
-  const re = /\bhttps?:\/\/[^\s<>"']+|\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/g;
+  const re = /\bhttps?:\/\/[^\s<>"']+|\b[\w.+-]{1,64}@[\w-]+(?:\.[\w-]+)+\b/g;
   let at = 0;
   for (const m of text.matchAll(re)) {
     let hit = m[0];
@@ -202,11 +202,16 @@ export function mailDocument(html: string, o: MailDocumentOptions): string {
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 const clock = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
 
+const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+/** „Dec 3“ bzw. „Dec 3, 2026“. Von Hand statt `toLocaleDateString`: das baut je Aufruf einen Formatierer, und die Liste fragt für jede Unterhaltung. */
+const shortDate = (d: Date, year: boolean) => `${MONTHS[d.getMonth()]!.slice(0, 3)} ${d.getDate()}${year ? `, ${d.getFullYear()}` : ""}`;
+
 /** Zeit in der Liste: heute die Uhrzeit, sonst „Dec 3“, außerhalb des laufenden Jahres mit Jahr. */
 export function listTime(ms: number, now = new Date()): string {
   const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
   if (sameDay(d, now)) return clock(d);
-  return d.toLocaleDateString("en-US", d.getFullYear() === now.getFullYear() ? { month: "short", day: "numeric" } : { month: "short", day: "numeric", year: "numeric" });
+  return shortDate(d, d.getFullYear() !== now.getFullYear());
 }
 
 const DAY_MS = 86_400_000;
@@ -225,7 +230,7 @@ export function dateGroup(ms: number, now = new Date()): string {
   const sinceMonday = (now.getDay() + 6) % 7;
   if (days <= sinceMonday) return "This week";
   if (days <= sinceMonday + 7) return "Last week";
-  const month = d.toLocaleDateString("en-US", { month: "long" });
+  const month = MONTHS[d.getMonth()]!;
   return d.getFullYear() === now.getFullYear() ? month : `${month} ${d.getFullYear()}`;
 }
 
@@ -246,7 +251,7 @@ export function groupByDate<T extends { date: number; sortAt?: number | undefine
 /** Zeit an einer Nachricht: „Dec 3, 2026, 14:05“. */
 export function fullTime(ms: number): string {
   const d = new Date(ms);
-  return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}, ${clock(d)}`;
+  return Number.isNaN(d.getTime()) ? "" : `${shortDate(d, true)}, ${clock(d)}`;
 }
 
 /** Absender einer Unterhaltung für die Liste: „Ann, Bob“, das eigene Konto als „me“, ab vier als „Ann … Cy“. */

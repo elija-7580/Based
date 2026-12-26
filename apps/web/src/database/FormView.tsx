@@ -1,7 +1,7 @@
 // Formular-Ansicht (Notion „Forms“) aus Astryx-Formkomponenten. Zwei Modi: „Edit form“ (Fragen aus den Properties
 // ein-/ausblenden, ordnen, Pflicht, Hilfetext, Titel/Beschreibung) und „Fill out“ (ausfüllen, absenden → neue Zeile).
 // Logik und Speicherformat: @based/database-ui logic/form.ts.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
@@ -20,7 +20,7 @@ import { VStack } from "@astryxdesign/core/VStack";
 import { PROPERTY_TYPE_LABELS, movePropertyInView, setPropertyVisible, visiblePropertyIDs } from "@based/core";
 import {
   formDescription, formQuestions, formTitle, hiddenFormProperties, setFormDescription, setFormTitle, setQuestionDescription,
-  setQuestionRequired, submitForm, validateAnswer, type FormAnswer, type FormAnswers, type FormQuestion, type FormRenderProps, type PlaceAnswer,
+  setQuestionRequired, useFormFill, type FormAnswer, type FormQuestion, type FormRenderProps, type PlaceAnswer,
 } from "@based/database-ui";
 import { Icon } from "../icons.js";
 import "./form.css";
@@ -118,22 +118,7 @@ function Field({ q, value, onChange, error }: { q: FormQuestion; value: FormAnsw
 }
 
 function Filler({ p }: { p: FormRenderProps }) {
-  const questions = useMemo(() => formQuestions(p.view, p.db), [p.view, p.db]);
-  const [answers, setAnswers] = useState<FormAnswers>({});
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [submitted, setSubmitted] = useState(0);
-  const set = (q: FormQuestion) => (v: FormAnswer) => {
-    setAnswers((a) => ({ ...a, [q.prop.id]: v }));
-    // Fehler verschwindet, sobald die Antwort passt (geprüft wird erst beim Absenden).
-    if (errors[q.prop.id] && !validateAnswer(q, v)) setErrors((e) => { const n = { ...e }; delete n[q.prop.id]; return n; });
-  };
-  const submit = () => {
-    const r = submitForm(p.store, p.view, answers);
-    if (!r.ok) { setErrors(r.errors); return; }
-    setErrors({});
-    setAnswers({});
-    setSubmitted((n) => n + 1);
-  };
+  const { questions, answers, errors, submitted, set, submit, dismiss } = useFormFill(p.store, p.db, p.view);
   const description = formDescription(p.view, p.db);
   return (
     <form className="db-form-fill" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); submit(); } }}>
@@ -143,11 +128,11 @@ function Filler({ p }: { p: FormRenderProps }) {
           {description && <Text type="supporting" display="block">{description}</Text>}
         </VStack>
         {submitted > 0 && (
-          <Banner status="success" title={submitted === 1 ? "Response submitted" : `${submitted} responses submitted`} description="A new page was added to the database." isDismissable onDismiss={() => setSubmitted(0)} />
+          <Banner status="success" title={submitted === 1 ? "Response submitted" : `${submitted} responses submitted`} description="A new page was added to the database." isDismissable onDismiss={dismiss} />
         )}
         {errors[""] && <Banner status="error" title={errors[""]} />}
         <FormLayout>
-          {questions.map((q) => <Field key={`${q.prop.id}:${submitted}`} q={q} value={answers[q.prop.id]} onChange={set(q)} error={errors[q.prop.id]} />)}
+          {questions.map((q) => <Field key={`${q.prop.id}:${submitted}`} q={q} value={answers[q.prop.id]} onChange={(v) => set(q, v)} error={errors[q.prop.id]} />)}
         </FormLayout>
         <HStack gap={3}>
           <Button label="Submit" variant="primary" type="submit" isDisabled={p.locked} tooltip="Submit (⌘↩)" />

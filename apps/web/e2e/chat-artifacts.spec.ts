@@ -354,3 +354,23 @@ test("MCP data needs two user choices, refresh uses fixed arguments, disconnect 
   await pane.getByText("Disconnect", { exact: true }).click();
   await expect(frame.locator("output")).toHaveText("off");
 });
+
+// Elijá, 26.12.2026: neben der offenen Vorschau war die Kopfzeile weggerollt und unter dem Eingabefeld blieb Leere.
+test("a long chat never scrolls the area itself, with and without an open preview", async ({ page }) => {
+  const points = Array.from({ length: 60 }, (_, i) => `- **Point ${i}:** a line that is long enough to wrap next to an open preview.`).join("\n");
+  const input = await start(page, `${points}\n\n${answer}`);
+  // Erst die zweite Antwort liegt weit unten im Verlauf.
+  await input.fill("And now shorter");
+  await input.press("Enter");
+  await expect(page.getByTestId("assistant-message")).toHaveCount(2);
+  await expect(page.getByTestId("assistant-message").last()).toHaveAttribute("data-done", "");
+  const area = page.locator(".panel").filter({ has: page.getByTestId("chat-page") });
+  const steady = async () => {
+    expect(await area.evaluate((el) => { el.scrollTop = 10_000; return [el.scrollTop, el.scrollHeight - el.clientHeight]; })).toEqual([0, 0]);
+    await expect(input).toBeInViewport({ ratio: 1 });
+  };
+  await steady();
+  await opener(page).last().click();
+  await expect(panel(page)).toBeVisible();
+  await steady();
+});

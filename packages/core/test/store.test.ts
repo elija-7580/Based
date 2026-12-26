@@ -1,6 +1,6 @@
 // BSD-171: Store-Verhalten, das die Fixtures nicht direkt abdecken.
 import { describe, expect, it } from "vitest";
-import { MemoryPersistence, WorkspaceStore, keyOf, type RecordKeyString, type Stamp, type WireRecord } from "../src/index.js";
+import { addProperty, createDatabase, MemoryPersistence, renameProperty, WorkspaceStore, keyOf, type RecordKeyString, type Stamp, type WireRecord } from "../src/index.js";
 
 const block = (id: string, parent: string, sk: string, text = id, type = "text"): WireRecord => ({
   kind: "block",
@@ -28,6 +28,18 @@ describe("WorkspaceStore", () => {
     })).toThrow("kaputt");
     expect(s.blocks.get("a")?.text).toBe("alt");
     expect(s.canUndo).toBe(false);
+  });
+
+  it("wirft ein Beobachter, bleibt das Gespeicherte im Speicher und die übrigen erfahren es", () => {
+    const p = new MemoryPersistence([block("a", "w", "a0", "alt")]);
+    const s = new WorkspaceStore({ persistence: p, node: "n" });
+    const heard: string[] = [];
+    s.observe(() => { throw new Error("kaputt"); });
+    s.observe((c) => heard.push(...c.keys));
+    expect(() => s.transact("x", (tx) => tx.update("a", (b) => { b.text = "neu"; }))).toThrow("kaputt");
+    expect(p.loadAll()[0]?.data).toMatchObject({ text: "neu" });
+    expect(s.blocks.get("a")?.text).toBe("neu");
+    expect(heard).toEqual(["block:a"]);
   });
 
   it("atomic: mehrere Transaktionen werden ein Undo-Schritt und ein Commit", () => {
@@ -198,4 +210,57 @@ it("keeps root type indexes current on moves, type changes, deletion, rollback a
   s.undo();
   expect([...s.rootIDs("text")]).toEqual(["r"]);
   expect(s.rootIDs("page").size).toBe(0);
+});
+
+describe("Undo neben anderen Geräten und bei Schreibfehlern", () => {
+  const remote = (r: WireRecord, millis = 9000): WireRecord => ({ ...r, data: { ...structuredClone(r.data), stamp: { millis, counter: 0, node: "z" } } }) as WireRecord;
+
+  it("scheitert das Speichern, bleibt der Schritt auf seinem Stapel", () => {
+    const p = new MemoryPersistence([block("a", "w", "a0", "alt")]);
+    const s = new WorkspaceStore({ persistence: p, node: "n" });
+    s.setText("a", "neu");
+    const step = s.lastUndoStep!;
+    const write = p.write.bind(p);
+    p.write = () => { throw new Error("disk full"); };
+    expect(s.undo()).toMatchObject({ name: null, applied: 0 });
+    expect(s.undoStep(step)).toMatchObject({ name: null, applied: 0 });
+    expect(s.blocks.get("a")!.text).toBe("neu");
+    expect(s.stepTime("redo")).toBeUndefined();
+    p.write = write;
+    expect(s.retryWrites()).toBe(true);
+    expect(s.undo()).toMatchObject({ applied: 1 });
+    expect(s.blocks.get("a")!.text).toBe("alt");
+    expect(s.redo()).toMatchObject({ applied: 1 });
+    expect(s.blocks.get("a")!.text).toBe("neu");
+  });
+
+  it("Undo einer neuen Datenbank nimmt keine Spalte mit, die ein anderes Gerät geändert hat", () => {
+    const make = () => {
+      const s = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "n", propertyRecords: true });
+      const { databaseID } = createDatabase(s, { parent: "w", title: "Tasks" });
+      return { s, id: databaseID };
+    };
+    const foreign = make();
+    const prop = foreign.s.propertyRecordsOf(foreign.id)[0]!;
+    foreign.s.applyRemote([remote({ kind: "property", data: { ...prop, schema: { ...prop.schema, name: "Fremd" } } } as WireRecord, Date.now() + 1000)]);
+    foreign.s.undo();
+    expect(foreign.s.databases.get(foreign.id)?.properties.map((x) => x.name)).toContain("Fremd");
+    expect(foreign.s.blocks.has(foreign.s.databases.get(foreign.id)!.blockID)).toBe(true);
+    // Eigene Folgeänderungen halten den Schritt nicht auf.
+    const own = make();
+    renameProperty(own.s, own.id, own.s.propertyRecordsOf(own.id)[0]!.schema.id, "Selbst");
+    addProperty(own.s, own.id, "Neu", "text");
+    own.s.undo();
+    own.s.undo();
+    own.s.undo();
+    expect(own.s.databases.has(own.id)).toBe(false);
+  });
+
+  it("scheitert das Einmischen mittendrin, bleibt nichts Halbes im Speicher", () => {
+    const p = new MemoryPersistence([block("a", "w", "a0", "alt")]);
+    const s = new WorkspaceStore({ persistence: p, node: "n" });
+    p.tombstone = () => { throw new Error("read failed"); };
+    expect(() => s.applyRemote([remote(block("a", "w", "a0", "neu")), remote(block("b", "w", "a1"))])).toThrow("read failed");
+    expect(s.blocks.get("a")!.text).toBe("alt");
+  });
 });

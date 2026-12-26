@@ -74,7 +74,7 @@ export function quickCommands(query: string, opts: { ai: boolean; create: readon
   const view = { ai: opts.ai, server: !!syncConfig.get() && !isGuest() };
   const pages = listedSettingsPages(visibleSettingsPages(SETTINGS_PAGES, view).filter((p) => settingsPageVisible(p.id)), settingsRegistry, view);
   const settings = fold(query).trim().length < 3 ? [] : searchSettings(query, pages, settingsRegistry, view, 3)
-    .map((h): QuickCommand => ({ id: SETTING + h.page + "/" + (h.section ?? ""), label: h.label, keywords: [], icon: "settings", noun: "Setting", ...(h.where !== "Page" && h.where !== h.label ? { where: h.where } : {}) }));
+    .map((h): QuickCommand => ({ id: SETTING + (h.page === "sync" && /^(Add|Pair) a device$/.test(h.label) ? "pair/" : h.page + "/" + (h.section ?? "")), label: h.label, keywords: [], icon: "settings", noun: "Setting", ...(h.where !== "Page" && h.where !== h.label ? { where: h.where } : {}) }));
   return isCreating(query)
     ? { create: create.slice(0, 4), more: [...places.slice(0, 2), ...settings.slice(0, 1)] }
     : { create: [], more: [...places.slice(0, 3), ...create.slice(0, 3), ...settings] };

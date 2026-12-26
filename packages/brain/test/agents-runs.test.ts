@@ -152,7 +152,7 @@ describe("Budget-Regel (BSD-392, wie Swift AgentBudget.forceLow/decide)", () => 
     const { executePlan, assignTargets, parsePlan } = await import("../src/index.js");
     const plan = parsePlan('{"actions":[{"type":"schedule","title":"Brief","when":"every 2h","prompt":"Brief"}]}');
     if (!plan.ok) throw new Error(plan.error);
-    executePlan(store, { taskID: "t", input: "x", plan: plan.plan, decisions: {}, targets: assignTargets(plan.plan), confirmed: false, nowMs: now });
+    executePlan(store, { taskID: "t", input: "x", plan: plan.plan, decisions: { a1: "auto" }, targets: assignTargets(plan.plan), confirmed: false, nowMs: now });
     agents.saveMain((d) => { d.dailyTokenBudget = 10; });
     agents.createRun({ kind: "chat", status: "done", agentID: MAIN_AGENT_ID, title: "tokens", usage: { inputTokens: 8, outputTokens: 2, costUSD: 0 } });
     const later = now + 3 * 3_600_000;
@@ -207,7 +207,7 @@ describe("Zeitpläne", () => {
     const { executePlan, assignTargets, parsePlan } = await import("../src/index.js");
     const plan = parsePlan('{"actions":[{"type":"schedule","title":"Daily brief","when":"daily 06:30","prompt":"Write the brief"}]}');
     if (!plan.ok) throw new Error(plan.error);
-    executePlan(store, { taskID: "t", input: "x", plan: plan.plan, decisions: {}, targets: assignTargets(plan.plan), confirmed: false, nowMs: new Date(2026, 10, 10, 6, 0).getTime() });
+    executePlan(store, { taskID: "t", input: "x", plan: plan.plan, decisions: { a1: "auto" }, targets: assignTargets(plan.plan), confirmed: false, nowMs: new Date(2026, 10, 10, 6, 0).getTime() });
     setNow(new Date(2026, 10, 10, 6, 31).getTime());
     const engine = () => new ScriptedEngine({ script: [{ text: "Brief written." }] });
     const a = new AgentRunner({ backend: backend(p, store), engine, now: () => new Date(2026, 10, 10, 6, 31).getTime(), owner: "a" });
@@ -273,8 +273,10 @@ describe("Unteragenten", () => {
     for (let i = 0; i < 50 && r2.pendingApprovals.length === 0; i++) await new Promise((r) => setTimeout(r, 2));
     expect(r2.pendingApprovals[0]!.call.name).toBe("create_page");
     expect(agents.run(asking.id)!.data.status).toBe("needsYou");
-    r2.approve(asking.id, r2.pendingApprovals[0]!.call.id, true);
+    const asked = r2.pendingApprovals[0]!.call.id;
+    expect(await r2.approve(asking.id, asked, true)).toBe(true);
     await p;
+    expect(await r2.approve(asking.id, asked, true), "schon beantwortet").toBe(false);
     expect(agents.run(asking.id)!.data.status).toBe("done");
     expect(changed).toBeGreaterThan(0);
   });
@@ -299,7 +301,7 @@ describe("Unteragenten", () => {
     await after.tick();
     expect(agents.run(asking.id)!.data.status).toBe("needsYou");
     expect(after.pendingApprovals.map((a) => a.call.name)).toEqual(["create_page"]);
-    after.approve(asking.id, after.pendingApprovals[0]!.call.id, true);
+    expect(await after.approve(asking.id, after.pendingApprovals[0]!.call.id, true)).toBe(true);
     for (let i = 0; i < 100 && agents.run(asking.id)!.data.status !== "done"; i++) await new Promise((r) => setTimeout(r, 2));
     const r = agents.run(asking.id)!.data;
     expect(r).toMatchObject({ status: "done", result: "Created Asked." });

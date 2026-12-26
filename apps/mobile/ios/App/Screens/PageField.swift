@@ -21,6 +21,11 @@ final class PageField: UITextView {
     var bar: UIView?
     /// What stands above and below the text and must not place the caret when it is touched.
     var frames: [UIView] = []
+    /// The cards in the text (PageThings).
+    var cards: [UIView] = []
+    /// The tables on the screen: a tap there belongs to a cell.
+    var tables: [UIView] = []
+    func isTaken(_ point: CGPoint) -> Bool { (frames + tables + cards).contains { !$0.isHidden && $0.frame.contains(point) } }
     private lazy var history: PageHistory = {
         let made = PageHistory()
         made.turn = { [weak self] in self?.host?.history($0) }
@@ -31,7 +36,7 @@ final class PageField: UITextView {
     override var undoManager: UndoManager? { isEditable ? history : nil }
 
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
-        if !(gesture is UIPanGestureRecognizer), frames.contains(where: { !$0.isHidden && $0.frame.contains(gesture.location(in: self)) }) { return false }
+        if !(gesture is UIPanGestureRecognizer), isTaken(gesture.location(in: self)) { return false }
         return super.gestureRecognizerShouldBegin(gesture)
     }
 

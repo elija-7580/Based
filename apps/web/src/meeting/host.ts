@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-226: MeetingHost der Web-App – MeetingRecorder (@based/brain) mit Browser-Aufnahme, Asset-Speicher (BSD-78),
 // Wiedergabe und der Engine aus Einstellungen → Models. Eine Transkription gibt es hier (noch) nicht: die
 // Swift-App transkribiert auf dem Gerät (Parakeet); ein Anbieter-Format für Audio gibt es in der Vorlage nicht.
@@ -19,7 +21,7 @@ import { activeMeetings, deviceNode, meetingTranscribePref, pendingTranscripts, 
 import { isGuest } from "../shell/guest.js";
 import { discardRecording, journaledMeetings, offerAsVoiceNote, recoverMeetingTracks } from "../capture/recordingJournal.js";
 import { onTranscriptionChanged, serverWhisper, whisperReady, type ServerAccess } from "./whisper.js";
-import { transcriptionServers } from "./servers.js";
+import { transcriptionServers, type TranscriptionServer } from "./servers.js";
 import { holdMeeting, recoverMeetings, restoreTracks, settleInterrupted, tapeCapture, type Tapes } from "./interrupted.js";
 import { localServer } from "../desktop/localServer.js";
 
@@ -50,27 +52,48 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
   let transcriber: Transcriber | undefined;
   // BSD-231 Teil 3c: whisper.cpp auf dem verbundenen based-server, wenn er es anbietet (Test-Transcriber geht vor).
   let serverTranscriber: Transcriber | undefined;
+  /** Der Server hinter `serverTranscriber`. */
+  let servedBy: TranscriptionServer | undefined;
   let probedFor = "";
   // Feedback 17. 11.: auch der lokale Server der Mac-App (zuerst), nicht nur der verbundene; der erste, der bereit ist.
   // Wer schon fragt, wird mit erwartet: ein Import gleich nach dem Start bekäme sonst nie ein Transkript. Ein Server, der
   // gerade nicht bereit war, wird nach einer halben Minute wieder gefragt.
   let probing: Promise<void> | undefined;
+  /** Zählt die Anfragen: nur die jüngste stellt den Transkribierer ein, auch wenn eine ältere später antwortet. */
+  let round = 0;
   let probedAt = 0;
   const probeServer = (force = false): Promise<void> => {
     if (probing && !force) return probing;
     const mine = probe(force).finally(() => { if (probing === mine) probing = undefined; });
     return (probing = mine);
   };
-  const probe = async (force: boolean) => {
+  const sameServer = (a: ServerAccess, b: ServerAccess) => a.url === b.url && a.token === b.token;
+  const forget = () => { serverTranscriber = undefined; servedBy = undefined; notify(); };
+  // Server gewechselt oder getrennt, auch mitten in der Aufnahme: der bisherige hört sofort auf, nicht erst, wenn der neue
+  // geantwortet hat. Der lokale Server der Mac-App ist davon nicht betroffen.
+  syncConfig.subscribe(() => {
+    const now = syncConfig.get();
+    if (servedBy && !servedBy.local && !(now && sameServer(now, servedBy))) forget();
+    // Eine Anfrage, die noch läuft, gilt der vorigen Verbindung: sie darf nichts mehr einstellen.
+    else if (!probing) return;
+    void probeServer(true);
+  });
+  const probe = async (force: boolean): Promise<void> => {
+    const mine = ++round;
     const servers = await transcriptionServers();
+    if (mine !== round) return probing; // inzwischen neu gefragt: wer hier wartet, wartet auf die neue Antwort
     const key = servers.map((s) => `${s.url}\n${s.token}`).join("\n\n");
     if (!force && key === probedFor && (serverTranscriber || !servers.length || Date.now() - probedAt < 30_000)) return;
     probedFor = key;
     probedAt = Date.now();
-    let found: ServerAccess | undefined;
+    // Ein Server, den es in den Einstellungen nicht mehr gibt, bekommt ab sofort keinen Ton mehr; ob der neue bereit
+    // ist, zeigt sich erst gleich (oder nie, wenn er nicht antwortet).
+    if (servedBy && !servers.some((s) => sameServer(s, servedBy!))) forget();
+    let found: TranscriptionServer | undefined;
     for (const s of servers) if (await whisperReady(s)) { found = s; break; }
-    if (probedFor !== key) return; // inzwischen neu gefragt
+    if (mine !== round) return probing;
     serverTranscriber = found ? serverWhisper(found) : undefined;
+    servedBy = found;
     notify();
     if (found) void drain();
   };
@@ -230,11 +253,15 @@ export function createMeetingHost(client: StoreClient): WebMeetingHost {
     } finally { r.close(); }
   };
   const recover = () => void journaledMeetings(device()).then((journaled) => recoverMeetings(heal, undefined, journaled)).then(() => drain());
-  const whenReady = client.subscribe(() => {
-    if (!client.getState().ready) return;
-    whenReady();
-    recover();
-  });
+  // Der Host kommt oft erst nach dem Start dazu (lazyHost.ts); dann ist der Workspace schon offen.
+  if (client.getState().ready) recover();
+  else {
+    const whenReady = client.subscribe(() => {
+      if (!client.getState().ready) return;
+      whenReady();
+      recover();
+    });
+  }
   const remember = (store: WorkspaceStore, meetingID: string) => {
     if (meetingInfo(store, meetingID)?.transcribePending) queue(store.containingPage(meetingID), meetingID, true);
     else completed(store, meetingID);

@@ -16,6 +16,8 @@ type Server = { url: string; token: string };
 export interface SharedConnection { id: string; url: string; auth: string; signIn: boolean; at: number; google?: { accountID: string; service: string }; access?: DriveAccess }
 export interface SharedModel { kind: string; models: string[]; baseURL?: string }
 export interface SharedCalendar { id: string; name: string; host: string; paused?: boolean }
+/** Infomaniak kDrive am Server. `chat`: Chats lesen; `agents`: Agenten lesen und fragen vor jeder Änderung. */
+export interface SharedKDrive { driveID: string; email: string; chat: boolean; agents: boolean; signIn: boolean }
 export type SharedGrant =
   | { auth: "none" }
   | { auth: "token"; token: string; headerName?: string | undefined }
@@ -29,6 +31,8 @@ export interface SharedState {
   manage: boolean;
   /** Der Server kann Google Drive führen: Dateiansicht und Einstellung für KI. */
   drive: boolean;
+  /** kDrive am Server; `null`: er kann es, es liegt keines da; fehlt: ein älterer Server. */
+  kdrive?: SharedKDrive | null | undefined;
   /** Es gibt einen Server, er antwortet gerade nicht. */
   unreachable: boolean;
   connections: SharedConnection[];
@@ -43,6 +47,8 @@ export class SharedRequestError extends Error {
 
 /** Anbieter, deren Schlüssel der Server verwenden kann (apps/server/src/shared-routes.ts). */
 const SHARED_KINDS = ["anthropic", "openai", "openrouter", "compatible"];
+const base = (url: string) => url.replace(/\/+$/, "");
+const sameAddress = (a: string, b: string) => { try { return new URL(a).href === new URL(b).href; } catch { return false; } };
 const hostname = (url: string) => { try { return new URL(url).hostname; } catch { return ""; } };
 /** Ein Modellserver auf diesem Gerät ist für den Based-Server nicht erreichbar. */
 export const shareableModel = (kind: string, baseURL: string): boolean =>
@@ -84,7 +90,7 @@ export class SharedAccountsClient {
   private send(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<Response> {
     const s = this.o.server();
     if (!s) return Promise.reject(new Error("Connect your Based server first (Settings → Sync & server)."));
-    return (this.o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}${path}`, {
+    return (this.o.fetch ?? fetch)(`${base(s.url)}${path}`, {
       method, headers: { Authorization: `Bearer ${s.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }), signal: signal ?? AbortSignal.timeout(20_000),
     });
@@ -108,7 +114,7 @@ export class SharedAccountsClient {
       const r = await this.send("GET", "/connections/v1", undefined, AbortSignal.timeout(8000));
       if (r.ok) {
         const b = (await r.json()) as Partial<SharedState>;
-        next = { available: true, manage: b.manage === true, drive: b.drive === true, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
+        next = { available: true, manage: b.manage === true, drive: b.drive === true, kdrive: b.kdrive, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
       } else next = r.status >= 500 ? { ...this.state, unreachable: true } : NONE;
     } catch { next = { ...this.state, unreachable: true }; }
     if (mine !== this.asked || key !== this.key()) return;
@@ -121,10 +127,21 @@ export class SharedAccountsClient {
     try { r = await this.send(method, path, body); }
     catch { throw new Error("Your Based server could not be reached. Try again."); }
     const reply = (await r.json().catch(() => ({}))) as { error?: string };
-    // Was nicht mehr da ist, ist entfernt.
-    if (!r.ok && !(method === "DELETE" && r.status === 404)) throw new SharedRequestError(reply.error ?? `Your Based server answered with an error (HTTP ${r.status}).`, r.status);
+    if (!r.ok) throw new SharedRequestError(reply.error ?? `Your Based server answered with an error (HTTP ${r.status}).`, r.status);
     await this.refreshNow();
     return reply;
+  }
+  /**
+   * Entfernen. Was nicht mehr da ist, ist entfernt; ein 404 kann aber auch heißen, dass der Server den Weg nicht kennt
+   * (älterer Server, Proxy davor). Dann zählt nur seine frische Liste, sonst gälte ein Zugang als weg, der noch da liegt.
+   */
+  private async drop(path: string, listed: (s: SharedState) => boolean): Promise<void> {
+    try { await this.change("DELETE", path); }
+    catch (e) {
+      if (!(e instanceof SharedRequestError) || e.status !== 404) throw e;
+      await this.refreshNow();
+      if (!this.state.available || this.state.unreachable || listed(this.state)) throw new SharedRequestError("Your Based server could not remove this. Try again.", 404);
+    }
   }
   private async refreshNow() { await this.running; await this.refresh(true); }
 
@@ -134,12 +151,25 @@ export class SharedAccountsClient {
   }
   putConnection = (id: string, url: string, grant: SharedGrant, access?: DriveAccess) => this.change("PUT", `/connections/v1/mcp/${encodeURIComponent(id)}`, { url, ...grant, ...(access ? { access } : {}) });
   setDriveAccess = (id: string, access: DriveAccess) => this.change("PUT", `/connections/v1/mcp/${encodeURIComponent(id)}/access`, { access });
-  removeConnection = (id: string) => this.change("DELETE", `/connections/v1/mcp/${encodeURIComponent(id)}`);
+  removeConnection = (id: string) => this.drop(`/connections/v1/mcp/${encodeURIComponent(id)}`, (s) => s.connections.some((c) => c.id === id));
 
-  /** `fetch` für den MCP-Client: schickt jede Nachricht über den Server. */
-  fetchFor(id: string): typeof fetch {
-    return async (_url, init) => {
+  /**
+   * `fetch` für den MCP-Client: schickt jede Nachricht über den Server. Gilt nur für den Server, von dem die Verbindung
+   * stammt, und nur für ihre Adresse: nach einem Wechsel ginge sonst eine laufende Anfrage (mit Inhalt) an den neuen
+   * Server oder an einen anderen Dienst mit derselben Kennung. Ein erneuertes Geräte-Token desselben Servers ist kein Wechsel.
+   */
+  fetchFor(c: Pick<Connection, "id" | "data">): typeof fetch {
+    const id = c.id, bound = { id, data: { ...c.data } }, server = base(this.checkedFor.split("\n")[0]!);
+    const check = () => {
+      if (base(this.o.server()?.url ?? "") !== server || !this.find(bound)) throw new Error("This connection has changed. Try again.");
+    };
+    return async (url, init) => {
       if ((init?.method ?? "GET") !== "POST" || typeof init?.body !== "string") return new Response(null, { status: 405 });
+      if (!sameAddress(url instanceof Request ? url.url : String(url), bound.data.url ?? "")) throw new Error("This connection has changed. Try again.");
+      // Token gerade erneuert: die Liste kommt gleich wieder, vorher ist sie leer.
+      if (this.key() !== this.checkedFor || (this.running && !this.state.available)) await this.refresh();
+      check();
+      const asked = this.key();
       const headers = new Headers(init.headers);
       const r = await this.send("POST", `/connections/v1/mcp/${encodeURIComponent(id)}/relay`, {
         message: JSON.parse(init.body) as unknown, session: headers.get("mcp-session-id") ?? undefined, version: headers.get("mcp-protocol-version") ?? undefined,
@@ -147,6 +177,8 @@ export class SharedAccountsClient {
       if (!r.ok) {
         const reply = (await r.json().catch(() => ({}))) as { error?: string; signIn?: boolean };
         if (reply.signIn) {
+          // Inzwischen gewechselt: die Antwort gilt nicht der Verbindung, die jetzt unter dieser Kennung steht.
+          if (asked !== this.key()) throw new Error(SHARED_SIGN_IN);
           this.set({ ...this.state, connections: this.state.connections.map((c) => (c.id === id ? { ...c, signIn: true } : c)) });
           throw new Error(SHARED_SIGN_IN);
         }
@@ -158,29 +190,38 @@ export class SharedAccountsClient {
 
   /** Eine Anfrage der Drive-Dateiansicht; `path` wie hinter `…/drive/v3/files`. */
   async driveFile(id: string, path: string, upload?: Blob): Promise<Response> {
-    const at = `/connections/v1/mcp/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`;
+    return unwrap(await this.file(`/connections/v1/mcp/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`, "Sign in to Google Drive again in Connections.", upload));
+  }
+  private async file(at: string, signIn: string, upload?: Blob): Promise<Response> {
     const s = this.o.server();
     if (!s) throw new Error("Connect your Based server first (Settings → Sync & server).");
     let r: Response;
     try {
-      r = await (this.o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}${at}`, {
-        method: upload ? "POST" : "GET", headers: { Authorization: `Bearer ${s.token}`, ...(upload ? { "Content-Type": upload.type } : {}) },
+      r = await (this.o.fetch ?? fetch)(`${base(s.url)}${at}`, {
+        method: upload ? "POST" : "GET", headers: { Authorization: `Bearer ${s.token}`, ...(upload ? { "Content-Type": upload.type || "application/octet-stream" } : {}) },
         ...(upload ? { body: upload } : {}), signal: AbortSignal.timeout(120_000),
       });
     } catch { throw new Error("Your Based server could not be reached. Try again."); }
-    if (r.ok) return unwrap(r);
+    if (r.ok) return r;
     const reply = (await r.json().catch(() => ({}))) as { error?: string; signIn?: boolean };
-    throw new Error(reply.signIn ? "Sign in to Google Drive again in Connections." : reply.error ?? `HTTP ${r.status}`);
+    throw new Error(reply.signIn ? signIn : reply.error ?? `HTTP ${r.status}`);
   }
+
+  // MARK: Infomaniak kDrive
+  putKDrive = (input: { driveID: string; email: string; password: string; chat: boolean }) => this.change("PUT", "/connections/v1/kdrive", input);
+  setKDriveUse = (use: { chat?: boolean; agents?: boolean }) => this.change("PUT", "/connections/v1/kdrive/access", use);
+  removeKDrive = () => this.change("DELETE", "/connections/v1/kdrive");
+  kDriveFile = (kind: "list" | "file", path: string, upload?: Blob): Promise<Response> =>
+    this.file(`/connections/v1/kdrive/${kind}?${kind === "list" ? "folder" : "path"}=${encodeURIComponent(path)}`, "kDrive no longer accepts the sign-in. Disconnect it and connect it again.", upload);
 
   // MARK: API-Schlüssel
   model(kind: string): SharedModel | undefined { return this.state.models.find((m) => m.kind === kind); }
   putModel = (kind: string, input: { key?: string | undefined; baseURL?: string | undefined; models: string[] }) => this.change("PUT", `/connections/v1/models/${kind}`, input);
-  removeModel = (kind: string) => this.change("DELETE", `/connections/v1/models/${kind}`);
+  removeModel = (kind: string) => this.drop(`/connections/v1/models/${kind}`, (s) => s.models.some((m) => m.kind === kind));
 
   // MARK: Kalender-Links
   putCalendar = (id: string, input: { name: string; url?: string | undefined; paused?: boolean | undefined }) => this.change("PUT", `/connections/v1/calendars/${encodeURIComponent(id)}`, { ...input, zone: deviceZone() });
-  removeCalendar = (id: string) => this.change("DELETE", `/connections/v1/calendars/${encodeURIComponent(id)}`);
+  removeCalendar = (id: string) => this.drop(`/connections/v1/calendars/${encodeURIComponent(id)}`, (s) => s.calendars.some((c) => c.id === id));
   async fetchCalendar(id: string): Promise<string> {
     const r = await this.send("POST", "/local/calendar/fetch", { id }, AbortSignal.timeout(30_000));
     if (r.ok) return r.text();

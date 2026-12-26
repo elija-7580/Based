@@ -214,3 +214,75 @@ describe("Artifact read access", () => {
     await rt.close();
   });
 });
+
+describe("where a saved token goes", () => {
+  const url = "https://mcp.example/mcp", other = "https://other.example/mcp";
+  const later = () => new Promise((r) => setTimeout(r, 15));
+  /** Jede Anfrage mit Adresse und Token. Wie im Betrieb antwortet der Worker später, und jede Änderung löst einen Abgleich aus. */
+  function watched(refreshAlso: "before" | "after" = "after") {
+    const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
+    const host = new AgentHost(store);
+    const secrets = new SecretStore(memoryKV());
+    const seen: string[] = [];
+    const mcp = fakeMcp();
+    const backend = { agents: async (a: AgentAction) => {
+      if (a.op === "updateConnection" && refreshAlso === "before") void rt.refresh();
+      const r = structuredClone(await host.handle(a));
+      if (a.op === "updateConnection" && refreshAlso === "after") void rt.refresh();
+      if (a.op === "connections" ? refreshAlso === "before" : a.op === "updateConnection" && refreshAlso === "after") await later();
+      return r;
+    } } as unknown as ConnectionsBackend;
+    const rt: McpRuntime = new McpRuntime(backend, () => secrets, (async (input: RequestInfo | URL, init?: RequestInit) => {
+      seen.push(new URL(String(input)).hostname + " " + (new Headers(init?.headers).get("authorization") ?? "none"));
+      return mcp.fetch(input, init);
+    }) as typeof fetch);
+    return { rt, secrets, seen };
+  }
+
+  it("asks for the token again when the address changes and keeps the connection as it was", async () => {
+    const { rt, secrets, seen } = watched();
+    const c = await rt.add({ name: "Tracker", transport: "http", url }, "good");
+    await rt.ready();
+    await expect(rt.update(c.id, { url: other })).rejects.toThrow("Enter the token again");
+    expect(rt.getState().connections[0]!.data.url).toBe(url);
+    expect(await secrets.getSecret(c.data.secretRef!)).toBe("good");
+    await rt.update(c.id, { name: "Renamed", url });
+    expect(seen.some((s) => s.startsWith("other."))).toBe(false);
+    await rt.close();
+  });
+
+  it.each(["before", "after"] as const)("sends the new token only to the new address and the old one only to the old (refresh %s the change)", async (order) => {
+    const { rt, secrets, seen } = watched(order);
+    const c = await rt.add({ name: "Tracker", transport: "http", url }, "good");
+    await rt.ready();
+    await rt.update(c.id, { url: other }, "fresh");
+    await rt.ready();
+    expect(await secrets.getSecret(c.data.secretRef!)).toBe("fresh");
+    expect([...new Set(seen)].sort()).toEqual(["mcp.example Bearer good", "other.example Bearer fresh"]);
+    await expect(rt.update(c.id, { url: "http://not-local.example" }, "third")).rejects.toThrow("Use https");
+    expect(await secrets.getSecret(c.data.secretRef!)).toBe("fresh");
+    await rt.close();
+  });
+
+  it("forgets a browser sign-in when its address changes", async () => {
+    const { rt, secrets, seen } = watched();
+    const c = await rt.add({ name: "Notes", transport: "http", url, auth: "oauth" });
+    await secrets.setSecret(oauthRefFor(c.id), JSON.stringify({ tokens: { access_token: "good", token_type: "Bearer" } }));
+    await rt.update(c.id, { url: other });
+    expect(await secrets.getSecret(oauthRefFor(c.id))).toBeUndefined();
+    expect(rt.getState().status[c.id]).toMatchObject({ status: "failed", signIn: true });
+    expect(seen.some((s) => s.startsWith("other."))).toBe(false);
+    await rt.close();
+  });
+
+  it("does not connect without the token a connection needs", async () => {
+    const { rt, secrets, seen } = watched();
+    const c = await rt.add({ name: "Tracker", transport: "http", url }, "good");
+    await rt.ready();
+    await secrets.setSecret(c.data.secretRef!, undefined);
+    seen.length = 0;
+    expect(await rt.test(c.id)).toMatchObject({ status: "failed", error: "Enter the token for this connection on this device." });
+    expect(seen.filter((s) => s.endsWith(" none"))).toEqual([]);
+    await rt.close();
+  });
+});

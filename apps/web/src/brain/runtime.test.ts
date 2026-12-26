@@ -8,6 +8,7 @@ import { ChatHost, type ChatLoaded, type ToolCatalog } from "../worker/chat.js";
 import type { StoreClient } from "../worker/client.js";
 import { BrainClient } from "./client.js";
 import { BrainChat } from "./runtime.js";
+import { brainEventsByTurn } from "./BrainChatUI.js";
 import { BrainSettingsStore } from "./settings.js";
 
 // localStorage für die Einstellungen (Node hat keins).
@@ -201,6 +202,63 @@ describe("Agent Brain in the chat", () => {
     await idle();
     expect(engines).toHaveLength(3);
     for (const e of engines) expect(JSON.stringify(e.requests)).not.toContain("anna@example.org");
+  });
+
+  it("a message chosen for redaction stays redacted when preparing it failed and it is sent again after a restart", async () => {
+    const { c, brain, engines, idle, saved } = setup();
+    const prepare = c.hooks.prepare!;
+    c.hooks.prepare = async () => { throw new Error("Worker stopped"); };
+    brain.setDraft("Mail anna@example.org");
+    brain.setRedactOnce(true);
+    send(brain, c, "Mail anna@example.org");
+    await idle();
+    expect(saved().at(-1)).toMatchObject({ type: "failed" });
+    expect([...brainEventsByTurn(saved()).values()].flat(), "nothing was replaced yet, so nothing is claimed").toEqual([]);
+    c.hooks.prepare = prepare;
+    const id = c.getState().chatID!;
+    c.newChat();
+    await c.open(id);
+    await c.retry();
+    await idle();
+    expect(engines).toHaveLength(1);
+    expect(JSON.stringify(engines[0]!.requests)).not.toContain("anna@example.org");
+    expect(saved().filter((e) => e.type === "redaction")).toMatchObject([{ count: 1 }]);
+  });
+
+  it("a choice to redact with nothing to hide leaves no mark once the answer is there", async () => {
+    const { c, brain, idle, saved } = setup();
+    brain.setDraft("Hello there");
+    brain.setRedactOnce(true);
+    send(brain, c, "Hello there");
+    await idle();
+    expect(saved().some((e) => e.type === "redaction")).toBe(false);
+  });
+
+  it("research follows earlier redaction and records its own for the messages after it", async () => {
+    const { c, brain, idle, saved } = setup();
+    const mail = "anna@example.org", prompts: string[] = [];
+    (c as unknown as { o: { web: unknown } }).o.web = async () => ({ search: async () => [], fetch: async () => { throw new Error("404"); } });
+    c.setEngineFactory((ctx) => new ScriptedEngine({ script: (req) => { prompts.push(JSON.stringify([req.prompt, req.history ?? []])); return [{ text: "ok" }]; }, tools: ctx.tools, policy: ctx.policy }));
+    brain.setDraft("/research " + mail);
+    brain.setRedactOnce(true);
+    send(brain, c, "/research " + mail);
+    await idle();
+    expect(prompts.length).toBeGreaterThan(0);
+    expect(saved().filter((e) => e.type === "redaction")).toMatchObject([{ count: 1, kinds: { EMAIL: 1 } }]);
+    send(brain, c, "And now?");
+    await idle();
+    send(brain, c, "/research more about " + mail);
+    await idle();
+    expect(prompts.join("\n")).not.toContain(mail);
+  });
+
+  it("an answer kept from a masked comparison stays masked in follow-ups", async () => {
+    const { c, brain, engines, idle } = setup();
+    const mail = "anna@example.org";
+    await c.acceptComparison(undefined, "Who is " + mail, { model: "m", text: "No idea.", usage: [], ms: 1 }, { count: 1, kinds: { EMAIL: 1 } });
+    send(brain, c, "Why not?");
+    await idle();
+    expect(JSON.stringify(engines[0]!.requests)).not.toContain(mail);
   });
 
   it("without the names to hide nothing is sent; names loaded before keep working", async () => {

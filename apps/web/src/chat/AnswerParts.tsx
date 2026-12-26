@@ -14,6 +14,7 @@ import { Equation } from "../equation.js";
 import { Icon, type IconName } from "../icons.js";
 import { copyText } from "../shell/copyText.js";
 import { objectNoun } from "../shell/objectDirectory.js";
+import { ancestors, markElements } from "../shell/markAncestors.js";
 import { linkOf, routeOfObject, type ObjectRef } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
 import { fenceClosed, imageSource, isBareAddress, objectOfHref, ROW_SCHEME, shortAddress, svgForImage } from "./answerText.js";
@@ -92,6 +93,12 @@ function ObjectMention({ target, label }: { target: ObjectRef; label: string }) 
   );
 }
 
+/** Der eigene Absatz und jeder Listenpunkt darüber richten sich nach der Zeile (answer-parts.css). */
+function markRow(row: HTMLSpanElement) {
+  const own = row.parentElement;
+  return markElements([...(own?.matches("[role=paragraph]") ? [own] : []), ...ancestors(row, "li")], "data-object-row");
+}
+
 /** Ein Ding allein in seinem Absatz oder Listenpunkt: die Objektzeile (Icon, Titel, rechts die Art). */
 function ObjectRow({ target, label }: { target: ObjectRef; label: string }) {
   const info = useObjectInfo(target);
@@ -99,7 +106,7 @@ function ObjectRow({ target, label }: { target: ObjectRef; label: string }) {
   // ⌘/Strg-Klick öffnet wie bei jedem Link der App einen neuen Tab; die Zeile selbst kennt nur „öffnen“.
   const aside = useRef(false);
   return (
-    <span className="answer-row" data-testid="answer-row" data-kind={target.type} {...(info.gone ? { "data-gone": info.gone } : {})}
+    <span ref={markRow} className="answer-row" data-testid="answer-row" data-kind={target.type} {...(info.gone ? { "data-gone": info.gone } : {})}
       onClickCapture={(e) => { aside.current = e.metaKey || e.ctrlKey; }}>
       <BasedLinkRow label={shownTitle(info, label)} meta={info.gone === "trashed" ? `${info.noun} · in Trash` : info.noun}
         icon={<IconView icon={info.icon} fallback={<Icon name={info.typeIcon} size={16} />} />}
@@ -172,7 +179,8 @@ export function AnswerImage({ src, alt }: { src: string; alt: string }) {
   const source = imageSource(src, ASSET_URL_PREFIX);
   if (source.kind === "data") return <Picture src={source.src} alt={alt} testID="answer-image" />;
   if (source.kind === "asset") return <AssetImage src={source.src} alt={alt} />;
-  if (source.kind === "remote") return <RemoteImage src={source.src} host={source.host} alt={alt} />;
+  // Die Zustimmung gilt für diese eine Adresse: Mit einer anderen beginnt das Bild wieder bei der Frage.
+  if (source.kind === "remote") return <RemoteImage key={source.src} src={source.src} host={source.host} alt={alt} />;
   return <span className="answer-note">{alt ? `Image: ${alt}` : "Image"}</span>;
 }
 

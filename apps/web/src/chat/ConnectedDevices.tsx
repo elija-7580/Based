@@ -57,17 +57,28 @@ function StationPanel({ device, connection }: { device: Station; connection: Con
   </>;
 }
 
-function Controls({ device, agent, connection }: { device: string; agent: string; connection: Connection }) {
+const placeOf = (s: { id: string; origin: string }) => s.id + "\n" + s.origin;
+
+export function Controls({ device, agent, connection }: { device: string; agent: string; connection: Connection }) {
   const [status, update] = useState<StationStatus>();
   const [session, select] = useState("");
-  const [frame, render] = useState("");
-  const [entry, type] = useState("");
+  // Bild und private Eingabe gehören zu genau einer Sitzung auf genau einer Seite. Wechselt eines davon, ist die Eingabe
+  // weg und das Bild nicht mehr klickbar, damit nichts in einem anderen Browser landet.
+  const [frame, render] = useState<{ session: string; at: string; jpeg: string }>();
+  const [typed, setTyped] = useState({ at: "", text: "" });
   const [error, fail] = useState("");
-  const [busy, pending] = useState(false);
+  // Stop geht auch, während anderes läuft: gezählt wird, was noch offen ist.
+  const [open, pending] = useState(0);
+  // Der letzte Stand ließ sich nicht holen: Die Knöpfe darunter gälten einem Bild von vorhin.
+  const [lost, setLost] = useState(false);
+  const busy = open > 0 || lost;
   const [revision, refresh] = useState(0);
   const [confirm, ask] = useState(false);
-  const selected = status?.sessions.find(s => s.id === session) ?? status?.sessions[0];
-  const id = selected?.id;
+  // Die erste Sitzung wird beim ersten Stand gewählt und bleibt es. Verschwindet sie, springt die Wahl nicht von selbst weiter.
+  const selected = status?.sessions.find(s => s.id === session);
+  const id = selected?.id, here = selected ? placeOf(selected) : "";
+  const entry = typed.at === here ? typed.text : "", type = (text: string) => setTyped({ at: here, text });
+  useEffect(() => { setTyped({ at: "", text: "" }); ask(false); }, [here]);
   useEffect(() => {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
@@ -77,45 +88,51 @@ function Controls({ device, agent, connection }: { device: string; agent: string
         const current = JSON.parse((await read({ op: "status" })).text) as StationStatus;
         if (controller.signal.aborted) return;
         update(current);
-        if (id && current.sessions.some(s => s.id === id)) {
-          const preview = await read({ op: "preview", session: id });
-          if (!controller.signal.aborted) render(preview.jpeg ?? "");
-        } else render("");
+        setLost(was => { if (was) fail(""); return false; });
+        if (!session && current.sessions[0]) select(current.sessions[0].id);
+        const now = current.sessions.find(s => s.id === id);
+        if (now) {
+          const preview = await read({ op: "preview", session: now.id });
+          if (!controller.signal.aborted) render(preview.jpeg ? { session: now.id, at: placeOf(now), jpeg: preview.jpeg } : undefined);
+        } else render(undefined);
       } catch {
-        if (!controller.signal.aborted) { render(""); fail("Could not refresh this device. Check its connection and access."); }
+        if (!controller.signal.aborted) { render(undefined); setLost(true); fail("Could not refresh this device. Check its connection and access."); }
       }
       if (!controller.signal.aborted) timer = setTimeout(poll, id ? 1000 : 3500);
     };
     void poll();
     return () => { controller.abort(); clearTimeout(timer); };
-  }, [connection, device, agent, id, revision]);
+  }, [connection, device, agent, session, id, revision]);
 
   async function act(action: Action) {
     if (busy && action.op !== "stop") return;
-    fail(""); pending(true); type("");
+    fail(""); pending(n => n + 1);
     try {
       await connection.act(device, agent, { ...action, ...(id ? { session: id } : {}) });
+      // Erst wenn es drüben angekommen ist: sonst wäre die Eingabe nach einem Fehler weg.
+      if (action.op === "manualText") setTyped(now => now.at === here && now.text === action.text ? { at: "", text: "" } : now);
       refresh(n => n + 1);
     } catch (e) { fail(e instanceof Error ? e.message : "Action failed."); }
-    finally { pending(false); }
+    finally { pending(n => n - 1); }
   }
   return <>
     {error && <p role="alert" className="t-desc">{error}</p>}
     {!status && !error && <p role="status">Connecting…</p>}
     {status && <p className="t-desc" role="status">{status.stopped ? "Stopped until the station restarts" : "Connected"} · {status.platform}</p>}
     {status && !status.stopped && <>
+      {!selected && session && <p className="t-desc" role="status">{status.sessions.length ? "This session ended. Choose another one to go on." : "This session ended."}</p>}
+      {(selected || session) && status.sessions.length > 0 && <section className="chat-contexts">
+          <BasedPicker label="Session" options={status.sessions.map(s => ({ id: s.id, label: s.id }))} value={selected?.id ?? ""}
+            onChange={next => { type(""); render(undefined); select(next); }} />
+          {selected && <BasedButton label={selected.manual ? "Resume agent" : "Take over"} disabled={busy} variant="primary"
+            onClick={() => void act({ op: selected.manual ? "resume" : "pause" })} />}
+        </section>}
       {selected && <>
-        <section className="chat-contexts">
-          <BasedPicker label="Session" options={status.sessions.map(s => ({ id: s.id, label: s.id }))} value={selected.id}
-            onChange={next => { type(""); render(""); select(next); }} />
-          <BasedButton label={selected.manual ? "Resume agent" : "Take over"} disabled={busy} variant="primary"
-            onClick={() => void act({ op: selected.manual ? "resume" : "pause" })} />
-        </section>
         <p className="t-desc">{selected.origin} · {selected.manual ? "You have control. Click the preview or use Tab to select a field." : "Agent control"}</p>
-        {frame && <img alt="Live browser preview" draggable={false} src={"data:image/jpeg;base64," + frame}
+        {frame && frame.session === selected.id && <img alt="Live browser preview" draggable={false} src={"data:image/jpeg;base64," + frame.jpeg}
           style={{ width: "100%", cursor: selected.manual ? "crosshair" : "default", borderRadius: "var(--radius-md)" }}
           onClick={e => {
-            if (!selected.manual || !e.isTrusted || busy) return;
+            if (!selected.manual || !e.isTrusted || busy || frame.at !== here) return;
             const box = e.currentTarget.getBoundingClientRect();
             void act({ op: "manualClick", x: Math.floor(1280 * (e.clientX - box.left) / box.width), y: Math.floor(800 * (e.clientY - box.top) / box.height) });
           }} />}
@@ -135,7 +152,7 @@ function Controls({ device, agent, connection }: { device: string; agent: string
       <section className="chat-contexts">
         <BasedButton variant="danger" label={confirm ? "Stop until restart" : "Stop access"} onClick={() => {
           if (!confirm) ask(true);
-          else { ask(false); render(""); void act({ op: "stop" }); }
+          else { ask(false); render(undefined); void act({ op: "stop" }); }
         }} />
         {confirm && <BasedButton label="Cancel" variant="ghost" onClick={() => ask(false)} />}
       </section>

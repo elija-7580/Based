@@ -14,7 +14,7 @@ import { ZERO_STAMP } from "../hlc.js";
 import { firstGrapheme } from "../graphemes.js";
 import { type AssetRef, type ImportBuilder, looksLikeLocalFile, makeBlock } from "./builder.js";
 import { notionColor } from "./clipboard.js";
-import { ENUMS } from "../model/schema.js";
+import { ENUMS } from "../model/enums.js";
 import { basename, comparePaths, dirname, extname, type ImportFiles, joinPath, normalizePath, stripExtension } from "./files.js";
 import { collapse, decodeEntities, HTMLNode, parseHTML, trimSpaces, trimWS, urlScheme } from "./html.js";
 import { derivedID, notionIDInFileName, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";

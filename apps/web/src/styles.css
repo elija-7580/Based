@@ -114,9 +114,6 @@ input::placeholder { color: var(--muted); }
 .rail-label { font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); line-height: 1.3; letter-spacing: var(--type-meta-tracking); color: inherit; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rail .rail-named .nav-icon-badge { top: var(--space-1); right: var(--space-2); }
 .rail .icon-btn.rail-create { color: var(--ink); background: var(--surface-raised); margin-bottom: var(--space-2); }
-/* The rail is a scroll container. Keep the entire keycap inside its width. */
-.rail .key-badge.beside { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3; padding-inline: var(--space-1); }
-:root[data-show-keys] .rail-btn:has(.key-badge) > :not(.key-badge) { visibility: hidden; }
 .sidebar-view { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-1); }
 .sidebar[hidden] { display: none; }
 /* ⌘\ (11. 12. 2026): nur die Leiste des Bereichs verschwindet, die Icon-Leiste bleibt. Über „Show sidebar“ oben in
@@ -196,19 +193,7 @@ input::placeholder { color: var(--muted); }
 /* Ausblenden-Knopf rechts in der Kopfzeile der Seitenleiste: ruhig, beim Überfahren der Leiste deutlicher */
 .sidebar-hide { margin-left: auto; flex: none; opacity: 0.55; transition: opacity var(--duration-fast) var(--ease-out); }
 .sidebar:hover .sidebar-hide, .sidebar-hide:focus-visible { opacity: 1; }
-.brand .on-dark { display: none; }
-[data-theme="dark"] .brand .on-light { display: none; }
-[data-theme="dark"] .brand .on-dark { display: block; }
 .ws-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-heading); font-size: var(--type-ui-size); line-height: var(--type-ui-leading); color: var(--ink); user-select: none; }
-.wordmark { font-family: var(--font-head); font-weight: var(--weight-title); font-size: calc(var(--type-ui-size) + 3px); letter-spacing: -0.03em; }
-.nav-item {
-  display: flex; align-items: center; gap: var(--space-3); min-height: var(--space-7); padding: 0 var(--space-3);
-  border: 0; border-radius: var(--radius-md); background: transparent; color: var(--ink-2); text-align: left; width: 100%;
-  font-weight: var(--type-meta-weight); transition: background var(--duration-fast) var(--ease-out);
-}
-.nav-item:hover { background: var(--selected); }
-.nav-item[aria-current="page"] { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-panel); font-weight: var(--weight-heading); }
-.nav-item .key { margin-left: auto; }
 /* BSD-270: Kürzel nur beim langen Halten von ⌘ (data-show-keys am Wurzelelement, shell/keyHints.ts) */
 /* Tastenkappe (docs/design/elements.md): eine flache Kappe je Kürzel – Seitenleiste, Tabs, Menüs, Übersicht, ⌘-Anzeige. */
 .keycaps { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; }
@@ -220,9 +205,6 @@ input::placeholder { color: var(--muted); }
 }
 .keycap { display: inline-flex; }
 .key-badge { display: none; }
-:root:not([data-show-keys]) .nav-item .key { display: none; }
-:root[data-show-keys] .nav-item .key { display: inline-flex; animation: fade-in var(--duration-fast) var(--ease-out); }
-.nav-item[aria-current="page"] .key { background: var(--surface-raised); }
 :root[data-show-keys] .key-badge { display: inline-flex; animation: fade-in var(--duration-fast) var(--ease-out); }
 .key-badge.above { position: absolute; left: 50%; top: 0; transform: translate(-50%, -110%); }
 .tab .key-badge { margin-left: var(--space-1); }
@@ -267,7 +249,6 @@ input::placeholder { color: var(--muted); }
   margin-left: auto; min-width: var(--space-5); height: var(--icon-md); padding: 0 var(--space-2); border-radius: var(--radius-pill);
   background: var(--surface-raised); font-size: var(--type-meta-size); font-weight: var(--weight-heading); display: inline-flex; align-items: center; justify-content: center;
 }
-.nav-group { padding: var(--space-5) var(--space-3) var(--space-1); }
 .space-tile {
   width: var(--icon-md); height: var(--icon-md); border-radius: var(--radius-sm); background: var(--selected); color: var(--ink-2);
   display: inline-flex; align-items: center; justify-content: center; font-size: var(--type-tab-label-size); font-weight: var(--type-tab-label-weight);
@@ -516,7 +497,7 @@ html:not([data-phone]) {
 .menu-foot { margin: 0; padding: var(--space-1) var(--space-3); color: var(--muted); }
 
 /* Quick Find */
-.qf-backdrop { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--ink) 16%, transparent); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; animation: fade-in var(--duration-fast) var(--ease-out); }
+.qf-backdrop { position: fixed; inset: 0; z-index: 30; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; animation: fade-in var(--duration-fast) var(--ease-out); }
 .qf {
   width: min(640px, 92vw); max-height: 70vh; display: flex; flex-direction: column; background: var(--bg); border-radius: var(--radius-xl);
   box-shadow: var(--shadow-menu); overflow: hidden; animation: rise-in var(--duration) var(--ease-out);
@@ -566,7 +547,7 @@ html:not([data-phone]) {
 @keyframes pulse { 50% { opacity: 0.35; } }
 
 /* Dialoge (Import, Export) */
-.dialog-backdrop { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--ink) 16%, transparent); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; animation: fade-in var(--duration-fast) var(--ease-out); }
+.dialog-backdrop { position: fixed; inset: 0; z-index: 30; background: var(--scrim); display: flex; justify-content: center; align-items: flex-start; padding-top: 14vh; animation: fade-in var(--duration-fast) var(--ease-out); }
 .dialog {
   width: min(520px, 92vw); max-height: 72vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-5);
   background: var(--bg); border-radius: var(--radius-xl); box-shadow: var(--shadow-menu); outline: none; animation: rise-in var(--duration) var(--ease-out);
@@ -706,10 +687,6 @@ html:not([data-phone]) {
 .meta-line { display: flex; gap: var(--space-4); margin-top: var(--space-2); flex-wrap: wrap; }
 .prose { display: flex; flex-direction: column; gap: var(--space-3); }
 .code-block { background: var(--surface-soft); border-radius: var(--radius-sm); padding: var(--space-3) var(--space-4); }
-.simple-table { border-collapse: collapse; width: 100%; max-width: calc(var(--page-measure) / 2); }
-.simple-table th { text-align: left; font-weight: var(--weight-heading); padding: var(--space-2) var(--space-3) var(--space-2) 0; border-bottom: 1px solid var(--ink); }
-.simple-table td { padding: var(--space-2) var(--space-3) var(--space-2) 0; border-bottom: 1px solid var(--line); }
-.simple-table .num { text-align: right; }
 .todo { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-1) 0; cursor: pointer; }
 .todo input { margin-top: var(--space-2); accent-color: var(--ink); }
 .todo.done span { color: var(--muted); text-decoration: line-through; }
@@ -742,8 +719,6 @@ html:not([data-phone]) {
 .status.neutral { background: var(--status-neutral); }
 .status.progress { background: var(--marker); }
 .board { display: grid; grid-template-columns: repeat(4, minmax(200px, 1fr)); gap: var(--space-4); }
-.board-col { display: flex; flex-direction: column; gap: var(--space-2); background: var(--surface-raised); border-radius: var(--radius-xl); padding: var(--space-2); }
-.board-col-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); }
 .card { position: relative; background: var(--bg); border-radius: var(--radius-lg); padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-1); overflow: hidden; box-shadow: var(--shadow-control); }
 .card .card-bar { position: absolute; left: 0; top: 0; bottom: 0; width: var(--marker-width); }
 .card .card-bar.changed { background: var(--marker-strong); }
@@ -753,11 +728,7 @@ html:not([data-phone]) {
 .graph { display: flex; flex-wrap: wrap; flex: 1; min-height: 640px; }
 .graph-canvas { flex: 999 1 520px; min-width: 0; position: relative; background: var(--surface-soft); }
 .graph-canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.graph-title { position: absolute; left: var(--space-5); top: var(--space-4); display: flex; gap: var(--space-3); align-items: baseline; z-index: 1; }
-.graph-side { flex: 1 1 300px; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); border-left: 1px solid var(--line); }
 .facts { display: grid; grid-template-columns: var(--space-8) 1fr; gap: var(--space-2) var(--space-3); }
-.bar-row { display: grid; grid-template-columns: calc(var(--space-8) + var(--space-3)) minmax(0, 1fr) var(--space-5); gap: var(--space-3); align-items: center; }
-.bar-track { height: var(--space-3); background: var(--selected); border-radius: var(--radius-xs); }
 .bar-fill { display: block; height: 100%; background: var(--ink-2); border-radius: var(--radius-xs); }
 .edge { stroke: var(--line); stroke-width: 1; }
 .edge.sel { stroke: var(--ink-2); stroke-width: 1.5; }
@@ -802,18 +773,13 @@ html:not([data-phone]) {
 .swatch.mint { background: var(--marker-mint-strong); }
 .swatch.sky { background: var(--marker-sky-strong); }
 .swatch.rose { background: var(--marker-rose-strong); }
-.switch-row { display: flex; align-items: center; gap: var(--space-3); }
 .switch { width: calc(var(--space-7) + var(--space-1)); height: var(--space-5); border: 0; border-radius: var(--radius-pill); background: var(--control-border); position: relative; padding: 0; flex: none; }
 .switch[aria-checked="true"] { background: var(--button); }
-.switch .knob { position: absolute; top: calc(var(--space-1) / 2 + 1px); left: calc(var(--space-1) - 1px); width: calc(var(--space-4) + 2px); height: calc(var(--space-4) + 2px); border-radius: var(--radius-pill); background: var(--button-ink); box-shadow: var(--shadow-control); transition: transform var(--duration-fast) var(--ease-out); }
-.switch[aria-checked="true"] .knob { transform: translateX(calc(var(--space-4) + 2px)); }
 
 /* BSD-309: schmales Fenster – die Seitenleiste klappt ein (Sidebar.tsx, schwebt bei Bedarf), Inhalt mit weniger Rand. */
 @media (max-width: 860px) {
   .content { padding: var(--space-6) var(--space-4); }
   /* Home-Kopf bleibt einzeilig: Knöpfe nur mit Icon (Name als Tooltip), Status nur als Punkt (home/home.css). */
-  .home .home-head { flex-wrap: nowrap; gap: var(--space-2); }
-  .home .home-head :is(.home-btn-label, .home-status-label) { display: none; }
 }
 /* BSD-417: „Bewegung reduzieren“ gilt überall – Übergänge und Animationen (auch Pulse, Einblenden, Pseudo-Elemente)
    entfallen, Rollen springen. Einzelne Regeln je Baustein sind damit nur noch Doppelung. */
@@ -1145,7 +1111,7 @@ html:not([data-phone]) .area-topbar .crumb-current:has(> .area-title), html:not(
 /* Aktionen des Bereichs stehen rechts in derselben Zeile (shell/AreaActions.tsx). */
 .area-actions { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline-start: auto; }
 /* Telefon: nur die Hauptaktion; das andere Anlegen steht unter „+“. */
-@container topbar (max-width: 30rem) { .area-actions:has(> .area-action-main) > :not(.area-action-main) { display: none; } }
+@container topbar (max-width: 30rem) { .area-actions[data-main] > :not(.area-action-main) { display: none; } }
 .area-count { margin: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 @container topbar (max-width: 30rem) {
   .area-actions > .area-count { display: none; }
@@ -1155,6 +1121,9 @@ html:not([data-phone]) .area-topbar .crumb-current:has(> .area-title), html:not(
 @container topbar (max-width: 44rem) {
   .topbar:has(.time-navigation, [role="radiogroup"]) :is(.area-count, [data-head-count]) { display: none; }
   .topbar:has(.time-navigation) .crumb:has(> .crumb-link) { display: none; }
+  /* Calendar, Meetings, Voice notes: das gewählte Feld des Umschalters nennt den Ort schon. Der Titel daneben schrumpfte
+     auf „Voice n…“ (Astra, 26.12.2026, Befund 55); er bleibt als Überschrift für Vorlesen und Fokus. */
+  .shell:not([data-phone]) .topbar:has(.time-navigation) .area-title:not(:focus-within) { position: absolute; clip-path: inset(50%); white-space: nowrap; }
 }
 .area-actions:empty, .area-more:empty { display: none; }
 .area-actions:not(:empty) + .area-split { margin-inline-start: 0; }
@@ -1205,7 +1174,6 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 .panel > .page:not(.page-database) .page-cover { margin-inline-start: calc(-1 * var(--area-start)); }
 .panes.split .panel { --area-start: var(--space-5); }
 .panes.split .panel > .page:not(.page-database) { --area-start: var(--space-8); }
-.panes.split .tasks-head-actions { flex-wrap: wrap; }
 .panes.split .tasks-screen { min-width: 0; }
 .main[data-dock]::after {
   content: "Open on the left"; position: absolute; z-index: 10; pointer-events: none;

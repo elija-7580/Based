@@ -1,8 +1,8 @@
 // BSD-155: Liste und Galerie – virtualisiert (Zeilen bzw. Kartenreihen), mit Gruppen und „+ New“.
 import { cardKeys } from "../cardKeys.js";
-import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
+import { dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type Database, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult, type WorkspaceStore } from "@based/core";
 import { CellView, Check } from "../cells/CellView.js";
 import { CellEditor } from "../cells/CellEditor.js";
 import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
@@ -16,14 +16,18 @@ import { Icon, type Anchor } from "../ui.js";
 import { CardBody, cardProperties, GestureNote, GroupHeader, groupProperty, hasValue, NoRows, RowMenu, useAddRow, type NoteAction } from "./shared.js";
 import { useRowDrag } from "./rowDrag.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar, touchOnly, type RowTool } from "./Table.js";
+import { useItemKeys } from "./itemKeys.js";
 import { useRowPick } from "./rowPick.js";
-import { BasedIconButton, BasedRowEntry } from "@based/ui/astryx";
+import { justDeleted, undoThis, type Deleted } from "../logic/undoNote.js";
+import { RowTools } from "./RowTools.js";
+import { BasedRowEntry } from "@based/ui/astryx";
 import { useRowGestures } from "@based/ui/native";
 
 type DragRow = ReturnType<typeof useRowDrag>["row"];
 /** Feld einer Listenzeile direkt bearbeiten (F28): derselbe Editor wie in der Tabelle, am Feld verankert. */
 type EditProp = (row: Block, prop: PropertySchema, el: HTMLElement) => void;
 
+const SIZE_KINDS: readonly FlatItem["kind"][] = ["group", "row", "cards", "new"];
 const LIST_ROW = 32;
 const GROUP_ROW = 44;
 const PHONE_ROW = 60;
@@ -41,7 +45,7 @@ function RowIcon({ row }: { row: Block }) {
 /** Aufgabe am Telefon wie bei Things: Kästchen vorn, Fälligkeit rechts, darunter klein, was sonst noch dazugehört. */
 interface TaskRow { completion: Completion; due: PropertySchema | undefined; onToggle: ((row: Block, done: boolean) => void) | undefined }
 
-const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, stacked, task, picked }: {
+const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupID, drag, drop, onEdit, onTool, canDuplicate, stacked, task, picked }: {
   picked: boolean;
   /** Handy: Name, darunter die ersten zwei Felder mit Wert; die ganze Zeile öffnet die Seite. */
   stacked: boolean;
@@ -49,6 +53,8 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
   row: Block; props: PropertySchema[]; agent: boolean; icons: boolean; onMenu: (row: Block, el: HTMLElement) => void;
   groupID: string | null; drag: DragRow; drop: string | undefined; onEdit: EditProp | undefined;
   onTool: ((row: Block, tool: RowTool) => void) | undefined;
+  /** Zeilen der App (Runs) legt nur ein Lauf an: dort fehlt „Duplicate“. */
+  canDuplicate: boolean;
 }) {
   const { store, db, onOpenPage } = useDB();
   const title = propertyOf(db, "title") ?? db.properties.find((p) => p.type === "title")!;
@@ -87,8 +93,10 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
       {/* Aktionen direkt an der Zeile wie in der Tabelle (15.12.2026): blenden beim Überfahren und mit Fokus ein. */}
       {onTool && (
         <span className="dbui-list-tools">
-          <BasedIconButton size="sm" label={`Duplicate ${plainText(row.text) || "Untitled"}`} tooltip="Duplicate (⌘D)" icon={<Icon name="copy" size={14} />} onClick={() => onTool(row, "duplicate")} />
-          <BasedIconButton size="sm" label={`Delete ${plainText(row.text) || "Untitled"}`} tooltip="Delete (⌘⌫)" icon={<Icon name="trash" size={14} />} onClick={() => onTool(row, "delete")} />
+          <RowTools tools={[
+            ...(canDuplicate ? [{ label: `Duplicate ${plainText(row.text) || "Untitled"}`, tooltip: "Duplicate (⌘D)", icon: "copy", run: () => onTool(row, "duplicate") }] : []),
+            { label: `Delete ${plainText(row.text) || "Untitled"}`, tooltip: "Delete (⌘⌫)", icon: "trash", run: () => onTool(row, "delete") },
+          ]} />
         </span>
       )}
       <button type="button" className="dbui-row-handle" aria-label="Row actions" onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
@@ -136,11 +144,12 @@ function Scrolled({ items, estimate, render, label, testID, container, keepLast 
   items: FlatItem[]; estimate: (it: FlatItem) => number; render: (it: FlatItem) => React.ReactNode; label: string; testID: string; container: Container;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const getItemKey = useItemKeys(items, SIZE_KINDS.map((kind) => estimate({ kind } as FlatItem)).join());
   const virtualizer = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) => estimate(items[i]!),
-    getItemKey: (i) => items[i]?.key ?? i,
+    getItemKey,
     overscan: 6,
     rangeExtractor: (range) => {
       const shown = defaultRangeExtractor(range);
@@ -163,7 +172,8 @@ function Scrolled({ items, estimate, render, label, testID, container, keepLast 
 
 function useGroups(result: QueryResult, locked: boolean, columns?: number) {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
-  const items = useMemo(() => flatten(result, { collapsed, newRow: !locked, ...(columns ? { columns } : {}) }), [result, collapsed, locked, columns]);
+  const flat = useRef<FlatItem[]>([]);
+  const items = useMemo(() => (flat.current = flatten(result, { collapsed, newRow: !locked, ...(columns ? { columns } : {}) }, flat.current)), [result, collapsed, locked, columns]);
   const toggle = (id: string) => setCollapsed((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return { items, toggle };
 }
@@ -179,7 +189,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const wrap = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<NoteAction | null>(null);
-  const undo = (text: string): NoteAction => ({ text, label: "Undo", run: () => store.undo() });
+  const undo = (text: string): NoteAction => ({ text, label: "Undo", run: undoThis(store) });
   const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "y", touch: stacked, onSorted: (rowID, drop) => {
     // Die Sortierung der Ansicht bestimmt den Platz. Statt still zurückzuspringen, sagt die Liste das und bietet den Wechsel an.
     const by = view.sorts!.map((s) => propertyOf(db, s.propertyID)?.name).filter(Boolean).join(" and ");
@@ -196,7 +206,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   const onEdit = useMemo<EditProp | undefined>(() => (locked ? undefined : (row, prop, el) => setEditing({ rowID: row.id, propID: prop.id, anchor: el })), [locked]);
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const editProp = editing ? propertyOf(db, editing.propID) : undefined;
-  const [deleted, setDeleted] = useState(0);
+  const [deleted, setDeleted] = useState<Deleted | null>(null);
   const due = completion ? props.find((p) => p.type === "date") : undefined;
   /** Erledigt per Kästchen: die Zeile bleibt durchgestrichen stehen, auch wenn der Filter der Ansicht Erledigtes ausblendet. */
   const complete = useRef<(row: Block, done: boolean, stay: boolean) => void>(() => undefined);
@@ -254,12 +264,12 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     const k = order.indexOf(row.id);
     const next = order[k + 1] ?? order[k - 1];
     deleteRows(store, [row.id]);
-    setDeleted(1);
+    setDeleted(justDeleted(store, 1));
     if (next) requestAnimationFrame(() => wrap.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(next)}"] .dbui-list-title`)?.focus());
   };
   const onTool = useMemo(() => (locked || touchOnly() ? undefined : (row: Block, t: RowTool) => tool.current(row, t)), [locked]);
   // Mehrere auf einmal, in der Reihenfolge der Gruppen; am Telefon wischt man stattdessen.
-  const order = useMemo(() => (result.groups ? [...new Set(result.groups.flatMap((g) => g.rows.map((r) => r.id)))] : result.rows.map((r) => r.id)), [result]);
+  const order = useCallback(() => (result.groups ? [...new Set(result.groups.flatMap((g) => g.rows.map((r) => r.id)))] : result.rows.map((r) => r.id)), [result]);
   const markDone = (ids: string[]) => {
     const n = completeRows(store, db, ids);
     pick.clear();
@@ -269,7 +279,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   return (
     <div className="dbui-list-wrap" ref={wrap} {...pick.props} data-row-entry-start={startEntry ? "" : undefined}>
       {pick.ids.length ? <SelectionBar ids={pick.ids} onClear={pick.clear} onDeleted={setDeleted} onDone={markDone} /> : null}
-      {deleted && !pick.ids.length ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
+      {deleted && !pick.ids.length ? <DeletedBar deleted={deleted} onDone={() => setDeleted(null)} /> : null}
       {note && !pick.ids.length ? <GestureNote note={note} onDone={() => setNote(null)} /> : null}
       <Virtual items={items} label={view.name} testID="list-scroll" keepLast={appending} container={drag.container} estimate={(it) => (it.kind === "group" ? GROUP_ROW : stacked ? PHONE_ROW : LIST_ROW)} render={(it) => {
         if (it.kind === "group") return <GroupHeader group={it.group} prop={gp} collapsed={it.collapsed} onToggle={() => toggle(it.group.id)} drop={drag.marker(undefined, it.group.id)} />;
@@ -279,7 +289,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
           const id = addRow(it.groupID);
           if (stacked && id) onOpenPage?.(id);
         }}><Icon name="plus" size={14} />New</button>;
-        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} stacked={stacked} task={task} picked={pick.has(it.row.id)} />;
+        if (it.kind === "row") return <ListRow row={it.row} props={props} agent={isAgentEdit(it.row)} icons={view.showIcons !== false} onMenu={onMenu} groupID={it.groupID} drag={drag.row} drop={drag.marker(it.row.id)} onEdit={stacked ? undefined : onEdit} onTool={onTool} canDuplicate={!hasAppRows(store, db)} stacked={stacked} task={task} picked={pick.has(it.row.id)} />;
         return null;
       }} />
       {result.rows.length === 0 && <NoRows search={search} filtered={!!view.filter?.items.length} />}
@@ -288,6 +298,12 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     </div>
   );
 }
+
+/** Anfang des Seiteninhalts auf der Karte. Er ändert sich, ohne dass sich die Zeile ändert, und kommt deshalb als Text in die Karte. */
+const previewOf = (store: WorkspaceStore, db: Database, row: Block, view: DatabaseView): string => {
+  const cover = cardCover(store, db, view, row);
+  return cover && "text" in cover ? cover.text : "";
+};
 
 /** Vorschau oben auf der Karte (logic/cover.ts). */
 function Cover({ row, view }: { row: Block; view: DatabaseView }) {
@@ -299,6 +315,24 @@ function Cover({ row, view }: { row: Block; view: DatabaseView }) {
   if ("color" in cover) return <div className={`dbui-cover tone-${cover.color}`} />;
   return <div className="dbui-cover">{cover.image ? <img src={cover.image} alt="" loading="lazy" /> : null}</div>;
 }
+
+/** Karte der Galerie: beim Rollen zeichnen sich nur neu hereingerollte Karten, nicht alle sichtbaren. */
+const GalleryCard = memo(function GalleryCard({ row, view, props, agent, groupID, drop, drag, onMenu, onEditTitle }: {
+  row: Block; view: DatabaseView; /** Nur damit die Karte neu zeichnet, wenn sich der Seiteninhalt ändert. */ preview: string; props: PropertySchema[]; agent: boolean; groupID: string | null; drop: string | undefined; drag: DragRow;
+  onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block) => void;
+}) {
+  return (
+    <div className={"dbui-card gallery size-" + (view.cardSize ?? "medium")} data-row-id={row.id} data-group-id={groupID ?? undefined} data-drop={drop} role="listitem" {...drag(row.id, groupID)}
+      onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
+      {agent ? <span className="dbui-card-bar changed" role="img" aria-label="Changed by Based" /> : <span className="dbui-card-bar" aria-hidden />}
+      <Cover row={row} view={view} />
+      <div className="dbui-card-text">
+        <CardBody row={row} props={props} onEditTitle={() => onEditTitle(row)} />
+      </div>
+      <button type="button" className="dbui-card-menu" aria-label="Card actions" onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
+    </div>
+  );
+});
 
 const CARD_HEIGHT: Record<string, number> = { small: 180, medium: 220, large: 280 };
 
@@ -324,6 +358,10 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
+  const onEditTitle = useCallback((row: Block) => {
+    const el = document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row.id)}"]`);
+    if (el) setEditing({ rowID: row.id, anchor: el });
+  }, []);
   const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "x", touch: phone });
   useRowGestures(outer, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked || gp && isAppProperty(store, db, gp.id) ? {}
     : { lift: () => drag.lift(el.dataset.rowId!, el.dataset.groupId ?? null, outer.current) }) } : undefined);
@@ -335,17 +373,7 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
         if (it.kind !== "cards") return null;
         return (
           <div className="dbui-gallery-row" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
-            {it.rows.map((row) => (
-              <div key={row.id} className={"dbui-card gallery size-" + (view.cardSize ?? "medium")} data-row-id={row.id} data-group-id={it.groupID ?? undefined} data-drop={drag.marker(row.id)} role="listitem" {...drag.row(row.id, it.groupID)}
-                onContextMenu={(e) => { e.preventDefault(); onMenu(row, e.currentTarget); }}>
-                {isAgentEdit(row) ? <span className="dbui-card-bar changed" role="img" aria-label="Changed by Based" /> : <span className="dbui-card-bar" aria-hidden />}
-                <Cover row={row} view={view} />
-                <div className="dbui-card-text">
-                  <CardBody row={row} props={props} onEditTitle={() => { const el = document.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row.id)}"]`); if (el) setEditing({ rowID: row.id, anchor: el }); }} />
-                </div>
-                <button type="button" className="dbui-card-menu" aria-label="Card actions" onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
-              </div>
-            ))}
+            {it.rows.map((row) => <GalleryCard key={row.id} row={row} view={view} preview={previewOf(store, db, row, view)} props={props} agent={isAgentEdit(row)} groupID={it.groupID} drop={drag.marker(row.id)} drag={drag.row} onMenu={onMenu} onEditTitle={onEditTitle} />)}
           </div>
         );
       }} />

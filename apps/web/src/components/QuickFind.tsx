@@ -2,7 +2,7 @@
 // Suche ab; ohne Eingabe stehen die zuletzt geöffneten Seiten da. Pfeiltasten wählen, Enter öffnet, Esc schließt.
 // BSD-206: Filter wie in Notion – nur Titel, in der aktuellen Seite, Zeitraum, Sortierung (shell/quickFindFilters.ts).
 import { guarded } from "../shell/ViewBoundary.js";
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { BasedButton, BasedChip, BasedIconButton, BasedKeys } from "@based/ui/astryx";
 import { fold, parseObjectLink, typoBudget, typoDistance, type Outline } from "@based/core";
 import type { ObjectMentionRef } from "@based/editor";
@@ -59,6 +59,14 @@ interface Props {
 /** Befehls-ID „diesen Link öffnen“ (der Link folgt dahinter, App.tsx löst ihn auf). */
 export const OPEN_LINK = "open-link:";
 
+/**
+ * Darf ein wartendes Enter das öffnen, was jetzt an seiner Stelle steht? Ein Treffer oder ein Ort ja. „Hand to the main
+ * agent“ erscheint erst, wenn nichts gefunden wurde, und startet Arbeit: das braucht ein eigenes Enter.
+ */
+export function opensLate(it: { command: { id: string } } | object | undefined): boolean {
+  return !(it && "command" in it && (it.command as { id: string }).id.startsWith("team.hand:"));
+}
+
 export function enterWaits(cur: number, commandCount: number, hitsCurrent: boolean): boolean {
   return cur >= commandCount && !hitsCurrent;
 }
@@ -94,7 +102,7 @@ export function refOfItem(it: Item): ObjectRef | undefined {
 export const QuickFind = guarded("QuickFind", QuickFindContent);
 function QuickFindContent({ desktop, client, titles, recent, outline, currentPage, onOpen, onClose, onCommand, objects, create, places }: Props) {
   // Die Abschnitte der Einstellungen melden sich erst mit deren Modul an.
-  useSyncExternalStore(settingsRegistry.subscribe, settingsRegistry.getVersion);
+  const settingsVersion = useSyncExternalStore(settingsRegistry.subscribe, settingsRegistry.getVersion);
   useEffect(() => { if (onCommand) void import("../screens/Settings.js").catch(() => undefined); }, [onCommand !== undefined]);
   const showKeys = useSyncExternalStore(keyHints.subscribe, keyHints.get);
   const [filters, setFilters] = useState<QuickFindFilters>({ titleOnly: false, inPage: false, date: "any", sort: "bestMatch" });
@@ -184,7 +192,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   // Andere Arten aus dem Objekt-Verzeichnis (nicht bei „In this page“: das gilt nur für Seiten).
   const q = query.trim();
   useEffect(() => {
-    setMissing([]);
+    setMissing((before) => before.length ? [] : before);
     if (!directory || !q || filters.inPage) { setFound(undefined); return; }
     const request = new AbortController();
     const unavailable = (type: string) => {
@@ -238,7 +246,9 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   const further = !q && onCommand && places ? places : [];
   // Funktionen, Reiter und Einstellungen: nach den ersten Seiten, damit Enter weiter die gefundene Seite öffnet. Nur wer
   // „new …“ tippt, will anlegen und bekommt das zuerst.
-  const quick = onCommand && create && !linked && !filtered(filters) ? quickCommands(query, { ai, create }) : { create: [], more: [] };
+  // Pfeiltasten und eintreffende Treffer ändern daran nichts: nur je Eingabe durchsuchen (alle Einstellungen, mit Tippfehlern).
+  const wantsQuick = !!onCommand && !linked && !filtered(filters);
+  const quick = useMemo(() => wantsQuick && create ? quickCommands(query, { ai, create }) : { create: [], more: [] }, [wantsQuick, query, ai, create, settingsVersion]);
   // „routines“ heißt genau ein Reiter: er steht vor „Agents“, das nur über ein Stichwort passt. Ohne Bereich davor
   // bleibt die Reihenfolge, dann zählt eine gleichnamige Seite mehr.
   const named = commands.length > 0 && !commands.some((c) => fold(c.label) === fold(q)) ? quick.more.filter((c) => c.noun === "Go to" && fold(c.label) === fold(q)) : [];
@@ -329,6 +339,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     if (p === undefined || !current || resolving(items[p.i]) || (!items.length && waiting)) return;
     pendingEnter.current = undefined;
     const it = items[p.i];
+    if (!opensLate(it)) return;
     // In einen Tab oder daneben geht nur, was eine Route hat; sonst wie Enter.
     open(p.i, p.how && it && refOfItem(it) ? p.how : undefined);
   }, [hits, result?.resolving, searchKey, waiting, items.length]);
@@ -364,7 +375,8 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       button.style.top = (y - dialog.top) + "px";
       button.style.left = (a.left + a.width / 2 - dialog.left) + "px";
     };
-    place();
+    // Der Beobachter meldet sich nach jedem Anmelden einmal selbst, vor dem Zeichnen und mit fertigem Layout. Selbst
+    // gemessen erzwang jeder Zwischenstand der Liste ein Layout (je Taste mehrere).
     const observer = new ResizeObserver(place);
     observer.observe(results);
     observer.observe(anchor);
@@ -374,6 +386,10 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
       observer.disconnect();
     };
   }, [canAct, cur, active, showKeys]);
+  // Ein Knopf für alle Zeilen, damit ihn nicht jede Pfeiltaste samt Tooltip neu zeichnet.
+  const actOnCurrent = useRef<() => void>(() => undefined);
+  actOnCurrent.current = () => void showActions(cur);
+  const moreIcon = useMemo(() => <BasedIconButton label="Show actions" icon={<Icon name="more" size={18} />} onClick={() => actOnCurrent.current()} />, []);
   const back = () => { setActions(undefined); input.current?.focus(); };
   const head = actions ? `Actions · ${actions.title || "Untitled"}`
     : hits ? (!items.length ? "" : !ahead.length && hits.length && hits.every(h => h.approx) ? "Closest matches" : "Best matches")
@@ -561,7 +577,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
           ) : null}
         </ul>
         {canAct && <span className="qf-more" ref={moreButton}>
-          <BasedIconButton label="Show actions" icon={<Icon name="more" size={18} />} onClick={() => showActions(cur)} />
+          {moreIcon}
         </span>}
         {incomplete && <LoadProblem what={problem} retry={retry} />}
       </div>
@@ -569,13 +585,13 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
   );
 }
 
-function ResultTitle({ text, query, desktop }: { text: string; query: string; desktop?: boolean }) {
+const ResultTitle = memo(function ResultTitle({ text, query, desktop }: { text: string; query: string; desktop?: boolean }) {
   if (!desktop || text.length <= 48) return <strong><Highlight text={text} query={query} /></strong>;
   const end = Array.from(text).slice(-12).join("");
   const split = text.length - end.length;
   const ranges = highlightRanges(text, query);
   return <strong className="qf-long"><span>{highlightSlice(text, ranges, 0, split)}</span><span>{highlightSlice(text, ranges, split, text.length)}</span></strong>;
-}
+});
 
 const isDestination = (id: string) => id === "meetings" || id === "dashboard" || NAV.some(n => n.id === id);
 
@@ -619,9 +635,9 @@ export function highlightRanges(text: string, query: string): [number, number][]
   return merged;
 }
 
-export function Highlight({ text, query }: { text: string; query: string }) {
+export const Highlight = memo(function Highlight({ text, query }: { text: string; query: string }) {
   return highlightSlice(text, highlightRanges(text, query), 0, text.length);
-}
+});
 
 function highlightSlice(text: string, ranges: [number, number][], start: number, end: number) {
   const out: ReactNode[] = [];

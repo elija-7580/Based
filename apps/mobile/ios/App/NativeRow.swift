@@ -230,6 +230,6 @@ final class BottomRow: UIStackView {
         create.accessibilityLabel = made?.menu == true ? "New" : made?.label ?? "New"
         create.showsMenuAsPrimaryAction = makes == nil
         accessory.show(state)
-        isHidden = state.covered || state.plain == true || state.screen == "search" || chat && !asks
+        isHidden = state.covered || state.plain == true || state.screen == "search" || state.picks == true && state.recording == nil || chat && !asks
     }
 }

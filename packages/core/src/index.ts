@@ -3,8 +3,10 @@ export const CORE_VERSION = "0.0.0";
 
 export * from "./json.js";
 export * as schema from "./model/schema.js";
-export { ENUMS, KNOWN_KEYS } from "./model/schema.js";
+export { ENUMS } from "./model/enums.js";
+export { KNOWN_KEYS } from "./model/schema.js";
 export * from "./model/records.js";
+export { fastBlock, type SharedStrings } from "./model/fast-block.js";
 // BSD-522: Herkunft pro Seite und Block (Regeln; Datenfelder in model/schema.ts).
 export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, checkOriginChange, contentChanged, isPageOrigin, originAfterEdit, type Actor, type Author, type AuthorKind, type PageOrigin } from "./model/provenance.js";
 export { AGENT_PERSON, SQUAD_PERSON, agentPerson, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
@@ -272,6 +274,8 @@ export * as blockCommands from "./editor/commands/index.js";
 export type { BasedClipboard, BlockPlace, DropZone as BlockDropZone, Focus as EditorFocus, TextRange as EditorTextRange } from "./editor/commands/index.js";
 export { createFuzzyIndex, normalizeSearch, type FuzzyFields, type FuzzyIndex } from "./fuzzy.js";
 
+export { dateText } from "./model/dateText.js";
+export { sameJSON } from "./model/property-records.js";
 export { calendarDayStart, localDay, normalizeDate, resolveDate, stampDay, withCalendarDays } from "./model/calendar-day.js";
 // Drive (11.12.2026): Dateien und Ordner als Records auf dem Dateispeicher des Syncs.
 export { DRIVE_DEPTH_MAX, DRIVE_FILE_TYPE, DRIVE_FOLDER_TYPE, DRIVE_NAME_MAX, DRIVE_RECORD_TYPES, DriveStore, driveDescendants, driveIndex, driveName, driveParent, drivePath, driveTrashed, splitExtension } from "./drive/drive.js";

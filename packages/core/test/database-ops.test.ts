@@ -2,7 +2,7 @@
 // Reparaturen an Ansichten, Spiegeln und Rollups; Dashboard-Layout; Diagrammdaten; gefilterte Beobachtung.
 import { describe, expect, it } from "vitest";
 import {
-  MemoryPersistence, QueryEngine, WorkspaceStore, addDashboardWidget, addOption, addProperty, addRow, addView, calculationOptions,
+  MemoryPersistence, QueryEngine, WorkspaceStore, keyOf, addDashboardWidget, addOption, addProperty, addRow, addView, calculationOptions,
   calculationText, changeAffects, changePropertyType, chartNumber, chartPoints, conversionLoss, createDatabase, createTaskTracker, dashboardInsert, dependencyProperty, ensureWorkspaceTasks, subtasksProperty, isTaskTracker, setDatabaseTitle, WORKSPACE_TASKS_BLOCK_ID, WORKSPACE_TASKS_DATABASE_ID,
   dashboardMove, dashboardRemove, dashboardSetWidth, databaseDependencies, deleteOption, deleteProperty, deleteView, duplicateProperty,
   duplicateRow, duplicateView, evenWidths, filledCellCount, formatNumber, makeRelationTwoWay, movePropertyInView, moveRowToGroup, moveView, placeProperty,
@@ -158,6 +158,43 @@ describe("Datenbank anlegen", () => {
     a.undo();
     a.undo();
     expect(a.blocks.has(ca.blockID)).toBe(true);
+  });
+
+  it("ensureWorkspaceTasks: ein leerer Tracker überschreibt nichts, was woanders schon dazukam", () => {
+    // Der Server legt den Tracker mit einer Option an; das Gerät öffnet „Tasks“ einen Moment später zum ersten Mal.
+    const server = fixture(), app = fixture();
+    const { databaseID } = ensureWorkspaceTasks(server)!;
+    const project = (s: WorkspaceStore) => s.databases.get(databaseID)!.properties.find((p) => p.name === "Project")!;
+    const option = addOption(server, databaseID, project(server).id, "site")!;
+    setDatabaseTitle(server, databaseID, "Work");
+    ensureWorkspaceTasks(app);
+    const [a, b] = [server.exportRecords(), app.exportRecords()];
+    server.applyRemote(b);
+    app.applyRemote(a);
+    for (const s of [server, app]) {
+      expect(project(s).options!.map((o) => o.id)).toEqual([option]);
+      expect(s.databases.get(databaseID)!.title).toBe("Work");
+    }
+  });
+
+  it("ensureWorkspaceTasks: nach dem Löschen für immer kommt der Tracker auf beiden Geräten wieder", () => {
+    const a = fixture(), b = fixture();
+    const { blockID, databaseID } = ensureWorkspaceTasks(a)!;
+    b.applyRemote(a.exportRecords());
+    a.transact("Delete", (tx) => { for (const r of a.exportRecords()) if (r.kind !== "workspace") tx.remove(keyOf(r.kind, r.data.id)); });
+    expect(a.databases.has(databaseID)).toBe(false);
+    expect(ensureWorkspaceTasks(a)?.created).toBe(true);
+    b.transact("Delete", (tx) => { for (const r of b.exportRecords()) if (r.kind !== "workspace") tx.remove(keyOf(r.kind, r.data.id)); });
+    const again = ensureWorkspaceTasks(b)!;
+    expect(again.created).toBe(true);
+    a.applyRemote(b.exportRecords());
+    for (const s of [a, b]) expect([s.blocks.has(blockID), s.databases.get(databaseID)?.properties.length]).toEqual([true, 10]);
+  });
+
+  it("ensureWorkspaceTasks in einer Transaktion, die scheitert, bleibt nicht stehen", () => {
+    const s = fixture();
+    expect(() => s.atomic("x", () => { ensureWorkspaceTasks(s); throw new Error("stop"); })).toThrow("stop");
+    expect(s.blocks.has(WORKSPACE_TASKS_BLOCK_ID)).toBe(false);
   });
 });
 

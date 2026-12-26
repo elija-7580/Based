@@ -23,14 +23,21 @@ function chunk<T>(xs: T[], n: number): T[][] {
   return out;
 }
 
-/** Flache Liste für einen Virtualisierer: Gruppenköpfe, Zeilen (oder Kartenreihen), „+ New“. */
-export function flatten(result: QueryResult, opts: FlattenOptions = {}): FlatItem[] {
+/**
+ * Flache Liste für einen Virtualisierer: Gruppenköpfe, Zeilen (oder Kartenreihen), „+ New“. `before`: die vorige Liste.
+ * Was an seiner Stelle gleich geblieben ist, wird übernommen – nach einer geänderten Zelle ist das fast alles.
+ */
+export function flatten(result: QueryResult, opts: FlattenOptions = {}, before: readonly FlatItem[] = []): FlatItem[] {
   const out: FlatItem[] = [];
   const only = typeof opts.newRow === "object" ? opts.newRow.in : undefined;
   const push = (rows: Block[], groupID: string | null) => {
     if (opts.columns && opts.columns > 0) {
       chunk(rows, opts.columns).forEach((rs, i) => out.push({ kind: "cards", key: `c:${groupID ?? ""}:${i}`, rows: rs, groupID }));
-    } else for (const r of rows) out.push({ kind: "row", key: (groupID === null ? "r:" : `r:${groupID}:`) + r.id, row: r, groupID });
+    } else for (const r of rows) {
+      const old = before[out.length];
+      if (old?.kind === "row" && old.groupID === groupID && old.row.id === r.id) out.push(old.row === r ? old : { ...old, row: r });
+      else out.push({ kind: "row", key: (groupID === null ? "r:" : `r:${groupID}:`) + r.id, row: r, groupID });
+    }
     if (opts.newRow === true || (only !== undefined && only === groupID)) out.push({ kind: "new", key: `n:${groupID ?? ""}`, groupID });
   };
   if (!result.groups) {
@@ -84,14 +91,19 @@ export function fillWidths(widths: readonly number[], available: number, stored:
 const TASK_STATUS = [104, 120] as const;
 const TASK_REST = [[120, 160], [96, 110], [112, 120], [112, 130]] as const;
 
+/** Breite, solange in der Spalte noch nichts steht: Platz für ihren Namen. Fällig behält seinen Platz. */
+const TASK_EMPTY = [88, 80, 112, 80] as const;
+
 /**
  * Aufgabenliste, solange niemand ihre Breiten geändert hat: der Name bekommt den freien Platz (bis 560), die übrigen
  * Spalten (Status, Zuständig, Priorität, Fällig, Projekt) werden dafür so schmal, wie ihr Inhalt es zulässt. Erst wenn
  * auch das nicht reicht, kürzt der Name, höchstens bis `min`; darunter rollt die Tabelle. `undefined` = andere Breiten
- * als die angelegten, die gelten dann genau.
+ * als die angelegten, die gelten dann genau. `empty` (Zuständig, Priorität, Fällig, Projekt): eine Spalte ohne einen
+ * einzigen Wert gibt zuerst nach, ihr Platz gehört dem Namen (Astra, 26.12.2026, Befund 48).
  */
-export function taskWidths(widths: readonly number[], available: number, min: number): number[] | undefined {
-  const rest = widths.length === 6 ? [TASK_STATUS, ...TASK_REST] : TASK_REST;
+export function taskWidths(widths: readonly number[], available: number, min: number, empty: readonly boolean[] = []): number[] | undefined {
+  const named = TASK_REST.map(([small, wide], i) => [empty[i] ? TASK_EMPTY[i]! : small, wide] as const);
+  const rest = widths.length === 6 ? [TASK_STATUS, ...named] : named;
   if (widths.join() !== [260, ...rest.map(([, w]) => w)].join()) return undefined;
   const tight = rest.reduce((n, [w]) => n + w, 0), roomy = rest.reduce((n, [, w]) => n + w, 0);
   const name = Math.min(560, Math.max(min, available - tight));
@@ -102,6 +114,25 @@ export function taskWidths(widths: readonly number[], available: number, min: nu
 /** Hat die Ansicht für eine ihrer Spalten eine gespeicherte Breite? */
 export function hasStoredWidths(view: DatabaseView): boolean {
   return view.properties?.some((p) => p.width !== undefined && p.width > 0) ?? false;
+}
+
+/** Dieselben Elemente an denselben Stellen (Inhalt der Zeilen darf anders sein)? */
+export const sameKeys = (a: readonly FlatItem[], b: readonly FlatItem[]): boolean =>
+  a === b || (a.length === b.length && a.every((it, i) => it === b[i] || it.key === b[i]!.key));
+
+/** Stelle eines Schlüssels in einer langen Liste (die erste, -1 = fehlt). Die Zuordnung entsteht erst bei der ersten Frage. */
+export function lazyIndex<T>(list: readonly T[], keyOf: (item: T) => string | undefined): (key: string) => number {
+  let at: Map<string, number> | undefined;
+  return (key) => {
+    if (!at) {
+      at = new Map();
+      for (let i = 0; i < list.length; i++) {
+        const k = keyOf(list[i]!);
+        if (k !== undefined && !at.has(k)) at.set(k, i);
+      }
+    }
+    return at.get(key) ?? -1;
+  };
 }
 
 /** Index des nächsten Elements der Art `row` in Richtung `dir` (für Pfeiltasten), oder -1. */

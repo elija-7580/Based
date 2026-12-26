@@ -6,6 +6,7 @@ import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { StoreClient } from "./client.js";
 import { StoreHost } from "./host.js";
+import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import { WorkerYDocStore } from "./ydocStore.js";
 import type { Endpoint, Event, RequestMessage } from "./protocol.js";
 
@@ -190,7 +191,7 @@ describe("Store-Worker-Schnittstelle", () => {
     const short = await client.command<string>({ op: "createCapture", at, text: "  Call the roofer  " });
     const long = await client.command<string>({ op: "createCapture", at, text: "Idea for the launch post: start with the import, then show the database views\nSecond thought" });
     await settle();
-    expect(client.title(voice)).toBe("Voice note — Nov 23, 2026, 5:54 PM");
+    expect(client.title(voice)).toBe("Voice note — Nov 23, 2026, 17:54");
     expect(client.title(short)).toBe("Call the roofer");
     expect(client.title(long)).toBe("Idea for the launch post: start with the import, then show…");
     const page = async (id: string) => {
@@ -199,7 +200,7 @@ describe("Store-Worker-Schnittstelle", () => {
       r.close();
       return blocks;
     };
-    expect((await page(voice)).filter((b) => b.type === "meeting").map((b) => b.text)).toEqual(["Voice note — Nov 23, 2026, 5:54 PM"]);
+    expect((await page(voice)).filter((b) => b.type === "meeting").map((b) => b.text)).toEqual(["Voice note — Nov 23, 2026, 17:54"]);
     expect(await page(short)).toEqual([]);
     expect((await page(long)).map((b) => [b.type, b.text])).toEqual([
       ["text", "Idea for the launch post: start with the import, then show the database views"],
@@ -414,6 +415,30 @@ describe("Versionsverlauf", () => {
     await client.command({ op: "trash", ids: [id] });
     await client.command({ op: "emptyTrash" });
     expect(host.history!.history.versions(id)).toEqual([]);
+  });
+
+  it("„Empty Trash“ löscht nur die bestätigten Seiten, die noch im Papierkorb liegen", async () => {
+    const { client, host } = setup();
+    await client.init({});
+    const [asked, back, later] = [await client.command({ op: "createPage", title: "A" }), await client.command({ op: "createPage", title: "B" }), await client.command({ op: "createPage", title: "C" })] as string[];
+    await client.command({ op: "trash", ids: [asked!, back!] });
+    // während die Frage offen ist: eine Seite kommt zurück, eine andere kommt dazu
+    await client.command({ op: "restore", ids: [back!] });
+    await client.command({ op: "trash", ids: [later!] });
+    await client.command({ op: "emptyTrash", ids: [asked!, back!] });
+    const { blocks } = (host as unknown as { store: { blocks: Map<string, unknown> } }).store;
+    expect([asked, back, later].map((id) => blocks.has(id!))).toEqual([false, true, true]);
+  });
+
+  it("„Delete forever“ an einer Seite trifft sie nur, solange sie im Papierkorb liegt", async () => {
+    const { client, host } = setup();
+    await client.init({});
+    const [gone, back] = [await client.command({ op: "createPage", title: "A" }), await client.command({ op: "createPage", title: "B" })] as string[];
+    await client.command({ op: "trash", ids: [gone!, back!] });
+    await client.command({ op: "restore", ids: [back!] });
+    await client.command({ op: "deleteForever", ids: [gone!, back!], trashedOnly: true });
+    const { blocks } = (host as unknown as { store: { blocks: Map<string, unknown> } }).store;
+    expect([gone, back].map((id) => blocks.has(id!))).toEqual([false, true]);
   });
 
   it("BSD-220: Y-Zustände speichern und laden (über den Worker, Reihenfolge Speichern → Laden)", async () => {

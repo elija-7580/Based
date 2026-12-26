@@ -21,7 +21,7 @@
 /* Die Liste: ein Tab-Stopp, Gruppen nach Zeit, Zeilen in Standardhöhe. Ein Rahmen zur Zeit: die Liste zeigt den
    Fokusrahmen nur ohne Auswahl, sonst trägt ihn die gewählte Zeile (innen). */
 .home-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-3); outline: none; border-radius: var(--radius-md); scrollbar-gutter: stable; }
-.home-list:focus-visible:not(:has([aria-selected="true"])) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.home-list:focus-visible:not([data-has-selected]) { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 .home-list:focus-visible .home-row[aria-selected="true"] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
 /* Mehrfachauswahl: die gewählten Zeilen tragen die Fläche, kein Rahmen je Zeile (höchstens ein Fokusrahmen). */
 .home-list:focus-visible:has([data-picked]) .home-row[aria-selected="true"] { outline: none; }

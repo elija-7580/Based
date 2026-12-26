@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { BasedButton, BasedLinkRow } from "@based/ui/astryx";
-import { dayStart, type HomeList } from "@based/brain/home";
+import { dayStart, dayText, type HomeList } from "@based/brain/home";
 import type { CalendarEvent } from "@based/brain/calendar";
 import { daySchedule } from "./overview.js";
 import { onAgendaDay } from "./agendaWindow.js";
@@ -37,17 +37,17 @@ export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay,
         </>}
       </nav>
     </header>
-    <ol className="agenda-strip" aria-label="Next seven days">
+    <ol className="agenda-strip" aria-label="Next seven days" data-chosen={Array.from({ length: 7 }, (_, i) => dayStart(now, i)).includes(day ?? NaN) ? "" : undefined}>
       {Array.from({ length: 7 }, (_, i) => {
         const at = dayStart(now, i);
         const date = new Date(at);
-        const label = date.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+        const label = dayText(at, "long");
         const appointments = daySchedule(events, at).length;
         const tasks = all.items.filter(item => item.kind === "due" && onAgendaDay(item, at)).length;
         const count = tasks + appointments;
         const active = at === day;
         return <li key={at} data-today={i === 0 ? "" : undefined} data-active={active ? "" : undefined}>
-          <span className="t-meta" aria-hidden="true">{i === 0 ? "Today" : date.toLocaleDateString("en-GB", { weekday: "short" })}</span>
+          <span className="t-meta" aria-hidden="true">{i === 0 ? "Today" : dayText(at, "weekday")}</span>
           <BasedButton label={String(date.getDate())} variant={active ? "primary" : "ghost"}
             ariaLabel={(active ? "Show all days, selected " : "Show ") + label + ", " + count + " scheduled"}
             onClick={() => onDay(active ? undefined : at)} />
