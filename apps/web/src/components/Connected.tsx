@@ -23,7 +23,7 @@ import { when } from "../calendar/planner.js";
 import { matchCombo, parseCombo } from "@based/ui";
 import { objectLink, TASK_SUBTASKS } from "@based/core";
 import { BasedButton, BasedIconButton, BasedMenu, BasedLinkRow, BasedToast } from "@based/ui/astryx";
-import { useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Icon } from "../icons.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { objectAttr } from "../shell/objects.js";
@@ -35,7 +35,9 @@ import { editorClient } from "../editorSlot.js";
 import { OBJECT_ICON, ObjectPicker } from "./ObjectPicker.js";
 import "./backlinks.css";
 
+const NotionPreview = lazy(() => import("../notion/NotionPreview.js"));
 const GROUP: Record<string, string> = {
+  notion: "Notion",
   page: "Pages", task: "Tasks", project: "Projects", person: "People", company: "Companies", call: "Meetings", file: "Files", folder: "Folders",
   mail: "Mail", chat: "Chats", request: "Requests", agent: "Agents", squad: "Squads", run: "Runs", routine: "Routines", plan: "Plans", event: "Calendar",
 };
@@ -102,7 +104,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
   // Neu, wenn sich Titel oder Struktur ändern (wie Backlinks), gebündelt statt bei jedem Tastendruck anderswo
   useEffect(() => {
     let alive = true;
-    const t = setTimeout(() => void readDeadline(client.connected(id)).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(postsOnly ? r.filter(item => item.posts?.length) : r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
+    const t = setTimeout(() => void readDeadline(client.connected(id)).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(postsOnly ? r.filter(item => item.posts?.length || item.type === "notion") : r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
     return () => { alive = false; clearTimeout(t); };
   }, [client, id, state.titles, state.outline, state.agents, postsOnly, version, attempt]);
   // Termine, die für diese Aufgabe im Kalender stehen: der Kalender nannte die Aufgabe, sie selbst sagte „Nothing linked
@@ -166,7 +168,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
       return;
     }
     if (c.type === "call" && c.linked) setJump(c.id, { taskID: id });
-    pushOpenLinks([objectLink({ type: c.type, id: c.id })]);
+    pushOpenLinks([objectLink({ type: c.type, id: c.type === "notion" ? c.id.slice(7) : c.id })]);
   };
   const items = loadedItems && [...loadedItems.filter((c) => !hide?.(c)), ...(events?.id === id ? events.items : [])];
   const rows = nativeRows();
@@ -179,7 +181,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
   if (failed) return drawn ? null : <LoadProblem what="connections" retry={retry} />;
   if (!loadedItems || !items) return null;
   const picker = picking ? (
-    <ObjectPicker types={via ? domain.LINKABLE.filter(t => t !== "mail") : domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...loadedItems.map((c) => c.id)]} testID="connected-link-dialog"
+    <ObjectPicker types={via ? domain.LINKABLE.filter(t => t !== "mail" && t !== "notion") : domain.LINKABLE} client={client} title="Link to…" {...(title ? { subtitle: title } : {})} action="Link" exclude={[id, ...loadedItems.map((c) => c.id)]} testID="connected-link-dialog"
       onClose={() => setPicking(false)}
       onPick={async (o) => {
         const r = via ? await via.link(o.id).catch((e: unknown) => ({ ok: false as const, error: e instanceof Error ? e.message : "Couldn’t link. Try again." })) : await client.linkObjects(id, o.id);
@@ -206,9 +208,12 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
           <ul className="backlinks-list">
             {g.items.map((c) => (
               <li key={c.id}>
-                <BasedLinkRow label={c.title} meta={connectionLabel(c)} icon={<Icon name={OBJECT_ICON[c.type] ?? "link"} size={18} />} {...(c.type === "mail" ? {} : { object: objectAttr(c.type, c.id) })}
+                {c.type === "notion" ? <Suspense fallback={<span>Notion…</span>}>
+                  <NotionPreview id={c.id.slice(7)} open={() => openItem(c)} client={client} />
+                  {c.linked && !readOnly && !postsOnly && <BasedIconButton label="Unlink Notion" tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(c)} testID="connected-unlink" />}
+                </Suspense> : <BasedLinkRow label={c.title} meta={connectionLabel(c)} icon={<Icon name={OBJECT_ICON[c.type] ?? "link"} size={18} />} {...(c.type === "mail" ? {} : { object: objectAttr(c.type, c.id) })}
                   onClick={() => openItem(c)}
-                  {...(c.linked && !readOnly && !postsOnly ? { action: <BasedIconButton label={`Unlink ${c.title}`} tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(c)} testID="connected-unlink" /> } : {})} />
+                  {...(c.linked && !readOnly && !postsOnly ? { action: <BasedIconButton label={`Unlink ${c.title}`} tooltip="Unlink" icon={<Icon name="close" size={16} />} onClick={() => void unlink(c)} testID="connected-unlink" /> } : {})} />}
                 {c.posts?.filter(post => post.from.id === c.id && (c.type === "task" || c.type === "chat")).map((post, index) =>
                   <BasedLinkRow key={post.postID} label={c.type === "chat" ? "Message " + (post.ordinal ?? index + 1) : "Activity " + (index + 1)}
                     meta="Open reference" onClick={() => pushOpenLinks([objectLink({ type: c.type, id: c.id, block: post.postID })])} />

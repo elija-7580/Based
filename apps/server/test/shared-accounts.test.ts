@@ -110,6 +110,19 @@ describe("Verbindungen für alle Geräte", () => {
     expect((await get(`${app.url}/server/info`)).body).toMatchObject({ capabilities: { sharedConnections: 1 } });
   });
 
+  it("only the owner's signed-in devices see live Notion proposals", async () => {
+    const { app, t } = await setup();
+    const prefix = app.url + "/connections/v1/mcp/conn-1";
+    const grant = { auth:"oauth", url:"https://mcp.notion.com/mcp", oauth:t.oauth() };
+    expect((await put(prefix, grant)).status).toBe(200);
+    const phone = (await post(app.url+"/devices", {name:"Visitor"})).body as {token:string};
+    const visitor = {Authorization:"Bearer " + phone.token};
+    expect((await get(app.url+"/connections/v1",visitor)).body?.connections).toEqual([]);
+    expect((await post(prefix+"/proposals",{},visitor)).status).toBe(403);
+    expect((await fetch(prefix,{method:"DELETE", headers:visitor})).status).toBe(403);
+    expect((await post(prefix+"/proposals",{})).status).toBe(200);
+  });
+
   it("erneuert eine abgelaufene Anmeldung genau einmal, auch bei gleichzeitigen Anfragen", async () => {
     const { app, t } = await setup();
     t.state.access = "expired-elsewhere";

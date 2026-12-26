@@ -470,7 +470,7 @@ test("Geführte Einrichtung: keine Zeile überlappt die nächste, in drei Größ
 
 test("Live Notion through a fake MCP server, Quick Find, a mention and owner review",async({page})=>{
   const id="11111111-2222-4333-8444-555555555555";
-  const doc={title:"Saffron diary",id,content:"# Garden\nA **yellow** flower",properties:{Season:"Spring"}};
+  const doc={title:"Saffron diary",id,content:"# Garden\nA **yellow** flower",properties:{Season:"Spring"},schema:{Season:{type:"rich_text"}}};
   let writes=0;
   const searches:unknown[]=[];
   const seen=await fakeNotion(page,(name,args)=>{
@@ -512,7 +512,21 @@ test("Live Notion through a fake MCP server, Quick Find, a mention and owner rev
   await page.getByTestId("block-editor").getByTestId("block-editor-tail").click();
   await page.keyboard.type("See @notion: Saffron");
   await page.getByTestId("mention-menu").getByRole("option",{name:/Saffron diary Notion/}).click();
-  await page.locator('.bx2-mention[data-object="based://notion/'+id+'"]').first().click();
+  const mention=page.locator('.bx2-mention[data-object="based://notion/'+id+'"]').first();
+  await expect(mention).toBeVisible();
+  await mention.click();
+  await button("Embed preview").click();
+  const picker=page.getByTestId("notion-embed");
+  await expect(picker).toBeVisible();
+  await page.keyboard.type("Botany");
+  await picker.getByRole("option",{name:/Botany/}).click();
+  await expect(view).toContainText("Linked to Botany");
+  await page.goto("/#page-"+pageID);
+  const preview=page.getByTestId("notion-preview").first();
+  await preview.scrollIntoViewIfNeeded();
+  await expect(preview).toContainText("yellow");
+  await expect(page.getByTestId("block-editor")).not.toContainText("yellow");
+  await mention.click();
   for(const answer of ["Refuse","Approve change"]){
     await button("Replace text").click();
     await view.getByLabel("Exact text").fill("yellow");

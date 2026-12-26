@@ -348,4 +348,4 @@ eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normal
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein
 Feld ändert seine Bedeutung, kein Versionswechsel, keine Migration.
 
-An explicit Notion link uses the existing object mention format with type `notion` and the canonical Notion UUID. No content cache or Notion credentials are added to the record. The local object with the same ID and type `page` is a different target.
+An explicit Notion link uses the existing object mention format with type `notion` and the canonical Notion UUID. No content cache or Notion credentials are added to the record. The local object with the same ID and type `page` is a different target. Explicit Connected relations use the existing `objectLink` record with type `notion` and ID `notion:<canonical UUID>` so a local and an external target never share a link key. The preview, title and access state of a relation are not stored.

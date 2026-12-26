@@ -218,7 +218,7 @@ user lets Based work freely. Changes in a Google Drive held by the server are al
 
 Connect Notion once under Connections. Choose Open Notion to search the connected workspace. In Quick Find type `notion: garden` or paste an HTTPS Notion page link. In a page type `@notion: garden` to mention a result. Only the text after the prefix goes to Notion, starting at two characters. Ordinary searches and mentions send nothing to Notion. A pasted Notion link requests only its page ID. Pausing the connection disables these lookups.
 
-A Based link uses the separate `based://notion/<uuid>` address. An explicitly saved mention can contain its label. An imported Based page remains independent even when it has the same ID.
+A Based link uses the separate `based://notion/<uuid>` address. An explicitly saved mention can contain its label. Choose Embed preview on the live page to link it to a Based page, task or project. The Connected section loads an excerpt when visible. Only the reference is saved. An imported Based page remains independent even when it has the same ID.
 
 The view requests the visible page and up to 25 rows at a time. It shows the load time and the identity when reported. Text renders without executing embedded HTML or downloading remote images. The title directory holds up to 32 entries in memory, cleared when the connection closes. Page bodies do not enter the store. A chat or agent with permission to use Notion can request its own reads. No preview content is automatically attached to a conversation.
 
