@@ -120,8 +120,8 @@ final class PageDoc {
         return true
     }
 
-    /// The text view shows `lines` now.
-    func shown() { changed = nil }
+    /// The text view shows `lines` now. Where the caret goes is said once: drawn again later, it stays where the hand has put it.
+    func shown() { changed = nil; caret = nil }
 
     func next() -> Int { seq += 1; return seq }
 }

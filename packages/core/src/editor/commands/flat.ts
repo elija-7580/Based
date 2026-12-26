@@ -14,12 +14,14 @@
 // Aufnahme und Transkript gehen nie mit einer Auswahl verloren, die sie nur streift.
 import type { Block } from "../../model/records.js";
 import { findMeetingSection, transcriptChunks } from "../../store/meeting-ops.js";
-import type { WorkspaceStore } from "../../store/store.js";
+import { MemoryPersistence, WorkspaceStore } from "../../store/store.js";
+import { MarkdownExporter } from "../../interop/markdown-export.js";
+import { titleOf } from "../../query/engine.js";
 import {
   applyInlineMarkdown, applyMarkdownShortcut, deleteBackward, deleteBlocks, deleteForward, insertBlock, moveBlocks, replaceText, splitBlock, type Focus,
 } from "./blocks.js";
-import { insertContent } from "./paste.js";
-import { runsLength, runsOf, splitRuns, type Marks } from "./text.js";
+import { copyBlocks, insertContent, type BasedClipboard } from "./paste.js";
+import { blockText, runsLength, runsOf, splitRuns, type Marks } from "./text.js";
 import { codeView } from "../syntax.js";
 import { canNestUnder, isBoundary, isTextBlock as hasText, isToggle, liveChildren, parentBlockID, siblings, topLevel, visibleChildren } from "./tree.js";
 
@@ -205,6 +207,36 @@ function outsideCopies(lines: readonly FlatLine[], a: FlatLine, b: FlatLine | un
     to = right < 0 ? from : lines[right]!.start;
   }
   return { from, to: Math.max(from, to) };
+}
+
+/**
+ * Eine Auswahl für die Zwischenablage. Ganz gewählte Blöcke bleiben, was sie sind, von den Zeilen am Rand kommt nur das
+ * gewählte Stück mit, und von ihren Unterpunkten nur, was selbst gewählt ist.
+ */
+export function copyFlat(store: WorkspaceStore, lines: readonly FlatLine[], chosen: readonly { id: string; from: number; to: number }[]): { markdown: string; based: BasedClipboard } {
+  const based = copyBlocks(store, flatRoots(store, lines, chosen.map((c) => c.id)));
+  const picked = new Map(chosen.map((c) => [c.id, c])), shown = new Map(lines.map((l) => [l.id, l])), out = new Set<string>();
+  const cut = (id: string) => { const c = picked.get(id), l = shown.get(id); return !!c && !!l && isTextBlock(l.block) && (c.from > 0 || c.to < l.length); };
+  const records: BasedClipboard["records"] = [];
+  // Eltern stehen vor ihren Kindern, eine Datenbank hinter ihrem Block.
+  for (const r of based.records) {
+    if (r.kind !== "block") {
+      if ((r.kind === "database" || r.kind === "view") && out.has(r.data.blockID ?? "")) out.add(r.data.id); else records.push(r);
+      continue;
+    }
+    const b = r.data, up = b.parent.slice(2);
+    if (out.has(up) || (shown.has(b.id) ? !picked.has(b.id) : cut(up))) { out.add(b.id); continue; }
+    if (cut(b.id)) {
+      const { from, to } = picked.get(b.id)!, text = blockText(splitRuns(splitRuns(runsOf(b.text), to)[0], from)[1]);
+      if (text === undefined) delete b.text; else b.text = text;
+    }
+    records.push(r);
+  }
+  const part = out.size > 0 || chosen.some((c) => cut(c.id));
+  const source = part ? new WorkspaceStore({ node: "clipboard", persistence: new MemoryPersistence(structuredClone(records)), propertyRecords: false, now: () => store.now(), userID: store.userID }) : store;
+  const pageLink = (id: string) => ({ title: titleOf(store, id), url: `based://page/${id}` });
+  const markdown = new MarkdownExporter(source, { pageLink }).exportBlocks(based.roots.map((id) => source.blocks.get(id)).filter((b) => b !== undefined && b.trashedAt === undefined) as Block[], 0);
+  return { markdown, based: part ? { ...based, records, part: true } : based };
 }
 
 /** Eine Änderung aus dem Textfeld ausführen. `undefined`: Hier geschieht nichts, die Seite bleibt, wie sie ist. */
