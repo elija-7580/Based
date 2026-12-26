@@ -159,8 +159,10 @@ Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor e
   sonst die nächste fällige Aufgabe) mit Fälligkeit und nächstem Meilenstein, die Zuständigen, die Zahl der erledigten
   Aufgaben. Budget nur, wenn eines gesetzt oder etwas ausgegeben ist. „Ready“ steht nirgends, weil es nichts sagt.
 - **Monat:** eine Woche ist so hoch wie ihr vollster Tag, zwischen drei und sieben Zeilen, auf großen Bildschirmen mehr. Termine und
-  Aufgaben teilen sich den Platz (`calendar/monthRoom.ts`). Was fehlt, steht als eine Zahl neben dem Datum.
-- **Meetings** ist ein Eintrag; „Calls“ gibt es als Namen nicht mehr. Voice notes stehen daneben.
+  Aufgaben teilen sich den Platz (`calendar/monthRoom.ts`). Was fehlt, steht als eine Zahl neben dem Datum;
+  ein Klick klappt den Tag an seinem Platz auf (26. 12. 2026), Monat und Datum bleiben.
+- **Meetings** ist ein Eintrag; „Calls“ gibt es als Namen nicht mehr. Voice notes stehen daneben. Calendar, Meetings und Voice notes stehen in der Spalte immer
+  zuoberst in dieser Folge (`CalendarPlaces`); ohne Spalte sind es die drei Felder eines Umschalters im Kopf, der dort den Titel ersetzt.
 
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
 
@@ -263,7 +265,7 @@ Wörter und Reihenfolge; die Anordnung gehört dem Gerät. Am Rechner keine wei�
 
 - **Bereichsname** im Kopf (`AreaTopbar`, `.chat-title`) in Überschriftgröße, der Pfad davor bleibt `label`.
 - **„Jump back in“** auf Home (`BasedJumpCard` mit `tone`): zuletzt Geöffnetes als fünf, vier oder drei Karten je nach Breite, nie
-  zum Schieben. Farbe je Seite aus ihrer Kennung (`home/pageTone.ts`), oben die Farbfläche, das Zeichen halb darauf, Name, Zeit.
+  zum Schieben. Der Name hat zwei Zeilen, die Zeit steht in allen Karten auf derselben Höhe. Farbe je Seite aus ihrer Kennung (`home/pageTone.ts`), oben die Farbfläche, das Zeichen halb darauf, Name, Zeit.
   Abschaltbar („Recent pages“). Im leeren Workspace heißt der Abschnitt „Start here“ und trägt den Schnellstart.
 - **Gesichter der Agenten** (`BasedFaces`): Anfangsbuchstabe auf einem der fünf Tische, derselbe Agent überall in derselben Farbe
   (`faceTone`, auch am iPhone).
@@ -288,7 +290,8 @@ nichts läuft in einem Chat zum Scrollen auf.
   Anfrage offen ist, ihr Text. Der Satz zum Stand steht am Rechner nur noch für Vorleser da.
 - **Agenda** rechts: heute ist ein voller blauer Kreis, Überfälliges trägt sein Datum in `ink` und kräftig statt rot,
   Aufgaben haben den offenen Kreis. Was links steht (Needs you, laufende Schritte), steht hier nicht ein zweites Mal. In der schmalen
-  Spalte gehört die Zeile bei Aufgaben dem Titel, die Quelle („Content plan“) steht erst in der Vorschau. Was
+  Spalte gehört die Zeile bei Aufgaben dem Titel, die Quelle („Content plan“) steht erst in der Vorschau, außer zwei Datenbanken haben eine Aufgabe gleichen Namens.
+  Ein Termin bietet „Open event“, „Meeting notes“ und „Hide“ (nur aus dieser Liste). Was
   die Liste zeigt (All, Agents, Tasks), wählt man in „Customize this page“.
 - **Eingabe** am Fuß: eine runde Zeile so breit wie der Inhalt darüber: Text, @, „No project“, Modell, Diktat, runder
   Sendeknopf. Das Modell steht mit seinem kurzen Namen da („Auto“, „ChatGPT“, beim Namen gewählt „GPT A“; mit
@@ -463,13 +466,17 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
 
 #### In SwiftUI (seit 25. 12. 2026)
 
-Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. Das geschieht Schirm für Schirm, die App bleibt
-dabei benutzbar. In der App (nicht im Browser am Handy) zeichnet SwiftUI heute Home, Inbox, Freigaben, Fragen, Suche, Tasks,
-Library, Datenbanken als Liste, Board, Galerie, Kalender und Zeitleiste (eine Tabelle steht am Telefon als Liste), Seiten mit
-Text, die Zeilen der Datenbanken, Kalender, Mail und Chat, alle übrigen Bereiche und die Dialoge (abgelesen, siehe oben).
-Noch Web: Graph, Boards mit Bahnen, Diagramm, Karte, Formular, Dashboard, Zeilen mit GitHub-Issue, Konten, Signaturen und
-formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in denen etwas steht, das iOS noch nicht zeichnet
-(Tabelle, Spalten, Datenbank, Board, Datei, Formel als Block, Embed, Meeting).
+Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. In der App (nicht im Browser am Handy) zeichnet
+SwiftUI den ersten Start mit seiner Tour, Home, Inbox, Freigaben, Fragen, Suche, Tasks, Library, den Graph, Datenbanken in
+jeder Ansicht (eine Tabelle steht am Telefon als Liste, auf Wunsch als Tabelle), Seiten mit allem, was in ihnen steht, die
+Zeilen der Datenbanken, Kalender, Mail und Chat, alle übrigen Bereiche und die Dialoge (abgelesen, siehe oben).
+Dazu Seiten, die man nur lesen darf (Papierkorb, gesperrt, geteilt), Besprechungen, die Schnellnotiz und Whiteboards.
+Noch Web: Whiteboards mit ganzen Seitenkarten (auch jedes Board mit Unterseiten), mit HTML-, Video- oder Audio-Vorschau
+oder mit einem Objekt, das diese Version nicht lesen kann (dann zeichnet das Web das ganze Board, nie einen Teil), das
+Einrichten von Formular, Dashboard und Knopf („Edit form“ unter „View options“; „Done“ oder Zurück führt zurück),
+Mailentwürfe mit Bildern, Tabellen oder fremdem HTML, der Import aus Notion, das Terminal, das laufende Gespräch eines
+Projekts und der Inhalt eines Artefakts in seinem abgeschirmten Rahmen. Am iPad bleibt der erste Start Web.
+Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst ändert sich davon nicht.
 
 | Was | Element von iOS |
 |---|---|
@@ -492,12 +499,29 @@ formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in de
 | Suche in einer Liste | Lupe vor Zeilen (`text.magnifyingglass`) neben dem Titel; die Lupe allein steht unten und sucht überall |
 | Freigabe bei sehr großer Schrift | Über „Deny“ und „Allow“ steht noch einmal, worum es geht; der Kopf der Karte ist dann weggerollt |
 | Freigabe im Gespräch | Die Karte ersetzt ihren Schritt; geöffnet zeigt die Antwort weiter alle Schritte |
+| Rückfragen eines Agenten im Gespräch | unter seiner Antwort (`RequestCards`), Regeln wie im Web („Rückfragen im Chat“): Beantwortetes je Ergebnis eine Zeile, Seiten für den Papierkorb als eine Karte mit Haken und Knöpfen, die zählen, alles andere je eine Freigabekarte, ab der fünften hinter „Show … more requests“ |
+| Hinweis über einer Seite | `PageNotes`, beschrieben von `mobile/pageNotes.ts`: zwischen Titel und Text, Grund `Palette.well`, Radius 20. Sagt, warum man nur lesen kann (Papierkorb, Sperre, Import, geteilt, wiederhergestellt), und zeigt nur, was man gerade darf. Endgültiges fragt über die Rückfrage von iOS |
+| Leiste um ein Artefakt | `NativeArtifactBar`: Name, Schließen und höchstens zwei Zeichen neben „More“; Versionen und andere Artefakte als Blatt |
+| Leerer Schirm mit Weg weiter | `NativeGone` mit `action`: ein Satz, was fehlt, und genau ein Knopf („Try again“, „Choose context…“, „Open Based“) |
+| Besprechung | `PageMeeting`: Karte auf `Palette.well`, Radius 12, mit Titel (Tipp benennt um), Status mit Punkt und Uhr, Knöpfen als Kapseln (36 pt, Tippfläche 44, höchstens einer blau), Reitern (`TabLine`) und Sprechern als Marken. Notizen und Zusammenfassung sind Text der Seite |
+| Transkript | je Absatz der Name in Sprecherfarbe, die Zeit in `Palette.quiet`, die laufende Stelle auf `Palette.well`; ein Tipp spielt ab dort |
+| Schnelle Notiz | Blatt mit Textfeld, Anhang und „Record a voice note“ (`noteForm.ts`); „Save“ erst mit Text oder Datei, Wegwischen behält den Entwurf |
+| Datei anhängen in einem Blatt | `FormAttach` (Art `attach`): Zeile mit Büroklammer, Menü „Take photo“, „Photos“, „Files“; beim Laden ein Ring, ein Fehler rot darunter |
+| Whiteboard | Zeichenfläche in `UIScrollView` (`BoardField`): das Web liefert die Zeichenschritte je Objekt, iOS malt nur den sichtbaren Teil. Strich, Auswahl, Griffe und Lasso sind `CAShapeLayer`; der Strich steht sofort da, bis der gespeicherte ihn ersetzt. Text in `UITextView` in Schrift und Farbe des Objekts. Werkzeuge in einer Leiste unten, Tasten ab 44 pt |
 | Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |
 | Status, Priority, Repeat | Untermenüs im `contextMenu` der Zeile |
 | Board | Spalten nebeneinander auf `phone-panel-well` (Radius 20), rund 82 % breit, die nächste schaut herein; Karten auf `phone-card` (Radius 14), Titel zweizeilig. Karte halten und ziehen: andere Spalte oder andere Stelle; halten ohne Ziehen: ihr Menü. „+“ im Kopf der Spalte legt dort an |
 | Galerie | Karten zu zweit nebeneinander (Card size „Large“: eine), Radius 14; oben Bild, Textanfang, Zeichen oder Farbe wie im Web eingestellt. Halten und Ziehen wie am Board |
 | Kalender | Der Monat von iOS (`UICalendarView`) mit höchstens drei Punkten je Tag, darunter die Zeilen des gewählten Tages, darunter zugeklappt „No date“. „Today“ steht nur da, wenn ein anderer Tag gewählt ist. Die Suche geht über alle Tage. iOS drückt seinen Monat nicht zusammen: Er behält seine Höhe, und nach der Wahl eines Tages rollt die Liste zu dessen Zeilen |
 | Zeitleiste | Zeilen 60 pt: Name und Zeitraum bleiben links stehen, der Balken (14 pt, `button`) läuft darunter mit den Tagen. Der Strich für heute und die Monatslinien gehen hinter den Namen durch. Eine Woche heißt nach ihrem ersten Tag, die Zahl steht dort; blau ist sie nur, wenn sie heute meint. Zoom unter „View options“, „Today“ schwebt unten rechts. Liegt ein Balken außerhalb, zeigt ein leiser Pfeil am Rand der Zeile, wohin man schiebt. Verschoben wird über das Datum im Menü der Zeile |
+| Board mit Bahnen | Bahnen untereinander, Kopf 44 pt mit Stand, Name, Zahl und Pfeil; ein Tipp klappt zu. Darin dieselben Spalten wie im Board (82 % der Breite, höchstens 340 pt), alle rollen seitlich gemeinsam unter einer stehenden Reihe von Namen. Zelle auf `phone-panel-well`, Radius 20, fünf Karten, dann „n more“; „New“ setzt Spalte und Bahn |
+| Board ohne Gruppe | Hinweis „This board has no columns yet“, darunter „Group by“ als Zeilen; ein Tipp genügt |
+| Tabelle („Show as table“) | Fläche `phone-card`, Radius 20. Der Name steht links (höchstens 56 % der Breite), die übrigen Spalten rollen; Köpfe 13 pt halbfett und leise, Zeilen 54 pt, wachsen mit der Schrift. Auswahl als Marke, weitere als „+n“; Zahlen rechts; Kästchen schalten hier, alles andere auf der Seite der Zeile. Berechnungen unter der letzten Zeile |
+| Diagramm | Swift Charts in einer Karte, Zahlen, Reihenfolge und Farben aus dem Web. Ein Tipp irgendwo über dem Wert wählt ihn, seine Zeilen stehen darunter, „Close“ schließt sie. Passen die Balken nicht (mindestens 44 pt je Wert), wird seitlich geschoben. Kreis und Ring haben die Legende mit Werten darunter. Höchstens 200 Werte, der Rest steht als Satz da |
+| Karte | MapKit, gedämpft, ohne Orte von Apple. Punkt 18 pt, gewählt 24 pt in `action`, Tippfläche 44 pt; nah beieinander eine Zahl. Erster Tipp zeigt die Zeile unten, der zweite öffnet sie. „No location“ schwebt unten und öffnet die Zeilen ohne Ort als Blatt |
+| Formular | Titel, dann je Frage ein Abschnitt; „Required“ rechts im Kopf, Hilfe darunter, Fehler in `danger` mit Zeichen. Auswahl als Zeilen mit Haken. „Submit“ gefüllt über die ganze Breite; bei Fehlern rollt die erste falsche Frage ins Bild. Danach Dank und noch eine Antwort |
+| Dashboard | Widgets untereinander, je eine Karte: Name mit Pfeil, dann Diagramm, Zahl oder die ersten Zeilen, „Show all N“. Kopf und Diagramm öffnen die ganze Ansicht als eigenen Schirm |
+| Graph | Kreise und Linien auf `phone-ground`: Zeilen klein und grau, Seiten als Ring, oberste Ebene gefüllt; Namen nur, wo Platz ist. Schieben, Kneifen, Doppeltipp wie in Karten; ein Tipp wählt (Nachbarn stark, der Rest tritt zurück) und zeigt unten eine Karte, der zweite öffnet; „Fit“ zeigt alles. Suche und Filter in der einen Zeile oben |
 | Neue Zeile | Feld in der Liste (Knopf im Kopf: ganz oben; „New“ unter der Gruppe: dort). Return legt an und lässt das Feld offen, leer schließt es. Nichts Leeres bleibt zurück |
 | Umsortieren | Zeile halten und ziehen (`onMove`), solange die Ansicht nicht sortiert ist |
 | Von Home in eine Liste | schiebt sich herein; Wischen vom linken Rand führt zurück, Home liegt darunter |
@@ -507,7 +531,17 @@ formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in de
 | „Turn into“ | an Stelle der Tastatur und so hoch wie sie, kein Menü: Die Zeile bleibt im Blick. Alle Arten in zwei Spalten (bei sehr großer Schrift einer), Zeilen 48 pt, Haken an der jetzigen. Nach der Wahl, einem Tipp in den Text oder noch einmal auf den Knopf ist die Tastatur zurück |
 | „/“ und „@“ | Liste über der Leiste auf `phone-panel`, Radius 16, Rand `phone-panel-raised`, hell mit Schatten (das Papier darunter ist genauso weiß). Zeilen 48 pt, höchstens viereinhalb sichtbar; sie filtert beim Tippen |
 | Backlinks | Zeilen unter dem Text |
+| Tabelle in einer Seite | liegt über ihrem Platz im Text, Radius 8, Linien 1 pt in `separator`, Zellen mindestens 44 pt hoch, 12 pt Rand, Schrift `subheadline`. Spalten so breit wie ihre Wörter (88 bis 240 pt, wächst mit der Schrift), eingestellte Breiten gelten; ist Platz übrig, teilen sie ihn. Breiter als der Schirm rollt sie in sich zur Seite. Kopfzeile und Kopfspalte halbfett auf `phone-panel-well` |
+| In eine Zelle schreiben | ein Tipp setzt die Schreibmarke in die Zelle (Rand 2 pt `accent`). Return geht eine Zeile tiefer, unter der letzten geht der Text weiter. Leiste über der Tastatur: vorige, nächste Zelle, Zeile, Spalte, Undo, Optionen, „Hide keyboard“. „Nächste“ in der letzten Zelle legt eine Zeile an |
+| Menü der Tabelle | Zelle halten oder „Table options“: Zeile, Spalte dazu, Header row, Header column, Zeile, Spalte oder Tabelle löschen |
+| Spalten | am Telefon untereinander, von links nach rechts, ohne eigenes Zeichen. Text verlässt seine Spalte nicht durch Löschen am Rand |
+| Karte im Text | Blöcke ohne eigenen Text liegen über dem Platz, den der Text freihält (`PageThings.swift`): Grund `phone-panel-well`, Radius 12, Zeichen 28, Name `subheadline` halbfett, zweite Zeile `footnote` leise, mindestens 48 hoch. Was sie sagt und was ein Tipp tut, steht in `pageThings.ts`. Leer ist sie eine leise Zeile „Add an image“, ein Tipp wählt aus oder öffnet das Blatt |
+| Ton in der Zeile | runder Knopf 44, darunter Regler und Restzeit, sobald er spielt. Es spielt immer nur einer |
+| Datenbank in der Seite | Kopf mit Name und „Ansicht · Zahl“, höchstens fünf Zeilen zu 44, darunter „3 more“ |
+| Formel und Diagramm im Text | Bild in den Farben der Seite, ohne Grund, höchstens 480 hoch; bei einem Fehler der Quelltext auf ruhigem Grund |
+| Knopf im Text | Kapsel in `phone-panel-raised`, mindestens 44 hoch, linksbündig |
 | Zeile einer Datenbank | eine Seite, die sich hereinschiebt (kein Peek): Titel, Eigenschaften, Text, darunter Unteraufgaben, Connected, Activity, Backlinks |
+| GitHub-Issue einer Zeile | Abschnitt „GitHub“ zwischen Unteraufgaben und Connected: Issue und Pull Requests als Zeilen mit Kreis, ein Tipp öffnet GitHub; Labels als graue Marken, Hinweise leise. Kommentieren, Labels und Schließen stehen unter „…“ und öffnen ein Blatt |
 | Eigenschaften | Name links (132 pt, leise), Wert rechts, Zeilen 44 pt; bei sehr großer Schrift untereinander. Auswahl als farbige Marke (Radius 7), Status mit Kreis, leer steht „Empty“. Ab neun Feldern stecken leere hinter „n empty properties“ |
 | Wert ändern | Status und Auswahl: `Menu`; Kästchen: ein Tipp; Datum: Blatt mit `DatePicker`, Time, End date, Clear; mehrere Optionen, Personen, Relationen: Blatt mit Suche und Haken; Text, Zahl, Link: Blatt mit Feld und Tastatur der Art; Dateien: Fenster aus dem Web |
 | Bereich Kalender | vier Ansichten: Day, „3 days“ (2 bis 7 unter „Calendars and display“), Month, List. Titel ist der Monat; „Today“ steht nur da, wenn ein anderer Tag gewählt ist |
@@ -518,9 +552,14 @@ formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in de
 | Hinweis mit Knöpfen | Text in 15 pt, darunter Kapseln (34 pt hoch, 44 pt Tippfläche) auf `phone-panel-raised`, höchstens eine in `button`. In der Liste eine eigene Gruppe, in einer Nachricht eine Fläche `phone-panel-well`, Radius 14 |
 | Unterhaltung | Jede Nachricht eine Karte (`phone-card`, Radius 20), ältere zugeklappt auf Name und Anfang. Antworten schwebt unten: „Reply“ mit Wort, der Rest als Zeichen, 50 pt. Zitate hinter „…“. Eine Mail mit eigenem Aussehen steht in voller Höhe in der Karte, bringt sie Farben mit, auf Weiß; Skripte sind aus, Links gehen nach draußen und zeigen gehalten ihr Ziel. Dateien öffnet iOS (Quick Look) |
 | Mail schreiben | Blatt über die ganze Höhe: Empfänger als Kapseln (Löschen im leeren Feld nimmt die letzte), Vorschläge als Zeilen darunter, Betreff, Text. Über der Tastatur Anhang, Zeitpunkt, Signatur, Aufgabe danach. Mit Text fragt Schließen „Save draft“, „Discard“, „Keep writing“ |
+| Formatleiste Mail | `MailTools`, Zeichen 40 × 36 in 44 × 48 pt, an auf `phone-panel-well`; im Schreibblatt über „Format“, in der Signatur direkt über dem Feld |
+| Mehrfachauswahl | „Select“ im Menü der Liste; Kreis vorn, unten Titel, „Select loaded“ und „Done“, darunter die Aktionen. „Compose“ ist solange weg |
+| Mailkonto | Blatt aus `useNativeForm`; ein Fehler steht am Feld, Serverdaten zugeklappt. Ein Geheimnis geht nur von der Hand ins Web, nie zurück |
 | Blatt mit Feldern | `useNativeForm` (`apps/web/src/mobile/nativeForm.ts`) → `FormSheet.swift`: Text, Schalter, Menü, Segmente, Suche in vielen Antworten, kurze Antworten nebeneinander, Adressen, Datum, Knopf. Neue Blätter beschreiben ihre Felder, eigene Formulare in Swift gibt es nicht. Angefangenes lässt sich nicht wegwischen, es fragt nach |
 | Kommentar, Unteraufgabe | Blatt mit Feld; eine weggewischte Nachricht bleibt als Entwurf stehen. Return legt die nächste Unteraufgabe an, leer schließt es |
 | Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
+| Schritt des Einstiegs | `StartScreen`: Tisch hinter der Uhr, eine Figur auf der Kante, darunter Papier; Hauptknopf 50 pt über die volle Breite unten, „Back“ und „Skip“ leise 44 pt. Felder (`StartField`) weiß, 50 pt, Radius 12, der Name darüber; leise Wege als Kapsel (`StartPill`) |
+| Vorlage im Einstieg | `StartTable`: kleiner Tisch, 112 pt hoch, Radius 14, zwei je Reihe, bei sehr großer Schrift einer |
 
 - **Daten und Regeln bleiben im Web.** Ein Bereich beschreibt mit `useNativePart` (`apps/web/src/mobile/nativeScreens.ts`), was
   zu sehen ist; SwiftUI (`apps/mobile/ios/App/Screens`) zeichnet es und meldet, welche Zeile angetippt wurde. In Swift steht
@@ -528,7 +567,9 @@ formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in de
 - **Text schreibt iOS, Regeln hat das Web.** Das Textfeld ändert sich sofort und meldet „von–bis wurde zu …“ (`PageScreen.swift`).
   `apps/web/src/mobile/pageText.ts` macht daraus dieselben Befehle wie im Browser („- “ wird ein Punkt, Return teilt) und schickt
   nur zurück, was sich dadurch geändert hat. Das Feld übernimmt das erst, wenn alles eigene Getippte darin ist. Neue
-  Blockarten: zuerst `nativePageFits` und `PageInk.swift`, bis dahin zeigt sie das Web.
+  Blockarten: `pageThings.ts` und `PageThings.swift`; was keine Seite unlesbar machen darf, bekommt eine neutrale Karte.
+- Eine Tabelle geht neben dem Text zur Hülle (`pageTable.ts` → `PageTable.swift`), und nur die geänderten Zeilen.
+- Was der Nachbau nicht bearbeiten kann (Schreibfeld mit fremdem HTML), trägt `data-native-web` und bleibt im Web.
 - Eine Freigabe meldet den Schlüssel dessen, was gelesen wurde. Ist im Web inzwischen die nächste dran, geschieht nichts.
 - SwiftUI liegt **hinter** dem Web, das dort durchsichtig ist (`data-native-page`). Blätter, Hinweise mit „Undo“ und
   Übergänge des Webs liegen deshalb weiter darüber, und eine zurückgewischte Seite gibt den Schirm darunter frei.
@@ -664,7 +705,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 |---|---|---|
 | **Button** | `BasedButton` | Radius `radius-control`, `md`, `label`. `primary` = Blau (`button`), einmal pro Ansicht. `secondary` = `bg` mit feiner Kante. `ghost` = keine Fläche. `danger` = Text `danger`. Icon allein: 32 × 32, Icon 20, mit `aria-label` und Tooltip. Hat die Hauptaktion eines Screens oder die Aktion einer Vorschau ein Tastenkürzel, bekommt der Knopf `keys` (seit 11. 12. 2026). Die Kappe erscheint seit 24. 12. 2026 erst beim längeren Halten von ⌘, halb über der unteren rechten Ecke, ohne etwas zu verschieben |
 | **Umschalter** | `BasedSwitcher` (neu; ersetzt direkte `SegmentedControl` und `BasedTabs`) | Schiene mit feiner Kante, Höhe `md`. Aktives Segment `selected`. `label`. 2–5 Einträge, sonst Menü. Wechselt eine Ansicht desselben Inhalts (Pages · Graph · Meetings; Summary · Notes · Transcript). Ausnahme seit 22. 11. 2026: die Ansichten einer Datenbank sind einzelne Pillen, die aktive in Tinte (`README.md`, Muster „Datenbank“) |
-| **Feld** | `BasedField` | `bg` mit feiner Kante, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Kante. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite |
+| **Feld** | `BasedField` | `bg` mit feiner Kante, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Kante. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite Was man nur abschreibt (Zugangsdaten), ist `readOnly`: markierbar, nicht änderbar. |
 | **Mehrzeiliges Feld** | `BasedTextArea` (seit 11. 12. 2026) | wie das Feld: `bg` mit feiner Kante, Radius `radius-md`, `ui`, Label darüber. Höhe über `rows` (Standard 4). Für Anweisungen und Aufgaben, nie für einen Namen |
 | **Textdatei bearbeiten** | `FileView` (`apps/web/src/drive/FileView.tsx`, Drive, seit 13. 12. 2026, Codex-Review F18) | Nur Text- und Code-Dateien bis 2 MB: „Edit“ (Kappe Enter) im Kopf. Bearbeiten sieht aus wie die Anzeige: dieselbe Fläche `surface-raised`, Schrift `font-mono`/`code`, kein Rahmen, Fokusrahmen an der Fläche. Im Kopf „Cancel“ (Ghost, Esc) und „Save“ (`primary`, ⌘S/⌘↵). Esc mit Änderungen warnt einmal per Meldung, beim zweiten Mal verwirft es. Speichern ersetzt den Inhalt derselben Datei (wie `drive_write_text`) |
 | **Ankreuzfeld** | `BasedCheck` (seit 11. 12. 2026) | Kästchen 16 mit Label `ui`, optional Beschreibung `description`; die Zeile ist `md` hoch und ganz anklickbar. Für mehrere unabhängige Angaben in einer Liste (Mitglieder eines Squads) und für eine Angabe, die erst mit dem Formular gilt („Use on all my devices“, `connections/ShareCheck.tsx`: immer die letzte Zeile vor den Knöpfen). „An/aus“ einer Einstellung bleibt der Schalter |
@@ -906,7 +947,7 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
   (`components/Composer.tsx`): kein Dialog. Das @ öffnet eine kleine Liste direkt über dem Feld
   (`useComposeMention(…, "inline")`, Klassen `.mention-list` und `.mention-row`, Einblendung „Menü/Popover“). Der
   Fokus bleibt im Text, was nach dem @ steht, filtert, ↑/↓ wählt, Eingabe oder Tab fügt ein, Esc schließt und lässt
-  den Text stehen; die Zeile mit den Tasten erscheint erst beim Halten von ⌘. Der Knopf „@“ schreibt das Zeichen und öffnet dieselbe Liste. Kommentar, Auftrag und Mailtext
+  den Text stehen; die Zeile mit den Tasten erscheint erst beim Halten von ⌘. Ein „@“, das der Knopf geschrieben hat, nimmt Esc oder ein Klick daneben wieder mit. Der Knopf „@“ schreibt das Zeichen und öffnet dieselbe Liste. Kommentar, Auftrag und Mailtext
   öffnen bis zur Umstellung weiter den ObjectPicker; neue Klartextfelder nehmen die Liste.
 - Im selben Eingabefeld steht eine Erwähnung als „@Titel“, nie als Link mit Adresse. Entwurf und gesendete Nachricht
   behalten den Link (`shownMentions`, `editShownMentions` in `shell/composeMention.ts`). Löschen in einer Erwähnung nimmt
@@ -1017,7 +1058,8 @@ Titel, Eigenschaften, Text und Zeilen), keine Seitenspalte, keine Kennzahlen-Lei
   `BasedInlineName` schreibt. Enter und Verlassen speichern, Escape verwirft. Leer steht gedämpft die Aktion („Add a goal“).
 - **Eigenschaften** stehen als `BasedPropertyRow` darunter: Höhe `md`, links gedämpft der Name, rechts der Wert, keine
   Fläche, keine Kante. Eine Auswahl ist `BasedMenu` in `ghost` mit dem Wert als Beschriftung, ein Betrag oder Text
-  `BasedEditableText`. Geändert wird in der Zeile, nie in einem Fenster. Seltenes bleibt unter „More“.
+  `BasedEditableText`. Geändert wird in der Zeile, nie in einem Fenster. Steht so ein Text zwischen Menüs mit
+  Pfeil (Budget), trägt er am Mac dahinter das Zeichen „edit“ (`mark`), sonst sähe er wie eine feste Angabe aus. Seltenes bleibt unter „More“.
 - **Wie weit** ist eine Aussage in der Zeile „Progress“ mit `ProgressCircle` davor („3 of 8 tasks done · Beta 12 Jan, on track“).
 - **Abschnitte** (Now, Tasks, Milestones, Connected, Activity) sind Überschrift `t-section` plus Zeilen mit `StatusCircle`.
   Ein leerer Abschnitt erklärt sich nicht in einem Absatz: er fehlt oder zeigt nur seine eine Aktion („Add milestone“, „Link…“).

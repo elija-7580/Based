@@ -78,3 +78,22 @@ it("bleibt es stumm, hört das Fragen auf", async () => {
   await vi.advanceTimersByTimeAsync(10 * 60_000);
   expect(asked.length).toBeLessThanOrEqual(12);
 });
+
+it("eine unklare Antwort gilt nicht als gespeichert", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  const real = globalThis.fetch;
+  for (const body of ["<html>proxy</html>", "{}", '{"text":"ok"}', "null"]) {
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) =>
+      String(input).endsWith("/tool") ? new Response(body, { status: 200 }) : real(input as string, init)));
+    await expect(store.run("calendar_create_event", {}), body).rejects.toThrow(/did not confirm/);
+  }
+});
+
+it("ein anderes Fenster nennt die Konten, deren Termine darin fehlen, auch wenn die nächsten Tage vollständig sind", async () => {
+  const store = caldavStore();
+  await store.load(true);
+  expect(store.getState().problems).toHaveLength(0);
+  answer = () => ({ calendars: [], events: [{ id: "x" }], problems: [{ account: "a", message: "unreachable" }] });
+  expect(await store.rangeBetween(5, 6, true)).toEqual({ events: [{ id: "x" }], problems: [{ account: "a", message: "unreachable" }] });
+});

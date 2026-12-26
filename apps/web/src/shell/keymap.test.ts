@@ -18,6 +18,11 @@ describe("Tastatur-Register", () => {
     for (const e of KEYMAP) expect(e.scope === "area" ? [e.area] : KEY_GROUPS).toContain(e.group);
   });
 
+  it("nennt die Tasten von Home für eine Idee und die Nachfrage an einen Lauf", () => {
+    const home = Object.fromEntries(KEYMAP.filter((e) => e.area === "Home").map((e) => [e.id, e.keys]));
+    expect(home).toMatchObject({ "home.idea": "Q", "home.followUp": "F" });
+  });
+
   it("an einer Stelle liegt keine Taste doppelt", () => {
     // Bereiche (scope „area“) dürfen dieselbe Taste je für sich belegen
     const place = (e: (typeof KEYMAP)[number]) => (e.scope === "area" ? `area:${e.area}` : e.scope);

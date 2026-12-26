@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Feedback 18. 11.: Kleines Fenster „Meeting detected · Start transcribing“, wenn eine Meeting-App (Zoom, Teams, Meet
 // im Browser …) das Mikrofon einschaltet – wie Notion. Nur in der Mac-App: die Hülle sagt über `mic_users`, welche
 // Apps gerade über das Mikrofon aufnehmen (CoreAudio, ohne mitzuhören). Hier liegt nur die Entscheidung (rein,

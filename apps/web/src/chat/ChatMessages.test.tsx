@@ -1,0 +1,36 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { foldTranscript, type StoredChatEvent } from "@based/brain";
+import { flushSync } from "react-dom";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import { ChatMessages, PREVIEW_UNCHECKED } from "./ChatMessages.js";
+import type { PendingApproval } from "./controller.js";
+
+const turn = (text: string, done: boolean): StoredChatEvent[] => [
+  { type: "userMessage", text }, { type: "toolUse", id: "call_0", name: "create_page", input: { title: text } },
+  ...(done ? [{ type: "toolResult", id: "call_0", output: "ok", isError: false }, { type: "result", text: "", isError: false }] : [{ type: "permissionRequest", id: "call_0", name: "create_page" }]),
+];
+
+it("asks once, in the running answer, and answers exactly that request after its preview arrived", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host), onAnswer = vi.fn();
+  const items = foldTranscript([...turn("one", true), ...turn("two", false)]).items;
+  const show = (p: Partial<PendingApproval>) => flushSync(() => root.render(<ChatMessages items={items} running empty={null} onRetry={() => undefined} onAnswer={onAnswer}
+    approvals={[{ key: "approval-7", call: { id: "call_0", name: "create_page", arguments: { title: "two" } }, resolve: () => undefined, ...p }]} />));
+  const allow = () => [...host.querySelectorAll<HTMLButtonElement>("[data-testid=chat-approval] button")].filter((b) => b.textContent?.includes("Allow"));
+  try {
+    show({ checking: true });
+    expect(allow()).toHaveLength(1);
+    allow()[0]!.click();
+    expect(onAnswer).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("Checking what would change…");
+    show({ checking: false, unchecked: true });
+    expect(host.textContent).toContain(PREVIEW_UNCHECKED);
+    expect(host.querySelector("[data-testid=request-preview]")?.textContent).toContain('"title": "two"');
+    [...host.querySelectorAll<HTMLButtonElement>("[data-testid=chat-approval] button")].find((b) => b.textContent?.includes("Deny"))!.click();
+    expect(onAnswer).toHaveBeenCalledWith("approval-7", false);
+  } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); }
+});

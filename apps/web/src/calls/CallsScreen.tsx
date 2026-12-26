@@ -8,7 +8,7 @@ import { EmptyDesk } from "../screens/Desk.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { BasedButton, BasedEmpty, BasedField, BasedSwitcher } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedField } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { timecode } from "@based/core";
 import { toggleVoiceNote } from "../inbox/VoiceNote.js";
@@ -19,13 +19,13 @@ import { routeToHash, type Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import type { CallListItem, CallSearchHit } from "../worker/calls.js";
 import { setJump } from "./jump.js";
+import { setCallKind } from "./kind.js";
 import { FILTERS, callRows, countLabel, groupCalls, listRoute, matchesFilter, rowDuration, rowTime, speakersLabel, statusBadge, type CallFilter, type CallRow } from "./model.js";
 import { useListKeys } from "../shell/areaKeys.js";
 import { useScreenKeys } from "../shell/screenKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { CallsSidebar } from "./CallsSidebar.js";
 import { useObjectRevision } from "../shell/useObjectRevision.js";
-import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import "./calls.css";
 
 const SEARCH_DELAY_MS = 150;
@@ -57,8 +57,6 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
     if (value !== filter) onNavigate(listRoute(value));
   };
   const [query, setQuery] = useState("");
-  // Die Leiste des Bereichs zeigt Meetings und Voice notes; der gleiche Umschalter im Kopf nur, wenn sie fehlt.
-  const sideShown = useAreaSidebarShown();
   const [hits, setHits] = useState<{ query: string; hits: CallSearchHit[] }>();
   const [error, setError] = useState<string>();
   const picker = useRef<HTMLInputElement>(null);
@@ -90,14 +88,19 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
 
   const open = useCallback((r: CallRow) => {
     if (r.hit?.seconds !== undefined) setJump(r.id, r.hit.seconds);
+    setCallKind(r.id, r.kind);
     onNavigate({ name: "call", id: r.id });
   }, [onNavigate]);
 
+  // Wer inzwischen woanders ist, wird nicht zurückgeholt, und es geht kein Mikrofon mehr an.
+  const here = useRef(false);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
   const create = useCallback(async (voiceNote: boolean, record: boolean) => {
     setError(undefined);
     try {
       const made = await client.calls<{ id: string; pageID: string } | undefined>({ op: "create", voiceNote });
       if (!made) { setError("Could not create the notes. Check your workspace access."); return undefined; }
+      if (!here.current) return made;
       onNavigate({ name: "call", id: made.id });
       if (record) await meetingHost()?.startOnPage(made.pageID);
       return made;
@@ -121,7 +124,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
         setError("The recording could not be saved.");
         return;
       }
-      onNavigate({ name: "call", id: made.id });
+      if (here.current) onNavigate({ name: "call", id: made.id });
     } catch (e) {
       setError(message(e));
     }
@@ -132,6 +135,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
   // 1 und 2 wechseln Meetings, Voice notes.
   useScreenKeys(root, Object.fromEntries(FILTERS.map((f, i) => [String(i + 1), () => setFilter(f.id)])));
 
+  const readOnly = state.status.state === "readonly";
   const canRecord = meetingHost()?.canRecord() ?? false;
   const meetings = filter === "meetings";
   // Treffer nur in der anderen Liste: die Suche sagt es und führt hin, statt „nichts“ zu melden.
@@ -149,16 +153,16 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
   return (
     <div className="content" data-testid="calls-screen" data-loaded={calls ? "" : undefined} ref={root} data-arrow-nav="off">
       <AreaKeys testID="calls-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1 / 2", label: "meetings, voice notes" }]} />
-      <CallsSidebar client={client} state={state} calls={calls} filter={filter} onFilter={setFilter} onNavigate={onNavigate} />
+      <CallsSidebar client={client} state={state} calls={calls ?? []} onNavigate={onNavigate} />
       <div className="column">
         <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="calls-count">{calls ? countLabel((calls ?? []).filter((c) => matchesFilter(c, filter)).length, filter) : ""}</p>}
           // Die Hauptaktion legt an, was die Liste zeigt; das andere steht daneben im Menü (25.12.2026).
-          main={meetings ? { label: "New meeting", items: [...newMeeting, recordVoice, importFileItem] }
-            : canRecord ? { label: "Record a voice note", icon: <Icon name="mic" size={16} />, onClick: toggleVoiceNote }
+          main={readOnly ? undefined : meetings ? { label: "New meeting", items: [...newMeeting, recordVoice, importFileItem] }
+            : canRecord ? { label: "Record", icon: <Icon name="mic" size={16} />, onClick: toggleVoiceNote }
             : { label: "Import a recording", onClick: () => picker.current?.click() }}
-          more={meetings ? undefined : canRecord ? [importFileItem, ...newMeeting] : newMeeting} />
+          more={readOnly || meetings ? undefined : canRecord ? [importFileItem, ...newMeeting] : newMeeting} />
         <div className="calls-bar">
-          {sideShown ? null : <BasedSwitcher label="Show" value={filter} onChange={(v) => setFilter(FILTERS.find((f) => f.id === v)?.id ?? "meetings")} items={[...FILTERS]} />}
+          {/* Meetings und Voice notes wählt man in der Spalte oder, ohne sie, im Umschalter des Kopfs (AreaTopbar): nur einmal. */}
           <span className="calls-search">
             <BasedField label={searchLabel} labelHidden type="search" placeholder={searchLabel} value={query} onChange={setQuery} />
           </span>
@@ -172,14 +176,14 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
         ) : meetings && !rows.length && !searching && !pending ? (
           <BasedEmpty testID="calls-empty" figure={<EmptyDesk area="meetings" />} title="No meetings yet"
             description="Start with an agenda or open a calendar event from Home. Recording is optional."
-            action={{ label: "New meeting notes", onClick: () => void create(false, false) }} />
+            {...(readOnly ? {} : { action: { label: "New meeting notes", onClick: () => void create(false, false) } })} />
         ) : !rows.length && !searching && !pending ? (
           <BasedEmpty testID="calls-empty" figure={<EmptyDesk area="meetings" />} title="No voice notes yet"
             description="Capture an idea by talking. It appears here with its transcript."
-            action={canRecord ? { label: "Record a voice note", onClick: toggleVoiceNote } : { label: "Import a recording", onClick: () => picker.current?.click() }} />
+            {...(readOnly ? {} : { action: canRecord ? { label: "Record a voice note", onClick: toggleVoiceNote } : { label: "Import a recording", onClick: () => picker.current?.click() } })} />
         ) : rows.length === 0 && !pending ? (
           <p className="t-desc calls-empty" data-testid="calls-none">
-            No {meetings ? "meetings" : "voice notes"} match “{q}”. The search looks at names and transcripts.{" "}
+            No {meetings ? "meetings" : "voice notes"} match “{q}”. The search looks at names, notes, summaries and transcripts.{" "}
             {elsewhere ? <BasedButton label={`Show ${countLabel(elsewhere, other)}`} variant="ghost" onClick={() => setFilter(other)} /> : null}
             <BasedButton label="Clear search" variant="ghost" onClick={() => setQuery("")} />
           </p>
@@ -201,7 +205,7 @@ function CallsScreenContent({ client, state, onNavigate, initialFilter = "meetin
                           <span className="grow calls-text">
                             <strong>{r.title}</strong>
                             {r.hit?.snippet ? (
-                              <span className="t-desc" data-testid="calls-hit">{r.hit.speaker ? r.hit.speaker + " · " : ""}{timecode(r.hit.seconds ?? 0)} · {r.hit.snippet}</span>
+                              <span className="t-desc" data-testid="calls-hit">{r.hit.seconds === undefined ? null : <>{r.hit.speaker ? r.hit.speaker + " · " : ""}{timecode(r.hit.seconds)} · </>}{r.hit.snippet}</span>
                             ) : r.summary ? <span className="t-desc">{r.summary}</span> : null}
                           </span>
                           {badge ? <span className="calls-badge" data-status={r.status}>{badge}</span> : null}

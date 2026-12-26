@@ -13,9 +13,12 @@ const setup = vi.hoisted(() => {
     { provider: "google", path: "/Documents/Sync", approval: "b", backgroundAgents: ["design"] },
     { provider: "other", path: "/Documents/Personal", approval: "c" },
   ];
-  const state = { status: "off", cloudFolders: folders };
+  let state = { status: "off", cloudFolders: folders };
   const save = vi.fn();
-  return { folders, save, server: { getState: () => state, subscribe: () => () => {}, setCloudFolders: save } };
+  const listeners = new Set<() => void>();
+  /** Wie nach einem Serverneustart: dieselben Ordner, neu eingelesen. */
+  const reread = () => { state = { ...state, cloudFolders: folders.map((f) => ({ ...f })) }; listeners.forEach((fn) => fn()); };
+  return { folders, save, reread, server: { getState: () => state, subscribe: (fn: () => void) => { listeners.add(fn); return () => void listeners.delete(fn); }, setCloudFolders: save } };
 });
 vi.mock("./localServer.js", () => ({ localServer: () => setup.server }));
 
@@ -33,12 +36,14 @@ test("server agents are separately opted into each iCloud and Google folder, onl
   try {
     flushSync(() => root.render(<CloudFoldersGroup client={client} />));
     expect([...host.querySelectorAll("button")].filter(b => b.textContent?.includes("Server agents"))).toHaveLength(2);
+    expect([...host.querySelectorAll("button")].map(b => b.getAttribute("aria-label")).filter(l => l?.startsWith("Disconnect"))).toEqual(setup.folders.map(f => "Disconnect " + f.path));
     click("Server agents · 0");
     await vi.waitFor(() => expect(document.querySelector("dialog[open]")?.textContent).toContain("Designer"));
     const boxes = [...document.querySelectorAll<HTMLInputElement>('dialog [role="checkbox"],dialog input[type="checkbox"]')];
     expect(boxes).toHaveLength(2);
     flushSync(() => boxes[1]!.click());
     expect(setup.save).not.toHaveBeenCalled();
+    flushSync(() => setup.reread());
     click("Save and restart");
     await vi.waitFor(() => expect(setup.save).toHaveBeenCalledWith([{ ...setup.folders[0], backgroundAgents: ["design"] }, ...setup.folders.slice(1)]));
   } finally {

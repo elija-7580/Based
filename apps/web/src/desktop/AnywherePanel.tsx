@@ -6,9 +6,13 @@
 import { BasedButton, BasedField, BasedKeys } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ACCESS_HINT, ACCESS_RESET_HINT, actionsFor, ANYWHERE_ANSWER, ANYWHERE_ASK, ANYWHERE_CANCEL, ANYWHERE_OPEN, EMPTY_CONTEXT, type AnywhereAnswer, type AnywhereAsk, type AnywhereContext,
+  ACCESS_HINT, ACCESS_RESET_HINT, actionsFor, ANYWHERE_ANSWER, ANYWHERE_ASK, ANYWHERE_CANCEL, ANYWHERE_OPEN, EMPTY_CONTEXT, readable, type AnywhereAnswer, type AnywhereAsk, type AnywhereContext,
 } from "./anywhere.js";
 import "./anywhere.css";
+
+/** Kommt so lange keine Antwort vom Hauptfenster, wird die Anfrage abgebrochen. Lokale Modelle brauchen auch mal Minuten. */
+const ANSWER_MS = 180_000;
+const NO_MAIN = "Based's main window isn't running. Open Based and try again.";
 
 type Phase = { name: "ask" } | { name: "writing"; id: string } | { name: "result"; text: string } | { name: "error"; message: string };
 
@@ -43,89 +47,188 @@ export const tauriBridge: AnywhereBridge = {
 };
 
 export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridge }) {
-  const [ctx, setCtx] = useState<AnywhereContext>(EMPTY_CONTEXT);
+  /** Was über dem Feld steht; `undefined`, solange es gelesen wird. */
+  const [ctx, setCtx] = useState<AnywhereContext>();
   const [instruction, setInstruction] = useState("");
   const [phase, setPhase] = useState<Phase>({ name: "ask" });
+  /** Was beim Einfügen, Kopieren oder Schließen nicht ging. Das Ergebnis bleibt dabei stehen. */
+  const [note, setNote] = useState<string>();
+  const [busy, setBusy] = useState<"insert" | "copy">();
+  const working = useRef(false);
   const input = useRef<HTMLInputElement>(null);
+  const result = useRef<HTMLPreElement>(null);
+  /** Die laufende Anfrage; alles, was zu einer anderen gehört, zählt nicht mehr. */
   const current = useRef<string | undefined>(undefined);
+  /** Zählt mit jedem Öffnen: Eine späte Antwort auf ein früheres ändert nichts. */
+  const opening = useRef(0);
   const last = useRef("");
+  const connect = useRef<() => Promise<void>>(async () => undefined);
+
+  const show = useCallback((next: Phase) => { setPhase(next); setNote(undefined); }, []);
+  /** Alles vom letzten Mal vergessen, auch was gerade noch geschrieben wird. */
+  const forget = useCallback(() => {
+    opening.current += 1;
+    if (current.current) void bridge.cancel(current.current).catch(() => undefined);
+    current.current = undefined;
+    working.current = false;
+    setBusy(undefined);
+    setCtx(undefined);
+    setInstruction("");
+    show({ name: "ask" });
+  }, [bridge, show]);
 
   const reset = useCallback(() => {
-    current.current = undefined;
-    setInstruction("");
-    setPhase({ name: "ask" });
-    void bridge.context().then(setCtx, () => setCtx(EMPTY_CONTEXT));
+    forget();
+    const mine = opening.current;
+    const seen = (c: AnywhereContext) => { if (mine === opening.current) setCtx(c); };
+    void bridge.context().then(seen, () => seen(EMPTY_CONTEXT));
     requestAnimationFrame(() => input.current?.focus());
-  }, [bridge]);
+  }, [bridge, forget]);
 
   useEffect(() => {
-    reset();
-    const off: (() => void)[] = [];
     let gone = false;
-    const keep = (f: () => void) => { if (gone) f(); else off.push(f); };
-    void bridge.onOpen(reset).then(keep, () => undefined);
-    void bridge.onAnswer((a) => {
-      if (a.id !== current.current) return;
+    let off: (() => void)[] = [];
+    let pending: Promise<void> | undefined;
+    const answered = (a: AnywhereAnswer) => {
+      if (gone || a.id !== current.current) return;
       current.current = undefined;
-      setPhase(a.text ? { name: "result", text: a.text } : { name: "error", message: a.error ?? "Something went wrong." });
-    }).then(keep, () => undefined);
+      show(a.text ? { name: "result", text: a.text } : { name: "error", message: a.error ?? "Something went wrong." });
+    };
+    // Beide Wege oder keiner: Ohne sie bliebe eine Anfrage ohne Antwort.
+    connect.current = () => pending ??= Promise.allSettled([bridge.onOpen(() => { if (!gone) reset(); }), bridge.onAnswer(answered)]).then((all) => {
+      off = all.flatMap((x) => (x.status === "fulfilled" ? [x.value] : []));
+      const complete = off.length === all.length;
+      if (gone || !complete) off.splice(0).forEach((f) => f());
+      if (complete) return;
+      pending = undefined;
+      throw new Error("Not connected.");
+    });
+    reset();
+    connect.current().catch(() => { if (!gone) show({ name: "error", message: "Based couldn't connect this window. Try again." }); });
     return () => {
       gone = true;
-      off.forEach((f) => f());
+      off.splice(0).forEach((f) => f());
+      if (current.current) void bridge.cancel(current.current).catch(() => undefined);
+      current.current = undefined;
     };
-  }, [bridge, reset]);
+  }, [bridge, reset, show]);
 
   const send = useCallback((text: string) => {
-    if (!text.trim()) return;
+    if (!text.trim() || working.current) return;
     const id = crypto.randomUUID();
+    const mine = () => current.current === id;
+    const fail = (message: string) => {
+      if (!mine()) return;
+      current.current = undefined;
+      show({ name: "error", message });
+    };
     current.current = id;
     last.current = text;
-    setPhase({ name: "writing", id });
-    void bridge.ask({ id, instruction: text, context: ctx }).catch(() => setPhase({ name: "error", message: "Based's main window isn't running." }));
-  }, [bridge, ctx]);
+    show({ name: "writing", id });
+    void (async () => {
+      try { await connect.current(); } catch { fail("Based couldn't connect this window. Try again."); return; }
+      // Frisch gelesen, nicht das Angezeigte: Es gehört sicher zu diesem Öffnen.
+      let context: AnywhereContext;
+      try { context = await bridge.context(); } catch { fail("Based couldn't read what is in the field. Try again."); return; }
+      if (!mine()) return;
+      if (context.needs_access) {
+        current.current = undefined;
+        setCtx(context);
+        show({ name: "ask" });
+        return;
+      }
+      try { await bridge.ask({ id, instruction: text, context: readable(context) }); } catch { fail(NO_MAIN); }
+    })();
+  }, [bridge, show]);
 
   const stop = useCallback(() => {
-    if (current.current) void bridge.cancel(current.current);
+    const id = current.current;
     current.current = undefined;
-    setPhase({ name: "ask" });
-  }, [bridge]);
+    show({ name: "ask" });
+    const mine = opening.current;
+    if (id) void bridge.cancel(id).catch(() => { if (mine === opening.current && !current.current) setNote("Based couldn't stop the model. Its answer won't be used."); });
+  }, [bridge, show]);
 
-  const insert = useCallback((text: string) => {
-    void bridge.insert(text).then((ok) => { if (!ok) setPhase({ name: "error", message: "Couldn't paste into the app. The text is still here: use Copy." }); }, () => undefined);
-  }, [bridge]);
+  const writing = phase.name === "writing" ? phase.id : undefined;
+  useEffect(() => {
+    if (!writing) return;
+    const timer = setTimeout(() => {
+      if (current.current !== writing) return;
+      current.current = undefined;
+      void bridge.cancel(writing).catch(() => undefined);
+      show({ name: "error", message: "No answer after three minutes. Try again." });
+    }, ANSWER_MS);
+    return () => clearTimeout(timer);
+  }, [bridge, writing, show]);
+
+  // Der Fokus folgt dem, was gerade dran ist: das Feld, dann das Ergebnis (↩ fügt es ein).
+  useEffect(() => {
+    if (phase.name === "result") result.current?.focus();
+    else if (phase.name !== "writing") input.current?.focus();
+  }, [phase]);
+
+  const hide = useCallback(async (failed: string) => {
+    const mine = opening.current;
+    try { await bridge.hide(); } catch { if (mine === opening.current) setNote(failed); return; }
+    if (mine === opening.current) forget();
+  }, [bridge, forget]);
+
+  /** Einfügen oder Kopieren, eins zur Zeit; der Text bleibt, bis es geklappt hat. */
+  const take = useCallback((how: "insert" | "copy", text: string) => {
+    if (working.current) return;
+    working.current = true;
+    setBusy(how);
+    setNote(undefined);
+    const mine = opening.current;
+    void (async () => {
+      const ok = await (how === "insert" ? bridge.insert(text) : bridge.copy(text).then(() => true)).catch(() => false);
+      if (mine !== opening.current) return;
+      working.current = false;
+      setBusy(undefined);
+      if (!ok) setNote(how === "insert" ? "Couldn't paste into the app. The text is still here: use Copy." : "Couldn't copy. Select the text and copy it yourself.");
+      else if (how === "insert") forget();
+      else await hide("Copied. The window couldn't be closed.");
+    })();
+  }, [bridge, forget, hide]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return;
       if (e.key === "Escape") {
         e.preventDefault();
+        // Beim Einfügen ist das Fenster schon weg und kommt mit dem Text zurück, falls es nicht geht.
+        if (e.repeat || working.current) return;
         if (phase.name === "writing") stop();
-        else void bridge.hide();
-      } else if (e.key === "Enter" && phase.name === "result") {
+        else void hide("The window couldn't be closed. Try again.");
+      } else if (e.key === "Enter" && phase.name === "result" && !(e.target instanceof Element && e.target.closest("button"))) {
+        // Auf einem Knopf („Try again“, „Copy“) gehört ↩ dem Knopf.
         e.preventDefault();
-        insert(phase.text);
+        if (!e.repeat) take("insert", phase.text);
       }
     };
     addEventListener("keydown", onKey);
     return () => removeEventListener("keydown", onKey);
-  }, [bridge, phase, stop, insert]);
+  }, [phase, stop, take, hide]);
 
   const access = useCallback((reset: boolean) => {
-    void bridge.access(reset).catch((e: unknown) => setPhase({ name: "error", message: `Couldn't open System Settings: ${e instanceof Error ? e.message : String(e)}` }));
-  }, [bridge]);
+    void bridge.access(reset).catch((e: unknown) => show({ name: "error", message: `Couldn't open System Settings: ${e instanceof Error ? e.message : String(e)}` }));
+  }, [bridge, show]);
 
-  const where = [ctx.app, ctx.title].filter(Boolean).join(" · ");
-  const quick = actionsFor(ctx);
+  const where = [ctx?.app, ctx?.title].filter(Boolean).join(" · ");
+  const quick = ctx ? actionsFor(ctx) : [];
+  const said = note ?? (phase.name === "error" ? phase.message : undefined);
+  const alert = said ? <p className="anywhere-note" role="alert">{said}</p> : null;
   return (
     <section className="anywhere" aria-label="Write with Based" data-testid="anywhere-panel" data-phase={phase.name}>
       <header className="anywhere-head">
         <span className="anywhere-title">Write with Based</span>
         {where ? <span className="anywhere-where" title={where}>{where}</span> : null}
       </header>
-      {ctx.needs_access ? (
+      {ctx?.needs_access ? (
         <>
           <p className="anywhere-note">{ACCESS_HINT}</p>
           <p className="anywhere-note">Already on there? {ACCESS_RESET_HINT}</p>
-          {phase.name === "error" ? <p className="anywhere-note" role="alert">{phase.message}</p> : null}
+          {alert}
           <footer className="anywhere-actions">
             <BasedButton label="Reset access" variant="ghost" onClick={() => access(true)} />
             <span className="anywhere-actions-end">
@@ -135,20 +238,21 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
         </>
       ) : phase.name === "result" ? (
         <>
-          <pre className="anywhere-result" data-testid="anywhere-result">{phase.text}</pre>
+          <pre className="anywhere-result" data-testid="anywhere-result" ref={result} tabIndex={-1}>{phase.text}</pre>
+          {alert}
           <footer className="anywhere-actions">
-            <BasedButton label="Try again" variant="ghost" onClick={() => send(last.current)} />
+            <BasedButton label="Try again" variant="ghost" disabled={!!busy} onClick={() => send(last.current)} />
             <span className="anywhere-actions-end">
-              <BasedButton label="Copy" variant="secondary" onClick={() => void bridge.copy(phase.text).then(() => bridge.hide())} />
-              <BasedButton label={ctx.app ? `Insert into ${ctx.app}` : "Insert"} variant="primary" onClick={() => insert(phase.text)} />
+              <BasedButton label="Copy" variant="secondary" disabled={busy === "insert"} busy={busy === "copy"} onClick={() => take("copy", phase.text)} />
+              <BasedButton label={ctx?.app ? `Insert into ${ctx.app}` : "Insert"} variant="primary" disabled={busy === "copy"} busy={busy === "insert"} onClick={() => take("insert", phase.text)} />
             </span>
           </footer>
         </>
       ) : (
         <>
-          <BasedField label="What should Based write?" labelHidden placeholder={ctx.selection ? "What should happen to the selected text?" : "What should Based write?"}
+          <BasedField label="What should Based write?" labelHidden placeholder={ctx?.selection ? "What should happen to the selected text?" : "What should Based write?"}
             value={instruction} onChange={setInstruction} onEnter={() => send(instruction)} disabled={phase.name === "writing"} inputRef={input} autoFocus />
-          {phase.name === "error" ? <p className="anywhere-note" role="alert">{phase.message}</p> : null}
+          {alert}
           {phase.name === "writing" ? (
             <footer className="anywhere-actions">
               <p className="anywhere-note" role="status">Writing…</p>
@@ -157,8 +261,11 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
           ) : (
             <footer className="anywhere-actions">
               {quick.map((a) => <BasedButton key={a.id} label={a.label} variant="secondary" onClick={() => send(a.prompt)} />)}
-              {quick.length === 0 ? <p className="anywhere-note">{ctx.secure ? "Password field: Based read nothing." : ctx.own ? "You are in Based. In another app, Based also reads the field you are in." : "Based couldn't read this field. It still writes from your instruction."}</p> : null}
-              <span className="anywhere-actions-end"><BasedKeys keys="Esc" /></span>
+              {ctx && quick.length === 0 ? <p className="anywhere-note">{ctx.secure ? "Password field: Based read nothing." : ctx.own ? "You are in Based. In another app, Based also reads the field you are in." : "Based couldn't read this field. It still writes from your instruction."}</p> : null}
+              <span className="anywhere-actions-end">
+                <BasedKeys keys="Esc" />
+                <BasedButton label="Write" variant="primary" disabled={!instruction.trim()} onClick={() => send(instruction)} />
+              </span>
             </footer>
           )}
         </>

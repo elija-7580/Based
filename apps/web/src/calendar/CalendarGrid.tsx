@@ -8,7 +8,7 @@ import { dueDate, taskHint, taskKey, type DayTask } from "./dayTasks.js";
 import { MONTH_ROWS_MIN, shareRows, useMonthRows, weekRows } from "./monthRoom.js";
 import { Icon } from "../icons.js";
 import { ZOOM_MAX, ZOOM_MIN, type WorkHours } from "../shell/storage.js";
-import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
+import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, nextDay, place, range, shiftMonth, gridDays, shiftedEnd, startOfDay, weekDates, type Editor, type Task, type View } from "./planner.js";
 
 /** Steht eine Spalte neben der Woche, reicht der Tag: der Monat steht schon im Kopf. */
 const dayOnly = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric"});
@@ -34,6 +34,8 @@ interface GridProps {
   move:(e:CalendarEvent,start:number,end:number,copy?:boolean)=>void; movable:(e:CalendarEvent)=>boolean;
   /** Spalten (Tag, Woche) bzw. Zellen (Monat). `flow`: Monatsansicht mit eigener Wochenzahl, ohne festen Monat. */
   count:number; flow?:boolean; go:(day:number,view:View)=>void;
+  /** Alle Aufgaben eines Tages in der Liste; von dort führt ein Knopf zurück. */
+  showList:(day:number)=>void;
   /** `false`: die Wochenansicht zeigt Samstag und Sonntag nicht. */
   weekends?:boolean;
   task: { current:Task | undefined }; color:(id?:string)=>number;
@@ -95,12 +97,7 @@ const keyboard = (open:()=>void) => (e:React.KeyboardEvent<HTMLElement>)=>{
 };
 export function CalendarGrid(p:GridProps) {
   const {view,day,from,now,events,first}=p;
-  // Ohne Wochenenden fallen Samstag und Sonntag nur in der Wochenansicht weg; bleibt dabei kein Tag übrig, stehen alle da.
-  const days=useMemo(()=>{
-    const all=weekDates(from,view==="list"?7:p.count);
-    const work=view==="week" && p.weekends===false ? all.filter(d=>{const n=new Date(d).getDay(); return n!==0 && n!==6;}) : all;
-    return work.length ? work : all;
-  },[from,view,p.count,p.weekends]);
+  const days=useMemo(()=>gridDays(from,p.count,view,p.weekends),[from,view,p.count,p.weekends]);
   const today=startOfDay(now);
   const dragged=useRef<Drag | undefined>(undefined);
   const pointer=useRef("");
@@ -152,8 +149,15 @@ export function CalendarGrid(p:GridProps) {
   const selected=useRef<HTMLDivElement>(null);
   const zoneClock=useMemo(()=> p.zone ? new Intl.DateTimeFormat("en-GB",{hour:"2-digit",minute:"2-digit", timeZone:p.zone}):null,[p.zone]);
   const month=useRef<HTMLDivElement>(null);
+  // Ein voller Tag klappt an seinem Platz auf (Astra, 26.12.2026, Befund 22: „+4“ öffnete die Liste über sieben Tage, und
+  // Zurück verließ den Kalender). Monat und Tag bleiben, die Woche wird höher.
+  const [unfolded,setUnfolded]=useState<number>();
+  useEffect(()=>setUnfolded(undefined),[from,view]);
   // Eine volle Woche bekommt mehr Höhe, leere Wochen bleiben niedrig.
-  const weeks=useMemo(()=>view==="month" ? Array.from({length:Math.ceil(days.length/7)},(_,w)=>weekRows(days.slice(w*7,w*7+7).map(d=>dayEntries(events,d).length+(p.tasks?.get(d)?.length??0)))) : [],[view,days,events,p.tasks]);
+  const weeks=useMemo(()=>view==="month" ? Array.from({length:Math.ceil(days.length/7)},(_,w)=>{
+    const week=days.slice(w*7,w*7+7), total=(d:number)=>dayEntries(events,d).length+(p.tasks?.get(d)?.length??0);
+    return Math.max(weekRows(week.map(total)),unfolded!==undefined && week.includes(unfolded)?total(unfolded):0);
+  }) : [],[view,days,events,p.tasks,unfolded]);
   const monthRows=useMonthRows(month,view==="month",weeks);
   const yearDays=useMemo(()=>{
     const busy=new Set<number>();
@@ -207,7 +211,7 @@ export function CalendarGrid(p:GridProps) {
         {t.overdue && roomy ? <span className="t-meta cal-due-date">{dueDate(t)}</span> : null}
         {p.openTask && roomy ? <BasedIconButton label={"Open task: "+t.title} icon={<Icon name="forward" size={14} />} onClick={()=>p.openTask!(t)} /> : null}
       </div>)}
-      {rest && rows.length>limit ? <BasedButton label={"+"+(rows.length-limit)+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.go(d,"list")} /> : null}
+      {rest && rows.length>limit ? <BasedButton label={"+"+(rows.length-limit)+" more"} ariaLabel={"Show all "+rows.length+" tasks due "+keyForDay(d)} variant="ghost" onClick={()=>p.showList(d)} /> : null}
     </div>;
   };
   const picked=(e:CalendarEvent)=>p.group.has(eventKey(e))||undefined;
@@ -291,20 +295,22 @@ export function CalendarGrid(p:GridProps) {
     {days.slice(0,7).map(d=><span key={d} role="columnheader" className="t-meta">{weekday.format(d)}</span>)}
     {days.map((d,i)=>{
       const items=dayEntries(events,d);
-      // Die Zelle zeigt, was hineinpasst; was fehlt, steht als eine Zahl neben dem Datum und öffnet den Tag als Liste.
+      // Die Zelle zeigt, was hineinpasst; was fehlt, steht als eine Zahl neben dem Datum und klappt den Tag hier auf.
       const tasks=p.tasks?.get(d)?.length ?? 0;
-      const fits=shareRows(Math.max(MONTH_ROWS_MIN,monthRows[Math.floor(i/7)]??weeks[Math.floor(i/7)]!),items.length,tasks);
+      const open=unfolded===d;
+      const fits=open ? {events:items.length,tasks} : shareRows(Math.max(MONTH_ROWS_MIN,monthRows[Math.floor(i/7)]??weeks[Math.floor(i/7)]!),items.length,tasks);
       const shown=items.slice(0,fits.events);
       const hidden=items.length+tasks-fits.events-fits.tasks;
       // Keep a keyboard selection beyond the visible events in view.
       const selected=p.selected && items.find(e=>eventKey(e)===p.selected);
       if(selected && !shown.includes(selected)) shown[Math.max(0,shown.length-1)]=selected;
       return <div key={d} role="gridcell" aria-label={keyForDay(d)} className="cal-date" data-dim={(!p.flow && new Date(day).getMonth()!==new Date(d).getMonth())||undefined}
-        data-weekend={weekend(d)||undefined} data-over={over?.day===d||undefined} data-today={d===today||undefined} {...dropDay(d)}
+        data-weekend={weekend(d)||undefined} data-over={over?.day===d||undefined} data-today={d===today||undefined} data-unfolded={open||undefined} {...dropDay(d)}
         onClick={ev=>{ if(ev.target===ev.currentTarget && p.writable) p.edit({defaultStart:atMinutes(d,540)}); }}>
         {dayButton(d,true)}
         {shown.map(e=>chip(e,undefined,true))}
-        {hidden>0 ? <BasedButton label={"+"+hidden} ariaLabel={`Show all ${items.length+tasks} on ${keyForDay(d)}`} variant="ghost" onClick={()=>p.go(d,tasks>fits.tasks?"list":"day")} />:null}
+        {hidden>0 ? <BasedButton label={"+"+hidden} ariaLabel={`Show all ${items.length+tasks} on ${keyForDay(d)}`} variant="ghost" onClick={()=>setUnfolded(d)} />
+          : open ? <BasedIconButton label={`Show less on ${keyForDay(d)}`} icon={<Icon name="up" size={16} />} onClick={()=>setUnfolded(undefined)} />:null}
         {fits.tasks ? due(d,fits.tasks,false,false) : null}
         {items.length+tasks ? <span className="cal-mobile-count t-meta" data-conflict={items.some(e=>p.conflicts.has(eventKey(e)))||undefined}>{items.length+tasks}</span> : null}
       </div>;

@@ -25,12 +25,28 @@ export function projectBefore(p: Rec<ProjectData>, patch: ProjectPatch): Project
   };
 }
 
+/** So, wie der Kern es ablegt: ohne Leerraum am Rand, Seiten einmal, keine Seiten wie „nichts festgelegt“. */
+const kept = (v: unknown) => JSON.stringify(typeof v === "string" ? v.trim() : Array.isArray(v) ? (v.length ? [...new Set(v)] : null) : v);
+
 export async function changeProject(client: StoreClient, project: Rec<ProjectData>, patch: ProjectPatch): Promise<void> {
   const before = projectBefore(project, patch);
   if (!Object.keys(before).length) return;
   const write = (p: ProjectPatch) => client.agents({ op: "updateProject", id: project.id, patch: p });
+  /** Setzt `to`, aber nur in den Feldern, die noch auf `from` stehen: Was seither jemand anders eintrug, bleibt. */
+  const swap = async (from: ProjectPatch, to: ProjectPatch) => {
+    const list = await client.agents<readonly Rec<ProjectData>[] | undefined>({ op: "projects" });
+    const now = Array.isArray(list) ? list.find((p) => p.id === project.id) : undefined;
+    if (!now) return write(to);
+    const is = projectBefore(now, patch);
+    const mine = Object.fromEntries(Object.entries(to).filter(([k]) => kept(is[k as keyof ProjectPatch]) === kept(from[k as keyof ProjectPatch]))) as ProjectPatch;
+    if (!Object.keys(mine).length) throw new Error("It has changed since.");
+    return write(mine);
+  };
   const job = write(patch);
+  // Lehnt der Kern die Änderung ab, gibt es nichts zurückzunehmen: `before` überschriebe sonst, was seither kam.
+  let failed = false;
+  const settled = job.catch(() => { failed = true; });
   // Sofort anmelden, nicht erst mit der Antwort: ⌘Z direkt danach geht so nicht verloren.
-  offerUndo(undefined, async () => { await job.catch(() => undefined); await write(before); }, { label: `Changed “${project.name}”`, redo: () => write(patch) });
+  offerUndo(undefined, async () => { await settled; if (!failed) await swap(patch, before); }, { label: `Changed “${project.name}”`, valid: () => !failed, redo: () => swap(before, patch) });
   await job;
 }

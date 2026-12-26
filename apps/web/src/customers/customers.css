@@ -9,13 +9,15 @@
 .cust-list { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .cust-list ul { list-style: none; margin: 0; }
 .cust-list > .group.lines .cust-text { flex-direction: row; align-items: baseline; gap: var(--space-3); }
-.cust-list > .group.lines .cust-name { flex: none; max-width: 60%; }
+/* Der Name bekommt zuerst Platz, die Adresse, was übrig ist: vorher kürzten beide, obwohl rechts Spalten leer standen. */
+.cust-list > .group.lines .cust-name { flex: 0 0 auto; max-width: 78%; }
+.cust-list > .group.lines .cust-text > .t-desc { flex: 1 1 0; }
 .cust-list > .group.lines .cust-name strong { display: block; white-space: nowrap; font-weight: var(--type-label-weight); }
 .cust-list li { display: block; min-width: 0; }
 /* Spaltenköpfe: sortieren per Klick; dieselben Spalten wie die Zeilen darunter. */
 .cust-head { border-bottom: 1px solid var(--line); min-height: var(--control-md); display: flex; align-items: center; gap: var(--space-3); padding: 0 var(--space-1); user-select: none; }
 .cust-head .cust-col-main { flex: 1; min-width: 0; }
-.cust-col-side { flex: none; width: calc(var(--space-8) * 3); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cust-col-side { flex: none; width: clamp(calc(var(--space-8) * 3), 24%, calc(var(--space-8) * 5)); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cust-col-time { flex: none; width: calc(var(--space-8) * 3); text-align: right; white-space: nowrap; user-select: none; }
 .cust-head .cust-col-time { display: flex; justify-content: flex-end; }
 .cust-list a.row { color: inherit; text-decoration: none; }

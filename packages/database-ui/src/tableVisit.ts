@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { createContext, type RefObject } from "react";
+import type { SystemPlace } from "./layouts/SystemViews.js";
 import type { CellPos, CellRange } from "./logic/cellRange.js";
 
 export interface TableVisit {
@@ -24,6 +25,8 @@ interface Visit {
   position?: TableVisit | undefined;
   row: string;
   scrolls: { left: number; top: number }[];
+  /** Was in einem Diagramm, auf einer Karte oder in einem Dashboard der iPhone-App offen war. */
+  place?: SystemPlace;
 }
 export const visits = new WeakMap<object, Visit>();
 

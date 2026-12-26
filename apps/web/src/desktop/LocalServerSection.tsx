@@ -24,7 +24,12 @@ import { connectSync } from "../shell/serverChange.js";
 import { syncConfig } from "../shell/storage.js";
 import { localServer, PLACES } from "./localServer.js";
 
-const STATUS: Record<string, string> = { off: "Off", starting: "Starting…", running: "Running", failed: "Stopped with an error", unavailable: "Only in the desktop app" };
+const STATUS: Record<string, string> = { off: "Off", starting: "Starting…", running: "Running", stopping: "Stopping…", failed: "Stopped with an error", unavailable: "Only in the desktop app" };
+
+/** Die Einstellungen dieses Macs ließen sich nicht ablegen (Speicher voll oder gesperrt). */
+function Unsaved() {
+  return <Text type="supporting" color="secondary" role="alert" data-testid="local-server-unsaved">Based couldn't save your last change. It applies until you quit Based; after that the previous setting is back. Free up storage and change it again.</Text>;
+}
 
 /** „Details“ auf- und zuklappen – derselbe Knopf wie „Steps“ bei den Hängern. */
 export function DetailsToggle({ open, onToggle, what }: { open: boolean; onToggle: () => void; what: string }) {
@@ -93,6 +98,7 @@ function LocalServerSection({ client, navigate }: SettingsSectionProps) {
           </HStack>
         </Row>
         {nodeProblem ? <Text type="supporting" color="secondary" role="status" data-testid="node-status">{s.node!.message}</Text> : null}
+        {s.unsaved ? <Unsaved /> : null}
         {running && !current ? (
           <Row label="Sync this app with it" hint="Use this workspace for your phone, local agents and the terminal command. Review existing data before merging.">
             <BasedButton label="Use for sync" onClick={() => void useForSync()} />
@@ -162,6 +168,7 @@ function ComputerToolsSection({ client }: SettingsSectionProps) {
         }
       />
       {s.cli.message ? <Text type="supporting" color="secondary" role="status" data-testid="cli-status">{s.cli.message}</Text> : null}
+      {s.unsaved ? <Unsaved /> : null}
       <CloudFoldersGroup client={client} />
       <ICloudGroup />
     </VStack>

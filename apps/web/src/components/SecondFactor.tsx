@@ -16,6 +16,9 @@ export interface SecondFactor {
   /** Fehler der Anfrage in Text; "" heißt: das Feld steht jetzt da, mehr ist nicht zu sagen. */
   explain: (e: unknown, fallback: string) => string;
   reset: () => void;
+  /** Was im Feld steht, für die iPhone-App, die es selbst zeichnet. */
+  code: string;
+  setCode: (code: string) => void;
   field: (o: { disabled: boolean; onEnter?: () => void }) => ReactNode;
 }
 
@@ -36,6 +39,7 @@ export function useSecondFactor(): SecondFactor {
       return e instanceof Error && e.message ? e.message : fallback;
     },
     reset: () => { asked.current = false; setNeeded(false); setCode(""); },
+    code, setCode,
     field: ({ disabled, onEnter }) => needed ? (
       <BasedField label="Code from your authenticator app" autoComplete="one-time-code" autoFocus value={code} onChange={setCode} disabled={disabled} {...(onEnter ? { onEnter } : {})}
         hint="Six digits. A recovery code works too." />

@@ -168,3 +168,5 @@ html[data-phone] .shell [data-step="start"] .desk { --unit: 0.039rem; }
 html[data-phone] .shell:has(.panel .welcome) .phone-dock:not(:has(dialog[open])) { display: none; }
 /* Über dem Tisch verblasst nichts: Er ist die Farbe hinter der Uhr. */
 html[data-native-bars] .shell[data-phone]:has(.welcome)::before { display: none; }
+/* Zeichnet SwiftUI den Einstieg (mobile/nativeStart.ts), liegt er über allem. Weicht er einem Fenster des Webs, steht hier nur der Grund. */
+html[data-native-start] .content.welcome { visibility: hidden; }

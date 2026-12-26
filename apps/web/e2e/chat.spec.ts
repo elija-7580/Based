@@ -84,6 +84,8 @@ async function lisbonFlow(page: Page) {
   await expect(card).toHaveAttribute("data-status", "waiting");
   await input(page).fill("");
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  // Allow wartet, bis dasteht, was sich ändern würde
+  await expect(approval.getByRole("button", { name: /^Allow/ })).toBeEnabled();
   await page.keyboard.press("y");
   await expect(card).toHaveAttribute("data-status", "done");
   await expect(page.getByRole("treeitem", { name: "Lisbon trip" })).toBeVisible();

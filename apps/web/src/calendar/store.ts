@@ -35,6 +35,8 @@ export interface CalendarInfo {
 export interface CalendarState {
   /** Die Abos sind aus der Ablage gelesen. */
   loaded: boolean;
+  /** Die Ablage ließ sich nicht lesen: die Abos sind gerade unbekannt. */
+  unreadable?: boolean;
   loading: boolean;
   calendars: CalendarInfo[];
   /** Termine aller Abos im Fenster der Startseite, nach Beginn. */
@@ -113,6 +115,8 @@ export class CalendarStore {
   private texts = new Map<string, { text: string; ics: ICSCalendar }>();
   private status = new Map<string, { fetchedAt?: number; error?: string; events?: number }>();
   private loadOnce: Promise<void> | undefined;
+  /** Die Ablage ließ sich nicht lesen: die Abos sind unbekannt, nicht leer. Bis sie lesbar ist, wird nichts geschrieben. */
+  private unreadable = false;
   private running: Promise<void> | undefined;
   private lastRefresh = 0;
 
@@ -172,15 +176,31 @@ export class CalendarStore {
   /** Abos aus der verschlüsselten Ablage lesen (einmal). */
   load(): Promise<void> {
     return (this.loadOnce ??= (async () => {
+      let raw: string | undefined;
       try {
-        const raw = await this.vault().getSecret(SECRET);
+        raw = await this.vault().getSecret(SECRET);
+        this.unreadable = false;
+      } catch {
+        // Ein leerer Stand überschriebe beim nächsten Speichern alle Abos: beim nächsten Aufruf noch einmal lesen.
+        this.unreadable = true;
+        this.loadOnce = undefined;
+        this.publish({ loaded: true, unreadable: true });
+        return;
+      }
+      try {
         const list = raw ? (JSON.parse(raw) as unknown) : [];
         if (Array.isArray(list)) this.links = list.filter((l): l is CalendarLink => typeof l?.id === "string" && typeof l?.name === "string" && typeof l?.url === "string").map((l) => ({ id: l.id, name: l.name, url: l.url, ...(l.paused === true ? { paused: true as const } : {}) })).slice(0, CALENDAR_MAX);
       } catch {
-        this.links = []; // Ablage nicht lesbar: wie ohne Abos
+        this.links = []; // Inhalt beschädigt: wie ohne Abos
       }
-      this.publish({ loaded: true });
+      this.publish({ loaded: true, unreadable: false });
     })());
+  }
+
+  /** Vor jeder Änderung an den Abos: sie müssen gelesen sein. */
+  private async loadToChange(): Promise<void> {
+    await this.load();
+    if (this.unreadable) throw new Error("Your saved calendars could not be read. Nothing was changed. Try again.");
   }
 
   private async save() { await this.vault().setSecret(SECRET, this.links.length ? JSON.stringify(this.links) : undefined); }
@@ -209,7 +229,7 @@ export class CalendarStore {
 
   /** Abo anlegen: die Adresse wird einmal geholt und geprüft, erst dann gespeichert. */
   async add(input: { name?: string; url: string; everywhere?: boolean }): Promise<CalendarInfo> {
-    await this.load();
+    await this.loadToChange();
     const norm = normalizeCalendarURL(input.url);
     if ("problem" in norm) throw new Error(norm.problem);
     if (this.all().length >= CALENDAR_MAX) throw new Error(`You can connect up to ${CALENDAR_MAX} calendars.`);
@@ -235,7 +255,7 @@ export class CalendarStore {
 
   /** Einen Link dieses Geräts an den Based-Server geben; danach liegt er nur noch dort. */
   async share(id: string): Promise<void> {
-    await this.load();
+    await this.loadToChange();
     const link = this.links.find((l) => l.id === id);
     if (!link || !this.opts.shared) return;
     let kept = true;
@@ -252,7 +272,7 @@ export class CalendarStore {
   }
 
   async remove(id: string): Promise<void> {
-    await this.load();
+    await this.loadToChange();
     if (this.isShared(id)) await this.opts.shared!.removeCalendar(id);
     this.links = this.links.filter((l) => l.id !== id);
     this.forget(id);
@@ -262,7 +282,7 @@ export class CalendarStore {
 
   /** Anhalten oder fortsetzen. Angehalten: keine Termine, kein Abruf; die Adresse bleibt gespeichert. */
   async setPaused(id: string, paused: boolean): Promise<void> {
-    await this.load();
+    await this.loadToChange();
     const link = this.all().find((l) => l.id === id);
     if (!link || Boolean(link.paused) === paused) return;
     if ("shared" in link) await this.opts.shared!.putCalendar(id, { name: link.name, paused });

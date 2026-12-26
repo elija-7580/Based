@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-226: Aufnahme im Browser/Tauri – Mikrofon über getUserMedia + MediaRecorder, optional Tab-/Systemton über
 // getDisplayMedia (nur Chromium liefert dort Ton). Mikrofon und geteilter Ton sind getrennte Spuren (Me / Others).
 // Live-Stücke gehen jede Sekunde an den Transcriber; nach dem Stop gibt es je Spur eine Datei.
@@ -127,39 +129,51 @@ export async function startBrowserCapture(opts: CaptureOptions): Promise<AudioCa
   const clockRef: { seconds?: () => number } = {};
   const mic = await devices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   const streams = [mic];
-  const mime = pickMime();
-  const recorder = (s: MediaStream) => new MediaRecorder(s, { audioBitsPerSecond: SPEECH_BITS, ...(mime ? { mimeType: mime } : {}) });
-  const tracks: Track[] = [{ role: "microphone", recorder: recorder(mic), parts: [], lastEnd: 0 }];
-  let warning: string | undefined;
   let native: NativeSystemTrack | undefined;
-  if (opts.systemAudio && isTauri()) {
-    // Mac-App: Systemton aus der Hülle (Core-Audio-Tap), kein Teilen-Dialog.
-    try {
-      native = await startNativeSystemAudio({
-        seconds: () => clockRef.seconds?.() ?? 0,
-        onChunk: (c) => opts.onChunk({ role: "system", ...c }),
-        onWarning: opts.onWarning,
-      });
-    } catch (e) {
-      const why = e instanceof Error ? e.message : typeof e === "string" ? e : "System audio couldn't start.";
-      warning = `${why} Only your microphone is recorded.`;
-    }
-  } else if (opts.systemAudio) {
-    try {
-      const shared = await devices.getDisplayMedia({ video: true, audio: true });
-      streams.push(shared);
-      const audio = shared.getAudioTracks();
-      if (audio.length === 0) {
-        for (const tr of shared.getTracks()) tr.stop();
-        warning = "No audio was shared, so only your microphone is recorded. Tick “Share audio” when choosing the tab.";
-      } else {
-        tracks.push({ role: "system", recorder: recorder(new MediaStream(audio)), parts: [], lastEnd: 0 });
-      }
-    } catch {
-      warning = "Sharing was cancelled, so only your microphone is recorded.";
-    }
+  try {
+    return await begin();
+  } catch (e) {
+    // Scheitert der Rekorder, darf das Mikrofon (und der geteilte Ton) nicht weiterlaufen: niemand hielte es mehr an.
+    for (const s of streams) for (const tr of s.getTracks()) tr.stop();
+    void native?.stop().catch(() => undefined);
+    throw e;
   }
-  const capture = new BrowserCapture(tracks, streams, warning, opts.onChunk, native);
-  clockRef.seconds = () => capture.elapsed();
-  return capture;
+
+  async function begin(): Promise<AudioCapture> {
+    const mime = pickMime();
+    const recorder = (s: MediaStream) => new MediaRecorder(s, { audioBitsPerSecond: SPEECH_BITS, ...(mime ? { mimeType: mime } : {}) });
+    const tracks: Track[] = [{ role: "microphone", recorder: recorder(mic), parts: [], lastEnd: 0 }];
+    let warning: string | undefined;
+    if (opts.systemAudio && isTauri()) {
+      // Mac-App: Systemton aus der Hülle (Core-Audio-Tap), kein Teilen-Dialog.
+      try {
+        native = await startNativeSystemAudio({
+          seconds: () => clockRef.seconds?.() ?? 0,
+          onChunk: (c) => opts.onChunk({ role: "system", ...c }),
+          onWarning: opts.onWarning,
+        });
+      } catch (e) {
+        const why = e instanceof Error ? e.message : typeof e === "string" ? e : "System audio couldn't start.";
+        warning = `${why} Only your microphone is recorded.`;
+      }
+    } else if (opts.systemAudio) {
+      try {
+        const shared = await devices!.getDisplayMedia({ video: true, audio: true });
+        streams.push(shared);
+        const audio = shared.getAudioTracks();
+        if (audio.length === 0) {
+          for (const tr of shared.getTracks()) tr.stop();
+          warning = "No audio was shared, so only your microphone is recorded. Tick “Share audio” when choosing the tab.";
+        } else {
+          tracks.push({ role: "system", recorder: recorder(new MediaStream(audio)), parts: [], lastEnd: 0 });
+        }
+      } catch {
+        for (const s of streams.splice(1)) for (const tr of s.getTracks()) tr.stop();
+        warning = "Sharing was cancelled, so only your microphone is recorded.";
+      }
+    }
+    const capture = new BrowserCapture(tracks, streams, warning, opts.onChunk, native);
+    clockRef.seconds = () => capture.elapsed();
+    return capture;
+  }
 }

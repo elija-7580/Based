@@ -182,7 +182,8 @@ const HEIGHT_SCRIPT = `<script>(()=>{let last=-1,lastVh=-1,lastOver=null,bound=f
 
 /** Inhalt des Rahmens: CSP vorneweg, Grundstil in Based-Optik, Höhenmeldung, dann der Code (der alles überschreiben darf). */
 export function htmlPreviewDoc(code: string, theme?: HtmlPreviewTheme): string {
-  return `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_CSP}">` +
+  // Die iPhone-App zeigt das Dokument ohne Rahmen: ohne diese Breite rechnet iOS mit 980 px, und die Schrift wird winzig.
+  return `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta http-equiv="Content-Security-Policy" content="${HTML_PREVIEW_CSP}">` +
     (theme ? baseStyle(theme, isHtmlDocument(code)) : "") + HEIGHT_SCRIPT + code;
 }
 

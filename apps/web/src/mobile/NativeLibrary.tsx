@@ -21,15 +21,18 @@ export interface NativeLibraryProps {
   onFavorite: (item: LibraryItem) => void; onDuplicate: (id: string) => void; onMove: (id: string) => void; onTrash: (id: string) => void;
 }
 
+/** Die Geschwister der Library, dieselben wie in components/LibraryTabs.tsx. */
+export const libraryAreas = (): NativeChoice[] => [
+  { id: "library", label: "Pages" }, ...(commandVisible("customers") ? [{ id: "customers", label: "People" }] : []), ...(featureVisible("graph") ? [{ id: "graph", label: "Graph" }] : []),
+  ...(featureVisible("meetings") && !commandVisible("calls") ? [{ id: "meetings", label: "Meetings" }] : []),
+];
+
 const KIND = { page: "Page", database: "Database", row: "Row" } as const;
 
 export function NativeLibrary(p: NativeLibraryProps) {
   const [limit, setLimit] = useState(PAGE);
   const rows = nativeRows(), now = new Date();
-  const areas: NativeChoice[] = !p.onArea ? [] : [
-    { id: "library", label: "Pages" }, ...(commandVisible("customers") ? [{ id: "customers", label: "People" }] : []), ...(featureVisible("graph") ? [{ id: "graph", label: "Graph" }] : []),
-    ...(featureVisible("meetings") && !commandVisible("calls") ? [{ id: "meetings", label: "Meetings" }] : []),
-  ];
+  const areas = p.onArea ? libraryAreas() : [];
   const menus: Record<string, Pick> = { place: p.place, sort: p.sort, order: p.order };
   const chosen = (m: Pick) => m.options.map((o) => ({ ...o, on: o.id === m.value }));
   useNativePart("list", p.loading ? undefined : {

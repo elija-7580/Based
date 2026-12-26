@@ -20,6 +20,7 @@ import { appIdentity, checkForUpdates, isMobileShell, isTauri, openExternal, typ
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
+import { anyDirtyDraft } from "../../shell/draftGuard.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { inspectWorkspace, joinTarget } from "../../shell/join.js";
 import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
@@ -39,6 +40,7 @@ import { weekStartForLocale } from "@based/core";
 import { Group, Note, Row, Value } from "./parts.js";
 import { BackupStatusRow } from "./BackupStatusRow.js";
 import { AccountGroup } from "./AccountGroup.js";
+import { sessionKey } from "./SignInSecurity.js";
 import { MembersGroup } from "./MembersGroup.js";
 import { CompanyLoginGroup } from "./CompanyLoginGroup.js";
 import { useCompanyLabel, useCompanySignIn } from "../../components/CompanySignIn.js";
@@ -111,6 +113,13 @@ function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) 
   );
 }
 
+const sameAddress = (url: string) => url.trim().replace(/\/+$/, "");
+/** Ist das noch die gespeicherte Verbindung dieses Geräts? */
+const isCurrent = (config: { url: string; token: string }) => {
+  const now = syncConfig.get();
+  return !!now && sameAddress(now.url) === sameAddress(config.url) && now.token === config.token;
+};
+
 /** Sync-Server (Sync v2): URL und Token; leer = nur auf diesem Gerät. */
 function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const status = state.status;
@@ -134,7 +143,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const [saving, setSaving] = useState(false);
   const ticket = !connected && token.startsWith("bdp_");
   // Based-Konto (21.12.2026): hat der Server eines, steht statt des Tokens die Anmeldung mit E-Mail und Passwort da.
-  const [account, setAccount] = useState<AccountInfo>();
+  // Was das Konto darf, gilt nur für die Anmeldung, mit der gefragt wurde: nach einem Wechsel zählt es nicht mehr.
+  const [known, setKnown] = useState<{ session: string; info: AccountInfo | undefined }>();
+  const account = saved && known?.session === sessionKey(saved) ? known.info : undefined;
   const [byAccount, setByAccount] = useState(false);
   const [chosen, setChosen] = useState(false);
   const [login, setLogin] = useState("");
@@ -153,14 +164,13 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setByAccount(true); }), 400);
     return () => { live = false; clearTimeout(timer); };
   }, [connected, ticket, chosen, saving, typedToken, url]);
-  useEffect(() => { if (!connected) setAccount(undefined); }, [connected]);
   const signingIn = byAccount && !ticket && !connected;
   const second = useSecondFactor();
   const companyName = useCompanyLabel(url, signingIn && !recover);
   const signedIn = (device: { url: string; token: string }) => {
-    setPassword("");
-    setCode("");
-    setRecover(false);
+    forgetCredentials();
+    // Während der Anmeldung hat ein anderes Fenster verbunden: dabei bleibt es.
+    if (syncConfig.get()) return setError("This device is already connected. Nothing changed.");
     // Ein Mitglied sieht nur Freigegebenes: das öffnet getrennt von dem Arbeitsbereich, der auf diesem Gerät liegt.
     if (isMemberSession(device)) return void openAsMember(device);
     setToken(device.token);
@@ -168,6 +178,16 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     void apply({ ...device, ...liveText });
   };
   const company = useCompanySignIn((device) => { if (device) signedIn(device); });
+  // Passwort, Wiederherstellungs-Code, zweiter Faktor und eine offene Firmen-Anmeldung gelten dem Server, für den sie
+  // eingegeben wurden. Mit einer anderen Adresse sind sie weg; die Felder selbst bleiben stehen.
+  const forgetCredentials = () => {
+    setPassword("");
+    setCode("");
+    setRecover(false);
+    second.reset();
+    company.cancel();
+  };
+  useEffect(() => forgetCredentials(), [saved]);
   useInvitation((invitation) => {
     if (saving || isGuest()) return;
     setReview(false);
@@ -175,6 +195,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       setError("This device is already connected. Nothing changed. To switch servers, disconnect first and create a new link.");
       return;
     }
+    forgetCredentials();
     setError("error" in invitation ? invitation.error : undefined);
     setURL("config" in invitation ? invitation.config.url : "");
     setToken("config" in invitation ? invitation.config.token : "");
@@ -182,8 +203,10 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const changeAddress = (input: string) => {
     const pair = parsePairingLink(input);
     const invalid = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    const next = pair?.url ?? (invalid ? "" : input);
+    if (pair || sameAddress(next) !== sameAddress(url)) forgetCredentials();
     setToken(pair?.token ?? "");
-    setURL(pair?.url ?? (invalid ? "" : input));
+    setURL(next);
     setError(invalid ? "Invalid link. Create a fresh link on your other device." : undefined);
   };
   const apply = async (input: ReturnType<typeof syncConfig.get> | "local") => {
@@ -222,16 +245,18 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         const first = !connected;
         if (await connectSync(client, value) && first) {
           const refused = await connectionRefused(value);
-          if (refused) {
-            await syncConfig.save(undefined);
+          // Die Antwort gilt nur dieser Verbindung; eine inzwischen andere bleibt.
+          if (refused && isCurrent(value)) {
             await client.setSync(undefined);
+            await syncConfig.save(undefined);
             setURL(value.url);
             setError(refused);
           }
         }
       } else {
-        await syncConfig.save(undefined);
+        // Erst wirklich trennen, dann vergessen: scheitert das Trennen, steht hier weiter „verbunden“ statt eines falschen Stands.
         await client.setSync(undefined);
+        await syncConfig.save(undefined);
       }
     } catch (error) {
       setError(input === "local" ? "Could not connect to the local server. Check its status below." : checking && error instanceof Error ? error.message : "Could not apply sync settings. Check device storage and reload to see the saved connection.");
@@ -341,8 +366,14 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       {/* Stand der Sicherungen (26.12.2026): gleich unter der Verbindung, damit ein Fehlschlag auffällt. Der eigene lokale
           Server zeigt seine Sicherungen unter „This computer“. */}
       {saved && !denied && !ownLocal && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <BackupStatusRow key={"backups" + saved.url + saved.token} server={saved} /> : null}
-      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={setAccount} denied={denied}
-        onSession={async (token) => { if (isMemberSession({ ...saved, token })) return openAsMember({ url: saved.url, token }); await connectSync(client, { ...saved, token }); }} onSignedOut={disconnect} /> : null}
+      {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={(info, from) => setKnown({ session: sessionKey(from), info })} denied={denied}
+        onSession={async (token) => {
+          // Die Antwort gilt der Anmeldung, aus der heraus gefragt wurde: nicht zu einem getrennten Server zurückkehren und
+          // keine neuere Anmeldung am selben ersetzen.
+          if (!isCurrent(saved)) return;
+          if (isMemberSession({ ...saved, token })) return openAsMember({ url: saved.url, token });
+          await connectSync(client, { ...saved, token });
+        }} onSignedOut={() => { if (isCurrent(saved)) disconnect(); }} /> : null}
       {saved && !denied && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <>
         {/* Geräte koppeln (QR-Code) und Geräteliste: bei jedem Server, den dieses Gerät verwalten darf. Vorher nur bei
             https-Adressen; ein Server im Tailnet (http://100.x…) hatte dann weder QR-Code noch „Revoke“. */}
@@ -373,6 +404,21 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
   const [saving, setSaving] = useState(false);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [convert, setConvert] = useState(false);
+  const [converting, setConverting] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  // Die Umstellung lädt neu. Erst wenn alles gespeichert ist, und nie, solange der Workspace nur im Speicher liegt.
+  const reloadConverted = async () => {
+    if (converting || !client.getState().status.persistent) return;
+    setConverting(true);
+    try {
+      if (client.unsavedWrites) await client.settled();
+      if (!client.getState().status.persistent) return;
+      // Ein offener Entwurf (Datei, Termin, Kundin daneben) ginge mit dem Neuladen verloren: erst dort speichern oder verwerfen.
+      if (anyDirtyDraft()) { setUnsaved(true); setConvert(false); return; }
+      propertyRecordsSetting.set(true);
+      location.reload();
+    } finally { setConverting(false); }
+  };
   // BSD-220: Echtzeit-Text. Gilt für Seiten, die danach geöffnet werden.
   const changeCollab = (on: boolean) => {
     const cur = syncConfig.get();
@@ -389,16 +435,18 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
         value={connected && collab} isDisabled={saving || !connected} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
       <Row label="Database columns" hint={status.propertyRecords
         ? "Devices can edit different columns simultaneously. Older versions of Based can’t open this workspace."
+        : !status.persistent ? "Converting reloads Based. This workspace isn't saved on this device, so its changes would be lost."
         : "Editing separate columns on two devices at once can overwrite one change."}>
         {status.propertyRecords
           ? <Value testID="property-records-status">Synced one by one</Value>
-          : <BasedButton label="Convert…" onClick={() => setConvert(true)} />}
+          : <BasedButton label="Convert…" disabled={!status.persistent} onClick={() => { setUnsaved(false); setConvert(true); }} />}
       </Row>
+      {unsaved ? <p role="alert" className="dialog-error">Something open in another view isn't saved yet. Save or discard it, then convert.</p> : null}
       {featureVisible("fastStart") && status.persistent ? <Switch label="Fast start (beta)" description="Load page content on demand. Applies after you restart Based."
         value={fastStart} onChange={(on: boolean) => { setFastStart(on); lazyStoreSetting.set(on); }} labelPosition="start" labelSpacing="spread" width="100%" data-testid="fast-start" /> : null}
-      <BasedConfirm open={convert} onClose={() => setConvert(false)} title="Store each column on its own?"
+      <BasedConfirm open={convert && status.persistent} busy={converting} onClose={() => setConvert(false)} title="Store each column on its own?"
         description="Based converts this workspace once and reloads. Rows and pages are not touched, and a copy of every database is kept. After this, older versions of Based and a server that has not been converted can't sync with this device. Convert the server first."
-        actionLabel="Convert and reload" onConfirm={() => { propertyRecordsSetting.set(true); location.reload(); }} />
+        actionLabel="Convert and reload" onConfirm={reloadConverted} />
     </Group>
   );
 }

@@ -16,10 +16,22 @@ import type { SyncConfig } from "../worker/protocol.js";
 export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
   const ls = localServer();
   const s = useSyncExternalStore(ls.subscribe, ls.getState);
-  const [devices, setDevices] = useState<{ id: string; name: string; createdAt: number; lastSeenAt?: number }[]>([]);
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [error, setError] = useState("");
   const running = s.status === "running";
-  const load = useCallback(() => { if (running) ls.devices().then(setDevices, () => setDevices([])); }, [ls, running]);
-  useEffect(load, [load]);
+  const [removing, setRemoving] = useState<string>();
+  const load = useCallback(async () => {
+    if (!running) return;
+    try { setDevices(await ls.devices()); setError(""); } catch { setError("Could not load devices. Check the local server and try again."); }
+  }, [ls, running]);
+  useEffect(() => { void load(); }, [load]);
+  const remove = async (device: Device) => {
+    setRemoving(device.id);
+    setError("");
+    try { await ls.removeDevice(device.id); await load(); }
+    catch { setError(`Could not revoke access for ${device.name}. It may still be able to connect. Check the local server and try again.`); }
+    finally { setRemoving(undefined); }
+  };
   const urls = s.tailnetUrls;
   const [retrying, setRetrying] = useState(false);
   return (
@@ -45,16 +57,17 @@ export function TailnetGroup({ syncing = true }: { syncing?: boolean } = {}) {
         )
       ) : null}
       {s.tailnet && running && urls && urls.length > 0 ? (
-        <AddDevice key={urls[0]} address={urls[0]!} access={() => ls.syncConfig()} onChange={load} />
+        <AddDevice key={urls[0]} address={urls[0]!} access={() => ls.syncConfig()} onChange={() => void load()} />
       ) : null}
       {running && devices.length > 0 ? (
         <List aria-label="Paired devices" data-testid="tailnet-devices">
           {devices.map((d) => (
             <ListItem key={d.id} label={d.name} description={d.lastSeenAt ? `Last seen ${relative(new Date(d.lastSeenAt))}` : `Paired ${relative(new Date(d.createdAt))}`}
-              endContent={<BasedButton label="Revoke" variant="ghost" onClick={() => void ls.removeDevice(d.id).then(load)} />} />
+              endContent={<BasedButton label="Revoke" ariaLabel={"Revoke " + d.name} variant="ghost" disabled={removing !== undefined} onClick={() => void remove(d)} />} />
           ))}
         </List>
       ) : null}
+      {running && error ? <Text type="supporting" role="alert">{error}</Text> : null}
     </Group>
   );
 }
@@ -77,8 +90,13 @@ export function orderDevices<T extends Device>(devices: readonly T[], current: s
 /**
  * Geräte koppeln und verwalten an einem Server, mit dem dieses Gerät als Verwalter verbunden ist (Haupt-Token oder
  * über das Konto angemeldet). Dieselben Bedienelemente wie am lokalen Server der Mac-App.
+ * Rückfrage, Kopplung und Einmal-Link gelten nur für die Verbindung, an der sie begonnen wurden: eine andere fängt leer an.
  */
 export function WebDevices({ server }: { server: SyncConfig }) {
+  return <ServerDevices key={server.url + "\n" + server.token} server={server} />;
+}
+
+function ServerDevices({ server }: { server: SyncConfig }) {
   const [devices, setDevices] = useState<Device[]>();
   const [current, setCurrent] = useState<string>();
   const [revoke, setRevoke] = useState<Device>();

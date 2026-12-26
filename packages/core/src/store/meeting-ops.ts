@@ -30,23 +30,26 @@ function freshBlock(store: WorkspaceStore, type: string, parent: string, sk: str
   return b;
 }
 
+/** Uhrzeit in Titeln, wie überall in Based: „15:05“, nicht „3:05 PM“ (Befund 63, 26.12.2026). Alte Titel bleiben, wie sie sind. */
+const clockOf = (date: Date) => date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
 export function meetingTitleFor(date: Date): string {
   const d = date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  const t = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const t = clockOf(date);
   return `Meeting notes — ${d}, ${t}`;
 }
 
 /** Titel einer Sprachnotiz von der Apple Watch (apps/watch): wie `meetingTitleFor`, mit der Zeit der Aufnahme. */
 export function voiceNoteTitleFor(date: Date): string {
   const d = date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  const t = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const t = clockOf(date);
   return `Voice note — ${d}, ${t}`;
 }
 
 /** Vorläufiger Titel einer Sprachnotiz aus der App, bis der Text da ist: ohne Jahr, damit er am Handy in eine Zeile passt. */
 export function captureVoiceTitleFor(date: Date): string {
   const d = date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-  const t = date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  const t = clockOf(date);
   return `Voice note — ${d}, ${t}`;
 }
 

@@ -71,14 +71,14 @@ export function CloudFoldersGroup({ client }: { client: StoreClient }) {
       {state.cloudFolders.map((item) => <Row key={item.path} label={providers.find((p) => p.id === item.provider)?.label ?? "Folder"} hint={item.path}>
         {(item.provider === "icloud" || item.provider === "google") && <BasedButton label={"Server agents · " + (item.backgroundAgents?.length ?? 0)} disabled={busy || state.status === "starting"}
           onClick={() => void openAgents(item)} />}
-        <BasedButton variant="ghost" label="Disconnect" disabled={busy} onClick={() => void change(state.cloudFolders.filter((other) => other.path !== item.path))} />
+        <BasedButton variant="ghost" label="Disconnect" ariaLabel={"Disconnect " + item.path} disabled={busy} onClick={() => void change(state.cloudFolders.filter((other) => other.path !== item.path))} />
       </Row>)}
       {editing && <BasedDialog open title="Server agents" subtitle={editing.path} onClose={() => setEditing(undefined)}
         actions={<><BasedButton variant="ghost" label="Cancel" onClick={() => setEditing(undefined)} />
           <BasedButton variant="primary" label="Save and restart" onClick={() => {
             const backgroundAgents = selected.filter(id => agents.some(a => a.id === id));
             setEditing(undefined);
-            void change(state.cloudFolders.map(f => f === editing ? { ...f, backgroundAgents } : f));
+            void change(state.cloudFolders.map(f => f.path === editing.path ? { ...f, backgroundAgents } : f));
           }} /></>}>
         <section className="fields">
           <p className="t-desc">Allow these agents to read this folder and its subfolders in runs on this server. Contents may be sent to your AI provider. The server must be running.</p>

@@ -18,9 +18,13 @@ import { afterConnect, offerStatus, withoutBundled, withoutBundles } from "./pro
 import { openOverlay } from "@based/ui/native";
 import { ownsPlainKeys } from "../shell/goKeys.js";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as FieldKey, useContext } from "react";
+import { useListPreference } from "../shell/batchSelection.js";
+import { idleFocus } from "../shell/idleFocus.js";
+import { setupSteps } from "./setup.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { Icon } from "../icons.js";
 import { syncConfig } from "../shell/storage.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { isGuest } from "../shell/guest.js";
 import type { Navigate } from "../shell/router.js";
 import { AI_OPTION, aiSetting } from "../shell/ai.js";
@@ -38,7 +42,7 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 type Open =
   | { kind: "add"; offer: ConnectionOffer }
-  | { kind: "edit"; name: string; Edit: NonNullable<ConnectionItem["Edit"]> }
+  | { kind: "edit"; /** Kennung der Zeile: Namen können doppelt vorkommen. */ id: string; name: string; Edit: NonNullable<ConnectionItem["Edit"]> }
   | { kind: "confirm"; name: string; action: ConnectionAction };
 
 export interface ConnectionsScreenProps {
@@ -57,7 +61,11 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState<Open>();
-  const [guide, setGuide] = useState<SetupState>({ step: "mail", note: "" });
+  // Der Schritt der Einrichtung übersteht das Neuladen; „Finish“ und Schließen vergessen ihn.
+  const [keptStep, keepStep] = useListPreference("connections.setup");
+  const [guideNote, setGuideNote] = useState("");
+  const guide: SetupState = { step: setupSteps(AI_OPTION).find((s) => s === keptStep) ?? "mail", note: guideNote };
+  const setGuide = (g: SetupState) => { keepStep(g.step); setGuideNote(g.note); };
   const [busy, setBusy] = useState<string>();
   const [note, setNote] = useState<string>();
   const hideNote = useCallback(() => setNote(undefined), []);
@@ -102,7 +110,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   };
   const pick = (item: ConnectionItem, action: ConnectionAction) => (action.danger ? setOpen({ kind: "confirm", name: item.name, action }) : run(item, action));
   const menu = (item: ConnectionItem): BasedMenuItem[] => [
-    ...(item.Edit ? [{ label: "Edit…", onSelect: () => setOpen({ kind: "edit", name: item.name, Edit: item.Edit! }) }] : []),
+    ...(item.Edit ? [{ label: "Edit…", onSelect: () => setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit! }) }] : []),
     ...item.actions.filter((a) => !a.danger).map((a) => ({ label: a.label, onSelect: () => pick(item, a) })),
     {},
     ...item.actions.filter((a) => a.danger).map((a) => ({ label: a.label, danger: true, onSelect: () => pick(item, a) })),
@@ -184,10 +192,10 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
         if ("offer" in row) return act.current.setOpen({ kind: "add", offer: row.offer });
         // An MCP row opens details even if disconnected. Reconnect has a separate action.
         if (row.item.id.startsWith("tool:") && row.item.Edit) {
-          return act.current.setOpen({ kind: "edit", name: row.item.name, Edit: row.item.Edit });
+          return act.current.setOpen({ kind: "edit", id: row.item.id, name: row.item.name, Edit: row.item.Edit });
         }
         const first = primaryAction(row.item);
-        if (first?.kind === "edit") act.current.setOpen({ kind: "edit", name: row.item.name, Edit: row.item.Edit! });
+        if (first?.kind === "edit") act.current.setOpen({ kind: "edit", id: row.item.id, name: row.item.name, Edit: row.item.Edit! });
         else if (first) act.current.run(row.item, byID(first.id)!);
         return;
       }
@@ -240,7 +248,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   const places: BasedMenuItem[] = navigate && !isGuest() ? [
     { label: "Guided setup", description: "Mail, calendar and a model, step by step", onSelect: () => navigate({ name: "connections", setup: "guided" }) },
     { label: "Sync & server", description: `Workspace on ${target ? serverLabel(target.url) : "this device"} · ${status.sync ?? status.state}`, onSelect: () => navigate({ name: "settings", page: "sync" }) },
-    { label: "Apps with access", description: "Apps and agents that may read or change Based", onSelect: () => navigate({ name: "settings", page: "ai-apps" }) },
+    { label: "Apps with access", description: "Based MCP: apps and agents that may read or change Based", onSelect: () => navigate({ name: "settings", page: "ai-apps" }) },
     { label: "Cloud storage", description: "Drive folders and what agents may use", onSelect: () => navigate({ name: "drive" }) },
     ...(!ai && AI_OPTION ? [{ label: "Models", description: "Enable AI to connect agent tools and models", onSelect: () => navigate({ name: "settings", page: "agents" }) }] : []),
   ] : [];
@@ -254,14 +262,14 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       <open.offer.Form onDone={(text) => {
         if (mcp) { setBrowse(false); setQuery(""); setCategory("all"); }
         setCurrent(undefined);
-        if (setup) setGuide((g) => ({ ...g, note: text ?? "Settings saved." }));
+        if (setup) setGuideNote(text ?? "Settings saved.");
         connected(open.offer, text);
       }} onCancel={closeForm} />
     </div>
   ) : null;
   const editForm = open?.kind === "edit" ? (
     <div className="conn-inline" role="group" aria-label={`Edit ${open.name}`} data-testid="connection-dialog" onKeyDown={onFormKey}>
-      <open.Edit onDone={done} />
+      <open.Edit key={open.id} onDone={done} />
       <span className="conn-form-actions"><BasedButton label="Close" ariaLabel={`Close ${open.name}`} variant="ghost" onClick={closeForm} /></span>
     </div>
   ) : null;
@@ -271,6 +279,26 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
   useEffect(() => {
     if (addID) listRef.current?.querySelector(`[data-row="${CSS.escape("add:" + addID)}"]`)?.scrollIntoView({ block: "nearest" });
   }, [addID]);
+  // Der Fokus geht ins geöffnete Formular und beim Schließen zurück zum Knopf, der es öffnete. Manche Formulare holen
+  // ihn sich selbst; bei Google Workspace und OpenAI blieb er liegen, wo eben noch der Knopf stand, und Tab lief beim
+  // nächsten Anbieter weiter. Am Telefon nicht: dort schöbe sich die Tastatur über das, was man erst lesen soll.
+  const formKey = open?.kind === "add" ? "add:" + open.offer.id : open?.kind === "edit" ? open.id : undefined;
+  const lastForm = useRef<string | undefined>(undefined);
+  const isPhone = useIsPhone();
+  useEffect(() => {
+    const from = lastForm.current;
+    lastForm.current = formKey;
+    if (isPhone) return;
+    const t = requestAnimationFrame(() => {
+      const root = listRef.current;
+      if (formKey) {
+        const form = root?.querySelector<HTMLElement>(".conn-inline");
+        if (!form || form.contains(document.activeElement)) return;
+        (form.querySelector<HTMLElement>("input:not([type=hidden], :disabled), textarea:not(:disabled)") ?? form.querySelector<HTMLElement>("button:not(:disabled)"))?.focus();
+      } else if (from && idleFocus(document.activeElement)) root?.querySelector<HTMLElement>(`[data-row="${CSS.escape(from)}"] button`)?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(t);
+  }, [formKey, isPhone]);
   const body = (
     <>
       {!embedded ? <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="connections-count">{summary(visible)}</p>} more={places} /> : null}
@@ -314,7 +342,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                   onClick={(e) => {
                     const el = e.target as Element;
                     if (!e.currentTarget.contains(el) || el.closest("button, a, .conn-menu, .conn-inline")) return;
-                    if (item.Edit) setOpen({ kind: "edit", name: item.name, Edit: item.Edit });
+                    if (item.Edit) setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit });
                     else e.currentTarget.querySelector<HTMLButtonElement>(".conn-menu button")?.click();
                   }}>
                   <span className="tile"><ConnectionIcon offer={item.offerID ?? (item.group === "models" ? item.id : undefined)} fallback={item.icon} /></span>
@@ -325,11 +353,11 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                   <span className="conn-side">
                     <span className="conn-state" data-state={item.state} data-testid="connection-state">{STATE_LABEL[item.state]}</span>
                     {mcp && item.Edit ? <BasedButton label="Details" ariaLabel={"Details for " + item.name}
-                      onClick={() => setOpen({ kind: "edit", name: item.name, Edit: item.Edit! })} /> : null}
+                      onClick={() => setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit! })} /> : null}
                     {fix ? <BasedButton label={fix.label} ariaLabel={`${fix.label} ${item.name}`} onClick={() => run(item, fix)} busy={busy === item.id} /> : null}
-                    <span className="conn-menu" data-testid="connection-menu"><BasedMenu label="Manage" variant="ghost" align="end" items={menu(item)} /></span>
+                    <span className="conn-menu" data-testid="connection-menu"><BasedMenu label="Manage" ariaLabel={`Manage ${item.name}`} variant="ghost" align="end" items={menu(item)} /></span>
                   </span>
-                  {open?.kind === "edit" && open.name === item.name ? editForm : null}
+                  {open?.kind === "edit" && open.id === item.id ? editForm : null}
                 </li>
               );
             })}
@@ -380,8 +408,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
 
       {setup && navigate && !isGuest() && !open ? <SetupDialog items={all} offers={offers} ai={ai} state={guide} onState={setGuide}
         onPick={(offer) => { setScope("all"); setCategory("all"); setQuery(""); setOpen({ kind: "add", offer }); }}
-        onClose={() => navigate(setup === "welcome" ? { name: "home" } : { name: "connections" }, { up: true })} /> : null}
-      <BasedConfirm open={open?.kind === "confirm"} onClose={() => setOpen(undefined)} title={open?.kind === "confirm" ? `${open.action.label} ${open.name}?` : ""}
+        onClose={() => { keepStep(""); navigate(setup === "welcome" ? { name: "home" } : { name: "connections" }, { up: true }); }} /> : null}
+      <BasedConfirm open={open?.kind === "confirm"} onClose={() => setOpen(undefined)} title={open?.kind === "confirm" ? `${open.action.confirmTitle ?? open.action.label} ${open.name}?` : ""}
         description={open?.kind === "confirm" ? open.action.confirm ?? "This cannot be undone." : ""} actionLabel={open?.kind === "confirm" ? open.action.label : "Remove"}
         onConfirm={async () => { if (open?.kind === "confirm") await Promise.resolve(open.action.run()).catch((e: unknown) => setNote(message(e))); }} />
       <BasedToast open={note !== undefined} onClose={hideNote} testID="connections-message">{note}</BasedToast>

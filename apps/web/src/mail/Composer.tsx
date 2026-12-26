@@ -15,7 +15,7 @@ import { RichBody } from "./RichBody.js";
 import { reopenRich, textToRich } from "./richText.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { RecipientField } from "./RecipientField.js";
-import { deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
+import { deliveryChoice, deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
 import { DeliveryPicker } from "./ScheduledMail.js";
 import { MailFiles } from "./MailFiles.js";
 import { SignatureFrame } from "./Signature.js";
@@ -61,10 +61,7 @@ export function useComposer(draftKey: string, store: MailStore, client: StoreCli
   const s = useSyncExternalStore(store.subscribe, store.getState);
   const d = s.drafts[draftKey];
   const [deliveryError, setDeliveryError] = useState("");
-  const [initialChoice] = useState<DeliveryChoice>(() => ({
-    ...deliveryPreset("tomorrow"),
-    mode: store.deliveryApi() && s.accounts.some(a => a.id === d?.accountId && a.delivery) ? "10" : "now",
-  }));
+  const [preset] = useState<DeliveryChoice>(() => deliveryPreset("tomorrow"));
   const [problems, setProblems] = useState<Problems>({});
   const known = useMemo(() => (q: string) => store.correspondents(q), [store]);
   const recipients = d && !d.cc && !d.bcc ? parseAddressList(d.to) : [];
@@ -94,13 +91,14 @@ export function useComposer(draftKey: string, store: MailStore, client: StoreCli
     return Object.keys(p).length ? undefined : draftInput(d, signature);
   };
   const available = !!(account?.delivery && store.deliveryApi());
-  const choice = d.delivery ?? initialChoice;
+  const choice = deliveryChoice(d.delivery, preset, available);
   const later = choice.mode === "later";
   const send = () => {
     const input = check();
     if (!input) return;
     if (choice.mode !== "now") {
-      if (!available) return setDeliveryError("Scheduling unavailable. Select Send now to continue.");
+      // Fehlt das Absenderkonto selbst, sagt das der Speicher.
+      if (account && !available) return setDeliveryError("Scheduling unavailable. Select Send now to continue.");
       if (selected) return setDeliveryError("To schedule, choose Leave tasks open.");
       const zone = deliveryZone();
       if (choice.mode === "later") {
@@ -115,7 +113,7 @@ export function useComposer(draftKey: string, store: MailStore, client: StoreCli
       ? () => client.agents<boolean>({ op: "finishCallTask", email, task: selected }) : undefined);
   };
   const save = () => { void store.saveDraft(draftKey, draftInput(d, signature)); };
-  return { s, d, account, known, set, send, save, problems, choices, selected, select, options, slot, signature, signing, choice, later, deliveryError, setDeliveryError, deliverable: !!(available || d.delivery || initialChoice.mode !== "now") };
+  return { s, d, account, known, set, send, save, problems, choices, selected, select, options, slot, signature, signing, choice, later, deliveryError, setDeliveryError, deliverable: !!(available || d.delivery) };
 }
 
 /** Das Formular. `draftKey`: Unterhaltung oder `NEW_DRAFT`. */
@@ -136,6 +134,8 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   const quotedPart = d.html !== undefined ? splitDraftText(d.text).quoted : "";
   // In der Einfangphase: steht der Fokus auf dem Knopf „Delivery“, öffnete ⌘Enter sonst zugleich dessen Menü.
   const onKey = (e: KeyboardEvent) => {
+    // Nur genau ⌘/Strg+Enter sendet. Mitten in einer IME-Eingabe schließt Enter das Wort ab, im Link-Feld den Link.
+    if (e.nativeEvent.isComposing || e.shiftKey || e.altKey || (e.target as HTMLElement).closest(".mail-rich-link")) return;
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!s.sending) send(); }
   };
   const lines = d.text.split("\n").length;
@@ -143,12 +143,13 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   return (
     <>
     {mention.dialog}
-    <div className="mail-composer" ref={root} data-testid="mail-composer" data-mode={d.mode} role={inline ? "group" : undefined} aria-label={inline ? TITLE[d.mode] : undefined} onKeyDownCapture={onKey}>
+    <div className="mail-composer" ref={root} data-native-web="" data-testid="mail-composer" data-mode={d.mode} role={inline ? "group" : undefined} aria-label={inline ? TITLE[d.mode] : undefined} onKeyDownCapture={onKey}>
       <div className="mail-form-fields">
         {/* Ein Blatt statt eines Formulars: Empfänger und Betreff als Zeilen mit leiser Beschriftung, darunter der Text. */}
         <div className="mail-sheet">
           {inline ? <h3 className="t-meta mail-composer-title">{TITLE[d.mode]}</h3> : null}
-          {s.accounts.length > 1 ? (
+          {/* Auch bei nur einem Konto, wenn das des Entwurfs weg ist: dann wählt man hier den Absender. */}
+          {s.accounts.length > 1 || !account ? (
             <div className="mail-composer-from">
               <BasedPicker label="From" value={d.accountId} onChange={(accountId) => set({ accountId, signatureSlot: undefined })} options={s.accounts.map((a) => ({ id: a.id, label: a.email }))} testID="mail-composer-from" />
             </div>
@@ -238,7 +239,7 @@ export function ComposeDialog({ store = mailStore(), client }: { store?: MailSto
   return (
     <>
       {open ? <BasedInlineForm onClose={close} title="New message" busy={s.sending} testID="mail-compose-dialog">
-        <Composer client={client} draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
+        <Composer key={s.drafts[NEW_DRAFT]?.uid} client={client} draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
       </BasedInlineForm> : null}
       <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="You can bring it back with Undo right after. To keep it for later, cancel and choose Save draft." actionLabel="Discard"
         onConfirm={() => { store.closeComposer(true); }} />

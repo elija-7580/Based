@@ -4,7 +4,7 @@
 // „KI überall“ (Elijá, 11.12.2026): die Drive-Werkzeuge der App, die Bytes brauchen – `drive_read` und
 // `drive_write_text` (@based/brain/drive). Die Bytes kommen aus dem Dateispeicher dieses Geräts; PDF-Text liest pdf.js
 // (derselbe Chunk wie die Anzeige). Auflisten, Ordner, Verschieben, Papierkorb laufen über die Werkzeug-Schicht.
-import { decodeTextBytes, previewKind, splitExtension, type AssetRef, type DriveFile, type DriveSnapshot } from "@based/core";
+import { decodeTextBytes, driveIndex, driveTrashed, previewKind, splitExtension, type AssetRef, type DriveFile, type DriveSnapshot } from "@based/core";
 import { driveToolHost, textMime, type DriveSource, type DriveText } from "@based/brain/drive";
 import type { ToolHost } from "@based/brain";
 import type { StoreClient } from "../worker/client.js";
@@ -67,9 +67,31 @@ export function driveSource(client: StoreClient): DriveSource {
   };
 }
 
-/** Codex-Review F18: Textdatei in Drive bearbeiten – derselbe Weg wie `drive_write_text` (neuer Inhalt, gleiche Datei). */
-export function saveDriveText(client: StoreClient, file: DriveFile, content: string): Promise<DriveFile> {
-  return driveSource(client).writeText!({ content, name: file.asset.name || file.name, mime: textMime(file.name), id: file.id });
+/**
+ * Codex-Review F18: Textdatei in Drive bearbeiten (neuer Inhalt, gleiche Datei). `file` ist der Stand, auf dem der
+ * Entwurf beruht. Hat die Datei inzwischen einen anderen Inhalt oder gibt es sie nicht mehr, wird nichts überschrieben:
+ * der Entwurf kommt als eigene Datei daneben (`copy: true`).
+ */
+export async function saveDriveText(client: StoreClient, file: DriveFile, content: string): Promise<{ file: DriveFile; copy: boolean }> {
+  const mime = textMime(file.name);
+  const put = async (name: string): Promise<AssetRef> => {
+    const info = await client.assetPut(name, new TextEncoder().encode(content).buffer as ArrayBuffer, mime);
+    return { id: info.id, name: info.name, size: info.size, mime: info.mime || mime };
+  };
+  const saved = await client.drive<DriveFile | undefined>({ op: "replaceContent", id: file.id, base: file.asset.id, asset: await put(file.asset.name || file.name) });
+  if (saved) return { file: saved, copy: false };
+  const [name, ext] = splitExtension(file.name);
+  const asset = await put(`${name} (your edit)${ext}`);
+  const add = (folderID?: string) => client.drive<DriveFile>({ op: "addFile", asset, ...(folderID ? { folderID } : {}) });
+  const folderID = file.folderID;
+  if (!folderID) return { file: await add(), copy: true };
+  try { return { file: await add(folderID), copy: true }; }
+  catch (e) {
+    // Nur wenn der Ordner wirklich weg ist: dann oben in My Drive. Nach jedem anderen Fehler kann die Kopie schon da sein.
+    const ix = driveIndex(await client.driveSnapshot()), folder = ix.byID.get(folderID);
+    if (folder?.kind === "folder" && !driveTrashed(ix, folder)) throw e;
+    return { file: await add(), copy: true };
+  }
 }
 
 let host: ToolHost | undefined;

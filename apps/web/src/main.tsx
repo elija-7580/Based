@@ -27,6 +27,7 @@ import { WebAppSection } from "./screens/settings/WebAppSection.js";
 import { capturePairingFragment, pairingInbox } from "./shell/pairing.js";
 import { nativePort } from "./mobile/nativeInbox.js";
 import { installSystemUI } from "./mobile/nativeBars.js";
+import { holdNativeStart } from "./mobile/nativeStart.js";
 import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
@@ -206,6 +207,7 @@ async function startOwner() {
   const root = createRoot(element);
   const appearance = appearanceStore.get();
   const begin = () => {
+    holdNativeStart();
     root.unmount();
     start(undefined);
   };
@@ -362,8 +364,8 @@ function start(guest: GuestBoot | undefined) {
     const id = guest ? guest.start : aiSetting.get() ? startPage.withAgents() : startPage.get();
     return id ? { name: "page", id } : { name: "home" };
   });
-  // Audit A-R1: Navigation fragt den ungespeicherten Entwurf der aktiven Ansicht (Save/Discard/Keep editing).
-  history.setLeaveGuard({ needs: () => !!dirtyDraft(), ask: () => confirmLeave() });
+  // Audit A-R1: Was eine Ansicht verschwinden lässt, fragt deren ungespeicherten Entwurf (Save/Discard/Keep editing).
+  history.setLeaveGuard({ needs: (tabs) => !!dirtyDraft(tabs), ask: (tabs) => confirmLeave(undefined, undefined, tabs) });
   if (!guest && !isPageWindow()) {
     const showInvitation = () => {
       if (pairingInbox.get()) history.navigate({ name: "settings", page: "sync" });

@@ -116,7 +116,9 @@
   .cal-side { width:20rem; }
   .cal-tasks { position:absolute; z-index:5; inset-block:0; right:0; box-shadow:var(--shadow-float); }
 }
-@container planner (max-width:48rem) {
+/* Bis 26.12.2026 lag die Spalte schon unter 48rem darüber: bei 1280 px verdeckte „Share availability“ die Tage, die man
+   dort vergleicht (Befund 51). Daneben bleiben sie sichtbar, die übrigen erreicht man durch Rollen im Raster. */
+@container planner (max-width:44rem) {
   .cal-side { position:absolute; z-index:5; inset-block:0; right:0; box-shadow:var(--shadow-float); }
 }
 @container planner (max-width:40rem) {

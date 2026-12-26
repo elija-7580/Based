@@ -11,7 +11,7 @@ import { TextArea } from "@astryxdesign/core/TextArea";
 import { Token } from "@astryxdesign/core/Token";
 import type { CodingSessionView, FileMatch } from "@based/brain";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { atQuery, filterCommands, nextMode, removeAt, slashQuery } from "./composerInput.js";
+import { atQuery, atState, filterCommands, nextMode, removeAt, slashQuery } from "./composerInput.js";
 import type { CodingModel } from "./model.js";
 
 type Menu =
@@ -73,7 +73,8 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
   }, [text]);
   const place = (pos: number) => { pendingCaret.current = pos; };
 
-  const choose = (i: number) => {
+  /** `byKey`: Enter nimmt nur Treffer zum jetzigen Suchtext; angeklickt wird, was man sieht. */
+  const choose = (i: number, byKey = false) => {
     if (!menu) return;
     if (menu.kind === "slash") {
       const c = menu.items[i];
@@ -85,7 +86,10 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
     } else {
       const f = menu.items[i];
       if (!f) return;
-      const r = removeAt(text, menu.at);
+      const now = atState(text, ref.current?.selectionStart ?? caret, menu.at);
+      if (!now) { setMenu(undefined); return; }
+      if (byKey && !now.fresh) return;
+      const r = removeAt(text, now.at);
       setText(r.text);
       setFiles((fs) => (fs.includes(f.path) ? fs : [...fs, f.path]));
       place(r.caret);
@@ -105,7 +109,7 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
       const n = menu.items.length;
       if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => (a + 1) % n); return; }
       if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => (a - 1 + n) % n); return; }
-      if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) { e.preventDefault(); choose(active); return; }
+      if ((e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.shiftKey) || (e.key === "Tab" && !e.shiftKey)) { e.preventDefault(); choose(active, true); return; }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setDismissed(text); setMenu(undefined); return; }
     }
     if (e.key === "Tab" && e.shiftKey && modes.length > 0) { e.preventDefault(); cycleMode(); return; }

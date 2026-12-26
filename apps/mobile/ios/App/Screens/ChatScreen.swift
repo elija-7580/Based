@@ -154,6 +154,8 @@ struct ChatScreen: View {
             }
             .onChange(of: store.turns.beat) { if atEnd { toEnd(reader, animated: false) } }
             .onChange(of: store.chat?.approval?.key) { _, key in if key != nil { toEnd(reader, animated: true) } }
+            // Requests arrive after the words. Unfolding them must not move what is being read.
+            .onChange(of: store.asked.count) { old, now in if now > old, atEnd { toEnd(reader, animated: true) } }
             .onChange(of: store.chat?.focus, initial: true) { _, focus in
                 guard let focus else { return }
                 Task { try? await Task.sleep(for: .milliseconds(250)); withAnimation(.snappy) { reader.scrollTo(focus.at, anchor: .top) } }
@@ -357,6 +359,7 @@ private struct AnsweredView: View {
         VStack(alignment: .leading, spacing: 12) {
             if let activity = model.activity { ActivityLine(store: store, id: model.id, model: activity) }
             ForEach(model.pieces ?? []) { piece($0) }
+            if let asked = store.asked[model.id] { RequestCards(store: store, model: asked) }
             ForEach(Array((model.lines ?? []).enumerated()), id: \.offset) { _, line in Text(line).font(.footnote).foregroundStyle(Palette.quiet) }
             ForEach(model.notes ?? []) { note in
                 NoteCard(note: note) { store.act(.chat, "note", model.id, note.id, $0.id) }.padding(16).background(Palette.card, in: ChatScreen.card)
@@ -439,7 +442,7 @@ private struct StepsView: View {
                         Button { Haptics.shared.play(.selection); withAnimation(.snappy) { if open.remove(step.id) == nil { open.insert(step.id) } } } label: { line(step) }.buttonStyle(PressStyle())
                             .accessibilityValue(open.contains(step.id) ? "Expanded" : "Collapsed")
                     } else { line(step) }
-                    if let failed = step.failed { Text(failed).font(.subheadline).foregroundStyle(Palette.danger).lineLimit(open.contains(step.id) ? nil : 2).padding(.leading, 34) }
+                    if let failed = step.failed { Text(failed).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(open.contains(step.id) ? nil : 2).padding(.leading, 34) }
                     if open.contains(step.id) {
                         ForEach(Array((step.items ?? []).enumerated()), id: \.offset) { _, item in Text(item).font(.subheadline).foregroundStyle(Palette.quiet).padding(.leading, 34) }
                         if let output = step.output { Text(output).font(.footnote.monospaced()).foregroundStyle(Palette.quiet).textSelection(.enabled).lineLimit(40).padding(.leading, 34) }

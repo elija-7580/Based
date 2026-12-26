@@ -168,7 +168,7 @@ test("Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; a
   await page.keyboard.type("duplicate");
   const duplicates = sheet.locator(".keys-row");
   await expect(duplicates).toHaveCount(5);
-  for (const label of ["Duplicate the block", "Duplicate", "Duplicate the row (or the selected rows)", "Duplicate selection", "Duplicate the selected event"]) {
+  for (const label of ["Duplicate the block", "Duplicate", "Duplicate the row (or the selected rows), or fill down the selected cells", "Duplicate selection", "Duplicate the selected event"]) {
     await expect(duplicates.getByText(label, { exact: true })).toHaveCount(1);
   }
   await expect(sheet.getByRole("group", { name: "Graph" })).toHaveCount(0);
