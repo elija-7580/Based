@@ -472,8 +472,12 @@ test("Live Notion through a fake MCP server, Quick Find, a mention and owner rev
   const id="11111111-2222-4333-8444-555555555555";
   const doc={title:"Saffron diary",id,content:"# Garden\nA **yellow** flower",properties:{Season:"Spring"}};
   let writes=0;
+  const searches:unknown[]=[];
   const seen=await fakeNotion(page,(name,args)=>{
-    if(name==="notion-search")return {results:[{id,title:doc.title,type:"page"}]};
+    if(name==="notion-search"){
+      searches.push(args.query);
+      return {results:[{id,title:doc.title,type:"page"}]};
+    }
     if(name==="notion-update-page"){
       writes++;
       if(args.command==="update_properties")Object.assign(doc.properties,args.properties);
@@ -491,15 +495,22 @@ test("Live Notion through a fake MCP server, Quick Find, a mention and owner rev
   await button("Sign in with Notion").click();
   await expect(button("Open Notion")).toBeVisible();
   expect(seen.register).toBe(1);
+  await button("Open Notion").click();
+  await expect(page.getByTestId("notion-live")).toContainText("@notion: garden");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.keyboard.insertText("Saffron");
+  const query=page.getByRole("dialog",{name:"Quick Find"}).getByPlaceholder("Search workspace…");
+  await query.fill("Private local notes");
+  await page.waitForTimeout(500);
+  expect(searches).toEqual([]);
+  await query.fill("notion: Saffron");
   await page.getByTestId("qf-object").filter({hasText:doc.title}).click();
+  expect(searches).toEqual(["saffron"]);
   const view=page.getByTestId("notion-live");
   await expect(view.locator("article strong")).toHaveText("yellow");
   const pageID=await page.evaluate(()=>(globalThis as unknown as {__based:{client:{command(q:unknown):Promise<string>}}}).__based.client.command({op:"createPage",title:"Botany"}));
   await page.goto("/#page-"+pageID);
   await page.getByTestId("block-editor").getByTestId("block-editor-tail").click();
-  await page.keyboard.type("See @Saffron");
+  await page.keyboard.type("See @notion: Saffron");
   await page.getByTestId("mention-menu").getByRole("option",{name:/Saffron diary Notion/}).click();
   await page.locator('.bx2-mention[data-object="based://notion/'+id+'"]').first().click();
   for(const answer of ["Refuse","Approve change"]){
@@ -507,6 +518,7 @@ test("Live Notion through a fake MCP server, Quick Find, a mention and owner rev
     await view.getByLabel("Exact text").fill("yellow");
     await view.getByLabel("New text").fill("purple");
     await button("Review change").click();
+    await expect(view.getByRole("region",{name:"Notion changes"}).getByRole("button")).toHaveText(["Refuse","Approve change"]);
     expect(writes).toBe(0);
     await button(answer).click();
   }

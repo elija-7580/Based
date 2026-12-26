@@ -59,12 +59,17 @@ export function parseNotionPage(data: Data, id: string): NotionPage {
 }
 
 type Client = Pick<McpConnection,"tools" | "call" | "status">;
+// A rejected request can be corrected and reviewed again. A timeout may already have written.
+class NotionRefusal extends Error {}
 const waiting = new WeakMap<Client,number>();
 function pause(conn: Client, value: unknown) {
   const t = Number(value);
-  const until = Number.isFinite(t) && t>0 ? Date.now()+t*1000 : Date.parse(str(value)) || Date.now()+60_000;
-  waiting.set(conn,Math.max(waiting.get(conn)??0,until));
-  return new Error("Notion is busy. Try again after " + new Date(until).toLocaleTimeString() + ".");
+  const previous = waiting.get(conn) ?? 0;
+  const delay = Number.isFinite(t) && t>0 ? Date.now()+t*1000 : Date.parse(str(value));
+  // The HTTP transport may already have supplied Retry-After before the tool error arrives.
+  const until = Math.max(previous, delay || (previous > Date.now() ? previous : Date.now()+60_000));
+  waiting.set(conn,until);
+  return new NotionRefusal("Notion is busy. Try again after " + new Date(until).toLocaleTimeString() + ".");
 }
 export function notionRetryAfter(conn: Client, value: string | null) { pause(conn,value); }
 const pending = new WeakMap<Client, Set<string>>();
@@ -80,7 +85,8 @@ export function notionDrafts(c: Client) { return drafts.get(c) ?? []; }
 export function proposeNotion(c: Client, input: unknown) {
   const o = record(input), id = uuid(o.page_id);
   const change: NotionChange | undefined = o.kind === "text" ? { kind:"text",before:str(o.before),after:str(o.after) } :
-    o.kind === "property" ? {kind:"property",key:str(o.key),value:str(o.value)} :
+    o.kind === "property" && (typeof o.value==="string" || (typeof o.value==="number" && Number.isFinite(o.value)))
+      ? {kind:"property",key:str(o.key),value:o.value} :
     o.kind === "create" ? {kind:"create",title:str(o.title),content:str(o.content)} : undefined;
   if (!id || !change || JSON.stringify(change).length > 16000) return { text:"Choose a page and a single change.", isError:true };
   const queue = notionDrafts(c);
@@ -90,6 +96,14 @@ export function proposeNotion(c: Client, input: unknown) {
   return { text:"Proposed only. The owner must open Notion in Connections to review it. No change has been made.", isError:false };
 }
 export function clearNotion(c: Client) { drafts.delete(c); waiting.delete(c); }
+
+// Older agents send every value as a string. Interpret decimal text only for numeric fields.
+function normalizeChange(page: NotionPage, change: NotionChange): NotionChange {
+  if (change.kind !== "property" || typeof page.properties[change.key] !== "number" || typeof change.value !== "string") return change;
+  const text = change.value.trim();
+  if (!/^-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) throw new Error("Enter a number.");
+  return { ...change, value: Number(text) };
+}
 
 /** All mutations originate from a single-use review. The MCP tool host only prepares proposals. */
 export class LiveNotion {
@@ -101,15 +115,21 @@ export class LiveNotion {
     };
     check();
     const until = waiting.get(this.conn) ?? 0;
-    if (until > Date.now()) throw new Error("Try Notion again after " + new Date(until).toLocaleTimeString() + ".");
+    if (until > Date.now()) throw new NotionRefusal("Try Notion again after " + new Date(until).toLocaleTimeString() + ".");
     const tool = this.conn.tools.find(t=>t.name==="notion-"+name || t.name===name);
-    if (!tool) throw new Error("This Notion connection does not offer " + name + ". Open in Notion.");
+    if (!tool) throw new NotionRefusal("This Notion connection does not offer " + name + ". Open in Notion.");
     const result = await this.conn.call(tool.name,args,signal);
     check();
     const data = unpack(result.text);
-    if (result.isError || data.object==="error" || data.isError===true) {
-      if (/429|rate.limit/i.test(result.text)) throw pause(this.conn,data.retry_after ?? data.retryAfter ?? record(data.error).retry_after);
-      if (/401|403|404|access|permission|not.found/i.test(result.text)) throw new Error("No access. Check sharing in Notion or sign in again.");
+    const refused = data.success===false || data.ok===false;
+    if (result.isError || refused || data.object==="error" || data.isError===true || data.error) {
+      // Transport failures can include a duration that looks like an HTTP status.
+      if (/timed?[\s_-]?out|deadline|network.error|connection.reset/i.test(result.text))
+        throw new Error("Notion did not confirm the request. Check the connection.");
+      if (/\b429\b|rate.limit/i.test(result.text)) throw pause(this.conn,data.retry_after ?? data.retryAfter ?? record(data.error).retry_after);
+      if (/\b(?:401|403|404)\b|access.denied|no.access|permission|not.found|unauthorized|forbidden|restricted.resource/i.test(result.text)) throw new NotionRefusal("No access. Check sharing in Notion or sign in again.");
+      if (refused || /\b(?:400|405|409|422)\b|validation|invalid.(?:request|input|property|value)|bad.request|refused|rejected|denied|not.allowed/i.test(result.text))
+        throw new NotionRefusal("Notion refused this request. Check the change and try again.");
       throw new Error("Notion did not confirm the request. Check the connection.");
     }
     return data;
@@ -145,7 +165,8 @@ export class LiveNotion {
     if (!Array.isArray(list)) throw new Error("This table format needs Notion.");
     return { rows:list.slice(0,25).map(r=>record(r)), next:str(data.next_cursor) };
   }
-  review(page: NotionPage, change: NotionChange) {
+  review(page: NotionPage, draft: NotionChange) {
+    const change = normalizeChange(page,draft);
     const id = page.id;
     let args: JSONValue, name = "update-page";
     if (change.kind==="text") {
@@ -181,7 +202,8 @@ export class LiveNotion {
         try {
           await this.invoke(name,args);
           return "Saved in Notion";
-        } catch {
+        } catch (error) {
+          if (error instanceof NotionRefusal) throw error;
           unknown.add(id);
           const now = await this.fetch(id).catch(()=>undefined);
           if (now && ((change.kind==="property" && now.properties[change.key]===change.value) ||

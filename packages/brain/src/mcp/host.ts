@@ -10,7 +10,7 @@ import type { McpConnection, McpTool } from "./client.js";
 import { proposeNotion } from "./notion-live.js";
 const propose: McpTool = {
   name:"propose_change", readOnly:false, description:"Propose one Notion text or property edit or a child page/row. Only the owner can apply it in Connections.",
-  inputSchema:{ type:"object",properties:{ page_id:{type:"string"},kind:{type:"string",enum:["text","property","create"]},before:{type:"string"},after:{type:"string"},key:{type:"string"},value:{type:"string"},title:{type:"string"},content:{type:"string"} },required:["page_id","kind"],additionalProperties:false }
+  inputSchema:{ type:"object",properties:{ page_id:{type:"string"},kind:{type:"string",enum:["text","property","create"]},before:{type:"string"},after:{type:"string"},key:{type:"string"},value:{anyOf:[{type:"string"},{type:"number"}]},title:{type:"string"},content:{type:"string"} },required:["page_id","kind"],additionalProperties:false }
 };
 export const MCP_TOOL_PREFIX = "mcp__";
 const MAX_NAME = 64;

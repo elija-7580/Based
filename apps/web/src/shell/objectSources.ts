@@ -38,7 +38,7 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
   const offs = [
     registerObjectSource({
       type:"notion",
-      search: async (q, signal) => (await import("../notion/runtime.js")).searchNotion(q, signal),
+      search: async (q, signal) => (await import("../notion/runtime.js")).searchNotion(q, signal, client),
     }),
     registerObjectSource({
       type: "chat",

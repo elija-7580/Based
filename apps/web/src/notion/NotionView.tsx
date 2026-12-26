@@ -90,13 +90,15 @@ function Edit({api,page,reload,remote,claim}:{api:LiveNotion;page:NotionPage;rel
       <strong>{review?"Confirm in Notion":"Proposed change"} · {page.title}</strong><code>{page.id}</code>
       {review?<div>{old!==undefined?<><p>Current {draft.kind==="property"?draft.key:"text"}</p><pre>{show(old)}</pre></>:null}
         <p>{draft.kind==="create"?"Create here":"Replace with"}</p>
-        <pre>{draft.kind==="property"?show(draft.value):draft.kind==="text"?draft.after:JSON.stringify({title:draft.title,content:draft.content},null,2)}</pre>
-        <BasedButton label="Approve change" busy={busy} onClick={()=>void approve(true)}/>
-        <BasedButton label="Refuse" disabled={busy} onClick={()=>void approve(false)}/></div>:
+        <pre>{review.change.kind==="property"?show(review.change.value):review.change.kind==="text"?review.change.after:JSON.stringify({title:review.change.title,content:review.change.content},null,2)}</pre>
+        <div className="notion-actions">
+          <BasedButton label="Refuse" disabled={busy} onClick={()=>void approve(false)}/>
+          <BasedButton label="Approve change" variant="primary" busy={busy} onClick={()=>void approve(true)}/>
+        </div></div>:
         <>{draft.kind==="text"?<>
           <BasedTextArea label="Exact text" value={draft.before} onChange={before=>set({...draft,before})}/>
           <BasedTextArea label="New text" value={draft.after} onChange={after=>set({...draft,after})}/></>:draft.kind==="property"?
-          <BasedField label={"New "+draft.key} value={String(draft.value)} onChange={value=>set({...draft,value:typeof old==="number"&&value.trim()?Number(value):value})}/>:
+          <BasedField label={"New "+draft.key} value={String(draft.value)} onChange={value=>set({...draft,value})}/>:
           <><BasedField label="Title" value={draft.title} onChange={title=>set({...draft,title})}/>
             <BasedTextArea label="Content" value={draft.content} onChange={content=>set({...draft,content})}/></>}
         <div className="notion-actions"><BasedButton label="Review change" disabled={!!conflict} onClick={()=>{try{check(api.review(page,draft));fail("");}catch(e){fail(message(e));}}}/>
@@ -163,6 +165,7 @@ export function NotionView({client,navigate,id}:ConnectionsScreenProps & {id:str
       <p className="t-desc">Notion · {identity || "Account and workspace not reported"} · {["search","fetch","query-data-sources","update-page","create-pages"].filter(t=>api.has(t)).join(", ")} · Changes always need your approval</p>
       {error?<p role="alert">{error}</p>:null}
       {id==="browse"?<><h1>Notion</h1><BasedField label="Find a page or database" value={query} onChange={search} placeholder="Title or Notion link"/>
+        <p className="t-desc">In Quick Find, type <strong>notion: garden</strong> or paste a Notion link. To mention a page, type <strong>@notion: garden</strong>. Other searches stay out of Notion.</p>
         {[...remote,...notionDrafts(api.conn)].map((d,i)=><div key={i}><BasedButton label={"Agent proposal · "+d.id} onClick={()=>visit(d.id)}/></div>)}
         {hits.map(h=><div key={h.id}><BasedButton label={[h.icon,h.title,h.database?"· Database":"· Page"].join(" ")} onClick={()=>visit(h.id)}/></div>)}</>:page?
         <><h1>{page.icon} {page.title}</h1>
