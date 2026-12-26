@@ -33,6 +33,7 @@ const PHRASES: Record<string, string> = {
   "send mail": "send an email", "mail send": "send an email", "mail draft": "draft an email", "calendar create": "create an event", "calendar create event": "create an event", "calendar update event": "change an event", "calendar delete event": "delete an event", "calendar invite": "send calendar invitations",
   "workspace calendar create event": "create an event", "workspace calendar update event": "change an event", "workspace calendar delete event": "delete an event",
   "drive add file": "add a file", "drive create folder": "create a folder", "drive move": "move a file", "drive rename": "rename a file", "drive trash": "move a file to the Trash", "drive restore": "restore a file", "drive delete forever": "delete a file forever",
+  "cloud drive create text": "create a file in a connected drive", "cloud drive edit text": "change a file in a connected drive",
   "crm save": "save a contact", "crm merge": "merge contacts", "crm link": "link a contact", "crm deal": "change a deal", "undo last": "undo the last change",
 };
 
