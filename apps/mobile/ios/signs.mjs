@@ -35,6 +35,9 @@ function arc(x1, y1, rx, ry, turn, large, sweep, x2, y2) {
 
 /** Jeder Weg aus `M`, `L`, `C` und `Z` mit absoluten Zahlen. */
 export function plain(d, ox = 0, oy = 0) {
+  // Die beiden Schalter eines Bogens dürfen ohne Abstand an der nächsten Zahl kleben („0 00-.856“).
+  const N = "([-+]?(?:\\d*\\.\\d+|\\d+)(?:e[-+]?\\d+)?)[\\s,]*", ARC = new RegExp(N + N + N + "([01])[\\s,]*([01])[\\s,]*" + N + N, "g");
+  d = d.replace(/([aA])([^a-zA-Z]+)/g, (_, op, args) => op + args.replace(ARC, "$1 $2 $3 $4 $5 $6 $7 "));
   const parts = d.match(/[a-zA-Z]|[-+]?(?:\d*\.\d+|\d+)(?:e[-+]?\d+)?/g), out = [];
   const say = (sign, ...n) => out.push(sign, ...n.map((v, i) => String(+(v - (i % 2 ? oy : ox)).toFixed(2))));
   let i = 0, op = "", x = 0, y = 0, sx = 0, sy = 0, last = "", hx = 0, hy = 0;
@@ -118,5 +121,19 @@ ${drawn.join(",\n")}
 `;
 }
 
-export const FILES = { "apps/mobile/ios/App/Screens/SignPaths.swift": signs, "apps/mobile/ios/App/Screens/FigurePaths.swift": figures };
+/** Logos der Anbieter, unverändert aus apps/web/src/connections/logoMarks.ts (dort Herkunft und Regeln). */
+export function logos() {
+  const marks = [...read("apps/web/src/connections/logoMarks.ts").split("export const MARKS")[1].split("\n};")[0].matchAll(/^ {2}(\w+): \{ d: "([^"]+)"(?:, color: "#(\w{6})")?(, evenodd: true)? \},$/gm)];
+  return HEAD + `
+/// The logos beside models and connections, 24 by 24, as surfaces. Without a colour they are black, on dark white.
+enum LogoPaths {
+    struct Logo { let path: String; let color: UInt32?; var evenOdd = false }
+    static let all: [String: Logo] = [
+${marks.map(([, name, d, color, evenodd]) => `        "${name}": Logo(path: "${plain(d)}", color: ${color ? "0x" + color.toUpperCase() : "nil"}${evenodd ? ", evenOdd: true" : ""})`).join(",\n")}
+    ]
+}
+`;
+}
+
+export const FILES = { "apps/mobile/ios/App/Screens/LogoPaths.swift": logos, "apps/mobile/ios/App/Screens/SignPaths.swift": signs, "apps/mobile/ios/App/Screens/FigurePaths.swift": figures };
 if (process.argv[1] === fileURLToPath(import.meta.url)) for (const [path, make] of Object.entries(FILES)) writeFileSync(at(path), make());

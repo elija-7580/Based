@@ -1,5 +1,6 @@
 // BSD-251: Gespräche aus Claude Code und Codex im Chat von Based – als eigene Gruppe unter den Chats, zum Lesen und
 // Fortsetzen. Quelle ist der CLI-Verlauf des Servers (`/coding/history`); in der Desktop-App der lokale Server.
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { copyText } from "../shell/copyText.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { Button } from "@astryxdesign/core/Button";
@@ -75,6 +76,7 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
           <ListItem
             key={cliKey(x)}
             label={x.title || "Untitled"}
+            startContent={<ModelLogo model={x.tool} />}
             description={cliDetail(x)}
             isSelected={current === cliKey(x)}
             onClick={() => onOpen(x, connection)}

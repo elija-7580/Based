@@ -3,7 +3,7 @@
 //
 // Freigabe (docs/design/elements.md, Abschnitt 4): der eine Baustein für „ein Agent will etwas tun und wartet auf
 // dich“ – im Chat, auf der Lauf-Seite, bei Aufträgen. Ein Satz, dann Deny (D), Always allow (Shift+Y) und Allow (Y)
-// mit sichtbaren Tastenkappen. Die Tasten gelten für die älteste offene Freigabe, deren Knöpfe zu sehen sind; nur sie zeigt
+// mit sichtbaren Tastenkappen. Die Tasten gelten für die älteste offene Freigabe, die zu sehen ist; nur sie zeigt
 // die Kappen, damit klar ist, was Y trifft. Nach der Antwort bleibt ein kurzer Beleg stehen („Allowed“), bis der
 // Aufrufer die Freigabe entfernt. Vorbild: die Freigabe-Hinweise von Multica (Verhalten, kein Code).
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -43,14 +43,41 @@ export function BasedApprovalText({ title, detail, wrap, onOpen }: { title: stri
 const CIRCLE: Record<BasedApprovalChoice, CircleState> = { allow: "done", always: "done", deny: "failed" };
 const RECEIPT: Record<BasedApprovalChoice, string> = { allow: "Allowed", always: "Always allowed", deny: "Denied" };
 
-// Offene Freigaben in der Reihenfolge, in der sie erschienen; die erste, deren Knöpfe zu sehen sind, hat die Tasten.
-let open: string[] = [];
-const inView = new Set<string>();
+// Offene Freigaben in der Reihenfolge, in der sie erschienen, mit Wunsch und Knöpfen; die erste, von der man
+// eins davon sieht, hat die Tasten. Entschieden wird im Moment der Taste: Im Verlauf eines Chats kann eine Freigabe weggerollt sein, und
+// Y oder D trifft nie etwas, das man gerade nicht sieht. Kein IntersectionObserver: In WebKit zeichnete seine späte
+// Meldung die Freigabe neu, während sie noch wuchs, und der Verlauf blieb nicht am Ende stehen (26.12.2026).
+let open: { id: string; parts: readonly (HTMLElement | null)[] }[] = [];
+let shown: string | undefined;
 const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
+
+/** Liegt die Mitte im Fenster und in jeder rollenden Fläche darum? Rein bis auf das Lesen der Maße. */
+export function inSight(el: HTMLElement | null): boolean {
+  if (!el) return false;
+  const box = el.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2;
+  if (!box.width || !box.height || x < 0 || y < 0 || x > innerWidth || y > innerHeight) return false;
+  for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+    if (getComputedStyle(p).overflow === "visible") continue;
+    const clip = p.getBoundingClientRect();
+    if (x < clip.left || x > clip.right || y < clip.top || y > clip.bottom) return false;
+  }
+  return true;
+}
+const holder = () => open.find((o) => o.parts.some(inSight))?.id;
+/** Welche Freigabe die Kappen zeigt. Steht keine im Bild, keine. */
+const refresh = () => { const next = holder(); if (next === shown) return; shown = next; listeners.forEach((l) => l()); };
+let queued = 0;
+const later = () => { if (!queued) queued = requestAnimationFrame(() => { queued = 0; refresh(); }); };
+const watch = (on: boolean) => {
+  const turn = on ? "addEventListener" : "removeEventListener";
+  document[turn]("scroll", later, { capture: true, passive: true });
+  window[turn]("resize", later);
+};
+const enter = (id: string, ...parts: (HTMLElement | null)[]) => { if (!open.length) watch(true); open = [...open, { id, parts }]; refresh(); };
+const leave = (id: string) => { open = open.filter((o) => o.id !== id); if (!open.length) watch(false); refresh(); };
 const store = {
   subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); },
-  first: () => open.find((id) => inView.has(id)),
+  first: () => shown,
 };
 /** So lange nach einer Antwort per Taste gilt keine weitere: ein doppeltes Y soll nicht die nächste, nachgerückte Freigabe treffen. */
 const PAUSE = 1000;
@@ -71,7 +98,7 @@ export function useChecked(checked: boolean): boolean {
   return checked && ready;
 }
 /** Nur für Tests: alle offenen Freigaben vergessen. */
-export function resetApprovalKeys() { open = []; inView.clear(); answeredAt = -Infinity; emit(); }
+export function resetApprovalKeys() { if (open.length) watch(false); open = []; answeredAt = -Infinity; refresh(); }
 
 /** Ob eine Taste dem Eingabefeld, Menü oder Dialog gehört, in dem sie gedrückt wurde. */
 export function ownsKeys(t: EventTarget | null): boolean {
@@ -103,7 +130,7 @@ export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey
 export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", action, checked = true, hold = false, details, testID }: BasedApprovalProps) {
   const id = useId();
   const hasAction = !!action;
-  const root = useRef<HTMLDivElement>(null), buttons = useRef<HTMLSpanElement>(null);
+  const root = useRef<HTMLDivElement>(null), wish = useRef<HTMLSpanElement>(null), buttons = useRef<HTMLSpanElement>(null);
   const [done, setDone] = useState<BasedApprovalChoice>();
   const [busy, setBusy] = useState(false);
   const active = useSyncExternalStore(store.subscribe, store.first, store.first) === id;
@@ -112,14 +139,8 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
 
   useEffect(() => {
     if (done || hasAction) return;
-    open = [...open, id];
-    emit();
-    // Eine Freigabe kann im Verlauf weggerollt sein. Y und D treffen nie etwas, das man gerade nicht sieht.
-    const see = (on: boolean) => { if (on === inView.has(id)) return; if (on) inView.add(id); else inView.delete(id); emit(); };
-    const el = buttons.current;
-    const observer = el && typeof IntersectionObserver !== "undefined" ? new IntersectionObserver((seen) => see(seen.at(-1)!.isIntersecting && seen.at(-1)!.intersectionRatio >= 0.5), { threshold: 0.5 }) : undefined;
-    if (observer) observer.observe(el!); else see(true);
-    return () => { observer?.disconnect(); inView.delete(id); open = open.filter((x) => x !== id); emit(); };
+    enter(id, wish.current, buttons.current);
+    return () => leave(id);
   }, [id, done, hasAction]);
 
   const answer = (c: BasedApprovalChoice) => {
@@ -129,12 +150,12 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   };
 
   useEffect(() => {
-    if (!active || done) return;
+    if (done || hasAction) return;
     const onKey = (e: KeyboardEvent) => {
       // mitten in einer Tastenfolge der Hülle (g d = „Go to Calendar“) gehört die Taste ihr; gehaltene Taste antwortet nicht
       if (e.defaultPrevented || e.isComposing || e.repeat || document.documentElement.dataset.chord || ownsKeys(e.target) || behindModal(root.current, document) || behindMenu(document)) return;
       const c = approvalKey(e, always);
-      if (!c) return;
+      if (!c || holder() !== id) return;
       e.preventDefault();
       // Uhr der Seite statt `timeStamp` des Ereignisses: der läuft nicht in jedem Browser verlässlich mit.
       const now = performance.now();
@@ -149,7 +170,7 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   return (
     <div ref={root} className="based-approval" role="group" aria-label={hasAction ? "Needs you" : "Approval needed"} data-testid={testID} data-details={details ? "" : undefined} data-answer={done} data-keys={active && !done ? "" : undefined}>
       <span className="based-approval-dot" aria-hidden="true"><StatusCircle state={done ? CIRCLE[done] : "needs"} /></span>
-      <span className="based-approval-text">{text}</span>
+      <span ref={wish} className="based-approval-text">{text}</span>
       {details ? <div className="based-approval-details">{details}</div> : null}
       {done ? (
         <span className="based-approval-receipt" role="status">{RECEIPT[done]}</span>

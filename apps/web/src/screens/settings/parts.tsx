@@ -36,12 +36,12 @@ export function LinkRows({ label, links }: { label: string; links: readonly Sett
 }
 
 /** Eine Einstellung: links Name und Hinweis, rechts die Bedienung. `labelID` verbindet die Bedienung mit dem Namen. */
-export function Row({ label, hint, labelID, children }: { label: string; hint?: ReactNode; labelID?: string; children?: ReactNode }) {
+export function Row({ label, icon, hint, labelID, children }: { label: string; /** Zeichen vor dem Namen (Logo eines Anbieters). */ icon?: ReactNode; hint?: ReactNode; labelID?: string; children?: ReactNode }) {
   return (
     <HStack gap={4} hAlign="between" vAlign="center" wrap="wrap" className="settings-row">
       <StackItem size="fill">
         <VStack gap={0}>
-          <Text type="label" weight="semibold" display="block" {...(labelID ? { id: labelID } : {})}>{label}</Text>
+          <Text type="label" weight="semibold" display="block" {...(labelID ? { id: labelID } : {})}>{icon ? <span className="model-name">{icon}{label}</span> : label}</Text>
           {hint ? <Text type="supporting" color="secondary" display="block">{hint}</Text> : null}
         </VStack>
       </StackItem>

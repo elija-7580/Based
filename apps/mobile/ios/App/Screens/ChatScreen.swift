@@ -12,7 +12,7 @@ struct ChatModel: Decodable, Equatable {
     struct Draft: Decodable, Equatable { let id: String; let text: String; let rev: Int }
     struct Field: Decodable, Equatable {
         let placeholder: String; let draft: Draft; let suggest: [RowModel]; let chips: [ChoiceModel]; let menu: [ChoiceModel]
-        let model: String?; let running: Bool?; let send: Bool; let write: Bool
+        let model: String?; let logo: String?; let running: Bool?; let send: Bool; let write: Bool
     }
     let page: String; let title: String; let loading: Bool?; let empty: EmptyModel?; let error: String?; let detail: String?
     let notes: [NoteModel]; let queue: [Waiting]; let approval: ApprovalModel?; let focus: Focus?
@@ -513,7 +513,7 @@ private struct ChatComposer: View {
                         .buttonStyle(PressStyle()).accessibilityLabel("Mention")
                     if let model = field.model {
                         Button { Haptics.shared.play(.soft); focus = false; store.act(.chat, "model") } label: {
-                            HStack(spacing: 4) { Text(model).lineLimit(1); Image(systemName: "chevron.down").font(.caption2.weight(.semibold)) }
+                            HStack(spacing: 4) { if let logo = field.logo { Image(sign: logo, 18) }; Text(model).lineLimit(1); Image(systemName: "chevron.down").font(.caption2.weight(.semibold)) }
                                 .font(.subheadline).foregroundStyle(Palette.quiet).frame(minHeight: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(PressStyle()).padding(.leading, 4).accessibilityLabel("Model").accessibilityValue(model).accessibilityIdentifier("chat-model")

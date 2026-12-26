@@ -246,7 +246,7 @@ Aus einem Durchgang über alle Bereiche in 900 × 600, 1280 × 820 und 1728 × 1
   Durchsehen stehen in der Gruppe „To review“ darunter.
 - **Eine Freigabe nennt ihre Seite:** in den Einzelheiten (`ApprovalDetails`) Titel als Link, Ort („In Haus / Garten“,
   „Top level“), Zahl der Unterseiten und der Anfang des Textes, bevor „Allow“ kommt. Die Vorschau daneben ist mindestens 22.5rem breit.
-- **Knöpfe bleiben bei ihrer Bitte:** die Zeilen unter „Needs you“ sind höchstens 46rem breit; was übrig ist, bekommt die Agenda.
+- **Knöpfe bleiben bei ihrer Bitte:** Text und Knöpfe einer Bitte unter „Needs you“ sind zusammen höchstens 46rem breit; Zeile und Trennlinie reichen bis zur Kante von „Projects“.
 - **Eingabefeld auf Home:** in niedrigen Fenstern (≤ 43rem) in Ruhe eine Zeile, mit Fokus oder Text wieder ganz.
 - **Reiter einer Datenbank:** passt nicht jede Ansicht, steht der Rest mit Namen im Menü „More views“; die gezeigte bleibt stehen.
 - **Runs im schmalen Fenster:** unter 720 px Liste mit denselben Gruppen statt Board (`narrowList`). Es rollt nur die Liste.
@@ -1012,6 +1012,9 @@ Die Pille zeigt die aktive Wahl und ihre Kostenquelle. Im Menü bleibt der Fokus
 Escape schließt und gibt den Fokus zurück. Das Häkchen und die ausgewählte Fläche bleiben bis zur Übernahme stehen.
 Der Stern oder Alt+Eingabe sortiert die Wahl unter Favorites ein, ohne sie zu aktivieren. Ein Abschnitt enthält jeden Eintrag höchstens einmal.
 Die Gruppe über der Liste benennt den Geltungsbereich. In der Chat-Eingabe öffnet Mod+Shift+M das Menü.
+Vor jedem Modell, Abo und jeder KI-App steht das Logo des Anbieters (`ModelLogo`, `ModelName` aus `connections/ConnectionIcon.tsx`, 16 px,
+in Kacheln 20 px), auch am Knopf der Auswahl (`icon`). Es ersetzt nie den Namen; ohne bekanntes Logo bleibt das allgemeine Symbol.
+
 In der Modellwahl ist jeder Abschnitt ein Anbieter, in fester Reihenfolge (Abos, dann Anbieter mit Schlüssel, dann lokale
 und eigene Server); Favoriten stehen darüber. Anbieter ohne Zugang stehen am Ende unter „Not connected“ mit dem Schritt,
 der fehlt („Add an API key…“), und führen zu den Einstellungen. Eine Liste, die erst auf Wunsch geholt wird (Modelle
@@ -1052,7 +1055,7 @@ zurücknehmen lässt, stehen zusammen: Frage, eine Zeile je Seite mit `BasedChec
 „Allow all 9“. Ohne Haken bleibt eine Rückfrage offen, die Knöpfe nennen dann die Zahl („Allow 8“). Sie haben keine Tasten, damit ein
 Y nicht viele Seiten trifft. **Ein Klick gilt nur dem, was gerade zu sehen und angehakt ist:** Ab sieben Seiten steht statt der
 Antworten zuerst „Show all 9 to decide“; ändern sich die offenen Rückfragen, nimmt eine Sekunde lang nichts eine Antwort an (Doppelklick);
-ein Haken verfällt, wenn sich seine Rückfrage ändert; Y und D gelten nur einer Freigabe, deren Knöpfe im Bild sind. Wer fragt, steht
+ein Haken verfällt, wenn sich seine Rückfrage ändert; Y und D gelten nur einer Freigabe, von der man den Wunsch oder die Knöpfe sieht. Wer fragt, steht
 immer da, bei Einzelnem auch, was das Erlauben auslöst. Endgültig löschen, senden und teilen gibt es nur einzeln. Titel und Ziel kommen aus dem Record, nie aus
 dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`revision`). Danach steht je Ergebnis eine Zeile
 („Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.

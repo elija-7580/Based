@@ -15,7 +15,7 @@ import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSo
 import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { githubTaskOfRow } from "@based/brain";
 import { dueRule } from "@based/brain/home";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
 import { isChatPanelOpen, subscribeChatPanel, toggleChatPanel } from "../chat/panel.js";
 import { BlockView } from "../components/BlockView.js";
@@ -170,6 +170,16 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       setTimeout(() => block.classList.remove("bx2-flash"), 1600);
     } : undefined;
   };
+  /** Welche Gespräche gerade im Text stehen. Der Editor zeichnet sie; ändert sich etwas daran, erfahren es die Kommentare. */
+  const placed = useMemo(() => ({
+    get: () => [...article.current?.querySelectorAll<HTMLElement>("[data-comments]") ?? []].map((el) => el.dataset.comments).join("|"),
+    subscribe: (changed: () => void) => {
+      if (!article.current) return () => undefined;
+      const seen = new MutationObserver(changed);
+      seen.observe(article.current, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-comments"] });
+      return () => seen.disconnect();
+    },
+  }), []);
   const jumpTo = (selector: string) => {
     const target = article.current?.querySelector<HTMLElement>(selector);
     if (!target || !target.getClientRects().length) return false;
@@ -449,7 +459,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {board ? assign : null}
         {page && !trashed ? (
           <>
-            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk: setTalk, reveal: revealThread }} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk: setTalk, reveal: revealThread, placed }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>

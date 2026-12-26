@@ -16,6 +16,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
+import { ModelName } from "../connections/ConnectionIcon.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
@@ -337,7 +338,7 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
   );
 }
 
-function AnalyticsTable({ title, rows, testID, metric }: { title: string; rows: readonly AnalyticsRow[]; testID: string; metric: Metric }) {
+function AnalyticsTable({ title, rows, testID, metric, models }: { models?: boolean; title: string; rows: readonly AnalyticsRow[]; testID: string; metric: Metric }) {
   if (!rows.length) return null;
   const ranked = [...rows].sort((a, b) => metricOf(b, metric) - metricOf(a, metric) || a.name.localeCompare(b.name));
   const peak = Math.max(...ranked.map((r) => metricOf(r, metric)), 0) || 1;
@@ -349,7 +350,7 @@ function AnalyticsTable({ title, rows, testID, metric }: { title: string; rows: 
         <tbody>
           {ranked.map((r) => (
             <tr key={r.key}>
-              <th scope="row">{r.name}</th>
+              <th scope="row">{models ? <ModelName model={r.key}>{r.name}</ModelName> : r.name}</th>
               <td className="team-rank"><span className="team-rank-track" aria-hidden="true"><span className="team-rank-bar" style={{ width: `${Math.round((metricOf(r, metric) / peak) * 100)}%` }} /></span></td>
               <td>{r.runs}</td><td>{r.done}</td><td>{r.failed}</td><td>{compact(r.tokens)}</td><td>{euro(r.costEUR)}</td>
             </tr>
@@ -400,7 +401,7 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
       </div>
       {a.empty ? <p className="t-desc" data-testid="team-analytics-empty">No runs in this period yet. Assign a task or add a routine, and the numbers show up here.</p> : null}
       <AnalyticsTable title="By agent" rows={a.byAgent} testID="team-by-agent" metric={metric} />
-      <AnalyticsTable title="By model" rows={a.byModel} testID="team-by-model" metric={metric} />
+      <AnalyticsTable title="By model" rows={a.byModel} testID="team-by-model" models metric={metric} />
       {a.failures.length ? (
         <section className="team-failures" aria-label="Failures" data-testid="team-failures">
           <h2 className="t-section">Why runs failed</h2>

@@ -187,8 +187,10 @@ stored("8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen
   expect((await allow.boundingBox())!.y + (await allow.boundingBox())!.height).toBeLessThanOrEqual((await dock.boundingBox())!.y);
   expect((await dock.boundingBox())!.height).toBeLessThanOrEqual(64);
   await page.setViewportSize({ width: 1728, height: 1000 });
-  const row = page.getByTestId("home-group").getByTestId("home-row").first();
-  await expect.poll(async () => (await row.boundingBox())!.width).toBeLessThanOrEqual(46 * 16);
+  // Seit 26.12.2026 reicht die Zeile selbst bis zur Kante von „Projects“ (mac-review „Agenda“), die Knöpfe bleiben bei der Bitte.
+  const request = page.getByTestId("home-group").locator(".based-approval").first();
+  await expect.poll(async () => (await request.boundingBox())!.width).toBeLessThanOrEqual(46 * 16);
+  await expect.poll(async () => (await allow.boundingBox())!.x + (await allow.boundingBox())!.width - (await request.boundingBox())!.x).toBeLessThanOrEqual(46 * 16);
 });
 
 test("11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten", async ({ page }) => {

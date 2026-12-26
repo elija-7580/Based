@@ -4,7 +4,7 @@
 // Den Chat zeichnet in der iPhone-App SwiftUI (Elijá, 25.12.2026: „Die gesamte iPhone App gehört in Swift ui gebaut“).
 // Geprüft wird, was das Web beschreibt und was ein Tipp dort bewirkt.
 import { expect, test, type Page } from "@playwright/test";
-import { act, bars, openShell, part, type Row, type Shell } from "./native-shell.js";
+import { act, back, bars, openShell, part, type Row, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
@@ -23,7 +23,6 @@ const words = async (page: Page) => (await answer(page))?.pieces?.flatMap((p) =>
 const rows = async (page: Page) => (await list(page))?.sections.flatMap((s) => s.rows) ?? [];
 const ask = <T,>(page: Page, ...values: unknown[]) => page.evaluate((v) => (window as unknown as Shell).basedScreens!.act(...v) as T, values);
 const press = (page: Page, label: string) => page.evaluate((l) => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.actions.find((a) => a.label === l)!.id); }, label);
-const back = (page: Page) => page.evaluate(() => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.back!); });
 const pick = (page: Page, label: string) => page.evaluate((l) => {
   const s = window as unknown as Shell, id = s.bars!.actions.find((a) => a.label === "More")!.id;
   const items = s.basedBars!["menu"]!(id) as { label?: string }[];
@@ -101,6 +100,8 @@ test("Freigabe: ein Schritt wartet, Allow führt ihn aus, Undo nimmt ihn zurück
   // Astra 11: wohin sie kommt und was in ihr steht, keine Liste von Blöcken.
   expect((await chat(page))!.approval).toMatchObject({ fields: [{ label: "In", value: "Private" }], body: "Flights booked" });
   // Astra 25: die Karte sagt, worum es geht; derselbe Schritt steht erst da, wenn man die Schritte öffnet.
+  // Der Verlauf geht höchstens alle 80 ms hinaus, die Freigabe sofort: Die Antwort kann etwas später kommen.
+  await expect.poll(async () => !!(await answer(page))).toBe(true);
   expect((await answer(page))!.pieces ?? []).toEqual([]);
   await act(page, "chat", "details", (await answer(page))!.id);
   await expect.poll(async () => (await answer(page))!.pieces?.[0]?.steps?.[0]).toMatchObject({ label: "Create page", state: "needs", target: "Trip plan" });

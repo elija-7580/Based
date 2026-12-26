@@ -5,7 +5,7 @@
 // Geprüft wird, was das Web beschreibt, was ein Tipp dort bewirkt und was wirklich an den Mailserver geht.
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
-import { act, bars, openShell, part, type Part, type Row, type Shell } from "./native-shell.js";
+import { act, back, bars, openShell, part, type Part, type Row, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
@@ -114,7 +114,7 @@ test("Eine Unterhaltung: Zitat getrennt, Kopf mit Zurück, Anhang als Datei", as
   expect(b.back).toBeTruthy();
   expect(b.actions.map((a) => a.label)).toEqual(expect.arrayContaining(["Archive", "More"]));
   await expect.poll(() => part(page, "connected")).toMatchObject({ page: t.links });
-  await page.evaluate(() => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.back!); });
+  await back(page);
   await expect.poll(async () => (await bars(page))?.screen).toBe("list:mail");
   const n = await openThread(page, "t-numbers");
   expect(n.messages[0]!.files!.map((f) => f.name)[0]).toBe("Q4-report.pdf");

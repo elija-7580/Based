@@ -171,7 +171,7 @@ export function secondFactorCheck(router: Router, twoFactor: TwoFactor, now: () 
     const recent = (failed.get(account) ?? []).filter((at) => t - at < CODE_FAILURE_WINDOW_MS);
     // Nur Codes der App zählen hier: ein Wiederherstellungs-Code hat 60 Bit und bleibt der Weg an der Sperre vorbei.
     if (app && recent.length >= CODE_FAILURE_LIMIT) return tooMany(Math.max(1, Math.ceil((recent[0]! + CODE_FAILURE_WINDOW_MS - t) / 1000)));
-    const found = router.guard.check(clientAddress(req), `second-factor\n${account}\n${digits(given)}`, path, () => twoFactor.use(account, given) || undefined, () => ({ kind: "second-factor" }));
+    const found = router.guard.check(clientAddress(req), `second-factor\n${account}\n${digits(given)}`, path, () => twoFactor.use(account, given) || undefined, () => ({ kind: "second-factor" }), true);
     if (found.ok) { failed.delete(account); return undefined; }
     if (found.retryAfter !== undefined) return tooMany(found.retryAfter);
     if (app) failed.set(account, [...recent, t]);
