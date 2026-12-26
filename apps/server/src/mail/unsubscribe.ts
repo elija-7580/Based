@@ -60,9 +60,9 @@ export function postOneClick(url: string): Promise<number> {
   const body = "List-Unsubscribe=One-Click";
   return new Promise((resolve, reject) => {
     const req = httpsRequest(u, {
-      method: "POST", lookup: publicLookup, timeout: 15_000,
+      method: "POST", lookup: publicLookup, timeout: 15_000, signal: AbortSignal.timeout(30_000),
       headers: { "Content-Type": "application/x-www-form-urlencoded", "Content-Length": Buffer.byteLength(body), "User-Agent": "Mozilla/5.0 (compatible; Based)" },
-    }, (res) => { res.resume(); res.on("error", () => undefined); resolve(res.statusCode ?? 0); });
+    }, (res) => { res.on("error", () => undefined); resolve(res.statusCode ?? 0); res.destroy(); });
     req.on("timeout", () => req.destroy(new Error("timeout")));
     req.on("error", reject);
     req.end(body);

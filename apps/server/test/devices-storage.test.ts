@@ -15,3 +15,12 @@ it("meldet ein Gerät an, ohne speichern zu können", () => {
   expect(devices.touch(device.id)).toBe(true);
   db.close();
 });
+
+it("speichert „zuletzt gesehen“ auch, wenn ein Gerät ständig fragt", () => {
+  let now = 1_800_000_000_000;
+  const db = openNodeDatabase(":memory:"), devices = new OwnerDevices(db, () => now);
+  const { token, device } = devices.add("Phone");
+  for (let i = 0; i < 20; i++) { now += 30_000; if (i % 2) devices.check(token); else devices.touch(device.id); }
+  expect(now - new OwnerDevices(db).list()[0]!.lastSeenAt!).toBeLessThanOrEqual(60_000);
+  db.close();
+});

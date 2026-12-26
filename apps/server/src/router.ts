@@ -173,7 +173,7 @@ export interface RouterConfig {
   /** Absage für einen angemeldeten Aufrufer vor dem Handler (Admins, members.ts); ohne: keine. */
   refuse?: ((caller: Caller<unknown>, method: string, routePath: string) => string | undefined) | undefined;
   /** Führt den Handler im Namen des Aufrufers aus (Protokoll, audit.ts); ohne: direkt. */
-  within?: ((caller: Caller<unknown> | undefined, run: () => Promise<RouteResult> | RouteResult) => Promise<RouteResult>) | undefined;
+  within?: ((caller: Caller<unknown> | undefined, run: () => Promise<RouteResult> | RouteResult, at: { method: string; path: string; params: Record<string, string> }) => Promise<RouteResult>) | undefined;
   challenge?: ((req: IncomingMessage, route: Route, hadToken: boolean) => string | undefined) | undefined;
 }
 
@@ -291,7 +291,13 @@ export class Router {
     return this.guard.check(clientAddress(req), token, route.path, () => this.identify(req, token, route), (c) => ({ kind: c.kind === "shared" ? "guest" : c.kind, device: c.kind === "shared" ? undefined : c.device }));
   }
 
-  private identify(req: IncomingMessage, token: string, route: Route): Caller<unknown> | undefined {
+  /** Wer mit dem Token dieser Anfrage jetzt noch angemeldet ist: für Schritte, die auf etwas gewartet haben. */
+  callerOf(req: IncomingMessage): Caller<unknown> | undefined {
+    const token = bearer(req);
+    return token ? this.identify(req, token, { access: "shared", path: "", method: "" }) : undefined;
+  }
+
+  private identify(req: IncomingMessage, token: string, route: Pick<Route, "access" | "path" | "method">): Caller<unknown> | undefined {
     if (this.isMain(token)) return this.config.mainToken && !this.config.mainToken(req) ? undefined : { kind: "owner" };
     if (route.access === "public") return undefined;
     // Agenten-Sitzung dieses Servers (self-access.ts): nur sein eigenes /mcp.
@@ -328,7 +334,7 @@ export class Router {
     const { route, params } = match;
     const token = bearer(req);
     const auth = token ? this.authenticate(req, token, route) : undefined;
-    const caller = auth?.ok ? auth.value : undefined;
+    let caller = auth?.ok ? auth.value : undefined;
     if (route.access !== "public") {
       if (auth && !auth.ok && auth.retryAfter !== undefined) return tooMany(auth.retryAfter);
       if (!token) this.guard.missing(clientAddress(req), route.path);
@@ -366,8 +372,15 @@ export class Router {
       }
       throw e;
     }
+    // Den Körper zu lesen kann dauern. Danach gilt, was jetzt gilt: ein inzwischen beendeter Zugang schreibt nichts mehr.
+    if (caller && token && method !== "GET" && method !== "HEAD") {
+      caller = this.identify(req, token, route);
+      if (!caller && route.access !== "public") return error("unauthorized", 401);
+      const now = caller && this.config.refuse?.(caller, method, route.path);
+      if (now) return error(now, 403);
+    }
     const run = () => route.handler({ req, res, url, body, signal, caller, params });
-    return this.config.within ? this.config.within(caller, run) : run();
+    return this.config.within ? this.config.within(caller, run, { method, path: route.path, params }) : run();
   }
 }
 

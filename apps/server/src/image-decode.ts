@@ -4,6 +4,7 @@
 // der Server ohne native Bibliotheken auskommt: JPEG mit jpeg-js (BSD-3-Clause), PNG mit pngjs (MIT). Das Format wird
 // an den ersten Bytes erkannt, nicht am angegebenen Typ. Alles andere (HEIC, WebP, GIF, SVG) gilt als „nicht lesbar“
 // und wird übersprungen – kein Fehler. Sehr große Bilder werden vor dem Entpacken abgelehnt (Speicher).
+import { inflateSync } from "node:zlib";
 import type { localModels } from "@based/brain";
 import jpeg from "jpeg-js";
 import { PNG } from "pngjs";
@@ -29,6 +30,27 @@ function pngSize(bytes: Uint8Array): { width: number; height: number } | undefin
   return { width: v.getUint32(16), height: v.getUint32(20) };
 }
 
+/**
+ * Entpacken die Bilddaten zu mehr, als der Kopf ansagt, oder gibt es einen zweiten Kopf? pngjs begrenzt das nur bei
+ * Bildern ohne „interlace“ und nimmt den letzten Kopf.
+ */
+function pngHonest(bytes: Uint8Array): boolean {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), parts: Uint8Array[] = [];
+  let headers = 0;
+  for (let at = 8; at + 8 <= bytes.length;) {
+    const length = v.getUint32(at), type = v.getUint32(at + 4);
+    if (type === 0x49484452 && ++headers > 1) return false;
+    if (type === 0x49444154) parts.push(bytes.subarray(at + 8, at + 8 + length));
+    if (type === 0x49454e44) break;
+    at += 12 + length;
+  }
+  if (bytes[28] !== 1) return true;
+  // Höchstens 4 Kanäle zu 16 Bit, dazu je Zeile der sieben Durchgänge ein Filterbyte.
+  const { width, height } = pngSize(bytes)!;
+  inflateSync(Buffer.concat(parts), { maxOutputLength: width * height * 8 + height * 7 + 64 });
+  return true;
+}
+
 export function decodeImage(bytes: Uint8Array): Raster | undefined {
   try {
     const kind = sniffImage(bytes);
@@ -38,7 +60,7 @@ export function decodeImage(bytes: Uint8Array): Raster | undefined {
     }
     if (kind === "png") {
       const size = pngSize(bytes);
-      if (!size || size.width === 0 || size.height === 0 || size.width * size.height > MAX_DECODE_PIXELS) return undefined;
+      if (!size || size.width === 0 || size.height === 0 || size.width * size.height > MAX_DECODE_PIXELS || !pngHonest(bytes)) return undefined;
       const out = PNG.sync.read(Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength));
       return { width: out.width, height: out.height, data: new Uint8Array(out.data.buffer, out.data.byteOffset, out.data.byteLength) };
     }

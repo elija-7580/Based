@@ -20,7 +20,7 @@ Der Auftrag gehört zu genau einem Based-Server. Alle Geräte, die dasselbe Post
 
 Die Tabelle `mail_delivery` in `<db>.mail.sqlite` speichert die bestätigte Nachricht mit Empfängern, Signatur, Antwortbezug und ausgewählten Anhängen sowie eine getrennte Kurzfassung jeweils mit AES-256-GCM. Die Zuordnung sichert Kennung, Konto, Termin und Zeitzone ab. Der Schlüssel liegt in `<db>.mail.key`. Ohne diese beiden Dateien gehen geplante Nachrichten verloren. Das Entfernen eines Kontos löscht dessen Aufträge. Die Warteschlange ist kein Teil des Workspace-Syncs. Verwende eine einzige aktive Serverinstanz mit diesem Postfach und starte keine alte Datenbankkopie als zweiten aktiven Server.
 
-Der Server behält höchstens 500 Aufträge mit Inhalt und insgesamt 512 MiB verschlüsselte Nutzdaten. Nach SMTP-Annahme löscht er den Inhalt des Auftrags. Der übliche IMAP-Abgleich und die Kopie in „Gesendet“ bleiben davon unabhängig. Die Übersicht zeigt erledigte Aufträge sieben Tage. Anschließend entfernt die Bereinigung Inhalt und Kurzfassung, nach 366 Tagen auch die technischen Kennungen zur Erkennung wiederholter Anfragen.
+Der Server behält höchstens 500 Aufträge mit Inhalt und insgesamt 512 MiB verschlüsselte Nutzdaten. Nach SMTP-Annahme löscht er den Inhalt des Auftrags. Der übliche IMAP-Abgleich und die Kopie in „Gesendet“ bleiben davon unabhängig. Hat der Mailserver nur einzelne Empfänger abgelehnt, gilt der Auftrag als gesendet und nennt sie im Grund. Die Übersicht zeigt erledigte Aufträge sieben Tage. Anschließend entfernt die Bereinigung Inhalt und Kurzfassung, nach 366 Tagen auch die technischen Kennungen zur Erkennung wiederholter Anfragen.
 
 | Schnittstelle | Ergebnis |
 | --- | --- |

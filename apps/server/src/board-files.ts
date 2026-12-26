@@ -11,6 +11,7 @@ import { isIP, type LookupFunction } from "node:net";
 import { basename } from "node:path";
 import { sniffImageSize, sniffMime, sniffPdfPages, type BoardFileInfo } from "@based/core";
 import { ASSET_CHUNK_LIMIT, type AssetStore } from "./assets.js";
+import { pdf } from "./pdf.js";
 import { isPrivateAddress } from "./web-research.js";
 
 const HEAD_BYTES = 256 * 1024;
@@ -28,22 +29,11 @@ const remember = <V>(m: Map<string, V>, k: string, v: V) => { if (m.size >= CACH
 const exactPages = new Map<string, { width: number; height: number }[]>();
 /** Höchstens so viele Seiten werden Objekte (wie beim Ablegen in der App, editor/whiteboard/pdf.ts). */
 export const PDF_MAX_PAGES = 200;
-
-/** Genaue Seitenmaße eines PDFs mit pdf.js; `undefined`, wenn es sich nicht lesen lässt. */
+/** Genaue Seitenmaße eines PDFs mit pdf.js; `undefined`, wenn es sich nicht lesen lässt oder zu lange dauert (dann bleibt die grobe Erkennung). */
 export async function pdfPageSizes(bytes: Uint8Array): Promise<{ width: number; height: number }[] | undefined> {
   try {
-    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
-    const doc = await getDocument({ data: new Uint8Array(bytes), isEvalSupported: false, disableFontFace: true, useSystemFonts: false, verbosity: 0 }).promise;
-    try {
-      const out: { width: number; height: number }[] = [];
-      for (let i = 1; i <= Math.min(doc.numPages, PDF_MAX_PAGES); i++) {
-        const v = (await doc.getPage(i)).getViewport({ scale: 1 });
-        out.push({ width: Math.round(v.width * 100) / 100, height: Math.round(v.height * 100) / 100 });
-      }
-      return out.length ? out : undefined;
-    } finally {
-      void doc.destroy();
-    }
+    const r = await pdf(bytes, { read: "sizes", from: 1, pages: PDF_MAX_PAGES });
+    return r.late || !r.sizes.length ? undefined : r.sizes.map((v) => ({ width: Math.round(v.width * 100) / 100, height: Math.round(v.height * 100) / 100 }));
   } catch {
     return undefined;
   }
@@ -62,15 +52,16 @@ export async function prepareFiles(assets: AssetStore, refs: Iterable<string>, m
     todo.push(hash);
     if (todo.length >= max) break;
   }
-  await Promise.all(todo.map(async (hash) => {
+  // Eine nach der anderen: jede liegt ganz im Speicher, solange sie vermessen wird.
+  for (const hash of todo) {
     const found = assets.locate(hash);
-    if (!found || found.size > PDF_SCAN_MAX) return;
+    if (!found || found.size > PDF_SCAN_MAX) continue;
     const pages = await pdfPageSizes(readFileSync(found.path));
-    if (!pages) return;
+    if (!pages) continue;
     remember(exactPages, hash, pages);
     const info = sniffed.get(hash);
     if (info) info.pages = pages;
-  }));
+  }
 }
 
 const hashOf = (ref: string) => /^(?:based-asset:)?([0-9a-f]{64})$/.exec(ref)?.[1];
@@ -164,12 +155,12 @@ export async function fetchRemote(url: string, max: number, timeoutMs = 30_000, 
     const res = await get(u, Math.max(1000, deadline - Date.now()), lookup);
     const status = res.statusCode ?? 0;
     if (status >= 300 && status < 400 && res.headers.location) {
-      res.resume();
+      res.destroy();
       if (hop >= MAX_REDIRECTS) throw new UploadError("too many redirects");
       try { u = new URL(res.headers.location, u); } catch { throw new UploadError("bad redirect"); }
       continue;
     }
-    if (status < 200 || status >= 300) { res.resume(); throw new UploadError(`could not download (${status})`); }
+    if (status < 200 || status >= 300) { res.destroy(); throw new UploadError(`could not download (${status})`); }
     const declared = Number(res.headers["content-length"] ?? 0);
     // `truncate` (Link-Vorschau): nur der Anfang wird gebraucht – nach `max` Bytes aufhören statt abzulehnen.
     if (declared > max && !truncate) { res.destroy(); throw new UploadError(`the file is larger than ${Math.round(max / 1048576)} MB`); }
@@ -177,17 +168,21 @@ export async function fetchRemote(url: string, max: number, timeoutMs = 30_000, 
     let total = 0;
     // Eine große Datei darf länger brauchen als die Vorschau einer Seite.
     const until = truncate ? deadline : deadline + BODY_MS;
-    for await (const c of res as AsyncIterable<Buffer>) {
-      // `timeout` zählt nur Stille: ein Server, der Byte für Byte schickt, hielte den Abruf sonst beliebig lange offen.
-      if (Date.now() > until) { res.destroy(); throw new UploadError("the download took too long"); }
-      total += c.length;
-      if (total > max) {
-        res.destroy();
-        if (!truncate) throw new UploadError(`the file is larger than ${Math.round(max / 1048576)} MB`);
-        chunks.push(c.subarray(0, c.length - (total - max)));
-        break;
+    try {
+      for await (const c of res as AsyncIterable<Buffer>) {
+        // `timeout` zählt nur Stille: ein Server, der Byte für Byte schickt, hielte den Abruf sonst beliebig lange offen.
+        if (Date.now() > until) { res.destroy(); throw new UploadError("the download took too long"); }
+        total += c.length;
+        if (total > max) {
+          res.destroy();
+          if (!truncate) throw new UploadError(`the file is larger than ${Math.round(max / 1048576)} MB`);
+          chunks.push(c.subarray(0, c.length - (total - max)));
+          break;
+        }
+        chunks.push(c);
       }
-      chunks.push(c);
+    } catch (e) {
+      throw e instanceof UploadError ? e : new UploadError("the download stopped before it was complete");
     }
     const disposition = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(String(res.headers["content-disposition"] ?? ""))?.[1];
     let name = disposition ?? "";
@@ -199,9 +194,11 @@ export async function fetchRemote(url: string, max: number, timeoutMs = 30_000, 
 
 function get(u: URL, timeoutMs: number, lookup: LookupFunction): Promise<IncomingMessage> {
   return new Promise((resolve, reject) => {
-    const req = (u.protocol === "https:" ? httpsRequest : httpRequest)(u, { method: "GET", lookup, headers: { "user-agent": "Based/1 (file import)", accept: "*/*" }, timeout: timeoutMs }, resolve);
+    const req = (u.protocol === "https:" ? httpsRequest : httpRequest)(u, { method: "GET", lookup, headers: { "user-agent": "Based/1 (file import)", accept: "*/*" }, timeout: timeoutMs }, (res) => { clearTimeout(timer); resolve(res); });
+    // `timeout` zählt nur Stille; auch die Kopfzeilen müssen insgesamt in dieser Zeit da sein.
+    const timer = setTimeout(() => req.destroy(new UploadError("the download took too long")), timeoutMs);
     req.on("timeout", () => req.destroy(new UploadError("the download took too long")));
-    req.on("error", (e: Error & { code?: string }) => reject(e instanceof UploadError ? e : new UploadError(e.code === "EPRIVATE" ? "that address is not reachable from here" : "could not download (no answer)")));
+    req.on("error", (e: Error & { code?: string }) => { clearTimeout(timer); reject(e instanceof UploadError ? e : new UploadError(e.code === "EPRIVATE" ? "that address is not reachable from here" : "could not download (no answer)")); });
     req.end();
   });
 }

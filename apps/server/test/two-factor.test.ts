@@ -244,3 +244,55 @@ it("the rules for all agents need the owner's code too", async () => {
   expect((await set("ask", { secondFactor: once })).status).toBe(401);
   expect((await set("ask", { secondFactor: recovery[0] })).status).toBe(200);
 });
+
+it("a new password that is refused uses up no recovery code", async () => {
+  const s = await server();
+  const owner = await s.owner(), lena = await s.join(MEMBER, "member");
+  for (const [token, path] of [[owner, "/account/v1/password"], [lena, "/members/v1/me/password"]] as const) {
+    const { recovery } = await s.enable(token);
+    const change = (password: string) => s.call("POST", path, token, { current: PASSWORD, password, secondFactor: recovery[0] });
+    expect((await change("short")).status, path).toBe(400);
+    expect((await change("a new long password")).status, path).toBe(200);
+  }
+});
+
+it("old recovery codes stay valid until the device has the new ones", async () => {
+  const s = await server();
+  const owner = await s.owner(), lena = await s.join(MEMBER, "member");
+  for (const [token, path, who] of [[owner, "/account/v1/recovery-codes", OWNER], [lena, "/two-factor/v1/codes", MEMBER]] as const) {
+    const { recovery, secret } = await s.enable(token);
+    const make = async (extra: object = { keepUntilReceived: true }) => { s.clock.t += 30_000; return (await s.call("POST", path, token, { current: PASSWORD, secondFactor: s.code(secret), ...extra })).json as { recoveryCodes: string[]; batch?: string }; };
+    const works = async (code: string) => (await s.login({ secondFactor: code }, who)).status === 201;
+    const lost = await make(); // diese Antwort kam nie an
+    expect(await works(recovery[0]!), who).toBe(true);
+    const fresh = await make();
+    expect((await s.call("POST", "/two-factor/v1/codes/received", token, { batch: lost.batch })).status).toBe(409);
+    expect(await works(lost.recoveryCodes[0]!), who).toBe(false);
+    expect((await s.call("POST", "/two-factor/v1/codes/received", token, { batch: fresh.batch })).status).toBe(200);
+    expect((await s.call("GET", "/two-factor/v1", token)).json.recoveryCodes).toBe(8);
+    expect(await works(recovery[1]!), who).toBe(false);
+    expect(await works(fresh.recoveryCodes[0]!), who).toBe(true);
+    // Wer einen neuen Code benutzt, hat sie; und ältere Apps fragen nicht nach einer Bestätigung.
+    const used = await make();
+    expect(await works(used.recoveryCodes[0]!), who).toBe(true);
+    expect(await works(fresh.recoveryCodes[1]!), who).toBe(false);
+    const plain = await make({});
+    expect(plain.batch).toBeUndefined();
+    expect(await works(used.recoveryCodes[1]!), who).toBe(false);
+  }
+  expect((await s.call("POST", "/two-factor/v1/codes/received", "", { batch: "x" })).status).toBe(401);
+});
+
+it("a recovery that cannot be saved as a whole changes nothing", async () => {
+  const s = await server(), db = s.app.sync.persistence.db;
+  const { recoveryCodes } = (await s.call("POST", "/account/v1/setup", TOKEN, { login: OWNER, password: PASSWORD })).json as { recoveryCodes: string[] };
+  const token = (await s.login()).json.token as string;
+  const recover = () => s.call("POST", "/account/v1/recover", "", { login: OWNER, code: recoveryCodes[0], password: "a new long password" });
+  db.exec("CREATE TRIGGER full BEFORE INSERT ON owner_devices BEGIN SELECT RAISE(ABORT, 'full'); END");
+  expect((await recover()).status).toBe(500);
+  expect((await s.call("GET", "/account/v1", token)).status).toBe(200);
+  db.exec("DROP TRIGGER full");
+  expect((await s.login()).status).toBe(201);
+  expect((await recover()).status).toBe(201);
+  expect((await s.login()).status).toBe(401);
+});

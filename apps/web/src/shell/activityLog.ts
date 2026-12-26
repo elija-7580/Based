@@ -22,7 +22,7 @@ export const ACTIVITY_FILTERS = [
   { id: "devices", label: "Devices and apps" },
   { id: "sharing", label: "Sharing" },
   { id: "agents", label: "Agents" },
-  { id: "log", label: "Exports" },
+  { id: "log", label: "Exports and restores" },
 ] as const;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -56,8 +56,31 @@ export async function exportActivity(server: SyncConfig, format: "csv" | "json",
   return { name: `based-activity-${day.toISOString().slice(0, 10)}.${format}`, data: new Uint8Array(await r.arrayBuffer()), mime: format === "csv" ? "text/csv" : "application/json" };
 }
 
+// Aufbewahrung (apps/server/src/audit-retention.ts): 0 = für immer.
+export interface Retention { years: number; canChange: boolean; hasAccount: boolean; /** Je Frist: wie viele Einträge sie jetzt löschen würde. */ expired?: Record<string, number> }
+/** „2025-12-26“ → „Dec 26, 2025“; was kein Tag ist, bleibt stehen. */
+const longDay = (day: string) => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(day + "T00:00:00Z").toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" }) : day);
+export const retentionLabel = (years: number) => (years ? `${years} ${years === 1 ? "year" : "years"}` : "forever");
+export const RETENTION_OPTIONS = [{ id: "0", label: "Forever" }, { id: "5", label: "5 years" }, { id: "2", label: "2 years" }, { id: "1", label: "1 year" }];
+
+function retention(data: unknown): Retention {
+  if (!isRecord(data) || typeof data.years !== "number") throw new Error("Invalid response from the server.");
+  return { years: data.years, canChange: data.canChange === true, hasAccount: data.hasAccount === true, ...(isRecord(data.expired) ? { expired: data.expired as Record<string, number> } : {}) };
+}
+/** `undefined`: ein älterer Server, der alles behält, oder dieses Gerät darf es nicht sehen. */
+export async function readRetention(server: SyncConfig, count = false): Promise<Retention | undefined> {
+  const r = await call(server.url, `/audit/v1/retention${count ? "?count=1" : ""}`, { token: server.token });
+  return r.ok ? retention(await r.json()) : undefined;
+}
+export async function saveRetention(server: SyncConfig, years: number, password: string, secondFactor?: string): Promise<Retention> {
+  const r = await call(server.url, "/audit/v1/retention", { token: server.token, body: { years, current: password, secondFactor } });
+  if (!r.ok) throw await failure(r, "Could not save the setting.");
+  return retention(await r.json());
+}
+
 const ROLE: Record<string, string> = { view: "can view", comment: "can comment", edit: "can edit", full: "full access" };
 const LINK: Record<string, string> = { access: "a link", invite: "an invitation", publish: "a public page" };
+const CONNECTED: Record<string, string> = { service: "a service", model: "an AI provider", calendar: "a calendar", mail: "a mail account", github: "GitHub" };
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** Ein Satz ohne den Handelnden (der steht darunter). `titleOf` löst Seiten auf: das Protokoll kennt nur ihre Kennung. */
@@ -114,7 +137,19 @@ export function activityText(e: ActivityEntry, titleOf: (id: string) => string |
       const parts = [d.blocked ? `${d.blocked} blocked` : "", d.asked ? `${d.asked} always asked` : "", d.everyChange ? "every change asked" : "", d.toolRules ? `${d.toolRules} for single tools` : ""].filter(Boolean);
       return parts.length ? `Changed the rules for all agents (${parts.join(", ")})` : "Removed the rules for all agents";
     }
+    case "booking_link_created": return d.agent ? "An agent created a scheduling link" : "Created a scheduling link";
+    case "booking_link_removed": return d.agent ? "An agent removed a scheduling link" : "Removed a scheduling link";
+    case "connection_added": return `Connected ${CONNECTED[String(d.kind)] ?? "a service"}`;
+    case "connection_changed": return `Changed the connection to ${CONNECTED[String(d.kind)] ?? "a service"}`;
+    case "connection_removed": return `Disconnected ${CONNECTED[String(d.kind)] ?? "a service"}`;
+    case "backup_restored": return "Restored a backup";
+    case "content_exported": return `${d.agent ? "An agent exported" : "Exported"} ${e.target ? quoted : "the whole workspace"} as a file`;
+    case "mail_exported": return "Exported mail as a file";
     case "log_exported": return `Exported this log as ${String(d.format ?? "a file").toUpperCase()}`;
+    case "log_export_stopped": return d.reason === "access_ended" ? "An export of this log stopped because the access ended" : "An export of this log did not finish";
+    case "log_entries_missed": return `${plural(Number(d.count) || 1, "entry is", "entries are")} missing here because ${d.count === 1 ? "it" : "they"} could not be saved`;
+    case "log_retention_changed": return d.to ? `Set this log to keep entries for ${retentionLabel(Number(d.to))}` : "Set this log to keep entries forever";
+    case "log_entries_removed": return `Deleted ${plural(Number(d.count) || 0, "expired entry", "expired entries")} from this log${d.before ? `, all from before ${longDay(String(d.before))}` : ""}`;
     // Ein neuerer Server kennt mehr: lesbar statt verschwiegen.
     default: return e.action.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   }

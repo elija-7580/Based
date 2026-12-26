@@ -1,6 +1,6 @@
 // ADR 0017 Stufe B: Laden nach Bedarf auf SQLite – Indizes über dem JSON, ohne die Zeilen umzuschreiben.
 import { describe, expect, it } from "vitest";
-import { isSkeletonBlock, keysBetween, WorkspaceStore, type Block, type WireRecord } from "@based/core";
+import { compareStamps, isSkeletonBlock, keysBetween, WorkspaceStore, type Block, type WireRecord } from "@based/core";
 import { LAZY_INDEXES, openWorkspace, PARENT_SQL, SKELETON_SQL, SqlitePersistence } from "../src/index.js";
 import { openNodeDatabase } from "../src/drivers/node.js";
 import { openWasmDatabase } from "../src/drivers/wasm.js";
@@ -145,12 +145,13 @@ for (const [name, open] of [["node:sqlite", async () => openNodeDatabase()], ["S
       first.persistence.promoteDerived();
       const scans: string[] = [];
       const all = db.all.bind(db);
-      db.all = (sql, params) => { if (/ORDER BY json_extract/.test(sql)) scans.push(sql); return all(sql, params); };
+      db.all = (sql, params) => { if (/FROM records .*ORDER BY json_extract/.test(sql)) scans.push(sql); return all(sql, params); };
       const again = lazy();
       expect(scans).toEqual([]);
-      // die Uhr steht mindestens beim Stempel der Änderung (der Stempel der Löschung zählt nicht, wie beim vollen Laden)
+      // die Uhr steht mindestens beim Stempel der Änderung und dem der Löschung, wie beim vollen Laden
       const edited = first.store.blocks.get("P0-1")!.stamp as { millis: number };
       expect(again.store.clock.current.millis).toBeGreaterThanOrEqual(edited.millis);
+      expect(compareStamps(again.store.clock.current, first.persistence.tombstone("block:P0-2")!)).toBeGreaterThanOrEqual(0);
       db.close();
     });
 

@@ -112,10 +112,11 @@ async function writeAll(target: BackupTarget, path: string, chunks: AsyncIterabl
 /**
  * Einen Stand schreiben. `previousDigest`: Fingerabdruck des letzten Stands – ist der Inhalt gleich, wird nichts
  * geschrieben (`undefined`), außer `force`. `assets`: alle Dateien, die die Records nennen (`snapshotAssetIDs`), auch
- * nicht lesbare. Ein Durchlauf: der Fingerabdruck entsteht beim Schreiben; ist er der alte, wird die Datei verworfen.
+ * nicht lesbare. Gibt es den Namen dieser Sekunde schon, gilt die nächste freie; `replace` ersetzt ihn. Ein Durchlauf: der Fingerabdruck entsteht beim Schreiben; ist er der alte, wird die Datei verworfen.
  */
-export async function writeSnapshot(target: BackupTarget, input: { records: WireRecord[]; workspaceName: string; assets: readonly BackupAsset[]; now?: Date; previousDigest?: string; force?: boolean; cache?: SnapshotAssetCache; steps?: StepOptions }): Promise<SnapshotInfo | undefined> {
-  const now = input.now ?? new Date();
+export async function writeSnapshot(target: BackupTarget, input: { records: WireRecord[]; workspaceName: string; assets: readonly BackupAsset[]; now?: Date; previousDigest?: string; force?: boolean; replace?: boolean; cache?: SnapshotAssetCache; steps?: StepOptions }): Promise<SnapshotInfo | undefined> {
+  let now = input.now ?? new Date();
+  while (!input.replace && await target.exists(`${SNAPSHOT_DIR}/${snapshotName(now)}`)) now = new Date(now.getTime() + 1000);
   let written = 0, kept = 0;
   const missing: string[] = [];
   for (const a of input.assets) {
@@ -157,7 +158,7 @@ export async function writeSnapshot(target: BackupTarget, input: { records: Wire
     if (e === UNCHANGED) return undefined;
     throw e;
   }
-  // BSD-491: zwei Stände in derselben Sekunde tragen denselben Namen – der gemerkte Inhalt des alten gilt nicht mehr.
+  // BSD-491: ein ersetzter Stand trägt denselben Namen – der gemerkte Inhalt des alten gilt nicht mehr.
   // Was dieser Stand nennt, steht hier schon fest: das Aufräumen muss ihn dafür nicht wieder lesen.
   input.cache?.set(name, new Set(input.assets.map((a) => a.id)));
   return { name, at: now.getTime(), records: input.records.length, assetsWritten: written, assetsKept: kept, missing, digest: digest.toString() };
@@ -237,10 +238,13 @@ async function assetCandidatesOf(data: Uint8Array, steps: Steps): Promise<Set<st
 /** BSD-491: Datei-IDs je Stand (Stände ändern sich nie) – der Server hält ihn, damit jeder Stand nur einmal gelesen wird. */
 export type SnapshotAssetCache = Map<string, ReadonlySet<string>>;
 
-/** Alte Stände löschen und Dateien, auf die kein Stand mehr zeigt. */
-export async function pruneBackups(target: BackupTarget, keep?: Parameters<typeof snapshotsToPrune>[1], cache: SnapshotAssetCache = new Map(), opts?: StepOptions): Promise<{ snapshots: number; assets: number }> {
+/**
+ * Alte Stände löschen und Dateien, auf die kein Stand mehr zeigt. `newest`: der eben geschriebene Stand, er bleibt
+ * immer – nach einer zurückgestellten Uhr sähe er sonst älter aus als alle anderen.
+ */
+export async function pruneBackups(target: BackupTarget, keep?: Parameters<typeof snapshotsToPrune>[1], cache: SnapshotAssetCache = new Map(), opts?: StepOptions, newest?: string): Promise<{ snapshots: number; assets: number }> {
   const snaps = await listSnapshots(target);
-  const drop = snapshotsToPrune(snaps, keep);
+  const drop = snapshotsToPrune(snaps, keep).filter((name) => name !== newest);
   for (const name of drop) { await target.remove(`${SNAPSHOT_DIR}/${name}`); cache.delete(name); }
   if (drop.length === 0) return { snapshots: 0, assets: 0 };
   // BSD-491: ohne Dateien im Backup gibt es nichts aufzuräumen – dann auch keinen Stand lesen.

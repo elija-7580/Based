@@ -113,7 +113,8 @@ export class AuthGuard {
     if (this.first(`${client} none`)) this.log.info("access without token", { client, path: where });
   }
 
-  private lockedFor(client: string): number {
+  /** Sekunden, die dieser Client noch gesperrt ist. */
+  lockedFor(client: string): number {
     const f = this.failures.get(client);
     return f ? Math.max(0, Math.ceil((f.lockedUntil - this.now()) / 1000)) : 0;
   }
@@ -147,6 +148,18 @@ export class AuthGuard {
   private mark(token: string): string {
     return createHmac("sha256", this.key).update(token).digest("base64");
   }
+}
+
+/**
+ * Eine Liste, in die jeder ohne Anmeldung schreiben darf, ist voll: welcher Eintrag weicht. Der älteste der Adresse mit
+ * den meisten, damit niemand die Einträge aller anderen verdrängt. `entries`: älteste zuerst.
+ */
+export function crowded<T>(entries: readonly T[], from: (entry: T) => string): T | undefined {
+  const count = new Map<string, number>();
+  for (const e of entries) count.set(from(e), (count.get(from(e)) ?? 0) + 1);
+  let out: T | undefined, most = 0;
+  for (const e of entries) { const n = count.get(from(e))!; if (n > most) { most = n; out = e; } }
+  return out;
 }
 
 /** Älteste Einträge verwerfen (Map und Set behalten die Reihenfolge des Einfügens). */

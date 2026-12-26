@@ -3,7 +3,7 @@
 Pages are shared through your own `based-server`, so a link opens in any browser on any system — and in the
 Based app where it's installed (Universal Links). Workspaces that sync only through iCloud can't share links.
 
-In the app: **Share** (⌥⌘S) on any page, like Notion: type a name or email and press Enter to invite, set **General access** (only people invited / anyone with the link + role), **Copy link** (⌘↩) always gives you a link, and the **Publish** tab puts a read-only copy on the web.
+In the app: **Share** (⌥⌘S) on any page, like Notion: type a name or email and press Enter to invite (the owner also picks members of the server from a list), set **General access** (only people invited / anyone with the link + role), **Copy link** (⌘↩) always gives you a link, and the **Publish** tab puts a read-only copy on the web.
 
 A server that's only in your Tailscale network (`*.ts.net`, `100.64.0.0/10`) or on localhost can't be reached by others; the panel says so. Based doesn't send email itself: **Email invite** opens your mail program with the invite link filled in.
 
@@ -55,7 +55,7 @@ GET  /share/v1/me                     who am I, which pages, which role
 GET  /share/v1/snapshot               everything I can see + change-log position
 GET  /share/v1/resolve?path=/s/…      page behind a share URL (owner; the app opens it natively)
 GET  /share/v1/pages/<pageID>         access list (full access)
-POST /share/v1/links                  {pageID, kind: access|invite|publish, role, label?, expiresInDays?, uses?}
+POST /share/v1/links                  {pageID, kind: access|invite|publish, role, label?, expiresInDays?, uses?}  (expiresInDays: at most 36500)
 POST /share/v1/links/<id>/revoke
 POST /share/v1/links/<id>/role        {role} – change the role of an access or invite link in place; the link stays
 POST /share/v1/grants                 {userID, pageID, role | null}
@@ -107,6 +107,10 @@ server stays the reference until it is switched off.
   it or deletes it comes back in `rejected`. A page that leaves the Trash is sent to guests like a page that moved
   into their area (`share_moves`), so it is back without a reload. All holders of one anonymous link are one
   principal and share that Trash. `/share/v1/me` says `ownTrash: true` on servers that do this.
+- **Storage for guests (26 Dec 2026):** `BASED_GUEST_STORAGE_MB` / `--guest-storage-mb` limits how much a guest who
+  may edit can upload in total (default `0` = no limit). Each person and each link counts for itself. Uploads that have begun count with their
+  announced size, files the server has cleaned up no longer count, and files from before this date never did (table
+  `share_asset_uploads`). Above the limit the upload answers `413` with `limit`; the page itself still syncs.
 - **Files (24 Dec 2026):** a guest reads a file when a record they can read names it, but knowing a file's SHA-256 is
   not enough: a reference that a guest adds counts only if the guest could already read the file, or has uploaded its
   whole content (`share-assets.ts`; tables `share_asset_unproven`, `share_asset_proofs`). Until then the record is kept

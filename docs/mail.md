@@ -190,13 +190,16 @@ Abgleich werden höchstens 50 Ereignisse gemeldet (nach zwei Wochen ohne Server 
 ### Aktionen
 
 Markieren und Verschieben ändern zuerst den Zwischenspeicher (die App sieht es sofort), dann den Mailserver; lehnt
-der ab, wird zurückgestellt und der Aufruf scheitert mit einer lesbaren Meldung.
+der ab, wird zurückgestellt und der Aufruf scheitert mit einer lesbaren Meldung. Was gerade verschoben wird, steht in
+`mail_moving`: endet der Server mittendrin, sieht der nächste Abgleich nach und zeigt wieder, was noch im alten Ordner liegt.
+Neue Mail steht bis zum Einordnen (gespeicherte Suchen, blockierte Absender) in `mail_arrivals`, damit ein Neustart nichts auslässt.
 
 - **Verschieben** nimmt eine Rolle oder einen IMAP-Pfad. `archive`: der Archivordner des Kontos, bei Gmail „Alle
   Nachrichten“ (die Mail verliert dort nur das Etikett „Posteingang“); gibt es keinen, legt der Server „Archive“ an.
   Eine verschobene Nachricht bekommt eine neue Kennung; die alte führt bis zum Neustart des Servers weiter zu ihr.
 - **Senden**: Absender mit Namen, eigene `Message-ID`, bei einer Antwort `In-Reply-To` und `References`; das Original
   wird als beantwortet markiert. Die Kopie legt der Server in „Gesendet“ ab – außer bei Gmail, das tut es selbst.
+  Geht das gerade nicht, bleibt sie verschlüsselt in `mail_sent_copies` und kommt beim nächsten Abgleich nach (höchstens eine Woche lang).
   Bcc-Empfänger stehen nur im Umschlag und in der eigenen Kopie. Die Nachricht enthält optional eine HTML-Fassung und ausgewählte Anhänge.
 - **[Versand planen und zurücknehmen](mail-scheduling.md)** mit 10 oder 30 Sekunden Wartezeit oder einem eigenen Termin.
   Unter „Scheduled“ lassen sich wartende Nachrichten abbrechen und als Kopie bearbeiten.

@@ -5,7 +5,7 @@
 // or creates sync metadata. HTTP clients can select an id, never register an absolute path.
 import { createHash } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, open, opendir, readFile, realpath } from "node:fs/promises";
+import { lstat, open, opendir, readFile, realpath, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { ASSET_HASH, type AssetStore } from "./assets.js";
@@ -115,11 +115,20 @@ export async function createCloudCopy(root: string, folder: string, filename: st
   const target = join(dir, filename);
   if (!canCommit()) throw new Denied(403, "Permission revoked.");
   const file = await open(target, constants.O_CREAT | constants.O_WRONLY | constants.O_EXCL | constants.O_NOFOLLOW, 0o600);
+  let done = false;
   try {
     if ((await realpath(target)).normalize() !== target.normalize()) throw new Denied(409, "Folder changed.");
     await file.writeFile(content);
     await file.sync();
-  } finally { await file.close(); }
+    done = true;
+  } finally {
+    // A copy that was not finished must not look like the document. Remove only the very file created above.
+    if (!done) {
+      const [own, there] = await Promise.all([file.stat().catch(() => undefined), lstat(target).catch(() => undefined)]);
+      if (own && there && own.dev === there.dev && own.ino === there.ino) await unlink(target).catch(() => undefined);
+    }
+    await file.close();
+  }
 }
 
 async function listDirectory(dir: string, path: string) {

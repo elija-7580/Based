@@ -47,6 +47,15 @@ describe("Pull-Seiten", () => {
     }
   });
 
+  it("ohne Angabe des Geräts gilt die größte Seite, gezählt in Bytes", () => {
+    const s = service();
+    s.push({ records: Array.from({ length: 60 }, (_, i) => record(i, "漢".repeat(100_000))), deletions: [] });
+    const pages = readAll(s, 5000);
+    expect(pages.flatMap((p) => p.records)).toHaveLength(60);
+    // Jede Seite endet mit dem Record, der die Grenze überschreitet.
+    for (const p of pages) expect(Buffer.byteLength(pageJSON(p))).toBeLessThan(8 * 1024 * 1024 + 301_000);
+  });
+
   it("große Records: die Seite liest nicht das ganze Log", () => {
     const s = service();
     s.push({ records: Array.from({ length: 4000 }, (_, i) => record(i, "x".repeat(2000))), deletions: [] });

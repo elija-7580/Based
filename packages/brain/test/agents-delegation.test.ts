@@ -29,7 +29,8 @@ function start(actions: object[], autoReview = false) {
   const parsed = parsePlan(JSON.stringify({ actions }));
   if (!parsed.ok) throw new Error(parsed.error);
   agents.apply(id, { type: "understand" });
-  agents.apply(id, { type: "planned", plan: parsed.plan, decisions: {}, next: "executing" });
+  agents.apply(id, { type: "planned", plan: parsed.plan, decisions: Object.fromEntries(parsed.plan.actions.map((a) => [a.id, "propose" as const])), next: "proposal" });
+  agents.apply(id, { type: "confirm" });
   const t = agents.execute(id);
   const step = (i: number) => t.data.delegatedRunIDs![i]!;
   const main = () => agents.run(t.data.runID!)!.data;

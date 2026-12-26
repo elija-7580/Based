@@ -18,10 +18,19 @@ export class RunOwners {
   private readonly earlier: ReadonlySet<string>;
 
   constructor(db: SqlDatabase, now: () => number = Date.now) {
-    db.exec("CREATE TABLE IF NOT EXISTS server_run_owners (id TEXT PRIMARY KEY, started INTEGER NOT NULL)");
-    db.run("DELETE FROM server_run_owners WHERE started < ?", [now() - KEEP_MS]);
-    this.earlier = new Set(db.all("SELECT id FROM server_run_owners").map((row) => String(row.id)));
-    db.run("INSERT INTO server_run_owners VALUES (?, ?)", [this.owner, now()]);
+    let earlier: string[] = [];
+    try {
+      db.exec("CREATE TABLE IF NOT EXISTS server_run_owners (id TEXT PRIMARY KEY, started INTEGER NOT NULL)");
+      // Der jüngste Eintrag zählt immer: lief der Vorgänger tagelang, ist sein Start alt, seine Lease aber vielleicht frisch.
+      const rows = db.all("SELECT id, started FROM server_run_owners ORDER BY rowid DESC");
+      earlier = rows.filter((row, i) => i === 0 || Number(row.started) >= now() - KEEP_MS).map((row) => String(row.id));
+      db.run("DELETE FROM server_run_owners WHERE started < ? AND id <> ?", [now() - KEEP_MS, earlier[0] ?? ""]);
+      db.run("INSERT INTO server_run_owners VALUES (?, ?)", [this.owner, now()]);
+    } catch {
+      // Platte voll oder schreibgeschützt: der Server startet trotzdem zum Lesen. Nach einem Absturz laufen die Leases
+      // dieses Starts dann einfach ab (5 min), statt sofort übernommen zu werden.
+    }
+    this.earlier = new Set(earlier);
   }
 
   /** Lief unter dieser Kennung ein früherer Start dieses Servers? */
