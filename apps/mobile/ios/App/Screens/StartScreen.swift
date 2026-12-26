@@ -128,6 +128,7 @@ private struct StartForm: View {
     /// Fields that have had the keyboard by themselves once.
     @State private var asked: Set<String> = []
     @State private var scans = false
+    @State private var leaves = false
 
     private var fields: [StartModel.Field] { step.fields ?? [] }
     private var wanting: [String] { fields.filter { $0.focus == true }.map(\.id) }
@@ -164,7 +165,7 @@ private struct StartForm: View {
             head
             if let status = step.status { Text(status).font(.body).foregroundStyle(StartInk.full).fixedSize(horizontal: false, vertical: true) }
             ForEach(fields) { field in
-                StartField(store: store, field: field, focus: $focus, last: field.id == fields.last?.id) { go(after: field.id) }
+                StartField(store: store, field: field, focus: $focus, last: field.id == fields.last?.id, leaves: leaves) { go(after: field.id) }
             }
             if step.link == true || step.tools?.isEmpty == false { ways }
             if let code = step.code { number(code) }
@@ -199,6 +200,17 @@ private struct StartForm: View {
         }
     }
 
+    /// The secret field empties itself for iOS first, then the step changes.
+    private func leave(by id: String) {
+        leaves = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            store.act(.start, "press", id)
+            try? await Task.sleep(for: .milliseconds(400))
+            leaves = false
+        }
+    }
+
     private var ways: some View {
         Flow(spacing: 8) {
             if step.link == true {
@@ -206,7 +218,7 @@ private struct StartForm: View {
                 StartPill(label: "Paste pairing link", id: "paste") { store.act(.start, "link", UIPasteboard.general.string ?? "") }
             }
             ForEach(step.tools ?? []) { tool in
-                StartPill(label: tool.label, id: tool.id) { store.act(.start, "press", tool.id) }.disabled(tool.disabled == true)
+                StartPill(label: tool.label, id: tool.id) { leave(by: tool.id) }.disabled(tool.disabled == true)
             }
         }
     }

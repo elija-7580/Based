@@ -135,6 +135,8 @@ struct GraphShot {
     let view: GraphView
     /// In points of the field and larger than it: what the finger pulls in is there already.
     let area: CGRect
+    /// What is on the screen while nothing moves: no name of a page in sight is cut off at its edge.
+    let still: CGRect?
     let scale: CGFloat
     /// Counts what is chosen, marked or coloured another way.
     let look: Int
@@ -291,6 +293,7 @@ final class GraphPainter: @unchecked Sendable {
             let text = (title.count > 34 ? String(title.prefix(33)) + "…" : title) + end
             let size = CGSize(width: min(limit, ceil(width(text, font, strong))) + 10, height: ceil(font.lineHeight) + 4)
             let spot = spots[node], gap = reach(node) + 4
+            let room = shot.still.flatMap { $0.contains(spot) ? $0.insetBy(dx: 4, dy: 0) : nil } ?? area
             let left = spot.x - size.width / 2, middle = spot.y - size.height / 2
             let places: [CGPoint] = [
                 CGPoint(x: left, y: spot.y + gap), CGPoint(x: left, y: spot.y - gap - size.height),
@@ -300,7 +303,7 @@ final class GraphPainter: @unchecked Sendable {
             for clear in ways {
                 for origin in places {
                     let box = CGRect(origin: origin, size: size), roomy = box.insetBy(dx: -2, dy: -1)
-                    if !area.contains(box) || used.contains(where: { $0.intersects(roomy) }) { continue }
+                    if !room.contains(box) || used.contains(where: { $0.intersects(roomy) }) { continue }
                     if clear, blocks.contains(where: { $0.intersects(box) }) { continue }
                     used.append(box)
                     tags.append(GraphTag(node: node, text: text, strong: strong, offset: CGSize(width: box.midX - spot.x, height: box.midY - spot.y), size: size))

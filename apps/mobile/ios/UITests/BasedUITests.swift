@@ -935,6 +935,7 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         press(app.buttons["table-close"].firstMatch, "Hide keyboard")
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "The cell is still being written")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard stays and writes in the page")
         XCTAssertEqual(cell(1, 1).value as? String, "Desk and lamp")
         XCTAssertEqual(cell(1, 2).value as? String, "Mia")
         photo("85d-table-changed")
@@ -986,7 +987,8 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(heading.waitForExistence(timeout: 5), "No table of contents")
 
         press(named("Packing list.txt"), "the file")
-        let done = app.buttons["Done"].firstMatch
+        // "Done" until iOS 18, a cross since iOS 26.
+        let done = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Done", "Close")).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 10), "Quick Look does not open")
         pause(1)
         photo("110b-things-file")
@@ -1046,6 +1048,8 @@ final class BasedUITests: XCTestCase {
         try launch()
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
         tab("Search")
+        app.searchFields.firstMatch.typeText("Shops")
+        pause(1.5)
         row("Shops")
         XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The database is not drawn by SwiftUI")
         let show = { (name: String) in

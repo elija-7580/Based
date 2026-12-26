@@ -716,7 +716,11 @@ final class PageTables: NSObject, UITextViewDelegate {
     func textViewDidEndEditing(_ view: UITextView) {
         guard !moving else { return }
         finish()
-        cell.removeFromSuperview()
+        // Taken away while it still gives up the keyboard, iOS would hand that to the page around it.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.at == nil, !self.cell.isFirstResponder else { return }
+            self.cell.removeFromSuperview()
+        }
     }
 
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
@@ -753,7 +757,9 @@ final class PageTables: NSObject, UITextViewDelegate {
         case "undo":
             say()
             send?(["op": "undo"])
-        case "close": cell.resignFirstResponder()
+        case "close":
+            cell.resignFirstResponder()
+            field.endEditing(true)
         default: break
         }
     }

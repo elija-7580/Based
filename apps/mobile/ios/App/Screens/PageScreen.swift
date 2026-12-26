@@ -9,7 +9,8 @@ import UIKit
 final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDelegate, NSTextLayoutManagerDelegate, UIGestureRecognizerDelegate, PageFieldHost {
     let store: ScreenStore
     let doc: PageDoc
-    let field = PageField(usingTextLayoutManager: true)
+    /// TextKit 2 as well. `init(usingTextLayoutManager:)` comes from Objective-C and leaves the variables of a subclass without their first value.
+    let field = PageField(frame: .zero, textContainer: nil)
     private let header = PageHeader()
     private let bar = PageBar()
     private let hint = UILabel()

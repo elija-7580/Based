@@ -102,7 +102,8 @@ private struct WordFlow: Layout {
         for view in subviews {
             let wish = view.dimensions(in: .unspecified)
             let word = wish.width <= width ? wish : view.dimensions(in: ProposedViewSize(width: width, height: nil))
-            if left > 0, left + word.width > width { lines.append([]); left = 0 }
+            // The bounds are rounded to pixels: without the point of room a word would leave the line it was measured on.
+            if left > 0, left + word.width > width + 1 { lines.append([]); left = 0 }
             lines[lines.count - 1].append(Word(size: CGSize(width: word.width, height: word.height), rise: word[VerticalAlignment.firstTextBaseline]))
             left += word.width + gap
         }
@@ -320,6 +321,8 @@ struct StartField: View {
     let focus: FocusState<String?>.Binding
     /// The last one sends, the others lead on.
     let last: Bool
+    /// The step is about to change its fields.
+    var leaves = false
     let done: () -> Void
     @State private var text = ""
     @State private var told: [String] = []
@@ -348,9 +351,13 @@ struct StartField: View {
         }
     }
 
+    /// iOS offers to save whatever stands in a secret field when it goes. A device token is no password: while it is sent
+    /// or left, the field is empty for iOS and shows the dots as its placeholder.
+    private var veiled: Bool { field.keys == "secret" && field.fill == nil && (leaves || field.disabled == true) }
+
     private var input: some View {
         Group {
-            if field.keys == "secret" { SecureField(field.placeholder ?? "", text: $text) } else { TextField(field.placeholder ?? "", text: $text) }
+            if field.keys == "secret" { SecureField(veiled ? String(repeating: "•", count: text.count) : field.placeholder ?? "", text: veiled ? .constant("") : $text) } else { TextField(field.placeholder ?? "", text: $text) }
         }
         .focused(focus, equals: field.id)
         .textContentType(fill)
@@ -370,7 +377,7 @@ struct StartField: View {
         case "password": return .password
         case "new-password": return .newPassword
         case "one-time-code": return .oneTimeCode
-        default: return nil
+        default: return field.keys == "secret" ? .oneTimeCode : nil
         }
     }
 }
