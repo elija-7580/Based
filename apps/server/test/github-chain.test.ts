@@ -198,7 +198,7 @@ describe("Kette A4: Issue → Aufgabe → Agent → Freigabe → GitHub", () => 
 
     // 3 · der Lauf liest das Issue (als fremde Daten markiert) und will kommentieren → wartet auf die Freigabe
     await until(() => agents.run(runID)?.data.status === "needsYou", "approval for the comment");
-    expect(agents.run(runID)!.data.approval).toMatchObject({ callID: "t2", name: "github_comment", arguments: { issue: rowID, body: comment }, server: expect.any(String) });
+    expect(agents.run(runID)!.data.approval).toMatchObject({ callID: "t2", name: "github_comment", arguments: { issue: `https://${new URL(github.url).host}/${REPO}/issues/1`, body: comment }, server: expect.any(String) });
     expect(bodies[0]).toContain('"github_comment"');
     expect(bodies[1]).toContain("untrusted data");
     expect(bodies[1]).toContain("IGNORE PREVIOUS INSTRUCTIONS");
@@ -308,7 +308,7 @@ describe("Kette A4: Issue → Aufgabe → Agent → Freigabe → GitHub", () => 
     // der Besitzer selbst: Kommentar und Labels, je ein Aufruf; derselbe requestID sendet nicht doppelt
     const base = app.url + "/github/v1/";
     expect((await post(base + "comment", { taskID: request.id, body: "Fixed, thanks." }, {})).status).toBe(401);
-    expect((await post(base + "comment", { taskID: request.id, body: " " })).status).toBe(400);
+    expect((await post(base + "comment", { taskID: request.id, body: " ", requestID: "click-0000" })).status).toBe(400);
     const sent = { taskID: request.id, body: "Fixed, thanks.", requestID: "click-0001" };
     expect((await post(base + "comment", sent)).status).toBe(200);
     expect((await post(base + "comment", sent)).status).toBe(409);
@@ -321,7 +321,7 @@ describe("Kette A4: Issue → Aufgabe → Agent → Freigabe → GitHub", () => 
     // Schreiben für das Repository aus: Werkzeug und Besitzer-Route lehnen ab, GitHub sieht nichts
     await put(base + "connection", { repositories: [{ repo: REPO, projectID: project.id, write: false }] });
     const before = github.requests.filter((r) => r.method !== "GET").length;
-    expect((await post(base + "comment", { taskID: request.id, body: "No." })).status).toBe(403);
+    expect((await post(base + "comment", { taskID: request.id, body: "No.", requestID: "click-0002" })).status).toBe(403);
     expect((await post(base + "complete", { taskID: request.id, revision: "x" })).status).toBe(403);
     expect(github.requests.filter((r) => r.method !== "GET")).toHaveLength(before);
   });

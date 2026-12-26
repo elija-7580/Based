@@ -62,14 +62,14 @@ export async function writePreUpdateBackup(
   }
   try {
     const back = await target.read(name);
-    if (back.length !== zip.length || loadArchive(back).read.records.length !== expected) return fail("The saved copy didn't match your workspace");
+    if (back.length !== zip.length || back.some((b, i) => b !== zip[i]) || loadArchive(back).read.records.length !== expected) return fail("The saved copy didn't match your workspace");
   } catch (e) {
     return fail("The saved copy couldn't be read back", e);
   }
   // Aufräumen ist nicht kritisch: ein Fehler hier hält das Update nicht auf.
   let pruned: string[] = [];
   try {
-    pruned = preUpdateToPrune(await target.list(""), input.keep ?? PRE_UPDATE_KEEP);
+    pruned = preUpdateToPrune(await target.list(""), input.keep ?? PRE_UPDATE_KEEP).filter((old) => old !== name); // auch wenn die Uhr zurückgestellt wurde
     for (const old of pruned) await target.remove(old);
   } catch {
     pruned = [];

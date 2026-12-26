@@ -13,6 +13,7 @@ import { assignRoles, folderRole, providerStoresSent } from "../src/mail/roles.j
 import { contentDisposition } from "../src/mail/routes.js";
 import { sanitizeMailHtml, scrubCss } from "../src/mail/sanitize.js";
 import { describeFailure } from "../src/mail/service.js";
+import { htmlToText } from "@based/brain/mail";
 import { openNodeDatabase } from "@based/sync/node";
 import { MailStore, MailVault, messageIdFor, type MessageRow } from "../src/mail/store.js";
 import { definitelyNotSent, MailTransportError, type RemoteFolder } from "../src/mail/transport.js";
@@ -64,6 +65,46 @@ describe("Mail: HTML bereinigen", () => {
     expect(r.remoteImages).toBe(true);
     expect(scrubCss("a{b:url( 'data:image/png;base64,AAAA' )}").css).toContain('url("data:image/png;base64,AAAA")');
     expect(scrubCss("a{}</style><script>alert(1)</script>").css).not.toContain("<");
+  });
+
+  it("Stil-Elemente mit und ohne Attribute gehen durch denselben Filter", () => {
+    const r = sanitizeMailHtml(`<style type="text/css" id="s">@import "https://cdn.example/a.css"; .a{position:fixed;color:red}</style>`);
+    expect(r.html).toBe("<style> .a{position: static;color:red}</style>");
+    for (const css of [`.a{background:image-set("https://cdn.example/a.png" 1x)}`, `.a{background:-webkit-image-set('https://cdn.example/a.png' 1x)}`, `@imp<ort "https://cdn.example/a.css";`, `@imp@import x;ort "https://cdn.example/a.css";`]) {
+      const out = scrubCss(css).css;
+      expect(out, css).not.toMatch(/image-set\(|@import/i);
+    }
+    expect(scrubCss("@imp".repeat(50) + "ort x;".repeat(50)).css).toBe("");
+  });
+
+  it("nur https: gilt auch für Hintergründe in Stilen und Attributen", () => {
+    const html = `<table background="http://img.example/t.png"><tr><td style="background:url(http://img.example/c.png)">x</td></tr></table><style>.a{background:url(http://img.example/s.png)}</style>`;
+    expect(sanitizeMailHtml(html, { httpsImagesOnly: true })).toMatchObject({ remoteImages: false, html: expect.not.stringContaining("http://") as string });
+    expect(sanitizeMailHtml(html).html.match(/http:\/\//g)).toHaveLength(3);
+    expect(sanitizeMailHtml(html.replaceAll("http:", "https:"), { httpsImagesOnly: true }).html.match(/https:\/\//g)).toHaveLength(3);
+  });
+
+  it("dasselbe eingebettete Bild zählt bei jedem Vorkommen", () => {
+    const r = sanitizeMailHtml(`<img src="cid:a@x">`.repeat(50), { inline: [{ contentId: "a@x", contentType: "image/png", bytes: new Uint8Array(1000) }], maxInlineTotal: 5000 });
+    expect(r.html.match(/<img/g)).toHaveLength(5);
+    expect(r.inlined).toEqual(["a@x"]);
+  });
+
+  it("ein gewöhnlicher Newsletter behält Aufbau, Stile und Bilder", () => {
+    const r = sanitizeMailHtml(`<html><head><style type="text/css"><!--
+      .btn { background: #2563eb; border-radius: 6px } @media only screen and (max-width: 600px) { .col { width: 100% !important } }
+      --></style></head><body bgcolor="#f4f4f5"><!--[if mso]><table><tr><td><![endif]-->
+      <table width="600" cellpadding="0" cellspacing="0" align="center" style="background-color:#ffffff;font-family:Arial,sans-serif"><tr><td class="col" background="https://img.example/head.png" style="padding:24px;background:url('https://img.example/head.png') no-repeat center / cover">
+      <img src="https://img.example/logo.png" width="120" height="40" alt="Shop" style="display:block"><h1 style="font-size:24px">Winter sale</h1><a class="btn" href="https://shop.example/?u=1&amp;v=2" style="color:#fff">Shop now</a></td></tr></table></body></html>`);
+    for (const kept of [".btn { background: #2563eb; border-radius: 6px }", "@media only screen and (max-width: 600px) { .col { width: 100% !important } }", 'width="600"', "background-color:#ffffff;font-family:Arial,sans-serif", 'background="https://img.example/head.png"', "url(&quot;https://img.example/head.png&quot;) no-repeat center / cover", 'src="https://img.example/logo.png"', "display:block", ">Shop now</a>"]) expect(r.html).toContain(kept);
+    expect(r.html).not.toContain("!--");
+    expect(r.remoteImages).toBe(true);
+  });
+
+  it("kaputtes HTML braucht nicht quadratisch lange", () => {
+    const start = performance.now();
+    for (const unit of ["<b>", "<table><tr><td>", "<a href=x>", "<b", "<title>"]) { const html = unit.repeat(Math.floor(300_000 / unit.length)); sanitizeMailHtml(html); htmlToText(html); }
+    expect(performance.now() - start).toBeLessThan(5000);
   });
 });
 
@@ -171,6 +212,21 @@ describe("Mail: Nachricht lesen und schreiben", () => {
     expect(safeFilename(null)).toBe("attachment");
     expect(contentDisposition('Größe "A".pdf')).toBe(`attachment; filename="Gr__e _A_.pdf"; filename*=UTF-8''Gr%C3%B6%C3%9Fe%20%22A%22.pdf`);
     expect(contentDisposition("a\r\nSet-Cookie: x.pdf")).not.toMatch(/[\r\n]/);
+    // Gekürzt wird an ganzen Zeichen; auch ein halbes Zeichen lässt den Kopf nicht scheitern.
+    expect(safeFilename("a".repeat(199) + "😀😀")).toBe("a".repeat(199) + "😀");
+    expect(contentDisposition("a\ud83d.pdf")).toBe(`attachment; filename="a_.pdf"; filename*=UTF-8''a_.pdf`);
+  });
+
+  it("ein unlesbarer Kalender-Anhang verhindert das Lesen der Mail nicht", async () => {
+    const ics = ["BEGIN:VCALENDAR", "METHOD:REQUEST", "BEGIN:VEVENT", "UID:far@x", "DTSTART:99990101T100000Z", "DTEND:99990101T110000Z", "RRULE:FREQ=WEEKLY;INTERVAL=999;COUNT=19000", "SUMMARY:Far", "END:VEVENT", "END:VCALENDAR", ""].join("\r\n");
+    const m = await parseMail(Buffer.from(["From: a@example.org", "Subject: S", 'Content-Type: multipart/mixed; boundary="m"', "", "--m", "Content-Type: text/plain", "", "Hello", "--m", "Content-Type: text/calendar; method=REQUEST", "", ics, "--m--", ""].join("\r\n")));
+    expect(m.text).toContain("Hello");
+    expect(m.attachments).toHaveLength(1);
+  });
+
+  it("aus übergroßem HTML liest der Server nur den Anfang als Text", async () => {
+    const m = await parseMail(Buffer.from("From: a@example.org\r\nContent-Type: text/html\r\n\r\n<p>Start</p>" + "<i></i>\r\n".repeat(150_000) + "<p>End</p>"));
+    expect([m.text.includes("Start"), m.text.includes("End"), m.html]).toEqual([true, false, undefined]);
   });
 
   it("Vorschau aus einem abgeschnittenen Textteil; Aufbau mit Anhang", () => {

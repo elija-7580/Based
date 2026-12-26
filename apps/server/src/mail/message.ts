@@ -51,7 +51,8 @@ const toBytes = (content: ArrayBuffer | Uint8Array | string): Uint8Array =>
 export function safeFilename(name: string | null | undefined, fallback = "attachment"): string {
   // eslint-disable-next-line no-control-regex
   const base = (name ?? "").replace(/[\u0000-\u001f\u007f]/g, "").split(/[\\/]/).pop()!.trim().replace(/^\.+/, "");
-  return (base || fallback).slice(0, 200);
+  // An ganzen Zeichen kürzen: ein halbes Emoji am Ende lässt sich nicht als Adresse kodieren.
+  return [...(base || fallback)].slice(0, 200).join("");
 }
 
 /** Ganze Nachricht lesen. Anhänge behalten ihre Bytes (für den Download), der Aufrufer speichert nur die Angaben. */
@@ -64,10 +65,12 @@ export async function parseMail(source: Uint8Array): Promise<ParsedMail> {
     const clean = sanitizeMailHtml(mail.html, { inline });
     if (clean.html.trim()) { html = clean.html; remoteImages = clean.remoteImages; inlined = new Set(clean.inlined); }
   }
-  const text = ((mail.text ?? "").trim() ? mail.text! : mail.html ? htmlToText(mail.html) : "").slice(0, MAX_TEXT_CHARS);
+  const text = ((mail.text ?? "").trim() ? mail.text! : mail.html ? htmlToText(mail.html.slice(0, MAX_HTML_BYTES)) : "").slice(0, MAX_TEXT_CHARS);
   const list = listInfo(mail.headers);
   const calendar = all.find((x) => /^(text\/calendar|application\/ics)$/i.test(x.a.mimeType) && x.bytes.byteLength <= MAX_INVITE_BYTES);
-  const invite = calendar && readInvitation(Buffer.from(calendar.bytes).toString("utf8"));
+  // Ein kaputter Kalender-Anhang darf die Mail selbst nicht unlesbar machen.
+  let invite: Invitation | undefined;
+  try { invite = calendar && readInvitation(Buffer.from(calendar.bytes).toString("utf8")); } catch { /* bleibt ein Anhang */ }
   return {
     text,
     html,

@@ -12,6 +12,8 @@ import { fixtureText } from "./helpers.js";
 interface GoldenCase { input: string; expect: string[]; project?: string; due?: string; when?: string; unsure?: boolean }
 const golden = JSON.parse(fixtureText("golden-plans.json")) as { today: string; projects: { id: string; name: string }[]; cases: GoldenCase[] };
 
+/** Entscheidungen der Sicherheitsstufe: alles darf sofort laufen. */
+const auto = { a1: "auto", a2: "auto", a3: "auto", a4: "auto", a5: "auto", a6: "auto", a7: "auto", a8: "auto" } as const;
 const ok = (raw: string) => {
   const r = parsePlan(raw);
   if (!r.ok) throw new Error(r.error);
@@ -127,7 +129,7 @@ describe("Ausführer", () => {
     // Der Tracker des Bereichs „Tasks“ gehört nicht zum Plan (Undo nimmt die Aufgabe zurück, nie den Tracker).
     ensureWorkspaceTasks(s);
     const before = s.revision;
-    const r = executePlan(s, { taskID: "t1", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: Date.UTC(2026, 10, 10) });
+    const r = executePlan(s, { taskID: "t1", input: "x", plan: p, decisions: auto, targets, confirmed: false, nowMs: Date.UTC(2026, 10, 10) });
     expect(s.revision).toBe(before + 1);
     expect(r.applied).toHaveLength(6);
     // Abnahme C1: „create_task“ ist eine Zeile im Tracker (Status „Not started“, Fälligkeit als Kalendertag), kein Kästchen in der Inbox.
@@ -159,7 +161,7 @@ describe("Ausführer", () => {
     const proj = agents.createProject("Publit");
     const p = ok(JSON.stringify({ actions: [{ type: "create_task", title: "Update the imprint", projectID: proj.id }] }));
     const targets = assignTargets(p);
-    const r = executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 });
+    const r = executePlan(s, { taskID: "t", input: "x", plan: p, decisions: auto, targets, confirmed: false, nowMs: 0 });
     expect(r).toMatchObject({ result: "Task “Update the imprint”", projectID: proj.id });
     const db = s.databases.get(WORKSPACE_TASKS_DATABASE_ID)!;
     const project = db.properties.find((x) => x.name === "Project")!;
@@ -179,7 +181,7 @@ describe("Ausführer", () => {
     s.transact("Trash", (tx) => tx.update(tracker.blockID, (b) => { b.trashedAt = s.now(); }));
     const p = ok(JSON.stringify({ actions: [{ type: "create_page", title: "A" }, { type: "create_task", title: "B" }] }));
     const targets = assignTargets(p);
-    expect(() => executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 })).toThrow("Restore or unlock the Tasks database first.");
+    expect(() => executePlan(s, { taskID: "t", input: "x", plan: p, decisions: auto, targets, confirmed: false, nowMs: 0 })).toThrow("Restore or unlock the Tasks database first.");
     expect(s.blocks.get(targets.a1!)).toBeUndefined();
   });
 
@@ -187,7 +189,7 @@ describe("Ausführer", () => {
     const s = store();
     const p = ok(JSON.stringify({ actions: [{ type: "create_page", title: "A" }, { type: "create_task", title: "B", projectID: "gone" }] }));
     const targets = assignTargets(p);
-    expect(() => executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 })).toThrow("no longer exists");
+    expect(() => executePlan(s, { taskID: "t", input: "x", plan: p, decisions: auto, targets, confirmed: false, nowMs: 0 })).toThrow("no longer exists");
     expect(s.blocks.get(targets.a1!)).toBeUndefined();
   });
 
@@ -195,8 +197,8 @@ describe("Ausführer", () => {
     const s = store();
     const p = ok(JSON.stringify({ actions: [{ type: "create_task", title: "Once" }] }));
     const targets = assignTargets(p);
-    executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 });
-    executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 });
+    executePlan(s, { taskID: "t", input: "x", plan: p, decisions: auto, targets, confirmed: false, nowMs: 0 });
+    executePlan(s, { taskID: "t", input: "x", plan: p, decisions: auto, targets, confirmed: false, nowMs: 0 });
     expect(rowsOf(s, WORKSPACE_TASKS_DATABASE_ID).map((b) => plainText(b.text))).toEqual(["Once"]);
   });
 
@@ -210,11 +212,63 @@ describe("Ausführer", () => {
     expect(r2.skipped).toEqual(["a3"]);
   });
 
+  it("ohne Entscheidung läuft keine Änderung, ein Graph nie ohne Bestätigung", () => {
+    const s = store();
+    const p = ok(JSON.stringify({ actions: [{ type: "answer", text: "Hi" }, { type: "create_page", title: "A" }, { type: "spawn_agent", title: "B", instructions: "x" }] }));
+    const before = s.blocks.size, targets = assignTargets(p);
+    const input = { taskID: "t", input: "x", plan: p, targets, nowMs: 0 };
+    expect(executePlan(s, { ...input, decisions: {}, confirmed: false })).toMatchObject({ applied: ["a1"], skipped: ["a2", "a3"], undo: [] });
+    expect(executePlan(s, { ...input, decisions: { a2: "deny" }, confirmed: false }).skipped).toEqual(["a2", "a3"]);
+    expect(s.blocks.size).toBe(before);
+    // Wer den Plan bestätigt, bestätigt auch Aktionen ohne gespeicherte Stufe.
+    expect(executePlan(s, { ...input, decisions: {}, confirmed: true }).skipped).toEqual([]);
+    const agents = new AgentStore(s);
+    const g = ok(JSON.stringify({ actions: [{ type: "plan_graph", title: "G", nodes: [{ id: "a", title: "A" }, { id: "b", title: "B" }] }] }));
+    expect(executePlan(s, { ...input, plan: g, targets: assignTargets(g), decisions: { a1: "auto" }, confirmed: false, plans: agents }).skipped).toEqual(["a1"]);
+    expect(agents.plans()).toHaveLength(0);
+  });
+
+  it("Undo behält eine Seite, in der jemand einen Absatz geändert hat", () => {
+    const s = store();
+    const p = ok(JSON.stringify({ actions: [{ type: "create_page", title: "Trip", markdown: "One\n\nTwo" }] }));
+    const targets = assignTargets(p), page = targets.a1!;
+    const r = executePlan(s, { taskID: "t", input: "x", plan: p, decisions: auto, targets, confirmed: false, nowMs: 0 });
+    const first = s.children("b:" + page)[0]!;
+    s.transact("edit", (tx) => tx.update(first, (b) => { b.text = "Mine"; }));
+    undoChanges(s, r.undo);
+    expect(s.blocks.get(page)).toBeDefined();
+    expect(s.children("b:" + page)).toEqual([first]);
+  });
+
+  it("nach einem Neustart zählt nur als eigener Stand, was seitdem unverändert ist", () => {
+    let t = 1000;
+    const s = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => (t += 0.001) });
+    const p = ok(JSON.stringify({ actions: [{ type: "create_page", title: "Trip", markdown: "One\n\nTwo" }, { type: "create_page", title: "Renamed", markdown: "Three" }, { type: "create_page", title: "Untouched", markdown: "Four" }] }));
+    const targets = assignTargets(p);
+    const input = { taskID: "t", input: "x", plan: p, decisions: auto, targets, confirmed: false, nowMs: 0 };
+    executePlan(s, input);
+    // Der Zustand ging verloren, inzwischen schreibt ein Mensch weiter.
+    t += 60;
+    const [one] = s.children("b:" + targets.a1!);
+    s.transact("edit", (tx) => {
+      tx.update(one!, (b) => { b.text = "Mine"; });
+      tx.put({ kind: "block", data: { id: "c1", type: "text", parent: "b:" + targets.a1!, sk: "zz", text: "New", createdAt: t, updatedAt: t } });
+      tx.update(targets.a2!, (b) => { b.text = "Their title"; });
+    });
+    const again = executePlan(s, input);
+    expect(undoChanges(s, again.undo).kept).toBeGreaterThan(0);
+    expect(s.children("b:" + targets.a1!)).toEqual([one, "c1"]);
+    expect(s.blocks.has(targets.a1!)).toBe(true);
+    expect(s.blocks.has(targets.a2!)).toBe(true);
+    expect(s.children("b:" + targets.a2!)).toHaveLength(1);
+    expect(s.blocks.has(targets.a3!)).toBe(false);
+  });
+
   it("Undo an der Karte: nur Unverändertes; Seite mit neuem Inhalt bleibt", () => {
     const s = store();
     const p = ok(JSON.stringify({ actions: [{ type: "create_page", title: "Keep me" }, { type: "create_page", title: "Drop me" }] }));
     const targets = assignTargets(p);
-    const r = executePlan(s, { taskID: "t", input: "x", plan: p, decisions: {}, targets, confirmed: false, nowMs: 0 });
+    const r = executePlan(s, { taskID: "t", input: "x", plan: p, decisions: auto, targets, confirmed: false, nowMs: 0 });
     // jemand schreibt in „Keep me“
     s.transact("edit", (tx) => tx.put({ kind: "block", data: { id: "c1", type: "text", parent: "b:" + targets.a1!, sk: "a", text: "mine", createdAt: 1, updatedAt: 1 } }));
     const u = undoChanges(s, r.undo);

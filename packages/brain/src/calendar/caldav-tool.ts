@@ -149,6 +149,8 @@ export function parseWhen(v: string): { ms: number; allDay: boolean } | undefine
   return Number.isNaN(ms) ? undefined : { ms, allDay: false };
 }
 
+const stampFormat = (timeZone: string | undefined) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" });
+
 function label(e: CalendarEvent, format: Intl.DateTimeFormat): string {
   const fmt = (ms: number, withDay: boolean) => {
     const parts = Object.fromEntries(format.formatToParts(new Date(ms)).map((p) => [p.type, p.value]));
@@ -252,7 +254,7 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
         }
         const q = str(a.query)?.toLowerCase();
         const rows: Array<{ e: CalendarEvent; line: () => string }> = [];
-        const format = new Intl.DateTimeFormat("en-CA", { timeZone: zone, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", weekday: "short", hourCycle: "h23" });
+        const format = stampFormat(zone);
         const read = await pooled(cals, async (cal) => ({ cal, objects: await api.objects(cal.url, from, to) }));
         for (const { cal, objects } of read) {
           for (const obj of objects) {
@@ -324,9 +326,41 @@ export function caldavToolHost(api: CalDavApi, opts: { now?: () => number; zone?
     }
   }
 
+  /**
+   * Wonach gefragt wird: statt der Adresse des Termins sein Titel, seine Zeit und die Gäste, gelesen aus dem Kalender und
+   * nicht vom Modell. `ifVersion` bindet die Zustimmung an genau diese Fassung; ändert sich der Termin, läuft nichts.
+   */
+  const settle = async (name: string, a: Args): Promise<Args> => {
+    const id = str(a.id);
+    if (!id) throw new Error("id is needed.");
+    const got = await load(id);
+    if (typeof got === "string") throw new Error(got);
+    // Was danach ohnehin scheitert, wird gar nicht erst gefragt.
+    if (got.cal.readOnly) throw new Error(`${got.cal.name} is read-only.`);
+    if (stale(a, got.obj.etag)) throw new Error(CALDAV_CHANGED_ELSEWHERE);
+    if (isRecurring(got.obj.ics)) throw new Error("This is a repeating event. Ask the user to change it in their calendar app.");
+    const e = current(got.obj);
+    const at = e?.allDay ? "UTC" : zone ?? deviceZone();
+    const guests = name === CALDAV_INVITE_TOOL ? a.guests : (e?.people ?? []).filter((p) => !p.organizer).map((p) => p.email);
+    const version = str(a.ifVersion) ?? got.obj.etag;
+    return {
+      ...(e ? { title: calendarLine(e.title), when: label(e, stampFormat(at)) + (e.allDay ? "" : ` (${at})`) } : {}),
+      ...(Array.isArray(guests) && guests.length ? { guests } : {}), calendar: got.cal.name,
+      id, ...(version ? { ifVersion: version } : {}),
+    };
+  };
+
   return {
     specs: CALDAV_TOOL_SPECS,
     isWrite: (name: string) => CALDAV_WRITE_TOOLS.includes(name),
+    async settle(name: string, input: JSONValue): Promise<JSONValue> {
+      if (name !== CALDAV_INVITE_TOOL && name !== CALDAV_DELETE_TOOL) return input;
+      try {
+        return await settle(name, (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Args) as JSONValue;
+      } catch (e) {
+        throw new Error(`Calendar failed: ${e instanceof Error ? e.message : String(e)}`, { cause: e });
+      }
+    },
     async call(name: string, input: JSONValue): Promise<ToolResult> {
       if (!CALDAV_TOOL_SPECS.some((s) => s.name === name)) return fail(`Unknown tool ${name}`);
       const a = (input !== null && typeof input === "object" && !Array.isArray(input) ? input : {}) as Args;
@@ -348,6 +382,20 @@ export function httpCalDavTools(server: { url: string; token: string }, opts: { 
   return {
     specs: CALDAV_TOOL_SPECS,
     isWrite: (name: string) => CALDAV_WRITE_TOOLS.includes(name),
+    /** Eigene Adresse: ein älterer Server kennt sie nicht (404) und führt dabei auch nichts aus; dann fragt die Karte wie bisher. */
+    async settle(name: string, input: JSONValue, signal?: AbortSignal): Promise<JSONValue> {
+      if (name !== CALDAV_INVITE_TOOL && name !== CALDAV_DELETE_TOOL) return input;
+      const res = await (opts.fetch ?? fetch)(`${base}/calendar/v1/settle`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${server.token}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ name, input }),
+        ...(signal ? { signal } : {}),
+      });
+      const data = (await res.json().catch(() => ({}))) as { input?: JSONValue; error?: string };
+      if (res.ok && data.input !== undefined) return data.input;
+      if (res.status === 404) return input;
+      throw new Error(data.error ?? `Calendar failed: HTTP ${res.status}`);
+    },
     async call(name: string, input: JSONValue, signal?: AbortSignal): Promise<ToolResult> {
       try {
         const res = await (opts.fetch ?? fetch)(`${base}/calendar/v1/tool`, {
