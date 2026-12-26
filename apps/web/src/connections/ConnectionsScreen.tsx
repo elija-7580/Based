@@ -376,7 +376,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       {available.length ? (
         <section className="conn-group" aria-label="Marketplace" data-testid="connections-available">
           <div className="conn-market-head">
-            <h2 className="t-heading conn-add-title">{mcp ? "Available MCP integrations" : visible.length ? "Add a connection" : "Connect your apps"}</h2>
+            {/* Am iPhone stünde sonst eine Überschrift gleich auf der nächsten („Google“). */}
+            <h2 className="t-heading conn-add-title" data-native-skip={visible.length ? undefined : ""}>{mcp ? "Available MCP integrations" : visible.length ? "Add a connection" : "Connect your apps"}</h2>
             <span className="t-meta" data-testid="connections-offer-count" data-native-skip="">{offerCount === 1 ? "1 app" : `${offerCount} apps`}</span>
           </div>
           {available.map((g) => (

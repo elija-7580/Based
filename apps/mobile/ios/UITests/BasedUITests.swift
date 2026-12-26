@@ -207,6 +207,7 @@ final class BasedUITests: XCTestCase {
         list.swipeUp(velocity: .slow)
         pause(0.8)
         photo("90b-home-large-text-below")
+        XCTAssertFalse(top.exists && top.isHittable, "Home does not scroll with large text")
         // What "@" offers: every row keeps its own height, and the field stays in reach (F047).
         press(app.buttons["native-ask"].firstMatch, "Ask Based…")
         let field = app.descendants(matching: .any)["native-ask-field"].firstMatch
@@ -816,7 +817,8 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("71g-chat-picture")
         press(picture, "the picture")
-        pause(1.5)
+        // The preview of iOS draws in a process of its own and takes a moment on a slow machine.
+        pause(4)
         photo("71h-chat-picture-large")
         // "Done" until iOS 18, a cross since iOS 26.
         let close = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Done", "Close")).firstMatch

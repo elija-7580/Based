@@ -170,13 +170,22 @@ ${pens.join(",\n")}
 
 /** Logos der Anbieter, unverändert aus apps/web/src/connections/logoMarks.ts (dort Herkunft und Regeln). */
 export function logos() {
-  const marks = [...read("apps/web/src/connections/logoMarks.ts").split("export const MARKS")[1].split("\n};")[0].matchAll(/^ {2}(\w+): \{ d: "([^"]+)"(?:, color: "#(\w{6})")?(, evenodd: true)? \},$/gm)];
+  const source = read("apps/web/src/connections/logoMarks.ts"), marks = [...source.split("export const MARKS")[1].split("\n};")[0].matchAll(/^ {2}(\w+): \{ d: "([^"]+)"(?:, color: "#(\w{6})")?(, evenodd: true)? \},$/gm)];
+  // Das „G“ liegt in einem Raster von 48, alle anderen in 24.
+  const google = [...source.split("export const GOOGLE_G")[1].split("\n];")[0].matchAll(/color: "#(\w{6})", d: "([^"]+)"/g)]
+    .map(([, color, d]) => `path: "${plain(d).replace(/-?[\d.]+/g, (n) => String(+(n / 2).toFixed(3)))}", color: 0x${color.toUpperCase()}`);
+  const cloud = /export const CLOUD = "([^"]+)"/.exec(source)[1];
   return HEAD + `
 /// The logos beside models and connections, 24 by 24, as surfaces. Without a colour they are black, on dark white.
 enum LogoPaths {
-    struct Logo { let path: String; let color: UInt32?; var evenOdd = false }
+    /// line: drawn as a line like the signs of Based. more: the other parts of a logo of several colours.
+    struct Logo { let path: String; let color: UInt32?; var evenOdd = false; var line = false; var more: [Logo] = [] }
     static let all: [String: Logo] = [
-${marks.map(([, name, d, color, evenodd]) => `        "${name}": Logo(path: "${plain(d)}", color: ${color ? "0x" + color.toUpperCase() : "nil"}${evenodd ? ", evenOdd: true" : ""})`).join(",\n")}
+${marks.map(([, name, d, color, evenodd]) => `        "${name}": Logo(path: "${plain(d)}", color: ${color ? "0x" + color.toUpperCase() : "nil"}${evenodd ? ", evenOdd: true" : ""})`).join(",\n")},
+        "google": Logo(${google[0]}, more: [
+            ${google.slice(1).map((x) => `Logo(${x})`).join(",\n            ")}
+        ]),
+        "cloud": Logo(path: "${plain(cloud)}", color: nil, line: true)
     ]
 }
 `;
