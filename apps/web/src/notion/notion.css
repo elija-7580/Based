@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+   SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+.notion-live { overflow-wrap: anywhere; min-width: 0; }
+.notion-live .notion-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-block: 12px; }
+.notion-live .notion-form { display: grid; gap: 12px; margin-block: 20px; }
+.notion-live dl > div { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); padding-block: 6px; }
+.notion-live dd { margin: 0; }
+.notion-live pre { white-space: pre-wrap; }
+.notion-live .notion-table { overflow: auto; }
+.notion-live :is(th,td) { text-align: start; padding: 8px; min-width: 10ch; }

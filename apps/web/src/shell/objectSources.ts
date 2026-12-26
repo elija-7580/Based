@@ -37,6 +37,10 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
   const drive = async () => client.getState().drive ?? await (driving ??= client.driveSnapshot().finally(() => { driving = undefined; }));
   const offs = [
     registerObjectSource({
+      type:"notion",
+      search: async (q, signal) => (await import("../notion/runtime.js")).searchNotion(q, signal),
+    }),
+    registerObjectSource({
       type: "chat",
       list: async () => aiEnabled() ? (client.getState().chats ?? await client.chatList()).map(c => ({ id: c.id, title: c.title || "New chat" })) : [],
     }),

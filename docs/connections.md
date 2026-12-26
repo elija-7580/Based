@@ -213,3 +213,13 @@ Existing direct connections keep their own grants. See [Gmail setup](mail-google
 
 Every tool without `readOnlyHint` counts as writing and goes through the approval in chat, runs and tasks unless the
 user lets Based work freely. Changes in a Google Drive held by the server are always asked.
+
+### Live Notion
+
+Connect Notion once under Connections. Open Notion on that row or use Quick Find or @ with at least two characters. Searches go to the connected workspace, including text from the global search box. Pausing the connection disables these lookups. A pasted HTTPS Notion page link also works. A Based link uses the separate `based://notion/<uuid>` address. An explicitly saved mention can contain its label. An imported Based page remains independent even when it has the same ID.
+
+The view requests the visible page and up to 25 rows at a time. It shows the load time and the identity when reported. Text renders without executing embedded HTML or downloading remote images. The title directory holds up to 32 entries in memory, cleared when the connection closes. Page bodies do not enter the store. A chat or agent with permission to use Notion can request its own reads. No preview content is automatically attached to a conversation.
+
+The [official MCP tool list](https://developers.notion.com/guides/mcp/mcp-supported-tools) depends on plan and workspace. Based uses the advertised tools, with no REST fallback and no changes to the import's REST version. See the [API changelog](https://developers.notion.com/page/changelog). Unavailable tools and unsupported formats require Open in Notion.
+
+A change requires a single-use approval in the live view. A connected agent can propose one change, even in free mode. Review local or server proposals from Open Notion. Proposals are temporary and can expire on restart or disconnect. Before writing, Based reads the page again and compares the returned content and properties. MCP has no atomic compare-and-set. A simultaneous remote change between that read and the write remains possible. An uncertain delivery blocks further writes to the page for that connection until checked. Never retry a creation without checking its parent in Notion first.

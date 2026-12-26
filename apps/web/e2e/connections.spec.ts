@@ -288,7 +288,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
  * Ein Anbieter wie Notion im Browser nachgestellt: Metadaten, Registrierung, Token und der MCP-Server selbst. Die
  * Anmelde-Seite öffnet der Test nicht wirklich; `__based.oauthOpen` liefert den Code, den der Anbieter schicken würde.
  */
-async function fakeNotion(page: Page) {
+async function fakeNotion(page: Page, live?: (tool:string,args:Record<string,unknown>)=>unknown) {
   const seen = { register: 0, bearer: [] as string[] };
   const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-expose-headers": "*" };
   const json = (body: unknown, status = 200) => ({ status, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -310,6 +310,11 @@ async function fakeNotion(page: Page) {
       const msg = JSON.parse(req.postData() ?? "{}") as { id?: number; method: string };
       if (msg.id === undefined) return route.fulfill({ status: 202, headers: cors, body: "" });
       if (msg.method === "initialize") return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "notion-test", version: "1" } } }));
+      if (live && msg.method === "tools/list") return route.fulfill(json({ jsonrpc:"2.0", id:msg.id, result:{ tools:["search","fetch","update-page","create-pages"].map(name=>({name:"notion-"+name,inputSchema:{type:"object"},annotations:{readOnlyHint:["search","fetch"].includes(name)}})) } }));
+      if (live && msg.method === "tools/call") {
+        const {name,arguments:args}=JSON.parse(req.postData()!).params;
+        return route.fulfill(json({jsonrpc:"2.0",id:msg.id,result:{content:[{type:"text",text:JSON.stringify(live(name,args))}]}}));
+      }
       if (msg.method === "tools/list") return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "search", description: "Search", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }, { name: "update_page", description: "Edit a page", inputSchema: { type: "object" } }] } }));
       return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: {} }));
     }
@@ -461,4 +466,55 @@ test("Geführte Einrichtung: keine Zeile überlappt die nächste, in drei Größ
       if (i > 0) expect(b.top, `Zeile ${i} bei ${w} beginnt nach der vorigen`).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom - 0.5);
     }
   }
+});
+
+test("Live Notion through a fake MCP server, Quick Find, a mention and owner review",async({page})=>{
+  const id="11111111-2222-4333-8444-555555555555";
+  const doc={title:"Saffron diary",id,content:"# Garden\nA **yellow** flower",properties:{Season:"Spring"}};
+  let writes=0;
+  const seen=await fakeNotion(page,(name,args)=>{
+    if(name==="notion-search")return {results:[{id,title:doc.title,type:"page"}]};
+    if(name==="notion-update-page"){
+      writes++;
+      if(args.command==="update_properties")Object.assign(doc.properties,args.properties);
+      else {
+        const [u]=args.content_updates as {old_str:string;new_str:string}[];
+        doc.content=doc.content.replace(u!.old_str,u!.new_str);
+      }
+    }
+    return doc;
+  });
+  await open(page,"#connections");
+  await page.evaluate(()=>{(globalThis as unknown as {__based:Record<string,unknown>}).__based.oauthOpen=async()=>"fake-code";});
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await button("Connect Notion").click();
+  await button("Sign in with Notion").click();
+  await expect(button("Open Notion")).toBeVisible();
+  expect(seen.register).toBe(1);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.insertText("Saffron");
+  await page.getByTestId("qf-object").filter({hasText:doc.title}).click();
+  const view=page.getByTestId("notion-live");
+  await expect(view.locator("article strong")).toHaveText("yellow");
+  const pageID=await page.evaluate(()=>(globalThis as unknown as {__based:{client:{command(q:unknown):Promise<string>}}}).__based.client.command({op:"createPage",title:"Botany"}));
+  await page.goto("/#page-"+pageID);
+  await page.getByTestId("block-editor").getByTestId("block-editor-tail").click();
+  await page.keyboard.type("See @Saffron");
+  await page.getByTestId("mention-menu").getByRole("option",{name:/Saffron diary Notion/}).click();
+  await page.locator('.bx2-mention[data-object="based://notion/'+id+'"]').first().click();
+  for(const answer of ["Refuse","Approve change"]){
+    await button("Replace text").click();
+    await view.getByLabel("Exact text").fill("yellow");
+    await view.getByLabel("New text").fill("purple");
+    await button("Review change").click();
+    expect(writes).toBe(0);
+    await button(answer).click();
+  }
+  await expect(view.locator("article strong")).toHaveText("purple");
+  await button("Edit Season").click();
+  await view.getByLabel("New Season").fill("Autumn");
+  await button("Review change").click();
+  await button("Approve change").click();
+  await expect(view.locator("dd")).toContainText("Autumn");
+  expect(writes).toBe(2);
 });

@@ -347,3 +347,5 @@ Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine
 eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein
 Feld ändert seine Bedeutung, kein Versionswechsel, keine Migration.
+
+An explicit Notion link uses the existing object mention format with type `notion` and the canonical Notion UUID. No content cache or Notion credentials are added to the record. The local object with the same ID and type `page` is a different target.

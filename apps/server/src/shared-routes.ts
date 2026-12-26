@@ -59,7 +59,7 @@ const relayBody = z.object({ message: z.unknown(), session: short.optional(), ve
 async function pass(reply: Response, limit: number, res: ServerResponse, signal: AbortSignal): Promise<undefined> {
   // Status und Kopfzeilen der Gegenseite stehen in einer ersten Zeile, der Rest ist ihr Körper: so bleiben ihre
   // Fehler von denen dieses Servers unterscheidbar, und ein Browser braucht keine weiteren CORS-Freigaben.
-  const head = { status: reply.status, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
+  const head = { status: reply.status, retryAfter: reply.headers.get("retry-after") ?? undefined, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
   res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
   res.write(JSON.stringify(head) + "\n");
   let size = 0;
@@ -112,9 +112,15 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     (manage(caller) ? json(shared.setDriveAccess(params.id!, parse(accessBody, body).access)) : denied()))());
   router.add("DELETE", "/connections/v1/mcp/:id", ({ params }) => removed(shared.removeConnection(params.id!)));
 
-  router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res }) => guarded(async () => {
+  router.add("POST","/connections/v1/mcp/:id/proposals",({params,body,caller})=>guarded(()=>{
+    if(caller?.kind!=="owner" || !shared.connections().some(c=>c.id===params.id && c.url==="https://mcp.notion.com/mcp"))return denied();
+    const {key}=parse(z.object({key:z.string().uuid().optional()}),body);
+    return json(shared.notionProposals(params.id!,key));
+  })(),{bodyLimit:1024});
+  router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res, caller }) => guarded(async () => {
     const row = shared.connections().find((c) => c.id === params.id);
     if (!row) return error("This connection is not on the server.", 404);
+    if (new URL(row.url).hostname === "mcp.notion.com" && !manage(caller)) return denied();
     const { message, session, version } = parse(relayBody, body);
     let reply: Response;
     try {

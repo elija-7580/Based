@@ -13,7 +13,7 @@
 //  - Infomaniak kDrive (Kennung und Anwendungspasswort, kdrive.ts).
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import type { Connection } from "@based/brain";
-import { BasedOAuthProvider, oauthRefFor, renewSignIn, SignInRequired, type OAuthRecord, type StaticClient } from "@based/brain/mcp";
+import { bindNotionQueue, type NotionProposal, BasedOAuthProvider, oauthRefFor, renewSignIn, SignInRequired, type OAuthRecord, type StaticClient } from "@based/brain/mcp";
 import { MailError } from "@based/brain/mail";
 import { DRIVE_MCP_URL, driveFileURL, driveRequest, type DriveAccess, type DriveUpload } from "./google-drive.js";
 import { KDriveClient, KDriveError, type KDriveLogin } from "./kdrive.js";
@@ -169,7 +169,18 @@ export class SharedAccounts {
     return row?.url === DRIVE_MCP_URL ? row.access ?? "read" : undefined;
   }
 
+  private readonly proposals=new Map<string,NotionProposal[]>();
+  notionProposals(id:string,key?:string) {
+    const queue=this.proposals.get(id)??[];
+    if(key) {
+      const index=queue.findIndex(x=>x.key===key);
+      if(index<0)throw new SharedAccountError("Already reviewed.",409);
+      queue.splice(index,1);
+    }
+    return queue;
+  }
   removeConnection(id: string): boolean {
+    this.proposals.delete(id);
     const before = this.data.connections.length;
     this.data.connections = this.data.connections.filter((r) => r.id !== id);
     if (this.data.connections.length === before) return false;
@@ -244,7 +255,7 @@ export class SharedAccounts {
    * Arbeitsbereich kann sich ändern, das Token geht trotzdem nie woanders hin.
    */
   fetchFor(id: string): typeof fetch {
-    return async (input, init) => {
+    const request:typeof fetch=async (input, init) => {
       const row = this.data.connections.find((r) => r.id === id);
       if (!row) throw new SharedAccountError("This connection is no longer on the server.", 404);
       const target = input instanceof Request ? input.url : String(input);
@@ -263,6 +274,12 @@ export class SharedAccounts {
         return this.request(row.url, { method: "POST", headers: h, body: init?.body ?? null, signal, redirect: "error" });
       });
     };
+    if(this.data.connections.some(c=>c.id===id && c.url==="https://mcp.notion.com/mcp")){
+      const queue=this.notionProposals(id);
+      this.proposals.set(id,queue);
+      bindNotionQueue(request,queue);
+    }
+    return request;
   }
 
   /** Mit der Anmeldung einer Verbindung anfragen; ist sie abgelaufen, einmal erneuern. */
