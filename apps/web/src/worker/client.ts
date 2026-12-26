@@ -18,11 +18,13 @@ import type { ExportFile, PageExportFormat, HTMLExportChoice, ImportSummary, Pri
 import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
 import type { CallsQuery } from "./calls.js";
 import type { CustomersQuery } from "./customers.js";
-import type { MeetingListItem, UnlinkedMentionInfo } from "./protocol.js";
+import type { ApartEdit, MeetingListItem, UnlinkedMentionInfo } from "./protocol.js";
 import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } from "@based/brain";
+import type { LiveText } from "@based/sync";
+import { withEdit } from "./apart.js";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
-import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
+import type { RichText, DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
 import type { ChatDeleted, ChatLoaded, ToolCatalog } from "./chat.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Endpoint, Event, GraphResult, HistoryContent, HistoryList, HistoryRestoreResult, InitResult, PageInfo, ConnectedItem, LinkObjectsResult, PageRecords, RelationCandidates, Request, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncedRecords } from "./protocol.js";
 
@@ -258,6 +260,7 @@ export class StoreClient {
       case "status": this.set({ status: ev.status }); return;
       case "busy": this.onBusy?.(ev.op, ev.ms, ev.at); return;
       case "device": this.onDevice?.(ev.node); return;
+      case "apartEdits": for (const r of this.replicas.values()) void r.takeApart(ev.edits); return;
       case "liveText": this.onLiveText?.(ev.discard, ev.at); return;
       case "objects": this.objectRevision += 1; this.objectListeners.forEach((f) => f()); return;
       case "chats": this.set({ chats: ev.chats }); return;
@@ -666,6 +669,11 @@ export class StoreClient {
   /** Vor einem Push: getrennten Echtzeit-Text abgleichen oder verwerfen (editorSlot.tsx). */
   onLiveText: ((discard: boolean, at: number) => void) | undefined;
 
+  /** Texte, die über Echtzeit-Text hinausgingen (Ausgangsstand für das Zusammenführen). */
+  liveTextSent(texts: readonly LiveText[], confirmed: boolean): Promise<boolean> {
+    return this.request<boolean>({ type: "liveTextSent", texts, confirmed });
+  }
+
   liveTextWaiting(tab: string, waiting: boolean): Promise<boolean> {
     return this.request<boolean>({ type: "liveTextWaiting", tab, waiting });
   }
@@ -799,8 +807,13 @@ export class PageReplica {
       for (const r of upserts) this.baseline.set(recordKey(r), r);
       for (const key of deletions) this.baseline.delete(key);
       const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
+      if (this.applying) req.apart = this.applying;
       if (expected.length && c.origin !== "derived") req.expected = expected;
       if (c.origin === "derived") req.derived = true;
+      if (c.origin !== "derived" && this.store.liveText.size > 0) {
+        const live = upserts.flatMap((r) => (r.kind === "block" && [...this.store.liveText].some((writes) => writes(r.data.id)) ? [r.data.id] : []));
+        if (live.length > 0) req.live = live;
+      }
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
@@ -818,6 +831,32 @@ export class PageReplica {
         },
       );
     });
+  }
+
+  /** Gerade läuft die Übernahme dieser Änderungen aus dem Worker. */
+  private applying: number[] | undefined;
+
+  /** Was ein Agent im Worker an einem Text geändert hat, den dieses Fenster über Echtzeit-Text schreibt. */
+  async takeApart(offered: readonly { key: number; id: string }[]) {
+    const mine = offered.filter((e) => [...this.store.liveText].some((writes) => writes(e.id))).map((e) => e.key);
+    if (mine.length === 0) return;
+    const edits = await this.client.request<ApartEdit[]>({ type: "apartTake", keys: mine }).catch(() => []);
+    if (edits.length === 0) return;
+    const texts = new Map<string, RichText | undefined>();
+    for (const e of edits) {
+      const text = texts.has(e.id) ? texts.get(e.id) : this.store.blocks.get(e.id)?.text;
+      texts.set(e.id, withEdit(e, text));
+    }
+    const before = this.store.revision;
+    this.applying = edits.map((e) => e.key);
+    try {
+      this.store.transact("Edit", (tx) => {
+        for (const [id, text] of texts) tx.update(id, (b) => { if (text === undefined) delete b.text; else b.text = text; });
+      }, { undoable: false });
+    } finally {
+      this.applying = undefined;
+    }
+    if (this.store.revision === before) await this.client.request({ type: "apartDone", keys: edits.map((e) => e.key) }).catch(() => undefined);
   }
 
   /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */

@@ -4,14 +4,19 @@
 import { randomUUID } from "node:crypto";
 import { AgentStore, MEMORIES_CALL, dataOf, onAgentDevice, NOTIFICATION_TYPE, RUN_TYPE, type NotificationData, type RunData } from "@based/brain";
 import {
+  recordKey,
+  compareStamps,
   keyOf,
   parseKey,
   personRef,
+  runsOf,
   safeParseRecord,
   StampClock,
+  toRichText,
   WorkspaceStore,
   type RecordKeyString,
   type RecordKind,
+  type RichText,
   type Stamp,
   type WireRecord,
 } from "@based/core";
@@ -60,6 +65,18 @@ export interface PushReply {
    * den Zukunfts-Stempel und verwürfe alle späteren Änderungen anderer an diesem Record. Fehlt, wenn leer.
    */
   restamped?: WireDeletion[];
+  /**
+   * Blöcke, die der Server nicht angenommen hat, weil das Gerät seinen jetzigen Stand noch nicht kannte (`seen` im
+   * Push). Der steht in `newer`; das Gerät führt beides zusammen und schickt es noch einmal. Fehlt, wenn leer.
+   */
+  unseen?: (WireDeletion & { /** weil das Gerät hier noch als verbunden gilt */ live?: true })[];
+  /** Je Block in `newer` Stände, die in dieser Version enthalten sind: Auf dem letzten davon beruht sie. Fehlt, wenn leer. */
+  had?: Record<string, Stamp[]>;
+  /**
+   * Je Block Stände, die ein Push ersetzte, ohne sie zu kennen zu geben (Gerät ohne `seen`). Nur dann muss ein Gerät,
+   * das zusammenführt, nach der Uhrzeit raten, was der andere gesehen hat. Fehlt, wenn leer.
+   */
+  blind?: Record<string, Stamp[]>;
 }
 
 export interface PullPage {
@@ -88,6 +105,11 @@ export function pageJSON(page: PullPage, extra: Record<string, unknown> = {}): s
   return `{"records":[${texts.join(",")}],${JSON.stringify({ ...rest, ...extra }).slice(1)}`;
 }
 
+/** So viele Blöcke und Stände je Block merkt sich der Server (`had`, `blind`), und ab dieser Größe eines Pushs nichts Neues. */
+const LINEAGE_BLOCKS = 10_000;
+const LINEAGE_STAMPS = 24;
+const LINEAGE_PUSH = 200;
+
 /** Ungültige Anfrage (→ 400). Die Meldung enthält nie Nutzerinhalte. */
 export class BadRequest extends Error {
   constructor(message: string) {
@@ -108,6 +130,10 @@ export interface DecodedPush {
   records: WireRecord[];
   deletions: RecordKeyString[];
   stamps: Map<RecordKeyString, Stamp>;
+  /** Je Block die Stände (Stempel), die das Gerät kennt; ohne: der neuere Stempel gewinnt wie immer. */
+  seen?: Map<string, Stamp[]> | undefined;
+  /** Von einem Gast: Ob der Besitzer die Seite gerade offen hat, geht ihn nichts an. */
+  guest?: true;
 }
 
 export function decodePush(body: unknown): DecodedPush {
@@ -134,7 +160,15 @@ export function decodePush(body: unknown): DecodedPush {
     deletions.push(key);
     if (d.stamp) stamps.set(key, { millis: d.stamp.millis, counter: d.stamp.counter, node: d.stamp.node });
   });
-  return { records, deletions, stamps };
+  return { records, deletions, stamps, seen: decodeSeen((body as { seen?: unknown }).seen) };
+}
+
+/** `seen` im Push: Block → Stempel der Stände, die das Gerät kennt. Unlesbares zählt wie „nicht gesagt“. */
+function decodeSeen(raw: unknown): Map<string, Stamp[]> | undefined {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return undefined;
+  const out = new Map<string, Stamp[]>();
+  for (const [id, stamps] of Object.entries(raw)) if (Array.isArray(stamps) && stamps.every(isStamp)) out.set(id, stamps);
+  return out;
 }
 
 const wireDeletion = (key: RecordKeyString, stamp: Stamp | undefined): WireDeletion => {
@@ -174,8 +208,12 @@ export class WaitLimit extends Error {
 export class SyncService {
   /** Läuft vor dem Einspielen eines Pushs (Echtzeit-Text schreibt, was noch aussteht, als Records). */
   beforePush?: (records: readonly WireRecord[]) => void;
+  /** Schreibt dieses Gerät den Block gerade über Echtzeit-Text? Dann zählt sein Text erst, wenn er im Y.Doc steht. */
+  isLive?: (blockID: string, node: string) => boolean;
   readonly store: WorkspaceStore;
   readonly persistence: SqlitePersistence;
+  /** Je Block, seit dem Start: Stände, die im jetzigen enthalten sind, und solche, die ein Push ungenannt ersetzte. */
+  private readonly lineage = new Map<string, { had: Stamp[]; blind: Stamp[] }>();
   private readonly waiters = new Set<(seq?: number) => void>();
   private readonly perClient = new Map<string, number>();
   private readonly maxWaitsPerClient: number;
@@ -275,7 +313,7 @@ export class SyncService {
   info() {
     // ADR 0017 A2: was dieser Server zusätzlich kann. Ein Client nutzt es nur, wenn es hier steht; ohne das Feld
     // (ältere Server, Swift) schickt er dieselben Anfragen wie bisher.
-    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true } };
+    return { protocol: this.protocol, seq: this.seq, oldestSeq: this.oldestSeq, ...(this.boot ? { boot: this.boot } : {}), sync: { maxPage: MAX_PAGE, pageBytes: true, gzip: true, runs: true, seen: true } };
   }
 
   /** Push zusammenführen (Last-Writer-Wins). Ungestempelte Löschungen stempelt der Server beim Empfang. */
@@ -286,6 +324,8 @@ export class SyncService {
   /** Push nach dem Dekodieren (Teilen: die Freigabeprüfung filtert dazwischen). */
   pushDecoded(p: DecodedPush, trusted = false, owner = false): PushReply {
     this.beforePush?.(p.records);
+    const unseen = this.holdUnseen(p);
+    const before = this.replaced(p);
     const policy = this.agentPolicy.guard(p, trusted, owner);
     for (const k of p.deletions) if (!p.stamps.has(k)) p.stamps.set(k, this.store.clock.now());
     const restamped = [...this.restampFuture(p), ...policy];
@@ -302,6 +342,7 @@ export class SyncService {
     const decisions = this.executesTasks ? this.taskDecisions(p, restamped) : undefined;
     this.adoptDeviceWorkspace(p.records);
     const merge = this.store.applyRemote(p.records, p.deletions, p.stamps, undefined, { keepUnknownDeletions: true });
+    this.noteLineage(p, before);
     decisions?.();
     const newer: WireRecord[] = [];
     // `stale` enthält auch Löschungen, die gegen einen neueren Stand verloren: der Record existiert noch → newer.
@@ -319,8 +360,75 @@ export class SyncService {
       if (!stale.has(k)) newer.push(r);
       back.push(wireDeletion(k, undefined));
     }
+    for (const k of unseen.keys()) {
+      const r = this.store.record(k);
+      if (r) newer.push(r);
+    }
     this.wake();
-    return back.length > 0 ? { newer, seq: this.seq, deleted, restamped: back } : { newer, seq: this.seq, deleted };
+    return { newer, seq: this.seq, deleted, ...(back.length > 0 ? { restamped: back } : {}), ...(unseen.size > 0 ? { unseen: [...unseen].map(([k, live]) => ({ ...wireDeletion(k, undefined), ...(live ? { live: true as const } : {}) })) } : {}), ...this.lineageOf(newer) };
+  }
+
+  /** Die Stempel, die dieser Push ersetzen will. */
+  private replaced(p: DecodedPush): Map<string, Stamp | undefined> {
+    return new Map(p.records.flatMap((r) => (r.kind === "block" ? [[r.data.id, this.store.blocks.get(r.data.id)?.stamp] as const] : [])));
+  }
+
+  /**
+   * Merken, worauf die angenommenen Stände beruhen. Nur im Speicher: Nach einem Neustart raten die Geräte aus dem
+   * Inhalt. Große Pushs (Import, erster Abgleich) sind kein Tippen und zählen nur bei Blöcken, die schon verfolgt werden.
+   */
+  private noteLineage(p: DecodedPush, before: ReadonlyMap<string, Stamp | undefined>) {
+    for (const r of p.records) {
+      const stamp = r.data.stamp as Stamp | undefined;
+      if (r.kind !== "block" || !stamp) continue;
+      const id = r.data.id, old = this.lineage.get(id), at = before.get(id), now = this.store.blocks.get(id)?.stamp;
+      if ((!old && p.records.length > LINEAGE_PUSH) || !now || compareStamps(now, stamp) !== 0 || (at && compareStamps(at, now) === 0)) continue;
+      const had = old?.had ?? [], blind = old?.blind ?? [];
+      this.lineage.delete(id); // ans Ende
+      this.lineage.set(id, !at || p.seen?.has(id)
+        ? { had: [...had, ...(at && !had.some((s) => compareStamps(s, at) === 0) ? [at] : []), stamp].slice(-LINEAGE_STAMPS), blind }
+        : { had: [stamp], blind: [...blind, ...had, at].slice(-LINEAGE_STAMPS) });
+    }
+    for (const id of this.lineage.keys()) {
+      if (this.lineage.size <= LINEAGE_BLOCKS) break;
+      this.lineage.delete(id);
+    }
+  }
+
+  /** `had` und `blind` einer Antwort: für die Blöcke darin, siehe docs/sync-protocol.md. */
+  lineageOf(records: readonly WireRecord[]): Pick<PushReply, "had" | "blind"> {
+    const had: [string, Stamp[]][] = [], blind: [string, Stamp[]][] = [];
+    for (const r of this.lineage.size > 0 ? records : []) {
+      const known = r.kind === "block" ? this.lineage.get(r.data.id) : undefined;
+      if (known?.had.length) had.push([r.data.id, known.had]);
+      if (known?.blind.length) blind.push([r.data.id, known.blind]);
+    }
+    return { ...(had.length > 0 ? { had: Object.fromEntries(had) } : {}), ...(blind.length > 0 ? { blind: Object.fromEntries(blind) } : {}) };
+  }
+
+  /**
+   * Zwischen dem letzten Nachsehen eines Geräts und seinem Push kann ein anderes denselben Block geändert haben. Der
+   * neuere Stempel überschriebe dessen Text, ohne ihn je gesehen zu haben. Sagt das Gerät, welche Stände es kennt,
+   * bleibt so ein Record draußen und kommt zusammengeführt noch einmal.
+   */
+  private holdUnseen(p: DecodedPush): Map<RecordKeyString, boolean> {
+    const held = new Map<RecordKeyString, boolean>(), seen = p.seen;
+    if (!seen) return held;
+    p.records = p.records.filter((r) => {
+      const known = r.kind === "block" ? seen.get(r.data.id) : undefined;
+      if (!known && (r.kind !== "block" || !this.isLive)) return true;
+      const now = this.store.record(recordKey(r));
+      const at = now?.data.stamp as Stamp | undefined, stamp = r.data.stamp as Stamp | undefined;
+      if (now?.kind !== "block" || r.kind !== "block" || !at || !stamp || compareStamps(at, stamp) >= 0 || WorkspaceStore.sameContent(now, r)) return true;
+      // Angenommen würde der Text gleich wieder aus dem Y.Doc abgeleitet: Das Gerät hielte ihn für angekommen, obwohl er
+      // bei einem Abbruch in diesem Augenblick nirgends steht.
+      const text = (t: RichText | undefined) => JSON.stringify(toRichText(runsOf(t)));
+      const live = !p.guest && text(now.data.text) !== text(r.data.text) && this.isLive?.(r.data.id, stamp.node) === true;
+      if (!live && (!known || known.some((s) => compareStamps(s, at) === 0))) return true;
+      held.set(recordKey(r), live);
+      return false;
+    });
+    return held;
   }
 
   /** A device may send an intent but cannot replace an executing server's accounting, lease or transcript. */

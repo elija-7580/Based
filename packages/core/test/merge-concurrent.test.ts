@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { mergeConcurrentBlock, mergeConcurrentText, type RichText, type WireRecord } from "../src/index.js";
+import { mergeConcurrentBlock, mergeConcurrentText, textDistance, type RichText, type WireRecord } from "../src/index.js";
 import { expectWithinBudget } from "./perf-budget.js";
 
 const merge = (base: RichText | undefined, ours: RichText | undefined, theirs: RichText | undefined) => mergeConcurrentText(base, ours, theirs);
@@ -60,5 +60,31 @@ describe("Zwei Geräte ändern denselben Block", () => {
   it("ein Platz kommt immer ganz von einer Seite, Papierkorb bleibt", () => {
     const r = mergeConcurrentBlock(block({}), block({ parent: "b:q", sk: "m", stamp: stamp(2) }), block({ sk: "z", trashedAt: 9, stamp: stamp(3) }));
     expect(r?.data).toMatchObject({ parent: "b:p", sk: "z", trashedAt: 9 });
+  });
+});
+
+describe("Zusammenführen: lange und dichte Texte", () => {
+  it("viele gleiche Stücke ohne Halt: nichts steht doppelt da", () => {
+    const base = "x ".repeat(3000) + "x";
+    expect(mergeConcurrentText(base, `A${base}`, `${base} B`)).toBe(`A${base} B`);
+    const many = Array.from({ length: 4000 }, (_, i) => (i % 2 ? "a" : "b")).join(" ");
+    expect(mergeConcurrentText(many, `eins ${many} zwei`, many.replace("b a", "b neu a"))).toBe(`eins ${many.replace("b a", "b neu a")} zwei`);
+  });
+
+  it("mehrere Änderungen im selben Wort: zeichenweise", () => {
+    expect(mergeConcurrentText("Donaudampfschiff", "(Donaudampfschiffe)", "Donaudampf-schiff")).toBe("(Donaudampf-schiffe)");
+    expect(mergeConcurrentText("https://example.com/path/file", "http://example.com/path/file2", "https://example.org/path/files")).not.toMatch(/path.*path/);
+  });
+
+  it("dieselbe Stelle ganz ersetzt: beides steht da, auch wenn das eine im anderen vorkommt", () => {
+    expect(mergeConcurrentText("nice", "cold", "warm")).toBe("warm cold");
+    expect(mergeConcurrentText("I like ", "I like a", "I like banana")).toContain("banana");
+    expect(String(mergeConcurrentText("I like ", "I like a", "I like banana")).replace("banana", "")).toContain("a");
+  });
+
+  it("Abstand: der nähere Stand", () => {
+    const theirs = "milk and very fresh bread";
+    expect(textDistance("milk and fresh bread", theirs)).toBeLessThan(textDistance("milk", theirs));
+    expect(textDistance("milk", "milk")).toBe(0);
   });
 });

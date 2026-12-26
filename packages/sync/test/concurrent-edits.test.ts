@@ -176,13 +176,14 @@ describe("Was gemerkt wird", () => {
     b.type(`ZWEI ${b.text() as string}`);
     expect(await settle(server, a, b)).toMatch(/^ZWEI .* EINS$/);
   });
-  it("ohne Server nichts, neue Blöcke nicht, Fremdes räumt auf", async () => {
+  it("ohne Server nichts, beim ersten Push das Neue, Fremdes räumt auf", async () => {
     const { store, persistence } = openWorkspace(openNodeDatabase(), {});
     store.transact("New", (tx) => tx.put(block("x", "eins")));
     store.setText("x", "zwei");
     expect(persistence.editedBlocks().size).toBe(0);
     const { a, b } = await pair();
-    expect(a.persistence.editedBlocks().size).toBe(0);
+    // Geht die Antwort auf den ersten Push verloren, muss er trotzdem als Ausgangsstand bekannt sein
+    expect([...a.persistence.editedBlocks()]).toContain("x");
     a.type("A Gemeinsam");
     expect(a.persistence.bases("x").map((r) => r.record.data)).toMatchObject([{ text: "Gemeinsam" }]);
     await a.sync.syncOnce();
@@ -192,10 +193,10 @@ describe("Was gemerkt wird", () => {
     await b.sync.syncOnce();
     await a.sync.syncOnce();
     expect(a.text()).toBe("A Gemeinsam B");
-    expect(a.persistence.editedBlocks().size).toBe(0);
+    expect(a.persistence.editedBlocks().has("x")).toBe(false);
     a.type("x");
     a.store.transact("Delete", (tx) => tx.remove(keyOf("block", "x")));
-    expect(a.persistence.editedBlocks().size).toBe(0);
+    expect(a.persistence.editedBlocks().has("x")).toBe(false);
   });
 });
 

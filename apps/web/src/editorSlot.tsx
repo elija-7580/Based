@@ -29,7 +29,7 @@ import { pushOpenLinks } from "./shell/openLinks.js";
 import type { ObjectDirectory } from "@based/editor";
 import { slots, type PageEditorProps } from "./slots.js";
 import type { StoreClient } from "./worker/client.js";
-import { LIVE_TEXT_WAIT_MS } from "./worker/protocol.js";
+import { LIVE_TEXT_WAIT_MS, liveTextOn } from "./worker/protocol.js";
 import { WorkerYDocStore } from "./worker/ydocStore.js";
 import { createCollab, pageCollab, prefixedDocStore } from "./collab.js";
 import { syncConfig } from "./shell/storage.js";
@@ -77,7 +77,7 @@ export function connectEditor(client: StoreClient) {
       if (waiting) repeat = setTimeout(() => report(Math.min(wait * 2, 15_000)), wait);
     };
     report(1000);
-  });
+  }, (texts, confirmed) => { client.liveTextSent(texts, confirmed).catch(() => undefined); });
   const collab = textCollab;
   client.onLiveText = (discard, at) => {
     const left = LIVE_TEXT_WAIT_MS - 1000 - (Date.now() - at);
@@ -114,7 +114,7 @@ const blockLink = (pageID: string) => (blockID: string) => {
 /** Echtzeit-Text einer Seite, `undefined` ohne. */
 export function usePageCollab(pageID: string) {
   // BSD-220: Echtzeit-Text nur, wenn eingeschaltet (beim Öffnen der Seite entschieden).
-  const collabOn = syncConfig.get()?.collab === true;
+  const collabOn = liveTextOn(syncConfig.get());
   // ADR 0016 (E7): der Block-Editor hat sein eigenes Dokument je Seite (Synced Blocks laufen dort über Records).
   return useMemo(() => (textCollab && collabOn ? pageCollab(textCollab, pageID, () => false) : undefined), [pageID, collabOn]);
 }

@@ -181,6 +181,8 @@ export interface StoreChange {
   moved?: RecordKeyString[];
   /** Keys of newly inserted blocks in this transaction, including offline uploads. */
   created?: ReadonlySet<RecordKeyString>;
+  /** Der Stand vor dieser Transaktion, je angefasstem Record. */
+  before?: ReadonlyMap<RecordKeyString, WireRecord | undefined>;
 }
 
 export interface RemoteMergeResult {
@@ -503,6 +505,8 @@ export class WorkspaceStore {
   /** Wird gerufen, wenn `writeFailure` gesetzt oder gelöscht wird (Banner in der UI). */
   onWriteFailureChanged: (() => void) | undefined;
   private observers = new Set<(change: StoreChange) => void>();
+  /** Wer den Text eines Blocks gerade selbst über Echtzeit-Text verschickt (`TextSession`). */
+  readonly liveText = new Set<(blockID: string) => boolean>();
   private undoStack: UndoEntry[] = [];
   private undoSeq = 0;
   private redoStack: UndoEntry[] = [];
@@ -1299,6 +1303,7 @@ export class WorkspaceStore {
       }
       const change: StoreChange = notified.length > 0 ? { keys, origin, notified, name } : { keys, origin, name };
       if (created) change.created = created;
+      change.before = tx.before;
       if (moved.length > 0) change.moved = moved;
       for (const fn of this.observers) fn(change);
     }

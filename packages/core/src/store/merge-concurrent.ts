@@ -77,6 +77,40 @@ function anchors(base: readonly Run[][], next: readonly Run[][]): [number, numbe
   return out;
 }
 
+/** So viele Unterschiede sucht `fewEdits`, bevor es aufgibt (Speicher wächst mit dem Quadrat). */
+const MAX_EDITS = 1000;
+
+/** Myers' Vergleich für lange Texte mit wenigen Änderungen: gemeinsame Stücke als Paare `[base, next]`. */
+function fewEdits(base: readonly Run[][], next: readonly Run[][]): [number, number][] {
+  const n = base.length, m = next.length, most = Math.min(n + m, MAX_EDITS);
+  const far = new Int32Array(2 * most + 3), mid = most + 1, steps: Int32Array[] = [];
+  for (let d = 0; d <= most; d++) {
+    steps.push(far.slice(mid - d - 1, mid + d + 2));
+    for (let k = -d; k <= d; k += 2) {
+      let x = k === -d || (k !== d && far[mid + k - 1]! < far[mid + k + 1]!) ? far[mid + k + 1]! : far[mid + k - 1]! + 1;
+      while (x < n && x - k < m && sameTexts(base[x]!, next[x - k]!)) x++;
+      far[mid + k] = x;
+      if (x < n || x - k < m) continue;
+      const out: [number, number][] = [];
+      let i = n, j = m;
+      for (let e = d; e >= 0; e--) {
+        // Der Stand vor Runde `e`: von welcher Diagonale kam der Weg?
+        const at = steps[e]!, q = i - j, up = q === -e || (q !== e && at[q + e]! < at[q + e + 2]!);
+        const from = up ? q + 1 : q - 1, x0 = e === 0 ? 0 : at[from + e + 1]!, y0 = e === 0 ? 0 : x0 - from;
+        while (i > x0 && j > y0) out.push([--i, --j]);
+        i = x0;
+        j = y0;
+      }
+      out.reverse();
+      return out;
+    }
+  }
+  return [];
+}
+
+/** Woran sich zwei Texte ausrichten: lieber an einem Wort als an einem Leerzeichen. */
+const weightOf = (piece: readonly Run[]) => (piece.every((u) => /^\s*$/u.test(u.t)) ? 1 : 2 + 2 * piece.length);
+
 /** Zu jedem Stück von `base` das entsprechende in `next`, sonst -1. */
 function align(base: readonly Run[][], next: readonly Run[][]): Int32Array {
   const out = new Int32Array(base.length).fill(-1);
@@ -88,7 +122,8 @@ function align(base: readonly Run[][], next: readonly Run[][]): Int32Array {
     if (n === 0 || m === 0) return;
     const w = m + 1;
     if ((n + 1) * w > MAX_CELLS) {
-      const fixed = anchors(base.slice(i0, a), next.slice(j0, b));
+      const left = base.slice(i0, a), right = next.slice(j0, b), once = anchors(left, right);
+      const fixed = once.length > 0 ? once : fewEdits(left, right);
       if (fixed.length === 0) return;
       let i = i0, j = j0;
       for (const [x, y] of fixed) {
@@ -100,10 +135,10 @@ function align(base: readonly Run[][], next: readonly Run[][]): Int32Array {
       part(i, j, a, b);
       return;
     }
-    const best = new Uint32Array((n + 1) * w);
+    const best = new Uint32Array((n + 1) * w), weights = Array.from({ length: n }, (_, i) => weightOf(base[i0 + i]!));
     for (let i = n - 1; i >= 0; i--) {
       for (let j = m - 1; j >= 0; j--) {
-        best[i * w + j] = sameTexts(base[i0 + i]!, next[j0 + j]!) ? best[(i + 1) * w + j + 1]! + 1 : Math.max(best[(i + 1) * w + j]!, best[i * w + j + 1]!);
+        best[i * w + j] = sameTexts(base[i0 + i]!, next[j0 + j]!) ? best[(i + 1) * w + j + 1]! + weights[i]! : Math.max(best[(i + 1) * w + j]!, best[i * w + j + 1]!);
       }
     }
     for (let i = 0, j = 0; i < n && j < m; ) {
@@ -118,8 +153,19 @@ function align(base: readonly Run[][], next: readonly Run[][]): Int32Array {
 
 const WORD = /[\p{L}\p{N}]/u;
 
+/** Steht `part` in `all`, als Anfang oder als ganze Wörter? Ein „a“ in „banana“ zählt nicht. */
+function contains(all: string, part: string): boolean {
+  if (all.startsWith(part)) return true;
+  const inWord = (at: number) => at > 0 && at < all.length && WORD.test(all[at - 1]!) && WORD.test(all[at]!);
+  for (let at = all.indexOf(part); at >= 0; at = all.indexOf(part, at + 1)) if (!inWord(at) && !inWord(at + part.length)) return true;
+  return false;
+}
+
+/** Steht vom alten Text noch das meiste da? */
+const keptOf = (b: readonly Run[], next: readonly Run[]) => b.length > 0 && align(b.map((u) => [u]), next.map((u) => [u])).filter((i) => i >= 0).length >= b.length * 0.6;
+
 /** Eine Stelle, die beide geändert haben: zeichenweise, soweit es geht; sonst steht beides da, erst `theirs`. */
-function mergeSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[]): Run[] {
+function mergeSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[], deep: boolean): Run[] {
   if (sameTexts(o, b)) return [...t];
   if (sameTexts(t, b) || sameTexts(o, t)) return [...o];
   const splice = (next: readonly Run[]) => {
@@ -133,22 +179,32 @@ function mergeSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[]): Run
     const [p, q] = y.to <= x.from ? [y, x] : x.to <= y.from ? [x, y] : [];
     if (p && q) return [...b.slice(0, p.from), ...p.insert, ...b.slice(p.to, q.from), ...q.insert, ...b.slice(q.to)];
   }
+  // Mehrere Änderungen im selben Wort: zeichenweise, solange beide noch das alte Wort sind. Sonst stünde Text, den
+  // keiner angefasst hat, zweimal da.
+  if (deep && keptOf(b, o) && keptOf(b, t)) return mergePieces(b.map((u) => [u]), o.map((u) => [u]), t.map((u) => [u]), false);
   const ours = plainOf(x.insert), theirs = plainOf(y.insert);
   // Steckt das eine schon im anderen (es hatte die Änderung doch gesehen), steht es nicht zweimal da.
-  const both = theirs.includes(ours) ? y.insert
-    : ours.includes(theirs) ? x.insert
+  const both = contains(theirs, ours) ? y.insert
+    : contains(ours, theirs) ? x.insert
       : [...y.insert, ...(WORD.test(theirs.at(-1)!) && WORD.test(ours[0]!) && x.to > x.from ? [{ ...x.insert[0]!, t: " " }] : []), ...x.insert];
   return [...b.slice(0, Math.min(x.from, y.from)), ...both, ...b.slice(Math.max(x.to, y.to))];
 }
 
-/** Beide Änderungen am Text. Es geht nichts verloren, was eine Seite hinzugefügt hat. */
-export function mergeConcurrentText(base: RichText | undefined, ours: RichText | undefined, theirs: RichText | undefined): RichText {
-  const b = words(units(base)), o = words(units(ours)), t = words(units(theirs));
-  const inOurs = align(b, o), inTheirs = align(b, t);
+/** Ein Leerzeichen allein hält nichts zusammen: Es zählt nur neben einem Stück, das auch an seinem Platz blieb. */
+function held(base: readonly Run[][], at: Int32Array): Int32Array {
+  return at.map((j, i) => {
+    if (j < 0 || weightOf(base[i]!) > 1) return j;
+    const before = i > 0 && j > 0 && at[i - 1] === j - 1, after = i + 1 < at.length && at[i + 1] === j + 1;
+    return before || after ? j : -1;
+  });
+}
+
+function mergePieces(b: readonly Run[][], o: readonly Run[][], t: readonly Run[][], deep: boolean): Run[] {
+  const inOurs = held(b, align(b, o)), inTheirs = held(b, align(b, t));
   const out: Run[] = [];
   let i = 0, j = 0, k = 0;
   const spot = (bi: number, oi: number, ti: number) => {
-    if (i < bi || j < oi || k < ti) out.push(...mergeSpot(b.slice(i, bi).flat(), o.slice(j, oi).flat(), t.slice(k, ti).flat()));
+    if (i < bi || j < oi || k < ti) for (const u of mergeSpot(b.slice(i, bi).flat(), o.slice(j, oi).flat(), t.slice(k, ti).flat(), deep)) out.push(u);
   };
   for (let n = 0; n < b.length; n++) {
     const oi = inOurs[n]!, ti = inTheirs[n]!;
@@ -161,7 +217,24 @@ export function mergeConcurrentText(base: RichText | undefined, ours: RichText |
     k = ti + 1;
   }
   spot(b.length, o.length, t.length);
-  return toRichText(normalize(out));
+  return out;
+}
+
+/** Beide Änderungen am Text. Es geht nichts verloren, was eine Seite hinzugefügt hat. */
+export function mergeConcurrentText(base: RichText | undefined, ours: RichText | undefined, theirs: RichText | undefined): RichText {
+  return toRichText(normalize(mergePieces(words(units(base)), words(units(ours)), words(units(theirs)), true)));
+}
+
+/** Bis zu so vielen Zeichen vergleicht `textDistance` genau, darüber wortweise. */
+const EXACT_DISTANCE = 600;
+
+/** Wie viele Zeichen `next` gegenüber `base` hinzugefügt und gelöscht hat: Welcher Stand liegt näher? */
+export function textDistance(base: RichText | undefined, next: RichText | undefined): number {
+  const x = units(base), y = units(next), split = x.length + y.length <= 2 * EXACT_DISTANCE ? (u: readonly Run[]) => u.map((r) => [r]) : words;
+  const b = split(x), n = split(y);
+  const size = (pieces: readonly Run[][]) => pieces.reduce((sum, p) => sum + p.length, 0);
+  const same = align(b, n).reduce((sum, at, i) => sum + (at >= 0 ? b[i]!.length : 0), 0);
+  return size(b) + size(n) - 2 * same;
 }
 
 const isPlainObject = (v: unknown): v is Fields => typeof v === "object" && v !== null && !Array.isArray(v);

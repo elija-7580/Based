@@ -20,6 +20,7 @@ import {
   type Stamp,
   type StoreOptions,
   type WireRecord,
+  type RichText,
 } from "@based/core";
 import { CURRENT_SCHEMA_VERSION, enablePropertyRecords, hasPropertyRecords, migrate, PersistenceError, setMeta } from "./migrations.js";
 import { asInt, asText, first, utf8, type SqlDatabase, type SqlRow } from "./sql.js";
@@ -42,7 +43,14 @@ export interface ChangeEntry {
 export interface BlockBase {
   at: number;
   record: WireRecord;
+  /** Eigener Push, auf den noch keine Antwort kam: Ob der Server diesen Stand hatte, ist offen. */
+  open?: boolean;
 }
+
+const encodeBases = (list: readonly BlockBase[]) => list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data, ...(b.open ? { open: true } : {}) }))) : undefined;
+
+/** Text eines Blocks, wie er über Yjs hinausging. */
+export type LiveText = readonly [blockID: string, text: RichText | undefined];
 
 /** Wert der Spalte `changes.local`: 0 angekommen, 1 lokal (pushen), 2 abgeleitet (BSD-220, nicht pushen). */
 export const LOCAL_DERIVED = 2;
@@ -365,21 +373,25 @@ export class SqlitePersistence implements Persistence {
     this.guard("write", () => {
       this.db.exec("BEGIN IMMEDIATE");
       try {
-        const logChange = (kind: string, id: string, deleted: boolean, stamp: Stamp | undefined) => {
+        const logChange = (kind: string, id: string, deleted: boolean, stamp: Stamp | undefined, own = flag) => {
           this.db.run(LOG_SQL, [
             kind,
             id,
             deleted ? 1 : 0,
-            flag,
+            own,
             deleted && stamp ? encodeStamp(stamp) : null,
           ]);
         };
-        this.keepBases(upserts, deletions, flag === 1);
+        // Aus dem Y.Doc abgeleitet, aber es wartet noch eine eigene Änderung an diesem Record: die muss weiter hinaus.
+        const waits = new Set(derived ? upserts.flatMap((r) => { const e = this.change(keyOf(r.kind, r.data.id)); return e?.local && e.seq > this.metaInt(PUSH_CURSOR_KEY) ? [r] : []; }) : []);
+        if (!derived) this.keepBases(upserts, deletions, flag === 1);
+        const staged = this.stagedBases;
+        if (staged) this.writeBases(staged);
         for (const r of upserts) {
           this.db.run(UPSERT_SQL, [r.kind, r.data.id, utf8(canonicalStringify(r.data))]);
         }
         // Erst alle Zeilen, dann das Log: Tabelle und Index bleiben je Durchgang im Seitenpuffer, statt sich zu verdrängen.
-        for (const r of upserts) logChange(r.kind, r.data.id, false, undefined);
+        for (const r of upserts) logChange(r.kind, r.data.id, false, undefined, waits.has(r) ? 1 : flag);
         for (const key of deletions) {
           const i = key.indexOf(":");
           const kind = key.slice(0, i), id = key.slice(i + 1);
@@ -397,6 +409,7 @@ export class SqlitePersistence implements Persistence {
           this.saveClockMax();
         }
         this.db.exec("COMMIT");
+        if (staged) this.trackBases(staged);
       } catch (e) {
         try {
           this.db.exec("ROLLBACK");
@@ -439,7 +452,12 @@ export class SqlitePersistence implements Persistence {
       if (r.kind !== "block" || ids.has(r.data.id)) continue;
       const row = first(this.db, "SELECT data FROM records WHERE kind = 'block' AND id = ?", [r.data.id]);
       const text = asText(row?.data);
-      if (text === undefined) continue; // neu: niemand sonst hat ihn
+      if (text === undefined) {
+        // Neu, niemand sonst hat ihn: Der erste hinausgeschickte Stand wird der Ausgangsstand
+        setMeta(this.db, BASE_PREFIX + r.data.id, "[]");
+        ids.add(r.data.id);
+        continue;
+      }
       const e = this.change(keyOf("block", r.data.id));
       if (e?.local && e.seq > pushed) continue; // hier entstanden und noch nicht beim Server
       let before: unknown;
@@ -448,6 +466,8 @@ export class SqlitePersistence implements Persistence {
       } catch {
         continue; // unlesbare Zeile (BSD-16)
       }
+      // Aus dem Y.Doc abgeleitet: Den Stempel hat dieses Gerät vergeben, er benennt keinen Stand des Servers
+      if (e?.derived && before && typeof before === "object") delete (before as { stamp?: unknown }).stamp;
       setMeta(this.db, BASE_PREFIX + r.data.id, JSON.stringify([{ at: 0, data: before }]));
       ids.add(r.data.id);
     }
@@ -469,7 +489,7 @@ export class SqlitePersistence implements Persistence {
         const list = JSON.parse(this.meta(BASE_PREFIX + id) ?? "[]") as { at?: unknown; data?: unknown }[];
         return (Array.isArray(list) ? list : []).flatMap((b) => {
           const parsed = safeParseRecord({ kind: "block", data: b?.data });
-          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record }] : [];
+          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}) }] : [];
         });
       } catch {
         return [];
@@ -477,16 +497,65 @@ export class SqlitePersistence implements Persistence {
     });
   }
 
-  /** Nur für Blöcke, die noch gemerkt sind bzw. gemerkt werden sollen; eine leere Liste vergisst den Block. */
-  saveBases(all: ReadonlyMap<string, readonly BlockBase[]>): void {
-    if (all.size === 0) return;
-    const values: Record<string, string | undefined> = {};
-    for (const [id, list] of all) values[BASE_PREFIX + id] = list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data }))) : undefined;
-    this.setMetas(values);
+  /**
+   * Echtzeit-Text: Diese Texte gingen über Yjs hinaus. `confirmed`: Der Server hat sie, von hier aus wird
+   * zusammengeführt, falls die Verbindung abbricht und der Rest nur noch als Record hinausgeht. Sonst brach sie vorher
+   * ab, und es bleibt offen, wie viel davon ankam.
+   */
+  sentLive(texts: readonly LiveText[], confirmed: boolean): void {
+    const next = new Map<string, readonly BlockBase[]>();
+    for (const [id, text] of texts) {
+      const list = next.get(id) ?? this.bases(id), sure = Math.max(0, list.findLastIndex((b) => !b.open));
+      const from = list[confirmed ? sure : list.length - 1]?.record;
+      if (from?.kind !== "block") continue;
+      const { stamp: _, text: __, ...rest } = from.data;
+      const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
+      next.set(id, confirmed ? [{ at: 0, record }, ...list.slice(sure + 1)] : [...list, { at: 0, record, open: true }]);
+    }
+    this.saveBases(next);
+  }
+
+  /** Blöcke mit Ausgangsstand, deren Änderung noch hinter dem Push-Cursor wartet. */
+  waitingEdits(pushed: number): string[] {
+    return this.guard("read bases", () => {
+      const ids = this.basedIDs;
+      if (ids.size === 0) return [];
+      return this.db.all("SELECT id FROM changes WHERE seq > ? AND kind = 'block' AND local = 1", [pushed]).flatMap((r) => {
+        const id = asText(r.id);
+        return id !== undefined && ids.has(id) ? [id] : [];
+      });
+    });
+  }
+
+  private stagedBases: ReadonlyMap<string, readonly BlockBase[]> | undefined;
+  /** `write` speichert auch diese Ausgangsstände, in derselben Transaktion: beides oder nichts. */
+  withBases(all: ReadonlyMap<string, readonly BlockBase[]>, write: () => void): void {
+    this.stagedBases = all;
+    try {
+      write();
+    } finally {
+      this.stagedBases = undefined;
+    }
+  }
+
+  private writeBases(all: ReadonlyMap<string, readonly BlockBase[]>) {
+    for (const [id, list] of all) setMeta(this.db, BASE_PREFIX + id, encodeBases(list));
+  }
+
+  private trackBases(all: ReadonlyMap<string, readonly BlockBase[]>) {
     for (const [id, list] of all) {
       if (list.length > 0) this.basedIDs.add(id);
       else this.basedIDs.delete(id);
     }
+  }
+
+  /** Nur für Blöcke, die noch gemerkt sind bzw. gemerkt werden sollen; eine leere Liste vergisst den Block. */
+  saveBases(all: ReadonlyMap<string, readonly BlockBase[]>): void {
+    if (all.size === 0) return;
+    const values: Record<string, string | undefined> = {};
+    for (const [id, list] of all) values[BASE_PREFIX + id] = encodeBases(list);
+    this.setMetas(values);
+    this.trackBases(all);
   }
 
   /** Alles vergessen (anderer Server: seine Stände haben damit nichts zu tun). */

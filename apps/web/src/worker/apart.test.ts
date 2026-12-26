@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Ein Agent ändert Text, während ein Fenster ihn über Echtzeit-Text schreibt: genau ein Fenster übernimmt ihn, einmal.
+// Das Zusammenspiel mit Netz und Server prüft live-text-soak.test.ts.
+import { createPage, WorkspaceStore, type Block } from "@based/core";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { ApartText, withEdit } from "./apart.js";
+
+let store: WorkspaceStore, apart: ApartText, offered: number[], pushed: number;
+const type = (text: string, name = "Agent") => store.transact(name, (tx) => tx.update("x", (b) => { b.text = text; }));
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  store = new WorkspaceStore({ node: "TEST0001" });
+  const page = createPage(store, { title: "P" });
+  store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "x", type: "text", parent: "b:" + page, sk: "a0", text: "one two", createdAt: 0, updatedAt: 0 } as Block }));
+  offered = [];
+  pushed = 0;
+  let seq = 0;
+  apart = new ApartText(store, { seqOf: () => (seq += 1), pushed: () => pushed }, (edits) => offered.push(...edits.map((e) => e.key)));
+});
+afterEach(() => { apart.close(); vi.useRealTimers(); });
+const observe = (live: string[] = []) => store.observe((c) => apart.note(c, new Set(live)));
+
+it("bietet eine Änderung an, und nur das erste Fenster bekommt sie", () => {
+  observe();
+  type("one two three");
+  expect(offered).toHaveLength(1);
+  expect(apart.take(offered)).toEqual([{ key: offered[0], id: "x", before: "one two", after: "one two three" }]);
+  expect(apart.take(offered)).toEqual([]);
+});
+
+it("Text aus dem Fenster selbst, Zusammengeführtes und Häkchen zählen nicht", () => {
+  const stop = observe(["x"]);
+  type("one two three");
+  stop();
+  observe();
+  type("one two three four", "Merge");
+  store.transact("Agent", (tx) => tx.update("x", (b) => { b.checked = true; }));
+  expect(offered).toEqual([]);
+});
+
+it("meldet sich das Fenster nicht mehr, darf ein anderes; danach ist es erledigt", () => {
+  observe();
+  type("one two three");
+  const [key] = offered;
+  apart.take([key!]);
+  vi.advanceTimersByTime(6000);
+  expect(offered).toEqual([key, key]);
+  expect(apart.take([key!])).toHaveLength(1);
+  apart.done([key!]);
+  vi.advanceTimersByTime(6000);
+  expect(offered).toHaveLength(2);
+});
+
+it("überschreibt ein eben verbundenes Fenster die Änderung, wird sie noch einmal angeboten, außer sie ist schon gesendet", () => {
+  observe();
+  type("one two three");
+  apart.overwritten(["other"]);
+  expect(offered).toHaveLength(1);
+  apart.overwritten(["x"]);
+  expect(offered).toHaveLength(2);
+  pushed = 1; // steht jetzt auch im Y.Doc des Servers
+  apart.overwritten(["x"]);
+  expect(offered).toHaveLength(2);
+});
+
+it("führt mit dem zusammen, was inzwischen getippt wurde, und schreibt nichts doppelt", () => {
+  const edit = { before: "one two", after: "one two three" };
+  expect(withEdit(edit, "zero one two")).toBe("zero one two three");
+  expect(withEdit(edit, "zero one two three")).toBe("zero one two three");
+});

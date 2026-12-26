@@ -18,7 +18,7 @@
 //
 // Das alte Seiten-Y.Doc (`page:<id>`, y-prosemirror) gibt es nicht mehr (BSD-407 Teil 4c): sein Inhalt stand immer in
 // den Records, aus denen dieses Dokument gefüllt wird.
-import { blockCommands, isPageLike, runsOf, toRichText, type Block, type RichText, type WorkspaceStore } from "@based/core";
+import { blockCommands, isPageLike, plainText, runsOf, toRichText, type Block, type RichText, type WorkspaceStore } from "@based/core";
 import * as Y from "yjs";
 
 /** Y.Map mit den Texten im Dokument. */
@@ -201,6 +201,12 @@ function inRoot(store: WorkspaceStore, rootID: string, b: Block | undefined): bo
 
 // MARK: Sitzung
 
+/** Text eines Blocks, wie er über Yjs hinausging. */
+export type LiveText = readonly [blockID: string, text: RichText | undefined];
+/** So viele unbestätigte Texte je Block, und so viele Zeichen zusammen (die Verbindung bestätigt sonst nach Millisekunden). */
+const MAX_UNCONFIRMED = 200;
+const MAX_UNCONFIRMED_CHARS = 200_000;
+
 export interface TextSessionOptions {
   doc: Y.Doc;
   role: "server" | "device";
@@ -211,6 +217,11 @@ export interface TextSessionOptions {
   /** Gerät: ein anderer hat den Text eines Blocks geändert (für die Schreibmarke: `delta` wie Y.Text). */
   onRemoteEdit?: (blockID: string, delta: readonly { insert?: unknown; delete?: number | undefined; retain?: number | undefined }[]) => void;
   onError?: (error: unknown) => void;
+  /**
+   * Gerät: Texte, die über Yjs hinausgingen oder kamen. `confirmed`: Der Server hat sie; sonst je Block die möglichen
+   * Stände in Reihenfolge, weil offen blieb, wie viel davon ankam.
+   */
+  onSent?: (texts: readonly LiveText[], confirmed: boolean) => void;
   /** Server: läuft, bevor Y-Änderungen als Records geschrieben werden (Y-Zustand sichern). */
   beforeRecords?: () => void;
 }
@@ -223,13 +234,19 @@ export class TextSession {
   private readonly pending = new Set<string>();
   /** Gerät: lokal geänderte Blöcke ohne Y.Text (ihr Text geht beim ersten Binden ins Y.Text). */
   private readonly unbound = new Set<string>();
+  /** Gerät: hier geänderte Blöcke, deren Text der Server noch nicht bestätigt hat. */
+  private readonly unconfirmed = new Map<string, (RichText | undefined)[]>();
   private readonly unobserve: () => void;
+  private readonly writes = (id: string) => this.texts.has(id);
   private readonly onY: (events: Y.YEvent<Y.AbstractType<unknown>>[], tx: Y.Transaction) => void;
 
   constructor(readonly store: WorkspaceStore, readonly rootID: string, private readonly opts: TextSessionOptions) {
     this.texts = opts.doc.getMap<Y.Text>(TEXTS);
     if (opts.role === "server") this.guarded(() => this.fill());
-    else this.guarded(() => this.materialize([...this.texts.keys()]));
+    else this.guarded(() => {
+      const changed = this.materialize([...this.texts.keys()]);
+      if (changed.length > 0) opts.onSent?.(changed, false);
+    });
 
     this.onY = (events, tx) => {
       if (this.closed || tx.origin === TEXT_STORE_ORIGIN) return;
@@ -250,10 +267,16 @@ export class TextSession {
         }
       }
       if (changed.size === 0) return;
-      if (opts.role === "device") this.guarded(() => this.materialize([...changed]));
+      if (opts.role === "device") {
+        this.guarded(() => {
+          this.materialize([...changed]);
+          this.received(changed);
+        });
+      }
       else this.schedule(changed);
     };
     this.texts.observeDeep(this.onY);
+    if (opts.role === "device") store.liveText.add(this.writes);
 
     this.unobserve = store.observe((change) => {
       if (this.writing || this.closed) return;
@@ -334,7 +357,7 @@ export class TextSession {
           continue;
         }
         if (remote) toWrite.push(id);
-        else writeRuns(yt, b.text);
+        else if (writeRuns(yt, b.text)) this.sent(id, b.text);
       }
     }, TEXT_STORE_ORIGIN);
     // Records von außen: Y ist die Quelle (der Record vom Server kann älter sein als das Y.Doc).
@@ -351,7 +374,7 @@ export class TextSession {
       const yt = this.texts.get(id);
       if (!yt || !this.store.blocks.has(id)) return;
       this.guarded(() => {
-        this.opts.doc.transact(() => writeRuns(yt, local), TEXT_STORE_ORIGIN);
+        this.opts.doc.transact(() => { if (writeRuns(yt, local)) this.sent(id, local); }, TEXT_STORE_ORIGIN);
         this.materialize([id]);
       });
     });
@@ -386,8 +409,39 @@ export class TextSession {
     if (records.some((r) => this.pending.has(r.id) && !(r.node !== undefined && parts?.has(r.node)))) this.guarded(() => this.flush());
   }
 
+  private sent(id: string, text: RichText | undefined) {
+    this.unconfirmed.set(id, [...(this.unconfirmed.get(id) ?? []), text].slice(-Math.max(8, Math.min(MAX_UNCONFIRMED, Math.floor(MAX_UNCONFIRMED_CHARS / (1 + plainText(text).length))))));
+  }
+
+  /** Kam etwas vom Server und ist hier nichts unbestätigt, hat er genau diesen Text. */
+  private received(ids: Iterable<string>) {
+    const same: LiveText[] = [];
+    for (const id of ids) {
+      const yt = this.texts.get(id);
+      if (!yt || this.unbound.has(id)) continue;
+      if (this.unconfirmed.has(id)) this.sent(id, richTextOf(yt));
+      else same.push([id, richTextOf(yt)]);
+    }
+    if (same.length > 0) this.opts.onSent?.(same, true);
+  }
+
+  /** Gerät: Der Server hat alles bis hierher. */
+  confirmed() {
+    const texts = [...this.unconfirmed.keys()].flatMap((id): LiveText[] => {
+      const yt = this.texts.get(id);
+      return yt ? [[id, richTextOf(yt)]] : [];
+    });
+    this.unconfirmed.clear();
+    if (texts.length > 0) this.opts.onSent?.(texts, true);
+  }
+
+  /** Server: Der Text dieses Blocks kommt von diesem Gerät über Yjs. */
+  isLive(id: string, node: string): boolean {
+    return !this.closed && this.texts.has(id) && this.opts.participants?.().has(node) === true;
+  }
+
   /** Y.Text → Records (Server: normale Transaktion, wird gepusht; Gerät: „derived“, wird nicht gepusht). */
-  private materialize(ids: readonly string[]) {
+  private materialize(ids: readonly string[]): LiveText[] {
     const changes: [string, RichText | undefined][] = [];
     for (const id of ids) {
       const yt = this.texts.get(id);
@@ -397,7 +451,7 @@ export class TextSession {
       const text = richTextOf(yt);
       if (JSON.stringify(text ?? "") !== JSON.stringify(b.text ?? "")) changes.push([id, text]);
     }
-    if (changes.length === 0) return;
+    if (changes.length === 0) return changes;
     this.opts.beforeRecords?.();
     this.writing = true;
     try {
@@ -410,10 +464,16 @@ export class TextSession {
     } finally {
       this.writing = false;
     }
+    return changes;
   }
 
   close() {
     if (this.closed) return;
+    this.store.liveText.delete(this.writes);
+    // Was der Server nicht mehr bestätigt hat, kam vielleicht trotzdem an
+    const left = [...this.unconfirmed].flatMap(([id, list]) => list.map((t): LiveText => [id, t]));
+    this.unconfirmed.clear();
+    if (left.length > 0) this.opts.onSent?.(left, false);
     if (this.opts.role === "server") this.flush();
     this.closed = true;
     this.unobserve();

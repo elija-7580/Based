@@ -163,6 +163,12 @@ export class Collab {
     if (blocks.length > 0) for (const s of this.sessions.values()) s.settle(blocks);
   }
 
+  /** Hängt dieses Gerät am Echtzeit-Dokument, in dem der Block steht? */
+  isLive(blockID: string, node: string): boolean {
+    for (const s of this.sessions.values()) if (s.isLive(blockID, node)) return true;
+    return false;
+  }
+
   /**
    * WebSocket-Upgrades auf /collab annehmen; `other` darf andere Pfade übernehmen (BSD-314: Terminal), alles
    * Übrige wird geschlossen.

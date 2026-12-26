@@ -913,7 +913,7 @@ export class ShareService {
     const stamps = new Map([...body.stamps].filter(([k]) => accepted.has(k)));
     const who = ShareService.who(p);
     const settle = who ? this.assets.beforePush(who, allowed, deletions, (hash) => this.canReadAsset(p, hash)) : undefined;
-    const reply = sync.pushDecoded({ records: allowed, deletions, stamps });
+    const reply = sync.pushDecoded({ records: allowed, deletions, stamps, seen: body.seen, guest: true });
     settle?.();
     // Was dieser Push in den Papierkorb gelegt hat, merkt sich der Server als „von diesem Gast gelöscht“: nur das
     // sieht er dort weiter und kann es zurückholen. Maßgeblich ist, was jetzt im Store steht (ein älterer Stand des
