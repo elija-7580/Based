@@ -209,12 +209,14 @@ test("Angefangenes bleibt auf dem Gerät, bis man es verwirft", async ({ page })
   await expect.poll(async () => (await thread(page))?.buttons[0]?.label).toBe("Reply");
 });
 
-test("Ohne Konto führt ein Knopf zum Formular im Web, danach steht die Liste wieder in SwiftUI", async ({ page }) => {
+test("Ohne Konto führt ein Knopf zum Formular, und SwiftUI zeichnet es", async ({ page }) => {
   await openMail(page, { accounts: 0 });
   await expect.poll(async () => (await list(page))?.empty).toMatchObject({ title: "No mail account yet", button: "Add account" });
   await act(page, "list", "clear");
-  await expect(page.getByTestId("mail-account-dialog")).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  // Die Fassung des Webs ist nur zu sehen, bis das Formular gelesen ist. Geprüft wird, was bleibt.
+  await expect(page.getByTestId("mail-account-dialog")).toBeAttached();
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:mail");
+  expect((await part(page, "panel"))?.sections?.[0]).toMatchObject({ title: "Add email account", items: expect.arrayContaining([expect.objectContaining({ kind: "text", label: "Email address" })]) });
 });
 
 test("Neuer Ordner über das Menü der Liste", async ({ page }) => {
