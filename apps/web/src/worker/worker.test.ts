@@ -78,6 +78,24 @@ describe("Store-Worker-Schnittstelle", () => {
     expect(sent.some((e) => e.type === "notice" && e.message.includes("another window"))).toBe(false);
   });
 
+  it("Text aus dem Y.Doc ändert nur den Text: Häkchen und Löschen eines Agenten im selben Augenblick bleiben", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const [first, second] = page.store.children("b:" + homePageID!) as [string, string];
+    const stored = (host as unknown as { store: WorkspaceStore }).store;
+    const derive = (id: string, text: string) => page.store.transact("Edit", (tx) => tx.update(id, (b) => { b.text = text; }), { undoable: false, derived: true });
+    stored.transact("Agent", (tx) => { tx.update(first, (b) => { b.checked = true; }); tx.remove(`block:${second}`); });
+    derive(first, "vom Handy");
+    derive(second, "auch vom Handy");
+    await vi.waitFor(() => {
+      expect(page.store.blocks.get(first)).toMatchObject({ checked: true, text: "vom Handy" });
+      expect(page.store.blocks.has(second)).toBe(false);
+    });
+    expect(stored.blocks.get(first)).toMatchObject({ checked: true, text: "vom Handy" });
+    expect(stored.blocks.has(second)).toBe(false);
+  });
+
   it("anderes Fenster war im selben Block schneller: beide Texte bleiben, das Fenster schreibt weiter", async () => {
     const { client, host, sent } = setup();
     const { homePageID } = await client.init({});

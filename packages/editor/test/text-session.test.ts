@@ -29,6 +29,16 @@ describe("RichText ⇄ Y.Text", () => {
     expect(richTextOf(yt)).toBeUndefined();
   });
 
+  it("ein Emoji gegen ein ähnliches getauscht: Beide teilen sich die erste Hälfte, und Yjs darf es nicht zerteilen", () => {
+    const doc = new Y.Doc(), yt = doc.getMap<Y.Text>(TEXTS).set("a", new Y.Text());
+    for (const text of ["hi 😀", "hi 😁", "hi 😃 yo", "hi 🙃 yo", "👨‍👩‍👧 x", "👨‍👩‍👦 x"]) {
+      writeRuns(yt, text);
+      const other = new Y.Doc();
+      Y.applyUpdate(other, Y.encodeStateAsUpdate(doc));
+      expect(richTextOf(other.getMap<Y.Text>(TEXTS).get("a")!)).toBe(text);
+    }
+  });
+
   it("Umformatieren behält gleichzeitiges Tippen eines anderen im Bereich", () => {
     const a = new Y.Doc(), b = new Y.Doc();
     const ta = a.getMap<Y.Text>(TEXTS).set("x", new Y.Text());

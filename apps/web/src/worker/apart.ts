@@ -5,17 +5,21 @@
 // dem Worker, ein Fenster ohne Verbindung. Das Fenster leitet seinen Text aus dem Y.Doc ab und schriebe den alten Stand
 // darüber. Deshalb schreibt genau ein verbundenes Fenster die Änderung noch einmal, als wäre sie dort getippt.
 import { mergeConcurrentText, runsOf, toRichText, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
-import type { ApartEdit } from "./protocol.js";
+import { APART_TAKE_MS, type ApartEdit } from "./protocol.js";
 
 /** Stand des Sync: Nummer der letzten Änderung eines Blocks, und bis wohin alles gesendet ist. */
 export interface PushedUpTo { seqOf(id: string): number; pushed(): number }
 
-interface Entry extends ApartEdit { at: number; seq: number; taken?: ReturnType<typeof setTimeout> }
+interface Entry extends ApartEdit {
+  at: number; seq: number;
+  /** Ein Fenster hat sie bekommen und noch nicht zurückgeschrieben. */
+  taken?: ReturnType<typeof setTimeout> | undefined;
+  /** Vor dem Senden aus dem Y.Doc überschrieben: Sie steht nur noch hier. Übernimmt kein Fenster, tut es der Worker. */
+  lost?: ReturnType<typeof setTimeout> | true;
+}
 
 /** So lange kann ein Fenster eine Änderung noch übernehmen; danach war keines verbunden. */
 const KEEP_MS = 60_000;
-/** Meldet sich ein Fenster so lange nicht (geschlossen, abgestürzt), darf ein anderes. */
-const TAKE_MS = 5000;
 const MAX = 500;
 
 export const sameText = (a: RichText | undefined, b: RichText | undefined) => JSON.stringify(toRichText(runsOf(a))) === JSON.stringify(toRichText(runsOf(b)));
@@ -28,68 +32,107 @@ export function withEdit(edit: Pick<ApartEdit, "before" | "after">, text: RichTe
 
 export class ApartText {
   private readonly entries = new Map<number, Entry>();
-  private next = 1;
+  /** Zufällig, damit eine verspätete Meldung an einen neuen Worker (Wechsel des Store-Tabs) nichts Fremdes trifft. */
+  private next = Math.floor(Math.random() * 2 ** 48);
 
-  /** `offer`: Fenster fragen, wer die Änderungen übernimmt. */
-  constructor(private readonly store: WorkspaceStore, private readonly sync: PushedUpTo, private readonly offer: (edits: { key: number; id: string }[]) => void) {}
+  /** `offer`: Fenster fragen, wer die Änderungen übernimmt. `isOpen`: Steht der Block auf einer offenen Seite? */
+  constructor(private readonly store: WorkspaceStore, private readonly sync: PushedUpTo, private readonly offer: (edits: { key: number; id: string }[]) => void, private readonly isOpen: (id: string) => boolean = () => true) {}
 
   /** Eine Änderung in diesem Worker. `live`: Blöcke, deren Text ein Fenster selbst über Yjs schickt. */
   note(change: StoreChange, live: ReadonlySet<string>) {
     if ((change.origin !== "local" && change.origin !== "undo" && change.origin !== "redo") || change.name === "Merge") return;
-    const now = Date.now(), found: Entry[] = [];
+    const now = Date.now();
+    let found: Entry[] = [];
     for (const key of change.keys) {
       const before = key.startsWith("block:") ? change.before?.get(key) : undefined;
       const after = before && this.store.record(key);
       if (before?.kind !== "block" || after?.kind !== "block" || live.has(after.data.id) || sameText(before.data.text, after.data.text)) continue;
       found.push({ key: this.next++, id: after.data.id, before: before.data.text, after: after.data.text, at: now, seq: this.sync.seqOf(after.data.id) });
     }
-    if (found.length === 0 || found.length > MAX) return; // so viel auf einmal ist ein Import oder „Ersetzen“ in vielen Seiten
+    if (found.length > MAX) found = found.filter((e) => this.isOpen(e.id)); // „Ersetzen“ in vielen Seiten
+    if (found.length === 0) return;
+    for (const [key, e] of this.entries) if (!e.taken && !e.lost && (this.entries.size + found.length > MAX || now - e.at > KEEP_MS)) this.entries.delete(key);
     for (const e of found) this.entries.set(e.key, e);
-    for (const [key, e] of this.entries) if (!e.taken && (this.entries.size > MAX || now - e.at > KEEP_MS)) this.entries.delete(key);
-    this.offer(found.map(({ key, id }) => ({ key, id })));
+    this.ask(found);
+  }
+
+  private ask(edits: readonly Entry[]) {
+    if (edits.length > 0) this.offer(edits.map(({ key, id }) => ({ key, id })));
   }
 
   /** Ein Fenster hat diese Blöcke eben aus dem Y.Doc überschrieben: Es ist verbunden und kann übernehmen. */
   overwritten(ids: readonly string[]) {
     if (this.entries.size === 0) return;
     this.forgetPushed();
-    const again = [...this.entries.values()].filter((e) => !e.taken && ids.includes(e.id));
-    if (again.length > 0) this.offer(again.map(({ key, id }) => ({ key, id })));
+    const pushed = this.sync.pushed(), blocks = new Set(ids);
+    const here = [...this.entries.values()].filter((e) => blocks.has(e.id));
+    for (const e of here) if (!e.lost && e.seq > pushed) e.lost = e.taken ? true : this.orElseHere(e);
+    this.ask(here.filter((e) => !e.taken));
+  }
+
+  /** Meldet sich kein Fenster, schreibt der Worker die Änderung selbst; sie geht dann als gewöhnlicher Record hinaus. */
+  private orElseHere(e: Entry) {
+    return setTimeout(() => {
+      if (this.store.isReadOnly) return void (e.lost = this.orElseHere(e));
+      this.entries.delete(e.key);
+      const now = this.store.blocks.get(e.id), text = withEdit(e, now?.text);
+      if (!now || sameText(text, now.text)) return;
+      this.store.transact("Edit", (tx) => tx.update(e.id, (b) => { if (text === undefined) delete b.text; else b.text = text; }), { undoable: false });
+    }, APART_TAKE_MS);
   }
 
   /** Als Record schon beim Server: Dort steht die Änderung auch im Y.Doc, ein zweites Mal wäre sie doppelt da. */
   private forgetPushed() {
     const pushed = this.sync.pushed();
-    for (const [key, e] of this.entries) if (!e.taken && e.seq <= pushed) this.entries.delete(key);
+    for (const [key, e] of this.entries) if (!e.taken && !e.lost && e.seq <= pushed) this.entries.delete(key);
   }
 
-  /** Nur das erste Fenster bekommt eine Änderung. */
+  /**
+   * Nur das erste Fenster bekommt eine Änderung, und dann alle offenen am selben Block: Sie bauen aufeinander auf. Ist
+   * eine davon noch bei einem Fenster, warten die späteren.
+   */
   take(keys: readonly number[]): ApartEdit[] {
-    return keys.flatMap((key) => {
-      const e = this.entries.get(key);
-      if (!e || e.taken) return [];
+    this.forgetPushed();
+    const blocks = new Set(keys.flatMap((key) => this.entries.get(key)?.id ?? []));
+    for (const e of this.entries.values()) if (e.taken) blocks.delete(e.id);
+    return [...this.entries.values()].filter((e) => blocks.has(e.id)).map((e) => {
+      if (e.lost && e.lost !== true) clearTimeout(e.lost);
+      if (e.lost) e.lost = true;
       e.taken = setTimeout(() => {
-        delete e.taken;
+        e.taken = undefined;
+        if (e.lost) e.lost = this.orElseHere(e);
         this.forgetPushed();
-        if (this.entries.has(key)) this.offer([{ key, id: e.id }]);
-      }, TAKE_MS);
-      return [{ key, id: e.id, before: e.before, after: e.after }];
+        if (this.entries.has(e.key)) this.ask([e]);
+      }, APART_TAKE_MS);
+      return { key: e.key, id: e.id, before: e.before, after: e.after };
     });
+  }
+
+  /** Was ein Fenster gerade übernommen hat; `done` erst, wenn es gespeichert ist. */
+  get(keys: readonly number[]): ApartEdit[] {
+    return keys.flatMap((key) => this.entries.get(key) ?? []);
   }
 
   /** Das Fenster hat sie übernommen (oder sie stand dort schon). */
-  done(keys: readonly number[]): ApartEdit[] {
-    return keys.flatMap((key) => {
+  done(keys: readonly number[]) {
+    const blocks = new Set<string>();
+    for (const key of keys) {
       const e = this.entries.get(key);
-      if (!e) return [];
-      clearTimeout(e.taken);
+      if (!e) continue;
+      this.stop(e);
       this.entries.delete(key);
-      return [e];
-    });
+      blocks.add(e.id);
+    }
+    this.ask([...this.entries.values()].filter((e) => blocks.has(e.id) && !e.taken));
+  }
+
+  private stop(e: Entry) {
+    clearTimeout(e.taken);
+    if (e.lost !== true) clearTimeout(e.lost);
   }
 
   close() {
-    for (const e of this.entries.values()) clearTimeout(e.taken);
+    for (const e of this.entries.values()) this.stop(e);
     this.entries.clear();
   }
 }
