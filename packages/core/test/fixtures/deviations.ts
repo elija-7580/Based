@@ -104,6 +104,11 @@ export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
     },
   },
   "import/notion-html.utc.json": {
+    // Eine UUID im Titel verdeckte die Kennung, die der Export ans Ende des Dateinamens setzt; zwei solche Seiten fielen zusammen.
+    "ImportIDs und Hilfen": {
+      reason: "Zweiter Import (26.12.2026): steht hinter einer UUID mit Strichen noch eine Notion-ID ohne Striche, gilt die letzte",
+      output: (swift) => (swift as unknown[]).map((x, i) => (i === 7 ? "11111111-1111-1111-1111-111111111111" : x)),
+    },
     // Swift zeigt eine verknüpfte Ansicht stillschweigend ohne ihren Filter.
     "Notion-HTML-Export: Sonderfälle": {
       reason: "Abnahme F3 (22.12.2026): der Bericht sagt, dass verknüpfte Ansichten alle Zeilen der Quelle zeigen (Filter stehen nicht im Export)",
