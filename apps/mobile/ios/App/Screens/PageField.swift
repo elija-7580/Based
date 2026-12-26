@@ -306,10 +306,11 @@ final class PageHeader: UIView, UITextViewDelegate {
         resized?()
     }
     func textViewDidChange(_ view: UITextView) {
-        if view.markedTextRange == nil { rename(view.text) }
+        if view.markedTextRange == nil { wrote(view.text) }
         resized?()
     }
-    private func rename(_ text: String) {
+    /// Not "rename": iOS has an action of that name for every view, Swift takes it for this one, and nobody answers it.
+    private func wrote(_ text: String) {
         said = text
         renamed?(text)
     }
@@ -320,13 +321,13 @@ final class PageHeader: UIView, UITextViewDelegate {
             guard ready?() != false else { return false }
             let rest = whole.substring(from: range.upperBound)
             view.text = whole.substring(to: range.location)
-            rename(view.text)
+            wrote(view.text)
             resized?()
             left?(rest)
         } else {
             // Pasted lines become one title.
             view.text = whole.replacingCharacters(in: range, with: text.split(whereSeparator: \.isNewline).joined(separator: " "))
-            rename(view.text)
+            wrote(view.text)
             resized?()
         }
         return false

@@ -12,16 +12,17 @@ final class BasedUITests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    /// What stood there when a test failed for the first time, as a picture and in words: on another machine nobody sees it.
-    private var told = false
+    /// What stood there when a test failed, up to three times, as a picture and in words: on another machine nobody sees it.
+    private var told = 0
     override func record(_ issue: XCTIssue) {
-        if !told {
-            told = true
-            let name = "FAIL-" + (self.name.split(separator: " ").last.map { String($0.dropLast()) } ?? "test")
+        // Xcode also reports things here that fail nothing.
+        if told < 3, [.assertionFailure, .thrownError, .uncaughtException].contains(issue.type) {
+            told += 1
+            let name = "FAIL-" + (self.name.split(separator: " ").last.map { String($0.dropLast()) } ?? "test") + (told > 1 ? "-\(told)" : "")
             photo(name)
             if let app, let folder = ProcessInfo.processInfo.environment["BASED_PHOTOS"] {
                 let words = app.state == .runningForeground ? app.debugDescription : "The app is not running (\(app.state.rawValue))."
-                try? words.write(toFile: folder + "/\(look)-\(name).txt", atomically: true, encoding: .utf8)
+                try? (issue.compactDescription + "\n" + words).write(toFile: folder + "/\(look)-\(name).txt", atomically: true, encoding: .utf8)
             }
         }
         super.record(issue)
