@@ -65,12 +65,21 @@ export function scopeRefusal(store: WorkspaceStore, scope: ConnectionScope | und
 export class RunRules {
   constructor(private readonly store: WorkspaceStore) {}
 
+  /** Die Regeln des letzten Laufs, bis sich im Workspace etwas ändert: eine Seitenliste fragt sie für jede Seite. */
+  private last: { runID: string; revision: number; layers: readonly (string | undefined)[] } | undefined;
+
   refusal(runID: string, tool: string, asks: boolean, input: unknown): string | undefined {
+    const { revision } = this.store;
+    if (this.last?.runID !== runID || this.last.revision !== revision) this.last = { runID, revision, layers: this.layers(runID) };
+    return rulesRefusal(this.store, this.last.layers, tool, asks, input);
+  }
+
+  private layers(runID: string): readonly (string | undefined)[] {
     const agents = new AgentStore(this.store), run = agents.run(runID)?.data;
-    if (!run) return undefined;
+    if (!run) return [];
     const own = run.agentID && run.agentID !== MAIN_AGENT_ID ? agents.agents().find((a) => a.id === run.agentID)?.data : undefined;
     const project = run.projectID ? agents.projects().find((p) => p.id === run.projectID)?.data : undefined;
-    return rulesRefusal(this.store, [own?.permissions?.rules, project?.permissions], tool, asks, input);
+    return [own?.permissions?.rules, project?.permissions];
   }
 
   /** Steht am Lauf, nicht im Speicher: es gilt auch nach einem Neustart und für die Läufe, die er weitergibt. */

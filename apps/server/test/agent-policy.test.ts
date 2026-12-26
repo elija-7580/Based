@@ -257,6 +257,14 @@ it("a run of an own agent follows that agent's rules over MCP too", async () => 
   expect((await own.call("read_page", { id: page })).isError).toBe(true);
   await expect(own.client.readResource({ uri: `based://page/${page}` })).rejects.toThrow(/permission rules/);
   expect((await main.call("read_page", { id: page })).isError).toBe(false);
+  // Eine Liste lädt die Agenten einmal, nicht je Seite; eine geänderte Regel gilt trotzdem sofort.
+  for (let i = 0; i < 20; i++) createPage(store, { title: `Page ${i}` });
+  const load = vi.spyOn(AgentStore.prototype, "agents");
+  expect((await own.client.listResources()).resources.some((r) => r.uri.endsWith(page))).toBe(false);
+  expect(load.mock.calls.length).toBeLessThan(5);
+  load.mockRestore();
+  store.transact("rules", (tx) => updateRecord<AgentData>(tx, AGENT_TYPE, writer.id, (d) => { d.permissions = { mode: "free", rules: "deny based.create_page" }; }));
+  expect((await own.call("read_page", { id: page })).isError).toBe(false);
   // Eine Routine legt nur der Hauptagent ohne Rückfrage an, und auch er nicht, nachdem er fremden Text gelesen hat.
   const routine = { name: "Morning", prompt: "Summarize", when: "daily 08:00" };
   expect((await own.call("create_schedule", routine)).text).toContain("Asked the user");
