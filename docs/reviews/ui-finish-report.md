@@ -18,9 +18,9 @@ Im 900er Fenster passen die vier Spalten der Beispieldatenbank und die fünf der
 | Tasks | Teilweise | Längere Namen, ausgerichtete Ziele. Sehr lange Titel kürzen weiter. | #463, #468, #470 |
 | Projekte, Projektdetail | Offen | Dichte und zweite Spalte | parallel #461, #467 |
 | Agents, Squads, Plans, Memory, Skills | Offen | Weitere Zustände mit laufenden Aufträgen und Freigaben fehlen | nach #460, parallel #467, #471 |
-| Runs, Board und Liste | Teilweise | Konsistente Zeichen, alle belegten Spalten, Zusammenfassung unter dem Titel | #463, #470, dieser PR |
+| Runs, Board und Liste | Teilweise | Konsistente Zeichen, alle belegten Spalten, Zusammenfassung unter dem Titel | #463, #470, #477 |
 | Analytics, Routines | Teilweise | Zahlen und Vorlagen ohne Kacheln, Nullwerte und Fehleranteile eindeutig | #474 |
-| Calendar | Teilweise | Überfällige Kreise und Daten sowie Jetzt-Linie rot, Titel neutral, Konflikte mit Zeichen | #463 |
+| Calendar | Teilweise | Bei Überfälligkeit sind Kreis und Datum rot. Die Jetzt-Linie ist rot, die Titel bleiben neutral. | #463 |
 | Meetings, Voice notes | Teilweise | Gemeinsame Suche | #464 |
 | Mail | Teilweise | Konto und Ordner unterscheidbar. Lesekopf, Suche und Verwaltungszeilen bleiben offen. | #468, parallel #455 |
 | Chat | Offen | Modelllos geprüft. Antworten im laufenden Gespräch fehlen. | belegt durch #455, #458, #461, #467 |
@@ -30,7 +30,7 @@ Im 900er Fenster passen die vier Spalten der Beispieldatenbank und die fünf der
 | Connections, Einrichtung, Begrüßung | Offen | Dialogumbau und Verbindungen separat | parallel #465, #467 |
 | Einstellungen, Design-Kit | Offen | Übersicht, Sync, Agents, Benachrichtigungen, Workspace, Import, Erscheinungsbild, Editor, Meetings, Sprache, Konto, AI Apps, Updates, Diagnose und Info gesichtet | parallel #455, #458, #469 |
 
-## Umkehrbare Entscheidungen
+## Entscheidungen und offene Frage
 
 - Bei wenig Platz weicht die Suche unter die Filter aus. In der Laufansicht steht die Zusammenfassung im schmalen Fenster unter dem Titel, der Agent bleibt rechts.
 - Die ausgeblendeten Gruppen stehen unter dem Laufboard. Gespeicherte Spaltenbreiten behalten Vorrang.
@@ -42,5 +42,7 @@ Im 900er Fenster passen die vier Spalten der Beispieldatenbank und die fünf der
 Chromium mit Testdaten, hell und dunkel, in 900 × 600, 1280 × 820 und 1728 × 1000. Zusätzlich gab es Stichproben ohne voreingestellten Seitenbaum, bei 200 % Browserzoom und mit reduzierter Bewegung. 28 Messungen vom Klick bis zum ersten Animationsframe mit geändertem Seiteninhalt lagen unter 39 ms. Geprüft wurden Favoriten, Mailordner, Zeitraum, Duplizieren und der Einstieg in eine Routine.
 
 Die Zustände wurden nur in Auswahl verglichen. Darunter waren ein frischer Workspace, eine und 1.001 Tabellenzeilen, lange Titel, kompakte Darstellung, Offlinebetrieb nach dem Öffnen, kein Modell sowie Laden und Fehler bei Mail. Es fehlen insbesondere alle Kombinationen je Ansicht, Nur-Lesen und fehlende Rechte, lückenlose Tastatur-, Drag-, Undo- und Kontrastprüfungen, echtes Streaming und ein Zeitnachweis für jede Aktion. 64 gezielte Chromium-Fälle und 39 Smoke-Tests bestanden. Im Durchlauf aller Bereiche bestanden 40 von 41. Der Test für das Duplizieren einer Tabellenzeile scheiterte auch ohne die Änderungen. Der schnelle lokale Prüflauf bleibt bei 13 bereits vorhandenen Fehlern rot. Einzelheiten und Gegenproben stehen im Prüfprotokoll.
+
+Nach der Kalenderkorrektur bestanden 38 Kalender- und Runs-Tests. Zusammen mit `5bda7b9f1` bestanden die Designprüfung, 19 gezielte Fälle sowie die Durchläufe für Runs und Kalender.
 
 Die letzten Änderungen wurden lokal nur in Chromium ohne Fenster geprüft. Der WebKit-Nachweis über GitHub Actions steht aus. In der echten Mac-App bleiben Fensterrahmen und Skalierung, Systemtasten, VoiceOver, Fokus nach Fensterwechsel und Ziehen zwischen Fenstern zu prüfen. Die installierte App und Nutzerdaten blieben unberührt. Coding, Runtimes, Modellwahl, Notion und mobile Oberflächen waren ausgenommen.
