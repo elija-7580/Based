@@ -2,14 +2,16 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { AreaActions } from "../shell/AreaActions.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { driveIndex, driveTrashed, formatBytes } from "@based/core";
 import { BasedButton, BasedChip, BasedConfirm, BasedEmpty, BasedField, BasedLinkRow, BasedPicker, BasedShowMore } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { copyText } from "../shell/copyText.js";
 import type { Route } from "../shell/router.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
-import { connectKDrive, disconnectKDrive, kDriveStatus, listCloudFiles, readCloudFile, setKDriveChat, uploadCloudFile } from "./cloud.js";
+import { sharedAccounts } from "../connections/shared.js";
+import { SHARE_LABEL, ShareCheck, useShare } from "../connections/ShareCheck.js";
+import { connectKDrive, disconnectKDrive, kDriveStatus, listCloudFiles, readCloudFile, setKDriveAgents, setKDriveChat, shareKDrive, uploadCloudFile, type KDriveStatus } from "./cloud.js";
 import { driveSources, type CloudEntry, type CloudList, type DriveSource } from "./cloudTypes.js";
 import { ComputerAccessPanel } from "./ComputerAccessPanel.js";
 import { listComputer, readComputer, saveComputer } from "./computer.js";
@@ -22,6 +24,13 @@ interface Props {
   onNavigate: (route: Route) => void; onLibrary?: () => void;
   google?: { connected: boolean; onOpen: () => void };
 }
+/** Wer das Drive in Based gerade nutzen darf, als Satz. */
+const kDriveUse = ({ allowChat, server, agents }: KDriveStatus): string => {
+  const agent = "Agents can read files. They ask you before they create or change one, and cannot delete any.";
+  const chat = "General chat can list and read files on this drive.";
+  const parts = [...(server ? ["On all your devices."] : []), ...(allowChat ? [chat] : []), ...(agents ? [agent] : [])];
+  return (allowChat || agents ? parts : [...parts, "Only you can browse this drive in Based."]).join(" ");
+};
 const problem = (err: unknown) => err instanceof Error ? err.message : "The storage service is unavailable.";
 
 export function CloudBrowser(props: Props) {
@@ -59,7 +68,10 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
   const [note, setNote] = useState<string>();
   const [query, setQuery] = useState("");
   const [selected, select] = useState<CloudEntry>();
-  const [account, setAccount] = useState<Awaited<ReturnType<typeof kDriveStatus>>>();
+  const [account, setAccount] = useState<KDriveStatus>();
+  const shared = sharedAccounts();
+  const server = useSyncExternalStore(shared.subscribe, shared.getState);
+  const [leaving, setLeaving] = useState(false);
   const [confirm, setConfirm] = useState<{ name: string; run: () => Promise<void> }>();
   const [copy, setCopy] = useState("");
   const picker = useRef<HTMLInputElement>(null);
@@ -132,9 +144,16 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
       {source === "google" && <BasedButton label="Connections" variant="ghost" onClick={() => onNavigate({ name: "connections" })} />}
       {source === "google" && writable && directory && <GoogleAccessPanel client={client} folderID={folder} folderName={into} />}
       {source === "kdrive" && account && <>
-        <BasedChip label="Chat read access" pressed={account.allowChat}
+        <BasedChip label="Chat read access" pressed={account.allowChat} disabled={busy || (account.server && !server.manage)}
           onChange={(on) => void act(async () => { await setKDriveChat(on); setAccount({ ...account, allowChat: on }); })} />
-        <BasedButton label="Disconnect" variant="ghost" disabled={busy} onClick={() => void act(async () => { await disconnectKDrive(); retry(); })} />
+        {account.server && <BasedChip label="Let agents use it" pressed={account.agents} disabled={busy || !server.manage}
+          onChange={(on) => void act(async () => { await setKDriveAgents(on); setAccount({ ...account, agents: on }); })} />}
+        {!account.server && server.available && server.manage && server.kdrive === null && <BasedButton label={SHARE_LABEL} variant="ghost" disabled={busy}
+          onClick={() => void act(async () => { await shareKDrive(); retry(); })} />}
+        <BasedButton label="Disconnect" variant="ghost" disabled={busy} onClick={() => {
+          if (account.server) setLeaving(true);
+          else void act(async () => { await disconnectKDrive(); retry(); });
+        }} />
       </>}
       {computer && !folder && writable && !!directory?.entries.length && <ComputerAccessPanel client={client} />}
       {computer && <BasedButton label="Folder settings" variant="ghost" onClick={() => onNavigate({ name: "settings", page: "sync-advanced" })} />}
@@ -142,7 +161,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
         <BasedField label="Filter loaded files" type="search" labelHidden value={query} onChange={setQuery} placeholder="Filter loaded files" />
       </div>}
     </div>
-    {source === "kdrive" && account && <p className="t-desc">kDrive {account.driveID} · {account.allowChat ? "General chat can list and read files on this drive." : "Only you can browse this drive in Based."}</p>}
+    {source === "kdrive" && account && <p className="t-desc">kDrive {account.driveID} · {kDriveUse(account)}</p>}
     {computer && folder && directory && writable && files.length > 0 && <div className="drive-bar">
       <BasedPicker label="From My Drive" value={copy} options={[{ id: "", label: "Choose file" }, ...files.map((f) => ({ id: f.id, label: f.name }))]} onChange={setCopy} />
       <BasedButton label="Save a copy here" disabled={!picked || busy} onClick={() => {
@@ -188,6 +207,9 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
     <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Save an external copy?"
       description={confirm ? "Copy “" + confirm.name + "” to “" + into + "” in " + driveSources[source] + "? Anyone with access to that folder may see the file." : ""}
       actionLabel="Save copy" danger={false} busy={busy} onConfirm={() => confirm && act(confirm.run)} />
+    <BasedConfirm open={leaving} onClose={() => setLeaving(false)} title="Disconnect kDrive?"
+      description="This removes the sign-in on all your devices and for your agents. Your files stay in kDrive."
+      actionLabel="Disconnect" busy={busy} onConfirm={() => act(async () => { await disconnectKDrive(); retry(); })} />
   </>;
 }
 
@@ -197,20 +219,23 @@ function KDriveSetup({ onDone }: { onDone: () => void }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const shared = sharedAccounts();
+  const share = useShare(useSyncExternalStore(shared.subscribe, shared.getState).kdrive !== undefined);
   const save = async () => {
     if (busy) return;
     setBusy(true); setError(undefined);
     try {
-      await connectKDrive({ driveID: driveID.trim(), email: email.trim(), password, allowChat: false });
+      await connectKDrive({ driveID: driveID.trim(), email: email.trim(), password, allowChat: false }, share.on);
       setPassword(""); onDone();
     } catch (err) { setError(problem(err)); }
     finally { setBusy(false); }
   };
   return <form className="fields kdrive-setup" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-    <p className="t-desc">Connect a WebDAV-enabled kDrive. Your application password is stored encrypted on this device. Chat access starts off.</p>
+    <p className="t-desc">Connect a WebDAV-enabled kDrive. {share.offered ? "Access for chat and agents starts off." : "Your application password is stored encrypted on this device. Chat access starts off."}</p>
     <BasedField label="kDrive ID" value={driveID} onChange={setID} required hint="The number after /drive/ in your kDrive URL." />
     <BasedField label="Infomaniak email" type="email" value={email} onChange={setEmail} required />
     <BasedField label="Application password" type="password" value={password} onChange={setPassword} required autoComplete="off" />
+    <ShareCheck share={share} disabled={busy} then="Your agents can use it once you let them." />
     {error && <p role="alert" className="t-desc">{error}</p>}
     <div className="drive-bar"><BasedButton label="Connect kDrive" variant="primary" type="submit" busy={busy} disabled={!email || !password || !driveID} /></div>
   </form>;

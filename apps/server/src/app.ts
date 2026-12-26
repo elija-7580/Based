@@ -36,8 +36,9 @@ import { registerWebRoutes, webApi, type WebResearchOptions } from "./web-resear
 import { webToolHost } from "@based/brain/research";
 import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsOptions } from "./caldav.js";
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
+import { approvedKDriveTools, kDrivePermits, kDriveTools } from "./kdrive-tools.js";
 import { registerSharedAccounts } from "./shared-routes.js";
-import { runScope, scopeRefusal, SharedConnectionTools } from "./shared-tools.js";
+import { runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { MailRoutines } from "./mail/routines.js";
@@ -352,12 +353,12 @@ export function createApp(opts: AppOptions): App {
     return on.length ? combineToolHosts(...on) : undefined;
   };
   // Läufe und Chats über ein Abo holen ihre Werkzeuge hier; sie sollen dasselbe können wie Läufe über einen API-Schlüssel.
-  const planTools = async (runID: string | null): Promise<ToolHost | undefined> => {
-    const on = [sharedCalendars, ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
+  const planTools = async (runID: string | null, scope: () => ConnectionScope | undefined): Promise<ToolHost | undefined> => {
+    const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
     return on.length ? combineToolHosts(...on) : undefined;
   };
   // Zugestimmte Rückfragen: auch die aus Läufen über ein Abo.
-  const requestTools = combineToolHosts(...hostTools, github.tools);
+  const requestTools = combineToolHosts(...hostTools, github.tools, approvedKDriveTools(shared));
   // Emptying the trash has no explicit arguments. Bind approval to the actual set of trash entries as well.
   const effectInput = (name: string, input: unknown) => name === "empty_trash"
     ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() }
@@ -918,7 +919,7 @@ export function createApp(opts: AppOptions): App {
       const linkedTools = scope ? connections.host(scope) : undefined;
       if (!needsLinked) linkedTools?.catch(() => undefined);
       const [own, linked, plan] = needsTools
-        ? await Promise.all([mcpTools(scope !== undefined), needsLinked ? linkedTools : undefined, scope?.() ? planTools(run) : undefined]) : [];
+        ? await Promise.all([mcpTools(scope !== undefined), needsLinked ? linkedTools : undefined, scope?.() ? planTools(run, scope) : undefined]) : [];
       const hosts = [own, plan, linked].filter((h) => h !== undefined);
       const extra = hosts.length ? combineToolHosts(...hosts) : undefined;
       const scoped = (name: string) => name.startsWith("mcp__") || plan?.specs.some((s) => s.name === name) === true;
