@@ -14,7 +14,8 @@ for (const theme of ["light", "dark"]) test(`Chat search across transcripts and 
   });
   await expect(page.getByTestId("answer-text").first()).toContainText("Übung");
   await page.getByRole("button", { name: "New chat", exact: true }).click();
-  const field = page.getByLabel("Search chats", { exact: true });
+  await page.getByTestId("chat-side").getByRole("button", { name: "Search chats", exact: true }).click();
+  const field = page.getByRole("searchbox", { name: "Search chats", exact: true });
   await field.fill("Übung@📝");
   await expect(page.locator(".chat-side mark").first()).toBeVisible();
   await expect(page.locator(".chat-side [data-object]").first()).toHaveAttribute("data-object", /^based:\/\/chat\//);

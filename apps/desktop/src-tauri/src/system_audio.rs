@@ -27,7 +27,9 @@ static RUNNING: Mutex<Option<Running>> = Mutex::new(None);
 pub fn status() -> &'static str {
     #[cfg(target_os = "macos")]
     {
-        if macos_at_least(14, 2) {
+        // Die Version ändert sich nicht, solange die App läuft: `sw_vers` nur einmal starten.
+        static HAS_TAPS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+        if *HAS_TAPS.get_or_init(|| macos_at_least(14, 2)) {
             "ok"
         } else {
             "old-macos"

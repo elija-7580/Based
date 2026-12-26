@@ -14,6 +14,7 @@
 
 import type { AudioTrackRole } from "@based/core";
 import { wavPieces } from "../meeting/nativeSystemAudio.js";
+import { idbMissing } from "../shell/idbMissing.js";
 import { whenReleased } from "../shell/leftoverLock.js";
 
 const DB = "based-recording-journal-v1";
@@ -105,6 +106,7 @@ async function idle(id: string): Promise<boolean> {
 
 async function kept(device: string | undefined): Promise<Meta[]> {
   if (!device || typeof indexedDB === "undefined") return [];
+  if (!opened && await idbMissing(DB)) return [];
   const metas = (await run<Meta[]>("readonly", meta => meta.getAll() as IDBRequest<Meta[]>).catch(() => undefined)) ?? [];
   return metas.filter(m => m.device === device).sort((a, b) => a.at - b.at);
 }

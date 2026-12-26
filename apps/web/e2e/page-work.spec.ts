@@ -194,6 +194,21 @@ test("Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile", async ({ pag
   })).toBe(true);
 });
 
+test("Klick auf den Seitennamen, während die Seite noch lädt, führt in den Titel", async ({ page }) => {
+  await page.evaluate(`(async () => {
+    const c = globalThis.__based.client, request = c.request.bind(c);
+    const id = await c.command({op:"createPage",title:"Langsam"});
+    c.request = async (m) => { if (m.type === "openPage" && m.pageID === id) await new Promise((r) => { globalThis.__load = r; }); return request(m); };
+    location.hash = "#page-" + id;
+  })()`);
+  const title = page.getByLabel("Page title", { exact: true });
+  await expect(title).toBeDisabled();
+  await page.getByRole("navigation", { name: "Breadcrumb" }).getByRole("link", { name: "Langsam", exact: true }).click();
+  await page.waitForFunction("globalThis.__load");
+  await page.evaluate("globalThis.__load()");
+  await expect(title).toBeFocused();
+});
+
 test("Section and current page are actionable, related results open directly and shortcuts wait for Mod", async ({ page }) => {
   await page.evaluate(`(async () => {
     const c = globalThis.__based.client;

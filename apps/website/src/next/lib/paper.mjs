@@ -34,7 +34,7 @@ const FLOORS = [
 ];
 const server = `<div class="cab-s"><pre>$ git clone https://github.com/elija-7580/Based
 $ cd Based/deploy
-$ cp .env.example .env
+$ cp .env.example .env && nano .env
 $ docker compose up -d --build based backup</pre><p>Sync, mail, calendar, agents and the daily backup run here. The machine is yours, and so is the key.</p></div>`;
 const pic = (n, alt) => { const set = (t) => `/shots/${n}-${t}-1360.webp 1360w, /shots/${n}-${t}.webp 2720w`, sz = "(max-width: 960px) 94vw, 740px"; return `<picture><img src="/shots/${n}-light-1360.webp" srcset="${set("light")}" sizes="${sz}" width="1360" height="850" alt="${alt}" loading="lazy" decoding="async"></picture>`; };
 export const lift = () => `<section class="slab"><div class="wrap lift" data-lift><div class="dir"><h2>Directory</h2><p>Nine apps moved into one building. Press a floor.</p>

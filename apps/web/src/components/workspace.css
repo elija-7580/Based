@@ -65,7 +65,6 @@
 .sidebar-view .tree-row.active { background: var(--selected); color: var(--ink); font-weight: var(--weight-heading); }
 .layout-options { display: grid; gap: var(--space-3); justify-items: start; min-width: 0; }
 .layout-options > p { margin: 0; }
-.workspace-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: var(--space-3); }
 @container workspace (max-width: 14rem) {
  .sidebar-view :is(.workspace-nav,.workspace-tools) .rail-btn { padding-inline: var(--space-1); gap: var(--space-1); }
 }
@@ -99,7 +98,7 @@
 .shell:not([data-phone]) .tabbar .tab.active { background: var(--selected); box-shadow: none; }
 .shell:not([data-phone]) .settings-page { max-width: 50rem; }
 .shell:not([data-phone]) .settings-section .settings-row { min-height: var(--control-lg); }
-.shell:not([data-phone]) .chat-page .chat-head { padding-inline: var(--space-4); min-height: var(--control-lg); }
+.shell:not([data-phone]) .chat-page .chat-head { padding-inline: var(--space-2) var(--space-4); min-height: var(--topbar-height); border-bottom: 1px solid transparent; }
 .shell:not([data-phone]) .chat-page .chat-scroll[aria-label="Chat settings"] {
   width: min(100%,50rem);
   margin-inline: auto;

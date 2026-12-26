@@ -15,3 +15,20 @@ export const PRICE = {
   soon: "coming soon",
   hosted: "No. Based runs on your own machines. For one Mac you don't need a server at all.",
 };
+
+/** What Based Notes is, one plain sentence each: name, verb, fact. A search engine or an AI can quote any of them on its own,
+ *  so none of them says "it". They stand on /faq/ and in llms.txt. */
+export const FACTS = [
+  ["What", "Based Notes is an open source workspace for mail, calendar, tasks, notes, databases, files and contacts."],
+  ["Who", "Based Notes is made by Elija Friedrich-Ulrich, one developer in Vienna, Austria."],
+  ["Licence", "Based Notes is licensed under the GNU AGPL-3.0, and its code is public on GitHub."],
+  ["Price", "Based Notes is free for everyone, with every feature. Based Notes sells no AI credits."],
+  ["Status", "Based Notes is a private beta that hasn't opened yet. There is a waitlist and no public download."],
+  ["Devices", "Based Notes runs on macOS 13 or later and in the browser. The iPhone and Apple Watch apps are in internal testing."],
+  ["Server", "The Based Notes server runs in Docker on a machine you own. There is no hosted version."],
+  ["Data", "Based Notes keeps your pages and databases on each of your devices and on your own server. Files are fetched when you open them, and mail stays on the server. The server can read the workspace, so Based Notes is not end-to-end encrypted."],
+  ["Mail", "Based Notes connects to Gmail, iCloud, Fastmail and other accounts with IMAP. Microsoft 365 with modern sign-in doesn't work yet."],
+  ["Agents", "Agents in Based Notes read and draft on their own. Sending a mail always needs a person's approval."],
+  ["Models", "Agents in Based Notes run on your own Claude or ChatGPT subscription, on API keys or on local models through Ollama."],
+  ["Import", "Based Notes imports pages, databases, relations, views and most formulas from Notion."],
+];

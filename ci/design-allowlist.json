@@ -1,7 +1,7 @@
 {
   "note": "BSD-348: Bestand, darf nur schrumpfen (node ci/design-guard.mjs --shrink)",
   "totals": {
-    "px": 121,
+    "px": 117,
     "button": 227,
     "astryx": 145
   },
@@ -180,7 +180,7 @@
       "astryx": 3
     },
     "apps/web/src/styles.css": {
-      "px": 22
+      "px": 18
     },
     "apps/web/src/tasks/AgentSettingsSection.tsx": {
       "astryx": 7
