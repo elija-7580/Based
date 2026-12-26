@@ -330,7 +330,7 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
             keyboardOptions = KeyboardOptions(if (item.keys == null) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, item.keys == null, when (item.keys) { "url" -> KeyboardType.Uri; "email" -> KeyboardType.Email; "number" -> KeyboardType.Decimal; "secret" -> KeyboardType.Password; else -> KeyboardType.Text }, if (long) ImeAction.Default else ImeAction.Done),
             // Some fields save with Return, others once the hand leaves them.
             keyboardActions = KeyboardActions { store.act(part, "submit", item.id); manager.clearFocus() },
-            decorationBox = { inner -> Box(Modifier.fillMaxWidth(), if (inPlace) Alignment.CenterEnd else Alignment.CenterStart) { if (draft.text.isEmpty()) Words(item.placeholder ?: item.label, color = quiet, lines = if (long) 3 else 1); inner() } })
+            decorationBox = { inner -> Box(Modifier.fillMaxWidth(), if (inPlace) Alignment.CenterEnd else if (long) Alignment.TopStart else Alignment.CenterStart) { if (draft.text.isEmpty()) Words(item.placeholder ?: item.label, color = quiet, lines = if (long) 3 else 1); inner() } })
     }
     Column(Inside.padding(vertical = if (inPlace) 8.dp else 13.dp), Arrangement.spacedBy(3.dp)) {
         if (inPlace) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Words(item.label, lines = 1); field(Modifier.weight(1f).background(palette.well, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) }
