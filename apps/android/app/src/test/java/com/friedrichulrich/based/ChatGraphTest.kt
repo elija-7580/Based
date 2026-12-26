@@ -35,6 +35,15 @@ class ChatGraphTest {
         assertTrue("The same words once more, after the field was empty", draft.send(6400))
     }
 
+    @Test fun aDoubleTapOnSendDoesNotStop() {
+        val draft = Draft("Hello")
+        assertFalse(draft.justSent(5000))
+        draft.send(5000)
+        draft.follow("", 5100, typed)
+        assertTrue("The field is empty, Stop stands there", draft.justSent(5250))
+        assertFalse(draft.justSent(5700))
+    }
+
     @Test fun whatFollowsASentTextStays() {
         val draft = Draft("Hello")
         draft.send(5000)

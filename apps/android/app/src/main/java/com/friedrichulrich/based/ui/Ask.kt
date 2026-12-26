@@ -144,6 +144,8 @@ class Draft(start: String = "") {
         sentAt = now
         return true
     }
+    /** A text went a moment ago. "Stop" then stands where "Send" was, and the second tap of a double one must not end the answer. */
+    fun justSent(now: Long = SystemClock.uptimeMillis()) = now - sentAt < 600
     /** As `put`, but what the hand wrote behind a text just sent stays when the workspace empties the field for that one. */
     fun follow(next: String, now: Long = SystemClock.uptimeMillis(), typed: (String, Int) -> Unit) {
         val old = sent

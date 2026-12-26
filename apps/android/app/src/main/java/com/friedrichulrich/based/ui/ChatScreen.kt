@@ -404,7 +404,7 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
                 }
                 Fill()
                 // While Based answers and nothing is written, it stops the answer.
-                if (field.running == true && draft.empty) Box(Modifier.size(44.dp).press { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop") }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
+                if (field.running == true && draft.empty) Box(Modifier.size(44.dp).press { if (!draft.justSent()) { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop") } }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
                     Box(Modifier.size(36.dp).background(palette.text, CircleShape), Alignment.Center) { SignView("stop.fill", size = 17.dp, color = palette.ground) }
                 } else Box(Modifier.semantics { testTag = "chat-send" }) {
                     SendButton(!draft.empty && field.send && field.write, label = if (field.running == true) "Queue message" else "Send") {
