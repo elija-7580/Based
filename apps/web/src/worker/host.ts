@@ -350,7 +350,9 @@ export class StoreHost {
         case "openPage": reply(this.openPage(msg.pageID)); break;
         case "closePage": this.openPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
-        case "findPages": reply(this.findPages(msg.query, msg.limit ?? 8)); break;
+        case "findPages": this.whenPrepared(() => {
+          try { reply(this.findPages(msg.query, msg.limit ?? 8)); } catch (e) { fail(e); }
+        }); break;
         case "backlinks": answer(this.afterScans(() => this.backlinks(msg.pageID))); break;
         case "connected": answer(this.afterScans(() => this.connected(msg.objectID))); break;
         case "linkObjects": {
@@ -1957,7 +1959,7 @@ export class StoreHost {
   //
   // Die erste Suche baute den Index über den ganzen Workspace (1,3 s bei 151 000 Einträgen). Er entsteht jetzt kurz nach
   // dem Start in Stücken von etwa `SLICE_MS`; dazwischen kommen Anfragen der Oberfläche dran. Eine Suche vor dem Ende
-  // macht den Rest sofort fertig. Davor kommen Verweise, offene Kästchen und Meetings (`scans`): Home und jede Seite
+  // wartet auf den Rest, der dann ohne Rücksicht auf den Leerlauf entsteht. Davor kommen Verweise, offene Kästchen und Meetings (`scans`): Home und jede Seite
   // fragen als Erstes danach. Mit „Fast start“ (ADR 0017 Stufe B) bleibt es beim Gerüst im Speicher, bis jemand
   // Quick Find öffnet; dann kommt der übrige Inhalt auf demselben Weg nach, und danach der Index.
 
@@ -2036,7 +2038,8 @@ export class StoreHost {
       if (r) this.opts.post({ type: "reply", id: p.id, ok: true, result: r });
       else this.opts.post({ type: "reply", id: p.id, ok: false, error: "cancelled", cancelled: true });
     };
-    (this.opts.defer ?? ((fn) => setTimeout(fn, 0)))(run);
+    // Steht der Index noch nicht, entsteht der Rest in Stücken: Tippen und Seitenwechsel warten nicht auf die erste Suche.
+    (this.opts.defer ?? ((fn) => setTimeout(fn, 0)))(() => this.whenPrepared(run));
   }
 
   /** Quick Find über den Volltextindex (Titel, Inhalt mit Snippet, Zeilenwerte); `undefined` = abgebrochen. */

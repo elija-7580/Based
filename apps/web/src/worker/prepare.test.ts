@@ -147,6 +147,16 @@ describe("Lange Arbeit neben den Anfragen der Oberfläche", { timeout: 20_000 },
     });
   }
 
+  it("die erste Suche hält nichts auf, auch wenn der Index noch fehlt, und findet alles", async () => {
+    for (const lazy of [false, true]) {
+      const { answered, result } = await between(lazy, { type: "search", query: "topic399x" });
+      expect((result as SearchResult).hits.map((h) => h.pageID)).toEqual(["P399"]);
+      expect(answered).toBeGreaterThan(1);
+    }
+    const { result } = await between(false, { type: "findPages", query: "Page 399" });
+    expect((result as { id: string }[]).map((p) => p.id)).toEqual(["P399"]);
+  });
+
   it("Graph und Backlinks mit Fast start: kein Durchlauf am Stück, und der Inhalt bleibt in der Datei", async () => {
     const { host, call, store } = await setup({ lazy: true, prepareDelayMs: false });
     await host.loadFeatures();
