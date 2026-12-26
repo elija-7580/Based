@@ -219,7 +219,7 @@ test("Echtzeit: andere stehen mit Namen da, das eigene zweite Gerät mit seinem 
 
 test("Echtzeit: die iPhone-App bekommt die Schreibmarken der anderen und zeigt ihnen ihre", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(150_000);
-  const port = 20_000 + webPort + 3700 + 5 * test.info().parallelIndex + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 6800 + (browserName === "webkit" ? 100 : 0);
   const serverURL = `http://127.0.0.1:${port}`;
   const { proc, dir } = await startServer(port);
   try {
