@@ -267,6 +267,8 @@ export class TaskRunner {
 
   private async process(id: string): Promise<void> {
     const b = this.o.backend;
+    // Das Signal dieses Laufs: `stop()` setzt für spätere Aufträge ein neues ein.
+    const stop = this.abort.signal;
     if (!!(await b.task(id)).data.serverRequest !== !!this.o.serverProjects) return;
     if (!(await b.claim(id, this.owner, TASK_LEASE_SECONDS))) return;
     // Solange dieser Prozess am Auftrag arbeitet, verlängert er die Lease. Wird er geschlossen, läuft sie nach zwei
@@ -274,6 +276,7 @@ export class TaskRunner {
     const renew = setInterval(() => { void b.claim(id, this.owner, TASK_LEASE_SECONDS).catch(() => undefined); }, TASK_LEASE_RENEW_MS);
     try {
       for (let guard = 0; guard < 10; guard++) {
+        if (stop.aborted) return; // beendet: nichts Neues beginnen, der Auftrag geht beim nächsten Start weiter
         const t = await b.task(id);
         if (!!t.data.serverRequest !== !!this.o.serverProjects) return;
         switch (t.data.state) {
@@ -300,11 +303,12 @@ export class TaskRunner {
             const runID = t.data.runID;
             if (!runID) { await b.apply(id, { type: "understand" }); break; }
             const meter = meteredEngine(engine, (patch) => b.updateRun(runID, patch), (usage, model) => b.addTaskUsage(id, usage, model));
+            if (stop.aborted) return;
             let attempt;
             try {
-              attempt = await planOnce(meter.engine, t.data.input, { projects: ctx.projects, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, this.abort.signal);
+              attempt = await planOnce(meter.engine, t.data.input, { projects: ctx.projects, answers: t.data.answers, examples: ctx.examples, agents: ctx.agents, previousError: t.data.attempts > 0 ? t.data.error : undefined, today: this.today() }, stop);
             } catch (e) {
-              if (isAbort(e) || this.abort.signal.aborted) return;
+              if (isAbort(e) || stop.aborted) return;
               if (meter.state.refusal) {
                 await b.apply(id, { type: "wait", reason: meter.state.refusal });
                 return;

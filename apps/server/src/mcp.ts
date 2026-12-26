@@ -185,25 +185,54 @@ export interface McpServerOptions {
   refuse?: ((name: string, write: boolean) => string | undefined) | undefined;
 }
 
+/** Felder, die sagen, wohin etwas geht. Sie stehen in der Vorschau zuerst und nie gekürzt. */
+const RECIPIENT_FIELD = /^(?:account|from|to|cc|bcc|reply_?to|guests|attendees|invitees|recipients?|recipient_?ids?|emails?|email_?address(?:es)?|to_?recipients|cc_?recipients|bcc_?recipients|channels?|channel_?ids?|users?|user_?ids?|url)$/i;
+const TITLE_RECIPIENTS = 120;
+const names = (v: unknown): string[] => (Array.isArray(v) ? v : [v]).flatMap((x) => (typeof x === "string" && x.trim() ? [x.replace(/\s+/g, " ").trim()] : []));
+
+/** „a@x.org, b@x.org and 4 more“: was nicht in die Überschrift passt, wird gezählt, nicht verschwiegen. */
+function shortList(values: readonly string[]): string {
+  // Nur die Adresse: den Anzeigenamen wählt, wer schreibt.
+  const all = values.flatMap((v) => v.split(/,\s*(?=[^,]*@)/)).map((v) => /<([^<>\s]+@[^<>\s]+)>\s*$/.exec(v)?.[1] ?? v);
+  let shown = 0, length = 0;
+  while (shown < all.length && (shown === 0 || length + all[shown]!.length <= TITLE_RECIPIENTS)) length += all[shown++]!.length + 2;
+  const first = all.slice(0, shown).map((x) => (x.length > TITLE_RECIPIENTS ? x.slice(0, TITLE_RECIPIENTS) + "…" : x)).join(", ");
+  return all.length > shown ? `${first} and ${all.length - shown} more` : first;
+}
+
+/**
+ * Die Eingabe zum Lesen vor der Antwort: zuerst vollständig, an wen und von welchem Konto, dann der Rest. Ein langer Text
+ * wird für sich gekürzt und sagt das; er schiebt kein anderes Feld aus der Vorschau.
+ */
+export function requestPreview(input: JSONValue): string {
+  if (!input || typeof input !== "object" || Array.isArray(input)) return JSON.stringify(input, null, 2).slice(0, 4000);
+  const to: Record<string, JSONValue> = {}, rest: Record<string, JSONValue> = {};
+  for (const [k, v] of Object.entries(input)) (RECIPIENT_FIELD.test(k) ? to : rest)[k] = v;
+  const cut = (s: string, max: number) => (s.length > max ? `${s.slice(0, max)}\n[… ${s.length - max} more characters]` : s);
+  const body = cut(JSON.stringify(rest, (_, v: unknown) => (typeof v === "string" ? cut(v, 3000) : v), 2), 12_000);
+  return [to, rest].every((o) => Object.keys(o).length) ? `${JSON.stringify(to, null, 2)}\n${body}` : Object.keys(to).length ? JSON.stringify(to, null, 2) : body;
+}
+
 /** Überschrift der Rückfrage im Eingang: was passiert, an wen. */
 export function externalRequestTitle(name: string, args: unknown): string {
   const a = (args && typeof args === "object" ? args : {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 120) : "");
   if (name === "mail_send") {
-    const to = str(a.to);
+    const to = shortList(names(a.to)), cc = shortList(names(a.cc));
     const subject = str(a.subject);
-    if (to || subject) return `Send email${to ? ` to ${to}` : ""}${subject ? `: “${subject}”` : ""}`;
+    if (to || subject) return `Send email${to ? ` to ${to}` : ""}${cc ? `, cc ${cc}` : ""}${subject ? `: “${subject}”` : ""}`;
     return str(a.reply_to) ? "Send reply" : "Send email";
   }
   if (name.startsWith("mcp__")) {
     const [, app = "", tool = name] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
-    return `${app.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}: ${tool.replace(/[_-]+/g, " ")}`;
+    const to = shortList(["to", "recipient", "recipients", "channel"].flatMap((k) => names(a[k])));
+    return `${app.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}: ${tool.replace(/[_-]+/g, " ")}${to ? ` to ${to}` : ""}`;
   }
   if (name === "cloud_drive_create_text") return `Create “${str(a.name)}” in kDrive`;
   if (name === "cloud_drive_edit_text") return `Change “${str(a.id).split("/").at(-1)}” in kDrive`;
   if (name === "mail_draft") return `Save email draft${str(a.subject) ? ` “${str(a.subject)}”` : ""}`;
-  if (name === "calendar_invite") return `Send calendar invitations${str(a.title) ? `: “${str(a.title)}”` : ""}`;
-  if (name === "calendar_delete_event") return `Delete calendar event${str(a.title) ? ` “${str(a.title)}”` : str(a.id) ? ` ${str(a.id)}` : ""}`;
+  if (name === "calendar_invite") return `Send calendar invitations${names(a.guests).length ? ` to ${shortList(names(a.guests))}` : ""}${str(a.title) ? `: “${str(a.title)}”` : ""}${str(a.when) ? `, ${str(a.when)}` : ""}`;
+  if (name === "calendar_delete_event") return `Delete calendar event${str(a.title) ? ` “${str(a.title)}”${str(a.when) ? `, ${str(a.when)}` : ""}` : str(a.id) ? ` ${str(a.id)}` : ""}${names(a.guests).length ? `, with ${names(a.guests).length === 1 ? "1 guest" : `${names(a.guests).length} guests`}` : ""}`;
   return `Run ${name}`;
 }
 
@@ -300,7 +329,7 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
         try { input = await extra.settle?.(name, args) ?? args; } catch (e) { return fail(e instanceof Error ? e.message : String(e)); }
         const late = mcpRuleRefusal(pages.store, name, input, true);
         if (late) return fail(late);
-        return text(createToolRequest(pages.store, { name, input, actor: opts.appActor ?? client(), onCreated: (id) => opts.registerEffect?.(id, name, input), title: externalRequestTitle(name, input), preview: JSON.stringify(input, null, 2).slice(0, 4000), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
+        return text(createToolRequest(pages.store, { name, input, actor: opts.appActor ?? client(), onCreated: (id) => opts.registerEffect?.(id, name, input), title: externalRequestTitle(name, input), preview: requestPreview(input), ...(pages.requestPlace ? { place: pages.requestPlace } : {}) }));
       }
       try {
         const r = await extra.call(name, args);
@@ -334,7 +363,7 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
               ? `Move to Trash: “${pages.title(input.id)}”` : `Confirm ${name.replaceAll("_", " ")}`);
             return text(createToolRequest(pages.store, {
               name, input, title, actor: opts.appActor ?? client(), onCreated: register(input),
-              preview: tools.preview(name, input) ?? JSON.stringify(input, null, 2).slice(0, 4000),
+              preview: tools.preview(name, input) ?? requestPreview(input as JSONValue),
               ...(pages.requestPlace ? { place: pages.requestPlace } : {}),
             }));
           }

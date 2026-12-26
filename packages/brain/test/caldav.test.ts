@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { CALDAV_PRESETS, CalDavClient, CalDavError, caldavApiOf, caldavToolHost, eventICS, GOOGLE_CALENDAR_SIGN_IN, googleCalDavClient, googleCalDavPrimary, googleCalDavServer, hasGuests, isRecurring, parseMultistatus, replaceEvent, uidOf, unreachableHint, type CalDavFetch } from "../src/calendar/index.js";
+import { CALDAV_PRESETS, CalDavClient, CalDavError, caldavApiOf, caldavToolHost, eventICS, GOOGLE_CALENDAR_SIGN_IN, googleCalDavClient, googleCalDavPrimary, googleCalDavServer, hasGuests, httpCalDavTools, isRecurring, parseMultistatus, replaceEvent, uidOf, unreachableHint, type CalDavFetch } from "../src/calendar/index.js";
 import { mustAsk } from "../src/index.js";
 
 /** Ein kleiner CalDAV-Server im Speicher (Verhalten wie iCloud: Principal → Home → Kalender). */
@@ -126,6 +126,33 @@ describe("CalDAV", () => {
     const del = await host.call("calendar_delete_event", { id });
     expect(del.text).toBe(`Deleted "Dentist".`);
     expect(s.files.size).toBe(0);
+  });
+
+  it("Rückfragen nennen Titel, Zeit und Gäste des Termins und gelten nur für diese Fassung", async () => {
+    const { host } = setup();
+    const id = /id: (\S+)/.exec((await host.call("calendar_create_event", { title: "Dentist", start: "2026-12-14T09:00:00+01:00" })).text)![1]!;
+    const invite = await host.settle!("calendar_invite", { id, guests: ["bob@x.org"], title: "Something else" });
+    expect(invite).toEqual({ title: "Dentist", when: "Mon 2026-12-14 09:00–10:00 (Europe/Berlin)", guests: ["bob@x.org"], calendar: "Home & Family", id, ifVersion: expect.any(String) });
+    expect((await host.call("calendar_invite", invite)).isError).toBe(false);
+    const remove = await host.settle!("calendar_delete_event", { id });
+    expect(remove).toMatchObject({ title: "Dentist", guests: ["bob@x.org"] });
+    // Noch einmal gefragt ist es dieselbe Frage; nach einer Änderung gilt die alte Zustimmung nicht mehr.
+    expect(await host.settle!("calendar_delete_event", remove)).toEqual(remove);
+    await host.call("calendar_invite", { id, guests: ["eve@x.org"] });
+    expect(await host.call("calendar_delete_event", remove)).toMatchObject({ isError: true });
+    await expect(host.settle!("calendar_delete_event", remove)).rejects.toThrow(/changed in another app/);
+    const day = /id: (\S+)/.exec((await host.call("calendar_create_event", { title: "Trip", start: "2026-12-20" })).text)![1]!;
+    expect(await host.settle!("calendar_delete_event", { id: day })).toMatchObject({ title: "Trip", when: "Sun 2026-12-20 all day" });
+    expect(await host.settle!("calendar_find", { days: 1 })).toEqual({ days: 1 });
+  });
+
+  it("die App fragt den Server nach den Angaben; ein älterer Server ändert dabei nichts", async () => {
+    const paths: string[] = [];
+    const tools = (status: number, body: unknown) => httpCalDavTools({ url: "https://based.example", token: "t" }, { fetch: (async (url: string) => { paths.push(new URL(url).pathname); return new Response(JSON.stringify(body), { status }); }) as unknown as typeof fetch });
+    expect(await tools(200, { input: { id: "x", title: "Dentist" } }).settle!("calendar_delete_event", { id: "x" })).toEqual({ id: "x", title: "Dentist" });
+    expect(await tools(404, {}).settle!("calendar_delete_event", { id: "x" })).toEqual({ id: "x" });
+    await expect(tools(409, { error: "Calendar failed: gone" }).settle!("calendar_delete_event", { id: "x" })).rejects.toThrow("Calendar failed: gone");
+    expect(paths).toEqual(["/calendar/v1/settle", "/calendar/v1/settle", "/calendar/v1/settle"]);
   });
 
   it("ganztägig, nur lesbare Kalender, fremde Adressen", async () => {

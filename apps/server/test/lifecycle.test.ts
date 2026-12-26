@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createPage } from "@based/core";
@@ -77,4 +77,28 @@ it("volle Platte: Push meldet 507, der Zustand sagt es, danach nimmt der Server 
     expect(app.sync.store.blocks.has(record.data.id)).toBe(true);
     expect((await get(app.url + "/health")).body).not.toHaveProperty("readOnly");
   } finally { await app.close(); }
+});
+
+it("Protokolldatei: eine halbe Zeile bleibt für sich, und eine Lücke wird genannt", () => {
+  const dir = mkdtempSync(join(tmpdir(), "logs-")), file = join(dir, "based.log"), failed: string[] = [];
+  writeFileSync(file, '{"message":"abgebro');
+  const write = fileLog(dir, { failed: (e) => failed.push(e) });
+  write('{"message":"danach"}');
+  const lines = () => readFileSync(file, "utf8").trimEnd().split("\n");
+  expect(JSON.parse(lines()[1]!)).toEqual({ message: "danach" });
+  const blocked = join(dir, "nope");
+  writeFileSync(blocked, "");
+  const other = fileLog(join(blocked, "logs"), { failed: (e) => failed.push(e) });
+  other("a"); other("b");
+  expect(failed).toHaveLength(1);
+  rmSync(blocked);
+  other('{"message":"wieder da"}');
+  const again = readFileSync(join(blocked, "logs", "based.log"), "utf8").trimEnd().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
+  expect(again).toMatchObject([{ message: "log file was not writable", lines: 2 }, { message: "wieder da" }]);
+});
+
+it("Protokoll: Felder ersetzen weder Meldung noch Stufe", () => {
+  const lines: string[] = [];
+  createLogger({ write: (l) => lines.push(l) }).warning("index not saved", { message: "disk", level: "x", category: "y", t: 1 });
+  expect(JSON.parse(lines[0]!)).toMatchObject({ message: "index not saved", level: "warning", category: "server", detail: "disk", field_level: "x", field_category: "y", field_t: 1 });
 });

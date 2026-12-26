@@ -94,6 +94,8 @@ export function fileTools(assets: AssetStore, local: boolean): (ctx: ToolCtx) =>
             bytes = Buffer.from(data!, "base64");
             name ||= "file";
           }
+          // Der Name kann aus der Antwort eines fremden Servers stammen: eine Zeile, begrenzt.
+          name = name.replace(/[\s\p{Cc}\p{Cf}]+/gu, " ").trim().slice(0, 200) || "file";
           const ref = await storeBytes(assets, bytes, name, mime);
           await prepareFiles(assets, [ref]);
           const info = assetFileInfo(assets, ref);
@@ -110,7 +112,9 @@ export function fileTools(assets: AssetStore, local: boolean): (ctx: ToolCtx) =>
           }
           const page = s("page");
           if (page) {
-            const after = s("after"), caption = s("caption");
+            // Beides steht in einer Zeile des Skripts und darf sie nicht verlassen.
+            const after = s("after"), caption = s("caption")?.replace(/\s+/g, " ");
+            if (after && !/^[^\s{}"=]+$/.test(after)) throw new ToolError("after must be a block handle from read_blocks.");
             const attrs = [after ? `after=${after}` : "", caption ? `caption="${caption.replace(/["\\]/g, "\\$&")}"` : ""].filter(Boolean).join(" ");
             const r = ctx.callSync("edit_blocks", { id: page, script: `file f: ${ref}${attrs ? ` {${attrs}}` : ""}` }, actor);
             lines.push(r.text);

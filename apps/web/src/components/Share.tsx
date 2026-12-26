@@ -19,7 +19,9 @@ import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedHints, BasedMenu
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Route } from "../shell/router.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
-import { changeLinkRole, guestAppHint, shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, linkSecretName, looksLikeEmail, ownAccessLinks, pendingInvites } from "./shareModel.js";
+import { changeLinkRole, guestAppHint, shareHost, generalAccess, inviteMailto, isLocalURL, isTailnetURL, linkSecretName, looksLikeEmail, memberByLogin, membersToAdd, ownAccessLinks, pendingInvites, type ShareMember } from "./shareModel.js";
+import { isGuest } from "../shell/guest.js";
+import { listMembers, type Member } from "../shell/members.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import "./share.css";
 
@@ -69,6 +71,9 @@ async function copy(text: string): Promise<boolean> {
 
 const ROLE_HINT: Record<ShareRole, string> = { full: "Edit, share and delete", edit: "Edit, but not share", comment: "Read and reply to page comments", view: "Read only" };
 
+/** So viele Mitglieder stehen gleich da; mehr findet, wer tippt. */
+const MEMBERS_SHOWN = 4;
+
 export const SharePanel = guarded("SharePanel", SharePanelContent);
 
 function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onClose: () => void }) {
@@ -113,6 +118,15 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
   useEffect(() => {
     if (api) void api.me().then((m) => { setPublicURL(m.shareURL); setGuestApp((m as { guestApp?: boolean }).guestApp); }, () => undefined);
   }, [api]);
+
+  // Mitglieder am Server (26.12.2026): direkt auswählen statt einen Link zu schicken. Gäste und gekoppelte Geräte dürfen sie nicht sehen.
+  const [members, setMembers] = useState<Member[]>([]);
+  useEffect(() => {
+    if (!api || !url || token === undefined || isGuest()) return;
+    let live = true;
+    void listMembers({ url, token }).then((l) => { if (live) setMembers(l?.members ?? []); }, () => undefined);
+    return () => { live = false; };
+  }, [api, url, token]);
 
   const act = async (f: () => Promise<void>) => {
     setBusy(true);
@@ -161,9 +175,21 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
   const ready = access !== undefined && !busy;
   const copyLater = useRef(false);
 
+  const addMember = (m: ShareMember) => {
+    if (!ready) return;
+    void act(async () => {
+      await api.setRole(m.shareUser, pageID, inviteRole);
+      setWho("");
+      setInvited(undefined);
+      setStatus(`Added ${m.name} (${SHARE_ROLE_LABEL[inviteRole].toLowerCase()}). The page shows up in their Based.`);
+    });
+  };
+
   const invite = () => {
     const name = who.trim();
     if (!name || !ready) return;
+    const member = memberByLogin(members, name);
+    if (member) return addMember(member);
     void act(async () => {
       const link = await create("invite", inviteRole, { label: name, uses: 1 });
       const copied = await copy(link);
@@ -240,6 +266,7 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
   const roleItems = (set: (r: ShareRole) => void, roles: readonly ShareRole[] = ["full", ...LINK_ROLES]) =>
     roles.map((r) => ({ label: SHARE_ROLE_LABEL[r], description: ROLE_HINT[r], onSelect: () => set(r) }));
 
+  const addable = access ? membersToAdd(members, access, who) : [];
   const shareTab = (
     <VStack gap={4}>
       <HStack gap={2} vAlign="end">
@@ -249,6 +276,16 @@ function SharePanelContent({ pageID, title, onNavigate, onClose }: Props & { onC
         <BasedMenu label={SHARE_ROLE_LABEL[inviteRole]} variant="ghost" items={roleItems(setInviteRole)} />
         <BasedButton label="Invite" variant="primary" disabled={!who.trim() || !ready} onClick={invite} />
       </HStack>
+
+      {addable.length ? (
+        <List density="compact" hasDividers edge="flush" data-testid="share-members" header={<Text type="label">Add a member</Text>}>
+          {addable.slice(0, MEMBERS_SHOWN).map((m) => (
+            <ListItem key={m.shareUser} label={m.name} description={m.login}
+              endContent={<BasedButton label="Add" variant="ghost" ariaLabel={`Add ${m.name}`} disabled={!ready} onClick={() => addMember(m)} />} />
+          ))}
+          {addable.length > MEMBERS_SHOWN ? <ListItem label={`${addable.length - MEMBERS_SHOWN} more`} description="Type a name or email to find them." /> : null}
+        </List>
+      ) : null}
 
       {invited ? (
         <HStack gap={2} wrap="wrap" vAlign="center" data-testid="share-invite" data-url={invited.url}>

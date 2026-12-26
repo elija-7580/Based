@@ -4,7 +4,7 @@
 // Zweiter Faktor am eigenen Server (apps/server/src/two-factor.ts, docs/server.md „Zweiter Faktor“): Codes aus einer
 // Authenticator-App für das eigene Konto, gleich ob Besitzer, Admin oder Mitglied.
 import type { SyncConfig } from "../worker/protocol.js";
-import { call, failure } from "./account.js";
+import { call, failure, received, type NewCodes } from "./account.js";
 
 export interface TwoFactorState { available: boolean; enabled: boolean; recoveryCodes?: number }
 
@@ -28,11 +28,11 @@ export const startTwoFactor = (server: SyncConfig, current: string, secondFactor
   send<{ secret: string; uri: string }>(server, "/two-factor/v1/start", { current, secondFactor }, "Could not start the setup.");
 /** Der erste richtige Code schaltet ein und gibt neue Wiederherstellungs-Codes. */
 export const confirmTwoFactor = (server: SyncConfig, code: string) =>
-  send<{ recoveryCodes: string[] }>(server, "/two-factor/v1/confirm", { code }, "Could not turn on two-step sign-in.");
+  send<NewCodes>(server, "/two-factor/v1/confirm", { code, keepUntilReceived: true }, "Could not turn on two-step sign-in.").then((r) => received(server, r));
 export const stopTwoFactor = (server: SyncConfig, current: string, secondFactor?: string) =>
   send<{ ok: true }>(server, "/two-factor/v1/off", { current, secondFactor }, "Could not turn off two-step sign-in.");
 export const newTwoFactorCodes = (server: SyncConfig, current: string, secondFactor?: string) =>
-  send<{ recoveryCodes: string[] }>(server, "/two-factor/v1/codes", { current, secondFactor }, "Could not create recovery codes.");
+  send<NewCodes>(server, "/two-factor/v1/codes", { current, secondFactor, keepUntilReceived: true }, "Could not create recovery codes.").then((r) => received(server, r));
 /** Nur der Besitzer: jemand hat Handy und Codes verloren. */
 export const removeMemberTwoFactor = (server: SyncConfig, id: string) =>
   send<{ ok: true }>(server, "/members/v1/accounts/" + encodeURIComponent(id) + "/two-factor/remove", {}, "Could not turn off two-step sign-in.");

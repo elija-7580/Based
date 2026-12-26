@@ -49,11 +49,14 @@ import { resolveServerModel, type ServerAgents, type ServerProviderStatus } from
 import { TerminalSockets } from "./terminal-ws.js";
 import { registerCloudFolders, type CloudSource } from "./cloud-folders.js";
 import { registerPairing } from "./pairing.js";
+import { PasswordWork } from "./password-work.js";
 import { OwnerDevices } from "./devices.js";
 import { OwnerAccount, canManage, isLoopbackRequest, registerAccount } from "./account.js";
 import { registerAgentPolicy } from "./agent-policy.js";
 import type { SelfAccess } from "./self-access.js";
 import { MemberAccounts, memberOf, ownerOnlyRoute, registerMembers } from "./members.js";
+import { AuditRetention, registerAuditRetention } from "./audit-retention.js";
+import { BackupStatus, registerBackupStatus } from "./backup-status.js";
 import { AuditLog, registerAudit, SERVER_ACTOR, type AuditActor } from "./audit.js";
 import { Backups, unreachableMessage } from "./backups.js";
 import { FolderSyncService } from "./folder-sync.js";
@@ -63,6 +66,7 @@ import { BrainIndex, registerBrainRoutes, type BrainIndexOptions } from "./brain
 import { ImageIndex, type ImageIndexOptions } from "./image-index.js";
 import type { SandboxManager } from "./sandbox.js";
 import { ShareService } from "./share.js";
+import { DEFAULT_GUEST_STORAGE_BYTES } from "./share-assets.js";
 import { createGithub, githubFiles, type GitHubConfig } from "./github.js";
 import { Scheduler } from "./scheduler.js";
 import { routineJournal } from "./routine-journal.js";
@@ -101,6 +105,8 @@ export interface AppOptions extends SyncServiceOptions {
   assetsDir?: string;
   /** Größte Datei in Bytes (Standard 100 MiB). */
   maxAssetBytes?: number;
+  /** Wie viel ein Gast mit Bearbeiten-Rechten insgesamt hochladen darf (Bytes); 0 = unbegrenzt. */
+  guestStorageBytes?: number;
   /** Sandboxen pro Lauf (BSD-161); ohne: keine /sandbox-Routen. */
   sandbox?: SandboxManager | undefined;
   /** Coding-Agent-Sitzungen (BSD-223); ohne: keine /coding-Routen. */
@@ -115,6 +121,8 @@ export interface AppOptions extends SyncServiceOptions {
   backupDir?: string | undefined;
   /** BSD-449: gewählter Ordner – nie selbst anlegen (fehlt er, schlägt die Sicherung sichtbar fehl). Standard: anlegen. */
   backupCreate?: boolean;
+  /** Ordner, in den der Backup-Dienst (deploy/backup.sh) seinen Stand schreibt; nur gelesen (backup-status.ts). */
+  backupStatusDir?: string | undefined;
   /** BSD-334: Ordner-Sync (iCloud Drive) – Ordner und Kennung dieses Geräts; ohne: keiner. */
   folderSync?: { dir: string; device: string; intervalMs?: number } | undefined;
   /** Takt der Backups in ms (Tests); Standard 1 h. */
@@ -131,6 +139,8 @@ export interface AppOptions extends SyncServiceOptions {
   publicURL?: string | undefined;
   /** BSD-243: Abstand der Zeitplan-Prüfung in ms (Standard 30 000; `false` = aus). */
   scheduleEvery?: number | false;
+  /** Tests: Wartezeit auf einen zweiten Server desselben Workspaces (effect-ledger.ts, Standard 60 s). */
+  otherServerMs?: number | undefined;
   runTimeoutMs?: number;
   projectModel?: import("@based/brain").ModelEngine | undefined;
   github?: GitHubConfig | undefined;
@@ -242,7 +252,7 @@ export function createApp(opts: AppOptions): App {
   const web = opts.web === false ? undefined : webApi(opts.web ?? {});
   // Google Calendar nimmt die Google-Anmeldung des Postfachs (mail.gmailCalendars); ohne Mail gibt es sie nicht.
   const caldav = new CalDavAccounts({ ...caldavFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.caldav || {}), ...(opts.mail === false ? {} : { google: () => mail.gmailCalendars() }) });
-  const ledger = new EffectLedger(db, opts.nowMillis);
+  const ledger = new EffectLedger(db, opts.nowMillis, opts.otherServerMs);
   // GitHub (github.ts): vor dem Scheduler, damit Läufe auf dem Server die Werkzeuge bekommen. Token und Webhook-Geheimnis
   // der in Connections eingerichteten Verbindung liegen neben der Datenbank (`<db>.github.json`, versiegelt).
   const github = createGithub(sync.store, { projects: {}, ...githubFiles(typeof opts.db === "string" ? opts.db : undefined), ...(opts.shareURL ? { publicURL: opts.shareURL } : {}), ...opts.github },
@@ -278,6 +288,10 @@ export function createApp(opts: AppOptions): App {
   // Weitere Konten (members.ts) und das Protokoll (audit.ts). Wer handelt, bestimmt der Router je Anfrage.
   const members = new MemberAccounts(db, opts.nowMillis);
   const audit = new AuditLog(db, opts.nowMillis, log);
+  // Eine Freigabe gilt nur mit ihrem Eintrag: nimmt die Datenbank beides zurück, gilt auch im Speicher wieder der alte Stand.
+  audit.undone.add(() => share.reload());
+  share.later = (step) => audit.afterCommit(step);
+  pages.onExport = ({ format, page }) => { audit.add("content_exported", { ...(page ? { target: { kind: "page", id: page } } : {}), detail: { format, agent: true } }); };
   // Zweiter Faktor (two-factor.ts) und Firmen-Login (company-login.ts). Beides ist aus, bis es jemand einschaltet; die
   // Schlüsseldatei entsteht erst dann.
   const clock = opts.nowMillis ? { now: opts.nowMillis } : {};
@@ -298,7 +312,11 @@ export function createApp(opts: AppOptions): App {
     return account.isSession(caller.device) ? { kind: "owner", id: "owner", label: account.state().login ?? "Owner" } : { kind: "device", id: caller.device, label: devices.name(caller.device) ?? "Device" };
   };
   const ownerToken = (t: string) => (account.tokenRemote() && tokenEquals(t, opts.token)) || devices.check(t) !== undefined;
-  const router = new Router({ refuse: (caller, method, path) => (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device) ? "Only the owner can do this on this server" : undefined), within: (caller, run) => audit.within(() => actorOf(caller), run), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, selfMcp: (t, req) => opts.selfAccess?.accepts(t, req) === true, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
+  const router = new Router({ refuse: (caller, method, path) => (ownerOnlyRoute(method, path) && caller.kind === "owner" && members.byDevice(caller.device) ? "Only the owner can do this on this server" : undefined), within: (caller, run, at) => audit.within(() => actorOf(caller), async () => {
+    const who = audit.actor(), result = await run();
+    audit.noteRoute(at, result?.status, who);
+    return result;
+  }), mainToken: (req) => account.tokenRemote() || isLoopbackRequest(req), token: opts.token, allowedOrigin: opts.allowedOrigin, log, sharedPrincipal: (t) => share.principal(t), ownerDevice: (t) => devices.check(t)?.id, selfMcp: (t, req) => opts.selfAccess?.accepts(t, req) === true, mcpClient: (t) => devices.check(t, "mcp")?.id ?? grants.device(t),
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
@@ -344,8 +362,11 @@ export function createApp(opts: AppOptions): App {
     ? { input, ids: trashedPages(sync.store).map(b => b.id).sort() }
     // Eine Freigabe gilt nur für die Verbindung, für die gefragt wurde, auch wenn inzwischen eine andere so heißt.
     : name.startsWith("mcp__") ? { input, connection: connections.connectionOf(name) ?? null } : input;
+  /** Zugestimmt hat ein Admin, den es inzwischen nicht mehr gibt: nichts Neues mehr in seinem Namen anlegen. */
+  const approverGone = (actor: AuditActor | undefined) => !!actor?.account && members.get(actor.account)?.role !== "admin";
   const effectGate = {
-    claim: (id: string, name: string, args: unknown) => !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
+    // Zwischen Start und Ausführung kann eine Verbindung erst aufgebaut werden: hier zählt, was jetzt gilt.
+    claim: (id: string, name: string, args: unknown) => !approverGone(audit.approver(id)) && !mcpRuleRefusal(sync.store, name, args, true) && ledger.claim(id, name, effectInput(name, args)),
     finish: (id: string, result: "done" | "uncertain") => ledger.finish(id, result),
   };
   const requests = new AgentStore(sync.store);
@@ -359,15 +380,28 @@ export function createApp(opts: AppOptions): App {
       }
     } catch { log.warning("could not save request failure", { id }); }
   };
+  const elsewhere = new Map<string, ReturnType<typeof setTimeout>>();
+  const waitElsewhere = (id: string) => {
+    if (elsewhere.has(id)) return;
+    const timer = setTimeout(() => {
+      elsewhere.delete(id);
+      if (requests.run(id)?.data.status !== "queued") return;
+      queued.add(id);
+      requestTimer ??= setTimeout(runRequests, 50);
+    }, ledger.otherServerMs);
+    timer.unref?.();
+    elsewhere.set(id, timer);
+  };
   const runRequests = () => {
     requestTimer = undefined;
     const ids = [...queued];
     queued.clear();
     for (const id of ids) {
       try {
+        // Ein zweiter Server am selben Workspace kann gefragt haben: ihm Zeit lassen, statt die Anfrage zu verwerfen.
+        if (requests.run(id)?.data.resume?.server === id && ledger.askedElsewhere(id)) { waitElsewhere(id); continue; }
         const actor = audit.approver(id);
-        // Zugestimmt hat ein Admin, den es inzwischen nicht mehr gibt: nichts Neues mehr in seinem Namen anlegen.
-        if (actor?.account && members.get(actor.account)?.role !== "admin") { failed(id); continue; }
+        if (approverGone(actor)) { failed(id); continue; }
         shareRun = { creator: members.byDevice(ledger.device(id))?.id ?? actor?.account, actor };
         const ran = pages.tools({ assets }).runApprovedRequests(effectGate, [id]);
         if (ran) continue;
@@ -381,7 +415,8 @@ export function createApp(opts: AppOptions): App {
           continue;
         }
         if (!requestTools.specs.some(s => s.name === pending.resume!.name)) { failed(id); continue; }
-        void runApprovedHostRequests(sync.store, requestTools, effectGate, [id]).catch(() => failed(id));
+        // Was das Werkzeug ins Protokoll schreibt, geschah im Namen dessen, der es erlaubt hat.
+        void audit.within(() => actor ?? SERVER_ACTOR, () => runApprovedHostRequests(sync.store, requestTools, effectGate, [id])).catch(() => failed(id));
       } catch { failed(id); } finally { shareRun = undefined; }
     }
   };
@@ -400,6 +435,8 @@ export function createApp(opts: AppOptions): App {
       if (!key.startsWith("block:")) continue;
       const id = key.slice(6);
       const run = getRecord<RunData>(sync.store, RUN_TYPE, id)?.data;
+      // Abgelehnt: der Eintrag im Journal ist damit zu Ende, eine spätere Zustimmung findet ihn nicht mehr offen.
+      if (run?.declinedApprovalID) ledger.cancel(run.declinedApprovalID);
       if (!run || !isToolRequest(run)) continue;
       if (run.status === "cancelled" || run.status === "failed") ledger.cancel(id);
       if (run.status !== "queued" || !run.resume?.ok) continue;
@@ -409,7 +446,9 @@ export function createApp(opts: AppOptions): App {
   });
   if (queued.size) requestTimer = setTimeout(runRequests, 50);
   // Das Verzeichnis folgt den Änderungen; vor einem Löschen zählt trotzdem, was die Records selbst sagen.
-  const collectAssets = (nowMillis?: number) => assets.collect(share.assets.referenced(), TOMBSTONE_RETENTION_DAYS, nowMillis, () => referencedAssets(sync.store));
+  // Zeilen, die dieser Server nicht lesen kann (neuere Version), nennen vielleicht auch Dateien: dann löscht er keine.
+  const collectAssets = (nowMillis?: number) => assets.collect(share.assets.referenced(), TOMBSTONE_RETENTION_DAYS, nowMillis,
+    () => sync.persistence.undecodable.length > 0 ? new Set(assets.list()) : referencedAssets(sync.store));
 
   // 400 statt 500 für kaputte Anfragen; Meldungen ohne Inhalte.
   const handle = <T>(f: () => T) => {
@@ -462,8 +501,8 @@ export function createApp(opts: AppOptions): App {
       if (e instanceof ProtocolMismatch) return error(e.message, e.status);
       throw e;
     }
-    // BSD-75: Grenze je Client (Owner bzw. geteilter Principal); darüber 429 mit Retry-After statt offener Verbindung.
-    const client = caller?.kind === "shared" ? "shared:" + (ShareService.who(principalOf(caller)) ?? "guest") : "owner";
+    // BSD-75: Grenze je Gerät (bzw. Haupt-Token, geteilter Principal), damit eines den anderen nichts wegnimmt; darüber 429 mit Retry-After statt offener Verbindung.
+    const client = caller?.kind === "shared" ? "shared:" + (ShareService.who(principalOf(caller)) ?? "guest") : caller?.device ? "device:" + caller.device : "owner";
     try {
       return json({ seq: await sync.wait(after, timeout, signal, client) });
     } catch (e) {
@@ -490,6 +529,7 @@ export function createApp(opts: AppOptions): App {
       throw e;
     }
   };
+  const guestStorage = opts.guestStorageBytes ?? DEFAULT_GUEST_STORAGE_BYTES;
   // Gäste: lesen nur Dateien aus ihrem Bereich, hochladen nur mit Bearbeiten-Rolle.
   const guestMayRead = (caller: Parameters<typeof principalOf>[0], hash: string) => share.canReadAsset(principalOf(caller), hash);
   const guestMayWrite = (caller: Parameters<typeof principalOf>[0]) => {
@@ -526,8 +566,12 @@ export function createApp(opts: AppOptions): App {
         const hash = assetHash(params);
         const offset = intParam(url, "offset", 0);
         const total = intParam(url, "total", offset + body.length);
-        const own = ownUpload(caller, hash);
-        const status = await assets.write(hash, offset, total, body, own);
+        const own = ownUpload(caller, hash), who = ShareService.who(principalOf(caller));
+        // Zählt vor dem Schreiben, auch Angefangenes. 413: das Gerät zeigt die Datei als zu groß und fragt nicht endlos nach.
+        const here = (h: string) => assets.status(h).received > 0 || (who !== undefined && assets.ownStatus(h, who).received > 0);
+        const counted = who !== undefined && total <= assets.maxBytes && !(own === undefined && assets.locate(hash));
+        if (counted && !share.assets.reserve(who, hash, Math.max(total, offset + body.length), guestStorage, here)) return json({ error: "This guest has used up the storage for files on this server", limit: guestStorage }, 413);
+        const status = await assets.write(hash, offset, total, body, own).catch((e: unknown) => { if (counted && !here(hash)) share.assets.release(who, hash); throw e; });
         if (status.complete && own !== undefined) share.assets.prove(own, hash);
         if (status.complete) { log.info("asset stored", { bytes: status.received }); ideas.onAsset(hash); voiceTranscripts.onAsset(hash); }
         return json(status, status.complete ? 200 : 202);
@@ -579,7 +623,7 @@ export function createApp(opts: AppOptions): App {
   registerBrainRoutes(router, brain);
   registerCalendarRoutes(router, { ...opts.calendar, shared });
   booking.api = registerBookingRoutes(router, {
-    db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis,
+    db, store: sync.store, shareURL: opts.shareURL, now: opts.nowMillis, audit,
     providers: opts.caldav === false ? undefined : {
       // Auch Google Calendar zählt für freie Zeiten; ein Konto, das gerade nicht zu lesen ist, hält die Buchung an.
       accounts: () => caldav.listed().map((account) => account.id),
@@ -671,7 +715,9 @@ export function createApp(opts: AppOptions): App {
     router.add("GET", "/folder-sync", async () => json({ dir: opts.folderSync!.dir, device: opts.folderSync!.device, lastRound: folderSync.lastRound ?? null, error: folderSync.lastError ?? null, state: folderSync.sync.state() }));
     router.add("POST", "/folder-sync", async () => { await folderSync.round(); return json({ lastRound: folderSync.lastRound ?? null, error: folderSync.lastError ?? null }); });
   }
+  const backupStatus = new BackupStatus(db, { folder: !!backups, serviceDir: opts.backupStatusDir, now: opts.nowMillis, log });
   if (backups) {
+    backups.onResult = backupStatus.folderResult;
     backups.start(opts.backupEvery, opts.backupDelay ?? (folderSync ? 0 : undefined));
     const nameOK = (n: string) => /^[0-9T-]+Z\.based\.jsonl$/.test(n);
     // BSD-449: fehlt der gewählte Ordner, sagt die Antwort das (reachable: false), statt mit 500 zu scheitern
@@ -689,7 +735,7 @@ export function createApp(opts: AppOptions): App {
   router.add("GET", "/server/info", () => json({
     build: /^[a-zA-Z0-9._-]{1,64}$/.test(revision) ? revision : "unknown",
     protocol: sync.protocol,
-    capabilities: { account: 1, agentPolicy: 1, members: 1, audit: 1, twoFactor: 1, companySignIn: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
+    capabilities: { account: 1, agentPolicy: 1, members: 1, audit: 1, auditRetention: 1, backupStatus: 1, twoFactor: 1, companySignIn: 1, pairing: 1, mcpTokens: 1, mcpOAuth: 1, effectLedger: 1, googleWorkspace: opts.mail !== false ? 1 : 0, sharedConnections: 1, agentMemoryVectors: !!rankFacts, mail: opts.mail !== false, caldav: opts.caldav !== false, web: opts.web !== false },
   }));
   // Verwalten (Geräte, Kopplung, MCP-Zugänge): Haupt-Token oder ein über das Konto angemeldetes Gerät.
   // Weitere Konten (members.ts): ein Admin verwaltet wie ein angemeldetes Gerät des Besitzers.
@@ -697,11 +743,12 @@ export function createApp(opts: AppOptions): App {
   registerSharedAccounts(router, shared, sync.store, mainOnly);
   registerPairing(router, devices, opts.nowMillis, mainOnly, (device, by) => members.adopt(by, device), audit);
   const second = secondFactorCheck(router, twoFactor, opts.nowMillis, (id) => audit.failedSignIn(id === OWNER_ACCOUNT ? account.state().login : members.get(id)?.login, "second_factor"));
-  const otherAccounts = registerMembers(router, { members, account, devices, share, audit, manage: mainOnly, ...clock, second,
+  const work = new PasswordWork();
+  const otherAccounts = registerMembers(router, { work, members, account, devices, share, audit, manage: mainOnly, ...clock, second,
     extra: (id) => { const c = company.of(id); return { twoFactor: twoFactor.enabled(id), companySignIn: c !== undefined, companyOnly: c?.only === true }; },
     onRemoved: (id) => { twoFactor.remove(id); company.block(id); },
     onPasswordSet: (id) => company.hasPassword(id) });
-  const { attempt, withPassword, signIn } = registerAccount(router, account, devices, opts.nowMillis, grants, otherAccounts, audit, second);
+  const { attempt, withPassword, signIn } = registerAccount(router, account, devices, work, opts.nowMillis, grants, otherAccounts, audit, second);
   registerAgentPolicy(router, sync.agentPolicy, account, withPassword, audit);
   // Offene Sitzungen von Claude Code und Codex liefen noch mit den alten Regeln: beenden, die nächste startet mit den neuen.
   sync.agentPolicy.onChange.add(() => opts.coding?.closeAll());
@@ -718,6 +765,10 @@ export function createApp(opts: AppOptions): App {
   const companySweep = setInterval(() => companyLogin.sweep(), 60_000);
   companySweep.unref();
   registerAudit(router, audit, mainOnly, opts.nowMillis);
+  const retention = new AuditRetention(db, audit, opts.nowMillis, log);
+  registerAuditRetention(router, retention, { manage: mainOnly, owner: canManage(account), hasAccount: () => account.state().configured, withPassword });
+  const stopRetention = retention.start();
+  registerBackupStatus(router, backupStatus, mainOnly);
   registerCloudFolders(router, assets, opts.cloudRoots);
 
   // MARK: Eigene Geräte (BSD-315). Verwalten nur mit dem Haupt-Token oder einem angemeldeten Gerät, nicht mit einem
@@ -762,8 +813,10 @@ export function createApp(opts: AppOptions): App {
       if (run && isToolRequest(run) && (run.status === "needsYou" || run.status === "queued"))
         requests.updateRun(request, { status: "cancelled", result: "App permission revoked.", approval: null, resume: null });
     }
-    devices.setCommands(id, commands);
-    audit.add("app_commands_changed", { target: { kind: "app", id, label: devices.name(id) }, detail: { allowed: commands.length } });
+    audit.atomic(() => {
+      devices.setCommands(id, commands);
+      audit.add("app_commands_changed", { target: { kind: "app", id, label: devices.name(id) }, detail: { allowed: commands.length } });
+    });
     return json({ ok: true });
   });
   // A separate endpoint prevents older servers from silently issuing an owner token.
@@ -773,21 +826,27 @@ export function createApp(opts: AppOptions): App {
     try { ({ name, commands } = JSON.parse(body.toString("utf8"))); } catch { return error("invalid request", 400); }
     if (typeof name !== "string" || !name.trim()) return error("app name required", 400);
     if (commands !== undefined && !commandList(commands)) return error("expected a list of known commands", 400);
-    const r = devices.add(name, "mcp");
-    members.adopt(caller?.kind === "owner" ? caller.device : undefined, r.device.id);
-    if (commands !== undefined) devices.setCommands(r.device.id, commands);
+    const allowed = commands, r = audit.atomic(() => {
+      const made = devices.add(name, "mcp");
+      members.adopt(caller?.kind === "owner" ? caller.device : undefined, made.device.id);
+      if (allowed !== undefined) devices.setCommands(made.device.id, allowed);
+      audit.add("app_added", { target: { kind: "app", id: made.device.id, label: made.device.name }, detail: { allowed: allowed?.length } });
+      return made;
+    });
     log.info("MCP access granted", { device: r.device.id });
-    audit.add("app_added", { target: { kind: "app", id: r.device.id, label: r.device.name }, detail: { allowed: commands === undefined ? undefined : commands.length } });
     return json(r, 201);
   });
   router.add("POST", "/devices", ({ caller, body }) => {
     if (!mainOnly(caller)) return error("devices can only be added with the main token", 403);
     let name = "";
     try { const v = JSON.parse(body.toString("utf8")) as { name?: unknown }; name = typeof v.name === "string" ? v.name : ""; } catch { /* leer */ }
-    const r = devices.add(name);
-    members.adopt(caller?.kind === "owner" ? caller.device : undefined, r.device.id);
+    const r = audit.atomic(() => {
+      const made = devices.add(name);
+      members.adopt(caller?.kind === "owner" ? caller.device : undefined, made.device.id);
+      audit.add("device_added", { target: { kind: "device", id: made.device.id, label: made.device.name } });
+      return made;
+    });
     log.info("device added", { device: r.device.id });
-    audit.add("device_added", { target: { kind: "device", id: r.device.id, label: r.device.name } });
     return json({ device: r.device, token: r.token }, 201);
   });
   router.add("DELETE", "/devices/:id", ({ caller, params }) => {
@@ -795,12 +854,16 @@ export function createApp(opts: AppOptions): App {
     const admin = caller?.kind === "owner" ? members.byDevice(caller.device) : undefined;
     if (admin && members.byDevice(params.id!)?.id !== admin.id) return error("Admins can only remove their own devices", 403);
     const who = audit.actor(), name = devices.name(params.id!), owner = members.byDevice(params.id!)?.login;
-    if (!devices.remove(params.id!)) return error("device not found", 404);
-    account.forgetSession(params.id!);
-    grants.forget(params.id!);
-    log.info("access revoked", { device: params.id });
     const app = params.id!.startsWith("mcp-");
-    audit.add(app ? "app_revoked" : "device_revoked", { actor: who, target: { kind: app ? "app" : "device", id: params.id, label: name }, detail: { member: owner } });
+    const removed = audit.atomic(() => {
+      if (!devices.remove(params.id!)) return false;
+      account.forgetSession(params.id!);
+      grants.forget(params.id!);
+      audit.add(app ? "app_revoked" : "device_revoked", { actor: who, target: { kind: app ? "app" : "device", id: params.id, label: name }, detail: { member: owner } });
+      return true;
+    });
+    if (!removed) return error("device not found", 404);
+    log.info("access revoked", { device: params.id });
     return json({ ok: true });
   });
 
@@ -901,12 +964,13 @@ export function createApp(opts: AppOptions): App {
   const terminals = opts.coding ? new TerminalSockets(opts.coding, (t) => ownerToken(t) && !members.byDevice(devices.check(t)?.id), log, opts.ptySpawn, undefined, router.guard) : undefined;
   // Widerruf gilt sofort: offene Echtzeit- und Terminal-Verbindungen des Geräts enden, nicht erst beim nächsten Verbinden.
   devices.removed.add((id) => { members.forgetDevice(id); collab.recheck(); terminals?.recheck(); });
+  account.onTokenRemote = () => { collab.recheck(); terminals?.recheck(); };
   collab.attach(server, terminals?.handle);
 
   let gc: NodeJS.Timeout | undefined, firstGC: NodeJS.Timeout | undefined;
   const compact = () => {
     try {
-      const n = sync.compactTombstones();
+      const n = sync.compactGradually();
       if (n > 0) log.info("compacted tombstones", { count: n });
     } catch (e) {
       log.warning("tombstone compaction failed", { error: e instanceof Error ? e.name : "unknown" });
@@ -980,6 +1044,7 @@ export function createApp(opts: AppOptions): App {
     },
     async close() {
       clearInterval(companySweep);
+      stopRetention();
       if (gc) clearInterval(gc);
       if (firstGC) clearTimeout(firstGC);
       // Zuerst: laufende Läufe übergeben, solange Datenbank und Agenten-Sitzungen noch offen sind.
@@ -1002,6 +1067,7 @@ export function createApp(opts: AppOptions): App {
       unobserveRequests();
       unwatchApprovals();
       if (requestTimer) clearTimeout(requestTimer);
+      for (const timer of elsewhere.values()) clearTimeout(timer);
       clearTimeout(modelStart);
       brain.close();
       connections.close();

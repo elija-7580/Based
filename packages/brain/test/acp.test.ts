@@ -4,9 +4,9 @@ import { mkdtempSync, readFileSync, symlinkSync, writeFileSync, mkdirSync, realp
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
-  AcpEngine, ChatTurnBuilder, JsonRpcPeer, Permissions, PermissionInbox, RpcError, autoDecide, childEnvironment, diffText,
+  AcpEngine, type AcpPermissionRequest, ChatTurnBuilder, JsonRpcPeer, Permissions, PermissionInbox, RpcError, autoDecide, childEnvironment, diffText,
   handoffTranscript, mcpServerJSON, parseSessionUpdate, pathWithin, runTurn, secretInArguments, user, assistant,
   CodingSessions, CodingError, gitignoreMatcher, rankFiles,
   type AgentDefinition, type ChatEvent, type InboxItem,
@@ -181,6 +181,21 @@ describe("Sitzung als ChatEngine", () => {
     const engine = new AcpEngine({ agent: fakeAgent, connect: async () => a.client, cwd: "/w", inbox: new PermissionInbox() });
     const ev = await collect(engine, "plan");
     expect(ev.find((e) => e.type === "toolResult")).toMatchObject({ output: "[x] Look\n[ ] Fix" });
+  });
+
+  it("gestoppt, während die Sitzung startet: der Auftrag geht nicht hinaus", async () => {
+    const a = await start();
+    const ctl = new AbortController();
+    const prompt = vi.spyOn(a.client, "prompt");
+    const engine = new AcpEngine({ agent: fakeAgent, connect: async () => { ctl.abort(); return a.client; }, cwd: "/w", inbox: new PermissionInbox(), permissions: new Permissions("free") });
+    const iterator = engine.run({ prompt: "hello" }, ctl.signal)[Symbol.asyncIterator]();
+    await expect(iterator.next()).rejects.toThrow();
+    expect(prompt).not.toHaveBeenCalled();
+    // Auch eine verspätete Frage des Agenten bekommt keine Zustimmung mehr.
+    const permission = (engine as unknown as { permission(r: AcpPermissionRequest, s: AbortSignal, e: () => void): Promise<string | undefined> }).permission.bind(engine);
+    const req = { sessionId: "s", toolCallId: "t", title: "x", kind: "read", argument: "a", detail: "", options: [{ optionId: "o", name: "Once", kind: "allow_once" }] };
+    expect(await permission(req, new AbortController().signal, () => {})).toBe("o");
+    expect(await permission(req, ctl.signal, () => {})).toBeUndefined();
   });
 
   it("Abbruch: session/cancel, Turn endet als gestoppt", async () => {

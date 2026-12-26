@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Freigaben über MCP brauchen die Zustimmung in der Inbox. Die Rollen prüft ShareService.
-import type { AuditAction, AuditActor, AuditDetail, AuditLog } from "./audit.js";
+import { atomically, type AuditAction, type AuditActor, type AuditDetail, type AuditLog } from "./audit.js";
 import { ToolError, type ToolCtx, type ToolDef } from "@based/brain";
 import { fromSwiftDate, isRole, OWNER, ROLE_LABEL, ShareError, type LinkKind, type ShareService, type SharingLink } from "./share.js";
 
@@ -66,13 +66,16 @@ export function shareTools(share: ShareService, base = "", { run, audit }: { run
         run: (a) => {
           const id = ctx.page(String(a.id)).id;
           const kind = kindOf(a);
-          const r = wrap(() => share.createLink(kind, id, roleOf(a, kind), OWNER, {
-            label: typeof a.label === "string" ? a.label : undefined,
-            expiresInDays: typeof a.expires_in_days === "number" ? a.expires_in_days : undefined,
-            uses: typeof a.uses === "number" ? a.uses : undefined,
-            creator: run?.()?.creator,
+          const r = wrap(() => atomically(audit, () => {
+            const made = share.createLink(kind, id, roleOf(a, kind), OWNER, {
+              label: typeof a.label === "string" ? a.label : undefined,
+              expiresInDays: typeof a.expires_in_days === "number" ? a.expires_in_days : undefined,
+              uses: typeof a.uses === "number" ? a.uses : undefined,
+              creator: run?.()?.creator,
+            });
+            if (made.secret) note("share_link_created", id, { kind, role: made.link.role, link: made.link.id });
+            return made;
           }));
-          if (r.secret) note("share_link_created", id, { kind, role: r.link.role, link: r.link.id });
           const where = url(r.link, r.secret);
           return `${kind === "publish" ? "Published" : "Shared"} “${ctx.title(id)}” (share: ${r.link.id}, ${ROLE_LABEL[r.link.role].toLowerCase()})${where ? `: ${where}` : ""}`;
         },
@@ -86,15 +89,15 @@ export function shareTools(share: ShareService, base = "", { run, audit }: { run
         },
         run: (a) => {
           if (typeof a.share === "string") { 
-            wrap(() => share.revokeLink(a.share as string, OWNER));
-            const l = share.state.links.find((x) => x.id === a.share);
-            note("share_link_revoked", l?.pageID, { kind: l?.kind, link: l?.id });
+            wrap(() => atomically(audit, () => {
+              const l = share.revokeLink(a.share as string, OWNER);
+              if (l) note("share_link_revoked", l.pageID, { kind: l.kind, link: l.id });
+            }));
             return "Revoked.";
           }
           if (typeof a.user === "string" && typeof a.id === "string") {
             const id = ctx.page(a.id).id, person = share.userName(a.user);
-            wrap(() => share.setGrant(a.user as string, id, null, OWNER));
-            note("share_access_removed", id, { person });
+            wrap(() => atomically(audit, () => { if (share.setGrant(a.user as string, id, null, OWNER)) note("share_access_removed", id, { person }); }));
             return `Removed access to “${ctx.title(a.id)}”.`;
           }
           throw new ToolError("Give share, or user and id.");

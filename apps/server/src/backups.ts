@@ -70,6 +70,10 @@ export class Backups {
   private digest: string | undefined;
   /** Store-Revision des zuletzt gesicherten Stands. */
   private revision: number | undefined;
+  /** Dateien, die der letzte Stand nennt, die hier aber noch fehlten (Hochladen lief noch). */
+  private missing: string[] = [];
+  /** Inhalt von direkt vor einem Wiederherstellen, der noch in dessen „Stand davor“ gehört (das Schreiben misslang). */
+  private late: { records: WireRecord[]; at: number } | undefined;
   private timer: NodeJS.Timeout | undefined;
   private running: Promise<unknown> | undefined;
   private first: NodeJS.Timeout | undefined;
@@ -77,6 +81,8 @@ export class Backups {
   private readonly assetCache: SnapshotAssetCache = new Map();
   last: { at: number; name: string } | undefined;
   lastError: string | undefined;
+  /** Nach jedem Lauf, für den Stand in der App (backup-status.ts). */
+  onResult: ((failure?: { error: unknown }) => void) | undefined;
 
   constructor(readonly dir: string, private readonly store: WorkspaceStore, private readonly assets: AssetStore, private readonly log: Logger, readonly create = true, private readonly steps: StepOptions = {}) {
     this.target = nodeBackupTarget(dir, { create });
@@ -120,29 +126,40 @@ export class Backups {
   }
 
   /** Einen Stand aus `records` schreiben, samt der Dateien, die sie nennen. */
-  private async writeRecords(records: WireRecord[], opts: { force: boolean; now?: Date }): Promise<SnapshotInfo | undefined> {
+  private async writeRecords(records: WireRecord[], opts: { force: boolean; now?: Date; replace?: boolean }): Promise<SnapshotInfo | undefined> {
     const workspaceName = this.store.workspace.name;
     const assets = (await snapshotAssetIDsInSteps(records, this.steps)).map((id) => ({ id, read: async () => { const f = this.assets.locate(id); return f ? bytesOf(f.path) : undefined; } }));
     return writeSnapshot(this.target, { records, workspaceName, assets, ...(this.digest !== undefined ? { previousDigest: this.digest } : {}), ...opts, cache: this.assetCache, steps: this.steps });
+  }
+
+  /** Den Stand vor einem Wiederherstellen ersetzen; misslingt es, versucht es jede nächste Sicherung wieder. */
+  private async writeLate(): Promise<void> {
+    const late = this.late;
+    if (!late) return;
+    await this.writeRecords(late.records, { force: true, now: new Date(late.at), replace: true });
+    this.late = undefined;
   }
 
   private async write(force: boolean): Promise<SnapshotInfo | undefined> {
     // Seit dem letzten Stand hat sich nichts geändert: nicht stündlich den ganzen Workspace ausgeben und hashen, nur um
     // das festzustellen (bei 600 000 Records einige Sekunden je Stunde, auch in der Mac-App im Hintergrund).
     const revision = this.store.revision;
-    if (!force && this.revision === revision) return undefined;
+    if (!force && !this.late && this.revision === revision && !this.missing.some((id) => this.assets.locate(id))) return this.unchanged();
     try {
+      await this.writeLate();
       // Der Stand dieses Augenblicks; was während des Schreibens dazukommt, steht im nächsten (die Revision ist dann neuer).
       const info = await this.writeRecords(this.store.exportRecords(), { force });
       if (info) {
         this.digest = info.digest;
         this.last = { at: info.at, name: info.name };
-        await pruneBackups(this.target, undefined, this.assetCache, this.steps);
+        await pruneBackups(this.target, undefined, this.assetCache, this.steps, info.name);
         this.log.info("backup written", { records: info.records, assets: info.assetsWritten, missing: info.missing.length });
       }
+      this.missing = info?.missing ?? this.missing.filter((id) => !this.assets.locate(id));
       // Dieser Stand ist gesichert (eben geschrieben oder gleich dem letzten).
       this.revision = revision;
       this.lastError = undefined;
+      this.onResult?.();
       return info;
     } catch (e) {
       this.failed(e);
@@ -150,8 +167,17 @@ export class Backups {
     }
   }
 
+  /** Der letzte Stand gilt weiter und zählt als gesichert, solange er noch im Ordner liegt und nichts offen ist. */
+  private async unchanged(): Promise<undefined> {
+    if (!this.onResult || this.lastError !== undefined) return undefined;
+    const kept = await listSnapshots(this.target).catch(() => []);
+    if (kept.length) this.onResult();
+    return undefined;
+  }
+
   private failed(e: unknown) {
     this.lastError = e instanceof Error ? e.message : String(e);
+    this.onResult?.({ error: e });
     this.log.warning("backup failed", { error: e instanceof Error ? e.name : "unknown" });
   }
 
@@ -209,8 +235,11 @@ export class Backups {
     }
     this.digest = undefined;
     // Während der Stand davor geschrieben wurde, kam noch etwas dazu, das die Transaktion eben ersetzt hat: denselben
-    // Stand mit dem Inhalt von direkt vor der Transaktion ersetzen. Misslingt das, bleibt der von eben.
-    if (before && late) await this.writeRecords(late, { force: true, now: new Date(before.at) }).catch((e: unknown) => this.failed(e));
+    // Stand mit dem Inhalt von direkt vor der Transaktion ersetzen. Misslingt das, bleibt der von eben bis zum nächsten Versuch.
+    if (before && late) {
+      this.late = { records: late, at: before.at };
+      await this.writeLate().catch((e: unknown) => this.failed(e));
+    }
     this.log.info("backup restored", { added: plan.pages.added, removed: plan.pages.removed, missing: missing.length });
     return { before: before?.name, pages: plan.pages, missing };
   }

@@ -83,6 +83,8 @@ export interface Options {
   assetsDir: string | undefined;
   /** Größte Datei in MiB. */
   maxAssetMB: number | undefined;
+  /** Wie viel ein Gast insgesamt hochladen darf, in MiB (0 = unbegrenzt). */
+  guestStorageMB: number | undefined;
   /** Sandbox pro Lauf: docker, local oder aus (Standard). */
   sandbox: "docker" | "local" | undefined;
   /** Ordner für Snapshot-Archive (Standard: `<db>.sandbox`). */
@@ -101,12 +103,14 @@ export interface Options {
   backupDir: string | undefined;
   /** BSD-449: BASED_BACKUP_CREATE=0 – gewählter Ordner, nie selbst anlegen. */
   backupCreate: boolean;
+  /** Ordner mit dem Stand des Backup-Dienstes (docker-compose, backup-status.ts). */
+  backupStatusDir: string | undefined;
   /** BSD-334: Sync-Ordner (iCloud Drive) und Kennung dieses Geräts darin (Standard: --node). */
   folderSync: string | undefined;
   folderDevice: string | undefined;
 }
 
-export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--account-reset] [--public-url https://…] [--share-url https://… --share-port 8788] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
+export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--account-reset] [--public-url https://…] [--share-url https://… --share-port 8788] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--guest-storage-mb 0] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
 
 /** Optionen aus Argumenten und Umgebung; wirft bei unbekannten Optionen. */
 export function parseOptions(argv: string[], env: Record<string, string | undefined>): Options {
@@ -126,6 +130,7 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
     webURL: env.BASED_WEB_URL,
     assetsDir: env.BASED_ASSETS_DIR,
     maxAssetMB: env.BASED_MAX_ASSET_MB ? Number(env.BASED_MAX_ASSET_MB) : undefined,
+    guestStorageMB: env.BASED_GUEST_STORAGE_MB ? Number(env.BASED_GUEST_STORAGE_MB) : undefined,
     sandbox: undefined,
     sandboxDir: env.BASED_SANDBOX_DIR,
     codingRoots: (env.BASED_CODING_ROOTS ?? "").split(":").filter((r) => r !== ""),
@@ -135,6 +140,7 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
     tailnet: env.BASED_TAILNET === "1",
     backupDir: env.BASED_BACKUP_DIR || undefined,
     backupCreate: env.BASED_BACKUP_CREATE !== "0",
+    backupStatusDir: env.BASED_BACKUP_STATUS_DIR || undefined,
     folderSync: env.BASED_FOLDER_SYNC || undefined,
     folderDevice: env.BASED_FOLDER_DEVICE || undefined,
   };
@@ -164,6 +170,7 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
       case "--web-url": o.webURL = value(a); break;
       case "--assets": o.assetsDir = value(a); break;
       case "--max-asset-mb": o.maxAssetMB = Number(value(a)); break;
+      case "--guest-storage-mb": o.guestStorageMB = Number(value(a)); break;
       case "--sandbox": sandbox = value(a); break;
       case "--sandbox-dir": o.sandboxDir = value(a); break;
       case "--coding-root": o.codingRoots.push(value(a)); break;
@@ -191,6 +198,7 @@ export function parseOptions(argv: string[], env: Record<string, string | undefi
   if (o.tailnet && !o.local) throw new Error("--tailnet only works with --local (the server listens on 127.0.0.1 and the Tailscale addresses)");
   if (!Number.isInteger(o.port) || o.port < 0 || o.port > 65535) throw new Error("--port must be 0…65535");
   if (o.maxAssetMB !== undefined && !(o.maxAssetMB > 0)) throw new Error("--max-asset-mb must be a positive number");
+  if (o.guestStorageMB !== undefined && !(o.guestStorageMB >= 0 && Number.isFinite(o.guestStorageMB))) throw new Error("--guest-storage-mb must be 0 (no limit) or a positive number");
   if (o.folderSync !== undefined && !o.folderSync.startsWith("/")) throw new Error("--folder-sync must be an absolute path");
   if (o.folderDevice !== undefined && !/^[A-Za-z0-9_-]{1,64}$/.test(o.folderDevice)) throw new Error("--folder-device: letters, digits, - and _ only");
   if (o.folderDevice !== undefined && o.folderSync === undefined) throw new Error("--folder-device only works with --folder-sync");
@@ -397,7 +405,7 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     process.exit(2);
   }
   const logDir = logFolder(process.env.BASED_LOG_DIR, opts);
-  if (logDir) toFile = fileLog(logDir);
+  if (logDir) toFile = fileLog(logDir, { failed: (error) => process.stderr.write(JSON.stringify({ t: new Date().toISOString(), level: "error", category: "server", message: "log file not written", error }) + "\n") });
   if (opts.token.length < 16) log.warning("token is shorter than 16 characters");
 
   const peerFile = process.env.BASED_PEER_CONFIG;
@@ -444,9 +452,11 @@ export async function main(argv: string[] = process.argv.slice(2), loginPath?: P
     runFolders: cloudRoots,
     ...(opts.assetsDir ? { assetsDir: opts.assetsDir } : {}),
     ...(opts.backupDir ? { backupDir: opts.backupDir, backupCreate: opts.backupCreate, ...(peerFile ? { backupDelay: 0 } : {}) } : {}),
+    ...(opts.backupStatusDir ? { backupStatusDir: opts.backupStatusDir } : {}),
     // BSD-334: Gerätekennung im Ordner – ohne Angabe der Knotenname (nur erlaubte Zeichen)
     ...(opts.folderSync ? { folderSync: { dir: opts.folderSync, device: opts.folderDevice ?? (opts.node.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 64) || "server") } } : {}),
     ...(opts.maxAssetMB !== undefined ? { maxAssetBytes: Math.floor(opts.maxAssetMB * (1 << 20)) } : {}),
+    ...(opts.guestStorageMB !== undefined ? { guestStorageBytes: Math.floor(opts.guestStorageMB * (1 << 20)) } : {}),
     ...(opts.sandbox ? { sandbox: sandboxManager(opts) } : {}),
     ...(coding ? { coding, codingHost } : {}),
   });
