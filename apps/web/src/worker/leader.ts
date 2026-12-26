@@ -267,6 +267,8 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
   private listeners = new Set<(e: { data: Event }) => void>();
   private unacked = new Map<number, RequestMessage>();
   private leader: string | undefined;
+  /** War schon einmal mit einem Store verbunden: der nächste ist ein Wechsel. */
+  private connected = false;
   private bc: ChannelLike | undefined;
   private relay: Relay | undefined;
   private store: StartedStore | undefined;
@@ -303,7 +305,7 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
     void locks.request(this.lockName, async () => {
       // Schon Store-Tab: eine zweite Anfrage (askAgain) kam nach der ersten doch noch durch.
       if (this.closed || this.role === "leader") return;
-      await this.becomeLeader();
+      if (!(await this.becomeLeader())) return; // Store kommt hier nicht hoch: das nächste Fenster ist dran
       await held; // bis der Tab geht (im Browser: nie – das Schließen gibt das Lock frei)
     }).catch((e: unknown) => {
       if (this.closed || this.role !== "connecting") return;
@@ -323,13 +325,15 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
    * wegzunehmen hieße zwei Worker an einer Datei.
    */
   private askAgain(locks: LockManagerLike, held: Promise<void>, waited = 0) {
+    // `relay`: dieser Tab hat es versucht, sein Store kam nicht hoch. Dann nur noch auf einen anderen Tab warten.
+    const done = () => this.closed || this.role !== "connecting" || this.relay !== undefined;
     this.askTimer = setTimeout(() => {
-      if (this.closed || this.role !== "connecting") return;
+      if (done()) return;
       const ms = waited + this.timing.askMs;
       this.wire({ k: "hello", from: this.id });
       if (waited === 0) this.opts.onWait?.({ step: "window lock", state: "waiting", ms });
       void locks.query?.().then((q) => {
-        if (this.closed || this.role !== "connecting") return;
+        if (done()) return;
         const mine = (l: { name?: string | undefined }) => l.name === this.lockName;
         if (q.held?.some(mine) || q.pending?.some(mine)) return;
         this.opts.onWait?.({ step: "window lock", state: "failed", ms, detail: "request was lost, asking again" });
@@ -397,6 +401,8 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       if (this.relayReady) void this.relay!.handle(LOCAL, msg);
     } else if (this.leader) {
       this.wire({ k: "req", from: this.id, to: this.leader, msg });
+    } else if (this.relay && msg.type === "init") {
+      void this.relay.handle(LOCAL, msg); // der eigene Store kam nicht hoch: `init` bekommt den Fehler
     }
   }
 
@@ -408,25 +414,40 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
   /** Ein (neuer) Store-Tab ist da. */
   private connect(leader: string) {
     if (leader === this.leader || this.role === "leader") return;
-    const had = this.leader !== undefined;
     this.leader = leader;
     this.setRole("follower");
+    this.resend();
+  }
+
+  /** Offene Anfragen an den (neuen) Store; war dieser Tab schon verbunden, danach die offenen Seiten neu holen. */
+  private resend() {
+    const had = this.connected;
+    this.connected = true;
     for (const msg of [...this.unacked.values()].sort((a, b) => a.id - b.id)) this.send(msg);
     if (had) this.onReconnect?.();
   }
 
-  private async becomeLeader() {
-    if (this.closed) return;
-    const had = this.leader !== undefined;
+  /**
+   * `false`: Der Store kommt in diesem Tab nicht hoch. Er meldet sich dann nicht als Store-Tab und gibt das Lock ab,
+   * damit ein anderer es versucht; dem schickt er wie jeder Tab seine offenen Anfragen.
+   */
+  private async becomeLeader(): Promise<boolean> {
+    if (this.closed) return false;
     this.setRole("leader");
-    await this.openStore();
-    if (this.closed) return;
+    const opened = await this.openStore();
+    if (this.closed) return false;
+    if (!opened) {
+      this.leader = undefined;
+      this.setRole("connecting");
+      for (const msg of [...this.unacked.values()]) if (msg.type === "init") this.send(msg);
+      return false;
+    }
     this.leader = this.id;
     this.relayReady = true;
-    for (const msg of [...this.unacked.values()].sort((a, b) => a.id - b.id)) this.send(msg);
-    if (had) this.onReconnect?.();
     this.wire({ k: "leader", leader: this.id });
+    this.resend();
     void this.countStrangers();
+    return true;
   }
 
   /**
@@ -449,7 +470,7 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
    * nicht), wird er beendet und ein neuer gestartet: erst danach, also nie zwei an derselben Datei. Was er gerade tat,
    * steht im Log. Gelingt es nicht, bekommt `init` den Fehler – die App bleibt nicht wortlos leer.
    */
-  private async openStore(): Promise<void> {
+  private async openStore(): Promise<boolean> {
     const watch = bootSteps((w) => this.opts.onWait?.(w), this.timing.noteMs);
     const params = watch("server settings", this.opts.initParams());
     params.catch(() => undefined);
@@ -486,21 +507,26 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       const reason = await Promise.race([opened.then(() => undefined, () => undefined), failed]);
       clearTimeout(timer);
       store.endpoint.removeEventListener("message", sign);
-      if (this.closed) return;
+      if (this.closed) return false;
       if (reason === undefined) {
         // Startwerte nicht lesbar: den Fehler zeigen. Ein Start ohne sie öffnete einen leeren Workspace im Speicher.
-        await params.catch((e: unknown) => relay.fail(e instanceof Error ? e : new Error(String(e))));
-        return;
+        const unread = await params.then(() => undefined, (e: unknown) => (e instanceof Error ? e : new Error(String(e))));
+        if (!unread) return true;
+        relay.dispose();
+        store.terminate();
+        relay.fail(unread);
+        return false;
       }
       relay.dispose();
       store.terminate();
       this.opts.onWait?.({ step: "store worker", state: "failed", ms: Date.now() - t0, detail: `${reason}, ${attempt < WORKER_ATTEMPTS ? "starting it again" : "giving up"}` });
       if (attempt >= WORKER_ATTEMPTS) {
         relay.fail(new Error("Based couldn't start the part that reads your workspace. Reload this window, or quit Based and open it again. Your data is safe and unchanged."));
-        return;
+        return false;
       }
       await new Promise((r) => setTimeout(r, this.timing.retryMs * attempt));
     }
+    return false;
   }
 
   private onWire = (e: { data: unknown }) => {
@@ -513,7 +539,12 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       if (this.role === "leader" && this.strangers) this.recount ??= setTimeout(() => { this.recount = undefined; void this.countStrangers(); }, 1000);
     }
     if (this.role === "leader") {
-      if (!this.relayReady) return; // Anfragen kommen nach der Ankündigung noch einmal
+      if (!this.relayReady) {
+        // Anfragen kommen nach der Ankündigung noch einmal. Eine späte Antwort des vorigen Store-Tabs zählt noch: sonst
+        // liefe der Befehl hier ein zweites Mal.
+        if (w.k === "evt" && w.to === this.id && w.ev.type === "reply" && this.unacked.has(w.ev.id)) this.emit(w.ev);
+        return;
+      }
       if (w.k === "hello") this.wire({ k: "welcome", to: w.from, leader: this.id });
       else if (w.k === "req" && w.to === this.id) void this.relay!.handle(w.from, w.msg);
       else if (w.k === "bye") this.relay!.drop(w.from);

@@ -154,4 +154,75 @@ describe("Web Lock", () => {
     expect(asked).toBe(3);
     expect(workers.started).toBe(1);
   });
+
+  /** Ein Lock, das der Reihe nach an die Wartenden geht, und ein Kanal, über den sich die Tabs hören. */
+  function browser() {
+    const waiting: (() => Promise<void>)[] = [];
+    let held = false;
+    const next = () => { const run = held ? undefined : waiting.shift(); if (run) { held = true; void run().finally(() => { held = false; next(); }); } };
+    const l: LockManagerLike = {
+      request: (_n, cb) => new Promise((resolve, reject) => { waiting.push(async () => { await cb({}).then(resolve, reject); }); queueMicrotask(next); }),
+      query: async () => ({ held: held ? [{ name: "based-store" }] : [], pending: waiting.map(() => ({ name: "based-store" })) }),
+    };
+    const open = new Set<Fn<unknown>>();
+    const post = (m: unknown, from?: Fn<unknown>) => { const copy = structuredClone(m); for (const f of open) if (f !== from) setTimeout(() => open.has(f) && f({ data: copy })); };
+    const channel = () => {
+      let mine: Fn<unknown> | undefined;
+      return { postMessage: (m: unknown) => post(m, mine), addEventListener: (_t: "message", f: Fn<unknown>) => { mine = f; open.add(f); }, removeEventListener: (_t: "message", f: Fn<unknown>) => { open.delete(f); }, close: () => undefined };
+    };
+    return { locks: l, channel, post };
+  }
+  const until = async (ok: () => boolean) => { for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5)); expect(ok()).toBe(true); };
+
+  it("kommt der Store im ersten Fenster nicht hoch, öffnet ihn das nächste, und das erste schickt ihm seine Anfragen", async () => {
+    const env = browser();
+    const broken = new Workers(["script", "script", "script"]);
+    const fine = new Workers([]);
+    const a = open(broken, env);
+    const failed = expect(a.client.init({})).rejects.toThrow("Your data is safe");
+    const b = open(fine, { ...env, id: "B" });
+    expect((await b.client.init({})).persistent).toBe(true);
+    await failed;
+    expect([broken.started, broken.alive, fine.started]).toEqual([3, 0, 1]);
+    await until(() => a.link.role === "follower");
+    expect(b.link.role).toBe("leader");
+  });
+
+  it("scheitert der Start ganz, bekommt auch ein späteres `init` den Fehler, und es bleibt bei drei Versuchen", async () => {
+    const env = browser();
+    const workers = new Workers(["script", "script", "script"]);
+    const { link, client } = open(workers, env);
+    await until(() => workers.started === 3 && link.role === "connecting");
+    await expect(client.init({})).rejects.toThrow("Your data is safe");
+    await new Promise((r) => setTimeout(r, 60));
+    expect(workers.started).toBe(3);
+  });
+
+  it("antwortet der vorige Store-Tab noch, während der neue startet, läuft der Befehl nicht ein zweites Mal", async () => {
+    const env = browser();
+    // Das andere Fenster hält das Lock und antwortet erst, als es schon frei ist.
+    let free!: () => void;
+    void env.locks.request("based-store", () => new Promise<void>((r) => (free = r)));
+    const workers = new Workers(["slow"]);
+    const seen: string[] = [];
+    const start = () => {
+      const s = workers.start();
+      const post = s.endpoint.postMessage.bind(s.endpoint);
+      s.endpoint.postMessage = (m) => { seen.push(m.type); post(m); };
+      return s;
+    };
+    const { link } = open(workers, { ...env, startStore: start });
+    env.post({ k: "leader", leader: "old" });
+    await until(() => link.role === "follower");
+    const got: Event[] = [];
+    link.addEventListener("message", (e) => got.push(e.data));
+    link.postMessage({ id: 7, type: "syncNow" });
+    link.postMessage({ id: 8, type: "syncNow" });
+    free();
+    await until(() => link.role === "leader");
+    env.post({ k: "evt", leader: "old", to: "A", ev: { type: "reply", id: 7, ok: true, result: true } });
+    await until(() => seen.length > 1);
+    expect(got).toContainEqual(expect.objectContaining({ type: "reply", id: 7 }));
+    expect(seen).toEqual(["init", "syncNow"]); // nur die unbeantwortete Anfrage 8
+  });
 });
