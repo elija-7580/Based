@@ -89,7 +89,7 @@ export function astryxThemeSpec(opts: { density?: Density } = {}): AstryxThemeSp
     "--color-icon-accent": pair("ink"),
     "--color-neutral": pair("selected"),
 
-    "--color-overlay": tint("ink", 16),
+    "--color-overlay": pair("scrim"),
     "--color-overlay-hover": tint("ink", 6),
     "--color-overlay-pressed": tint("ink", 10),
     "--color-tint-hover": pair("ink"),

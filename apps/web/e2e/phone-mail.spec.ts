@@ -213,10 +213,11 @@ test("Ohne Konto führt ein Knopf zum Formular, und SwiftUI zeichnet es", async 
   await openMail(page, { accounts: 0 });
   await expect.poll(async () => (await list(page))?.empty).toMatchObject({ title: "No mail account yet", button: "Add account" });
   await act(page, "list", "clear");
-  // Die Fassung des Webs ist nur zu sehen, bis das Formular gelesen ist. Geprüft wird, was bleibt.
   await expect(page.getByTestId("mail-account-dialog")).toBeAttached();
-  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:mail");
-  expect((await part(page, "panel"))?.sections?.[0]).toMatchObject({ title: "Add email account", items: expect.arrayContaining([expect.objectContaining({ kind: "text", label: "Email address" })]) });
+  // Der leere Schirm ist weg. Dazwischen steht kurz keiner, dann zeigt iOS das Formular aus dem Spiegel (NativePanel.tsx).
+  await expect.poll(async () => (await bars(page))?.screen).not.toBe("list:mail");
+  await expect.poll(async () => JSON.stringify(await part(page, "panel"))).toContain("Email address");
+  expect(await list(page)).toBeNull();
 });
 
 test("Neuer Ordner über das Menü der Liste", async ({ page }) => {

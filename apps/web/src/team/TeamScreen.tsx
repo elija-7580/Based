@@ -31,6 +31,7 @@ import "../components/backlinks.css";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { analyticsChoice } from "./analyticsView.js";
 import { analytics, buckets, bucketsLabel, compact, duration, euro, heatmap, metricOf, metricText, METRICS, PERIODS, type Analytics, type AnalyticsRow, type Metric } from "./analytics.js";
 import { ModelPicker } from "../chat/ModelPicker.js";
 import { agentRows, PRESENCE_LABEL, squadRows, workRows, type Presence } from "./model.js";
@@ -131,8 +132,10 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const squads = useMemo(() => (snap ? squadRows(snap) : []), [snap]);
   const work = useMemo(() => (snap && (tab === "squads" || tab === "routines") ? workRows(snap, 12, tab) : []), [snap, tab]);
   // Agents → Runs: Zahl an der Leiste = offene Läufe (wartet auf dich, läuft, eingereiht)
-  const [period, setPeriod] = useState("14");
-  const [metric, setMetric] = useState<Metric>("runs");
+  const [{ period, metric }, choose] = useState(analyticsChoice.get);
+  useEffect(() => analyticsChoice.set({ period, metric }), [period, metric]);
+  const setPeriod = (next: string | ((p: string) => string)) => choose((c) => ({ ...c, period: typeof next === "function" ? next(c.period) : next }));
+  const setMetric = (next: Metric | ((m: Metric) => Metric)) => choose((c) => ({ ...c, metric: typeof next === "function" ? next(c.metric) : next }));
   const stats = useMemo(() => (snap ? analytics(snap, now, PERIODS.find((p) => p.id === period)?.days) : undefined), [snap, now, period]);
   const usage = usePlanUsage();
   const usageWarn = usageWarnings(usage);
@@ -378,7 +381,7 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
   const day = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   return (
     <section className="team-stats" aria-label="Analytics" data-testid="team-analytics">
-      <p className="t-desc">What your agents did in the last {a.days.length} days: tasks, routines and work the main agent planned. Chats are not counted.</p>
+      <p className="t-desc">What your agents did in the last {a.days.length} days: tasks, routines and work the main agent planned. Chats are not counted; Done and Failed are shares of the finished runs.</p>
       <div className="team-controls">
         <BasedSwitcher label="Period" items={PERIODS.map((p) => ({ id: p.id, label: p.label }))} value={period} onChange={onPeriod} testID="team-period" />
         <BasedSwitcher label="Chart shows" items={METRICS.map((m) => ({ id: m.id, label: m.label }))} value={metric} onChange={(id) => onMetric(id as Metric)} testID="team-metric" />
@@ -388,6 +391,11 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
           <div key={t.label} className="team-tile"><dt className="t-meta">{t.label}</dt><dd><span className="t-section">{t.value}</span>{t.note ? <span className="t-meta">{t.note}</span> : null}</dd></div>
         ))}
       </dl>
+      {/* Was die Balken zählen, wie hoch der höchste ist und was Rot heißt (Astra, 26. 12. 2026, Befund 66) */}
+      {a.empty ? null : <p className="t-meta team-chart-head" data-testid="team-chart-head">
+        <span>{METRICS.find((m) => m.id === metric)!.label} per {a.days.length <= 31 ? "day" : "week"} · highest {metricText(Math.max(...bars.map((b) => b.value)), metric)}</span>
+        {bars.some((b) => b.failed) ? <span className="team-chart-legend"><span className="team-mix-key" data-failed="" aria-hidden="true" />Failed</span> : null}
+      </p>}
       <div className="team-chart" role="img" aria-label={bucketsLabel(a, metric, bars)} data-testid="team-chart" data-dense={bars.length > 20 ? "" : undefined}>
         {bars.map((d, i) => (
           <span key={d.startMs} className="team-chart-day" data-today={d.today ? "" : undefined} title={`${d.label}: ${metricText(d.value, metric)}${d.failed ? `, ${d.failed} failed` : ""}`}>

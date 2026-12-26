@@ -177,3 +177,13 @@ describe("Absenden", () => {
     expect(submitForm(s.store, s.view(), { title: "x" }).ok).toBe(false);
   });
 });
+
+it("Prozentfeld: „25“ und „25 %“ sind 0.25, wie in der Zelle", () => {
+  const prop = { id: "pct", name: "Share", type: "number", numberFormat: "percent" };
+  const ask = { prop, required: false, description: "" } as never;
+  for (const answer of ["25", "25 %", "25%"]) {
+    expect(validateAnswer(ask, answer)).toBeUndefined();
+    expect(answersToRow([ask], { pct: answer }).values).toEqual({ pct: pv("number", 0.25) });
+  }
+  expect(validateAnswer(ask, "%")).toBe("Enter a number");
+});

@@ -28,7 +28,7 @@ import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { blockSubs } from "./blockSubs.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
-import { EditorController, scrollParent, type Caret } from "./controller.js";
+import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, typedAt, type Caret } from "./controller.js";
 import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, objectMenuIcon, offsetOf, renderRich, selectionIn, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
@@ -166,7 +166,8 @@ export function BlockEditor(props: PageEditorProps) {
     const a = store.blocks.get(req.after);
     const made = ok && a ? createLinkedView(store, db.id, a.parent, "table", { position: { after: req.after } }) : undefined;
     if (!made) return;
-    if (req.replace && store.blocks.get(req.after)?.trashedAt === undefined) store.transact("Remove empty block", (tx) => tx.remove(`block:${req.after}`));
+    // Während die Datenbank geholt wurde, kann in der Zeile etwas gelandet sein: dann bleibt sie stehen.
+    if (req.replace && isEmptyLine(store, req.after)) store.transact("Remove empty block", (tx) => tx.remove(`block:${req.after}`));
     ctrl.select([made.blockID]);
   };
   // Nach dem Schließen des Blockmenüs (Fokus lag im Suchfeld): Fokus zurück auf den Rahmen, solange Blöcke gewählt sind.
@@ -187,9 +188,10 @@ export function BlockEditor(props: PageEditorProps) {
   const openAI = (anchor: string, selection?: Caret) => {
     const el = rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(anchor)}"] > .bx2-row`);
     const r = el?.getBoundingClientRect();
-    const text = selection ? plainText(store.blocks.get(selection.id)?.text).slice(selection.from, selection.to) : undefined;
+    const whole = selection ? plainText(store.blocks.get(selection.id)?.text) : "";
+    const text = selection ? whole.slice(selection.from, selection.to) : undefined;
     setToolbar(undefined);
-    setAIReq({ anchor, ...(selection && text ? { selection: { ...selection, text } } : {}), x: r?.left ?? 100, y: (r?.bottom ?? 100) + 6 });
+    setAIReq({ anchor, ...(selection && text ? { selection: { ...selection, text, whole } } : {}), x: r?.left ?? 100, y: (r?.bottom ?? 100) + 6 });
   };
   const slashRef = useRef(slash);
   slashRef.current = slash;
@@ -443,7 +445,7 @@ export function BlockEditor(props: PageEditorProps) {
       const data = e.clipboardData;
       const plainOnly = Date.now() - plainPasteAt < 1000;
       plainPasteAt = 0;
-      if (!data || !editable) return;
+      if (!data || !editable || ownsInput(e.target)) return;
       const anchor = id ?? ctrl.selected[ctrl.selected.length - 1];
       if (!anchor) return;
       e.preventDefault();
@@ -548,7 +550,7 @@ export function BlockEditor(props: PageEditorProps) {
     };
 
     const onCopy = (e: ClipboardEvent) => {
-      if (!ctrl.selected.length || !e.clipboardData) return;
+      if (!ctrl.selected.length || !e.clipboardData || ownsInput(e.target)) return;
       e.preventDefault();
       writeBlocksClipboard(store, ctrl.selected, e.clipboardData);
       if (e.type === "cut" && editable) {
@@ -650,18 +652,21 @@ export function BlockEditor(props: PageEditorProps) {
     noteBreadcrumb("slash " + item.label); // BSD-418: fester Name, kein Inhalt
     const b = store.blocks.get(s.id);
     if (!b) return;
-    const end = s.at + 1 + s.query.length;
-    cmd.replaceText(store, { blockId: s.id, from: s.at, to: end }, "");
+    // Ein anderer hat davor geschrieben oder „/…“ ist weg: nur das eigene Getippte verschwindet, nie fremder Text.
+    const typed = "/" + s.query;
+    const at = typedAt(plainText(b.text), s.at, typed, ctrl.caret?.id === s.id ? ctrl.caret.from : undefined);
+    if (at === undefined) return;
+    cmd.replaceText(store, { blockId: s.id, from: at, to: at + typed.length }, "");
     const empty = textLen(store, s.id) === 0;
     if (item.ai) {
-      ctrl.setCaret({ id: s.id, from: s.at, to: s.at });
+      ctrl.setCaret({ id: s.id, from: at, to: at });
       setTimeout(() => openAI(s.id), 0);
       return;
     }
     if (item.inline === "equation") {
       // erst nach dem Enter des Slash-Menüs öffnen, sonst nimmt das Textfeld den Fokus gleich wieder
-      ctrl.setCaret({ id: s.id, from: s.at, to: s.at });
-      setTimeout(() => openEquation(s.id, s.at, s.at, ""), 0);
+      ctrl.setCaret({ id: s.id, from: at, to: at });
+      setTimeout(() => openEquation(s.id, at, at, ""), 0);
       return;
     }
     if (item.page) {
@@ -694,7 +699,7 @@ export function BlockEditor(props: PageEditorProps) {
 
   // MARK: Inline-Gleichung (BSD-407)
 
-  const [eqEdit, setEqEdit] = useState<{ id: string; from: number; to: number; value: string; x: number; y: number } | undefined>();
+  const [eqEdit, setEqEdit] = useState<{ id: string; from: number; to: number; whole: string; value: string; x: number; y: number } | undefined>();
   const openEquation = (id: string, from: number, to: number, value: string) => {
     const el = ctrl.editable(id);
     const atom = el && to > from ? [...el.querySelectorAll<HTMLElement>(".bx2-eq")].find((a) => offsetOf(el, a, 0) === from) : undefined;
@@ -702,15 +707,17 @@ export function BlockEditor(props: PageEditorProps) {
     const sel = !atom ? el?.ownerDocument.getSelection() : null;
     const caret = sel?.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : undefined;
     const box = caret && (caret.width || caret.height) ? caret : r;
-    setEqEdit({ id, from, to, value, x: box?.left ?? 100, y: (box?.bottom ?? 100) + 6 });
+    setEqEdit({ id, from, to, whole: plainText(store.blocks.get(id)?.text), value, x: box?.left ?? 100, y: (box?.bottom ?? 100) + 6 });
   };
   const commitEquation = (value: string | undefined) => {
     const e = eqEdit;
     setEqEdit(undefined);
     if (!e) return;
     const v = value?.trim();
-    if (v === undefined || (v === "" && e.from === e.to)) { ctrl.setCaret({ id: e.id, from: e.to, to: e.to }); return; }
-    run(cmd.replaceText(store, { blockId: e.id, from: e.from, to: e.to }, v ? [{ t: v, m: {}, eq: v }] : "", { coalesce: null }));
+    const now = rebaseRange(e.whole, plainText(store.blocks.get(e.id)?.text), e.from, e.to);
+    if (!now) return;
+    if (v === undefined || (v === "" && now.from === now.to)) { ctrl.setCaret({ id: e.id, from: now.to, to: now.to }); return; }
+    run(cmd.replaceText(store, { blockId: e.id, ...now }, v ? [{ t: v, m: {}, eq: v }] : "", { coalesce: null }));
   };
 
   // MARK: @-Erwähnungen
@@ -764,9 +771,12 @@ export function BlockEditor(props: PageEditorProps) {
     setMention(undefined);
     if (!s) return;
     const text = plainText(store.blocks.get(s.id)?.text);
-    let to = s.at + s.trigger.length + s.query.length;
+    const typed = s.trigger + s.query;
+    const from = typedAt(text, s.at, typed, ctrl.caret?.id === s.id ? ctrl.caret.from : undefined);
+    if (from === undefined) return;
+    let to = from + typed.length;
     if (s.trigger === "[[" && text.slice(to, to + 2) === "]]") to += 2; // automatisch geschlossene Klammern mitnehmen
-    const range = { blockId: s.id, from: s.at, to };
+    const range = { blockId: s.id, from, to };
     run(placeMention(store, pageID, range, item));
   };
 
@@ -2487,7 +2497,19 @@ function TableBlock({ block: b }: { block: Block }) {
     cmd.setTableCell(store, b.id, i, j, text);
   };
   // BSD-407: Zeile/Spalte der zuletzt bearbeiteten Zelle löschen (die letzte bleibt)
-  const [at, setAt] = useState<{ i: number; j: number } | undefined>();
+  // Gemerkt wird die Zeile selbst, nicht ihre Nummer: kommt von anderswo eine davor dazu, bleibt es dieselbe.
+  const [picked, setAt] = useState<{ i: number; j: number; row?: string | undefined } | undefined>();
+  const pickedRow = !picked ? -1 : picked.row ? m.rows.findIndex((r) => r.id === picked.row) : picked.i;
+  const at = picked && pickedRow >= 0 && pickedRow < rows.length && picked.j < m.cols ? { i: pickedRow, j: picked.j } : undefined;
+  // Spalten haben keine Kennung: ist eine weg, gilt die gemerkte Nummer nicht mehr. Eine alte flache Tabelle bekommt
+  // ihre Zeilen erst beim ersten Bearbeiten, dann wird die Kennung nachgetragen.
+  const cols = useRef(m.cols);
+  const lateRow = picked && !picked.row ? m.rows[picked.i]?.id : undefined;
+  useLayoutEffect(() => {
+    if (m.cols < cols.current) setAt(undefined);
+    else if (lateRow) setAt((p) => (p && !p.row ? { ...p, row: lateRow } : p));
+    cols.current = m.cols;
+  }, [m.cols, lateRow]);
   const deleteRow = () => { if (at) cmd.deleteTableRow(store, b.id, at.i); setAt(undefined); };
   const deleteColumn = () => { if (at) cmd.deleteTableColumn(store, b.id, at.j); setAt(undefined); };
   // Tastatur wie Notion: Tab/⇧Tab zur nächsten/vorigen Zelle (Tab in der letzten Zelle legt eine Zeile an),
@@ -2564,7 +2586,7 @@ function TableBlock({ block: b }: { block: Block }) {
   const cell = (c: RichText | undefined, i: number, j: number) => {
     const content = editable ? (
       <TableCell text={plainText(c)} label={`Row ${i + 1}, column ${j + 1}`} at={`${i}:${j}`}
-        onFocus={() => setAt({ i, j })} onText={(text) => setCell(i, j, text)} onKeyDown={(e) => cellKey(e, i, j)} />
+        onFocus={() => setAt({ i, j, row: m.rows[i]?.id })} onText={(text) => setCell(i, j, text)} onKeyDown={(e) => cellKey(e, i, j)} />
     ) : plainText(c);
     return m.header && i === 0 ? <th key={j}>{content}</th> : <td key={j}>{content}</td>;
   };
@@ -2608,7 +2630,8 @@ function TableOfContents() {
 
 // MARK: Ask AI (BSD-407 Teil 6.6, wie AIBox im alten Editor; Einfügen und Ersetzen sind je ein Befehl = ein Undo-Schritt)
 
-interface AIState { anchor: string; selection?: { id: string; from: number; to: number; text: string }; x: number; y: number }
+interface AIState { anchor: string; /** `whole`: der ganze Block beim Öffnen, um die Auswahl nach fremden Änderungen wiederzufinden. */
+  selection?: { id: string; from: number; to: number; text: string; whole: string }; x: number; y: number }
 /** Eine Anfrage: Anweisung, Art (ersetzen oder daneben stellen) und die Versuche davor (Nachschärfen). */
 interface AIRun { prompt: string; kind: AIAction["kind"]; history: AITurn[] }
 type AIPhase = { phase: "ask" } | ({ phase: "busy"; text: string } & AIRun) | ({ phase: "done"; text: string } & AIRun) | ({ phase: "failed"; message: string } & AIRun);
@@ -2622,7 +2645,7 @@ function AIDiff({ old, text }: { old: string; text: string }) {
 }
 
 function BlockAIBox({ ai, req, onClose }: { ai: EditorAI; req: AIState; onClose: () => void }) {
-  const { store, ctrl, props } = useLiveCtx();
+  const { store, ctrl, props, notify } = useLiveCtx();
   const [prompt, setPrompt] = useState("");
   const [refine, setRefine] = useState("");
   const [state, setState] = useState<AIPhase>({ phase: "ask" });
@@ -2654,20 +2677,32 @@ function BlockAIBox({ ai, req, onClose }: { ai: EditorAI; req: AIState; onClose:
   };
   // Ersetzen nur, wenn die Antwort die Auswahl ändert; Erklärungen und Zusammenfassungen kommen darunter
   const replaces = state.phase === "done" && !!sel && state.kind === "edit";
+  const alive = (id: string) => { const b = store.blocks.get(id); return b !== undefined && b.trashedAt === undefined; };
+  /** Die Auswahl, wo sie jetzt steht; `undefined`, wenn der markierte Text inzwischen ein anderer ist. */
+  const selectionNow = () => {
+    const r = sel && alive(sel.id) ? rebaseRange(sel.whole, plainText(store.blocks.get(sel.id)?.text), sel.from, sel.to) : undefined;
+    return sel && r ? { id: sel.id, ...r } : undefined;
+  };
   const finish = (mode: "replace" | "below") => {
     if (state.phase !== "done") return;
     const md = state.text.trim();
     onClose();
     if (!md) return;
-    if (mode === "replace" && sel) { ctrl.apply(cmd.insertContent(store, { blockId: sel.id, from: sel.from, to: sel.to }, { text: md })); return; }
-    const a = store.blocks.get(req.anchor);
+    if (mode === "replace") {
+      const at = selectionNow();
+      if (at) { ctrl.apply(cmd.insertContent(store, { blockId: at.id, from: at.from, to: at.to }, { text: md })); return; }
+      // Fremde Änderung im markierten Text: nichts überschreiben, die Antwort steht darunter
+      notify("The selected text changed in the meantime, so the answer was added below it.");
+    }
+    const anchor = alive(req.anchor) ? req.anchor : ctrl.order().at(-1) ?? req.anchor;
+    const a = store.blocks.get(anchor);
     const empty = a?.type === "text" && plainText(a.text).length === 0;
-    ctrl.apply(empty ? cmd.insertContent(store, { blockId: req.anchor, from: 0, to: 0 }, { text: md }) : cmd.insertContentAfter(store, req.anchor, { text: md }));
+    ctrl.apply(empty ? cmd.insertContent(store, { blockId: anchor, from: 0, to: 0 }, { text: md }) : cmd.insertContentAfter(store, anchor, { text: md }));
   };
   const discard = () => {
     abort.current?.abort();
     onClose();
-    if (cmd.isTextBlock(store.blocks.get(req.anchor))) ctrl.setCaret(sel ? { id: sel.id, from: sel.from, to: sel.to } : endCaret(store, req.anchor));
+    if (cmd.isTextBlock(store.blocks.get(req.anchor))) ctrl.setCaret(selectionNow() ?? endCaret(store, req.anchor));
   };
   useEffect(() => {
     const doc = box.current?.ownerDocument;
@@ -3466,6 +3501,8 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
   const [query, setQuery] = useState("");
   const queryRef = useRef(query);
   queryRef.current = query;
+  // Wer schon gesucht hat, leert mit ⌫ das Feld: ein Druck zu viel (oder die gehaltene Taste) löscht dann keinen Block.
+  const searched = useRef(false);
   useEffect(() => {
     const doc = ref.current?.ownerDocument;
     const off = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
@@ -3524,7 +3561,7 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
       const next = e.target instanceof HTMLInputElement ? (e.key === "ArrowDown" ? 0 : all.length - 1) : i + (e.key === "ArrowDown" ? 1 : -1);
       if (next < 0) ref.current?.querySelector<HTMLInputElement>(".bx2-menu-search")?.focus();
       else all[Math.min(next, all.length - 1)]?.focus();
-    } else if ((e.key === "Backspace" || e.key === "Delete") && e.target instanceof HTMLInputElement && queryRef.current === "" && editable) {
+    } else if ((e.key === "Backspace" || e.key === "Delete") && e.target instanceof HTMLInputElement && queryRef.current === "" && !searched.current && !e.repeat && editable) {
       // Griff geklickt, Suchfeld leer: ⌫/Entf löscht den Block (wie Notion; das Menü zeigt „Del“ als Kürzel)
       e.preventDefault();
       act(() => { const f = cmd.deleteBlocks(store, ids); ctrl.clearSelection(); ctrl.apply(f); }, "Delete")();
@@ -3617,7 +3654,7 @@ function BlockMenu({ id, x, y, view0, onClose, onMove }: { id: string; x: number
   return shell("Block", (
     <>
       <input className="bx2-menu-search" type="text" placeholder="Search actions…" aria-label="Search actions" value={query} autoFocus
-        autoComplete="off" spellCheck={false} onChange={(e) => setQuery(e.target.value)} />
+        autoComplete="off" spellCheck={false} onChange={(e) => { searched.current = true; setQuery(e.target.value); }} />
       {q === "" ? <div className="bx2-menu-label" data-testid="block-menu-head">{ids.length > 1 ? `${ids.length} blocks` : blockTypeLabel(b)}</div> : null}
       {groups.map((g, i) => (
         <Fragment key={g[0]!.group}>

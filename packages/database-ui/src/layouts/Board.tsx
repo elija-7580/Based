@@ -13,6 +13,7 @@ import { CardBody, cardProperties, EmptyState, GestureNote, type NoteAction, gro
 import { checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar } from "./Table.js";
 import { useRowPick } from "./rowPick.js";
+import { undoThis, type Deleted } from "../logic/undoNote.js";
 import { scoped } from "../logic/filters.js";
 import { useScrollEdges } from "../scrollEdges.js";
 import { BasedIconButton } from "@based/ui/astryx";
@@ -51,14 +52,12 @@ const Card = memo(function Card({ row, props, agent, draggable, groupID, laneID,
   );
 });
 
-function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView, touch }: {
+function Column({ group, gp, view, props, onMenu, onEditTitle, lane, touch }: {
   touch: TouchDrop | null;
   group: RowGroup; gp: PropertySchema; view: DatabaseView; props: PropertySchema[];
   onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block, el: HTMLElement) => void;
   /** In einer Bahn: deren Property und Gruppe; die Spalte wächst dann mit ihren Karten (kein eigener Scroller). */
   lane?: Lane | undefined;
-  /** Ansicht für neue Karten (in einer Bahn mit deren Wert als Filter). */
-  addView?: DatabaseView | undefined;
 }) {
   const { store, db, locked, isAgentEdit } = useDB();
   const picked = useContext(Picked);
@@ -66,7 +65,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, addView, to
   const phone = useContext(PhoneRows);
   const [over, setDrop] = useState<{ before: string | null } | null>(null);
   const drop = over ?? (touch && touch.groupID === group.id && touch.laneID === lane?.id ? touch : null);
-  const addRow = useAddRow(addView ?? view);
+  const addRow = useAddRow(view, lane);
   const appRows = hasAppRows(store, db);
   // Spalte oder Bahn, die die App schreibt: Ziehen setzte dort einen Stand, den der Lauf nicht hat.
   const fixed = locked || isAppProperty(store, db, gp.id) || !!lane && isAppProperty(store, db, lane.propertyID);
@@ -178,12 +177,6 @@ function useLanes(view: DatabaseView, result: QueryResult): { prop: PropertySche
   }, [prop, result, view, scope, engine, version]);
 }
 
-/** Neue Karte in einer Bahn bekommt deren Wert (Auswahl/Status als Filter der Ansicht; newRowValues übernimmt ihn). */
-function laneView(view: DatabaseView, prop: PropertySchema, laneID: string): DatabaseView | undefined {
-  if (!["select", "status"].includes(prop.type) || laneID === "") return undefined;
-  return scoped(view, { combinator: "and", items: [{ condition: { _0: { id: "lane", propertyID: prop.id, op: "equals", value: { options: { _0: [laneID] } } } } }] });
-}
-
 function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle, touch }: {
   touch: TouchDrop | null;
   view: DatabaseView; gp: PropertySchema; props: PropertySchema[]; prop: PropertySchema; lanes: { group: RowGroup; columns: RowGroup[] }[];
@@ -206,7 +199,7 @@ function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle, touch }: {
             </header>
             {!shut && (
               <div className="dbui-lane-cols">
-                {columns.map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} lane={{ propertyID: prop.id, id: group.id }} addView={laneView(view, prop, group.id)} touch={touch} />)}
+                {columns.map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} lane={{ propertyID: prop.id, id: group.id }} touch={touch} />)}
               </div>
             )}
           </section>
@@ -217,9 +210,16 @@ function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle, touch }: {
 }
 
 export function BoardLayout({ view, result }: { view: DatabaseView; result: QueryResult }) {
+  const { db } = useDB();
+  const gp = groupProperty(db, view);
+  if (!gp || !result.groups) return <EmptyState>Group this board by a Status or Select property (View settings → Group by).</EmptyState>;
+  return <GroupedBoard view={view} result={result} gp={gp} groups={result.groups} />;
+}
+
+/** Eigene Komponente: verliert das Board im laufenden Betrieb seine Gruppe, bleibt die Reihenfolge der Hooks gleich. */
+function GroupedBoard({ view, result, gp, groups }: { view: DatabaseView; result: QueryResult; gp: PropertySchema; groups: RowGroup[] }) {
   const { store, db, locked } = useDB();
   const lanes = useLanes(view, result);
-  const gp = groupProperty(db, view);
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const [menu, setMenu] = useState<{ rowID: string; anchor: Anchor } | null>(null);
   const [editing, setEditing] = useState<{ rowID: string; anchor: Anchor } | null>(null);
@@ -248,7 +248,7 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
       },
       drop() {
         setTouch(null);
-        if (!last || !gp || last.before === rowID) return;
+        if (!last || last.before === rowID) return;
         const position = view.sorts?.length ? undefined : last.before ? { before: last.before } : last.after ? { after: last.after } : undefined;
         if (lanes && lane !== undefined && last.laneID !== undefined) moveRowToCell(store, rowID, { propertyID: gp.id, from, to: last.groupID }, { propertyID: lanes.prop.id, from: lane, to: last.laneID }, position);
         else moveRowToGroup(store, rowID, gp.id, from, last.groupID, position);
@@ -257,18 +257,17 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
     };
   };
   // Mehrere Karten auf einmal, Spalte für Spalte wie zu sehen; am Telefon hält man die Karte zum Verschieben.
-  const order = useCallback(() => [...new Set((result.groups ?? []).flatMap((g) => g.rows.map((r) => r.id)))], [result]);
+  const order = useCallback(() => [...new Set(groups.flatMap((g) => g.rows.map((r) => r.id)))], [groups]);
   const [note, setNote] = useState<NoteAction | null>(null);
-  const [deleted, setDeleted] = useState(0);
+  const [deleted, setDeleted] = useState<Deleted | null>(null);
   const markDone = (ids: string[]) => {
     const n = completeRows(store, db, ids);
     pick.clear();
-    setDeleted(0);
-    if (n) setNote({ text: completedNote(n), label: "Undo", run: () => store.undo() });
+    setDeleted(null);
+    if (n) setNote({ text: completedNote(n), label: "Undo", run: undoThis(store) });
   };
   const pick = useRowPick(order, !locked && !phone, checkable(store, db) ? markDone : undefined);
-  useRowGestures(boardRef, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked || gp && isAppProperty(store, db, gp.id) || lanes && isAppProperty(store, db, lanes.prop.id) ? {} : { lift: () => lift(el) }) } : undefined);
-  if (!gp || !result.groups) return <EmptyState>Group this board by a Status or Select property (View settings → Group by).</EmptyState>;
+  useRowGestures(boardRef, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked || isAppProperty(store, db, gp.id) || lanes && isAppProperty(store, db, lanes.prop.id) ? {} : { lift: () => lift(el) }) } : undefined);
   const hidden = view.groupBy?.hiddenGroups ?? [];
   const hiddenNames = hidden.map((id) => ({ id, name: id === "" ? `No ${gp.name}` : gp.options?.find((o) => o.id === id)?.name ?? id }));
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
@@ -279,12 +278,12 @@ export function BoardLayout({ view, result }: { view: DatabaseView; result: Quer
   return (
     <Picked.Provider value={pick.has}>
     <div className="dbui-board-wrap" {...pick.props}>
-    {pick.ids.length ? <SelectionBar ids={pick.ids} onClear={pick.clear} onDeleted={(n) => { setNote(null); setDeleted(n); }} onDone={markDone} />
-      : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar n={deleted} onDone={() => setDeleted(0)} /> : null}
+    {pick.ids.length ? <SelectionBar ids={pick.ids} onClear={pick.clear} onDeleted={(d) => { setNote(null); setDeleted(d); }} onDone={markDone} />
+      : note ? <GestureNote note={note} onDone={() => setNote(null)} /> : deleted ? <DeletedBar deleted={deleted} onDone={() => setDeleted(null)} /> : null}
     <div className={"dbui-board" + (lanes ? " lanes" : "")} data-testid="board" onKeyDown={cardKeys} ref={boardRef} data-more-left={more.left ? "" : undefined} data-more-right={more.right ? "" : undefined}>
       {/* Die Spalte „No …“ steht nur da, wenn etwas drin liegt – leer nimmt sie dem Board den ersten Platz weg. */}
       {lanes ? <Lanes view={view} gp={gp} props={props} prop={lanes.prop} lanes={lanes.lanes} onMenu={onMenu} onEditTitle={onEditTitle} touch={touch} />
-        : result.groups.filter((g) => g.id !== "" || g.rows.length > 0).map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} touch={touch} />)}
+        : groups.filter((g) => g.id !== "" || g.rows.length > 0).map((g) => <Column key={g.id} group={g} gp={gp} view={view} props={props} onMenu={onMenu} onEditTitle={onEditTitle} touch={touch} />)}
       {hiddenNames.length > 0 && (
         <section className="dbui-board-hidden" aria-label="Hidden groups">
           <span className="dbui-field-label">Hidden groups</span>

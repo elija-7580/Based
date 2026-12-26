@@ -225,7 +225,7 @@ export const KEYMAP: readonly KeyEntry[] = [
   { id: "db.edges", label: "First or last row or column", keys: "Mod+Arrows", scope: "database", group: "Database table" },
   { id: "db.all", action: "selectAll", label: "Select all rows", keys: ACTION_KEYS.selectAll, scope: "database", group: "Database table" },
   { id: "db.done", action: "done", label: "Mark the selected rows done", keys: ACTION_KEYS.done, scope: "database", group: "Database table" },
-  { id: "db.duplicate", label: "Duplicate the row (or the selected rows)", keys: "Mod+D", scope: "database", group: "Database table" },
+  { id: "db.duplicate", label: "Duplicate the row (or the selected rows), or fill down the selected cells", keys: "Mod+D", scope: "database", group: "Database table" },
   { id: "db.delete", label: "Delete the row (or the selected rows)", keys: "Mod+Backspace", scope: "database", group: "Database table" },
   { id: "db.menu", label: "Row menu", keys: "Shift+F10", scope: "database", group: "Database table", hud: true },
   { id: "db.leave", label: "Clear the selection", keys: "Escape", scope: "database", group: "Database table" },
@@ -557,6 +557,7 @@ for (const [id, label, keys] of [
 );
 (KEYMAP as KeyEntry[]).push(
   { id: "home.retry", label: "Retry failed run", keys: "R", scope: "area", area: "Home", group: "Home" },
+  { id: "home.followUp", label: "Follow up on the selected run", keys: "F", scope: "area", area: "Home", group: "Home" },
 );
 for (let digit = 1; digit <= 9; digit++) {
   (KEYMAP as KeyEntry[]).push({ id: "find.result." + digit, label: "Open result " + digit, keys: "Ctrl+Shift+" + digit, scope: "area", area: "Quick Find", group: "Quick Find" });

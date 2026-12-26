@@ -20,6 +20,13 @@ describe("Zellbereich", () => {
     expect(decodeTSV("x\t\t")).toEqual([["x", "", ""]]);
   });
 
+  it("eine leere letzte Zelle bleibt eine Zelle: „X, leer“ füllt nicht den ganzen Bereich", () => {
+    for (const t of [[["X"], [""]], [["X"], [""], [""]], [["", ""], ["", ""]]]) expect(decodeTSV(encodeTSV(t))).toEqual(t);
+    expect(encodeTSV([[""]])).toBe("");
+    const plan = planPaste(decodeTSV(encodeTSV([["X"], [""]])), { r0: 0, r1: 1, c0: 0, c1: 0 }, ["a", "b"], [P("t", "text")]);
+    expect(plan.map((e) => e.value)).toEqual([pv("text", "X"), null]);
+  });
+
   it("Werte: Text, Zahl, Checkbox, Option nach Name; Formeln werden übersprungen", () => {
     expect(pasteValue(P("t", "text"), "Hallo")).toEqual(pv("text", "Hallo"));
     expect(pasteValue(P("n", "number"), "abc")).toBeUndefined();

@@ -39,23 +39,28 @@ export function useCompanySignIn(onDone: (device: SyncConfig | undefined) => voi
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const abort = useRef<AbortController>(undefined);
+  /** Zählt Versuche: was nach „Cancel“, einem neuen Versuch oder dem Schließen noch ankommt, meldet niemanden mehr an. */
+  const attempt = useRef(0);
   const done = useRef(onDone);
   done.current = onDone;
-  useEffect(() => () => abort.current?.abort(), []);
+  useEffect(() => () => { ++attempt.current; abort.current?.abort(); }, []);
 
   const finish = useCallback(async (flow: CompanyFlow & { server: string }, given: string) => {
+    const mine = attempt.current;
     setBusy(true);
     setError("");
     try {
       const device = await finishCompanySignIn(flow.server, flow.ticket, given);
+      if (mine !== attempt.current) return;
       abort.current?.abort();
       setCurrent(undefined);
       await done.current(device);
     } catch (e) {
+      if (mine !== attempt.current) return;
       setError(e instanceof Error ? e.message : "Could not finish the company sign-in.");
       // Im Web kam der Code von selbst: ein zweiter Versuch beginnt vorn.
       if (flow.returns) setCurrent(undefined);
-    } finally { setBusy(false); }
+    } finally { if (mine === attempt.current) setBusy(false); }
   }, []);
 
   const start: CompanySignIn["start"] = (server, begin, onError) => {
@@ -65,9 +70,11 @@ export function useCompanySignIn(onDone: (device: SyncConfig | undefined) => voi
     let popup: Window | undefined;
     try { popup = reserveCompanyWindow(); } catch (e) { return setError((e as Error).message); }
     setBusy(true);
+    const mine = ++attempt.current;
     void (async () => {
       try {
         const flow = { ...await begin(), server };
+        if (mine !== attempt.current) return popup?.close();
         abort.current?.abort();
         const stop = new AbortController();
         abort.current = stop;
@@ -79,14 +86,15 @@ export function useCompanySignIn(onDone: (device: SyncConfig | undefined) => voi
           });
         }
         await showCompanyPage(flow, popup);
-        setCurrent(flow);
+        if (mine === attempt.current) setCurrent(flow);
       } catch (e) {
         popup?.close();
+        if (mine !== attempt.current) return;
         if (onError) onError(e); else setError(e instanceof Error ? e.message : "Could not start the company sign-in.");
-      } finally { setBusy(false); }
+      } finally { if (mine === attempt.current) setBusy(false); }
     })();
   };
-  const cancel = () => { abort.current?.abort(); setCurrent(undefined); setCode(""); setError(""); };
+  const cancel = () => { attempt.current++; setBusy(false); abort.current?.abort(); setCurrent(undefined); setCode(""); setError(""); };
   const send = () => { if (current && code.trim() && !busy) void finish(current, code); };
 
   return {

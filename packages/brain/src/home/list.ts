@@ -105,6 +105,8 @@ export interface HomeListInput {
   /** Offene Benachrichtigungen als Zeilen je Entität (`inboxRows`). Was schon als Eintrag in der Liste steht (derselbe
    *  Lauf, Auftrag, dieselbe Zeile, derselbe Termin), bekommt sie angehängt; der Rest erscheint als eigener Eintrag. */
   inbox?: readonly InboxRow[];
+  /** Heutiger Titel einer Seite: eine festgehaltene Idee heißt in der Liste wie ihre Seite, auch nach dem Umbenennen. */
+  pageTitle?: (id: string) => string | undefined;
   /** Ziele (`task:<id>`, `run:<id>`), deren Benachrichtigungen noch nicht in die Liste gehören: der Auftrag steht
    *  gerade als Karte am Composer. */
   held?: ReadonlySet<string>;
@@ -200,7 +202,7 @@ export function finishedSince(agents: AgentStore, query: FinishedQuery, nowMs: n
 }
 
 /** Hängt Benachrichtigungen an die Einträge mit demselben Ziel; gibt die übrigen als eigene Einträge zurück. */
-function inboxItems(items: HomeItem[], all: readonly InboxRow[], nowMs: number, held?: ReadonlySet<string>): HomeItem[] {
+function inboxItems(items: HomeItem[], all: readonly InboxRow[], nowMs: number, held?: ReadonlySet<string>, pageTitle?: (id: string) => string | undefined): HomeItem[] {
   const rows = held?.size ? all.filter((r) => !r.items.some((n) => n.target && held.has(`${n.target.type}:${n.target.id}`))) : all;
   if (!rows.length) return [];
   const byTarget = new Map<string, InboxRow>();
@@ -217,7 +219,7 @@ function inboxItems(items: HomeItem[], all: readonly InboxRow[], nowMs: number, 
   const today = dayStart(nowMs);
   return rows.filter((r) => !used.has(r.key)).map((r) => {
     const h = r.head;
-    const it: HomeItem = { key: "inbox:" + r.key, kind: "notification", group: r.atMs >= today ? "today" : "earlier", title: h.subject ?? h.title, atMs: r.atMs, canDone: true, inboxIDs: r.ids };
+    const it: HomeItem = { key: "inbox:" + r.key, kind: "notification", group: r.atMs >= today ? "today" : "earlier", title: (h.kind === "capture" && h.target?.type === "page" && pageTitle?.(h.target.id)?.trim()) || (h.subject ?? h.title), atMs: r.atMs, canDone: true, inboxIDs: r.ids };
     const context = h.subject ? h.title : h.body;
     if (context) it.context = context;
     if (h.actor?.kind === "agent") it.agent = true;
@@ -282,7 +284,7 @@ export function homeList(i: HomeListInput): HomeList {
     all.push(it);
   }
   if (i.model) all.push(...finishedItems(i.model.done, nowMs));
-  all.push(...inboxItems(all, i.inbox ?? [], nowMs, i.held));
+  all.push(...inboxItems(all, i.inbox ?? [], nowMs, i.held, i.pageTitle));
   all.push(...(i.extra ?? []));
 
   const hidden = i.hidden ?? new Set<string>();

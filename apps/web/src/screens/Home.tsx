@@ -56,6 +56,7 @@ import { useLayoutOptions, LayoutOptionsPanel, updateLayout, workViews } from ".
 import { WorkProgress } from "../home/WorkSummary.js";
 import { workList } from "../home/overview.js";
 import { HomeAgenda } from "../home/HomeAgenda.js";
+import { settleApproval } from "../home/settleApproval.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { NeedsYou as NeedsYouRows } from "../home/NeedsYou.js";
 import { HomeList } from "../home/HomeList.js";
@@ -286,8 +287,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     return out;
   }, [composer.id, snap]);
   const allItems = useMemo(
-    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, todos: openTodos.items, todosTotal: openTodos.total, todosOpen, events, inbox, held, hidden }),
-    [now, model, briefDue, openTasks, openTodos, todosOpen, events, inbox, held, hidden],
+    () => homeList({ nowMs: now, model, due: briefDue.items, open: openTasks, todos: openTodos.items, todosTotal: openTodos.total, todosOpen, events, inbox, held, hidden, pageTitle: (id) => state.titles.get(id) }),
+    [now, model, briefDue, openTasks, openTodos, todosOpen, events, inbox, held, hidden, state.titles],
   );
 
   const [focusDay, setFocusDay] = useState<number>();
@@ -356,11 +357,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
         return;
       }
       if (how === "always" && !canRemember(n)) return;
-      if (how === "always" && snap) {
-        const rules = snap.main.permissions.rules.trim();
-        await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${n.tool}` } });
-      }
-      await rt.agents.approve(n.runID, n.callID, how !== "no");
+      await settleApproval(client, rt.agents, n, how === "no" ? "deny" : how, snap?.main.permissions.rules ?? "");
     });
 
   const stopRun = (runID: string) =>
@@ -579,7 +576,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     s.undo ??= offerUndo(undefined, () => { setToast(undefined); return back(); }, { label: "Marked done", redo: again, valid: () => s.items.length > 0 });
     const show = (settled: boolean) => {
       const one = s.items[0]!;
-      setToast({ text: s.items.length > 1 ? `${s.items.length} marked done` : one.it.kind === "due" && one.it.pageID && (one.marked || !settled) ? "Marked done" : "Done", streak: true, undo: () => void s.undo?.() });
+      setToast({ text: s.items.length > 1 ? `${s.items.length} marked done` : one.it.kind === "event" ? "Hidden from Home" : one.it.kind === "due" && one.it.pageID && (one.marked || !settled) ? "Marked done" : "Done", streak: true, undo: () => void s.undo?.() });
     };
     const entries: Settled[] = todo.map((it) => ({ it }));
     s.items = [...s.items, ...entries];
@@ -1094,7 +1091,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const stageArea = (
     <aside className="home-side" aria-label={batch ? "Selection" : selected || step ? "Preview" : "Projects"}>
       {batch ? <HomeBatch items={batch} onDone={() => doneMany(batch)} onClear={clearPicked} /> : selected ? (
-        <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+        <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onOpenEvent={(id) => onNavigate({ name: "calendar", event: id })} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}

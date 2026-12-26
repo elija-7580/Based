@@ -288,7 +288,7 @@ export class TasksRuntime {
   /** ModelEngine für ein Modell („anbieter/modell“ aus den Einstellungen), sonst die Vorgabe für lokale Aufträge. */
   private async modelEngine(ref: string | undefined, extra?: { tools: ToolHost; policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]["policy"] }, maxTokens?: number): Promise<ChatEngine | undefined> {
     const choice = this.config.taskModel(ref);
-    if (ref && !choice) throw new Error("Selected model unavailable. Reconnect its provider in Settings → Connections → AI models, then retry.");
+    if (ref && !choice) throw new Error("Selected model unavailable. Reconnect its provider in Settings → Models, then retry.");
     if (!choice) return undefined;
     // BSD-257: ChatGPT (Codex) läuft als Sitzung auf dem Server; API-Modelle als ModelEngine.
     const engine = await this.config.engine(choice, { ...(extra ? { tools: extra.tools, policy: extra.policy } : {}), maxTokensPerReply: maxTokens });

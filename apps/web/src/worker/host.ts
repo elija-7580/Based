@@ -15,7 +15,6 @@ import {
   renameTeamspace,
   setTeamspaceIcon,
   dropPages,
-  emptyTrash,
   insertPage,
   isBoardPage,
   isDescendant,
@@ -83,6 +82,7 @@ import type { AssetStore, StoredAsset } from "./assets.js";
 import type { ImportSummary } from "./interop.js";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
+import { isClearedPage, isUntouchedPage } from "./untouchedPage.js";
 import { PullLane } from "./pullLane.js";
 import { createWelcomePage } from "./welcomeStart.js";
 // Nur Typen: Der Code dieser Bereiche kommt mit `loadFeatures` (features.ts) bzw. `transfer` nach.
@@ -712,9 +712,19 @@ export class StoreHost {
         return true;
       }
       case "trash": return trashPages(store, this.guardDelete(c.ids, false));
+      case "trashUntouched":
+        if (store.isReadOnly || !isUntouchedPage(store, c.id)) return false;
+        // Kein Undo-Schritt: ⌘Z nimmt weiter das Letzte zurück, das jemand selbst getan hat.
+        return store.atomic("Move to Trash", () => trashPages(store, this.brain.guardDelete([c.id]).allowed).length > 0, { undoable: false });
+      case "restoreUntouched": return isClearedPage(store, c.id) ? restorePages(store, [c.id]) : undefined;
       case "restore": return restorePages(store, c.ids);
-      case "deleteForever": { const ids = this.guardDelete(c.ids, true); this.history?.forget(ids); return deleteForever(store, ids); }
-      case "emptyTrash": this.history?.forget(trashedPages(store).map((b) => b.id)); return emptyTrash(store);
+      case "deleteForever": { const ids = this.guardDelete(c.trashedOnly ? c.ids.filter((id) => store.blocks.get(id)?.trashedAt !== undefined) : c.ids, true); this.history?.forget(ids); return deleteForever(store, ids); }
+      case "emptyTrash": {
+        const only = c.ids && new Set(c.ids);
+        const ids = trashedPages(store).map((b) => b.id).filter((id) => !only || only.has(id));
+        this.history?.forget(ids);
+        return deleteForever(store, ids);
+      }
       case "drop": return dropPages(store, c.ids, c.target, c.zone);
       case "moveToSection":
         return movePages(store, c.ids, { kind: "top", section: c.section === PRIVATE_SECTION ? { kind: "private" } : { kind: "teamspace", id: c.section } });

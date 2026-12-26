@@ -163,7 +163,18 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
     {draft && <>
       <Download file={draft.file} />
       {draft.file.size <= 64 * 1024 * 1024 && <BasedButton label="Retry saving" variant="primary" onClick={() => void save(draft)} />}
-      <BasedButton label="Discard unsaved recording" variant="ghost" onClick={() => { void discardRecording(draft.id); change(undefined); }} />
+      <Discard key={draft.id} onDiscard={() => { void discardRecording(draft.id); change(undefined); }} />
     </>}
   </BasedDialog>;
+}
+
+/** Die einzige Kopie der Aufnahme: der erste Klick fragt an Ort und Stelle nach (wie „Delete forever“ im Papierkorb). */
+export function Discard({ onDiscard }: { onDiscard: () => void }) {
+  const [asking, setAsking] = useState(false);
+  if (!asking) return <BasedButton label="Discard unsaved recording" variant="ghost" onClick={() => setAsking(true)} />;
+  return <>
+    {/* „Keep“ steht dort, wo eben geklickt wurde: ein Doppelklick verwirft nichts. */}
+    <BasedButton label="Keep recording" variant="ghost" onClick={() => setAsking(false)} />
+    <BasedButton label="Discard forever" variant="danger" onClick={onDiscard} />
+  </>;
 }

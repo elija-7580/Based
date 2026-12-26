@@ -22,6 +22,18 @@ describe("place", () => {
   });
 });
 
+describe("Tage um den 29. Februar", () => {
+  it.each([[2025, 2], [2025, 3], [2026, 2], [2026, 3], [2024, 2], [2100, 2]])("Monatsblatt %i-%i: 42 verschiedene Tage am Stück", (y, m) => {
+    const days = monthGrid(y, m, 1).map((c) => c.iso);
+    expect(new Set(days).size).toBe(42);
+    days.forEach((d, i) => { if (i) expect(Date.parse(d) - Date.parse(days[i - 1]!)).toBe(86_400_000); });
+  });
+  it("zählt im echten Jahr", () => {
+    expect([shiftDay("2025-02-28", 1), shiftDay("2025-03-01", -1), shiftDay("2024-02-28", 1), shiftDay("2026-01-31", 365), shiftDay("0099-12-31", 1)])
+      .toEqual(["2025-03-01", "2025-02-28", "2024-02-29", "2027-01-31", "0100-01-01"]);
+  });
+});
+
 describe("Menüs", () => {
   const entries: MenuEntry[] = [{ heading: "Group" }, { label: "Alpha", run }, { label: "Beta", disabled: true, run }, { separator: true }, { label: "Bravo", run }];
   it("überspringt Überschriften, Trenner und gesperrte Einträge, läuft um", () => {

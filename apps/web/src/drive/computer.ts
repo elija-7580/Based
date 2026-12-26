@@ -41,15 +41,16 @@ export async function listComputer(folder = "", bound?: ComputerServer, signal?:
   })), truncated: listing.truncated };
 }
 
-export async function readComputer(entry: CloudEntry): Promise<File> {
+export async function readComputer(entry: CloudEntry, bound?: ComputerServer): Promise<File> {
   const [root, ...parts] = pathSegments(entry.id);
   if (!root || !parts.length || entry.folder) throw new Error("Choose a file.");
-  const response = await computerRequest("file?" + new URLSearchParams({ root, path: parts.join("/") }));
+  const response = await computerRequest("file?" + new URLSearchParams({ root, path: parts.join("/") }), undefined, bound);
   return new File([await response.blob()], entry.name);
 }
 
-export async function saveComputer(folder: string, filename: string, hash: string) {
+/** `bound`: der Server, dessen Ordner bestätigt wurde. Ist inzwischen ein anderer verbunden, wird nichts gespeichert. */
+export async function saveComputer(folder: string, filename: string, hash: string, bound?: ComputerServer) {
   const [root, ...parts] = pathSegments(folder);
   if (!root) throw new Error("Choose a folder.");
-  await computerRequest("save", { confirmed: true, root, folder: parts.join("/"), filename, hash });
+  await computerRequest("save", { confirmed: true, root, folder: parts.join("/"), filename, hash }, bound);
 }

@@ -134,8 +134,14 @@ class CalDavStore {
    * auf ein langsames Konto zu warten; seine Termine kommen mit dem nächsten `loadEvents`, das dann von selbst läuft.
    */
   async eventsBetween(fromMs: number, toMs: number, partial = false): Promise<CalendarEvent[]> {
-    if (!this.state.accounts.length) return [];
-    return (await this.events<{ events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, partial)).events;
+    return (await this.rangeBetween(fromMs, toMs, partial)).events;
+  }
+
+  /** Wie `eventsBetween`, dazu die Konten, deren Termine in genau diesem Fenster fehlen (sonst gälte ihre Zeit als frei). */
+  async rangeBetween(fromMs: number, toMs: number, partial = false): Promise<{ events: CalendarEvent[]; problems: readonly CalDavProblem[] }> {
+    if (!this.state.accounts.length) return { events: [], problems: NONE };
+    const r = await this.events<{ events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, partial);
+    return { events: r.events, problems: problemsOf(r) };
   }
 
   /** Ein Werkzeug des Servers ausführen (Anlegen, Ändern, Löschen aus der Ansicht); danach neu laden. */
@@ -144,6 +150,11 @@ class CalDavStore {
     // Was vorher oder währenddessen gefragt wurde, kennt die Änderung womöglich nicht: danach neu fragen statt mitlesen.
     const r = await this.call<{ text: string; isError: boolean }>("POST", "/calendar/v1/tool", { name, input, view: true }).finally(() => { this.asking.clear(); });
     // Auch nach einem Fehler neu laden: wurde der Termin woanders geändert, steht danach die neue Fassung im Kalender.
+    // Eine Antwort ohne klares „ging“ (abgeschnitten, fremde Seite eines Proxys) ist kein gespeicherter Termin.
+    if (typeof r?.text !== "string" || typeof r.isError !== "boolean") {
+      void this.loadEvents().catch(() => undefined);
+      throw new Error("The server did not confirm the change. Check your calendar before you try again.");
+    }
     if (r.isError) { void this.loadEvents().catch(() => undefined); throw new Error(r.text.replace(/^Calendar failed: /, "")); }
     await this.loadEvents();
     return r.text;

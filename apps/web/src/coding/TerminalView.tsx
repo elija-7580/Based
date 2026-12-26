@@ -31,7 +31,15 @@ export function TerminalView({ model, sessionId }: { model: CodingModel; session
       fit.fit();
       const { url, token } = model.client.opts;
       const ws = new WebSocket(url.replace(/\/+$/, "").replace(/^http/, "ws") + `/coding/terminal/${encodeURIComponent(sessionId)}`);
-      ws.onopen = () => ws.send(JSON.stringify({ type: "auth", token, cols: term.cols, rows: term.rows }));
+      // Vor der Anmeldung Getipptes wartet und geht dann vollständig hinaus. Verworfen bliebe vom Befehl nur das Ende übrig.
+      let early: string[] | undefined = [];
+      const type = (data: string) => ws.send(JSON.stringify({ type: "input", data }));
+      ws.onopen = () => {
+        ws.send(JSON.stringify({ type: "auth", token, cols: term.cols, rows: term.rows }));
+        const typed = early?.join("");
+        early = undefined;
+        if (typed) type(typed);
+      };
       ws.onmessage = (e) => {
         const m = JSON.parse(String(e.data)) as { type: string; data?: string; code?: number; message?: string };
         if (m.type === "output" && m.data) term.write(m.data);
@@ -46,7 +54,7 @@ export function TerminalView({ model, sessionId }: { model: CodingModel; session
         else if (e.code === 1006) setError("Could not reach the terminal on the server. Is the local server running (Settings → Sync & server)?");
         else setEnded(true);
       };
-      const input = term.onData((data) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "input", data })); });
+      const input = term.onData((data) => { if (early) early.push(data); else if (ws.readyState === WebSocket.OPEN) type(data); });
       const resize = term.onResize(({ cols, rows }) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "resize", cols, rows })); });
       const ro = new ResizeObserver(() => { try { fit.fit(); } catch { /* unsichtbar */ } });
       ro.observe(el);

@@ -12,6 +12,7 @@ import { BasedPhoneRow, BasedReviewCard } from "@based/ui/astryx";
 import { feel } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
 import { ApprovalDetails, useApprovalDetails } from "../home/ApprovalDetails.js";
+import { settleApproval } from "../home/settleApproval.js";
 import { canAlwaysAllow } from "../home/projectPolicy.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import type { Review } from "../inbox/approval.js";
@@ -131,8 +132,7 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
         if (!review) throw new Error("This request changed. Read it again.");
         await client.agents<string>({ op: "reviewRequest", id: review.id, revision: review.revision, ok: allow });
       } else {
-        if (always) await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${needs.tool}` } });
-        await tasksRuntime(client).agents.approve(needs.runID, needs.callID, allow);
+        await settleApproval(client, tasksRuntime(client).agents, { ...needs, args: input }, always ? "always" : allow ? "allow" : "deny", rules);
       }
       feel(allow ? "success" : "light");
       onAnswered(allow);

@@ -179,7 +179,8 @@ export function AnswerImage({ src, alt }: { src: string; alt: string }) {
   const source = imageSource(src, ASSET_URL_PREFIX);
   if (source.kind === "data") return <Picture src={source.src} alt={alt} testID="answer-image" />;
   if (source.kind === "asset") return <AssetImage src={source.src} alt={alt} />;
-  if (source.kind === "remote") return <RemoteImage src={source.src} host={source.host} alt={alt} />;
+  // Die Zustimmung gilt für diese eine Adresse: Mit einer anderen beginnt das Bild wieder bei der Frage.
+  if (source.kind === "remote") return <RemoteImage key={source.src} src={source.src} host={source.host} alt={alt} />;
   return <span className="answer-note">{alt ? `Image: ${alt}` : "Image"}</span>;
 }
 

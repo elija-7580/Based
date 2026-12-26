@@ -21,7 +21,8 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
   if (sort === "name") entries.sort((a,b) => (state.titles.get(a.id) ?? "").localeCompare(state.titles.get(b.id) ?? ""));
   const [restored, setRestored] = useState<string[]>([]);
   const [error, setError] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  // Die Frage gilt für genau diese Seiten; was währenddessen in den Papierkorb kommt, bleibt liegen.
+  const [confirm, setConfirm] = useState<string[]>();
   // BSD-505: „Delete forever“ an einer Zeile fragt in der Zeile nach (wie „Empty Trash“) – ein Klick löscht nichts.
   const [asking, setAsking] = useState<string | undefined>();
   const list = useRef<HTMLUListElement>(null);
@@ -45,10 +46,10 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
       batch.clear();
     } catch { setError(true); }
   };
-  const empty = () => {
-    setConfirm(false);
-    setEmptying(items.length);
-    void client.command({ op: "emptyTrash" }).finally(() => setEmptying(undefined));
+  const empty = (ids: string[]) => {
+    setConfirm(undefined);
+    setEmptying(ids.length);
+    void client.command({ op: "emptyTrash", ids }).finally(() => setEmptying(undefined));
   };
   return (
     <div className="content">
@@ -59,11 +60,11 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
           ) : items.length && forever && !query ? (
             confirm ? (
               <span className="actions">
-                <BasedButton label={`Delete ${items.length} forever`} variant="danger" onClick={empty} />
-                <BasedButton label="Cancel" variant="ghost" onClick={() => setConfirm(false)} />
+                <BasedButton label={`Delete ${confirm.length} forever`} variant="danger" onClick={() => empty(confirm)} />
+                <BasedButton label="Cancel" variant="ghost" onClick={() => setConfirm(undefined)} />
               </span>
             ) : (
-              <BasedButton label="Empty Trash" onClick={() => setConfirm(true)} />
+              <BasedButton label="Empty Trash" variant="danger" onClick={() => setConfirm(items.map((e) => e.id))} />
             )
           ) : null}
         </AreaActions>
@@ -71,7 +72,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
         {error && <p role="alert">Couldn’t update Trash. Try again.</p>}
         {!!restored.length && <section role="status">Restored {restored.length} <BasedButton label="Undo" onClick={() => void restore(restored, true)} /></section>}
         {!!items.length && <section className="trash-head" aria-label="Trash filters">
-          <BasedField label="Search Trash" type="search" value={query} onChange={value => { setConfirm(false); setQuery(value); }} />
+          <BasedField label="Search Trash" type="search" value={query} onChange={value => { setConfirm(undefined); setQuery(value); }} />
           <BasedPicker label="Sort" value={sort} options={[{ id: "recent", label: "Recently deleted" }, { id: "name", label: "Name" }]} onChange={setSort} />
           {batch.controls}
           {!!batch.ids.length && <BasedButton label="Restore selected" onClick={() => void restore(batch.ids)} />}
@@ -92,7 +93,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
                   </button>
                   {asking === e.id ? (
                     <span className="actions" data-asking={e.id}>
-                      <BasedButton label="Delete forever" variant="danger" ariaLabel={`Delete “${title}” forever`} onClick={() => { setAsking(undefined); void client.command({ op: "deleteForever", ids: [e.id] }); }} />
+                      <BasedButton label="Delete forever" variant="danger" ariaLabel={`Delete “${title}” forever`} onClick={() => { setAsking(undefined); void client.command({ op: "deleteForever", ids: [e.id], trashedOnly: true }); }} />
                       <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(undefined)} />
                     </span>
                   ) : (

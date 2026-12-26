@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { approvalKey, behindModal } from "./approval.js";
+import { approvalKey, behindMenu, behindModal } from "./approval.js";
 
 const k = (key: string, o: Partial<KeyboardEvent> = {}) => ({ key, shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...o });
 
@@ -21,5 +21,11 @@ describe("Freigabe per Taste", () => {
     const card = {} as Element;
     const doc = (...dialogs: boolean[]) => ({ querySelectorAll: () => dialogs.map((holds) => ({ contains: () => holds })) }) as unknown as Document;
     expect([behindModal(card, doc()), behindModal(card, doc(false)), behindModal(card, doc(true))]).toEqual([false, true, false]);
+  });
+  it("hinter „More“ der Leiste und einer Auswahlliste ohne Popover gelten sie auch nicht", () => {
+    let asked = "";
+    behindMenu({ querySelector: (sel: string) => { asked = sel; return null; } } as unknown as Document);
+    expect(asked).toContain("[data-key-layer]");
+    expect(asked).toContain(".nf-layer");
   });
 });

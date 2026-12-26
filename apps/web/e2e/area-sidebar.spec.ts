@@ -32,11 +32,14 @@ test("Calendar zeigt seine eigene Spalte neben der Leiste, der Seitenbaum bleibt
   // Warten, bis der lokale Kalender geladen ist. Dann jede Zeile per Pfeiltaste erreichen.
   const local = area.getByRole("checkbox", { name: "Based", exact: true });
   await expect(local).toBeChecked();
+  // Seit 26.12.2026 (Befund 55) stehen Calendar, Meetings und Voice notes zuoberst, die Kalender darunter.
+  const places = page.getByTestId("area-family");
+  await places.getByRole("button", { name: "Calendar", exact: true }).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(places.getByRole("button", { name: "Meetings", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(places.getByRole("button", { name: "Voice notes", exact: true })).toBeFocused();
   await local.focus();
-  await page.keyboard.press("ArrowDown");
-  await expect(area.getByRole("button", { name: "Meetings", exact: true })).toBeFocused();
-  await page.keyboard.press("ArrowDown");
-  await expect(area.getByRole("button", { name: "Voice notes", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
   await expect(area.getByRole("button", { name: "Connect a calendar" })).toBeFocused();
   await page.keyboard.press("Enter");

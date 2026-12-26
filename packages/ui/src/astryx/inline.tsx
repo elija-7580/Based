@@ -26,7 +26,8 @@ export interface BasedInlineFormProps {
   testID?: string;
 }
 
-const TEXT = "input:not([type=checkbox], [type=radio]), textarea, [contenteditable=true]";
+// Ein verstecktes Feld (Dateiauswahl) nimmt keinen Fokus: der bliebe sonst draußen, und Escape schlösse nichts.
+const TEXT = "input:not([type=checkbox], [type=radio], [type=file], [hidden]), textarea, [contenteditable=true]";
 
 const holdsText = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TEXT)].some((f) =>
   (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement ? (f.type === "search" ? "" : f.value) : f.textContent ?? "").trim() !== "");

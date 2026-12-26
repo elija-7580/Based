@@ -48,8 +48,12 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   // „invite“ (24.12.2026): Einmal-Code eines Mitglieds (Einladung oder Zurücksetzen); die Adresse steckt im Code.
   const companyName = useCompanyLabel(url, join && byAccount && (mode === "account" || mode === "invite"));
   const ready = byAccount ? !second.missing && !!password && (mode === "invite" ? !!code.trim() : !!login.trim() && (mode === "account" || !!code.trim())) : !!token.trim();
+  /** Eine andere Adresse ist ein anderer Server: was für den vorigen eingegeben wurde, geht nie an den neuen, und eine
+   *  Firmen-Anmeldung, die dort noch läuft, öffnet hier nichts mehr. */
+  const forget = () => { setPassword(""); setCode(""); second.reset(); company.cancel(); };
   useInvitation((incoming) => {
     if (busy) return;
+    forget();
     setJoin(true);
     setError("error" in incoming ? incoming.error : "");
     setUrl("config" in incoming ? incoming.config.url : "");
@@ -58,6 +62,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const changeAddress = (input: string) => {
     const pair = parsePairingLink(input);
     const badLink = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    forget();
     setUrl(pair?.url ?? (badLink ? "" : input));
     setToken(pair?.token ?? "");
     setError(badLink ? "Invalid or insecure link. Create a new link on the other device." : "");
@@ -158,7 +163,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         {pairing.code ? <PairingCode {...pairing} /> : null}
         {error || company.error ? <p role="alert" className="t-desc dialog-error">{error || company.error}</p> : null}
         {!pairing.code ? <footer className="tour-actions">
-          <BasedButton label="Back" type="button" variant="ghost" disabled={waiting} onClick={() => { if (company.waiting) return company.cancel(); setJoin(false); changeAddress(""); setMode("token"); setChosen(false); setPassword(""); setCode(""); }} />
+          <BasedButton label="Back" type="button" variant="ghost" disabled={waiting} onClick={() => { if (company.waiting) return company.cancel(); setJoin(false); changeAddress(""); setMode("token"); setChosen(false); }} />
           {company.waiting ? null : <BasedButton label={!byAccount ? "Connect" : mode === "recover" ? "Reset password" : mode === "invite" ? "Set password and sign in" : "Sign in"} type="submit" variant="primary" busy={busy} disabled={waiting || !url.trim() || !ready} />}
         </footer> : null}
       </form> : <div className="welcome-choices">

@@ -15,6 +15,9 @@ import type { SyncConfig } from "../../worker/protocol.js";
 import "../pairing.css";
 import { Snippet } from "./parts.js";
 
+/** Kennung einer Anmeldung: Server und Token. */
+export const sessionKey = (server: SyncConfig): string => server.url + "\n" + server.token;
+
 type Step = "on" | "scan" | "off" | "codes" | "connect" | "disconnect";
 
 /** Wiederherstellungs-Codes gibt es nur einmal zu sehen: der Dialog schließt allein über „I saved them“. */
@@ -57,11 +60,28 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
 
   const latest = useRef(server);
   latest.current = server;
+  // Dialoge, Passwort, Code und Einrichtung gehören zu einer Anmeldung. Wechselt sie, fängt alles leer an.
+  // Nur schon ausgestellte Wiederherstellungs-Codes bleiben stehen: es gibt sie dieses eine Mal zu sehen, die alten gelten nicht mehr.
+  const session = sessionKey(server);
+  const [owner, setOwner] = useState(session);
+  if (owner !== session) {
+    setOwner(session);
+    setTwo(undefined);
+    setCompany(undefined);
+    setStep(undefined);
+    setCurrent("");
+    setCode("");
+    setSetup(undefined);
+    setBusy(false);
+    setError("");
+    second.reset();
+  }
   const asked = useRef(0);
   const load = useCallback(async () => {
     const mine = ++asked.current;
-    const [t, c] = await Promise.all([twoFactorState(latest.current), companySelf(latest.current)]);
-    if (mine !== asked.current) return;
+    const from = latest.current;
+    const [t, c] = await Promise.all([twoFactorState(from), companySelf(from)]);
+    if (mine !== asked.current || sessionKey(latest.current) !== sessionKey(from)) return;
     setTwo(t);
     setCompany(c);
   }, [server.url, server.token]);
@@ -69,28 +89,36 @@ export function useSignInSecurity(server: SyncConfig, { ownCodes = false, onChan
   const changed = async () => { await load(); onChanged?.(); };
 
   const browser = useCompanySignIn(async () => { setStep(undefined); await changed(); });
+  const { cancel } = browser;
+  const stop = useRef(cancel);
+  stop.current = cancel;
+  useEffect(() => () => stop.current(), [session]);
   const open = (next: Step) => { setStep(next); setCurrent(""); setCode(""); setError(""); second.reset(); browser.cancel(); };
   const close = () => { if (!busy && !browser.busy) { browser.cancel(); setStep(undefined); setSetup(undefined); } };
-  const run = async (work: () => Promise<void>, fallback: string) => {
+  /** `work` fragt den Server und gibt zurück, was danach zu tun ist; nach einem Wechsel der Anmeldung geschieht das nicht mehr. */
+  const run = async (work: () => Promise<() => void | Promise<void>>, fallback: string) => {
     if (busy) return;
+    const mine = () => sessionKey(latest.current) === session;
     setBusy(true);
     setError("");
-    try { await work(); } catch (e) { setError(second.explain(e, fallback)); } finally { setBusy(false); }
+    try { const then = await work(); if (mine()) await then(); }
+    catch (e) { if (mine()) setError(second.explain(e, fallback)); }
+    finally { if (mine()) setBusy(false); }
   };
   const name = company?.label ?? "your company";
   const submit = () => {
-    if (step === "scan") return void run(async () => { const r = await confirmTwoFactor(server, code); setStep(undefined); setSetup(undefined); setCodes(r.recoveryCodes); await changed(); }, "Could not turn on two-step sign-in.");
+    if (step === "scan") return void run(async () => { const r = await confirmTwoFactor(server, code); setCodes(r.recoveryCodes); return async () => { setStep(undefined); setSetup(undefined); await changed(); }; }, "Could not turn on two-step sign-in.");
     if (!current || second.missing) return;
     if (step === "on") return void run(async () => {
       // Der QR-Rechner (~20 kB) kommt erst hier, zugleich mit der Antwort des Servers: das Bild steht mit dem Dialog da.
       const [next, qr] = await Promise.all([startTwoFactor(server, current, second.value), import("../../shell/qr.js").catch(() => undefined)]);
       let image: string | undefined;
       try { image = qr?.qrDataURL(next.uri); } catch { image = undefined; }
-      setSetup({ ...next, qr: image }); setStep("scan"); setCurrent("");
+      return () => { setSetup({ ...next, qr: image }); setStep("scan"); setCurrent(""); };
     }, "Could not start the setup.");
-    if (step === "off") return void run(async () => { await stopTwoFactor(server, current, second.value); setStep(undefined); await changed(); }, "Could not turn off two-step sign-in.");
-    if (step === "codes") return void run(async () => { const r = await newTwoFactorCodes(server, current, second.value); setStep(undefined); setCodes(r.recoveryCodes); await changed(); }, "Could not create recovery codes.");
-    if (step === "disconnect") return void run(async () => { await disconnectCompany(server, current, second.value); setStep(undefined); await changed(); }, "Could not disconnect the company sign-in.");
+    if (step === "off") return void run(async () => { await stopTwoFactor(server, current, second.value); return async () => { setStep(undefined); await changed(); }; }, "Could not turn off two-step sign-in.");
+    if (step === "codes") return void run(async () => { const r = await newTwoFactorCodes(server, current, second.value); setCodes(r.recoveryCodes); return async () => { setStep(undefined); await changed(); }; }, "Could not create recovery codes.");
+    if (step === "disconnect") return void run(async () => { await disconnectCompany(server, current, second.value); return async () => { setStep(undefined); await changed(); }; }, "Could not disconnect the company sign-in.");
     if (step === "connect" && !browser.waiting) {
       setError("");
       browser.start(server.url, () => startCompanyConnect(server, current, second.value), (e) => setError(second.explain(e, "Could not start the company sign-in.")));

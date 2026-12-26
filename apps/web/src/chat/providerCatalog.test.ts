@@ -51,6 +51,33 @@ describe("Auswahl nach Anbieter", () => {
     expect(calls).toHaveLength(4);
   });
 
+  it("neuer Schlüssel: weder die gemerkte noch die gerade kommende Liste des alten bleibt", async () => {
+    const { config, fetch } = await setup();
+    await config.loadCatalogs(false, fetch);
+    expect(config.catalogModels().map((m) => m.ref)).toEqual(["openai/gpt-other"]);
+    let reply!: () => void;
+    const slow = (async (url: string, init?: RequestInit) => { await new Promise<void>((r) => { reply = r; }); return fetch(url, init); }) as typeof globalThis.fetch;
+    const loading = config.loadCatalogs(true, slow);
+    await new Promise((r) => setTimeout(r, 5));
+    await config.saveProvider("openai", { baseURL: "https://api.openai.com/v1", models: ["gpt-mine"] }, "synthetic-new-key");
+    expect(config.catalogModels()).toEqual([]);
+    reply();
+    await loading;
+    expect(config.catalogModels()).toEqual([]);
+  });
+
+  it("nicht lesbare Ablage heißt nicht „kein Schlüssel“", async () => {
+    let locked = true;
+    const store = new SecretStore(memoryKV());
+    await store.setSecret("ai:openai", "synthetic-key");
+    const config = new AiConfig({ storage: undefined, secrets: () => ({ hasSecret: async (k: string) => { if (locked) throw new Error("locked"); return store.hasSecret(k); } }) as unknown as SecretStore });
+    await config.load();
+    expect(config.getState()).toMatchObject({ keysUnreadable: true, hasKey: { openai: false } });
+    locked = false;
+    await config.load();
+    expect(config.getState()).toMatchObject({ keysUnreadable: false, hasKey: { openai: true } });
+  });
+
   it("ohne Schlüssel keine Anfrage; Ollama ohne eingetragenes Modell wird nicht von selbst angesprochen", async () => {
     const { config, calls, fetch } = await setup({ key: false });
     await config.loadCatalogs(false, fetch);

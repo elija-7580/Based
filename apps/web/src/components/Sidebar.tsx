@@ -22,13 +22,13 @@ import { SYNC_LABEL, syncText } from "../shell/syncText.js";
 import { openPageWindow } from "../desktop.js";
 import { asNewTabs, asSplit } from "../shell/newTabIntent.js";
 import { download } from "../shell/download.js";
-import { ancestorsInOutline, dropZone, flattenSidebar, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
+import { ancestorsInOutline, dropZone, flattenSidebar, mayDrop, openPages, pickRows, recentRows, rowIndexOf, type SidebarRow } from "../shell/sidebarModel.js";
 import { mailUnread } from "../mail/alerts.js";
 import { isMemberSession } from "../shell/members.js";
 import { guestKeepsTrash, guestMayEdit, guestWorkspaceName, isGuest, leaveGuest } from "../shell/guest.js";
 import { collapsedSections, expandedPages, recentPages, sidebarNavPrefs, startPage, syncConfig } from "../shell/storage.js";
 import { AreaFamily, useAreaColumnRoom, useAreaSubFilled } from "../shell/areaSidebar.js";
-import { TasksPlaces, TeamPlaces } from "../shell/areaPlaces.js";
+import { CalendarPlaces, TasksPlaces, TeamPlaces } from "../shell/areaPlaces.js";
 import { AREA_FAMILY, areaParent, cleanNavPrefs, foldRail, RAIL_PITCH, RAIL_PITCH_NAMED, hideNav, moveNav, NAV, navAvailable, navPlace, navRoute, pinNav, shownLayout, showNav, unpinNav, type NavID, type NavPrefs } from "../shell/sidebarNav.js";
 import { applySidebar, isSidebarToggle, SIDEBAR_MAX, SIDEBAR_MIN, sidebarSize } from "../shell/sidebarSize.js";
 import { assetsLabel } from "../assetBridge.js";
@@ -40,7 +40,7 @@ import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
 import { PageTile } from "./PageTile.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { HybridImportPill } from "./NotionHybrid.js";
-import { movedText, movedToTrash, runUndoable } from "../shell/pageUndo.js";
+import { movedText, runUndoable, trashPages } from "../shell/pageUndo.js";
 import { beginDock } from "../shell/docking.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 import { openOverlay } from "@based/ui/native";
@@ -155,12 +155,15 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   // The worker publishes its new outline asynchronously. Do not reopen a Home
   // page during the interval between Move to Trash and that publication.
   const removingHome = useRef<string | undefined>(undefined);
-  const trashPages = (ids: string[]) => {
+  const moveToTrash = (ids: string[]) => {
     const target = homePage && ids.includes(homePage) ? homePage : undefined;
     if (target) removingHome.current = target;
-    void client.command({ op: "trash", ids }).finally(() => {
+    const open = activeID && ids.includes(activeID) ? activeID : undefined;
+    void trashPages(client, ids, open).then((gone) => {
       if (target && removingHome.current === target) removingHome.current = undefined;
+      if (!gone && open) openPage(open);
     });
+    if (open) onNavigate({ name: "home" });
   };
   const onHome: Props["onHome"] = goHome ? () => {
     setPinned(false);
@@ -316,12 +319,15 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     if (title !== (titles.get(id) ?? "")) void runUndoable(client, { op: "rename", id, title });
   }, [client, titles]);
 
+  const dropAllowed = (id: string, row: SidebarRow, zone: "before" | "inside" | "after") => mayDrop(outline, id, row, zone, (x) => guestAccess(x) !== "read");
   const onDragOver = (e: DragEvent<HTMLElement>, row: SidebarRow) => {
     if (!dragging.current || !e.dataTransfer.types.includes(DRAG_TYPE)) return;
-    e.preventDefault();
-    e.dataTransfer.dropEffect = "move";
     const rect = e.currentTarget.getBoundingClientRect();
     const zone = row.kind === "page" ? dropZone(e.clientY - rect.top, rect.height, !row.database) : "inside";
+    // Auf sich selbst bleibt erlaubt: ein paar Pixel gezogen und losgelassen ist ein Klick (onDrop).
+    if (!(row.kind === "page" && row.id === dragging.current) && !dropAllowed(dragging.current, row, zone)) { if (drop) setDrop(undefined); return; }
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
     if (drop?.key !== row.key || drop.zone !== zone) setDrop({ key: row.key, zone });
   };
   const onDrop = (e: DragEvent<HTMLElement>, row: SidebarRow) => {
@@ -341,8 +347,11 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
         if (releasedAsClick(e)) open(id);
         return;
       }
+      if (!dropAllowed(id, row, zone)) return;
       if (zone === "inside") setExp((s) => s.add(row.id));
       void runUndoable(client, { op: "drop", ids: [id], target: row.id, zone }, zone === "inside" ? movedText(1, titles.get(row.id) || "Untitled") : undefined);
+    } else if (!dropAllowed(id, row, zone)) {
+      return;
     } else if (row.kind === "header" && row.section) {
       void runUndoable(client, { op: "moveToSection", ids: [id], section: row.section }, movedText(1, row.label));
     } else if (row.kind === "teamspace") {
@@ -538,6 +547,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   const familyRows = (familyOf?.own ? [] : familyOf?.children ?? []).flatMap((id) => (id === "calls" ? (meetings ? [meetings] : []) : listed(id) ? [entries[id]] : []));
   // Die Zeile zurück zum Bereich nur, wenn es ihn auf diesem Kanal und mit diesen Einstellungen gibt.
   const ownPlaces = familyOf?.parent === "team" || familyOf?.parent === "tasks";
+  const calendarPlaces = familyOf?.parent === "calendar" && navCommandVisible("calls") && navAvailable("calendar", { advanced, ai });
   const familyHead = !!familyOf && !subFilled && !ownPlaces && navAvailable(familyOf.parent, { advanced, ai });
   // Highlight the parent unless the destination has its own row.
   for (const [child, parent] of [
@@ -785,8 +795,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           <BasedNavRow label={TODAY_NAME} icon={<Icon name="board" size={16} />} current={route.name === "home"} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />
         </AreaFamily>
       ) : null}
-      {familyOf?.parent === "team" ? <TeamPlaces snap={state.agents} route={route} onNavigate={onNavigate} /> : familyOf?.parent === "tasks" ? <TasksPlaces snap={state.agents} route={route} onNavigate={onNavigate} ai={ai} /> : null}
-      {familyOf && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (
+      {familyOf?.parent === "team" ? <TeamPlaces snap={state.agents} route={route} onNavigate={onNavigate} /> : familyOf?.parent === "tasks" ? <TasksPlaces snap={state.agents} route={route} onNavigate={onNavigate} ai={ai} /> : calendarPlaces ? <CalendarPlaces route={route} onNavigate={onNavigate} /> : null}
+      {familyOf && !calendarPlaces && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (
         <AreaFamily label={entries[familyOf.parent].name}>
           {!familyHead ? null : <BasedNavRow label={familyOf.label} icon={<Icon name={entries[familyOf.parent].icon} size={16} />} current={!openChild} onClick={entries[familyOf.parent].go} testID={"family-" + familyOf.parent} />}
           {/* Neben Unterseiten ohne Zeichen (Reiter von Tasks und Agents) stehen auch diese Zeilen ohne. */}
@@ -857,10 +867,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           onCopyLinks={() => void copyPageLinks([...picked])}
           onTrash={() => {
             const ids = [...picked];
-            trashPages(ids);
-            movedToTrash(ids, activeID && ids.includes(activeID) ? activeID : undefined, client);
             clearPicked();
-            if (activeID && ids.includes(activeID)) onNavigate({ name: "home" });
+            moveToTrash(ids);
           }}
         />
       ) : menu ? (
@@ -889,11 +897,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           dashboard={ai}
           quickMoves={(outline?.nodes[menu.id]?.parent === undefined ? outline?.sections ?? [] : []).filter((x) => x.id !== menuSection).map((x) => ({ id: x.id, label: `Move to ${x.name}` }))}
           onQuickMove={(section) => void runUndoable(client, { op: "moveToSection", ids: [menu.id], section }, movedText(1, outline?.sections.find((x) => x.id === section)?.name ?? "Private"))}
-          onTrash={() => {
-            trashPages([menu.id]);
-            movedToTrash([menu.id], activeID === menu.id ? menu.id : undefined, client);
-            if (activeID === menu.id) onNavigate({ name: "home" });
-          }}
+          onTrash={() => moveToTrash([menu.id])}
         />
       ) : null}
       {moving && state.outline ? <MoveDialog client={client} state={state} ids={moving} onClose={() => setMoving(undefined)} onMoved={() => clearPicked()} /> : null}
@@ -1076,22 +1080,34 @@ function HeadAction({ id, className, size, title, testID, expanded, onClick, chi
   return <button type="button" className={className} data-size={size} aria-label={{ create: "Create", search: "Search", more: "More areas" }[id]} aria-haspopup={expanded === undefined ? undefined : "menu"} aria-expanded={expanded} title={title} data-testid={testID} data-nav-id={id === "more" ? undefined : id} onClick={(e) => onClick(e.currentTarget)}>{children}</button>;
 }
 
+/** Kontextmenü einer Seite: der erste Eintrag hat den Fokus, ↑↓ wandern, Escape und Klick daneben schließen; Escape gibt den Fokus an den Auslöser zurück. */
+function useMenuKeys(ref: { current: HTMLElement | null }, onClose: () => void) {
+  const close = useRef(onClose);
+  close.current = onClose;
+  useEffect(() => {
+    const opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : undefined;
+    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
+    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) close.current(); };
+    const keys = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") { close.current(); opener?.focus({ preventScroll: true }); return; }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      const items = [...(ref.current?.querySelectorAll<HTMLElement>("[role^=menuitem]") ?? [])], i = items.indexOf(document.activeElement as HTMLElement);
+      if (!items.length) return;
+      e.preventDefault();
+      items[e.key === "ArrowDown" ? (i + 1) % items.length : (i <= 0 ? items.length : i) - 1]?.focus();
+    };
+    document.addEventListener("mousedown", away);
+    document.addEventListener("keydown", keys);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", keys); };
+  }, [ref]);
+}
+
 function BulkMenu({ menu, count, guest, allFavorite, onClose, onFavorite, onDuplicate, onMove, onOpenTabs, onCopyLinks, onTrash }: {
   menu: Menu; count: number; guest: "edit" | "read" | undefined; allFavorite: boolean; onClose: () => void;
   onFavorite: (on: boolean) => void; onDuplicate: () => void; onMove: () => void; onOpenTabs: () => void; onCopyLinks: () => void; onTrash: () => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const away = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(); };
-    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [onClose]);
+  useMenuKeys(ref, onClose);
   const item = (label: string, icon: IconName, run: () => void) => (
     <button type="button" role="menuitem" className="menu-item" onClick={() => { onClose(); run(); }}>
       <Icon name={icon} size={16} />
@@ -1174,7 +1190,7 @@ function MoreMenu({ at, onClose, children }: { at: { x: number; y: number }; onC
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [onClose]);
   const pos = useMenuInWindow(ref, at);
-  return <div ref={ref} role="group" aria-label="More areas" className="menu" style={pos} data-testid="rail-more-menu">{children}</div>;
+  return <div ref={ref} role="group" aria-label="More areas" className="menu" data-key-layer="" style={pos} data-testid="rail-more-menu">{children}</div>;
 }
 
 function NavMenu({ menu, shown, searchTop, advanced, ai, prefs, onClose, onPin, onUnpin, onHide, onToggle, onLower, onReset }: {
@@ -1297,21 +1313,7 @@ function PageMenu({ menu, guest, favorite, canNest, onClose, onFavorite, onRenam
   onQuickMove: (section: string) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    ref.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const away = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) onClose();
-    };
-    const esc = (e: globalThis.KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("mousedown", away);
-    document.addEventListener("keydown", esc);
-    return () => {
-      document.removeEventListener("mousedown", away);
-      document.removeEventListener("keydown", esc);
-    };
-  }, [onClose]);
+  useMenuKeys(ref, onClose);
   const item = (label: string, icon: IconName, run: () => void) => (
     <button type="button" role="menuitem" className="menu-item" onClick={() => {
       onClose();

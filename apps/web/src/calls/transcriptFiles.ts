@@ -108,7 +108,7 @@ export function parseTranscript(name: string, source: string): Cue[] {
 /** Preserve the original notes, recording and summary. The caller confirms the transcript replacement. */
 export function importTranscript(store: WorkspaceStore, id: string, cues: readonly Cue[], expected: readonly TranscriptSegment[]) {
   const info = meetingInfo(store, id);
-  if (!info || isTrashed(store, id) || store.isReadOnly || ["recording", "processing"].includes(info.status)
+  if (!info || isTrashed(store, id) || store.isReadOnly || ["recording", "paused", "processing"].includes(info.status)
     || JSON.stringify(meetingTranscript(store, id)) !== JSON.stringify(expected)) {
     throw new Error("The meeting has changed. Reopen it and choose your file again.");
   }

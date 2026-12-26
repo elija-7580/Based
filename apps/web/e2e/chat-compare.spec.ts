@@ -17,6 +17,9 @@ for (const theme of ["light", "dark"]) test(`Compare models and keep one answer 
   await page.locator("main").getByRole("button", { name: "More", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Compare models/ }).click();
   await page.getByLabel("Comparison prompt").fill("Why ü@🌿?");
+  // Was je Aufruf kostet, ist nie vorausgewählt.
+  await expect(page.getByRole("button", { name: "Send to models" })).toBeDisabled();
+  for (const model of ["First", "Second"]) await page.getByTestId("compare-models").getByRole("checkbox", { name: "compatible/" + model }).check();
   await page.getByRole("button", { name: "Send to models" }).click();
   const dialog = page.getByTestId("compare-models");
   await expect(dialog).toContainText("First answer");

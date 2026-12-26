@@ -88,11 +88,13 @@ export function ArtifactWorkspace({ scope, sources, client, children, inputID, h
   };
   const revise = inputID ? (item: Artifact, selection: string, instruction: string) => {
     const el = document.getElementById(inputID);
-    if (!(el instanceof HTMLTextAreaElement)) return;
+    if (!(el instanceof HTMLTextAreaElement)) return true;
     // A draft (including whitespace or a slash command) always belongs to the user.
-    if (!el.value) fillComposer(inputID, revisionPrompt(item, selection, !!project) + instruction);
+    const free = !el.value;
+    if (free) fillComposer(inputID, revisionPrompt(item, selection, !!project) + instruction);
     if (!el.getClientRects().length) select(undefined);
     requestAnimationFrame(() => el.focus());
+    return free;
   } : undefined;
 
   const panel = selected && index >= 0 && <ArtifactPanel key={JSON.stringify([scope, index])} scope={scope} project={!!project}

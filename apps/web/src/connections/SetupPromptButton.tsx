@@ -11,7 +11,7 @@ export function SetupPrompt({ text, disabled }: { text: string; disabled?: boole
     <p className="t-desc conn-setup-prompt" data-testid="setup-prompt">
       <BasedButton variant="secondary" label={copied ? "Copied" : "Copy setup prompt"} disabled={disabled ?? false}
         onClick={() => void copyText(text).then(setCopied)} />
-      <span>Let an AI that can use your browser do the setup. You sign in and paste the secret yourself.</span>
+      <span>Let an AI that can use your browser do the setup. You sign in, create the secret and paste it yourself.</span>
     </p>
   );
 }

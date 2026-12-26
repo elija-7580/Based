@@ -48,7 +48,17 @@ export function chooseNode(bundled: NodeInfo | undefined, shell: () => Promise<N
 const SETTINGS_KEY = "based.localServer";
 const TOKEN_SECRET = "local-server-token";
 
-export type LocalServerStatus = "off" | "starting" | "running" | "failed" | "unavailable";
+export type LocalServerStatus = "off" | "starting" | "running" | "stopping" | "failed" | "unavailable";
+
+/** So lange darf ein Prozess zum Beenden brauchen; danach steht in den Einstellungen, dass er vielleicht noch läuft. */
+const STOP_MS = 10_000;
+const STILL_RUNNING = "The local server hasn't confirmed that it stopped. Quit Based to make sure it ends.";
+/** `true`, sobald `p` fertig ist (auch mit Fehler); `false` nach `ms`. */
+function within(p: Promise<unknown>, ms: number): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([p.then(() => true, () => true), new Promise<boolean>((r) => { timer = setTimeout(() => r(false), ms); })])
+    .finally(() => clearTimeout(timer));
+}
 
 export interface NodeInfo { ok: boolean; path: string | undefined; version: string | undefined; message: string; /** BSD-414: die mit der App gelieferte Node */ bundled?: boolean }
 export interface CliState { installed: boolean; target: string | undefined; message: string | undefined; busy: boolean }
@@ -74,6 +84,8 @@ export interface LocalServerState {
   icloudDevice: string | undefined;
   /** BSD-449: selbst gewählter Backup-Ordner (absolut); ohne: ~/Documents/<Kanal-Ordner>. */
   backupDir: string | undefined;
+  /** Die letzte Änderung ließ sich nicht speichern: sie gilt nur, bis Based beendet wird. */
+  unsaved?: boolean;
 }
 
 /** BSD-334: Standard-Ordner in iCloud Drive (macOS); BSD-455: Based Beta nimmt „Based Beta“. */
@@ -180,7 +192,12 @@ export function newToken(random: (a: Uint8Array) => Uint8Array = (a) => crypto.g
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-interface Child { kill(): Promise<void> }
+interface Child {
+  kill(): Promise<void>;
+  /** Erfüllt, wenn die Hülle das Ende des Prozesses gemeldet hat. `kill` allein ist nur der Auftrag dazu. */
+  closed: Promise<void>;
+  stopping: boolean;
+}
 
 function readSettings(): { cloudFolders: CloudFolder[]; enabled: boolean; tailnet: boolean; icloud: boolean; icloudDevice: string | undefined; backupDir: string | undefined } {
   try {
@@ -211,8 +228,13 @@ class LocalServer {
     cli: { installed: false, target: undefined, message: undefined, busy: false },
   };
   private listeners = new Set<() => void>();
-  private child: Child | undefined;
+  /** Gestartete Prozesse, deren Ende noch nicht gemeldet ist (im Normalfall höchstens einer). */
+  private children = new Set<Child>();
+  /** Der Start, der gerade gilt. */
   private starting: Promise<void> | undefined;
+  /** Der letzte begonnene Start, auch ein überholter: Starts und Stopps laufen nacheinander. */
+  private lastStart: Promise<void> = Promise.resolve();
+  /** Zählt bei jedem Start und Stopp hoch. Nur der jüngste Auftrag gilt; ein überholter startet nichts mehr. */
   private generation = 0;
 
   getState = (): LocalServerState => this.state;
@@ -230,7 +252,8 @@ class LocalServer {
   /** Siehe `__basedLocalServerTest` (nur E2E). */
   testPatch(patch: Partial<LocalServerState> & { token?: string }) {
     const { token, ...rest } = patch;
-    if (token !== undefined) this.tokenOverride = token;
+    // Das Token aus der Ablage gehört zum eigenen Server, nie zu einer vorgegebenen Adresse.
+    this.tokenOverride = token ?? this.tokenOverride ?? newToken();
     this.set(rest);
   }
 
@@ -340,45 +363,41 @@ class LocalServer {
         icloud: patch.icloud ?? this.state.icloud, icloudDevice: patch.icloudDevice ?? this.state.icloudDevice,
         backupDir: "backupDir" in patch ? patch.backupDir : this.state.backupDir,
       }));
+      this.set({ ...patch, unsaved: false });
     } catch {
-      // nur für diese Sitzung
+      // Gilt für diese Sitzung; die Einstellungen sagen, dass es nach dem Neustart wieder anders ist.
+      this.set({ ...patch, unsaved: true });
     }
-    this.set(patch);
+  }
+
+  /** Läuft er oder startet er gerade? Einer, der beendet wird, zählt nicht mehr. */
+  private live(): boolean {
+    return !!this.starting || [...this.children].some((c) => !c.stopping);
+  }
+
+  /** Neue Einstellungen gelten erst nach einem Neustart. Ein aus- oder abgeschalteter Server bleibt aus. */
+  private async restart(): Promise<void> {
+    if (this.live()) await this.launch();
   }
 
   /** BSD-315: im Tailnet erreichbar (Neustart des laufenden Servers). */
   async setTailnet(on: boolean): Promise<void> {
     this.save({ tailnet: on });
-    if (on && isTauri() && !this.child && !this.starting) {
-      await this.setEnabled(true);
-      return;
-    }
-    if (this.child || this.starting) {
-      await this.stop();
-      this.set({ status: "off" });
-      await this.start();
-    }
+    if (on && isTauri() && !this.live()) await this.setEnabled(true);
+    else await this.restart();
   }
 
   /** BSD-334: iCloud-Sync an/aus (Neustart des laufenden Servers); die Gerätekennung entsteht beim ersten Einschalten. */
   async setICloud(on: boolean): Promise<void> {
     const device = this.state.icloudDevice ?? "mac-" + [...globalThis.crypto.getRandomValues(new Uint8Array(4))].map((b) => b.toString(16).padStart(2, "0")).join("");
     this.save({ icloud: on, icloudDevice: device });
-    if (this.child || this.starting) {
-      await this.stop();
-      this.set({ status: "off" });
-      await this.start();
-    }
+    await this.restart();
   }
 
   /** BSD-449: Backup-Ordner wählen (`undefined` = Standardordner); der laufende Server startet damit neu. */
   async setBackupDir(dir: string | undefined): Promise<void> {
     this.save({ backupDir: dir?.startsWith("/") ? dir.replace(/\/+$/, "") || "/" : undefined });
-    if (this.child || this.starting) {
-      await this.stop();
-      this.set({ status: "off" });
-      await this.start();
-    }
+    await this.restart();
   }
 
   /** BSD-449: Ordnerdialog (Tauri); `undefined` = abgebrochen oder nicht in der Hülle. */
@@ -392,10 +411,9 @@ class LocalServer {
   /** BSD-334: Stand des Ordner-Syncs im lokalen Server. */
   folderSync() { return this.call<{ dir: string; device: string; lastRound: number | null; error: string | null }>("GET", "/folder-sync"); }
 
+  /** Wirft, wenn die Liste nicht zu lesen ist: eine leere hieße „kein Gerät hat Zugang“. */
   async devices(): Promise<{ id: string; name: string; createdAt: number; lastSeenAt?: number }[]> {
-    if (!this.state.url) return [];
-    const r = await fetch(`${this.state.url}/devices`, { headers: { Authorization: `Bearer ${await this.token()}` } });
-    return r.ok ? ((await r.json()) as { devices: { id: string; name: string; createdAt: number; lastSeenAt?: number }[] }).devices : [];
+    return (await this.call<{ devices: { id: string; name: string; createdAt: number; lastSeenAt?: number }[] }>("GET", "/devices")).devices;
   }
 
   /** BSD-274: Backups des lokalen Servers. */
@@ -411,9 +429,11 @@ class LocalServer {
   backupPreview(name: string) { return this.call<{ pages: { added: number; changed: number; removed: number }; damaged?: { readable: number; expected: number; skipped: number } }>("GET", `/backups/${encodeURIComponent(name)}/preview`); }
   backupRestore(name: string) { return this.call<{ before?: string; pages: { added: number; changed: number; removed: number }; missing?: string[] }>("POST", `/backups/${encodeURIComponent(name)}/restore`); }
 
+  /** Wirft, wenn der Server das Gerät nicht entfernt hat. Ein unbekanntes Gerät (404) ist schon weg. */
   async removeDevice(id: string): Promise<void> {
-    if (!this.state.url) return;
-    await fetch(`${this.state.url}/devices/${encodeURIComponent(id)}`, { method: "DELETE", headers: { Authorization: `Bearer ${await this.token()}` } });
+    if (!this.state.url) throw new Error("The local server isn't running.");
+    const r = await fetch(`${this.state.url}/devices/${encodeURIComponent(id)}`, { method: "DELETE", headers: { Authorization: `Bearer ${await this.token()}` } });
+    if (!r.ok && r.status !== 404) throw new Error(`The local server answered ${r.status}.`);
   }
 
   availableCloudFolders() {
@@ -424,8 +444,8 @@ class LocalServer {
     if (!isTauri()) return;
     const enabled = this.state.enabled || cloudFolders.length > this.state.cloudFolders.length;
     this.save({ cloudFolders, enabled });
-    if (this.child || this.starting) await this.stop();
-    if (enabled) await this.start();
+    if (enabled) await this.launch();
+    else await this.stop();
   }
 
   async setEnabled(on: boolean): Promise<void> {
@@ -441,17 +461,40 @@ class LocalServer {
 
   start(): Promise<void> {
     if (!isTauri()) return Promise.resolve();
-    if (this.child || this.starting) return this.starting ?? Promise.resolve();
+    if (this.live()) return this.starting ?? Promise.resolve();
+    return this.launch();
+  }
+
+  /** Startet den Server; ein laufender wird vorher beendet. */
+  private launch(): Promise<void> {
     const generation = ++this.generation;
-    this.starting = this.spawn(generation).finally(() => {
+    const before = this.lastStart;
+    const run = Promise.resolve().then(async () => {
+      await within(before, STOP_MS);
+      // Meldet der alte sein Ende nicht, startet der neue trotzdem: Er löst einen eigenen Vorgänger am Port selbst ab.
+      await this.endChildren();
+      if (generation === this.generation) await this.spawn(generation);
+    }).finally(() => {
       if (generation === this.generation) this.starting = undefined;
     });
-    return this.starting;
+    this.starting = run;
+    this.lastStart = run;
+    this.set({ status: "starting", error: undefined, url: undefined, tailnetUrls: undefined, log: [] });
+    return run;
+  }
+
+  /** Prozesse beenden; `true`, wenn die Hülle jedes Ende gemeldet hat. */
+  private async endChildren(children: Iterable<Child> = this.children): Promise<boolean> {
+    const ended = await Promise.all([...children].map((c) => {
+      c.stopping = true;
+      void c.kill().catch(() => undefined);
+      return within(c.closed, STOP_MS);
+    }));
+    return ended.every(Boolean);
   }
 
   private async spawn(generation: number): Promise<void> {
     const active = () => this.generation === generation;
-    this.set({ status: "starting", error: undefined, url: undefined, log: [] });
     try {
       const [{ Command }, path] = await Promise.all([import("@tauri-apps/plugin-shell"), import("@tauri-apps/api/path")]);
       // Node prüfen (ein eigener Prozess) und nebenher Orte und Token holen – nichts davon hängt voneinander ab.
@@ -489,12 +532,10 @@ class LocalServer {
       let failure: string | undefined;
       const fail = (error: string) => {
         if (!active()) return;
-        const child = this.child;
-        this.child = undefined;
         this.starting = undefined;
         ++this.generation;
         this.set({ status: "failed", error, url: undefined, tailnetUrls: undefined });
-        void child?.kill().catch(() => undefined);
+        void this.endChildren();
       };
       cmd.stdout.on("data", (line: string) => {
         if (!active()) return;
@@ -514,15 +555,26 @@ class LocalServer {
       cmd.stderr.on("data", (line: string) => {
         if (active()) this.set({ log: [...this.state.log, line].slice(-20) });
       });
+      let closed!: () => void;
+      const child: Child = { kill: async () => undefined, closed: new Promise((r) => { closed = r; }), stopping: false };
       cmd.on("close", (e: { code: number | null }) => {
-        if (!active()) return;
-        this.child = undefined;
-        fail(`The local server stopped (exit ${e.code ?? "?"}). ${failure ?? failureLine(this.state.log)}`.trim());
+        this.children.delete(child);
+        closed();
+        // Kam das Ende erst nach der Wartezeit, stimmt „Off“ jetzt.
+        if (this.state.status === "stopping" && this.state.error === STILL_RUNNING && this.children.size === 0) this.set({ status: "off", error: undefined });
+        if (active()) fail(`The local server stopped (exit ${e.code ?? "?"}). ${failure ?? failureLine(this.state.log)}`.trim());
       });
       cmd.on("error", (e: string) => fail(e));
-      const child = await cmd.spawn();
-      if (!active()) { await child.kill().catch(() => undefined); return; }
-      this.child = child;
+      this.children.add(child);
+      try {
+        const spawned = await cmd.spawn();
+        child.kill = () => spawned.kill();
+      } catch (e) {
+        this.children.delete(child);
+        throw e;
+      }
+      // Inzwischen überholt: nur diesen Prozess beenden, ein neuerer läuft vielleicht schon.
+      if (!active()) { await this.endChildren([child]); return; }
       // Spawning a process is not readiness. Mail and Calendar need an address and a usable token.
       if (this.state.status === "starting") await new Promise<void>((resolve) => {
         const timer = setTimeout(() => fail("The local server did not become ready in 30 seconds. Try starting it again."), 30000);
@@ -535,18 +587,24 @@ class LocalServer {
       });
     } catch (e) {
       if (!active()) return;
-      this.child = undefined;
       this.set({ status: "failed", error: e instanceof Error ? e.message : String(e) });
     }
   }
 
+  /** Beenden. „Off“ steht erst da, wenn der Prozess wirklich weg ist. */
   async stop(): Promise<void> {
-    ++this.generation;
+    const generation = ++this.generation;
+    const starting = this.starting;
     this.starting = undefined;
-    const c = this.child;
-    this.child = undefined;
-    this.set({ status: isTauri() ? "off" : "unavailable", url: undefined, tailnetUrls: undefined });
-    await c?.kill().catch(() => undefined);
+    if (!isTauri()) { this.set({ status: "unavailable", url: undefined, tailnetUrls: undefined }); return; }
+    const busy = !!starting || this.state.status === "stopping" || this.children.size > 0;
+    this.set({ status: busy ? "stopping" : "off", url: undefined, tailnetUrls: undefined, error: undefined });
+    if (!busy) return;
+    // Ein Start, der gerade einen Prozess anlegt, muss ihn erst haben, bevor man ihn beenden kann.
+    await within(this.lastStart, STOP_MS);
+    const ended = await this.endChildren();
+    if (generation !== this.generation) return;
+    this.set(ended ? { status: "off" } : { error: STILL_RUNNING });
   }
 
   /** Sync-Verbindung zu diesem Server (Adresse + Token), z. B. wenn sonst keiner eingestellt ist. */

@@ -8,17 +8,17 @@ import { syncConfig } from "../shell/storage.js";
 import { joinTarget } from "../shell/join.js";
 import { isGuest } from "../shell/guest.js";
 import type { SyncConfig } from "../worker/protocol.js";
-import { availableSlots } from "./availability.js";
+import { availableSlots, choose, NO_CHOICE, refit, type Choice, type Slot } from "./availability.js";
+import { clock } from "./planner.js";
 import { useNativeForm, type NativeForm } from "../mobile/nativeForm.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import "./booking.css";
 
-type Slot = { startMs: number; endMs: number };
 interface Link { id: string; title: string; expiresMs: number; singleUse: boolean; bookings: number }
 interface Created extends Link { url: string; count: number }
 interface Options { onClose(): void; events: readonly Slot[]; fromMs: number; incomplete?: boolean | undefined }
-const day = new Intl.DateTimeFormat(undefined, { weekday: "short", day: "numeric", month: "short" });
-const clock = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+// Tag und Uhrzeit wie im Kalender daneben, nicht in der Schreibweise des Geräts (Befund 63: „From: 09:00“ über „09:00 AM“).
+const day = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
 const hours = Array.from({ length: 24 }, (_, n) => ({ id: String(n), label: String(n).padStart(2, "0") + ":00" }));
 const durations = [15, 30, 45, 60, 90, 120].map((n) => ({ id: String(n), label: n + " min" }));
 
@@ -41,7 +41,7 @@ export function availabilityText(slots: Slot[], duration: number, zone: string) 
       if (previous?.endMs === s.startMs) previous.endMs = s.endMs;
       else ranges.push({ ...s });
     }
-    return label + "  " + ranges.map((s) => clock.format(s.startMs) + " – " + clock.format(s.endMs)).join(", ");
+    return label + "  " + ranges.map((s) => clock(s.startMs) + " – " + clock(s.endMs)).join(", ");
   })].join("\n");
 }
 
@@ -73,7 +73,9 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
   const [end, setEnd] = useState(17);
   const [weekend, setWeekend] = useState(false);
   const [singleUse, setSingleUse] = useState(true);
-  const [omit, setOmit] = useState<Set<number>>(() => new Set());
+  const [choice, setChoice] = useState<Choice>(NO_CHOICE);
+  const [lost, setLost] = useState(0);
+  const { omit } = choice;
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [manual, setManual] = useState("");
@@ -86,22 +88,25 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
   const slots = useMemo(() => availableSlots(events, fromMs, duration, start, end, 7, Date.now(), weekend),
     [events, fromMs, duration, start, end, weekend]);
   const selected = slots.filter((slot) => !omit.has(slot.startMs));
-  const changeDuration = (minutes: number) => {
-    if (omit.size) {
-      const blocked = slots.filter((slot) => omit.has(slot.startMs));
-      const future = availableSlots(events, fromMs, minutes, start, end, 7, Date.now(), weekend);
-      setOmit(new Set(future.filter((slot) => blocked.some((b) => b.startMs < slot.endMs && slot.startMs < b.endMs)).map((s) => s.startMs)));
+  // Andere Länge, andere Uhrzeiten: was gewählt war und noch passt, bleibt gewählt; was wegfällt, steht unter der Anzahl.
+  // Dasselbe gilt, wenn der Kalender daneben auf eine andere Woche geht oder sich seine Termine ändern.
+  const [fitted, setFitted] = useState({ slots, fromMs });
+  if (fitted.slots !== slots) {
+    setFitted({ slots, fromMs });
+    if (choice.seen.size) {
+      const next = refit(fitted.slots, slots, choice);
+      setChoice(next);
+      // In einer anderen Woche ist nichts verloren gegangen, die Wahl steht in ihrer Woche noch da.
+      if (fitted.fromMs !== fromMs) setLost(0);
+      else if (next.lost) setLost(next.lost);
     }
-    setDuration(minutes);
+  }
+  const change = (next: { duration?: number; start?: number; end?: number; weekend?: boolean }) => {
+    const to = { duration, start, end, weekend, ...next };
+    setLost(0);
+    setDuration(to.duration); setStart(to.start); setEnd(to.end); setWeekend(to.weekend);
   };
-  const select = (items: Slot[], include: boolean) => setOmit((current) => {
-    const next = new Set(current);
-    for (const s of items) {
-      if (include) next.delete(s.startMs);
-      else next.add(s.startMs);
-    }
-    return next;
-  });
+  const select = (items: Slot[], include: boolean) => { setLost(0); setChoice((current) => choose(slots, current, items, include)); };
   useEffect(() => {
     let active = true;
     if (server) void owner<{ configured: boolean; links: Link[] }>(server).then((data) => {
@@ -141,11 +146,12 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
   };
   const canCreate = !!title.trim() && !incomplete && !!selected.length && selected.length <= 256 && !busy;
   const none = "No free times this week. Adjust your hours or choose a later week.";
+  const gone = lost ? lost === 1 ? "1 chosen time no longer fits. Choose another one." : lost + " chosen times no longer fit. Choose others." : "";
   const unsure = "Some calendars could not be checked. Review copied times yourself. Refresh the calendar before creating a link.";
   const offline = "Connect your workspace in Sync & server to create a booking link. You can still copy times as text.";
   const open = "Anyone with the link can see your title and available times and book in Based. Based and CalDAV are checked again at booking. Calendar subscriptions reflect the current snapshot. No email is sent.";
   const setup = configured === false ? "To create a booking link, turn on the public share gate on your Based server and set its HTTPS address (BASED_SHARE_URL)." : "Checking booking access…";
-  const madeNote = created ? `${created.singleUse ? "One booking" : "Multiple bookings"} · Ends ${day.format(created.expiresMs)} at ${clock.format(created.expiresMs)}. Copy the link before closing. You can revoke access under Manage links.` : "";
+  const madeNote = created ? `${created.singleUse ? "One booking" : "Multiple bookings"} · Ends ${day.format(created.expiresMs)} at ${clock(created.expiresMs)}. Copy the link before closing. You can revoke access under Manage links.` : "";
   const linkText = (link: Link) => `${link.singleUse && link.bookings ? "Booked" : "Until " + day.format(link.expiresMs)} · ${link.bookings} booked`;
 
   const native = nativeScreens();
@@ -157,8 +163,8 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
         { id: "hours", note: zone, items: [
           { kind: "pick" as const, id: "length", label: "Length", value: String(duration), choices: durations }, { kind: "pick" as const, id: "from", label: "From", value: String(start), choices: hours.slice(0, end) },
           { kind: "pick" as const, id: "until", label: "Until", value: String(end), choices: hours.slice(start + 1) }, { kind: "toggle" as const, id: "weekend", label: "Include weekends", on: weekend }] },
-        { id: "times", title: `${selected.length} of ${slots.length} times`, ...(incomplete ? { note: unsure } : slots.length ? {} : { note: none }),
-          items: grouped(slots).map(([label, items]) => ({ kind: "chips" as const, id: "day", label, choices: items.map((s) => ({ id: String(s.startMs), label: clock.format(s.startMs), on: !omit.has(s.startMs) })) })).map((it, i) => ({ ...it, id: "day" + i })) },
+        { id: "times", title: `${selected.length} of ${slots.length} times`, ...(incomplete ? { note: unsure } : !slots.length ? { note: none } : gone ? { note: gone } : {}),
+          items: grouped(slots).map(([label, items]) => ({ kind: "chips" as const, id: "day", label, choices: items.map((s) => ({ id: String(s.startMs), label: clock(s.startMs), on: !omit.has(s.startMs) })) })).map((it, i) => ({ ...it, id: "day" + i })) },
         { id: "text", items: [{ kind: "button" as const, id: "times", label: "Share times as text", symbol: "text.bubble", ...(selected.length ? {} : { disabled: true as const }) }] },
         ...(server && configured ? [{ id: "public", title: "Booking link", note: selected.length > 256 ? "Narrow your selection to 256 times or fewer." : open, items: [
           { kind: "text" as const, id: "title", label: "Public meeting title", value: title, placeholder: "Meeting" }, { kind: "toggle" as const, id: "single", label: "Close after the first booking", on: singleUse },
@@ -175,10 +181,10 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
       else if (id.startsWith("revoke:")) setRevoke(id.slice(7));
     },
     set: (id, value, on) => {
-      if (id === "length") changeDuration(+value);
-      else if (id === "from") setStart(+value);
-      else if (id === "until") setEnd(+value);
-      else if (id === "weekend") setWeekend(!!value);
+      if (id === "length") change({ duration: +value });
+      else if (id === "from") change({ start: +value });
+      else if (id === "until") change({ end: +value });
+      else if (id === "weekend") change({ weekend: !!value });
       else if (id === "title") setTitle(String(value));
       else if (id === "single") setSingleUse(!!value);
       else if (id.startsWith("day")) select(slots.filter((s) => s.startMs === +value), !!on);
@@ -202,20 +208,21 @@ function BookingForm({ server, events, fromMs, incomplete, onClose }: Options & 
       <span className="booking-copy" data-selectable="">{created.url}</span>
     </> : <>
       <div className="booking-options">
-        <BasedPicker label="Length" options={durations} value={String(duration)} onChange={(v) => changeDuration(+v)} />
-        <BasedPicker label="From" options={hours.slice(0, end)} value={String(start)} onChange={(v) => setStart(+v)} />
-        <BasedPicker label="Until" options={hours.slice(start + 1)} value={String(end)} onChange={(v) => setEnd(+v)} />
+        <BasedPicker label="Length" options={durations} value={String(duration)} onChange={(v) => change({ duration: +v })} />
+        <BasedPicker label="From" options={hours.slice(0, end)} value={String(start)} onChange={(v) => change({ start: +v })} />
+        <BasedPicker label="Until" options={hours.slice(start + 1)} value={String(end)} onChange={(v) => change({ end: +v })} />
       </div>
-      <BasedCheck label="Include weekends" checked={weekend} onChange={setWeekend} />
+      <BasedCheck label="Include weekends" checked={weekend} onChange={(v) => change({ weekend: v })} />
       <div className="booking-options">
         <strong>{selected.length} of {slots.length} times</strong>
         {slots.length ? <BasedButton variant="ghost" label={selected.length ? "Clear selection" : "Select all"} onClick={() => select(slots, !selected.length)} /> : null}
       </div>
+      {gone ? <span className="t-desc" role="status" data-testid="booking-gone">{gone}</span> : null}
       <div className="booking-days">
         {grouped(slots).map(([label, items]) => <details key={label}>
           <summary>{label} · {items.filter((s) => !omit.has(s.startMs)).length} of {items.length}</summary>
           <BasedCheck label={"All times on " + label} checked={items.every((s) => !omit.has(s.startMs))} onChange={(v) => select(items, v)} />
-          <div className="booking-grid">{items.map((slot) => <BasedCheck key={slot.startMs} label={clock.format(slot.startMs)}
+          <div className="booking-grid">{items.map((slot) => <BasedCheck key={slot.startMs} label={clock(slot.startMs)}
             checked={!omit.has(slot.startMs)} onChange={(v) => select([slot], v)} />)}</div>
         </details>)}
         {!slots.length ? <span className="t-desc">{none}</span> : null}

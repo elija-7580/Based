@@ -3,7 +3,7 @@
 
 import { expect, it, vi } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { clock, tooTight, between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentStop, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { clock, gridDays, onDays, tooTight, between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentStop, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
 it("zeigt die Woche nur, wo jeder Tag lesbar bleibt", () => {
@@ -121,6 +121,19 @@ it("puts short events side by side when the hours are small",()=>{
   expect(place(list,d).map(p=>p.columns)).toEqual([1,1]);
   expect(place(list,d,48).map(p=>p.columns)).toEqual([2,2]);
 });
+
+it("ausgeblendete Wochenenden: ihre Termine stehen nicht zur Auswahl, was in den Freitag reicht, schon", () => {
+  const monday = new Date(2026, 11, 21).getTime(), at = (d: number, h: number) => new Date(2026, 11, d, h).getTime();
+  const item = (title: string, startMs: number, endMs: number) => ({ id: title, title, startMs, endMs, allDay: false, calendar: "c" });
+  const all = [item("Mon", at(21, 9), at(21, 10)), item("Trip", at(25, 9), at(27, 10)), item("Sat", at(26, 9), at(26, 10)), item("Sun", at(27, 9), at(27, 10))];
+  const titles = (weekends: boolean, view: "week" | "month" = "week") => onDays(all, gridDays(monday, 7, view, weekends)).map((e) => e.title);
+  expect(titles(false)).toEqual(["Mon", "Trip"]);
+  expect(titles(true)).toEqual(["Mon", "Trip", "Sat", "Sun"]);
+  expect(titles(false, "month")).toEqual(["Mon", "Trip", "Sat", "Sun"]);
+  // Zwei Tage, beide am Wochenende: dann stehen sie da.
+  expect(gridDays(new Date(2026, 11, 26).getTime(), 2, "week", false)).toHaveLength(2);
+});
+
 it("writes the time like the locale does, without a formatter per call",()=>{
   const locale=vi.spyOn(Date.prototype,"toLocaleTimeString");
   const times=[[0,0],[9,5],[12,0],[23,59]].map(([h,m])=>new Date(2026,11,25,h,m).getTime());

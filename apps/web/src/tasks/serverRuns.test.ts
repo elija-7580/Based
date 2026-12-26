@@ -11,7 +11,7 @@ describe("Zeitpläne bei geschlossener App (BSD-243 Teil 3b)", () => {
     expect(await fetchServerRuns({ url: "https://s", token: "t" }, (async () => { throw new TypeError("offline"); }) as unknown as typeof fetch)).toBe("none");
     expect(scheduleHint("server")).toContain("also start when Based is closed");
     expect(scheduleHint("server")).toContain("wait for your answer");
-    expect(scheduleHint("app-only")).toContain("Connections → AI models");
+    expect(scheduleHint("app-only")).toContain("Settings → Models");
     expect(scheduleHint(undefined)).toBe("Scheduled runs start while Based is open in this browser or app.");
   });
 });

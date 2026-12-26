@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { createMeeting, createPage, meetingInfo, meetingTranscript, MemoryPersistence, replaceTranscript, speakerName, WorkspaceStore } from "@based/core";
+import { createMeeting, createPage, meetingInfo, meetingTranscript, MemoryPersistence, replaceTranscript, speakerName, updateMeeting, WorkspaceStore } from "@based/core";
 import { exportTranscript, importTranscript, parseTranscript, TRANSCRIPT_FORMATS } from "./transcriptFiles.js";
 
 const source = [
@@ -49,5 +49,16 @@ describe("transcript interchange", () => {
     replaceTranscript(store, meeting, [{ id: "new", s: 1, e: 3, t: "Recent edit" }]);
     expect(() => importTranscript(store, meeting, cues, records)).toThrow(/changed/);
     expect(meetingTranscript(store, meeting)[0]?.t).toBe("Recent edit");
+  });
+
+  it("ersetzt kein Transkript, solange die Aufnahme läuft, pausiert oder verarbeitet wird", () => {
+    const store = new WorkspaceStore({ node: "test", persistence: new MemoryPersistence() });
+    const meeting = createMeeting(store, { parent: "b:" + createPage(store, { title: "Meeting" }), title: "Planning" });
+    for (const status of ["recording", "paused", "processing"] as const) {
+      updateMeeting(store, meeting, (m) => { m.status = status; m.transcribePending = true; m.error = "Waiting"; });
+      expect(() => importTranscript(store, meeting, cues, [])).toThrow(/changed/);
+      expect(meetingInfo(store, meeting)).toMatchObject({ status, transcribePending: true, error: "Waiting" });
+      expect(meetingTranscript(store, meeting)).toEqual([]);
+    }
   });
 });

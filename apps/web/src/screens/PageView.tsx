@@ -50,8 +50,9 @@ import { copyWithNote } from "../components/CopyNote.js";
 import { routeToHash, type PaneHistory, type Route } from "../shell/router.js";
 import { FIND_EVENT, type ShortcutAction } from "../shell/shortcuts.js";
 import { slots } from "../slots.js";
-import { stopTypedAhead, takeFreshPage, takeTypedAhead } from "../shell/freshPage.js";
-import { movedToTrash } from "../shell/pageUndo.js";
+import { stopTypedAhead, takeFreshPage, takeTypedAhead, editable } from "../shell/freshPage.js";
+import { typeInto } from "./typedRest.js";
+import { trashPages } from "../shell/pageUndo.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 
@@ -417,7 +418,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
       stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
       board,
-      trash: guestReadOnly ? undefined : () => { void client.command({ op: "trash", ids: [pageID] }); movedToTrash([pageID], pageID, client); onNavigate({ name: "home" }); },
+      trash: guestReadOnly ? undefined : () => { void trashPages(client, [pageID], pageID).then((gone) => { if (!gone) onOpenPage(pageID); }); onNavigate({ name: "home" }); },
       edited,
     } : undefined,
   });
@@ -625,7 +626,7 @@ function TrashedBanner({ client, pageID, trash, onDeleted }: { client: StoreClie
       <span>This page is in the Trash.</span>
       {asking ? (
         <span ref={actions} className="actions" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setAsking(false); } }}>
-          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" onClick={() => { void client.command({ op: "deleteForever", ids: [pageID] }); onDeleted(); }} />
+          <BasedButton label="Delete forever" variant="danger" ariaLabel="Delete this page forever" onClick={() => { void client.command({ op: "deleteForever", ids: [pageID], trashedOnly: true }); onDeleted(); }} />
           <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(false)} />
         </span>
       ) : (
@@ -830,7 +831,7 @@ function pageCommands(actions: PageActions | undefined) {
 }
 
 /** Dasselbe Menü für die iPhone-App: dort öffnet es iOS (mobile/nativeBars.ts). */
-function pageMenuEntries({ onHistory, outline, options, actions, board }: PageMenuContent): MenuEntry[] {
+export function pageMenuEntries({ onHistory, outline, options, actions, board }: PageMenuContent): MenuEntry[] {
   const { format, set } = options ?? {};
   const foot = [actions?.stats ? count(actions.stats.words, "word") : "", actions?.edited ?? ""].filter(Boolean).join(" · ");
   return [
@@ -842,6 +843,8 @@ function pageMenuEntries({ onHistory, outline, options, actions, board }: PageMe
     ...(options && !options.isDatabase ? [{ heading: "Font" }, ...FONTS.map((f) => ({ label: f.label, checked: format!.font === f.id, run: () => set!({ font: f.id }) }))] : []),
     { separator: true },
     ...(options && !options.isDatabase ? [{ label: "Small text", icon: "textSize", checked: format!.smallText, run: () => set!({ smallText: !format!.smallText }) }] : []),
+    ...(options && !options.isBoard ? [{ label: "Full width", icon: "width", checked: format!.fullWidth, run: () => set!({ fullWidth: !format!.fullWidth }) }] : []),
+    ...(options?.onHome !== undefined ? [{ label: "Show on Home", icon: "home", checked: options.onHome, run: () => set!({ hideOnHome: options.onHome }) }] : []),
     ...(options ? [{ label: "Lock page", icon: "lock", checked: format!.locked, run: () => set!({ locked: !format!.locked }) }] : []),
     ...(foot ? [{ heading: foot }] : [{ separator: true as const }]),
     ...(actions?.trash ? [{ label: "Move to Trash", icon: "trash", danger: true, run: actions.trash }] : []),
@@ -912,16 +915,6 @@ function intoBody(from: Element, detail: { at: "start" | "end"; insert?: boolean
   return host ? !host.dispatchEvent(new CustomEvent("bx:focus", { cancelable: true, detail })) : false;
 }
 
-/**
- * BSD-645: Aufgefangene Zeichen in den Text der Seite tippen – als ein „beforeinput“, so wie der Editor echtes Tippen
- * bekommt (das Modell fügt ein und setzt die Schreibmarke dahinter).
- */
-function typeIntoBody(text: string): void {
-  const node = window.getSelection()?.anchorNode;
-  const at = node instanceof Element ? node : node?.parentElement ?? document.activeElement;
-  at?.dispatchEvent(new InputEvent("beforeinput", { inputType: "insertText", data: text, bubbles: true, cancelable: true }));
-}
-
 /** Steht die Schreibmarke in der letzten Zeile des (evtl. umbrochenen) Titels? Einzeilig: immer. */
 function onLastLine(el: HTMLTextAreaElement): boolean {
   const line = parseFloat(getComputedStyle(el).lineHeight);
@@ -975,11 +968,14 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
       if (ahead.body !== undefined) {
         // Danach setzt der Editor die Schreibmarke im nächsten Bild: erst dann den Rest des Getippten dort einfügen.
         let tries = 0;
-        const inBody = () => Boolean(document.activeElement?.closest(".page-body"));
+        // Der Text dieser Seite, nicht der, in dem die Schreibmarke gerade steht (zweites Fenster daneben).
+        const body = el.closest(".page")?.querySelector(".page-body");
         const typeRest = () => {
-          if (!inBody() && ++tries < 60) return void requestAnimationFrame(typeRest);
+          const now = document.activeElement;
+          const waiting = !body?.contains(now) && (now === el || !editable(now));
+          if (el.isConnected && waiting && ++tries < 60) return void requestAnimationFrame(typeRest);
           stopTypedAhead(id);
-          if (inBody() && ahead.body) typeIntoBody(ahead.body);
+          if (ahead.body) typeInto(body, ahead.body);
         };
         const into = () => {
           if (document.activeElement !== el) return stopTypedAhead(id); // inzwischen woanders hin geklickt

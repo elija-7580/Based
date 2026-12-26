@@ -4,15 +4,23 @@
 // Das eigene Konto eines Mitglieds (24.12.2026). Mitglieder sehen nur Freigegebenes und haben keine Einstellungen;
 // dieses Menü steht deshalb unten in ihrer Leiste und auf der Seite „Nothing is shared with you yet“.
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedMenu } from "@based/ui/astryx";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSecondFactor } from "../../components/SecondFactor.js";
 import { passwordHint } from "../../shell/account.js";
 import { changeOwnPassword, memberSelf, signOutMember } from "../../shell/members.js";
 import type { SyncConfig } from "../../worker/protocol.js";
-import { useSignInSecurity } from "./SignInSecurity.js";
+import { sessionKey, useSignInSecurity } from "./SignInSecurity.js";
 
 /** Zeigt nichts, solange nicht feststeht, dass hier ein Konto angemeldet ist (Gäste über einen Link haben keines). */
 export function MemberAccount({ server, onSignedOut }: { server: SyncConfig; onSignedOut: () => void }) {
+  const session = sessionKey(server);
+  const latest = useRef(session);
+  latest.current = session;
+  // Eigener Teilbaum je Sitzung: Name, offener Dialog und Passwörter gehören zu genau einem Server.
+  return <Account key={session} server={server} onSignedOut={() => { if (latest.current === session) onSignedOut(); }} />;
+}
+
+function Account({ server, onSignedOut }: { server: SyncConfig; onSignedOut: () => void }) {
   const [login, setLogin] = useState<string>();
   useEffect(() => {
     let live = true;

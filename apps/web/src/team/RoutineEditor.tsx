@@ -68,6 +68,9 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
   const flags = /^\[mail:triage\]((?: \[(?:calendar:review|model:ollama)\])*)/.exec(form.prompt.trimStart());
   const calendar = flags?.[1]?.includes("[calendar:review]") ?? false;
   const local = flags?.[1]?.includes("[model:ollama]") ?? false;
+  // Triage braucht keine Zielseite. Steht schon eine fest, bleibt sie zu sehen: sie würde mitgespeichert, und der Lauf
+  // dürfte ohne Rückfrage dorthin schreiben.
+  const showsResult = !triage || form.resultPage !== NO_RESULT_PAGE || !!cur?.data.targetPageID;
   const instructions = triage ? form.prompt.trimStart().slice(flags?.[0].length).replace(/^ /, "") : form.prompt;
   const triagePrompt = (text: string, events: boolean, ollama: boolean) =>
     "[mail:triage]" + (events ? " [calendar:review]" : "") + (ollama ? " [model:ollama]" : "") + " " + text;
@@ -265,7 +268,7 @@ function RoutineEditorContent({ client, snap, id, preset, onClose, onNavigate }:
             ) : null}
             <DevicePicker snap={snap} value={deviceID} onChange={setDeviceID} />
             {!triage ? <p className="t-desc">{agentModel ? "Agent model" : "Run model"} · {model}</p> : null}
-            {!triage ? (
+            {showsResult ? (
               <>
                 <div className="routine-pickers">
                   <BasedPicker label="Result page" options={resultOptions} value={choosingPage ? CHOOSE : form.resultPage} defaultValue={NO_RESULT_PAGE} testID="routine-result-page"
