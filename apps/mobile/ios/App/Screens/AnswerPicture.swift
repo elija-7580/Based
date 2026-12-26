@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import QuickLook
 import SwiftUI
 
 /// A picture in an answer. What lies in the workspace stands there at once. Another address is asked only after a tap:
@@ -15,8 +14,6 @@ struct AnswerPicture: View {
     @State private var image: UIImage?
     @State private var loading = false
     @State private var failed = false
-    /// The file iOS shows large right now.
-    @State private var shown: URL?
     @Environment(\.openURL) private var openURL
 
     private static let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
@@ -27,8 +24,6 @@ struct AnswerPicture: View {
             .onAppear {
                 if let held = PagePictures.shared.held(source) { image = held } else if host == nil { load() }
             }
-            .quickLookPreview($shown)
-            .onChange(of: shown) { old, new in if new == nil, let old { ThingFiles.remove(old) } }
     }
 
     private func picture(_ image: UIImage) -> some View {
@@ -85,10 +80,11 @@ struct AnswerPicture: View {
         Haptics.shared.play(.soft)
         let name = title + ".png"
         Task {
-            shown = await Task.detached(priority: .userInitiated) { () -> URL? in
+            let file = await Task.detached(priority: .userInitiated) { () -> URL? in
                 guard let data = image.pngData(), let file = try? ThingFiles.make(name, "image/png") else { return nil }
                 do { try data.write(to: file); return file } catch { ThingFiles.remove(file); return nil }
             }.value
+            if let file { LargeFile.show(file, in: UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first) }
         }
     }
 }
