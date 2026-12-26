@@ -14,6 +14,7 @@ import {
   attachSearchIndex, heldBacklinks, isPageLike, parseObjectLink, isTrashed, MarkdownExporter, MarkdownImporter, markdownWithDateMentions, pageFormat, titleOf,
   type Author, type Block, type BoardFileInfo, type BookmarkMeta, type JSONValue, type SearchFilters, type SearchIndex, type WorkspaceStore,
 } from "@based/core";
+import { AgentStore } from "./agents/store.js";
 import { mayAppend, routineTarget } from "./agents/writeScope.js";
 import { AGENT_TYPE, getRecord, listRecords, MAIN_AGENT_ID, RUN_TYPE, updateRecord, type AgentData, type RunData } from "./agents/records.js";
 import type { ToolHost, ToolResult } from "./engine.js";
@@ -211,7 +212,7 @@ export class WorkspaceTools implements ToolHost {
       const handed = listRecords<RunData>(this.store, RUN_TYPE).filter(r => r.data.parentID === runID).length;
       if (handed >= SQUAD_HANDOFFS_MAX) return { text: `This run already handed out ${handed} parts. Finish with what is there.`, isError: true };
       const args = input !== null && typeof input === "object" && !Array.isArray(input) ? input : {};
-      return this.call(name, { ...args, parent_run: runID }, signal);
+      return this.handOut(runID, name, { ...args, parent_run: runID }, signal);
     }
     if (!def?.write) return this.call(name, input, signal);
     const run = getRecord<RunData>(this.store, RUN_TYPE, runID)?.data;
@@ -228,7 +229,7 @@ export class WorkspaceTools implements ToolHost {
     if (run.grantedCall?.name === name && canonicalEqual(run.grantedCall.arguments, input)) {
       this.store.transact("Record approved agent write", tx =>
         updateRecord<RunData>(tx, RUN_TYPE, runID, d => { delete d.grantedCall; d.writeAttempt = name; }), { undoable: false });
-      return this.call(name, input, signal, actor);
+      return this.handOut(runID, name, input, signal, actor);
     }
     if (name === "append_markdown") {
       try {
@@ -245,6 +246,11 @@ export class WorkspaceTools implements ToolHost {
     return { text: run.taskRowID ? OUTSIDE_SCOPE_ROW : OUTSIDE_SCOPE, isError: true };
   }
 
+  /** Ein Aufruf, der für diesen Lauf andere Läufe anlegen kann: sein Vermerk über fremden Text geht mit. */
+  private async handOut(runID: string, name: string, input: JSONValue, signal?: AbortSignal, actor?: Author): Promise<ToolResult> {
+    return this.call(name, input, signal, actor, (text) => new AgentStore(this.store).passForeign(runID, name, text));
+  }
+
   isWrite(name: string): boolean {
     return this.def(name)?.write ?? true;
   }
@@ -253,8 +259,11 @@ export class WorkspaceTools implements ToolHost {
     return this.defs.get(name)?.destructive === true;
   }
 
-  /** Jedes Werkzeug; `actor`: als wer geschrieben wird (sonst wie in den Optionen). */
-  async call(name: string, input: JSONValue, _signal?: AbortSignal, actor?: Author): Promise<ToolResult> {
+  /**
+   * Jedes Werkzeug; `actor`: als wer geschrieben wird (sonst wie in den Optionen). `within` schreibt etwas zur Antwort
+   * dazu, in derselben Transaktion wie das Werkzeug: gelingt das nicht, ist auch sonst nichts geschrieben.
+   */
+  async call(name: string, input: JSONValue, _signal?: AbortSignal, actor?: Author, within?: (text: string) => void): Promise<ToolResult> {
     if (this.opts.before && this.defs.has(name)) {
       try {
         await this.opts.before(name, input);
@@ -262,7 +271,7 @@ export class WorkspaceTools implements ToolHost {
         return this.failed(name, e);
       }
     }
-    const started = this.start(name, input, actor);
+    const started = this.start(name, input, actor, false, within);
     if ("text" in started) return started;
     try {
       const text = await started.pending;
@@ -330,7 +339,7 @@ export class WorkspaceTools implements ToolHost {
   }
 
   /** Prüfen und laufen lassen: fertige Antwort, oder das Promise eines wartenden Werkzeugs. */
-  private start(name: string, input: JSONValue, given: Author | undefined, approved = false): ToolResult | { pending: Promise<string> } {
+  private start(name: string, input: JSONValue, given: Author | undefined, approved = false, within?: (text: string) => void): ToolResult | { pending: Promise<string> } {
     const def = this.def(name);
     if (!def) return { text: `Unknown tool ${name}`, isError: true };
     try {
@@ -364,6 +373,7 @@ export class WorkspaceTools implements ToolHost {
       const text = this.store.withActor(actor, () => this.store.atomic(`Agent: ${name.replace(/_/g, " ")}`, () => {
         const out = def.run(args, { actor });
         if (typeof out !== "string") throw new Error(`Tool ${name} writes and waits: mark it with wait`);
+        within?.(out);
         return out;
       }));
       // Ein Schreiben, das der Store abgewiesen hat (schreibgeschützt), darf nicht als Erfolg gemeldet werden.
