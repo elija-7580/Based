@@ -6,10 +6,11 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { afterEach, expect, it, vi } from "vitest";
-import { AgentStore, answerToolRequest, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicies, companyPolicyRecord, putRecord, type CompanyPolicyData } from "@based/brain";
+import { AGENT_TYPE, AgentStore, answerToolRequest, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, companyPolicies, companyPolicyRecord, MAIN_AGENT_ID, putRecord, updateRecord, type AgentData, type CompanyPolicyData } from "@based/brain";
 import { createPage, keyOf, MemoryPersistence, WorkspaceStore, type WireRecord } from "@based/core";
 import type { SqlDatabase, SqlValue } from "@based/sync";
 import { AgentPolicy, POLICY_KEY } from "../src/agent-policy.js";
+import { RunRules } from "../src/shared-tools.js";
 import { get, post, startApp, TOKEN } from "./helpers.js";
 
 vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
@@ -127,6 +128,40 @@ it("a new server takes over the rules a device still has; peers exchange the new
   expect(companyPolicyRecord(app.sync.store)).toEqual({ v: 1, groups: { web: "deny" }, updatedAt: 2000 });
 });
 
+it("a peer whose clock runs ahead can't bring back a version the owner has replaced", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "policy-"));
+  closers.push(() => rmSync(dir, { recursive: true, force: true }));
+  const db = join(dir, "w.sqlite");
+  const first = await server({ db });
+  const ahead = { v: 1 as const, askBeforeChanges: true, updatedAt: Date.now() + 3 * 3_600_000 };
+  const from = (app: typeof first.app) => app.sync.pushDecoded({ records: [forged(ahead)], deletions: [], stamps: new Map() }, true);
+  from(first.app);
+  expect(first.app.sync.agentPolicy.current()).toEqual(ahead);
+  await first.set({ groups: { web: "deny" } });
+  const now = first.app.sync.agentPolicy.current()!;
+  // Neuer als die Fassung des anderen Servers, also übernimmt der sie auch.
+  expect(now.updatedAt).toBeGreaterThan(ahead.updatedAt);
+  from(first.app);
+  expect(first.app.sync.agentPolicy.current()).toEqual(now);
+  await closers.pop()!();
+  const second = await server({ db }, false);
+  from(second.app);
+  expect(second.app.sync.agentPolicy.current()).toEqual(now);
+  from(second.app);
+  second.app.sync.pushDecoded({ records: [forged({ v: 1, updatedAt: Number.MAX_VALUE })], deletions: [], stamps: new Map() }, true);
+  expect(second.app.sync.agentPolicy.current()).toEqual(now);
+});
+
+it("rules from a newer server restrict here too, and stay as they were sent", async () => {
+  const { app, set } = await server();
+  const newer = { v: 2, groups: { mail: "deny", later: "ask" }, updatedAt: 4000 } as unknown as CompanyPolicyData;
+  app.sync.pushDecoded({ records: [forged(newer)], deletions: [], stamps: new Map() }, true);
+  expect(app.sync.agentPolicy.current()).toEqual(newer);
+  expect(companyPolicies()).toEqual([{ v: 1, askBeforeChanges: true, groups: { mail: "deny" } }]);
+  expect((await get(`${app.url}/agents/v1/policy`)).body).toMatchObject({ policy: { askBeforeChanges: true, groups: { mail: "deny" } }, active: true, updatedAt: 4000 });
+  expect((await set({ v: 2 })).status).toBe(400);
+});
+
 it("only the owner's device brings rules to a new server", async () => {
   const { app, bearer, join } = await server();
   const phone = (await post(`${app.url}/devices`, { name: "Phone" })).body!.token as string;
@@ -182,4 +217,67 @@ it("AI apps over MCP: blocked tools fail, changes wait for a person, reading sta
   await vi.waitFor(() => expect(agents.run(late)?.data.status).toBe("failed"));
   await set({});
   expect((await call("create_page", { title: "Free again" })).text).toContain("id:");
+});
+
+it("rules for a project hold for routines, whichever way the call names the project", async () => {
+  const { app, set, mcp } = await server();
+  const agents = new AgentStore(app.sync.store);
+  agents.saveMain((d) => { d.permissions = { mode: "free", rules: "allow based.*" }; });
+  const project = agents.createProject("Launch");
+  const { call } = await mcp();
+  const routine = { name: "Morning", prompt: "Summarize", when: "daily 08:00" };
+  expect((await call("create_schedule", { ...routine, project: "Launch" })).text).not.toContain("Asked the user");
+  const own = agents.schedules()[0]!;
+  expect(own.data.projectID).toBe(project.id);
+  for (const pattern of ["Launch", project.id]) {
+    await set({ rules: `ask based.*_schedule(${pattern})` });
+    for (const ref of ["Launch", "launch", project.id]) {
+      expect((await call("create_schedule", { ...routine, name: `${pattern} ${ref}`, project: ref })).text, `${pattern} ${ref}`).toContain("Asked the user");
+    }
+    expect((await call("update_schedule", { id: own.id, enabled: false, prompt: pattern })).text).toContain("Asked the user");
+    await set({ rules: `deny based.*_schedule(${pattern})\ndeny based.update_project(${pattern})` });
+    expect((await call("create_schedule", { ...routine, project: "Launch" })).isError).toBe(true);
+    expect((await call("update_schedule", { id: own.id, enabled: false })).isError).toBe(true);
+    expect((await call("update_project", { project: "Launch", budget_eur: 5 })).isError).toBe(true);
+  }
+  expect(agents.schedules()).toHaveLength(1);
+  expect((await call("create_schedule", { ...routine, name: "Elsewhere" })).text).not.toContain("Asked the user");
+});
+
+it("a run of an own agent follows that agent's rules over MCP too", async () => {
+  const { app, mcp } = await server({}, false);
+  const store = app.sync.store, agents = new AgentStore(store);
+  agents.saveMain((d) => { d.permissions = { mode: "free", rules: "allow based.*" }; });
+  const page = createPage(store, { title: "Closed" });
+  const writer = agents.createAgent({ name: "Writer" });
+  store.transact("rules", (tx) => updateRecord<AgentData>(tx, AGENT_TYPE, writer.id, (d) => { d.permissions = { mode: "free", rules: "deny based.create_page\ndeny based.read_page(path:Closed/**)" }; }));
+  const start = (agentID: string) => agents.createRun({ kind: "subagent", status: "running", agentID, title: "Work" }).id;
+  const own = await mcp(`/mcp?run=${start(writer.id)}`), main = await mcp(`/mcp?run=${start(MAIN_AGENT_ID)}`);
+  expect((await own.call("create_page", { title: "No" })).isError).toBe(true);
+  expect((await own.call("read_page", { id: page })).isError).toBe(true);
+  await expect(own.client.readResource({ uri: `based://page/${page}` })).rejects.toThrow(/permission rules/);
+  expect((await main.call("read_page", { id: page })).isError).toBe(false);
+  // Eine Routine legt nur der Hauptagent ohne Rückfrage an, und auch er nicht, nachdem er fremden Text gelesen hat.
+  const routine = { name: "Morning", prompt: "Summarize", when: "daily 08:00" };
+  expect((await own.call("create_schedule", routine)).text).toContain("Asked the user");
+  expect((await main.call("create_schedule", routine)).text).not.toContain("Asked the user");
+  await main.call("list_meetings");
+  expect((await main.call("create_schedule", { ...routine, name: "Second" })).text).not.toContain("Asked the user");
+  await main.call("run_tool", { name: "read_meeting", args: { id: "none" } });
+  expect((await main.call("create_schedule", { ...routine, name: "Third" })).text).toContain("Asked the user");
+});
+
+it("a subscription run keeps the note about outside text after a restart and passes it on", async () => {
+  const { app, mcp } = await server({}, false);
+  const store = app.sync.store, agents = new AgentStore(store);
+  agents.saveMain((d) => { d.permissions = { mode: "free", rules: "allow based.*" }; });
+  const run = agents.createRun({ kind: "subagent", status: "running", agentID: MAIN_AGENT_ID, title: "Work" }).id;
+  const { call } = await mcp(`/mcp?run=${run}`);
+  const started = async () => /run id: ([\w-]+)/.exec((await call("assign_task", { agent: "main", task: "Go on" })).text)![1]!;
+  const before = await started();
+  await call("read_meeting", { id: "none" });
+  const after = await started();
+  expect([before, after].map((id) => agents.run(id)!.data.foreign)).toEqual([undefined, true]);
+  // Ein neu gestarteter Server beginnt ohne Speicher; der Vermerk steht am Lauf.
+  expect(new RunRules(store).askRoutine(run)).toBe(true);
 });

@@ -38,7 +38,7 @@ import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsO
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
 import { approvedKDriveTools, kDrivePermits, kDriveTools } from "./kdrive-tools.js";
 import { registerSharedAccounts } from "./shared-routes.js";
-import { runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
+import { RunRules, runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { MailRoutines } from "./mail/routines.js";
@@ -350,6 +350,7 @@ export function createApp(opts: AppOptions): App {
     if (booking.api?.list().configured) on.push(bookingTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
+  const runRules = new RunRules(sync.store);
   // Läufe und Chats über ein Abo holen ihre Werkzeuge hier; sie sollen dasselbe können wie Läufe über einen API-Schlüssel.
   const planTools = async (runID: string | null, scope: () => ConnectionScope | undefined): Promise<ToolHost | undefined> => {
     const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
@@ -922,7 +923,8 @@ export function createApp(opts: AppOptions): App {
       if (device && !app) return error("Access revoked", 401);
       const access: McpServerOptions = {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
-        refuse: (name, write) => scope && scoped(name) ? scopeRefusal(scope(), name, write) : undefined,
+        refuse: (name, asks, args) => scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined,
+        ...(run ? { askRoutine: () => runRules.askRoutine(run), onResult: (name: string, output: string) => runRules.note(run, name, output) } : {}),
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,

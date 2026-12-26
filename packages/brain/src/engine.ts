@@ -120,6 +120,8 @@ export interface ToolPolicy {
   paths?: ((ids: readonly string[]) => Promise<readonly string[]> | readonly string[]) | undefined;
   /** Persist the write intent before dispatch, including on approved resumptions. */
   beforeWrite?: (call: ToolCall) => Promise<void>;
+  /** Antwort eines Werkzeugs, bevor das Modell sie sieht (z. B. ob fremder Text darin steht). */
+  onResult?: ((call: ToolCall, result: ToolResult) => Promise<void> | void) | undefined;
   /** BSD-245, Plan-Modus: ein schreibender Aufruf, der nicht ausgeführt, sondern als Planschritt gesammelt wurde. */
   onPlanned?: ((call: ToolCall) => void) | undefined;
 }
@@ -203,7 +205,9 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
     // Letzter Blick direkt vor der Ausführung: gerade eben gesetzte Regeln gelten schon für diesen Aufruf.
     const last = companyVerdict(checked?.call ?? companyCall(call.name, call.arguments), host.isWrite(call.name));
     if (last && (last.effect === "deny" || !needsAsk)) return refused(last.reason);
-    return await raceAbort(host.call(call.name, call.arguments, signal), signal);
+    const result = await raceAbort(host.call(call.name, call.arguments, signal), signal);
+    await policy.onResult?.(call, result);
+    return result;
   } catch (e) {
     if (signal.aborted || isAbort(e)) throw new AbortError();
     return { text: e instanceof Error ? e.message : String(e), isError: true };

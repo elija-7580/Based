@@ -107,8 +107,8 @@ server stays the reference until it is switched off.
   it or deletes it comes back in `rejected`. A page that leaves the Trash is sent to guests like a page that moved
   into their area (`share_moves`), so it is back without a reload. All holders of one anonymous link are one
   principal and share that Trash. `/share/v1/me` says `ownTrash: true` on servers that do this.
-- **Storage for guests (26 Dec 2026):** `BASED_GUEST_STORAGE_MB` / `--guest-storage-mb` limits how much a guest who
-  may edit can upload in total (default `0` = no limit). Each person and each link counts for itself. Uploads that have begun count with their
+- **Storage for guests (26 Dec 2026):** a guest who may edit can upload 5 GiB in total (`BASED_GUEST_STORAGE_MB` /
+  `--guest-storage-mb`, `0` = no limit). Each person and each link counts for itself. Uploads that have begun count with their
   announced size, files the server has cleaned up no longer count, and files from before this date never did (table
   `share_asset_uploads`). Above the limit the upload answers `413` with `limit`; the page itself still syncs.
 - **Files (24 Dec 2026):** a guest reads a file when a record they can read names it, but knowing a file's SHA-256 is

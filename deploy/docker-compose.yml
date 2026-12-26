@@ -27,7 +27,7 @@ services:
       # Adresse der Based-Web-App (apps/web/INSTALL.md). Erst damit öffnen Gäste und Eingeladene eine geteilte Seite in
       # Based und können kommentieren und bearbeiten; ohne sie zeigen Teilen-Links nur die Leseansicht.
       BASED_WEB_URL: ${BASED_WEB_URL:-}
-      # Wie viel ein Gast mit Bearbeiten-Recht insgesamt hochladen darf, in MB (leer oder 0 = unbegrenzt)
+      # Wie viel ein Gast mit Bearbeiten-Recht insgesamt hochladen darf, in MB (leer = 5120, 0 = unbegrenzt)
       BASED_GUEST_STORAGE_MB: ${BASED_GUEST_STORAGE_MB:-}
       BASED_LOG_LEVEL: info
       # Stand des Backup-Dienstes für Settings → Sync & server (nur Zeit und ein festes Wort, nur lesbar)

@@ -72,6 +72,7 @@ export function clientRunBackend(client: StoreClient): AgentRunBackend {
     resolveRequest: (id, ok) => q({ op: "resolveRequest", id, ok }),
     createRun: (data) => q({ op: "createRun", data }),
     main: () => q({ op: "main" }),
+    agents: () => q({ op: "agents" }),
     projects: () => q({ op: "projects" }),
     schedules: () => q({ op: "schedules" }),
     claimSchedule: (id, nowMs) => q({ op: "claimSchedule", id, nowMs }),
