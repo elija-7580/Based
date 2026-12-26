@@ -9,9 +9,9 @@ struct ListScreen: View {
     let page: String
 
     @State private var words = ""
-    @State private var searches = false
+    @State var searches = false
     /// The group the field for a new row stands in. Nil while there is none.
-    @State private var entry: String?
+    @State var entry: String?
     @State private var draft = ""
     /// Return takes the focus for a moment. That is no farewell.
     @State private var stays = false
@@ -34,6 +34,7 @@ struct ListScreen: View {
 
     var body: some View {
         content
+            .safeAreaInset(edge: .bottom, spacing: 0) { if let picks = list?.picks { PickBar(store: store, picks: picks) } }
             .overlay(alignment: .bottom) { note }
             .animation(.snappy, value: list?.note)
             .sheet(item: Binding(get: { store.dating?.page == page ? store.dating : nil }, set: { if $0 == nil { store.dating = nil } })) { DaySheet(store: store, asked: $0) }
@@ -49,10 +50,13 @@ struct ListScreen: View {
     @ViewBuilder private var content: some View {
         if let list {
             switch list.layout {
-            case .board: board(list)
+            case .board: if let lanes = list.lanes { laneBoard(list, lanes) } else { board(list) }
             case .gallery: gallery(list)
             case .timeline: timeline(list)
-            case .calendar, nil: rows
+            case .table: table(list)
+            case .map: if let map = list.map { places(list, map) } else { rows }
+            case .form: if let form = list.form { QuestionScreen(store: store, page: page, form: form) { head(list) } } else { rows }
+            case .calendar, .chart, .dashboard, nil: rows
             }
         } else { rows }
     }
@@ -72,11 +76,7 @@ struct ListScreen: View {
     private var listing: some View {
         List {
             if let list {
-                Section {
-                    if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) }
-                    if hasControls(list) { controls(list).plainRow() }
-                    if searches { searchField.plainRow(top: 4) }
-                }
+                head(list)
                 if let notes = list.notes, !notes.isEmpty {
                     Section { ForEach(notes) { note in NoteCard(note: note) { store.act(.list, "button", note.id, $0.id) }.listRowBackground(Palette.card) } }
                 }
@@ -88,10 +88,12 @@ struct ListScreen: View {
                 }
                 if entry == Self.top, let create = list.create { Section { entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "") } }
                 if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle", figure: figure) { closeSearch(); store.act(.list, "clear") } } }
+                if let chart = list.chart { ChartSections(store: store, title: list.title, chart: chart) }
+                if let dashboard = list.dashboard { WidgetSections(store: store, dashboard: dashboard) }
                 ForEach(list.sections) { section(list, $0) }
                 if list.more == true {
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
-                        .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })")
+                        .id("more-\(list.sections.reduce(list.chart?.picked?.rows.count ?? 0) { $0 + $1.rows.count })")
                         .onAppear { store.act(.list, "more") }
                 }
             } else {
@@ -104,6 +106,14 @@ struct ListScreen: View {
     }
 
     // MARK: Head
+
+    private func head(_ list: ListModel) -> some View {
+        Section {
+            if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) }
+            if hasControls(list) { controls(list).plainRow() }
+            if searches { searchField.plainRow(top: 4) }
+        }
+    }
 
     @ViewBuilder private func scope(_ list: ListModel) -> some View {
         if let scopes = list.scopes, let first = scopes.first {
@@ -126,7 +136,7 @@ struct ListScreen: View {
     private func controls(_ list: ListModel) -> some View {
         let nameless = list.views.isEmpty && (list.tabs?.count ?? 0) < 2
         return ScreenControls(store: store, part: .list, note: root && nameless ? list.detail ?? "" : nil, tabs: list.tabs ?? [], tab: list.tab, views: list.views, tools: list.tools,
-                              find: list.views.isEmpty ? nil : "Search this list", searches: searches) {
+                              find: list.views.isEmpty || list.form != nil || list.dashboard != nil ? nil : "Search this list", searches: searches) {
             if searches { closeSearch(); store.act(.list, "search", "") } else { searches = true; focus = .search }
         } extra: { scope(list) }
     }
@@ -150,7 +160,9 @@ struct ListScreen: View {
         if section.faces == true { FaceShelf(title: section.title, rows: rows) { store.tap(.list, $0) } }
         else if section.title != nil || !rows.isEmpty {
             Section {
-                ForEach(rows) { ListRow(store: store, part: .list, row: $0, letter: page == "mail") }
+                ForEach(rows) { row in
+                    if let picks = list.picks { PickRow(store: store, row: row, on: picks.ids.contains(row.id), letter: page == "mail") } else { ListRow(store: store, part: .list, row: row, letter: page == "mail") }
+                }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
                 if let create = list.create, section.open != false {
                     if entry == section.id { entryField(create, group: section.id) } else if entry != Self.top { newButton(create, in: section.id).id(list.month != nil && section.id == list.sections.first?.id ? Self.dayEnd : "new-" + section.id) }
@@ -211,7 +223,7 @@ struct ListScreen: View {
     // MARK: Board
 
     /// Title and controls where they are no rows of a list of iOS.
-    private func top(_ list: ListModel) -> some View {
+    func top(_ list: ListModel) -> some View {
         VStack(spacing: 0) {
             if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon).padding(.horizontal, 4) }
             if hasControls(list) { controls(list) }
@@ -326,8 +338,20 @@ struct ListScreen: View {
         .buttonStyle(.borderless)
     }
 
-    private static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
-    private static let panel = RoundedRectangle(cornerRadius: 20, style: .continuous)
+    static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    static let panel = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
+    private func places(_ list: ListModel, _ map: PlacesModel) -> some View {
+        VStack(spacing: 0) {
+            top(list)
+            if entry == Self.top, let create = list.create {
+                entryField(create, group: "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+            }
+            PlaceMap(store: store, model: map).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
+        }
+        .background(Palette.ground.ignoresSafeArea())
+        .buttonStyle(.borderless)
+    }
 
     private func card(_ list: ListModel, _ row: RowModel, in section: SectionModel) -> some View {
         CardRow(store: store, row: row)
@@ -337,7 +361,7 @@ struct ListScreen: View {
             .dropDestination(for: String.self) { ids, _ in drop(ids, before: row.id, in: section) }
     }
 
-    private func drop(_ ids: [String], before: String?, in section: SectionModel) -> Bool {
+    func drop(_ ids: [String], before: String?, in section: SectionModel) -> Bool {
         // Text dragged in from another app is no row of this list.
         guard let id = ids.first, id != before, list?.sections.contains(where: { $0.rows.contains { $0.id == id } }) == true else { return false }
         Haptics.shared.play(.medium)
@@ -348,11 +372,11 @@ struct ListScreen: View {
 
     // MARK: A new row
 
-    private static let top = "\u{0}"
+    static let top = "\u{0}"
     /// The last row of the chosen day in a calendar.
     private static let dayEnd = "day-end"
 
-    private func newButton(_ create: ListModel.Create, in group: String) -> some View {
+    func newButton(_ create: ListModel.Create, in group: String) -> some View {
         Button { Haptics.shared.play(.soft); write(in: group) } label: {
             HStack(spacing: 12) {
                 SignView(name: "plus").frame(width: 28, height: 28)
@@ -364,7 +388,7 @@ struct ListScreen: View {
         .listRowBackground(Palette.card)
     }
 
-    private func entryField(_ create: ListModel.Create, group: String) -> some View {
+    func entryField(_ create: ListModel.Create, group: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "circle.dashed").font(.title3).foregroundStyle(Palette.quiet).frame(width: 28, height: 28).accessibilityHidden(true)
             TextField(create.label, text: $draft).focused($focus, equals: .entry).submitLabel(.next)
@@ -375,7 +399,7 @@ struct ListScreen: View {
         .onAppear { focus = .entry }
     }
 
-    private func write(in group: String) {
+    func write(in group: String) {
         guard entry != group else { focus = .entry; return }
         draft = ""
         withAnimation(.snappy) { entry = group }
@@ -425,7 +449,7 @@ struct ListScreen: View {
 }
 
 /// A card of the board: the row of the list with a little more room.
-private struct CardRow: View {
+struct CardRow: View {
     let store: ScreenStore
     let row: RowModel
     var body: some View {
@@ -444,7 +468,7 @@ private struct CardRow: View {
 }
 
 /// Lets a card be carried away, unless the list may only be read.
-private struct Carried: ViewModifier {
+struct Carried: ViewModifier {
     let id: String?
     func body(content: Content) -> some View {
         if let id { content.draggable(id) } else { content }

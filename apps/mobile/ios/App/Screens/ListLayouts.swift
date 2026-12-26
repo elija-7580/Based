@@ -344,7 +344,7 @@ struct SpanChart: View {
 }
 
 /// Stays at the left edge while what it lies in is pushed sideways, at most to the end of its own stretch.
-private struct Pinned: ViewModifier {
+struct Pinned: ViewModifier {
     var within: CGFloat = .infinity
     func body(content: Content) -> some View {
         content.visualEffect { [within] content, proxy in

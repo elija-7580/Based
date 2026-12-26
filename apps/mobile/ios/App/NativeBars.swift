@@ -33,6 +33,8 @@ struct BarsState: Decodable, Equatable {
     let islands: [BarsRect]?
     /// The first start and its tour fill the screen: no bars.
     let plain: Bool?
+    /// Several rows are being chosen: their own bar stands where the row at the bottom would be.
+    let picks: Bool?
     /// Its sign at the top left opens the other places.
     let workspace: String?
     /// The start of a tab. There the capsules stand at the top, one level deeper it is the way back.
@@ -133,7 +135,14 @@ final class AskAccessory: UIView {
         time.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedDigitSystemFont(ofSize: 17, weight: .semibold))
         for label in [status, time] { label.adjustsFontForContentSizeCategory = true }
         time.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        // Between the round buttons there is little room: the words give way, never the button.
+        status.adjustsFontSizeToFitWidth = true
+        status.minimumScaleFactor = 0.75
+        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         end.configuration = .borderless()
+        end.configuration?.titleLineBreakMode = .byTruncatingTail
+        end.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 10)
+        end.setContentCompressionResistancePriority(.required, for: .horizontal)
         end.accessibilityIdentifier = "native-recording-action"
         end.addAction(UIAction { [weak self] _ in self?.stop?() }, for: .touchUpInside)
         end.setContentHuggingPriority(.required, for: .horizontal)
@@ -141,6 +150,8 @@ final class AskAccessory: UIView {
         live.spacing = 10
         live.alignment = .center
         live.isLayoutMarginsRelativeArrangement = true
+        // The room below the row for the line of iOS is not part of it, or the words would stand too high.
+        live.insetsLayoutMarginsFromSafeArea = false
         live.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 6)
         for row in [idle, live] {
             row.translatesAutoresizingMaskIntoConstraints = false
@@ -168,6 +179,7 @@ final class AskAccessory: UIView {
         guard let recording = state.recording else { return }
         status.text = recording.label
         time.text = recording.time
+        time.isHidden = recording.time == nil
         dot.backgroundColor = recording.live ? .systemRed : .tertiaryLabel
         end.isHidden = recording.action == nil
         end.configuration?.title = recording.action
@@ -465,7 +477,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         if turned { item.titleView = root ? capsules : nil }
         // iOS may keep the view it was given and show it again beside a later title.
         if searched { place.isHidden = true }
-        let title = !root && (state.screen == nil ? state.showsTitle : stage.scrolled || ScreenStage.isChat(state.screen)) ? store.heading(state.screen) ?? state.title : ""
+        let title = !root && (state.screen == nil ? state.showsTitle : stage.scrolled || ScreenStage.isChat(state.screen) || state.screen == "graph" || ScreenStage.isBoard(state.screen)) ? store.heading(state.screen) ?? state.title : ""
         if item.title != title { item.title = title }
         if old == nil || turned || old?.back != state.back || old?.root != state.root { item.leftBarButtonItem = root ? nil : way(state.back) }
         if old == nil || turned || old?.actions != state.actions || old?.screen != state.screen {
@@ -569,6 +581,17 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     weak var webView: BasedWebView?
     var enabled = false
     private(set) var controller: BarsController?
+    /// The first start and its tour, over everything else.
+    private var start: StartStage?
+    private var leaving: DispatchWorkItem?
+    /// The workspace shows a sheet of its own. The start steps aside for it.
+    private var covered = false
+    /// The bars have a place to go with. During the first start they are there, but empty.
+    private(set) var isPlaced = false
+    /// The first start is on the screen. It is light, so the clock on it is dark.
+    var isStarting: Bool { start != nil && leaving == nil && !covered }
+    /// Something new stands on the screen, or has left it.
+    var changed: (() -> Void)?
     private let store = ScreenStore()
     private lazy var sheets = ScreenSheets(store: store) { [weak self] in self?.host.map { self!.top($0) } }
 
@@ -582,7 +605,9 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     /// The page starts anew: what it said before no longer has anyone who answers.
     func pageReset() {
         store.reset()
+        store.endStart()
         sheets.update()
+        begin()
     }
 
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
@@ -600,13 +625,21 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
                 // On the root, so the status bar, alerts and menus follow a look chosen in Settings. Otherwise iOS decides.
                 host?.overrideUserInterfaceStyle = state.look == "dark" ? .dark : state.look == "light" ? .light : .unspecified
                 install().show(state)
+                covered = state.covered
+                isPlaced = state.plain != true
             } else { remove() }
+            begin()
             reply(true, nil)
         case "part":
             guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
             sheets.update()
             self.controller?.redrawn()
+            if part == ScreenStore.Part.start.rawValue { begin() }
             reply(true, nil)
+        case "open":
+            // The workspace can't open windows here. Which address may leave the app it has checked (shell/support.ts).
+            guard let text = body["url"] as? String, let url = URL(string: text), url.scheme?.lowercased() == "https" else { reply(false, nil); return }
+            UIApplication.shared.open(url) { opened in reply(opened, nil) }
         case "menu":
             guard let items = BarsController.decode([BarsMenuItem].self, body["items"]),
                   let at = BarsController.decode(BarsRect.self, body["at"]), let webView else { reply(-1, nil); return }
@@ -618,6 +651,13 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply(false, nil) })
             alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in reply(true, nil) })
             top(host).present(alert, animated: true)
+        case "signin":
+            // Without an address the workspace is done with the page. The answer to the first call comes once it is closed.
+            guard let text = body["url"] as? String else { SignInWindow.shared.close(); reply(true, nil); return }
+            SignInWindow.shared.open(text, over: webView?.window) { reply(true, nil) }
+        case "print":
+            guard let html = body["html"] as? String else { reply(false, nil); return }
+            PrintSheet.shared.print(html, title: body["title"] as? String ?? "", ended: { reply($0, nil) })
         default: reply(nil, "Unknown request.")
         }
     }
@@ -677,11 +717,62 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         return made
     }
 
+    /// Shows the first start above everything that lies there, or lets it go.
+    private func begin() {
+        defer { changed?() }
+        guard let host else { return }
+        if let model = store.start {
+            leaving?.cancel()
+            leaving = nil
+            let made = start ?? StartStage(store: store)
+            if start == nil {
+                start = made
+                host.addChild(made)
+                made.view.frame = host.view.bounds
+                made.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+                made.view.alpha = 0
+                host.view.addSubview(made.view)
+                made.didMove(toParent: host)
+            }
+            host.view.bringSubviewToFront(made.view)
+            made.show(model)
+            made.view.isUserInteractionEnabled = !covered
+            made.view.accessibilityElementsHidden = covered
+            let look: CGFloat = covered ? 0 : 1
+            if made.view.alpha != look { UIView.animate(withDuration: 0.2) { made.view.alpha = look } }
+            StartMemory.tone = model.steps.first { $0.id == model.at }?.tone
+        } else if let made = start, leaving == nil {
+            StartMemory.tone = nil
+            made.view.isUserInteractionEnabled = false
+            // What lies below is being drawn for the first time. A moment later it stands there complete.
+            let work = DispatchWorkItem { [weak self] in
+                UIView.animate(withDuration: 0.25, animations: { made.view.alpha = 0 }) { _ in self?.end(made) }
+            }
+            leaving = work
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
+        }
+    }
+
+    /// Unless the next one has begun meanwhile.
+    private func end(_ made: StartStage) {
+        guard store.start == nil, start === made else { return }
+        start = nil
+        leaving = nil
+        made.willMove(toParent: nil)
+        made.view.removeFromSuperview()
+        made.removeFromParent()
+        store.forgetStart()
+        changed?()
+    }
+
     /// Without bars (iPad, a shared link, a reload) the workspace fills the screen itself.
     func remove() {
+        covered = false
+        isPlaced = false
         guard let made = controller, let host, let webView else { return }
         controller = nil
-        pageReset()
+        store.reset()
+        sheets.update()
         webView.gives = false
         webView.translatesAutoresizingMaskIntoConstraints = false
         host.view.addSubview(webView)

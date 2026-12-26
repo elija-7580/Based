@@ -5,12 +5,18 @@
 // gleich mit den Elementen von iOS (apps/mobile/ios/App/Screens/FormSheet.swift). Werte, Prüfung und Speichern bleiben
 // in dem Bauteil, das im Browser dasselbe Formular zeichnet.
 import { flushSync } from "react-dom";
+import { linkFrom, tidyLines, type MailLine } from "./mailText.js";
 import type { PanelItem, PanelSection } from "./nativeMirror.js";
 import { useNativePart, type NativeChoice } from "./nativeScreens.js";
 
 interface Base { id: string; label: string; symbol?: string; detail?: string; disabled?: true }
 export type NativeItem = Base & (
-  | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret"; /** Mehrere Zeilen. */ long?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true; /** Der Name steht über dem Feld, weil der Platzhalter etwas anderes sagt. */ named?: true }
+  | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret" | /** Formel oder Code: nichts wird verbessert. */ "code"; /** Mehrere Zeilen. */ long?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true; /** Der Name steht über dem Feld, weil der Platzhalter etwas anderes sagt. */ named?: true;
+      /** Was iOS aus dem Schlüsselbund anbieten darf. */ fills?: "username" | "password" | "name"; /** Was mit dem Wert nicht stimmt, in Rot darunter. */ problem?: string }
+  /** Text mit Formatierung (MailField.swift); meldet `lines`. `rev` wechselt nur, wenn das Web die Zeilen selbst ändert. */
+  | { kind: "rich"; lines: MailLine[]; rev: number; placeholder?: string }
+  /** HTML zum Ansehen, ohne Skripte. Die Hülle holt es über `document`, sobald `rev` wechselt. */
+  | { kind: "frame"; rev: number }
   | { kind: "toggle"; on: boolean }
   /** Menü mit wenigen Antworten; `segments` zeigt sie nebeneinander. */
   | { kind: "pick" | "segments"; value: string; choices: NativeChoice[] }
@@ -24,7 +30,9 @@ export type NativeItem = Base & (
   | { kind: "date"; value: string; time?: string; min?: string; none?: string }
   /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
   | { kind: "info"; value?: string; link?: true }
-  | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true });
+  | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true }
+  /** Foto, Kamera oder Datei wählen; sie kommt in Stücken über `take`. */
+  | { kind: "attach" });
 export interface NativeForm {
   /** Wechselt es, ist es ein anderes Formular: Angefangenes in den Feldern gilt dann nicht mehr. */
   id: string; title: string;
@@ -43,7 +51,11 @@ export interface NativeFormHandlers {
   set?: (id: string, value: string | boolean, on?: boolean) => unknown;
   press?: (id: string) => NativeErrand | Promise<NativeErrand>;
   find?: (id: string, words: string) => NativeChoice[] | Promise<NativeChoice[]>;
-  save?: () => unknown; close: () => void;
+  /** Zeilen eines Felds mit Formatierung. */ lines?: (id: string, lines: MailLine[]) => void; /** Das HTML zu `frame`. */ document?: (id: string) => string | undefined;
+  /** Die Hand hat ein Feld verlassen. */ leave?: (id: string) => void;
+  /** Ein Stück einer Datei aus einem Feld `attach`; `say`: Das geht nicht, und warum. */
+  take?: (id: string, name: string, type: string, size: number, at: number, data: string) => Promise<{ say?: string; done?: true }>;
+  save?: () => unknown; close: () => void; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
 }
 
 /** Eine Auswahl als Blatt: Abschnitte aus Antworten, ein Tipp wählt und schließt. */
@@ -60,6 +72,8 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
     set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
     press: async (id: string) => (await on.press?.(id)) ?? null,
     find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
-    save: () => { void on.save?.(); }, close: () => { on.close(); },
+    lines: (id: string, lines: unknown) => { flushSync(() => on.lines?.(id, tidyLines(lines))); }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
+    take: async (id: string, name: string, type: string, size: number, at: number, data: string) => (await on.take?.(id, name, type, size, at, data)) ?? null,
+    leave: (id: string) => { on.leave?.(id); }, save: () => { void on.save?.(); }, close: () => { on.close(); }, search: (words: string) => { on.search?.(words); },
   });
 }

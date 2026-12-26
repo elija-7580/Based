@@ -5,6 +5,7 @@
 // Absender, Empfänger, Datum und Inhalt. Der Rahmen führt keine Skripte aus. Bilder kommen wie beim Lesen über den
 // Server; nur mit einem älteren Server lädt das Blatt sie selbst, und nur, wenn sie für alle Nachrichten erlaubt sind.
 import { formatAddress, type MailMessage } from "@based/brain/mail";
+import { printSheet } from "../mobile/printSheet.js";
 import { printHTML } from "../shell/print.js";
 import { fileSize, fullTime, prefersHtml, withInlineImages, withoutRemoteImages, escapeHTML as esc } from "./body.js";
 import type { MailStore } from "./store.js";
@@ -34,6 +35,7 @@ export async function printConversation(store: MailStore): Promise<void> {
   const inline = new Map([...store.getState().fetched].filter(([id]) => proxy && open.messages.some((m) => m.id === id && (imageMode === "auto" || allows(m)))));
   const subject = open.subject || "(no subject)";
   try {
-    await printHTML(printDocument(subject, open.messages, direct, inline), subject, document, "allow-same-origin allow-modals");
+    const html = printDocument(subject, open.messages, direct, inline), sheet = printSheet();
+    if (sheet) await sheet(html, subject); else await printHTML(html, subject, document, "allow-same-origin allow-modals");
   } catch (e) { store.notify(e instanceof Error ? e.message : String(e), "error"); }
 }

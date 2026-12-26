@@ -73,6 +73,13 @@ const MORE = { "tray": "inbox", "pencil": "edit", "doc.on.doc": "duplicate", "ch
 const OPTIONS = "M4 7h16M7 12h10M10 17h4";
 /** Suche in dieser einen Liste. Die Lupe allein steht unten und sucht überall (Astra, 25.12.2026). */
 const FIND_HERE = "M4 6h16M4 12h5M4 18h5M15.5 10a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5zM21 20l-2.5-2.5";
+/** Eine Zeile darunter, eine Spalte rechts daneben: die Zelle, in der man steht, und ein Plus an der Seite. */
+const ROW_BELOW = "M4 4h16v7H4zM12 15v6M9 18h6", COLUMN_RIGHT = "M4 4h7v16H4zM15 12h6M18 9v6";
+/** Eine Seite dazu: das Blatt mit einem Plus an der freien Ecke. */
+const PAGE_PLUS = "M12 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5h7l4 4V12M14 3.5V8h4M18 15v6M15 18h6";
+/** Werkzeuge der Whiteboards: Ihre Zeichen stehen beim Editor (packages/editor/src/blocks/icons.tsx). */
+const BOARD = { "cursorarrow": "Select", "hand.draw": "Hand", "pencil.tip": "Pen", "highlighter": "Highlighter", "eraser": "Eraser", "lasso": "Lasso", "character.textbox": "Text", "note": "Note", "square.on.circle": "Shape",
+  "arrow.up.right": "Connector", "rectangle.dashed": "Frame", "arrow.uturn.left": "Undo", "arrow.uturn.right": "Redo" };
 /** Gefüllt, wo man gerade ist: dieselbe Auswahl und derselbe Ausschnitt wie in der Leiste (phone/PhoneBar.tsx). */
 const CUTS = { "house": "homeDoor", "checkmark.circle": "tasksCheck", "calendar": "calendarRule", "envelope": "mailFlap" };
 
@@ -80,7 +87,10 @@ export function signs() {
   const icons = Object.fromEntries([...read("apps/web/src/icons.tsx").matchAll(/^ {2}(\w+): "(M[^"]+)",/gm)].map(([, name, d]) => [name, d]));
   const names = Object.fromEntries([...read("apps/web/src/mobile/systemSymbols.ts").split("const VERB")[0].matchAll(/(\w+): "([a-z0-9.]+)"/g)].reverse().map(([, name, symbol]) => [symbol, name]));
   const all = { ...names, ...MORE };
-  const lines = [...Object.entries(all).filter(([, name]) => icons[name]).map(([symbol, name]) => [symbol, icons[name]]), ["line.3.horizontal.decrease", OPTIONS], ["text.magnifyingglass", FIND_HERE]].sort(([a], [b]) => a < b ? -1 : 1);
+  const drawn = Object.fromEntries([...read("packages/editor/src/blocks/icons.tsx").matchAll(/^ {2}(board\w+|moveDown): "(M[^"]+)",/gm)].map(([, name, d]) => [name, d]));
+  const board = [...Object.entries(BOARD).map(([symbol, name]) => [symbol, drawn["board" + name]]), ["arrow.down", drawn.moveDown], ["doc.badge.plus", PAGE_PLUS]];
+  const lines = [...board, ...Object.entries(all).filter(([, name]) => icons[name]).map(([symbol, name]) => [symbol, icons[name]]), ["line.3.horizontal.decrease", OPTIONS], ["text.magnifyingglass", FIND_HERE],
+    ["table.row.below", ROW_BELOW], ["table.column.right", COLUMN_RIGHT]].sort(([a], [b]) => a < b ? -1 : 1);
   return HEAD + `
 /// The signs of Based by the name iOS has for them: 24 by 24, drawn with a round line of 2 (apps/web/src/icons.tsx).
 enum SignPaths {
@@ -95,14 +105,16 @@ ${Object.entries(CUTS).map(([symbol, name]) => `        "${symbol}": "${plain(ic
 `;
 }
 
-const FIGURES = ["build", "call", "crew-wait", "move", "plug", "run", "safe"];
+const FIGURES = ["build", "calendar", "call", "crew-wait", "move", "notes", "plug", "run", "safe", "tasks", "wait"];
 export function figures() {
   const drawn = FIGURES.map((name) => {
     const svg = read(`apps/web/src/screens/figures/${name}.svg`), [ox, oy, w, h] = /viewBox="([^"]+)"/.exec(svg)[1].split(" ").map(Number);
+    // Ohne eigene Angabe gilt der Strich der ganzen Zeichnung: Die kleinen Figuren haben einen kräftigeren.
+    const line = /<svg[^>]*\sstroke-width="([^"]+)"/.exec(svg)[1];
     const inks = [...svg.matchAll(/<path([^>]*?)\/?>/g)].map(([, all]) => {
       const value = (key) => new RegExp(`(?:^|\\s)${key}="([^"]*)"`).exec(all)?.[1], hex = (v) => v && v !== "none" ? "0x" + v.slice(1).toUpperCase() : "nil";
       if (/transform|-opacity|dash/.test(all)) throw new Error(name + " uses something Figure.swift can't draw: " + all);
-      return `            Ink("${plain(value("d"), ox, oy)}", fill: ${hex(value("fill"))}, line: ${hex(value("stroke"))}, width: ${value("stroke-width") ?? "3.4"}${value("opacity") ? `, faint: ${value("opacity")}` : ""})`;
+      return `            Ink("${plain(value("d"), ox, oy)}", fill: ${hex(value("fill"))}, line: ${hex(value("stroke"))}, width: ${value("stroke-width") ?? line}${value("opacity") ? `, faint: ${value("opacity")}` : ""})`;
     });
     return `        "${name === "crew-wait" ? "crew" : name}": Drawing(width: ${w}, height: ${h}, inks: [\n${inks.join(",\n")}\n        ])`;
   });
@@ -121,6 +133,41 @@ ${drawn.join(",\n")}
 `;
 }
 
+/** Handschrift und durchgestrichenes Wort des Einstiegs, dazu das Zeichen, das einmal hereinläuft (components/logoTimeline.ts). */
+const PENS = ["this-device", "a-beta", "no-small-print", "strike"];
+export function start() {
+  const pens = PENS.map((name) => {
+    const svg = read(`apps/web/src/screens/figures/${name}.svg`), [ox, oy, w, h] = /viewBox="([^"]+)"/.exec(svg)[1].split(" ").map(Number), ways = [...svg.matchAll(/<path[^>]*\sd="([^"]+)"/g)];
+    if (ways.length !== 1) throw new Error(name + " is more than one stroke");
+    return `        "${name}": Pen(width: ${w}, height: ${h}, line: ${/stroke-width="([^"]+)"/.exec(svg)[1]}, filled: ${/fill="#/.test(svg)}, path: "${plain(ways[0][1], ox, oy)}")`;
+  });
+  const logo = read("apps/web/src/components/logoTimeline.ts"), pick = (from, what) => what.exec(logo.slice(logo.indexOf(from)))[1];
+  const leg = (name) => {
+    const [x, y, turn, scale] = /translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\) scale\(([-\d.]+)\)/.exec(pick(name + ": {", /shoe: "([^"]+)"/)).slice(1).map(Number), hip = pick(name + ": {", /hip: \[([^\]]+)\]/).split(",").map(Number);
+    return `Leg(path: "${plain(pick(name + ": {", /d: "([^"]+)"/))}", shoe: (x: ${x}, y: ${y}, turn: ${turn}, scale: ${scale}), hip: (x: ${hip[0]}, y: ${hip[1]}))`;
+  };
+  const walk = (key) => pick("export const WALK", new RegExp(`${key}: (-?[\\d.]+)`));
+  return HEAD + `
+/// The words written by hand in the first start, and the B that walks in once (apps/web/src/screens/figures, logoTimeline.ts).
+enum StartPaths {
+    struct Pen { let width: Double; let height: Double; let line: Double; let filled: Bool; let path: String }
+    struct Leg { let path: String; let shoe: (x: Double, y: Double, turn: Double, scale: Double); let hip: (x: Double, y: Double) }
+    static let ink: UInt32 = 0x${/stroke="#(\w{6})"/.exec(read("apps/web/src/screens/figures/strike.svg"))[1]}
+    static let pens: [String: Pen] = [
+${pens.join(",\n")}
+    ]
+    /// The B in a square of 100.
+    static let body = "${plain(pick("export const MARK", /body: "([^"]+)"/))}"
+    static let shoe = "${plain(pick("export const MARK", /\n {2}shoe: "([^"]+)"/))}"
+    static let back = ${leg("back")}
+    static let front = ${leg("front")}
+    static let legWidth = ${pick("export const MARK", /legWidth: ([\d.]+)/)}, shoeEdge = ${pick("export const MARK", /shoeEdge: ([\d.]+)/)}
+    /// Milliseconds, whole steps, the width of one, and how far the legs swing.
+    static let walk = (duration: ${walk("duration")}.0, steps: ${walk("steps")}.0, stride: ${walk("stride")}.0, fade: ${walk("fade")}.0, back: ${walk("swingBack")}.0, front: ${walk("swingFront")}.0, lift: ${walk("lift")}.0)
+}
+`;
+}
+
 /** Logos der Anbieter, unverändert aus apps/web/src/connections/logoMarks.ts (dort Herkunft und Regeln). */
 export function logos() {
   const marks = [...read("apps/web/src/connections/logoMarks.ts").split("export const MARKS")[1].split("\n};")[0].matchAll(/^ {2}(\w+): \{ d: "([^"]+)"(?:, color: "#(\w{6})")?(, evenodd: true)? \},$/gm)];
@@ -135,5 +182,5 @@ ${marks.map(([, name, d, color, evenodd]) => `        "${name}": Logo(path: "${p
 `;
 }
 
-export const FILES = { "apps/mobile/ios/App/Screens/LogoPaths.swift": logos, "apps/mobile/ios/App/Screens/SignPaths.swift": signs, "apps/mobile/ios/App/Screens/FigurePaths.swift": figures };
+export const FILES = { "apps/mobile/ios/App/Screens/LogoPaths.swift": logos, "apps/mobile/ios/App/Screens/StartPaths.swift": start, "apps/mobile/ios/App/Screens/SignPaths.swift": signs, "apps/mobile/ios/App/Screens/FigurePaths.swift": figures };
 if (process.argv[1] === fileURLToPath(import.meta.url)) for (const [path, make] of Object.entries(FILES)) writeFileSync(at(path), make());
