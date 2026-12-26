@@ -1,0 +1,61 @@
+success 46ad585995b61cd2ac6693a9ae732c9046053e54
+  ✓  354 [webkit] › e2e/shell.spec.ts:317:1 › Move to Trash: Hinweis mit Undo, ⌘Z holt die Seite zurück (11.6s)
+  ✓  358 [webkit] › e2e/shortcuts.spec.ts:125:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (2.7s)
+  ✓  359 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (light) (5.0s)
+  ✓  360 [webkit] › e2e/shortcuts.spec.ts:147:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (4.5s)
+  ✓  362 [webkit] › e2e/shortcuts.spec.ts:195:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (3.6s)
+  ✓  361 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (dark) (4.6s)
+  ✓  363 [webkit] › e2e/shortcuts.spec.ts:225:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (2.7s)
+  ✓  364 [webkit] › e2e/sidebar-multi.spec.ts:22:1 › ⇧-Klick wählt mehrere Seiten; Sammelaktionen Favorit und Papierkorb (4.2s)
+  ✓  366 [webkit] › e2e/sidebar-multi.spec.ts:45:1 › Esc und normaler Klick heben die Auswahl auf (3.0s)
+  ✓  365 [webkit] › e2e/shortcuts.spec.ts:245:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (4.6s)
+  ✓  368 [webkit] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.5s)
+  ✓  367 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (4.9s)
+  ✓  369 [webkit] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.2s)
+  ✓  370 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (3.8s)
+  ✓  371 [webkit] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (6.3s)
+  ✓  372 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.4s)
+  ✓  373 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (3.6s)
+  ✓  374 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (3.8s)
+  ✓  375 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (2.2s)
+  ✓  377 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (3.3s)
+  -  378 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
+  ✓  376 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (6.9s)
+  ✓  379 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (3.6s)
+  ✓  381 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (3.8s)
+  ✓  380 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (6.5s)
+  ✓  383 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.5s)
+(node:34745) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+{"t":"2026-12-26T21:02:24.112Z","level":"warning","category":"server","message":"access denied","client":"device 58611ed5-fc08-4a33-8930-08f53938f717","path":"/two-factor/v1/start","attempts":1}
+  ✓  382 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (12.2s)
+  ✓  385 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (3.6s)
+  ✓  386 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.2s)
+  -  387 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
+  -  388 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
+  ✓  384 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (13.8s)
+{"t":"2026-12-26T21:03:36.605Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  389 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.8s)
+  ✓  390 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (7.1s)
+  ✓  392 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (5.6s)
+  ✓  391 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.5s)
+  ✓  394 [webkit] › e2e/two-factor-company.spec.ts:273:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (484ms)
+  -  395 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  396 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  397 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  398 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  399 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  400 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  401 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  393 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (4.1s)
+  ✓  402 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (4.0s)
+  ✓  403 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (3.6s)
+  ✓  404 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.0s)
+  ✓  405 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (3.8s)
+  ✓  406 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (5.6s)
+  ✓  407 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (5.6s)
+  ✓  408 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (5.5s)
+  ✓  409 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (5.6s)
+
+  16 skipped
+  393 passed (16.0m)

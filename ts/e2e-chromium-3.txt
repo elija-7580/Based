@@ -1,0 +1,61 @@
+success 46ad585995b61cd2ac6693a9ae732c9046053e54
+  ✓  496 [chromium] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.4s)
+{"t":"2026-12-26T20:33:33.828Z","level":"warning","category":"server","message":"access denied","client":"device 454f236a-ccec-4a1e-a247-4b0e5f24c2d4","path":"/two-factor/v1/start","attempts":1}
+  ✓  497 [chromium] › e2e/start-hang.spec.ts:126:1 › Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da (3.2s)
+  ✓  498 [chromium] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (3.9s)
+  ✓  500 [chromium] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (1.7s)
+  ✓  501 [chromium] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (1.1s)
+  ✓  502 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (1.7s)
+  ✓  493 [chromium] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (14.9s)
+  ✓  503 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (2.4s)
+  ✓  499 [chromium] › e2e/start-hang.spec.ts:141:1 › Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen (10.2s)
+  ✓  505 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.1s)
+{"t":"2026-12-26T20:35:05.153Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  504 [chromium] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.1s)
+  ✓  507 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.8s)
+  ✓  509 [chromium] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren (2.0s)
+  ✓  506 [chromium] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (8.6s)
+  ✓  508 [chromium] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.8s)
+  ✓  512 [chromium] › e2e/two-factor-company.spec.ts:273:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (287ms)
+  ✓  510 [chromium] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da (3.7s)
+  ✓  513 [chromium] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall (1.7s)
+  ✓  514 [chromium] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an (1.6s)
+  ✓  511 [chromium] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (5.7s)
+  ✓  515 [chromium] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web (1.2s)
+  ✓  517 [chromium] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert (2.5s)
+  ✓  516 [chromium] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (5.6s)
+  ✓  518 [chromium] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar (5.5s)
+  ✓  519 [chromium] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (4.3s)
+  ✓  520 [chromium] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (1.7s)
+  ✓  521 [chromium] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (3.3s)
+  ✓  522 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (4.3s)
+  ✓  523 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (3.9s)
+  ✓  524 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (4.1s)
+  ✓  525 [chromium] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (4.3s)
+
+
+  1) [chromium] › e2e/mention-everywhere.spec.ts:61:3 › Textzelle: @ wählt Seite und Aufgabe, die Zelle verlinkt, das Ziel nennt die Zeile (1280, light) 
+
+    Error: inside the window
+
+    expect(received).toBe(expected) // Object.is equality
+
+    Expected: true
+    Received: false
+
+      56 |   const r = node.getBoundingClientRect();
+      57 |   return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+    > 58 | }).then((ok) => expect(ok, "inside the window").toBe(true)).then(() => page);
+         |                                                 ^
+      59 |
+      60 | for (const [width, height, theme] of variants) {
+      61 |   test(`Textzelle: @ wählt Seite und Aufgabe, die Zelle verlinkt, das Ziel nennt die Zeile (${width}, ${theme})`, async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/mention-everywhere.spec.ts:58:49
+        at /home/runner/work/Based/Based/apps/web/e2e/mention-everywhere.spec.ts:101:5
+
+    Error Context: test-results/mention-everywhere-Textzel-fea3a-nennt-die-Zeile-1280-light--chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/mention-everywhere.spec.ts:61:3 › Textzelle: @ wählt Seite und Aufgabe, die Zelle verlinkt, das Ziel nennt die Zeile (1280, light) 
+  11 skipped
+  512 passed (13.6m)

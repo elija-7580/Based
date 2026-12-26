@@ -1,61 +1,61 @@
-cancelled 9060aff8ed8bcf1aa7d7659c498e80850804e31a
-  ✓  111 [webkit] › e2e/editor-notion.spec.ts:99:1 › Klick unter den Inhalt setzt die Schreibmarke ans Ende (5.5s)
-  ✓  113 [webkit] › e2e/editor-notion.spec.ts:117:1 › Breadcrumb: Klick klappt die Seite mit ihren Unterseiten auf (6.6s)
-  ✓  112 [webkit] › e2e/fields-and-lists.spec.ts:121:3 › Kommentare stehen neben dem Text, Meilenstein und Person als Felder auf der Seite (light) (11.3s)
-  -  114 [webkit] › e2e/editor-notion.spec.ts:163:1 › Beim Öffnen einer Seite springt der Titel nicht
-  ✓  116 [webkit] › e2e/editor-notion.spec.ts:186:1 › Codeblock: Kurznamen der Sprache zeigen die Sprache in der Auswahl (5.1s)
-  ✓  115 [webkit] › e2e/fields-and-lists.spec.ts:78:3 › Projekte: nächster Schritt, Zuständige und Fortschritt auf einen Blick (dark) (5.7s)
-  ✓  118 [webkit] › e2e/fields-and-lists.spec.ts:96:3 › Monat: ein voller Tag zeigt, was hineinpasst, der Rest steht als eine Zahl neben dem Datum (dark) (6.1s)
-  ✓  117 [webkit] › e2e/editor-notion.spec.ts:207:1 › Blockmenü: Kopf mit Blocktyp, Gruppen, Fuß mit Wortzahl (7.1s)
-  ✓  120 [webkit] › e2e/editor-notion.spec.ts:241:1 › Blockmenü: Suchfeld filtert, Enter führt den ersten Treffer aus, Tastatur im Untermenü (6.7s)
-  ✓  119 [webkit] › e2e/fields-and-lists.spec.ts:121:3 › Kommentare stehen neben dem Text, Meilenstein und Person als Felder auf der Seite (dark) (10.7s)
-  ✓  121 [webkit] › e2e/editor-notion.spec.ts:278:1 › Blockmenü bleibt offen, wenn der Editor neu zeichnet (5.0s)
-  ✓  122 [webkit] › e2e/fields-and-lists.spec.ts:157:1 › Kalender: ein kurzer Termin zeigt nie eine halbe Zeile, Titel zuerst, dann die Zeit (3.6s)
-  ✓  124 [webkit] › e2e/fields-and-lists.spec.ts:180:1 › Home: ein Termin der nächsten Tage behält in der schmalen Agenda seinen Titel (4.3s)
-  ✓  123 [webkit] › e2e/editor-notion.spec.ts:297:1 › Codeblock: Kopierknopf kopiert den Code, die Leiste verschiebt nichts (7.4s)
-  ✓  125 [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt (6.0s)
-  ✓  127 [webkit] › e2e/github-issues.spec.ts:114:1 › Ohne GitHub-Issues steht kein leerer Ort in der Leiste (1.3s)
-  ✓  126 [webkit] › e2e/editor-notion.spec.ts:319:1 › Codeblock: Standard ohne Umbruch, „Wrap code“ bricht um und bleibt nach dem Neuladen (8.8s)
-  ✓  128 [webkit] › e2e/github-issues.spec.ts:122:1 › Zuweisen trifft das gewählte Issue, auch wenn das Seitenblatt verspätet schließt (6.0s)
-  ✓  129 [webkit] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (5.3s)
-  ✓  130 [webkit] › e2e/go-keys.spec.ts:21:1 › g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche @smoke (5.2s)
-  ✓  132 [webkit] › e2e/go-keys.spec.ts:53:1 › in Titel und Text einer Seite bleiben die Buchstaben Text (4.1s)
-  ✓  131 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (7.8s)
-  ✓  133 [webkit] › e2e/go-keys.spec.ts:65:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf (4.7s)
-  ✓  134 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (7.8s)
-  ✓  135 [webkit] › e2e/go-keys.spec.ts:91:1 › ⌥Enter gilt nur für sich: die Tasten danach öffnen nicht mehr daneben, auch wenn die App gerade beschäftigt ist (3.9s)
-  -  136 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
-  -  138 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
-  -  139 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
-  ✓  137 [webkit] › e2e/go-keys.spec.ts:108:1 › Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die Listen-Tasten (7.0s)
-  ✓  140 [webkit] › e2e/graph-drag.spec.ts:24:1 › Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt liegen (7.6s)
-  ✓  141 [webkit] › e2e/go-keys.spec.ts:116:1 › Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schließt die Anzeige (3.3s)
-  ✓  142 [webkit] › e2e/graph-drag.spec.ts:88:1 › Umbenennen während des Ziehens: der gezogene Knoten bleibt unter dem Zeiger, weit Entferntes steht (8.4s)
-  ✓  143 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · light (13.7s)
-  ✓  145 [webkit] › e2e/go-keys.spec.ts:222:3 › People remains a two-tap destination · light (5.1s)
-  ✓  144 [webkit] › e2e/graph-overview.spec.ts:7:1 › Large graph keeps the controls clear, groups leaves and reveals search hits (13.9s)
-  ✓  147 [webkit] › e2e/home-rows.spec.ts:16:1 › Projektzeile: gewählt wie in der Seitenleiste, der Pfeil löst die Zeit ab (4.9s)
-  ✓  148 [webkit] › e2e/home-rows.spec.ts:49:1 › Eine Frage klappt in „Needs you“ auf; Projekte und Agenda bleiben stehen (4.5s)
-  ✓  146 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · dark (13.3s)
-  ✓  150 [webkit] › e2e/go-keys.spec.ts:222:3 › People remains a two-tap destination · dark (5.1s)
-  ✓  149 [webkit] › e2e/home-start.spec.ts:37:1 › Home: die Anfrage steht als eigener Abschnitt über den Projekten, nicht als dritter Reiter (9.7s)
-  ✓  151 [webkit] › e2e/go-keys.spec.ts:245:1 › the Library link remains usable in a narrow People header without a page overflow menu (3.8s)
-  ✓  153 [webkit] › e2e/go-keys.spec.ts:265:1 › the title cannot take input before the page replica is ready (3.7s)
-  ✓  152 [webkit] › e2e/home-start.spec.ts:69:1 › Zeitachse auf Home zeigt Projekte, keine einzelnen Anfragen ohne Projekt (5.5s)
-(node:18245) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 46ad585995b61cd2ac6693a9ae732c9046053e54
+  ✓  406 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta (3.0s)
+  ✓  408 [webkit] › e2e/settings-billing.spec.ts:21:1 › Billing: Suche in den Einstellungen findet „Donate“ (2.3s)
+  -  409 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (light)
+  -  410 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (dark)
+  -  411 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (light)
+  -  412 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (dark)
+  -  413 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light)
+  -  414 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark)
+  ✓  407 [webkit] › e2e/polish.spec.ts:1426:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (10.9s)
+  ✓  415 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (6.0s)
+  ✓  416 [webkit] › e2e/polish.spec.ts:1450:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (4.7s)
+  ✓  417 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (6.1s)
+  ✓  418 [webkit] › e2e/polish.spec.ts:1467:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.4s)
+  ✓  420 [webkit] › e2e/polish.spec.ts:1479:1 › Tasks: the switcher stays on a phone screen (2.4s)
+  ✓  419 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (9.2s)
+  ✓  421 [webkit] › e2e/polish.spec.ts:1492:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (7.0s)
+  ✓  423 [webkit] › e2e/polish.spec.ts:1519:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (4.0s)
+  ✓  424 [webkit] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (2.4s)
+  ✓  422 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (7.7s)
+  ✓  426 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (3.9s)
+  ✓  427 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (3.9s)
+  ✓  428 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (4.4s)
+  ✓  425 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (13.4s)
+  ✓  429 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (4.7s)
+  ✓  431 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (3.1s)
+  ✓  430 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (12.6s)
+  ✓  432 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.5s)
+  ✓  434 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.9s)
+(node:41661) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-(node:18457) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  155 [webkit] › e2e/home-start.spec.ts:88:1 › Home wählen im Menü oben rechts: auf der Seite und in der Übersicht (17.1s)
-  ✓  154 [webkit] › e2e/idea-window.spec.ts:36:42 › Offline-Ideen überstehen den Neustart mit einer Ablage pro Original · Bestätigung (19.0s)
-(node:18756) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  156 [webkit] › e2e/home-start.spec.ts:129:1 › ohne AI: die automatisch besetzte Home-Seite überschreibt die gewählte nicht (4.1s)
-  ✓  158 [webkit] › e2e/home-start.spec.ts:150:1 › Zeitachse blättert wochenweise und findet mit „Today“ zurück (10.9s)
-(node:18974) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  157 [webkit] › e2e/idea-window.spec.ts:36:42 › Offline-Ideen überstehen den Neustart mit einer Ablage pro Original · Abbruch (20.2s)
-  ✓  159 [webkit] › e2e/home-start.spec.ts:177:1 › Overview mit „Jump back in“: keine Bildlaufleiste, Schnellstart-Knöpfe nur im leeren Workspace (9.3s)
-  ✓  161 [webkit] › e2e/keyboard-everywhere.spec.ts:43:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke (4.2s)
-  ✓  160 [webkit] › e2e/image-block.spec.ts:130:1 › Importiertes Notion-Bild erscheint mit Caption und Breite (9.1s)
-  ✓  162 [webkit] › e2e/keyboard-everywhere.spec.ts:121:1 › ⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächste Pfeiltaste den Fokus zurück (2.3s)
+  ✓  433 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (11.2s)
+{"t":"2026-12-26T21:08:14.813Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
+  ✓  436 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (11.0s)
+{"t":"2026-12-26T21:08:15.974Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  435 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (15.7s)
+  ✓  437 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.8s)
+  ✓  438 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (10.5s)
+{"t":"2026-12-26T21:08:30.146Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  440 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (3.8s)
+  ✓  439 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.7s)
+  ✓  442 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.4s)
+  ✓  441 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (5.0s)
+  -  444 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  ✓  443 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.5s)
+  ✓  445 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.0s)
+  ✓  446 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.6s)
+  ✓  447 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.4s)
+  ✓  448 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.4s)
+
+
+  1) [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
+
+    Test timeout of 30000ms exceeded.
+
+    Error Context: test-results/page-comments-Besitzer-kom-0ae71-pf-und-bleibt-nach-Neuladen-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/page-comments.spec.ts:10:1 › Besitzer kommentiert ohne Verbindung; die Zahl steht am Knopf und bleibt nach Neuladen 
+  38 skipped
+  408 passed (22.2m)
