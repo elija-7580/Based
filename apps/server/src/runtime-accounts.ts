@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { CodingError, childEnvironment, pathWithin, type AgentDefinition, type CodingSessions } from "@based/brain";
+import { createLogger } from "./log.js";
 import type { CodingHost } from "./plan-backend.js";
 
 export type Provider = "claude" | "codex";
@@ -25,12 +26,51 @@ export class RuntimeAccounts {
   readonly root: string;
   private readonly file: string;
   private rows: RuntimeAccount[];
+  private readOnly = false;
+  private detachedHomes = false;
   constructor(readonly host: CodingHost, readonly coding: CodingSessions) {
     this.root = join(canonical(host.home), ".based-agent-accounts");
     this.file = join(this.root, "accounts.json");
-    this.rows = existsSync(this.file) ? JSON.parse(readFileSync(this.file, "utf8")).accounts : defaults();
-    if (!Array.isArray(this.rows) || this.rows.some(a => !a || !["claude","codex"].includes(a.provider) || (a.original ? a.id !== a.provider : !/^[a-f0-9-]{36}$/.test(a.id)))) throw new Error("Cannot read agent accounts");
+    this.rows = this.load();
     coding.profile = (agent, id) => this.prepare(agent, id);
+  }
+  private load(): RuntimeAccount[] {
+    if (!existsSync(this.root)) return defaults();
+    // A damaged index cannot tell us whether the owner had disconnected a subscription.
+    const disconnected = () => defaults().map(a => ({ ...a, disconnected: true }));
+    const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+    let regular = false;
+    try {
+      if (!lstatSync(this.root).isDirectory()) throw Error();
+      const names = readdirSync(this.root);
+      this.detachedHomes = names.some(n => uuid.test(n));
+      if (!names.includes("accounts.json")) {
+        return this.detachedHomes || names.some(n => n.startsWith("accounts.json.unreadable-")) ? disconnected() : defaults();
+      }
+      regular = lstatSync(this.file).isFile();
+      if (!regular) throw Error();
+      const data = JSON.parse(readFileSync(this.file, "utf8"));
+      const rows: RuntimeAccount[] = data.accounts;
+      if (data.v !== 1 || !Array.isArray(rows) || new Set(rows.map(a => a.id)).size !== rows.length ||
+          !defaults().every(base => rows.some(a => a.original && a.id === base.id)) ||
+          rows.some(a => !["claude", "codex"].includes(a.provider) || typeof a.name !== "string" || !a.name.trim() ||
+            typeof a.id !== "string" || (a.original !== undefined && typeof a.original !== "boolean") ||
+            (a.disconnected !== undefined && typeof a.disconnected !== "boolean") ||
+            (a.original ? a.id !== a.provider : !uuid.test(a.id)))) throw Error();
+      return rows;
+    } catch {
+      const backup = "accounts.json.unreadable-" + randomUUID();
+      try {
+        if (!regular) throw Error();
+        renameSync(this.file, join(this.root, backup));
+      } catch {
+        this.readOnly = this.detachedHomes = true;
+        createLogger().warning("Could not move unreadable accounts.json. Account changes are disabled.");
+        return disconnected();
+      }
+      createLogger().warning("Moved unreadable accounts.json. Reconnect subscriptions in Runtimes.", { backup });
+      return disconnected();
+    }
   }
   list() { return this.rows.map(a => ({ ...a })); }
   account(id: string) {
@@ -39,6 +79,7 @@ export class RuntimeAccounts {
     return row;
   }
   private save(rows: RuntimeAccount[]) {
+    if (this.readOnly) throw new CodingError("Check accounts.json and restart before changing accounts.", 409);
     if (this.coding.roots.some(r => pathWithin(canonical(r), this.root))) throw new CodingError("Choose a coding folder outside the private account directory.", 409);
     privateDir(this.root);
     const tmp = join(this.root, randomUUID());
@@ -101,7 +142,7 @@ export class RuntimeAccounts {
   prepare(agent: AgentDefinition, id?: string): AgentDefinition {
     const a = id || agent.id === "claude" || agent.id === "codex" ? this.account(id || agent.id) : undefined;
     if (a && (a.disconnected || a.provider !== agent.id)) throw new CodingError("This account is unavailable for that program.", 409);
-    if (this.rows.every(r => r.original)) return agent;
+    if (!this.detachedHomes && this.rows.every(r => r.original)) return agent;
     const target = a ? this.target(a) : this.host;
     const guard = this.isolation(a);
     const env = childEnvironment(target.env, { agentId: agent.id, approved: target.approvedEnv[agent.id] ?? [], extra: a && !a.original ? Object.fromEntries(Object.entries(agent.env).filter(([key]) => key === 'INITIAL_AGENT_MODE' || key === 'CODEX_CONFIG' && !this.host.env.CODEX_CONFIG)) : agent.env });
