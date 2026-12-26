@@ -9,6 +9,7 @@ import { EmptyDesk } from "../screens/Desk.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
+import { RunWrittenPages, useRunWritten } from "../home/RunWritten.js";
 import { agentDetail, approvalText, runLanes } from "@based/brain/home";
 import { askedPage } from "../home/ApprovalDetails.js";
 import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
@@ -264,6 +265,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     setError(undefined);
     f().catch((e: unknown) => setError(text(e))).finally(() => setBusy(false));
   };
+  const written = useRunWritten(client, item.runID, snap.runs.some((x) => x.id === item.runID && isRunFinished(x.data.status)));
   const head = <header className="agents-preview-head">
     <h2>{item.title}</h2>
     <p className="t-desc"><Mark tone={item.tone} />{item.agent} · {item.state}</p>
@@ -304,7 +306,8 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     </section>) : r.status === "needsYou" && r.approval ? <p>{approvalText(r.approval.name, r.approval.arguments, askedPage(r.approval.arguments))}. Open the run to decide.</p> : null}
     {r.result && ended ? <section aria-label={r.status === "failed" ? "What went wrong" : "Result"}>
       <h3 className="t-label">{r.status === "failed" ? "What went wrong" : "Result"}</h3>
-      <AgentText text={r.result} testID="agents-result" />
+      {written?.pageOnly ? <RunWrittenPages client={client} written={written} readOnly={readOnly} onOpenPage={(id) => onNavigate({ name: "page", id })} />
+        : <AgentText text={r.result} testID="agents-result" />}
     </section> : null}
     {(review?.status === "failed" || review?.status === "cancelled") && review.blocked ? <p className="t-desc">Retry blocked · {review.blocked}</p> : null}
     {error ? <p role="alert" className="routine-error t-desc">{error}</p> : null}
@@ -315,7 +318,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
       {!readOnly && canStop({ status: r.status }) ? <span data-key="stop"><BasedButton label="Stop" keys="Shift+Backspace" busy={busy}
         onClick={() => act(async () => { rt.agents.cancel(d.run.id); await client.agents({ op: "updateRun", id: d.run.id, patch: { status: "cancelled", lease: null } }); })} /></span> : null}
       {r.taskRowID ? <BasedButton label="Open task" variant="ghost" onClick={() => onNavigate({ name: "page", id: r.taskRowID! })} /> : null}
-      {ended ? <WrittenPages client={client} run={d.run} skip={r.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /> : null}
+      {ended && !written?.pageOnly ? <WrittenPages client={client} run={d.run} skip={r.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /> : null}
     </span>
     {asking && follow ? <form className="agents-follow" aria-label="Follow up" onSubmit={(e) => { e.preventDefault(); send(); }}
       onKeyDown={(e) => {

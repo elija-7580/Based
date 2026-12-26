@@ -199,6 +199,8 @@ Elija: „das funktionen und buttons oft sehr random sind.“ Seitdem gilt auf j
    Sort und Group öffnen dieselbe Liste der Felder (`PropertyPicker`): ein Klick aufs Feld setzt die Regel. Der aktive
    Reiter, Rechtsklick auf einen Reiter und der Knopf „View settings“ öffnen dasselbe Blatt. Neue Listen, Boards und
    Galerien zeigen die ersten drei Felder (Status, Auswahl, Person, Datum). Karten weiß mit feiner Kante.
+   Nach dem Anlegen einer Spalte bleibt das Popover offen und ihr Name steht markiert zum Tippen bereit (26. 12. 2026);
+   Enter, Escape oder ein Klick daneben übernimmt ihn. Relation, Rollup und Formel zeigen darunter ihre Einstellungen.
 8. **Leerzustand:** `BasedEmpty` mit derselben Aktion, demselben Namen und derselben Taste wie im Kopf.
 
 ### Einstellungen: Übersicht, drei Gruppen, keine Reiter (seit 25. 12. 2026)
@@ -320,7 +322,8 @@ nichts läuft in einem Chat zum Scrollen auf.
 - **Zeitachse** `BasedWorkBar`: Tage als Spalten, heute mit Linie. Geplantes ist gestrichelt und steht unter und hinter dem,
   worauf es wartet; die Verbindung zeichnet eine Linie.
 - **Geöffnetes** (`home/RequestView.tsx`): großer Titel, Verlauf aus `BasedMoment` (Punkt, Satz, wer, Uhrzeit), darin die
-  Karte `BasedEmbed` mit der Frage, der Freigabe oder dem Ergebnis samt Knöpfen.
+  Karte `BasedEmbed` mit der Frage, der Freigabe oder dem Ergebnis samt Knöpfen. Hat ein Lauf eine Seite angelegt, steht
+  sie selbst in dieser Karte, mit „Open“ im Kopf (`home/RunWritten.tsx`: Lauf-Seite, Home, Agents), nie nur der Satz darüber.
 - **Zeichen** `BasedStepMark` (zeichnet `StatusCircle`, siehe Punkt 3 oben; Projekte `ProgressCircle`). Der Zustand steht immer auch als Wort. Wer arbeitet, zeigt `BasedFaces`.
 
 ### Telefon: Notion und Linear (seit 24. 12. 2026)
