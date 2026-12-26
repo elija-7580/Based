@@ -199,6 +199,8 @@ export function externalRequestTitle(name: string, args: unknown): string {
     const [, app = "", tool = name] = /^mcp__(.+?)__(.+)$/.exec(name) ?? [];
     return `${app.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}: ${tool.replace(/[_-]+/g, " ")}`;
   }
+  if (name === "cloud_drive_create_text") return `Create “${str(a.name)}” in kDrive`;
+  if (name === "cloud_drive_edit_text") return `Change “${str(a.id).split("/").at(-1)}” in kDrive`;
   if (name === "mail_draft") return `Save email draft${str(a.subject) ? ` “${str(a.subject)}”` : ""}`;
   if (name === "calendar_invite") return `Send calendar invitations${str(a.title) ? `: “${str(a.title)}”` : ""}`;
   if (name === "calendar_delete_event") return `Delete calendar event${str(a.title) ? ` “${str(a.title)}”` : str(a.id) ? ` ${str(a.id)}` : ""}`;
