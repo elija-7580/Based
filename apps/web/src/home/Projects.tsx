@@ -4,6 +4,7 @@
 //
 // Projekte als dichte Liste (25.12.2026): je Zeile Name und Ziel, was als Nächstes dran ist, wer daran sitzt und wie weit
 // es ist. Alles kommt aus denselben Zahlen wie die Projektseite; Budget steht nur da, wo eines gesetzt ist.
+import { openApprovals } from "./openApprovals.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { projectSpentThisMonth, type AgentSnapshot } from "@based/brain";
@@ -65,7 +66,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   }, [state.ready, client, projects, state.titles, state.outline]);
   const overview = useMemo(() => {
     if (!snap) return;
-    const model = homeModel({ snapshot: snap, approvals: ui.approvals, active: ui.active, frame: "week", nowMs: now });
+    const model = homeModel({ snapshot: snap, approvals: openApprovals(snap, ui.approvals), active: ui.active, frame: "week", nowMs: now });
     const list = homeList({ model, nowMs: now });
     const byKey = new Map(list.items.map((it) => [it.key, it]));
     const byID = new Map(projectFlow(snap, list).map((p) => [p.id, p]));

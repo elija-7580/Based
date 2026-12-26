@@ -142,7 +142,8 @@ input::placeholder { color: var(--muted); }
 .area-column { --nav-row: var(--control-md); flex: none; box-sizing: border-box; width: calc(var(--sidebar-width) - var(--space-5)); height: 100%; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-3) var(--space-2); overflow-y: auto; background: var(--bg); border-inline-end: 1px solid var(--line); }
 .area-column[hidden], :root[data-sidebar] .area-column { display: none; }
 @media (max-width: 69.99rem) { .area-column { display: none; } }
-.area-column { padding-top: 0; }
+.area-column { padding-top: 0; scroll-padding-block-start: calc(var(--topbar-height) + var(--space-1)); }
+.area-column-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .area-column-head { position: sticky; top: 0; z-index: 1; flex: none; display: flex; align-items: center; height: var(--topbar-height); margin-block-end: calc(-1 * var(--space-3)); padding-inline: var(--space-3); background: var(--bg); font-size: var(--type-body-size); font-weight: var(--weight-heading); user-select: none; -webkit-user-select: none; cursor: default; }
 /* Zwischen den Orten eines Bereichs und seiner Sammlung (Chats, Ordner) eine Haarlinie, bündig mit dem Text. */
 .area-sub-slot:not(:empty) ~ .area-slot:not(:empty)::before { content: ""; display: block; height: 1px; margin: 0 var(--space-3) var(--space-3); background: var(--line); }
@@ -565,6 +566,15 @@ html:not([data-phone]) {
   position: sticky; z-index: 1; bottom: calc(var(--space-5) * -1); margin: 0 calc(var(--space-5) * -1) calc(var(--space-5) * -1); padding: var(--space-3) var(--space-5) var(--space-5); background: var(--bg);
 }
 [data-material="glass"] .dialog > .dialog-actions, [data-material="glass"] .dialog > form > .dialog-actions { background: var(--chrome-bg); backdrop-filter: var(--chrome-filter); -webkit-backdrop-filter: var(--chrome-filter); }
+/* Wie `based-side-dialog`: rechts, volle Höhe, nichts wird abgedunkelt (Elijá 26.12.2026). ⌘K und „Create“ bleiben oben in der Mitte. */
+@media (min-width: 40.01rem) {
+  html:not([data-phone]) :is(.dialog-backdrop, .qf-backdrop) { background: transparent; }
+  /* Lange Listen nutzen die volle Höhe; Suchfeld und Knöpfe bleiben stehen. */
+  html:not([data-phone]) .based-side-dialog :is(.keys-sheet, .move-list, .setup-options, .mail-archive-list) { max-height: calc(100dvh - var(--space-8) * 4); }
+  html:not([data-phone]) .dialog-backdrop { justify-content: flex-end; align-items: stretch; padding-top: 0; }
+  html:not([data-phone]) .dialog-backdrop > .dialog { max-height: none; box-sizing: border-box; border-radius: 0; border-inline-start: 1px solid var(--line); background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; box-shadow: var(--shadow-panel); }
+  html:not([data-phone]) .dialog-backdrop > .dialog > .dialog-actions, html:not([data-phone]) .dialog-backdrop > .dialog > form > .dialog-actions { margin-top: auto; background: var(--bg); backdrop-filter: none; -webkit-backdrop-filter: none; }
+}
 .dialog-options { display: flex; flex-direction: column; gap: 1px; background: var(--surface-raised); border-radius: var(--radius-xl); padding: var(--space-1); }
 .dialog-options .option[aria-checked="true"] { background: var(--bg); box-shadow: var(--shadow-panel); }
 .dialog-error { color: var(--danger); }
