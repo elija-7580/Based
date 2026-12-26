@@ -81,6 +81,18 @@ final class BasedUITests: XCTestCase {
         return native.waitForExistence(timeout: 4) ? native : app.webViews.descendants(matching: .any).matching(said).firstMatch
     }
 
+    /// Opens what the search finds under this name, once it is sure that there is only one.
+    private func openOnly(_ words: String, line: UInt = #line) {
+        tab("Home", line: line)
+        tab("Search", line: line)
+        app.searchFields.firstMatch.typeText(words)
+        let found = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words))
+        XCTAssertTrue(found.firstMatch.waitForExistence(timeout: 8), "The search does not find “\(words)”", line: line)
+        pause(1)
+        XCTAssertEqual(found.count, 1, "“\(words)” is not there exactly once", line: line)
+        press(found.firstMatch, words, line: line)
+    }
+
     /// XCTest also calls a button tappable that lies below the field of a chat. The finger rolls until it stands free.
     private func free(_ element: XCUIElement) {
         let height = app.frame.height
@@ -851,14 +863,41 @@ final class BasedUITests: XCTestCase {
         pause(1.5)
         photo("74e-requests-allowed")
         // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
-        for _ in 0..<2 {
-            let deny = app.buttons["Deny"].firstMatch
+        for title in ["Move to Trash: “Garden sketch”", "Delete forever: “Old plan”"] {
+            let card = app.descendants(matching: .any).matching(identifier: "native-approval").containing(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+            let deny = card.buttons["Deny"].firstMatch
             free(deny)
-            press(deny, "Deny")
-            pause(1.5)
+            press(deny, "Deny under \(title)")
+            XCTAssertTrue(card.waitForNonExistence(timeout: 8), "Still open: \(title)")
         }
         XCTAssertFalse(app.buttons["Deny"].exists, "A request is still open")
         photo("74f-requests-done")
+
+        // Exactly the ticked pages lie in the Trash, and what was denied is still there.
+        tab("Home")
+        press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
+        press(app.buttons["Trash"].firstMatch, "Trash")
+        let page = { (name: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+        var missing = ["Packing list 2023", "Draft: bike route", "Reading list (old)", "Recipe tests", "Paint colours", "Museum tips", "Moving checklist"]
+        XCTAssertTrue(any("panel-trash").waitForExistence(timeout: 12), "The Trash does not open")
+        pause(1)
+        for _ in 0..<4 {
+            missing.removeAll { page($0).exists }
+            for name in ["Garden sketch", "Old plan"] { XCTAssertFalse(page(name).exists, "“\(name)” was denied and lies in the Trash") }
+            if missing.isEmpty { break }
+            app.swipeUp(velocity: .slow)
+            pause(0.8)
+        }
+        XCTAssertEqual(missing, [], "Allowed, but not in the Trash")
+        photo("74g-requests-trash")
+        tab("Home")
+        tab("Search")
+        let words = app.searchFields.firstMatch
+        for name in ["Garden sketch", "Old plan"] {
+            words.typeText(name)
+            XCTAssertTrue(page(name).waitForExistence(timeout: 8), "“\(name)” was denied and is gone")
+            words.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: name.count))
+        }
     }
 
     /// Boards with lanes and without a group, a table, and a row that stands for an issue on GitHub.
@@ -878,11 +917,13 @@ final class BasedUITests: XCTestCase {
         let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch }
         show("Lanes")
         XCTAssertTrue(named("Design").waitForExistence(timeout: 8), "The board has no lanes")
+        XCTAssertTrue(named("Draw the new icons").waitForExistence(timeout: 5), "The lane Design has no card")
         photo("80-lanes")
         press(named("Design"), "the lane Design")
         XCTAssertTrue(named("Draw the new icons").waitForNonExistence(timeout: 5), "The lane did not fold")
         photo("80b-lane-folded")
         press(named("Design"), "the lane Design")
+        XCTAssertTrue(named("Draw the new icons").waitForExistence(timeout: 5), "The lane did not unfold")
         let add = app.buttons["New page in Drafting, Design"].firstMatch
         for _ in 0..<3 where !(add.exists && add.isHittable) { app.swipeLeft(velocity: .slow); pause(0.8) }
         press(add, "New in a column of a lane")
@@ -893,7 +934,13 @@ final class BasedUITests: XCTestCase {
         photo("80c-lane-entry")
         entry.typeText("\n")
         XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "An empty Return did not close the field")
-        XCTAssertTrue(named("Choose the colours").waitForExistence(timeout: 5), "The new card is missing")
+        press(named("Choose the colours"), "the new card")
+        // It carries the column and the lane it was written in.
+        XCTAssertTrue(any("field-Status").waitForExistence(timeout: 15), "The new card does not open")
+        XCTAssertEqual(any("field-Status").value as? String, "Drafting")
+        XCTAssertEqual(any("field-Team").value as? String, "Design")
+        bar("native-back")
+        XCTAssertTrue(any("list-view").waitForExistence(timeout: 8), "Back does not lead to the board")
         app.swipeLeft(velocity: .slow)
         pause(1)
         photo("80d-lanes-beside")
@@ -1021,16 +1068,24 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard stays and writes in the page")
         XCTAssertEqual(cell(1, 1).value as? String, "Desk and lamp")
         XCTAssertEqual(cell(1, 2).value as? String, "Mia")
+        XCTAssertEqual(cell(2, 2).value as? String, "Lift", "The new row does not hold its words")
         photo("85d-table-changed")
         cell(2, 1).press(forDuration: 0.9)
         XCTAssertTrue(app.buttons["Delete row"].waitForExistence(timeout: 5), "A long press has no menu")
         photo("85e-table-menu")
         press(app.buttons["Delete row"].firstMatch, "Delete row")
         XCTAssertTrue(cell(4, 0).waitForNonExistence(timeout: 5), "The row is still there")
+        // The new row went, and no other.
+        let rest = { (when: String) in
+            let shown = [cell(1, 0), cell(1, 1), cell(1, 2), cell(2, 0), cell(2, 1), cell(2, 2), cell(3, 0), cell(3, 1), cell(3, 2)].map { $0.value as? String ?? "" }
+            XCTAssertEqual(shown, ["Office", "Desk and lamp", "Mia", "Kitchen", "Kettle and cups", "Paul", "Store", "Paper", "Mia"], when)
+        }
+        rest("Another row was deleted")
         app.scrollViews["page-table"].firstMatch.swipeLeft(velocity: .slow)
         pause(0.8)
         photo("85f-table-sideways")
-        XCTAssertTrue(cell(1, 4).exists, "The table does not roll sideways")
+        XCTAssertTrue(cell(1, 4).exists && cell(1, 4).isHittable, "The table does not roll sideways")
+        XCTAssertEqual(cell(1, 4).value as? String, "The big one goes in first")
 
         // From the top of the library again: looking for a page only goes down.
         tab("Home")
@@ -1048,6 +1103,15 @@ final class BasedUITests: XCTestCase {
         field.typeText("Answer")
         photo("85g-table-new")
         XCTAssertEqual(cell(0, 0).value as? String, "Question")
+
+        // The app ends and starts again: the first table is as it was left.
+        app.terminate()
+        try launch()
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Room plan"), "Room plan")
+        XCTAssertTrue(cell(3, 2).waitForExistence(timeout: 15), "The table is not there after a new start")
+        rest("The table did not last")
+        XCTAssertFalse(cell(4, 0).exists, "The deleted row came back")
     }
 
     /// Rows and columns come and go while a cell is open: what was typed stays in its own cell.
@@ -1061,6 +1125,12 @@ final class BasedUITests: XCTestCase {
         press(cell(1, 1), "a cell")
         XCTAssertTrue(field.waitForExistence(timeout: 8), "A tap does not write in the cell")
         field.typeText(" one")
+        press(app.buttons["table-next"].firstMatch, "Next cell")
+        field.typeText("Anna")
+        press(app.buttons["table-previous"].firstMatch, "Previous cell")
+        field.typeText(" two")
+        XCTAssertEqual(field.value as? String, "Desk one two", "The way back does not lead to the end of the first cell")
+        XCTAssertEqual(cell(1, 2).value as? String, "Anna", "The words of the second cell are gone")
         press(app.buttons["table-column"].firstMatch, "Add column")
         XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the new column")
         field.typeText("New")
@@ -1078,8 +1148,8 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the row")
         press(app.buttons["table-close"].firstMatch, "Hide keyboard")
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "The cell is still being written")
-        XCTAssertEqual(cell(1, 1).value as? String, "Desk one")
-        XCTAssertEqual(cell(1, 2).value as? String, "Empty", "The new column's words are in another cell")
+        XCTAssertEqual(cell(1, 1).value as? String, "Desk one two")
+        XCTAssertEqual(cell(1, 2).value as? String, "Anna", "The new column's words are in another cell")
         XCTAssertEqual(cell(1, 3).value as? String, "30 January", "Another column was deleted")
         XCTAssertEqual(cell(2, 1).value as? String, "Kettle and cups", "Another row was deleted or written in")
         XCTAssertEqual(cell(2, 2).value as? String, "Paul", "The new row's words are in another cell")
@@ -1121,6 +1191,8 @@ final class BasedUITests: XCTestCase {
         photo("84b-form-new")
         XCTAssertFalse(app.staticTexts["This question is required"].exists, "The second tap was sent too")
         _ = scroll(to: "Submit")
+        // The six shops of the example and this one.
+        XCTAssertTrue(app.staticTexts["7 responses"].waitForExistence(timeout: 5), "Two taps did not make exactly one entry")
         press(any("form-submit"), "Submit")
         XCTAssertTrue(app.staticTexts["This question is required"].waitForExistence(timeout: 5), "The button is dead after the first response")
     }
@@ -1172,7 +1244,7 @@ final class BasedUITests: XCTestCase {
         press(heading, "a heading")
         pause(1)
         photo("111-things-drawn")
-        let formula = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "boxes")).firstMatch
+        let formula = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND NOT (label CONTAINS %@)", "boxes", "Label for the boxes")).firstMatch
         press(formula, "the formula")
         XCTAssertTrue(app.staticTexts["Equation"].waitForExistence(timeout: 8), "The formula can't be written")
         photo("111b-things-equation")
@@ -1224,6 +1296,7 @@ final class BasedUITests: XCTestCase {
         photo("80-chart")
         plot.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.7)).tap()
         XCTAssertTrue(any("chart-close").waitForExistence(timeout: 5), "A bar does not show its rows")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label ==[c] %@", "Bookshop · 3 rows")).firstMatch.waitForExistence(timeout: 5), "Another bar was chosen")
         XCTAssertTrue(find("Walther König").waitForExistence(timeout: 5), "The rows of the bar are missing")
         pause(0.8)
         photo("80b-chart-rows")
@@ -1239,9 +1312,14 @@ final class BasedUITests: XCTestCase {
         app.swipeDown(velocity: .fast)
         pause(0.8)
         press(any("widget-Copies by kind"), "a widget")
+        // The dashboard has charts too: only its cards gone and a legend that answers say that this is the one.
+        XCTAssertTrue(any("widget-Copies by kind").waitForNonExistence(timeout: 8), "The dashboard is still there")
         XCTAssertTrue(plot.waitForExistence(timeout: 8), "The widget has no screen of its own")
         pause(1)
         photo("81c-widget")
+        press(find("Bookshop"), "Bookshop in the legend")
+        XCTAssertTrue(find("Phil").waitForExistence(timeout: 5), "The legend does not show its rows")
+        press(any("chart-close"), "Close")
         bar("native-back")
         XCTAssertTrue(any("widget-Copies by kind").waitForExistence(timeout: 8), "Back did not lead to the dashboard")
         pause(0.8)
@@ -1253,6 +1331,7 @@ final class BasedUITests: XCTestCase {
         photo("82-map")
         press(pin, "a pin")
         XCTAssertTrue(any("map-row").waitForExistence(timeout: 5), "The pin does not show its row")
+        XCTAssertTrue(any("map-row").label.contains("Louisiana"), "The pin shows another row: \(any("map-row").label)")
         pause(0.6)
         photo("82b-map-row")
         press(app.buttons["Close"].firstMatch, "Close")
@@ -1283,6 +1362,9 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Submit another response"].waitForExistence(timeout: 8), "The response was not sent")
         pause(0.8)
         photo("83d-form-sent")
+        openOnly("Yvon Lambert")
+        XCTAssertTrue(any("field-Email").waitForExistence(timeout: 15), "The response is no row with its properties")
+        XCTAssertEqual(any("field-Email").value as? String, "post@example.invalid")
     }
 
     /// The graph: it moves, says what is linked, finds and filters pages, and leads to them.
@@ -1302,11 +1384,19 @@ final class BasedUITests: XCTestCase {
         photo("95-graph")
 
         // Pushed, brought closer and shown as a whole again.
+        press(any("graph-fit"), "Fit")
+        let whole = page("Launch plan").frame
+        let away = { () -> CGFloat in
+            let now = page("Launch plan").frame
+            return hypot(now.midX - whole.midX, now.midY - whole.midY)
+        }
         field.swipeLeft(velocity: .slow)
         field.pinch(withScale: 2, velocity: 2)
         pause(1)
+        XCTAssertGreaterThan(away(), 20, "The graph did not move")
         photo("95b-graph-closer")
         press(any("graph-fit"), "Fit")
+        XCTAssertLessThan(away(), 12, "Fit does not lead back to the whole graph")
         photo("95c-graph-whole")
 
         // One tap says what a page is linked to, the button leads to its neighbours only.
@@ -1323,13 +1413,24 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Show neighbourhood"].firstMatch, "Show neighbourhood")
         XCTAssertTrue(any("graph-around").waitForExistence(timeout: 5), "The neighbourhood is not shown")
         pause(1)
+        XCTAssertTrue(page("Studio move").exists, "A page that is linked to it is missing")
+        XCTAssertFalse(page("Interview questions").exists, "A page two links away is still there")
         photo("96c-graph-around")
         press(any("graph-around"), "the whole graph")
+        XCTAssertTrue(page("Interview questions").waitForExistence(timeout: 5), "The whole graph did not come back")
 
+        // Nothing leads to the house rules.
+        let alone = page("House rules")
+        XCTAssertTrue(alone.exists, "A page without links is missing")
         press(any("graph-options"), "the filters")
         XCTAssertTrue(app.buttons["Only connected pages"].waitForExistence(timeout: 5), "No filters")
         photo("97-graph-filters")
-        dismissMenu("Only connected pages")
+        press(app.buttons["Only connected pages"].firstMatch, "Only connected pages")
+        XCTAssertTrue(alone.waitForNonExistence(timeout: 5), "The filter keeps a page without links")
+        XCTAssertTrue(page("Launch plan").exists, "The filter takes a page with links")
+        press(any("graph-options"), "the filters")
+        press(app.buttons["Only connected pages"].firstMatch, "Only connected pages")
+        XCTAssertTrue(alone.waitForExistence(timeout: 5), "Without the filter the page stays away")
 
         press(any("graph-search"), "Find a page")
         let words = app.textFields["graph-words"].firstMatch
@@ -1340,10 +1441,14 @@ final class BasedUITests: XCTestCase {
         photo("97b-graph-search")
         press(any("graph-found"), "the page that was found")
         XCTAssertTrue(any("graph-open").waitForExistence(timeout: 5), "The found page is not chosen")
+        XCTAssertEqual(any("graph-title").label, "Interview questions", "Another page was chosen")
         pause(1)
         photo("97c-graph-found")
         press(any("graph-open"), "Open")
         XCTAssertTrue(field.waitForNonExistence(timeout: 10), "The page does not open")
+        let opened = app.textViews["page-title"].firstMatch
+        XCTAssertTrue(opened.waitForExistence(timeout: 10), "The page is not drawn by iOS")
+        XCTAssertEqual(opened.value as? String, "Interview questions", "Another page opened")
         photo("98-graph-opened")
         bar("native-back")
         XCTAssertTrue(field.waitForExistence(timeout: 10), "Back does not lead to the graph")
@@ -1387,6 +1492,27 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Save draft"].firstMatch, "Save draft")
         XCTAssertTrue(text.waitForNonExistence(timeout: 8), "The sheet stays after saving")
 
+        // The draft lies among the drafts and opens as it was written.
+        let box = { (name: String) in
+            self.press(any("list-view"), "the mailboxes")
+            self.press(self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch, name)
+        }
+        box("Drafts")
+        press(named("Packing list"), "the draft")
+        press(any("thread-review"), "Continue draft")
+        XCTAssertTrue(text.waitForExistence(timeout: 10), "The draft does not open")
+        XCTAssertEqual(any("compose-subject").value as? String, "Packing list")
+        let kept = text.value as? String ?? ""
+        for words in ["For Friday", "Two tents", "One lamp", "northwind.example", "is the shop."] { XCTAssertTrue(kept.contains(words), "“\(words)” is not in the draft: \(kept)") }
+        photo("68d-draft-again")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        if app.buttons["Save draft"].firstMatch.exists { press(app.buttons["Save draft"].firstMatch, "Save draft") }
+        XCTAssertTrue(text.waitForNonExistence(timeout: 8), "The draft stays open")
+        // A draft saved again may have closed its conversation already.
+        for _ in 0..<2 where !(any("list-view").exists && any("list-view").isHittable) { bar("native-back") }
+        box("Inbox")
+        XCTAssertTrue(named("Quarterly numbers are in").waitForExistence(timeout: 8), "The inbox does not come back")
+
         press(any("list-options"), "the options of the list")
         press(app.buttons["Select"].firstMatch, "Select")
         XCTAssertTrue(any("pick-title").waitForExistence(timeout: 5), "Nothing can be chosen")
@@ -1395,8 +1521,17 @@ final class BasedUITests: XCTestCase {
         press(rows.element(boundBy: 1), "the second mail")
         XCTAssertEqual(any("pick-title").label, "2 selected")
         photo("69-select")
+        XCTAssertEqual(any("pick-read").label, "Mark read", "None of the two is unread")
         press(any("pick-read"), "Mark read")
         XCTAssertTrue(any("pick-title").waitForNonExistence(timeout: 5), "The choice stays after it is done")
+        // The same two again: what can be done now says that both are read.
+        press(any("list-options"), "the options of the list")
+        press(app.buttons["Select"].firstMatch, "Select")
+        press(rows.element(boundBy: 0), "the first mail")
+        press(rows.element(boundBy: 1), "the second mail")
+        XCTAssertEqual(any("pick-read").label, "Mark unread", "The mails were not marked as read")
+        press(any("pick-done"), "Done")
+        XCTAssertTrue(any("pick-title").waitForNonExistence(timeout: 5), "Done does not end the choice")
 
         press(any("list-options"), "the options of the list")
         press(app.buttons["Work settings"].firstMatch, "Work settings")
@@ -1429,6 +1564,7 @@ final class BasedUITests: XCTestCase {
         address.typeText("https://sync.example.invalid\n")
         pause(0.8)
         let token = app.textFields["start-field-token"].firstMatch
+        XCTAssertTrue(token.waitForExistence(timeout: 5), "No field for the token")
         token.typeText("bdo_test")
         // A token is secret from its first letters on. The field stays open under the finger and closes once it is left.
         XCTAssertTrue(token.exists, "The field was swapped while it is written in")
@@ -1471,6 +1607,12 @@ final class BasedUITests: XCTestCase {
         photo("92b-start-tour-data")
         press(app.buttons["start-back"].firstMatch, "Back")
         XCTAssertFalse(app.buttons["start-back"].firstMatch.exists, "Back did not lead to the first step")
+        // Two quick taps are one step: a single "Back" leads to the first one again.
+        tour.doubleTap()
+        pause(1.5)
+        XCTAssertTrue(app.descendants(matching: .any)["Your data stays on this device"].firstMatch.exists, "Two quick taps did not lead one step on")
+        press(app.buttons["start-back"].firstMatch, "Back")
+        XCTAssertFalse(app.buttons["start-back"].firstMatch.exists, "Two quick taps went two steps")
         press(app.buttons["start-skip"].firstMatch, "Skip")
         let template = app.buttons["start-tasks"].firstMatch
         XCTAssertTrue(template.waitForExistence(timeout: 5), "No templates")
@@ -1480,6 +1622,8 @@ final class BasedUITests: XCTestCase {
         photo("93b-start-choice-below")
         press(template, "the template")
         XCTAssertTrue(template.waitForNonExistence(timeout: 15), "The start stays after the choice")
+        XCTAssertTrue(find("Move one list from Notion").waitForExistence(timeout: 15), "The template did not make its board")
+        XCTAssertTrue(app.buttons["native-create"].firstMatch.exists, "The workspace has no bars")
         pause(1)
         photo("94-start-done")
     }
@@ -1498,9 +1642,14 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(any("page-notes").waitForExistence(timeout: 5), "Nothing says that the page is locked")
         pause(1)
         photo("125-still-locked")
+        // An open page may end in an empty line of its own.
+        var said: String { (text.value as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        let rules = said
+        XCTAssertTrue(holds("Shoes stay at the door."), "The locked page is empty")
         text.tap()
         pause(0.8)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A locked page takes the keyboard")
+        XCTAssertEqual(said, rules, "The locked page changed")
         press(app.buttons["Unlock"].firstMatch, "Unlock")
         XCTAssertTrue(any("page-notes").waitForNonExistence(timeout: 5), "The note stays after unlocking")
         text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
@@ -1528,11 +1677,12 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(any("page-notes").exists, "Cancel did not keep the page")
         press(app.buttons["Restore"].firstMatch, "Restore")
         XCTAssertTrue(any("page-notes").waitForNonExistence(timeout: 8), "The page did not come back")
+        XCTAssertEqual(said, rules, "The page came back with other words")
         photo("121c-still-restored")
     }
 
     /// A meeting on its page (notes, summary, transcript, the name of a speaker) and the quick note as a sheet of iOS.
-    /// A simulator may have no microphone: what comes after "Record" is only photographed.
+    /// A simulator may have no microphone: then the app has to say so.
     func testTalk() throws {
         try launch()
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
@@ -1556,11 +1706,22 @@ final class BasedUITests: XCTestCase {
         let name = any("form-text")
         XCTAssertTrue(name.waitForExistence(timeout: 8), "No sheet for the name")
         photo("120d-meeting-speaker")
-        press(app.navigationBars.buttons["Cancel"].firstMatch, "Cancel")
+        // Written on at the end of what stands there, and saved.
+        let write = { (words: String) in
+            name.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).tap()
+            self.pause(0.8)
+            name.typeText(words)
+            self.press(any("form-save"), "Done")
+            XCTAssertTrue(name.waitForNonExistence(timeout: 8), "The sheet stays after saving")
+        }
+        write(" Paul")
+        let speaker = app.buttons["Speaker 2 Paul"].firstMatch
+        XCTAssertTrue(speaker.waitForExistence(timeout: 5), "The speaker keeps the old name")
         press(any("meeting-title"), "the title")
         XCTAssertTrue(name.waitForExistence(timeout: 8), "No sheet for the title")
         photo("120e-meeting-title")
-        press(app.navigationBars.buttons["Cancel"].firstMatch, "Cancel")
+        write(" again")
+        XCTAssertTrue(any("meeting-title").label.contains("Printer call again"), "The meeting keeps the old title: \(any("meeting-title").label)")
         bar("native-back")
 
         press(scroll(to: "Weekly sync"), "Weekly sync")
@@ -1572,6 +1733,13 @@ final class BasedUITests: XCTestCase {
         pause(1)
         XCTAssertTrue((text.value as? String ?? "").contains("Agenda\nBudget"), "The notes were not written")
         photo("121b-meeting-written")
+        tab("Home")
+        // Opened again, the first meeting still has both names.
+        row("Printer call")
+        XCTAssertTrue(any("meeting-title").waitForExistence(timeout: 15), "The meeting does not open again")
+        XCTAssertTrue(any("meeting-title").label.contains("Printer call again"), "The new title did not last")
+        app.buttons["Transcript"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(speaker.waitForExistence(timeout: 5), "The new name of the speaker did not last")
         tab("Home")
 
         let note = any("form-text")
@@ -1594,14 +1762,29 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Saved on this device"].waitForExistence(timeout: 15), "The note was not saved")
         photo("122c-note-saved")
         press(app.navigationBars.buttons["Done"].firstMatch, "Done")
+        openOnly("Buy lemons")
+        let kept = app.textViews["page-title"].firstMatch
+        XCTAssertTrue(kept.waitForExistence(timeout: 15), "The note is no page")
+        XCTAssertEqual(kept.value as? String, "Buy lemons")
+        tab("Home")
+
         type()
         press(named("Record a voice note"), "Record a voice note")
-        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
-        if allow.waitForExistence(timeout: 4) { allow.tap() }
-        pause(2.5)
+        // Only the question for the microphone is answered, any other one stays.
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.matching(NSPredicate(format: "label CONTAINS[c] %@", "microphone")).firstMatch
+        if question.waitForExistence(timeout: 4) { question.buttons.matching(NSPredicate(format: "label == %@ OR label == %@", "Allow", "OK")).firstMatch.tap() }
+        // Either it records or it says why it can't. Nothing at all is a fault.
+        let stop = app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "native-recording-action", "Stop")).firstMatch
+        let fault = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@ OR label CONTAINS %@", "Microphone unavailable", "No audio recorded")).firstMatch
+        for _ in 0..<10 where !stop.exists && !fault.exists { pause(1) }
         photo("123-note-recording")
-        let stop = any("native-recording-action")
-        if stop.exists { press(stop, "Stop"); pause(1.5); photo("123b-note-kept") }
+        XCTAssertTrue(stop.exists || fault.exists, "The voice note neither records nor says why not")
+        if stop.exists {
+            pause(1.5)
+            press(stop, "Stop")
+            XCTAssertTrue(any("native-recording-action").waitForNonExistence(timeout: 15), "The recording does not end, or was not saved")
+            photo("123b-note-kept")
+        }
     }
 
     /// A whiteboard: seen whole, drawn on with a finger, pushed with two, an object chosen, coloured, written in and moved.
@@ -1643,7 +1826,10 @@ final class BasedUITests: XCTestCase {
         press(note, "the note")
         XCTAssertTrue(any("board-selection").waitForExistence(timeout: 5), "A tap does not choose")
         photo("A4-board-chosen")
-        press(app.buttons["board-fill-blue"].firstMatch, "Blue")
+        let blue = app.buttons["board-fill-blue"].firstMatch
+        XCTAssertFalse(blue.isSelected, "The orange note counts as blue")
+        press(blue, "Blue")
+        XCTAssertTrue(blue.isSelected, "The note did not turn blue")
         let before = note.frame
         note.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: at(0.5, 0.6))
         pause(1.5)
@@ -1662,9 +1848,65 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Present frames"].firstMatch, "Present frames")
         XCTAssertTrue(app.buttons["board-present-end"].firstMatch.waitForExistence(timeout: 5), "No way out of the slides")
         pause(1)
+        XCTAssertTrue(app.staticTexts["1 of 1"].exists && app.staticTexts["Moving day"].exists, "The slide does not say which one it is")
         photo("A8-board-present")
         press(app.buttons["board-present-end"].firstMatch, "Stop presenting")
+        XCTAssertTrue(app.buttons["board-present-end"].waitForNonExistence(timeout: 5), "The slides do not end")
+        XCTAssertTrue(app.buttons["board-more"].firstMatch.exists, "The board did not come back after the slides")
         bar("native-back")
         XCTAssertFalse(any("board-field").isHittable, "Back does not lead away from the board")
+
+        // Opened again: everything drawn, moved and written is there, and what nobody touched too.
+        row("Studio sketch")
+        XCTAssertTrue(any("board-field").waitForExistence(timeout: 15), "The board does not open again")
+        pause(1.5)
+        XCTAssertEqual(objects.count, 8, "The board lost or doubled an object")
+        for words in ["Mia today", "Boxes", "Old studio", "New studio", "Twelve minutes", "3 trips", "Moving day"] {
+            XCTAssertTrue(objects.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists, "“\(words)” is not on the board any more")
+        }
+        // Only the chosen note took the colour.
+        press(app.buttons["board-tool-select"].firstMatch, "Select")
+        for (words, color) in [("Mia today", "blue"), ("Boxes", "green")] {
+            press(objects.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch, words)
+            XCTAssertTrue(app.buttons["board-fill-\(color)"].firstMatch.isSelected, "“\(words)” is not \(color)")
+        }
+    }
+
+    /// Ticked off and gone at once: the task is done although another database is open by then.
+    func testTickAndLeave() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        openOnly("Tasks this week")
+        XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The tasks do not open")
+        let circle = app.buttons["Complete Review the landing page copy"].firstMatch
+        XCTAssertTrue(circle.waitForExistence(timeout: 8), "The task has no circle")
+        circle.tap()
+        app.navigationBars.buttons["native-back"].firstMatch.tap()
+        row("Content plan")
+        XCTAssertTrue(find("January issue").waitForExistence(timeout: 10), "The other database does not open")
+        tab("Home")
+        row("Tasks this week")
+        XCTAssertTrue(app.buttons["Reopen Review the landing page copy"].firstMatch.waitForExistence(timeout: 10), "The task is open again")
+        XCTAssertTrue(app.buttons["Complete Send invoice to Studio Nord"].firstMatch.exists, "Another task was ticked off")
+        photo("B0-ticked-and-left")
+    }
+
+    /// An answer taken into the chat: the house leads back to Home, and Home works.
+    func testAnswerInChat() throws {
+        try launch()
+        row("When does the lease")
+        press(app.buttons["Open in Chat"].firstMatch, "Open in Chat")
+        XCTAssertTrue(app.descendants(matching: .any)["chat-field"].firstMatch.waitForExistence(timeout: 15), "The answer does not open in the chat")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "31 March")).firstMatch.waitForExistence(timeout: 8), "The answer is not in the chat")
+        photo("B1-answer-in-chat")
+        bar("native-back")
+        XCTAssertTrue(top.waitForExistence(timeout: 8), "The chat does not lead home")
+        XCTAssertTrue(capsule("Home").isSelected, "Home is not the place that is open")
+        photo("B1b-home-after-chat")
+        tab("Inbox")
+        XCTAssertTrue(capsule("Inbox").isSelected, "The places do not answer after the chat")
+        tab("Home")
+        row("Content plan")
+        XCTAssertTrue(app.descendants(matching: .any)["list-view"].firstMatch.waitForExistence(timeout: 10), "The rows of Home do not answer after the chat")
     }
 }
