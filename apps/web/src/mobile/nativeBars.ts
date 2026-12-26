@@ -10,6 +10,7 @@ import { pickEntry, setSystemUI, systemItems, systemMenuOf, type MenuEntry, type
 import { appearanceStore, type Appearance } from "../appearance.js";
 import { scrollBehavior } from "../shell/motion.js";
 import { phoneGestures, phoneHaptics } from "../phone/phonePrefs.js";
+import { settleTicks } from "./nativeTicks.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 type Theme = Appearance["theme"];
@@ -169,8 +170,8 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   };
   const soon = () => { frame ||= requestAnimationFrame(send); };
   const api = {
-    tab: on.tab, ask: on.ask, speak: on.speak,
-    press: (id: string) => { const el = buttons.get(id); if (drawn(el) && el.getAttribute("aria-disabled") !== "true") el.click(); },
+    tab: (id: string) => { settleTicks(); on.tab(id); }, ask: on.ask, speak: on.speak,
+    press: (id: string) => { settleTicks(); const el = buttons.get(id); if (drawn(el) && el.getAttribute("aria-disabled") !== "true") el.click(); },
     /** Knopf im Kopf, oder eines der beiden Menüs, die es überall gibt: `create` und `places`. */
     menu: (id: string): SystemMenuItem[] => {
       const el = buttons.get(id);

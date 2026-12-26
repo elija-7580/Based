@@ -21,6 +21,7 @@ import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
 import { barsPort } from "./nativeBars.js";
+import { afterTick, settleTicks } from "./nativeTicks.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was vor einer Zeile steht: Zeichen von iOS, Emoji der Seite, Anfangsbuchstabe, Stand oder ein Kreis zum Abhaken. */
@@ -240,6 +241,9 @@ export const NATIVE_TAP = "based:native-tap";
 /** Holt nur etwas ab oder meldet Getipptes: Davon öffnet sich nichts, also braucht es auch kein Abbild. */
 const STAYS = new Set(["refresh", "query", "search", "find", "type", "typed", "text", "title", "edit", "image", "document", "lines", "body"]);
 
+/** Haken selbst und was an einer Zeile geschieht: Der nächste Haken drängt den vorigen nicht, und ein Wischen entscheidet `tickRow`. */
+const TICKS = new Set(["check", "action"]);
+
 /**
  * Wessen Platz ein Teil einnimmt (`seat`): welche Liste in welcher Ansicht, welches Formular, welcher Schritt, welches Gespräch. Es geht mit dem Teil hinaus und kommt
  * mit dem Tipp zurück, denn ein Tipp braucht seine Zeit: Steht bis dahin eine andere Liste da, gilt er nicht ihr.
@@ -265,6 +269,7 @@ function install() {
   shell.basedScreens ??= {
     act(part, name, ...values) {
       if (!STAYS.has(name)) window.dispatchEvent(new Event(NATIVE_TAP));
+      if (!STAYS.has(name) && !TICKS.has(name)) settleTicks();
       return (parts.get(part as NativePart)?.on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values) ?? null;
     },
     from(part, seat, name, ...values) { const held = parts.get(part as NativePart); return held?.seat === seat && held.at() === seat ? this.act(part, name, ...values) : null; },
@@ -318,17 +323,6 @@ export function keepPart<K extends NativePart>(part: K, change: (model: NativePa
   parts.set(part, { sent: JSON.stringify(model), on: {}, owner, seat: held.seat, at: () => held.seat });
   sendPart(part, model);
   return () => { if (parts.get(part)?.owner === owner) { parts.delete(part); sendPart(part, null); } };
-}
-
-const TICK_MS = 350;
-/**
- * Ein Haken steht erst einen Augenblick da, dann ändert sich die Liste. `run` ist beim Tipp schon an seine Zeile und ihre Datenbank gebunden:
- * Wer inzwischen weitergeht, verliert den Haken nicht, und er trifft nichts anderes. Verschwindet die App, geschieht es sofort.
- */
-export function afterTick(run: () => unknown) {
-  const now = () => { clearTimeout(wait); document.removeEventListener("visibilitychange", now); run(); };
-  const wait = setTimeout(now, TICK_MS);
-  document.addEventListener("visibilitychange", now);
 }
 
 /** Zeilen, deren Haken gerade dasteht. */

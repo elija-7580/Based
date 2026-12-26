@@ -3,7 +3,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it, vi } from "vitest";
 import type { SystemListProps, SystemQuestion } from "@based/database-ui";
-import { afterTick, nativeRows } from "./nativeScreens.js";
+import { nativeRows } from "./nativeScreens.js";
+import { afterTick, settleTicks } from "./nativeTicks.js";
 import { nativeViews } from "./nativeViews.js";
 
 const none = () => undefined;
@@ -67,6 +68,17 @@ describe("Ein Haken", () => {
     expect([run, later].map((f) => f.mock.calls.length)).toEqual([1, 1]);
     rows.on.action("r", "done");
     expect(run).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+  it("gilt sofort, wenn jemand weitertippt, und nur einmal", () => {
+    vi.useFakeTimers();
+    const run = vi.fn();
+    afterTick(run);
+    settleTicks();
+    expect(run).toHaveBeenCalledTimes(1);
+    settleTicks();
+    vi.advanceTimersByTime(400);
+    expect(run).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
   it("wartet nicht, wenn die App verschwindet, und gilt nur einmal", () => {

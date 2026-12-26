@@ -84,8 +84,8 @@ const WIDGET_CHART = 240;
 /** Bis die Hülle ihre Größe nennt, rechnet die Karte mit der eines kleinen iPhones. */
 const PHONE: Size = { width: 360, height: 480 };
 const nothing = () => undefined;
-/** Zählt jeden Weg einer Karte. Zwei Karten nacheinander dürfen nie dieselbe Zahl nennen, sonst bliebe die Hülle, wo die erste stand; auch nicht nach einem Neuladen. */
-let moves = Date.now();
+/** Zählt jeden Weg einer Karte. Zwei Karten nacheinander dürfen nie dieselbe Zahl nennen, sonst bliebe die Hülle, wo die erste stand; auch nicht nach einem Neuladen. Android liest sie als `Int`. */
+let moves = Date.now() % 1_000_000_000;
 
 /** Eine Zeile unter einem Diagramm, an einem Pin oder in einem Widget: der Name und was die Ansicht zuerst zeigt. */
 function brief(engine: QueryEngine, db: Database, view: DatabaseView, row: Block, locked: boolean, date = cardProperties(view, db).find((p) => p.type === "date"), fields = 2): SystemRow {
