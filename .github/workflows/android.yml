@@ -82,6 +82,10 @@ jobs:
           { pnpm install --frozen-lockfile; pnpm --filter @based/web build; } 2>&1 | tee /tmp/out/web.log
           # Maven Central weist die Rechner von GitHub manchmal kurz ab (429).
           for wait in 60 120 0; do apps/android/ui-test.sh build 2>&1 | tee /tmp/out/build.log && exit 0; sleep "$wait"; done; exit 1
+      # Wer die App von Hand bedienen will, braucht die Fassung mit den Beispielen und muss dafür nichts bauen.
+      - uses: actions/upload-artifact@v4
+        if: matrix.look == 'light'
+        with: { name: based-android-debug, path: apps/android/app/build/outputs/apk/debug/app-debug.apk, if-no-files-found: error }
       - name: Emulator (Android 15)
         env: { IMAGE: "system-images;android-35;google_apis;x86_64" }
         run: |
