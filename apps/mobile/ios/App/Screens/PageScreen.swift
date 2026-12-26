@@ -272,6 +272,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         field.contentInset.bottom = inset
         field.verticalScrollIndicatorInsets.bottom = inset
         tables.reveal()
+        field.follow()
     }
 
     // MARK: From the keyboard to the workspace
@@ -287,7 +288,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         pending = held
     }
 
-    func textViewDidChange(_ view: UITextView) { flush() }
+    func textViewDidChange(_ view: UITextView) { flush(); field.follow() }
 
     /// While a word is being composed (Japanese, an accent) it belongs to the keyboard alone.
     private func flush() {
@@ -433,7 +434,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         sent = nil
         rest = next
         settle()
-        if field.isFirstResponder, next != before { field.scrollRangeToVisible(next) }
+        if field.isFirstResponder, next != before { field.scrollRangeToVisible(next); field.follow() }
         laidOut()
         if let id = doc.begin {
             doc.begin = nil
@@ -524,6 +525,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             return
         }
         marks = nil
+        field.follow()
         // A tap into the text wants to write there.
         if at != sent { turning(false) }
         if !doc.suggest.isEmpty && at != sent || calling && at != rest { edit(["op": "close"]) }
@@ -565,6 +567,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     func textViewDidEndEditing(_ view: UITextView) {
         flush()
+        field.follow()
         turning(false)
         if calling || !doc.suggest.isEmpty { edit(["op": "close"]) }
     }

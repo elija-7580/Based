@@ -101,6 +101,8 @@ jobs:
           mkdir -p /tmp/out
           grep -E "error:|warning: .*NativeBars|Test Case|\\*\\* |Assertion|failed" /tmp/ui-test.log | tail -n 200 > /tmp/out/summary.txt || true
           tail -n 300 /tmp/ui-test.log > /tmp/out/log.txt || true
+          # Stürzt die App ab, sagt nur dieser Bericht, wo.
+          find ~/Library/Logs/DiagnosticReports -name 'Based*.ips' -size -2M -exec cp {} /tmp/out/ \; 2>/dev/null || true
           bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME//\//-}/simulator-${{ matrix.look }}-${{ matrix.part }}"
 
   ios:

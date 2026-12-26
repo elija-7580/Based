@@ -52,6 +52,40 @@ final class PageField: UITextView {
         host?.laidOut()
     }
 
+    // MARK: The line that is being written
+
+    /// Where the caret stood when it was last looked at. Nil while nobody writes.
+    private var caret: CGRect?
+    /// Room above and below it. The bar at the top fades what comes close to it, so it takes more.
+    private static let sky: CGFloat = 24, air: CGFloat = 8
+
+    /// iOS counts the room below the text as part of its last line. Links, comments and the list of suggestions make that
+    /// room high, and it would roll the line itself out of sight, under the bar at the top.
+    private func held(_ to: CGPoint) -> CGPoint {
+        guard let caret, isFirstResponder, !isTracking, !isDragging, !isDecelerating else { return to }
+        let most = max(-adjustedContentInset.top, caret.minY - adjustedContentInset.top - Self.sky)
+        // Who has rolled away by hand stays there.
+        guard to.y > most, contentOffset.y <= most else { return to }
+        let least = caret.maxY + Self.air - bounds.height + adjustedContentInset.bottom
+        return CGPoint(x: to.x, y: max(contentOffset.y, min(least, most)))
+    }
+    override var contentOffset: CGPoint { get { super.contentOffset } set { super.contentOffset = held(newValue) } }
+    override func setContentOffset(_ to: CGPoint, animated: Bool) { super.setContentOffset(held(to), animated: animated) }
+
+    /// Looks where the caret is now and rolls no further than it takes to see it. In the next turn: by then iOS has laid
+    /// out what was typed.
+    func follow() { DispatchQueue.main.async { [weak self] in self?.look() } }
+    private func look() {
+        caret = nil
+        guard isFirstResponder, isEditable, selectedRange.length == 0, let end = selectedTextRange?.end else { return }
+        let now = caretRect(for: end)
+        guard now.minY.isFinite, now.height.isFinite, now.height > 0 else { return }
+        caret = now
+        let top = adjustedContentInset.top, least = now.maxY + Self.air - bounds.height + adjustedContentInset.bottom, most = max(-top, now.minY - top - Self.sky)
+        guard !isTracking, !isDragging, !isDecelerating, contentOffset.y > most || contentOffset.y < least else { return }
+        super.setContentOffset(CGPoint(x: contentOffset.x, y: min(most, max(least, contentOffset.y))), animated: true)
+    }
+
     override func deleteBackward() {
         if selectedRange == NSRange(location: 0, length: 0) { host?.backspaceAtStart() } else { super.deleteBackward() }
     }

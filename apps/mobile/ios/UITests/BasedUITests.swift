@@ -12,6 +12,21 @@ final class BasedUITests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
+    /// What stood there when a test failed for the first time, as a picture and in words: on another machine nobody sees it.
+    private var told = false
+    override func record(_ issue: XCTIssue) {
+        if !told {
+            told = true
+            let name = "FAIL-" + (self.name.split(separator: " ").last.map { String($0.dropLast()) } ?? "test")
+            photo(name)
+            if let app, let folder = ProcessInfo.processInfo.environment["BASED_PHOTOS"] {
+                let words = app.state == .runningForeground ? app.debugDescription : "The app is not running (\(app.state.rawValue))."
+                try? words.write(toFile: folder + "/\(look)-\(name).txt", atomically: true, encoding: .utf8)
+            }
+        }
+        super.record(issue)
+    }
+
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
     /// `models`: with a server whose Claude subscription is signed in, also only inside the app.
     private func launch(mail: Bool = false, asks: Bool = false, models: Bool = false, arguments: [String] = []) throws {
@@ -435,6 +450,9 @@ final class BasedUITests: XCTestCase {
         text.typeText("\nSee @Launch")
         pause(1.2)
         photo("21d-page-mention")
+        // The links below the text take room. Still the line being written stays in sight, not they.
+        let below = app.staticTexts["1 backlink"].firstMatch
+        XCTAssertTrue(!below.exists || below.frame.minY > app.frame.height * 0.24, "The line being written is out of sight")
         press(app.buttons.matching(identifier: "page-suggestion").firstMatch, "the page to mention")
         XCTAssertEqual(said, "Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |")
         press(app.buttons["page-Undo"].firstMatch, "Undo")
@@ -2017,6 +2035,7 @@ final class BasedUITests: XCTestCase {
         sheet("Claude")
         photo("C1-account")
         press(app.navigationBars["Claude"].buttons["Done"].firstMatch, "Done")
+        free(item("OpenAI"))
         press(item("OpenAI"), "OpenAI")
         sheet("OpenAI")
         photo("C2-key")
