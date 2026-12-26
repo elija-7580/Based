@@ -174,8 +174,8 @@ test("Zeitachse blättert wochenweise und findet mit „Today“ zurück", async
   await expect(axis.locator(".axis-now")).toHaveCount(1);
 });
 
-test("Overview mit „Recent pages“: keine Bildlaufleiste, Schnellstart-Knöpfe nur im leeren Workspace", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ notes: true, lastMeeting: false })));
+test("Overview mit „Jump back in“: keine Bildlaufleiste, Schnellstart-Knöpfe nur im leeren Workspace", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("based.layout.v1", JSON.stringify({ recent: true, lastMeeting: false })));
   await ready(page);
   const notes = page.getByTestId("home-notes");
   await expect(notes.getByRole("button", { name: "New page", exact: true })).toBeVisible();
@@ -186,7 +186,9 @@ test("Overview mit „Recent pages“: keine Bildlaufleiste, Schnellstart-Knöpf
   }
   await page.goto("/#home");
   const recent = page.getByTestId("home-recent");
-  await expect(recent.getByRole("button")).toHaveCount(6);
+  // Fünf Karten, im schmalen Fenster weniger; keine wird zum Schieben
+  await expect(recent.locator("button")).toHaveCount(5);
+  await expect(notes.getByRole("heading", { name: "Jump back in" })).toBeVisible();
   await expect(notes.getByRole("button", { name: "New page", exact: true })).toHaveCount(0);
   await expect(notes.getByRole("button", { name: "Import from Notion" })).toHaveCount(0);
   for (const [width, height] of SIZES) {

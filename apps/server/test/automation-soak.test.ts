@@ -47,7 +47,12 @@ it.each([75, 10])("accounts for each input once across replays and restarts, bur
   const verify = async () => {
     const records = agents();
     const stopped = minutes === 10 ? Math.max(0, expected.length - timerCount - 60) : 0;
-    await vi.waitFor(() => expect(records.runs().filter(r => r.data.status === "done").length).toBe(expected.length - stopped), { timeout: 5000 });
+    // Auch auf die gestoppten Läufe warten: Der Server schreibt große Mengen in Portionen, sie können nach den fertigen kommen.
+    await vi.waitFor(() => {
+      const statuses = records.runs().map(r => r.data.status);
+      expect(statuses.filter(s => s === "done")).toHaveLength(expected.length - stopped);
+      expect(statuses.filter(s => s === "cancelled")).toHaveLength(stopped);
+    }, { timeout: 5000 });
     const runs = records.runs();
     expect(runs.map(r => r.id).sort()).toEqual([...expected].sort());
     expect(runs.filter(r => r.data.loopGuard)).toHaveLength(stopped);

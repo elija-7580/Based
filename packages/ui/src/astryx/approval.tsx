@@ -26,6 +26,8 @@ export interface BasedApprovalProps {
   /** `false`: Allow wartet noch auf eine Prüfung (Empfänger einer Mail), auch per Taste. Deny geht immer. */
   checked?: boolean;
   testID?: string;
+  /** Einzelheiten zwischen Wunsch und Knöpfen: erst wer was will, dann worum es geht, dann die Antwort (wie am iPhone). */
+  details?: ReactNode;
 }
 
 /** Zwei Zeilen für `text`: wofür, darunter wer was will. Der Titel öffnet die Einzelheiten. */
@@ -95,7 +97,7 @@ export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey
   return undefined;
 }
 
-export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", action, checked = true, testID }: BasedApprovalProps) {
+export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", action, checked = true, details, testID }: BasedApprovalProps) {
   const id = useId();
   const hasAction = !!action;
   const root = useRef<HTMLDivElement>(null);
@@ -137,9 +139,10 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
   });
 
   return (
-    <div ref={root} className="based-approval" role="group" aria-label={hasAction ? "Needs you" : "Approval needed"} data-testid={testID} data-answer={done} data-keys={active && !done ? "" : undefined}>
+    <div ref={root} className="based-approval" role="group" aria-label={hasAction ? "Needs you" : "Approval needed"} data-testid={testID} data-details={details ? "" : undefined} data-answer={done} data-keys={active && !done ? "" : undefined}>
       <span className="based-approval-dot" aria-hidden="true"><StatusCircle state={done ? CIRCLE[done] : "needs"} /></span>
       <span className="based-approval-text">{text}</span>
+      {details ? <div className="based-approval-details">{details}</div> : null}
       {done ? (
         <span className="based-approval-receipt" role="status">{RECEIPT[done]}</span>
       ) : action ? <span className="based-approval-actions">{action}</span> : (

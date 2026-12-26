@@ -1622,18 +1622,21 @@ test("Mail: Adresse mit Unterhaltung öffnet sie direkt; Esc führt in die Liste
 test("Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 1, inboxZero: true });
-  // Posteingang leer: ein Satz, eine leise Zeile, in der Mitte der Liste; Kopf und Reiter bleiben stehen
+  // Posteingang leer: Figur, ein Satz, eine leise Zeile, in der Mitte der Liste; Kopf und Reiter bleiben stehen
   const empty = page.getByTestId("mail-list-empty");
   await expect(empty).toContainText("You're all caught up");
   await expect(empty).toContainText("New mail shows up here by itself.");
-  await expect(empty.locator("svg")).toHaveCount(1);
+  await expect(empty.locator(".based-empty-desk")).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Compose" })).toBeVisible();
   await expect(sideRow(page, "mail-view-inbox")).toHaveAttribute("aria-current", "page");
   await expect(page.getByTestId("mail-keys")).not.toContainText("archive");
-  const e = (await empty.locator(".t-label").boundingBox())!, l = (await page.getByTestId("mail-list").boundingBox())!;
+  const e = (await empty.getByText("You're all caught up").boundingBox())!, l = (await page.getByTestId("mail-list").boundingBox())!;
   expect(Math.abs(e.x + e.width / 2 - (l.x + l.width / 2))).toBeLessThanOrEqual(16);
   await page.getByTestId("mail-filter").getByText("Unread").click();
   await expect(empty).toContainText("Nothing unread");
+  // Ein Filter ist kein leerer Bereich: Zeichen statt Figur
+  await expect(empty.locator(".based-empty-desk")).toHaveCount(0);
+  await expect(empty.locator("svg")).toHaveCount(1);
   await page.getByTestId("mail-filter").getByText("All", { exact: true }).click();
   await openView(page, "Drafts");
   await expect(empty).toContainText("Nothing in Drafts");
