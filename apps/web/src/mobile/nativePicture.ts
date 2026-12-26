@@ -10,7 +10,10 @@ export async function picture(source: string): Promise<string | null> {
   const files = assets();
   const url = source.startsWith(ASSET_URL_PREFIX) ? await Promise.race([files?.resolveFileUrl(source), new Promise<undefined>((done) => setTimeout(done, 20_000))]) : undefined;
   if (!url) return null;
-  const blob = await (await fetch(url)).blob();
+  const answer = await fetch(url);
+  // Auch eine Fehlerseite kann ein Bild sein. Die Hülle behielte es statt des richtigen.
+  if (!answer.ok) return null;
+  const blob = await answer.blob();
   return new Promise((done) => {
     const reader = new FileReader();
     reader.onload = () => done(String(reader.result).split(",")[1] ?? null);
