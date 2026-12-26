@@ -28,7 +28,8 @@ export function NotifyAbout({ client, muted, disabled = false }: { client: Store
 
 /** Warum es hier geht oder nicht, und wo man es freigibt. */
 export function alertsHint(at: { supported: boolean; blocked: boolean; app: boolean; phone?: boolean }): string {
-  if (at.phone && (!at.supported || at.blocked)) return "The iPhone app can’t send notifications yet. The Mac app can.";
+  if (at.phone && !at.supported) return "The iPhone app can’t send notifications yet. The Mac app can.";
+  if (at.phone && at.blocked) return "Blocked. Allow notifications for Based in the Settings app, then come back.";
   if (!at.supported) return "This browser can’t show notifications. Open Based in the Mac app or in another browser.";
   if (at.blocked) return at.app ? "Blocked. Allow Based in System Settings → Notifications, then reopen this page."
     : "Blocked by your browser. Allow notifications for this site in the browser’s site settings, then reload.";
