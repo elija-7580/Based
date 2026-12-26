@@ -1463,6 +1463,8 @@ final class BasedUITests: XCTestCase {
         XCTAssertFalse(page("Interview questions").exists, "A page two links away is still there")
         photo("96c-graph-around")
         press(any("graph-around"), "the whole graph")
+        // The page is still chosen, and as long as it is, only its neighbours are read out.
+        press(any("graph-close"), "Close")
         XCTAssertTrue(page("Interview questions").waitForExistence(timeout: 5), "The whole graph did not come back")
 
         // Nothing leads to the house rules.
