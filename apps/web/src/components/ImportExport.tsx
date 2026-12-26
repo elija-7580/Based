@@ -78,12 +78,15 @@ type Phase =
 
 /** Import-Dialog. `onOpenPage` (optional) bietet an, die erste importierte Seite zu öffnen. */
 export const ImportDialog = guarded("ImportDialog", ImportDialogContent);
-function ImportDialogContent({ client, onClose, onOpenPage, onDone, initial = "pick" }: { client: StoreClient; onClose: () => void; onOpenPage?: (id: string) => void; /** „Done“ nach einem Import (nicht Abbrechen): z. B. aus den Einstellungen dorthin, wo man das Importierte sieht. */ onDone?: () => void; initial?: "pick" | "notion" }) {
+function ImportDialogContent({ client, onClose, onOpenPage, onDone, onImported, initial = "pick" }: { /** Etwas ist wirklich im Workspace angekommen (nicht erst nach „Done“). */ onImported?: (() => void) | undefined; client: StoreClient; onClose: () => void; onOpenPage?: (id: string) => void; /** „Done“ nach einem Import (nicht Abbrechen): z. B. aus den Einstellungen dorthin, wo man das Importierte sieht. */ onDone?: () => void; initial?: "pick" | "notion" }) {
   const [phase, setPhase] = useState<Phase>({ k: initial });
   const running = useRef<PreparingImport | undefined>(undefined);
   const files = useRef<HTMLInputElement>(null);
   const folder = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
+  const imported = useRef(onImported);
+  imported.current = onImported;
+  useEffect(() => { if (phase.k === "done") imported.current?.(); }, [phase.k]);
   useEffect(() => () => {
     alive.current = false;
     running.current?.cancel();

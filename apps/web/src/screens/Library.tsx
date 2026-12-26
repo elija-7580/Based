@@ -22,7 +22,7 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { LIBRARY_PRESETS, duplicateTitleKeys, filterLibrary, type LibraryItem, type LibraryType, type LibraryKind, type LibraryQuery, type LibrarySort } from "@based/core";
 import { VirtualList } from "@based/ui";
-import { BasedEmpty, BasedField, SystemMenuButton } from "@based/ui/astryx";
+import { BasedConfirm, BasedEmpty, BasedField, SystemMenuButton } from "@based/ui/astryx";
 import { systemUI, type MenuEntry } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import { MoveDialog } from "../components/MoveDialog.js";
@@ -210,7 +210,10 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
   const allFavorite = n > 0 && items !== undefined && ids.every((id) => items.find((i) => i.id === id)?.favorite);
   // Kein Nachfragen (docs/quality/checklist.md: nur endgültiges Löschen fragt): der Hinweis „Moved to Trash · Undo“
   // und ⌘Z holen die Seiten zurück (components/PageUndo.tsx).
-  const trash = () => run(`Moved ${things(n)} to Trash.`, async () => { await client.command({ op: "trash", ids }); movedToTrash(ids, undefined, client); }, false, `Moving ${things(n)} to Trash…`);
+  // Ausgewähltes, das Suche oder Filter gerade verbergen, geht nie ungesehen mit (Astra, 26.12.2026).
+  const [confirmHidden, setConfirmHidden] = useState(false);
+  const trash = () => (hidden > 0 ? setConfirmHidden(true) : void trashNow());
+  const trashNow = () => run(`Moved ${things(n)} to Trash.`, async () => { await client.command({ op: "trash", ids }); movedToTrash(ids, undefined, client); }, false, `Moving ${things(n)} to Trash…`);
 
   const typeItems: DropdownMenuOption[] = TYPE_FILTERS.map((t) => ({ id: t.id, label: t.label, icon: type === t.id ? check : none, onClick: () => setType(t.id) }));
   if (types.length) typeItems.push({ type: "divider" }, ...types.map(t => ({
@@ -291,6 +294,9 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
     {managing ? <LibraryTypes client={client} sources={sources} readOnly={readOnly}
       onClose={() => setManaging(false)} onOpen={onOpenPage} onFilter={filterType}
       onChange={() => setRevision(r => r + 1)} /> : null}
+    <BasedConfirm open={confirmHidden && n > 0} title={`Move ${things(n)} to Trash?`}
+      description={`${hidden === n ? "All of them are" : `${hidden} of them ${hidden === 1 ? "is" : "are"}`} hidden by your search or filter right now. You can restore them from the Trash.`}
+      actionLabel="Move to Trash" onClose={() => setConfirmHidden(false)} onConfirm={() => { setConfirmHidden(false); void trashNow(); }} />
     {moving && state.outline ? (
       <MoveDialog client={client} state={state} ids={ids} onClose={() => { setMoving(false); if (system) setSelected(new Set()); }} onMoved={(t) => {
         setNotice(`Moved ${things(n)} to ${t.label}.`);
@@ -356,7 +362,7 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
               <Button label="Move to…" variant="ghost" icon={<Icon name="move" size={16} />} onClick={() => setMoving(true)} />
               <Button label="Duplicate" variant="ghost" icon={<Icon name="duplicate" size={16} />} onClick={() => void run(`Duplicated ${things(n)}.`, () => client.command({ op: "duplicate", ids }), true)} />
               <Button label={allFavorite ? "Remove from Favorites" : "Add to Favorites"} variant="ghost" icon={<Icon name="star" size={16} />} onClick={() => void run(allFavorite ? `Removed ${things(n)} from Favorites.` : `Added ${things(n)} to Favorites.`, () => client.command({ op: "favorite", ids, on: !allFavorite }), true)} />
-              <Button label="Move to Trash" variant="ghost" icon={<Icon name="trash" size={16} />} isDisabled={working !== undefined} onClick={() => void trash()} />
+              <Button label="Move to Trash" variant="ghost" icon={<Icon name="trash" size={16} />} isDisabled={working !== undefined} onClick={() => trash()} />
             </>
           }
         />

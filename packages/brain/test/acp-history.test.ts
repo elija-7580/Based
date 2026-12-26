@@ -50,6 +50,9 @@ describe("CLI-Verlauf", () => {
     expect(s).toMatchObject({ id: "abc-1", tool: "claude", title: "Fix the login bug", cwd: "/p/web", gitBranch: "main", startedAt: Date.parse("2026-11-01T10:00:00.000Z"), updatedAt: Date.parse("2026-11-01T10:01:00.000Z") });
     const noSummary = CLAUDE.split("\n").slice(1);
     expect(claudeCliSession({ path: "/x/abc-1.jsonl", mtime: 5, size: 10 }, noSummary, [])!.title).toBe("Why does login fail?");
+    // Was ein Programm um eine Nachricht legt, ist kein Titel.
+    const wrapped = [j({ type: "user", sessionId: "w", cwd: "/p", message: { role: "user", content: "<job reason=\"timer\">\n  <item/>\n</job>" } }), ...noSummary];
+    expect(claudeCliSession({ path: "/x/abc-1.jsonl", mtime: 5, size: 10 }, wrapped, [])!.title).toBe("Why does login fail?");
     expect(claudeCliSession({ path: "/x/e.jsonl", mtime: 5, size: 0 }, [""], [])).toBeUndefined();
   });
 

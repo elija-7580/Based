@@ -8,7 +8,7 @@ export type Area = NavID;
 export const PLACE_LABEL: Record<Area, string> = {
   home: "Home", notifications: "Inbox", tasks: "Tasks", library: "Library", search: "Search",
   projects: "Projects", chat: "Chat", team: "Agents", drive: "Drive", graph: "Graph", coding: "Coding",
-  foryou: "For you", mail: "Mail", calendar: "Calendar", calls: "Meetings", customers: "Contacts",
+  foryou: "For you", mail: "Mail", calendar: "Calendar", calls: "Meetings", customers: "People",
   connections: "Connections", settings: "Settings", trash: "Trash",
 };
 

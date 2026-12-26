@@ -21,7 +21,7 @@ export function phoneNewEntries(commands: readonly PaletteCommand[], quickNote: 
   const byId = new Map(commands.map((c) => [c.id, c]));
   return [
     ...order.flatMap((id) => byId.get(id) ?? []).map(({ title, icon, run }) => ({ label: title, icon, run })),
-    ...(quickNote ? [{ label: "Quick note", icon: "edit", run: () => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" })) }] : []),
+    ...(quickNote ? [{ label: "Quick note", icon: "edit", hint: "Goes to Inbox", run: () => window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" })) }] : []),
   ];
 }
 

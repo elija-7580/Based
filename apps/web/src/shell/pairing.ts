@@ -9,6 +9,12 @@ export function pairingLink(url: string, token: string): string {
   return "based://pair?" + new URLSearchParams({ url, token });
 }
 
+/** Short code for a device without a camera, typed next to the server address (apps/server/src/pairing.ts). */
+const SHORT_CODE = /^[2-9A-HJKMNP-Z]{4}[-\s]?[2-9A-HJKMNP-Z]{4}$/i;
+
+/** A single-use invitation: the ticket from a link or QR code, or the short code typed by hand. Never a device token. */
+export const isInvitation = (token: string) => token.startsWith("bdp_") || SHORT_CODE.test(token.trim());
+
 /** A browser invitation can only use the current trusted HTTPS app, never a remote host from the server response. */
 export function webPairingLink(app: string, url: string, ticket: string): string | undefined {
   if (!/^bdp_[\w-]+$/.test(ticket)) return;

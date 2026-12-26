@@ -206,7 +206,7 @@ test("Home leads to the agenda and back, the plus creates and a quick note keeps
   const plus = page.getByTestId("phone-head-create");
   await plus.tap();
   const menu = page.getByRole("menu", { name: "New", exact: true });
-  await expect(menu.getByRole("menuitem")).toHaveText(["New page", "New task", "New event", "New project", "Quick note"]);
+  await expect(menu.getByRole("menuitem")).toHaveText(["New page", "New task", "New event", "New project", /^Quick note/]);
   await menu.getByRole("menuitem", { name: "Quick note" }).tap();
   const note = page.getByTestId("phone-note");
   await note.getByRole("textbox").fill("Buy a train ticket");

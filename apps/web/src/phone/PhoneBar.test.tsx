@@ -41,7 +41,7 @@ it("keeps the four quick jobs one tap away and offers writing only in writable w
     const plus = () => flushSync(() => { window.dispatchEvent(new CustomEvent(PHONE_CREATE)); });
     plus();
     const entries = [...document.querySelectorAll<HTMLElement>(".nf-menu [role=menuitem]")];
-    expect(entries.map(e => e.textContent)).toEqual(["New page", "Quick note"]);
+    expect(entries.map(e => e.textContent)).toEqual(["New page", "Quick noteGoes to Inbox"]);
     entries[0]!.click();
     expect(create).toHaveBeenCalledTimes(1);
     // Das Feld steht nur auf Home; anderswo bleibt die Konsole eine Zeile. Ohne KI gibt es nichts zu fragen.

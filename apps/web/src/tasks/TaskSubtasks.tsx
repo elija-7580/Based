@@ -25,11 +25,15 @@ export function TaskSubtasks({ rowID, readOnly, drawn }: RowActivityProps) {
     void c.agents<SubtaskItem[] | undefined>({ op: "taskSubtasks", rowID }).then(setItems, () => setItems(undefined));
   }, [c, rowID]);
   useEffect(() => { load(); return c?.subscribe(load); }, [load, c]);
-  const add = (title = draft) => {
+  /** Sagt, ob sie angelegt ist: Bis dahin bleibt der Name stehen, wo er geschrieben wurde. */
+  const add = async (title = draft): Promise<boolean> => {
     const t = title.trim();
-    if (!t || readOnly) return;
+    if (!t || readOnly || !c) return false;
     setDraft("");
-    void c?.agents({ op: "addSubtask", rowID, title: t }).then(load);
+    const made = await c.agents<string | undefined>({ op: "addSubtask", rowID, title: t }).catch(() => undefined);
+    load();
+    if (!made) setDraft((now) => now || t);
+    return !!made;
   };
   const done = items?.filter((i) => i.done).length ?? 0;
   const rows = nativeRows();
@@ -52,7 +56,7 @@ export function TaskSubtasks({ rowID, readOnly, drawn }: RowActivityProps) {
         </ul>
       ) : null}
       {readOnly ? null : (
-        <BasedField label="New sub-task" labelHidden value={draft} onChange={setDraft} placeholder="Add a sub-task…" onEnter={() => add()} />
+        <BasedField label="New sub-task" labelHidden value={draft} onChange={setDraft} placeholder="Add a sub-task…" onEnter={() => void add()} />
       )}
     </section>
   );

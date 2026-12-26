@@ -18,7 +18,7 @@ import { linkOf, routeOfObject, type ObjectRef } from "../shell/objects.js";
 import { routeToHash } from "../shell/router.js";
 import { fenceClosed, imageSource, isBareAddress, objectOfHref, ROW_SCHEME, shortAddress, svgForImage } from "./answerText.js";
 import { formatLabel, type Artifact } from "./artifacts.js";
-import { ArtifactThumb, hasStillView } from "./ArtifactThumb.js";
+import { ArtifactThumb } from "./ArtifactThumb.js";
 import "./answer-parts.css";
 
 /** Der Text, aus dem gerade gezeichnet wird, und ob er noch wächst (Diagramme warten auf das Ende ihres Blocks). */
@@ -256,7 +256,7 @@ export function AnswerMath({ value, display }: { value: string; display: "inline
 /**
  * Ein Artefakt in der Antwort. SVG steht als Bild da (über blob:, es laufen keine Skripte), darunter Titel und
  * Aktionen. HTML und Markdown laufen nur auf Wunsch: ein ruhiger Rahmen mit Titel, Art und „Show“, bei HTML
- * darüber ein Standbild ohne Skripte (ArtifactThumb).
+ * darüber ein Standbild (ArtifactThumb): sofort, wenn kein Skript mitzeichnet, sonst nach dem ersten Öffnen.
  */
 export function AnswerGraphic({ item, open }: { item: Artifact; open: (mode: "preview" | "source") => void }) {
   const label = formatLabel[item.format];
@@ -281,7 +281,7 @@ export function AnswerGraphic({ item, open }: { item: Artifact; open: (mode: "pr
   }
   return (
     <section className="answer-frame" data-testid="answer-graphic" data-format={item.format} aria-label={`${label} artifact`}>
-      {item.format !== "markdown" && hasStillView(item.source) ? <ArtifactThumb item={item} onOpen={() => open("preview")} /> : null}
+      {item.format !== "markdown" ? <ArtifactThumb item={item} onOpen={() => open("preview")} /> : null}
       <span className="answer-frame-icon" aria-hidden="true"><Icon name={item.format === "markdown" ? "page" : "board"} size={20} /></span>
       <span className="answer-frame-text">
         <span className="answer-graphic-title" title={item.title}>{item.title}</span>

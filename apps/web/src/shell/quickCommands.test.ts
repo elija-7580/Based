@@ -51,6 +51,13 @@ describe("⌘K findet jede Funktion", () => {
     expect(takeSettingsSection()).toBeUndefined();
   });
 
+  it("„Add a device“ führt zum Knopf, nicht nur auf die Seite", () => {
+    const remove = settingsRegistry.register({ id: "sync-server", page: "sync", title: "Based server", component: () => null, keywords: ["Add a device"] });
+    try {
+      expect(parseQuickCommand(find("add a device").find((c) => c.label === "Add a device")!.id)).toEqual({ route: { name: "settings", page: "pair" } });
+    } finally { remove(); }
+  });
+
   it("ohne AI keine Reiter von Agents und keine AI-Einstellungen", () => {
     expect(labels("routines", false)).not.toContain("Routines");
     expect(labels("budget", false)).toEqual([]);

@@ -258,6 +258,10 @@ it("fällt die Auskunft des Servers einmal aus, gilt weiter, was er zuletzt konn
   info = false;
   ws.store.setText("x", "milk tea");
   await sync.syncOnce().catch(() => undefined);
-  expect(seen).toHaveLength(1);
-  expect(seen[0]).toHaveProperty("x");
+  info = true;
+  await sync.syncOnce();
+  // Ob die Runde ohne Auskunft schon sendet oder abbricht: Nie geht etwas hinaus, ohne den bekannten Stand zu nennen.
+  expect(seen.length).toBeGreaterThan(0);
+  for (const s of seen) expect(s).toHaveProperty("x");
+  expect(t.app.sync.store.blocks.get("x")?.text).toBe("milk tea");
 });

@@ -20,14 +20,14 @@ const LABELS: Record<string, string> = {
   create_view: "Create view", update_view: "Update view", delete_view: "Delete view",
   add_rows: "Add rows", update_rows: "Update rows", delete_forever: "Ask to delete forever", empty_trash: "Ask to empty Trash",
   list_meetings: "List meetings", read_meeting: "Read meeting", update_meeting: "Update meeting",
-  more_tools: "Look up tools", run_tool: "Run tool",
+  more_tools: "Look up tools", run_tool: "Work in Based",
   page_history: "Version history", read_version: "Read version", restore_version: "Restore version",
   // Websuche und Deep Research (nach Odysseus)
   web_search: "Search the web", web_fetch: "Read web page", research_plan: "Plan research", research_notes: "Take notes",
   get_workspace: "Read workspace", update_workspace: "Update workspace", create_teamspace: "Create teamspace", update_teamspace: "Update teamspace", delete_teamspace: "Delete teamspace",
   // Bereiche
   mail_list: "Read inbox", mail_read: "Read mail", mail_search: "Search mail", mail_send: "Send mail", mail_draft: "Draft mail", mail_reply: "Reply to mail",
-  overview: "Read overview", open_link: "Open link", list_team: "List agents", list_suggestions: "List suggestions", add_suggestion: "Add suggestion",
+  overview: "Read overview", get_project: "Read project", open_link: "Open link", list_team: "List agents", list_suggestions: "List suggestions", add_suggestion: "Add suggestion",
   crm_search: "Search customers", crm_get: "Read customer", crm_summary: "Read customers",
   drive_list: "List files", drive_read: "Read file", computer_list: "List folder", computer_read: "Read file",
   cloud_drive_list: "List cloud files", cloud_drive_read_text: "Read cloud file",
@@ -39,6 +39,8 @@ const VERBS = new Set(["list", "read", "get", "search", "find", "query", "create
 /** Davon ändern diese nichts: solche Schritte dürfen eingeklappt und zusammengefasst werden. */
 const READS = new Set(["list", "read", "get", "search", "find", "query", "load", "recall"]);
 const READ_NAMES = new Set(["backlinks", "based_guide", "more_tools", "database_schema", "page_history", "overview", "web_search", "web_fetch", "research_plan", "research_notes", "calendar_events", "workspace_calendar_free", "semantic_search", "related_pages", "crm_summary"]);
+/** Heißt wie Lesen, ändert aber etwas. */
+const WRITE_NAMES = new Set(["find_replace"]);
 /** ACP: Arten eines Schritts, die nur lesen. „execute“ sagt nichts: so heißt dort jeder Aufruf eines Based-Werkzeugs. */
 const READ_KINDS = new Set(["read", "search", "fetch", "think"]);
 
@@ -52,6 +54,18 @@ export function basedTool(name: string): string | undefined {
   const m = /^(?:based\s*[:./]\s*|mcp__based__)([a-z][a-z0-9_]*)$/i.exec(name.trim());
   if (m) return m[1]!.toLowerCase();
   return /^[a-z][a-z0-9]*(?:_[a-z0-9]+)*$/.test(name) ? name : undefined;
+}
+
+/**
+ * Werkzeug und Angaben hinter einem Schritt. „run_tool“ ist nur die Tür zu allen weiteren Werkzeugen: gezeigt wird, was
+ * dahinter läuft („Move to Trash“), nie die Tür selbst.
+ */
+export function toolOf(name: string, input?: JSONValue): { tool: string | undefined; args: Record<string, JSONValue> | undefined } {
+  const tool = basedTool(name), given = obj(input), raw = obj(given?.rawInput);
+  const args = typeof given?.kind === "string" ? obj(raw?.arguments) ?? raw : given;
+  if (tool !== "run_tool" || typeof args?.name !== "string") return { tool, args };
+  const inner = basedTool(args.name);
+  return inner && inner !== "run_tool" ? { tool: inner, args: obj(args.args) } : { tool, args: undefined };
 }
 
 /** „crm_pipeline_list“ → „List crm pipeline“; ohne erkennbares Tätigkeitswort bleibt die Reihenfolge. */
@@ -70,10 +84,10 @@ export const acpKind = (input: JSONValue | undefined): string | undefined => {
 
 /** Wie der Schritt für Menschen heißt. Ein Shell-Befehl heißt „Run command“, der Befehl selbst ist das Ziel. */
 export function stepLabel(name: string, input?: JSONValue): string {
-  const tool = basedTool(name);
+  if (isCommand({ toolName: name, input: input ?? null })) return "Run command";
+  const { tool } = toolOf(name, input);
   if (tool) return LABELS[tool] ?? humanize(tool);
   const title = name.trim();
-  if (acpKind(input) === "execute") return "Run command";
   // Codex prüft riskante Schritte selbst nach („Guardian Review“).
   if (/^guardian review$/i.test(title)) return "Safety review";
   return title || "Step";
@@ -82,16 +96,26 @@ export function stepLabel(name: string, input?: JSONValue): string {
 const MAILS = new Set(["mail_send", "mail_draft"]);
 
 /** Woran der Schritt arbeitet (Titel, Suchwort, Pfad, Befehl). Nie die Art aus dem Protokoll („execute“). */
-export function stepTarget(part: Pick<ChatPart, "detail" | "input" | "toolName">): string {
+export function stepTarget(part: Pick<ChatPart, "detail" | "input" | "toolName"> & Partial<Pick<ChatPart, "output" | "status">>): string {
+  const asked = part.status ? requestOf(part as ChatPart) : undefined;
+  if (asked) return asked.title;
   const input = obj(part.input);
   const kind = acpKind(part.input);
+  if (basedTool(part.toolName) === "run_tool") {
+    const { tool, args } = toolOf(part.toolName, part.input);
+    if (!args) return "";
+    return MAILS.has(tool ?? "") ? [args.subject, args.to].find((v): v is string => typeof v === "string" && !!v.trim()) ?? "" : toolSummary(args);
+  }
   // Eine Mail heißt nach ihrem Betreff oder Empfänger, nie nach der Kennung der Mail, die sie beantwortet.
   if (input && MAILS.has(basedTool(part.toolName) ?? "") && !kind) return [input.subject, input.to].find((v): v is string => typeof v === "string" && !!v.trim()) ?? "";
   if (input && kind !== undefined && ("rawInput" in input || "path" in input || Object.keys(input).length === 1)) {
     // Schritt eines ACP-Agenten: `kind` ist die Art, das Ziel steht in `path` oder im rohen Aufruf.
     const raw = obj(input.rawInput);
     const args = obj(raw?.arguments) ?? raw;
-    if (kind === "execute" && !basedTool(part.toolName)) return part.toolName.trim();
+    if (isCommand(part)) {
+      // Wofür der Befehl da ist, sagt mehr als der Befehl. Wartet er auf ein Ja, steht immer der Befehl selbst da.
+      return part.status !== "waiting" && typeof raw?.description === "string" && raw.description.trim() ? raw.description.trim() : part.toolName.trim();
+    }
     if (typeof input.path === "string" && input.path) return input.path;
     return args ? toolSummary(args) : "";
   }
@@ -104,8 +128,10 @@ export const targetName = (target: string, title: (id: string) => string | undef
 
 /** Liest der Schritt nur? Unbekanntes gilt als Änderung und bleibt sichtbar. */
 export function isReadStep(part: Pick<ChatPart, "toolName" | "input">): boolean {
-  const tool = basedTool(part.toolName);
+  if (isCommand(part)) return false;
+  const { tool } = toolOf(part.toolName, part.input);
   if (tool) {
+    if (WRITE_NAMES.has(tool)) return false;
     if (READ_NAMES.has(tool)) return true;
     const words = tool.split("_");
     return READS.has(words[0]!) || READS.has(words.at(-1)!);
@@ -120,19 +146,40 @@ export function isReadStep(part: Pick<ChatPart, "toolName" | "input">): boolean 
  */
 export function stepPage(part: Pick<ChatPart, "output" | "status" | "toolName" | "input">): string | undefined {
   if (part.status !== "done" || !part.output || isReadStep(part)) return undefined;
-  const tool = basedTool(part.toolName);
+  const { tool } = toolOf(part.toolName, part.input);
   if (tool !== "create_page" && tool !== "add_row" && tool !== "create_database") return undefined;
-  let text = part.output.trim();
+  const text = plainOutput(part.output);
+  return text ? createdPageID(text) : undefined;
+}
+
+/** Die Antwort eines Werkzeugs als Text: ohne MCP-Umschlag und ohne den Codezaun, den manche Agenten darum setzen. */
+export function plainOutput(output: string): string {
+  let text = output.trim();
   if (text.startsWith("{") || text.startsWith("[")) {
     try {
       const data = JSON.parse(text) as { content?: { text?: unknown }[] } | { text?: unknown }[];
       const first = (Array.isArray(data) ? data : data.content)?.[0]?.text;
-      if (typeof first !== "string") return undefined;
-      text = first;
-    } catch { return undefined; }
+      if (typeof first === "string") text = first.trim();
+    } catch { /* kein Umschlag */ }
   }
-  return createdPageID(text);
+  return /^(`{3,})[^\n`]*\n([\s\S]*?)\n?\1$/.exec(text)?.[2] ?? text;
 }
+
+/**
+ * Hat der Schritt nichts getan, sondern den Menschen gefragt? Dann die Kennung der Rückfrage (tools/requests.ts). Nur
+ * bei Based-Werkzeugen, die etwas ändern: in einer gelesenen Seite kann derselbe Satz von jemand anderem stehen. Was
+ * wirklich gefragt ist, liest die Freigabe immer aus dem Record, nie aus diesem Text.
+ */
+export function requestOf(part: Pick<ChatPart, "output" | "toolName" | "input">): { id: string; title: string } | undefined {
+  if (!part.output?.includes("(request ") || !basedTool(part.toolName) || isCommand(part) || isReadStep(part)) return undefined;
+  const m = /^(?:Asked the user in [^\n(]{1,120}|Already asked) \(request ([\w-]{8,64})\)(?:: “([^\n]*?)”\. The request waits)?/.exec(plainOutput(part.output));
+  return m ? { id: m[1]!, title: m[2] ?? "" } : undefined;
+}
+
+/** Ein Befehl in der Shell, kein Werkzeug von Based. */
+export const isCommand = (part: Pick<ChatPart, "toolName" | "input">): boolean =>
+  // Ein Befehl aus einem Wort („ls“) sieht aus wie ein Werkzeugname; im rohen Aufruf steht er als Befehl.
+  acpKind(part.input) === "execute" && (!basedTool(part.toolName) || obj(obj(part.input)?.rawInput)?.command !== undefined);
 
 /** Was eine Freigabe tun würde, wenn Based keine eigene Vorschau hat: der Befehl oder die Angabe des Agenten. */
 export function approvalDetail(name: string, input: JSONValue | undefined): string | undefined {
@@ -143,17 +190,21 @@ export function approvalDetail(name: string, input: JSONValue | undefined): stri
   return undefined;
 }
 
+/** Name der Zeile, wenn der Schritt um Erlaubnis bat statt zu handeln. */
+export const ASKED = "Asked for approval";
+
 export interface StepGroup {
   /** Kennung des ersten Schritts (Schlüssel der Zeile). */
   id: string;
   label: string;
-  /** Die Schritte dieser Zeile, in ihrer Reihenfolge; mehr als einer nur bei gleichen Leseschritten. */
+  /** Die Schritte dieser Zeile, in ihrer Reihenfolge. */
   parts: ChatPart[];
 }
 
 /**
- * Schritte zu Zeilen: gleiche, fertige Leseschritte hintereinander werden eine Zeile mit Anzahl. Was wartet, läuft,
- * scheiterte, sich zurücknehmen lässt oder etwas ändert, bleibt eine eigene Zeile. `keep` hält einzelne Schritte
+ * Schritte zu Zeilen: gleiche, fertige Leseschritte hintereinander werden eine Zeile mit Anzahl, ebenso Befehle (auch
+ * gescheiterte: der Agent versucht es dann anders) und Rückfragen an den Menschen. Was wartet, läuft, sich
+ * zurücknehmen lässt oder in Based etwas ändert, bleibt eine eigene Zeile. `keep` hält einzelne Schritte
  * getrennt (offene Freigaben).
  */
 export function groupSteps(parts: readonly ChatPart[], keep: (p: ChatPart) => boolean = () => false): StepGroup[] {
@@ -161,12 +212,12 @@ export function groupSteps(parts: readonly ChatPart[], keep: (p: ChatPart) => bo
   const free = (p: ChatPart) => !p.undo && !keep(p) && (p.status === "done" || p.status === "failed");
   for (const p of parts) {
     if (p.kind !== "tool") continue;
-    const label = stepLabel(p.toolName, p.input);
+    const label = requestOf(p) ? ASKED : stepLabel(p.toolName, p.input);
     const last = out.at(-1);
     const before = last?.parts.at(-1);
     // Zusammen: gleiche fertige Leseschritte, und derselbe Schritt, der am selben Ziel mehrmals scheitert.
-    const same = !!last && !!before && last.label === label && free(p) && free(before) && before.status === p.status
-      && (p.status === "done" ? isReadStep(p) && isReadStep(before) : stepTarget(p) === stepTarget(before));
+    const same = !!last && !!before && last.label === label && free(p) && free(before) && (label === ASKED || (isCommand(p) && isCommand(before))
+      || (before.status === p.status && (p.status === "done" ? isReadStep(p) && isReadStep(before) : stepTarget(p) === stepTarget(before))));
     if (same) last.parts.push(p);
     else out.push({ id: p.id, label, parts: [p] });
   }

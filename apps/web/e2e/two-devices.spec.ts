@@ -91,7 +91,7 @@ async function same(a: Page, b: Page) {
 async function connectByToken(page: Page) {
   await page.getByLabel("Server URL").fill(url);
   await expect(page.getByLabel("Email")).toBeVisible();
-  await page.getByRole("button", { name: "Use a token" }).click();
+  await page.getByRole("button", { name: "Use a code or token" }).click();
   await page.getByLabel("Token", { exact: true }).fill(TOKEN);
   await page.getByRole("button", { name: "Connect", exact: true }).click();
 }

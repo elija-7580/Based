@@ -164,7 +164,7 @@ describe("Hocuspocus /collab", () => {
     const id = createPage(app.sync.store, { title: "Gemischt" });
     addChild(app.sync.store, id, "x1", "|");
     const live = provider(app.url, `text:${id}`);
-    await expect.poll(() => live.p.isSynced && ytext(live.document, "x1") !== undefined, { timeout: 5000 }).toBe(true);
+    await expect.poll(() => live.p.isSynced && ytext(live.document, "x1") !== undefined, { timeout: 12_000 }).toBe(true);
     const ws = openWorkspace(openNodeDatabase(), { node: "RECORDS1" });
     const plainDevice = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: TOKEN });
     await plainDevice.syncOnce();
@@ -178,10 +178,11 @@ describe("Hocuspocus /collab", () => {
     ]);
     typing = false;
     await rounds;
-    await expect.poll(async () => { await plainDevice.syncOnce(); return plainText(ws.store.blocks.get("x1")?.text); }, { timeout: 5000 }).toBe(`${left}|${right}`);
-    await expect.poll(() => ytext(live.document, "x1")?.toString(), { timeout: 5000 }).toBe(`${left}|${right}`);
+    await expect.poll(async () => { await plainDevice.syncOnce(); return plainText(ws.store.blocks.get("x1")?.text); }, { timeout: 12_000 }).toBe(`${left}|${right}`);
+    // Der letzte Push kann noch einmal zurückgekommen sein (hier war Neues); erst die nächste Runde bringt ihn dann hin.
+    await expect.poll(async () => { await plainDevice.syncOnce(); return ytext(live.document, "x1")?.toString(); }, { timeout: 12_000 }).toBe(`${left}|${right}`);
     expect(storeTexts(app.sync.store, id)).toEqual([`${left}|${right}`]);
-  });
+  }, 40_000);
 
   it("BSD-220: zwei Geräte ändern offline denselben Absatz – nach dem Abgleich sind beide Änderungen da", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-collab-"));

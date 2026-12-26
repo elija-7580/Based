@@ -640,7 +640,13 @@ test("Mail schreiben: Prüfung der Adressen, Fehler behält den Text, Schließen
   await expect(inline.getByRole("combobox", { name: "To", exact: true })).toHaveValue("");
   await expect(inline.getByLabel("Subject")).toHaveValue("Fwd: Contract draft v3");
   await expect(inline.getByLabel("Message")).toHaveValue(/Forwarded message[\s\S]*Clause 7/);
-  // Discard wirft den Entwurf weg
+  // Discard nimmt den Entwurf weg, Undo bringt ihn wieder (Astra, 26.12.2026)
+  await inline.getByRole("combobox", { name: "To", exact: true }).fill("tomas@northwind.example");
+  await inline.getByRole("button", { name: "Discard" }).click();
+  await expect(inline).toHaveCount(0);
+  await expect(page.getByTestId("mail-toast")).toContainText("Draft discarded");
+  await page.getByTestId("mail-toast").getByRole("button", { name: /^Undo/ }).click();
+  await expect(inline.getByLabel("Message")).toHaveValue(/Clause 7/);
   await inline.getByRole("button", { name: "Discard" }).click();
   await expect(inline).toHaveCount(0);
   await expect(page.getByTestId("mail-reader").getByRole("button", { name: "Forward", exact: true })).toBeVisible();
@@ -941,7 +947,11 @@ test("Mail im kleinsten Fenster: die Lesefläche ersetzt die Liste, nichts läuf
   await account.getByLabel("Password", { exact: true }).fill("secret");
   await account.getByRole("button", { name: "Connect" }).click();
   await expect(page.getByTestId("mail-server-settings").getByText("The IMAP server could not be reached.")).toBeVisible();
+  // Getipptes geht nicht mit dem ersten Escape verloren
   await page.keyboard.press("Escape");
+  await expect(account.getByText("Not saved yet. Press Esc again to discard.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(account).toHaveCount(0);
   await page.keyboard.press("c");
   await page.getByTestId("mail-compose-dialog").getByLabel("Message").fill(Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join("\n"));
   await inside("Send");
@@ -1715,6 +1725,7 @@ for (const theme of ["light", "dark"] as const) {
     found.push(...dialog.violations.flatMap((v) => v.nodes.map((n) => `account: ${v.id} – ${n.target.join(" ")}`)));
     // Signatur: Dialog mit HTML-Vorschau und das Schreibfenster mit der Signatur darunter (die Rahmen bleiben außen vor)
     await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape"); // erst die Rückfrage, dann zu
     await expect(page.getByTestId("mail-account-dialog")).toHaveCount(0);
     await pickAccount(page, "Work signature…");
     const signature = page.getByTestId("mail-signature-dialog");
@@ -2035,6 +2046,8 @@ test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der 
   await page.keyboard.press("Enter");
   await expect(fill.getByLabel("Password")).toBeVisible();
   for (const port of await fill.getByLabel("Port").all()) expect((await port.boundingBox())!.width).toBeGreaterThanOrEqual(40);
+  await page.keyboard.press("Escape");
+  await expect(fill).toContainText("Not saved yet. Press Esc again to discard.");
   await page.keyboard.press("Escape");
   await expect(fill).toBeHidden();
   for (const name of ["Signature…", "Add account"]) {
