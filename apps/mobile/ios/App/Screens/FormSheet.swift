@@ -230,7 +230,7 @@ struct FormRow: View {
     }
 
     @ViewBuilder private var name: some View {
-        if let symbol = item.symbol { Label { words } icon: { Image(sign: symbol).foregroundStyle(Palette.quiet) } } else { words }
+        if let symbol = item.symbol { Label { words } icon: { Image(sign: symbol).foregroundStyle(Sign.isLogo(symbol) ? Color.primary : Palette.quiet) } } else { words }
     }
 
     private var words: some View {
@@ -278,7 +278,7 @@ struct FormRow: View {
                 HStack(spacing: 12) {
                     let text = part == .panel ? item.label : item.value ?? item.label
                     Group {
-                        if let symbol = item.symbol { Label { Text(text) } icon: { Image(sign: symbol).foregroundStyle(Palette.quiet) } } else { Text(text) }
+                        if let symbol = item.symbol { Label { Text(text) } icon: { Image(sign: symbol).foregroundStyle(Sign.isLogo(symbol) ? Color.primary : Palette.quiet) } } else { Text(text) }
                     }
                     .multilineTextAlignment(.leading)
                     // The name only takes what it needs, so the value stays whole as long as there is room.
