@@ -69,10 +69,19 @@ export function useNativeStart(model: NativeStart, on: NativeHandlers): boolean 
   return drawn;
 }
 
+/** Ein Schritt, auf den niemand mehr antwortet: Er steht noch da, aber nichts darin tut etwas. */
+export function heldStep({ back: _, next: __, link: ___, ...s }: NativeStartStep): NativeStartStep {
+  const off = { disabled: true as const };
+  return {
+    ...s, busy: true, ...(s.fields ? { fields: s.fields.map((f) => ({ ...f, ...off })) } : {}), ...(s.tools ? { tools: s.tools.map((t) => ({ ...t, ...off })) } : {}),
+    // Auf der ersten Taste dreht sich das Zeichen, die übrigen treten zurück.
+    buttons: s.buttons.map((b) => (b.primary ? b : { ...b, ...off })),
+  };
+}
 let release: (() => void) | undefined;
 /** Die Frage ist beantwortet, der Workspace lädt noch: Der Schritt bleibt beschäftigt stehen, statt einer leeren Fläche Platz zu machen. */
 export function holdNativeStart() {
-  release = keepPart("start", (m) => ({ ...m, steps: m.steps.map((s) => s.id === m.at ? { ...s, busy: true as const } : s) }));
+  release = keepPart("start", (m) => ({ ...m, steps: m.steps.map((s) => s.id === m.at ? heldStep(s) : s) }));
 }
 /** Der Workspace steht. Führt inzwischen die Tour den Teil weiter, geschieht nichts. */
 export function releaseNativeStart() { release?.(); release = undefined; }
