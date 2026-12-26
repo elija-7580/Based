@@ -63,7 +63,7 @@ const pulled = async (serverURL: string, text: string) => {
 
 test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt, Schreibmarke des anderen", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(150_000);
-  const port = 20_000 + webPort + 600 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 3300 + (browserName === "webkit" ? 100 : 0);
   const serverURL = `http://127.0.0.1:${port}`;
   const { proc, dir } = await startServer(port);
   try {

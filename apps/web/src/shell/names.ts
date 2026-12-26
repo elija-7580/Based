@@ -7,3 +7,6 @@
  * Seite, diese steht daneben. Der Name steht nur hier; Die Oberfläche liest ihn von hier.
  */
 export const TODAY_NAME = "Today";
+
+/** Die Willkommensseite, die der Store-Worker in einem frischen Workspace anlegt (worker/welcomeStart.ts). */
+export const WELCOME_TITLE = "Welcome to Based";

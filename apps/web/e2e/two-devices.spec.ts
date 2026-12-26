@@ -136,7 +136,7 @@ async function looks(page: Page, dialog: Locator) {
 test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung", async ({ playwright, browserName, baseURL }) => {
   test.setTimeout(420_000);
   const type = (playwright as unknown as Record<string, BrowserType>)[browserName]!;
-  const port = 20_000 + webPort + 1700 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 6000 + (browserName === "webkit" ? 100 : 0);
   url = `http://127.0.0.1:${port}`;
   await startServer(port);
   await api("POST", "/account/v1/setup", { login: LOGIN, password: PASSWORD });

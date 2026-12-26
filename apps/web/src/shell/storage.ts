@@ -1,6 +1,7 @@
 // BSD-153: was die Web-Shell im Browser behält (nicht im Workspace): Gerätekennung, Sync-Server, zuletzt geöffnete
 // Seiten, aufgeklappte Seiten in der Seitenleiste. Alles über localStorage; scheitert das (privater Modus), gilt es
 // nur für diese Sitzung. Ausnahme: Sync-Server und Token liegen verschlüsselt in IndexedDB (secrets.ts).
+import { WELCOME_TITLE } from "./names.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import { indexedDBKV, memoryKV, SecretStore } from "./secrets.js";
 import { familyNavPrefs } from "./sidebarNav.js";
@@ -264,8 +265,7 @@ export function homeStaysEmpty(
   return !outline.nodes[chosen] && o.trashedID === chosen;
 }
 
-/** Die Willkommensseite, die der Store-Worker in einem frischen Workspace anlegt (worker/host.ts). */
-export const WELCOME_TITLE = "Welcome to Based";
+export { WELCOME_TITLE };
 
 /**
  * BSD-461: Home ohne AI und ohne gewählte Home-Seite. Statt eine leere Seite „Home“ anzulegen, wird eine vorhandene

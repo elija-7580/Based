@@ -84,6 +84,7 @@ import type { ImportSummary } from "./interop.js";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
 import { PullLane } from "./pullLane.js";
+import { createWelcomePage } from "./welcomeStart.js";
 // Nur Typen: Der Code dieser Bereiche kommt mit `loadFeatures` (features.ts) bzw. `transfer` nach.
 import type { ChatHost } from "./chat.js";
 import type { AgentHost } from "./agents.js";
@@ -547,7 +548,7 @@ export class StoreHost {
       this.ws = undefined;
       throw new Error("Based couldn't read the settings of your sync server, and this device has no copy of the workspace yet. Reload this window to try again.");
     }
-    if (created) homePageID = (await this.loadFeatures()).createWelcomePage(store);
+    if (created) homePageID = createWelcomePage(store);
     // BSD-430: Uploads des Block-Editors vor 56bc6e4f standen nur als `url: based-asset:<id>` im Block – einmalig auf
     // `asset` umstellen (Exporte, Archive und die Swift-App sehen die Datei sonst nicht).
     // Einmal je Datei (ADR 0017 Stufe B: der Durchlauf über alle Blöcke lüde sonst bei jedem Start den ganzen Workspace).

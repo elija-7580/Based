@@ -21,9 +21,9 @@ vi.mock("./features.js", async (original) => { await gate.opened; return origina
 const hosts: StoreHost[] = [];
 afterEach(() => { hosts.splice(0).forEach((h) => h.stop()); });
 
-function setup(fetch?: typeof globalThis.fetch) {
+function setup(fetch?: typeof globalThis.fetch, seeded = true) {
   const db = openNodeDatabase(":memory:");
-  const pageID = createPage(openWorkspace(db, { device: { get: () => "dev", set: () => undefined } }).store, { title: "Home" });
+  const pageID = seeded ? createPage(openWorkspace(db, { device: { get: () => "dev", set: () => undefined } }).store, { title: "Home" }) : "";
   const events: Event[] = [];
   const host = new StoreHost({
     post: (e) => events.push(structuredClone(e)),
@@ -64,6 +64,15 @@ describe("Store-Worker: nachgeladene Bereiche", () => {
     expect(replies()).toEqual([1, 2, 3, 4]);
     expect(JSON.stringify(events.find((e) => e.type === "reply" && e.id === 4))).toContain("Renamed");
     await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+  });
+
+  it("allererster Start, und der Teil lädt nicht: der Workspace öffnet mit seiner Willkommensseite", async () => {
+    const { host, events, send } = setup(undefined, false);
+    vi.spyOn(host, "loadFeatures").mockRejectedValue(new Error("offline"));
+    await send({ type: "init" });
+    const store = host.ws!.store;
+    expect(events.find((e) => e.type === "reply" && e.id === 1)).toMatchObject({ ok: true, result: { created: true, homePageID: store.children("w")[0] } });
+    expect(store.children("w").map((id) => store.blocks.get(id)?.text)).toEqual(["Welcome to Based"]);
   });
 
   it("lädt der Teil nicht: Getipptes wird gespeichert, Löschen abgelehnt, und danach geht es weiter", async () => {

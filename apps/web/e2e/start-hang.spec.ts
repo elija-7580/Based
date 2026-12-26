@@ -73,6 +73,17 @@ test("Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trot
   await expect(page.locator(".panel")).toBeVisible();
 });
 
+test("Allererster Start, und das Netz bricht mitten im Laden ab: der Workspace öffnet, Schreiben geht", async () => {
+  const page = await tab();
+  await ctx.route(/\/features-[^/]*\.js/, (route) => route.abort("internetdisconnected"));
+  await page.goto("/");
+  await ready(page);
+  await expect.poll(() => page.evaluate(() => [...(globalThis as unknown as Lab).__based.client.getState().titles.values()])).toEqual(["Welcome to Based"]);
+  // Ist das Netz wieder da, lädt der Rest von selbst beim nächsten Befehl.
+  await ctx.unroute(/\/features-[^/]*\.js/);
+  await expect.poll(() => page.evaluate(() => (globalThis as unknown as Lab).__based.client.command({ op: "createPage", title: "Meine Daten" }).then(() => "ok", (e: Error) => e.message))).toBe("ok");
+});
+
 test("Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da", async ({ browserName }) => {
   test.skip(browserName !== "chromium", "Playwright fängt Worker-Skripte nur in Chromium ab");
   const page = await tab();

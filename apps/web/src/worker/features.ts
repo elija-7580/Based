@@ -37,4 +37,4 @@ export { customersRequest, LINKS_DB_ID } from "./customers.js";
 export { DriveHost } from "./drive.js";
 export { localEmbedderLoader } from "./embedder.js";
 export { addWelcomeGuides } from "./welcomeGuides.js";
-export { createWelcomePage, dropWelcomeWhenJoining } from "./welcomePage.js";
+export { dropWelcomeWhenJoining } from "./welcomePage.js";
