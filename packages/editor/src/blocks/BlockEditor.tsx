@@ -321,7 +321,7 @@ export function BlockEditor(props: PageEditorProps) {
       if (!c) return;
       const el = ctrl.editable(id)!;
       const tr = e.getTargetRanges?.()[0];
-      const target: Caret = tr ? { id, from: offsetOf(el, tr.startContainer, tr.startOffset), to: offsetOf(el, tr.endContainer, tr.endOffset) } : c;
+      const target: Caret = tr ? { id, from: ctrl.inText(id, offsetOf(el, tr.startContainer, tr.startOffset)), to: ctrl.inText(id, offsetOf(el, tr.endContainer, tr.endOffset)) } : c;
       e.preventDefault();
       switch (e.inputType) {
         case "insertText": {
