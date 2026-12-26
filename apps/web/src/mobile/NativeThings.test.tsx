@@ -35,7 +35,7 @@ function mount(client: Partial<StoreClient> = {}) {
   const store = new WorkspaceStore({ persistence: new MemoryPersistence([
     block("P", "page", "w", "a0", { text: "Page" }), block("Q", "page", "w", "a1", { text: "Other" }), block("q", "equation", "b:P", "a0", { props: { expression: "a" } }), block("h", "code", "b:P", "a1", { text: "", props: { language: "html" } }),
     block("m", "meeting", "b:P", "a2", { text: "Kickoff" }), block("e", "text", "b:P", "a3", { text: "" }), block("k", "bookmark", "b:P", "a4"),
-    { kind: "database", data: { id: "D", blockID: "d", title: "Tasks", schema: [], createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "x" } } as unknown as Database },
+    { kind: "database", data: { id: "D", blockID: "d", title: "Tasks", properties: [], createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "x" } } as unknown as Database },
   ]), node: "n", now: () => (now += 10) });
   const root = createRoot(document.createElement("main"));
   const Host = ({ readOnly }: { readOnly: boolean }) => {
