@@ -130,7 +130,9 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
     try {
       if (request) {
         if (!review) throw new Error("This request changed. Read it again.");
-        await client.agents<string>({ op: "reviewRequest", id: review.id, revision: review.revision, ok: allow });
+        const status = await client.agents<string>({ op: "reviewRequest", id: review.id, revision: review.revision, ok: allow });
+        // Nur, was die Antwort belegt, gilt als entschieden. Erlaubt und dann gescheitert ist kein „Allowed“.
+        if (!(allow ? ["done", "queued", "running"] : ["cancelled"]).includes(status)) throw new Error("The request did not take this answer.");
       } else {
         await settleApproval(client, tasksRuntime(client).agents, { ...needs, args: input }, always ? "always" : allow ? "allow" : "deny", rules);
       }
