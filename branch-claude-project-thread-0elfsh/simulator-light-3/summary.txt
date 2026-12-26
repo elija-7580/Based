@@ -1,0 +1,45 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLooks]' started.
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (184.107 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testRow]' started.
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (200.686 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testMail]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:793: error: -[BasedUITests.BasedUITests testMail] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Button` -> `Elements matching predicate 'label CONTAINS "Quarterly numbers are in"'`, given input App element pid: 34921
+Test Case '-[BasedUITests.BasedUITests testMail]' failed (255.401 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 21:26:01.015.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 21:26:01.016.
+Test Suite 'Selected tests' failed at 2026-12-26 21:26:01.018.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testRequests]' started.
+Test Case '-[BasedUITests.BasedUITests testRequests]' passed (186.124 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' started.
+Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (132.878 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testDrawnViews]' started.
+Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (230.276 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testStart]' started.
+Test Case '-[BasedUITests.BasedUITests testStart]' passed (83.108 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testBoard]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1941: error: -[BasedUITests.BasedUITests testBoard] : XCTAssertFalse failed - Back does not lead away from the board
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1955: error: -[BasedUITests.BasedUITests testBoard] : XCTAssertTrue failed - “Boxes” is not green
+Test Case '-[BasedUITests.BasedUITests testBoard]' failed (138.708 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 21:44:01.433.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 21:44:01.434.
+Test Suite 'Selected tests' failed at 2026-12-26 21:44:01.434.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testSheets]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2017: error: -[BasedUITests.BasedUITests testSheets] : XCTAssertTrue failed - The tasks do not open
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2051: error: -[BasedUITests.BasedUITests testSheets] : failed - Missing: native-back
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2052: error: -[BasedUITests.BasedUITests testSheets] : XCTAssertTrue failed - The agenda does not lead home
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2053: error: -[BasedUITests.BasedUITests testSheets] : failed - Missing: More
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2054: error: -[BasedUITests.BasedUITests testSheets] : failed - Missing: Customize
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2055: error: -[BasedUITests.BasedUITests testSheets] : XCTAssertTrue failed - No sheet “Customize this page”
+Test Case '-[BasedUITests.BasedUITests testSheets]' failed (266.788 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 21:49:10.452.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 21:49:10.454.
+Test Suite 'Selected tests' failed at 2026-12-26 21:49:10.454.
