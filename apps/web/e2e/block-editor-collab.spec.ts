@@ -32,8 +32,8 @@ async function startServer(port: number): Promise<{ proc: ChildProcess; dir: str
   throw new Error("based-server did not start");
 }
 
-async function deviceOn(browser: Browser, baseURL: string): Promise<Page> {
-  const ctx = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 } });
+async function deviceOn(browser: Browser, baseURL: string, more: { serviceWorkers?: "block" } = {}): Promise<Page> {
+  const ctx = await browser.newContext({ baseURL, viewport: { width: 1280, height: 800 }, ...more });
   await ctx.addInitScript(() => localStorage.setItem("based.newEditor", "true"));
   const page = await ctx.newPage();
   await page.goto("/");
@@ -157,7 +157,8 @@ test("Echtzeit: andere stehen mit Namen da, das eigene zweite Gerät mit seinem 
   try {
     const pages: Page[] = [];
     for (const login of ["ada@example.com", "grace.hopper@example.com", "ada@example.com"]) {
-      const page = await deviceOn(browser, baseURL!);
+      // Nach dem Neuladen fragt in WebKit der Service Worker, an `signedInAs` vorbei: Der Server hier kennt kein Konto.
+      const page = await deviceOn(browser, baseURL!, { serviceWorkers: "block" });
       await signedInAs(page, login);
       pages.push(page);
     }
