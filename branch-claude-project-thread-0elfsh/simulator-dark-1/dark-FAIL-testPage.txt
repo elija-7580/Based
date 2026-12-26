@@ -1,0 +1,136 @@
+Attributes: Application, 0x1170b0a00, pid: 15577, label: 'Based'
+Element subtree:
+ →Application, 0x1170b0a00, pid: 15577, label: 'Based'
+    Window (Main), 0x1170b0b40, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x1170b0c80, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x1170b0dc0, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x1170b0f00, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x1170b1040, {{0.0, 0.0}, {402.0, 874.0}}
+              NavigationBar, 0x1170b1180, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Based.BarsPage'
+                Button, 0x1170b12c0, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'native-back', label: 'Back'
+                Button, 0x1170b1400, {{290.0, 66.0}, {38.0, 36.0}}, identifier: 'native-Page comments', label: 'Page comments'
+                Button, 0x1170b1540, {{344.0, 66.0}, {38.0, 36.0}}, identifier: 'native-Page menu', label: 'Page menu'
+              Other, 0x1170b1680, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x1170b17c0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x1170b1900, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x1170b1a40, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x1170b1b80, {{-120.6, 0.0}, {402.0, 874.0}}
+                        Other, 0x1170b1cc0, {{-120.6, 0.0}, {402.0, 116.0}}
+                        TextView, 0x1170b1e00, {{0.0, 0.0}, {281.4, 874.0}}, identifier: 'page-text', value: ￼
+Papers
+￼
+￼
+￼
+￼
+N...
+                          Button, 0x1170b1f40, {{-100.6, 216.0}, {72.0, 72.0}}, identifier: 'page-icon', label: 'Change icon'
+                            StaticText, 0x1170b2080, {{-100.6, 216.0}, {0.0, 0.0}}
+                          TextView, 0x1170b21c0, {{0.0, 294.0}, {261.4, 39.0}}, identifier: 'page-title', label: 'Title', value: Moving kit
+                            Other, 0x1170b2300, {{228.4, 294.0}, {30.0, 39.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                              Other, 0x1170b2440, {{255.4, 294.0}, {3.0, 36.0}}
+                            Other, 0x1170b2580, {{-100.6, 310.5}, {362.0, 19.5}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                              Other, 0x1170b26c0, {{-97.6, 327.0}, {356.0, 3.0}}
+                          StaticText, 0x1170b2800, {{-100.6, 337.0}, {362.0, 18.0}}, label: 'Created 26 Dec 2026'
+                          Other, 0x1170b2940, {{-100.6, 369.0}, {362.0, 88.0}}, identifier: 'thing-list'
+                            Button, 0x1170b2a80, {{-100.6, 369.0}, {362.0, 44.0}}, label: 'Papers'
+                            Button, 0x1170b2bc0, {{-100.6, 413.0}, {362.0, 44.0}}, label: 'Numbers'
+                          Other, 0x1170b2d00, {{-100.6, 532.2}, {362.0, 60.0}}, identifier: 'thing-row'
+                            Button, 0x1170b2e40, {{-100.6, 532.2}, {362.0, 60.0}}, label: 'Packing list.txt, 18 B'
+                              Image, 0x1170b2f80, {{-81.9, 552.9}, {15.0, 18.7}}, identifier: 'doc', label: 'Document'
+                              StaticText, 0x1170b30c0, {{-50.6, 544.4}, {106.0, 18.0}}, label: 'Packing list.txt'
+                              StaticText, 0x1170b3200, {{-50.6, 564.4}, {26.3, 15.7}}, label: '18 B'
+                          Other, 0x1170b3340, {{-100.6, 609.0}, {362.0, 72.0}}, identifier: 'thing-audio'
+                            Button, 0x1170b3480, {{-88.6, 623.0}, {44.0, 44.0}}, identifier: 'play.fill', label: 'Play', value: Note from the land...
+                            StaticText, 0x1170b35c0, {{-34.6, 627.2}, {193.3, 18.0}}, label: 'Note from the landlord.wav'
+                            StaticText, 0x1170b3700, {{-34.6, 647.2}, {37.3, 15.7}}, label: '94 KB'
+                          Other, 0x1170b3840, {{-100.6, 697.9}, {362.0, 48.0}}, identifier: 'thing-row'
+                            Button, 0x1170b3980, {{-100.6, 697.9}, {362.0, 48.0}}, label: 'Add an image'
+                              Image, 0x1170b3ac0, {{-85.6, 710.9}, {22.0, 22.0}}
+                              StaticText, 0x1170b3c00, {{-100.6, 697.9}, {362.0, 48.0}}, label: 'Add an image'
+                          Other, 0x1170b3d40, {{-100.6, 762.7}, {362.0, 203.7}}, identifier: 'thing-video'
+                            Button, 0x1170b3e80, {{-100.6, 762.7}, {362.0, 203.7}}, label: 'tour.mp4, media.example.invalid'
+                              Image, 0x10665fe80, {{74.1, 856.0}, {14.7, 16.7}}, identifier: 'play.fill', label: 'Play'
+                              StaticText, 0x1170e4000, {{-88.6, 919.6}, {65.7, 18.0}}, label: 'tour.mp4'
+                              StaticText, 0x1170e4140, {{-88.6, 938.6}, {133.3, 15.7}}, label: 'media.example.invalid'
+                          Other, 0x1170e4280, {{248.4, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 3 pages', value: 0%
+                            Other, 0x1170e43c0, {{275.4, 763.0}, {3.0, 24.0}}
+                          Other, 0x1170e4500, {{-58.6, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                            Other, 0x1170e4640, {{-55.6, 784.0}, {272.0, 3.0}}
+                      Other, 0x1170e4780, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x1170e48c0, {{0.0, 0.0}, {402.0, 116.0}}
+                        TextView, 0x1170e4a00, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'page-text'
+                          TextView, 0x1170e4b40, {{20.0, 124.0}, {362.0, 39.0}}, identifier: 'page-title', label: 'Title', value: Interview questions
+                            Other, 0x1170e4c80, {{349.0, 143.5}, {30.0, 19.5}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                              Other, 0x1170e4dc0, {{376.0, 124.0}, {3.0, 36.0}}
+                            Other, 0x1170e4f00, {{20.0, 140.5}, {362.0, 19.5}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                              Other, 0x1170e5040, {{23.0, 157.0}, {356.0, 3.0}}
+                          StaticText, 0x1170e5180, {{20.0, 167.0}, {362.0, 18.0}}, label: 'Created 26 Dec 2026'
+                          StaticText, 0x1170e52c0, {{20.0, 241.7}, {71.0, 18.0}}, label: '1 backlink'
+                          Button, 0x1170e5400, {{20.0, 271.7}, {362.0, 28.0}}, label: 'Studio move'
+                            StaticText, 0x1170e5540, {{21.5, 273.7}, {25.0, 24.0}}, label: '📦'
+                            StaticText, 0x1170e5680, {{20.0, 271.7}, {362.0, 28.0}}, label: 'Studio move'
+                          Other, 0x1170e57c0, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                            Other, 0x1170e5900, {{396.0, 577.0}, {3.0, 210.0}}
+                          Other, 0x1170e5a40, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                            Other, 0x1170e5b80, {{65.0, 784.0}, {272.0, 3.0}}
+                    WebView, 0x1170e5cc0, {{0.0, 0.0}, {402.0, 874.0}}
+                      WebView, 0x1170e5e00, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x1170e5f40, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x1170e6080, {{0.0, 0.0}, {402.0, 170.8}}
+                        WebView, 0x1170e61c0, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x1170e6300, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x1170e6440, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x1170e6580, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x1170e66c0, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+                                  Other, 0x1170e6800, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+                                    Other, 0x1170e6940, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+                                      Other, 0x1170e6a80, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                    Other, 0x1170e6bc0, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+                                    Other, 0x1170e6d00, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+                        Other, 0x1170e6e40, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x1170e6f80, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x1170e70c0, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x1170e7200, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x1170e7340, {{65.0, 784.0}, {272.0, 3.0}}
+                        Other, 0x1170e7480, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x1170e75c0, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x1170e7700, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x1170e7840, {{65.0, 784.0}, {272.0, 3.0}}
+              ScrollView, 0x1170e7980, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x1170e7ac0, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x1170e7c00, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x1170e7d40, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x1170e7e80, {{0.0, 0.0}, {402.0, 170.8}}
+                    Image, 0x1170e8000, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+                    Other, 0x1170e8140, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x1170e8280, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x1170e83c0, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x1170e8500, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x1170e8640, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x1170e8780, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x1170e88c0, {{336.0, 868.0}, {7.0, 3.0}}
+                Other, 0x1170e8a00, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x1170e8b40, {{336.0, 868.0}, {7.0, 3.0}}
+              Other, 0x1170e8c80, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x1170e8dc0, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x1170e8f00, {{16.0, 798.0}, {370.0, 52.0}}
+                Other, 0x1170e9040, {{16.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x1170e9180, {{16.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x1170e92c0, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+                Other, 0x1170e9400, {{78.0, 798.0}, {246.0, 52.0}}
+                  Other, 0x1170e9540, {{78.0, 798.0}, {246.0, 52.0}}
+                    Other, 0x1170e9680, {{78.0, 798.0}, {246.0, 52.0}}
+                      Other, 0x1170e97c0, {{78.0, 798.0}, {246.0, 52.0}}
+                        Button, 0x1170e9900, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+                          StaticText, 0x1170e9a40, {{96.0, 813.7}, {101.3, 20.3}}, label: 'No model yet'
+                        Button, 0x1170e9b80, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+                Other, 0x1170e9cc0, {{334.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x1170e9e00, {{334.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x1170e9f40, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'New'
+Path to element:
+ →Application, 0x1170b0a00, pid: 15577, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x1170ea6c0, pid: 15577, label: 'Based'
+  }

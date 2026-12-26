@@ -1,64 +1,15 @@
 ** TEST BUILD SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (49.624 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:308: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The swipe from the edge did not lead home
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:311: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing after scrolling: Library
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:311: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Library
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:315: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The library has no options
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:319: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing after scrolling: Launch plan
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:355: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: When does the lease
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:357: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Close
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (422.215 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:19:08.017.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:19:08.018.
-Test Suite 'Selected tests' failed at 2026-12-26 20:19:08.018.
+Test Case '-[BasedUITests.BasedUITests testPage]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:486: error: -[BasedUITests.BasedUITests testPage] : failed - Missing: native-back
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:487: error: -[BasedUITests.BasedUITests testPage] : XCTAssertTrue failed - The new title is not on Home
+Test Case '-[BasedUITests.BasedUITests testPage]' failed (216.467 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 22:04:24.537.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 22:04:24.539.
+Test Suite 'Selected tests' failed at 2026-12-26 22:04:24.539.
 ** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testViews]' started.
-Test Case '-[BasedUITests.BasedUITests testViews]' passed (182.312 seconds).
-** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:825: error: -[BasedUITests.BasedUITests testChat] : failed - Missing: Done
-Test Case '-[BasedUITests.BasedUITests testChat]' failed (189.829 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:27:47.085.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:27:47.086.
-Test Suite 'Selected tests' failed at 2026-12-26 20:27:47.087.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testLanes]' started.
-Test Case '-[BasedUITests.BasedUITests testLanes]' passed (170.971 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (142.566 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (140.292 seconds).
+Test Case '-[BasedUITests.BasedUITests testSheets]' started.
+Test Case '-[BasedUITests.BasedUITests testSheets]' passed (202.404 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testGraph]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1475: error: -[BasedUITests.BasedUITests testGraph] : XCTAssertGreaterThan failed: ("18.87917352387484") is not greater than ("20.0") - The graph did not move
-Test Case '-[BasedUITests.BasedUITests testGraph]' failed (148.146 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:38:49.659.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:38:49.661.
-Test Suite 'Selected tests' failed at 2026-12-26 20:38:49.662.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testStill]' started.
-Test Case '-[BasedUITests.BasedUITests testStill]' passed (120.109 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1964: error: -[BasedUITests.BasedUITests testTickAndLeave] : XCTAssertTrue failed - The tasks do not open
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1969: error: -[BasedUITests.BasedUITests testTickAndLeave] : failed - Missing: Content plan
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1970: error: -[BasedUITests.BasedUITests testTickAndLeave] : XCTAssertTrue failed - The other database does not open
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' failed (109.527 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:44:09.857.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:44:09.858.
-Test Suite 'Selected tests' failed at 2026-12-26 20:44:09.858.
-** TEST EXECUTE FAILED **
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2062: error: -[BasedUITests.BasedUITests testAnswerInChat] : failed - Missing: When does the lease
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2063: error: -[BasedUITests.BasedUITests testAnswerInChat] : failed - Missing: Open in Chat
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2064: error: -[BasedUITests.BasedUITests testAnswerInChat] : XCTAssertTrue failed - The answer does not open in the chat
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2065: error: -[BasedUITests.BasedUITests testAnswerInChat] : XCTAssertTrue failed - The answer is not in the chat
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2067: error: -[BasedUITests.BasedUITests testAnswerInChat] : failed - Missing: native-back
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2072: error: -[BasedUITests.BasedUITests testAnswerInChat] : XCTAssertTrue failed - The places do not answer after the chat
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' failed (109.339 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:46:52.555.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:46:52.555.
-Test Suite 'Selected tests' failed at 2026-12-26 20:46:52.556.
-** TEST EXECUTE FAILED **
