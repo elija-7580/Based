@@ -275,7 +275,7 @@ export class HTMLExporter {
     const props = [...db.properties];
     const ti = props.findIndex((p) => p.type === "title");
     if (ti >= 0) props.unshift(...props.splice(ti, 1));
-    const rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true);
+    const rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true && this.readable(r.id));
     const dbTitle = plain(runsOf(db.title));
     let out = `<h4 class="db-title">${escapeText(dbTitle === "" ? "Untitled" : dbTitle)}</h4>\n<table class="database">\n<tr>`;
     out += props.map((p) => `<th>${escapeText(p.name)}</th>`).join("") + "</tr>\n";
