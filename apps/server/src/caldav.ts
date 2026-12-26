@@ -45,9 +45,21 @@ export function caldavFiles(db: string | undefined): { file?: string; keyFile?: 
   return { file: db.replace(/(\.sqlite)?$/, ".caldav.json"), keyFile: db.replace(/(\.sqlite)?$/, ".caldav.key") };
 }
 
+/** Mehr liest der Server von einer Antwort nicht (ein Fenster mit einigen tausend Terminen braucht wenige MB). */
+const MAX_ANSWER = 64 << 20;
+export async function limitedText(res: Response, max = MAX_ANSWER): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const c of (res.body ?? []) as AsyncIterable<Uint8Array>) {
+    if ((size += c.byteLength) > max) throw new CalDavError("The server's answer is too large.", 502);
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks).toString("utf8").replace(/^\uFEFF/, "");
+}
+
 const nodeFetch: CalDavFetch = async (url, init) => {
   const res = await fetch(url, { ...init, redirect: "follow", signal: AbortSignal.timeout(30_000) });
-  return { status: res.status, headers: res.headers, text: () => res.text() };
+  return { status: res.status, headers: res.headers, text: () => limitedText(res) };
 };
 
 export class CalDavAccounts {
@@ -198,6 +210,15 @@ export function registerCalDavRoutes(router: Router, accounts: CalDavAccounts) {
       const all = accounts.listed().length;
       return result.problems && result.problems.length >= all ? json({ error: result.problems[0]!.message, problems: result.problems }, 502) : json(result);
     } catch (e) { return error(e instanceof CalDavError ? e.message : "The calendar server could not be reached.", 502); }
+  });
+  // Was die Freigabekarte zeigt (Titel, Zeit, Gäste), vor der Frage. Ändert nichts.
+  router.add("POST", "/calendar/v1/settle", async ({ body }) => {
+    const parsed = parse(toolInput, body);
+    if (!parsed.ok) return error(parsed.message, 400);
+    const input = (parsed.value.input ?? {}) as JSONValue;
+    try {
+      return json({ input: await accounts.tools.settle?.(parsed.value.name, input) ?? input });
+    } catch (e) { return error(e instanceof Error ? e.message : "The event could not be read.", 409); }
   });
   router.add("POST", "/calendar/v1/tool", async ({ body }) => {
     const parsed = parse(toolInput, body);

@@ -2,12 +2,14 @@
 // Haupt-Token; gespeichert wird nur der SHA-256-Hash. Ein Geräte-Token gilt wie der Besitzer für alle Routen außer
 // der Geräteverwaltung selbst und ist einzeln widerrufbar.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import type { SqlDatabase } from "@based/sync";
+import type { SqlDatabase, SqlValue } from "@based/sync";
 import { shortName } from "./names.js";
 
 export interface OwnerDevice { scope?: "mcp"; id: string; name: string; createdAt: number; lastSeenAt: number | undefined }
 
 const hash = (t: string) => createHash("sha256").update(t).digest("hex");
+/** Verglichen wird mit dem gespeicherten Zeitpunkt: fragt ein Gerät öfter als jede Minute, veraltet er sonst für immer. */
+const due = (saved: SqlValue | undefined, now: number) => saved == null || Math.abs(now - Number(saved)) > 60_000;
 
 export class OwnerDevices {
   private readonly seen = new Map<string, number>();
@@ -74,9 +76,9 @@ export class OwnerDevices {
   touch(id: string): boolean {
     const r = this.db.all("SELECT last_seen FROM owner_devices WHERE id = ?", [id])[0];
     if (!r) return false;
-    const now = this.now(), last = this.seen.get(id) ?? (r.last_seen == null ? 0 : Number(r.last_seen));
+    const now = this.now();
     this.seen.set(id, now);
-    if (now - last > 60_000) this.saveSeen(id, now);
+    if (due(r.last_seen, now)) this.saveSeen(id, now);
     return true;
   }
 
@@ -87,9 +89,8 @@ export class OwnerDevices {
     if (!r) return undefined;
     const id = String(r.id), now = this.now();
     if (id.startsWith("mcp-") !== (scope === "mcp")) return undefined;
-    const last = this.seen.get(id) ?? (r.last_seen == null ? 0 : Number(r.last_seen));
     this.seen.set(id, now);
-    if (now - last > 60_000) this.saveSeen(id, now);
+    if (due(r.last_seen, now)) this.saveSeen(id, now);
     return { ...(scope === "mcp" ? { scope } : {}), id, name: String(r.name), createdAt: Number(r.created), lastSeenAt: now };
   }
 }

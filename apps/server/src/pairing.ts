@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { randomBytes, randomInt } from "node:crypto";
-import type { AuditActor, AuditLog } from "./audit.js";
+import { atomically, type AuditActor, type AuditLog } from "./audit.js";
 import type { OwnerDevices } from "./devices.js";
 import type { IncomingMessage } from "node:http";
 import { clientAddress } from "./auth-guard.js";
@@ -159,11 +159,14 @@ export function registerPairing(router: Router, devices: OwnerDevices, now: () =
       return invalid();
     }
     if (!p.approved) return json({ pending: true }, 202);
-    if (p.replaces) devices.remove(p.replaces);
-    else pending = undefined;
-    const result = devices.add(p.name);
-    onPaired?.(result.device.id, p.by);
-    audit?.add("device_paired", { actor: p.actor, target: { kind: "device", id: result.device.id, label: result.device.name } });
+    const result = atomically(audit, () => {
+      if (p.replaces) devices.remove(p.replaces);
+      const made = devices.add(p.name);
+      onPaired?.(made.device.id, p.by);
+      audit?.add("device_paired", { actor: p.actor, target: { kind: "device", id: made.device.id, label: made.device.name } });
+      return made;
+    });
+    if (!p.replaces) pending = undefined;
     issued = { ticket: p.ticket, deadline: p.replaces && issued ? issued.deadline : now() + 120000, id: result.device.id, receipt, name: p.name, ...(p.by === undefined ? {} : { by: p.by }), actor: p.actor };
     router.config.log.info("device paired", { device: result.device.id });
     return json(result, 201);

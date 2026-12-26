@@ -16,18 +16,23 @@ export class MailRoutines {
 
   add(account: AccountRow, row: MessageRow, newArrival = true) {
     // The mailbox ID is still the handle for mail_read, mail_move and mail_draft. UIDs are not delivery IDs.
-    const key = createHash("sha256").update(JSON.stringify([account.id, row.messageId?.trim().toLowerCase() || row.id])).digest("hex");
+    // Two senders can use the same Message-ID, so the sender belongs to the key of a delivery.
+    const hash = (parts: string[]) => createHash("sha256").update(JSON.stringify(parts)).digest("hex");
+    const sender = row.from.address.toLowerCase(), messageId = row.messageId?.trim().toLowerCase();
+    const earlier = hash([account.id, messageId || row.id]); // key before 26.12.2026, still used by older runs
+    const key = messageId ? hash([account.id, messageId, sender]) : earlier;
     // Rebind an unfinished delivery to a new UID without trusting the sender's header alone.
-    const prior = this.db.all("SELECT run, sender FROM mail_triage WHERE delivery=?", [key])[0];
-    const sender = row.from.address.toLowerCase();
-    if (prior?.sender === sender) {
+    const prior = this.db.all("SELECT delivery FROM mail_triage WHERE delivery IN (?, ?) AND sender=?", [key, earlier, sender])[0];
+    if (prior) {
       this.db.run(`UPDATE mail_triage SET source=? WHERE delivery=? AND active=1
-        AND NOT EXISTS (SELECT 1 FROM mail_messages m WHERE m.id=mail_triage.source)`, [row.id, key]);
+        AND NOT EXISTS (SELECT 1 FROM mail_messages m WHERE m.id=mail_triage.source)`, [row.id, String(prior.delivery)]);
     }
     if (!newArrival) return;
     let claimed = !!prior;
     const event = { messageId: row.id, key, accountID: account.id, account: account.email, subject: row.subject, from: { address: row.from.address, ...(row.from.name ? { name: row.from.name } : {}) }, snippet: row.snippet };
     for (const fire of this.scheduler.mailRules(event)) {
+      if (key !== earlier && (this.scheduler.hasRun(routineRunID(fire.routineID, fire.cause.key!.replace(key, earlier)))
+        || this.db.all("SELECT 1 FROM mail_routine_pending WHERE id=?", [fire.routineID + "/" + earlier]).length)) continue;
       if (fire.cause.mailTriage && fire.cause.key) {
         // Review replies has one slot per message. The first matching triage rule owns it.
         if (claimed) continue;

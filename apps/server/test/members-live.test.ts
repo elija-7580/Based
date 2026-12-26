@@ -53,3 +53,22 @@ it("removing an admin closes their open collab connection, and it cannot come ba
   await until(() => refused > 0, "reconnect refused");
   expect(ownerClosed).toBe(0);
 }, 20_000);
+
+it("turning the main token off for other devices closes open connections that used it", async () => {
+  const app = await startApp();
+  cleanup.push(() => app.close());
+  const page = app.pages.create({ title: "Live" }), login = "owner@example.org", password = "correct horse battery";
+  await post(app.url + "/account/v1/setup", { login, password });
+  const { token } = (await post(app.url + "/account/v1/login", { login, password }, {})).body as { token: string };
+  const open = async (given: string) => {
+    const seen = { synced: false, closed: 0 };
+    const p = new HocuspocusProvider({ url: app.url.replace("http", "ws") + "/collab", name: textDocName(page), token: given, document: new Y.Doc(), onSynced: () => { seen.synced = true; }, onClose: () => { seen.closed++; } });
+    cleanup.push(() => p.destroy());
+    await until(() => seen.synced, "first sync");
+    return seen;
+  };
+  const main = await open(TOKEN), device = await open(token);
+  expect((await post(app.url + "/account/v1/token-access", { remote: false, current: password }, { Authorization: "Bearer " + token })).status).toBe(200);
+  await until(() => main.closed > 0, "connection closed");
+  expect(device.closed).toBe(0);
+}, 20_000);

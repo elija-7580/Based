@@ -11,6 +11,8 @@ import { secretVault } from "./storage.js";
 
 export type MemberRole = "admin" | "member";
 export interface Member { id: string; login: string; name: string; role: MemberRole; signedIn: number; pages?: number;
+  /** Kennung beim Teilen: an sie gehen Freigaben (`ShareAPI.setRole`). Nur Mitglieder haben eine, Admins sehen alles. */
+  shareUser?: string;
   /** Adresse des Admins, mit dessen Einmal-Code dieses Konto zuletzt sein Passwort bekam. */
   codeBy?: string;
   twoFactor?: boolean;
@@ -45,7 +47,7 @@ export async function listMembers(server: SyncConfig): Promise<MemberList | unde
     ...(typeof data.owner?.login === "string" ? { owner: { login: data.owner.login } } : {}),
     members: rows(data.members).filter((m) => typeof m.id === "string" && typeof m.login === "string").map((m) => ({
       id: m.id as string, login: m.login as string, name: typeof m.name === "string" && m.name ? m.name : m.login as string, role: role(m.role),
-      signedIn: typeof m.signedIn === "number" ? m.signedIn : 0, ...(typeof m.pages === "number" ? { pages: m.pages } : {}), ...(typeof m.codeBy === "string" && m.codeBy ? { codeBy: m.codeBy } : {}),
+      signedIn: typeof m.signedIn === "number" ? m.signedIn : 0, ...(typeof m.pages === "number" ? { pages: m.pages } : {}), ...(typeof m.shareUser === "string" && m.shareUser ? { shareUser: m.shareUser } : {}), ...(typeof m.codeBy === "string" && m.codeBy ? { codeBy: m.codeBy } : {}),
       ...(m.twoFactor === true ? { twoFactor: true } : {}), ...(m.companySignIn === true ? { companySignIn: true } : {}), ...(m.companyOnly === true ? { companyOnly: true } : {}),
     })),
     invites: rows(data.invites).filter((c) => typeof c.id === "string" && typeof c.login === "string").map((c) => ({

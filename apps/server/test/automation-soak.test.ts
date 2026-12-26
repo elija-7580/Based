@@ -102,7 +102,7 @@ it.each([75, 10])("accounts for each input once across replays and restarts, bur
       for (let i = 0; i < batch; i++) {
         const message = threads.find(t => t.subject === "Input " + wave + "-" + i)!;
         expect(message.messageIds).toHaveLength(1);
-        const key = createHash("sha256").update(JSON.stringify([account.id, messageID(wave, i)])).digest("hex");
+        const key = createHash("sha256").update(JSON.stringify([account.id, messageID(wave, i), "anna@example.org"])).digest("hex");
         mailKeys.set(message.messageIds[0]!, key);
         input("mail.received", key);
       }

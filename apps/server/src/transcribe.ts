@@ -41,10 +41,14 @@ export interface WhisperConfig {
    */
   ffmpeg?: string;
   findFfmpeg?: () => string | undefined;
+  /** Längste Aufnahme, die der Server dekodiert (Standard `DECODE_MAX_SECONDS`). */
+  maxSeconds?: number;
 }
 
 /** Größte WAV (16 MiB ≈ 8,7 min bei 16 kHz mono 16 Bit). */
 export const TRANSCRIBE_BODY_LIMIT = 16 << 20;
+/** So viel Ton darf insgesamt auf whisper-cli warten (rund 2 h in Stücken von 5 min); er liegt im Arbeitsspeicher. */
+export const TRANSCRIBE_QUEUE_BYTES = 256 << 20;
 
 /** Namen des Programms: `whisper-cli` (whisper.cpp ≥ 1.7.4, Homebrew `whisper-cpp`), davor `whisper-cpp`. */
 export const WHISPER_NAMES = ["whisper-cli", "whisper-cpp"] as const;
@@ -95,8 +99,8 @@ export function audioContainer(head: Uint8Array): "matroska" | "mov" | "ogg" | "
   return undefined;
 }
 
-/** Längste Aufnahme, die der Server dekodiert (3 h; eine Sprachnotiz von 64 MB ist kürzer). */
-export const DECODE_MAX_SECONDS = 3 * 3600;
+/** Längste Aufnahme, die der Server dekodiert. Was darüber hinausgeht, nennt das Transkript am Ende. */
+export const DECODE_MAX_SECONDS = 12 * 3600;
 const PCM_BYTES_PER_SECOND = 32_000;
 /** Stücke für whisper-cli: 5 min wie in der App (`CHUNK_SECONDS`). */
 const DECODE_CHUNK_BYTES = localModels.CHUNK_SECONDS * PCM_BYTES_PER_SECOND;
@@ -160,7 +164,7 @@ export function checkWav(b: Uint8Array): string | undefined {
 const LANGUAGE = /^(auto|[a-z]{2,3})$/;
 
 /** Ein whisper-cli-Lauf; gibt das JSON (`-oj`) zurück. */
-export async function runWhisper(cfg: Pick<WhisperConfig, "bin" | "threads" | "timeoutMs"> & { model: string }, wav: Uint8Array, opts: { language?: string; prompt?: string } = {}): Promise<unknown> {
+export async function runWhisper(cfg: Pick<WhisperConfig, "bin" | "threads" | "timeoutMs"> & { model: string }, wav: Uint8Array, opts: { language?: string; prompt?: string; signal?: AbortSignal } = {}): Promise<unknown> {
   const dir = await mkdtemp(join(tmpdir(), "based-whisper-"));
   try {
     const input = join(dir, "in.wav"), out = join(dir, "out");
@@ -169,7 +173,7 @@ export async function runWhisper(cfg: Pick<WhisperConfig, "bin" | "threads" | "t
     if (cfg.threads) args.push("-t", String(cfg.threads));
     if (opts.prompt) args.push("--prompt", opts.prompt);
     await new Promise<void>((resolve, reject) => {
-      execFile(cfg.bin, args, { timeout: cfg.timeoutMs ?? 600_000, maxBuffer: 4 << 20, windowsHide: true }, (e, _stdout, stderr) => {
+      execFile(cfg.bin, args, { timeout: cfg.timeoutMs ?? 600_000, maxBuffer: 4 << 20, windowsHide: true, ...(opts.signal ? { signal: opts.signal } : {}) }, (e, _stdout, stderr) => {
         if (e) reject(new Error(`whisper failed: ${(stderr || e.message).toString().trim().split("\n").slice(-2).join(" ").slice(0, 300)}`));
         else resolve();
       });
@@ -393,11 +397,19 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
     try {
       const pcm = join(dir, "audio.pcm");
       const lines: TranscriptLine[] = [];
-      for (let offset = 0; offset < DECODE_MAX_SECONDS; offset += localModels.CHUNK_SECONDS) {
-        await decodeToPcm(ffmpeg, path, format, pcm, offset, localModels.CHUNK_SECONDS);
+      const max = cfg.maxSeconds ?? DECODE_MAX_SECONDS;
+      for (let offset = 0; ; offset += localModels.CHUNK_SECONDS) {
+        // ffmpeg liest jedes Mal von vorn: spätere Stücke dürfen länger brauchen.
+        await decodeToPcm(ffmpeg, path, format, pcm, offset, offset < max ? localModels.CHUNK_SECONDS : 1, 300_000 + offset * 50);
         const data = await readFile(pcm);
         // Weniger als eine Zehntelsekunde: die Aufnahme ist zu Ende.
         if (data.length < PCM_BYTES_PER_SECOND / 10) break;
+        if (offset >= max) {
+          const text = `[This recording is longer than ${Math.round(max / 360) / 10} hours. The rest was not transcribed.]`;
+          lines.push({ start: offset, end: offset, text });
+          log.warning("recording transcribed only in part", { seconds: max });
+          break;
+        }
         const wav = Buffer.concat([wavHeader(data.length), data]);
         for (const l of localModels.parseWhisperJSON(await submit(bin, model, wav, {}) as localModels.WhisperJSON)) {
           lines.push({ start: l.start + offset, end: l.end + offset, text: l.text });
@@ -410,8 +422,12 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
       await rm(dir, { recursive: true, force: true });
     }
   };
-  const submit = (bin: string, model: string, wav: Uint8Array, options: { language?: string; prompt?: string }) => {
-    const run = queue.then(() => runWhisper({ ...cfg, bin, model }, wav, options));
+  let queuedBytes = 0;
+  const submit = (bin: string, model: string, wav: Uint8Array, options: { language?: string; prompt?: string; signal?: AbortSignal }) => {
+    const run = queue.then(() => {
+      options.signal?.throwIfAborted(); // niemand wartet mehr auf dieses Stück
+      return runWhisper({ ...cfg, bin, model }, wav, options);
+    });
     queue = run.catch(() => undefined);
     return run;
   };
@@ -444,7 +460,7 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
     else return error("action must be download, select, cancel or remove", 400);
     return json({ ...(await model.state()), models: (await catalog.state()).all }, action === "download" ? 202 : 200);
   }, { bodyLimit: 1024 });
-  router.add("POST", "/local/transcribe", async ({ url, body }) => {
+  router.add("POST", "/local/transcribe", async ({ url, body, signal }) => {
     const bad = checkWav(body);
     if (bad) return error(bad, 400);
     const language = url.searchParams.get("language") ?? "auto";
@@ -454,15 +470,22 @@ export function registerTranscribeRoutes(router: Router, cfg: WhisperConfig, log
     const model = await modelPath();
     const bin = binPath();
     if (!bin || !model) return error("whisper.cpp or its model is missing on the server", 503);
+    if (queuedBytes + body.length > TRANSCRIBE_QUEUE_BYTES) {
+      log.warning("transcribe queue is full", { bytes: queuedBytes });
+      return { status: 503, json: { error: "The server is still transcribing other recordings. Try again in a few minutes." }, headers: { "Retry-After": "60" } };
+    }
     const started = Date.now();
-    const run = submit(bin, model, body, { language, ...(prompt ? { prompt } : {}) });
+    queuedBytes += body.length;
     try {
-      const result = await run;
+      const result = await submit(bin, model, body, { language, signal, ...(prompt ? { prompt } : {}) });
       log.info("transcribed", { seconds: Math.round((body.length - 44) / 32_000), ms: Date.now() - started });
       return json(result);
     } catch (e) {
+      if (signal.aborted) return error("cancelled", 499);
       log.warning("transcribe failed", { message: e instanceof Error ? e.message : String(e) });
       return error(e instanceof Error ? e.message : String(e), 500);
+    } finally {
+      queuedBytes -= body.length;
     }
   }, { bodyLimit: TRANSCRIBE_BODY_LIMIT });
   return async () => {
