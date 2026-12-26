@@ -522,7 +522,8 @@ class BasedUITest {
         type("Mia")
         photo("85b-table-writing")
         press("table-row", "Add row")
-        check(wait(cell(4, 0)) != null, "No new row")
+        // The new row stands below the one just written in, so the kitchen moves down.
+        check(until(6) { if (seen(cell(3, 0))?.text == "Kitchen") true else null } == true, "No new row")
         type("Lift")
         press("table-more", "Table options")
         photo("85c-table-options")
@@ -537,7 +538,7 @@ class BasedUITest {
         check(find("Delete row") != null, "A long press has no menu")
         photo("85e-table-menu")
         row("Delete row")
-        check(gone(cell(4, 0), 5), "The row is still there")
+        check(until(6) { if (seen(cell(2, 0))?.text == "Kitchen") true else null } == true, "The row is still there")
         wait(cell(1, 1))?.visibleCenter?.y?.let { y -> drag(Point(device.displayWidth * 4 / 5, y), Point(device.displayWidth / 5, y), 30) }
         photo("85f-table-sideways")
         check(seen(cell(1, 4)) != null, "The table does not roll sideways")
@@ -973,6 +974,9 @@ class BasedUITest {
         device.executeShellCommand("cp /data/local/tmp/photos/$look-90-note.png /sdcard/Download/Lemons.png")
         device.executeShellCommand("content call --uri content://media --method scan_volume --arg external_primary")
         row("Files")
+        // "Recent" does not list what the shell has copied; the folder does.
+        tap(wait(By.desc("Show roots"), 12), "the places of the files")
+        row("Downloads")
         pause(2.0)
         photo("90c-note-files")
         tap(find("Lemons.png", 12), "the file")

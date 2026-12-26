@@ -72,6 +72,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -539,7 +540,7 @@ private fun MailLinkAsk(shell: Shell, pen: MailPen, ask: MailPen.Asking) {
         }
     }
     val quiet = palette.quiet
-    AlertDialog(::close, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { done() } }, title = { Words("Link", style = Type.strong) }, containerColor = palette.panel,
+    AlertDialog(::close, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { done() } }, title = { Words("Link", style = Type.strong) }, modifier = Modifier.semantics { testTagsAsResourceId = true }, containerColor = palette.panel,
         dismissButton = { Row { if (ask.old.isNotEmpty()) TextButton("Remove link", color = palette.danger) { pen.asking = null; pen.connect(ask, "", "") }; TextButton("Cancel") { close() } } },
         text = {
             BasicTextField(typed, { typed = it }, Modifier.fillMaxWidth().background(palette.well, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 13.dp).focusRequester(focus).semantics { contentDescription = "Link"; testTag = "mail-link" }, singleLine = true, textStyle = Type.body.copy(color = palette.text),
