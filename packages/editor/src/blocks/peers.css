@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later
+ * SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
+
+/* Lädt mit dem Editor (realtime.tsx), nicht mit dem Start: Vorher ist niemand zu sehen. */
+/* ADR 0016 (E7): Präsenz – Schreibmarken und Auswahl der anderen, Farbe je Gerät */
+.bx2-presence { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
+.bx2-presence-sel { z-index: 1; mix-blend-mode: multiply; }
+[data-theme="dark"] .bx2-presence-sel { mix-blend-mode: normal; opacity: 0.3; }
+.bx2-peer-sel { position: absolute; background: var(--desk); border-radius: var(--radius-xs); }
+/* Strich in Tinte, damit er auf jedem Grund zu sehen ist; die Farbe tragen der Punkt und das Schild darüber. */
+.bx2-peer-caret { position: absolute; width: var(--space-half); margin-left: calc(var(--space-half) / -2); background: var(--ink); border-radius: var(--radius-xs); }
+.bx2-peer-caret::before { content: ""; position: absolute; bottom: calc(100% - var(--space-half)); left: calc(var(--space-half) / 2 - var(--space-1)); width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--desk); box-shadow: inset 0 0 0 1px var(--ink); transition: opacity var(--duration-fast) var(--ease-out); }
+.bx2-peer[data-named] .bx2-peer-caret::before { opacity: 0; }
+.bx2-peer-name {
+  position: absolute;
+  bottom: calc(100% - var(--space-half));
+  left: 0;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--desk);
+  color: var(--ink);
+  font-size: var(--type-meta-size);
+  font-weight: var(--type-label-weight);
+  line-height: var(--type-meta-leading);
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
+}
+.bx2-peer[data-named] .bx2-peer-name { opacity: 1; }

@@ -7,6 +7,7 @@ import type { CollabSource, PresenceChannel } from "../yjs/collab.js";
 import { TextSession } from "../yjs/text-session.js";
 import type { EditorController } from "./controller.js";
 import { pointAt, selectionIn } from "./dom.js";
+import "./peers.css";
 
 /** Was ein Gerät über sich verrät (Awareness): Knoten, Name, Schreibmarke. */
 interface PeerState {
