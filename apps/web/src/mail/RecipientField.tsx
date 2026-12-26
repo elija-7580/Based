@@ -56,6 +56,9 @@ const peopleOf = (client: StoreClient | undefined): Promise<MailAddress[]> => cl
   ? client.customers<CustomersOverview>({ op: "overview" }).then((o) => o.people.flatMap((p) => (p.email ? [{ name: p.name, address: p.email }] : [])), () => [])
   : Promise.resolve([]);
 
+/** Was in der Adresszeile keine gültige Adresse ist. */
+export const restOf = (value: string) => invalidAddresses(value).join(", ");
+
 export interface RecipientFieldProps {
   label: string;
   value: string;
@@ -70,19 +73,20 @@ export interface RecipientFieldProps {
 }
 
 export function RecipientField({ label, value, onChange, known, client, placeholder, error, disabled, autoFocus }: RecipientFieldProps) {
-  const [pending, setPending] = useState("");
+  // Angefangenes, das keine Adresse ist, steht nach dem Öffnen wieder im Feld: unsichtbar sperrte es das Senden.
+  const [pending, setPending] = useState(() => restOf(value));
   // Was dieses Feld zuletzt gemeldet hat. Weicht `value` davon ab, kam die Änderung von außen (Entwurf geöffnet,
-  // „Edit“ nach gescheitertem Senden): dann zählt nur, was gültige Adressen sind, und das Feld beginnt neu.
+  // „Edit“ nach gescheitertem Senden): dann beginnt das Feld neu, der ungültige Rest steht als Getipptes darin.
   const emitted = useRef(value);
   const [epoch, setEpoch] = useState(0);
   const external = value !== emitted.current;
-  const tail = external ? "" : pending.trim();
+  const tail = external ? restOf(value) : pending.trim();
   const base = tail && value.endsWith(tail) ? value.slice(0, value.length - tail.length) : value;
   const tokens = useMemo(() => parseAddressList(base).map(item), [base]);
   useEffect(() => {
     if (!external) return;
     emitted.current = value;
-    setPending("");
+    setPending(restOf(value));
     setEpoch((n) => n + 1);
   }, [external, value]);
   // Wahl und Leeren des Texts kommen im selben Ereignis nacheinander: beide rechnen mit dem jüngsten Stand, nicht mit dem des letzten Renderns.
@@ -101,7 +105,7 @@ export function RecipientField({ label, value, onChange, known, client, placehol
     return mergeSuggestions(local.filter((a) => matchesPerson(a, query)).slice(0, 5), remote, query).map(item);
   };
   return (
-    <BasedTokenField key={epoch} label={label} value={tokens}
+    <BasedTokenField key={epoch} label={label} value={tokens} defaultQuery={tail}
       onChange={(next) => emit(next, now.current.pending)}
       onQuery={(q) => { setPending(q); emit(now.current.tokens, q); }}
       search={search} parse={(text) => (invalidAddresses(text).length ? [] : parseAddressList(text).map(item))}

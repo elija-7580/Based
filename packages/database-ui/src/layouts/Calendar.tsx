@@ -16,6 +16,7 @@ import { circleOfOption, dismissedPopover, Icon, Popover, type Anchor } from "..
 import { StatusCircle } from "@based/ui";
 import { useDateViewKeys, type DateViewAction } from "./dateViewKeys.js";
 import { useDateDrag, dayFromPoint, type DateDrag } from "./dateDrag.js";
+import { scoped } from "../logic/filters.js";
 import { EmptyState, groupProperty, newRowValues, RowMenu, useRowMenu } from "./shared.js";
 import { rowTitle, spansIn, useToday, useViewSpans, type ViewSpans } from "./spans.js";
 
@@ -304,7 +305,7 @@ function WeekView({ v, todayDay, weekStart, a, drag, onCreate, scrollRef, header
 // MARK: Kalender
 
 function Calendar({ view, result }: { view: DatabaseView; result: QueryResult }) {
-  const { store, db, locked, weekStart, onOpenPage, isAgentEdit } = useDB();
+  const { store, db, locked, weekStart, onOpenPage, isAgentEdit, scope, engine } = useDB();
   const v = useViewSpans(view, result);
   const todayDay = useToday();
   const [mode, setModeState] = useState<Mode>(view.calendarMode === "week" ? "week" : "month");
@@ -327,9 +328,11 @@ function Calendar({ view, result }: { view: DatabaseView; result: QueryResult })
   const a: EntryActions = useMemo(() => ({ writable, begin, open, nudge, onMenu, isAgentEdit }), [writable, begin, open, nudge, onMenu, isAgentEdit]);
   const onCreate = useCallback((day: number) => {
     if (!props || !writable) return;
-    const id = addRowOnDay(store, db.id, props, day, { values: newRowValues(db, view, groupProperty(db, view), null) });
-    if (id) onOpenPage?.(id);
-  }, [store, db, view, props, writable, onOpenPage]);
+    const id = addRowOnDay(store, db.id, props, day, { values: newRowValues(db, scoped(view, scope), groupProperty(db, view), null) });
+    if (!id) return;
+    engine.keep(scoped(view, scope), id);
+    onOpenPage?.(id);
+  }, [store, db, view, scope, engine, props, writable, onOpenPage]);
   const onMore = useCallback((day: number, el: HTMLElement) => setPop({ kind: "day", day, anchor: el }), []);
   const setMode = (m: Mode) => {
     setModeState(m);

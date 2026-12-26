@@ -188,7 +188,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
                 ? <BasedInlineName label="Project name" value={p.name} testID="project-name" onClose={() => setEdit(undefined)} onSave={(name) => update({ name })} />
                 : <Heading level={1}><BasedEditableText label="Name" value={p.name} onEdit={writable ? () => setEdit("name") : undefined} testID="project-name-text" /></Heading>}
               {edit === "goal"
-                ? <BasedInlineName label="Goal" value={p.data.goal ?? ""} placeholder="What this project is for and when it's done" testID="project-goal" onClose={() => setEdit(undefined)} onSave={(goal) => update({ goal })} />
+                ? <BasedInlineName label="Goal" value={p.data.goal ?? ""} placeholder="What this project is for and when it's done" allowEmpty testID="project-goal" onClose={() => setEdit(undefined)} onSave={(goal) => update({ goal })} />
                 : p.data.goal || writable ? <span className="project-subtitle"><BasedEditableText label="Goal" value={p.data.goal ?? ""} empty="Add a goal" onEdit={writable ? () => setEdit("goal") : undefined} testID="project-goal-text" /></span> : null}
             </span>
           </header>
@@ -202,7 +202,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             <BasedPropertyRow label="Progress" testID="project-progress"><ProgressCircle part={total ? tasks!.done / total : 0} size={18} /><span>{progress}</span></BasedPropertyRow>
             <BasedPropertyRow label="Budget">
               {edit === "budget"
-                ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" testID="project-budget" onClose={() => setEdit(undefined)}
+                ? <BasedInlineName label="Monthly budget in euro" value={String(p.data.budgetEUR ?? "")} placeholder="No limit" inputMode="decimal" allowEmpty testID="project-budget" onClose={() => setEdit(undefined)}
                     onSave={(text) => { const v = parseBudget(text); if (v === undefined) throw new Error(`Enter an amount like 20 or 12.50.${p.data.budgetEUR === undefined ? "" : ` The limit is still ${eur(p.data.budgetEUR)}.`}`); return update({ budgetEUR: v }); }} />
                 : <>
                     <BasedEditableText label="Budget" value={budget} empty="No limit" onEdit={writable ? () => setEdit("budget") : undefined} testID="project-budget-text" {...(phone ? {} : { mark: <Icon name="edit" size={16} /> })} />

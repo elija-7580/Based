@@ -719,3 +719,26 @@ describe("another server", () => {
     }
   });
 });
+
+describe("choosing a folder or a filter", () => {
+  it("a conversation that is still loading arrives, although the filter changed meanwhile", async () => {
+    const f = mailbox(five());
+    await ready(f);
+    const answer = hold(f.api, "thread"), opening = store.open("t1");
+    store.select({ unreadOnly: true });
+    answer.open(); await opening; await settled();
+    expect(store.getState()).toMatchObject({ openId: "t1", openLoading: false, open: { id: "t1" } });
+  });
+
+  it("closes the form that covers the list, the filter does not", async () => {
+    await ready(mailbox(five()));
+    store.showMailboxDialog({ mode: "new", accountId: "a" });
+    store.select({ unreadOnly: true });
+    expect(store.getState().mailboxDialog).toBeTruthy();
+    store.select({ view: "inbox" });
+    expect(store.getState().mailboxDialog).toBeUndefined();
+    store.showAccountDialog({ mode: "add" });
+    store.select({ view: "archive" });
+    expect(store.getState().accountDialog).toBeUndefined();
+  });
+});

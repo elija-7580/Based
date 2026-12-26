@@ -39,7 +39,7 @@ it("ein anderer Server zeigt kein CLI-Gespräch des vorigen und setzt es dort ni
   const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], error: undefined, loading: false };
   const model = (title: string) => {
     const s = { tool: "codex", id: title, title, cwd: "/w", updatedAt: 1 };
-    return { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, create: vi.fn(),
+    return { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, watch: () => () => undefined, create: vi.fn(),
       client: { history: async () => [s], historyTranscript: async () => ({ session: s, events: [] }) } };
   };
   now.models = { "http://a": model("Talk on A"), "http://b": model("Talk on B") };
@@ -109,7 +109,7 @@ it("Freigabe: die erste Antwort sperrt die Frage, das Argument steht immer da", 
   const ask = { id: "q", agent: "Fake", title: "Run rm safely", argument: "rm", options: [
     { optionId: "y", name: "Allow", kind: "allow_once" }, { optionId: "n", name: "Reject", kind: "reject_once" }] };
   const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [ask], error: undefined, loading: false };
-  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, answer } };
+  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, start: async () => undefined, watch: () => () => undefined, answer } };
   now.connection = { url: "http://a", token: "t" };
   await act(async () => root.render(<CodingScreen />));
   expect(host.querySelector("[data-testid=coding-permission] .coding-mono")?.textContent).toBe("rm");

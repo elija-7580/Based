@@ -106,6 +106,13 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
   const [memoryOf, setMemoryOf] = useState<string>();
   // Als Objekt: derselbe Empfänger zweimal hintereinander öffnet das Formular wieder
   const [recipient, setRecipient] = useState<{ to: Assignee | "auto" }>();
+  // Was unter Squads vergeben wurde, öffnet nicht unter Agents noch einmal ein Formular.
+  const asked = useRef<{ tab: Tab; to: typeof recipient }>({ tab, to: recipient });
+  useEffect(() => {
+    const before = asked.current;
+    asked.current = { tab, to: recipient };
+    if (before.tab === "squads" && tab !== "squads" && recipient && before.to === recipient) setRecipient(undefined);
+  }, [tab, recipient]);
   const readOnly = state.status.state === "readonly";
   // Ausgefüllt wird an der Stelle der Liste, nicht in einem Fenster (Elija 22.12.2026); ein Wechsel des Reiters schließt es.
   useEffect(() => { setEditing(undefined); }, [tab]);

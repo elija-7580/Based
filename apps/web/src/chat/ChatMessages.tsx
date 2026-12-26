@@ -120,16 +120,21 @@ interface TurnActions {
 const BusyContext = createContext(false);
 
 /** Vorlesen über die Sprachausgabe des Systems; ein Satz zur Zeit, ein zweiter Klick hört auf. */
+let speaker: object | undefined;
 function useSpeech(text: string): { supported: boolean; speaking: boolean; toggle: () => void } {
   const synth = typeof globalThis.speechSynthesis === "object" ? globalThis.speechSynthesis : undefined;
   const [speaking, setSpeaking] = useState(false);
-  useEffect(() => () => { if (speaking) synth?.cancel(); }, [speaking, synth]);
+  const mine = useRef<object>(undefined);
+  // `cancel()` gilt für alles: Spricht inzwischen eine andere Antwort, bricht diese hier sie nicht ab.
+  useEffect(() => () => { if (mine.current && speaker === mine.current) { speaker = undefined; synth?.cancel(); } }, [synth]);
   const toggle = () => {
     if (!synth) return;
-    if (speaking) { synth.cancel(); setSpeaking(false); return; }
+    if (speaking) { speaker = undefined; synth.cancel(); setSpeaking(false); return; }
+    speaker = undefined;
     synth.cancel();
     const u = new SpeechSynthesisUtterance(speakableText(text));
-    u.onend = u.onerror = () => setSpeaking(false);
+    u.onend = u.onerror = () => { if (speaker === u) speaker = undefined; setSpeaking(false); };
+    speaker = mine.current = u;
     setSpeaking(true);
     synth.speak(u);
   };

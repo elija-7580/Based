@@ -29,11 +29,12 @@ import { isGuest } from "../shell/guest.js";
 import { StoragePicker, DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
-import { countLabel, DEFAULT_VIEW, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
+import { countLabel, defaultOrder, type DriveOrder, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import type { Navigate, Route } from "../shell/router.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
 import { useCreateIntent } from "../shell/createIntent.js";
+import { showMessage } from "../shell/prompts.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { sharedObjectActions } from "../shell/objects.js";
 
@@ -94,7 +95,10 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const [sources, setSources] = useState<DrivePanel>();
   const [keptKind, setKind] = useListPreference("drive.kind", "all");
   const kind = KIND_FILTERS.find((k) => k.id === keptKind)?.id ?? "all";
-  const [sort, setSort] = useState<{ by: DriveSort; desc: boolean }>({ by: DEFAULT_VIEW.sort, desc: false });
+  // Je Reiter eine eigene Wahl: „Recent“ und „Trash“ beginnen mit dem Neuesten.
+  const [sorts, setSorts] = useState<Partial<Record<DriveTab, DriveOrder>>>({});
+  const sort = sorts[tab] ?? defaultOrder(tab);
+  const setSort = (next: DriveOrder) => setSorts((all) => ({ ...all, [tab]: next }));
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | undefined>(undefined);
   const [editing, setEditing] = useState<Editing>();
@@ -114,7 +118,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const [at, setAt] = useListPreference("drive.place");
   useEffect(() => { if (at !== place) { setQuery(""); setAt(place); } setSelected(new Set()); anchor.current = undefined; }, [place]);
 
-  const view: DriveView = useMemo(() => ({ tab, query, kind, sort: sort.by, desc: sort.desc, ...(route.folder ? { folderID: route.folder } : {}) }), [tab, route.folder, query, kind, sort]);
+  const view: DriveView = useMemo(() => ({ tab, query, kind, sort: sort.by, desc: sort.desc, ...(route.folder ? { folderID: route.folder } : {}) }), [tab, route.folder, query, kind, sort.by, sort.desc]);
   const ix = useMemo(() => (snap ? driveIndex(snap) : undefined), [snap]);
   const listing = useMemo(() => (snap && ix ? driveListing(snap, view, ix) : undefined), [snap, ix, view]);
   const rows = listing?.rows ?? [];
@@ -160,6 +164,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
 
   // MARK: Aktionen
 
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const addFiles = useCallback(async (files: readonly File[], into: string | undefined) => {
     if (files.length === 0) return;
     let done = 0;
@@ -177,6 +183,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         failed.push(e instanceof DOMException ? `“${f.name}” couldn't be read. Folders can't be dropped yet.` : `“${f.name}” couldn't be added: ${message(e)}`);
       }
     }
+    // Inzwischen eine Datei geöffnet: diese Liste gibt es nicht mehr, ein Fehler muss trotzdem ankommen.
+    if (!alive.current) { if (failed.length) await showMessage(failed.join("\n"), { title: failed.length === 1 ? "1 file was not added" : `${failed.length} files were not added` }); return; }
     setBusy(undefined);
     say(uploadSummary(done, failed));
   }, [client, say]);
@@ -365,7 +373,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const header = (by: DriveSort, label: string, cls: string) => (
     <span className={cls} role="columnheader" aria-sort={sort.by === by ? (sort.desc ? "descending" : "ascending") : undefined}>
       <BasedButton label={sort.by === by ? `${label} ${sort.desc ? "↓" : "↑"}` : label} ariaLabel={`Sort by ${label.toLowerCase()}`} variant="ghost"
-        onClick={() => setSort((s) => (s.by === by ? { by, desc: !s.desc } : { by, desc: by === "modified" || by === "size" }))} />
+        onClick={() => setSort(sort.by === by ? { by, desc: !sort.desc } : { by, desc: by === "modified" || by === "size" })} />
     </span>
   );
 
@@ -389,7 +397,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         <div className="drive-bar">
           <StoragePicker route={route} onNavigate={onNavigate} google={google} />
           <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={setKind} testID="drive-kind" />
-          <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
+          <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue={defaultOrder(tab).by} testID="drive-sort"
             onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />
           <span className="drive-search">
             <BasedField label={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} labelHidden type="search"

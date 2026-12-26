@@ -19,6 +19,8 @@ async function request(target: Target, body: Record<string, unknown>, signal?: A
   return await response.json() as Reply;
 }
 
+const GIVE_UP_MS = 60_000;
+
 const wait = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
   const timer = setTimeout(resolve, ms);
   signal.addEventListener("abort", () => { clearTimeout(timer); reject(new Error("")); }, { once: true });
@@ -45,9 +47,16 @@ export function claudeFlow(target: Target, pollMs = 2000): CodeFlow {
       }
     },
     async settled(signal) {
+      let answered = Date.now();
       for (;;) {
         await wait(pollMs, signal);
-        const { state } = await request(target, { action: "poll", ticket }, signal);
+        let state: string | undefined;
+        try { ({ state } = await request(target, { action: "poll", ticket }, signal)); } catch (e) {
+          // Kurz ohne Netz oder ein Fehler am Server beendet die Anmeldung nicht; erst nach einer Minute ohne Antwort.
+          if (signal.aborted || (typeof e === "number" && e < 500) || Date.now() - answered > GIVE_UP_MS) throw e;
+          continue;
+        }
+        answered = Date.now();
         if (state === "complete") { ticket = undefined; return; }
         if (state !== "waiting") {
           ticket = undefined;

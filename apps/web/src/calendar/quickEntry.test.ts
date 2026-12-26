@@ -127,3 +127,19 @@ describe("Wiederholung am Sonntag", () => {
     expect(read("Yoga jeden Sonntag und Montag")).toMatchObject({ title: "Yoga", recurrence: { frequency: "weekly", weekdays: [0, 1] } });
   });
 });
+
+describe("Durchsicht vom 26.12.2026", () => {
+  it("„every weekday“ am Wochenende beginnt am Montag und bleibt Montag bis Freitag; ein genanntes Datum erweitert weiter", () => {
+    const saturday = new Date(2026, 11, 26, 8).getTime();
+    expect(parseQuickEntry("Standup every weekday 9:00", saturday)).toMatchObject({ title: "Standup", startMs: at(2026, 12, 28, 9), recurrence: { weekdays: [1, 2, 3, 4, 5] } });
+    expect(parseQuickEntry("Standup every weekday tomorrow 9:00", saturday).recurrence?.weekdays).toEqual([0, 1, 2, 3, 4, 5]);
+  });
+
+  it("eine Spanne über Mitternacht endet am nächsten Tag", () => {
+    const night = { title: "Party", startMs: at(2026, 12, 22, 22), endMs: at(2026, 12, 23, 2) };
+    expect(read("Party 22:00-02:00")).toMatchObject(night);
+    expect(read("Party 22-2 Uhr")).toMatchObject(night);
+    expect(read("Party 22:00-2")).toMatchObject(night);
+    expect(read("Workshop tomorrow 9-5")).toMatchObject({ startMs: at(2026, 12, 23, 9), endMs: at(2026, 12, 23, 17) });
+  });
+});

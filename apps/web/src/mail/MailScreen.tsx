@@ -12,6 +12,7 @@
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
 import { EmptyDesk } from "../screens/Desk.js";
 import { AssignForm, AssignSource, useMayAssign } from "../components/AssignSource.js";
+import { confirmLeave } from "../shell/draftGuard.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -344,7 +345,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
       if (document.documentElement.dataset.chord) return;
       const st = store.getState();
-      if (st.accountDialog || st.signatureDialog || st.composing === NEW_DRAFT) return;
+      if (st.accountDialog || st.signatureDialog || st.mailboxDialog || st.composing === NEW_DRAFT) return;
       const mod = e.metaKey || e.ctrlKey;
       if (mod) {
         // ⌘A wählt in der Liste alle geladenen Unterhaltungen. ⌘Z gehört der ganzen App (shell/pageUndo.ts).
@@ -365,6 +366,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       }
       if (isText(t)) {
         if (e.key !== "Escape") return;
+        // Das Link-Feld und offene Vorschläge schließen zuerst sich selbst, nicht die ganze Antwort.
+        if (t?.closest(".mail-rich-link") || t?.getAttribute("aria-expanded") === "true") return;
         done();
         if (t?.closest(".mail-composer")) {
           const mode = st.composing && st.drafts[st.composing]?.mode;
@@ -614,7 +617,7 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
     <>
       <BasedInlineForm guard onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} testID="mail-account-dialog">
         <AccountForm key={account?.id ?? "new"} account={account} onDone={(m) => { close(); if (m) store.notify(m); }} onCancel={close}
-          {...(account ? { onSignature: () => { close(); store.showSignatureDialog(account.id); } } : {})}
+          {...(account ? { onSignature: () => void confirmLeave().then((ok) => { if (ok) { close(); store.showSignatureDialog(account.id); } }) } : {})}
           extraActions={account ? <BasedButton label="Remove account" variant="danger" onClick={() => setRemoving(true)} /> : undefined} />
       </BasedInlineForm>
       {account ? (

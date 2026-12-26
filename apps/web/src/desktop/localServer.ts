@@ -65,6 +65,8 @@ export interface CliState { installed: boolean; target: string | undefined; mess
 
 export interface CloudFolder { provider: "icloud" | "google" | "kdrive" | "other"; path: string; approval?: string; backgroundAgents?: string[] }
 export interface LocalServerState {
+  /** Selbst gewählter Ort des Befehls `based`. */
+  cliTarget: string | undefined;
   cloudFolders: CloudFolder[];
   status: LocalServerStatus;
   enabled: boolean;
@@ -199,16 +201,17 @@ interface Child {
   stopping: boolean;
 }
 
-function readSettings(): { cloudFolders: CloudFolder[]; enabled: boolean; tailnet: boolean; icloud: boolean; icloudDevice: string | undefined; backupDir: string | undefined } {
+function readSettings(): { cloudFolders: CloudFolder[]; enabled: boolean; tailnet: boolean; icloud: boolean; icloudDevice: string | undefined; backupDir: string | undefined; cliTarget: string | undefined } {
   try {
-    const v = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? "{}") as { cloudFolders?: unknown; enabled?: unknown; tailnet?: unknown; icloud?: unknown; icloudDevice?: unknown; backupDir?: unknown };
+    const v = JSON.parse(globalThis.localStorage?.getItem(SETTINGS_KEY) ?? "{}") as { cloudFolders?: unknown; enabled?: unknown; tailnet?: unknown; icloud?: unknown; icloudDevice?: unknown; backupDir?: unknown; cliTarget?: unknown };
     const cloudFolders = Array.isArray(v.cloudFolders) ? v.cloudFolders.filter((item) =>
       item && ["icloud", "google", "kdrive", "other"].includes(item.provider) && typeof item.path === "string" && item.path.startsWith("/")
     ).slice(0, 24) as CloudFolder[] : [];
     return { cloudFolders, enabled: v.enabled === true || (v.enabled === undefined && DESKTOP_PREVIEW && isTauri()), tailnet: v.tailnet === true, icloud: v.icloud === true, icloudDevice: typeof v.icloudDevice === "string" ? v.icloudDevice : undefined,
-      backupDir: typeof v.backupDir === "string" && v.backupDir.startsWith("/") ? v.backupDir : undefined };
+      backupDir: typeof v.backupDir === "string" && v.backupDir.startsWith("/") ? v.backupDir : undefined,
+      cliTarget: typeof v.cliTarget === "string" && v.cliTarget ? v.cliTarget : undefined };
   } catch {
-    return { cloudFolders: [], enabled: false, tailnet: false, icloud: false, icloudDevice: undefined, backupDir: undefined };
+    return { cloudFolders: [], enabled: false, tailnet: false, icloud: false, icloudDevice: undefined, backupDir: undefined, cliTarget: undefined };
   }
 }
 
@@ -321,7 +324,7 @@ class LocalServer {
   }
 
   /** Ist `based` installiert (am Standardort bzw. `target`)? */
-  async cliStatus(target?: string): Promise<void> {
+  async cliStatus(target: string | undefined = this.state.cliTarget): Promise<void> {
     if (!isTauri()) return;
     const node = this.state.node ?? (await this.probeNode());
     if (!node?.ok) return;
@@ -336,6 +339,8 @@ class LocalServer {
       if (!node?.ok) { this.setCli({ message: node?.message }); return; }
       const r = await this.action("install-cli", target ? { BASED_TARGET: target } : {});
       this.setCli({ installed: r.ok || this.state.cli.installed, target: r.target ?? target, message: r.message });
+      // Nur ein selbst gewählter Ort muss gemerkt werden: am Standardort sieht die Hülle von allein nach.
+      if (r.ok) this.save({ cliTarget: target ? r.target ?? target : undefined });
     } catch (e) {
       this.setCli({ message: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -348,6 +353,7 @@ class LocalServer {
     try {
       const r = await this.action("uninstall-cli", target ? { BASED_TARGET: target } : {});
       this.setCli({ installed: r.ok ? false : this.state.cli.installed, message: r.message });
+      if (r.ok) this.save({ cliTarget: undefined });
     } catch (e) {
       this.setCli({ message: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -355,13 +361,14 @@ class LocalServer {
     }
   }
 
-  private save(patch: { cloudFolders?: CloudFolder[]; enabled?: boolean; tailnet?: boolean; icloud?: boolean; icloudDevice?: string; backupDir?: string | undefined }) {
+  private save(patch: { cloudFolders?: CloudFolder[]; enabled?: boolean; tailnet?: boolean; icloud?: boolean; icloudDevice?: string; backupDir?: string | undefined; cliTarget?: string | undefined }) {
     try {
       globalThis.localStorage?.setItem(SETTINGS_KEY, JSON.stringify({
         cloudFolders: patch.cloudFolders ?? this.state.cloudFolders,
         enabled: patch.enabled ?? this.state.enabled, tailnet: patch.tailnet ?? this.state.tailnet,
         icloud: patch.icloud ?? this.state.icloud, icloudDevice: patch.icloudDevice ?? this.state.icloudDevice,
         backupDir: "backupDir" in patch ? patch.backupDir : this.state.backupDir,
+        cliTarget: "cliTarget" in patch ? patch.cliTarget : this.state.cliTarget,
       }));
       this.set({ ...patch, unsaved: false });
     } catch {

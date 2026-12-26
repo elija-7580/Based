@@ -38,3 +38,16 @@ export function addedMessage(r: AddAccountResult): string {
   const failed = [r.mail && !r.mail.ok ? `Mail: ${r.mail.error}` : "", r.calendar && !r.calendar.ok ? `Calendar: ${r.calendar.error}` : ""].filter(Boolean);
   return [`Connected ${r.provider} ${ok.join(" and ")}.`, ...failed].join(" ");
 }
+
+/**
+ * Neues Passwort der Mail auch im Kalender mit derselben Anmeldung speichern. Nur wenn er gerade gestört ist: ein
+ * Kalender, der läuft, kann ein eigenes Passwort haben. `false`: er nimmt dieses Passwort nicht.
+ */
+export async function renewCalendar(logins: readonly string[], password: string): Promise<boolean> {
+  const store = caldavStore(), { accounts, problems, failed } = store.getState();
+  const same = new Set(logins.map((l) => l.toLowerCase()).filter(Boolean));
+  const broken = accounts.filter((a) => a.auth !== "google" && same.has(a.user.toLowerCase())
+    && (problems.some((p) => p.account === a.id && !p.pending) || (failed === true && !problems.length)));
+  const done = await Promise.all(broken.map((a) => store.add({ server: a.server, user: a.user, password, name: a.name }).then(() => true, () => false)));
+  return done.every(Boolean);
+}

@@ -43,6 +43,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const [pending, setPending] = useState<string>();
   const [draft, setDraft] = useState("");
   const [scheduled, setScheduled] = useState<string>();
+  const asked = useRef(0);
   const [saving, setSaving] = useState(false);
   const [settings, setSettings] = useState(false);
   const inputID = useId();
@@ -88,7 +89,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
       {settings ? <BasedButton label="Back to project" onClick={() => setSettings(false)} /> : project && <BasedButton label="Project" variant="ghost" icon={<Icon name="folder" size={16} />}
         onClick={() => history.navigate({ name: "project", id: projectID })} />}
     </header>
-    {writable && !isGuest() && snap && scheduled !== undefined && <ChatSchedule client={client} snap={snap} projectID={projectID}
+    {writable && !isGuest() && snap && scheduled !== undefined && <ChatSchedule key={asked.current} client={client} snap={snap} projectID={projectID}
       initial={scheduled} close={() => setScheduled(undefined)} manage={id => {
         setScheduled(undefined);
         history.navigate({ name: "team", tab: "routines", ...(id ? { item: id } : {}) });
@@ -152,7 +153,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
           {error && <p className="chat-error t-desc" role="alert">{error}</p>}
           <div className="chat-contexts">
             <ChatScope snap={snap} history={history} projectID={projectID} />
-            {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => setScheduled(draft)} />}
+            {writable && !isGuest() && !settings && <BasedButton label="Schedule" variant="ghost" icon={<Icon name="calendar" size={16} />} disabled={disabled} onClick={() => { asked.current++; setScheduled(draft); }} />}
             {writable && <PlannerControls ready={ui.ready} client={client} snap={snap} projectID={projectID} setProject={choose} hideProject
               setup={settings ? undefined : setup} onError={setError} onSaving={setSaving} />}
           </div>

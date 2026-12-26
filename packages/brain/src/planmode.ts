@@ -57,7 +57,7 @@ export async function runPlan(
     const id = newID();
     emit({ type: "toolUse", id, name: step.name, input: step.arguments });
     const result = await executeTool(host, { id, name: step.name, arguments: step.arguments }, approved, signal, () => {});
-    emit({ type: "toolResult", id, output: result.text, isError: result.isError });
+    emit({ type: "toolResult", id, output: result.text, isError: result.isError, ...(result.undo ? { undo: result.undo } : {}) });
     out.push({ step, result });
   }
   return out;

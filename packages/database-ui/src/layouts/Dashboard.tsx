@@ -76,10 +76,21 @@ function WidgetFrame({ view, height, place }: { view: DatabaseView; height: numb
   );
 }
 
+/** Ohne Ansicht oder Datenbank bleibt nur, den Kasten wegzunehmen. */
+function MissingWidget({ viewID, place, text }: { viewID: string; place: Place; text: string }) {
+  const { store, locked } = useDB();
+  return (
+    <section className="dbui-widget missing">
+      <EmptyState>{text}</EmptyState>
+      {!locked && <button type="button" className="dbui-btn" onClick={() => removeDashboardWidget(store, place.dashboardID, viewID)}>Remove widget</button>}
+    </section>
+  );
+}
+
 function Widget({ viewID, height, place }: { viewID: string; height: number; place: Place }) {
   const ctx = useDB();
   const view = ctx.store.views.get(viewID);
-  if (!view) return <section className="dbui-widget missing"><EmptyState>This widget's view was deleted.</EmptyState></section>;
+  if (!view) return <MissingWidget viewID={viewID} place={place} text="This widget's view was deleted." />;
   if (view.databaseID === ctx.db.id) return <WidgetFrame view={view} height={height} place={place} />;
   return <ForeignWidget view={view} height={height} place={place} />;
 }
@@ -88,7 +99,7 @@ function Widget({ viewID, height, place }: { viewID: string; height: number; pla
 function ForeignWidget({ view, height, place }: { view: DatabaseView; height: number; place: Place }) {
   const outer = useDB(), source = outer.store.databases.get(view.databaseID);
   const ctx = useDatabaseContext(outer.store, view.databaseID, { readOnly: outer.locked || !!source && sourceLocked(outer.store, source), onOpenPage: outer.onOpenPage, isAgentEdit: outer.isAgentEdit, weekStart: outer.weekStart });
-  if (!ctx) return <section className="dbui-widget missing"><EmptyState>The database of this widget is gone.</EmptyState></section>;
+  if (!ctx) return <MissingWidget viewID={view.id} place={place} text="The database of this widget is gone." />;
   return <DBContext.Provider value={ctx}><WidgetFrame view={view} height={height} place={place} /></DBContext.Provider>;
 }
 
@@ -109,9 +120,11 @@ export function DashboardLayout({ view, Body }: { view: DatabaseView; Body: Widg
   const sources = [{ id: db.id, title: plainText(db.title) || "Untitled" }, ...listed.filter((d) => d.id !== db.id)];
   const addWidget = async (t: string) => {
     const src = source && source !== db.id ? source : undefined;
-    if (src && !store.databases.has(src) && databases) await databases.include(src);
+    setProblem(false);
+    if (src && !store.databases.has(src) && databases && !(await databases.include(src).catch(() => false))) { setProblem(true); return; }
     addDashboardWidget(store, view.id, t, src ? { databaseID: src } : {});
   };
+  const [problem, setProblem] = useState(false);
   const rows = view.dashboard?.rows ?? [];
   return (
     <BodyContext.Provider value={Body}>
@@ -127,6 +140,7 @@ export function DashboardLayout({ view, Body }: { view: DatabaseView; Body: Widg
           ))}
         </div>
       ))}
+      {problem && <p className="dbui-hint danger" role="alert">Couldn’t load that database. Check your connection and try again.</p>}
       {!locked && <button type="button" className="dbui-new-row" onClick={(e) => setAdd(e.currentTarget)}><Icon name="plus" size={14} />Add widget</button>}
       {add && (
         <Popover anchor={add} onClose={() => { setAdd(null); setSource(undefined); }} role="menu" label="Add widget">

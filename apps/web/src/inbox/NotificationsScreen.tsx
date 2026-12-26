@@ -190,16 +190,17 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     const undo = async () => { setToast(undefined); const ids = await job.catch(() => []); if (ids.length) await client.agents({ op: "inboxUndo", ids }); };
     const back = offerUndo(undefined, undo, { label: text(1), redo: () => (job = run()), valid: () => !nothing });
     last.current = back;
-    job.then(say, () => { nothing = true; });
+    job.then(say, () => { nothing = true; setToast({ text: "Couldn’t save that. Nothing was changed. Try again." }); });
   }, [client]);
   /** Wartet noch auf eine Entscheidung: Beiseitelegen entscheidet nichts, die Freigabe bleibt auf Home stehen. */
   const waits = useCallback((row: InboxRow) => { const t = row.head.target; return row.head.kind === "needsYou" && t?.type === "run" && !!snap?.runs.some((r) => r.id === t.id && r.data.status === "needsYou"); }, [snap]);
   const done = useCallback((row: InboxRow) => {
     // Am Schreibtisch bleibt eine offene Freigabe stehen, bis man sie beantwortet (Astra, 26.12.2026, Befund 2).
+    if (!writable) { setToast({ text: "This workspace is read-only here." }); return; }
     if (!phone && waits(row)) { setToast({ text: "Still waiting for your answer. Allow or deny it first." }); return; }
     setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
     settle(() => client.agents<string[]>({ op: "inboxDone", ids: row.ids }), () => waits(row) ? "Hidden here. Still waiting on Home." : "Marked as done");
-  }, [client, keys, phone, settle, waits]);
+  }, [client, keys, phone, settle, waits, writable]);
 
   // Am Telefon: links wischen erledigt, rechts wischen öffnet, langes Drücken zeigt das Menü der Zeile.
   const rowOf = (el: Element | null) => rows.find((r) => r.key === el?.closest<HTMLElement>(".inbox-row")?.dataset.key);
@@ -216,7 +217,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     e.preventDefault();
     showMenu([
       { label: "Open", icon: "expand", run: () => open(row) },
-      ...(!phone && waits(row) ? [] : [{ label: "Mark done", icon: "check" as const, hint: "E", run: () => done(row) }]),
+      ...(!writable || !phone && waits(row) ? [] : [{ label: "Mark done", icon: "check" as const, hint: "E", run: () => done(row) }]),
       { separator: true },
       { label: picked.has(row.key) ? "Deselect" : "Select", icon: "selectAll", hint: "X", run: () => setPicked((p) => { const n = new Set(p); if (n.has(row.key)) n.delete(row.key); else n.add(row.key); return n; }) },
     ], { x: e.clientX, y: e.clientY }, { label: "Notification actions", scrollWith: e.currentTarget });
@@ -329,10 +330,11 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       if (file || text.trim()) { e.preventDefault(); setCapture(file ? { file } : { text }); }
     }} onDragOver={(e) => { if (writable && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}
       onDrop={(e) => {
-        if (!writable || capture || !e.dataTransfer.files.length) return;
+        if (!writable || !e.dataTransfer.files.length) return;
         e.preventDefault();
-        if (e.dataTransfer.files.length === 1) setCapture({ file: e.dataTransfer.files[0]! });
-        else setCapture({});
+        if (e.dataTransfer.files.length > 1) { setToast({ text: "Drop one file at a time." }); return; }
+        const file = e.dataTransfer.files[0]!;
+        setCapture((now) => ({ ...now, file }));
       }} data-testid="notifications-screen" tabIndex={-1} ref={rootRef} data-open={current && !sheet ? "" : undefined} onKeyDown={onKeyDown}>
       {/* 13.12.2026: Der Bereich Inbox hat eine Leiste, egal ob Notifications oder For you offen ist. Vorher stand hier
           der Seitenbaum und bei For you plötzlich die Inbox-Leiste – die Seitenleiste wechselte die Bedeutung im selben Bereich. */}
@@ -345,8 +347,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         // Eine Idee heißt überall „New idea“ (Home, Eingang, „Create“) und hat dieselbe Taste Q.
         main={writable ? { label: "New idea", keys: "Q", onClick: () => setCapture({}) } : undefined}
         more={[
-          { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 },
-          { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 },
+          { label: `Clear today${suffix}`, description: "Everything since midnight", onSelect: () => { const d = new Date(now); clear({ sinceMs: new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() }); }, disabled: rows.length === 0 || !writable },
+          { label: `Clear all${suffix}`, description: "You can undo this right after", onSelect: () => clear({}), disabled: rows.length === 0 || !writable },
           {},
           { label: "AI requests…", description: "What connected AI apps ask to change", onSelect: () => setReview(true) },
           { label: "Notification settings…", onSelect: () => setSettings(true) },
@@ -367,7 +369,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       {picked.size > 0 ? (
           <div className="inbox-picked" role="toolbar" aria-label="Selection" data-testid="notifications-picked">
             <span className="t-label">{picked.size} selected</span>
-            <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={() => doneMany([...picked])} />
+            {writable ? <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={() => doneMany([...picked])} /> : null}
             <BasedButton label="Clear" variant="ghost" keys="Escape" onClick={() => setPicked(new Set())} />
           </div>
         ) : null}
@@ -383,7 +385,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (
                 <Row key={line.row.key} act={act} asks={asks(line.row.head)} capture={captures.get(line.row.head.id)?.data} row={line.row} age={shortAge(line.row.atMs, now)}
-                  waits={waits(line.row)} now={expanded.has(line.row.key) ? now : undefined} selected={line.row.key === selected} picked={picked.has(line.row.key)} />
+                  waits={waits(line.row)} fixed={!writable} now={expanded.has(line.row.key) ? now : undefined} selected={line.row.key === selected} picked={picked.has(line.row.key)} />
               ))}
             </ul>
             {current && !sheet ? <PaneDivider initial={0.4} label="Resize list and preview" storageKey="based.inbox.share" /> : null}
@@ -428,13 +430,15 @@ interface RowProps {
   picked: boolean;
   /** Eine offene Freigabe am Schreibtisch: erst antworten, dann verschwindet sie; kein „Mark done“. */
   waits: boolean;
+  /** Der Workspace ist hier nur lesbar. */
+  fixed: boolean;
 }
 
 /** Jeder neue Stand des Workers bringt lauter neue Objekte: verglichen wird der Inhalt, sonst zeichnete „gelesen“ alle Zeilen neu. */
-const sameRowProps = (a: RowProps, b: RowProps): boolean => a.asks === b.asks && a.age === b.age && a.now === b.now && a.selected === b.selected && a.picked === b.picked && a.waits === b.waits
+const sameRowProps = (a: RowProps, b: RowProps): boolean => a.asks === b.asks && a.age === b.age && a.now === b.now && a.selected === b.selected && a.picked === b.picked && a.waits === b.waits && a.fixed === b.fixed
   && (a.row === b.row || sameJSON(a.row, b.row)) && (a.capture === b.capture || sameJSON(a.capture, b.capture));
 
-const Row = memo(function Row({ act, asks, capture, row, age, now, selected, picked, waits }: RowProps) {
+const Row = memo(function Row({ act, asks, capture, row, age, now, selected, picked, waits, fixed }: RowProps) {
   const expanded = now !== undefined;
   const h = row.head;
   const more = row.items.length - 1;
@@ -452,7 +456,7 @@ const Row = memo(function Row({ act, asks, capture, row, age, now, selected, pic
           <BasedButton label={expanded ? "Hide" : `+${more}`} variant="ghost" ariaLabel={expanded ? "Hide earlier notifications" : `Show ${more} earlier ${more === 1 ? "notification" : "notifications"}`} onClick={() => act.current.toggle(row)} />
         </span>
       ) : undefined}
-      actions={waits ? undefined : <BasedIconButton label="Mark done" tooltip="Mark done (E)" icon={<Icon name="check" />} onClick={() => act.current.done(row)} />}
+      actions={waits || fixed ? undefined : <BasedIconButton label="Mark done" tooltip="Mark done (E)" icon={<Icon name="check" />} onClick={() => act.current.done(row)} />}
       below={expanded ? row.items.slice(1).map((i) => (
         <span key={i.id} className="inbox-earlier">
           <span className="inbox-line1"><span className="inbox-subject">{i.title}</span><span className="t-meta inbox-time">{shortAge(i.atMs, now)}</span></span>
@@ -507,7 +511,7 @@ function Preview({ row, client, state, onNavigate, capture, revision, writable, 
         </span> : null}
         {data?.kind === "capture" && data.captureFile && data.captureFiling?.status !== "pending" ? <FileCapture key={h.id} client={client} file={data.captureFile} suggestion={data.captureSuggestion} /> : null}
         {/* Solange eine Freigabe offen ist, gibt es hier nur die eine Entscheidung (24.12.2026). */}
-        {pending ? null : <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={onDone} />}
+        {pending || !writable ? null : <BasedButton label="Mark done" keys={ACTION_KEYS.done} onClick={onDone} />}
       </div>
       {unfiled ? <FilingHint /> : null}
       {page && filing === page ? <MoveDialog client={client} state={state} ids={[page]} onClose={() => setFiling(undefined)} onMoved={() => void client.agents({ op: "inboxDone", ids: row.ids })} /> : null}

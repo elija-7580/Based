@@ -6,7 +6,7 @@ import {
   ADDABLE_PROPERTY_TYPES, CALCULATION_LABELS, ENUMS, Formula, NUMBER_FORMAT_LABELS, NUMBER_FORMATS, PROPERTY_TYPE_LABELS, addOption, addProperty,
   changePropertyType, conversionLoss, deleteOption, deleteProperty, duplicateProperty, filledCellCount, makeRelationTwoWay, plainText,
   placeProperty, relationLimitViolations, renameProperty, setFilter, setGroupBy, setPropertyVisible, setRelationLimitOne, setRelationTarget, setRollup,
-  setPropertyAutofill, setSorts, titleOf, updateOption, updateProperty, visiblePropertyIDs, wouldCreateRollupCycle,
+  setPropertyAutofill, setSorts, titleOf, updateOption, updateProperty, valueCase, visiblePropertyIDs, wouldCreateRollupCycle,
   type DatabaseView, type PropertySchema,
 } from "@based/core";
 import { ShellSlots, useDB } from "../context.js";
@@ -39,6 +39,12 @@ export function TypeMenu({ current, onPick }: { current?: string; onPick: (type:
 function OptionsConfig({ p }: { p: PropertySchema }) {
   const { store, db } = useDB();
   const [name, setName] = useState("");
+  const [asked, setAsked] = useState<{ id: string; name: string; n: number; anchor: Anchor } | null>(null);
+  // Wie beim Löschen einer Property: fragen, sobald Zeilen ihren Wert verlören.
+  const remove = (o: { id: string; name: string }, anchor: HTMLElement) => {
+    const n = store.children("d:" + db.id).filter((id) => { const v = valueCase(store.blocks.get(id)?.values?.[p.id])?.[1]; return v === o.id || (Array.isArray(v) && (v as unknown[]).includes(o.id)); }).length;
+    if (n > 0) setAsked({ ...o, n, anchor }); else deleteOption(store, db.id, p.id, o.id);
+  };
   const groupOf = (id: string) => p.statusGroups?.find((g) => g.optionIDs.includes(id))?.id;
   return (
     <div className="dbui-config-section">
@@ -59,11 +65,12 @@ function OptionsConfig({ p }: { p: PropertySchema }) {
               {p.statusGroups.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}
             </select>
           )}
-          <button type="button" className="dbui-icon-btn" aria-label={`Delete option ${o.name}`} onClick={() => deleteOption(store, db.id, p.id, o.id)}><Icon name="trash" size={14} /></button>
+          <button type="button" className="dbui-icon-btn" aria-label={`Delete option ${o.name}`} onClick={(e) => remove(o, e.currentTarget)}><Icon name="trash" size={14} /></button>
         </div>
       ))}
       <input className="dbui-input" placeholder="Add an option" aria-label="Add an option" value={name} onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => { if (e.key === "Enter" && name.trim()) { addOption(store, db.id, p.id, name); setName(""); } }} />
+      {asked && <Confirm anchor={asked.anchor} message={`Delete “${asked.name}”? ${asked.n} ${asked.n === 1 ? "page uses" : "pages use"} it and will lose the value.`} confirmLabel="Delete" onConfirm={() => deleteOption(store, db.id, p.id, asked.id)} onClose={() => setAsked(null)} />}
     </div>
   );
 }

@@ -255,6 +255,8 @@ interface Overlay { unread?: boolean; flagged?: boolean; flagColor?: MailFlagCol
 const flagPatch = (o: Overlay) => (o.flagged === undefined ? {} : { flagged: o.flagged, flagColor: o.flagged ? o.flagColor ?? ("red" as const) : undefined });
 
 export class MailStore {
+  /** In „Review replies“ geänderte Vorschläge je Nachricht, bis sie gesendet oder verworfen sind. */
+  readonly reviewEdits = new Map<string, string>();
   private state: MailState = {
     availability: "loading", localOff: false, serverStarting: false, accounts: [], folders: [],
     selection: { view: "inbox", unreadOnly: false, q: "" }, threads: [], more: false, offline: false, listLoading: false, loadingMore: false,
@@ -553,7 +555,7 @@ export class MailStore {
       // Drafts stay on this device under the server they were written for.
       this.keepNow(); this.keptFor = undefined; this.scope = Promise.resolve(undefined);
       this.openRun++; this.listRun++; this.session++;
-      this.serverThreads = []; this.overlays.clear(); this.openRaw = undefined; this.undoAction = undefined;
+      this.serverThreads = []; this.overlays.clear(); this.reviewEdits.clear(); this.openRaw = undefined; this.undoAction = undefined;
       clearTimeout(this.searchTimer);
       this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), fetched: new Map(), imageProxy: undefined, senders: [], saved: undefined, savedForm: undefined, preview: undefined,
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
@@ -840,9 +842,12 @@ export class MailStore {
     // Ein anderer Ordner oder ein anderes Konto: Suche und offene Unterhaltung gehören zur alten Liste.
     const moved = selection.view !== this.state.selection.view || selection.accountId !== this.state.selection.accountId;
     if (moved && patch.q === undefined) selection.q = "";
-    this.openRun++;
+    // Bleibt die Unterhaltung offen, gilt auch ihre Antwort noch, die gerade lädt.
+    if (moved) this.openRun++;
     clearTimeout(this.searchTimer);
-    this.set({ selection, picked: undefined, preview: undefined, ...(moved ? { savedForm: undefined, openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
+    // Ein Klick auf einen Ordner zeigt dessen Liste; ein offenes Formular läge sonst weiter darüber.
+    const forms = patch.view !== undefined || "accountId" in patch ? { accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined, ...(this.state.composing === NEW_DRAFT ? { composing: undefined } : {}) } : {};
+    this.set({ selection, picked: undefined, preview: undefined, ...forms, ...(moved ? { savedForm: undefined, openId: undefined, open: undefined, openLoading: false, openError: undefined, composing: undefined, cursor: undefined } : {}) });
     void this.loadList();
   }
 

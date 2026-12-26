@@ -3,19 +3,26 @@
 import { cellText, formatNumber, parseCSVValue, pv, values, type Database, type PropertySchema, type PropertyValue, type QueryEngine, type WorkspaceStore, type Block } from "@based/core";
 import { parseTextInput } from "./values.js";
 
-export interface CellPos { rowID: string; col: number }
+/** `group`: in welcher Gruppe die Zelle steht; nach Tags gruppiert kommt dieselbe Zeile mehrmals vor. */
+export interface CellPos { rowID: string; col: number; group?: string | null | undefined }
 export interface CellRange { anchor: CellPos; head: CellPos }
 
+/** Platz einer Zelle in `order`: das Vorkommen in ihrer Gruppe, sonst das erste. */
+export function cellRow(c: CellPos, order: readonly string[], groups?: readonly (string | null)[]): number {
+  if (groups && c.group !== undefined) for (let i = order.indexOf(c.rowID); i >= 0; i = order.indexOf(c.rowID, i + 1)) if (groups[i] === c.group) return i;
+  return order.indexOf(c.rowID);
+}
+
 /** Rechteck eines Bereichs als Zeilen-Positionen (in `order`) und Spalten, jeweils inklusive. */
-export function rangeRect(r: CellRange, order: readonly string[]): { r0: number; r1: number; c0: number; c1: number } | undefined {
-  const a = order.indexOf(r.anchor.rowID), b = order.indexOf(r.head.rowID);
+export function rangeRect(r: CellRange, order: readonly string[], groups?: readonly (string | null)[]): { r0: number; r1: number; c0: number; c1: number } | undefined {
+  const a = cellRow(r.anchor, order, groups), b = cellRow(r.head, order, groups);
   if (a < 0 || b < 0) return undefined;
   return { r0: Math.min(a, b), r1: Math.max(a, b), c0: Math.min(r.anchor.col, r.head.col), c1: Math.max(r.anchor.col, r.head.col) };
 }
 
 /** Ein Bereich aus nur einer Zelle zählt nicht als Bereich. */
 export const isMulti = (r: CellRange | null | undefined): r is CellRange =>
-  !!r && (r.anchor.rowID !== r.head.rowID || r.anchor.col !== r.head.col);
+  !!r && (r.anchor.rowID !== r.head.rowID || r.anchor.col !== r.head.col || (r.anchor.group ?? null) !== (r.head.group ?? null));
 
 /** Zelle als Text (wie der CSV-Export: Ja/Nein, lange Daten, sonst angezeigter Text). */
 export function cellString(store: WorkspaceStore, engine: QueryEngine, db: Database, row: Block, p: PropertySchema): string {

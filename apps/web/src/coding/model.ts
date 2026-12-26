@@ -13,10 +13,13 @@ export interface CodingUIState {
   inbox: InboxItem[];
   error: string | undefined;
   loading: boolean;
+  /** Eine Sitzung wird gerade geöffnet; ein zweiter Klick legte dieselbe noch einmal an. */
+  creating: boolean;
 }
 
-const EMPTY: CodingUIState = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], error: undefined, loading: true };
+const EMPTY: CodingUIState = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], error: undefined, loading: true, creating: false };
 const LONG_POLL_MS = 20_000;
+const LIST_MS = 5_000;
 
 export class CodingModel {
   readonly client: CodingClient;
@@ -25,6 +28,10 @@ export class CodingModel {
   private eventsLoop: AbortController | undefined;
   private inboxLoop: AbortController | undefined;
   private started = false;
+  private watchers = 0;
+  private watching: (() => void) | undefined;
+  /** Meldung der Schleifen, wenn die Verbindung weg war: sie geht mit der nächsten Antwort, die Meldung eines Knopfs nicht. */
+  private lost: string | undefined;
   /**
    * BSD-408: Jede Änderung von hier zählt hoch, getrennt für die Rechte (`mode`) und den Modus des Agenten (⇧Tab).
    * Eine Antwort, die vor der letzten lokalen Änderung angefragt wurde, kennt den neuen Wert noch nicht und darf ihn
@@ -33,7 +40,7 @@ export class CodingModel {
    */
   private readonly changes = new Map<string, { epoch: number; pending: number; chain: Promise<unknown>; confirmed: string | undefined }>();
 
-  constructor(opts: { url: string; token: string; fetch?: typeof fetch }, private readonly retryMs = 3000) {
+  constructor(opts: { url: string; token: string; fetch?: typeof fetch }, private readonly retryMs = 3000, private readonly listMs = LIST_MS) {
     this.client = new CodingClient(opts);
   }
 
@@ -49,20 +56,73 @@ export class CodingModel {
     for (const l of this.listeners) l();
   }
 
+  private drop(e: unknown) { this.lost = codingErrorMessage(e); this.set({ error: this.lost }); }
+  private back() {
+    if (this.lost !== undefined && this.state.error === this.lost) this.set({ error: undefined });
+    this.lost = undefined;
+  }
+
+  /** Solange eine Ansicht offen ist: verbinden (auch nach einem Fehler von selbst) und die Liste frisch halten. */
+  watch(): () => void {
+    if (this.watchers++ === 0) {
+      let busy = false;
+      const tick = async () => {
+        if (busy || globalThis.document?.hidden) return;
+        busy = true;
+        try { if (this.started) await this.syncSessions(); else await this.start(); } finally { busy = false; }
+      };
+      const now = () => void tick();
+      const timer = setInterval(now, this.listMs);
+      globalThis.document?.addEventListener("visibilitychange", now);
+      globalThis.addEventListener?.("online", now);
+      this.watching = () => { clearInterval(timer); globalThis.document?.removeEventListener("visibilitychange", now); globalThis.removeEventListener?.("online", now); };
+      now();
+    }
+    let open = true;
+    return () => { if (!open) return; open = false; if (--this.watchers === 0) { this.watching?.(); this.watching = undefined; } };
+  }
+
+  /** Die Liste vom Server, ohne zu überschreiben, was hier noch unterwegs ist. */
+  private async syncSessions(): Promise<void> {
+    const before = new Map(this.state.sessions.map((s) => [s.id, [this.changesOf(s.id, "mode").epoch, this.changesOf(s.id, "agentMode").epoch] as const]));
+    let list: CodingSessionView[];
+    // Still: die Schleifen melden eine verlorene Verbindung schon.
+    try { list = await this.client.sessions(); } catch { return; }
+    this.back();
+    const sessions = list.map((s) => {
+      const cur = this.state.sessions.find((x) => x.id === s.id), at = before.get(s.id);
+      if (!cur || !at) return s;
+      const mode = this.changesOf(s.id, "mode"), agent = this.changesOf(s.id, "agentMode");
+      return {
+        ...s,
+        ...(mode.pending || mode.epoch !== at[0] ? { mode: cur.mode } : {}),
+        ...(agent.pending || agent.epoch !== at[1] ? { agentMode: cur.agentMode } : {}),
+        // Den Stand der offenen Sitzung führen ihre Ereignisse.
+        ...(s.id === this.state.selected && s.state !== "closed" && s.state !== "failed" ? { state: cur.state } : {}),
+      } as CodingSessionView;
+    });
+    if (JSON.stringify(sessions) !== JSON.stringify(this.state.sessions)) this.set({ sessions });
+  }
+
   async start(): Promise<void> {
     if (this.started) return;
     this.started = true;
     try {
       const [agents, sessions] = await Promise.all([this.client.agents(), this.client.sessions()]);
+      this.lost = undefined;
       this.set({ agents, sessions, loading: false, error: undefined });
       void this.runInbox();
     } catch (e) {
       this.started = false;
-      this.set({ loading: false, error: codingErrorMessage(e) });
+      this.set({ loading: false });
+      this.drop(e);
     }
   }
 
   stop(): void {
+    this.watching?.();
+    this.watching = undefined;
+    this.watchers = 0;
     this.started = false;
     this.eventsLoop?.abort();
     this.inboxLoop?.abort();
@@ -93,7 +153,9 @@ export class CodingModel {
   }
 
   async create(input: { agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string }): Promise<CodingSessionView | undefined> {
-    const s = await this.guard(() => this.client.create(input));
+    if (this.state.creating) return undefined;
+    this.set({ creating: true });
+    const s = await this.guard(() => this.client.create(input)).finally(() => this.set({ creating: false }));
     if (!s) return undefined;
     await this.refreshSessions();
     if (s.state === "failed") this.set({ error: s.error ?? "The agent could not be started." });
@@ -188,6 +250,7 @@ export class CodingModel {
         const modeEpoch = mode.epoch, agentEpoch = agent.epoch;
         const r = await this.client.events(id, since, since === 0 ? 0 : LONG_POLL_MS, ctl.signal);
         if (ctl.signal.aborted) return;
+        this.back();
         since = r.next;
         // BSD-313: Befehle und Modus des Agenten kommen mit jeder Antwort (auch ohne neue Ereignisse).
         if (r.session) {
@@ -211,7 +274,12 @@ export class CodingModel {
         if (r.state === "closed" || r.state === "failed") return;
       } catch (e) {
         if (ctl.signal.aborted) return;
-        this.set({ error: codingErrorMessage(e) });
+        if (e instanceof CodingAPIError && e.status === 404) {
+          // Der Server hält Sitzungen nur im Speicher; nach einem Neustart gibt es diese nicht mehr.
+          this.set({ sessions: this.state.sessions.filter((s) => s.id !== id), selected: undefined, events: [], items: [], error: "This session ended with the server. Start a new one, or continue it from the CLI history." });
+          return;
+        }
+        this.drop(e);
         await new Promise((res) => setTimeout(res, this.retryMs));
       }
     }
@@ -225,6 +293,7 @@ export class CodingModel {
       try {
         const r = await this.client.inbox(version, version === undefined ? 0 : LONG_POLL_MS, ctl.signal);
         if (ctl.signal.aborted) return;
+        this.back();
         const same = r.version === version;
         version = r.version;
         if (!same) this.set({ inbox: r.items });
@@ -232,7 +301,7 @@ export class CodingModel {
         else await new Promise((res) => setTimeout(res, this.retryMs));
       } catch (e) {
         if (ctl.signal.aborted) return;
-        this.set({ error: codingErrorMessage(e) });
+        this.drop(e);
         await new Promise((res) => setTimeout(res, this.retryMs));
       }
     }

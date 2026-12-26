@@ -908,6 +908,8 @@ export class AiConfig {
     if (o.wrapProvider) provider = o.wrapProvider(provider);
     const tools = o.tools && provider instanceof RedactingProvider ? provider.guard(o.tools) : o.tools;
     return new ModelEngine({
+      // Der Tag an diesem Gerät, nicht der in London.
+      today: () => { const d = new Date(), two = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`; },
       provider, model: choice.model,
       ...(tools ? { tools } : {}), ...(o.policy ? { policy: o.policy } : {}), ...(o.system ? { system: o.system } : {}),
       ...(o.maxSteps ? { maxSteps: o.maxSteps } : {}), ...(o.maxTokensPerReply ? { maxTokensPerReply: o.maxTokensPerReply } : {}),

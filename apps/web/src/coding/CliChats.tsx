@@ -7,7 +7,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { cliResumeCommand, CodingAPIError, codingErrorMessage, foldTranscript, type CliSession, type TranscriptItem } from "@based/brain";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { relative } from "../shell/format.js";
 import { codingModelFor, useCodingConnection, type CodingConnection } from "./connection.js";
@@ -94,6 +94,8 @@ export function useCliTranscript(session: CliSession, connection: CodingConnecti
   const { attempt, retry } = useRetry();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const [copied, setCopied] = useState(false);
   const model = codingModelFor(connection);
   // Live: läuft das Gespräch im Terminal weiter, kommt jede neue Zeile sofort dazu (Long-Poll auf die Datei).
@@ -144,7 +146,8 @@ export function useCliTranscript(session: CliSession, connection: CodingConnecti
       const agent = model.getState().agents.find((a) => a.id === session.tool);
       if (!agent) { setError(`${TOOL[session.tool]} isn't set up as a coding agent here. Check Coding → Setup.`); return; }
       const created = await model.create({ agent: agent.id, cwd: session.cwd, resume: session.id });
-      if (created) window.location.hash = "#coding";
+      // Wer inzwischen woanders ist, bleibt dort; die Sitzung steht in Coding.
+      if (created) { if (alive.current) window.location.hash = "#coding"; }
       else setError(model.getState().error ?? "Couldn't continue this conversation.");
     } finally {
       setBusy(false);

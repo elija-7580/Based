@@ -23,6 +23,9 @@ export function CaptureDialog({ client, initial, inline, onClose }: {
   const [error, setError] = useState("");
   const [id] = useState(() => crypto.randomUUID());
   const submitting = useRef(false);
+  // Eine Datei, die bei offenem Formular auf die Inbox gezogen wird, hängt sich hier an; der Text bleibt.
+  const given = initial?.file;
+  useEffect(() => { if (given) { setFile(given); setError(""); } }, [given]);
   useEffect(() => {
     if (!file?.type.startsWith("image/") || file.type === "image/svg+xml") { setPreview(""); return; }
     const url = URL.createObjectURL(file);

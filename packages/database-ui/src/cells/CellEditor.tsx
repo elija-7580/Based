@@ -399,21 +399,21 @@ function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
   const input = useRef<HTMLInputElement>(null);
   const save = (next: StoredFile[]) => setValue(store, row.id, prop.id, next.length ? pv("files", next) : null);
   // BSD-208: hochladen → Asset-Speicher der Shell; im Wert wie Swift `{name, asset: {id, name, size, mime}}`.
-  const upload = async (list: FileList | null) => {
-    if (!host || !list?.length) return;
+  const upload = async (list: File[]) => {
+    if (!host || !list.length) return;
     setBusy(true);
     setError(undefined);
+    const added: StoredFile[] = [];
     try {
-      const added: StoredFile[] = [];
-      for (const f of [...list]) {
+      for (const f of list) {
         const id = await host.upload(f);
         added.push({ name: f.name, asset: { id, name: f.name, size: f.size, ...(f.type ? { mime: f.type } : {}) } });
       }
-      // Der Upload kann dauern: inzwischen gesperrt oder das Feld ist weg.
-      if (mayWrite()) save([...storedFiles(store.blocks.get(row.id) ?? row, prop), ...added]);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
+      // Auch nach einem Fehler: was schon oben ist, bleibt. Inzwischen kann gesperrt oder das Feld weg sein.
+      if (added.length && mayWrite()) save([...storedFiles(store.blocks.get(row.id) ?? row, prop), ...added]);
       setBusy(false);
     }
   };
@@ -437,7 +437,12 @@ function FilesEditor({ row, prop, anchor, onClose, mayWrite }: CellFieldProps) {
       {host ? (
         <>
           <button type="button" className="dbui-btn" disabled={busy} onClick={() => input.current?.click()}>{busy ? "Uploading…" : "Upload file"}</button>
-          <input ref={input} type="file" multiple hidden aria-label="Upload file" onChange={(e) => void upload(e.target.files)} />
+          <input ref={input} type="file" multiple hidden aria-label="Upload file" onChange={(e) => {
+            const picked = [...(e.target.files ?? [])];
+            // Sonst meldet der Browser dieselbe Datei nach einem Fehler nicht noch einmal.
+            e.target.value = "";
+            void upload(picked);
+          }} />
         </>
       ) : null}
       {error ? <p role="alert" className="dbui-error">{error}</p> : null}

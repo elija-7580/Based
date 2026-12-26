@@ -724,7 +724,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   // Überschneidungen stehen schon beim Bearbeiten da, auch für Tage, die der Kalender gerade nicht zeigt.
   const known=useMemo(()=>({events,from,to:Math.max(to,nextDay(offerStart,7)),ready:!checking}),[events,from,to,offerStart,checking]);
   const clash=(range:{startMs:number;endMs:number},use:(startMs:number,endMs:number)=>void)=><EventClash {...{client,known,range,use}} event={dialog?.event} shown={e=>included.some(c=>inCalendar(e,c))} />;
-  const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
+  const editor=dialog?<EventDialog client={client} clash={clash} onMeetingNotes={dialog.event && notesEnabled ? () => openNotes(dialog.event!) : undefined} {...dialog} dirty={dirty} key={JSON.stringify([dialog.event?.id,dialog.defaultStart,dialog.defaultEnd,dialog.defaultAllDay,dialog.scheduleTask,dialog.defaultTask?.id])} preferred={dialog.scheduleTask?LOCAL_CALENDAR.id:only?.id} calendars={s.writable} onClose={(m,created)=>{
           setDialog(undefined);
           if(created) { reveal(created.startMs); setFresh(created); }
           if(m){showToast(m);refresh(n=>n+1);}

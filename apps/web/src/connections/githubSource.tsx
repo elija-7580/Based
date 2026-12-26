@@ -64,7 +64,7 @@ function Copy({ label, value, testID }: { label: string; value: string; testID: 
   </div>;
 }
 
-export function GithubSetup({ deps, onDone, onCancel }: { deps: GithubDeps; onDone(message?: string): void; onCancel?: () => void }) {
+export function GithubSetup({ deps, onDone, onCancel, onSaved }: { deps: GithubDeps; onDone(message?: string): void; onCancel?: () => void; /** Das Token ist gespeichert, auch wenn danach „Cancel“ kommt. */ onSaved?: () => void }) {
   const [server, setServer] = useState<GithubServer | null>();
   const [connection, setConnection] = useState<GithubConnection>();
   const [repos, setRepos] = useState<{ repo: string; private: boolean }[]>();
@@ -105,6 +105,7 @@ export function GithubSetup({ deps, onDone, onCancel }: { deps: GithubDeps; onDo
     try {
       await load(server, await deps.api.save(server, { token: token.trim() }));
       setToken(""); setReplace(false);
+      onSaved?.();
     } catch (e) { setFailure(message(e)); } finally { setBusy(false); }
   };
   const save = async () => {
@@ -202,16 +203,22 @@ function WebhookHelp({ webhook }: { webhook: GithubWebhook | undefined }) {
 }
 
 export function githubConnectionSource(deps: GithubDeps): ConnectionSource {
-  let version = 0, asked = 0;
+  let version = 0, asked = 0, offline = false;
+  let from: string | undefined;
   let connection: GithubConnection | undefined, status: GithubStatus | undefined;
   const listeners = new Set<() => void>();
   const refresh = async () => {
     const mine = ++asked;
     const server = await deps.server().catch(() => undefined);
     // Ältere Server kennen die Verbindung nicht: dann gibt es hier weder Zeile noch Angebot.
-    const [c, s] = server ? await Promise.all([deps.api.connection(server).catch(() => undefined), deps.api.status(server).catch(() => undefined)]) : [undefined, undefined];
+    // Ist der Server nur gerade nicht zu erreichen, bleibt der letzte Stand mit einem Hinweis stehen.
+    let failed = false;
+    const [c, s] = server ? await Promise.all([deps.api.connection(server).catch((e: { status?: number }) => { failed = e?.status !== 404; return undefined; }), deps.api.status(server).catch(() => undefined)]) : [undefined, undefined];
     if (mine !== asked) return;
-    connection = c; status = s; version++;
+    offline = failed && !!connection && server?.url === from;
+    from = server?.url;
+    if (!offline) { connection = c; status = s; }
+    version++;
     for (const fn of listeners) fn();
   };
   const withServer = async <T,>(f: (s: GithubServer) => Promise<T>) => {
@@ -219,7 +226,7 @@ export function githubConnectionSource(deps: GithubDeps): ConnectionSource {
     if (!server) throw new Error("Connect to your Based server first.");
     try { return await f(server); } finally { await refresh(); }
   };
-  const Edit = ({ onDone }: { onDone(message?: string): void }) => <GithubSetup deps={deps} onDone={(m) => { void refresh(); onDone(m); }} />;
+  const Edit = ({ onDone }: { onDone(message?: string): void }) => <GithubSetup deps={deps} onSaved={() => void refresh()} onDone={(m) => { void refresh(); onDone(m); }} />;
   return {
     id: "github", subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     getVersion: () => version, refresh: () => { void refresh(); },
@@ -231,13 +238,13 @@ export function githubConnectionSource(deps: GithubDeps): ConnectionSource {
           confirm: "Removes the token from your Based server and stops syncing. Tasks that already exist stay; nothing changes on GitHub.",
           run: () => withServer(async (s) => { await deps.api.disconnect(s); }) }] : []),
       ] });
-      return item ? [item] : [];
+      return item ? [offline ? { ...item, stateText: "The server could not be reached" } : item] : [];
     },
     offers: () => !connection || connection.source === "connection" ? [] : [{
       id: GITHUB_OFFER, group: "tools", name: "GitHub issues and pull requests", icon: "branch", category: "Projects & code", access: "write", how: "Access token",
       purpose: "Issues become tasks of a project, with pull requests, CI status, labels and comments. Changes on GitHub need your confirmation.",
       keywords: ["github", "issues", "pull request", "ci", "checks", "labels", "repository", "tasks"],
-      Form: ({ onDone, onCancel }) => <GithubSetup deps={deps} onCancel={onCancel} onDone={(m) => { void refresh(); onDone(m); }} />,
+      Form: ({ onDone, onCancel }) => <GithubSetup deps={deps} onSaved={() => void refresh()} onCancel={onCancel} onDone={(m) => { void refresh(); onDone(m); }} />,
     } satisfies ConnectionOffer],
   };
 }

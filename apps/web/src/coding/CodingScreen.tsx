@@ -2,6 +2,7 @@
 // Agentenwechsel), Freigabe-Inbox oben (jedes Gerät mit derselben Server-Verbindung sieht sie), CLI-Verlauf
 // (Claude Code, Codex) mit Fortsetzen und Setup-Doctor. Alles läuft auf dem based-server (`--coding-root`).
 import { Icon } from "../icons.js";
+import { LoadProblem } from "../components/LoadProblem.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -16,7 +17,7 @@ import { StatusDot } from "@astryxdesign/core/StatusDot";
 import { Text } from "@astryxdesign/core/Text";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { cliResumeCommand, cliSessionsByProject, codingErrorMessage, foldTranscript, type AgentStatus, type CliSession, type DoctorTool, type InboxItem, type TranscriptItem } from "@based/brain";
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
 import { PERMISSIONS } from "../chat/AiSettingsSection.js";
 import { Composer } from "./Composer.js";
@@ -59,7 +60,7 @@ function CodingScreenContent() {
 function CodingBody({ model }: { model: CodingModel }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
   const [pane, setPane] = useState<Pane>("sessions");
-  useEffect(() => { void model.start(); }, [model]);
+  useEffect(() => model.watch(), [model]);
 
   return (
     <VStack className="coding" gap={4} data-testid="coding-screen">
@@ -165,7 +166,7 @@ function Sessions({ model }: { model: CodingModel }) {
             </HStack>
             <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal")}
               items={[{ id: "transcript", label: "Transcript" }, { id: "terminal", label: "Terminal" }]} />
-            {view === "terminal" ? <Suspense fallback={<Text type="supporting">Loading terminal…</Text>}><TerminalView model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
+            {view === "terminal" ? <Suspense fallback={<Text type="supporting">Loading terminal…</Text>}><TerminalView key={current.id} model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
             <Composer key={current.id} model={model} session={current} />
           </>
         )}
@@ -200,7 +201,7 @@ function NewSession({ model }: { model: CodingModel }) {
       <VStack gap={2}>
         <Selector label="Agent" value={chosen ?? ""} width="100%" options={s.agents.map((a) => ({ value: a.id, label: a.name, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))} onChange={(v) => v && setAgent(v)} />
         <TextInput label="Folder on the server" placeholder="/home/me/code/project" value={cwd} onChange={setCwd} onEnter={() => void start()} />
-        <Button variant="primary" onClick={() => void start()} isDisabled={busy || !chosen || !cwd.trim()} data-testid="coding-start" label={busy ? "Starting…" : "Start session"} />
+        <Button variant="primary" onClick={() => void start()} isDisabled={busy || s.creating || !chosen || !cwd.trim()} data-testid="coding-start" label={busy ? "Starting…" : "Start session"} />
       </VStack>
     </Card>
   );
@@ -209,7 +210,7 @@ function NewSession({ model }: { model: CodingModel }) {
 function SwitchAgent({ model, from, cwd }: { model: CodingModel; from: string; cwd: string }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
   return (
-    <Selector label="Switch agent" isLabelHidden placeholder="Switch agent…" value="" width="auto"
+    <Selector label="Switch agent" isLabelHidden placeholder={s.creating ? "Opening…" : "Switch agent…"} isDisabled={s.creating} value="" width="auto"
       options={s.agents.map((a) => ({ value: a.id, label: `Continue with ${a.name}`, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))}
       onChange={(v) => v && void model.create({ agent: v, cwd, handoffFrom: from })} />
   );
@@ -220,24 +221,34 @@ function History({ model, onOpened }: { model: CodingModel; onOpened: () => void
   const [list, setList] = useState<CliSession[]>();
   const [open, setOpen] = useState<{ session: CliSession; items: TranscriptItem[] }>();
   const [error, setError] = useState<string>();
-  useEffect(() => { model.client.history().then(setList, (e: unknown) => setError(codingErrorMessage(e))); }, [model]);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback(() => { setFailed(false); model.client.history().then(setList, () => setFailed(true)); }, [model]);
+  useEffect(load, [load]);
+  // Nur die Antwort auf den letzten Klick zählt.
+  const asked = useRef(0);
   const groups = useMemo(() => cliSessionsByProject(list ?? []), [list]);
   const show = async (x: CliSession) => {
+    const n = ++asked.current;
+    setError(undefined);
     try {
       const r = await model.client.historyTranscript(x.tool, x.id);
+      if (n !== asked.current) return;
       setOpen({ session: r.session, items: foldTranscript(r.events).items });
-    } catch (e) { setError(codingErrorMessage(e)); }
+    } catch (e) { if (n === asked.current) setError(codingErrorMessage(e)); }
   };
   const resume = async (x: CliSession) => {
+    setError(undefined);
     const agent = s.agents.find((a) => a.id === x.tool);
     if (!agent) { setError(`No ${x.tool} agent is enabled on the server.`); return; }
     const created = await model.create({ agent: agent.id, cwd: x.cwd, resume: x.id });
     if (created) onOpened();
   };
-  if (error) return <Banner status="error" title="CLI history" description={error} />;
+  if (failed) return <LoadProblem what="the CLI history" retry={load} />;
   if (!list) return <Text type="supporting">Loading…</Text>;
   if (list.length === 0) return <EmptyState title="No CLI conversations" description="Conversations from Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) on the server appear here." isCompact />;
   return (
+    <VStack gap={3}>
+    {error ? <Banner status="error" title="CLI history" description={error} /> : null}
     <HStack gap={4} vAlign="start" className="coding-split">
       <VStack gap={3} className="coding-side" data-testid="coding-history">
         {groups.map((g) => (
@@ -257,7 +268,7 @@ function History({ model, onOpened }: { model: CodingModel; onOpened: () => void
           <>
             <HStack gap={2} vAlign="center" wrap="wrap">
               <Text weight="semibold">{open.session.title}</Text>
-              <Button variant="primary" onClick={() => void resume(open.session)} label="Continue in Based" />
+              <Button variant="primary" isDisabled={s.creating} onClick={() => void resume(open.session)} label={s.creating ? "Opening…" : "Continue in Based"} />
             </HStack>
             <CodeBlock code={cliResumeCommand(open.session)} language="bash" hasLanguageLabel={false} />
             <Console items={open.items} running={false} />
@@ -265,6 +276,7 @@ function History({ model, onOpened }: { model: CodingModel; onOpened: () => void
         ) : <EmptyState title="Pick a conversation" description="Read it here, continue it in Based, or copy the command to resume it in a terminal." isCompact />}
       </VStack>
     </HStack>
+    </VStack>
   );
 }
 
@@ -272,10 +284,10 @@ const READY_DOT: Record<AgentStatus["state"], "success" | "warning" | "error" | 
 
 function Setup({ model }: { model: CodingModel }) {
   const [doc, setDoc] = useState<{ tools: DoctorTool[]; agents: AgentStatus[] }>();
-  const [error, setError] = useState<string>();
+  const [failed, setFailed] = useState(false);
   const [tests, setTests] = useState<Record<string, string>>({});
-  const load = () => { model.client.doctor().then(setDoc, (e: unknown) => setError(codingErrorMessage(e))); };
-  useEffect(load, [model]);
+  const load = useCallback(() => { setFailed(false); model.client.doctor().then(setDoc, () => setFailed(true)); }, [model]);
+  useEffect(load, [load]);
   const test = async (id: string) => {
     setTests((t) => ({ ...t, [id]: "Testing…" }));
     try {
@@ -283,10 +295,12 @@ function Setup({ model }: { model: CodingModel }) {
       setTests((t) => ({ ...t, [id]: r.message }));
     } catch (e) { setTests((t) => ({ ...t, [id]: codingErrorMessage(e) })); }
   };
-  if (error) return <Banner status="error" title="Setup" description={error} />;
-  if (!doc) return <Text type="supporting">Checking the server…</Text>;
+  // Scheitert „Check again“, bleibt der letzte Stand stehen.
+  const problem = failed ? <LoadProblem what="the setup" retry={load} /> : null;
+  if (!doc) return problem ?? <Text type="supporting">Checking the server…</Text>;
   return (
     <VStack gap={4} data-testid="coding-setup">
+      {problem}
       <VStack gap={2}>
         <HStack hAlign="between" vAlign="center">
           <Text weight="semibold">Agents</Text>

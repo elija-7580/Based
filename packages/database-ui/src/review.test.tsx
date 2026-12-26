@@ -7,7 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  createDatabase, MemoryPersistence, pv, setFilter, setGroupBy, setRelationTarget, setValue, titleOf, valueCase, WorkspaceStore, type PropertySchema,
+  ADDABLE_PROPERTY_TYPES, createDatabase, MemoryPersistence, pv, setFilter, setGroupBy, setRelationTarget, setValue, titleOf, valueCase, WorkspaceStore, type PropertySchema,
 } from "@based/core";
 import { DBContext, ShellSlots, useDatabaseContext, type RelationSource } from "./context.js";
 import { CellEditor } from "./cells/CellEditor.js";
@@ -297,4 +297,124 @@ it("Autofill: Fehler des Modells werden gezählt, nicht verschwiegen", async () 
   const got = await proposeAutofill(m.store, m.store.databases.get(m.dbID)!, prop(m, "a"), ai as never, new AbortController().signal, { scope: "all" }, (s) => { last = s; });
   expect(got).toEqual([]);
   expect(last).toMatchObject({ done: 3, failed: 3, error: "No model" });
+});
+
+describe("Durchsicht vom 26.12.2026, mittlere Befunde, zweiter Teil", () => {
+  const change = (m: Made, f: (v: Record<string, unknown>) => void) => m.store.transact("view", (tx) => {
+    const v = structuredClone(m.store.views.get(m.viewID)!) as unknown as Record<string, unknown>;
+    f(v);
+    tx.put({ kind: "view", data: v as never });
+  }, { undoable: false });
+  const addProp = (m: Made, p: object) => m.store.transact("schema", (tx) => {
+    const db = structuredClone(m.store.databases.get(m.dbID)!);
+    db.properties.push(p as PropertySchema);
+    tx.put({ kind: "database", data: db });
+  }, { undoable: false });
+  const tags = { id: "t", name: "Tags", type: "multiSelect", options: [{ id: "A", name: "Aa", color: "blue" }, { id: "B", name: "Bb", color: "red" }] };
+
+  it("C10-9: nach Tags gruppiert kommt ↓ auch durch die zweite Gruppe, und nur ein Vorkommen ist aktiv", () => {
+    const m = make();
+    const [both, onlyB] = m.rows as [string, string, string];
+    addProp(m, tags);
+    setValue(m.store, both, "t", pv("multiSelect", ["A", "B"]));
+    setValue(m.store, onlyB, "t", pv("multiSelect", ["B"]));
+    setGroupBy(m.store, m.viewID, { propertyID: "t" });
+    show(m);
+    const active = () => [...host.querySelectorAll<HTMLElement>(".dbui-vrow[data-active]")].map((r) => `${r.dataset.groupId}:${r.dataset.rowId}`);
+    act(() => grid().focus());
+    const seen = [active()];
+    for (let i = 0; i < 8; i++) { press(grid(), "ArrowDown"); if (String(active()) !== String(seen.at(-1))) seen.push(active()); }
+    expect(seen.every((x) => x.length === 1)).toBe(true);
+    const flat = seen.map((x) => x[0]);
+    expect(flat).toContain(`A:${both}`);
+    expect(flat).toContain(`B:${both}`);
+    expect(flat).toContain(`B:${onlyB}`);
+    expect(new Set(flat).size).toBe(flat.length);
+  });
+
+  it("C10-8: ein Board nach Datum bietet kein „New in …“ und nimmt keine Karte aus einer anderen Spalte an", () => {
+    const m = make();
+    addProp(m, { id: "d", name: "Due", type: "date" });
+    change(m, (v) => { v.type = "board"; v.groupBy = { propertyID: "d" }; });
+    show(m);
+    expect(host.querySelector(".dbui-board-col")).toBeTruthy();
+    expect(host.querySelector('[aria-label^="New in"]')).toBeNull();
+    change(m, (v) => { v.groupBy = { propertyID: "s" }; });
+    show(m);
+    expect(host.querySelector('[aria-label="New in Progress"]')).toBeTruthy();
+  });
+
+  it("C10-11: ein Widget ohne Datenbank lässt sich entfernen; lässt sich eine Quelle nicht laden, steht es da", async () => {
+    const m = make();
+    change(m, (v) => { v.type = "dashboard"; v.dashboard = { rows: [{ id: "r", widgets: [{ id: "w", viewID: "gone", width: 6 }] }] }; });
+    const include = vi.fn(async () => { throw new Error("offline"); });
+    const slots = { databases: { list: async () => [{ id: "other", title: "Other" }], include } } as unknown as Slots;
+    act(() => root.render(<DatabaseView store={m.store} databaseID={m.dbID} viewID={m.viewID} {...(slots as object)} />));
+    const button = (label: string) => [...document.querySelectorAll<HTMLElement>("button, [role=menuitem]")].find((b) => b.textContent?.trim() === label);
+    act(() => button("Remove widget")!.click());
+    expect(m.store.views.get(m.viewID)!.dashboard?.rows.flatMap((r) => r.widgets) ?? []).toEqual([]);
+    act(() => button("Add widget")!.click());
+    await vi.waitFor(() => expect(button("Other")).toBeTruthy());
+    act(() => button("Other")!.click());
+    act(() => document.querySelector<HTMLElement>('[data-testid="add-widget-table"]')!.click());
+    await vi.waitFor(() => expect(host.querySelector("[role=alert]")?.textContent).toContain("Couldn’t load that database"));
+    expect(m.store.views.get(m.viewID)!.dashboard?.rows.flatMap((r) => r.widgets) ?? []).toEqual([]);
+  });
+
+  it("C10-7: in einer sortierten Liste sagt das Ziehen mit der Maus, warum die Zeile zurückspringt", () => {
+    const m = make();
+    change(m, (v) => { v.type = "list"; v.sorts = [{ propertyID: "title", ascending: true }]; });
+    show(m);
+    const row = (i: number) => host.querySelectorAll<HTMLElement>("[data-row-id]")[i]!;
+    const fire = (el: Element, kind: string) => act(() => { el.dispatchEvent(Object.assign(new Event(kind, { bubbles: true, cancelable: true }), { dataTransfer: { setData() {}, types: [] }, clientX: 0, clientY: 0 })); });
+    const from = row(0).matches("[draggable=true]") ? row(0) : row(0).querySelector("[draggable=true]")!;
+    fire(from, "dragstart");
+    fire(row(2), "drop");
+    expect(host.textContent).toContain("Sort by hand");
+  });
+
+  it("C11-14: eine benutzte Option zu löschen fragt nach und nennt die Zahl; eine unbenutzte geht gleich", () => {
+    const m = make();
+    for (const r of m.rows) setValue(m.store, r, "s", pv("select", "o1"));
+    const view = m.store.views.get(m.viewID)!;
+    act(() => root.render(<Bench m={m}><PropertyMenu p={prop(m, "s")} view={view} anchor={host} onClose={() => {}} /></Bench>));
+    act(() => document.querySelector<HTMLElement>('[data-testid="property-edit"]')!.click());
+    const del = (name: string) => act(() => document.querySelector<HTMLElement>(`[aria-label="Delete option ${name}"]`)!.click());
+    del("Progress");
+    const ask = document.querySelector<HTMLElement>("[role=alertdialog]")!;
+    expect(ask.textContent).toContain("3 pages use it");
+    act(() => [...ask.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!.click());
+    expect(m.rows.map((r) => text(m, r, "s"))).toEqual(["o1", "o1", "o1"]);
+    del("Two");
+    expect(document.querySelector("[role=alertdialog]")).toBeNull();
+    expect(prop(m, "s").options?.map((o) => o.id)).toEqual(["o1"]);
+  });
+
+  it("C11-12: nach einem gescheiterten Hochladen bleibt das Fertige, und dieselbe Datei geht noch einmal", async () => {
+    const m = make();
+    addProp(m, { id: "fi", name: "Files", type: "files" });
+    let ok = false;
+    const upload = vi.fn(async (f: File) => { if (f.name === "b.txt" && !ok) throw new Error("offline"); return "asset-" + f.name; });
+    cellEditor(m, "fi", { files: { upload } } as unknown as Slots);
+    const input = document.querySelector<HTMLInputElement>("input[type=file]")!;
+    let value = "C:\\fakepath\\a.txt";
+    Object.defineProperty(input, "value", { get: () => value, set: (v: string) => { value = v; }, configurable: true });
+    const pick = (...names: string[]) => { Object.defineProperty(input, "files", { value: names.map((n) => new File(["x"], n)), configurable: true }); act(() => { input.dispatchEvent(new Event("change", { bubbles: true })); }); };
+    const names = () => ((text(m, m.rows[0]!, "fi") ?? []) as { name: string }[]).map((f) => f.name);
+    pick("a.txt", "b.txt");
+    expect(value).toBe("");
+    await vi.waitFor(() => expect(names()).toEqual(["a.txt"]));
+    ok = true;
+    pick("b.txt");
+    await vi.waitFor(() => expect(names()).toEqual(["a.txt", "b.txt"]));
+  });
+
+  it("C10-12: „Button“ steht nicht mehr zur Wahl, ein importierter Knopf ist ausgeschaltet", () => {
+    expect(ADDABLE_PROPERTY_TYPES).not.toContain("button");
+    const m = make();
+    addProp(m, { id: "b", name: "Run it", type: "button" });
+    change(m, (v) => { (v.properties as object[]).push({ id: "b", visible: true }); });
+    show(m);
+    expect([...host.querySelectorAll<HTMLButtonElement>(".dbui-btn.small")][0]!.disabled).toBe(true);
+  });
 });

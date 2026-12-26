@@ -214,6 +214,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
         else if (first) act.current.run(row.item, byID(first.id)!);
         return;
       }
+      if (cmd === "reconnect" && item?.fixInEdit && item.Edit) { go(); return act.current.setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit }); }
       const action = cmd === "pause" ? byID("pause") ?? byID("resume") : cmd === "reconnect" ? byID("reconnect") : byID("remove");
       if (item && action) { go(); act.current.pick(item, action); }
     };
@@ -350,7 +351,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
           <h2 className="t-meta conn-title">{mcp ? "Your MCP servers" : g.title}</h2>
           <ul className="group lines">
             {g.items.map((item) => {
-              const fix = item.state === "reconnect" ? item.actions.find((a) => a.id === "reconnect") : undefined;
+              const fix = item.state === "reconnect" && !item.fixInEdit ? item.actions.find((a) => a.id === "reconnect") : undefined;
               const second = [item.detail, item.stateText].filter(Boolean).join(" · ");
               return (
                 <li key={item.id} className="row conn-row" aria-label={item.name} data-testid="connection" data-state={item.state} aria-busy={busy.has(item.id) || undefined} data-row={item.id} aria-current={current === item.id || undefined}
@@ -373,6 +374,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                     }} /> : null}
                     {mcp && item.Edit ? <BasedButton label="Details" ariaLabel={"Details for " + item.name}
                       onClick={() => setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit! })} /> : null}
+                    {item.fixInEdit && item.Edit && !(open?.kind === "edit" && open.id === item.id) ? <BasedButton label="Fix sign-in" ariaLabel={`Fix sign-in for ${item.name}`} onClick={() => setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit! })} /> : null}
                     {fix ? <BasedButton label={fix.label} ariaLabel={`${fix.label} ${item.name}`} onClick={() => run(item, fix)} busy={busy.has(item.id)} /> : null}
                     {busy.get(item.id)?.wait ? <BasedButton label="Cancel" variant="ghost" ariaLabel={`Cancel sign-in for ${item.name}`} onClick={() => busy.get(item.id)?.wait?.abort()} /> : null}
                     <span className="conn-menu" data-testid="connection-menu"><BasedMenu label="Manage" ariaLabel={`Manage ${item.name}`} variant="ghost" align="end" items={menu(item)} /></span>
