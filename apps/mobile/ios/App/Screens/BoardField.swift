@@ -51,6 +51,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     /// A Pencil was seen: from then on it draws, and the finger pushes the board.
     private var pencils = false
     private var stroke: BoardStroke?
+    /// When the finger began to draw or to erase.
     private var strokeBegan: CFTimeInterval = 0
     /// Where the finger last stood still while drawing, and the shape its line would become.
     private var anchor = CGPoint.zero
@@ -448,16 +449,19 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         return path.copy(using: &way) ?? path
     }
 
+    private func line(of id: String) -> CAShapeLayer {
+        if let known = strokes[id] { return known }
+        let made = CAShapeLayer()
+        made.fillColor = nil
+        made.lineCap = .round
+        made.lineJoin = .round
+        lines.layer.addSublayer(made)
+        strokes[id] = made
+        return made
+    }
+
     private func draw(_ stroke: BoardStroke, _ now: BoardSight) {
-        let layer = strokes[stroke.id] ?? {
-            let made = CAShapeLayer()
-            made.fillColor = nil
-            made.lineCap = .round
-            made.lineJoin = .round
-            lines.layer.addSublayer(made)
-            strokes[stroke.id] = made
-            return made
-        }()
+        let layer = line(of: stroke.id)
         layer.strokeColor = ink(stroke.ink)
         layer.lineWidth = max(1, stroke.size * now.k)
         layer.opacity = hint != nil && stroke.id == self.stroke?.id ? 0.3 : stroke.tool == "highlighter" ? 0.8 : 1
@@ -501,6 +505,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         case .drag:
             guard pencil || !pushes else { return false }
             stop()
+            strokeBegan = CACurrentMediaTime()
             drag = Drag(start: point, shift: .zero, grab: false, begun: true)
             trail = model.tool == "lasso" ? [point] : []
             say("down", [point])
@@ -574,9 +579,9 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             return
         }
         guard let drag else { return }
-        // What the eraser has touched is gone, with one finger or two.
+        // What the eraser has touched by then is gone, unless the finger was the first of two.
         if drag.begun {
-            if model?.tool == "eraser", let last = lastPoint { say("up", [last], grab: false) } else { say("cancel", []) }
+            if model?.tool == "eraser", CACurrentMediaTime() - strokeBegan > 0.25, let last = lastPoint { say("up", [last], grab: false) } else { say("cancel", []) }
         }
         putDown()
     }
@@ -674,7 +679,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func send(_ stroke: BoardStroke) {
         let count = doc.ask(stroke.id), errand = BoardErrand(), id = stroke.id
         let value: [String: Any] = ["id": id, "page": doc.id, "tool": stroke.tool, "color": stroke.color, "width": stroke.width, "zoom": Double(stroke.zoom), "points": stroke.points, "pen": stroke.pen, "held": stroke.held]
-        tell("stroke", [value]) { [weak self, doc] answer in
+        tell("stroke", [value]) { [weak self, doc = self.doc] answer in
             errand.end()
             guard doc.isAsked(id, count), doc.strokes.contains(where: { $0.id == id }) else { return }
             if let laid = answer as? Bool {
@@ -811,12 +816,6 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
         (gesture === touch || other === touch) && !(gesture is UIScreenEdgePanGestureRecognizer) && !(other is UIScreenEdgePanGestureRecognizer)
-    }
-
-    /// The text field above the board has its own taps.
-    func gestureRecognizer(_ gesture: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-        guard let writer, let view = touch.view else { return true }
-        return !view.isDescendant(of: writer)
     }
 
     // MARK: Writing

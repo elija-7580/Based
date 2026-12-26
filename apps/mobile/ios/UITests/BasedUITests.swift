@@ -1337,4 +1337,68 @@ final class BasedUITests: XCTestCase {
         pause(1)
         photo("94-start-done")
     }
+
+    /// A whiteboard: seen whole, drawn on with a finger, pushed with two, an object chosen, coloured, written in and moved.
+    func testBoard() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let objects = app.descendants(matching: .any).matching(identifier: "board-object")
+        tab("Search")
+        app.searchFields.firstMatch.typeText("Studio sketch")
+        pause(1.5)
+        row("Studio sketch")
+        XCTAssertTrue(any("board-field").waitForExistence(timeout: 15), "The board is not drawn by SwiftUI")
+        XCTAssertTrue(app.buttons["board-tool-pen"].firstMatch.waitForExistence(timeout: 8), "No tools")
+        pause(1.5)
+        photo("A0-board")
+        XCTAssertEqual(objects.count, 7, "Not every object of the board is there")
+
+        press(app.buttons["board-tool-pen"].firstMatch, "the pen")
+        photo("A1-board-pen")
+        press(app.buttons["board-ink-red"].firstMatch, "Red")
+        let field = any("board-field"), at = { (x: CGFloat, y: CGFloat) in field.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        at(0.2, 0.1).press(forDuration: 0.05, thenDragTo: at(0.75, 0.16))
+        pause(1.5)
+        XCTAssertEqual(objects.count, 8, "The stroke did not reach the board")
+        photo("A2-board-stroke")
+        press(app.buttons["board-undo"].firstMatch, "Undo")
+        XCTAssertEqual(objects.count, 7, "Undo left the stroke")
+        press(app.buttons["board-redo"].firstMatch, "Redo")
+        XCTAssertEqual(objects.count, 8, "Redo did not bring it back")
+        field.pinch(withScale: 2, velocity: 2)
+        pause(1)
+        photo("A3-board-close")
+        XCTAssertEqual(objects.count, 8, "Two fingers drew something")
+        press(app.buttons["board-fit"].firstMatch, "Fit")
+
+        press(app.buttons["board-tool-select"].firstMatch, "Select")
+        let note = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'board-object' AND label CONTAINS 'Van at 8'")).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "The note has no name")
+        press(note, "the note")
+        XCTAssertTrue(any("board-selection").waitForExistence(timeout: 5), "A tap does not choose")
+        photo("A4-board-chosen")
+        press(app.buttons["board-fill-blue"].firstMatch, "Blue")
+        let before = note.frame
+        note.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: at(0.5, 0.6))
+        pause(1.5)
+        XCTAssertGreaterThan(note.frame.midY, before.midY + 20, "The note did not follow the finger")
+        photo("A5-board-moved")
+        press(app.buttons["board-do-text"].firstMatch, "Edit text")
+        let writer = app.textViews["board-writer"].firstMatch
+        XCTAssertTrue(writer.waitForExistence(timeout: 5), "No field for the text")
+        writer.typeText(" today")
+        photo("A6-board-writing")
+        press(app.buttons["board-done"].firstMatch, "Done")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Mia today'")).firstMatch.waitForExistence(timeout: 5), "The text was lost")
+        photo("A7-board-written")
+
+        press(app.buttons["board-more"].firstMatch, "Board options")
+        press(app.buttons["Present frames"].firstMatch, "Present frames")
+        XCTAssertTrue(app.buttons["board-present-end"].firstMatch.waitForExistence(timeout: 5), "No way out of the slides")
+        pause(1)
+        photo("A8-board-present")
+        press(app.buttons["board-present-end"].firstMatch, "Stop presenting")
+        bar("native-back")
+        XCTAssertFalse(any("board-field").isHittable, "Back does not lead away from the board")
+    }
 }

@@ -9,7 +9,7 @@ import {
   namedTheme, PDF_SOURCE, PEN_COLORS, PEN_WIDTHS, PRESETS_MAX, readBoardFiles, readBoardTheme, ROW_LABEL, samePreset, saveBoardFile, shellFonts, STROKE_COLORS, storePresets, watchAppearance, WIDTH_NAMES,
   type BoardTheme, type BoardTool, type ColorRow, type InkPreset,
 } from "@based/editor";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { assets } from "../assetBridge.js";
 import { pickPage } from "../shell/pagePick.js";
 import { BoardFeed, boardFits, BoardHand, editOf, presetOf, type BoardCam, type BoardPatch, type BoardStroke } from "./boardFeed.js";
@@ -62,7 +62,7 @@ interface Props { store: WorkspaceStore; pageID: string; title: string; readOnly
 /** Eine Sitzung lebt so lange wie ihr Board; mit ihr das Rückgängig. */
 export function NativeBoard(p: Props) {
   const { store, pageID, readOnly } = p;
-  const [hand, setHand] = useState<BoardHand>();
+  const [hand, setHand] = useState<BoardHand>(), place = useRef<HTMLDivElement>(null);
   const web = useEffectEvent(() => p.onWeb()), openPage = useEffectEvent((id: string) => p.onOpenPage(id));
   useEffect(() => {
     const session = new BoardSession(store, pageID);
@@ -87,10 +87,10 @@ export function NativeBoard(p: Props) {
   }, [store, pageID]);
   useEffect(() => { hand?.session.setLocked(readOnly); }, [hand, readOnly]);
   // Das Zeichen steht sofort da: Sonst zeigte die Hülle für einen Augenblick das Web.
-  return <div hidden data-native-page={"board:" + pageID}>{hand ? <Surface key={pageID} {...p} hand={hand} /> : null}</div>;
+  return <div ref={place} hidden data-native-page={"board:" + pageID}>{hand ? <Surface key={pageID} {...p} hand={hand} place={place} /> : null}</div>;
 }
 
-function Surface({ store, pageID, title, readOnly, titles, onWeb, hand }: Props & { hand: BoardHand }) {
+function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & { hand: BoardHand; place: RefObject<HTMLDivElement | null> }) {
   const { ctl, session } = hand;
   const [, draw] = useState(0);
   const [presets, setPresets] = useState<InkPreset[]>(loadPresets);
@@ -106,7 +106,8 @@ function Surface({ store, pageID, title, readOnly, titles, onWeb, hand }: Props 
   useEffect(() => {
     const files = (ref: string) => assets()?.resolveFileUrl(ref);
     let theme: BoardTheme | undefined, raw: BoardTheme | undefined, failed = 0, due = false, alive = true, checked = session.version;
-    const read = () => { raw = readBoardTheme(document.body); theme = namedTheme(raw); shellFonts(); };
+    // Am Ort des Boards gelesen: Am Telefon haben die Tokens dort andere Werte als an der ganzen Seite.
+    const read = () => { raw = readBoardTheme(place.current ?? document.body); theme = namedTheme(raw); shellFonts(); };
     // Gefragt wird nach jeder Datei des Boards, nicht nur nach sichtbaren: Keine darf eine andere verdrängen.
     const texts = new BoardTextCache(files, () => feed.current?.later(), Number.MAX_SAFE_INTEGER);
     const made = new BoardFeed(ctl, {

@@ -163,6 +163,12 @@ describe("Board für die Hülle: Finger", () => {
     expect(session.get(c)).toMatchObject({ kind: "shape", style: { shape: "oval" } });
   });
 
+  it("ein Punkt ist auch ein Strich: i-Punkte und Satzzeichen gehen nicht verloren", () => {
+    const { hand, session } = open(), one = id();
+    expect(hand.stroke(line(one, { points: [40, 40, 0.5] }))).toBe(true);
+    expect(session.get(one)).toMatchObject({ kind: "ink" });
+  });
+
   it("ein nur lesbares Board nimmt keinen Strich an und sagt es", () => {
     const { hand, session } = open();
     session.setLocked(true);

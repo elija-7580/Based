@@ -109,6 +109,14 @@
         line('Room', 'What', 'Who', 'Until', 'Notes'), line([{ t: 'Office', m: { b: true } }], 'Desk', '', '30 January', 'The big one goes in first'), line('Kitchen', 'Kettle and cups', 'Paul', '31 January', ''), line('Store', 'Paper', 'Mia', '2 February', [{ t: 'late', m: { color: 'red' } }]),
         block('text', 'Everything else goes to the cellar.', undefined, o.p4),
       ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } }))); }
+    // Ein Whiteboard mit Frame, Zetteln, Formen und Verbindung (testBoard).
+    { const id = await c.command({ op: 'createBoard', title: 'Studio sketch' }), { store: sketch } = await c.openPage(id), now = (Date.now() - 978307200000) / 1000, ids = {};
+      const put = (key, kind, x, y, w, h, text, style, more) => { ids[key] = crypto.randomUUID(); return { id: ids[key], type: 'boardObject', parent: 'b:' + id, createdAt: now, updatedAt: now, ...(text ? { text } : {}), props: { wb: { kind, x, y, w, h, rot: 0, ...(style ? { style } : {}), ...more } } }; };
+      sketch.transact('Seed', (tx) => [
+        put('f', 'frame', 0, 0, 620, 420, 'Moving day'), put('a', 'note', 30, 50, 180, 140, 'Van at 8, **both** keys with Mia', { color: 'orange' }), put('b', 'note', 400, 50, 180, 140, '- [x] Boxes\n- [ ] Tape\n- [ ] Labels', { color: 'green' }),
+        put('c', 'shape', 60, 270, 140, 90, 'Old studio', { shape: 'rect', color: 'blue' }), put('d', 'shape', 400, 260, 160, 110, 'New studio', { shape: 'oval', fill: 'purple' }), put('t', 'text', 230, 225, 160, 26, 'Twelve minutes'),
+        { id: crypto.randomUUID(), type: 'boardObject', parent: 'b:' + id, createdAt: now, updatedAt: now, text: '3 trips', props: { wb: { kind: 'connector', from: { id: ids.c, side: 'auto' }, to: { id: ids.d, side: 'auto' }, shape: 'curved' } } },
+      ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } }))); }
     // Eine Zeile mit allen Arten von Feldern (testRow).
     const v = (type, value) => ({ [type]: { _0: value } });
     o.v = await seed('Movers', [

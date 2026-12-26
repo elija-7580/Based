@@ -208,9 +208,9 @@ final class BoardDoc {
         guard patch["more"] as? Bool != true else { return true }
         list = sorted
         if !whole { whole = true }
-        let spoilt = self.spoilt
-        self.spoilt = nil
-        changed?(spoilt)
+        let change = spoilt
+        spoilt = nil
+        changed?(change)
         if first { began?() }
         return true
     }

@@ -14,6 +14,7 @@ export type BoardPath = number[];
 export type BoardOp =
   /** Fläche; `part`: wie deckend. */
   | ["fill", ink: string, path: BoardPath, part: number]
+  /** Breite 0 und ab 1,5 (Ränder, Verbindungen): mindestens ein Bildpunkt. Dazwischen liegen Striche im Text, die mit ihm dünner werden. */
   | ["line", ink: string, width: number, path: BoardPath, dash: number[]]
   /** `y` ist die Mitte der Zeile. `kind`: „i“ schräg, „m“ feste Breite, „c“ mittig, „r“ rechtsbündig. */
   | ["text", ink: string, text: string, x: number, y: number, size: number, weight: number, kind: string]

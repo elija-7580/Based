@@ -8,7 +8,7 @@ import UIKit
 final class BoardDrawing: @unchecked Sendable {
     indirect enum Step {
         case fill(ink: String, path: CGPath, part: CGFloat)
-        /// A width of 0 is as thin as the screen allows.
+        /// A width of 0 is as thin as the screen allows. Borders never get thinner than that, lines within a text do.
         case line(ink: String, width: CGFloat, path: CGPath, dash: [CGFloat])
         /// `at` is where the baseline begins.
         case text(ink: String, line: CTLine, at: CGPoint, size: CGFloat)
@@ -273,7 +273,7 @@ final class BoardPainter: @unchecked Sendable {
                 pen.fillPath()
             case .line(let name, let width, let path, let dash):
                 pen.setStrokeColor(ink(name))
-                pen.setLineWidth(max(width, hair))
+                pen.setLineWidth(width > 0 && width < 1.5 ? width : max(width, hair))
                 pen.setLineDash(phase: 0, lengths: dash)
                 pen.addPath(path)
                 pen.strokePath()
