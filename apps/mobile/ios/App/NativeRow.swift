@@ -21,6 +21,8 @@ final class CapsuleRow: UIView {
         workspace.configuration = look
         workspace.showsMenuAsPrimaryAction = true
         workspace.accessibilityIdentifier = "native-places"
+        workspace.showsLargeContentViewer = true
+        workspace.addInteraction(UILargeContentViewerInteraction())
         stack.spacing = 6
         stack.alignment = .center
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -37,6 +39,9 @@ final class CapsuleRow: UIView {
 
     required init?(coder: NSCoder) { nil }
 
+    /// The first sign reaches a little over the edge, as every other one does over its own.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -4, dy: 0).contains(point) }
+
     /// Takes all the room the bar has. Bars of iOS centre a title that is smaller.
     override var intrinsicContentSize: CGSize { CGSize(width: UIView.layoutFittingExpandedSize.width, height: 44) }
 
@@ -45,6 +50,7 @@ final class CapsuleRow: UIView {
         let letter = name.first.map { String($0).uppercased() } ?? "B"
         if workspace.configuration?.title != letter { workspace.configuration?.title = letter }
         workspace.accessibilityLabel = "\(name), all places"
+        workspace.largeContentTitle = name
         let same = capsules.map(\.id) == tabs.map(\.id)
         if !same {
             capsules.forEach { $0.removeFromSuperview() }
@@ -128,16 +134,16 @@ final class CapsuleButton: UIButton {
     }
 
     /// 44 points for the finger, the drawing is a little lower. The row around it has to let the finger through as well.
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -3, dy: -4).contains(point) }
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: min(-3, (bounds.width - 44) / 2), dy: -4).contains(point) }
 }
 
 /// As high as its capsules, but a finger just above or below still reaches them.
 private final class CapsuleStack: UIStackView {
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: 0, dy: -4).contains(point) }
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -4, dy: -4).contains(point) }
 }
 
 private final class PlacesButton: UIButton {
-    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -3, dy: -4).contains(point) }
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: min(-3, (bounds.width - 44) / 2), dy: -4).contains(point) }
 }
 
 /// Floats over what scrolls: glass since iOS 26, before that the material of the bars with a soft shadow.

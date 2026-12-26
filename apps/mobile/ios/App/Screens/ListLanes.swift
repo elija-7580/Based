@@ -170,6 +170,8 @@ struct ColumnSteps: ScrollTargetBehavior {
     func updateTarget(_ target: inout ScrollTarget, context: TargetContext) {
         guard step > 0 else { return }
         let end = max(0, context.contentSize.width - context.containerSize.width)
-        target.rect.origin.x = min(end, max(0, (target.rect.origin.x / step).rounded() * step))
+        let x = target.rect.origin.x, column = min(end, max(0, (x / step).rounded() * step))
+        // The end is a place to rest as well: otherwise the last column would never be seen whole.
+        target.rect.origin.x = abs(end - x) < abs(column - x) ? end : column
     }
 }

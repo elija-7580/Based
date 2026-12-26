@@ -16,6 +16,17 @@ struct ChartModel: Decodable, Equatable {
     /// Bars grow from zero and never fill the whole height for a single one.
     var top: Double { max(1, marks.map(\.value).max() ?? 1) }
 
+    /// Two groups may have the same name. VoiceOver tells them apart by nothing else, so here each one has its own.
+    var names: [String] {
+        var taken = Set(marks.map(\.label)), seen = Set<String>()
+        return marks.map { mark -> String in
+            if seen.insert(mark.label).inserted { return mark.label }
+            var n = 2
+            while !taken.insert("\(mark.label) (\(n))").inserted { n += 1 }
+            return "\(mark.label) (\(n))"
+        }
+    }
+
     func color(_ mark: Mark) -> Color { Self.tone(mark.tone).opacity(soft == true ? 0.72 : 1) }
 
     private static func tone(_ name: String) -> Color {
@@ -411,7 +422,9 @@ private struct ChartWords: ViewModifier {
     let chart: ChartModel
     let pick: ((String) -> Void)?
     /// The value VoiceOver stands on, where there are too many for a list of actions.
-    @State private var at: Int?
+    @State private var at: String?
+    /// Where it stands by now: a filter may have moved it or taken it away.
+    private var place: Int? { chart.marks.firstIndex { $0.id == at } }
     private static let most = 24
 
     @ViewBuilder func body(content: Content) -> some View {
@@ -419,7 +432,7 @@ private struct ChartWords: ViewModifier {
             spoken(content, stand ?? ChartSound(title: title, chart: chart).summary)
                 .accessibilityHint("Swipe up or down to go through the values, double-tap to show the rows")
                 .accessibilityAdjustableAction { turn($0) }
-                .accessibilityAction { if let at, chart.marks.indices.contains(at) { pick(chart.marks[at].id) } }
+                .accessibilityAction { if let place { pick(chart.marks[place].id) } }
         } else {
             spoken(content, ChartSound(title: title, chart: chart).summary)
                 .accessibilityActions { actions }
@@ -436,18 +449,18 @@ private struct ChartWords: ViewModifier {
     }
 
     @ViewBuilder private var actions: some View {
-        if let pick { ForEach(chart.marks) { mark in Button("Show \(mark.label), \(mark.text)") { pick(mark.id) } } }
+        if let pick { ForEach(Array(zip(chart.names, chart.marks)), id: \.1.id) { name, mark in Button("Show \(name), \(mark.text)") { pick(mark.id) } } }
     }
 
     private var stand: String? {
-        guard let at, chart.marks.indices.contains(at) else { return nil }
-        return "\(chart.marks[at].label), \(chart.marks[at].text)"
+        guard let place else { return nil }
+        return "\(chart.names[place]), \(chart.marks[place].text)"
     }
 
     private func turn(_ way: AccessibilityAdjustmentDirection) {
         switch way {
-        case .increment: at = min(chart.marks.count - 1, (at ?? -1) + 1)
-        case .decrement: at = max(0, (at ?? 1) - 1)
+        case .increment: at = chart.marks[min(chart.marks.count - 1, (place ?? -1) + 1)].id
+        case .decrement: at = chart.marks[max(0, (place ?? 1) - 1)].id
         @unknown default: break
         }
     }
@@ -459,23 +472,13 @@ private struct ChartSound: AXChartDescriptorRepresentable {
     let chart: ChartModel
 
     var summary: String {
-        guard let most = chart.marks.max(by: { $0.value < $1.value }) else { return "" }
-        return chart.marks.count == 1 ? "\(most.label), \(most.text)" : "\(chart.marks.count) values. Highest: \(most.label), \(most.text)."
-    }
-
-    /// Two groups may have the same name. The audio graph tells its values apart by nothing else.
-    private var names: [String] {
-        var count: [String: Int] = [:]
-        return chart.marks.map { mark in
-            let n = (count[mark.label] ?? 0) + 1
-            count[mark.label] = n
-            return n == 1 ? mark.label : "\(mark.label) (\(n))"
-        }
+        guard let most = zip(chart.names, chart.marks).max(by: { $0.1.value < $1.1.value }) else { return "" }
+        return chart.marks.count == 1 ? "\(most.0), \(most.1.text)" : "\(chart.marks.count) values. Highest: \(most.0), \(most.1.text)."
     }
 
     func makeChartDescriptor() -> AXChartDescriptor {
         let low: Double = min(0, chart.marks.map(\.value).min() ?? 0)
-        let names = self.names
+        let names = chart.names
         let x = AXCategoricalDataAxisDescriptor(title: "Group", categoryOrder: names)
         let y = AXNumericDataAxisDescriptor(title: "Value", range: low...chart.top, gridlinePositions: []) { $0.formatted() }
         let points = zip(names, chart.marks).map { name, mark in AXDataPoint(x: name, y: mark.value, additionalValues: [], label: "\(name), \(mark.text)") }

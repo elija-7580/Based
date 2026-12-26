@@ -17,7 +17,7 @@ export interface NativeMap {
 }
 /** Ein Formular zum Ausfüllen: je Frage ein Abschnitt aus den Feldern der Blätter (nativeForm.ts). Meldet `set`, `press`. */
 export interface NativeQuestions {
-  title: string; description?: string; error?: string;
+  title: string; description?: string; error?: string; /** So oft wurde das Absenden abgelehnt: Daran erkennt die Hülle, zu welchem Versuch die Fehler gehören. */ tries?: number;
   questions: { id: string; title: string; required?: true; help?: string; error?: string; /** Antworten als Zeilen mit Haken statt der Felder. */ options?: { choices: { id: string; label: string; on: boolean }[]; many?: true }; items: NativeItem[] }[];
   /** Ohne ihn ist die Datenbank gesperrt. */
   submit?: string; responses: string;
@@ -73,13 +73,13 @@ export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativ
   if (form) return {
     closed: true,
     model: { form: {
-      title: form.title, ...(form.description ? { description: form.description } : {}), ...(form.error ? { error: form.error } : {}), questions: form.questions.map(question),
+      title: form.title, ...(form.description ? { description: form.description } : {}), ...(form.error ? { error: form.error } : {}), ...(form.refused ? { tries: form.refused } : {}), questions: form.questions.map(question),
       ...(list.locked ? {} : { submit: "Submit" }), responses: `${form.responses.toLocaleString("en-US")} ${form.responses === 1 ? "response" : "responses"}`,
       ...(form.submitted ? { done: { title: form.submitted === 1 ? "Response submitted" : `${form.submitted} responses submitted`, text: "A new page was added to the database.", button: "Submit another response" } } : {}),
     } },
     // „Submit“ sagt, ob es ging: Die Hülle rollt sonst zur ersten Frage, an der etwas fehlt.
     // Abgeschickt ist abgeschickt: Was danach noch kommt, gehört nicht in das nächste, leere Formular.
-    on: { set: (id: string, value: string | boolean, on?: boolean) => { if (!form.submitted) form.onSet(id, value, on); }, press: (id: string) => (id === "again" ? form.onAgain() : form.onSubmit()) },
+    on: { set: (id: string, value: string | boolean, on?: boolean) => { if (!form.submitted) form.onSet(id, value, on); }, press: (id: string) => (id === "again" ? form.onAgain() : form.submitted > 0 || form.onSubmit()) },
   };
   if (dashboard) return {
     closed: true,

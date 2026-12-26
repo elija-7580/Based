@@ -10,17 +10,26 @@ const none = () => undefined;
 const base: SystemListProps = { noun: ["page", "pages"], layout: "form", views: [], tools: [], groups: [], more: false, count: 1, locked: false, sortable: false, searching: false, note: undefined, entry: 0, onView: none, onSearch: none, onOpen: none, onCheck: none, onToggle: none, onAdd: () => false, onMove: none, onMore: none, onCell: none };
 const options = (n: number) => Array.from({ length: n }, (_, i) => ({ id: "o" + i, label: "Option " + i, on: i === 1 }));
 const ask = (q: Partial<SystemQuestion> & { type: string }) => {
-  const form = { title: "Survey", questions: [{ id: "q", label: "Question", required: true, ...q }], responses: 1, submitted: 0, onSet: none, onSubmit: () => true, onAgain: none };
+  const form = { title: "Survey", questions: [{ id: "q", label: "Question", required: true, ...q }], responses: 1, submitted: 0, refused: 0, onSet: none, onSubmit: () => true, onAgain: none };
   return nativeViews({ ...base, form }, nativeRows()).model.form!.questions[0]!;
 };
 
 it("Ein abgeschicktes Formular nimmt keine Antwort mehr an (Astra Pro P6-012)", () => {
-  const onSet = vi.fn(), form = { title: "Survey", questions: [], responses: 1, submitted: 0, onSet, onSubmit: () => true, onAgain: none };
+  const onSet = vi.fn(), form = { title: "Survey", questions: [], responses: 1, submitted: 0, refused: 0, onSet, onSubmit: () => true, onAgain: none };
   const set = (submitted: number) => (nativeViews({ ...base, form: { ...form, submitted } }, nativeRows()).on as { set(id: string, value: string): void }).set("q", "a");
   set(1);
   expect(onSet).not.toHaveBeenCalled();
   set(0);
   expect(onSet).toHaveBeenCalledExactlyOnceWith("q", "a", undefined);
+});
+
+it("Ein Formular sagt, zu welchem Versuch seine Fehler gehören, und geht nur einmal ab (Astra Pro P6-015, P6-016)", () => {
+  const onSubmit = vi.fn(() => true), form = { title: "Survey", questions: [], responses: 1, submitted: 0, refused: 0, onSet: none, onSubmit, onAgain: none };
+  const drawn = (submitted: number, refused: number) => nativeViews({ ...base, form: { ...form, submitted, refused } }, nativeRows());
+  expect([0, 2].map((n) => drawn(0, n).model.form!.tries)).toEqual([undefined, 2]);
+  const press = (submitted: number) => (drawn(submitted, 0).on as { press(id: string): unknown }).press("submit");
+  expect([press(0), press(1)]).toEqual([true, true]);
+  expect(onSubmit).toHaveBeenCalledTimes(1);
 });
 
 describe("Ein Haken", () => {

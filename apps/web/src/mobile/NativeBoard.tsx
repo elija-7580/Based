@@ -24,7 +24,7 @@ export interface NativeBoardModel {
   tool: string; /** Fehlt, wenn das Board nur zu lesen ist. `kind` sagt, was ein Finger damit tut: tippen, zeichnen, ziehen oder nur schieben. */
   tools?: { id: string; label: string; symbol: string; kind: "tap" | "draw" | "drag" | "move"; group?: true }[]; /** Seite und Dateien lassen sich hinzufügen. */ adds?: { id: "page" | "file"; label: string; symbol: string }[];
   /** Zeichenwerkzeug: Farben, Stärken (Welt-px), gemerkte Stifte. */
-  pen?: { color: string; ink: string; width: number; colors: NativeInk[]; widths: { id: number; label: string; size: number }[]; saved: { id: number; label: string; ink: string; width: number; marker?: true; on?: true }[]; saves?: true; snap?: boolean };
+  pen?: { color: string; ink: string; width: number; colors: NativeInk[]; widths: { id: number; label: string; size: number }[]; saved: { /** Werkzeug, Farbe und Stärke: Der Listenplatz kann beim Tipp schon einem anderen gehören. */ id: string; label: string; ink: string; width: number; marker?: true; on?: true }[]; saves?: true; snap?: boolean };
   /** Auswahl: Farbreihen und was sich mit ihr tun lässt. */
   chosen?: { /** Wechselt mit der Auswahl und kommt mit jedem Befehl für sie zurück. */ key: number; title: string; rows: { id: string; label: string; colors: NativeInk[] }[]; actions: NativeAction[] };
   undo?: true; redo?: true; /** So viele Folien (Frames) gibt es. */ slides?: number; present?: { at: number; of: number; title: string };
@@ -43,6 +43,8 @@ const KINDS: Record<BoardTool, "tap" | "draw" | "drag" | "move"> = {
 /** Größer nimmt der Dateispeicher nichts an (wie pageThings.ts). */
 const TAKE_MAX = 100 * 1024 * 1024;
 const inkOf = (row: ColorRow, c: string) => `${row === "fill" ? "fill" : row === "highlight" ? "mark" : "pen"}.${c}`;
+
+const presetID = (s: InkPreset) => `${s.tool}.${s.color}.${s.width}`;
 
 /** CSS-Farbe als #rrggbbaa. Eine Leinwand kennt jede Schreibweise, auch gemischte Farben aus den Tokens. */
 function hexes(inks: Record<string, string>): Record<string, string> {
@@ -190,7 +192,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       color: now.color, ink: inkOf(marker ? "highlight" : "stroke", now.color), width: now.width,
       colors: (marker ? highlightPalette() : PEN_COLORS).map((c) => ({ id: c, label: COLOR_NAMES[c] ?? c, ink: inkOf(marker ? "highlight" : "stroke", c), ...(now.color === c ? { on: true as const } : {}) })),
       widths: WIDTH_NAMES.map((label, id) => ({ id, label, size: (marker ? HIGHLIGHT_WIDTHS : PEN_WIDTHS)[id] ?? 2.6 })),
-      saved: presets.map((s, id) => ({ id, label: `${COLOR_NAMES[s.color] ?? s.color} ${s.tool}, ${(WIDTH_NAMES[s.width] ?? "Medium").toLowerCase()}`, ink: inkOf(s.tool === "pen" ? "stroke" : "highlight", s.color), width: s.width, ...(s.tool === "highlighter" ? { marker: true as const } : {}), ...(samePreset(s, now) ? { on: true as const } : {}) })),
+      saved: presets.map((s) => ({ id: presetID(s), label: `${COLOR_NAMES[s.color] ?? s.color} ${s.tool}, ${(WIDTH_NAMES[s.width] ?? "Medium").toLowerCase()}`, ink: inkOf(s.tool === "pen" ? "stroke" : "highlight", s.color), width: s.width, ...(s.tool === "highlighter" ? { marker: true as const } : {}), ...(samePreset(s, now) ? { on: true as const } : {}) })),
       ...(presets.length < PRESETS_MAX && !presets.some((s) => samePreset(s, now)) ? { saves: true as const } : {}), ...(marker ? {} : { snap: ctl.snapShapes }),
     } } : {}),
     ...(size && !ctl.editing && ctl.presenting === undefined && (ctl.tool === "select" || locked) ? { chosen: {
@@ -214,6 +216,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
     stroke: (s: BoardStroke) => {
       if (s.page !== pageID) return null;
       const saved = hand.stroke(s);
+      if (saved === null) return null;
       feed.current?.flush();
       if (!saved) return session.readOnly && !pageFormat(store, pageID).locked ? null : false;
       return session.byID.has(s.id) || "undone";
@@ -224,13 +227,14 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
     pick: (id: string) => { const did = hand.pick(id); feed.current?.flush(); return did; },
     tool: (id: string) => { const tool = BOARD_TOOLS.find((t) => t.id === id)?.id; if (tool && !(locked && isEditTool(tool))) ctl.setTool(tool); },
     ink: (patch: { color?: string; width?: number }) => ctl.setInkStyle(patch),
-    saved: (id: number) => { const s = presets[id]; if (!s) return; if (samePreset(s, presetOf(ctl))) save(presets.filter((q) => !samePreset(q, s))); else ctl.useInk(s); },
+    // Ob der Stift gewählt oder vergessen wird, sagt die Hülle: So stand es beim Tipp da.
+    saved: (id: string, forget: boolean) => { const s = presets.find((q) => presetID(q) === id); if (!s) return; if (forget) save(presets.filter((q) => !samePreset(q, s))); else ctl.useInk(s); },
     save: () => { const s = presetOf(ctl); if (presets.length < PRESETS_MAX && !presets.some((q) => samePreset(q, s))) save([...presets, s]); },
     snap: () => { ctl.snapShapes = !ctl.snapShapes; ctl.refresh(); },
     color: (row: ColorRow, c: string, key?: number) => { if (meant(key)) ctl.setColor(row, c); },
     action: (id: string, choice?: string, key?: number) => { if (!meant(key)) return; hand.leave(); actions.find((a) => a.id === id)?.run(choice || undefined); },
     // Was im Textfeld steht, gilt, bevor etwas anderes geschieht.
-    clear: () => ctl.clearSelection(), all: () => ctl.selectAll(), undo: () => { hand.leave(); ctl.undo(); }, redo: () => { hand.leave(); ctl.redo(); },
+    clear: (key?: number) => { if (meant(key)) ctl.clearSelection(); }, all: () => ctl.selectAll(), undo: () => { hand.leave(); ctl.undo(); }, redo: () => { hand.leave(); ctl.redo(); },
     present: (on: boolean) => { hand.leave(); ctl.present(on ? 0 : undefined); },
     // Ein Feld, das es nicht mehr gibt, hat auch keinen Text mehr abzugeben.
     write: (key: number, text: string, height: number, next: boolean) => {

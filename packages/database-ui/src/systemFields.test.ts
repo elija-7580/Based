@@ -52,6 +52,13 @@ describe("Eigenschaften einer Zeile in der iPhone-App", () => {
     expect(field("tel").link).toBe("tel:+4301234");
   });
 
+  it("nennt nur die Unteraufgaben des Trackers eine eigene Liste, kein Feld gleichen Namens (Astra Pro P6-028)", () => {
+    const { store, live } = open(), engine = new QueryEngine(store);
+    const own: PropertySchema = { id: "own", name: "Sub-tasks", type: "text" }, real: PropertySchema = { id: "sub", name: "Sub-tasks", type: "relation", relation: { databaseID: "db", syncedPropertyID: "up" } };
+    const tracker: Database = { ...db, properties: [...properties, own, real] };
+    expect([own, real].map((p) => describeField(store, engine, tracker, live(), p, false).listed)).toEqual([undefined, true]);
+  });
+
   it("wählt an und ab", () => {
     const { store, prop, live, value } = open({ tags: pv("multiSelect", ["x"]) });
     const pick = (p: string, id: string) => pickField(store, live(), prop(p), id);

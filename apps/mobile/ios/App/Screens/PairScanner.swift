@@ -12,6 +12,8 @@ struct PairScanner: View {
     @State private var allowed: Bool?
     /// The camera didn't start.
     @State private var broken = false
+    /// A code was read, and it was another one.
+    @State private var refused = false
 
     /// The simulator has none.
     static var hasCamera: Bool { AVCaptureDevice.default(for: .video) != nil }
@@ -38,14 +40,14 @@ struct PairScanner: View {
                 PairCamera(found: { text, taken in
                     found(text) { good in
                         taken(good)
-                        guard good else { return }
+                        guard good else { refuse(); return }
                         Haptics.shared.play(.success)
                         dismiss()
                     }
                 }, failed: { broken = true })
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityLabel("Camera")
-                Text("Point the camera at the code on your other device.")
+                Text(refused ? Self.other : "Point the camera at the code on your other device.")
                     .font(.subheadline).foregroundStyle(Palette.quiet).multilineTextAlignment(.center)
             }
             .padding(20)
@@ -56,6 +58,16 @@ struct PairScanner: View {
         } else {
             Color.clear
         }
+    }
+
+    private static let other = "That code doesn’t pair a device. Create one on your other device in Settings, Sync & server."
+
+    /// The camera goes on looking. Said once: the same code may stay in the picture.
+    private func refuse() {
+        guard !refused else { return }
+        refused = true
+        Haptics.shared.play(.warning)
+        UIAccessibility.post(notification: .announcement, argument: Self.other)
     }
 
     private func notice(_ text: String, button: String, press: @escaping () -> Void) -> some View {
@@ -117,8 +129,8 @@ private final class PairReader: NSObject, AVCaptureMetadataOutputObjectsDelegate
     let session = AVCaptureSession()
     var found: ((_ text: String, _ taken: @escaping (Bool) -> Void) -> Void)?
     private let work = DispatchQueue(label: "based.pairing.camera")
-    private var last = ""
-    private var read = Date.distantPast
+    /// When each code was asked about last.
+    private var read: [String: Date] = [:]
     /// The workspace is being asked about a code, or has taken one. No other counts then.
     private var asks = false
 
@@ -151,11 +163,13 @@ private final class PairReader: NSObject, AVCaptureMetadataOutputObjectsDelegate
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        guard !asks, let found, let code = objects.compactMap({ $0 as? AVMetadataMachineReadableCodeObject }).first, let text = code.stringValue else { return }
-        // The same code stands in the picture many times a second. After a moment it may be asked about again.
-        guard text != last || Date.now.timeIntervalSince(read) > 2 else { return }
-        last = text
-        read = .now
+        guard !asks, let found else { return }
+        // The same code stands in the picture many times a second. After a moment it may be asked about again, and until
+        // then it is the turn of the others beside it.
+        let now = Date.now, seen = objects.compactMap { ($0 as? AVMetadataMachineReadableCodeObject)?.stringValue }
+        read = read.filter { now.timeIntervalSince($0.value) <= 2 }
+        guard let text = seen.first(where: { read[$0] == nil }) else { return }
+        read[text] = now
         asks = true
         found(text) { [weak self] taken in self?.asks = taken }
     }

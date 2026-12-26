@@ -16,18 +16,21 @@ let latest: object | undefined;
 export function signInSheet(): SignInSheet | undefined {
   const port = barsPort();
   if (!port || !nativeShell()) return undefined;
-  let state: "new" | "open" | "closed" = "new", failed = false;
+  let state: "new" | "open" | "closed" = "new", failed = false, turn = 0;
   const me = {};
   return {
     get closed() { return state === "closed"; },
     get failed() { return failed; },
     open(url) {
+      // Öffnet derselbe Versuch noch einmal, schließt iOS das erste Blatt: Dessen späte Antwort gilt nicht dem neuen.
+      const mine = ++turn;
       state = "open";
+      failed = false;
       latest = me;
-      const ended = () => { state = "closed"; };
+      const ended = (bad: boolean) => { if (mine !== turn) return; failed = bad; state = "closed"; };
       // Antwortet erst, wenn das Blatt zu ist, gleich wer es geschlossen hat; `false`, wenn iOS es nicht zeigen konnte.
       // Eine ältere Hülle kennt es nicht.
-      void port.postMessage({ op: "signin", url }).then((opened) => { failed = opened === false; ended(); }, () => { failed = true; ended(); });
+      void port.postMessage({ op: "signin", url }).then((opened) => ended(opened === false), () => ended(true));
     },
     close() { if (state === "open" && latest === me) void port.postMessage({ op: "signin" }).catch(() => undefined); },
   };

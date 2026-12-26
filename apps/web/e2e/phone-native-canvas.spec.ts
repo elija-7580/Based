@@ -11,8 +11,8 @@ test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
 interface Ink { id: string; label: string; on?: true }
 interface Model {
   page: string; title: string; readOnly?: true; count: number; empty?: { title: string; text: string }; tool: string; tools?: { id: string; label: string; symbol: string; kind: string }[]; adds?: { id: string }[];
-  pen?: { color: string; width: number; colors: Ink[]; widths: { size: number }[]; saved: { id: number; label: string; on?: true }[]; saves?: true; snap?: boolean };
-  chosen?: { title: string; rows: { id: string; colors: Ink[] }[]; actions: { id: string; label: string; choices?: Ink[] }[] };
+  pen?: { color: string; width: number; colors: Ink[]; widths: { size: number }[]; saved: { id: string; label: string; on?: true }[]; saves?: true; snap?: boolean };
+  chosen?: { key: number; title: string; rows: { id: string; colors: Ink[] }[]; actions: { id: string; label: string; choices?: Ink[] }[] };
   undo?: true; redo?: true; slides?: number; present?: { at: number; of: number; title: string }; edit?: { key: number; kind: string; at: number[]; text: string; size: number; single?: true }; look?: { x: number; y: number; zoom: number; rev: number };
 }
 interface Objects { all: { id: string; at: number[]; size: number[]; label: string; ops: unknown[][] }[]; over: { selection?: number[]; handles?: true; marquee?: number[] }; background: string; whole: boolean }
@@ -145,6 +145,10 @@ test("Frame, Form und Verbindung entstehen beim Ziehen; doppelt getippt lässt s
   await expect.poll(async () => labels(page)).toEqual(["Frame: Frame", "Shape", "Shape", "Connector"]);
 
   expect(await ask(page, "board", "tap", 110, 160, CAM, false)).toBe("chosen");
+  // Das X einer früheren Auswahl hebt diese nicht auf (Astra Pro P7-013).
+  await expect.poll(async () => (await model(page)).chosen?.title).toBe("1 object");
+  await ask(page, "board", "clear", (await model(page)).chosen!.key - 1);
+  expect((await model(page)).chosen?.title).toBe("1 object");
   expect(await ask(page, "board", "tap", 110, 160, CAM, true)).toBe("edit");
   await expect.poll(async () => (await model(page)).edit).toMatchObject({ kind: "shape", text: "", size: 14, center: true });
   await act(page, "board", "write", (await model(page)).edit!.key, "Start", 20, false);
@@ -206,7 +210,14 @@ test("Stift: Farbe und Stärke, gemerkte Stifte, gerade Linie als Vorschau; der 
   await act(page, "board", "ink", { width: 2 });
   await expect.poll(async () => { const { color, width } = (await model(page)).pen!; return { color, width }; }).toEqual({ color: "red", width: 2 });
   await act(page, "board", "save");
-  await expect.poll(async () => (await model(page)).pen!.saved).toEqual([{ id: 0, label: "Red pen, bold", ink: "pen.red", width: 2, on: true }]);
+  await expect.poll(async () => (await model(page)).pen!.saved).toEqual([{ id: "pen.red.2", label: "Red pen, bold", ink: "pen.red", width: 2, on: true }]);
+  // Der erste geht weg, und der Tipp auf den zweiten kommt, bevor die Hülle davon weiß (Astra Pro P7-012): Er bleibt, wen er meint.
+  await act(page, "board", "ink", { color: "blue" });
+  await act(page, "board", "save");
+  await expect.poll(async () => (await model(page)).pen!.saved.map((s) => s.id)).toEqual(["pen.red.2", "pen.blue.2"]);
+  await act(page, "board", "saved", "pen.blue.2", true);
+  await act(page, "board", "saved", "pen.red.2", false);
+  await expect.poll(async () => (await model(page)).pen!.saved.map((s) => [s.id, s.on])).toEqual([["pen.red.2", true]]);
   const straight = Array.from({ length: 14 }, (_, i) => [40 + i * 20, 200, 0.5]).flat();
   expect(await ask(page, "board", "shape", straight)).toEqual({ kind: "line", at: [40, 200, 300, 200] });
   expect(await ask(page, "board", "stroke", stroke("s-line", id, straight, { color: "red", width: 2, held: true }))).toBe(true);

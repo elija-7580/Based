@@ -221,13 +221,13 @@ export class BoardHand {
     if (this.ctl.presenting === undefined) this.ctl.showCamera({ x, y, zoom });
   }
 
-  /** `true`: er liegt auf dem Board. `false`: Das Board nimmt gerade nichts an. */
-  stroke(s: BoardStroke): boolean {
+  /** `true`: er liegt auf dem Board. `false`: Das Board nimmt gerade nichts an. `null`: Er wartet, bis die Präsentation vorbei ist. */
+  stroke(s: BoardStroke): boolean | null {
     const { ctl, session } = this;
     if (known.has(s.id) || session.byID.has(s.id)) return true;
     if (session.readOnly || s.points.length < 3) return false;
-    const { camera, tool, pen, highlighter, presenting } = ctl;
-    if (presenting !== undefined) ctl.present(undefined);
+    if (ctl.presenting !== undefined) return null;
+    const { camera, tool, pen, highlighter } = ctl;
     this.at = Date.now();
     this.next = s.id;
     try {

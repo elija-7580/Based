@@ -179,6 +179,17 @@ describe("Board für die Hülle: Finger", () => {
     expect(session.get(one)).toMatchObject({ kind: "ink" });
   });
 
+  it("ein nachgereichter Strich beendet keine Präsentation: Er wartet und kommt danach (Astra Pro P7-014)", () => {
+    const { hand, ctl, session } = open([made({ id: "f", kind: "frame", w: 900, h: 600 }), made({ id: "g", kind: "frame", z: "a1", x: 1000, w: 900, h: 600 })]), one = id();
+    ctl.present(1);
+    expect(hand.stroke(line(one))).toBeNull();
+    expect(ctl.presenting).toBe(1);
+    expect(session.get(one)).toBeUndefined();
+    ctl.present(undefined);
+    expect(hand.stroke(line(one))).toBe(true);
+    expect(session.get(one)).toMatchObject({ kind: "ink" });
+  });
+
   it("ein nur lesbares Board nimmt keinen Strich an und sagt es", () => {
     const { hand, session } = open();
     session.setLocked(true);
