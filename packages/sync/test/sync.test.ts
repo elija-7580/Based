@@ -1,5 +1,5 @@
 // BSD-152: lokaler Speicher (Migrationen, Change-Log, Schreibfehler) und Sync-v2-Client gegen einen Server.
-import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -77,6 +77,17 @@ describe("Migrationen", () => {
     expect(d.persistence.changes(0, 10).map((e) => [e.key, e.local])).toEqual([["block:a", true]]);
     expect(readdirSync(dir)).toContain("based.sqlite.bak-v0");
     expect(d.persistence.meta("migration.backup")).toBe(path + ".bak-v0");
+  });
+
+  it("Sicherung vor einer Migration räumt nur eigene Sicherungen auf", () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-bak-"));
+    const path = join(dir, "based.sqlite");
+    const db = openNodeDatabase(path);
+    db.exec("CREATE TABLE t (a)");
+    for (const name of ["based.sqlite.bak-v1", "based.sqlite.bak-v1-meine", "based.sqlite.bak-vorher"]) writeFileSync(join(dir, name), "x");
+    expect(db.backup!(2)).toBe(path + ".bak-v2");
+    db.close();
+    expect(readdirSync(dir).filter((n) => n.includes(".bak")).sort()).toEqual(["based.sqlite.bak-v1-meine", "based.sqlite.bak-v2", "based.sqlite.bak-vorher"]);
   });
 
   it("zwei Workspace-Zeilen: der neuere bleibt, der andere geht in die Quarantäne", () => {

@@ -7,7 +7,7 @@
 // Länger mit BASED_SOAK_KILLS=12.
 import { afterEach, expect, it } from "vitest";
 import type { MailAccount } from "@based/brain/mail";
-import { fromMs, retryWaits } from "@based/brain";
+import { fromMs, retryWaits, toMs } from "@based/brain";
 import { createPage, plainText } from "@based/core";
 import { chainDevice, chainDir, ChainServer, eventually, freePort, pause, startMailbox, startModel } from "./chain-stack.js";
 
@@ -28,7 +28,8 @@ it("jeder Anlass führt zu genau einem Lauf und höchstens einem Ergebnis, auch 
   });
   closers.push(() => model.close());
   const { dir, remove } = chainDir();
-  const server = new ChainServer({ dir, port: await freePort(), model: model.url });
+  const env: Record<string, string> = {};
+  const server = new ChainServer({ dir, port: await freePort(), model: model.url, env });
   closers.push(async () => { await server.stop(); remove(); });
   await server.start();
   const app = chainDevice(server);
@@ -69,18 +70,18 @@ it("jeder Anlass führt zu genau einem Lauf und höchstens einem Ergebnis, auch 
     const runs = app.agents.runs().filter((r) => r.data.scheduleID);
     return { rows, runs };
   };
-  // Trifft der Absturz denselben Lauf zweimal, wartet er nach Plan fünf Minuten (TEMPORARY_PAUSES). Der Test stellt nur
-  // diese Uhr vor; anlaufen und enden muss der Lauf weiter von selbst.
+  // Trifft der Absturz denselben Lauf zweimal, wartet er nach Plan fünf Minuten (TEMPORARY_PAUSES). Der Termin gehört dem
+  // Server, ein Gerät kann ihn nicht ändern (`taskDecisions` in sync.ts). Wartet nur noch so etwas, startet der Server
+  // deshalb einmal geordnet neu, mit einer Uhr, die so weit vorgeht; anlaufen und enden muss der Lauf weiter von selbst.
   const skipPause = async () => {
-    const waiting = read().runs.filter((r) => retryWaits(r.data, Date.now() + 5000));
-    if (!waiting.length) return;
-    app.store.transact("due now", (tx) => {
-      for (const r of waiting) tx.update(r.id, (b) => {
-        const props = b.props as unknown as Record<string, Record<string, unknown>>;
-        for (const v of Object.values(props)) if (v && typeof v === "object" && "retryAt" in v) v.retryAt = fromMs(Date.now());
-      });
-    });
-    await app.sync();
+    if (env.NODE_OPTIONS) return;
+    const open = read().runs.filter((r) => !["done", "failed", "cancelled"].includes(r.data.status));
+    if (!open.length || !open.every((r) => retryWaits(r.data, Date.now() + 5000))) return;
+    const ahead = Math.ceil(Math.max(...open.map((r) => toMs(r.data.retryAt!))) - Date.now());
+    const clock = `const D = Date; globalThis.Date = class extends D { constructor(...a) { super(...(a.length ? a : [D.now() + ${ahead}])); } static now() { return D.now() + ${ahead}; } };`;
+    await server.stop();
+    env.NODE_OPTIONS = `--import=data:text/javascript,${encodeURIComponent(clock)}`;
+    await server.start();
   };
   await eventually(async () => {
     await app.sync();

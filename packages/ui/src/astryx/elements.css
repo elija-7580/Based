@@ -111,8 +111,8 @@
   opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out);
 }
 .based-row[data-actions="hover"][aria-selected="true"] .based-row-actions { background: var(--accent-soft); }
-.based-row[data-actions="hover"]:is(:hover, [aria-selected="true"], :focus-within) .based-row-actions { opacity: 1; pointer-events: auto; }
-.based-row[data-actions="hover"]:is(:hover, [aria-selected="true"], :focus-within) .based-row-meta { visibility: hidden; }
+.based-row[data-actions="hover"]:is(:hover, [aria-selected="true"]) .based-row-actions, .based-row[data-actions="hover"]:focus-within .based-row-actions { opacity: 1; pointer-events: auto; }
+.based-row[data-actions="hover"]:is(:hover, [aria-selected="true"]) .based-row-meta, .based-row[data-actions="hover"]:focus-within .based-row-meta { visibility: hidden; }
 .based-row-below { display: flex; flex-direction: column; gap: var(--space-1); padding: 0 var(--space-2) var(--space-2) calc(var(--space-2) + var(--marker-width) + var(--space-5) + var(--space-2)); }
 @media (hover: none) {
   .based-row[data-actions="hover"] .based-row-actions { opacity: 1; pointer-events: auto; }
@@ -180,13 +180,14 @@
 @container based-form (min-width: 34rem) {
   .based-form .astryx-field:not(.form-stacked *) { display: grid; grid-template-columns: var(--form-label) minmax(0, 1fr); column-gap: var(--space-4); row-gap: var(--space-1); align-items: start; }
   .based-form .astryx-field:not(.form-stacked *) > :has(> .astryx-field-label) { display: contents; }
-  .based-form .astryx-field:not(.form-stacked *) > *, .based-form .astryx-field:not(.form-stacked *) > :has(> .astryx-field-label) > * { grid-column: 2; }
+  .based-form .astryx-field:not(.form-stacked *) > *, .based-form .astryx-field:not(.form-stacked *) > * > .astryx-field-label, .based-form .astryx-field:not(.form-stacked *) > * > .astryx-field-label ~ * { grid-column: 2; }
   .based-form .astryx-field:not(.form-stacked *) .astryx-field-label { grid-column: 1; grid-row: 1; min-height: var(--control-md); }
   /* Der erklärende Satz folgt dem Feld, damit Beschriftung und Feld auf einer Höhe stehen. */
-  .based-form .astryx-field:not(.form-stacked *) > :has(> .astryx-field-label) > :not(.astryx-field-label) { order: 1; }
-  :is(.based-form, .agent-edit-fields, .plan-step-edit):has(> .astryx-field) > :not(.based-form-head, .based-dialog-footer, .astryx-field, .agent-edit-fields, .plan-step-edit, .form-wide, legend) { margin-inline-start: calc(var(--form-label) + var(--space-4)); max-width: calc(100% - var(--form-label) - var(--space-4)); }
+  .based-form .astryx-field:not(.form-stacked *) > * > .astryx-field-label ~ :not(.astryx-field-label) { order: 1; }
+  /* `data-fields` (inline.tsx): ein Feld steht direkt im Formular. Die beiden Gruppen darin haben immer welche. */
+  :is(.based-form[data-fields], .agent-edit-fields, .plan-step-edit) > :not(.based-form-head, .based-dialog-footer, .astryx-field, .agent-edit-fields, .plan-step-edit, .form-wide, legend) { margin-inline-start: calc(var(--form-label) + var(--space-4)); max-width: calc(100% - var(--form-label) - var(--space-4)); }
   .based-form:has(> .agent-edit-fields > .astryx-field) > .agent-designer { margin-inline-start: calc(var(--form-label) + var(--space-4)); }
-  .based-form:has(> .astryx-field) > button[data-variant="ghost"] { margin-inline-start: calc(var(--form-label) + var(--space-4) + var(--form-pull)); }
+  .based-form[data-fields] > button[data-variant="ghost"] { margin-inline-start: calc(var(--form-label) + var(--space-4) + var(--form-pull)); }
 }
 .based-inline-name { display: block; flex: 1; min-width: 0; max-width: 28rem; }
 /* Eigenschaftenzeile und Text, der an seiner Stelle zum Feld wird (elements.md, „Eigenschaften einer Seite“) */
@@ -248,16 +249,16 @@
 .based-quick-list:not(:empty) { min-height: var(--space-8); }
 .based-quick-line { gap: 0; }
 .based-quick-line[data-default] { margin-top: var(--space-1); }
-.based-quick-line[data-default] [role="option"] span:last-of-type { max-width: 60%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
-.based-quick-line[data-default] [role="option"] span:first-of-type { white-space: normal; }
+.based-quick-line[data-default] [role="option"] .based-quick-detail { max-width: 60%; white-space: normal; text-align: right; overflow-wrap: anywhere; }
+.based-quick-line[data-default] [role="option"] .based-quick-name { white-space: normal; }
 .based-quick-line:has([aria-selected="true"]) { background: var(--selected); }
 @media (hover: hover) { .based-quick-line:hover { background: var(--surface-raised); } }
 .based-quick-panel:has(input:focus) .based-quick-line[data-target] { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
 .based-quick-line [role="option"] { flex: 1; cursor: pointer; padding: var(--space-1) var(--space-2); }
 /* Der Name geht vor: er bleibt ganz lesbar (bis drei Viertel der Zeile), die Beschreibung dahinter wird gekürzt. */
-.based-quick-line:not([data-default]) [role="option"] span:first-of-type { flex: 1 0 auto; max-width: 75%; }
-.based-quick-line[data-default] [role="option"] span:first-of-type { flex: 1; }
-.based-quick-line [role="option"] span:last-of-type { color: var(--muted); max-width: 52%; min-width: 0; font-weight: var(--type-ui-weight); }
+.based-quick-line:not([data-default]) [role="option"] .based-quick-name { flex: 1 0 auto; max-width: 75%; }
+.based-quick-line[data-default] [role="option"] .based-quick-name { flex: 1; }
+.based-quick-line [role="option"] .based-quick-detail { color: var(--muted); max-width: 52%; min-width: 0; font-weight: var(--type-ui-weight); }
 .based-quick-line button { cursor: pointer; justify-content: center; width: var(--control-md); color: var(--muted); background: transparent; flex: none; }
 .based-quick-line button[aria-pressed="true"] { color: var(--ink); }
 .based-quick-line button[aria-pressed="true"] svg { fill: currentColor; }
@@ -297,7 +298,7 @@
 .based-work-toggle:hover { color: var(--ink); }
 .based-work-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
 .based-work-actions { position: absolute; inset-inline-end: var(--space-1); inset-block: 0; display: flex; align-items: center; opacity: 0; background: linear-gradient(90deg, transparent, var(--bg) var(--space-4)); padding-inline-start: var(--space-5); border-radius: inherit; }
-.based-work-row:is(:hover, :focus-within) > .based-work-actions { opacity: 1; }
+.based-work-row:hover > .based-work-actions, .based-work-row:focus-within > .based-work-actions { opacity: 1; }
 
 /* Zeitachse: weißer Balken mit Name; geplant gestrichelt, ohne Dauer nur so breit wie sein Name. */
 .based-work-bar { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-height: var(--control-md); min-width: max(var(--span), min(14rem, 40%)); max-width: calc(100% - var(--from)); margin-inline-start: var(--from); padding: 0 var(--space-1) 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink); font: inherit; font-size: var(--type-ui-size); text-align: start; cursor: pointer; }
@@ -365,8 +366,8 @@
 .home .home-idle > .home-jump > .home-section-head { margin: 0; }
 .home-jump { container: jump / inline-size; }
 .based-jump-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-3); }
-@container jump (max-width: 46rem) { .based-jump-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } .based-jump-row > :nth-child(n + 5) { display: none; } }
-@container jump (max-width: 36rem) { .based-jump-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .based-jump-row > :nth-child(n + 4) { display: none; } }
+@container jump (max-width: 46rem) { .based-jump-row { grid-template-columns: repeat(4, minmax(0, 1fr)); } .based-jump-row > .based-jump:nth-child(n + 5) { display: none; } }
+@container jump (max-width: 36rem) { .based-jump-row { grid-template-columns: repeat(3, minmax(0, 1fr)); } .based-jump-row > .based-jump:nth-child(n + 4) { display: none; } }
 .based-jump-icon { position: absolute; inset-block-start: .75rem; inset-inline-start: var(--space-3); display: grid; place-items: center; width: 1.625rem; height: 1.625rem; --bg: var(--surface-card); }
 .based-jump-icon > * { font-size: 1.5rem; }
 .based-jump-icon svg { width: 1.5rem; height: 1.5rem; fill: var(--surface-card); }
@@ -397,3 +398,6 @@
 /* Astryx blendet bei Tab in eine Leiste „← → to navigate“ ein, beim Schließen auch kurz oben links über dem Namen des
    Workspace. Tastenhinweise zeigt Based nur beim Halten von ⌘ (docs/keyboard.md), deshalb bleibt dieser aus. */
 [popover]:has(> span[aria-hidden="true"] > span:first-child > .astryx-kbd) { display: none; }
+/* Lädt ein Bereich sein CSS nach, während ein Tooltip oder Menü offen ist, dreht WebKit sich beim Platzieren endlos
+   (apps/web, shell/stylesLoading.ts, nur dort gesetzt). So lange bleibt die Einblendung an ihrem ersten Platz. */
+[data-styles-loading] [popover] { position-try-fallbacks: none !important; }

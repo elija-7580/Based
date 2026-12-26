@@ -18,6 +18,16 @@ describe("object contract (Etappe 3)", () => {
     off();
   });
 
+  it("files and folders share one drive snapshot (each one redraws the app)", async () => {
+    const driveSnapshot = vi.fn(async () => ({ files: [{ id: "f1", name: "Seeds.pdf" }], folders: [{ id: "d1", name: "Seeds" }] }));
+    const off = registerBuiltinObjectSources({ getState: () => ({}), subscribe: () => () => undefined, subscribeObjects: () => () => undefined,
+      customers: async () => ({ people: [], companies: [] }), calls: async () => [], agents: async () => [], chatList: async () => [], agentSnapshot: async () => ({ projects: [], runs: [] }), driveSnapshot,
+    } as unknown as StoreClient);
+    expect((await objectDirectory(() => undefined).search("seeds")).map((h) => h.link).sort()).toEqual(["based://file/f1", "based://folder/d1"]);
+    expect(driveSnapshot).toHaveBeenCalledTimes(1);
+    off();
+  });
+
   it("finds things of every kind and mentions them by their one address", async () => {
     registerObjectSource({ type: "person", list: async () => [{ id: "c1", title: "Anna Berg", detail: "Acme" }, { id: "c2", title: "Ben Kurz" }] });
     registerObjectSource({ type: "call", list: async () => [{ id: "k1", title: "Weekly with Anna" }] });

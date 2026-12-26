@@ -674,6 +674,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Fortschritt** | `ProgressCircle` (ebd.) | Ring 20 mit Bogen in `ink` auf `selected`; `part` von 0 bis 1. Daneben steht „1 of 4“ |
 | **Leistenzeile** | `BasedNavRow` (seit 11. 12. 2026) | Zeile in der Spalte eines Bereichs (`AreaSidebar`, `AreaSection` aus `apps/web/src/shell/areaSidebar.tsx`): Höhe `md`, Radius `radius-md`, Icon 16 in `muted`, Name gekürzt, rechts eine Zahl in `meta`. Überfahren `surface-raised`; die gewählte Zeile `selected`, Name 600, mit `aria-current`. Abschnittsüberschrift in `meta`/`muted`. Nur für Ziele und Filter eines Bereichs (Ordner, Kalender, Ansichten), nie für Aktionen mit Folgen. Seit 22. 12. 2026 kann eine Zeile Ziel beim Ziehen sein (`drop`, Mail in einen Ordner): solange etwas Passendes darüber schwebt, trägt sie die Fläche der gewählten Zeile (`data-drop`), sonst ändert sich nichts. |
 | **Spalte des Bereichs (Regel)** | `AreaSidebar`, `AreaColumn` (`apps/web/src/shell/areaSidebar.tsx`) | Seit 24. 12. 2026 steht nichts vom Bereich in der Hauptleiste. Orte des Bereichs (`sub`) und Listen, die nur dort Sinn ergeben (Kalender, Ordner, Chats; `children`), stehen in einer Spalte zwischen Leiste und Inhalt: Fläche `bg`, rechts eine Haarlinie, Zeilen `BasedNavRow`, Abschnitte mit Überschrift in `meta`. Ohne beides gibt es die Spalte nicht. Unter 1120 px Fensterbreite und bei eingeklappter Leiste (⌘\) fehlt sie, dann steht dieselbe Auswahl als Umschalter im Kopf des Bereichs. Einstellungen ersetzen die Leiste weiter durch ihre Seitenliste mit „Back“ (wie Linear und Notion) |
+| **Ruhendes Zeilenwerkzeug** | `BasedRestingTool` (seit 25. 12. 2026) | Steht in Tabellen- und Listenzeilen für `BasedIconButton size="sm"`, bis der Zeiger oder der Tabulator das Werkzeug erreicht: gleich groß, gleicher Name, gleiche Wirkung, nur ohne Tooltip. Nur dort, wo beim Rollen viele Zeilen je Bild entstehen. |
 | **Formatleiste im Schreibfeld** | `RichBody` (`apps/web/src/mail/RichBody.tsx`, seit 22. 12. 2026) | Mail-Schreibfeld mit Formatierung: eine Reihe `BasedIconButton` (Icon 16, `aria-pressed` zeigt, was an der Einfügemarke gilt) über einer Haarlinie, darunter das Feld ohne Rahmen wie `BasedTextArea`. Dieselben Zeichen wie in der Formatleiste des Editors. Die Adresse eines Links steht in einer Zeile unter der Leiste (`BasedField` + ein Knopf), kein Popover. Listen mit Punkt oder Zahl, Zitat mit Haarlinie links in `muted`, Links in `accent` unterstrichen. Größe und Farbe sind zwei `BasedMenu` mit Icon in derselben Reihe, Farben sind die hellen Werte der Tokens `block-*-text` (so kommen sie beim Empfänger an); ein Bild steht mit `radius-sm` im Text, ein Problem damit als eine Zeile unter der Leiste (seit 25. 12. 2026). |
 | **Kennzahl-Kachel** | `.team-tile` (Team → Analytics, seit 11. 12. 2026) | Fläche `surface-raised`, Radius `radius-xl`, Innenabstand `space-3`; oben das Label in `meta`, darunter der Wert in `section`. Keine Farbe, kein Rahmen, nicht anklickbar. Höchstens sechs nebeneinander, sie brechen als Raster um |
 | **Balken je Tag** | `.home-brief-week` (Startseite, in der Vorschau-Spalte auf `bg`), `.team-chart` (Team → Analytics) | Spur `surface-raised`, Balken `muted`, heute `ink`; Radius `radius-xs`; darunter das Datum in `meta`. Als Bild beschriftet (`role="img"` mit allen Werten im Namen). Keine Achsen, keine Farben je Reihe |
@@ -793,6 +794,27 @@ Vier Arten. Jede Einblendung in Based ist eine davon.
 
 Wer eine Stelle sieht, die dieser Datei widerspricht und nicht zum eigenen Eintrag gehört, legt einen
 Backlog-Eintrag „Design · Element-System …“ an und ändert sie nicht nebenbei.
+
+### Schnelle Selektoren (seit 25. 12. 2026)
+
+Eine einzige CSS-Regel kann jede Eingabe der App bremsen, auch auf Seiten, auf denen sie nie greift. Verboten sind
+(`ci/css-speed.test.mjs`, Messung `ci/perf/interactions.mjs`):
+
+- `:has()` vor einem Ziel ohne Klasse oder Attribut (`dialog:has(.a) > div`, `.a:has(.b) > *`), ebenso vor `.bx2-row`.
+- `:nth-child()` und Verwandte ohne Klasse am selben Stück (`.row > :nth-child(2)`).
+- `:focus-within` in `:is()` oder `:not()` vor einem Nachfahren. Statt `.a:is(:hover, :focus-within) .b` also
+  `.a:hover .b, .a:focus-within .b`; statt `.a:not(:focus-within) .b` die Regel umdrehen.
+- `::placeholder` hinter `:has()`, `:hover` oder Fokus eines Vorfahren. Den Wert als Eigenschaft an das Feld schreiben und
+  im Platzhalter mit `var()` lesen (`--hint-wrap` in `chat/artifacts.css`). Diese eine Regel kostete im langen Chat 400 ms je Taste.
+- `p + *` und `strong + button:not(:last-of-type)`: links vom `+` steht dann nichts mit Klasse, und jedes eingefügte
+  Element der App wird daran geprüft.
+
+Stattdessen: dem Ziel eine Klasse geben, am Vorfahren ein Attribut setzen (`shell/markAncestors.ts`) oder den Zustand als
+Eigenschaft an den Vorfahren schreiben und beim Kind mit `var()` lesen.
+
+**Hänger in WebKit (26. 12. 2026):** Kommt ein Stylesheet an, während eine Einblendung mit `position-try-fallbacks` offen
+ist (Tooltip, Menü), bleibt WebKit in einer Endlosschleife stehen. `shell/stylesLoading.ts` nimmt den Einblendungen so
+lange die Ausweichplätze; eigenes CSS darf `position-try-fallbacks` dort nicht wieder setzen (`e2e/hangs.spec.ts`).
 
 ## 7 · Umstellung
 

@@ -147,6 +147,9 @@ export class EditorController {
 
   /** Der Text des Blocks kam von außen (anderes Fenster, Sync, Agent): die Schreibmarke bleibt an ihrer Stelle im Satz. */
   textArrived(id: string, next: string) {
+    // Mit Echtzeit-Text kommt der Text über Yjs, und die Schreibmarke ist schon mitgewandert (`shiftCaret`). Der Record
+    // vom Server hinkt hinterher: An ihm verschoben, landete das Getippte ein paar Zeichen zu weit links.
+    for (const live of this.store.liveText) if (live(id)) return;
     const old = this.shown.get(id);
     if (this.caret?.id !== id || old === undefined || old === next) return;
     // `stay`: schreiben beide am selben Ende, bleiben zwei Wörter – sonst wechselten sich die Buchstaben ab
@@ -217,8 +220,11 @@ export class EditorController {
     this.selected = [];
     this.changed();
   }
+  private selectedIn: { list: readonly string[]; set: ReadonlySet<string> } | undefined;
   isSelected(id: string) {
-    return this.selected.includes(id);
+    // Jede Blockzeile fragt bei jeder Änderung der Auswahl: nicht je Zeile die ganze Liste durchsuchen (⌘A)
+    if (this.selectedIn?.list !== this.selected) this.selectedIn = { list: this.selected, set: new Set(this.selected) };
+    return this.selectedIn.set.has(id);
   }
 
   /** Blockauswahl von `anchor` bis `head` (sichtbare Reihenfolge). */

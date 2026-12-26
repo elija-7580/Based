@@ -18,19 +18,20 @@ const rowIDOf = (e: { target: EventTarget }) => (e.target as Element).closest?.<
 /** Hier gehören Klick und Buchstabe dem Feld. */
 const OWN = "input, textarea, select, a, [contenteditable=true], .dbui-popover, [role=menu], [role=dialog]";
 
-/** `order`: die Zeilen in der Reihenfolge, in der sie zu sehen sind. `onDone`: E mit einer Auswahl. */
-export function useRowPick(order: readonly string[], enabled: boolean, onDone?: (ids: string[]) => void): RowPick {
+/** `order`: die Zeilen in der Reihenfolge, in der sie zu sehen sind (erst gefragt, wenn etwas gewählt wird). `onDone`: E mit einer Auswahl. */
+export function useRowPick(order: () => readonly string[], enabled: boolean, onDone?: (ids: string[]) => void): RowPick {
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set());
   const anchor = useRef<string | undefined>(undefined);
-  const ids = useMemo(() => (picked.size ? order.filter((id) => picked.has(id)) : []), [order, picked]);
+  const ids = useMemo(() => (picked.size ? order().filter((id) => picked.has(id)) : []), [order, picked]);
   // Gelöschte oder herausgefilterte Zeilen fallen aus der Auswahl und kommen nicht unbemerkt zurück.
   useEffect(() => { if (picked.size !== ids.length) setPicked(new Set(ids)); }, [ids, picked]);
   const clear = () => { setPicked(new Set()); anchor.current = undefined; };
   const mark = (id: string, range: boolean) => {
-    const a = range && anchor.current ? order.indexOf(anchor.current) : -1, b = order.indexOf(id);
+    const ids = range ? order() : [];
+    const a = anchor.current ? ids.indexOf(anchor.current) : -1, b = ids.indexOf(id);
     setPicked((old) => {
       const next = new Set(old);
-      if (a >= 0 && b >= 0) for (const x of order.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(x);
+      if (a >= 0 && b >= 0) for (const x of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(x);
       else if (range || !next.delete(id)) next.add(id);
       return next;
     });
@@ -53,7 +54,7 @@ export function useRowPick(order: readonly string[], enabled: boolean, onDone?: 
       onKeyDownCapture(e) {
         if (e.nativeEvent.isComposing || e.altKey || (e.target as Element).closest(OWN)) return;
         const key = e.key.length === 1 ? e.key.toLowerCase() : e.key, mod = e.metaKey || e.ctrlKey, id = rowIDOf(e);
-        if (mod && !e.shiftKey && key === "a") setPicked(new Set(order));
+        if (mod && !e.shiftKey && key === "a") setPicked(new Set(order()));
         else if (mod) return;
         else if (key === "x" && id) { if (!e.repeat) mark(id, e.shiftKey); }
         else if (key === "Escape" && ids.length) clear();

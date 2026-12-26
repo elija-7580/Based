@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { dateText } from "@based/core";
 import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { TaskAssignment } from "./TaskAssignment.js";
@@ -374,7 +375,7 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
   const bars = buckets(a, metric);
   const peak = Math.max(...bars.map((b) => b.value), 0) || 1;
   const mid = Math.floor(bars.length / 2);
-  const day = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+  const day = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   return (
     <section className="team-stats" aria-label="Analytics" data-testid="team-analytics">
       <p className="t-desc">What your agents did in the last {a.days.length} days: tasks, routines and work the main agent planned. Chats are not counted.</p>

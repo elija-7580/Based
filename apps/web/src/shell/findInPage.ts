@@ -17,10 +17,22 @@ function visible(el: Element): boolean {
 export function findRanges(root: Element, query: string, limit = MAX_MATCHES): Range[] {
   if (!query) return [];
   const doc = root.ownerDocument;
+  // Textknoten teilen sich fast alle Vorfahren: jedes Element nur einmal prüfen statt je Textknoten die ganze Kette.
+  const skipped = new Map<Element, boolean>(), blocks = new Map<Element, Element | null>();
+  const skip = (el: Element): boolean => {
+    let v = skipped.get(el);
+    if (v === undefined) skipped.set(el, (v = el.matches(SKIP) || (!!el.parentElement && skip(el.parentElement))));
+    return v;
+  };
+  const blockOf = (el: Element): Element | null => {
+    let v = blocks.get(el);
+    if (v === undefined) blocks.set(el, (v = el.matches(BLOCK) ? el : el.parentElement ? blockOf(el.parentElement) : null));
+    return v;
+  };
   const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
     acceptNode(n) {
       const p = n.parentElement;
-      if (!p || !n.nodeValue || p.closest(SKIP)) return NodeFilter.FILTER_REJECT;
+      if (!p || !n.nodeValue || skip(p)) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     },
   });
@@ -54,7 +66,7 @@ export function findRanges(root: Element, query: string, limit = MAX_MATCHES): R
     }
   };
   for (let n = walker.nextNode() as Text | null; n && out.length < limit; n = walker.nextNode() as Text | null) {
-    const block = n.parentElement!.closest(BLOCK) ?? n.parentElement!;
+    const block = blockOf(n.parentElement!) ?? n.parentElement!;
     if (block !== groupBlock) {
       flush();
       groupBlock = block;

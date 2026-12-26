@@ -85,8 +85,15 @@ export function foldWithMap(text: string): { folded: string; starts: Uint32Array
 export function findInText(text: string, query: string, limit = 10_000): TextMatch[] {
   const q = foldWithMap(query).folded;
   if (!q || !text) return [];
-  const { folded, starts, ends } = foldWithMap(text);
   const out: TextMatch[] = [];
+  // Reines ASCII faltet Zeichen für Zeichen auf sich selbst: Stellen bleiben, wie sie sind, ohne Tabelle.
+  // eslint-disable-next-line no-control-regex
+  if (/^[\x00-\x7f]*$/.test(text)) {
+    const plain = text.toLowerCase();
+    for (let at = plain.indexOf(q); at >= 0 && out.length < limit; at = plain.indexOf(q, at + q.length)) out.push({ start: at, end: at + q.length });
+    return out;
+  }
+  const { folded, starts, ends } = foldWithMap(text);
   for (let at = folded.indexOf(q); at >= 0 && out.length < limit; at = folded.indexOf(q, at + q.length)) {
     out.push({ start: starts[at]!, end: ends[at + q.length - 1]! });
   }

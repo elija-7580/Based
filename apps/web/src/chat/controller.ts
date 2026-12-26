@@ -1067,6 +1067,3 @@ export class ChatController {
 export function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
-
-/** Summen und Turns des offenen Chats (für die Anzeige). */
-export const transcriptOf = (events: readonly StoredChatEvent[]) => foldTranscript(events);

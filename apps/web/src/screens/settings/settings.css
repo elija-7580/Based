@@ -104,7 +104,7 @@
 .settings-group > :is(dialog, [hidden]) { padding: 0; border: 0; }
 .settings-group:last-child, .settings-links { border-block-end: 1px solid var(--line); }
 .settings-links { border-block-start: 1px solid var(--line); }
-.settings-links > * + * { border-block-start: 1px solid var(--line); }
+.settings-links > :where(:not(:first-child)) { border-block-start: 1px solid var(--line); }
 .settings-links .astryx-list-item { padding-inline: 0; border-radius: 0; }
 /* Die ganze Zeile ist klickbar, also auch ihr Satz mindestens 14 px (elements.md, Abschnitt 3). */
 .settings-links button span { font-size: var(--type-label-size); }

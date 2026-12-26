@@ -102,6 +102,24 @@ describe("Serverstart und Verlauf", () => {
     expect(b.persistence.metaInt(PULLED_KEY)).toBe(before);
   });
 
+  it("fehlt die Kennung in einer Antwort, obwohl der Server eine genannt hat, löscht der Voll-Pull nichts", async () => {
+    const server = new FakeServer(), older = new FakeServer();
+    const a = device("A"), b = device("B");
+    for (const id of ["p1", "p2"]) create(a, id);
+    await client(a, server).syncOnce();
+    let swap = false;
+    const f: typeof fetch = async (input, init) => {
+      const old = swap && url(input).pathname === "/sync/v2/pull";
+      const body = (await (await (old ? older : server).fetch(input, init)).json()) as object;
+      return new Response(JSON.stringify(old ? body : { ...body, boot: "one" }), { status: 200 });
+    };
+    await client(b, server, { fetch: f }).syncOnce();
+    b.persistence.setMeta(FULL_PULL_OWED_KEY, "1");
+    swap = true;
+    await expect(client(b, server, { fetch: f }).syncOnce()).rejects.toThrow(/restarted/);
+    expect(has(b.store, "p1", "p2")).toEqual(["p1", "p2"]);
+  });
+
   it("ein gewöhnlicher Neustart des Servers während der Runde: dieselbe Runde fängt von selbst noch einmal an", async () => {
     const server = new FakeServer();
     let boot = "one", restart = true;
@@ -431,6 +449,18 @@ describe("Speicher", () => {
     expect(() => revertPropertyRecords(db)).toThrow(/can't be read/);
     expect(count()).toBe(before);
     db.run("UPDATE records SET data = ? WHERE kind = 'property' AND id = ?", [id.data!, id.id!]);
+    expect(revertPropertyRecords(db)).toBe(1);
+  });
+
+  it("der Rückweg hält an, wenn die Datenbank einer Spalte hier fehlt, aber nicht gelöscht ist", () => {
+    const db = openNodeDatabase();
+    const { store } = openWorkspace(db, { node: "A", propertyRecords: true });
+    const { databaseID } = createDatabase(store, { parent: "w", title: "Tasks" });
+    const row = db.all("SELECT data FROM records WHERE kind = 'database'")[0]!;
+    db.run("DELETE FROM records WHERE kind = 'database'", []);
+    expect(() => revertPropertyRecords(db)).toThrow(/missing on this device/);
+    expect(Number(db.all("SELECT count(*) AS n FROM records WHERE kind = 'property'")[0]!.n)).toBeGreaterThan(0);
+    db.run("INSERT INTO records VALUES('database', ?, ?)", [databaseID, row.data!]);
     expect(revertPropertyRecords(db)).toBe(1);
   });
 });
