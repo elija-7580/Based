@@ -1,13 +1,14 @@
 // BSD-317: Inhalt EINER Seite – aus dem ZIP-Export (schnell, ohne Ratenlimit) oder, wo das ZIP nichts Aktuelles hat,
 // gezielt über die API. Beide Wege liefern dieselbe Form: die Blöcke unter der Seite, mit Platzhaltern (`page`,
 // `databaseInline`) an den Stellen, an denen Unterseiten und Datenbanken stehen. `commitHybridContent` setzt sie ein.
-import type { BlockProps } from "../../model/records.js";
+import type { BlockProps, DatabaseView } from "../../model/records.js";
 import { ImportBuilder, type AssetSink, type ImportBuilderWire } from "../builder.js";
-import { NotionHTMLImporter } from "../notion-html.js";
+import { NotionHTMLImporter, SHALLOW_SOURCE_KEY } from "../notion-html.js";
 import type { NotionClient } from "../notion-api/client.js";
-import { NotionCrawler } from "../notion-api/crawler.js";
+import { at, jstr, nid, NotionCrawler } from "../notion-api/crawler.js";
 import { mapNotionSnapshot } from "../notion-api/mapper.js";
 import type { NotionExportIndex } from "./export-index.js";
+import type { LinkedDatabases } from "./linked.js";
 import type { HybridSource } from "./structure.js";
 
 export interface HybridPageContent {
@@ -23,6 +24,8 @@ export interface HybridPageContent {
   failed?: string;
   /** Die Seite gibt es in Notion nicht mehr (oder sie ist nicht mehr geteilt): nicht noch einmal versuchen. */
   gone?: boolean;
+  /** Verknüpfte Datenbanken auf der Seite: Platzhalter-ID → Ansichten, wie sie in Notion eingestellt sind. */
+  linked?: Record<string, DatabaseView[]>;
   warnings: string[];
 }
 
@@ -59,8 +62,22 @@ export function readZipPageContent(index: NotionExportIndex, pageID: string, opt
   return out;
 }
 
+/** Holt die Ansichten der verknüpften Datenbanken, die der Inhalt aus dem Export nennt. */
+export async function addLinkedViews(content: HybridPageContent, linked: LinkedDatabases): Promise<HybridPageContent> {
+  const found: Record<string, DatabaseView[]> = {};
+  for (const b of content.builder.blocks) {
+    if (b.type !== "databaseInline") continue;
+    const source = (b as Record<string, unknown>)[SHALLOW_SOURCE_KEY];
+    // Zeilen aus dem eigenen Ordner: die Datenbank selbst, keine Verknüpfung.
+    if (source === b.id) continue;
+    const views = await linked.views(b.id, typeof source === "string" ? source : undefined);
+    if (views !== undefined) found[b.id] = views;
+  }
+  return Object.keys(found).length > 0 ? { ...content, linked: found } : content;
+}
+
 /** Holt den Inhalt einer Seite über die API (`blocks/{id}/children`, mit verschachtelten Blöcken; ohne Unterseiten). */
-export async function fetchApiPageContent(client: NotionClient, pageID: string, opts: { assets?: AssetSink | undefined; downloadFiles?: boolean | undefined; now?: (() => number) | undefined } = {}): Promise<HybridPageContent> {
+export async function fetchApiPageContent(client: NotionClient, pageID: string, opts: { assets?: AssetSink | undefined; downloadFiles?: boolean | undefined; now?: (() => number) | undefined; linked?: LinkedDatabases | undefined } = {}): Promise<HybridPageContent> {
   const crawler = new NotionCrawler(client, { rowContent: false, followRelations: false, downloadFiles: opts.downloadFiles ?? true, subpages: false, maxConcurrent: 3, followDatabases: false, strict: true });
   const snap = await crawler.crawlContent([pageID]);
   const failed = snap.warnings.find((w) => w.startsWith(`Content of ${pageID}`));
@@ -68,7 +85,7 @@ export async function fetchApiPageContent(client: NotionClient, pageID: string, 
   snap.pages.set(pageID, { object: "page", id: pageID, properties: {} });
   snap.roots = [{ page: pageID }];
   const builder = new ImportBuilder({ createdBy: null, now: opts.now });
-  mapNotionSnapshot(snap, builder);
+  mapNotionSnapshot(snap, builder, { assumeImported: true });
   if (opts.assets) builder.resolveAssets(opts.assets);
   // Datenbanken im Inhalt sind hier nur Platzhalter; dass sie „nicht gelesen“ wurden, ist kein Befund.
   const warnings = builder.warnings.filter((w) => !w.startsWith("Database “") && w !== failed);
@@ -77,6 +94,18 @@ export async function fetchApiPageContent(client: NotionClient, pageID: string, 
     // Mit `strict` bleibt hier nur „nicht gefunden / nicht mehr geteilt“ – erneutes Holen hilft nicht.
     out.failed = failed ?? `Content of ${pageID} couldn't be read`;
     out.gone = true;
+  }
+  if (opts.linked) {
+    const found: Record<string, DatabaseView[]> = {};
+    for (const kids of snap.children.values()) {
+      for (const k of kids) {
+        const id = nid(at(k, "id"));
+        if (id === undefined || jstr(at(k, "type")) !== "child_database") continue;
+        const views = await opts.linked.views(id);
+        if (views !== undefined) found[id] = views;
+      }
+    }
+    if (Object.keys(found).length > 0) out.linked = found;
   }
   return out;
 }

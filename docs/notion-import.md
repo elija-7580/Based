@@ -73,8 +73,10 @@ Die Größe der Testwelt in `packages/core/test/fixtures/notion-exit.ts` beträg
 | Rollup | Eigene Berechnung bei bekannter Relation, Zielspalte und Funktion. Sonst Wert oder Text. | „Rollup imported as values only“ und fehlende Ziele prüfen. |
 | Erstellt und geändert, jeweils Zeit und Person | Metadaten des Seitenblocks, angezeigt über Systemspalten | Kein Versionsverlauf. Spätere Änderungen in Based aktualisieren die Bearbeitungsdaten. |
 | Unique ID, Button | Nummer mit Präfix. Knopfspalte ohne Notion-Aktion. | „Button actions ignored“ nennt die Spalten. Aktionen und Automationen separat einrichten. |
-| Eingebettete und verknüpfte Datenbanken | Eigene Datenbank mit Ansichten. Erkannter zusätzlicher Verweis als Tabelle derselben Datenbank. | Bei einer verknüpften Ansicht können Layout, Filter, Sortierung und Spalten abweichen. Unbekannte Zuordnungen erscheinen im Bericht. |
+| Eingebettete und verknüpfte Datenbanken | Eigene Datenbank mit Ansichten. Verknüpfte Datenbanken zeigen dieselbe Quelle mit ihren eigenen Ansichten aus Notion: Name, Layout, Spalten, Filter samt Schnellfiltern, Sortierung und Gruppen. | Von Hand sortierte und ausgeblendete Gruppen sowie das Symbol einer Ansicht nennt die API nicht. „Diese Woche“ und „dieser Monat“ werden zu mitlaufenden Zeiträumen. Lässt sich eine Ansicht nicht lesen, erscheint eine Tabelle; unbekannte Zuordnungen stehen im Bericht. |
 | Toggle, Callout, Spalten, Embed | Aufklappbarer Inhalt, Hinweis, Spalten, Einbettungsadresse soweit im HTML erkennbar | Breiten und externe Darstellung kontrollieren. Ein eingebetteter Dienst bleibt extern. |
+| Reiter (Tabs) | Je Reiter ein Toggle mit Namen und vollem Inhalt (Weg über die API) | Based hat keinen Reiter-Block. Knöpfe („Button“) gibt die API nicht heraus. |
+| Links auf Notion-Seiten | Führen zur Seite in Based, auch von `app.notion.com`. Ziele außerhalb des Imports bleiben Links zu Notion. | Seiten, die erst später geteilt werden, brauchen einen neuen vollen Lauf. |
 | Synchronisierter Block | HTML kann nur eine Textkopie enthalten. Die API kennt teilweise die Quelle. | Synchronisierung zwischen Kopien nicht voraussetzen. |
 | Kommentare, Vorlagen | Im HTML sichtbarer Text kann im Seiteninhalt stehen. | Keine Übernahme als Diskussion mit Autor, Antworten und Status. Keine ausführbaren Datenbankvorlagen. Wichtige Diskussionen sichern und Vorlagen neu anlegen. |
 
@@ -84,6 +86,9 @@ Der Abschlussdialog zeigt allgemeine Grenzen auch dann, wenn die API keine Liste
 
 ## Bekannte Grenzen
 
+- Ändert sich eine Seite in Notion, setzt der nächste Lauf ihren Inhalt neu ein. Die Ansichten verknüpfter Datenbanken
+  darauf bleiben dabei so, wie sie in Based stehen; Änderungen an diesen Ansichten in Notion kommen nicht nach.
+- ZIP-Dateien, die in Notion an einer Seite hängen, bleiben Anhänge und werden nicht ausgepackt.
 - Die Reihenfolge von Unterseiten ist bis zum Laden des Elterninhalts vorläufig (nach Erstellzeit).
 - Die Reihenfolge der obersten Seiten kennt weder die API noch der Dateiname; sie kommen in Suchreihenfolge.
 - In Notion Gelöschtes erkennt nur ein voller Lauf, nicht der Delta-Abgleich.

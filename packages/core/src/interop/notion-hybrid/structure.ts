@@ -175,7 +175,7 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
   if (snap.pages.size || snap.databases.size) {
     builder.notes.unshift(
       "Comments and template behavior are not imported. Save discussions and check templates in Notion.",
-      "Linked views and synced blocks may become links or static content. Check filters, embeds, columns and page order.",
+      "Synced blocks may become links or static content, tabs become toggles. Check linked views, filters, embeds, columns and page order.",
       "People are names. Permissions and edit history are not copied. Date ranges retain instants, not named time zones.",
       "External URLs and expired links may stop working. Check files, icons and covers. Formatting and number formats may differ.",
     );

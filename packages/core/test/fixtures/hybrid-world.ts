@@ -19,7 +19,11 @@ export type Body =
   | { t: "toggle"; id: string; text: string; children: Body[] }
   | { t: "sub"; id: string }
   | { t: "db"; id: string }
-  | { t: "link"; id: string };
+  | { t: "link"; id: string }
+  /** Verknüpfte Datenbank: eigener Container, Zeilen und Ansichten einer Datenbank auf einer anderen Seite. */
+  | { t: "linked"; id: string; db: string; views: JSONValue[] }
+  /** Beliebiger API-Block; im Export steht `html`. */
+  | { t: "raw"; id: string; type: string; body: JSONValue; children?: Body[]; html?: string };
 
 export interface WPage {
   id: string;
@@ -69,6 +73,14 @@ export class World {
   /** Nach so vielen Anfragen bricht das Netz ab (Abbruch-Tests). */
   failAfter: number | undefined;
   total = 0;
+  /** `false`: die API nennt die Ansichten verknüpfter Container nur über ihre Datenquelle. */
+  viewsByLinkedContainer = true;
+
+  /** Alle verknüpften Datenbanken im Inhalt. */
+  private linked(): (Body & { t: "linked" })[] {
+    const walk = (list: Body[]): (Body & { t: "linked" })[] => list.flatMap((b) => (b.t === "linked" ? [b] : "children" in b ? walk(b.children ?? []) : []));
+    return [...this.pages.values()].flatMap((p) => walk(p.body));
+  }
 
   page(id: string, title: string, o: Partial<WPage> = {}): WPage {
     const p: WPage = { id, title, created: "2026-01-05T09:30:00.000Z", edited: "2026-10-01T08:00:00.000Z", body: [], inZip: true, shared: true, ...o };
@@ -116,6 +128,8 @@ export class World {
         case "toggle": return { ...base(b.id, "toggle", b.children.length > 0), toggle: { rich_text: rt(b.text), color: "default" } };
         case "sub": return { ...base(b.id, "child_page", false), child_page: { title: this.pages.get(b.id)?.title ?? "" } };
         case "db": return { ...base(b.id, "child_database", false), child_database: { title: this.databases.get(b.id)?.title ?? "" } };
+        case "linked": return { ...base(b.id, "child_database", false), child_database: { title: "" } };
+        case "raw": return { ...base(b.id, b.type, (b.children?.length ?? 0) > 0), [b.type]: b.body };
         case "link": return { ...base(uid(0xee, [...b.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 99991, 7)), "link_to_page", false), link_to_page: { type: "page_id", page_id: b.id } };
       }
     });
@@ -125,8 +139,8 @@ export class World {
     for (const p of this.pages.values()) {
       const walk = (list: Body[]): Body | undefined => {
         for (const b of list) {
-          if (b.id === id && b.t !== "sub" && b.t !== "db" && b.t !== "link") return b;
-          if (b.t === "toggle") { const r = walk(b.children); if (r) return r; }
+          if (b.id === id && b.t !== "sub" && b.t !== "db" && b.t !== "link" && b.t !== "linked") return b;
+          if (b.t === "toggle" || b.t === "raw") { const r = walk(b.children ?? []); if (r) return r; }
         }
         return undefined;
       };
@@ -168,7 +182,7 @@ export class World {
       const p = this.pages.get(id);
       if (p) return p.shared ? list(this.blocksOf(p.body), cursor) : undefined;
       const blk = this.findBlock(id);
-      if (blk && blk.body.t === "toggle") return list(this.blocksOf(blk.body.children), cursor);
+      if (blk && (blk.body.t === "toggle" || blk.body.t === "raw")) return list(this.blocksOf(blk.body.children ?? []), cursor);
       return undefined;
     }
     if (method === "GET" && parts[0] === "blocks" && parts.length === 2) {
@@ -198,9 +212,19 @@ export class World {
     if (parts[0] === "views") {
       if (method === "GET" && parts.length === 1) {
         this.count("views");
+        const refs = (views: JSONValue[]) => list(views.map((v) => ({ object: "view", id: (v as { id: string }).id })));
+        const source = query.get("data_source_id");
+        if (source !== null) {
+          const own = [...this.databases.values()].find((x) => x.ds === source);
+          return own ? refs([...own.views, ...this.linked().filter((l) => l.db === own.id).flatMap((l) => l.views)]) : undefined;
+        }
+        const l = this.linked().find((x) => x.id === query.get("database_id"));
+        if (l) return this.viewsByLinkedContainer ? refs(l.views) : undefined;
         const d = this.databases.get(query.get("database_id") ?? "");
-        return d ? list(d.views.map((v) => ({ object: "view", id: (v as { id: string }).id }))) : undefined;
+        return d ? refs(d.views) : undefined;
       }
+      const lv = this.linked().flatMap((l) => l.views).find((v) => (v as { id: string }).id === parts[1]);
+      if (lv && method === "GET" && parts.length === 2) { this.count("view"); return lv; }
       const d = [...this.databases.values()].find((x) => x.views.some((v) => (v as { id: string }).id === parts[1]));
       if (!d) return undefined;
       if (method === "GET" && parts.length === 2) { this.count("view"); return d.views.find((v) => (v as { id: string }).id === parts[1]); }
@@ -274,6 +298,8 @@ export class World {
       switch (b.t) {
         case "p": return `<p id="${b.id}" class="">${esc(b.text)}</p>`;
         case "toggle": return `<ul id="${b.id}" class="toggle"><li><details open=""><summary>${esc(b.text)}</summary>${this.html(b.children, from)}</details></li></ul>`;
+        case "raw": return b.html ?? "";
+        case "linked": { const d = this.databases.get(b.db)!; return `<div id="${b.id}" class="collection-content"><h4 class="collection-title">${esc(d.title)}</h4>${this.table(d, from)}</div>`; }
         case "sub": case "link": { const p = this.pages.get(b.id); return p && p.inZip ? `<figure class="link-to-page"><a href="${this.href(from, this.pathOf(b.id))}">${esc(p.title)}</a></figure>` : ""; }
         case "db": {
           const d = this.databases.get(b.id)!;

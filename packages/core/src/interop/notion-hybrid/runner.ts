@@ -12,7 +12,8 @@ import type { AssetSink } from "../builder.js";
 import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
 import { ImportCancelled } from "../zip.js";
 import { commitHybridContent, commitHybridStructure, hybridPending, hybridStructureToWire, type HybridContentResult, type HybridPendingPage, type HybridStructureResult, type HybridStructureWire } from "./commit.js";
-import { fetchApiPageContent, readZipPageContent, type HybridPageContent } from "./content.js";
+import { addLinkedViews, fetchApiPageContent, readZipPageContent, type HybridPageContent } from "./content.js";
+import { LinkedDatabases } from "./linked.js";
 import { HybridImportError, type NotionExportIndex } from "./export-index.js";
 import { crawlHybridStructure, type HybridDeviation, type HybridDeviationKind } from "./structure.js";
 
@@ -226,6 +227,7 @@ export class HybridNotionImport {
     const s = this.state;
     const queue = await this.target.pending();
     const total = Math.max(queue.length, 1);
+    const linked = new LinkedDatabases(this.client);
     let done = 0;
     const zip: HybridPendingPage[] = [];
     const api: HybridPendingPage[] = [];
@@ -264,7 +266,8 @@ export class HybridNotionImport {
       const size = Math.max(1, this.options.zipBatch ?? 40);
       while (zip.length > 0) {
         this.checkCancel();
-        const batch = take(zip, size).map((p) => readZipPageContent(index, p.id, { assets: this.assets }) ?? ({ pageID: p.id, source: "zip", builder: emptyWire(), failed: "not in the export", warnings: [] } satisfies HybridPageContent));
+        const read = take(zip, size).map((p) => readZipPageContent(index, p.id, { assets: this.assets }) ?? ({ pageID: p.id, source: "zip", builder: emptyWire(), failed: "not in the export", warnings: [] } satisfies HybridPageContent));
+        const batch = await Promise.all(read.map((c) => addLinkedViews(c, linked)));
         await apply(batch);
         report(queue.find((q) => q.id === batch[batch.length - 1]!.pageID)?.title ?? "");
         await (this.options.yield?.() ?? Promise.resolve());
@@ -277,13 +280,14 @@ export class HybridNotionImport {
         if (api.length === 0) { if (zip.length === 0 || this.index === undefined) break; await tick(); continue; }
         this.checkCancel();
         const pages = take(api, n);
-        const batch = await Promise.all(pages.map((p) => fetchApiPageContent(this.client, p.id, { assets: this.assets, downloadFiles: this.options.downloadFiles })));
+        const batch = await Promise.all(pages.map((p) => fetchApiPageContent(this.client, p.id, { assets: this.assets, downloadFiles: this.options.downloadFiles, linked })));
         await apply(batch);
         report(pages[pages.length - 1]!.title);
       }
     };
     await Promise.all([zipLane(), apiLane()]);
-    if (api.length > 0) { this.checkCancel(); await apiLaneDrain(api, take, apply, this.client, this.assets, this.options, () => this.checkCancel()); }
+    if (api.length > 0) { this.checkCancel(); await apiLaneDrain(api, take, apply, this.client, this.assets, this.options, linked, () => this.checkCancel()); }
+    for (const n of linked.notes) if (!s.warnings.includes(n)) s.warnings.push(n);
     report("");
   }
 }
@@ -291,11 +295,11 @@ export class HybridNotionImport {
 const tick = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
 async function apiLaneDrain(api: HybridPendingPage[], take: (l: HybridPendingPage[], n: number) => HybridPendingPage[], apply: (b: HybridPageContent[]) => Promise<void>,
-                            client: NotionClient, assets: AssetSink | undefined, options: HybridImportOptions, check: () => void) {
+                            client: NotionClient, assets: AssetSink | undefined, options: HybridImportOptions, linked: LinkedDatabases, check: () => void) {
   while (api.length > 0) {
     check();
     const pages = take(api, Math.max(1, options.apiConcurrency ?? 3));
-    await apply(await Promise.all(pages.map((p) => fetchApiPageContent(client, p.id, { assets, downloadFiles: options.downloadFiles }))));
+    await apply(await Promise.all(pages.map((p) => fetchApiPageContent(client, p.id, { assets, downloadFiles: options.downloadFiles, linked }))));
   }
 }
 

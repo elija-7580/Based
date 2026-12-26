@@ -242,7 +242,14 @@ export class NotionCrawler {
           break;
         }
         case "database": {
-          const d = await c.get(`databases/${job.id}`);
+          let d: JSONValue;
+          try { d = await c.get(`databases/${job.id}`); }
+          catch (e) {
+            // Verknüpfte Datenbanken gibt die API nicht heraus, wohl aber ihre Ansichten samt Quelle.
+            const linked = isMissing(e) ? await this.linkedContainer(job.id) : undefined;
+            if (linked === undefined) throw e;
+            d = linked;
+          }
           o.databases.push(d);
           this.filesOfPage(d, o);
           for (const ds of jarr(at(d, "data_sources"))) { const id = nid(at(ds, "id")); if (id) o.next.push({ k: "dataSource", id }); }
@@ -333,6 +340,14 @@ export class NotionCrawler {
     o.warnings.push(`Couldn't open ${id} — is it shared with the integration (••• → Connections)? ${last instanceof Error ? last.message : ""}`);
   }
 
+  /** Ersatz-Objekt für eine verknüpfte Datenbank: Inline-Container mit den Quellen, die seine Ansichten zeigen. */
+  private async linkedContainer(id: string): Promise<JSONValue | undefined> {
+    const views = await readContainerViews(this.client, id, (e) => { if (this.fatal(e)) throw e; }).catch((e: unknown) => { if (!isMissing(e)) throw e; return [] as JSONValue[]; });
+    const sources = [...new Set(views.flatMap((v) => { const ds = nid(at(v, "data_source_id")); return ds ? [ds] : []; }))];
+    if (sources.length === 0) return undefined;
+    return { object: "database", id, is_inline: true, title: [], data_sources: sources.map((x) => ({ id: x })) };
+  }
+
   private async views(dbID: string, o: Outcome): Promise<void> {
     let refs: JSONValue[];
     try { refs = await this.client.paginateGet("views", { database_id: dbID }); }
@@ -341,33 +356,11 @@ export class NotionCrawler {
       o.warnings.push(`Views of database ${dbID} unavailable (${e instanceof Error ? e.message : String(e)}); a default table view is used.`);
       return;
     }
-    const full: JSONValue[] = [];
-    for (const r of refs) {
-      const vid = jstr(at(r, "id"));
-      if (!vid) continue;
-      try { full.push(await this.client.get(`views/${vid}`)); }
-      catch (e) {
-        if (this.fatal(e)) throw e;
-        o.warnings.push(`View ${jstr(at(r, "name")) ?? vid} of database ${dbID} couldn't be read (${e instanceof Error ? e.message : String(e)}).`);
-      }
-    }
-    // Dashboards: jede Widget-Ansicht laden, und die Datenbanken mitnehmen, die Widgets zeigen.
-    const have = new Set(full.flatMap((v) => { const id = nid(at(v, "id")); return id ? [id] : []; }));
-    for (const v of [...full]) {
-      if (at(v, "type") !== "dashboard") continue;
-      for (const row of jarr(at(v, "configuration", "rows"))) {
-        for (const w of jarr(at(row, "widgets"))) {
-          const wid = nid(at(w, "view_id"));
-          if (!wid || have.has(wid)) continue;
-          have.add(wid);
-          try { full.push(await this.client.get(`views/${wid}`)); }
-          catch (e) {
-            if (this.fatal(e)) throw e;
-            o.warnings.push(`Dashboard widget ${wid} couldn't be read (${e instanceof Error ? e.message : String(e)}).`);
-          }
-        }
-      }
-    }
+    const full = await readViews(this.client, refs, (e, what) => {
+      if (this.fatal(e)) throw e;
+      o.warnings.push(`${what} of database ${dbID} couldn't be read (${e instanceof Error ? e.message : String(e)}).`);
+    });
+    // Datenbanken mitnehmen, die Widgets zeigen.
     for (const v of full) {
       if (nid(at(v, "dashboard_view_id")) === undefined) continue;
       const other = nid(at(v, "parent", "database_id"));
@@ -472,6 +465,43 @@ export class NotionCrawler {
       }
     }
   }
+}
+
+/** „Gibt es nicht / nicht geteilt / keine echte Datenbank“ – im Gegensatz zu Netz- und Serverfehlern. */
+export const isMissing = (e: unknown): boolean =>
+  e instanceof NotionAPIError && (e.kind === "notFound" || e.kind === "restricted" || (e.kind === "http" && e.status === 400));
+
+/** Volle Ansichten zu einer Liste von Verweisen, bei Dashboards samt ihren Widget-Ansichten. */
+async function readViews(client: NotionClient, refs: readonly JSONValue[], onError: (e: unknown, what: string) => void): Promise<JSONValue[]> {
+  const full: JSONValue[] = [];
+  for (const r of refs) {
+    const vid = jstr(at(r, "id"));
+    if (!vid) continue;
+    try { full.push(await client.get(`views/${vid}`)); } catch (e) { onError(e, `View ${jstr(at(r, "name")) ?? vid}`); }
+  }
+  const have = new Set(full.flatMap((v) => { const id = nid(at(v, "id")); return id ? [id] : []; }));
+  for (const v of [...full]) {
+    if (at(v, "type") !== "dashboard") continue;
+    for (const row of jarr(at(v, "configuration", "rows"))) {
+      for (const w of jarr(at(row, "widgets"))) {
+        const wid = nid(at(w, "view_id"));
+        if (!wid || have.has(wid)) continue;
+        have.add(wid);
+        try { full.push(await client.get(`views/${wid}`)); } catch (e) { onError(e, `Dashboard widget ${wid}`); }
+      }
+    }
+  }
+  return full;
+}
+
+/** Ansichten eines Containers – auch einer verknüpften Datenbank, die `databases/{id}` nicht herausgibt. */
+export async function readContainerViews(client: NotionClient, container: string, onError: (e: unknown, what: string) => void): Promise<JSONValue[]> {
+  return readViews(client, await client.paginateGet("views", { database_id: container }), onError);
+}
+
+/** Alle Ansichten einer Datenquelle, auch die auf anderen Seiten; der Container steht in `parent.database_id`. */
+export async function readSourceViews(client: NotionClient, dataSource: string, onError: (e: unknown, what: string) => void): Promise<JSONValue[]> {
+  return readViews(client, await client.paginateGet("views", { data_source_id: dataSource }), onError);
 }
 
 function describeJob(j: Job): string {

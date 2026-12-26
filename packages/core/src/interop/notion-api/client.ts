@@ -203,6 +203,13 @@ export class NotionClient {
   }
 }
 
+/** Link auf eine Notion-Adresse (notion.so, notion.site, app.notion.com, auch eigene Unterdomänen). */
+export function isNotionHost(href: string): boolean {
+  let host: string;
+  try { host = new URL(href).hostname.toLowerCase(); } catch { return false; }
+  return ["notion.so", "notion.site", "notion.com"].some((d) => host === d || host.endsWith("." + d));
+}
+
 /** Was importiert wird: Link oder ID einer Seite/Datenbank (notion.so, notion.site, app.notion.com). */
 export function notionTarget(raw: string): string | undefined {
   const s = raw.trim();

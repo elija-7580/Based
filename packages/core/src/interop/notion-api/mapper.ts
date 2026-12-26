@@ -12,10 +12,12 @@ import { formatDateValue } from "../../store/conversion.js";
 import { DASHBOARD_COLUMNS, evenWidths } from "../../store/database-ops.js";
 import { FIRST_KEY, keyBetween } from "../../sortkeys.js";
 import { ZERO_STAMP } from "../../hlc.js";
-import type { ImportBuilder, AssetRef } from "../builder.js";
-import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "../importids.js";
+import { ImportBuilder, type AssetRef } from "../builder.js";
+import { derivedID, notionUUID, removingPercentEncoding } from "../importids.js";
+import { isNotionHost, notionTarget } from "./client.js";
+import { localizedStandardCompare } from "../../query/value.js";
 import { normalize, toRichText, type Marks, type Run } from "../runs.js";
-import { at, jarr, jobj, jstr, nid, notionFileKey, notionTitle, type NotionSnapshot } from "./crawler.js";
+import { at, emptySnapshot, jarr, jobj, jstr, nid, notionFileKey, notionTitle, type NotionSnapshot } from "./crawler.js";
 
 type DateValue = { start: number; end?: number; includeTime: boolean };
 type ViewProperty = NonNullable<DatabaseView["properties"]>[number];
@@ -99,8 +101,43 @@ function daySeconds(s: string): number | undefined {
   return (new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() - SWIFT_REFERENCE_DATE_UNIX_MS) / 1000;
 }
 
-export function mapNotionSnapshot(snap: NotionSnapshot, builder: ImportBuilder): void {
-  new Mapper(snap, builder).run();
+export interface NotionMapOptions {
+  /**
+   * Nur der Inhalt einzelner Seiten liegt vor (Hybrid): Verweise auf andere Notion-Seiten trotzdem als Based-Links
+   * schreiben. Wer den Inhalt einsetzt, muss Ziele, die es in Based nicht gibt, auf Notion zurückbiegen.
+   */
+  assumeImported?: boolean;
+}
+
+export function mapNotionSnapshot(snap: NotionSnapshot, builder: ImportBuilder, opts: NotionMapOptions = {}): void {
+  new Mapper(snap, builder, opts).run();
+}
+
+/** Eine verknüpfte Datenbank: ihr Container auf der Seite, ihre Ansichten und die Quellen, die sie zeigen. */
+export interface NotionLinkedDatabase {
+  container: string;
+  views: JSONValue[];
+  /** Datenquelle → API-Objekt mit Schema. */
+  sources: ReadonlyMap<string, JSONValue>;
+  users?: ReadonlyMap<string, string>;
+}
+
+/** Ansichten einer verknüpften Datenbank übersetzen, ohne deren Quelle noch einmal zu importieren. */
+export function mapLinkedDatabase(linked: NotionLinkedDatabase, now?: () => number): { views: DatabaseView[]; notes: string[] } {
+  const snap = emptySnapshot();
+  snap.views.set(linked.container, linked.views);
+  for (const [id, n] of linked.users ?? []) snap.users.set(id, n);
+  for (const [id, src] of linked.sources) {
+    snap.dataSources.set(id, src);
+    // Ziele von Relationen müssen bekannt sein, sonst gilt die Eigenschaft als Text und ihr Filter passt nicht.
+    for (const prop of Object.values(jobj(at(src, "properties")) ?? {})) {
+      const target = nid(at(prop, "relation", "data_source_id"));
+      if (target && !linked.sources.has(target)) snap.dataSources.set(target, {});
+    }
+  }
+  const builder = new ImportBuilder({ createdBy: null, now });
+  new Mapper(snap, builder).runLinked(linked.container, [...linked.sources.keys()]);
+  return { views: [...builder.views], notes: [...builder.notes] };
 }
 
 class Mapper {
@@ -117,7 +154,18 @@ class Mapper {
   private approximations = 0;
   private widgetCache: Set<string> | undefined;
 
-  constructor(private readonly snap: NotionSnapshot, private readonly builder: ImportBuilder) {}
+  constructor(private readonly snap: NotionSnapshot, private readonly builder: ImportBuilder, private readonly opts: NotionMapOptions = {}) {}
+
+  /** Nur die Ansichten eines Containers; Quellen ohne Ansicht dort bleiben außen vor. */
+  runLinked(container: string, sources: readonly string[]) {
+    for (const ds of sources) this.buildSchema(ds);
+    for (const ds of sources) {
+      if ((this.snap.views.get(container) ?? []).some((v) => nid(at(v, "data_source_id")) === ds)) this.mapViews(container, container, ds, false);
+    }
+    if (this.approximations > 0) this.builder.notes.push(`${this.approximations} view filter(s) were approximated.`);
+  }
+
+  private known(id: string) { return this.opts.assumeImported === true || this.importedIDs.has(id); }
 
   run() {
     this.precompute();
@@ -254,6 +302,7 @@ class Mapper {
         if (src && this.blockIDs.has(src)) { props.syncSource = src; childrenAllowed = false; }
         break;
       }
+      case "tab": this.mapTabs(id, parent); return;
       case "template": bt = "toggle"; text = rich(); if (isEmptyRT(text)) text = "Template"; break;
       case "transcription": case "meeting_notes": bt = "toggle"; text = rich("title"); if (isEmptyRT(text)) text = "Meeting notes"; break;
       default:
@@ -266,6 +315,24 @@ class Mapper {
     this.builder.add(this.block(bt, j, parent, text, props));
     if (childrenAllowed) this.mapChildren(id, "b:" + id);
     else if (bt === "syncedBlock" || bt === "code" || ["image", "video", "audio", "file", "pdf"].includes(bt)) this.builder.markComplete("b:" + id);
+  }
+
+  /**
+   * Reiter: Based hat dafür keinen Block. Jeder Reiter (ein Absatz mit Kindern) wird ein Toggle mit seinem Namen, der
+   * Inhalt bleibt vollständig und in der Reihenfolge.
+   */
+  private mapTabs(id: string, parent: string) {
+    for (const t of this.snap.children.get(id) ?? []) {
+      const tid = nid(at(t, "id"));
+      const type = jstr(at(t, "type"));
+      if (!tid || type !== "paragraph") { this.mapBlock(t, parent); continue; }
+      if (at(t, "in_trash") === true || at(t, "archived") === true) continue;
+      const emoji = jstr(at(t, "paragraph", "icon", "emoji"));
+      const lead: JSONValue[] = emoji !== undefined ? [{ type: "text", plain_text: emoji + " ", text: { content: emoji + " " } }] : [];
+      const text = this.richText([...lead, ...jarr(at(t, "paragraph", "rich_text"))]);
+      this.builder.add(this.block("toggle", t, parent, isEmptyRT(text) ? "Tab" : text));
+      this.mapChildren(tid, "b:" + tid);
+    }
   }
 
   private block(type: string, j: JSONValue, parent: string, text: RichText = "", props: BlockProps = {}, values: Record<string, PropertyValue> = {}): Block {
@@ -836,8 +903,18 @@ class Mapper {
         if (at(g, "hide_empty_groups") === true) rule.hideEmptyGroups = true;
         const gb = jstr(at(g, "group_by"));
         if (gb === "relative" || gb === "day" || gb === "week" || gb === "month" || gb === "year") rule.dateGrouping = gb;
+        // „Alphabetisch“ gibt es in Based nicht als Regel: die Reihenfolge der Optionen steht dann fest in der Ansicht.
+        const dir = jstr(at(g, "sort", "type")) ?? jstr(at(g, "sort"));
+        if ((dir === "ascending" || dir === "descending") && s.options !== undefined) {
+          const sorted = [...s.options].sort((a, b) => localizedStandardCompare(a.name, b.name)).map((o) => o.id);
+          rule.groupOrder = ["", ...(dir === "ascending" ? sorted : sorted.reverse())];
+        }
         if (["board", "table", "list", "gallery"].includes(type)) view.groupBy = rule;
       }
+    }
+    if (type === "board") {
+      const lane = this.propRef(ds, jstr(at(cfg, "sub_group_by", "property_id")));
+      if (lane) view.swimlanePropertyID = lane.id;
     }
     // Daten
     const dp = this.propRef(ds, jstr(at(cfg, "date_property_id"))); if (dp) view.datePropertyID = dp.id;
@@ -868,6 +945,18 @@ class Mapper {
     if (f !== undefined && f !== null) {
       const grp = this.filterGroup(f, ds, view);
       if (grp && grp.items.length > 0) view.filter = grp;
+    }
+    // Schnellfilter (die Filter-Chips über der Ansicht) gelten zusätzlich zum Filter.
+    const quick: FilterItem[] = [];
+    for (const [prop, cond] of Object.entries(jobj(at(v, "quick_filters")) ?? {})) {
+      // `{}` ist ein Chip ohne gewählten Wert.
+      if (Object.keys(jobj(cond) ?? {}).length === 0) continue;
+      const item = this.condition({ property: prop, ...jobj(cond) }, ds, view);
+      if (item) quick.push(item);
+    }
+    if (quick.length > 0) {
+      const base: FilterItem[] = view.filter === undefined ? [] : view.filter.combinator === "and" ? view.filter.items : [{ group: { _0: view.filter } }];
+      view.filter = { combinator: "and", items: [...base, ...quick] };
     }
     const sorts: { propertyID: string; ascending: boolean }[] = [];
     for (const s of jarr(at(v, "sorts"))) {
@@ -937,16 +1026,16 @@ class Mapper {
           if (g && g.items.length > 0) out.push({ group: { _0: g } });
         } else {
           const c = this.condition(i, ds, view);
-          if (c) out.push({ condition: { _0: c } });
+          if (c) out.push(c);
         }
       }
       return { combinator: comb, items: out };
     }
     const c = this.condition(f, ds, view);
-    return c ? { combinator: "and", items: [{ condition: { _0: c } }] } : undefined;
+    return c ? { combinator: "and", items: [c] } : undefined;
   }
 
-  private condition(f: JSONValue, ds: string, view: DatabaseView): FilterCondition | undefined {
+  private condition(f: JSONValue, ds: string, view: DatabaseView): FilterItem | undefined {
     let pid: string;
     let schema: PropertySchema | undefined;
     const ts = jstr(at(f, "timestamp"));
@@ -977,9 +1066,32 @@ class Mapper {
     let op: string;
     let value: FilterValue | undefined;
     const rel = (r: string): FilterValue => ({ relative: { _0: r } }) as FilterValue;
+    const make = (op: string, value: FilterValue | undefined, part = ""): FilterItem => {
+      const c: FilterCondition = { id: derivedID(view.id, "filter", pid, opKey + part, swiftJSONText(raw)), propertyID: pid, op };
+      if (value !== undefined) c.value = value;
+      return { condition: { _0: c } };
+    };
+    // Mitlaufende Grenzen: als „vorher oder im Zeitraum“ bleiben sie relativ, statt am Tag des Imports einzufrieren.
+    const either = (a: [string, string], b: [string, string]): FilterItem =>
+      ({ group: { _0: { combinator: "or", items: [make(a[0], rel(a[1]), ":a"), make(b[0], rel(b[1]), ":b")] } } });
+    const ahead = raw === "one_week_from_now" ? "nextWeek" : raw === "one_month_from_now" ? "nextMonth" : undefined;
+    const back = raw === "one_week_ago" ? "pastWeek" : raw === "one_month_ago" ? "pastMonth" : undefined;
+    if (schema !== undefined && ["date", "createdTime", "lastEditedTime"].includes(schema.type)) {
+      if (ahead !== undefined && (opKey === "on_or_before" || opKey === "before")) {
+        if (opKey === "before") this.approximations++;
+        return either(["before", "today"], ["within", ahead]);
+      }
+      if (back !== undefined && (opKey === "on_or_after" || opKey === "after")) {
+        if (opKey === "after") this.approximations++;
+        return either(["after", "today"], ["within", back]);
+      }
+    }
+    // Based kennt keine Kalenderwoche als Filter: lieber einige Tage zu viel zeigen als kommende Einträge verstecken.
+    if (opKey === "this_week") { this.approximations++; return either(["within", "pastWeek"], ["within", "nextWeek"]); }
+    if (opKey === "this_month") { this.approximations++; return either(["within", "pastMonth"], ["within", "nextMonth"]); }
     switch (opKey) {
-      case "equals": op = "equals"; break;
-      case "does_not_equal": op = "notEquals"; break;
+      case "equals": case "group_equals": op = "equals"; break;
+      case "does_not_equal": case "group_does_not_equal": op = "notEquals"; break;
       case "contains": op = "contains"; break;
       case "does_not_contain": op = "notContains"; break;
       case "starts_with": op = "startsWith"; break;
@@ -1000,21 +1112,22 @@ class Mapper {
       case "next_week": op = "within"; value = rel("nextWeek"); break;
       case "next_month": op = "within"; value = rel("nextMonth"); break;
       case "next_year": op = "within"; value = rel("nextYear"); break;
-      case "this_week": op = "within"; value = rel("pastWeek"); this.approximations++; break;
-      case "this_month": op = "within"; value = rel("pastMonth"); this.approximations++; break;
       default: this.approximations++; return undefined;
     }
     if (op !== "isEmpty" && op !== "isNotEmpty" && value === undefined) {
-      value = this.filterValue(raw, schema);
-      if (value === undefined) return undefined;
+      value = this.filterValue(raw, schema, opKey.startsWith("group_"));
+      if (value === undefined) { this.approximations++; return undefined; }
     }
-    const c: FilterCondition = { id: derivedID(view.id, "filter", pid, opKey, swiftJSONText(raw)), propertyID: pid, op };
-    if (value !== undefined) c.value = value;
-    return c;
+    return make(op, value);
   }
 
-  private filterValue(raw: JSONValue, schema: PropertySchema | undefined): FilterValue | undefined {
+  private filterValue(raw: JSONValue, schema: PropertySchema | undefined, group = false): FilterValue | undefined {
     const fv = (k: string, v: unknown) => ({ [k]: { _0: v } }) as FilterValue;
+    if (Array.isArray(raw)) {
+      // Mehrere Werte heißen in Notion „einer davon“ – genau so liest Based eine Optionsliste.
+      const all = raw.flatMap((x) => { const one = this.filterValue(x, schema, group) as { options?: { _0: string[] } } | undefined; return one?.options?._0 ?? []; });
+      return all.length > 0 ? fv("options", [...new Set(all)]) : undefined;
+    }
     if (typeof raw === "boolean") return fv("bool", raw);
     if (typeof raw === "number") return fv("number", raw);
     if (typeof raw !== "string") return undefined;
@@ -1023,7 +1136,12 @@ class Mapper {
     const nowSec = (Date.now() - SWIFT_REFERENCE_DATE_UNIX_MS) / 1000;
     switch (schema.type) {
       case "select": case "status": case "multiSelect":
-        return fv("options", [schema.options?.find((o) => o.name === s || o.id === s)?.id ?? s]);
+      {
+        const option = group ? undefined : schema.options?.find((o) => o.name === s || o.id === s)?.id;
+        // Statusfilter dürfen eine ganze Gruppe nennen („In progress“): alle ihre Optionen.
+        const members = option === undefined ? schema.statusGroups?.find((g) => g.name === s || g.id === s)?.optionIDs : undefined;
+        return fv("options", members !== undefined && members.length > 0 ? [...members] : [option ?? s]);
+      }
       case "person": case "createdBy": case "lastEditedBy":
         if (s === "me") return undefined;
         return fv("options", [this.snap.users.get(notionUUID(s) ?? s) ?? s]);
@@ -1067,7 +1185,7 @@ class Mapper {
           switch (kind) {
             case "page": case "database": {
               const id = nid(at(men, kind, "id"));
-              if (id && this.importedIDs.has(id)) runs.push({ t: plain === "" ? this.pageTitle(id) : plain, m, mention: { page: { _0: id } } });
+              if (id && this.known(id)) runs.push({ t: plain === "" ? this.pageTitle(id) : plain, m, mention: { page: { _0: id } } });
               else {
                 const href = jstr(at(r, "href")) ?? (id ? "https://www.notion.so/" + id.replaceAll("-", "") : undefined);
                 if (href !== undefined) m.link = href;
@@ -1109,9 +1227,8 @@ class Mapper {
   }
 
   private link(href: string): string {
-    const isNotion = href.startsWith("/") || href.includes("notion.so/") || href.includes("notion.site/");
-    const id = isNotion ? notionIDInName(href) : undefined;
-    if (id && this.importedIDs.has(id)) return "based://page/" + id;
+    const id = href.startsWith("/") || isNotionHost(href) ? notionTarget(href.startsWith("/") ? "https://www.notion.so" + href : href) : undefined;
+    if (id && this.known(id)) return "based://page/" + id;
     if (href.startsWith("/")) return "https://www.notion.so" + href;
     return href;
   }
