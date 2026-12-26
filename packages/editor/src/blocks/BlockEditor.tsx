@@ -658,6 +658,8 @@ export function BlockEditor(props: PageEditorProps) {
     if (at === undefined) return;
     cmd.replaceText(store, { blockId: s.id, from: at, to: at + typed.length }, "");
     const empty = textLen(store, s.id) === 0;
+    // Ersetzt (also entfernt) wird der Block nur ohne eingerückte Blöcke darunter, sonst verlören sie ihren Platz.
+    const bare = empty && store.children("b:" + s.id).length === 0;
     if (item.ai) {
       ctrl.setCaret({ id: s.id, from: at, to: at });
       setTimeout(() => openAI(s.id), 0);
@@ -670,20 +672,20 @@ export function BlockEditor(props: PageEditorProps) {
       return;
     }
     if (item.page) {
-      const created = item.page(store, empty ? s.id : undefined, s.id);
+      const created = item.page(store, bare ? s.id : undefined, s.id);
       if (created && props.onOpenPage) props.onOpenPage(created);
       return;
     }
     if (item.columns) {
-      run(cmd.insertColumns(store, s.id, item.columns, empty));
+      run(cmd.insertColumns(store, s.id, item.columns, bare));
       return;
     }
     if (item.linkDatabase) {
-      setLinking({ after: s.id, replace: empty });
+      setLinking({ after: s.id, replace: bare });
       return;
     }
     if (item.create) {
-      const created = item.create(store, s.id, empty);
+      const created = item.create(store, s.id, bare);
       if (created && item.caret) ctrl.setCaret({ id: created, from: 0, to: 0 });
       // Tabelle: gleich in die erste Zelle, sonst ginge das Getippte an ihr vorbei
       else if (created && item.type === "table") requestAnimationFrame(() => rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${created}"] [data-cell="0:0"]`)?.focus());

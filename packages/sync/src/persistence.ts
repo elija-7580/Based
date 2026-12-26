@@ -773,6 +773,13 @@ export function revertPropertyRecords(db: SqlDatabase): number {
     }
   }).length;
   if (lost > 0) throw new PersistenceError(`reverting property records stopped: ${lost} database or property record${lost === 1 ? "" : "s"} can't be read by this version; nothing was changed`, "migration");
+  // Spalten, deren Datenbank hier (noch) fehlt, hätten im alten Format keinen Platz. Ist sie gelöscht, gehen sie mit ihr.
+  const homeless = db.all(`SELECT p.data AS data FROM records p WHERE p.kind = 'property'`).filter((row) => {
+    const id = (JSON.parse(asText(row.data) ?? "null") as { databaseID?: string } | null)?.databaseID ?? "";
+    return first(db, "SELECT 1 AS x FROM records WHERE kind = 'database' AND id = ?", [id]) === undefined
+      && first(db, "SELECT 1 AS x FROM changes WHERE kind = 'database' AND id = ? AND deleted = 1", [id]) === undefined;
+  }).length;
+  if (homeless > 0) throw new PersistenceError(`reverting property records stopped: ${homeless} propert${homeless === 1 ? "y belongs" : "ies belong"} to a database that is missing on this device; nothing was changed`, "migration");
   const { store } = openWorkspace(db, { node: "revert" });
   const databases = store.exportRecords().filter((r) => r.kind === "database");
   db.exec("BEGIN IMMEDIATE");
