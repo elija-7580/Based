@@ -448,3 +448,15 @@ export function parseDate(raw: string): DateValue | undefined {
   }
   return undefined;
 }
+
+/**
+ * Getippte Zahl ohne Tausenderzeichen, mit Punkt vor den Nachkommastellen. „2,5“ ist 2.5 und „1.234,50“ ist 1234.50,
+ * „1,234“ bleibt 1234: so zeigt Based Tausender an.
+ */
+export function plainDecimal(t: string): string {
+  const comma = t.lastIndexOf(","), dot = t.lastIndexOf(".");
+  // Beides da: das letzte Zeichen trennt die Nachkommastellen, das andere die Tausender.
+  if (comma >= 0 && dot >= 0) return comma > dot ? t.replaceAll(".", "").replace(",", ".") : t.replaceAll(",", "");
+  if (comma >= 0) return t.indexOf(",") !== comma || /^[+-]?[1-9]\d{0,2},\d{3}$/.test(t) ? t.replaceAll(",", "") : t.replace(",", ".");
+  return /^[+-]?[1-9]\d{0,2}(\.\d{3}){2,}$/.test(t) ? t.replaceAll(".", "") : t;
+}

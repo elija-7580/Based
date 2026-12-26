@@ -8,13 +8,14 @@
 import { EmptyDesk } from "../screens/Desk.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
-import { isRunFinished, runPages, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
+import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
 import { RunWrittenPages, useRunWritten } from "../home/RunWritten.js";
 import { agentDetail, approvalText, runLanes } from "@based/brain/home";
 import { askedPage } from "../home/ApprovalDetails.js";
 import { BasedButton, BasedChoiceRow, BasedEmpty, BasedGroupHead, BasedIconButton, BasedListRow, BasedNavRow, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { ModelState } from "../components/ModelState.js";
+import { WrittenPages } from "../home/WrittenPages.js";
 import { RunWait } from "../home/RunWait.js";
 import { RunApproval } from "../home/RunApproval.js";
 import { AgentText, TaskText } from "../components/AgentText.js";
@@ -317,7 +318,7 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
       {!readOnly && canStop({ status: r.status }) ? <span data-key="stop"><BasedButton label="Stop" keys="Shift+Backspace" busy={busy}
         onClick={() => act(async () => { rt.agents.cancel(d.run.id); await client.agents({ op: "updateRun", id: d.run.id, patch: { status: "cancelled", lease: null } }); })} /></span> : null}
       {r.taskRowID ? <BasedButton label="Open task" variant="ghost" onClick={() => onNavigate({ name: "page", id: r.taskRowID! })} /> : null}
-      {ended && !written?.pageOnly ? <Written client={client} run={d.run} skip={r.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /> : null}
+      {ended && !written?.pageOnly ? <WrittenPages client={client} run={d.run} skip={r.taskRowID} onOpen={(id) => onNavigate({ name: "page", id })} /> : null}
     </span>
     {asking && follow ? <form className="agents-follow" aria-label="Follow up" onSubmit={(e) => { e.preventDefault(); send(); }}
       onKeyDown={(e) => {
@@ -331,13 +332,6 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     {r.instructions && !same ? <section aria-label="Task text"><h3 className="t-label">Task</h3><TaskText text={r.instructions} /></section> : null}
     <Steps client={client} run={d.run} now={now} />
   </>;
-}
-
-/** Seiten, die der Lauf angelegt oder ergänzt hat: ein Klick führt hin (höchstens drei, der Rest steht auf der Lauf-Seite). */
-function Written({ client, run, skip, onOpen }: { client: StoreClient; run: Rec<RunData>; skip?: string | undefined; onOpen: (pageID: string) => void }) {
-  const events = useRunEvents(client, run.data.chatID, true);
-  const pages = useMemo(() => runPages(events).filter((p) => p.pageID !== skip), [events, skip]);
-  return <>{pages.slice(0, 3).map((p) => <BasedButton key={p.pageID} label={p.label ? `Open “${p.label}”` : "Open page"} variant="ghost" onClick={() => onOpen(p.pageID)} />)}</>;
 }
 
 /** Was der Agent der Reihe nach getan hat: Beginn, Werkzeuge und Texte aus dem Transkript, Ende. */

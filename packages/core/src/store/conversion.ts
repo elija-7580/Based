@@ -2,7 +2,7 @@
 // BasedCore Store/DatabaseOps.swift (propertyConversion, conversionLoss, PropertyValue.plainString).
 // Verifiziert über fixtures/conversion/conversion.utc.json (BSD-174).
 import type { PropertySchema, PropertyValue, RichText } from "../model/records.js";
-import { formatICU, parseDate, plainNumber, parseSwiftDouble, type DateValue } from "../query/value.js";
+import { formatICU, parseDate, plainDecimal, plainNumber, parseSwiftDouble, type DateValue } from "../query/value.js";
 import { placeDisplay, richPlain, titleOf } from "../query/engine.js";
 import type { WorkspaceStore } from "./store.js";
 
@@ -88,7 +88,7 @@ export function convertValue(store: WorkspaceStore, v: PropertyValue, old: Prope
   let nv: PropertyValue | null = null;
   switch (type) {
     case "text": nv = text ? make("text", text) : null; break;
-    case "number": { const n = parseSwiftDouble(text.replaceAll(",", "")); nv = n === undefined ? null : make("number", n); break; }
+    case "number": { const n = parseSwiftDouble(plainDecimal(text)); nv = n === undefined ? null : make("number", n); break; }
     case "checkbox": nv = make("checkbox", CHECKBOX_TRUE.has(text.toLowerCase())); break;
     case "url": case "email": case "phone": case "place": nv = text ? make(type, text) : null; break;
     case "date": { const d = parseDate(text); nv = d ? make("date", d) : null; break; }

@@ -4,6 +4,7 @@
 import { useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { isGuest } from "../shell/guest.js";
 import { ChatSchedule } from "./ChatSchedule.js";
+import { isRunFinished } from "@based/brain";
 import { taskCard } from "@based/brain/home";
 import { BasedButton, BasedEmpty, BasedLinkRow, BasedNavRow, BasedShowMore } from "@based/ui/astryx";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
@@ -17,6 +18,7 @@ import { AreaSection, AreaSidebar } from "../shell/areaSidebar.js";
 import { relative } from "../shell/format.js";
 import type { History } from "../shell/router.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
+import { WrittenPages } from "../home/WrittenPages.js";
 import { PlanGraphSteps } from "../tasks/PlanGraphSteps.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
@@ -128,6 +130,9 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
                   meta={data.status === "needsYou" ? "Review" : data.status}
                   icon={<Icon name={data.status === "needsYou" ? "back" : "forward"} size={16} />}
                   onClick={() => history.navigate(data.kind === "request" ? { name: "notifications", request: id } : { name: "agent", id })} />)}
+                <div className="thread-actions">
+                  {runs.map((run) => isRunFinished(run.data.status) ? <WrittenPages key={run.id} client={client} run={run} skip={run.data.taskRowID} onOpen={(id) => history.navigate({ name: "page", id })} /> : null)}
+                </div>
                 {card && <>
                   {request?.data.state === "done" && (card.answer || card.result)
                     ? <ArtifactText text={card.answer || card.result!} render={text => <AgentText text={text} className="thread-result" />} />
