@@ -23,6 +23,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -106,7 +107,8 @@ private fun MeetingHead(shell: Shell, thing: PageLine.Thing, model: MeetingModel
 private fun MeetingClock(clock: MeetingModel.Clock, label: String?, style: TextStyle, color: Color = palette.text) {
     val since = clock.since?.toLong()
     var now by remember(since) { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(since) { while (since != null) { delay(1000 - Math.floorMod(System.currentTimeMillis() - since, 1000L)); now = System.currentTimeMillis() } }
+    // Without a screen there are no frames: then it waits, and is right again with the first one.
+    LaunchedEffect(since) { while (since != null) { delay(1000 - Math.floorMod(System.currentTimeMillis() - since, 1000L)); withFrameMillis { now = System.currentTimeMillis() } } }
     val words = clockWords(if (since != null) (now - since) / 1000.0 else clock.at ?: 0.0)
     Words(words, if (label == null) Modifier else Modifier.semantics { contentDescription = "$label $words" }, style, color, 1)
 }
