@@ -6,8 +6,10 @@ import type { RequestState, Review } from "../inbox/approval.js";
 
 /** Die eine Seite, die ein `trash_page` meint; `undefined`, wenn der Aufruf etwas anderes ist. */
 export function trashedPage(input: unknown): string | undefined {
-  const id = input && typeof input === "object" ? (input as { id?: unknown }).id : undefined;
-  return typeof id === "string" && id ? id : undefined;
+  if (!input || typeof input !== "object" || Array.isArray(input)) return undefined;
+  const { id, ...more } = input as { id?: unknown };
+  // Was die Liste nicht zeigt (weitere Angaben im Aufruf), bekommt eine eigene Freigabe mit allen Einzelheiten.
+  return typeof id === "string" && id && !Object.keys(more).length ? id : undefined;
 }
 
 /**

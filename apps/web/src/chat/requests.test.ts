@@ -14,6 +14,8 @@ describe("Rückfragen unter einer Antwort", () => {
     expect(g.single.map((r) => r.id)).toEqual(["c", "d"]);
     expect(g.answered.map((r) => r.id)).toEqual(["e"]);
     expect(requestGroups([open("a")]).single).toHaveLength(1);
+    // Eine weitere Angabe im Aufruf sähe man in der Liste nicht.
+    expect(requestGroups([open("a"), open("b"), open("f", "trash_page", { id: "pf", forever: true })]).single.map((r) => r.id)).toEqual(["f"]);
   });
 
   it("sagt je Ergebnis einmal, was daraus wurde", () => {

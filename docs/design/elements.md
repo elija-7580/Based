@@ -1023,8 +1023,9 @@ Hat ein Schritt eine Seite, Zeile oder Datenbank angelegt, steht an seiner Zeile
 Based-Werkzeugs zeigt eine gedämpfte Zeile, der Rest klappt auf; die Ausgabe eines Befehls steht nur aufgeklappt da. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
 Angabe des Agenten im Wortlaut. Eine Mail zeigt vor Allow Konto, Empfänger, Betreff und Text (`ApprovalDetails`), darüber
 „New here“, wenn jemand die zitierte Mail nicht hatte; Allow ist erst frei, wenn die Empfänger geprüft sind (`checked`),
-und eine halbe Sekunde danach. HTML und SVG in einer Antwort erscheinen als Standbild (ohne Skripte, `ArtifactThumb`), ein
-Klick öffnet die Vorschau.
+und eine halbe Sekunde danach. HTML in einer Antwort erscheint als verkleinertes Standbild ohne eigene
+Bildlaufleiste (`ArtifactThumb`), ein Klick öffnet die Vorschau. Zeichnet ein Skript mit, steht zuerst nur die Zeile mit „Show“ da,
+weil Skripte erst in der geöffneten Vorschau laufen; danach zeigt der Chat das Bild, das dort zu sehen war (`chat/stills.ts`).
 
 ### Rückfragen im Chat (26.12.2026)
 
