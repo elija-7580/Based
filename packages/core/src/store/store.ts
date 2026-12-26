@@ -1292,7 +1292,9 @@ export class WorkspaceStore {
     if (undo) {
       const { before, after } = undo;
       const top = this.undoStack[this.undoStack.length - 1];
-      if (coalesce !== undefined && top && top.coalesceKey === coalesce && now - top.time < this.undoCoalesceInterval) {
+      // Kam dazwischen etwas von einem anderen Gerät, beginnt ein neuer Schritt: Rückgängig nähme sonst dessen Text mit
+      const untouched = () => [...before].every(([k, v]) => !top!.after.has(k) || WorkspaceStore.sameContent(v, top!.after.get(k)));
+      if (coalesce !== undefined && top && top.coalesceKey === coalesce && now - top.time < this.undoCoalesceInterval && untouched()) {
         for (const [k, v] of before) if (!top.before.has(k)) top.before.set(k, v);
         for (const [k, v] of after) top.after.set(k, v);
         top.time = now;
