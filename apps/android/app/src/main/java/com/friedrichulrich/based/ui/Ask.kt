@@ -24,6 +24,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import com.friedrichulrich.based.Haptics
@@ -68,6 +70,8 @@ import kotlinx.coroutines.delay
 @Composable
 fun ApprovalCard(store: Store, part: Part, model: ApprovalModel) {
     var full by remember(model.key) { mutableStateOf(false) }
+    /** The text goes on below its four lines, however few letters it has. */
+    var cut by remember(model.key) { mutableStateOf(false) }
     // Buttons wait half a second. A request that slips under a finger already on its way is not approved by it.
     var armed by remember(model.key, model.checked) { mutableStateOf(false) }
     LaunchedEffect(model.key, model.checked) { delay(500); armed = true }
@@ -86,11 +90,11 @@ fun ApprovalCard(store: Store, part: Part, model: ApprovalModel) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Words(model.title, Modifier.semantics { heading() }, Type.strong)
                 Facts(model.fields)
-                model.body?.takeIf { it.isNotEmpty() }?.let { Words(it, style = Type.sub, color = if (full) palette.text else palette.quiet, lines = if (full) Int.MAX_VALUE else 4) }
+                model.body?.takeIf { it.isNotEmpty() }?.let { Text(it, color = if (full) palette.text else palette.quiet, style = Type.sub, maxLines = if (full) Int.MAX_VALUE else 4, overflow = TextOverflow.Ellipsis, onTextLayout = { laid -> if (!full) cut = laid.hasVisualOverflow }) }
                 if (full) model.details.forEach { Column { Words(it.label, style = Type.foot, color = palette.quiet); Words(it.value, style = Type.sub) } }
             }
         }
-        if (model.details.isNotEmpty() || (model.body?.length ?: 0) > 160) TextButton(if (full) "Show less" else "Show all", Modifier.offset((-8).dp), color = palette.quiet, style = Type.sub.medium()) { store.haptics.play(Haptics.Kind.Soft); full = !full }
+        if (model.details.isNotEmpty() || (model.body?.length ?: 0) > 160 || cut) TextButton(if (full) "Show less" else "Show all", Modifier.offset((-8).dp), color = palette.quiet, style = Type.sub.medium()) { store.haptics.play(Haptics.Kind.Soft); full = !full }
         model.note?.takeIf { it.isNotEmpty() }?.let { Words(it, style = Type.sub) }
         model.error?.takeIf { it.isNotEmpty() }?.let { Trouble(it) }
         if (model.decide) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -191,7 +195,7 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
             }
             Field(draft, model.placeholder, Modifier.padding(top = 9.dp, bottom = 5.dp).semantics { testTag = "native-ask-field" }, model.writable, focus = focus, typed = typed)
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SignButton("at", "Mention", size = 21.dp, modifier = Modifier.padding(end = 2.dp)) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
+                SignButton("at", "Mention", size = 21.dp, modifier = Modifier.padding(end = 2.dp), enabled = model.writable) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
                 model.about?.let { about ->
                     Row(Modifier.weight(1f, false).heightIn(min = 36.dp).clip(CircleShape).background(if (about.on) palette.raised else Color.Transparent).press { store.haptics.play(Haptics.Kind.Selection); store.act(Part.ask, "about") }.padding(horizontal = 12.dp),
                         Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {

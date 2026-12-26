@@ -78,7 +78,7 @@ fun AnswerPicture(source: String, name: String, host: String?, store: Store, par
         }
         if (large) PictureView(title, seen, {
             scope.launch {
-                val file = withContext(Dispatchers.IO) { runCatching { MainActivity.keep(context, "$title.png", ByteArray(0)).apply { outputStream().use { seen.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) } } }.getOrNull() }
+                val file = withContext(Dispatchers.IO) { runCatching { MainActivity.keep(context, "$title.png", ByteArray(0)).apply { outputStream().use { check(seen.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) } } }.getOrNull() }
                 if (file != null) MainActivity.send(context, file, "image/png")
             }
         }) { large = false }
