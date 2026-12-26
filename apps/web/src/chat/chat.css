@@ -169,8 +169,17 @@
 .chat-variants .t-data { min-width: var(--space-7); text-align: center; color: var(--ink-2); }
 .chat-compacted { width: 100%; padding: var(--space-2) var(--space-3); background: var(--surface-soft); border-radius: var(--radius-lg); }
 .chat-compacting { padding: 0 var(--space-4) var(--space-2); }
-.chat-history-search { padding: var(--space-2) 0 var(--space-1); }
-.chat-row-menu { display: inline-flex; }
+.chat-history-search { padding: 0 0 var(--space-2); }
+/* Eine Zeile je Chat, so hoch und so eingerückt wie die Orte darüber. „…“ liegt über dem Zeilenende und kommt beim Überfahren,
+   mit dem Fokus und mit offenem Menü; erst dann macht der Titel ihm Platz. Ohne Maus steht es immer da. */
+.chat-row-menu { position: absolute; inset-block: 0; inset-inline-end: 0; display: inline-flex; align-items: center; }
+.chat-side .astryx-list-item { min-height: var(--nav-row); padding-inline: var(--space-3); }
+.chat-side [data-object]:is(:hover, :focus-within, :has(.chat-row-menu[data-open])) .astryx-list-item:has(.chat-row-menu) { padding-inline-end: var(--space-7); }
+@media (hover: hover) { [data-object]:not(:hover, :focus-within) > * .chat-row-menu:not([data-open]) { opacity: 0; } }
+@media (hover: none) { .chat-side .astryx-list-item:has(.chat-row-menu) { padding-inline-end: var(--space-7); } }
+.chat-side .area-section + .area-section { margin-block-start: var(--space-3); }
+.chat-side .chat-import { padding: var(--space-3) 0; }
+.chat-side .area-section-head { padding-inline: var(--space-3) 0; }
 
 .chat-composer { position: relative; }
 .chat-slash {
