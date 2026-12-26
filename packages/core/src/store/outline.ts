@@ -253,11 +253,15 @@ export function buildOutlineByWalk(store: WorkspaceStore): Outline {
   return finishOutline(store, sections, children, nodes);
 }
 
+/** Arbeit der Agenten im Papierkorb: ein gelöschtes Projekt zeigt die Oberfläche als Projekt (`trashedProjects` in
+ *  @based/brain); was mit ihm ging, ist kein eigener Eintrag und keine Seite. */
+const WORK_RECORDS: ReadonlySet<string> = new Set(["agentProject", "agentTask", "agentRun", "agentPlan"]);
+
 /** `trashed`: Gerüst-Blöcke im Papierkorb, falls schon gesammelt (sonst über das Gerüst gesucht). */
 function finishOutline(store: WorkspaceStore, sections: OutlineSection[], children: Record<string, string[]>, nodes: Record<string, OutlineNode>, trashed?: readonly Block[]): Outline {
   const trash: TrashEntry[] = [];
   for (const b of trashed ?? store.skeletonBlocks()) {
-    if (b.trashedAt === undefined) continue;
+    if (b.trashedAt === undefined || WORK_RECORDS.has(b.type)) continue;
     const e: TrashEntry = { id: b.id, trashedAt: b.trashedAt };
     const from = parentTitle(store, b);
     if (from) e.from = from;

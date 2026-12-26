@@ -25,6 +25,9 @@ Host-Werkzeuge wie Teilen). Rückfragen in der Inbox tragen dieselbe Vorschau
 - D11 Datumsformat, D12 Status-Gruppen, D14 verschachtelte Filter, T4 Embeds, X2 Workspace-Einstellungen.
 - Rechte-Stufen Private/Balanced/Open gibt es in Based noch nicht. Bis dahin gilt: „Work freely“ = Open, alles andere
   fragt beim Freigeben und bei Skills in der Inbox.
+- Stand 26.12.2026, was der Mensch in der App kann und ein Agent noch nicht: Agenten und Squads anlegen, ändern, löschen;
+  einen Lauf anhalten oder wiederholen; Meilensteine (Befehle fertig in `ROADMAP_COMMANDS`, nicht freigegeben);
+  Kommentare auf Seiten; eine Erinnerung oder einen Skill löschen.
 - „Undo“ im Chat gilt, solange die App läuft; nach einem Neustart bleibt der Versionsverlauf der Seite.
 
 Aufwand: **S** = dünne Hülle um Logik, die es in `packages/core` schon gibt · **M** = neues Werkzeug mit eigener
@@ -258,7 +261,7 @@ und E23 rücken nach vorn (Visualisierungen, HTML). M6 bleibt: aufnehmen kann nu
 | Brain | B5 Skill anlegen, ändern, ein/aus, importieren | Settings → Models | Skills sind Seiten → `create_page` | erledigt | erledigt 18.11.: `save_skill { name, description, body, enabled }`; ohne „Work freely“ Rückfrage in der Inbox | – |
 | Inbox | B6 Inbox lesen, beantworten | Home, Inbox | `inbox`, `resolve_inbox` | – | erledigt | – |
 | Inbox | B7 Agent per @ ansprechen, Frage stellen | Inbox-Format (Vaultite) | `ask_main_agent` | Frage an den Nutzer aus MCP heraus fehlt | `ask_user { question, options? }` → Inbox | S |
-| Home | B8 Projekte lesen, anlegen, Status | Home, Projekt-Ansicht | `list_projects`, `get_project`, `create_project`, `update_project_status` | erledigt | erledigt 18.11.: `update_project { name, goal, status, budget_eur }` | – |
+| Home | B8 Projekte lesen, anlegen, Status | Home, Projekt-Ansicht | `list_projects`, `get_project`, `create_project`, `update_project_status` | erledigt | erledigt 18.11.: `update_project { name, goal, status, budget_eur }`; 26.12.: `trash_project`, `restore_project` (mit Rückfrage) | – |
 | Home | B9 Läufe lesen | Home, Agent-Ansicht | `list_runs`, `get_run` | – | erledigt | – |
 | Home | B10 Aufgaben-Karten, Zeitpläne (Cron) | Home, Tasks | – | anlegen, ändern, löschen fehlt | teils 18.11.: `list_schedules`, `update_schedule` (an/aus, wann, was, löschen); 23.11. `create_schedule` (BSD-591); Aufgaben-Karten anlegen über `ask_main_agent` | M |
 | Home | B11 Fällige Aufgaben | Home rechts | `query_database` je Datenbank | erledigt | erledigt 18.11.: `due { from, to }` | – |

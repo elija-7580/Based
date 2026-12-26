@@ -60,7 +60,7 @@ describe("MCP über Streamable HTTP", () => {
     cleanup.push(() => all.close());
     const full = (await all.listTools()).tools;
     expect(full.map((t) => t.name).sort()).toEqual(
-      ["about_me", "add_log", "add_row", "add_rows", "add_suggestion", "append_markdown", "ask_main_agent", "assign_task", "backlinks", "based_guide", "call_follow_up", "cancel_plan", "capture_idea", "create_database", "create_page", "create_plan", "create_project", "create_run", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_get", "crm_link", "crm_merge", "crm_save", "crm_search", "crm_summary", "database_schema", "delegate_task", "delete_forever", "delete_teamspace", "delete_view", "draw_board", "drive_add_file", "drive_create_folder", "drive_delete_forever", "drive_list", "drive_move", "drive_read", "drive_rename", "drive_restore", "drive_star", "drive_trash", "drive_write_text", "due", "duplicate_page", "edit_blocks", "empty_trash", "export_page", "export_workspace", "find_replace", "get_capture", "get_project", "get_run", "get_workspace", "import_files", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_plans", "list_projects", "list_runs", "list_schedules", "list_shares", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "move_page", "notify_user", "notion_import", "open_link", "overview", "person_context", "project_link", "project_list", "project_propose_links", "project_unlink", "task_add_comment", "task_assign", "task_change_status", "task_complete", "task_get", "task_list", "task_reopen", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_plan", "read_skill_file", "recall", "related", "remember", "replace_page_content", "resolve_inbox", "resolve_notifications", "restore_page", "revoke_share", "save_skill", "search", "set_favorite", "settle_suggestion", "share_page", "start_plan", "trash_page", "undo_last", "update_database", "update_meeting", "update_page", "update_plan", "update_project", "update_project_status", "update_row", "update_rows", "update_run", "update_schedule", "update_teamspace", "update_view", "update_workspace", "upload_file", "workspace_calendar_create_event", "workspace_calendar_delete_event", "workspace_calendar_find", "workspace_calendar_free", "workspace_calendar_update_event"].sort(),
+      ["about_me", "add_log", "add_row", "add_rows", "add_suggestion", "append_markdown", "ask_main_agent", "assign_task", "backlinks", "based_guide", "call_follow_up", "cancel_plan", "capture_idea", "create_database", "create_page", "create_plan", "create_project", "create_run", "create_schedule", "create_teamspace", "create_view", "crm_deal", "crm_get", "crm_link", "crm_merge", "crm_save", "crm_search", "crm_summary", "database_schema", "delegate_task", "delete_forever", "delete_teamspace", "delete_view", "draw_board", "drive_add_file", "drive_create_folder", "drive_delete_forever", "drive_list", "drive_move", "drive_read", "drive_rename", "drive_restore", "drive_star", "drive_trash", "drive_write_text", "due", "duplicate_page", "edit_blocks", "empty_trash", "export_page", "export_workspace", "find_replace", "get_capture", "get_project", "get_run", "get_workspace", "import_files", "inbox", "list_connections", "list_databases", "list_files", "list_meetings", "list_pages", "list_plans", "list_projects", "list_runs", "list_schedules", "list_shares", "list_skills", "list_suggestions", "list_team", "list_trash", "list_views", "load_skill", "move_page", "notify_user", "notion_import", "open_link", "overview", "person_context", "project_link", "project_list", "project_propose_links", "project_unlink", "task_add_comment", "task_assign", "task_change_status", "task_complete", "task_get", "task_list", "task_reopen", "query_database", "read_blocks", "read_board", "read_meeting", "read_page", "read_plan", "read_skill_file", "recall", "related", "remember", "replace_page_content", "resolve_inbox", "resolve_notifications", "restore_page", "restore_project", "revoke_share", "save_skill", "search", "set_favorite", "settle_suggestion", "share_page", "start_plan", "trash_page", "trash_project", "undo_last", "update_database", "update_meeting", "update_page", "update_plan", "update_project", "update_project_status", "update_row", "update_rows", "update_run", "update_schedule", "update_teamspace", "update_view", "update_workspace", "upload_file", "workspace_calendar_create_event", "workspace_calendar_delete_event", "workspace_calendar_find", "workspace_calendar_free", "workspace_calendar_update_event"].sort(),
     );
     // Die kurze Liste kostet höchstens ein Drittel der ganzen (gemessen an Beschreibung + Schema).
     const size = (l: unknown[]) => JSON.stringify(l).length;
@@ -201,6 +201,27 @@ describe("MCP über Streamable HTTP", () => {
     const sid = /share: ([^,]+),/.exec(shared)![1]!;
     expect(await approved(app, await call("revoke_share", { share: sid }))).toBe("Revoked.");
     expect(textOf(await call("list_shares", { id }))).not.toContain("For Ada");
+  });
+
+  it("Projekt löschen: eine Rückfrage sagt, was geschieht, gilt für genau dieses Projekt, und restore_project holt es zurück", async () => {
+    const { app, call } = await httpClient();
+    const agents = new AgentStore(app.sync.store);
+    const garden = agents.createProject("Garden");
+    agents.createSchedule("Water the beds", "daily 08:00", "Check the weather", { projectID: garden.id });
+    const asked = await call("trash_project", { project: "garden" });
+    const request = agents.runs().find((r) => r.data.approval?.name === "trash_project")!;
+    expect(request.name).toContain("Delete the project “Garden”?");
+    expect(request.data.approval!.arguments).toEqual({ project: garden.id });
+    expect(JSON.stringify(request.data)).toContain("1 routine pauses and stays paused after a restore.");
+    expect(agents.projects()).toHaveLength(1);
+    // Inzwischen heißt ein anderes so: die Zustimmung trifft trotzdem das gefragte.
+    agents.updateProject(garden.id, { name: "Yard" });
+    const other = agents.createProject("Garden");
+    await approved(app, asked);
+    expect(agents.projects().map((p) => p.id)).toEqual([other.id]);
+    expect(textOf(await call("restore_project", { project: garden.id }))).toContain("Yard");
+    expect(agents.projects()).toHaveLength(2);
+    expect((await call("trash_project", { project: "Shed" })).isError).toBe(true);
   });
 
   it("BSD-221 Teil 3a: list_runs, get_run, inbox aus den Lauf-Records", async () => {

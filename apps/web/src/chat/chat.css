@@ -253,6 +253,7 @@
 .thread-input { align-self: flex-end; background: var(--surface-raised); border-radius: var(--radius-lg); padding: var(--space-2) var(--space-3); }
 .thread-entry p, .thread-intro p, .thread-intro h2 { margin: 0; white-space: pre-wrap; }
 .thread-result { color: var(--ink-2); line-height: var(--leading-body); }
+.thread-entry[data-needs] .thread-actions { margin-top: var(--space-1); }
 .thread-actions:empty { display: none; }
 .thread-hint { margin: 0 var(--space-2) var(--space-2); }
 

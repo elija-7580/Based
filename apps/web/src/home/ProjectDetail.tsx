@@ -27,6 +27,7 @@ import { Connected } from "../components/Connected.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { BasedButton, BasedEditableText, BasedInlineName, BasedLinkRow, BasedMenu, BasedPropertyRow, BasedShowMore } from "@based/ui/astryx";
 import { showTasksOfProject } from "../tasks/projectIntent.js";
+import { RestoreProject, useDeleteProject } from "./deleteProject.js";
 import { parseBudget, ProjectEditDialog } from "./ProjectEditDialog.js";
 import { ProjectRoadmap } from "./ProjectRoadmap.js";
 import { formatDay } from "./milestoneDay.js";
@@ -64,6 +65,7 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   const writable = state.status.state !== "readonly";
   const ask = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
+  const { ask: askDelete, confirm: deleteConfirm } = useDeleteProject(client);
   const [assigning, setAssigning] = useState<{ to: "auto" }>();
   useEffect(() => setAssigning(undefined), [projectID]);
   const phone = useIsPhone();
@@ -102,6 +104,16 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
   if (!snap) return <div className="detail"><p className="t-desc">Loading…</p></div>;
   const d = projectDetail(projectID, snap, now);
   if (!d) {
+    const trashed = snap.trashedProjects?.find((x) => x.id === projectID);
+    if (trashed) return (
+      <div className="detail"><div className="detail-inner">
+        <Heading level={1}>“{trashed.name}” is in the Trash</Heading>
+        <span className="actions">
+          {writable ? <RestoreProject client={client} project={trashed} /> : null}
+          <BasedButton label="Open Trash" variant="ghost" onClick={() => onNavigate({ name: "trash" })} />
+        </span>
+      </div></div>
+    );
     return (
       <div className="detail"><div className="detail-inner">
         <Heading level={1}>This project no longer exists</Heading>
@@ -179,7 +191,9 @@ function ProjectDetailScreenContent({ client, state, projectID, showDetails, onN
             ...(writable ? [{ label: "Edit project…", description: "Permissions, server work and everything else", keys: ACTION_KEYS.edit, onSelect: () => setEditing(true) }] : []),
             { label: "Open chat", description: "Everything about this project so far", onSelect: () => onNavigate({ name: "chat", projectID: p.id }) },
             ...(pageID ? [{ label: "Open notes as a page", onSelect: () => onOpenPage(pageID) }] : []),
+            ...(writable ? [{}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),
           ]} />
+        {deleteConfirm}
         {editing && writable ? <ProjectEditDialog client={client} project={p} onClose={() => setEditing(false)} /> : null}
         <div className="form-behind project-page-flow" hidden={editing && writable}>
           <header className="project-page-head">

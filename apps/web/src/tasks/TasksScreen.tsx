@@ -20,7 +20,7 @@ import { Text } from "@astryxdesign/core/Text";
 import { useComposeMention } from "../components/useComposeMention.js";
 import { AgentQuestion, AgentText } from "../components/AgentText.js";
 import { MentionText } from "../components/MentionText.js";
-import { actionLabel, budgetLevel, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
+import { actionLabel, budgetLevel, resultLine, graphWaves, formatEUR, INBOX_PAGE_ID, isTrashPlan, type Decision, type domain, type Rec, type RunData, type TaskState, type TaskView } from "@based/brain";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -389,8 +389,8 @@ function TaskCard({ task, target, runs, projectName, onAnswer, onConfirm, onDism
             <VStack gap={2} className="task-ask">
               {(d.proposal ?? []).map((r) => <Text key={r} type="supporting" color="secondary">{r}</Text>)}
               <HStack gap={2} wrap="wrap">
-                {plan.some((a) => d.decisions?.[a.id] !== "deny") ? <Button variant="primary" label="Go ahead" onClick={onConfirm} /> : null}
-                <Button variant="secondary" label="File as note" onClick={onDismiss} />
+                {plan.some((a) => d.decisions?.[a.id] !== "deny") ? <BasedButton variant={isTrashPlan(d.plan) ? "danger" : "primary"} label={isTrashPlan(d.plan) ? "Delete project" : "Go ahead"} onClick={onConfirm} /> : null}
+                <Button variant="secondary" label={isTrashPlan(d.plan) ? "Keep project" : "File as note"} onClick={onDismiss} />
               </HStack>
             </VStack>
           ) : null}

@@ -13,7 +13,7 @@ import {
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
-export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
+export type AgentRemoval = Extract<AgentAction, { op: "deleteAgent" | "deleteSquad" | "saveTeam" | "deletePlan" | "trashProject" | "deleteSchedule" | "removeMilestone" | "changeTaskComment" | "changePageComment" }>;
 
 export type AgentAction =
   | { op: "snapshot" }
@@ -106,6 +106,9 @@ export type AgentAction =
   | { op: "projects" }
   | { op: "createProject"; name: string; goal?: string }
   | { op: "updateProject"; id: string; patch: { name?: string; status?: ProjectStatus; goal?: string; permissions?: string; autoReview?: boolean; backgroundTasks?: boolean; budgetEUR?: number | null; contextPages?: string[] | null } }
+  /** Projekt in den Papierkorb und zurück (26.12.2026). `projectTrashPreview`: was dabei geschieht, für die Rückfrage. */
+  | { op: "trashProject"; id: string }
+  | { op: "projectTrashPreview" | "restoreProject" | "deleteProjectForever"; id: string }
   | { op: "projectUpdate"; id: string; markdown: string; runID?: string }
   /** Projektseite: Aufgaben des Projekts aus dem Tracker (seine Option „Project“) und, nur bei Mehrdeutigkeit, die Kandidaten zur Wahl. */
   | { op: "projectTasks"; id: string }
@@ -382,7 +385,7 @@ export class AgentHost {
           throw new Error("Write targets changed. Reopen the agent and review them.");
         return s.updateAgent(a.id, a.patch);
       });
-      case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "deleteSchedule": case "removeMilestone": return this.remove(a);
+      case "deleteAgent": case "deleteSquad": case "saveTeam": case "deletePlan": case "trashProject": case "deleteSchedule": case "removeMilestone": return this.remove(a);
       case "createSquad": return this.checked(() => s.createSquad(a.input));
       case "updateSquad": return this.checked(() => s.updateSquad(a.id, a.patch));
       case "assign": return this.checked(() => s.assign(a.to, a.task, a.projectID ? { projectID: a.projectID } : {}));
@@ -433,6 +436,9 @@ export class AgentHost {
       case "projects": return s.projects();
       case "createProject": return this.checked(() => s.createProject(a.name, a.goal ? { goal: a.goal } : {}));
       case "updateProject": return this.checked(() => s.updateProject(a.id, a.patch));
+      case "projectTrashPreview": return s.projectTrashPreview(a.id);
+      case "restoreProject": return this.checked(() => s.restoreProject(a.id));
+      case "deleteProjectForever": return this.checked(() => s.deleteProjectForever(a.id));
       case "ensureProjectPage": return this.checked(() => s.ensureProjectPage(a.id));
       case "projectTasks": return domain.projectTasks(this.store, a.id);
       case "linkProjectOption": return this.checked(() => domain.linkProjectOption(this.store, a.id, { databaseID: a.databaseID, optionID: a.optionID }));
@@ -510,6 +516,7 @@ export class AgentHost {
         case "deleteSquad": return s.deleteSquad(a.id);
         case "saveTeam": return s.saveTeam(a.input);
         case "deletePlan": return s.deletePlan(a.id);
+        case "trashProject": return s.trashProject(a.id);
         case "deleteSchedule": return s.deleteSchedule(a.id);
         case "removeMilestone": return domain.removeMilestone(this.store, a.id, a.milestoneID);
         case "changeTaskComment": return changeTaskComment(this.store, a.id, a.body);

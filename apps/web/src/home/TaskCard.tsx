@@ -86,7 +86,7 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
           <li key={a.id} className="task-tile" data-blocked={a.blocked ? "" : undefined}>
             {a.applied ? <Icon name="check" size={14} /> : null}
             {a.label}
-            {a.needsOK && !a.applied ? <span className="t-meta">· needs OK</span> : null}
+            {a.needsOK && !a.applied && !card.danger ? <span className="t-meta">· needs OK</span> : null}
             {a.blocked ? <span className="t-meta">· blocked</span> : null}
           </li>
         ))}
@@ -116,9 +116,9 @@ export function TaskPhase({ card, projectName, ...h }: { card: TaskCardView; pro
       <>
         {card.reasons.length > 0 ? <ul className="task-reasons">{card.reasons.map((r) => <li key={r}>{r}</li>)}</ul> : null}
         <span className="task-actions">
-          {card.canConfirm ? <Button variant="primary" label="Go ahead" onClick={h.onConfirm} /> : null}
+          {card.canConfirm ? <BasedButton variant={card.danger ? "danger" : "primary"} label={card.confirmLabel} onClick={h.onConfirm} /> : null}
           {card.aboutBudget ? <Button variant="secondary" label="Raise budget" onClick={h.onRaiseBudget} /> : null}
-          <Button variant="ghost" label="File as note" onClick={h.onFile} />
+          <Button variant="ghost" label={card.dismissLabel} onClick={h.onFile} />
         </span>
       </>
     ) : null}

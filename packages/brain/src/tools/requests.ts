@@ -175,6 +175,7 @@ export interface OpenToolRequest {
 const EFFECTS: Readonly<Record<string, string>> = {
   delete_forever: "Allowing deletes it for good. It can't be restored from the Trash.",
   empty_trash: "Allowing deletes every page in the Trash for good. They can't be restored.",
+  trash_project: "Allowing moves the project to the Trash with its page and open requests. Its tasks and finished runs stay, unfinished runs stop and its routines pause. You can restore it from the Trash.",
   share_page: "Allowing gives people outside this workspace access to the page.",
   mail_send: "Allowing sends this email from your account. It can't be taken back.",
   calendar_invite: "Allowing sends calendar invitations to the guests.",

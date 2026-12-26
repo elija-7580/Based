@@ -1071,6 +1071,17 @@ Titel, Eigenschaften, Text und Zeilen), keine Seitenspalte, keine Kennzahlen-Lei
 
 Gleicher Eintrag im Design-Kit unter „Page properties“.
 
+### Projekt löschen (26.12.2026)
+
+- **Von Hand:** letzter Punkt im Menü des Projekts, abgesetzt und rot: „Delete project…“ (Home-Zeile, Projektliste,
+  Projektseite). Danach `BasedConfirm` „Delete the project “X”?“ mit „Delete project“ und „Cancel“.
+- **Über den Agenten:** eine Karte mit derselben Frage, denselben Sätzen und „Delete project“ (`danger`) neben „Keep
+  project“ (`ghost`). Schreibt man dieselbe Bitte noch einmal, bleibt es bei dieser Karte.
+- **Die Sätze** kommen immer aus `trashLines` (@based/brain): was mitgeht, was bleibt, was anhält. Nur, was es an diesem
+  Projekt gibt; kein eigener Text im Screen.
+- **Danach:** Hinweis mit „Undo“. Chat und Projektseite bleiben stehen und sagen „“X” is in the Trash“ mit „Restore
+  project“. Im Papierkorb steht das Projekt als eine Zeile; seine Seite, Läufe und Anfragen stehen nicht einzeln da.
+
 ### Suchbare Auswahl mit Favoriten
 
 `BasedQuickPicker` in `@based/ui/astryx` erweitert die Auswahlpille für lange Listen im Chat, in Einstellungen und im Agentendialog.

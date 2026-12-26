@@ -161,7 +161,7 @@ export const TOOL_ALIASES: Readonly<Record<string, ReadonlySet<string>>> = {
  * Sie fragen in jedem Modus, auch gegen eine allow-Regel (anders als `alwaysAsks`, das eine allow-Regel aufhebt).
  * Der Name kommt bloß (`mail_send`, engine.ts), als `based.mail_send` (Regeln) oder `mcp__based__mail_send` an.
  */
-const MUST_ASK: ReadonlyMap<string, string> = new Map([["desktop_control", "controls a native application"], ["browser_control", "operates a browser session"], ["device_run", "runs a command on a computer"], ["device_files", "accesses a connected folder"], ["mail_send", "sends an email"], ["calendar_invite", "sends calendar invitations"], ["calendar_delete_event", "deletes a calendar event"], ["update_project", "changes project settings"],
+const MUST_ASK: ReadonlyMap<string, string> = new Map([["desktop_control", "controls a native application"], ["browser_control", "operates a browser session"], ["device_run", "runs a command on a computer"], ["device_files", "accesses a connected folder"], ["mail_send", "sends an email"], ["calendar_invite", "sends calendar invitations"], ["calendar_delete_event", "deletes a calendar event"], ["update_project", "changes project settings"], ["trash_project", "deletes a project"],
   // GitHub (22. 12. 2026): nichts geht ohne ausdrückliche Bestätigung nach außen.
   ["github_comment", "posts a comment on GitHub"], ["github_set_labels", "changes labels on GitHub"], ["github_close_issue", "closes an issue on GitHub"]]);
 

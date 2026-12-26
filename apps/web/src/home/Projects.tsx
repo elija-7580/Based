@@ -24,6 +24,7 @@ import { NewProject } from "./NewProject.js";
 import { projectFlow } from "./branches.js";
 import { formatDay } from "./milestoneDay.js";
 import type { ProjectsWork } from "./mapSteps.js";
+import { useDeleteProject } from "./deleteProject.js";
 import { ProjectEditDialog } from "./ProjectEditDialog.js";
 import { useNow } from "./hooks.js";
 import "./command.css";
@@ -50,6 +51,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const [search, setSearch] = useListPreference("projects.search");
   const [adding, setAdding] = useState(false);
   const [edit, setEdit] = useState("");
+  const { ask: askDelete, confirm: deleteConfirm } = useDeleteProject(client);
   const writable = state.status.state !== "readonly";
   useCreateIntent("project", () => setAdding(true), writable && !!snap);
   // Aufgaben je Projekt aus dem Tracker (22.12.2026, ein Projekt): dieselben Zahlen wie auf der Projektseite und Home.
@@ -92,6 +94,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
   const chat = (p: AgentSnapshot["projects"][number]) => onNavigate({ name: "chat", projectID: p.id });
   return <div className="content portfolio" data-testid="projects">
     <section className="portfolio-inner">
+      {deleteConfirm}
       <AreaActions main={writable && !adding && !editing ? { label: "New project", onClick: () => setAdding(true) } : undefined} />
       {editing && writable ? <ProjectEditDialog key={editing.id} client={client} project={editing} onClose={() => setEdit("")} />
         : adding && writable ? <NewProject client={client} onClose={() => setAdding(false)} onOpen={(id) => { setAdding(false); onNavigate({ name: "project", id }); }} /> : null}
@@ -153,7 +156,7 @@ function ProjectsContent({ client, state, onNavigate }: Props) {
                 <BasedMenu label={"More for " + p.name} icon={<Icon name="more" size={18} />} variant="ghost" align="end" items={[
                   { label: "Open", onSelect: () => onNavigate({ name: "project", id: p.id }) },
                   { label: "Open chat", onSelect: () => chat(p) },
-                  ...(writable ? [{ label: "Edit project…", description: "Goal, budget and permissions", onSelect: () => setEdit(p.id) }] : []),
+                  ...(writable ? [{ label: "Edit project…", description: "Goal, budget and permissions", onSelect: () => setEdit(p.id) }, {}, { label: "Delete project…", danger: true, onSelect: () => askDelete(p) }] : []),
                 ]} />
               </li>;
             })}</ol>

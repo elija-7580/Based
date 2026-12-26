@@ -6,13 +6,21 @@ import {
   heldBacklinks, heldWorkspaceFiles, addStarterTemplate, COVER_COLOR_IDS, COVER_GRADIENT_COUNT, COVER_HEIGHT_MAX, COVER_HEIGHT_MIN, ICON_COLORS, parsePhosphorIcon, phosphorIcon, sectionOf, setCoverHeight, setCoverPosition,
   setPageCover, setPageFormat, setPageIcon, setPageIconImage, STARTER_TEMPLATES, type InsertPosition, type PageCoverValue, type PageDestination, type StarterTemplateID,
   duplicatePages, putMarkdownBlocks, insertPage, isBoardPage, isPageLike, isTrashed, keyOf, MarkdownImporter, movePages, pageLocation, PRIVATE, replaceInRichText, restorePages, setFavorite, sortKeys,
-  trashedPages, trashPages, deleteForever, emptyTrash, plainText, type Block,
+  trashedPages, trashPages, deleteForever, emptyTrash, plainText, type Block, type WorkspaceStore,
 } from "@based/core";
+import { trashedProjects } from "../agents/projectTrash.js";
 import { bool, limitSchema, needStr, obj, offsetSchema, optNum, optStr, pageID, pagedBy, S, str, ToolError, type ToolDef } from "./base.js";
 import type { ToolCtx } from "./context.js";
 import { sectionFrom, sectionName } from "./workspace.js";
 
 const ID = { page_id: "id" };
+
+/** Was im Papierkorb liegt, in Worten: Seiten und Projekte (die sind beim Leeren genauso weg). */
+function inTrash(store: WorkspaceStore): string {
+  const pages = trashedPages(store).filter(isPageLike).length, projects = trashedProjects(store).length;
+  return [...(pages || !projects ? [`${pages} page${pages === 1 ? "" : "s"}`] : []), ...(projects ? [`${projects} project${projects === 1 ? "" : "s"}`] : [])]
+    .join(" and ").replace(/^0 pages$/, "");
+}
 
 export function pageTools(ctx: ToolCtx): ToolDef[] {
   const { store } = ctx;
@@ -457,21 +465,21 @@ export function pageTools(ctx: ToolCtx): ToolDef[] {
     {
       group: "pages", write: true, destructive: true,
       ask: () => {
-        const n = trashedPages(store).filter(isPageLike).length;
-        if (n === 0) throw new ToolError("The Trash is already empty.");
-        return `Empty the Trash (${n} page${n === 1 ? "" : "s"})`;
+        const what = inTrash(store);
+        if (!what) throw new ToolError("The Trash is already empty.");
+        return `Empty the Trash (${what})`;
       },
       spec: { name: "empty_trash", description: "Delete everything in the Trash for good. Never runs on its own: asks the user in Based's inbox first.", inputSchema: obj({}) },
       run: () => {
-        const n = trashedPages(store).filter(isPageLike).length;
-        if (n === 0) return "The Trash is already empty.";
+        const what = inTrash(store);
+        if (!what) return "The Trash is already empty.";
         emptyTrash(store);
-        return `Emptied the Trash (${n} page${n === 1 ? "" : "s"} deleted for good).`;
+        return `Emptied the Trash (${what} deleted for good).`;
       },
     },
     {
       group: "pages", write: false,
-      spec: { name: "list_trash", description: "Pages in the Trash, most recently deleted first.", inputSchema: obj({ limit: limitSchema, offset: offsetSchema }) },
+      spec: { name: "list_trash", description: "Pages in the Trash, most recently deleted first. Deleted projects: restore_project lists and restores them.", inputSchema: obj({ limit: limitSchema, offset: offsetSchema }) },
       run: (a) => pagedBy(trashedPages(store).filter(isPageLike), (b) => ctx.line(b.id), Math.max(1, optNum(a, "limit", 50)), optNum(a, "offset", 0)),
     },
     {
