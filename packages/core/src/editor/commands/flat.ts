@@ -14,28 +14,43 @@ import {
 } from "./blocks.js";
 import { insertContent } from "./paste.js";
 import { runsLength, runsOf, splitRuns, type Marks } from "./text.js";
-import { canNestUnder, isTextBlock, liveChildren, parentBlockID, topLevel, visibleChildren } from "./tree.js";
+import { codeView } from "../syntax.js";
+import { canNestUnder, isTextBlock as hasText, liveChildren, parentBlockID, topLevel, visibleChildren } from "./tree.js";
 
 export const FLAT_OBJECT = "\uFFFC", FLAT_BREAK = "\u2028";
 
 export interface FlatLine { id: string; block: Block; depth: number; /** Erstes Zeichen in der Seite. */ start: number; /** Ohne das „\n“ dahinter. */ length: number }
 export interface FlatEdit { from: number; to: number; insert: string; /** Entfernt „⌦“ statt „⌫“ den Umbruch. */ forward?: boolean; /** Zeichenformat des Getippten, wenn es ein anderes ist als das davor (Fett an, ohne Auswahl). */ marks?: Marks }
 
+/** Steht der Block als Text da? HTML und Diagramme zeigen ihr Ergebnis, ihr Code ist dann eine Zeile ohne Text. */
+export const isFlatText = (b: Block | undefined): boolean => hasText(b) && !(b?.type === "code" && (codeView(b.props) ?? "code") !== "code");
+const isTextBlock = isFlatText;
+
 export function flatPage(store: WorkspaceStore, pageID: string): FlatLine[] {
   const out: FlatLine[] = [];
+  // Jeder Block steht höchstens einmal da, auch wenn sein Original und eine Kopie davon auf derselben Seite liegen.
+  const seen = new Set<string>();
   let start = 0;
   const walk = (ids: readonly string[], depth: number) => {
     for (const id of ids) {
       const block = store.blocks.get(id);
-      if (!block) continue;
+      if (!block || seen.has(id)) continue;
+      seen.add(id);
       const length = isTextBlock(block) ? runsLength(runsOf(block.text)) : 1;
       out.push({ id, block, depth, start, length });
       start += length + 1;
-      walk(visibleChildren(store, block), depth + 1);
+      walk(shownChildren(store, block), depth + 1);
     }
   };
   walk(liveChildren(store, pageID), 0);
   return out;
+}
+
+/** Die Vorlage eines Knopfs steht erst da, wenn er sie einfügt; eine Kopie zeigt den Inhalt ihres Originals. */
+function shownChildren(store: WorkspaceStore, b: Block): string[] {
+  if (b.type === "button") return [];
+  const source = b.type === "syncedBlock" && typeof b.props?.syncSource === "string" ? store.blocks.get(b.props.syncSource) : undefined;
+  return visibleChildren(store, source ?? b);
 }
 
 export function flatText(lines: readonly FlatLine[]): string {
@@ -85,6 +100,13 @@ export function editFlat(store: WorkspaceStore, pageID: string, edit: FlatEdit):
   // ⌫ am Anfang einer Zeile, ⌦ am Ende: genau der Umbruch dazwischen.
   if (!insert && to === from + 1 && from === a.start + a.length) {
     if (!b) return undefined;
+    // Neben einem Ergebnis: Sein Code wird nie mit dem Absatz daneben verbunden. Ein leerer Absatz geht weg.
+    const shown = [a, b].find((l) => hasText(l.block) && !isTextBlock(l.block));
+    if (shown) {
+      const other = shown === a ? b : a;
+      const empty = isTextBlock(other.block) && other.length === 0 && liveChildren(store, other.id).length === 0;
+      return empty ? drop(store, [other.id], { blockId: shown.id, selected: true }) : { blockId: shown.id, selected: true };
+    }
     if (edit.forward && isTextBlock(a.block)) return deleteForward(store, { blockId: a.id, from: a.length, to: a.length });
     if (isTextBlock(b.block)) return deleteBackward(store, { blockId: b.id, from: 0, to: 0 });
     // Davor steht ein leerer Absatz, dahinter ein Bild: der Absatz geht. Sonst ist das Bild gewählt.

@@ -339,7 +339,8 @@ private struct FormText: View {
             }
         }
         .focused(focus, equals: item.id)
-        .keyboardType(item.keys == "url" ? .URL : item.keys == "email" ? .emailAddress : item.keys == "number" ? .numbersAndPunctuation : .default)
+        .keyboardType(item.keys == "url" ? .URL : item.keys == "email" ? .emailAddress : item.keys == "number" ? .numbersAndPunctuation : item.keys == "code" ? .asciiCapable : .default)
+        .fontDesign(item.keys == "code" ? .monospaced : nil)
         .textInputAutocapitalization(item.keys == nil ? .sentences : .never)
         .autocorrectionDisabled(item.keys != nil)
         .submitLabel(.done)

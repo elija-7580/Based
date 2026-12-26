@@ -24,6 +24,30 @@ const edit = (s: WorkspaceStore, from: number, to: number, insert: string, forwa
 const three = () => make([blk("a", "text", "b:P", "a0", { text: "One" }), blk("b", "heading2", "b:P", "a1", { text: "Two" }), blk("c", "bulletedList", "b:P", "a2", { text: "Three" }), blk("d", "bulletedList", "b:c", "a0", { text: "Child" })]);
 
 describe("flache Seite", () => {
+  it("zeigt ein Ergebnis statt seines Codes und verbindet beides nie mit dem Absatz daneben", () => {
+    const s = make([blk("a", "text", "b:P", "a0", { text: "One" }), blk("m", "code", "b:P", "a1", { text: "graph TD\nA-->B", props: { language: "mermaid" } }), blk("b", "text", "b:P", "a2", { text: "Two" }), blk("e", "text", "b:P", "a3", { text: "" }),
+      blk("h", "code", "b:P", "a4", { text: "<b>Hi</b>", props: { language: "html" } }), blk("c", "code", "b:P", "a5", { text: "<i>raw</i>", props: { language: "html", codeView: "code" } })]);
+    expect(text(s)).toBe("One\n\uFFFC\nTwo\n\n\uFFFC\n<i>raw</i>\n");
+    // ⌫ vor „Two“ und ⌦ hinter „One“: Der Code bleibt, was er ist.
+    edit(s, 5, 6, "");
+    edit(s, 3, 4, "", true);
+    expect(plainText(s.blocks.get("m")!.text)).toBe("graph TD\nA-->B");
+    expect(text(s)).toBe("One\n\uFFFC\nTwo\n\n\uFFFC\n<i>raw</i>\n");
+    // Der leere Absatz vor einem Ergebnis geht weg; über es hinweg fällt es ganz.
+    edit(s, 10, 11, "");
+    expect(text(s)).toBe("One\n\uFFFC\nTwo\n\uFFFC\n<i>raw</i>\n");
+    edit(s, 2, 7, "");
+    expect(text(s)).toBe("Onwo\n\uFFFC\n<i>raw</i>\n");
+  });
+
+  it("zeigt unter einer Kopie den Inhalt des Originals, jeden Block nur einmal, und die Vorlage eines Knopfs gar nicht", () => {
+    const s = make([blk("q", "page", "w", "a1"), blk("o", "syncedBlock", "b:q", "a0", { props: { syncSource: "o" } }), blk("x", "text", "b:o", "a0", { text: "Shared" }),
+      blk("s", "syncedBlock", "b:P", "a0", { props: { syncSource: "o" } }), blk("s2", "syncedBlock", "b:P", "a1", { props: { syncSource: "o" } }), blk("n", "button", "b:P", "a2"), blk("k", "text", "b:n", "a0", { text: "Template" })]);
+    expect(shape(s)).toEqual(["syncedBlock: ", "  text: Shared", "syncedBlock: ", "button: "]);
+    edit(s, 2, 2, "Now ");
+    expect(plainText(s.blocks.get("x")!.text)).toBe("Now Shared");
+  });
+
   it("bildet Zeilen, Umbrüche und Blöcke ohne Text ab", () => {
     const s = make([blk("a", "text", "b:P", "a0", { text: "One\nmore" }), blk("i", "divider", "b:P", "a1"), blk("t", "toggle", "b:P", "a2", { text: "Closed" }), blk("h", "text", "b:t", "a0", { text: "hidden" })]);
     expect(text(s)).toBe("One\u2028more\n\uFFFC\nClosed\n");

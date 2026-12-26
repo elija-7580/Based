@@ -10,7 +10,7 @@ import { useNativePart, type NativeChoice } from "./nativeScreens.js";
 
 interface Base { id: string; label: string; symbol?: string; detail?: string; disabled?: true }
 export type NativeItem = Base & (
-  | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret"; /** Mehrere Zeilen. */ long?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true; /** Der Name steht über dem Feld, weil der Platzhalter etwas anderes sagt. */ named?: true }
+  | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret" | /** Formel oder Code: nichts wird verbessert. */ "code"; /** Mehrere Zeilen. */ long?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true; /** Der Name steht über dem Feld, weil der Platzhalter etwas anderes sagt. */ named?: true }
   | { kind: "toggle"; on: boolean }
   /** Menü mit wenigen Antworten; `segments` zeigt sie nebeneinander. */
   | { kind: "pick" | "segments"; value: string; choices: NativeChoice[] }
@@ -43,7 +43,7 @@ export interface NativeFormHandlers {
   set?: (id: string, value: string | boolean, on?: boolean) => unknown;
   press?: (id: string) => NativeErrand | Promise<NativeErrand>;
   find?: (id: string, words: string) => NativeChoice[] | Promise<NativeChoice[]>;
-  save?: () => unknown; close: () => void;
+  save?: () => unknown; close: () => void; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
 }
 
 /** Eine Auswahl als Blatt: Abschnitte aus Antworten, ein Tipp wählt und schließt. */
@@ -60,6 +60,6 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
     set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
     press: async (id: string) => (await on.press?.(id)) ?? null,
     find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
-    save: () => { void on.save?.(); }, close: () => { on.close(); },
+    save: () => { void on.save?.(); }, close: () => { on.close(); }, search: (words: string) => { on.search?.(words); },
   });
 }
