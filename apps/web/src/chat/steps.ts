@@ -168,7 +168,7 @@ export function plainOutput(output: string): string {
  * wirklich gefragt ist, liest die Freigabe immer aus dem Record, nie aus diesem Text.
  */
 export function requestOf(part: Pick<ChatPart, "output" | "toolName" | "input">): { id: string; title: string } | undefined {
-  if (!part.output?.includes("(request ") || !basedTool(part.toolName) || isReadStep(part)) return undefined;
+  if (!part.output?.includes("(request ") || !basedTool(part.toolName) || isCommand(part) || isReadStep(part)) return undefined;
   const m = /^(?:Asked the user in [^\n(]{1,120}|Already asked) \(request ([\w-]{8,64})\)(?:: “([^\n]*?)”\. The request waits)?/.exec(plainOutput(part.output));
   return m ? { id: m[1]!, title: m[2] ?? "" } : undefined;
 }

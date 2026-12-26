@@ -348,7 +348,7 @@ export class AgentHost {
       case "updateRun": return s.updateRun(a.id, a.patch);
       case "claimRun": return s.claimRun(a.id, a.owner);
       case "pendingReviews": return pendingReviews(s.runs());
-      case "requests": return requestStates(a.ids.slice(0, 1000).flatMap((id) => s.run(id) ?? []));
+      case "requests": return requestStates(a.ids.slice(0, 1000).flatMap((id) => s.run(id) ?? []), this.store);
       case "reviewRequest": return this.tools().then((tools) => {
         // Check after lazy loading. No await between the comparison and resolution.
         if (this.store.isReadOnly) throw new Error("This workspace is read-only.");

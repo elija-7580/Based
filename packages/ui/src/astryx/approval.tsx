@@ -3,7 +3,7 @@
 //
 // Freigabe (docs/design/elements.md, Abschnitt 4): der eine Baustein für „ein Agent will etwas tun und wartet auf
 // dich“ – im Chat, auf der Lauf-Seite, bei Aufträgen. Ein Satz, dann Deny (D), Always allow (Shift+Y) und Allow (Y)
-// mit sichtbaren Tastenkappen. Die Tasten gelten für die älteste offene Freigabe auf dem Bildschirm; nur sie zeigt
+// mit sichtbaren Tastenkappen. Die Tasten gelten für die älteste offene Freigabe, deren Knöpfe zu sehen sind; nur sie zeigt
 // die Kappen, damit klar ist, was Y trifft. Nach der Antwort bleibt ein kurzer Beleg stehen („Allowed“), bis der
 // Aufrufer die Freigabe entfernt. Vorbild: die Freigabe-Hinweise von Multica (Verhalten, kein Code).
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
@@ -25,6 +25,8 @@ export interface BasedApprovalProps {
   action?: ReactNode;
   /** `false`: Allow wartet noch auf eine Prüfung (Empfänger einer Mail), auch per Taste. Deny geht immer. */
   checked?: boolean;
+  /** `true`: gerade keine Antwort annehmen, auch kein Deny (die Liste ist eben unter dem Zeiger nachgerückt). */
+  hold?: boolean;
   testID?: string;
   /** Einzelheiten zwischen Wunsch und Knöpfen: erst wer was will, dann worum es geht, dann die Antwort (wie am iPhone). */
   details?: ReactNode;
@@ -41,13 +43,14 @@ export function BasedApprovalText({ title, detail, onOpen }: { title: string; de
 const CIRCLE: Record<BasedApprovalChoice, CircleState> = { allow: "done", always: "done", deny: "failed" };
 const RECEIPT: Record<BasedApprovalChoice, string> = { allow: "Allowed", always: "Always allowed", deny: "Denied" };
 
-// Offene Freigaben in der Reihenfolge, in der sie erschienen; die erste hat die Tasten.
+// Offene Freigaben in der Reihenfolge, in der sie erschienen; die erste, deren Knöpfe zu sehen sind, hat die Tasten.
 let open: string[] = [];
+const inView = new Set<string>();
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 const store = {
   subscribe: (l: () => void) => { listeners.add(l); return () => listeners.delete(l); },
-  first: () => open[0],
+  first: () => open.find((id) => inView.has(id)),
 };
 /** So lange nach einer Antwort per Taste gilt keine weitere: ein doppeltes Y soll nicht die nächste, nachgerückte Freigabe treffen. */
 const PAUSE = 1000;
@@ -68,7 +71,7 @@ export function useChecked(checked: boolean): boolean {
   return checked && ready;
 }
 /** Nur für Tests: alle offenen Freigaben vergessen. */
-export function resetApprovalKeys() { open = []; answeredAt = -Infinity; emit(); }
+export function resetApprovalKeys() { open = []; inView.clear(); answeredAt = -Infinity; emit(); }
 
 /** Ob eine Taste dem Eingabefeld, Menü oder Dialog gehört, in dem sie gedrückt wurde. */
 export function ownsKeys(t: EventTarget | null): boolean {
@@ -97,10 +100,10 @@ export function approvalKey(e: Pick<KeyboardEvent, "key" | "shiftKey" | "metaKey
   return undefined;
 }
 
-export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", action, checked = true, details, testID }: BasedApprovalProps) {
+export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny", action, checked = true, hold = false, details, testID }: BasedApprovalProps) {
   const id = useId();
   const hasAction = !!action;
-  const root = useRef<HTMLDivElement>(null);
+  const root = useRef<HTMLDivElement>(null), buttons = useRef<HTMLSpanElement>(null);
   const [done, setDone] = useState<BasedApprovalChoice>();
   const [busy, setBusy] = useState(false);
   const active = useSyncExternalStore(store.subscribe, store.first, store.first) === id;
@@ -111,11 +114,16 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
     if (done || hasAction) return;
     open = [...open, id];
     emit();
-    return () => { open = open.filter((x) => x !== id); emit(); };
+    // Eine Freigabe kann im Verlauf weggerollt sein. Y und D treffen nie etwas, das man gerade nicht sieht.
+    const see = (on: boolean) => { if (on === inView.has(id)) return; if (on) inView.add(id); else inView.delete(id); emit(); };
+    const el = buttons.current;
+    const observer = el && typeof IntersectionObserver !== "undefined" ? new IntersectionObserver((seen) => see(seen.at(-1)!.isIntersecting && seen.at(-1)!.intersectionRatio >= 0.5), { threshold: 0.5 }) : undefined;
+    if (observer) observer.observe(el!); else see(true);
+    return () => { observer?.disconnect(); inView.delete(id); open = open.filter((x) => x !== id); emit(); };
   }, [id, done, hasAction]);
 
   const answer = (c: BasedApprovalChoice) => {
-    if (busy || done || (!free && c !== "deny")) return;
+    if (busy || done || hold || (!free && c !== "deny")) return;
     setBusy(true);
     Promise.resolve(onAnswer(c)).then(() => setDone(c), () => setBusy(false));
   };
@@ -146,10 +154,10 @@ export function BasedApproval({ text, onAnswer, always = true, denyLabel = "Deny
       {done ? (
         <span className="based-approval-receipt" role="status">{RECEIPT[done]}</span>
       ) : action ? <span className="based-approval-actions">{action}</span> : (
-        <span className="based-approval-actions">
-          <BasedButton label={denyLabel} {...(active ? { keys: ACTION_KEYS.deny } : {})} disabled={busy} onClick={() => answer("deny")} />
-          {always ? <BasedButton label="Always allow" {...(active ? { keys: ACTION_KEYS.allowAlways } : {})} disabled={busy || !free} onClick={() => answer("always")} /> : null}
-          <BasedButton label="Allow" variant="primary" {...(active ? { keys: ACTION_KEYS.allow } : {})} busy={busy} disabled={!free} onClick={() => answer("allow")} />
+        <span ref={buttons} className="based-approval-actions">
+          <BasedButton label={denyLabel} {...(active ? { keys: ACTION_KEYS.deny } : {})} disabled={busy || hold} onClick={() => answer("deny")} />
+          {always ? <BasedButton label="Always allow" {...(active ? { keys: ACTION_KEYS.allowAlways } : {})} disabled={busy || hold || !free} onClick={() => answer("always")} /> : null}
+          <BasedButton label="Allow" variant="primary" {...(active ? { keys: ACTION_KEYS.allow } : {})} busy={busy} disabled={hold || !free} onClick={() => answer("allow")} />
         </span>
       )}
     </div>

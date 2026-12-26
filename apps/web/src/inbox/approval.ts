@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { openToolRequests, type AgentSnapshot } from "@based/brain";
+import { isTrashed, pageLocation, rowsOf, titleOf, type WorkspaceStore } from "@based/core";
 
 type Run = AgentSnapshot["runs"][number];
 
@@ -21,12 +22,25 @@ export function pendingReviews(runs: readonly Run[]) {
 export type Review = ReturnType<typeof pendingReviews>[number];
 
 /** Eine Rückfrage, wie der Chat sie zeigt: `review` nur, solange sie offen ist. */
-export interface RequestState { id: string; title: string; status: string; result?: string; review?: Review }
+export interface RequestState { id: string; title: string; status: string; result?: string; review?: Review; page?: RequestPage }
 
-export function requestStates(runs: readonly Run[]): RequestState[] {
+/** Die Seite hinter einem `trash_page`, wie sie jetzt dasteht. */
+export interface RequestPage { title: string; /** Eltern oder Datenbank, leer ganz oben. */ place: string; state: "open" | "trashed" | "missing"; /** Eine Datenbank: so viele Zeilen gehen mit. */ rows?: number }
+
+export function requestPage(store: WorkspaceStore, call: { tool: string; input: unknown }): RequestPage | undefined {
+  const id = call.tool === "trash_page" ? (call.input as { id?: unknown } | null)?.id : undefined;
+  if (typeof id !== "string") return undefined;
+  const block = store.blocks.get(id);
+  if (!block) return { title: "", place: "", state: "missing" };
+  const database = block.type === "databasePage" ? block.props?.databaseID : undefined;
+  return { title: titleOf(store, id), place: pageLocation(store, id), state: isTrashed(store, id) ? "trashed" : "open", ...(database ? { rows: rowsOf(store, database).length } : {}) };
+}
+
+export function requestStates(runs: readonly Run[], store?: WorkspaceStore): RequestState[] {
   const open = new Map(pendingReviews(runs).map((r) => [r.id, r]));
   return runs.filter((r) => r.data.kind === "request").map((r) => {
     const review = open.get(r.id);
-    return { id: r.id, title: r.data.title, status: r.data.status, ...(typeof r.data.result === "string" ? { result: r.data.result } : {}), ...(review ? { review } : {}) };
+    const page = review && store ? requestPage(store, review) : undefined;
+    return { id: r.id, title: r.data.title, status: r.data.status, ...(typeof r.data.result === "string" ? { result: r.data.result } : {}), ...(review ? { review } : {}), ...(page ? { page } : {}) };
   });
 }

@@ -1034,9 +1034,12 @@ Zeile. Beantwortet wird unter der Antwort (`ChatRequests` in `chat/ChatRequests.
 wie viele es sind. Jede Rückfrage ist eine `BasedApproval` mit ihren Einzelheiten. Nur mehrere Seiten für den Papierkorb, der sich
 zurücknehmen lässt, stehen zusammen: Frage, eine Zeile je Seite mit `BasedCheck`, Titel, Ort und „Open“, darunter „Deny all 9“ und
 „Allow all 9“. Ohne Haken bleibt eine Rückfrage offen, die Knöpfe nennen dann die Zahl („Allow 8“). Sie haben keine Tasten, damit ein
-Y nicht viele Seiten trifft. Endgültig löschen, senden und teilen gibt es nur einzeln. Titel und Ziel kommen aus dem Record, nie aus
+Y nicht viele Seiten trifft. **Ein Klick gilt nur dem, was gerade zu sehen und angehakt ist:** Ab sieben Seiten steht statt der
+Antworten zuerst „Show all 9 to decide“; ändern sich die offenen Rückfragen, nimmt eine Sekunde lang nichts eine Antwort an (Doppelklick);
+ein Haken verfällt, wenn sich seine Rückfrage ändert; Y und D gelten nur einer Freigabe, deren Knöpfe im Bild sind. Wer fragt, steht
+immer da, bei Einzelnem auch, was das Erlauben auslöst. Endgültig löschen, senden und teilen gibt es nur einzeln. Titel und Ziel kommen aus dem Record, nie aus
 dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`revision`). Danach steht je Ergebnis eine Zeile
-(„Allowed“, „Denied“, „Allowed, but it didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.
+(„Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.
 Der Verlauf rollt über die ganze Breite der Fläche; die Bildlaufleiste liegt an ihrem Rand, nicht mitten im Fenster.
 
 ### Unterbrochen und gescheitert (24.12.2026)

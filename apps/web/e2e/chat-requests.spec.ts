@@ -79,7 +79,8 @@ test("mehrere Seiten: Liste mit Haken, Abgewähltes bleibt offen, der Rest geht 
   await expect(answer(page).getByTestId("tool-card")).toContainText("9 times");
   await expect(list(page).getByRole("heading")).toHaveText("Move 9 pages to the Trash?");
   await expect(list(page).getByRole("checkbox")).toHaveCount(6);
-  await list(page).getByRole("button", { name: "Show all 9 pages" }).click();
+  await expect(list(page).getByRole("button", { name: /^(Allow|Deny)/ }), "nichts erlauben, was verdeckt ist").toHaveCount(0);
+  await list(page).getByRole("button", { name: "Show all 9 to decide" }).click();
   await expect(list(page).getByRole("checkbox")).toHaveCount(9);
   await expect(list(page).getByText("In Old notes")).toHaveCount(9);
   await expect(list(page).getByRole("button", { name: "Deny all 9" })).toBeVisible();
@@ -96,6 +97,77 @@ test("mehrere Seiten: Liste mit Haken, Abgewähltes bleibt offen, der Rest geht 
   await box(page).getByRole("button", { name: /^Deny/ }).click();
   await expect.poll(async () => (await status(page, asked))[1]).toBe("cancelled");
   await expect(box(page).getByRole("button")).toHaveCount(0);
+});
+
+test("Abgewähltes bleibt nach „Allow“ abgewählt, auch bei einem zweiten Klick", async ({ page }) => {
+  await open(page);
+  const asked = await requests(page, TITLES.slice(0, 5));
+  await ask(page, [...asking(asked), { text: "Please decide." }]);
+  await list(page).getByRole("checkbox", { name: TITLES[0]! }).click();
+  await list(page).getByRole("checkbox", { name: TITLES[1]! }).click();
+  await expect(list(page).getByRole("button", { name: "Allow 3" })).toBeEnabled();
+  // Klickt in jedem Bild, bis alles steht: Kein Fenster darf die abgewählten treffen.
+  await page.evaluate(async () => {
+    const until = performance.now() + 2500;
+    while (performance.now() < until) {
+      [...document.querySelectorAll<HTMLElement>("[data-testid=chat-requests-pages] button")].find((b) => b.textContent?.startsWith("Allow"))?.click();
+      await new Promise(requestAnimationFrame);
+    }
+  });
+  expect(await status(page, asked)).toEqual(["needsYou", "needsYou", "done", "done", "done"]);
+  await expect(list(page).getByRole("checkbox", { checked: true })).toHaveCount(0);
+});
+
+test("ein Doppelklick beantwortet nur eine Rückfrage, und Y trifft nichts außer Sicht", async ({ page }) => {
+  await open(page);
+  const asked = await requests(page, TITLES.slice(0, 4), "delete_forever");
+  await ask(page, [...asking(asked, "delete_forever"), { text: "Please decide." }]);
+  const waiting = async () => (await status(page, asked)).filter((s) => s === "needsYou").length;
+  for (const left of [3, 2]) {
+    const deny = box(page).getByTestId("chat-request").first().getByRole("button", { name: /^Deny/ });
+    await expect(deny).toBeEnabled();
+    await deny.scrollIntoViewIfNeeded();
+    const at = (await deny.boundingBox())!;
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await page.waitForTimeout(300);
+    await page.mouse.click(at.x + at.width / 2, at.y + at.height / 2);
+    await expect.poll(waiting).toBe(left);
+    await page.waitForTimeout(400);
+    expect(await waiting()).toBe(left);
+  }
+  await ask(page, [{ text: Array.from({ length: 60 }, (_, i) => `Line ${i}`).join("\n\n") }], "tell me more");
+  await page.getByTestId("chat-messages").evaluate((e) => { e.scrollTop = e.scrollHeight; (document.activeElement as HTMLElement | null)?.blur(); });
+  await expect(page.getByTestId("chat-request").first()).not.toBeInViewport();
+  await expect(page.locator("[data-testid=chat-request][data-keys]")).toHaveCount(0);
+  await page.keyboard.press("y");
+  await page.waitForTimeout(400);
+  expect(await waiting()).toBe(2);
+  // Wieder zu sehen, gilt die Taste.
+  await page.getByTestId("chat-request").first().getByRole("button", { name: /^Deny/ }).scrollIntoViewIfNeeded();
+  await expect(page.locator("[data-testid=chat-request][data-keys]")).toHaveCount(1);
+  await page.keyboard.press("d");
+  await expect.poll(waiting).toBe(1);
+});
+
+test("die Freigabe sagt, wer fragt, wo eine Zeile liegt und was endgültig ist", async ({ page }) => {
+  await open(page);
+  const asked = await requests(page, TITLES.slice(0, 2));
+  const row = await page.evaluate(async () => {
+    const { client } = (globalThis as unknown as Global).__based;
+    const id = (text: string) => /\(id: ([^)]+)\)/.exec(text)![1]!;
+    const db = /^Created database (\S+)/.exec((await client.chatTool("create_database", { title: "Seed box" })).text)![1]!;
+    const page = id((await client.chatTool("add_row", { id: db, title: "Row one" })).text);
+    const run = await client.agents<{ id: string }>({ op: "createRun", data: { kind: "request", status: "needsYou", agentID: "Claude", title: "Move to Trash: “Row one”",
+      approval: { callID: "request", name: "trash_page", arguments: { id: page } }, requestedBy: { kind: "agent", name: "Claude" } } });
+    return { page, request: run.id, title: "Row one" };
+  });
+  const [gone] = await requests(page, ["Old plan"], "delete_forever");
+  await ask(page, [...asking([...asked, row, gone!]), { text: "Please decide." }]);
+  await expect(list(page)).toContainText("Asked by Claude.");
+  await expect(list(page)).toContainText("In Seed box");
+  await expect(list(page)).not.toContainText("Top level");
+  await expect(box(page).getByTestId("chat-request")).toContainText("Claude asks: Delete forever: “Old plan”");
+  await expect(box(page).getByTestId("chat-request")).toContainText("It can't be restored from the Trash.");
 });
 
 test("endgültiges Löschen gibt es nur einzeln, und nur die letzte Antwort zeigt eine Rückfrage", async ({ page }) => {
@@ -147,7 +219,7 @@ for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) 
     await ask(page, [...WORK, ...asking(asked), { text: "I found **9 empty pages** in Old notes. Nothing has moved yet." }]);
     await expect(list(page)).toBeVisible();
     const scroll = page.getByTestId("chat-messages");
-    const allow = list(page).getByRole("button", { name: "Allow all 9" });
+    const allow = list(page).getByRole("button", { name: "Show all 9 to decide" });
     await expect(allow).toBeInViewport({ ratio: 1 });
     expect(await scroll.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
     // Die Bildlaufleiste liegt am Rand der Fläche, nicht mitten im Fenster.
