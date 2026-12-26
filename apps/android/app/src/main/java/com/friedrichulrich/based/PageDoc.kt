@@ -56,15 +56,18 @@ class PageDoc(val id: String) {
     val heights = HashMap<String, Int>()
     /** The width and the text size those hold for. */
     var measured = ""
+    /** Counts on through every new beginning: an edit still on its way then raises `ack` once more, and one counted anew from 1 would pass for an old one. */
     private var seq = 0
+    /** The last edit since the last beginning. 0: none, and nothing is to be waited for. */
+    private var due = 0
 
     /** Everything we sent is in what the workspace says now. */
-    val settled: Boolean get() = ack >= seq
+    val settled: Boolean get() = ack >= due
 
     fun take(patch: PagePatch): Boolean {
         if (patch.first == true) {
             feed = patch.feed
-            seq = 0
+            due = 0
             lines = emptyList()
             suggest = emptyList()
             changed = null
@@ -98,7 +101,7 @@ class PageDoc(val id: String) {
 
     /** The field shows `lines` now. */
     fun shown() { changed = null }
-    fun next(): Int = ++seq
+    fun next(): Int { due = ++seq; return due }
 }
 
 /** Typed and not sent yet: `from`–`to` of the old text is now `from`–`end`. */

@@ -129,6 +129,22 @@ class RulesTest {
         assertFalse(doc.take(patch(5, 1)))
     }
 
+    @Test fun aNewBeginningTakesNoNumberTwice() {
+        val doc = PageDoc("p")
+        doc.take(patch(0, 0, line("1", "One"), first = true))
+        repeat(2) { doc.next() }
+        // The workspace begins anew while the second edit is on its way to it. Nothing is waited for.
+        assertTrue(doc.take(patch(0, 0, line("1", "One"), first = true)))
+        assertTrue(doc.settled)
+        // It answers that one, and passes over every edit whose number isn't higher.
+        assertTrue(doc.take(patch(0, 1, line("1", "One!"), ack = 2)))
+        assertTrue(doc.settled)
+        assertEquals(3, doc.next())
+        assertFalse(doc.settled)
+        assertTrue(doc.take(patch(0, 0, ack = 3)))
+        assertTrue(doc.settled)
+    }
+
     @Test fun anAddressBecomesWhole() {
         assertEquals("https://based.example", wholeLink(" based.example "))
         assertEquals("mailto:mia@based.example", wholeLink("mia@based.example"))
