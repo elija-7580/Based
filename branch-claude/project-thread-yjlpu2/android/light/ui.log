@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798297720214.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798304535107.json
 
-BUILD SUCCESSFUL in 18s
+BUILD SUCCESSFUL in 25s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -95,51 +95,3 @@ Night mode: no
 == walk (light)
 == views (light)
 == lanes (light)
-== drawnViews (light)
-== page (light)
-== things (light)
-== row (light)
-== calendar (light)
-FAILED: calendar (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in calendar(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-Missing: Layout review
-The event does not show its notes
-Missing: Edit
-No form
-Missing: form-title
-Missing: Save
-The new title did not arrive
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 125.144
-There was 1 failure:
-1) calendar(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-Missing: Layout review
-The event does not show its notes
-Missing: Edit
-No form
-Missing: form-title
-Missing: Save
-The new title did not arrive
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
-== mail (light)
-== mailWriting (light)
-== requests (light)
-== chat (light)
-== panel (light)
-== note (light)
-== graph (light)
-== board (light)
-== looks (light)
