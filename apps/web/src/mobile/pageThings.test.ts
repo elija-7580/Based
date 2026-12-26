@@ -192,4 +192,41 @@ describe("Blöcke ohne Text", () => {
     expect(a.calls).toEqual([]);
     expect((await a.things.take("e", "a.png", "image/png", 3, 0, "")).say).toBeTruthy();
   });
+
+  it("ändert nichts mehr an einem Block, der inzwischen auf einer anderen Seite steht", async () => {
+    const a = open([block("Q", "page", "a1", undefined, "Other", "w"), block("i", "file", "a0", { asset: { id: "1", name: "A.bin" } }), block("q", "equation", "a1", { expression: "x" })]);
+    a.store.transact("Move", (tx) => { for (const id of ["i", "q"]) tx.update(id, (b) => { b.parent = "b:Q"; }); });
+    for (const id of ["i", "q"]) for (const what of ["delete", "duplicate", "tap"]) expect(await a.things.act(id, what)).toEqual({});
+    expect(a.store.children("b:Q")).toEqual(["i", "q"]);
+    expect(a.store.blocks.get("i")!.trashedAt).toBeUndefined();
+    expect(a.calls).toEqual([]);
+  });
+
+  it("mischt nie zwei Fassungen einer Datei", async () => {
+    const a = open([block("f", "file", "a0", { asset: { id: "1", name: "Big.bin" } })], { asset: async (id) => ({ bytes: new Uint8Array(6 * 1024 * 1024).fill(Number(id)).buffer }) });
+    const first = await a.things.file("f", 0);
+    if ("error" in first) throw new Error(first.error);
+    cmd.setBlockProps(a.store, ["f"], { asset: { id: "2", name: "Big.bin" } });
+    expect(await a.things.file("f", first.next!)).toEqual({ error: "This file was replaced while it loaded. Open it again." });
+    // Von vorn geöffnet kommt die neue, ganz.
+    const again = await a.things.file("f", 0);
+    if ("error" in again) throw new Error(again.error);
+    expect(atob(again.data).charCodeAt(0)).toBe(2);
+    expect(await a.things.file("f", again.next!)).toMatchObject({ size: 6 * 1024 * 1024 });
+  });
+
+  it("überschreibt keine Datei, die ein anderes Gerät inzwischen hinzugefügt hat", async () => {
+    let during = () => undefined as void;
+    const a = open([block("Q", "page", "a1", undefined, "Other", "w"), block("e", "file", "a0"), block("m", "file", "a1")], { upload: async () => { during(); return "based-asset:mine"; } });
+    expect(await a.things.take("e", "A.txt", "text/plain", 1, 0, "")).toEqual({});
+    during = () => { cmd.setBlockProps(a.store, ["e"], { asset: { id: "theirs", name: "B.txt" } }); };
+    expect((await a.things.take("e", "A.txt", "text/plain", 1, 0, btoa("a"))).say).toContain("already has a file");
+    expect(a.store.blocks.get("e")!.props!.asset!.id).toBe("theirs");
+    // Auch eine spätere Auswahl fragt gleich beim ersten Stück.
+    expect((await a.things.take("e", "C.txt", "text/plain", 1, 0, "")).say).toContain("already has a file");
+    expect(await a.things.take("m", "A.txt", "text/plain", 1, 0, "")).toEqual({});
+    during = () => { a.store.transact("Move", (tx) => tx.update("m", (b) => { b.parent = "b:Q"; })); };
+    expect((await a.things.take("m", "A.txt", "text/plain", 1, 0, btoa("a"))).say).toBe("This block is gone.");
+    expect(a.store.blocks.get("m")!.props?.asset).toBeUndefined();
+  });
 });
