@@ -179,7 +179,9 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     }
 
     suspend fun release(goes: Boolean) {
-        val now = slide ?: return
+        // The button of Android, and its gesture before version 14, tell nothing on the way: no screen has moved yet.
+        val now = slide?.takeIf { it.from == screen && it.step < 0 }
+        if (now == null) { if (goes) back(); return }
         val under = now.to
         if (!goes) { travel.animateTo(0f, tween(180)); slide = null; return }
         travel.animateTo(1f, tween(200))
