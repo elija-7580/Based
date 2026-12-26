@@ -5,7 +5,7 @@ import type { ChatConnections, CodingSessionState, CodingSessionView } from "./s
 import type { InboxItem } from "./inbox.js";
 import type { CliSession } from "./history.js";
 import type { AgentStatus, DoctorTool } from "./doctor.js";
-import type { ChatGPTStatus } from "./chatgpt.js";
+import type { ChatGPTStatus, PlanStatus } from "./chatgpt.js";
 import type { ClaudePlanStatus } from "./claude-plan.js";
 import type { ComputeLevel } from "../routing.js";
 import type { PlanModels } from "./plan-models.js";
@@ -59,7 +59,7 @@ export class CodingClient {
   }
 
   /** Neue Sitzung; schlägt der Start fehl, kommt die Sitzung mit `state: "failed"` und `error` zurück. */
-  create(input: { agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
+  create(input: { account?: string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
     return this.request("POST", "/coding/sessions", input);
   }
 
@@ -135,6 +135,9 @@ export class CodingClient {
   }
 
   /** BSD-257: Ist Codex auf dem Server installiert und mit ChatGPT angemeldet? */
+  accountStatus(id:string):Promise<PlanStatus> {
+    return this.request("GET","/coding/accounts/"+encodeURIComponent(id)+"/status");
+  }
   chatgpt(): Promise<ChatGPTStatus> {
     return this.request("GET", "/coding/chatgpt");
   }

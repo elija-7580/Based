@@ -72,6 +72,7 @@ export interface AgentInput {
   instructions?: string;
   /** Modell für die Läufe dieses Agenten; leer = wie der Hauptagent. */
   model?: string;
+  account?: string | null;
   /** Skills (Kennungen aus dem Agent Brain); leer = keine festen. */
   skills?: string[];
   /** Erlaubte MCP-Connections; `null` = alle, die für Agenten freigegeben sind. */
@@ -597,7 +598,13 @@ export class AgentStore {
     else if (input.writeScope !== undefined) d.writeScope = cleanScope(input.writeScope);
     set("role", input.role, AGENT_ROLE_MAX);
     set("instructions", input.instructions, AGENT_INSTRUCTIONS_MAX);
+    const previous = d.model?.split("/")[0];
     set("model", input.model, 200);
+    if (!d.model || previous !== d.model.split("/")[0] || input.account === null) delete d.account;
+    if (input.account) {
+      if (!/^(chatgpt|claude)\//.test(d.model ?? "") || !/^[a-f0-9-]{36}$/.test(input.account)) throw new Error("Choose an account for this subscription.");
+      d.account = input.account;
+    }
     const ids = (v: readonly string[]) => [...new Set(v.filter((x) => typeof x === "string" && x))].slice(0, 50);
     if (input.skills !== undefined) { if (input.skills.length) d.skills = ids(input.skills); else delete d.skills; }
     if (input.connections !== undefined) { if (input.connections === null) delete d.connections; else d.connections = ids(input.connections); }
@@ -742,7 +749,7 @@ export class AgentStore {
     if ("agentID" in to) {
       const a = profile(to.agentID);
       const system = this.withSkills(agentSystem(a.name, a.data), a.data?.skills);
-      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...(a.data?.model ? { model: a.data.model } : {}), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
+      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...(a.data?.model ? { model: a.data.model, ...(a.data.account && { account: a.data.account }) } : {}), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
     }
     const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
     if (!squad) throw new Error("This squad no longer exists.");
@@ -750,7 +757,7 @@ export class AgentStore {
     const lead = profile(leaderID);
     const id = opts.id ?? makeRecordID();
     const system = squadLeadSystem({ squad: squad.name, instructions: squad.data.instructions, lead: this.withSkills(agentSystem(lead.name, lead.data), lead.data?.skills), members: squadMembers({ ...squad.data, leaderID }, agents), runID: id });
-    return this.createRun({ ...base, agentID: leaderID, system, squadID: squad.id, ...(lead.data?.model ? { model: lead.data.model } : {}) }, id);
+    return this.createRun({ ...base, agentID: leaderID, system, squadID: squad.id, ...(lead.data?.model ? { model: lead.data.model, ...(lead.data.account && { account: lead.data.account }) } : {}) }, id);
   }
 
   /** Name eines Agenten für die Anzeige („Main agent“, eigener Name, „Removed agent“). */
@@ -782,7 +789,7 @@ export class AgentStore {
     if (data.kind === "schedule" && data.agentID !== MAIN_AGENT_ID && data.system === undefined) {
       const a = this.agents().find((x) => x.id === data.agentID);
       const system = a ? this.withSkills(agentSystem(a.name, a.data), a.data.skills) : "";
-      data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model } : {}) };
+      data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model, ...(a.data.account && { account: a.data.account }) } : {}) };
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;

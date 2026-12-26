@@ -6,6 +6,7 @@ import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, readCliT
 import { stat } from "node:fs/promises";
 import type { CliSession } from "@based/brain";
 import type { Logger } from "./log.js";
+import { ResetQueue } from "./runtime-resume.js";
 import { registerAccounts } from "./runtime-account-routes.js";
 import { registerChatGPTLogin } from "./chatgpt-login.js";
 import { registerClaudeLogin } from "./claude-login.js";
@@ -59,6 +60,7 @@ function waitParam(url: URL, max: number): number {
 }
 
 export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost) {
+  const resets=host?new ResetQueue(coding,registerAccounts(router,coding,host).root, message => log.warning(message)):undefined;
   router.add("GET", "/coding/agents", () =>
     json({ agents: coding.agents().map((a) => ({ id: a.id, name: a.name, icon: a.icon, note: a.note })) }));
 
@@ -71,6 +73,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     const effort = isComputeLevel(b.effort) ? b.effort : undefined;
     const purpose = b.purpose === "chat" ? "chat" as const : undefined;
     const view = await coding.create({ agentId, cwd, account: str(b.account), mode: str(b.mode), resume: str(b.resume), handoffFrom: str(b.handoffFrom), effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}) });
+    if(str(b.handoffFrom) && view.state==="idle")resets?.stop(str(b.handoffFrom)!);
     log.info("coding session", { agent: agentId, state: view.state, handoff: view.handoffFrom !== undefined });
     return json(view, view.state === "failed" ? 502 : 201);
   }));
@@ -101,6 +104,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     if (!text?.trim()) return error("prompt is required", 400);
     const files = b.files === undefined ? [] : Array.isArray(b.files) && b.files.every((f) => typeof f === "string") ? (b.files as string[]) : undefined;
     if (!files || files.length > 50) return error("files must be a list of at most 50 paths", 400);
+    resets?.stop(params.id!);
     coding.prompt(params.id!, text, files);
     return json({ ok: true }, 202);
   }));
@@ -132,6 +136,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   }));
 
   router.add("DELETE", "/coding/sessions/:id", ({ params }) => guarded(() => {
+    resets?.stop(params.id!);
     coding.close(params.id!);
     return json({ ok: true });
   }));
@@ -150,7 +155,17 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   }));
 
   if (!host) return;
-  registerAccounts(router, coding, host);
+
+  router.add("GET","/coding/resets",({caller})=>caller?.kind==="owner"?json(resets!.list()):error("Owner access required",403));
+  router.add("POST","/coding/resets/:id",({caller,params,body})=>guarded(async()=>{
+    if(caller?.kind!=="owner")return error("Owner access required",403);
+    const action = parse(body).action;
+    if(action==="schedule")await resets!.schedule(params.id!);
+    else if(action==="stop")resets!.stop(params.id!);
+    else if (action === "retry") resets!.retry(params.id!);
+    else return error("Choose schedule, retry or stop",400);
+    return json(resets!.list());
+  }),{bodyLimit:1024});
 
   // MARK: CLI-Verlauf (~/.claude/projects, ~/.codex/sessions), nur lesend
   router.add("GET", "/coding/history", async ({ url }) => {
@@ -212,4 +227,5 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     log.info("coding agent test", { agent: agent.id, ok: r.ok });
     return json(r);
   });
+  return () => resets?.dispose();
 }

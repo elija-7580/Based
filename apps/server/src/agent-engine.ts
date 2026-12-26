@@ -294,7 +294,7 @@ export class ServerAgents {
         // Am Budget (forceLow) gilt wie bisher das Modell der CLI mit niedriger Stufe.
         const claude = choice.kind === "claude";
         const wish = planSessionChoice(req.forceLow ? "low" : choice.model, !claude);
-        return planMemory(Object.assign(new CodexChatEngine({ backend, ...wish, sessions: new Map(), ...via, policy: req.policy, ...(claude ? { plan: claudePlanAgent(backend) } : {}) }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
+        return planMemory(Object.assign(new CodexChatEngine({ backend, ...wish, ...(req.account && { account: req.account }), sessions: new Map(), ...via, policy: req.policy, ...(claude ? { plan: claudePlanAgent(backend) } : {}) }), { modelRef: choice.kind + "/" + choice.model }), req, this.store, workspace);
       }
       const cli = plan ? this.cliAgents().find((a) => a.id === choice.kind) : undefined;
       if (cli && plan && !this.keyed().includes(choice.kind)) {

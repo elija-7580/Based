@@ -72,8 +72,18 @@ export async function inspectAccount(host: CodingHost, a: RuntimeAccount): Promi
   });
 }
 
+const profiles = new WeakMap<CodingSessions,RuntimeAccounts>();
+export async function accountStatus(coding:CodingSessions,id:string) {
+  const profilesForHost=profiles.get(coding);
+  if(!profilesForHost) throw new CodingError("No account server.",409);
+  const a=profilesForHost.account(id);
+  if(a.disconnected || a.original) throw new CodingError("Select a connected account.",409);
+  const report=await inspectAccount({...profilesForHost.target(a),guard:profilesForHost.isolation(a)},a);
+  return {ready:report.state==="ready",agent:a.provider,cwd:coding.roots[0],summary:report.state==="ready"?"Ready":"Check this account in Runtimes.",fix:undefined};
+}
 export function registerAccounts(router: Router, coding: CodingSessions, host: CodingHost) {
   const accounts = new RuntimeAccounts(host, coding);
+  profiles.set(coding,accounts);
   const grants = new Map<string, Route["handler"]>();
   const target = (a: RuntimeAccount) => ({ ...accounts.target(a), ...(!a.original && { guard: accounts.isolation(a) }) });
   const guarded = (fn: Route["handler"]): Route["handler"] => async ctx => {
@@ -93,6 +103,7 @@ export function registerAccounts(router: Router, coding: CodingSessions, host: C
     if (a.disconnected) return error("Reconnect first.", 409);
     return json(await inspectAccount(target(a), a));
   }));
+  router.add("GET","/coding/accounts/:id/status",guarded(async ({params})=>json(await accountStatus(coding,params.id!))));
   router.add("GET","/coding/accounts/:id/models",guarded(async ({ params }) => {
     const a = accounts.account(params.id!);
     if (a.disconnected) return error("Reconnect first.", 409);

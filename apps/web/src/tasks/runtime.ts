@@ -227,8 +227,8 @@ export class TasksRuntime {
   private async plannerEngine(): Promise<ChatEngine | undefined> {
     await loadCompanyRules(this.client);
     if (this.plannerOverride) return this.plannerOverride();
-    const main = await this.client.agents<{ model?: string }>({ op: "main" }).catch(() => ({} as { model?: string }));
-    return this.modelEngine(main.model, undefined, 1500);
+    const main = await this.client.agents<{ model?: string; account?: string }>({ op: "main" }).catch(() => ({} as { model?: string; account?: string }));
+    return this.modelEngine(main.model, undefined, 1500, main.account);
   }
 
   private toolHost(runID?: string): ToolHost {
@@ -282,12 +282,12 @@ export class TasksRuntime {
     const tools = combineToolHosts(...[base, memory, extra, cloud, computer, stations, calendar, bookingTools(), mailStore().tools()].filter((h) => h !== undefined));
     // BSD-392: Budget ab 80 % → ohne ausdrücklich gewähltes Modell auf Low routen (wie Swift `AgentBudget.forceLow`).
     const ref = req.model || !req.forceLow ? req.model : this.config.modelFor({ text: req.task ?? "" }, { forceLow: true }).choice?.ref;
-    return this.modelEngine(ref, { tools, policy: req.policy });
+    return this.modelEngine(ref, { tools, policy: req.policy }, undefined, req.account);
   }
 
   /** ModelEngine für ein Modell („anbieter/modell“ aus den Einstellungen), sonst die Vorgabe für lokale Aufträge. */
-  private async modelEngine(ref: string | undefined, extra?: { tools: ToolHost; policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]["policy"] }, maxTokens?: number): Promise<ChatEngine | undefined> {
-    const choice = this.config.taskModel(ref);
+  private async modelEngine(ref: string | undefined, extra?: { tools: ToolHost; policy: Parameters<ConstructorParameters<typeof AgentRunner>[0]["engine"]>[0]["policy"] }, maxTokens?: number, account?: string): Promise<ChatEngine | undefined> {
+    const choice = this.config.taskModel(ref, account);
     if (ref && !choice) throw new Error("Selected model unavailable. Reconnect its provider in Settings → Models, then retry.");
     if (!choice) return undefined;
     // BSD-257: ChatGPT (Codex) läuft als Sitzung auf dem Server; API-Modelle als ModelEngine.

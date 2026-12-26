@@ -7,6 +7,7 @@
 // der Anmeldung ihres Besitzers. Kein Code von dort übernommen.
 import { chatgptStatus, claudePlanStatus, CodingError, toolCatalog, type ChatGPTStatus, type ClaudePlanStatus, type CodexChatBackend, type CodexLogin, type CodingSessions } from "@based/brain";
 import { claudeLoggedIn, which } from "@based/brain/acp-node";
+import { accountStatus } from "./runtime-account-routes.js";
 import { CliChecks } from "./cli-checks.js";
 
 /** Rechner, auf dem die Agenten laufen: Home (CLI-Verlauf, Logins), Umgebung, freigegebene Variablen je Agent. */
@@ -63,7 +64,8 @@ export function localPlanBackend(coding: CodingSessions, host: CodingHost): Code
   return {
     chatgpt: () => chatgptStatusOf(coding, host),
     claude: () => claudeStatusOf(coding, host),
-    create: (i) => coding.create({ agentId: i.agent, cwd: i.cwd, mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
+    accountStatus: id=>accountStatus(coding,id),
+    create: (i) => coding.create({ account:i.account, agentId: i.agent, cwd: i.cwd, mode: i.mode, effort: i.effort, model: i.model, thinking: i.thinking, purpose: i.purpose, connections: i.connections }),
     session: async (id) => need(id),
     prompt: async (id, prompt) => coding.prompt(id, prompt),
     events: (id, since, waitMs, signal) => coding.events(id, since, waitMs, signal),
