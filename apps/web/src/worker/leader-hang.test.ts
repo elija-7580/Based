@@ -85,6 +85,13 @@ describe("Store-Worker kommt nicht hoch", () => {
     expect(workers.alive).toBe(0);
   });
 
+  it("lässt sich gar nicht erst anlegen: neuer Versuch wie bei jedem anderen Fehler", async () => {
+    const workers = new Workers([]);
+    const { client, waits } = open(workers, { startStore: (attempt) => { if (attempt === 1) throw new Error("no worker"); return workers.start(); } });
+    expect((await client.init({})).persistent).toBe(true);
+    expect(waits).toContainEqual(expect.objectContaining({ step: "store worker", state: "failed", detail: "no worker, starting it again" }));
+  });
+
   it("nur langsam (großer Workspace): kein Neustart, das Log nennt den Schritt", async () => {
     const workers = new Workers(["slow"]);
     const { client, waits } = open(workers);

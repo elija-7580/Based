@@ -97,6 +97,21 @@ describe.each(drivers)("Laden in Stücken (%s)", (_name, open) => {
     db.close();
   });
 
+  it("zwei kaputte Zeilen, die einander ergänzen, ersetzen die gültige zwischen ihnen nicht", async () => {
+    const db = await open();
+    const p = new SqlitePersistence(db);
+    const put = (id: string, data: string) => db.run("INSERT INTO records(kind, id, data) VALUES('block', ?, ?)", [id, utf8(data)]);
+    const fake = JSON.stringify(block("b", { text: "untergeschoben" }));
+    put("a", `${JSON.stringify(block("a"))},2,"block","b",${fake},3,"block","c",[0`);
+    put("b", JSON.stringify(block("b")));
+    put("c", "0]");
+    const want = reference(db);
+    expect(want.records.map((r) => r.data.id)).toEqual(["b"]);
+    expect(p.loadAll()).toEqual(want.records);
+    expect(p.undecodable).toEqual(want.undecodable);
+    db.close();
+  });
+
   it("Daten, die sich über die Zeilengrenze zu gültigem JSON ergänzen, werden kein Record", async () => {
     const db = await open();
     const p = new SqlitePersistence(db);

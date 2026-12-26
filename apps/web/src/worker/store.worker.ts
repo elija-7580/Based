@@ -46,10 +46,13 @@ async function openFile(opfs: string) {
 /** Gibt es hier schon Workspace-Dateien? Dann ist „gerade nicht zu öffnen“ kein Grund, leer im Speicher zu beginnen. */
 async function hasFiles(): Promise<boolean> {
   try {
-    const dir = await (await self.navigator.storage.getDirectory()).getDirectoryHandle(".based-sahpool");
-    return !(await (dir as unknown as { keys(): AsyncIterator<string> }).keys().next()).done;
-  } catch {
-    return false;
+    return await answerWithin("workspace files", (async () => {
+      const dir = await (await self.navigator.storage.getDirectory()).getDirectoryHandle(".based-sahpool");
+      return !(await (dir as unknown as { keys(): AsyncIterator<string> }).keys().next()).done;
+    })(), 5000);
+  } catch (e) {
+    // Nur „gibt es nicht“ heißt leer. Lässt sich nicht nachsehen, können Daten da sein: dann nicht leer beginnen.
+    return (e as { name?: unknown } | null)?.name !== "NotFoundError";
   }
 }
 
@@ -78,7 +81,8 @@ const host = new StoreHost({
         if (blocked) throw new Error(blocked);
         // Dasselbe, wenn die Dateien da sind, aber gerade nicht zu öffnen: noch in Gebrauch, oder der Speicher schweigt.
         if (storageInUse(e) && self.navigator.locks && await hasFiles()) throw new Error("Your workspace is still in use by another Based window or by one that is closing. Close the other windows and reload this one. Your data is safe and unchanged.");
-        if ((e instanceof StorageNoAnswer || e instanceof NoAnswer) && await hasFiles()) throw new Error("The storage on this device isn't answering, so Based couldn't open your workspace. Quit Based (or the browser) and open it again. Your data is safe and unchanged.");
+        // Antwortet SQLite selbst nicht, ginge auch der Workspace im Speicher nicht auf.
+        if (e instanceof NoAnswer || (e instanceof StorageNoAnswer && await hasFiles())) throw new Error("The storage on this device isn't answering, so Based couldn't open your workspace. Quit Based (or the browser) and open it again. Your data is safe and unchanged.");
         const note = `Not saved on this device: ${e instanceof Error ? e.message : String(e)}`;
         const db = await openWasmDatabase();
         return { ...openWorkspace(db, { device, ...await workspaceMode(db, syncURL, propertyRecords) }), persistent: false, note };

@@ -102,12 +102,12 @@ function withWholeStamp(data: unknown): unknown {
  * Steht in einer flach gelesenen Liste je Zeile genau eine Gruppe (Nummer, Art, ID, Daten), in aufsteigender Reihenfolge
  * bis `last`? Daten, die kein einzelner JSON-Wert sind, verschieben die Gruppen – dann stimmt das nicht mehr.
  */
-function isWholeBatch(flat: unknown, rows: number, after: number, last: number): flat is unknown[] {
-  if (!Array.isArray(flat) || flat.length !== rows * 4) return false;
+function isWholeBatch(flat: unknown, rows: number, after: number, last: number, mark: number): flat is unknown[] {
+  if (!Array.isArray(flat) || flat.length !== rows * 5) return false;
   let prev = after;
-  for (let i = 0; i < flat.length; i += 4) {
+  for (let i = 0; i < flat.length; i += 5) {
     const r = flat[i] as unknown;
-    if (typeof r !== "number" || r <= prev || typeof flat[i + 1] !== "string" || typeof flat[i + 2] !== "string") return false;
+    if (typeof r !== "number" || r <= prev || typeof flat[i + 1] !== "string" || typeof flat[i + 2] !== "string" || flat[i + 4] !== mark) return false;
     prev = r;
   }
   return prev === last;
@@ -196,19 +196,22 @@ export class SqlitePersistence implements Persistence {
     // Der übliche Weg: alle Werte in einer flachen Liste (Zeilennummer, Art, ID, Daten …), ohne jede Zeile vorher von
     // SQLite prüfen zu lassen. Eine kaputte Zeile macht die ganze Liste unlesbar oder verschiebt sie; beides fällt hier
     // auf, bevor ein Record daraus wird, und dann liest der gründliche Weg darunter dasselbe Stück.
+    // Hinter jeder Zeile steht `mark`, eine Zufallszahl: Zwischen zweien steht genau eine Zeile, also genau ein JSON-Wert.
+    // Ohne sie konnten zwei kaputte Zeilen, die einander ergänzen, die gültige zwischen ihnen verschlucken und ersetzen.
+    const mark = 1 + Math.floor(Math.random() * 1e9);
     let flat: unknown[] | undefined;
     let end: number | undefined;
     try {
-      const head = first(this.db, `SELECT max(r) AS last, count(*) AS n, '[' || group_concat(j) || ']' AS batch FROM (SELECT rowid AS r, rowid || ',' || json_quote(kind) || ',' || json_quote(id) || ',' || ${JSON_TEXT} AS j ${range})`, [after]);
+      const head = first(this.db, `SELECT max(r) AS last, count(*) AS n, '[' || group_concat(j) || ']' AS batch FROM (SELECT rowid AS r, rowid || ',' || json_quote(kind) || ',' || json_quote(id) || ',' || ${JSON_TEXT} || ',${mark}' AS j ${range})`, [after]);
       if (head?.last == null) return undefined;
       const parsed = JSON.parse(asText(head.batch) ?? "") as unknown;
       end = asInt(head.last);
-      if (isWholeBatch(parsed, asInt(head.n), after, end)) flat = parsed;
+      if (isWholeBatch(parsed, asInt(head.n), after, end, mark)) flat = parsed;
     } catch {
       // unlesbar oder zu groß: gründlich, siehe unten
     }
     if (flat) {
-      for (let i = 0; i < flat.length; i += 4) row(flat[i + 1] as string, flat[i + 2] as string, flat[i + 3]);
+      for (let i = 0; i < flat.length; i += 5) row(flat[i + 1] as string, flat[i + 2] as string, flat[i + 3]);
       return end;
     }
     // Stück mit einer kaputten Zeile: SQLite prüft jede einzeln (`json_valid`).

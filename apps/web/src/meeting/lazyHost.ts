@@ -30,6 +30,12 @@ export function lazyMeetingHost(client: StoreClient): LazyMeetingHost {
     notify();
     return real;
   }, (e: unknown) => { loading = undefined; throw e; }));
+  // Kommt „Stop“, während der Host noch lädt, beginnt danach nichts mehr.
+  let stops = 0, silences = 0;
+  const unlessStopped = async <T>(run: (h: WebMeetingHost) => Promise<T>): Promise<T | undefined> => {
+    const at = stops, host = await load();
+    return at === stops ? run(host) : undefined;
+  };
   const preload = () => load().then(() => undefined, () => undefined);
   // Haken der E2E-Tests; `createMeetingHost` ersetzt sie durch die eigentlichen.
   const later = async <T>(run: (hooks: MeetingTestHooks) => T): Promise<Awaited<T>> => {
@@ -56,17 +62,17 @@ export function lazyMeetingHost(client: StoreClient): LazyMeetingHost {
     hasSummaryEngine: () => real?.hasSummaryEngine() ?? false,
     summaryAvailable: () => real?.summaryAvailable?.() ?? AI_OPTION,
     errorFor: (id) => real?.errorFor(id),
-    start: async (store, meetingID, opts) => (await load()).start(store, meetingID, opts),
-    startOnPage: async (pageID) => (await load()).startOnPage(pageID),
+    start: async (store, meetingID, opts) => { await unlessStopped((h) => h.start(store, meetingID, opts)); },
+    startOnPage: async (pageID) => (await unlessStopped((h) => h.startOnPage(pageID))) ?? false,
     finishVoiceNote: async (pageID, assetID) => (await load()).finishVoiceNote(pageID, assetID),
     importOnPage: async (pageID, file) => (await load()).importOnPage(pageID, file),
     pause: () => real?.pause(),
     resume: () => real?.resume(),
-    stop: async () => real?.stop(),
+    stop: async () => { stops++; await real?.stop(); },
     summarize: async (store, meetingID) => (await load()).summarize(store, meetingID),
     transcribeNow: async (store, meetingID) => (await load()).transcribeNow?.(store, meetingID),
     pendingReason: () => real?.pendingReason?.() ?? "comes later",
-    play: (store, meetingID, seconds) => void load().then((h) => h.play(store, meetingID, seconds), () => undefined),
-    stopPlayback: () => real?.stopPlayback(),
+    play: (store, meetingID, seconds) => { const at = silences; void load().then((h) => { if (at === silences) h.play(store, meetingID, seconds); }, () => undefined); },
+    stopPlayback: () => { silences++; real?.stopPlayback(); },
   };
 }

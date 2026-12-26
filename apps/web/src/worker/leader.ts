@@ -479,7 +479,7 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       let alive = false;
       let lost!: (reason: string) => void;
       const failed = new Promise<string>((resolve) => (lost = resolve));
-      const store = this.opts.startStore(attempt);
+      const store = this.startWorker(attempt);
       const relay = new Relay(store.endpoint, (client, ev) => {
         if (client === LOCAL) this.emit(ev);
         else if (client === undefined) {
@@ -527,6 +527,16 @@ export class StoreLink implements Endpoint<Event, RequestMessage> {
       await new Promise((r) => setTimeout(r, this.timing.retryMs * attempt));
     }
     return false;
+  }
+
+  /** Lässt der Browser den Worker gar nicht erst anlegen, zählt das wie ein Skript, das nicht lädt: neuer Versuch, dann der Fehler. */
+  private startWorker(attempt: number): StartedStore {
+    try {
+      return this.opts.startStore(attempt);
+    } catch (e) {
+      const reason = e instanceof Error ? e.message : String(e), none = () => undefined;
+      return { endpoint: { postMessage: none, addEventListener: none, removeEventListener: none }, terminate: none, onFailed: (fn) => fn(reason) };
+    }
   }
 
   private onWire = (e: { data: unknown }) => {

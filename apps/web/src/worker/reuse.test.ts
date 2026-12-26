@@ -41,6 +41,14 @@ describe("reuse", () => {
     expect(less[0]).toBe(old[0]);
   });
 
+  it("ein eigenes Feld `__proto__` bleibt ein Feld und wird nie zum Prototyp", () => {
+    const next = JSON.parse('{"path":"a","__proto__":{"force":true}}') as Record<string, unknown>;
+    const out = reuse<Record<string, unknown>>({ path: "a" }, next);
+    expect(Object.keys(out)).toEqual(["path", "__proto__"]);
+    expect(Object.getPrototypeOf(out)).toBe(Object.prototype);
+    expect(out.force).toBeUndefined();
+  });
+
   it("fehlend ist nicht dasselbe wie undefined, und Bytes gelten immer als neu", () => {
     const old: { x?: number | undefined } = { x: undefined };
     expect(reuse<{ x?: number | undefined; y?: number }>(old, { y: 1 })).toEqual({ y: 1 });

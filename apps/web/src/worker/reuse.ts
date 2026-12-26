@@ -44,6 +44,8 @@ export function reuse(prev: unknown, next: unknown): unknown {
   if (Array.isArray(prev) || !isDict(prev) || !isDict(next)) return next;
   const keys = Object.keys(next);
   let same = Object.keys(prev).length === keys.length;
+  // `__proto__` als eigener Schlüssel (aus JSON möglich): Zuweisen setzte den Prototyp statt des Felds.
+  if (Object.hasOwn(next, "__proto__")) return next;
   const out: Dict = {};
   for (const k of keys) {
     const had = Object.hasOwn(prev, k);

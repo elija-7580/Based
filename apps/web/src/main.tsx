@@ -272,6 +272,7 @@ function start(guest: GuestBoot | undefined) {
   // Eine Abfrage für den Speicher und das erste Zeichnen: Zwei getrennte endeten nacheinander, und die des Speichers lag
   // dann hinter dem ersten Zeichnen (rund 100 ms, in denen der Worker auf `init` wartete).
   let firstSync: ReturnType<typeof syncConfig.load> | undefined = syncConfig.load();
+  const settings = firstSync.catch(() => undefined);
   const link = new StoreLink({
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
     ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
@@ -290,7 +291,9 @@ function start(guest: GuestBoot | undefined) {
       // bei jeder Übernahme frisch: ein anderer Tab kann Server oder Gerätekennung inzwischen gesetzt haben
       // (beim Start selbst: das eben begonnene Lesen, nicht noch einmal)
       const device = devices.get();
-      const sync = await (firstSync ?? syncConfig.load());
+      const first = firstSync;
+      firstSync = undefined;
+      const sync = await (first ?? syncConfig.load());
       // BSD-235: ein Gast läuft nur im Speicher (der OPFS-Pool gehört dem Store-Tab des Besitzers) und synct mit dem Link.
       // BSD-30: ein Gast richtet sich nach dem Server (sein Store lebt nur im Speicher und muss dessen Protokoll sprechen)
       // BSD-579: ein Gast schreibt nie als „me“ (das ist der Besitzer), sondern als Gast mit seinem Namen bzw. Link
@@ -469,8 +472,8 @@ function start(guest: GuestBoot | undefined) {
   // Sync-Server erst aus IndexedDB lesen (wenige ms), damit die Einstellungen ihn beim ersten Zeichnen kennen.
   bootMark("shell started");
   // Bleibt die Antwort aus, zeichnet die App ohne sie (statt eines leeren Fensters) und zeichnet nach, wenn sie kommt.
-  const settings = firstSync.catch(() => undefined);
-  void Promise.all([atMost(settings, 1500), fontsBeforeFirstPaint, phone && !guest ? PhoneBar.preload() : undefined]).then(([read]) => {
+  // Dasselbe für die Leiste am Handy: Hängt ihr Code im Netz, kommt sie nach.
+  void Promise.all([atMost(settings, 1500), fontsBeforeFirstPaint, phone && !guest ? atMost(PhoneBar.preload(), 1500) : undefined]).then(([read]) => {
     firstSync = undefined;
     bootMark(read === "late" ? "settings late" : "settings read");
     if (read === "late") void settings.then((c) => { if (c) syncConfig.announce(); });

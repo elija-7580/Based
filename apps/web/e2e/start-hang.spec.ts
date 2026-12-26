@@ -60,6 +60,19 @@ test("IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und ne
   await expect(page.getByTestId("app-notice")).toContainText("couldn't read your server settings");
 });
 
+test("Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar", async () => {
+  const page = await tab();
+  await page.setViewportSize({ width: 402, height: 874 });
+  await seed(page);
+  let held = 0;
+  await ctx.route(/PhoneBar-[^/]*\.js/, () => { held++; });
+  await page.reload();
+  await ready(page);
+  await expectMine(page);
+  expect(held).toBeGreaterThan(0);
+  await expect(page.locator(".panel")).toBeVisible();
+});
+
 test("Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Daten sind da", async ({ browserName }) => {
   test.skip(browserName !== "chromium", "Playwright fängt Worker-Skripte nur in Chromium ab");
   const page = await tab();
