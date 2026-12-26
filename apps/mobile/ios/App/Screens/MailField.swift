@@ -534,6 +534,7 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
                 if let href { self?.connect(spot, words, href, typed, of: stand) } else { self?.refuse() }
             }
         })
+        ask.closes(with: view.window) { [weak self] in self?.focus() }
         host.present(ask, animated: true)
     }
 

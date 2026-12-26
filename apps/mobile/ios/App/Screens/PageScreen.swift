@@ -591,6 +591,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             let whole = typed.isEmpty || typed.contains(":") ? typed : typed.contains("@") ? "mailto:" + typed : "https://" + typed
             set(whole)
         })
+        ask.closes(with: view.window) { [weak self] in self?.field.becomeFirstResponder() }
         present(ask, animated: true)
     }
 

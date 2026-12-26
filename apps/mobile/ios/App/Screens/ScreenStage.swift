@@ -23,6 +23,8 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     var beside: ((Int) -> Void)?
     /// Deeper than the start of a place. Only there the edges belong to the way back.
     var rests = false
+    /// Off in the settings: then no edge moves anything.
+    var swipes = true
     /// The screen a list was opened from, when SwiftUI drew that one too: it lies below while the finger pulls.
     private var from: [String: String] = [:]
     /// The lists and pages seen last, the newest at the end.
@@ -41,6 +43,8 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     private var pulled = false
     private var looks = 0
     private var layout: ListModel.Layout?
+    /// Where the large title of a screen ends, counted from the top of its content (`TitleMark`).
+    private var titles: [String: CGFloat] = [:]
     private lazy var edge: UIScreenEdgePanGestureRecognizer = {
         let made = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(pull))
         made.edges = .left
@@ -73,6 +77,8 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// the right of the last one and -1 to its left.
     func show(_ name: String?, step: Int = 0, beside side: Int = 0) {
         guard let name = name ?? (screen == "search" ? base : nil) else { return }
+        // Closing the search uncovers what was there: it keeps its place and the way it came.
+        let uncovers = screen == "search" && base == name
         if name != "search" { base = name }
         guard name != screen, let host = hosts[name] ?? make(name) else { return }
         settle()
@@ -82,7 +88,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         let step = step > 0 && screen.flatMap({ from[$0] }) == name ? -1 : step
         // The next conversation takes the place of the last one: back leads to the same list.
         let next = Self.isThread(screen) && Self.isThread(name)
-        if next { from[name] = screen.flatMap { from[$0] } } else if step > 0, let screen { from[name] = screen } else if step == 0 { from[name] = nil }
+        if next { from[name] = screen.flatMap { from[$0] } } else if step > 0, let screen { from[name] = screen } else if step == 0, !uncovers { from[name] = nil }
         screen = name
         looks = 0
         host.view.isHidden = false
@@ -91,7 +97,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         remember(name)
         follow()
         // Areas share one panel (agents and projects): opened anew it begins at its top, on the way back it stays.
-        if name.hasPrefix("panel:"), step >= 0 { settle(name, until: .now + Self.rest) }
+        if name.hasPrefix("panel:"), step >= 0, !uncovers { settle(name, until: .now + Self.rest) }
     }
 
     /// Only the open screen, at its place.
@@ -130,6 +136,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         while deep.count > Self.kept {
             let old = deep.removeFirst()
             from[old] = nil
+            titles[old] = nil
             store.forget(old)
             guard let host = hosts.removeValue(forKey: old) else { continue }
             host.willMove(toParent: nil)
@@ -141,6 +148,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     // MARK: Back from the edge
 
     func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+        guard swipes else { return false }
         if gesture === far { return !rests && slide == nil }
         return gesture !== edge || (back != nil || !rests) && slide == nil
     }
@@ -277,10 +285,20 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     private func isGallery(_ name: String) -> Bool { name.hasPrefix("list:") && store.lists[String(name.dropFirst(5))]?.layout == .gallery }
 
     private func moved(_ scroll: UIScrollView) {
-        let next = scroll.contentOffset.y + scroll.adjustedContentInset.top > ((screen.flatMap { hosts[$0] } as? PageScreen)?.titleEnd ?? 44)
+        let told = screen.flatMap { titles[$0] } ?? 44
+        let next = scroll.contentOffset.y + scroll.adjustedContentInset.top > ((screen.flatMap { hosts[$0] } as? PageScreen)?.titleEnd ?? told)
         guard next != scrolled else { return }
         scrolled = next
         changed?()
+    }
+
+    /// A large title was drawn, or takes more or fewer lines than before.
+    func title(_ mark: UIView) {
+        var up = mark.superview
+        while let at = up, !(at is UIScrollView) { up = at.superview }
+        guard let scroll = up as? UIScrollView, let name = hosts.first(where: { mark.isDescendant(of: $0.value.view) })?.key else { return }
+        titles[name] = mark.convert(mark.bounds, to: scroll).maxY
+        if name == screen, let list { moved(list) }
     }
 
     private static func list(in view: UIView) -> UIScrollView? {
@@ -316,6 +334,9 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
     /// The form or the mail that was there when the hand began to pull. By the time the sheet is gone it may be another one.
     private var pulled: String?
     private var waiting = false
+    /// "Ask Based" or a request, pulled down by hand. Whatever the workspace says about something else until it has closed it, too, must not bring it back.
+    private var left: (kind: Kind, key: String?, turn: Int)?
+    private var turns = 0
 
     init(store: ScreenStore, top: @escaping () -> UIViewController?) {
         self.store = store
@@ -336,7 +357,9 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
 
     private func update(tries: Int) {
         if let refused, store.form?.id != refused, store.compose?.id != refused { self.refused = nil }
-        let wanted: Kind? = store.ask != nil ? .ask : store.request != nil ? .request : store.compose != nil && refused != store.compose?.id ? .compose : store.form != nil && refused == nil ? .form : nil
+        if left?.kind == .ask && store.ask == nil || left?.kind == .request && store.request?.key != left?.key { left = nil }
+        let asks = store.ask != nil && left?.kind != .ask, requests = store.request != nil && left?.kind != .request
+        let wanted: Kind? = asks ? .ask : requests ? .request : store.compose != nil && refused != store.compose?.id ? .compose : store.form != nil && refused == nil ? .form : nil
         if let shown {
             if shown.kind == wanted {
                 if shown.kind == .ask, store.ask?.answer.isEmpty == false { grow(shown.sheet) }
@@ -371,7 +394,7 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
             look.detents = wanted == .compose ? [.large()] : [half, .large()]
             look.prefersGrabberVisible = wanted != .compose
             look.prefersScrollingExpandsWhenScrolledToEdge = true
-            if wanted == .ask, store.ask?.answer.isEmpty == false { look.selectedDetentIdentifier = .large }
+            if wanted == .ask, store.ask?.answer.isEmpty == false { look.selectedDetentIdentifier = .large; grown = true }
         }
         if wanted == .form { fit(sheet, animated: false) }
         if wanted == .compose { hold(sheet) }
@@ -407,7 +430,19 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
     private var grown = false
 
     func presentationControllerWillDismiss(_ controller: UIPresentationController) {
-        pulled = shown?.kind == .form ? store.form?.id : shown?.kind == .compose ? store.compose?.id : nil
+        pulled = shown?.kind == .form ? store.form?.id : shown?.kind == .compose ? store.compose?.id : shown?.kind == .request ? store.request?.key : nil
+    }
+
+    /// If the workspace never closes it, it comes back after a moment: then it still waits there.
+    private func leave(_ kind: Kind, _ key: String?) {
+        turns += 1
+        let turn = turns
+        left = (kind, key, turn)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self, self.left?.turn == turn else { return }
+            self.left = nil
+            self.update()
+        }
     }
 
     func presentationControllerDidDismiss(_ controller: UIPresentationController) {
@@ -417,8 +452,8 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
         let id = pulled
         pulled = nil
         switch shown.kind {
-        case .ask: store.act(.ask, "close")
-        case .request: store.act(.request, "close")
+        case .ask: leave(.ask, nil); store.act(.ask, "close")
+        case .request: leave(.request, id ?? store.request?.key); store.act(.request, "close")
         case .form: refused = id ?? store.form?.id; store.act(.form, seat: refused, "close"); update()
         // If the next mail has come meanwhile, it wasn't pulled down: it stays and comes up again.
         case .compose: refused = id ?? store.compose?.id; store.act(.compose, seat: refused, "close", false); update()
@@ -461,4 +496,16 @@ final class ScreenEdge: UIView {
     }
 
     override func didMoveToWindow() { super.didMoveToWindow(); paint() }
+}
+
+extension UIAlertController {
+    /// A question with a field crashes iOS while it lays itself out anew, once the text size changes to one for accessibility.
+    /// So it closes before that, as with "Cancel".
+    func closes(with window: UIWindow?, cancel: @escaping () -> Void) {
+        // The window hears of the new size before anything inside it is laid out.
+        window?.registerForTraitChanges([UITraitPreferredContentSizeCategory.self]) { [weak self] (_: UIWindow, _: UITraitCollection) in
+            guard let self, self.presentingViewController != nil, !self.isBeingDismissed else { return }
+            self.dismiss(animated: false, completion: cancel)
+        }
+    }
 }

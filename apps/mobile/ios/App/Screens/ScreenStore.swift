@@ -199,7 +199,9 @@ final class ScreenStore {
     /// Screens at the start of a place. Its capsule says the name already, so they begin with their content.
     private(set) var roots: Set<String> = ["home", "inbox"]
     /// Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back.
-    private(set) var gone: Set<String> = []
+    /// Each belongs to the list it left: another one that doesn't have it says nothing about it.
+    private(set) var gone: [String: (list: String, turn: Int)] = [:]
+    @ObservationIgnored private var turn = 0
     @ObservationIgnored var bridge: (_ part: String, _ seat: String?, _ name: String, _ values: [Any], _ done: ((Any?) -> Void)?) -> Void = { _, _, _, _, done in done?(nil) }
 
     /// Asks the workspace. `seat` is what the view that asks was drawn from (`\.seat`): if something else stands there by
@@ -214,10 +216,10 @@ final class ScreenStore {
         func read<T: Decodable>(_ type: T.Type) -> T? { empty ? nil : BarsController.decode(type, value) }
         switch part {
         // A page that slides away uncovers the screen it came from, so these three keep their last state.
-        case .home: if let next = read(HomeModel.self) { home = next; settle(next.sections) } else { return empty }
-        case .inbox: if let next = read(InboxModel.self) { inbox = next; settle(next.sections) } else { return empty }
+        case .home: if let next = read(HomeModel.self) { home = next; settle(next.sections, in: name) } else { return empty }
+        case .inbox: if let next = read(InboxModel.self) { inbox = next; settle(next.sections, in: name) } else { return empty }
         case .search: if let next = read(SearchModel.self) { search = next } else { return empty }
-        case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections + (next.lanes ?? []).flatMap(\.sections)) } else { return empty }
+        case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections + (next.lanes ?? []).flatMap(\.sections), in: "list:" + next.page) } else { return empty }
         case .page: if let next = read(PageModel.self) { doc(next.page).take(next) } else { return empty }
         case .text: if let next = read(PagePatch.self) { return doc(next.page).take(next) } else { return empty }
         case .fields: if let next = read(FieldsModel.self) { doc(next.page).take(\.fields, next) } else { return empty }
@@ -228,7 +230,7 @@ final class ScreenStore {
             guard let next = read(ConnectedModel.self) else { return empty }
             if next.page.hasPrefix("mail:") { links[next.page] = next } else { doc(next.page).take(\.connected, next) }
         case .talk: if let next = read(TalkModel.self) { doc(next.page).take(\.talk, next) } else { return empty }
-        case .calendar: if let next = read(CalendarModel.self) { calendar = next; settle(next.days.flatMap { $0.whole + $0.rows }) } else { return empty }
+        case .calendar: if let next = read(CalendarModel.self) { calendar = next; settle(next.days.flatMap { $0.whole + $0.rows }, in: name) } else { return empty }
         case .form:
             let next = read(FormModel.self)
             guard empty || next != nil else { return false }
@@ -273,7 +275,7 @@ final class ScreenStore {
     /// `anew`: the workspace itself was loaded again and doesn't know what it said before. A question of an agent would stay
     /// for good then, and the numbers of the graph begin again. Lists and pages stay until they come once more.
     func reset(anew: Bool = false) {
-        approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; gone = []
+        approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; gone = [:]
         if anew { asked = [:]; graph = nil; net = nil }
     }
 
@@ -354,8 +356,10 @@ final class ScreenStore {
         }
         Haptics.shared.play(action.leaves == true ? .medium : .soft)
         if action.leaves == true {
-            withAnimation { _ = gone.insert(row.id) }
-            Task { try? await Task.sleep(for: .seconds(3)); withAnimation { _ = gone.remove(row.id) } }
+            turn += 1
+            let mine = turn, list = part == .list ? "list:" + page : part.rawValue
+            withAnimation { gone[row.id] = (list: list, turn: mine) }
+            Task { try? await Task.sleep(for: .seconds(3)); if gone[row.id]?.turn == mine { withAnimation { gone[row.id] = nil } } }
         }
         if let choice { act(part, seat: seat, "action", row.id, action.id, choice) } else { act(part, seat: seat, "action", row.id, action.id) }
     }
@@ -363,7 +367,7 @@ final class ScreenStore {
     /// Takes the last change of a list back. What was swiped away may return at once.
     func undo(seat: String? = nil) {
         Haptics.shared.play(.light)
-        withAnimation { gone = [] }
+        withAnimation { gone = gone.filter { $0.value.list != "list:" + page } }
         act(.list, seat: seat, "note")
     }
 
@@ -377,11 +381,12 @@ final class ScreenStore {
         }
     }
 
-    func rows(_ rows: [RowModel]) -> [RowModel] { gone.isEmpty ? rows : rows.filter { !gone.contains($0.id) } }
+    func rows(_ rows: [RowModel]) -> [RowModel] { gone.isEmpty ? rows : rows.filter { gone[$0.id] == nil } }
 
-    private func settle(_ sections: [SectionModel]) { settle(sections.flatMap(\.rows)) }
-    private func settle(_ rows: [RowModel]) {
-        guard !gone.isEmpty else { return }
-        gone.formIntersection(rows.map(\.id))
+    private func settle(_ sections: [SectionModel], in list: String) { settle(sections.flatMap(\.rows), in: list) }
+    private func settle(_ rows: [RowModel], in list: String) {
+        guard gone.contains(where: { $0.value.list == list }) else { return }
+        let here = Set(rows.map(\.id))
+        gone = gone.filter { $0.value.list != list || here.contains($0.key) }
     }
 }
