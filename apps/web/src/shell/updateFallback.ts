@@ -4,16 +4,20 @@
 export const RELEASES_API = "https://api.github.com/repos/elija-7580/Based/releases?per_page=30";
 export const DOWNLOAD_PAGE = "https://github.com/elija-7580/Based/releases/tag/next-latest";
 
+/** Based Notes für alle: Releases stable-v<version>, fester Kanal stable-latest (.github/workflows/desktop-stable.yml). */
+export const STABLE_DOWNLOAD_PAGE = "https://github.com/elija-7580/Based/releases/tag/stable-latest";
+
 /** BSD-573: Die Beta-DMG gibt es seit BSD-553 nur mit persönlichem Einladungslink, nicht mehr auf GitHub. */
 export const BETA_DOWNLOAD_PAGE = "https://basednotes.app/download";
 export const BETA_CONTACT = "hello@basednotes.app";
 
 /**
- * Release-Linie eines Kanals: Based Next (`next-<version>`) oder Based Beta (`beta-v<version>`), je mit festem Link.
+ * Release-Linie eines Kanals: Based Next (`next-<version>`), Based Notes (`stable-v<version>`) oder Based Beta (`beta-v<version>`), je mit festem Link.
  * `getIt`: wie man an die neue DMG kommt (Satzteil ohne Punkt) – bei der Beta der eigene Einladungslink.
  */
 export interface ReleaseLine { tagPrefix: string; downloadPage: string; getIt: string }
-export function releaseLine(channel: "dev" | "beta"): ReleaseLine {
+export function releaseLine(channel: "dev" | "beta" | "stable"): ReleaseLine {
+  if (channel === "stable") return { tagPrefix: "stable-v", downloadPage: STABLE_DOWNLOAD_PAGE, getIt: `download the new DMG from ${STABLE_DOWNLOAD_PAGE}` };
   return channel === "beta"
     ? { tagPrefix: "beta-v", downloadPage: BETA_DOWNLOAD_PAGE,
       getIt: `open the personal download link from your invitation email again (${BETA_DOWNLOAD_PAGE}) or write to ${BETA_CONTACT}` }

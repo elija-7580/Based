@@ -6,6 +6,7 @@
 // anderen im Call sagen. Die Hülle liefert 16 kHz mono i16; hier wird daraus je Sekunde ein WAV-Stück für die
 // Live-Transkription und nach dem Stop eine WAV-Datei als Spur „system“.
 import { isTauri } from "../desktop.js";
+import { productName } from "../shell/beta.js";
 
 export type NativeSystemAudioStatus = "ok" | "old-macos" | "unsupported";
 
@@ -111,7 +112,7 @@ export function wavPieces(chunks: readonly PcmChunk[], rate: number, limit = PIE
 /** Sekunden ohne jedes Signal, nach denen die Aufnahme auf die macOS-Freigabe hinweist. */
 export const SILENT_HINT_AFTER = 20;
 export const SILENT_HINT =
-  "No sound from your Mac so far. If others are talking, allow Based Next under System Settings → Privacy & Security → Screen & System Audio Recording (System Audio Recording Only), then start again.";
+  `No sound from your Mac so far. If others are talking, allow ${productName()} under System Settings → Privacy & Security → Screen & System Audio Recording (System Audio Recording Only), then start again.`;
 
 export interface NativeSystemTrack {
   pause(): void;

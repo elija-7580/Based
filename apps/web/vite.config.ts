@@ -33,8 +33,8 @@ export default defineConfig({
     __BASED_PAGE_TREE_DEFAULT__: JSON.stringify(process.env.BASED_PAGE_TREE_DEFAULT === "on"),
     // Nur Test-Builds (scripts/web-app-shell.ts): der Worker für offline lädt Dateien erst bei Gebrauch.
     __BASED_LAZY_SHELL__: JSON.stringify(process.env.BASED_LAZY_SHELL === "on"),
-    // Beta-Gate (shell/beta.ts): was ein Beta-Build ausblendet.
-    __BASED_CHANNEL__: JSON.stringify(process.env.BASED_CHANNEL === "beta" ? "beta" : "dev"),
+    // Beta-Gate (shell/beta.ts): was ein Beta-Build ausblendet; „stable“ ist Based Notes für alle.
+    __BASED_CHANNEL__: JSON.stringify(process.env.BASED_CHANNEL === "beta" || process.env.BASED_CHANNEL === "stable" ? process.env.BASED_CHANNEL : "dev"),
   },
   server: { port: 5173, strictPort: true },
   preview: { port: 4173, strictPort: true },

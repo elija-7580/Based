@@ -111,6 +111,9 @@ export const newRecoveryCodes = (server: SyncConfig, current: string, secondFact
   owner<NewCodes>(server, "/account/v1/recovery-codes", { current, secondFactor, keepUntilReceived: true }, "Could not create recovery codes.").then((r) => received(server, r));
 export const setTokenAccess = (server: SyncConfig, current: string, remote: boolean, secondFactor?: string) =>
   owner<{ tokenRemote: boolean }>(server, "/account/v1/token-access", { current, remote, secondFactor }, "Could not change the setting.");
+/** Konto des Besitzers löschen: Seiten, Mitglieder und gekoppelte Geräte bleiben am Server. */
+export const deleteAccount = (server: SyncConfig, current: string, secondFactor?: string) =>
+  owner<{ signedOut: number }>(server, "/account/v1/delete", { current, secondFactor }, "Could not delete the account.");
 export const signOut = (server: SyncConfig) => owner<{ ok: true }>(server, "/account/v1/logout", {}, "Could not sign out.");
 
 /** Gleiche Regeln wie der Server (account.ts), damit der Fehler schon im Formular steht. */

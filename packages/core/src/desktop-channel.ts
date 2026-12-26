@@ -7,7 +7,8 @@
 //
 // Datenformat unverändert; Based Next behält alle bisherigen Namen (keine Migration nötig).
 
-export type DesktopChannel = "next" | "beta" | "preview" | "portable";
+/** `stable` (26.12.2026): „Based Notes“, die Version für alle – nur geprüfte Stände, siehe docs/releases/README.md. */
+export type DesktopChannel = "next" | "stable" | "beta" | "preview" | "portable";
 
 export interface DesktopPlaces {
   channel: DesktopChannel;
@@ -32,6 +33,10 @@ const PLACES: Readonly<Record<DesktopChannel, DesktopPlaces>> = {
     channel: "next", appName: "Based Next", port: 47821, discoveryFile: "local.json", tokenFile: "local-token",
     backupFolder: "Based Backups", icloudFolder: "Based", cliName: "based",
   },
+  stable: {
+    channel: "stable", appName: "Based Notes", port: 47826, discoveryFile: "local-stable.json", tokenFile: "local-stable-token",
+    backupFolder: "Based Notes Backups", icloudFolder: "Based Notes", cliName: "based-notes",
+  },
   portable: {
     channel: "portable", appName: "Based Portable", port: 47825, discoveryFile: "local-portable.json", tokenFile: "local-portable-token",
     backupFolder: "Based Portable Backups", icloudFolder: "Based Portable", cliName: "based-portable",
@@ -49,7 +54,7 @@ const PLACES: Readonly<Record<DesktopChannel, DesktopPlaces>> = {
 /** Kanal aus einem Wert wie BASED_CHANNEL (Build-Schalter oder Umgebung); unbekannte Werte bleiben Based Next. */
 export function desktopChannel(value: string | undefined | null): DesktopChannel {
   const key = value?.trim().toLowerCase();
-  return key === "preview" || key === "portable" || key === "beta" ? key : "next";
+  return key === "stable" || key === "preview" || key === "portable" || key === "beta" ? key : "next";
 }
 
 /** Feste Namen/Ports eines Kanals. */
@@ -58,4 +63,4 @@ export function desktopPlaces(channel: DesktopChannel | string | undefined | nul
 }
 
 /** Alle Kanäle (für Tests: keine zwei teilen einen Port, Ordner oder Dateinamen). */
-export const DESKTOP_CHANNELS: readonly DesktopChannel[] = ["next", "beta", "preview", "portable"];
+export const DESKTOP_CHANNELS: readonly DesktopChannel[] = ["next", "stable", "beta", "preview", "portable"];
