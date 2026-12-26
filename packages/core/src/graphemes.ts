@@ -61,5 +61,16 @@ export function firstGrapheme(s: string): string | undefined {
   return graphemes(s.slice(0, 256))[0];
 }
 
+/** Höchstens `max` UTF-16-Einheiten, geschnitten nur zwischen Graphemen: ein Emoji bleibt ganz oder fehlt ganz. */
+export function cutText(s: string, max: number): string {
+  if (s.length <= max) return s;
+  let out = "";
+  for (const g of graphemes(s.slice(0, max + 256))) {
+    if (out.length + g.length > max) break;
+    out += g;
+  }
+  return out;
+}
+
 /** Anzahl der Grapheme. */
 export const graphemeCount = (s: string): number => (SIMPLE.test(s) ? s.length : graphemes(s).length);

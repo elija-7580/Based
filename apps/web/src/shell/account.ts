@@ -105,6 +105,7 @@ export const signOut = (server: SyncConfig) => owner<{ ok: true }>(server, "/acc
 /** Gleiche Regeln wie der Server (account.ts), damit der Fehler schon im Formular steht. */
 export function passwordHint(password: string, repeat?: string): string | undefined {
   if (password.length < 12) return "Use at least 12 characters.";
+  if (!/[^\p{White_Space}\p{C}\p{Default_Ignorable_Code_Point}]/u.test(password)) return "Use letters, numbers or symbols, not only spaces.";
   if (repeat !== undefined && repeat !== password) return "The passwords do not match.";
   return undefined;
 }

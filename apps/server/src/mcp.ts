@@ -12,6 +12,7 @@ import { z } from "zod";
 import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
 import type { DirectHandlers } from "./mcp-direct.js";
+import { shortName } from "./names.js";
 import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
@@ -151,7 +152,7 @@ const unnamedClient = (): Author => ({ kind: "agent", name: "MCP client" });
 /** BSD-522: Autor für Schreibzugriffe über MCP – der Name, den der Client beim Verbinden nennt. */
 export function mcpActor(server: McpServer): Author {
   const name = server.server.getClientVersion()?.name?.trim();
-  return name ? { kind: "agent", name: name.slice(0, 80) } : unnamedClient();
+  return name ? { kind: "agent", name: shortName(name) } : unnamedClient();
 }
 
 /** `?tools=all` (HTTP) bzw. BASED_MCP_TOOLS=all (stdio); alles andere: die kurze Liste. */

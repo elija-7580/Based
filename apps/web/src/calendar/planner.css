@@ -220,7 +220,7 @@
   [data-testid="calendar-screen"] .cal-workbench .cal-heading.trash-title { grid-area:1 / 1 / 2 / -1; min-width:0; }
   .cal-heading h2 { font-size:var(--type-ui-size); }
   .cal-summary button { display:none; }
-  .cal-step { grid-area:2 / 1; justify-content:flex-start; }
+  .cal-step { grid-area:2 / 1; flex-wrap:nowrap; justify-content:flex-start; }
   .cal-actions { grid-area:2 / 2; }
   .cal-controls .based-switcher { grid-area:3 / 1 / 4 / -1; justify-self:center; max-width:100%; }
   .cal-controls-search, .cal-quick { grid-area:4 / 1 / 5 / -1; }
@@ -231,6 +231,15 @@
   .cal-workbench .cal-step, .cal-workbench .cal-actions { gap:0; }
   .cal-step button { padding-inline:var(--space-1); }
   .cal-controls [role=radio] { padding-inline:var(--space-2); }
+}
+/* Schmales Telefon (zugeklappt, 344 px): Zurück, Today, Weiter und vier Werkzeuge passen nicht nebeneinander. Die Wahl der
+   Ansicht steht dann oben beim Datum, das sie bestimmt. */
+@container planner (max-width:23.5rem) {
+  .cal-workbench { grid-template-columns:minmax(0,1fr) repeat(3,auto); }
+  .cal-workbench .cal-actions { display:contents; }
+  .cal-actions > * { grid-row:2; }
+  .cal-actions > .based-picker { grid-area:1 / 2 / 2 / -1; justify-self:end; }
+  [data-testid="calendar-screen"] .cal-workbench .cal-heading.trash-title:has(~ .cal-step) { grid-column-end:2; }
 }
 
 /* Quick Entry (BusyCal): eine Zeile unter der Leiste, darunter das Gelesene. Kein Fenster. */
