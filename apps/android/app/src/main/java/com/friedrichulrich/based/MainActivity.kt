@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var root: FrameLayout
     private lateinit var stage: ComposeView
     private val bridge = Bridge(::receive)
+    private val stopRecording: () -> Unit = { bridge.tell("based:recording-stop") }
     private var browser: BasedWebView? = null
     private val artifact by lazy { ArtifactFrame(shell.store, scope) }
     private var link: String? = null
@@ -174,7 +175,7 @@ class MainActivity : ComponentActivity() {
             insets
         }
         setContentView(root)
-        RecordingService.stop = { bridge.tell("based:recording-stop") }
+        RecordingService.stop = stopRecording
         RecordingService.report(this, "ended", 0)
         paint()
         // Made anew, the activity still has the intent it once began with.
@@ -202,8 +203,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        RecordingService.stop = null
-        RecordingService.report(applicationContext, "ended", 0)
+        // Opened again at once, the next activity stands before this one is gone: then the recording is no longer ours.
+        if (RecordingService.stop === stopRecording) { RecordingService.stop = null; RecordingService.report(applicationContext, "ended", 0) }
         scope.cancel()
         paper.close()
         artifact.remove()
