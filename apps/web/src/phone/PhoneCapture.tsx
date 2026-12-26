@@ -35,6 +35,12 @@ function textDraft(text: string) {
   return { id: crypto.randomUUID(), source: "inbox" as const, at: Date.now(), text };
 }
 
+/** Wie der Entwurf auf dem Gerät liegt. `mark` nennt die Datei, die dazugehört (noteDraft.ts). */
+const stored = (note: ReturnType<typeof restoredDraft>, mark: string | undefined) => JSON.stringify(mark ? { ...note, mark } : note);
+function markOf(raw: string): string | undefined {
+  try { const { mark } = JSON.parse(raw) as { mark?: unknown }; return typeof mark === "string" ? mark : undefined; } catch { return undefined; }
+}
+
 function restoredDraft(raw: string) {
   try {
     const item = JSON.parse(raw);
@@ -116,30 +122,48 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   // In der iPhone-App zeichnet SwiftUI das Blatt (noteForm.ts), und zur Notiz kann ein Foto oder eine Datei gehören.
   const native = nativeScreens();
   const [unsent] = useState(() => noteDraft(native));
-  const [note, setNote] = useState(() => restoredDraft(unsent.read()));
-  const { text } = note;
-  const edit = (value: string) => {
-    const next = textDraft(value);
-    setNote(next);
-    unsent.write(value ? JSON.stringify(next) : "");
-  };
+  const [first] = useState(unsent.read);
+  const [note, setNote] = useState(() => restoredDraft(first));
+  const { text } = note, now = useRef(note);
+  now.current = note;
   const [picked, setPicked] = useState<File>();
+  const mark = useRef(markOf(first));
+  // Die Datei von vorhin kommt später als der Text. Bis dahin wartet „Save“, sonst ginge die Notiz ohne sie hinaus.
+  const [fetching, setFetching] = useState(() => native && !!mark.current);
+  /** Ab hier ist es eine andere Notiz: Was noch vom Gerät kommt, gehört nicht mehr dazu. */
+  const passed = useRef(false);
+  // Auch ohne Text liegt der Entwurf auf dem Gerät, solange eine Datei dazugehört: Seine Kennung verhindert, dass ein zweiter Versuch eine zweite Seite anlegt.
+  const write = (next: ReturnType<typeof textDraft>, file: boolean) => {
+    setNote(next);
+    unsent.write(next.text || file ? stored(next, mark.current) : "");
+  };
+  const edit = (value: string) => write(textDraft(value), !!picked || !!mark.current);
   const player = useNotePlayer(client ?? undefined);
   const [pieces] = useState(() => new FilePieces(64 * 1024 * 1024, () => "Choose a file up to 64 MB."));
   // A photo or file chosen before the app was closed is still part of the note.
   useEffect(() => {
     if (!native || !writable) return;
     let live = true;
-    void keptFile().then((file) => { if (live && file) setPicked((now) => now ?? file); }, () => undefined);
+    void keptFile().catch(() => undefined).then((kept) => {
+      if (!live || passed.current) return;
+      if (kept && (!first || kept.mark === mark.current)) {
+        mark.current = kept.mark;
+        setPicked((is) => is ?? kept.file);
+        // Eine frühere Version merkte sich zu einer Datei ohne Text keine Kennung.
+        if (!first) unsent.write(stored(now.current, kept.mark));
+      }
+      setFetching(false);
+    });
     return () => { live = false; };
-  }, [native, writable]);
-  const attach = async (file: File | undefined) => {
+  }, [native, writable, first, unsent]);
+  const attach = async (file: File | undefined, said = text) => {
+    passed.current = true;
+    mark.current = file ? crypto.randomUUID() : undefined;
+    setFetching(false);
     setPicked(file);
     // Another file is another note: a retry must not land in the page of the first.
-    const next = textDraft(text);
-    setNote(next);
-    unsent.write(text ? JSON.stringify(next) : "");
-    if (file) await keepFile(file); else await dropFile();
+    write(textDraft(said), !!file);
+    if (file) await keepFile(file, mark.current); else await dropFile();
   };
   const [error, setError] = useState("");
   const recording = useRef<Recording | undefined>(undefined);
@@ -180,7 +204,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     show("saving");
     // Only recordings go into the slot of recovery.ts. A chosen file lies on the device already (noteDraft.ts).
     const chosen = item.file && item.file === picked;
-    const staged = item.file && (chosen ? await keepFile(item.file) : await stageVoice(item));
+    // Whatever goes wrong here must end in "retry": while "saving" stands, the sheet can't be closed.
+    const staged = item.file && await (chosen ? keepFile(item.file, mark.current) : stageVoice(item)).catch(() => false);
     try {
       const { persistent, storageWarnings } = client.getState().status;
       if (!persistent || (item.file && storageWarnings?.some(w => w.includes("assets:")))) {
@@ -192,9 +217,10 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
       const { file: _, ...typed } = item;
-      if (item.text || chosen) { unsent.acknowledge(JSON.stringify(typed)); setNote(textDraft("")); }
+      // The file goes first. If the app ends in between, the draft still has its id, and saving it again makes no second page.
       if (chosen) { setPicked(undefined); await dropFile(); }
       else if (item.file) await forgetVoice(item).catch(() => {});
+      if (item.text || chosen) { passed.current = true; unsent.acknowledge(stored(typed as typeof note, mark.current)); mark.current = undefined; setNote(textDraft("")); }
       show("saved");
       feel("success");
     } catch (e) {
@@ -218,7 +244,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const keep = useCallback(async (item: Note) => {
     if (!client) return;
     setVoice("saving");
-    const staged = await stageVoice(item);
+    const staged = await stageVoice(item).catch(() => false);
     try {
       const { persistent, storageWarnings } = client.getState().status;
       if (!persistent || storageWarnings?.some(w => w.includes("assets:"))) {
@@ -307,7 +333,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
   const submit = () => {
-    if (panel === "text" && (text.trim() || picked)) void save(picked ? { ...note, file: picked } : note);
+    if (panel === "text" && !fetching && (text.trim() || picked)) void save(picked ? { ...note, file: picked } : note);
   };
   const close = () => {
     // A file still on its way belongs to the note that closes here, not to the next one.
@@ -316,8 +342,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     show(undefined);
   };
   const discard = async () => {
+    if (draft.current?.file && draft.current.file === picked) { await attach(undefined, ""); close(); return; }
     if (draft.current?.text) edit("");
-    if (draft.current?.file && draft.current.file === picked) { await attach(undefined); if (text) edit(""); close(); return; }
     try { if (draft.current?.file) await forgetVoice(draft.current); }
     catch { setError("Couldn’t remove the recovered file."); show("retry"); return; }
     close();
@@ -353,7 +379,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   };
   const spoken = !!draft.current?.file && draft.current.file !== picked;
   useNativeForm(native && client && panel ? noteForm({
-    panel, text, file: picked, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
+    panel, text, file: picked, fetching, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
     queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,
   }) : undefined, {
     set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,

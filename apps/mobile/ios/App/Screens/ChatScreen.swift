@@ -9,7 +9,8 @@ struct ChatModel: Decodable, Equatable {
     struct Waiting: Decodable, Equatable, Identifiable { let id: String; let text: String }
     struct Focus: Decodable, Equatable { let at: String; let rev: Int }
     /// The text belongs to one chat. When that or `rev` changes, the field takes it over.
-    struct Draft: Decodable, Equatable { let id: String; let text: String; let rev: Int }
+    /// `over`: what the workspace knew to stand in the field when it put this there (`AskSheet.merged`).
+    struct Draft: Decodable, Equatable { let id: String; let text: String; let rev: Int; let over: [String]? }
     struct Field: Decodable, Equatable {
         let placeholder: String; let draft: Draft; let suggest: [RowModel]; let chips: [ChoiceModel]; let menu: [ChoiceModel]
         let model: String?; let logo: String?; let running: Bool?; let send: Bool; let write: Bool
@@ -266,7 +267,8 @@ private struct TurnView: View {
     private func use(_ tool: String) {
         Haptics.shared.play(.soft)
         if tool == "speak", speaker.reading == turn.id { speaker.stop(); return }
-        store.call(ScreenStore.Part.chat.rawValue, "tool", [turn.id, tool]) { value in
+        // With the version that stands here: the workspace may have turned to another one already.
+        store.call(ScreenStore.Part.chat.rawValue, "tool", [turn.id, tool, turn.model.version?.at ?? 0]) { value in
             guard let errand = value as? [String: Any] else { return }
             if let text = errand["copy"] as? String { UIPasteboard.general.string = text; Haptics.shared.play(.success) }
             if let text = errand["speak"] as? String { if !speaker.read(text, of: turn.id) { Haptics.shared.play(.warning); busy = true } }
@@ -400,7 +402,7 @@ private struct AnsweredView: View {
                 .overlay(alignment: .leading) { Capsule().fill(Palette.raised).frame(width: 3) }
         }
         if let artifact = piece.artifact {
-            Button { Haptics.shared.play(.soft); store.act(.chat, "artifact", model.id, piece.id) } label: {
+            Button { Haptics.shared.play(.soft); store.act(.chat, "artifact", model.id, piece.id, model.version?.at ?? 0) } label: {
                 HStack(spacing: 12) {
                     Image(sign: artifact.symbol).font(.title3).foregroundStyle(Palette.quiet).frame(width: 28).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
@@ -569,12 +571,18 @@ private struct ChatComposer: View {
 
     private func take(_ draft: ChatModel.Draft) {
         guard draft.id != from?.id || draft.rev != from?.rev else { return }
+        let same = from?.id == draft.id
+        // Something else than the workspace knew: written on since, or corrected by iOS as the keyboard went after sending.
+        // Only a hand that is in the field has written on.
+        let known = !same || (draft.over?.contains(text) ?? true)
+        let next = same && focus ? AskSheet.merged(text, draft.text, over: draft.over) : draft.text
         // Put in while one is writing ("Edit message", a command): the hand goes on from there.
-        if from?.id == draft.id, !draft.text.isEmpty { focus = true }
+        if same, !draft.text.isEmpty { focus = true }
         from = draft
-        guard text != draft.text else { return }
-        given = draft.text
-        text = draft.text
+        guard text != next else { return }
+        // If the workspace heard something else, it hears now what stands here.
+        given = known ? next : nil
+        text = next
     }
 
     private func sign(_ symbol: String) -> some View {
@@ -610,7 +618,8 @@ private struct ChatComposer: View {
             if stops { Haptics.shared.play(.medium); store.act(.chat, seat: field.draft.id, "stop"); return }
             Haptics.shared.play(.soft)
             // To the chat it was written in, even if another one opens at this moment.
-            store.act(.chat, seat: from?.id, "send", text)
+            // And only once: `rev` says whether this field still shows what was sent already.
+            store.act(.chat, seat: from?.id, "send", text, from?.rev ?? -1)
             focus = false
             sent()
         } label: {

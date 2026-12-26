@@ -10,6 +10,8 @@ final class RecordingStatus {
     static let live = Notification.Name("based.recording.live")
     /// Something records or waits to go on. Taking the sound now would end it. Main thread only.
     private(set) static var on = false
+    /// The recording that runs, as the web app named it.
+    private(set) var current: String?
     private var activity: Activity<RecordingAttributes>?
     /// Updates and the end reach the system in the order they were reported: each step waits for the one before.
     private var last: Task<Void, Never>?
@@ -19,10 +21,14 @@ final class RecordingStatus {
         for old in Activity<RecordingAttributes>.activities { finish(old) }
     }
 
-    var running: Bool { activity != nil }
-
-    func report(state: String, seconds: Int) {
-        guard state == "live" || state == "paused" else { end(); return }
+    func report(id: String, state: String, seconds: Int) {
+        guard state == "live" || state == "paused" else {
+            // The end of an earlier recording is not the end of the one that runs now.
+            if current == nil || current == id { end() }
+            return
+        }
+        if current != id { end() }
+        current = id
         Self.on = true
         if state == "live" { NotificationCenter.default.post(name: Self.live, object: nil) }
         let seconds = max(0, min(seconds, 24 * 60 * 60))
@@ -36,12 +42,13 @@ final class RecordingStatus {
             then { await activity.update(content) }
         } else if ActivityAuthorizationInfo().areActivitiesEnabled {
             // Fails when the app is not in front or the person turned Live Activities off. The recording goes on.
-            activity = try? Activity.request(attributes: RecordingAttributes(), content: content, pushType: nil)
+            activity = try? Activity.request(attributes: RecordingAttributes(recording: id), content: content, pushType: nil)
         }
     }
 
     func end() {
         Self.on = false
+        current = nil
         guard let current = activity else { return }
         activity = nil
         finish(current)

@@ -21,7 +21,7 @@ struct RecordingLiveActivity: Widget {
                     RecordingTime(state: context.state).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)
-                StopButton()
+                StopButton(recording: context.attributes.recording)
             }
             .padding(16)
             .activityBackgroundTint(Color.black.opacity(0.8))
@@ -36,7 +36,7 @@ struct RecordingLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     RecordingTime(state: context.state).font(.headline).frame(maxWidth: 72, alignment: .trailing)
                 }
-                DynamicIslandExpandedRegion(.bottom) { StopButton() }
+                DynamicIslandExpandedRegion(.bottom) { StopButton(recording: context.attributes.recording) }
             } compactLeading: {
                 RecordingMark(paused: context.state.paused)
             } compactTrailing: {
@@ -73,8 +73,9 @@ private struct RecordingTime: View {
 }
 
 private struct StopButton: View {
+    let recording: String?
     var body: some View {
-        Button(intent: StopRecordingIntent()) {
+        Button(intent: StopRecordingIntent(recording: recording)) {
             Text("Stop").font(.headline).padding(.horizontal, 8)
         }
         .buttonStyle(.borderedProminent)

@@ -17,7 +17,7 @@ import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
 import { PREVIEW_UNCHECKED, usageLine, type MessageActions } from "../chat/ChatMessages.js";
 import type { ChatRowActions } from "../chat/ChatView.js";
-import { speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
+import { CHAT_COMMANDS, skillCommands, speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
 import { researchQuestion, type ChatController, type ChatViewState, type PendingApproval } from "../chat/controller.js";
 import { failureText } from "../chat/failureText.js";
 import { GithubReview } from "../chat/GithubReview.js";
@@ -280,8 +280,8 @@ function useNativeTurns(input: TurnsInput) {
   return {
     details,
     version: (id: string, at: number) => setVersions((now) => ({ ...now, [id]: at })),
-    /** Ein Werkzeug an einer Nachricht. Kopieren und Vorlesen übernimmt die Hülle. */
-    tool: (id: string, tool: string): { copy: string } | { speak: string } | null => {
+    /** Ein Werkzeug an einer Nachricht. Kopieren und Vorlesen übernimmt die Hülle. `drawn`: die Fassung, die dort zu sehen war, denn eine andere kommt bis zu 80 ms später an. */
+    tool: (id: string, tool: string, drawn?: number): { copy: string } | { speak: string } | null => {
       const at = find(id);
       if (!at) return null;
       if (at.item.kind === "user") {
@@ -290,7 +290,9 @@ function useNativeTurns(input: TurnsInput) {
         if (tool === "edit" && !actions?.busy) actions?.edit(at.n); else if (tool === "schedule") actions?.schedule?.(at.item.text); else if (tool === "github") input.onGithub(at.item.text);
         return null;
       }
-      const { turn } = at.item, shown = versions[id], earlier = shown !== undefined ? turn.variants[shown]?.text : undefined, text = earlier ?? turn.text;
+      const { turn } = at.item, shown = drawn ?? versions[id] ?? turn.variants.length;
+      if (shown > turn.variants.length) return null;
+      const earlier = turn.variants[shown]?.text, text = earlier ?? turn.text;
       if (tool === "copy") return { copy: text };
       if (tool === "speak") return { speak: speakableText(text) };
       if (tool === "details") details(id); else if (tool === "page") actions?.savePage?.(at.n, earlier);
@@ -305,10 +307,13 @@ function useNativeTurns(input: TurnsInput) {
     },
     open: (id: string, step: string) => { const part = partOf(id, step), page = part && stepPage(part); if (page) go({ name: "page", id: page }); },
     undo: (id: string, step: string) => { const token = partOf(id, step)?.undo; if (token) input.onUndo(step, token); },
-    artifact: (id: string, piece: string) => {
+    artifact: (id: string, piece: string, drawn?: number) => {
       const at = find(id)?.item, cut = piece.lastIndexOf(":");
       if (at?.kind !== "assistant") return;
-      const shown = versions[id], text = piece.startsWith("version:") ? at.turn.variants[shown ?? -1]?.text : at.turn.parts.find((p) => p.id === piece.slice(0, cut))?.text;
+      // War die Fassung beim Tippen noch die letzte und ist es nicht mehr, gibt es ihre Stücke nicht mehr: lieber nichts als ein fremdes.
+      const old = at.turn.variants[drawn ?? versions[id] ?? at.turn.variants.length];
+      if (!!old !== piece.startsWith("version:")) return;
+      const text = old ? old.text : at.turn.parts.find((p) => p.id === piece.slice(0, cut))?.text;
       const found = text && splitArtifacts(text)[Number(piece.slice(cut + 1))];
       if (found && typeof found !== "string") input.onOpenArtifact(found);
     },
@@ -325,6 +330,11 @@ export function openLink(href: string) {
 }
 
 // MARK: Gespräch
+
+/** Jede Rückfrage und jeder Plan trägt eine eigene Nummer: Ein Tipp auf die vorige gilt nicht der, die inzwischen an ihrer Stelle steht. */
+const serials = new WeakMap<object, number>();
+let count = 0;
+const serial = (of: object): number => { let n = serials.get(of); if (!n) serials.set(of, n = ++count); return n; };
 
 /** Worüber gerade entschieden wird. Wer eine Mail bekommt, sagt derselbe Code, der sie sendet. */
 function useToolApproval(chat: string, ask: PendingApproval | undefined): NativeApproval | undefined {
@@ -362,7 +372,9 @@ export function NativeConversation(p: NativeConversationProps) {
   const chat = s.chatID ?? "", mind = useSyncExternalStore(brain?.subscribe ?? quiet, brain?.getState ?? nothing);
   const tell = useEffectEvent(p.onDraft);
   useEffect(() => tell(field.text), [field.text]);
-  const send = (text: string) => { if (p.submit(text) !== false) field.put(""); };
+  /** Womit zuletzt gesendet werden sollte: Darüber fragt die Rückfrage zu privaten Angaben. */
+  const tried = useRef<string>(undefined);
+  const send = (text: string) => { tried.current = text; if (p.submit(text) !== false) field.put(""); };
   const again = useEffectEvent(() => send(field.latest.current));
   useEffect(() => { if (p.again) again(); }, [p.again]);
   const jumped = useEffectEvent(p.onJumped);
@@ -389,18 +401,31 @@ export function NativeConversation(p: NativeConversationProps) {
 
   useNativePicks(shelfOpen && shelf ? { id: "artifacts", title: "Artifacts", sections: [{ choices: shelf.items.map((a) => ({ label: a.title, detail: formatLabel[a.format], symbol: ARTIFACT_SYMBOL[a.format], run: () => showArtifact(a) })) }] } : undefined, () => setShelfOpen(false));
 
+  const [commanding, setCommanding] = useState(false), [skills, setSkills] = useState<ChatCommand[]>([]);
+  useNativePicks(commanding ? { id: "commands", title: "Commands", sections: [{ choices: [...CHAT_COMMANDS, ...skills].map((c) => ({ label: "/" + c.name, detail: c.description, symbol: c.skill ? "wand.and.stars" : "command", run: () => {
+    // Was einen Zusatz nimmt, nimmt den Entwurf dafür; alles andere geschieht, und der Entwurf bleibt stehen.
+    if (c.skill) brain?.swapChip(undefined, c.skill); else if (c.hint) field.put(`/${c.name} ${field.latest.current}`); else p.submit("/" + c.name);
+  } })) }] } : undefined, () => setCommanding(false));
+
   const missing = p.settled && !s.ready && !p.model.checking, offline = missing && p.model.settings === "sync", check = mind?.privacyCheck, sensitive = mind?.sensitive.length ?? 0;
   const redact = brain?.settings.getState(), chips = mind && ((redact?.skills.auto && (mind.routing?.candidates.length ?? 0) > 0) || mind.chips.length > 0) ? mind.chips : [], others = brain?.alternatives() ?? [];
   const mask = (v: string) => (v.length <= 4 ? "•".repeat(v.length) : v.slice(0, 2) + "•".repeat(Math.min(8, v.length - 4)) + v.slice(-2));
   const plan = s.plan && s.plan.chatID === s.chatID && !s.running ? s.plan : undefined, few = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  /** Die Antwort gilt dem Text, nach dem gefragt wurde. Steht inzwischen ein anderer im Feld, geht er nicht damit hinaus: Wer ihn sendet, wird neu gefragt. */
+  const release = (choice: "raw" | "redact", first?: () => void) => {
+    if (field.latest.current !== tried.current) { brain!.dismissPrivacyCheck(); return; }
+    brain!.decide(choice);
+    first?.();
+    again();
+  };
   const notes: (NativeNote & { press: Record<string, () => void> })[] = [
     ...(p.loadError ? [{ id: "agents", symbol: "exclamationmark.triangle", lines: ["Agents could not be loaded. Check your connection."], buttons: [], press: {} }] : []),
     ...(p.elsewhere ? [{ id: "elsewhere", symbol: "hand.raised", lines: [`“${p.elsewhere.title || "Another chat"}” needs your approval.`], buttons: [{ id: "open", label: "Open chat" }], press: { open: () => p.onOpen(p.elsewhere!.id) } }] : []),
-    ...(plan ? [{ id: "plan", symbol: "list.bullet.clipboard", title: `Plan ready: ${few(plan.steps.length, "change")}`, lines: plan.steps.map((x, i) => `${i + 1}. ${stepLabel(x.name)}`), buttons: [{ id: "run", label: "Run plan", primary: true as const }, { id: "dismiss", label: "Dismiss", quiet: true as const }], press: { run: () => void controller.runPlan(), dismiss: () => controller.dismissPlan() } }] : []),
+    ...(plan ? [{ id: "plan:" + serial(plan), symbol: "list.bullet.clipboard", title: `Plan ready: ${few(plan.steps.length, "change")}`, lines: plan.steps.map((x, i) => `${i + 1}. ${stepLabel(x.name)}`), buttons: [{ id: "run", label: "Run plan", primary: true as const }, { id: "dismiss", label: "Dismiss", quiet: true as const }], press: { run: () => void controller.runPlan(), dismiss: () => controller.dismissPlan() } }] : []),
     ...(s.compacting ? [{ id: "compacting", lines: ["Summarizing earlier messages…"], buttons: [], press: {} }] : []),
-    ...(check ? [{ id: "privacy", symbol: "lock", title: few(check.hits.length, "sensitive detail"), lines: [check.hits.slice(0, 4).map((h) => `${REDACT_KIND_LABELS[h.kind] ?? h.kind} ${mask(h.value)}`).join(", ") + (check.hits.length > 4 ? " …" : "")],
+    ...(check ? [{ id: "privacy:" + serial(check), symbol: "lock", title: few(check.hits.length, "sensitive detail"), lines: [check.hits.slice(0, 4).map((h) => `${REDACT_KIND_LABELS[h.kind] ?? h.kind} ${mask(h.value)}`).join(", ") + (check.hits.length > 4 ? " …" : "")],
       buttons: [{ id: "redact", label: "Redact and send", primary: true as const }, { id: "raw", label: "Send anyway" }, ...(p.useLocal ? [{ id: "local", label: "Use local model" }] : []), { id: "cancel", label: "Cancel", quiet: true as const }],
-      press: { redact: () => { brain!.decide("redact"); again(); }, raw: () => { brain!.decide("raw"); again(); }, local: () => { brain!.decide("raw"); p.useLocal?.(); again(); }, cancel: () => brain!.dismissPrivacyCheck() } }]
+      press: { redact: () => release("redact"), raw: () => release("raw"), local: () => release("raw", p.useLocal), cancel: () => brain!.dismissPrivacyCheck() } }]
       : sensitive ? [{ id: "sensitive", symbol: "lock", lines: [`${few(sensitive, "sensitive detail")}${redact?.redact.enabled || mind?.redactOnce ? " will be redacted before sending." : " in this message."}`],
         buttons: redact?.redact.enabled ? [] : [{ id: "once", label: mind?.redactOnce ? "Don’t redact" : "Redact" }], press: { once: () => brain!.setRedactOnce(!mind?.redactOnce) } }] : []),
     ...(s.editing !== undefined ? [{ id: "editing", symbol: "pencil", lines: ["Sending replaces this message and everything after it."], buttons: [{ id: "cancel", label: "Cancel" }], press: { cancel: p.onCancelEdit } }] : []),
@@ -423,7 +448,8 @@ export function NativeConversation(p: NativeConversationProps) {
     ...(p.projects.length ? [{ id: "project", label: "Project", symbol: "folder", choices: p.projects.map((x) => ({ id: x.id, label: x.name })), run: p.onProject }] : []),
     ...(others.length ? [{ id: "skill", label: "Add a skill", symbol: "wand.and.stars", choices: others.map((a) => ({ id: a.id, label: a.name })), run: (id: string) => { const a = others.find((x) => x.id === id); if (a) brain!.swapChip(undefined, a); } }] : []),
     ...(p.writable ? [{ id: "schedule", label: "Schedule…", symbol: "calendar", run: () => p.onSchedule(field.latest.current) }] : []),
-    { id: "commands", label: "Commands", symbol: "command", run: () => field.put("/") },
+    // Ist schon etwas geschrieben, kommen die Befehle in einem eigenen Blatt: Ein „/“ an seiner Stelle nähme den Entwurf mit.
+    { id: "commands", label: "Commands", symbol: "command", run: () => { if (!field.latest.current.trim()) field.put("/"); else { setCommanding(true); void brain?.client.skills().then((k) => setSkills(skillCommands(k)), () => undefined); } } },
     ...found.map((label, i) => ({ id: "extra:" + i, label, symbol: label === "Devices" ? "desktopcomputer" : "key", run: () => extras.current?.querySelectorAll<HTMLButtonElement>(":scope > * button")[i]?.click() })),
   ];
   const suggest = field.mentions(rows) ?? p.commands.slice(0, 8).map((c) => rows.row({ id: "/" + c.name, title: "/" + c.name, detail: c.description, lead: { symbol: c.skill ? "wand.and.stars" : "command" } }, () => p.onCommand(c)));
@@ -435,7 +461,7 @@ export function NativeConversation(p: NativeConversationProps) {
       chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model", ...(modelLogo ? { logo: modelLogo } : {}),
       ...(s.running ? { running: true as const } : {}), send: (s.ready && !config.needsApproval()) || /^\/schedule\b/.test(field.text), write: !s.loading },
   }, {
-    ...rows.on, ...turns, image: picture, type: field.type, send: (value: string) => { const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
+    ...rows.on, ...turns, image: picture, type: field.type, send: (value: string, rev?: number) => { if (field.stale(rev)) return; const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
     button: (id: string, button: string) => notes.find((n) => n.id === id)?.press[button]?.(),
     menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
     chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),

@@ -6,14 +6,18 @@ import { mirrorRecording } from "./nativeRecording.js";
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
+/** Was `stopRecording` in NativeInbox.swift tut: `false` heißt, diese Aufnahme gibt es hier nicht (mehr). */
+const stopFrom = (id: unknown) => !window.dispatchEvent(new CustomEvent("based:recording-stop", { cancelable: true, detail: id }));
 
 it("meldet Start, Pause, Weiter und Ende an das iPhone und nimmt dessen Stop", () => {
-  const sent: unknown[] = [];
-  const port = { postMessage: (request: unknown) => { sent.push(request); return Promise.resolve(true); } };
+  const sent: { id: string }[] = [];
+  const port = { postMessage: (request: unknown) => { sent.push(request as { id: string }); return Promise.resolve(true); } };
   let seconds = 0, paused = false;
   const stop = vi.fn();
   const end = mirrorRecording({ elapsed: () => seconds, paused: () => paused }, stop, port);
-  expect(sent).toEqual([{ op: "recording", state: "live", seconds: 0 }]);
+  const id = sent[0]!.id;
+  expect(id).toBeTruthy();
+  expect(sent).toEqual([{ op: "recording", id, state: "live", seconds: 0 }]);
 
   seconds = 12.7;
   vi.advanceTimersByTime(2000);
@@ -25,25 +29,39 @@ it("meldet Start, Pause, Weiter und Ende an das iPhone und nimmt dessen Stop", (
   seconds = 13;
   vi.advanceTimersByTime(500);
   expect(sent.slice(1)).toEqual([
-    { op: "recording", state: "paused", seconds: 12 },
-    { op: "recording", state: "live", seconds: 13 },
+    { op: "recording", id, state: "paused", seconds: 12 },
+    { op: "recording", id, state: "live", seconds: 13 },
   ]);
 
-  window.dispatchEvent(new Event("based:recording-stop"));
+  expect(stopFrom(id)).toBe(true);
   expect(stop).toHaveBeenCalledTimes(1);
 
   end();
-  expect(sent.at(-1)).toEqual({ op: "recording", state: "ended", seconds: 13 });
-  window.dispatchEvent(new Event("based:recording-stop"));
+  expect(sent.at(-1)).toEqual({ op: "recording", id, state: "ended", seconds: 13 });
+  expect(stopFrom(id)).toBe(false);
   vi.advanceTimersByTime(2000);
   expect(stop).toHaveBeenCalledTimes(1);
   expect(sent).toHaveLength(4);
 });
 
+it("ein spätes Stop der vorigen Aufnahme beendet nicht die nächste", () => {
+  const ids: string[] = [], port = { postMessage: (request: unknown) => { ids.push((request as { id: string }).id); return Promise.resolve(true); } };
+  const clock = { elapsed: () => 1, paused: () => false }, first = vi.fn(), second = vi.fn();
+  mirrorRecording(clock, first, port)();
+  const old = ids[0]!, end = mirrorRecording(clock, second, port);
+  expect(ids.at(-1)).not.toBe(old);
+  expect(stopFrom(old)).toBe(false);
+  expect(stopFrom(undefined)).toBe(false);
+  expect(second).not.toHaveBeenCalled();
+  expect(stopFrom(ids.at(-1))).toBe(true);
+  expect(second).toHaveBeenCalledTimes(1);
+  end();
+});
+
 it("tut ohne iPhone-Hülle nichts und übersteht eine schlafende Hülle", async () => {
   const stop = vi.fn();
   mirrorRecording({ elapsed: () => 1, paused: () => false }, stop, undefined)();
-  window.dispatchEvent(new Event("based:recording-stop"));
+  expect(stopFrom("any")).toBe(false);
   expect(stop).not.toHaveBeenCalled();
 
   const asleep = { postMessage: () => Promise.reject(new Error("suspended")) };

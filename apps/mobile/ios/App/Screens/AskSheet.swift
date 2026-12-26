@@ -42,7 +42,7 @@ struct AskSheet: View {
                     ForEach(Array(model.lines.enumerated()), id: \.offset) { _, line in Text(inlineMarkdown(line)).textSelection(.enabled) }
                     if !model.steps.isEmpty { group(model.steps) }
                     if !model.answer.isEmpty { AnswerView(blocks: model.answer, store: store, part: .ask) }
-                    if !model.buttons.isEmpty { Flow { ForEach(model.buttons) { button($0) } } }
+                    if !model.buttons.isEmpty { Flow { ForEach(model.buttons) { button($0, of: model.key) } } }
                     if !model.sources.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             Text("Sources").font(.subheadline.weight(.semibold)).foregroundStyle(Palette.quiet)
@@ -70,10 +70,22 @@ struct AskSheet: View {
 
     private func take(_ draft: AskModel.Draft) {
         guard draft.rev != rev else { return }
+        // A sheet that just opened has nothing of its own yet.
+        let next = rev < 0 ? draft.text : Self.merged(text, draft.text, over: draft.over)
         rev = draft.rev
-        guard text != draft.text else { return }
-        given = draft.text
-        text = draft.text
+        guard text != next else { return }
+        // What is left of one's own words the workspace has yet to hear.
+        given = next == draft.text ? next : nil
+        text = next
+    }
+
+    /// What stands in a field after the workspace has put something into it. `over` is what it knew to stand there. If it is
+    /// something else, that was written meanwhile and stays; only what was sent goes from its beginning.
+    static func merged(_ text: String, _ put: String, over: [String]?) -> String {
+        guard let over, !over.contains(text) else { return put }
+        guard put.isEmpty else { return text }
+        let sent = over.filter { !$0.isEmpty && text.hasPrefix($0) }.max { $0.count < $1.count }
+        return String(text.dropFirst(sent?.count ?? 0))
     }
 
     /// Where the hand is after a change: behind what differs. Counted as JavaScript counts.
@@ -99,8 +111,9 @@ struct AskSheet: View {
         .background(Palette.well, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    @ViewBuilder private func button(_ choice: AskModel.Choice) -> some View {
-        let press = { Haptics.shared.play(.soft); store.act(.ask, "press", choice.id) }
+    /// `key` is what was read here when this button was drawn.
+    @ViewBuilder private func button(_ choice: AskModel.Choice, of key: String) -> some View {
+        let press = { Haptics.shared.play(.soft); store.act(.ask, "press", choice.id, key) }
         if choice.primary == true { Button(choice.label, action: press).buttonStyle(.borderedProminent).controlSize(.large).tint(Palette.action) }
         else if choice.quiet == true { Button(choice.label, action: press).buttonStyle(.borderless).controlSize(.large).tint(Palette.quiet).frame(minHeight: 44).padding(.horizontal, 8) }
         else { Button(choice.label, action: press).buttonStyle(SoftStyle()) }
@@ -138,7 +151,7 @@ struct AskSheet: View {
                         .accessibilityLabel("About this page").accessibilityValue(about.on ? "On" : "Off")
                     }
                     Spacer(minLength: 0)
-                    Button { store.act(.ask, "send", text) } label: {
+                    Button { store.act(.ask, "send", text, rev) } label: {
                         ZStack {
                             Circle().fill(Palette.action.opacity(empty || model.sending ? 0.4 : 1))
                             if model.sending { ProgressView().tint(.white) } else { Image(systemName: "arrow.up").font(.body.weight(.semibold)).foregroundStyle(.white) }
