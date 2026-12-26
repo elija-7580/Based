@@ -23,6 +23,7 @@ import { Icon } from "../icons.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import type { Route } from "../shell/router.js";
+import { ModelName } from "../connections/ConnectionIcon.js";
 import type { TasksRuntime, TasksUiState } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { AgentRequest } from "./AgentRequest.js";
@@ -180,7 +181,7 @@ export function AgentsView(p: Props) {
           <header className="agents-bar" data-testid="team-agent-bar">
             <div className="agents-bar-text">
               <h2 className="t-section">{agent?.name ?? "All agents"}</h2>
-              <p className="t-desc" title={agent?.detail}>{agent ? `${agent.detail}${agent.model ? ` · ${agent.model}` : ""}` : `${all} ${all === 1 ? "task" : "tasks"}`}</p>
+              <p className="t-desc" title={agent?.detail}>{agent ? <>{agent.detail}{agent.model ? <> · <ModelName model={agent.model} /></> : null}</> : `${all} ${all === 1 ? "task" : "tasks"}`}</p>
             </div>
             {agent ? <>
               <Spark a={agent} />
@@ -292,11 +293,11 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     onAsk(false);
     onRun(run.id);
   });
-  const origin = [r.model, typeof r.squadID === "string" ? snap.squads?.find((q) => q.id === r.squadID)?.name : undefined, d.project?.name].filter(Boolean).join(" · ");
+  const origin = [typeof r.squadID === "string" ? snap.squads?.find((q) => q.id === r.squadID)?.name : undefined, d.project?.name].filter(Boolean).join(" · ");
   const same = r.instructions?.trim() === item.title.trim();
   return <>
     {head}
-    {origin ? <p className="t-desc agents-origin">{origin}</p> : null}
+    {r.model || origin ? <p className="t-desc agents-origin">{r.model ? <ModelName model={r.model} /> : null}{r.model && origin ? " · " : ""}{origin}</p> : null}
     <RunWait run={r} now={now} running={snap.runs.filter((x) => x.data.status === "running" && x.data.kind !== "chat" && x.data.kind !== "main").length} />
     {approvals.length ? approvals.map((a) => <section key={a.callID} aria-label="Needs you" className="agents-approval">
       <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />

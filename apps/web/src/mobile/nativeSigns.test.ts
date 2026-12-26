@@ -20,3 +20,8 @@ it("jeder Weg wird zu Linien und Kurven mit absoluten Zahlen", async () => {
   expect(half.slice(-2)).toEqual(["10", "0"]);
   expect(half.slice(8, 10)).toEqual(["5", "-5"]);
 });
+
+it("Schalter eines Bogens dürfen aneinander kleben (Logos)", async () => {
+  const { plain } = await load();
+  expect(plain("M0 0a5 5 0 0110 0")).toBe(plain("M0 0a5 5 0 0 1 10 0"));
+});

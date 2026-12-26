@@ -4,6 +4,7 @@
 // Hash der ganzen Datei stimmt. Logs und Fehlermeldungen enthalten nie Namen oder Inhalte.
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync, appendFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import type { ServerResponse } from "node:http";
 import { join } from "node:path";
 import { pipeline } from "node:stream";
@@ -117,7 +118,9 @@ export class AssetStore {
         throw new AssetError(422, "content does not match its hash", { received: 0 });
       }
       mkdirSync(join(this.dir, hash.slice(0, 2)), { recursive: true });
+      await flush(part); // „fertig“ heißt: übersteht auch einen Stromausfall. Das Gerät lädt die Datei danach nie wieder hoch.
       renameSync(part, this.final(hash));
+      await flush(join(this.dir, hash.slice(0, 2))).catch(() => undefined); // der Name; nicht jedes Dateisystem kann das für Ordner
       return { complete: true, received: total, size: total };
     };
     const prev = this.locks.get(hash) ?? Promise.resolve();
@@ -199,6 +202,12 @@ export class AssetStore {
  */
 export function sendFile(res: ServerResponse, path: string, range?: { start: number; end: number }) {
   pipeline(createReadStream(path, range), res, () => undefined);
+}
+
+/** Datei wirklich auf die Platte schreiben. */
+async function flush(path: string) {
+  const f = await open(path, "r");
+  try { await f.sync(); } finally { await f.close(); }
 }
 
 function hashFile(path: string): Promise<string> {

@@ -4,6 +4,7 @@
 // „This Mac“ (lokaler Server, der Client startet `based mcp`, kein Token in fremden Dateien) und „Server“ (Based Cloud
 // oder eigener based-server, je Client ein eigenes widerrufbares Token). Der MCP ist auf beiden derselbe.
 // Schnipsel und Regeln stehen in aiApps.ts (getestet).
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { IdeaFiling } from "./IdeaFiling.js";
 import { BasedCheck, BasedButton, BasedDialog, BasedSwitcher } from "@based/ui/astryx";
@@ -87,7 +88,7 @@ function ClientRows({ make, disabled }: { make: (c: AIAppClient) => Promise<stri
     <Lines gap={3} testID="ai-apps-clients">
       {AI_APP_CLIENTS.map((c) => (
         <Lines key={c.id} gap={2}>
-          <Row label={c.name} hint={whereToPaste(c.id)}>
+          <Row label={c.name} icon={<ModelLogo model={c.id} />} hint={whereToPaste(c.id)}>
             <BasedButton label="Copy setup" ariaLabel={`Copy setup for ${c.name}`} disabled={disabled || busy !== undefined} busy={busy === c.id} onClick={() => void run(c.id)} />
           </Row>
           {shown?.client === c.id ? (
