@@ -12,7 +12,7 @@ struct PageModel: Decodable, Equatable {
 /// One block of a page, as a line of the text (apps/web/src/mobile/pageText.ts).
 struct PageLine: Decodable, Equatable {
     struct Run: Decodable, Equatable { let t: String; let m: String?; let color: String?; let link: String?; let atom: Bool? }
-    struct Thing: Decodable, Equatable { let title: String; let detail: String?; let lead: RowModel.Lead?; let image: String?; let divider: Bool?; let table: Bool?; let link: String? }
+    struct Thing: Decodable, Equatable { let title: String; let detail: String?; let lead: RowModel.Lead?; let image: String?; let divider: Bool?; let table: Bool?; let link: String?; let card: ThingCard? }
     let id: String; let kind: String; let depth: Int
     let runs: [Run]?; let mark: String?; let on: Bool?; let folds: Bool?
     let color: String?; let box: String?; let boxColor: String?; let thing: Thing?
@@ -26,7 +26,7 @@ struct PageSuggestion: Decodable, Equatable, Identifiable { let id: String; let 
 struct PagePatch: Decodable {
     struct Caret: Decodable, Equatable { let from: Int; let to: Int }
     let page: String; let feed: String; let rev: Int; let ack: Int; let first: Bool?; let at: Int; let gone: Int
-    let lines: [PageLine]; let caret: Caret?; let suggest: [PageSuggestion]?
+    let lines: [PageLine]; let caret: Caret?; let suggest: [PageSuggestion]?; let begin: String?
     /// Tables that changed, and the cell where writing goes on.
     let tables: [PageTablePatch]?; let cell: PageCell?
 }
@@ -42,6 +42,8 @@ final class PageDoc {
     private(set) var rev = 0
     private(set) var ack = 0
     private(set) var caret: PagePatch.Caret?
+    /// Just inserted and still empty: this card asks for its content by itself.
+    var begin: String?
     /// Lines that changed since the text view took over the last state.
     private(set) var changed: Range<Int>?
     private var seq = 0
@@ -85,6 +87,7 @@ final class PageDoc {
         rev = patch.rev
         ack = patch.ack
         caret = patch.caret
+        if let id = patch.begin { begin = id }
         if let rows = patch.suggest { suggest = rows }
         let new = patch.at..<patch.at + patch.lines.count
         if patch.first == true { changed = 0..<lines.count }

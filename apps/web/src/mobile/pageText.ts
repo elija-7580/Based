@@ -8,15 +8,16 @@
 // Zwei Stände laufen nebeneinander: Das Textfeld ist mit dem Tippen schon weiter, während hier aus „- “ ein Punkt wird oder
 // ein anderes Gerät schreibt. Deshalb steht hier auch, was das Feld gerade zeigt (`shadow`): Jede Stelle wird von dort in
 // die Seite übersetzt. Das Feld übernimmt einen Stand erst, wenn er alles enthält, was es selbst geschickt hat (`ack`).
-import { blockCommands as cmd, blocksToMarkdown, importedCalloutIcon, isBoardPage, plainText, type Block, type EditorFocus, type RichText, type WorkspaceStore } from "@based/core";
-import { filterSlash, isEmojiIcon, placeMention, type MentionItem, type SlashItem } from "@based/editor";
+import { blockCommands as cmd, blocksToMarkdown, importedCalloutIcon, plainText, type Block, type EditorFocus, type RichText, type WorkspaceStore } from "@based/core";
+import { ASSET_URL_PREFIX, filterSlash, isEmojiIcon, placeMention, type MentionItem, type SlashItem } from "@based/editor";
 import type { NativeLead } from "./nativeScreens.js";
 import { editTable, PageTables, type NativeCellPlace, type TableEdit, type TablePatch } from "./pageTable.js";
+import { boardLead, thingFits, type NativeCard, type PageThings } from "./pageThings.js";
 
 /** Zeichenformat eines Stücks: Buchstaben aus „biusc“. */
 export interface NativeRun { t: string; m?: string; color?: string; link?: string; /** Erwähnung oder Formel: steht als Ganzes da. */ atom?: true }
 /** Ein Block ohne eigenen Text. */
-export interface NativeThing { title: string; detail?: string; lead?: NativeLead; /** Bild: diese Quelle holt die Hülle über `image`. */ image?: string; divider?: true; /** Tabelle: Ihr Inhalt kommt in `PagePatch.tables`. */ table?: true; /** Was ein Tipp öffnet. */ link?: string }
+export interface NativeThing { title: string; detail?: string; lead?: NativeLead; /** Bild: diese Quelle holt die Hülle über `image`. */ image?: string; divider?: true; /** Tabelle: Ihr Inhalt kommt in `PagePatch.tables`. */ table?: true; /** Was ein Tipp öffnet. */ link?: string; /** Was mehr ist als eine Zeile (pageThings.ts). */ card?: NativeCard }
 export interface NativeLine {
   id: string; kind: "text" | "h1" | "h2" | "h3" | "h4" | "bullet" | "number" | "todo" | "toggle" | "quote" | "callout" | "code" | "thing"; depth: number;
   runs?: NativeRun[]; /** „•“, „2.“ oder das Zeichen eines Callouts. */ mark?: string; /** Abgehakt oder aufgeklappt. */ on?: true; /** Überschrift zum Aufklappen. */ folds?: true;
@@ -29,6 +30,7 @@ export interface PagePatch {
   /** Schreibmarke nach dem letzten Befehl. */
   caret?: { from: number; to: number }; /** Vorschläge zu „/“ und „@“; fehlt es, bleiben die alten. */ suggest?: PageSuggestion[];
   /** Tabellen, an denen sich etwas geändert hat. */ tables?: TablePatch[]; /** In dieser Zelle geht es weiter. */ cell?: NativeCellPlace;
+  /** Frisch eingefügt: Diese Karte wird angetippt, sobald sie da ist. */ begin?: string;
 }
 /** Was das Textfeld meldet. Stellen zählen in UTF-16 über die ganze Seite. */
 export type PageEdit =
@@ -50,13 +52,11 @@ const BULLETS = ["•", "◦", "▪"], ROMAN = ["i", "ii", "iii", "iv", "v", "vi
 /** Wie im Browser: 1, a, i im Wechsel der Tiefe. */
 const numberMark = (n: number, depth: number) => (depth % 3 === 1 ? String.fromCharCode(97 + ((n - 1) % 26)) : depth % 3 === 2 ? ROMAN[(n - 1) % 10]! : String(n)) + ".";
 
-const imageOf = (b: Block) => (b.type === "image" && typeof b.props?.url === "string" && b.props.url ? b.props.url : undefined);
-const drawnThing = (b: Block) => b.type === "divider" || b.type === "table" || b.type === "databasePage" || (b.type === "page" && !isBoardPage(b)) || b.type === "linkToPage"
-  || (b.type === "bookmark" && !!b.props?.url) || !!imageOf(b);
+const imageOf = (b: Block) => (b.type !== "image" ? undefined : b.props?.asset ? ASSET_URL_PREFIX + b.props.asset.id : typeof b.props?.url === "string" && b.props.url ? b.props.url : undefined);
 
 /** Kann iOS diese Seite ganz zeichnen? Sonst bleibt sie im Web, samt allem, was man dort damit tun kann. */
 export function nativePageFits(store: WorkspaceStore, pageID: string): boolean {
-  return cmd.flatPage(store, pageID).every(({ block: b }) => (TEXT[b.type] ? !(b.type === "code" && /^(mermaid|html)$/.test(String(b.props?.language ?? ""))) : drawnThing(b)));
+  return cmd.flatPage(store, pageID).every(({ block: b }) => !!TEXT[b.type] || thingFits(b));
 }
 
 export function nativeRuns(text: RichText | undefined): NativeRun[] {
@@ -82,6 +82,10 @@ export interface PageTextHost {
   mentions(query: string): Promise<MentionItem[]>;
   mentionLead(item: MentionItem): NativeLead;
   open(pageID: string): void;
+  /** Blöcke ohne eigenen Text (NativeThings.tsx). */
+  things?: PageThings;
+  /** Eine vorhandene Datenbank hinter (oder an Stelle von) diesem Block zeigen. */
+  linkDatabase?(after: string, replace: boolean): void;
 }
 
 interface Asking { trigger: "/" | "@"; id: string; at: number; query: string; items: (SlashItem | MentionItem)[] }
@@ -101,6 +105,8 @@ export class PageText {
   /** Schreibmarke im Feld und dieselbe Stelle in der Seite, nach der letzten Eingabe. */
   private pin: { field: number; page: number } | undefined;
   private asking: Asking | undefined;
+  /** Eben über „/“ eingefügt und noch leer. */
+  private fresh: string | undefined;
   private rows: PageSuggestion[] = [];
   private queued = false;
   private stopped = false;
@@ -135,7 +141,8 @@ export class PageText {
     const counts: number[] = [], owners: string[] = [];
     // Kinder eines Callouts und eines farbigen Abschnitts liegen auf dessen Grund.
     const boxes: { depth: number; id: string; color: string }[] = [];
-    const out = cmd.flatPage(store, pageID).map(({ id, block: b, depth }) => {
+    const flat = cmd.flatPage(store, pageID);
+    const out = flat.map(({ id, block: b, depth }) => {
       counts.length = owners.length = depth + 1;
       // Die nächste Spalte steht darunter, ihre Liste beginnt aber wieder bei 1.
       if (owners[depth] !== b.parent) { owners[depth] = b.parent; counts[depth] = 0; }
@@ -143,24 +150,25 @@ export class PageText {
       while (boxes.length && boxes.at(-1)!.depth >= depth) boxes.pop();
       const color = typeof b.props?.color === "string" && b.props.color !== "default" ? b.props.color : "";
       const folds = /^heading/.test(b.type) && b.props?.toggleable === true;
-      if (b.type === "callout" || b.type === "code" || (folds && color.endsWith("Background"))) boxes.push({ depth, id, color });
+      if (b.type === "callout" || (b.type === "code" && cmd.isFlatText(b)) || (folds && color.endsWith("Background"))) boxes.push({ depth, id, color });
       const box = boxes[0];
       const icon = b.type === "callout" ? importedCalloutIcon(b) ?? b.props?.icon : undefined;
       const mark = b.type === "bulletedList" ? BULLETS[depth % 3]! : b.type === "numberedList" ? numberMark(counts[depth]!, depth)
         : b.type === "callout" ? (typeof icon === "string" && isEmojiIcon(icon) ? icon : "💡") : "";
       const target = b.type === "linkToPage" ? b.props?.linkTarget : b.type === "page" || b.type === "databasePage" ? id : undefined;
       const page = target ? this.host.page(target) : undefined;
-      const title = page ? JSON.stringify(page) : "";
+      const kind = cmd.isFlatText(b) ? TEXT[b.type] : undefined;
+      const card = kind ? undefined : this.host.things?.describe(b, flat);
+      const title = card ? JSON.stringify(card) : page ? JSON.stringify(page) : "";
       const old = this.held.get(id);
       if (old && old.block === b && old.depth === depth && old.mark === mark && old.box === (box?.id ?? "") && old.boxColor === (box?.color ?? "") && old.title === title) {
         next.set(id, old);
         return old.line;
       }
-      const kind = TEXT[b.type];
       const line: NativeLine = {
         id, depth, kind: kind ?? "thing", ...(mark ? { mark } : {}), ...(color && box?.id !== id ? { color } : {}), ...(box ? { box: box.id, ...(box.color ? { boxColor: box.color } : {}) } : {}),
         ...(folds ? { folds: true as const } : {}), ...((b.type === "todo" && b.props?.checked === true) || (cmd.isToggle(b) && !cmd.isCollapsed(b)) ? { on: true as const } : {}),
-        ...(kind ? { runs: nativeRuns(b.text) } : { thing: this.thing(b, page, target) }),
+        ...(kind ? { runs: nativeRuns(b.text) } : { thing: card ?? this.thing(b, page, target) }),
       };
       const same = old && JSON.stringify(old.line) === JSON.stringify(line) ? old.line : line;
       next.set(id, { block: b, depth, mark, box: box?.id ?? "", boxColor: box?.color ?? "", title, line: same });
@@ -173,7 +181,7 @@ export class PageText {
   private thing(b: Block, page: { title: string; lead: NativeLead } | undefined, target: string | undefined): NativeThing {
     if (b.type === "divider") return { title: "Divider", divider: true };
     if (b.type === "table") return { title: "Table", table: true };
-    if (page) return { title: page.title || "Untitled", lead: page.lead, link: "based://page/" + target };
+    if (page) return { title: page.title || "Untitled", lead: boardLead(b, page.lead), link: "based://page/" + target };
     const caption = typeof b.props?.caption === "string" && b.props.caption ? b.props.caption : undefined;
     const image = imageOf(b);
     if (image) return { title: caption ?? "Image", ...(caption ? { detail: caption } : {}), image };
@@ -193,13 +201,15 @@ export class PageText {
     const tables = this.tables.patches(next.filter((l) => l.thing?.table).map((l) => l.id), with_.first), cell = this.cell;
     this.cell = undefined;
     if (!with_.first && !with_.answered && !lines.length && !gone && !suggest && !tables.length) return;
+    const begin = this.fresh;
+    this.fresh = undefined;
     this.lines = next;
     this.sent.set(++this.rev, this.text());
     // Wer lange nur zusieht, sammelt keine alten Stände an.
     if (this.sent.size > 40) this.sent.delete(this.sent.keys().next().value!);
     this.host.send({
       page: this.host.pageID, feed: this.feed, rev: this.rev, ack: this.ack, ...(with_.first ? { first: true as const } : {}), at, gone, lines,
-      ...(with_.caret ? { caret: with_.caret } : {}), ...(suggest ? { suggest } : {}), ...(tables.length ? { tables } : {}), ...(cell ? { cell } : {}),
+      ...(with_.caret ? { caret: with_.caret } : {}), ...(suggest ? { suggest } : {}), ...(tables.length ? { tables } : {}), ...(cell ? { cell } : {}), ...(begin ? { begin } : {}),
     });
   }
 
@@ -374,6 +384,9 @@ export class PageText {
       if (made && store.blocks.get(made)?.type === "table") this.cell = { id: made, row: 0, col: 0 };
       return undefined;
     }
-    return empty ? cmd.convertEmptyBlock(store, now.id, item.type, item.props ?? {}) : cmd.insertBlock(store, { after: now.id }, item.type, item.props ? { props: item.props } : {});
+    if (item.linkDatabase) { this.host.linkDatabase?.(now.id, empty); return undefined; }
+    const made = empty ? cmd.convertEmptyBlock(store, now.id, item.type, item.props ?? {}) : cmd.insertBlock(store, { after: now.id }, item.type, item.props ? { props: item.props } : {});
+    if (made && this.host.things?.asks(store.blocks.get(made.blockId))) this.fresh = made.blockId;
+    return made;
   }
 }

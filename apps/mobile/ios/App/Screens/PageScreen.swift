@@ -13,6 +13,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private let header = PageHeader()
     private let bar = PageBar()
     private let hint = UILabel()
+    /// Files, formulas, databases: cards over the room the text keeps for them.
+    let things: PageThings
+    private var anyThings = false
     /// The properties of a row, between title and text.
     private var fields: (UIView & UIContentView)?
     private var allFields = false
@@ -52,7 +55,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     init(store: ScreenStore, page: String) {
         self.store = store
         doc = store.doc(page)
+        things = PageThings(store: store)
         super.init(nibName: nil, bundle: nil)
+        things.screen = self
     }
     required init?(coder: NSCoder) { nil }
 
@@ -203,6 +208,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     func laidOut() {
         tables.place()
+        things.lay(in: field, any: anyThings)
         if let links {
             let place = CGRect(x: margin, y: field.contentSize.height - linksHeight - 32, width: view.bounds.width - margin * 2, height: linksHeight)
             if links.frame != place { links.frame = place }
@@ -342,6 +348,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         known = whole as NSString
 
         for at in span { if let source = lines[at].thing?.image { load(source) } }
+        anyThings = lines.contains { $0.thing?.card != nil }
         doc.shown()
         shown = doc.rev
         var next = before
@@ -356,6 +363,10 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         settle()
         if field.isFirstResponder, next != before { field.scrollRangeToVisible(next) }
         laidOut()
+        if let id = doc.begin {
+            doc.begin = nil
+            DispatchQueue.main.async { [weak self] in self?.things.act(id, "tap") }
+        }
     }
 
     private static func line(at place: Int, _ starts: [Int]) -> Int {

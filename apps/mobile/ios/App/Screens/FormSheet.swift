@@ -309,6 +309,10 @@ private struct FormText: View {
     /// A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
     private var inPlace: Bool { part == .panel && item.named == true && item.focus == true && item.long != true && !type.isAccessibilitySize }
 
+    private var keyboard: UIKeyboardType {
+        switch item.keys { case "url": .URL; case "email": .emailAddress; case "number": .numbersAndPunctuation; case "code": .asciiCapable; default: .default }
+    }
+
     var body: some View {
         if inPlace {
             // What is wrong with the value stands below. The field keeps its place, or the keyboard would leave with it.
@@ -339,7 +343,8 @@ private struct FormText: View {
             }
         }
         .focused(focus, equals: item.id)
-        .keyboardType(item.keys == "url" ? .URL : item.keys == "email" ? .emailAddress : item.keys == "number" ? .numbersAndPunctuation : .default)
+        .keyboardType(keyboard)
+        .fontDesign(item.keys == "code" ? .monospaced : nil)
         .textInputAutocapitalization(item.keys == nil ? .sentences : .never)
         .autocorrectionDisabled(item.keys != nil)
         .submitLabel(.done)

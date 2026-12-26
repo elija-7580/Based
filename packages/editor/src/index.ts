@@ -1,6 +1,6 @@
 // @based/editor – Block-Editor (ADR 0016) + Yjs (ein Y.Text je Textblock). BlockNote ist ganz entfernt (BSD-407 Teil 4,
 // zuletzt 4c: kopfloser Konverter, BlockNote-Abbildung und DocSession für die alten `page:`-Dokumente).
-export { BlockEditor, dropTarget, sectionColor } from "./blocks/BlockEditor.js";
+export { BlockEditor, blockTypeLabel, dropTarget, sectionColor, uploadedProps } from "./blocks/BlockEditor.js";
 export { EditorController } from "./blocks/controller.js";
 export { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./blocks/slash.js";
 export { findMentions, placeMention, type MentionItem } from "./blocks/mentions.js";
@@ -11,7 +11,7 @@ export type { PageEditorProps } from "./ui/props.js";
 export type { DatabaseRenderProps, EquationRenderProps, ObjectDirectory, ObjectMentionRef, PageDirectory, PageRef, Person } from "./ui/env.js";
 export { isEmojiIcon, storePageDirectory } from "./ui/env.js";
 export { EmojiPicker } from "./ui/EmojiPicker.js";
-export { IconView, isDrawableIcon, loadPhosphor, PhosphorGlyph } from "./ui/phosphor.js";
+export { IconView, iconColorVar, isDrawableIcon, loadPhosphor, PhosphorGlyph } from "./ui/phosphor.js";
 export type { EmojiPickerProps } from "./ui/EmojiPicker.js";
 export type { DatabaseRef, DatabaseSource } from "./ui/MovePicker.js";
 export { SELECTION_ACTIONS, WRITE_ACTIONS, wordDiff } from "./ui/ai.js";

@@ -6,8 +6,8 @@ import { expect, type Page } from "@playwright/test";
 
 export interface Row { id: string; title: string; detail?: string; end?: string; tone?: string; lead?: Record<string, unknown>; actions?: { id: string; label: string; edge?: string; day?: string; choices?: { id: string; label: string; on?: boolean }[] }[] }
 export interface Part { title?: string; key?: string; fields?: { label: string; value: string }[]; body?: string; rows?: Row[]; sections?: { id: string; title?: string; count?: number; open?: boolean; rows: Row[] }[]; [key: string]: unknown }
-export interface Line { id: string; kind: string; depth: number; on?: true; mark?: string; runs?: { t: string; m?: string; link?: string; atom?: true }[]; thing?: { title: string; link?: string } }
-export interface Text { page: string; feed: string; rev: number; ack: number; lines: Line[]; caret?: { from: number; to: number }; suggest: { id: string; title: string }[] }
+export interface Line { id: string; kind: string; depth: number; on?: true; mark?: string; runs?: { t: string; m?: string; link?: string; atom?: true }[]; thing?: { title: string; detail?: string; link?: string; lead?: Record<string, unknown>; card?: { look: string; quiet?: true; taps?: true; image?: string; size?: [number, number]; rows?: { id: string; title: string; depth?: number }[]; more?: string; menu?: { id: string; label: string }[] } } }
+export interface Text { page: string; feed: string; rev: number; ack: number; lines: Line[]; caret?: { from: number; to: number }; begin?: string; suggest: { id: string; title: string }[] }
 export type Client = { command(c: unknown): Promise<string>; agents(c: unknown): Promise<{ id: string }> };
 export type Shell = Window & { parts: Record<string, Part | null>; bars?: { tab: string; screen?: string; back?: string; root?: boolean; plain?: boolean; creates?: boolean; workspace?: string; covered: boolean; ask?: string; actions: { id: string; label: string; create?: boolean }[] }; /** Verschwanden die Leisten je? Ein kurzes Zucken sieht der letzte Stand nicht. */ hid?: boolean; __based: { client: Client };
   basedBars?: Record<string, (...v: unknown[]) => unknown>; basedScreens?: { act(...v: unknown[]): unknown }; webkit?: unknown; basedShell?: unknown };
@@ -42,6 +42,8 @@ export async function openShell(page: Page) {
 
 export const part = (page: Page, name: string) => page.evaluate((n) => (window as unknown as Shell).parts[n], name);
 export const act = (page: Page, ...values: unknown[]) => page.evaluate((v) => { void (window as unknown as Shell).basedScreens!.act(...v); }, values);
+/** Wie `act`, mit der Antwort: So fragt die Hülle nach einem Bild, einer Datei oder was ein Tipp bewirkt. */
+export const ask = (page: Page, ...values: unknown[]) => page.evaluate((v) => (window as unknown as Shell).basedScreens!.act(...v), values);
 export const bars = (page: Page) => page.evaluate(() => (window as unknown as Shell).bars);
 export const tab = (page: Page, id: string) => page.evaluate((to) => { (window as unknown as Shell).basedBars!["tab"]!(to); }, id);
 

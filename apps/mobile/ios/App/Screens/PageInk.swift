@@ -146,8 +146,9 @@ enum PageInk {
         let made = NSMutableAttributedString()
         if let thing = line.thing {
             var look = attributes(block, RunStyle())
-            let card = BlockAttachment(thing: thing, indent: block.indent)
-            card.accessibilityLabel = [thing.title, thing.detail].compactMap { $0 }.joined(separator: ", ")
+            let card = BlockAttachment(thing: thing, indent: block.indent, side: block.look.boxed ? BlockStyle.pad : 0)
+            // A card speaks for itself.
+            if thing.card == nil { card.accessibilityLabel = [thing.title, thing.detail].compactMap { $0 }.joined(separator: ", ") }
             look[.attachment] = card
             made.append(NSAttributedString(string: "\u{FFFC}", attributes: look))
         }
@@ -161,10 +162,13 @@ enum PageInk {
 final class BlockAttachment: NSTextAttachment {
     let thing: PageLine.Thing
     private let indent: CGFloat
+    /// Room to the right that a card leaves free.
+    private let side: CGFloat
 
-    init(thing: PageLine.Thing, indent: CGFloat) {
+    init(thing: PageLine.Thing, indent: CGFloat, side: CGFloat = 0) {
         self.thing = thing
         self.indent = indent
+        self.side = side
         super.init(data: nil, ofType: nil)
     }
 
@@ -182,6 +186,7 @@ final class BlockAttachment: NSTextAttachment {
     override func attachmentBounds(for attributes: [NSAttributedString.Key: Any], location: any NSTextLocation, textContainer: NSTextContainer?,
                                    proposedLineFragment: CGRect, position: CGPoint) -> CGRect {
         let width = max(40, (textContainer?.size.width ?? proposedLineFragment.width) - indent)
+        if thing.card != nil { return CGRect(x: 0, y: 0, width: width - side - 1, height: ThingRoom.height(thing, max(40, width - side))) }
         let height: CGFloat
         if thing.divider == true { height = 20 }
         else if thing.table == true {
@@ -225,7 +230,7 @@ final class BlockFragment: NSTextLayoutFragment {
         let left = point.x - layoutFragmentFrame.minX
         ground(left, point.y)
         super.draw(at: point, in: context)
-        if let thing = style.look.thing { draw(thing, left + style.indent, point.y) } else { mark(left, point.y) }
+        if let thing = style.look.thing { if thing.card == nil { draw(thing, left + style.indent, point.y) } } else { mark(left, point.y) }
         UIGraphicsPopContext()
     }
 

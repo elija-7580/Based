@@ -21,9 +21,11 @@ final class PageField: UITextView {
     var bar: UIView?
     /// What stands above and below the text and must not place the caret when it is touched.
     var frames: [UIView] = []
+    /// The cards in the text (PageThings).
+    var cards: [UIView] = []
     /// The tables on the screen: a tap there belongs to a cell.
     var tables: [UIView] = []
-    func isTaken(_ point: CGPoint) -> Bool { (frames + tables).contains { !$0.isHidden && $0.frame.contains(point) } }
+    func isTaken(_ point: CGPoint) -> Bool { (frames + tables + cards).contains { !$0.isHidden && $0.frame.contains(point) } }
     private lazy var history: PageHistory = {
         let made = PageHistory()
         made.turn = { [weak self] in self?.host?.history($0) }

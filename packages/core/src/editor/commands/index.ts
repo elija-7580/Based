@@ -13,4 +13,4 @@ export {
 } from "./tree.js";
 export { editPlainText, hasMark, marksAt, replaceRuns, runsLength, runsOf, setMark, splitRuns, toggleMark, type MarkKey, type Marks, type Run } from "./text.js";
 export { addTableColumn, addTableRow, deleteTableColumn, deleteTableRow, insertTable, setTableCell, tableModel, tableProps, type TableModel } from "./table.js";
-export { editFlat, FLAT_BREAK, FLAT_OBJECT, flatPage, flatRange, flatRanges, flatRoots, flatText, type FlatEdit, type FlatLine } from "./flat.js";
+export { editFlat, FLAT_BREAK, FLAT_OBJECT, flatPage, flatRange, flatRanges, flatRoots, flatText, isFlatText, type FlatEdit, type FlatLine } from "./flat.js";

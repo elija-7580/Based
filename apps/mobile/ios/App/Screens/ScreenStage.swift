@@ -95,7 +95,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
 
     /// Only the open screen, at its place.
     private func rest() {
-        for (id, host) in hosts { host.view.isHidden = id != screen; host.view.transform = .identity }
+        for (id, host) in hosts { host.view.isHidden = id != screen; host.view.transform = .identity; if id != screen { (host as? PageScreen)?.things.leave() } }
         if let screen, let host = hosts[screen] { view.bringSubviewToFront(host.view) }
     }
 

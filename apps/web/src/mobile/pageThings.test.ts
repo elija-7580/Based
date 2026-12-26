@@ -1,0 +1,180 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { blockCommands as cmd, MemoryPersistence, plainText, WorkspaceStore, type Block, type BlockProps, type WireRecord } from "@based/core";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Painted } from "./nativePaint.js";
+import { nativePageFits, PageText, type NativeThing, type PagePatch } from "./pageText.js";
+import { htmlTitle, PageThings, TAKE_MAX, type PageThingsHost } from "./pageThings.js";
+
+// Gemalt wird im Browser (apps/web/e2e/phone-native-things.spec.ts); hier zählt, was daraus für die Karte folgt.
+const drawn = vi.hoisted(() => ({ out: undefined as Painted | undefined, then: [] as (() => void)[] }));
+vi.mock("./nativePaint.js", () => ({
+  mathSource: (tex: string) => "paint:math:light:" + tex, diagramSource: (code: string) => "paint:mermaid:light:" + code,
+  painted: (_: string, then: () => void) => { if (!drawn.out) drawn.then.push(then); return drawn.out; },
+}));
+
+const block = (id: string, type: string, sk: string, props?: BlockProps, text?: string, parent = "b:P"): WireRecord =>
+  ({ kind: "block", data: { id, type, parent, sk, ...(text === undefined ? {} : { text }), ...(props ? { props } : {}), createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "x" } } as Block });
+
+function open(records: WireRecord[], over: Partial<PageThingsHost> = {}) {
+  let now = 1000;
+  const store = new WorkspaceStore({ persistence: new MemoryPersistence([block("P", "page", "a0", undefined, "Page", "w"), ...records]), node: "n", now: () => (now += 10) });
+  const calls: string[] = [], sent: PagePatch[] = [];
+  const things = new PageThings({
+    store, pageID: "P", readOnly: () => false, page: (id) => plainText(store.blocks.get(id)?.text), pageExists: (id) => store.blocks.has(id), include: async () => false, later: () => { calls.push("later"); },
+    open: (id) => { calls.push("open " + id); }, form: (f) => { calls.push(f.kind); }, web: () => { calls.push("web"); }, confirm: async () => true, recording: () => false,
+    asset: async () => ({ error: "Offline" }), upload: async () => "based-asset:new", html: (code) => "<!doctype html>" + code, ...over,
+  });
+  const lead = { symbol: "doc.text" };
+  const text = new PageText({ store, pageID: "P", send: (p) => { sent.push(p); }, page: (id) => ({ title: plainText(store.blocks.get(id)?.text), lead }), slash: [], slashLead: () => lead, mentions: async () => [], mentionLead: () => lead, open: () => undefined, things });
+  text.start();
+  const lines = () => { text.later(); return sent; };
+  return { store, things, calls, sent, lines, thing: (id: string): NativeThing | undefined => { const f = cmd.flatPage(store, "P"); return things.describe(store.blocks.get(id)!, f); } };
+}
+
+// Node kennt keinen FileReader; die Bytes sind dieselben.
+vi.stubGlobal("FileReader", class {
+  result = ""; onload?: () => void;
+  readAsDataURL(b: Blob) { void b.arrayBuffer().then((a) => { this.result = "data:;base64," + Buffer.from(a).toString("base64"); this.onload?.(); }); }
+});
+
+beforeEach(() => { drawn.out = undefined; drawn.then = []; });
+
+describe("Blöcke ohne Text", () => {
+  it("lässt keine Seite wegen einer Art fallen, die es nicht kennt; Besprechungen bleiben im Web", () => {
+    const a = open([block("x", "hologram", "a0"), block("c", "breadcrumb", "a1")]);
+    expect(nativePageFits(a.store, "P")).toBe(true);
+    expect(a.thing("x")).toMatchObject({ title: "Hologram", card: { look: "row", quiet: true } });
+    expect(a.thing("x")!.card!.taps).toBeUndefined();
+    expect(nativePageFits(open([block("m", "meeting", "a0")]).store, "P")).toBe(false);
+  });
+
+  it("nennt Dateien mit Name und Größe und fragt leere nach ihrem Inhalt", async () => {
+    const a = open([
+      block("f", "file", "a0", { asset: { id: "1", name: "Plan.xlsx", mime: "application/vnd.ms-excel", size: 20_480 } }), block("p", "pdf", "a1", { asset: { id: "2", name: "Lease.pdf", size: 3_250_586 } }),
+      block("s", "audio", "a2", { asset: { id: "3", name: "Memo.m4a" } }), block("v", "video", "a3", { url: "https://cdn.example.org/a/tour%20one.mp4?x=1" }), block("e", "image", "a4"),
+      block("big", "video", "a5", { asset: { id: "4", name: "Film.mov", size: 400_000_000 } }), block("i", "image", "a6", { asset: { id: "5", name: "Desk.jpg" } }),
+    ]);
+    expect(a.thing("f")).toMatchObject({ title: "Plan.xlsx", detail: "20 KB", lead: { symbol: "tablecells" }, card: { look: "row", taps: true } });
+    expect(a.thing("p")).toMatchObject({ title: "Lease.pdf", detail: "PDF · 3.1 MB" });
+    expect(a.thing("s")).toMatchObject({ title: "Memo.m4a", card: { look: "audio" } });
+    expect(a.thing("v")).toMatchObject({ title: "tour one.mp4", detail: "cdn.example.org", card: { look: "video" } });
+    expect(a.thing("e")).toMatchObject({ title: "Add an image", card: { look: "row", quiet: true, taps: true } });
+    expect(await a.things.act("e", "tap")).toEqual({ pick: "image" });
+    expect(await a.things.act("s", "tap")).toEqual({ show: "audio", name: "Memo.m4a" });
+    expect(await a.things.act("v", "tap")).toEqual({ show: "video", name: "Video", url: "https://cdn.example.org/a/tour%20one.mp4?x=1" });
+    expect((await a.things.act("big", "tap")).say).toContain("larger than 250 MB");
+    // Ein hochgeladenes Bild trägt nur `asset`, keine Adresse.
+    expect(a.sent[0]!.lines.at(-1)!.thing).toMatchObject({ image: "based-asset:5" });
+  });
+
+  it("spielt nichts, während aufgenommen wird, und sagt es", async () => {
+    const a = open([block("s", "audio", "a0", { asset: { id: "3", name: "Memo.m4a" } })], { recording: () => true });
+    expect(await a.things.act("s", "tap")).toEqual({ say: "Stop the recording first. Then this plays." });
+  });
+
+  it("gibt eine Datei in Stücken heraus und nimmt sie in Stücken an", async () => {
+    const bytes = new Uint8Array(7 * 1024 * 1024).map((_, i) => i % 251);
+    let loads = 0, taken: File | undefined;
+    const a = open([block("f", "file", "a0", { asset: { id: "1", name: "Big.bin" } }), block("e", "file", "a1")], {
+      asset: async () => { loads++; return { bytes: bytes.buffer }; }, upload: async (f) => { taken = f; return "based-asset:sha"; },
+    });
+    const parts: Uint8Array[] = [];
+    for (let at: number | undefined = 0; at !== undefined;) {
+      const piece = await a.things.file("f", at);
+      if ("error" in piece) throw new Error(piece.error);
+      expect(piece).toMatchObject({ name: "Big.bin", size: bytes.length });
+      parts.push(Uint8Array.from(atob(piece.data), (c) => c.charCodeAt(0)));
+      at = piece.next;
+    }
+    expect(parts.length).toBe(3);
+    expect(loads).toBe(1);
+    expect(Buffer.compare(Buffer.concat(parts), Buffer.from(bytes))).toBe(0);
+
+    expect((await a.things.take("e", "Huge.zip", "", TAKE_MAX + 1, 0, "")).say).toContain("larger than");
+    expect(await a.things.take("e", "Notes.txt", "text/plain", 5, 0, "")).toEqual({});
+    expect(await a.things.take("e", "Notes.txt", "text/plain", 5, 0, btoa("hel"))).toEqual({});
+    expect(await a.things.take("e", "Notes.txt", "text/plain", 5, 3, btoa("lo"))).toEqual({ done: true });
+    expect(await taken!.text()).toBe("hello");
+    expect(a.store.blocks.get("e")!.props!.asset).toEqual({ id: "sha", name: "Notes.txt", mime: "text/plain", size: 5 });
+    expect(await a.things.file("gone", 0)).toEqual({ error: "This file is gone." });
+  });
+
+  it("zeigt eine Formel als Bild, sobald es da ist, und bis dahin ihren Text", () => {
+    const a = open([block("q", "equation", "a0", { expression: "a^2" }), block("z", "equation", "a1", { expression: "" })]);
+    expect(a.thing("q")).toMatchObject({ title: "a^2", card: { look: "words", taps: true } });
+    drawn.out = { size: [40, 20], png: "x" };
+    for (const then of drawn.then) then();
+    expect(a.calls).toContain("later");
+    expect(a.thing("q")).toMatchObject({ title: "a^2", card: { look: "picture", image: "paint:math:light:a^2", size: [40, 20] } });
+    drawn.out = { error: "Expected }" };
+    expect(a.thing("q")).toMatchObject({ detail: "Expected }", card: { look: "words" } });
+    expect(a.thing("z")).toMatchObject({ title: "Add an equation", card: { quiet: true } });
+  });
+
+  it("öffnet HTML abgeschottet und Diagramme groß; „Edit code“ steht im Menü", async () => {
+    const a = open([block("h", "code", "a0", { language: "html" }, "<title>Price &amp; plan</title><p>Hi</p>"), block("m", "code", "a1", { language: "mermaid" }, "graph TD\nA-->B"), block("n", "code", "a2", { language: "html" }, "")]);
+    expect(a.thing("h")).toMatchObject({ title: "Price & plan", detail: "HTML page" });
+    expect((await a.things.act("h", "tap")).html).toContain("<!doctype html><title>");
+    drawn.out = { size: [100, 80], png: "x" };
+    expect(await a.things.act("m", "tap")).toEqual({ image: "paint:mermaid:light:graph TD\nA-->B", name: "Diagram" });
+    await a.things.act("m", "edit");
+    await a.things.act("n", "tap");
+    expect(a.calls).toEqual(["code", "code"]);
+    expect(a.thing("m")!.card!.menu!.map((m) => m.label)).toEqual(["Edit code", "Duplicate", "Delete"]);
+    expect(htmlTitle("<h1>Big <b>news</b></h1>")).toBe("Big news");
+  });
+
+  it("führt im Inhaltsverzeichnis zu jeder Überschrift und folgt ihren Namen", async () => {
+    const a = open([block("t", "tableOfContents", "a0"), block("h", "heading1", "a1", undefined, "Start"), block("k", "heading3", "a2", undefined, "Detail")]);
+    expect(a.sent[0]!.lines[0]!.thing!.card!.rows).toEqual([{ id: "h", title: "Start", depth: 0 }, { id: "k", title: "Detail", depth: 2 }]);
+    cmd.setBlockText(a.store, "h", "Begin");
+    await Promise.resolve();
+    expect(a.sent.at(-1)!.lines[0]!.thing!.card!.rows![0]!.title).toBe("Begin");
+    expect(await a.things.act("t", "row", "k")).toEqual({ to: "k" });
+  });
+
+  it("führt die Schritte eines Knopfs aus und hält bei einer Rückfrage an", async () => {
+    let yes = false;
+    const steps = { buttonLabel: "Add line", buttonActions: [{ kind: "confirm", message: "Sure?" }, { kind: "insertBlocks" }, { kind: "openURL", url: "example.org" }] } as unknown as BlockProps;
+    const a = open([block("b", "button", "a0", steps), block("k", "text", "a0", undefined, "New line", "b:b"), block("n", "button", "a1", { buttonLabel: "Empty" })], { confirm: async () => yes });
+    expect(a.thing("b")).toMatchObject({ title: "Add line", card: { look: "button", taps: true } });
+    expect(a.sent[0]!.lines.map((l) => l.id)).toEqual(["b", "n"]);
+    vi.useFakeTimers({ now: 10_000 });
+    try {
+      expect(await a.things.act("b", "tap")).toEqual({});
+      expect(cmd.flatPage(a.store, "P").length).toBe(2);
+      yes = true;
+      // Gleich noch einmal: derselbe Tipp, nichts geschieht.
+      expect(await a.things.act("b", "tap")).toEqual({});
+      vi.advanceTimersByTime(500);
+      const out = await a.things.act("b", "tap");
+      const made = cmd.flatPage(a.store, "P")[1]!;
+      expect(plainText(made.block.text)).toBe("New line");
+      expect(out).toEqual({ to: made.id, open: "https://example.org" });
+      vi.advanceTimersByTime(500);
+      await a.things.act("n", "tap");
+      expect(a.calls).toContain("web");
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("zeigt unter einer Kopie den Inhalt des Originals und führt zu seiner Seite", async () => {
+    const a = open([block("Q", "page", "a1", undefined, "Rules", "w"), block("o", "syncedBlock", "a0", { syncSource: "o" }, undefined, "b:Q"), block("x", "text", "a0", undefined, "Shared", "b:o"), block("s", "syncedBlock", "a0", { syncSource: "o" }), block("l", "syncedBlock", "a1", { syncSource: "lost" })]);
+    expect(a.sent[0]!.lines.map((l) => [l.id, l.depth])).toEqual([["s", 0], ["x", 1], ["l", 0]]);
+    expect(a.thing("s")).toMatchObject({ detail: "Original in Rules", card: { taps: true } });
+    expect(a.thing("s")!.card!.menu!.map((m) => m.id)).toContain("unsync");
+    await a.things.act("s", "tap");
+    expect(a.calls).toContain("open Q");
+    expect(a.thing("l")).toMatchObject({ detail: "The original was deleted." });
+  });
+
+  it("ändert auf einer Seite nur zum Lesen nichts und bietet es nicht an", async () => {
+    const a = open([block("e", "image", "a0"), block("b", "button", "a1"), block("q", "equation", "a2", { expression: "x" })], { readOnly: () => true });
+    expect(a.thing("e")).toEqual({ title: "No image yet", lead: { symbol: "photo" }, card: { look: "row", quiet: true } });
+    expect(a.thing("b")!.card).toEqual({ look: "button", quiet: true });
+    for (const id of ["e", "b", "q"]) for (const what of ["tap", "delete", "duplicate"]) expect(await a.things.act(id, what)).toEqual({});
+    expect(cmd.flatPage(a.store, "P").length).toBe(3);
+    expect(a.calls).toEqual([]);
+    expect((await a.things.take("e", "a.png", "image/png", 3, 0, "")).say).toBeTruthy();
+  });
+});

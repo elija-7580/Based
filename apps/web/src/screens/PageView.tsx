@@ -338,7 +338,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // iPhone-App: Seiten zeichnet iOS. Was dort noch kein eigenes Fenster hat (Kommentare, Auftrag, Verlauf), öffnet sich über der Seite aus dem Web.
   // Zeilen mit GitHub-Issue zeigt noch das Web: Dort stehen Labels, Pull Requests und was nach außen geht (tasks/TaskGithub.tsx).
   const mirrored = !!parentID && !!githubTaskOfRow((state.agents?.tasks ?? []).filter((t) => t.data.githubIssue), pageID);
-  const native = nativeScreens() && !!store && !!page && phone && !trashed && !guest && !format.locked && !pendingImport && !assigning && !job && !restored && !talkRequest && !mirrored && pageDrawnNatively(store, page);
+  // Was es nur im Editor des Webs gibt (einen Knopf einrichten), öffnet diese eine Seite dort, bis man sie verlässt.
+  const [plain, setPlain] = useState<string>();
+  useEffect(() => () => setPlain(undefined), [pageID]);
+  const native = nativeScreens() && !!store && !!page && phone && !trashed && !guest && !format.locked && !pendingImport && !assigning && !job && !restored && !talkRequest && !mirrored && plain !== pageID && pageDrawnNatively(store, page);
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
@@ -409,7 +412,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   });
   return (
     <>
-      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} detail={"Created " + longDate(fromSwift(page.createdAt))} readOnly={readOnly} find={find?.focus} onOpenPage={onOpenPage} /> : null}
+      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} detail={"Created " + longDate(fromSwift(page.createdAt))} readOnly={readOnly} find={find?.focus} onOpenPage={onOpenPage} onWeb={() => setPlain(pageID)} /> : null}
       {native && parentID && Properties ? parentDB
         ? <Properties key={"native-" + pageID} drawn rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID} store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
         : <NativeFieldsWaiting rowID={pageID} failed={schemaError} onRetry={() => setSchemaAttempt((n) => n + 1)} /> : null}
