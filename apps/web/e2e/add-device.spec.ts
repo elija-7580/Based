@@ -18,7 +18,7 @@ let server: ChildProcess, dir: string, serverURL: string;
 const open: BrowserContext[] = [];
 
 test.beforeAll(async ({ browserName, baseURL }) => {
-  const port = 20_000 + Number(new URL(baseURL!).port) + 1700 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + Number(new URL(baseURL!).port) + 3700 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dir = mkdtempSync(join(tmpdir(), "based-add-device-"));
   server = spawn(process.execPath, ["--import", "tsx", "src/main.ts", "--db", join(dir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--web-url", baseURL!], {

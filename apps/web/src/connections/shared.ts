@@ -16,6 +16,8 @@ type Server = { url: string; token: string };
 export interface SharedConnection { id: string; url: string; auth: string; signIn: boolean; at: number; google?: { accountID: string; service: string }; access?: DriveAccess }
 export interface SharedModel { kind: string; models: string[]; baseURL?: string }
 export interface SharedCalendar { id: string; name: string; host: string; paused?: boolean }
+/** Infomaniak kDrive am Server. `chat`: Chats lesen; `agents`: Agenten lesen und fragen vor jeder Änderung. */
+export interface SharedKDrive { driveID: string; email: string; chat: boolean; agents: boolean; signIn: boolean }
 export type SharedGrant =
   | { auth: "none" }
   | { auth: "token"; token: string; headerName?: string | undefined }
@@ -29,6 +31,8 @@ export interface SharedState {
   manage: boolean;
   /** Der Server kann Google Drive führen: Dateiansicht und Einstellung für KI. */
   drive: boolean;
+  /** kDrive am Server; `null`: er kann es, es liegt keines da; fehlt: ein älterer Server. */
+  kdrive?: SharedKDrive | null | undefined;
   /** Es gibt einen Server, er antwortet gerade nicht. */
   unreachable: boolean;
   connections: SharedConnection[];
@@ -108,7 +112,7 @@ export class SharedAccountsClient {
       const r = await this.send("GET", "/connections/v1", undefined, AbortSignal.timeout(8000));
       if (r.ok) {
         const b = (await r.json()) as Partial<SharedState>;
-        next = { available: true, manage: b.manage === true, drive: b.drive === true, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
+        next = { available: true, manage: b.manage === true, drive: b.drive === true, kdrive: b.kdrive, unreachable: false, connections: b.connections ?? [], models: b.models ?? [], calendars: b.calendars ?? [] };
       } else next = r.status >= 500 ? { ...this.state, unreachable: true } : NONE;
     } catch { next = { ...this.state, unreachable: true }; }
     if (mine !== this.asked || key !== this.key()) return;
@@ -158,20 +162,29 @@ export class SharedAccountsClient {
 
   /** Eine Anfrage der Drive-Dateiansicht; `path` wie hinter `…/drive/v3/files`. */
   async driveFile(id: string, path: string, upload?: Blob): Promise<Response> {
-    const at = `/connections/v1/mcp/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`;
+    return unwrap(await this.file(`/connections/v1/mcp/${encodeURIComponent(id)}/files?path=${encodeURIComponent(path)}`, "Sign in to Google Drive again in Connections.", upload));
+  }
+  private async file(at: string, signIn: string, upload?: Blob): Promise<Response> {
     const s = this.o.server();
     if (!s) throw new Error("Connect your Based server first (Settings → Sync & server).");
     let r: Response;
     try {
       r = await (this.o.fetch ?? fetch)(`${s.url.replace(/\/+$/, "")}${at}`, {
-        method: upload ? "POST" : "GET", headers: { Authorization: `Bearer ${s.token}`, ...(upload ? { "Content-Type": upload.type } : {}) },
+        method: upload ? "POST" : "GET", headers: { Authorization: `Bearer ${s.token}`, ...(upload ? { "Content-Type": upload.type || "application/octet-stream" } : {}) },
         ...(upload ? { body: upload } : {}), signal: AbortSignal.timeout(120_000),
       });
     } catch { throw new Error("Your Based server could not be reached. Try again."); }
-    if (r.ok) return unwrap(r);
+    if (r.ok) return r;
     const reply = (await r.json().catch(() => ({}))) as { error?: string; signIn?: boolean };
-    throw new Error(reply.signIn ? "Sign in to Google Drive again in Connections." : reply.error ?? `HTTP ${r.status}`);
+    throw new Error(reply.signIn ? signIn : reply.error ?? `HTTP ${r.status}`);
   }
+
+  // MARK: Infomaniak kDrive
+  putKDrive = (input: { driveID: string; email: string; password: string; chat: boolean }) => this.change("PUT", "/connections/v1/kdrive", input);
+  setKDriveUse = (use: { chat?: boolean; agents?: boolean }) => this.change("PUT", "/connections/v1/kdrive/access", use);
+  removeKDrive = () => this.change("DELETE", "/connections/v1/kdrive");
+  kDriveFile = (kind: "list" | "file", path: string, upload?: Blob): Promise<Response> =>
+    this.file(`/connections/v1/kdrive/${kind}?${kind === "list" ? "folder" : "path"}=${encodeURIComponent(path)}`, "kDrive no longer accepts the sign-in. Disconnect it and connect it again.", upload);
 
   // MARK: API-Schlüssel
   model(kind: string): SharedModel | undefined { return this.state.models.find((m) => m.kind === kind); }

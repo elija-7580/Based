@@ -7,12 +7,15 @@ import { addConnection, connectionFromCatalog, MCP_CATALOG } from "@based/brain"
 import { DRIVE_MCP_URL } from "../src/google-drive.js";
 import { SharedAccounts } from "../src/shared-accounts.js";
 import { ServerAgents } from "../src/agent-engine.js";
+import { FakeKDrive } from "./fake-kdrive.js";
 import { startApp, TOKEN } from "./helpers.js";
 
 const seen: string[] = [];
 let token = "good";
+const kdrive = new FakeKDrive().put("Offers/").put("Offers/Berlin.md", "# Offer").put("Contracts/").put("Notes.txt", "Hello");
 /** Dienst „Tracker“ unter https://tracker.example/mcp. */
 const mcp = (async (url: string | URL | Request, init?: RequestInit) => {
+  if (kdrive.handles(String(url))) { seen.push(`kdrive ${init?.method}`); return kdrive.fetch(url, init); }
   // Google Drive: Dateiansicht (REST) und MCP-Server mit derselben Anmeldung.
   if (String(url).startsWith("https://www.googleapis.com/drive/v3/files")) {
     seen.push(`www.googleapis.com ${new Headers(init?.headers).get("authorization")}`);
