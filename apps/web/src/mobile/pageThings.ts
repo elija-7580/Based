@@ -189,7 +189,8 @@ export class PageThings {
       }
       return { title: "Database", detail: id && this.asked.get(id) === "loading" ? "Loading…" : "This database is not on this device.", lead, card: { look: "row", quiet: true } };
     }
-    const title = plainText(db.title) || "Untitled", view = store.views.get(b.props?.viewIDs?.[0] ?? "") ?? [...store.views.values()].find((v) => v.databaseID === id);
+    const title = plainText(db.title) || "Untitled", views = [...store.views.values()].filter((v) => v.databaseID === id);
+    const view = store.views.get(b.props?.viewIDs?.[0] ?? "") ?? views.find((v) => v.blockID === b.id) ?? views[0];
     const found = view && this.rows(id, view);
     const detail = [view?.name, found && `${found.count} ${found.count === 1 ? "page" : "pages"}`].filter(Boolean).join(" · ");
     const rows = found?.rows.map((r): NativeCardRow => ({ id: r.id, title: r.title, ...(r.detail ? { detail: r.detail } : {}), ...(r.done !== undefined ? { lead: { state: r.done ? "done" : "open" } } : r.icon ? { lead: { emoji: r.icon } } : {}) })) ?? [];

@@ -135,9 +135,14 @@ test("Eine Datenbank zeigt ihre ersten Zeilen; Karte und Zeile öffnen", async (
     store.transact("Seed", (tx) => ["Ada", "Ben", "Cleo", "Dan", "Eve", "Finn", "Gus"].forEach((text, i) => tx.put({ kind: "block", data: { id: "row-" + text, type: "page", parent: "d:" + id, sk: "b" + i, text, createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "seed" } } })));
     return id;
   });
-  await open(page, "Studio", [{ id: "d", type: "databaseInline", props: { databaseID: made } }, { id: "t", type: "tableOfContents" }, { id: "h", type: "heading1", text: "Rooms" }]);
+  await open(page, "Studio", [{ id: "d", type: "databaseInline", props: { databaseID: made, viewIDs: ["view-all"] } }, { id: "t", type: "tableOfContents" }, { id: "h", type: "heading1", text: "Rooms" }]);
+  // Wie jede Datenbank in einer Seite hat der Block seine eigene Ansicht.
+  await page.evaluate(async (made) => {
+    const { store } = await (window as unknown as { __based: Opened }).__based.client.openPage(location.hash.replace("#page-", "")), base = { createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "seed" } };
+    store.transact("Seed", (tx) => tx.put({ kind: "view", data: { ...base, id: "view-all", databaseID: made, blockID: [...store.blocks.keys()].find((id) => id.endsWith("-d")), name: "Everyone", type: "list", sortKey: "a0", properties: [{ id: "title", visible: true }] } }));
+  }, made);
   await expect.poll(async () => (await card(page, "d"))?.title, { timeout: 15000 }).toBe("Suppliers");
-  await expect.poll(async () => (await card(page, "d"))?.detail, { timeout: 15000 }).toMatch(/· 7 pages$/);
+  await expect.poll(async () => (await card(page, "d"))?.detail, { timeout: 15000 }).toBe("Everyone · 7 pages");
   const id = (await line(page, "d"))!.id;
   expect((await card(page, "d"))!.card).toMatchObject({ look: "list", taps: true, more: "2 more", rows: ["Ada", "Ben", "Cleo", "Dan", "Eve"].map((title) => ({ id: "row-" + title, title })) });
   expect((await card(page, "t"))!.card!.rows).toMatchObject([{ title: "Rooms", depth: 0 }]);

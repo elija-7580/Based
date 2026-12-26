@@ -101,9 +101,10 @@
       store.transact('Seed', (tx) => [
         ['toc', 'tableOfContents'], ['h1', 'heading1', 'Papers'], ['file', 'file'], ['sound', 'audio'], ['image', 'image'], ['video', 'video', undefined, { url: 'https://media.example.invalid/tour.mp4' }],
         ['h2', 'heading2', 'Numbers'], ['math', 'equation', undefined, { expression: '\\text{boxes} = \\sum_{r=1}^{n} \\frac{w_r \\cdot h_r}{\\sqrt{2}}' }], ['plan', 'code', 'graph LR\n  Pack --> Load\n  Load --> Drive\n  Drive --> Unpack', { language: 'mermaid' }],
-        ['html', 'code', '<title>Label for the boxes</title><h1>Fragile</h1><p>This side up.</p>', { language: 'html' }], ['db', 'databaseInline', undefined, { databaseID: dbID }],
+        ['html', 'code', '<title>Label for the boxes</title><h1>Fragile</h1><p>This side up.</p>', { language: 'html' }], ['db', 'databaseInline', undefined, { databaseID: dbID, viewIDs: ['kit-view'] }],
         ['button', 'button', undefined, { buttonLabel: 'Add a box', buttonActions: [{ kind: 'insertBlocks' }] }], ['box', 'todo', 'One more box', undefined, id('button')], ['later', 'hologram'], ['end', 'text', 'Tape is in the kitchen.'],
       ].forEach(([name, type, text, props, parent], i) => tx.put({ kind: 'block', data: { ...block(type, text, props, parent ?? o.k), id: id(name), sk: 'b' + String.fromCharCode(97 + i) } })));
+      store.transact('Seed', (tx) => tx.put({ kind: 'view', data: { id: 'kit-view', databaseID: dbID, blockID: id('db'), name: 'Offers', type: 'list', sortKey: 'a0', createdAt: now, updatedAt: now, stamp: { millis: 1, counter: 0, node: 'seed' }, properties: ['title', 'st', 'pr'].map((p) => ({ id: p, visible: true })) } }));
       location.hash = 'page-' + o.k; await wait(1500);
       // Ein leiser Ton von zwölf Sekunden: WAV, 8 Bit, 8 kHz.
       const rate = 8000, long = rate * 12, wav = new DataView(new ArrayBuffer(44 + long)), word = (at, text) => [...text].forEach((ch, i) => wav.setUint8(at + i, ch.charCodeAt(0)));
