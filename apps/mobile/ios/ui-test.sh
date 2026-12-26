@@ -53,7 +53,12 @@ for look in ${BASED_LOOKS:-light dark}; do
   # Jeder Test beginnt mit einer frischen App: Was der vorige geöffnet, abgehakt oder gefragt hat, ließ sonst den nächsten scheitern.
   for test in $tests; do
     xcrun simctl uninstall "$device" "$bundle" 2>/dev/null || true
-    TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building "-only-testing:BasedUITests/BasedUITests/$test" || { echo "FAILED: $test ($look)" >&2; status=1; }
+    TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building "-only-testing:BasedUITests/BasedUITests/$test" || {
+      echo "FAILED: $test ($look)" >&2
+      status=1
+      # Stürzte sie ab, steht hier, womit („Terminating app“, „Fatal error“). Mit dem Simulator verschwindet das.
+      xcrun simctl spawn "$device" log show --style compact --last 8m --predicate 'process == "Based" AND (messageType == fault OR eventMessage CONTAINS "Terminating app" OR eventMessage CONTAINS "Fatal error")' 2>/dev/null | tail -n 80 | cut -c1-3000 > "$photos/$look-FAULTS-$test.txt" || true
+    }
   done
 done
 exit "$status"

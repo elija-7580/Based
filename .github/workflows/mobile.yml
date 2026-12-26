@@ -103,8 +103,6 @@ jobs:
           tail -n 300 /tmp/ui-test.log > /tmp/out/log.txt || true
           # Stürzt die App ab, sagt nur dieser Bericht, wo.
           find ~/Library/Logs/DiagnosticReports -name 'Based*.ips' -size -2M -exec cp {} /tmp/out/ \; 2>/dev/null || true
-          # Und was sie dabei selbst sagte (Ausnahme, „Fatal error“): Den Bericht schreibt macOS nicht immer rechtzeitig.
-          xcrun simctl spawn booted log show --style compact --last 100m --predicate 'process == "Based" AND (messageType == 17 OR eventMessage CONTAINS "Terminating app" OR eventMessage CONTAINS "Fatal error" OR eventMessage CONTAINS "recursive")' 2>/dev/null | tail -n 200 | cut -c1-2000 > /tmp/out/app-faults.txt || true
           bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME//\//-}/simulator-${{ matrix.look }}-${{ matrix.part }}"
 
   ios:
