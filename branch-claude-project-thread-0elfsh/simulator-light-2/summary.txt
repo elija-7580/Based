@@ -1,46 +1,28 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPanel]' started.
-Test Case '-[BasedUITests.BasedUITests testPanel]' passed (227.203 seconds).
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (313.181 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPage]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:451: error: -[BasedUITests.BasedUITests testPage] : failed - Missing: native-back
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:452: error: -[BasedUITests.BasedUITests testPage] : XCTAssertTrue failed - The new title is not on Home
-Test Case '-[BasedUITests.BasedUITests testPage]' failed (219.600 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:29:58.299.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:29:59.865.
-Test Suite 'Selected tests' failed at 2026-12-26 20:29:59.866.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (241.084 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (203.741 seconds).
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (242.985 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChatRolls]' started.
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (106.438 seconds).
+Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (127.389 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (365.976 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (474.384 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (263.595 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (312.776 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1582: error: -[BasedUITests.BasedUITests testMailWriting] : failed - Missing: the draft
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1583: error: -[BasedUITests.BasedUITests testMailWriting] : failed - Missing: Continue draft
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1584: error: -[BasedUITests.BasedUITests testMailWriting] : XCTAssertTrue failed - The draft does not open
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1585: error: -[BasedUITests.BasedUITests testMailWriting] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Any` -> `Elements matching predicate '"compose-subject" IN identifiers'`, given input App element pid: 3364
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' failed (141.777 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:51:50.078.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:51:50.080.
-Test Suite 'Selected tests' failed at 2026-12-26 20:51:50.080.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (236.606 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (312.804 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (303.287 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2000: error: -[BasedUITests.BasedUITests testModels] : failed - Missing: OpenAI
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2001: error: -[BasedUITests.BasedUITests testModels] : XCTAssertTrue failed - No sheet “OpenAI”
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2003: error: -[BasedUITests.BasedUITests testModels] : Failed to tap Button (First Match): No matches found for first query match sequence: `Descendants matching type NavigationBar` -> `Elements matching predicate '"OpenAI" IN identifiers'` -> `Descendants matching type Button`, given input App element pid: 27869
-Test Case '-[BasedUITests.BasedUITests testModels]' failed (77.296 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 20:59:33.040.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:59:33.040.
-Test Suite 'Selected tests' failed at 2026-12-26 20:59:33.041.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (101.528 seconds).
+** TEST EXECUTE SUCCEEDED **
