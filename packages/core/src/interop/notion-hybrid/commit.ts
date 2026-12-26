@@ -14,6 +14,7 @@ import { FIRST_KEY, keyBetween } from "../../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../../store/store.js";
 import { cleanBlock, commitImport, emptyReport, ImportBuilder, type ImportBuilderWire, type ImportReport } from "../builder.js";
 import { changedSinceImport, contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, importFingerprint } from "../importids.js";
+import { rewriteView } from "../reimport-merge.js";
 import { notionAnchor, notionPageLink } from "../notion-api/client.js";
 import { notionPageURL, stampPropertyID } from "../notion-api/mapper.js";
 import { SHALLOW_HREF_KEY, SHALLOW_SOURCE_KEY, SHALLOW_TITLE_KEY } from "../notion-html.js";
@@ -222,7 +223,7 @@ function addStampProperties(store: WorkspaceStore, tx: Tx, wanted: NonNullable<H
       if (v.databaseID !== databaseID) continue;
       const copy = structuredClone(v);
       hideStampProperties(copy, next);
-      if (copy.properties?.length !== v.properties?.length) tx.put({ kind: "view", data: copy });
+      if (copy.properties?.length !== v.properties?.length) tx.put({ kind: "view", data: rewriteView(v, copy) });
     }
   }
 }
@@ -313,6 +314,30 @@ function ownViews(blockID: string, views: readonly DatabaseView[]): DatabaseView
     for (const r of o.dashboard?.rows ?? []) for (const w of r.widgets) w.viewID = id(w.viewID);
     return o;
   });
+}
+
+/** Die Seite, in der ein Block steht (`undefined`: in keiner, etwa weil ihr Block fehlt). */
+function pageOf(store: WorkspaceStore, b: Block): Block | undefined {
+  let cur: Block | undefined = b;
+  for (let n = 0; cur !== undefined && n < 1000; n++) {
+    cur = cur.parent.startsWith("b:") ? store.blocks.get(cur.parent.slice(2)) : undefined;
+    if (cur !== undefined && (cur.type === "page" || isDBBlock(cur))) return cur;
+  }
+  return undefined;
+}
+
+/**
+ * Ein Block aus Notion steht in Based außerhalb der Seite, die ihn jetzt nennt. Bleibt er dort? Ja, wenn er in Based
+ * geändert oder verschoben wurde; nein, wenn Notion ihn verschoben hat (dann steht er noch, wo der Import ihn einsetzte).
+ * Ohne Herkunft (frühere Importe) bleibt er – außer seine Seite wird gleich neu gelesen, die ihn dann entfernt.
+ */
+function staysElsewhere(store: WorkspaceStore, id: string): boolean {
+  const there = store.blocks.get(id);
+  if (!live(there)) return false;
+  if (importFingerprint(there) === undefined || changedSinceImport(there)) return true;
+  const home = pageOf(store, there), from = extra(there, HYBRID_PAGE_KEY);
+  if (home === undefined) return false;
+  return from !== undefined ? from !== home.id : importPendingSource(home) === undefined;
 }
 
 const isStubType = (b: Block) => b.type === "page" || isDBBlock(b);
@@ -420,6 +445,11 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
   const keptIDs = new Set(keptLinks.values());
   const extraSource = (b: Block) => [...keptIDs].find((id) => b.type === "databaseInline" && b.props?.databaseID !== undefined && b.id === derivedID(id, "source", b.props.databaseID));
 
+  /** Nicht zurückholen: in Based auf eine andere Seite gezogen oder dort geändert. */
+  const away = new Set(incoming.filter((b) => !isStubType(b) && !inRegion.has(b.id) && staysElsewhere(store, b.id)).map((b) => b.id));
+  /** Was hier blieb, obwohl der Block darum herum in Based weggezogen ist: kommt ans Ende dieser Seite. */
+  const left: string[] = [];
+
   const keep = new Set(incoming.filter((b) => !isStubType(b)).map((b) => b.id));
   // Kinder, die Notion diesmal nicht hergab: was hier schon steht, bleibt, samt Unterseiten an ihrem Platz.
   const unread = new Set(c.incomplete ?? []);
@@ -449,12 +479,13 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
     if (b.createdBy === undefined && store.userID !== null) b.createdBy = store.userID;
     if (b.updatedBy === undefined && b.createdBy !== undefined) b.updatedBy = b.createdBy;
     cleanBlock(b);
+    (b as Extra)[HYBRID_PAGE_KEY] = P;
     (b as Extra)[IMPORT_FINGERPRINT_KEY] = contentFingerprint(b);
     tx.put({ kind: "block", data: b });
     res.blocks += 1;
   };
   const linkedBlock = (id: string, src: Block, sk: string, databaseID: string, viewIDs: string[]) =>
-    place({ id, type: "databaseInline", parent: src.parent, sk, props: { databaseID, viewIDs }, ...times, [HYBRID_PAGE_KEY]: P } as Block);
+    place({ id, type: "databaseInline", parent: src.parent, sk, props: { databaseID, viewIDs }, ...times });
   /**
    * Unter welcher ID eine verknüpfte Datenbank hier steht. Liegt der Block schon auf einer anderen Seite, hat ihn
    * entweder jemand dorthin verschoben (dann bleibt er dort: `undefined`), oder Notion zeigt denselben Container auf
@@ -472,15 +503,23 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
   };
   const oldViews = new Map([...before.values()].flat().map((v) => [v.id, v]));
   for (const src of incoming) {
+    if (away.has(src.id)) continue;
+    const inAway = src.parent.startsWith("b:") && away.has(src.parent.slice(2));
     if (src.parent === "b:" + P && (lastTop === undefined || src.sk > lastTop)) lastTop = src.sk;
     if (!isStubType(src)) {
       const b = structuredClone(src);
+      if (inAway && inRegion.has(b.id)) { b.parent = "b:" + P; left.push(b.id); }
       keepLinksAlive(store, b, own);
       if (c.source === "zip") Object.assign(b, times);
       place(b);
       continue;
     }
     const at = target.get(src.id);
+    if (inAway && (at !== undefined || keptLinks.has(src.id) || live(store.blocks.get(src.id)))) {
+      const stay = at ?? keptLinks.get(src.id);
+      if (stay !== undefined) { referenced.add(stay); left.push(stay); }
+      continue;
+    }
     if (at !== undefined) {
       tx.update(at, (b) => { b.parent = src.parent; b.sk = src.sk; });
       continue;
@@ -557,7 +596,9 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
       tx.put({ kind: "view", data: view });
       linkedBlock(id, src, src.sk, dbID, [vid]);
     } else if (other) {
-      place({ id: derivedID(P, "link", other.id, String(links)), type: "linkToPage", parent: src.parent, sk: src.sk, props: { linkTarget: other.id }, ...times });
+      const id = derivedID(P, "link", other.id, String(links));
+      if (!inRegion.has(id) && staysElsewhere(store, id)) continue; // in Based auf eine andere Seite gezogen
+      place({ id, type: "linkToPage", parent: src.parent, sk: src.sk, props: { linkTarget: other.id }, ...times });
     } else {
       const t = extra(src, SHALLOW_TITLE_KEY);
       res.deviations.push({ kind: "unmatchedDatabase", id: P, title, detail: typeof t === "string" ? t : src.type === "page" ? "sub-page" : "database" });
@@ -568,12 +609,13 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
     const x = store.blocks.get(a)!, y = store.blocks.get(b)!;
     return x.sk < y.sk ? -1 : x.sk > y.sk ? 1 : a < b ? -1 : 1;
   });
-  for (const id of rest) {
+  for (const id of [...left, ...rest]) {
     lastTop = keyBetween(lastTop, undefined);
     const k = lastTop;
     tx.update(id, (b) => { b.parent = "b:" + P; b.sk = k; });
   }
 
+  if (away.size > 0) res.deviations.push({ kind: "conflict", id: P, title, detail: `${away.size} block${away.size === 1 ? "" : "s"} moved to another page or edited there in Based — left there` });
   const zipTitle = c.title?.trim();
   if (c.source === "zip" && zipTitle !== undefined && zipTitle !== "" && zipTitle !== plain(page.text).trim() && !changedSinceImport(page)) {
     res.deviations.push({ kind: "titleDiffers", id: P, title, detail: zipTitle });

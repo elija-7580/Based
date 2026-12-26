@@ -37,7 +37,13 @@ Seiten über die API.
 
 - Was in Based geändert wurde, gewinnt. Eine in beiden geänderte Seite bleibt unangetastet und steht als Konflikt
   im Bericht.
-- Nichts wird gelöscht, weil es in Notion fehlt; ein voller Lauf meldet es. In Based Gelöschtes bleibt gelöscht.
+- Das gilt auch für importierte Datenbanken: eigene und geänderte Spalten, Optionen und Ansichten bleiben, Unverändertes folgt
+  Notion, unveränderte Spalten und Ansichten, die es dort nicht mehr gibt, gehen. Woran der Import das erkennt, steht in
+  [data-format.md](data-format.md) („Erneuter Import · Merkfelder“). Bei Importen von vor dem 26.12.2026 bleibt im Zweifel
+  die Fassung in Based; der Bericht nennt die Anzahl.
+- In Based auf eine andere Seite verschobene Blöcke bleiben dort, die alte Seite steht als `conflict` im Bericht. Verschiebt
+  Notion einen Block, zieht er um, außer er wurde in Based geändert.
+- Seiten werden nicht gelöscht, weil sie in Notion fehlen; ein voller Lauf meldet es. In Based Gelöschtes bleibt gelöscht.
 - Abweichungen zwischen ZIP, API und Based werden nie still verworfen: `missingInZip`, `editedAfterExport`,
   `onlyInZip`, `titleDiffers`, `conflict`, `unmatchedDatabase`, `danglingRelation`, `deletedInNotion`,
   `unreadable`, `linkedViews`. Der Dialog zeigt je Art eine Zeile, „Copy report“ alle einzeln (ohne Token, ohne Inhalt).
@@ -188,6 +194,10 @@ Unterschiede zum Import mit Token:
 
 - Ändert sich eine Seite in Notion, setzt der nächste Lauf ihren Inhalt neu ein. Die Ansichten verknüpfter Datenbanken
   darauf bleiben dabei so, wie sie in Based stehen; Änderungen an diesen Ansichten in Notion kommen nicht nach.
+- Eine in Based geänderte Ansicht bleibt als Ganzes: spätere Änderungen an ihr in Notion kommen nicht mehr an.
+- Einzelne Blöcke, die in Based gelöscht wurden, kommen mit einer geänderten Seite aus Notion zurück.
+- Zieht jemand eine Seite in Based um und verschiebt sie danach auch in Notion, gilt der Platz aus Notion.
+- Der gewöhnliche Import (ZIP oder API ohne Hybrid) holt auf eine andere Seite verschobene, sonst unveränderte Blöcke zurück.
 - Seiten, die nur im Export stehen (`onlyInZip`), haben keine Notion-Zeiten; sie zeigen den Zeitpunkt des Imports.
 - ZIP-Dateien, die in Notion an einer Seite hängen, bleiben Anhänge und werden nicht ausgepackt.
 - Die Reihenfolge von Unterseiten ist bis zum Laden des Elterninhalts vorläufig (nach Erstellzeit).

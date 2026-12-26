@@ -81,7 +81,7 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 | Ort der Daten am Mac | OPFS im Datenbereich der App (`~/Library/WebKit/<Kennung>/`); natives SQLite geplant | Umzug der Datei, kein Formatwechsel |
 | Sync-Protokoll | 2 (alt) bzw. 3 (Spalten als Records); 4 geplant | Server und App melden „Update nötig“ statt Daten zu mischen |
 | Based-Archiv | Version 2, fest | – |
-| Import-Kennungen (Notion-ID → Record-ID, Fingerabdruck) | fest; derselbe Notion-Export aktualisiert statt zu verdoppeln | nicht ändern, sonst verdoppelt ein erneuter Import |
+| Import-Kennungen (Notion-ID → Record-ID, Fingerabdruck) | fest; derselbe Notion-Export aktualisiert statt zu verdoppeln. Seit 26. 12. 2026 zusätzlich Merkfelder an Datenbanken und Ansichten (unten) | nicht ändern, sonst verdoppelt ein erneuter Import |
 
 ## Grundsatz: keine Datei wird als Ganzes umgeschrieben (Elija, 18. 11. 2026)
 
@@ -245,13 +245,41 @@ Optionaler Blocktyp `pageComment` unter `w` mit `props.pageComment = {v:1,pageID
 
 Das optionale Zusatzfeld `notionFormulaValues` am importierten Zeilenblock ordnet der stabilen Based-Eigenschaftskennung das damalige Ergebnisobjekt von Notion zu. Es ist eine Momentaufnahme für den Vergleich. Die Auswertung einer lebenden Formel bleibt unverändert. Nur neu importierte und ohnehin aktualisierte Zeilen erhalten das Feld. Bestehende Kennungen und Fingerabdrücke bleiben kompatibel.
 
-### Hybridimport · Herkunftsseite verknüpfter Datenbanken
+### Hybridimport · Herkunftsseite der Blöcke
 
-Optionales Zusatzfeld `notionPage` am Block einer verknüpften Datenbank: die Kennung der Seite, auf der der Import ihn
-eingesetzt hat. Es ändert sich nicht, wenn jemand den Block verschiebt, und zählt nicht zum Fingerabdruck. Der nächste
-Import erkennt daran einen verschobenen Block und lässt ihn stehen. Blöcke ohne das Feld (frühere Importe) bleiben gültig,
-nichts wird nachgetragen. Die Zeiten importierter Blöcke (`createdAt`, `updatedAt`) sind wie bisher die aus Notion, bei
-Blöcken aus dem HTML-Export die der Seite; für die Synchronisierung zählt allein der Stempel.
+Optionales Zusatzfeld `notionPage`: die Kennung der Seite, auf der der Import einen Block eingesetzt hat. Zuerst nur am Block
+einer verknüpften Datenbank, seit 26.12.2026 an jedem Block, den der Hybridimport aus dem Inhalt einer Seite schreibt. Es
+ändert sich nicht, wenn jemand den Block verschiebt, und zählt nicht zum Fingerabdruck. Der nächste Import erkennt daran, ob
+Based oder Notion einen Block auf eine andere Seite verschoben hat; in Based verschobene bleiben stehen. Blöcke ohne das Feld
+(frühere Importe) bleiben gültig, nichts wird nachgetragen. Die Zeiten importierter Blöcke (`createdAt`, `updatedAt`) sind wie
+bisher die aus Notion, bei Blöcken aus dem HTML-Export die der Seite; für die Synchronisierung zählt allein der Stempel.
+
+### Erneuter Import · Merkfelder an Datenbanken und Ansichten (26.12.2026)
+
+Drei optionale Zusatzfelder, geschrieben von `commitImport` (HTML, Markdown mit Notion-Kennungen, API, Hybrid) nur an Records,
+die der Import ohnehin schreibt. Keine Migration, keine geänderten Kennungen, kein vorhandenes Feld ändert seine Bedeutung.
+Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/reimport-local-changes.test.ts`.
+
+| Feld | an | Inhalt |
+|---|---|---|
+| `importedSchema` | Datenbank (bei Spalten als Records: am Kern) | Titel, Beschreibung, Sperre und `properties`, wie die Quelle sie beim letzten Import nannte |
+| `importFingerprint` | Ansicht | Hash ihres Inhalts nach dem Import, ohne Zeiten, Stempel und `sortKey` (gleicher Name wie am Block, eigene Berechnung) |
+| `importViews` | Block der Datenbank | `ids`: `viewIDs` der Quelle; `sortKeys`: Ansicht → Sortierschlüssel der Quelle, auch für Widgets |
+
+- **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
+  einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
+  seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene
+  Reihenfolge bleibt. `nextUniqueID` sinkt nie.
+- **Verschwundenes geht nur unverändert** und nur, wenn keine in Based geänderte Zeile und keine eigene Ansicht es braucht.
+- **Records ohne die Felder** (frühere Importe, oder eine App hat sie fallen lassen): Spalten und Ansichten, die nur Based
+  kennt, bleiben, bei Unterschieden gilt die Fassung in Based. Einzige Ausnahme ist der Typ einer Spalte: er folgt der Quelle,
+  solange in der Datenbank keine Zeile geändert ist und keine eigene Zeile dort einen Wert hat. Beide Zahlen stehen in
+  `keptLocalChanges` und `keptLocalAdditions` und als Warnung im Bericht.
+- Der Fingerabdruck des Datenbank-Blocks rechnet mit `importViews.ids` statt mit der gemischten `viewIDs`. Ältere Apps rechnen
+  mit der gemischten Liste, halten einen Block mit eigenen Ansichten also wie bisher für geändert.
+- Ältere Apps lassen die Felder stehen. Importiert eine ältere App erneut, gilt dort das alte Verhalten (Eigenes geht verloren).
+- `importedSchema` enthält auch Namen von Spalten, die jemand in Based inzwischen gelöscht hat. Beim Teilen geht der Record der
+  Datenbank vollständig mit.
 
 ### Hybridimport · `notionEdited` kann fehlen
 

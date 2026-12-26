@@ -5,7 +5,8 @@
 import type { Block, BlockProps, Database, DatabaseView, PropertyValue, RichText } from "../model/records.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
-import { changedSinceImport, contentFingerprint, IMPORT_FINGERPRINT_KEY, importFingerprint } from "./importids.js";
+import { changedSinceImport, IMPORT_FINGERPRINT_KEY, importFingerprint } from "./importids.js";
+import { blockChanged, databaseUntouched, importedBlockFingerprint, isDatabaseContainer, keptText, keptTotal, reimportDatabases, type KeptCount } from "./reimport-merge.js";
 
 export type AssetRef = NonNullable<BlockProps["asset"]>;
 type FileValue = { name: string; asset?: AssetRef; url?: string };
@@ -537,6 +538,11 @@ function isUnchangedImport(store: WorkspaceStore, id: string): boolean {
     if (!b) continue;
     if (cur !== id && isTrashable(store, b)) continue;
     if (!wasImported(store, cur) || changedSinceImport(b)) return false;
+    // Mit einer eigenen Datenbank gingen ihre Zeilen, Spalten und Ansichten: auch dort darf nichts Eigenes stehen.
+    if (isDatabaseContainer(b) && ownsDatabase(store, b)) {
+      if (!databaseUntouched(store, b)) return false;
+      for (const r of store.children("d:" + b.props!.databaseID!)) if (store.blocks.get(r)?.trashedAt === undefined && !isUnchangedImport(store, r)) return false;
+    }
     stack.push(...store.children("b:" + cur));
   }
   return true;
@@ -546,7 +552,7 @@ function isUnchangedImport(store: WorkspaceStore, id: string): boolean {
  * Schreibt einen `ImportBuilder` in einer rückgängig machbaren Transaktion. Vorhandene Records (gleiche ID) werden an
  * Ort und Stelle aktualisiert; Veraltetes wird entfernt, veraltete Seiten und Zeilen kommen in den Papierkorb. Neue
  * Wurzeln werden an `parent` angehängt. Reimport-Schutz (BSD-32): jeder importierte Block merkt sich einen
- * Fingerabdruck; in Based geänderte oder hinzugefügte Blöcke bleiben.
+ * Fingerabdruck; in Based geänderte oder hinzugefügte Blöcke bleiben. Für Spalten und Ansichten: `reimport-merge.ts`.
  */
 export function commitImport(store: WorkspaceStore, builder: ImportBuilder, parent = "w", name = "Import",
                              /** BSD-611: Sortierschlüssel für neue Wurzeln (Markdown-Weg: Reihenfolge der gewählten Quellen). */
@@ -555,29 +561,21 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
   const roots = new Set(builder.roots);
   const importedIDs = new Set(builder.blocks.map((b) => b.id));
   let reimported = 0, keptLocal = 0, keptAdded = 0;
+  let keptChanges: KeptCount | undefined, keptAdditions: KeptCount | undefined;
   store.transact(name, (tx) => {
     tx.preserveTimestamps = true;
     const now = store.now();
     const kids = store.children(parent);
     let rootKey: string | undefined = kids.length ? store.blocks.get(kids[kids.length - 1]!)?.sk : undefined;
-    // Datenbanken zuerst, damit Blöcke auf sie zeigen können.
-    for (const src of builder.databases) {
-      const d = structuredClone(src);
-      const old = store.databases.get(d.id);
-      if (old) {
-        if (old.templateIDs !== undefined) d.templateIDs = old.templateIDs;
-        if (old.defaultTemplateID !== undefined) d.defaultTemplateID = old.defaultTemplateID;
-        d.createdAt = old.createdAt;
-      }
-      tx.put({ kind: "database", data: d });
-    }
+    // Datenbanken und Ansichten zuerst, damit Blöcke auf sie zeigen können; Eigenes und Geändertes bleibt.
+    const databases = reimportDatabases(store, tx, builder);
     const written: string[] = [];
     for (const src of builder.blocks) {
       const b = structuredClone(src);
       const existing = store.blocks.get(b.id);
       if (existing) reimported += 1;
       // BSD-32: seit dem letzten Import in Based geändert → die lokale Fassung gewinnt.
-      if (existing && existing.trashedAt === undefined && changedSinceImport(existing)) { keptLocal += 1; continue; }
+      if (existing && existing.trashedAt === undefined && blockChanged(existing)) { keptLocal += 1; databases.keepContainer(b.id); continue; }
       if (roots.has(b.id)) {
         if (existing && existing.trashedAt === undefined && parentExists(store, existing.parent)) {
           b.parent = existing.parent;
@@ -595,6 +593,7 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
       if (b.createdBy === undefined && store.userID !== null) b.createdBy = store.userID;
       if (b.updatedBy === undefined && b.createdBy !== undefined) b.updatedBy = b.createdBy;
       delete b.trashedAt;
+      databases.prepare(b);
       tx.put({ kind: "block", data: cleanBlock(b) });
       written.push(b.id);
     }
@@ -618,35 +617,21 @@ export function commitImport(store: WorkspaceStore, builder: ImportBuilder, pare
           }
         }
       }
-      // Ansichten reimportierter Datenbank-Blöcke, die es in der Quelle nicht mehr gibt.
-      const builderViews = new Set(builder.views.map((v) => v.id));
-      for (const b of builder.blocks) {
-        if (b.type !== "databaseInline" && b.type !== "databasePage") continue;
-        for (const v of viewIDsForBlock(store, b.id)) if (!builderViews.has(v)) tx.remove(keyOf("view", v));
-      }
     }
-    for (const v of builder.views) tx.put({ kind: "view", data: structuredClone(v) });
-    // Datenbank-Container, die jetzt auf einen anderen Datenbank-Record zeigen (z. B. HTML- → API-Reimport).
-    for (const b of builder.blocks) {
-      const before = tx.before.get(keyOf("block", b.id));
-      if (!before || before.kind !== "block") continue;
-      const oldDB = before.data.props?.databaseID;
-      if (oldDB === undefined || oldDB === b.props?.databaseID) continue;
-      const d = store.databases.get(oldDB);
-      if (!d || d.blockID !== b.id) continue;
-      for (const r of [...store.children("d:" + oldDB)]) if (!importedIDs.has(r)) removeSubtree(store, r, tx);
-      for (const v of store.views.values()) if (v.databaseID === oldDB && v.blockID === b.id) tx.remove(keyOf("view", v.id));
-      tx.remove(keyOf("database", oldDB));
-    }
+    databases.convertRows(written);
     // Fingerabdruck dessen, was der Import geschrieben hat, so wie es gespeichert ist.
     for (const id of written) {
       if (!store.blocks.has(id)) continue;
-      tx.update(id, (x) => { (x as Record<string, unknown>)[IMPORT_FINGERPRINT_KEY] = contentFingerprint(x); });
+      tx.update(id, (x) => { (x as Record<string, unknown>)[IMPORT_FINGERPRINT_KEY] = importedBlockFingerprint(x); });
     }
+    keptChanges = databases.changed;
+    keptAdditions = databases.added;
   });
   report.rootIDs = [...builder.roots];
-  report.keptLocalChanges = keptLocal;
-  report.keptLocalAdditions = keptAdded;
+  report.keptLocalChanges = keptLocal + (keptChanges ? keptTotal(keptChanges) : 0);
+  report.keptLocalAdditions = keptAdded + (keptAdditions ? keptTotal(keptAdditions) : 0);
+  if (keptAdditions && keptTotal(keptAdditions) > 0) report.warnings.unshift(`Kept ${keptText(keptAdditions)} that ${keptTotal(keptAdditions) === 1 ? "is" : "are"} only in Based (not in the source).`);
+  if (keptChanges && keptTotal(keptChanges) > 0) report.warnings.unshift(`Kept the Based version of ${keptText(keptChanges)} (different from the source).`);
   if (keptAdded > 0) report.warnings.unshift(`Kept ${keptAdded} block${keptAdded === 1 ? "" : "s"} added in Based (not in the source).`);
   if (keptLocal > 0) report.warnings.unshift(`Kept ${keptLocal} block${keptLocal === 1 ? "" : "s"} changed in Based since the last import (not overwritten).`);
   if (reimported > 0) report.warnings.unshift(`Updated ${reimported - keptLocal} existing blocks from an earlier import.`);

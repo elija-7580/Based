@@ -18,7 +18,7 @@ import type { NotionExportIndex } from "./export-index.js";
 export const HYBRID_PENDING_KEY = "importPending";
 export const HYBRID_EDITED_KEY = "notionEdited";
 export const HYBRID_PARENT_KEY = "notionParent";
-/** An verknüpften Datenbanken: die Notion-Seite, auf der dieser Block eingesetzt wurde (auch wenn ihn jemand verschiebt). */
+/** An Blöcken aus einer Seite: die Notion-Seite, auf der dieser Block eingesetzt wurde (auch wenn ihn jemand verschiebt). */
 export const HYBRID_PAGE_KEY = "notionPage";
 
 export type HybridSource = "zip" | "api";
