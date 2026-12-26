@@ -98,7 +98,8 @@ start("a template stands on its own table and opens", async ({ page }) => {
   await expect.poll(() => model(page), { timeout: 15000 }).toBeNull();
   await expect(page.locator("html")).not.toHaveAttribute("data-native-start", "");
   await expect(page.getByTestId("welcome")).toHaveCount(0);
-  expect((await bars(page))!.plain).toBeUndefined();
+  // Die Leisten kommen ein Bild nach dem Schirm (nativeBars.ts), deshalb wird darauf gewartet.
+  await expect.poll(async () => (await bars(page))!.plain).toBeUndefined();
   // Zweimal gewählt hieße zwei Mal angelegt.
   expect((await page.evaluate(() => (window as unknown as Seen).starts)).some((s) => s?.at === "start" && s.steps.at(-1)!.busy)).toBe(true);
 });
@@ -117,7 +118,7 @@ start("opened again later, the tour ends with Done and leaves the workspace as i
   await expect.poll(async () => (await step(page)).buttons.map((b) => b.label)).toEqual(["Done", "Back"]);
   await press(page, "next");
   await expect.poll(() => model(page)).toBeNull();
-  expect((await bars(page))!.plain).toBeUndefined();
+  await expect.poll(async () => (await bars(page))!.plain).toBeUndefined();
 });
 
 start("open a workspace: what is typed arrives, a wrong token is said, back leads to the question", async ({ page }) => {
