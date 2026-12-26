@@ -72,8 +72,8 @@ test("„@“ verlinkt eine Seite, ein Tipp öffnet sie, dort steht der Backlink
 test("„/“ bietet die Blöcke an; was iOS noch nicht zeichnet, zeigt wieder das Web", async ({ page }) => {
   const id = await open(page, "Numbers");
   await edit(page, { op: "end" });
-  await write(page, "/table");
-  const hit = async () => (await text(page))!.suggest.find((s) => s.title === "Simple table")!;
+  await write(page, "/meeting");
+  const hit = async () => (await text(page))!.suggest.find((s) => s.title === "Meeting notes")!;
   expect(await hit()).toBeTruthy();
   await edit(page, { op: "pick", id: (await hit()).id });
   await expect(page.getByTestId("block-editor")).toBeVisible();

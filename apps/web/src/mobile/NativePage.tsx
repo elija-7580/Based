@@ -29,7 +29,7 @@ const SLASH: Partial<Record<SlashItem["icon"], string>> = {
 /** Bild als Zeichen oder Cover, wie es im Record steht. */
 const sourceOf = (value: { asset?: { id: string }; url?: string } | undefined) => (value?.asset ? ASSET_URL_PREFIX + value.asset.id : value?.url);
 
-/** Steht diese Seite ganz in iOS? Was dort noch fehlt (Tabellen, Datenbanken in der Seite, Verläufe als Cover), zeichnet das Web. */
+/** Steht diese Seite ganz in iOS? Was dort noch fehlt (Datenbanken in der Seite, Verläufe als Cover), zeichnet das Web. */
 export function pageDrawnNatively(store: WorkspaceStore, page: Block): boolean {
   const cover = pageCover(store, page.id), icon = page.props?.icon as unknown;
   return page.type === "page" && (!cover || "asset" in cover || "url" in cover)
@@ -103,7 +103,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, find,
   }, {
     ...rows.on,
     edit: (feed: string, rev: number, seq: number, edit: PageEdit) => { if (!readOnly) text.current?.edit(feed, rev, seq, edit); },
-    copy: (from: number, to: number) => text.current?.copy(from, to),
+    copy: (from: number, to: number, rev?: number) => text.current?.copy(from, to, rev),
     title: rename, open, image: picture,
     icon: (emoji: string) => { if (!readOnly) setPageIcon(store, pageID, emoji || undefined); },
   });

@@ -35,6 +35,14 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private var found: Int?
     private var size = CGSize.zero
     private var fitted: CGFloat = 0
+    /// The tables of the page lie over the room the text keeps for them (PageTable.swift).
+    private lazy var tables: PageTables = {
+        let made = PageTables(field: field, doc: doc)
+        made.send = { [weak self] in self?.edit($0) }
+        made.open = { [weak self] in self?.lead(to: $0) }
+        made.relay = { [weak self] id in self?.lay { _, block in block == id } }
+        return made
+    }()
     private lazy var press: UITapGestureRecognizer = {
         let made = UITapGestureRecognizer(target: self, action: #selector(pressed))
         made.delegate = self
@@ -97,11 +105,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         ])
         doc.modelChanged = { [weak self] in self?.describe() }
         doc.textChanged = { [weak self] in self?.apply() }
+        doc.tablesChanged = { [weak self] in self?.tables.changed($0, $1) }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillHideNotification, object: nil)
         registerForTraitChanges([UITraitUserInterfaceStyle.self, UITraitPreferredContentSizeCategory.self]) { (screen: PageScreen, _: UITraitCollection) in
             screen.header.fonts()
+            screen.tables.restyle()
             screen.apply(all: true)
             screen.fit()
         }
@@ -192,6 +202,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     }
 
     func laidOut() {
+        tables.place()
         if let links {
             let place = CGRect(x: margin, y: field.contentSize.height - linksHeight - 32, width: view.bounds.width - margin * 2, height: linksHeight)
             if links.frame != place { links.frame = place }
@@ -212,6 +223,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard field.contentInset.bottom != inset else { return }
         field.contentInset.bottom = inset
         field.verticalScrollIndicatorInsets.bottom = inset
+        tables.reveal()
     }
 
     // MARK: From the keyboard to the workspace
@@ -370,21 +382,27 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         PagePictures.shared.load(source, from: store) { [weak self] image in
             guard image != nil, let self else { return }
             // The room was a guess. Now that the picture is there, its line is laid out again.
-            let storage = self.field.textStorage
-            storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
-                guard (value as? BlockAttachment)?.thing.image == source else { return }
-                self.applying = true
-                storage.beginEditing()
-                storage.edited(.editedAttributes, range: range, changeInLength: 0)
-                storage.endEditing()
-                self.applying = false
-            }
+            self.lay { thing, _ in thing.image == source }
+        }
+    }
+
+    /// Lays out the lines of these blocks again, because they need another room than before.
+    private func lay(_ hit: (PageLine.Thing, String?) -> Bool) {
+        let storage = field.textStorage, was = applying
+        storage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: storage.length)) { value, range, _ in
+            guard let card = value as? BlockAttachment, hit(card.thing, (storage.attribute(.block, at: range.location, effectiveRange: nil) as? BlockStyle)?.look.id) else { return }
+            applying = true
+            storage.beginEditing()
+            storage.edited(.editedAttributes, range: range, changeInLength: 0)
+            storage.endEditing()
+            applying = was
         }
     }
 
     // MARK: Caret
 
     func textViewDidChangeSelection(_ view: UITextView) {
+        tables.mark()
         guard !applying, pending == nil else { return }
         let at = field.selectedRange, text = field.textStorage.string as NSString
         // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
@@ -538,7 +556,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard at.length > 0 else { return }
         flush()
         let plain = (field.textStorage.string as NSString).substring(with: at).replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{FFFC}", with: "")
-        store.call("page", "copy", [at.location, at.upperBound]) { [weak self] value in
+        store.call("page", "copy", [at.location, at.upperBound, shown]) { [weak self] value in
             let copy = value as? [String: Any]
             var item: [String: Any] = ["public.utf8-plain-text": copy?["text"] as? String ?? plain]
             if let based = copy?["based"] as? String { item[Self.blocks] = Data(based.utf8) }
@@ -564,7 +582,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private enum Target { case check(String), fold(String), open(String) }
 
     private func target(at point: CGPoint) -> Target? {
-        guard let layout = field.textLayoutManager, !field.frames.contains(where: { $0.frame.contains(point) }) else { return nil }
+        guard let layout = field.textLayoutManager, !field.isTaken(point) else { return nil }
         let inside = CGPoint(x: point.x - field.textContainerInset.left, y: point.y - field.textContainerInset.top)
         guard let line = layout.textLayoutFragment(for: inside) as? BlockFragment else { return nil }
         let look = line.style.look, words = line.words, y = inside.y - line.layoutFragmentFrame.minY
@@ -605,10 +623,14 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             edit(["op": "fold", "id": id])
         case .open(let link):
             Haptics.shared.play(.soft)
-            view.endEditing(true)
-            if link.hasPrefix("based:") { store.act(.page, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
+            lead(to: link)
         case nil: break
         }
+    }
+
+    private func lead(to link: String) {
+        view.endEditing(true)
+        if link.hasPrefix("based:") { store.act(.page, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
     }
 
     // MARK: Drawing

@@ -12,7 +12,7 @@ struct PageModel: Decodable, Equatable {
 /// One block of a page, as a line of the text (apps/web/src/mobile/pageText.ts).
 struct PageLine: Decodable, Equatable {
     struct Run: Decodable, Equatable { let t: String; let m: String?; let color: String?; let link: String?; let atom: Bool? }
-    struct Thing: Decodable, Equatable { let title: String; let detail: String?; let lead: RowModel.Lead?; let image: String?; let divider: Bool?; let link: String? }
+    struct Thing: Decodable, Equatable { let title: String; let detail: String?; let lead: RowModel.Lead?; let image: String?; let divider: Bool?; let table: Bool?; let link: String? }
     let id: String; let kind: String; let depth: Int
     let runs: [Run]?; let mark: String?; let on: Bool?; let folds: Bool?
     let color: String?; let box: String?; let boxColor: String?; let thing: Thing?
@@ -27,6 +27,8 @@ struct PagePatch: Decodable {
     struct Caret: Decodable, Equatable { let from: Int; let to: Int }
     let page: String; let feed: String; let rev: Int; let ack: Int; let first: Bool?; let at: Int; let gone: Int
     let lines: [PageLine]; let caret: Caret?; let suggest: [PageSuggestion]?
+    /// Tables that changed, and the cell where writing goes on.
+    let tables: [PageTablePatch]?; let cell: PageCell?
 }
 
 /// A page as the workspace last described it. The text itself lives in the text view; this holds what it should become.
@@ -43,6 +45,9 @@ final class PageDoc {
     /// Lines that changed since the text view took over the last state.
     private(set) var changed: Range<Int>?
     private var seq = 0
+    /// What stands in the tables of the page, by block.
+    private(set) var tables: [String: TableSheet] = [:]
+    var tablesChanged: ((_ ids: [String], _ next: PageCell?) -> Void)?
     /// What stands around the text when the page is a row of a database.
     private(set) var row = RowParts()
     /// A comment that was written and not sent.
@@ -89,8 +94,16 @@ final class PageDoc {
             let end = old.upperBound > patch.at + patch.gone ? old.upperBound + shift : min(old.upperBound, new.upperBound)
             changed = min(old.lowerBound, new.lowerBound)..<max(end, new.upperBound)
         } else { changed = new }
+        var read = true
+        for table in patch.tables ?? [] {
+            let sheet = tables[table.id] ?? TableSheet(id: table.id)
+            tables[table.id] = sheet
+            if !sheet.take(table) { read = false }
+        }
+        // Before the text: it asks the tables for their height.
+        if !tables.isEmpty { tablesChanged?((patch.tables ?? []).map(\.id), patch.cell) }
         textChanged?()
-        return true
+        return read
     }
 
     /// The text view shows `lines` now.

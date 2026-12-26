@@ -184,6 +184,10 @@ final class BlockAttachment: NSTextAttachment {
         let width = max(40, (textContainer?.size.width ?? proposedLineFragment.width) - indent)
         let height: CGFloat
         if thing.divider == true { height = 20 }
+        else if thing.table == true {
+            let style = attributes[.block] as? BlockStyle, whole = textContainer?.size.width ?? proposedLineFragment.width
+            height = MainActor.assumeIsolated { TableSheet.height(style, in: whole) }
+        }
         else if let source = thing.image {
             height = Self.size(of: MainActor.assumeIsolated { PagePictures.shared.held(source) }, in: width).height + (thing.detail == nil ? 0 : Self.caption)
         }
@@ -277,6 +281,8 @@ final class BlockFragment: NSTextLayoutFragment {
     // MARK: Blocks without words
 
     private func draw(_ thing: PageLine.Thing, _ x: CGFloat, _ y: CGFloat) {
+        // PageTableView lies over the room of a table.
+        if thing.table == true { return }
         let (top, bottom) = words
         let area = CGRect(x: x, y: y + top, width: width - style.indent - (style.look.boxed ? BlockStyle.pad : 0), height: bottom - top)
         if thing.divider == true {

@@ -190,10 +190,15 @@ describe("Seite als Text der iPhone-App", () => {
     }
   });
 
-  it("überlässt Seiten mit Tabellen dem Web", () => {
-    const { store, pageID } = open(["Eins"]);
+  it("überlässt dem Web, was iOS nicht zeichnet, auch in einer Spalte", () => {
+    const { store, pageID, field } = open(["Eins"]);
     expect(nativePageFits(store, pageID)).toBe(true);
-    cmd.insertTable(store, cmd.flatPage(store, pageID)[0]!.id, false);
+    const first = cmd.flatPage(store, pageID)[0]!.id;
+    cmd.insertTable(store, first, false);
+    const column = cmd.insertColumns(store, first, 2)!;
+    expect(nativePageFits(store, pageID)).toBe(true);
+    field.take();
+    expect(cmd.insertBlock(store, { after: column.blockId }, "code", { props: { language: "mermaid" } })).toBeDefined();
     expect(nativePageFits(store, pageID)).toBe(false);
   });
 });
