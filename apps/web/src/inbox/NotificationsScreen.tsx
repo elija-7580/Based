@@ -311,7 +311,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const listed = drawn && (!current || !!sheet);
   const nativeFrame: InboxFrame | undefined = listed ? { title: "Inbox", views, view, onView: (v) => { setView(v as InboxView); setSelected(undefined); }, onRefresh: async () => { await client.syncNow(); await inboxTicker(client).tick(); } } : undefined;
   const nativeList = nativeRows(), queue = useFilingQueue();
-  const filed: NativeSection[] = queue ? [{ id: "filing", title: "Quick notes", rows: [nativeList.row({ id: "filing-queue", title: queue.title, lead: symbolLead("inbox"), ...(queue.count ? { end: String(queue.count) } : {}) }, queue.open)] }] : [];
+  const filed: NativeSection[] = queue ? [{ id: "filing", title: "Quick notes", rows: [nativeList.row({ id: "filing-queue", title: queue.title, lead: symbolLead("inbox"), ...(queue.count ? { end: String(queue.count) } : {}) }, () => queue.open())] }] : [];
   useNativePart("inbox", !nativeFrame || view === "suggestions" || !snap ? undefined : {
     title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter } : {}),
     sections: [...inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [

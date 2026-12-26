@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { phoneGestures } from "../phone/phonePrefs.js";
 import { followBars, readHead, readRecording, type BarState } from "./nativeBars.js";
 
 it("nennt der Hülle den Knopf einer laufenden Aufnahme", () => {
@@ -59,6 +60,41 @@ describe("Leisten der Hülle", () => {
     expect(root.dataset.nativeScreen).toBe("home");
   });
 
+  it("ein neuer Name und ein neuer Rückweg kommen ohne Tipp an (P1-020)", async () => {
+    shell(`<div data-native-page="chat:x"></div><span data-native-title="Old"></span><span><button>Leave</button></span>`);
+    start();
+    expect(sent.at(-1)).toMatchObject({ title: "Old" });
+    document.querySelector<HTMLElement>("[data-native-title]")!.dataset.nativeTitle = "New";
+    await vi.advanceTimersByTimeAsync(50);
+    expect(sent.at(-1)).toMatchObject({ title: "New" });
+    document.querySelector("button")!.parentElement!.setAttribute("data-native-back", "");
+    await vi.advanceTimersByTimeAsync(50);
+    expect(sent.at(-1)!.back).toBeTruthy();
+  });
+
+  it("„Swipe gestures: Off“ gilt auch für die Hülle (P1-026)", async () => {
+    shell(`<div data-native-page="home"></div>`);
+    start();
+    expect(sent.at(-1)!.swipes).toBeUndefined();
+    try {
+      phoneGestures.set("off");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(sent.at(-1)!.swipes).toBe(false);
+    } finally { phoneGestures.set("on"); }
+    await vi.advanceTimersByTimeAsync(50);
+    expect(sent.at(-1)!.swipes).toBeUndefined();
+  });
+
+  it("nach dem Ende bringt eine späte Absage keine alte Leiste zurück (P1-034)", async () => {
+    shell(`<div data-native-page="home"></div>`);
+    accept = false;
+    start();
+    const before = sent.length;
+    bars.stop();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(sent.length).toBe(before);
+  });
+
   it("nach einer gezeichneten Leiste bleibt sie trotz einer unlesbaren Meldung (P1-010)", async () => {
     shell(`<div data-native-page="home"></div>`);
     start();
@@ -71,6 +107,17 @@ describe("Leisten der Hülle", () => {
     accept = true;
     expect((await next()).screen).toBe("inbox");
   });
+});
+
+it("nennt und misst den Titel, den man sieht (P1-021)", () => {
+  Element.prototype.getClientRects = () => [{}] as unknown as DOMRectList;
+  Element.prototype.getBoundingClientRect = function (this: Element) { return { bottom: this.matches(".area-title") ? 0 : 200 } as DOMRect; };
+  // Projekt: Der Pfad im Kopf hat seinen Platz, ist aber versteckt. Es zählt die Überschrift im Inhalt.
+  shell(`<div class="topbar"><nav style="visibility: hidden"><b class="crumb-current"><h1 class="area-title">Projects</h1></b></nav></div><span class="project-page-title"><h1>Studio</h1></span>`);
+  expect(readHead(new Map(), false)).toMatchObject({ title: "Studio", showsTitle: false });
+  // Nur der Pfad nennt den Ort, und er steht groß da: oben nicht noch einmal.
+  shell(`<div class="topbar"><b class="crumb-current">Details</b></div>`);
+  expect(readHead(new Map(), false)).toMatchObject({ title: "Details", showsTitle: false });
 });
 
 it("ein geschlossenes, noch eingebautes Popover deckt nichts ab (P1-014)", () => {

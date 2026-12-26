@@ -235,6 +235,8 @@ export const nativeScreens = (): boolean => nativeShell() && (window.matchMedia?
 
 /** Kommt vor jedem Tipp: Die Fläche hält fest, wie sie aussieht (phone/pageSlide.ts), denn einen Klick gibt es hier nicht. */
 export const NATIVE_TAP = "based:native-tap";
+/** Holt nur etwas ab oder meldet Getipptes: Davon öffnet sich nichts, also braucht es auch kein Abbild. */
+const STAYS = new Set(["refresh", "query", "search", "find", "type", "typed", "text", "title", "edit", "image", "document", "lines", "body"]);
 
 /**
  * Wessen Platz ein Teil einnimmt (`seat`): welche Liste in welcher Ansicht, welches Formular, welcher Schritt, welches Gespräch. Es geht mit dem Teil hinaus und kommt
@@ -252,7 +254,7 @@ export function nativeSeat(part: NativePart, model: unknown): string | undefined
   }
 }
 
-const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object; seat: string | undefined; failed?: () => void; /** Die Hülle konnte diesen Stand nicht lesen. */ refused?: true }>();
+const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object; seat: string | undefined; /** Der Platz, dem `on` in diesem Augenblick gilt: `seat` folgt erst nach dem Zeichnen. */ at: () => string | undefined; failed?: () => void; /** Die Hülle konnte diesen Stand nicht lesen. */ refused?: true }>();
 /** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
 export const sendPart = (part: NativePart | "text" | "turns" | "net" | "objects", model: unknown, failed?: () => void) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => failed?.()); };
 
@@ -260,10 +262,10 @@ function install() {
   const shell = window as Shell;
   shell.basedScreens ??= {
     act(part, name, ...values) {
-      window.dispatchEvent(new Event(NATIVE_TAP));
+      if (!STAYS.has(name)) window.dispatchEvent(new Event(NATIVE_TAP));
       return (parts.get(part as NativePart)?.on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values) ?? null;
     },
-    from(part, seat, name, ...values) { return parts.get(part as NativePart)?.seat === seat ? this.act(part, name, ...values) : null; },
+    from(part, seat, name, ...values) { const held = parts.get(part as NativePart); return held?.seat === seat && held.at() === seat ? this.act(part, name, ...values) : null; },
   };
 }
 
@@ -279,6 +281,7 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
   const run = useEffectEvent((name: string, values: unknown[]) => (on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values));
   const refused = useEffectEvent(() => failed?.());
   const seat = model && nativeSeat(part, model);
+  const at = useEffectEvent(() => seat);
   const next = model && nativeScreens() ? JSON.stringify(seat === undefined ? model : { ...model, seat }) : "";
   useEffect(() => {
     if (!next) return;
@@ -286,7 +289,7 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
     // Die nächste Freigabe rückt an dieselbe Stelle: Der neue Besitzer übernimmt, bevor der alte geht.
     const handlers: NativeHandlers = new Proxy({}, { get: (_, name: string) => (...values: unknown[]) => run(name, values) });
     const old = parts.get(part);
-    parts.set(part, { sent: next, on: handlers, owner, seat, failed: () => refused() });
+    parts.set(part, { sent: next, on: handlers, owner, seat, at: () => at(), failed: () => refused() });
     if (old?.sent === next && !old.refused) return;
     // Die Antwort braucht ihre Zeit. Sie gilt nur dem Stand, den sie meint, und wer ihn dann zeigt, erfährt es.
     sendPart(part, JSON.parse(next), () => {
@@ -310,7 +313,7 @@ export function keepPart<K extends NativePart>(part: K, change: (model: NativePa
   const held = parts.get(part);
   if (!held) return undefined;
   const owner = {}, model = change(JSON.parse(held.sent) as NativeParts[K]);
-  parts.set(part, { sent: JSON.stringify(model), on: {}, owner, seat: held.seat });
+  parts.set(part, { sent: JSON.stringify(model), on: {}, owner, seat: held.seat, at: () => held.seat });
   sendPart(part, model);
   return () => { if (parts.get(part)?.owner === owner) { parts.delete(part); sendPart(part, null); } };
 }

@@ -102,6 +102,8 @@ export function installPageSlide(history: History): PageSlide {
     shots.delete(key);
     shots.set(key, shot);
     for (const old of shots.keys()) { if (shots.size <= KEPT) break; shots.delete(old); }
+    // Ohne Abbild nützt auch die Herkunft nichts mehr; sonst wüchse sie mit jeder Seite.
+    for (const [to, from] of cameFrom) if (!shots.has(from)) cameFrom.delete(to);
   };
   const show = (live: HTMLElement, { node, scroll }: Shot, layer: "over" | "under") => {
     node.dataset.slide = layer;
