@@ -23,7 +23,7 @@ let dataDir: string;
 let serverURL: string;
 
 test.beforeAll(async ({ browserName }) => {
-  const serverPort = 20_000 + webPort + 1_500 + (browserName === "webkit" ? 100 : 0);
+  const serverPort = 20_000 + webPort + 4900 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${serverPort}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-provider-login-"));
   const root = realpathSync(mkdtempSync(join(dataDir, "root-")));

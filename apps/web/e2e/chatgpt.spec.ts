@@ -19,7 +19,7 @@ let dataDir: string;
 let serverURL: string;
 
 test.beforeAll(async ({ browserName }) => {
-  const serverPort = 20_000 + webPort + 600 + (browserName === "webkit" ? 100 : 0);
+  const serverPort = 20_000 + webPort + 3100 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${serverPort}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-chatgpt-"));
   const root = realpathSync(mkdtempSync(join(dataDir, "root-")));
