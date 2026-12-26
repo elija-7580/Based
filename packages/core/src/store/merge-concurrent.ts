@@ -33,7 +33,9 @@ function words(all: readonly Run[]): Run[][] {
     let end = i;
     while (end < all.length && !isAtomic(all[end]!)) end++;
     const text = plainOf(all.slice(i, end));
-    for (const part of segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : text.match(/[\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]/gu) ?? []) {
+    const parts = segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : text.match(/[\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]/gu) ?? [];
+    // Chinesische Zeichen einzeln: Wo ein Wort aufhört, hängt dort vom Nachbarn ab, und dann passte nichts mehr zusammen
+    for (const part of parts.flatMap((p) => p.match(/\p{Script=Han}\p{M}*|[^\p{Script=Han}]+/gu) ?? [p])) {
       const n = Array.from(part).length;
       out.push(all.slice(i, i + n));
       i += n;
@@ -172,6 +174,14 @@ const keptOf = (b: readonly Run[], next: readonly Run[]) => {
   return kept > 0 && (kept >= b.length * 0.5 || kept === next.length);
 };
 
+/** Die gemeinsamen Wörter zweier Einfügungen, wenn es mindestens drei sind und mehr als die Hälfte der kürzeren. */
+function sharedWords(o: readonly Run[], t: readonly Run[]): Run[][] | undefined {
+  const ours = words(o), theirs = words(t), at = align(ours, theirs);
+  const count = (pieces: readonly Run[][]) => pieces.filter((p) => weightOf(p) > 1 && WORD.test(plainOf(p))).length;
+  const same = ours.filter((_, i) => at[i]! >= 0), n = count(same);
+  return n >= 3 && n * 2 > Math.min(count(ours), count(theirs)) ? same : undefined;
+}
+
 /** Eine Stelle, die beide geändert haben: zeichenweise, soweit es geht; sonst steht beides da, erst `theirs`. */
 function mergeSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[], deep: boolean): Run[] {
   if (sameTexts(o, b)) return [...t];
@@ -190,6 +200,9 @@ function mergeSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[], deep
   // Mehrere Änderungen im selben Wort: zeichenweise, solange beide noch das alte Wort sind. Sonst stünde Text, den
   // keiner angefasst hat, zweimal da.
   if (deep && keptOf(b, o) && keptOf(b, t)) return mergePieces(b.map((u) => [u]), o.map((u) => [u]), t.map((u) => [u]), false);
+  // Beide haben dort fast denselben Text eingefügt: Es ist derselbe, den nur der gemeinsame Stand noch nicht kannte.
+  const shared = deep ? sharedWords(x.insert, y.insert) : undefined;
+  if (shared) return [...b.slice(0, Math.min(x.from, y.from)), ...mergePieces(shared, words(x.insert), words(y.insert), true), ...b.slice(Math.max(x.to, y.to))];
   const ours = plainOf(x.insert), theirs = plainOf(y.insert);
   // Steckt das eine schon im anderen (es hatte die Änderung doch gesehen), steht es nicht zweimal da.
   const both = contains(theirs, ours) ? y.insert

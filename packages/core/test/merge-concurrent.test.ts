@@ -95,4 +95,17 @@ describe("Zusammenführen: lange und dichte Texte", () => {
   it("kommt ein Wort zweimal vor, zählt das an derselben Stelle", () => {
     expect(String(mergeConcurrentText("st丆ar丄t七", "丑丛 与s丝t丆art七", "专s上t丆ar三且 万丕丄t七")).match(/丆/g)).toHaveLength(1);
   });
+
+  it("beide haben fast denselben Satz eingefügt: Er steht einmal da, mit beiden Änderungen", () => {
+    expect(mergeConcurrentText("Milk. Bread.", "Milk. Please buy some fresh eggs today. Bread.", "Milk. Please buy some eggs today or tomorrow. Bread.")).toBe("Milk. Please buy some fresh eggs today or tomorrow. Bread.");
+    // Zwei verschiedene Sätze bleiben zwei
+    const two = String(mergeConcurrentText("Milk.", "Milk. Call the plumber.", "Milk. Book a train to Graz."));
+    expect(two).toContain("Call the plumber.");
+    expect(two).toContain("Book a train to Graz.");
+  });
+
+  it("Chinesische Zeichen halten einzeln zusammen, auch wenn sich die Wortgrenzen verschieben", () => {
+    const both = String(mergeConcurrentText("丄丁 一s下tar万t", "丄 一业 s下ta丞r万丒丘专丕t", "丁 一不 両丣s下t丌a七丏 r丗 且丙丐丟万世t丂"));
+    for (const c of "一业丞万丒丘专丕不両丣丌七丏丗且丙丐丟世丂") expect(both.split(c), c).toHaveLength(2);
+  });
 });

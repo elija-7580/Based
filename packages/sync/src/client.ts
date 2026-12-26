@@ -1247,7 +1247,9 @@ export class SyncClient {
       if (r.kind !== "block" || !r.data.stamp || !edited.has(r.data.id) || back.has(recordKey(r))) continue;
       const bases = this.persistence.bases(r.data.id), stamp = r.data.stamp as Stamp;
       const is = (b: BlockBase) => b.open && compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0;
-      if (bases.some(is)) all.set(r.data.id, bases.flatMap((b) => (is(b) ? [{ at: b.at, record: b.record }] : b.open && !b.record.data.stamp ? [] : [b])));
+      // Was davor über Yjs hinausging, steckt darin; was danach kam, noch nicht
+      const at = bases.findIndex(is);
+      if (at >= 0) all.set(r.data.id, bases.flatMap((b, i) => (is(b) ? [{ at: b.at, record: b.record }] : i < at && b.open && !b.record.data.stamp ? [] : [b])));
     }
     this.persistence.saveBasesLater(all);
   }
@@ -1316,8 +1318,9 @@ export class SyncClient {
       const own = b.record.data.stamp as Stamp | undefined;
       return own !== undefined && list.some((s) => compareStamps(s, own) === 0);
     };
-    const contained = bases.findLast((b) => among(had, b));
-    if (contained) return contained;
+    // Danach kann noch etwas über Yjs angekommen sein; das nennt `had` nicht, nur der Inhalt zeigt es.
+    const contained = bases.findLastIndex((b) => among(had, b));
+    if (contained >= 0) return nearest(theirs, bases[contained]!, bases.slice(contained + 1).filter((b) => !b.record.data.stamp), bases[contained]!);
     if (this.namesSeen && !among(blind, last)) return nearest(theirs, last, bases.slice(sure + 1), last);
     // Ein älterer Server oder ein älteres Gerät: der letzte Stand, den es damals haben konnte. Im Zweifel hat es ihn
     // gesehen, sonst führten zwei Geräte ihre Ergebnisse immer wieder zusammen. Gehen die Uhren auseinander, zeigt der
