@@ -839,4 +839,79 @@ final class BasedUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.95 : 0.1, dy: 0.6)).tap()
         pause(0.8)
     }
+
+    /// Blocks without words in a page: files, sound, formulas, a diagram, a database, a button.
+    func testThings() throws {
+        try launch()
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Moving kit"), "Moving kit")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch }
+        // The text view makes cards only for what is near the screen.
+        let reach = { (thing: XCUIElement, what: String) in
+            for _ in 0..<8 where !(thing.exists && thing.isHittable && thing.frame.maxY < self.app.frame.maxY - 110) { text.swipeUp(velocity: .slow); self.pause(0.5) }
+            XCTAssertTrue(thing.exists && thing.isHittable, "Missing on the page: \(what)")
+        }
+        pause(2)
+        photo("110-things")
+        let heading = named("Numbers")
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "No table of contents")
+
+        press(named("Packing list.txt"), "the file")
+        let done = app.buttons["Done"].firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "Quick Look does not open")
+        pause(1)
+        photo("110b-things-file")
+        press(done, "Done")
+        let play = app.buttons.matching(NSPredicate(format: "label == %@ AND value CONTAINS %@", "Play", "landlord")).firstMatch
+        reach(play, "the recording")
+        press(play, "Play")
+        let position = app.sliders["Position"].firstMatch
+        XCTAssertTrue(position.waitForExistence(timeout: 8), "Nothing plays")
+        pause(1.5)
+        photo("110c-things-playing")
+        press(app.buttons["Pause"].firstMatch, "Pause")
+        XCTAssertTrue(play.waitForExistence(timeout: 5), "It does not stop")
+        press(named("Add an image"), "the empty image")
+        XCTAssertTrue(app.buttons["Photo Library"].waitForExistence(timeout: 5), "Nothing asks where the image comes from")
+        photo("110d-things-add-image")
+        press(app.buttons["Cancel"].firstMatch, "Cancel")
+
+        // The table of contents leads down to its heading.
+        for _ in 0..<3 where !heading.isHittable { text.swipeDown(velocity: .fast); pause(0.6) }
+        press(heading, "a heading")
+        pause(1)
+        photo("111-things-drawn")
+        let formula = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "boxes")).firstMatch
+        press(formula, "the formula")
+        XCTAssertTrue(app.staticTexts["Equation"].waitForExistence(timeout: 8), "The formula can't be written")
+        photo("111b-things-equation")
+        press(app.buttons["Cancel"].firstMatch, "Cancel")
+        press(named("Diagram"), "the diagram")
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "The diagram does not open")
+        pause(1)
+        photo("111c-things-diagram")
+        press(done, "Done")
+        reach(named("Label for the boxes"), "the HTML page")
+        press(named("Label for the boxes"), "the HTML page")
+        XCTAssertTrue(app.staticTexts["Fragile"].waitForExistence(timeout: 10), "The HTML page is empty")
+        photo("111d-things-html")
+        press(done, "Done")
+
+        reach(named("Add a box"), "the button")
+        photo("112-things-database")
+        press(named("Add a box"), "the button")
+        XCTAssertTrue((text.value as? String ?? "").contains("One more box"), "The button did nothing")
+        named("Add a box").press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Duplicate"].waitForExistence(timeout: 5), "A block has no menu")
+        photo("112b-things-menu")
+        dismissMenu("Duplicate")
+        press(named("Movers"), "the database")
+        XCTAssertTrue(named("Two Men and a Van").waitForExistence(timeout: 10), "The database does not open")
+        photo("112c-things-database-open")
+        bar("native-back")
+        XCTAssertTrue(text.waitForExistence(timeout: 10), "Back does not lead to the page")
+    }
 }

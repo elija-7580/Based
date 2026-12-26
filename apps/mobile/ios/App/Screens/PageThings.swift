@@ -538,7 +538,7 @@ final class PageThings: NSObject {
     let player = ThingPlayer()
     /// Files on their way, by block: how much has arrived.
     private(set) var parts: [String: Double] = [:]
-    private struct Held { let thing: PageLine.Thing; let size: CGSize; let view: UIView & UIContentView }
+    private struct Held { let thing: PageLine.Thing; let size: CGSize; let type: CGFloat; let view: UIView & UIContentView }
     @ObservationIgnored private var cards: [String: Held] = [:]
     /// The file somebody is looking at.
     @ObservationIgnored private var shown: URL?
@@ -557,15 +557,18 @@ final class PageThings: NSObject {
     func lay(in field: PageField, any: Bool) {
         guard any || !cards.isEmpty, let layout = field.textLayoutManager, let column = layout.textContainer?.size.width else { return }
         let inset = field.textContainerInset, bottom = field.contentOffset.y - inset.top + field.bounds.height
+        let type = ThingRoom.body.pointSize
         var seen: Set<String> = []
         layout.enumerateTextLayoutFragments(from: layout.textViewportLayoutController.viewportRange?.location ?? layout.documentRange.location, options: [.ensuresLayout]) { found in
             let place = found.layoutFragmentFrame
             guard place.minY < bottom else { return false }
             guard let line = found as? BlockFragment, let thing = line.style.look.thing, thing.card != nil else { return true }
             let look = line.style.look, width = max(40, column - line.style.indent - (look.boxed ? BlockStyle.pad : 0))
-            let size = CGSize(width: width, height: ThingRoom.height(thing, width))
+            // This runs with every step of rolling: what was reckoned once holds until the words, the width or the text size change.
+            var size = CGSize(width: width, height: 0)
+            if let old = self.cards[look.id], old.thing == thing, old.size.width == width, old.type == type { size = old.size } else { size.height = ThingRoom.height(thing, width) }
             let frame = CGRect(origin: CGPoint(x: inset.left + line.style.indent, y: inset.top + place.minY + line.words.top), size: size)
-            let view = self.card(look.id, thing, size, field)
+            let view = self.card(look.id, thing, size, type, field)
             if view.frame != frame { view.frame = frame }
             seen.insert(look.id)
             return true
@@ -577,19 +580,19 @@ final class PageThings: NSObject {
         field.cards = cards.values.map { $0.view }
     }
 
-    private func card(_ id: String, _ thing: PageLine.Thing, _ size: CGSize, _ field: PageField) -> UIView {
+    private func card(_ id: String, _ thing: PageLine.Thing, _ size: CGSize, _ type: CGFloat, _ field: PageField) -> UIView {
         let old = cards[id]
-        if let old, old.thing == thing, old.size == size { return old.view }
+        if let old, old.thing == thing, old.size == size, old.type == type { return old.view }
         let look = UIHostingConfiguration { ThingView(id: id, thing: thing, things: self, size: size) }.margins(.all, 0)
         if let old {
             old.view.configuration = look
-            cards[id] = Held(thing: thing, size: size, view: old.view)
+            cards[id] = Held(thing: thing, size: size, type: type, view: old.view)
             return old.view
         }
         let made = look.makeContentView()
         made.backgroundColor = .clear
         field.addSubview(made)
-        cards[id] = Held(thing: thing, size: size, view: made)
+        cards[id] = Held(thing: thing, size: size, type: type, view: made)
         return made
     }
 
