@@ -924,7 +924,7 @@ export function createApp(opts: AppOptions): App {
       const access: McpServerOptions = {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
         refuse: (name, asks, args) => scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined,
-        ...(run ? { askRoutine: () => runRules.askRoutine(run), onResult: (name: string, output: string) => runRules.note(run, name, output) } : {}),
+        ...(run ? { askRoutine: () => runRules.askRoutine(run), onResult: (name: string, output: string) => runRules.note(run, name, output), within: (name: string, output: string) => runRules.pass(run, name, output) } : {}),
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,

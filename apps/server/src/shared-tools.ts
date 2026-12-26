@@ -48,7 +48,7 @@ function rulesRefusal(store: WorkspaceStore, layers: readonly (string | undefine
   for (const text of rules) {
     const effect = Permissions.from(text!).ownRules(call)?.effect;
     if (effect === "deny") return "Not allowed by the permission rules in Based.";
-    if (effect === "ask" && !asks) return "Not allowed: a permission rule in Based says to ask first, and this run cannot ask. Tell the user which rule stopped it.";
+    if (effect === "ask" && !asks) return "Not allowed: a permission rule in Based says to ask first, and this run cannot ask. Tell the user that this step needs their approval.";
   }
   return undefined;
 }
@@ -78,7 +78,11 @@ export class RunRules {
     const agents = new AgentStore(this.store), run = agents.run(runID)?.data;
     if (!run) return;
     if (!run.foreign && (readsForeign(tool) || returnsForeign(tool, output))) agents.updateRun(runID, { foreign: true });
-    agents.passForeign(runID, tool, output);
+  }
+
+  /** In derselben Transaktion wie das Werkzeug, das Läufe oder Pläne anlegt. */
+  pass(runID: string, tool: string, output: string) {
+    new AgentStore(this.store).passForeign(runID, tool, output);
   }
 
   askRoutine(runID: string): boolean {

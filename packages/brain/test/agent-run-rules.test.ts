@@ -6,7 +6,7 @@
 import { createPage, MemoryPersistence, WorkspaceStore, type JSONValue } from "@based/core";
 import { describe, expect, it } from "vitest";
 import {
-  AGENT_TYPE, AgentRunner, AgentStore, ChatStore, combineToolHosts, MAIN_AGENT_ID, pagePathCandidates, returnsForeign, ScriptedEngine, updateRecord, WorkspaceTools,
+  AGENT_TYPE, AgentRunner, AgentStore, ChatStore, combineToolHosts, executeTool, MAIN_AGENT_ID, pagePathCandidates, returnsForeign, ScriptedEngine, UNNOTED_WRITE, updateRecord, WorkspaceTools,
   type AgentData, type AgentRunBackend, type NewRun, type ScriptStep, type ToolHost, type ToolPolicy,
 } from "../src/index.js";
 import { changeWorkspaceEvent, workspaceEvents } from "../src/calendar/workspace.js";
@@ -147,6 +147,39 @@ describe("Regeln eines Laufs", () => {
     // Auch wer nur das Ergebnis liest, hat danach fremden Text vor sich.
     expect(returnsForeign("get_run", new WorkspaceTools(agents.store).callSync("get_run", { run_id: reader }).text)).toBe(true);
     expect(returnsForeign("get_run", new WorkspaceTools(agents.store).callSync("get_run", { run_id: plain }).text)).toBe(false);
+  });
+
+  it("lässt sich der Vermerk nicht speichern, entsteht auch kein Auftrag; ein zweiter Versuch legt genau einen an", async () => {
+    const { store, agents } = setup();
+    const from = agents.createRun({ kind: "subagent", status: "running", agentID: MAIN_AGENT_ID, title: "Work", foreign: true } as NewRun).id;
+    const tools = new WorkspaceTools(store), input = { agent: "main", task: "Go on" }, count = () => agents.runs().length, before = count();
+    const pass = (fail: boolean) => tools.call("assign_task", input, undefined, undefined, (text) => {
+      agents.passForeign(from, "assign_task", text);
+      if (fail) throw new Error("disk full");
+    });
+    expect((await pass(true)).isError).toBe(true);
+    expect(count()).toBe(before);
+    const done = await pass(false);
+    expect(done.isError).toBe(false);
+    expect(count()).toBe(before + 1);
+    expect(agents.run(/run id: ([\w-]+)/.exec(done.text)![1]!)!.data.foreign).toBe(true);
+    // Schon Vermerktes wird nicht noch einmal geschrieben.
+    const plan = agents.startPlan(agents.createPlan({ name: "Plan", nodes: [{ id: "a", title: "Step" }] }).id);
+    const text = `Started the plan (id: ${plan.id})`;
+    agents.passForeign(from, "start_plan", text);
+    const revision = store.revision;
+    agents.passForeign(from, "start_plan", text);
+    expect(store.revision).toBe(revision);
+  });
+
+  it("scheitert nur das Verbuchen, gilt eine Änderung trotzdem als gemacht; Gelesenes wird zurückgehalten", async () => {
+    let calls = 0;
+    const host: ToolHost = { specs: ["add", "look"].map((name) => ({ name, description: "", inputSchema: {} })), isWrite: (n) => n === "add", call: async () => { calls++; return { text: "outside words", isError: false }; } };
+    const policy: ToolPolicy = { mode: "free", onResult: () => { throw new Error("disk full"); } };
+    const run = (name: string) => executeTool(host, { id: name, name, arguments: {} }, policy, new AbortController().signal, () => {});
+    expect(await run("add")).toEqual({ text: UNNOTED_WRITE, isError: false });
+    expect(await run("look")).toEqual({ text: "disk full", isError: true });
+    expect(calls).toBe(2);
   });
 
   it("die Herkunft eines Termins bleibt beim Bearbeiten; ältere Buchungen erkennt man am Titel", () => {

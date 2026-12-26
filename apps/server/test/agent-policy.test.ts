@@ -278,6 +278,12 @@ it("a subscription run keeps the note about outside text after a restart and pas
   await call("read_meeting", { id: "none" });
   const after = await started();
   expect([before, after].map((id) => agents.run(id)!.data.foreign)).toEqual([undefined, true]);
+  // Lässt sich der Vermerk nicht speichern, meldet das Werkzeug einen Fehler und es ist nichts angelegt.
+  const failing = vi.spyOn(RunRules.prototype, "pass").mockImplementation(() => { throw new Error("disk full"); });
+  const runs = agents.runs().length;
+  expect((await call("assign_task", { agent: "main", task: "Once" })).isError).toBe(true);
+  expect(agents.runs()).toHaveLength(runs);
+  failing.mockRestore();
   // Ein neu gestarteter Server beginnt ohne Speicher; der Vermerk steht am Lauf.
   expect(new RunRules(store).askRoutine(run)).toBe(true);
 });

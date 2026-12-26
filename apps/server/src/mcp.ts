@@ -13,7 +13,7 @@ import { PAGE_URI, type Pages } from "./pages.js";
 import type { AssetStore } from "./assets.js";
 import type { DirectHandlers } from "./mcp-direct.js";
 import { shortName } from "./names.js";
-import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap } from "@based/brain";
+import { AgentBrain, AgentStore, AGENT_TYPE, checkArgs, companyPolicies, companyVerdictIn, createToolRequest, defaultMainAgent, getRecord, GUIDE, MAIN_AGENT_ID, mainArgument, mustAsk, pagePathCandidates, Permissions, placeholderRefusal, targetPage, UNNOTED_WRITE, domain, taskRowDatabase, TASK_TYPE, type TaskData, RUN_TYPE, type RunData, PROJECT_TYPE, type ProjectData, type AgentData, type ToolDef, type ToolHost, unwrap } from "@based/brain";
 import { trashedPages, valueCase, type Author, type JSONValue, type WorkspaceStore } from "@based/core";
 
 export { GUIDE } from "@based/brain";
@@ -202,6 +202,8 @@ export interface McpServerOptions {
   askRoutine?: (() => boolean) | undefined;
   /** Antwort eines Werkzeugs, bevor der Client sie sieht. */
   onResult?: ((name: string, output: string) => void) | undefined;
+  /** Schreibt etwas zur Antwort eines schreibenden Werkzeugs, in derselben Transaktion wie das Werkzeug. */
+  within?: ((name: string, output: string) => void) | undefined;
 }
 
 /** Felder, die sagen, wohin etwas geht. Sie stehen in der Vorschau zuerst und nie gekürzt. */
@@ -441,8 +443,11 @@ export function mcpToolHandlers(pages: Pages, opts: McpServerOptions = {}, clien
       }
     }
     // BSD-522: alles, was ein MCP-Client schreibt, gilt als von einem Agenten (Seite „ai“ bzw. „mixed“, Autor je Block).
-    const r = await tools.call(name, args, undefined, opts.appActor ?? client());
-    opts.onResult?.(name, r.text);
+    const within = opts.within;
+    const r = await tools.call(name, args, undefined, opts.appActor ?? client(), within && ((output) => within(name, output)));
+    try { opts.onResult?.(name, r.text); } catch (e) {
+      return !r.isError && def?.write ? text(UNNOTED_WRITE) : fail(`Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
     return r.isError ? fail(r.text) : text(r.text);
   };
   return {

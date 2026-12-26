@@ -830,7 +830,10 @@ export class AgentStore {
       const plan = this.plan(id)?.data;
       if (!plan) continue;
       if (!plan.foreign) this.store.transact("Plan", (tx) => updateRecord<AgentPlanData>(tx, PLAN_TYPE, id, (d) => { d.foreign = true; }), { undoable: false });
-      for (const n of plan.nodes) if (n.runID && this.run(n.runID)?.data.status === "queued") this.updateRun(n.runID, { foreign: true });
+      for (const n of plan.nodes) {
+        const next = n.runID ? this.run(n.runID) : undefined;
+        if (next?.data.status === "queued" && !next.data.foreign) this.updateRun(next.id, { foreign: true });
+      }
     }
   }
 

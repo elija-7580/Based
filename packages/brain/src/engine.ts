@@ -129,6 +129,9 @@ export interface ToolPolicy {
 /** Antwort an das Modell für einen gesammelten Planschritt. */
 export const PLANNED_RESULT = "Plan mode: this change was NOT made. It is recorded as a step of your plan; the user runs the plan after reviewing it. Continue with read-only tools and finish with a short numbered plan.";
 
+/** Eine Änderung ist gemacht, aber ihre Antwort ließ sich nicht verbuchen: kein Fehler, sonst wiederholt das Modell sie. */
+export const UNNOTED_WRITE = "Done. This change is saved, but its details can't be shown right now. Do not repeat it.";
+
 /** Zusatz zum System-Prompt im Plan-Modus. */
 export const PLAN_MODE_PROMPT = "# Plan mode\nYou are in plan mode. Do not change anything yet: use read-only tools to investigate, then propose a short numbered plan. Calls to tools that change something are recorded as plan steps instead of being run; the user reviews the plan and runs it.";
 
@@ -206,7 +209,10 @@ export async function executeTool(host: ToolHost, given: ToolCall, policy: ToolP
     const last = companyVerdict(checked?.call ?? companyCall(call.name, call.arguments), host.isWrite(call.name));
     if (last && (last.effect === "deny" || !needsAsk)) return refused(last.reason);
     const result = await raceAbort(host.call(call.name, call.arguments, signal), signal);
-    await policy.onResult?.(call, result);
+    try { await policy.onResult?.(call, result); } catch (e) {
+      if (signal.aborted || isAbort(e) || result.isError || !host.isWrite(call.name)) throw e;
+      return { text: UNNOTED_WRITE, isError: false };
+    }
     return result;
   } catch (e) {
     if (signal.aborted || isAbort(e)) throw new AbortError();
