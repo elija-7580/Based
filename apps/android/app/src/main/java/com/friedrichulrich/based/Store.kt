@@ -139,6 +139,23 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     val startSteps = mutableStateMapOf<String, StartModel.Step>()
     /** By page. The screens of the lists seen last stay as they were. */
     val lists = mutableStateMapOf<String, ListModel>()
+    /** The list the workspace shows right now: only this one can take a new row. */
+    var listAt by mutableStateOf<String?>(null); private set
+    /** New rows no list could take, by page. They wait there for a hand to send them. */
+    val unsent = mutableStateMapOf<String, List<String>>()
+    fun keepRow(page: String, title: String) { unsent[page] = unsent[page].orEmpty() + title }
+    fun nextRow(page: String): String {
+        val all = unsent[page] ?: return ""
+        if (all.size > 1) unsent[page] = all.drop(1) else unsent.remove(page)
+        return all[0]
+    }
+    /** A new row for a group, or with `top` above all of them. It is never lost, and never lands where it wasn't meant. */
+    fun addRow(page: String, title: String, group: String, top: Boolean) {
+        val now = lists[page]
+        if (now == null || listAt != page || !now.takes(group.takeIf { !top })) { keepRow(page, title); return }
+        haptics.play(Haptics.Kind.Light)
+        call(listOf(Part.list.name, "add", title, if (top) now.sections.firstOrNull { it.title != null }?.id ?: "" else group, top)) { if (it.text == "false") keepRow(page, title) }
+    }
     /** Areas without a screen of their own, by address. */
     val panels = mutableStateMapOf<String, PanelModel>()
     /** Pages with text, also before their first words have arrived. */
@@ -164,7 +181,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.home -> home = (read<HomeModel>(value) ?: return empty).also { settle(part, it.sections) }
             Part.inbox -> inbox = (read<InboxModel>(value) ?: return empty).also { settle(part, it.sections) }
             Part.search -> search = read(value) ?: return empty
-            Part.list -> (read<ListModel>(value) ?: return empty).let { lists[it.page] = it; settleRows(part, it.shown) }
+            Part.list -> (read<ListModel>(value) ?: run { if (empty) listAt = null; return empty }).let { listAt = it.page; lists[it.page] = it; settleRows(part, it.shown) }
             Part.calendar -> calendar = (read<CalendarModel>(value) ?: return empty).also { next -> settleRows(part, next.days.flatMap { it.whole + it.rows }) }
             Part.thread -> (read<ThreadModel>(value) ?: return empty).let { threads[it.page] = it }
             Part.connected -> (read<ConnectedModel>(value) ?: return empty).let { links[it.page] = it }
@@ -201,7 +218,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     }
 
     /** A page that loads again starts from nothing: no sheet may stay that nobody answers. */
-    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; dating = null; asked = emptyMap(); gone = emptyMap() }
+    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; dating = null; asked = emptyMap(); gone = emptyMap(); listAt = null; unsent.clear() }
 
     /** The first start needs no bars and outlives them. Only a page that loads anew ends it. */
     fun endStart() { start = null }
@@ -219,8 +236,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             "list" -> lists.remove(id)
             // A stroke nobody has answered yet waits here for its board.
             "board" -> if (boards[id]?.strokes?.isEmpty() == true) boards.remove(id)
-            // Nor is a comment lost that was written and not sent.
-            "page" -> { if (docs[id]?.draft.isNullOrBlank()) docs.remove(id); links.remove(id) }
+            // Nor is anything lost that was written and not sent.
+            "page" -> { if (docs[id]?.let { it.drafts.isEmpty() && it.refused.isEmpty() } != false) docs.remove(id); links.remove(id) }
         }
     }
 

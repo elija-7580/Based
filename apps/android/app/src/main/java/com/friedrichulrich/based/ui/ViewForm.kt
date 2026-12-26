@@ -51,7 +51,7 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
     val manager = LocalFocusManager.current
     val spots = remember { Spots() }
     val state = rememberLazyListState()
-    /** On its way: a second tap would send another, empty answer. */
+    /** On its way: a second tap would send another, empty answer, and what is changed now would not be in it. */
     var sending by remember { mutableStateOf(false) }
     val sent = form.done != null
     var was by remember { mutableStateOf(sent) }
@@ -89,7 +89,7 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
             }
         }
         form.error?.let { error -> item("error") { Box(Modifier.padding(bottom = 18.dp)) { GroupPiece(true, true) { Wrong(error) } } } }
-        form.questions.distinctBy { it.id }.forEach { question -> item("question/" + question.id) { QuestionCard(shell, question, spots) { manager.clearFocus() } } }
+        form.questions.distinctBy { it.id }.forEach { question -> item("question/" + question.id) { QuestionCard(shell, question, spots, !sending) { manager.clearFocus() } } }
         item("send") {
             Column(Modifier.padding(horizontal = Margin).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
                 MainButton(form.submit ?: "Submit", Modifier.fillMaxWidth().semantics { testTag = "form-submit" }, form.submit != null) { submit() }
@@ -103,7 +103,7 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
 private fun Wrong(text: String) = Trouble(text, Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 16.dp, vertical = 14.dp))
 
 @Composable
-private fun QuestionCard(shell: Shell, question: QuestionsModel.Question, spots: Spots, leave: () -> Unit) {
+private fun QuestionCard(shell: Shell, question: QuestionsModel.Question, spots: Spots, enabled: Boolean, leave: () -> Unit) {
     val store = shell.store
     val choices = question.options?.choices.orEmpty()
     val many = question.options?.many == true
@@ -119,13 +119,13 @@ private fun QuestionCard(shell: Shell, question: QuestionsModel.Question, spots:
                 store.haptics.play(Haptics.Kind.Selection)
                 if (many) store.act(Part.list, "set", question.id, choice.id, on) else store.act(Part.list, "set", question.id, if (on) choice.id else "")
             }) { on, say ->
-                Row(Modifier.fillMaxWidth().selectable(on, role = if (many) Role.Checkbox else Role.RadioButton) { leave(); say(!on) }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().selectable(on, enabled, role = if (many) Role.Checkbox else Role.RadioButton) { leave(); say(!on) }.heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                     Words(choice.label, Modifier.weight(1f))
                     if (on) SignView("checkmark", color = palette.accent)
                 }
             }
         } } }
-        question.items.forEachIndexed { index, item -> val at = choices.size + index; key(item.id) { GroupPiece(at == 0, at == count - 1) { FormRow(shell, Part.list, item, spots, item.disabled != true, false) {} } } }
+        question.items.forEachIndexed { index, item -> val at = choices.size + index; key(item.id) { GroupPiece(at == 0, at == count - 1) { FormRow(shell, Part.list, item, spots, enabled && item.disabled != true, false) {} } } }
         question.error?.let { error -> GroupPiece(count == 1, true) { Wrong(error) } }
         question.help?.let { Words(it, Modifier.padding(horizontal = Margin + 4.dp).padding(top = 8.dp), Type.foot, palette.quiet) }
     }
