@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { drawEverything } from "@based/ui";
 import { useLayoutEffect, useRef } from "react";
 import type { History, Route } from "../shell/router.js";
 
@@ -25,6 +26,11 @@ function restore(saved: ReturnType<typeof position>) {
     window.removeEventListener("keydown", stop, true);
     window.removeEventListener("wheel", stop, true);
   }
+  function later() {
+    // Eine lange Seite zeichnet zuerst nur ihren Anfang. Die gemerkte Stelle kann weiter unten liegen.
+    drawEverything();
+    apply();
+  }
   function apply() {
     let ready = true;
     for (const { selector, index, top, left } of saved) {
@@ -35,7 +41,7 @@ function restore(saved: ReturnType<typeof position>) {
       if (Math.abs(el.scrollTop - top) >= 1 || Math.abs(el.scrollLeft - left) >= 1) ready = false;
     }
     if (ready || performance.now() > deadline) stop();
-    else frame = requestAnimationFrame(apply);
+    else frame = requestAnimationFrame(later);
   }
   window.addEventListener("pointerdown", stop, true);
   window.addEventListener("keydown", stop, true);

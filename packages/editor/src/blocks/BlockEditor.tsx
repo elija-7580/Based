@@ -23,10 +23,9 @@ import { DatabasePicker, MovePicker, PageTargetPicker, type DatabaseRef, type Da
 import { EmbedFrame } from "../ui/EmbedFrame.js";
 import { fetchBookmarkPreview } from "../ui/linkPreview.js";
 import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer, BasedMenuOption } from "@based/ui/astryx";
-import { comboLabel } from "@based/ui";
+import { comboLabel, drawEverything, useSlices } from "@based/ui";
 import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { blockSubs } from "./blockSubs.js";
-import { drawEverything, useSlices } from "./drawing.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
 import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, typedAt, type Caret } from "./controller.js";
@@ -291,10 +290,9 @@ export function BlockEditor(props: PageEditorProps) {
     return () => { cancelAnimationFrame(frame); for (const off of offs) off?.(); };
   }, [props.pages, props.objects]);
 
-  // BSD-101: zu einem Block springen
+  // BSD-101: zu einem Block springen. Mit einem Ziel steht die ganze Seite schon da (`whole` in BlockList).
   useEffect(() => {
     if (!props.focusBlock) return;
-    drawEverything();
     const el = rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(props.focusBlock)}"]`);
     if (!el) return;
     el.scrollIntoView({ block: "center" });
@@ -1780,7 +1778,7 @@ const BlockList = memo(function BlockList({ parent, depth }: { parent: string; d
   const { store, props } = useCtx();
   const kids = useKids(store, parent);
   useNumbering(store, parent);
-  // Lange Seiten: zuerst der Anfang, der Rest nach dem ersten Bild (drawing.ts). Ein Sprungziel braucht gleich alles.
+  // Lange Seiten: zuerst der Anfang, der Rest nach dem ersten Bild (packages/ui/src/drawing.ts). Ein Sprungziel braucht gleich alles.
   const drawn = useSlices(kids.length, { list: parent, whole: props.focusBlock !== undefined });
   let num = 0;
   return (

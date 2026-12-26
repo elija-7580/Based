@@ -2,7 +2,7 @@
 // Blockauswahl (Menge von Block-IDs) und die Ausführung von Befehlen. Die Ansicht meldet ihre Textfelder an; nach
 // jedem Rendern setzt der Controller den ausstehenden Cursor ins DOM.
 import { blockCommands as cmd, plainText, type EditorFocus, type WorkspaceStore } from "@based/core";
-import { drawEverything } from "./drawing.js";
+import { drawEverything } from "@based/ui";
 import { offsetAtPoint, selectionIn, setSelectionIn, textLength } from "./dom.js";
 
 type Listener = () => void;

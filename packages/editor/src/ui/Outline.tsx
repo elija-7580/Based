@@ -3,7 +3,7 @@
 // (`props.format.hideOutline`, wie Swift).
 import { activeHeadingIndex, type WorkspaceStore } from "@based/core";
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { drawEverything } from "../blocks/drawing.js";
+import { drawEverything } from "@based/ui";
 import { OutlineHeadings } from "./outlineHeadings.js";
 
 /** Abstand vom oberen Rand, ab dem eine Überschrift als „erreicht“ gilt (Anteil der Höhe des Sichtbereichs). */

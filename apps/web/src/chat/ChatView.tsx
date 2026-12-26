@@ -3,7 +3,6 @@
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
 import { EmptyDesk } from "../screens/Desk.js";
 import { ChatSchedule } from "./ChatSchedule.js";
-import { drawEverything } from "@based/editor";
 import { useChatScroll } from "./useChatScroll.js";
 import { isGuest } from "../shell/guest.js";
 import { useModel } from "../ai/model.js";
@@ -29,7 +28,7 @@ import { IconButton } from "@astryxdesign/core/IconButton";
 import { List, ListItem } from "@astryxdesign/core/List";
 import type { ChatInfo, CliSession, PermissionMode } from "@based/brain";
 import { BasedInlineName, BasedInlineStatus, BasedMenu, type BasedMenuItem, BasedButton, BasedChip, BasedField, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
-import { StatusCircle } from "@based/ui";
+import { drawEverything, StatusCircle } from "@based/ui";
 import { showMenu } from "@based/ui/native";
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { download } from "../shell/download.js";

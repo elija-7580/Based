@@ -78,7 +78,7 @@ Nicht schneller: eine Seite mit 2 000 Blöcken öffnen (rund 1 250 ms), eine Dat
 WebKitGTK, zweite Runde (26.12.2026; ms bis zum nächsten Bild, vorher → nachher): lange Seite öffnen, erstes Bild 2 616 → 432
 (alle 2 000 Blöcke 2 616 → 1 714), Chat mit 200 Nachrichten 3 592 → 136 (alle 3 592 → 3 160), Enter 264 → 109, Löschtaste
 222 → 122, Dialog auf langer Seite schließen 2 874 → 541. Tippen blieb gleich (Seite rund 40, Chat rund 85). Lange Listen
-zeichnen zuerst den sichtbaren Teil (`packages/editor/src/blocks/drawing.ts`); wer das ganze DOM braucht, ruft `drawEverything()`.
+zeichnen zuerst den sichtbaren Teil (`packages/ui/src/drawing.ts`); wer das ganze DOM braucht, ruft `drawEverything()`.
 
 Bereiche wechseln und durch Listen gehen, WebKitGTK, rund 5 400 Seiten (26.12.2026, vorher → nachher; Ziel 100 ms je Wechsel,
 50 ms je Taste). Zwei Läufe, wo zwei Werte stehen:

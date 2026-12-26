@@ -34,3 +34,20 @@ it("asks once, in the running answer, and answers exactly that request after its
     expect(onAnswer).toHaveBeenCalledWith("approval-7", false);
   } finally { root.unmount(); host.remove(); vi.unstubAllGlobals(); }
 });
+
+it("ein langes Gespräch steht ohne `chat` (CLI, Coding) gleich ganz da, im Chat zuerst mit den neuesten Nachrichten", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const items = foldTranscript(Array.from({ length: 20 }, (_, i) => turn(`note ${i}`, true)).flat()).items;
+  const shown = (chat?: string) => {
+    const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+    try {
+      flushSync(() => root.render(<ChatMessages chat={chat} items={items} running={false} empty={null} approvals={[]} onRetry={() => undefined} onAnswer={() => undefined} />));
+      return host.querySelectorAll('[data-testid="user-message"], [data-testid="assistant-message"]').length;
+    } finally { root.unmount(); host.remove(); }
+  };
+  try {
+    expect(shown()).toBe(40);
+    expect(shown("c1")).toBe(8);
+  } finally { vi.unstubAllGlobals(); }
+});

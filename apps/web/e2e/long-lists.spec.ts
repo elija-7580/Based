@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Lange Seiten und lange Chats zeichnen zuerst, was ins Fenster passt, den Rest gleich danach (packages/editor/src/blocks/
+// Lange Seiten und lange Chats zeichnen zuerst, was ins Fenster passt, den Rest gleich danach (packages/ui/src/
 // drawing.ts). Suche, Sprungmarken, Auswahl, Drucken und die Rollstelle dürfen davon nichts merken.
 import { expect, test, type Page } from "@playwright/test";
 
@@ -85,6 +85,17 @@ test("ein Link auf einen späten Block springt dorthin", async ({ page }) => {
   const { id, blocks } = await longPage(page);
   const target = blocks[BLOCKS - 100]!;
   await firstFrame(page, `page-${id}/${target}`, LINES);
+  const block = page.locator(`[data-block-id="${target}"]`);
+  await expect(block).toBeInViewport();
+  await expect(block).toHaveClass(/bx2-flash/);
+});
+
+test("ein Sprung auf der schon offenen Seite trifft auch, was noch nicht gezeichnet ist", async ({ page }) => {
+  await ready(page);
+  const { id, blocks } = await longPage(page);
+  const target = blocks[BLOCKS - 100]!;
+  // Gleich nach dem ersten Bild, wie ein Treffer aus ⌘K
+  expect(await firstFrame(page, `page-${id}`, LINES, `location.hash = "page-${id}/${target}"`)).toBeLessThan(BLOCKS / 2);
   const block = page.locator(`[data-block-id="${target}"]`);
   await expect(block).toBeInViewport();
   await expect(block).toHaveClass(/bx2-flash/);

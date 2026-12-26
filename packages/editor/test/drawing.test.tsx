@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { drawEverything, FIRST_DRAWN, nextSlice, useSlices } from "../src/blocks/drawing.js";
+import { drawEverything, FIRST_DRAWN, nextSlice, useSlices } from "../../ui/src/drawing.js";
 
 let root: Root, drawn: number, holds: string[];
 function List({ count, list = "a", whole = false }: { count: number; list?: string; whole?: boolean }) {
@@ -41,6 +41,18 @@ test("wer alles braucht, bekommt es sofort", async () => {
   expect(drawn).toBe(2400);
   await draw(<List count={2000} list="b" whole />);
   expect(drawn).toBe(2000);
+});
+
+test("ein Sprungziel auf der schon offenen Liste: alles steht, bevor der Effekt danach sucht", async () => {
+  let seen = 0;
+  const Jump = ({ to }: { to?: string }) => {
+    useEffect(() => { if (to) seen = drawn; }, [to]);
+    return <List count={2000} whole={to !== undefined} />;
+  };
+  await draw(<Jump />);
+  expect(drawn).toBe(FIRST_DRAWN);
+  await draw(<Jump to="b1500" />);
+  expect(seen).toBe(2000);
 });
 
 test("Drucken zeichnet den Rest vorher", async () => {

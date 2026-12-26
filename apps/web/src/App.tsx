@@ -311,6 +311,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   const hasOutline = useShell(client, (s) => !!s.outline);
   const lacksHome = !guest && !ai && wantsHome && !homePage && ready && !welcome && !homeEmpty;
   const existing = useShell(client, (s) => (lacksHome && s.outline ? fallbackHomePage(s.outline, s.titles) : undefined));
+  // Ging das Anlegen schief, versucht es jede Änderung an der Gliederung noch einmal; sonst liest die App sie nicht.
+  const retryHome = useShell(client, (s) => (lacksHome ? s.outline : undefined));
   useEffect(() => {
     if (!lacksHome || !hasOutline || creatingHome.current) return;
     if (existing) {
@@ -324,7 +326,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       .then((id) => { if (id && startPage.get() === homeChoice && !startPage.cleared()) startPage.set(id, "fallback"); })
       .catch(() => undefined)
       .finally(() => { creatingHome.current = false; });
-  }, [lacksHome, hasOutline, existing, client, homeChoice, syncState]);
+  }, [lacksHome, hasOutline, existing, retryHome, client, homeChoice, syncState]);
   // Beim Verbinden mit einem Server, auf dem schon Seiten liegen, fällt die unberührte Willkommensseite weg
   // (worker/welcomePage.ts): dann ist auch der Einstieg vorbei, sonst wartete Home auf eine Seite, die es nicht gibt.
   const welcomeGone = useShell(client, (s) => !!welcome && s.ready && !!s.outline && !s.outline.nodes[welcome.page]);

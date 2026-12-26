@@ -9,6 +9,7 @@ import type { ObjectMentionRef } from "@based/editor";
 import { useRestoreFocus } from "../shell/restoreFocus.js";
 import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
 import { Icon, type IconName } from "../icons.js";
+import { useShell } from "../shell/shellState.js";
 import { aiSetting } from "../shell/ai.js";
 import { diagnosticsLog } from "../shell/diagnostics.js";
 import { NAV, navAvailable, matchCommands, type NavCommand } from "../shell/sidebarNav.js";
@@ -212,6 +213,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
 
   const pages: QuickFindHit[] = q ? hits ?? [] : recent.filter((r) => titles.has(r.id)).slice(0, desktop && onCommand ? 3 : places ? 5 : 8).map((r) => ({ pageID: r.id, title: titles.get(r.id)!, path: "", kind: outline?.nodes[r.id]?.kind ?? "page" }));
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
+  useShell(client, (s) => (onCommand ? s.agents : undefined)); // „Assign a task to …“ und laufende Läufe stehen unter den Befehlen
   // 11.12.2026: „Hand to the main agent: …“ stand bei jeder Suche mit drei Wörtern ganz oben, über den Seiten, und Enter
   // gab die Suche an den Agenten statt die gefundene Seite zu öffnen. Er kommt nur, wenn die Suche nichts gefunden hat.
   // Etappe 1 (12.12.2026): ein eingefügter Link (`based://…`, App-Adresse mit `#…`) öffnet das Ding direkt.

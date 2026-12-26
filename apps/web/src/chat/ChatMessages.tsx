@@ -17,10 +17,9 @@ import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
 import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import { useSlices } from "@based/editor";
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
-import { StatusCircle } from "@based/ui";
+import { StatusCircle, useSlices } from "@based/ui";
 import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
 import { ChatRequests } from "./ChatRequests.js";
 import type { StoreClient } from "../worker/client.js";
@@ -464,7 +463,7 @@ export function ChatMessages({ chat, items, running, reconnecting = false, resum
   title?: ((id: string) => string | undefined) | undefined;
   /** „Undo“ an Agenten-Aktionen; ohne: kein Knopf (z. B. Coding-Sitzungen, die nicht in den Workspace schreiben). */
   undo?: ToolUndo | undefined;
-  /** Kennung des Gesprächs: Ein anderes wird wieder von unten her gezeichnet. */
+  /** Kennung eines Gesprächs, das am Ende aufgeht: Es wird von unten her gezeichnet. Ohne: alles auf einmal. */
   chat?: string | undefined;
   items: readonly TranscriptItem[];
   running: boolean;
@@ -497,7 +496,8 @@ export function ChatMessages({ chat, items, running, reconnecting = false, resum
   // Ein langes Gespräch steht zuerst mit den neuesten Nachrichten da; die älteren kommen gleich danach darüber dazu,
   // ohne dass sich das Sichtbare bewegt (WebKit hält die Rollstelle nicht selbst).
   const list = useRef<HTMLDivElement>(null);
-  const drawn = useSlices(items.length, { list: chat, first: FIRST_MESSAGES, hold: () => holdPlace(list.current) });
+  // Ohne `chat` rollt niemand ans Ende (Gespräche der CLIs, Coding): die beginnen oben und stehen gleich ganz da.
+  const drawn = useSlices(items.length, { list: chat, first: FIRST_MESSAGES, whole: chat === undefined, hold: () => holdPlace(list.current) });
   const from = Math.max(0, items.length - drawn);
   return (
     <BusyContext.Provider value={actions?.busy ?? false}>

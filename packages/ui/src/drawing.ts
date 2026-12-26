@@ -4,7 +4,8 @@
 // Lange Listen in Etappen zeichnen: zuerst, was ins Fenster passt, der Rest nach dem ersten Bild in kleinen Stücken.
 // Eine Seite mit 2 000 Blöcken stand in WebKit sonst erst nach gut einer Sekunde da. Am Ende steht alles im DOM – Suchen
 // in der Seite, Auswahl, Sprungmarken, Drucken und Vorleser brauchen das. Wer vorher schon alles braucht, ruft
-// `drawEverything()`; das zeichnet den Rest sofort.
+// `drawEverything()`; das zeichnet den Rest sofort – aus einem Ereignis oder Bild heraus. In einem Effekt darf React nicht
+// sofort zeichnen, dort hilft `whole`.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
@@ -48,7 +49,7 @@ interface Slices {
   list: string | undefined;
   /** So viele stehen im ersten Bild. */
   first?: number;
-  /** Von Anfang an alle, z. B. für ein Sprungziel. */
+  /** Alle auf einmal, z. B. für ein Sprungziel; gilt auch, wenn es erst später wahr wird. */
   whole?: boolean;
   /** Läuft vor jedem Stück; was es zurückgibt, läuft danach vor dem Bild. Hält z. B. die Rollstelle. */
   hold?: () => (() => void) | undefined;
@@ -63,6 +64,10 @@ export function useSlices(count: number, { list, first = FIRST_DRAWN, whole = fa
     // Beim ersten Mal und nach „leer“ (noch am Laden) neu anfangen; wird die Liste nur leer, bleibt es, wie es ist.
     drawn = count === 0 ? Infinity : start();
     setState({ list, empty: count === 0, drawn });
+  } else if (whole && drawn < count) {
+    // Ein Sprungziel auf der schon offenen Liste: alles steht, bevor jemand danach sucht.
+    drawn = Infinity;
+    setState({ ...state, drawn });
   }
   const open = drawn < count;
   const size = useRef(first);
