@@ -148,6 +148,24 @@ data class GraphView(val k: Float, val x: Float, val y: Float) {
 /** A name and where it stands, seen from its circle. */
 data class GraphTag(val node: Int, val text: String, val strong: Boolean, val dx: Float, val dy: Float, val width: Float, val height: Float)
 
+/** The page at a point of the screen, or -1. The finger means what it lies on: a name counts before the circle beside it, then
+ *  the nearest circle. A finger is wide, so around both there is a little more, and in the crowd the nearest one counts. */
+fun graphHit(net: GraphNet, view: GraphView, names: List<Pair<Int, GraphBox>>, x: Float, y: Float): Int {
+    names.firstOrNull { it.second.contains(x, y) }?.let { return it.first }
+    var best = -1
+    var nearest = Float.MAX_VALUE
+    for (node in net.ids.indices) {
+        val dx = view.placeX(net.x[node]) - x
+        val dy = view.placeY(net.y[node]) - y
+        if (abs(dx) >= 60 || abs(dy) >= 60) continue
+        val away = sqrt(dx * dx + dy * dy) - net.sizes[node] * view.dots
+        if (away < nearest) { nearest = away; best = node }
+    }
+    if (nearest < 10) return best
+    names.firstOrNull { it.second.inset(-4f, -6f).contains(x, y) }?.let { return it.first }
+    return if (nearest < 24) best else -1
+}
+
 /** What the names of one picture depend on. `x` and `y` are the pages on the screen, `seen` those in the picture. */
 class GraphNaming(
     val net: GraphNet, val view: GraphView, val x: FloatArray, val y: FloatArray, val seen: IntArray, val area: GraphBox,

@@ -42,6 +42,7 @@ import com.friedrichulrich.based.model.GraphModel
 import com.friedrichulrich.based.model.GraphNet
 import com.friedrichulrich.based.model.GraphTag
 import com.friedrichulrich.based.model.GraphView
+import com.friedrichulrich.based.model.graphHit
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -63,7 +64,7 @@ internal class GraphField(
     private val feel: (Haptics.Kind) -> Unit, private val act: (name: String, id: String) -> Unit,
 ) {
     private class Name(val id: String, val tag: GraphTag) { var alpha by mutableFloatStateOf(0f) }
-    private class Tap(val id: String, val at: Offset, val time: Long)
+    private class Tap(val id: String, val at: Offset, val time: Long, val view: GraphView)
     private class Moved(val fromX: Float, val fromY: Float, val toX: Float, val toY: Float)
     /** A page under a finger that stays. Its menu opens there. */
     class Held(val id: String, val title: String, val at: Offset)
@@ -313,23 +314,11 @@ internal class GraphField(
         sync()
     }
 
-    /** The page at a point, or -1. A finger is wide: in the crowd the nearest one counts, and a name belongs to its page. */
+    /** The page at a point, or -1. */
     private fun page(at: Offset): Int {
         val net = net ?: return -1
-        val x = at.x / density
-        val y = at.y / density
-        var best = -1
-        var nearest = Float.MAX_VALUE
-        for (node in net.ids.indices) {
-            val dx = view.placeX(net.x[node]) - x
-            val dy = view.placeY(net.y[node]) - y
-            if (abs(dx) >= 60 || abs(dy) >= 60) continue
-            val away = Offset(dx, dy).getDistance() - net.sizes[node] * view.dots
-            if (away < nearest) { nearest = away; best = node }
-        }
-        if (nearest < 10) return best
-        if (shown?.shot?.net === net) names.firstOrNull { box(it, net).inset(-4f, -6f).contains(x, y) }?.let { return it.tag.node }
-        return if (nearest < 24) best else -1
+        val tags = if (shown?.shot?.net === net) names.map { it.tag.node to box(it, net) } else emptyList()
+        return graphHit(net, view, tags, at.x / density, at.y / density)
     }
 
     /** The page under a finger, before a net that waited takes the place of the one that was touched. */
@@ -339,11 +328,12 @@ internal class GraphField(
         val old = last
         last = null
         val near = old != null && (old.at - at).getDistance() < 30 * density
-        // The first tap may have moved the page out from under the finger.
-        if (old != null && near && old.id.isNotEmpty() && time - old.time < 450) { choose(old.id); return }
+        // The first tap may have moved the page out from under the finger. Where nothing moved, another page under it is another tap.
+        val same = old != null && (id.isEmpty() || id == old.id || view != old.view)
+        if (old != null && near && same && old.id.isNotEmpty() && time - old.time < 450) { choose(old.id); return }
         // Twice on a page opens it, twice beside one comes closer.
         if (id.isEmpty() && old != null && near && time - old.time < 300) { zoom(2.2f, at); return }
-        last = Tap(id, at, time)
+        last = Tap(id, at, time, view)
         if (id.isNotEmpty()) choose(id) else if (pickedID != null) { feel(Haptics.Kind.Selection); act("tap", "") }
     }
 

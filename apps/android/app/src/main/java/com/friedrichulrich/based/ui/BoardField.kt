@@ -586,6 +586,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     }
 
     private fun down(event: MotionEvent) {
+        // The first word went unanswered. Without a place no finger counts, so ask once more.
+        if (looked == 0 && blind) greet()
         parent?.requestDisallowInterceptTouchEvent(true)
         // Every place on its way arrives alone and none is left out, also where the finger ends where it began.
         requestUnbufferedDispatch(event)
@@ -633,6 +635,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
             if (mid.far(begin) < slop && abs(far - beginSpread) < slop) return
             pushing = true
             mayTap = false
+            // Moved in between, two taps are no double tap: the same point is another place on the board now.
+            last = null
             halt()
             moves = true
             middle = mid
@@ -719,6 +723,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
             drag.begun = true
             // It is no tap any more, however short it stays.
             mayTap = false
+            last = null
             store.haptics.play(Haptics.Kind.Soft)
             say("down", listOf(drag.start), drag.grab)
         }
@@ -831,6 +836,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         val count = doc.ask(id)
         tell("stroke", stroke.word(doc.id)) { answer ->
             if (!doc.isAsked(id, count) || doc.strokes.none { it.id == id }) return@tell
+            // Taken back before it lay on the board: gone, and nothing went wrong.
+            if (answer.text == "undone") { doc.drop(id); redrawn(null); clear(); return@tell }
             when ((answer as? JsonPrimitive)?.booleanOrNull) {
                 false -> { doc.drop(id); store.haptics.play(Haptics.Kind.Warning); redrawn(null); clear() }
                 // It comes as an object. If it doesn't, it was taken back in the meantime.
