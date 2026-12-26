@@ -3,7 +3,7 @@
   "totals": {
     "px": 117,
     "button": 227,
-    "astryx": 145
+    "astryx": 144
   },
   "files": {
     "apps/web/src/assets.css": {
@@ -101,7 +101,7 @@
       "px": 2
     },
     "apps/web/src/components/history.css": {
-      "px": 4
+      "px": 3
     },
     "apps/web/src/components/teamspaces.css": {
       "px": 2
@@ -110,7 +110,7 @@
       "astryx": 15
     },
     "apps/web/src/desktop/BackupsGroup.tsx": {
-      "astryx": 4
+      "astryx": 3
     },
     "apps/web/src/desktop/LocalServerSection.tsx": {
       "astryx": 4
@@ -178,6 +178,9 @@
     },
     "apps/web/src/shell/GuestRevoked.tsx": {
       "astryx": 3
+    },
+    "apps/web/src/shell/breadcrumbs.css": {
+      "px": 1
     },
     "apps/web/src/styles.css": {
       "px": 18
