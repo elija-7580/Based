@@ -394,7 +394,7 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   (`apps/web/src/shell/SyncDenied.tsx`, Baustein `BasedInlineStatus`), nicht nur in den Einstellungen: „Sign in
   again…“ führt nach Settings → Sync & server und öffnet dort den Dialog (ohne Konto: „Reconnect…“).
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
-  Anmeldename: nach 30 Fehlversuchen in 10 Minuten (über alle Namen: 300) nimmt der Server so lange keine neue
+  Anmeldename: nach 30 Fehlversuchen in 10 Minuten (über alle Namen: 100) nimmt der Server so lange keine neue
   Anmeldung von unbekannten Adressen an (`429`). Ausgenommen sind Adressen, von denen in den letzten 30 Tagen seit dem
   Start eine gültige Anmeldung kam (nie lokale und private, dahinter könnte ein Proxy stehen); dort gilt nur die Sperre je Adresse. Angemeldete Geräte zählen auch bei heiklen
   Änderungen für sich, und ein Wiederherstellungs-Code geht auch während dieser Grenze.

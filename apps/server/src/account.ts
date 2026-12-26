@@ -34,7 +34,7 @@ const KEY_BYTES = 32;
 export const ACCOUNT_FAILURE_LIMIT = 30;
 export const ACCOUNT_FAILURE_WINDOW_MS = 10 * 60_000;
 /** Grenze über alle Namen: jede Prüfung kostet Rechenzeit, auch für Namen, die es nicht gibt. */
-export const TOTAL_FAILURE_LIMIT = 300;
+export const TOTAL_FAILURE_LIMIT = 100;
 
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 const derive = (password: string, salt: Buffer, p: { N: number; r: number; p: number }) => scryptSync(password.normalize("NFKC"), salt, KEY_BYTES, { ...p, maxmem: 256 * p.N * p.r });
