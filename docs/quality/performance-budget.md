@@ -81,18 +81,18 @@ WebKitGTK, zweite Runde (26.12.2026; ms bis zum nächsten Bild, vorher → nachh
 zeichnen zuerst den sichtbaren Teil (`packages/ui/src/drawing.ts`); wer das ganze DOM braucht, ruft `drawEverything()`.
 
 Bereiche wechseln und durch Listen gehen, WebKitGTK, rund 5 400 Seiten (26.12.2026, vorher → nachher; Ziel 100 ms je Wechsel,
-50 ms je Taste). Zwei Läufe, wo zwei Werte stehen:
+50 ms je Taste). Die Wechsel sind gegen main d2a5a5da gemessen (mit PR 428 und 431), Median aus fünf, zwei Läufe:
 
 | Handlung | vorher | nachher |
 | --- | --- | --- |
-| Einstellungen öffnen / von dort nach Home | 129–141 / 230–263 | 83–89 / 127–157 |
-| Bibliothek öffnen / von dort nach Home | 278–348 / 151–217 | 149–155 / 109–136 |
-| Inbox / Kalender | 198–266 / 194–201 | 132–149 / 112–122 |
-| Chat / Aufgaben / Agents / Mail | 125–164 / 97–107 / 128–164 / 101–112 | 85–94 / 57–70 / 78–89 / 52–72 |
-| Home: Pfeiltaste, E | 240–282, 169 | 24–34, 33 |
-| Inbox: erste Pfeiltaste | 104 | 31–38 |
+| Einstellungen öffnen / von dort nach Home | 98–103 / 183–188 | 65–69 / 95–101 |
+| Bibliothek öffnen / von dort nach Home | 256–259 / 184–185 | 107–130 / 95–101 |
+| Inbox / Kalender | 183–254 / 166–176 | 96–103 / 95–123 |
+| Chat / Aufgaben / Agents / Mail | 118–124 / 96–103 / 115–123 / 91–93 | 72–74 / 48–66 / 78 / 42–45 |
+| Home: Pfeiltaste, E (vor PR 428 gemessen) | 240–282, 169 | 24–34, 33 |
+| Inbox: erste Pfeiltaste (vor PR 428 gemessen) | 104 | 31–38 |
 
-Über dem Ziel bleiben Home, Inbox, Bibliothek und Kalender. Ändert der Sync einen fremden Titel, zeichnet nur noch neu, wer
+Knapp über dem Ziel bleiben die Bibliothek und zeitweise der Kalender; Home und Inbox liegen am Ziel. Ändert der Sync einen fremden Titel, zeichnet nur noch neu, wer
 ihn zeigt (`apps/web/src/shell/shellState.tsx`; Inbox 354 → 1 Komponenten). „Langsame Eingaben“ in der Diagnose sind in
 WebKit nicht immer echt: Eine Taste ohne sichtbare Wirkung (gehaltenes ⌘) galt bis zum nächsten Bild als laufend. Seitdem
 fordert `shell/hangs.ts` nach jeder Eingabe ein Bild an.
