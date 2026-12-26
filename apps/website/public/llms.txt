@@ -13,7 +13,7 @@ Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://gi
 - Based Notes is a private beta that hasn't opened yet. There is a waitlist and no public download.
 - Based Notes runs on macOS 13 or later and in the browser. The iPhone and Apple Watch apps are in internal testing.
 - The Based Notes server runs in Docker on a machine you own. There is no hosted version.
-- Based Notes keeps the whole workspace on each device and on your own server. The server can read the workspace, so Based Notes is not end-to-end encrypted.
+- Based Notes keeps your pages and databases on each of your devices and on your own server. Files are fetched when you open them, and mail stays on the server. The server can read the workspace, so Based Notes is not end-to-end encrypted.
 - Based Notes connects to Gmail, iCloud, Fastmail and other accounts with IMAP. Microsoft 365 with modern sign-in doesn't work yet.
 - Agents in Based Notes read and draft on their own. Sending a mail always needs a person's approval.
 - Agents in Based Notes run on your own Claude or ChatGPT subscription, on API keys or on local models through Ollama.

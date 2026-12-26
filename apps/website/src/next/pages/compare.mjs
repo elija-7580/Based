@@ -10,7 +10,7 @@ import { crossout } from "../lib/paper.mjs";
 
 export const CHECKED = "24 December 2026";
 const D = "2026-12-24";
-const OURS = { price: PRICE.line, host: "Your own server with Docker. There is no hosted version.", offline: "Every device holds the whole workspace: all rows, views and formulas.", licence: "AGPL-3.0, the whole app.", agents: "Agents on your server that work on mail, tasks, pages and calendar, and ask before they send or delete.", ai: "Your Claude or ChatGPT subscription, an API key or a local model. Based sells no credits.", maturity: "A private beta by one person. Expect rough edges." };
+const OURS = { price: PRICE.line, host: "Your own server with Docker. There is no hosted version.", offline: "Every device holds all pages and databases, with rows, views and formulas. Files are fetched when you open them.", licence: "AGPL-3.0, the whole app.", agents: "Agents on your server that work on mail, tasks, pages and calendar, and ask before they send or delete.", ai: "Your Claude or ChatGPT subscription, an API key or a local model. Based sells no credits.", maturity: "A private beta by one person. Expect rough edges." };
 
 const C = [
   {
@@ -20,7 +20,7 @@ const C = [
     rows: [
       ["Hosting", "Notion's cloud.", OURS.host],
       ["Offline", "Desktop and mobile apps, for pages you mark. Databases bring the first 50 rows of the first view.", OURS.offline],
-      ["Page history", "7 days on Free, 30 on Plus, 90 on Business, longer on Enterprise.", "Kept without an end date."],
+      ["Page history", "7 days on Free, 30 on Plus, 90 on Business, longer on Enterprise.", "No end date. After a day one version per hour is kept, after a week one per day, after 90 days one per week."],
       ["AI", "Included in Business and Enterprise with a monthly credit allowance per seat. More credits cost $10 per 1,000.", OURS.ai],
       ["Export", "HTML, Markdown and CSV. Notion says you can't instantly recreate a workspace from its export.", "Markdown, HTML, PDF, Word, CSV, and a lossless archive that Based reads back."],
       ["Source code", "Closed.", OURS.licence],
