@@ -334,6 +334,8 @@ a.plan-tile:hover { background: var(--surface-raised); }
   .agents-col.agents-who { grid-column: 1 / -1; flex-direction: row; align-items: center; overflow: auto hidden; padding: var(--space-2) var(--space-4); }
   .agents-list { flex-direction: row; margin: 0; padding: 0; border-top: 0; }
   .agents-who .based-choice { flex: none; width: 8.5rem; }
+  /* „New agent“ füllt den Rest der Zeile. Mit eigener voller Breite lief sie immer über, und WebKit schob einen Rollbalken ein. */
+  .agents-who > .tree-row { flex: 1 0 auto; width: auto; }
   .agents-col.agents-tasks { border-inline-start: 0; }
   .agents-col:is(.agents-tasks, .agents-preview) { border-top: 1px solid var(--line); }
 }
@@ -350,6 +352,7 @@ a.plan-tile:hover { background: var(--surface-raised); }
   .agents-who { flex-direction: row; overflow: auto hidden; padding: var(--space-2) var(--space-3); }
   .agents-list { flex-direction: row; margin: 0; padding: 0; border-top: 0; }
   .agents-who .based-choice { flex: none; width: 10rem; }
+  .agents-who > .tree-row { flex: 1 0 auto; width: auto; }
   .agents-view[data-front] .agents-who { display: none; }
   .agents-view[data-front] .agents-grid { grid-template-rows: minmax(0, 1fr); }
 }
