@@ -1,7 +1,7 @@
 // ADR 0016 (E2/E3): Zustand eines Block-Editors außerhalb von React – Fokus-Manager (Cursor = Block + Offsets),
 // Blockauswahl (Menge von Block-IDs) und die Ausführung von Befehlen. Die Ansicht meldet ihre Textfelder an; nach
 // jedem Rendern setzt der Controller den ausstehenden Cursor ins DOM.
-import { blockCommands as cmd, plainText, type EditorFocus, type WorkspaceStore } from "@based/core";
+import { blockCommands as cmd, type EditorFocus, type WorkspaceStore } from "@based/core";
 import { offsetAtPoint, selectionIn, setSelectionIn, textLength } from "./dom.js";
 
 type Listener = () => void;
@@ -44,11 +44,6 @@ export function textDelta(old: string, next: string): TextDelta {
 export class EditorController {
   caret: Caret | undefined;
   private pending = false;
-  /**
-   * Fremde Änderungen an diesem Feld, die noch nicht gezeichnet sind: Im DOM steht die Schreibmarke noch an der Stelle
-   * im alten Text. `seen`: wo; steht sie unverändert dort, gilt `caret`.
-   */
-  private behind: { id: string; seen: { from: number; to: number } | undefined; deltas: { delta: TextDelta; stay: boolean }[] } | undefined;
   /** Wunsch-x beim Wechsel mit ↑/↓ und die Kante, an der der Cursor landen soll. */
   private pendingPoint: { x: number; edge: "first" | "last" } | undefined;
   selected: readonly string[] = [];
@@ -114,7 +109,6 @@ export class EditorController {
     const from = Math.min(this.caret.from, len), to = Math.min(this.caret.to, len);
     if (el.ownerDocument.activeElement !== el) el.focus({ preventScroll: true });
     setSelectionIn(el, from, to);
-    if (this.behind?.id === this.caret.id) this.behind.seen = selectionIn(el);
     this.pending = false;
     scrollIntoViewIfNeeded(el);
   }
@@ -124,7 +118,6 @@ export class EditorController {
    * gewechselt): den Cursor wieder setzen, wenn er in diesem Block steht und der Fokus nicht woanders ist.
    */
   restore(id: string) {
-    if (this.behind?.id === id) this.behind = undefined; // jetzt gezeichnet
     if (!this.caret || this.caret.id !== id) return;
     const el = this.editables.get(id);
     if (!el || !el.isConnected) return;
@@ -145,12 +138,8 @@ export class EditorController {
     const c = focused ? this.readCaret(id) : this.caret?.id === id ? this.caret : undefined;
     if (!c) return;
     const map = (pos: number) => shiftOffset(pos, delta, stay);
-    if (focused) {
-      this.pending = true;
-      if (this.behind?.id !== id) this.behind = { id, seen: selectionIn(el), deltas: [] };
-      this.behind.deltas.push({ delta, stay });
-    }
     this.caret = { id, from: map(c.from), to: map(c.to) };
+    if (focused) this.pending = true;
   }
 
   /** Zuletzt gezeichneter Text je Feld: Ausgangsstand, wenn eine fremde Änderung ankommt. */
@@ -158,6 +147,9 @@ export class EditorController {
 
   /** Der Text des Blocks kam von außen (anderes Fenster, Sync, Agent): die Schreibmarke bleibt an ihrer Stelle im Satz. */
   textArrived(id: string, next: string) {
+    // Mit Echtzeit-Text kommt der Text über Yjs, und die Schreibmarke ist schon mitgewandert (`shiftCaret`). Der Record
+    // vom Server hinkt hinterher: An ihm verschoben, landete das Getippte ein paar Zeichen zu weit links.
+    for (const live of this.store.liveText) if (live(id)) return;
     const old = this.shown.get(id);
     if (this.caret?.id !== id || old === undefined || old === next) return;
     // `stay`: schreiben beide am selben Ende, bleiben zwei Wörter – sonst wechselten sich die Buchstaben ab
@@ -171,21 +163,8 @@ export class EditorController {
     if (!el) return undefined;
     const s = selectionIn(el);
     if (!s) return this.caret?.id === id ? this.caret : { id, from: 0, to: 0 };
-    const behind = this.unseen(id);
-    if (behind && this.caret?.id === id && behind.seen?.from === s.from && behind.seen.to === s.to) return this.caret;
-    this.caret = { id, from: this.inText(id, s.from), to: this.inText(id, s.to) };
+    this.caret = { id, from: s.from, to: s.to };
     return this.caret;
-  }
-
-  private unseen(id: string) {
-    if (this.behind?.id !== id) return undefined;
-    if (this.shown.get(id) === plainText(this.store.blocks.get(id)?.text)) this.behind = undefined;
-    return this.behind;
-  }
-
-  /** Eine Stelle im gezeichneten Feld als Stelle im Text: Fremdes, das noch nicht gezeichnet ist, zählt mit. */
-  inText(id: string, offset: number): number {
-    return (this.unseen(id)?.deltas ?? []).reduce((at, d) => shiftOffset(at, d.delta, d.stay), offset);
   }
 
   /** Fokus nach einem Befehl übernehmen (Schreibmarke, Textauswahl oder ausgewählter Block). */
