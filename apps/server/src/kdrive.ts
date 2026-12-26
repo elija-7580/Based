@@ -56,6 +56,12 @@ const MESSAGES: Record<number, string> = {
   507: "kDrive is full.",
 };
 
+/** Nur damit lehnt kDrive das Schreiben ab, wenn jemand die Datei im selben Moment ändert. */
+export function strongTag(file: KDriveFile): string {
+  if (!file.etag) throw new KDriveError("kDrive did not say which version of the file this is, so it cannot be changed safely. Nothing was saved. Create a new file instead.", 412);
+  return file.etag;
+}
+
 export class KDriveClient {
   private readonly origin: string;
   constructor(private readonly login: KDriveLogin, private readonly request: typeof fetch = fetch) { this.origin = kDriveOrigin(login.driveID); }
@@ -101,9 +107,13 @@ export class KDriveClient {
     return { bytes: await limited(res, max), type: res.headers.get("content-type") ?? "application/octet-stream", ...(/^"[^"]*"$/.test(etag) ? { etag } : {}) };
   }
 
-  /** Neue Datei. Gibt es den Namen schon, bleibt die vorhandene unberührt, auch wenn der Dienst die Bedingung übergeht. */
-  async create(path: string, bytes: Uint8Array, type: string, signal?: AbortSignal): Promise<void> {
+  /**
+   * Neue Datei. Gibt es den Namen schon, bleibt die vorhandene unberührt, auch wenn der Dienst die Bedingung übergeht.
+   * `mayWrite` läuft direkt vor dem Schreiben und wirft, wenn es inzwischen nicht mehr erlaubt ist.
+   */
+  async create(path: string, bytes: Uint8Array, type: string, signal?: AbortSignal, mayWrite?: () => void): Promise<void> {
     await this.free(path, signal);
+    mayWrite?.();
     await this.send("PUT", path, { body: bytes, headers: { "Content-Type": type, "If-None-Match": "*" }, signal, timeout: FILE_TIMEOUT_MS });
   }
   /** Ist der Name im Ordner noch frei? Groß und klein gelten als derselbe Name. */
@@ -113,8 +123,8 @@ export class KDriveClient {
     if ((await this.list(folder, signal)).some((e) => same(e.name) === same(name))) throw new KDriveError("A file with this name already exists. Choose another name.", 412);
   }
 
-  /** Vorhandene Datei ersetzen. Der Aufrufer hat ihren Inhalt gerade gelesen; `etag` schließt die Lücke bis zum Schreiben. */
+  /** Vorhandene Datei ersetzen, nur in der Fassung, die der Aufrufer gerade gelesen hat. Ohne starken ETag gar nicht. */
   async replace(path: string, bytes: Uint8Array, was: KDriveFile, signal?: AbortSignal): Promise<void> {
-    await this.send("PUT", path, { body: bytes, headers: { "Content-Type": was.type, ...(was.etag ? { "If-Match": was.etag } : {}) }, signal, timeout: FILE_TIMEOUT_MS });
+    await this.send("PUT", path, { body: bytes, headers: { "Content-Type": was.type, "If-Match": strongTag(was) }, signal, timeout: FILE_TIMEOUT_MS });
   }
 }

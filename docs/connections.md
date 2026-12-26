@@ -134,7 +134,8 @@ there until **Manage → Use on all my devices**.
   sign-in, seals the application password and talks only to that one drive over WebDAV. In **Drive → Infomaniak kDrive**,
   "Chat read access" lets chats list and read. "Let agents use it" lets agents list, read, create text files and change
   existing ones. Every create and change waits for approval in every mode, there is no tool to delete or move. An
-  approval counts for that drive and that version of the file: if the file changed since, nothing is saved. Agents and
+  approval counts for that drive and that version of the file: if the file changed since, nothing is saved. A file
+  that kDrive returns without a strong ETag cannot be changed, only read. The switches are checked again right before each write. Agents and
   projects with their own list of connections need `kdrive` in it. In a paired-only device the switches are locked.
   An existing sign-in stays on its device until "Use on all my devices" is chosen there. Code: `kdrive.ts`,
   `kdrive-tools.ts`.

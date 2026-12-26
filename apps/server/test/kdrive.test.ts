@@ -9,7 +9,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { AgentStore, answerToolRequest, type ToolHost } from "@based/brain";
 import { afterEach, describe, expect, it } from "vitest";
-import { kDriveTools } from "../src/kdrive-tools.js";
+import { approvedKDriveTools, kDriveTools } from "../src/kdrive-tools.js";
 import { SharedAccounts } from "../src/shared-accounts.js";
 import { FakeKDrive } from "./fake-kdrive.js";
 import { startApp, TOKEN } from "./helpers.js";
@@ -162,6 +162,42 @@ describe("kDrive am Server: Agenten", () => {
     expect(drive.text("Notes.txt")).toBe("Someone else was faster");
   });
 
+  it("ohne eindeutige Fassung von kDrive wird keine Datei geändert, und danach auch nicht gefragt", async () => {
+    const { shared, drive } = await setup();
+    const host = kDriveTools(shared, () => true)!;
+    const raw = { source: "kdrive", id: "Notes.txt", edits: [{ old_text: "Hello", new_text: "Bye" }] };
+    const input = await host.settle!("cloud_drive_edit_text", raw), before = drive.text("Notes.txt");
+    for (const etags of [false, "weak"] as const) {
+      drive.etags = etags;
+      await expect(host.settle!("cloud_drive_edit_text", raw)).rejects.toThrow("cannot be changed safely");
+      // Die Fassung fehlt erst nach der Zustimmung, und jemand ändert die Datei genau dann.
+      drive.afterRead = () => drive.put("Notes.txt", before + "!");
+      expect((await host.call("cloud_drive_edit_text", input)).isError).toBe(true);
+      expect(drive.text("Notes.txt")).toBe(before + "!");
+      drive.put("Notes.txt", before!);
+    }
+    expect(drive.log.filter((l) => l.startsWith("PUT"))).toEqual([]);
+  });
+
+  it("abgeschaltet oder abgemeldet, während noch geprüft wird: es wird nichts mehr geschrieben", async () => {
+    const { shared, drive } = await setup();
+    const host = approvedKDriveTools(shared);
+    const make = await host.settle!("cloud_drive_create_text", { source: "kdrive", name: "Late.md", text: "x" });
+    const edit = await host.settle!("cloud_drive_edit_text", { source: "kdrive", id: "Notes.txt", edits: [{ old_text: "Hello", new_text: "Bye" }] });
+    const before = drive.text("Notes.txt");
+    for (const stop of [() => { shared.setKDriveUse({ agents: false }); }, () => { shared.removeKDrive(); }]) {
+      drive.afterList = stop;
+      expect((await host.call("cloud_drive_create_text", make)).isError).toBe(true);
+      await shared.putKDrive(login, { chat: false, agents: true });
+      drive.afterRead = stop;
+      expect((await host.call("cloud_drive_edit_text", edit)).isError).toBe(true);
+      await shared.putKDrive(login, { chat: false, agents: true });
+    }
+    expect(drive.log.filter((l) => l.startsWith("PUT"))).toEqual([]);
+    expect(drive.files.has("Late.md")).toBe(false);
+    expect(drive.text("Notes.txt")).toBe(before);
+  });
+
   it("der Schalter, die Liste des Agenten und das Ende des Laufs gelten sofort", async () => {
     const { app, at, agents } = await setup({ chat: false, agents: false });
     const id = running(agents);
@@ -223,10 +259,9 @@ describe("kDrive am Server: Werkzeuge", () => {
     expect(host.specs.map((s) => s.name).some((n) => /delete|move|trash/.test(n))).toBe(false);
   });
 
-  it("ohne vorherige Rückfrage wird nichts geschrieben; BOM und Zeilenenden bleiben, auch ohne ETag", async () => {
+  it("ohne vorherige Rückfrage wird nichts geschrieben; BOM und Zeilenenden bleiben", async () => {
     const { shared, drive } = await setup();
     drive.put("Win.csv", "\uFEFFa;b\r\n1;2\r\n");
-    drive.etags = false;
     const host = kDriveTools(shared, () => true)!;
     const raw = { source: "kdrive", id: "Win.csv", edits: [{ old_text: "1;2", new_text: "1;3" }] };
     expect((await host.call("cloud_drive_edit_text", raw)).isError).toBe(true);

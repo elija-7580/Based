@@ -11,8 +11,10 @@ export class FakeKDrive {
   password = "app-secret";
   /** Läuft einmal, nachdem eine Datei gelesen wurde. */
   afterRead: (() => void) | undefined;
-  /** Ältere WebDAV-Server schicken keine Fassung mit. */
-  etags = true;
+  /** Läuft einmal, nachdem ein Ordner gelesen wurde. */
+  afterList: (() => void) | undefined;
+  /** Manche WebDAV-Server schicken keine Fassung mit oder nur eine schwache. */
+  etags: boolean | "weak" = true;
   constructor(readonly driveID = "123456", readonly email = "me@example.org") {}
 
   put(path: string, content: string | Uint8Array = "") { this.files.set(path, typeof content === "string" ? new TextEncoder().encode(content) : content); return this; }
@@ -30,12 +32,15 @@ export class FakeKDrive {
       if (path && !this.files.has(path)) return new Response(null, { status: 404 });
       const rows = [path, ...[...this.files.keys()].filter((p) => p !== path && p.startsWith(path) && !p.slice(path.length).replace(/\/$/, "").includes("/"))];
       const row = (p: string) => `<d:response><d:href>/${encode(p)}</d:href><d:propstat><d:prop>${!p || p.endsWith("/") ? "<d:resourcetype><d:collection/></d:resourcetype>" : `<d:resourcetype/><d:getcontentlength>${this.files.get(p)!.length}</d:getcontentlength><d:getcontenttype>text/plain; charset=utf-8</d:getcontenttype>`}</d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>`;
+      const after = this.afterList;
+      this.afterList = undefined;
+      after?.();
       return new Response(`<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">${rows.map(row).join("")}</d:multistatus>`, { status: 207 });
     }
     const was = this.files.get(path);
     if (method === "GET") {
       if (!was) return new Response(null, { status: 404 });
-      const res = new Response(new Uint8Array(was), { headers: { "Content-Type": "text/plain", ...(this.etags ? { ETag: this.tag(path) } : {}) } });
+      const res = new Response(new Uint8Array(was), { headers: { "Content-Type": "text/plain", ...(this.etags ? { ETag: (this.etags === "weak" ? "W/" : "") + this.tag(path) } : {}) } });
       const after = this.afterRead;
       this.afterRead = undefined;
       after?.();

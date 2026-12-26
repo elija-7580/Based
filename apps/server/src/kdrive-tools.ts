@@ -10,7 +10,7 @@ import { validName } from "@based/brain/cloud-paths";
 import { attachmentText } from "@based/brain/mail";
 import type { JSONValue } from "@based/core";
 import { pdfTextNode } from "./drive-tools.js";
-import { KDriveError, kDrivePath, splitPath } from "./kdrive.js";
+import { KDriveError, kDrivePath, splitPath, strongTag } from "./kdrive.js";
 import { SharedAccountError, type SharedAccounts } from "./shared-accounts.js";
 import type { ConnectionScope } from "./shared-tools.js";
 
@@ -147,7 +147,7 @@ function host(shared: SharedAccounts, permits: (write: boolean) => boolean, spec
       const f = newFile(a);
       sameDrive(a);
       const type = TYPES[/\.([a-z]+)$/i.exec(f.name)![1]!.toLowerCase()] ?? "text/plain";
-      await shared.withKDrive((drive) => drive.create(f.id, new TextEncoder().encode(f.text), `${type}; charset=utf-8`, signal));
+      await shared.withKDrive((drive) => drive.create(f.id, new TextEncoder().encode(f.text), `${type}; charset=utf-8`, signal, () => { allow(name); sameDrive(a); }));
       return ok({ created: f.id });
     }
     if (name === EDIT) {
@@ -157,7 +157,9 @@ function host(shared: SharedAccounts, permits: (write: boolean) => boolean, spec
         const was = await drive.read(e.id, EDIT_BYTES, signal);
         if (versionOf(was.bytes) !== a.version) throw changed();
         const next = applyEdits(was.bytes, e.edits);
+        strongTag(was);
         allow(name);
+        sameDrive(a);
         await drive.replace(e.id, next, was, signal).catch((err: unknown) => { throw err instanceof KDriveError && err.status === 412 ? changed() : err; });
       });
       return ok({ changed: e.id });
@@ -180,6 +182,7 @@ function host(shared: SharedAccounts, permits: (write: boolean) => boolean, spec
       const e = editOf(a);
       const was = await shared.withKDrive((d) => d.read(e.id, EDIT_BYTES, signal));
       applyEdits(was.bytes, e.edits);
+      strongTag(was);
       return { source: KDRIVE_ID, drive, id: e.id, edits: e.edits, version: versionOf(was.bytes) };
     },
     async call(name, input, signal) {
