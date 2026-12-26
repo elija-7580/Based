@@ -1119,4 +1119,68 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("83d-form-sent")
     }
+
+    /// The graph: it moves, says what is linked, finds and filters pages, and leads to them.
+    func testGraph() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        tab("Home")
+        press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
+        press(app.buttons["Library"].firstMatch, "Library")
+        press(any("list-view"), "what the library shows")
+        press(app.buttons["Graph"].firstMatch, "Graph")
+        let field = any("graph-field")
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "The graph is not drawn by SwiftUI")
+        let page = { (name: String) in self.app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "graph-page", name)).firstMatch }
+        XCTAssertTrue(page("Launch plan").waitForExistence(timeout: 10), "The graph has no pages")
+        pause(1.5)
+        photo("95-graph")
+
+        // Pushed, brought closer and shown as a whole again.
+        field.swipeLeft(velocity: .slow)
+        field.pinch(withScale: 2, velocity: 2)
+        pause(1)
+        photo("95b-graph-closer")
+        press(any("graph-fit"), "Fit")
+        photo("95c-graph-whole")
+
+        // One tap says what a page is linked to, the button leads to its neighbours only.
+        press(page("Launch plan"), "a page of the graph")
+        XCTAssertTrue(any("graph-open").waitForExistence(timeout: 5), "No card for the page")
+        XCTAssertTrue(app.staticTexts["Launch plan"].firstMatch.exists, "The card does not say which page it is")
+        photo("96-graph-card")
+        press(any("graph-close"), "Close")
+        XCTAssertTrue(any("graph-open").waitForNonExistence(timeout: 5), "The card stays")
+
+        page("Launch plan").press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Show neighbourhood"].waitForExistence(timeout: 5), "No menu at a page")
+        photo("96b-graph-menu")
+        press(app.buttons["Show neighbourhood"].firstMatch, "Show neighbourhood")
+        XCTAssertTrue(any("graph-around").waitForExistence(timeout: 5), "The neighbourhood is not shown")
+        pause(1)
+        photo("96c-graph-around")
+        press(any("graph-around"), "the whole graph")
+
+        press(any("graph-options"), "the filters")
+        XCTAssertTrue(app.buttons["Only connected pages"].waitForExistence(timeout: 5), "No filters")
+        photo("97-graph-filters")
+        dismissMenu("Only connected pages")
+
+        press(any("graph-search"), "Find a page")
+        let words = app.textFields["graph-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "No field to search in")
+        words.typeText("interview")
+        XCTAssertTrue(any("graph-found").waitForExistence(timeout: 5), "The search finds nothing")
+        pause(0.8)
+        photo("97b-graph-search")
+        press(any("graph-found"), "the page that was found")
+        XCTAssertTrue(any("graph-open").waitForExistence(timeout: 5), "The found page is not chosen")
+        pause(1)
+        photo("97c-graph-found")
+        press(any("graph-open"), "Open")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "The page does not open")
+        photo("98-graph-opened")
+        bar("native-back")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Back does not lead to the graph")
+    }
 }

@@ -36,8 +36,8 @@ export function installSystemUI(port = barsPort()) {
 }
 
 const HEAD_BUTTONS = ":is(.area-actions, .area-more, .page-tools, .phone-home-tools) button";
-/** Eine Zeile „an der Seite“ ist ein Popover ohne `open`; am Telefon nimmt auch sie den ganzen Schirm. */
-const MODAL = ":is(dialog[open], [aria-modal=true]:not(dialog), dialog:has(.row-peek-body)):not([data-native-sheet])";
+/** Eine Zeile „an der Seite“ ist ein Popover ohne `open`; am Telefon nimmt auch sie den ganzen Schirm. Ein geschlossenes Popover von Astryx steht mit `aria-modal` weiter im Baum. */
+const MODAL = ":is(dialog[open], [aria-modal=true]:not(dialog, [popover]:not(:popover-open) *), dialog:has(.row-peek-body)):not([data-native-sheet])";
 /** Was über einem Schirm aus SwiftUI liegt und einen Tipp braucht: Hinweise mit „Undo“, wartende Aufnahmen. */
 const ISLAND = ".based-toast, .phone-pending, .app-notice, .vh-toast";
 /** Auswahl und Blätter einer Liste (Filter, Sort …): über einem Schirm aus SwiftUI bekommt das Web dafür alle Finger. */

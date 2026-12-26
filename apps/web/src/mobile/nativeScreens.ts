@@ -94,6 +94,14 @@ export interface NativeTurn {
   activity?: { label: string; live?: true; needs?: true; count?: string; since?: number; open?: boolean };
   meta?: string; lines?: string[]; notes?: NativeNote[]; tools?: NativeChoice[];
 }
+/**
+ * Das Netz des Graphen mit fertigen Plätzen, einmal je Bild geschickt. Spalten statt Objekte: 20.000 Seiten sind so eine
+ * Nachricht von wenigen hundert Kilobyte. Die Reihenfolge ist die der Beschriftung, das Wichtigste zuerst.
+ */
+export interface GraphNet {
+  rev: number; ids: string[]; titles: string[]; /** 0 Zeile, 1 Seite, 2 oberste Ebene. */ kinds: number[]; /** Radius bei Zoom 1. */ sizes: number[]; /** So viele Unterseiten sind darin zusammengefasst. */ more: number[];
+  /** x und y abwechselnd. */ at: number[]; /** Je zwei Plätze in der Reihe der Knoten. */ links: number[];
+}
 /** Was sich im Verlauf geändert hat. Eine laufende Antwort schickt so nur sich selbst, nie das ganze Gespräch. */
 export interface TurnsPatch { page: string; chat: string; order: string[]; set: NativeTurn[] }
 
@@ -171,6 +179,17 @@ export interface NativeParts {
   form: NativeForm;
   /** Jeder Bereich ohne eigenen Schirm, abgelesen von seinen Bausteinen (nativeMirror.ts). */
   panel: PanelView & { page: string; title: string };
+  /** Graph (NativeGraph.tsx). Knoten, Plätze und Verbindungen kommen getrennt als `GraphNet`, hier steht, was sich beim Tippen ändert. */
+  graph: {
+    /** Je Besuch eine andere Zahl: Die Hülle fängt mit ihrem Suchfeld von vorn an. */ visit: number;
+    title: string; /** Wie viel zu sehen ist; `brief`, wo der ganze Satz nicht hinpasst. */ detail?: string; brief?: string; tabs?: NativeChoice[]; tab?: string; views: NativeChoice[]; tools: NativeChoice[];
+    /** Das neue Bild wird noch geordnet; das alte bleibt so lange stehen. */ waits?: string; /** Was die Übersicht weglässt. */ hint?: string; /** Nur die Umgebung einer Seite. */ around?: { text: string; button: string };
+    selected?: { id: string; title: string; lead: NativeLead; detail: string; facts: string; links: NativeRow[]; /** Weitere, die nicht in der Reihe stehen. */ more?: string; buttons: NativeButton[] };
+    /** `marks`: Plätze der Treffer in dem Netz mit dieser `rev`. */
+    search?: { words: string; text: string; rows: NativeRow[]; marks: { rev: number; at: number[] } };
+    /** Steigt die Zahl, passt sich die Ansicht ein; mit `focus` rückt ein Knoten in die Mitte, sobald er da ist. */
+    fit: number; focus?: { id: string; rev: number }; empty?: NativeEmpty;
+  };
   talk: { page: string; items: NativePost[]; quick: NativeChoice[]; /** Darf man schreiben? */ writable?: true; assign?: true; busy?: true; error?: string; focus?: string };
 }
 /** Eine Eigenschaft: ein SystemField (packages/database-ui) mit Zeichen und Tastatur. */
@@ -190,7 +209,7 @@ export const NATIVE_TAP = "based:native-tap";
 
 const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object }>();
 /** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
-export const sendPart = (part: NativePart | "text" | "turns", model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
+export const sendPart = (part: NativePart | "text" | "turns" | "net", model: unknown) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => undefined); };
 
 function install() {
   const shell = window as Shell;
