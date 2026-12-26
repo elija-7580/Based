@@ -7,6 +7,10 @@ export interface EmbedTarget {
   src: string;
   /** Seitenverhältnis Breite/Höhe für die Fläche. */
   aspect: number;
+  /** YouTube: Kennung des Videos (Vorschaubild, Player). */
+  video?: string;
+  /** Seite des Videos beim Anbieter. Eine Einbettadresse direkt im Browser geöffnet zeigt dort nur einen Fehler. */
+  page?: string;
 }
 
 const ID = /^[A-Za-z0-9_-]+$/;
@@ -14,7 +18,9 @@ const ID = /^[A-Za-z0-9_-]+$/;
 export function embedTarget(raw: string): EmbedTarget | undefined {
   let u: URL;
   try {
-    u = new URL(raw.trim());
+    // alte Webseiten binden ohne Schema ein: //www.youtube.com/embed/…
+    const text = raw.trim();
+    u = new URL(text.startsWith("//") ? "https:" + text : text);
   } catch {
     return undefined;
   }
@@ -41,11 +47,11 @@ export function embedTarget(raw: string): EmbedTarget | undefined {
     let id: string | undefined;
     if (host === "youtu.be") id = parts[0];
     else if (parts[0] === "watch") id = u.searchParams.get("v") ?? undefined;
-    else if (parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live") id = parts[1];
+    else if (parts[0] === "shorts" || parts[0] === "embed" || parts[0] === "live" || parts[0] === "v") id = parts[1];
     if (!id || !ID.test(id)) return undefined;
     const t = u.searchParams.get("t") ?? u.searchParams.get("start");
-    const start = t && /^\d+s?$/.test(t) ? `?start=${parseInt(t, 10)}` : "";
-    return { provider: "YouTube", src: `https://www.youtube-nocookie.com/embed/${id}${start}`, aspect: 16 / 9 };
+    const at = t && /^\d+s?$/.test(t) ? parseInt(t, 10) : 0;
+    return { provider: "YouTube", src: `https://www.youtube-nocookie.com/embed/${id}${at ? `?start=${at}` : ""}`, aspect: 16 / 9, video: id, page: `https://www.youtube.com/watch?v=${id}${at ? `&t=${at}s` : ""}` };
   }
   if (host === "vimeo.com" && parts[0] && /^\d+$/.test(parts[0])) return { provider: "Vimeo", src: `https://player.vimeo.com/video/${parts[0]}`, aspect: 16 / 9 };
   if (host === "player.vimeo.com" && parts[0] === "video" && parts[1] && /^\d+$/.test(parts[1])) return { provider: "Vimeo", src: `https://player.vimeo.com/video/${parts[1]}`, aspect: 16 / 9 };

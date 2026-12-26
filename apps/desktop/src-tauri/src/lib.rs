@@ -7,6 +7,7 @@ mod anywhere;
 #[cfg(target_os = "macos")]
 mod capture;
 mod menu;
+mod player;
 mod system_audio;
 use menu::{CHECK_UPDATES, CLOSE_TAB, CLOSE_WINDOW, INSTALL_CLI, REPORT_PROBLEM};
 
@@ -129,6 +130,12 @@ const LINKS_JS: &str = r#"(function () {
     window.__TAURI_INTERNALS__.invoke("open_external", { url: p.url }).catch(function () {});
   });
 })();"#;
+
+/// Adresse der Zwischenseite für YouTube-Videos (player.rs); `None`: keine, dann bleibt das Vorschaubild.
+#[tauri::command]
+fn video_player_address() -> Option<String> {
+    player::address()
+}
 
 /// Öffnet eine Web- oder mailto-Adresse im Standardbrowser bzw. Mail-Programm (nur was `opens_outside` erlaubt).
 #[tauri::command]
@@ -522,7 +529,7 @@ pub fn run() {
         // Hinweise des Systems: `window.Notification` in der WKWebView (neue Mail, Erinnerungen, Eingang)
         .plugin(tauri_plugin_notification::init())
         .invoke_handler(tauri::generate_handler![
-            register_voice_note, open_external, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
+            register_voice_note, open_external, video_player_address, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
             anywhere::anywhere_trusted, anywhere::anywhere_context, anywhere::anywhere_insert, anywhere::anywhere_enable,
             anywhere::anywhere_request_access, anywhere::anywhere_dismiss,
             system_audio_status, system_audio_start, system_audio_take, system_audio_stop
