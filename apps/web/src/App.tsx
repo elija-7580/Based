@@ -30,6 +30,7 @@ import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
 import { NativeDialogs, NativePanel } from "./mobile/NativePanel.js";
+import { releaseNativeStart } from "./mobile/nativeStart.js";
 import { phoneNavigation, phonePlaces } from "./phone/places.js";
 import { phoneShortcut } from "./phone/phonePrefs.js";
 import { PhoneBar } from "./phone/PhoneBar.js";
@@ -319,6 +320,13 @@ export function App({ client, history }: { client: StoreClient; history: History
   useEffect(() => {
     if (welcome && state.ready && state.outline && !state.outline.nodes[welcome.page]) firstRun.done();
   }, [welcome, state.ready, state.outline]);
+  // iPhone-App: Die erste Frage bleibt stehen, bis der Workspace da ist. Kommt danach die Tour, übernimmt sie den Schirm selbst.
+  const opened = !!state.error || state.ready && !!state.outline;
+  useEffect(() => {
+    if (!opened) return;
+    const wait = setTimeout(releaseNativeStart, welcome && !state.error ? 2000 : 0);
+    return () => clearTimeout(wait);
+  }, [opened, welcome, state.error]);
   useEffect(() => installNewTabIntent(), []);
   // BSD-168: Rechtschreibprüfung (Einstellungen → My settings); contenteditable erbt `spellcheck` vom body.
   const spellCheck = useSyncExternalStore(spellCheckPref.subscribe, spellCheckPref.get);

@@ -15,7 +15,8 @@ import { type TourStepID } from "../shell/firstRun.js";
 import { aiEnabled } from "../shell/ai.js";
 import type { Route } from "../shell/router.js";
 import { Desk, Fix, Pen, type FigureName, type Tone } from "./Desk.js";
-import { skipTarget, stepAfter, tourStepText, tourSteps, type TourEnv } from "./welcomeTourSteps.js";
+import { skipTarget, stepAfter, tourStepText, tourSteps, type TourEnv, type TourStepText } from "./welcomeTourSteps.js";
+import { nativePen, nativeTourText, useNativeStart, type NativeStartStep } from "../mobile/nativeStart.js";
 import "./welcome.css";
 
 /** Umgebung dieses Builds. Ein Test kann den Meeting-Schritt im Browser einschalten (`__basedTourMeetings`). */
@@ -76,11 +77,11 @@ interface StepProps {
 /** Farbe des Tischs und die Figur, die darauf steht. */
 const DESK: Record<StepProps["step"], [Tone, FigureName]> = { welcome: ["sun", "crew"], data: ["mint", "safe"], meetings: ["sky", "call"], beta: ["peach", "build"] };
 
-/** Ein Schritt des Einstiegs (alles außer der Wahl am Ende). */
-export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
-  const steps = tourSteps(env);
-  const workspace = aiEnabled() && step === "welcome" && !env.revisit;
-  const t: ReturnType<typeof tourStepText> = workspace ? {
+/** Mit eingeschalteter AI handelt der erste Schritt von den Agenten. */
+const agentsFirst = (step: StepProps["step"], env: TourEnv) => aiEnabled() && step === "welcome" && !env.revisit;
+function textOf(step: StepProps["step"], env: TourEnv): TourStepText {
+  if (!agentsFirst(step, env)) return tourStepText(step, env);
+  return {
     title: "Welcome to Based",
     lead: "Your agents run the errands. You decide what gets signed.",
     points: [
@@ -88,13 +89,48 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
       { icon: "agent", title: "Review the work", text: "Connect a model to delegate tasks. Decisions and results come back to Home." },
       { icon: "calendar", title: "Plan your day", text: "Keep tasks, meeting notes and project pages together. Connect your calendar when you’re ready." },
     ],
-  } : tourStepText(step, env);
+  };
+}
+
+/** Wohin es von einem Schritt geht. Dieselben Wege für die Knöpfe hier und in der iPhone-App. */
+function tourWays(step: StepProps["step"], env: TourEnv, onGo: (s: TourStepID) => void, onClose?: () => void) {
+  const steps = tourSteps(env), first = steps[0] === step, last = steps.at(-1) === step, closes = !!env.revisit && last;
+  return {
+    first, closes, back: first ? undefined : stepAfter(steps, step, -1), ahead: closes ? undefined : stepAfter(steps, step, 1),
+    next: () => (closes ? onClose?.() : onGo(stepAfter(steps, step, 1))),
+    skip: () => { const to = skipTarget(env); if (to) onGo(to); else onClose?.(); },
+    nextLabel: agentsFirst(step, env) ? "Continue tour" : closes ? "Done" : "Continue", skipLabel: env.revisit ? "Close" : "Skip",
+  };
+}
+
+/** Die Schritte der Tour für die iPhone-App (mobile/nativeStart.ts), in ihrer Reihenfolge und ohne die Wahl am Ende. */
+export function nativeTour(env: TourEnv): NativeStartStep[] {
+  const steps = tourSteps(env);
+  return steps.filter((s): s is StepProps["step"] => s !== "start").map((s) => {
+    const w = tourWays(s, env, () => undefined);
+    return {
+      id: s, tone: DESK[s][0], figure: DESK[s][1], ...nativeTourText(textOf(s, env)), place: [steps.indexOf(s) + 1, steps.length], ...(s === "welcome" ? { logo: true as const } : {}),
+      ...(w.back ? { back: w.back } : {}), ...(w.ahead ? { next: w.ahead } : {}), ...(s === "data" ? { pen: nativePen("no small print") } : {}),
+      buttons: [{ id: "next", label: w.nextLabel, primary: true }, ...(w.back ? [{ id: "back", label: "Back", quiet: true as const }] : []), ...(w.closes ? [] : [{ id: "skip", label: w.skipLabel, quiet: true as const }])],
+    };
+  });
+}
+/** Was ein Tipp dort bewirkt. */
+export function nativeTourHandlers(at: TourStepID, env: TourEnv, onGo: (s: TourStepID) => void, onClose?: () => void) {
+  const steps = tourSteps(env), w = at === "start" ? undefined : tourWays(at, env, onGo, onClose);
+  return {
+    go: (to: string) => { const s = steps.find((x) => x === to); if (s) onGo(s); },
+    press: (id: string) => { if (id === "back") onGo(stepAfter(steps, at, -1)); else if (id === "next") w?.next(); else if (id === "skip") w?.skip(); },
+  };
+}
+
+/** Ein Schritt des Einstiegs (alles außer der Wahl am Ende). */
+export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
+  const steps = tourSteps(env);
+  const t = textOf(step, env);
   const root = useRef<HTMLElement>(null);
-  const first = steps[0] === step;
-  const last = steps.at(-1) === step;
-  const next = () => (env.revisit && last ? onClose?.() : onGo(stepAfter(steps, step, 1)));
-  const back = () => { if (!first) onGo(stepAfter(steps, step, -1)); };
-  const skip = () => { const to = skipTarget(env); if (to) onGo(to); else onClose?.(); };
+  const { first, closes, next, skip, back: before, nextLabel, skipLabel } = tourWays(step, env, onGo, onClose);
+  const back = () => { if (before) onGo(before); };
 
   // Return drückt „Continue“: der Knopf hat nach jedem Schrittwechsel den Fokus (nach einem Mausklick ohne Rahmen, BSD-620).
   // Review 20.11.: gleich beim ersten Rendern richtig – jeder Schritt ist eine neue Instanz (key={at}); mit `false` als
@@ -105,7 +141,7 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
     root.current?.querySelector<HTMLElement>(".tour-next button")?.focus({ preventScroll: true });
   }, [step]);
 
-  const swipe = useStepSwipe(env.revisit && last ? undefined : next, back);
+  const swipe = useStepSwipe(closes ? undefined : next, back);
 
   const onKey = (e: KeyboardEvent) => {
     setQuiet(false);
@@ -142,8 +178,8 @@ export function TourStep({ step, env, onGo, onClose, onNavigate }: StepProps) {
         {first ? null : <BasedButton label="Back" variant="ghost" onClick={back} />}
         <span className="grow" />
         {/* Ein Weg weiter, ein Weg hinaus: „Skip“ führt von jedem Schritt zur Wahl am Ende (25.12.2026). */}
-        {env.revisit && last ? null : <BasedButton label={env.revisit ? "Close" : "Skip"} variant="ghost" onClick={skip} />}
-        <span className="tour-next"><BasedButton label={workspace ? "Continue tour" : env.revisit && last ? "Done" : "Continue"} variant="primary" onClick={next} /></span>
+        {closes ? null : <BasedButton label={skipLabel} variant="ghost" onClick={skip} />}
+        <span className="tour-next"><BasedButton label={nextLabel} variant="primary" onClick={next} /></span>
       </footer>
     </section>
   );
@@ -155,6 +191,7 @@ function WelcomeTourScreenContent({ onClose, onNavigate }: { onClose: () => void
   const env = tourEnv(true);
   const [step, setStep] = useState<TourStepID>("welcome");
   const s = step === "start" ? "welcome" : step;
+  useNativeStart({ at: s, steps: nativeTour(env) }, nativeTourHandlers(s, env, setStep, onClose));
   return (
     <div className="content welcome" data-testid="welcome-tour">
       <div className="column">

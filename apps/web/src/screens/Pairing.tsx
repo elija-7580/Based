@@ -48,10 +48,14 @@ export function usePairing() {
   return { code, cancel, redeem };
 }
 
+export const PAIRING_CODE_TEXT = "Enter these six digits on the device that created the link. Keep this screen open until it connects.";
+/** Der Link aus Kamera oder Zwischenablage, wenn er einer zum einmaligen Koppeln ist. */
+export const readPairingLink = (text: string) => parsePairingLink(text)?.token.startsWith("bdp_") ? text : undefined;
+
 export function PairingCode({ code, cancel }: { code: string; cancel(): void }) {
   return <div className="pairing-code" role="status" data-testid="pairing-code">
     <strong className="t-title">{code}</strong>
-    <p className="t-desc">Enter these six digits on the device that created the link. Keep this screen open until it connects.</p>
+    <p className="t-desc">{PAIRING_CODE_TEXT}</p>
     <BasedButton label="Cancel pairing" variant="ghost" type="button" onClick={cancel} />
   </div>;
 }
@@ -117,7 +121,7 @@ export function ScanPairing({ onLink, disabled }: { onLink(value: string): void;
     setError("");
     try {
       const value = await navigator.clipboard.readText();
-      if (!parsePairingLink(value)?.token.startsWith("bdp_")) {
+      if (!readPairingLink(value)) {
         setError("Copy a single-use pairing link from your other device first.");
         return;
       }

@@ -92,14 +92,16 @@ ${Object.entries(CUTS).map(([symbol, name]) => `        "${symbol}": "${plain(ic
 `;
 }
 
-const FIGURES = ["build", "call", "crew-wait", "move", "plug", "run", "safe"];
+const FIGURES = ["build", "calendar", "call", "crew-wait", "move", "notes", "plug", "run", "safe", "tasks", "wait"];
 export function figures() {
   const drawn = FIGURES.map((name) => {
     const svg = read(`apps/web/src/screens/figures/${name}.svg`), [ox, oy, w, h] = /viewBox="([^"]+)"/.exec(svg)[1].split(" ").map(Number);
+    // Ohne eigene Angabe gilt der Strich der ganzen Zeichnung: Die kleinen Figuren haben einen kräftigeren.
+    const line = /<svg[^>]*\sstroke-width="([^"]+)"/.exec(svg)[1];
     const inks = [...svg.matchAll(/<path([^>]*?)\/?>/g)].map(([, all]) => {
       const value = (key) => new RegExp(`(?:^|\\s)${key}="([^"]*)"`).exec(all)?.[1], hex = (v) => v && v !== "none" ? "0x" + v.slice(1).toUpperCase() : "nil";
       if (/transform|-opacity|dash/.test(all)) throw new Error(name + " uses something Figure.swift can't draw: " + all);
-      return `            Ink("${plain(value("d"), ox, oy)}", fill: ${hex(value("fill"))}, line: ${hex(value("stroke"))}, width: ${value("stroke-width") ?? "3.4"}${value("opacity") ? `, faint: ${value("opacity")}` : ""})`;
+      return `            Ink("${plain(value("d"), ox, oy)}", fill: ${hex(value("fill"))}, line: ${hex(value("stroke"))}, width: ${value("stroke-width") ?? line}${value("opacity") ? `, faint: ${value("opacity")}` : ""})`;
     });
     return `        "${name === "crew-wait" ? "crew" : name}": Drawing(width: ${w}, height: ${h}, inks: [\n${inks.join(",\n")}\n        ])`;
   });
@@ -118,5 +120,40 @@ ${drawn.join(",\n")}
 `;
 }
 
-export const FILES = { "apps/mobile/ios/App/Screens/SignPaths.swift": signs, "apps/mobile/ios/App/Screens/FigurePaths.swift": figures };
+/** Handschrift und durchgestrichenes Wort des Einstiegs, dazu das Zeichen, das einmal hereinläuft (components/logoTimeline.ts). */
+const PENS = ["this-device", "a-beta", "no-small-print", "strike"];
+export function start() {
+  const pens = PENS.map((name) => {
+    const svg = read(`apps/web/src/screens/figures/${name}.svg`), [ox, oy, w, h] = /viewBox="([^"]+)"/.exec(svg)[1].split(" ").map(Number), ways = [...svg.matchAll(/<path[^>]*\sd="([^"]+)"/g)];
+    if (ways.length !== 1) throw new Error(name + " is more than one stroke");
+    return `        "${name}": Pen(width: ${w}, height: ${h}, line: ${/stroke-width="([^"]+)"/.exec(svg)[1]}, filled: ${/fill="#/.test(svg)}, path: "${plain(ways[0][1], ox, oy)}")`;
+  });
+  const logo = read("apps/web/src/components/logoTimeline.ts"), pick = (from, what) => what.exec(logo.slice(logo.indexOf(from)))[1];
+  const leg = (name) => {
+    const [x, y, turn, scale] = /translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\) scale\(([-\d.]+)\)/.exec(pick(name + ": {", /shoe: "([^"]+)"/)).slice(1).map(Number), hip = pick(name + ": {", /hip: \[([^\]]+)\]/).split(",").map(Number);
+    return `Leg(path: "${plain(pick(name + ": {", /d: "([^"]+)"/))}", shoe: (x: ${x}, y: ${y}, turn: ${turn}, scale: ${scale}), hip: (x: ${hip[0]}, y: ${hip[1]}))`;
+  };
+  const walk = (key) => pick("export const WALK", new RegExp(`${key}: (-?[\\d.]+)`));
+  return HEAD + `
+/// The words written by hand in the first start, and the B that walks in once (apps/web/src/screens/figures, logoTimeline.ts).
+enum StartPaths {
+    struct Pen { let width: Double; let height: Double; let line: Double; let filled: Bool; let path: String }
+    struct Leg { let path: String; let shoe: (x: Double, y: Double, turn: Double, scale: Double); let hip: (x: Double, y: Double) }
+    static let ink: UInt32 = 0x${/stroke="#(\w{6})"/.exec(read("apps/web/src/screens/figures/strike.svg"))[1]}
+    static let pens: [String: Pen] = [
+${pens.join(",\n")}
+    ]
+    /// The B in a square of 100.
+    static let body = "${plain(pick("export const MARK", /body: "([^"]+)"/))}"
+    static let shoe = "${plain(pick("export const MARK", /\n {2}shoe: "([^"]+)"/))}"
+    static let back = ${leg("back")}
+    static let front = ${leg("front")}
+    static let legWidth = ${pick("export const MARK", /legWidth: ([\d.]+)/)}, shoeEdge = ${pick("export const MARK", /shoeEdge: ([\d.]+)/)}
+    /// Milliseconds, whole steps, the width of one, and how far the legs swing.
+    static let walk = (duration: ${walk("duration")}.0, steps: ${walk("steps")}.0, stride: ${walk("stride")}.0, fade: ${walk("fade")}.0, back: ${walk("swingBack")}.0, front: ${walk("swingFront")}.0, lift: ${walk("lift")}.0)
+}
+`;
+}
+
+export const FILES = { "apps/mobile/ios/App/Screens/StartPaths.swift": start, "apps/mobile/ios/App/Screens/SignPaths.swift": signs, "apps/mobile/ios/App/Screens/FigurePaths.swift": figures };
 if (process.argv[1] === fileURLToPath(import.meta.url)) for (const [path, make] of Object.entries(FILES)) writeFileSync(at(path), make());
