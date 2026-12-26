@@ -13,6 +13,7 @@ struct GraphScreen: View {
     @State private var card: CGFloat = 0
     @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var still
     private static let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
 
     var body: some View {
@@ -107,7 +108,7 @@ struct GraphScreen: View {
         }
         .padding(.horizontal, 16).padding(.bottom, 12)
         .onPreferenceChange(CardHeight.self) { card = $0 }
-        .animation(.snappy, value: model.selected == nil)
+        .animation(still ? nil : .snappy, value: model.selected == nil)
     }
 
     private func capsule(_ text: Text) -> some View {

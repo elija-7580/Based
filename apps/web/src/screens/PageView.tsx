@@ -39,6 +39,7 @@ import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { TodoRing } from "../components/TodoRing.js";
 import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
+import { NativeGone } from "../mobile/NativeGone.js";
 import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
@@ -342,7 +343,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const homeThere = home !== undefined && home !== pageID && !!outline?.nodes[home];
     body = <GuestGone known={goneTitle !== undefined} home={homeThere ? { title: state.titles.get(home) ?? "", open: () => onOpenPage(home) } : undefined} />;
   }
-  else if (!page) body = <p className="t-desc">This page was deleted.</p>;
+  else if (!page) body = <><p className="t-desc">This page was deleted.</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="This page was deleted" text="The link leads to a page that is no longer in this workspace." /> : null}</>;
   else if (board) {
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
     // BSD-266: Dateien auf dem Board liegen im selben Dateispeicher wie Bilder im Editor (nur die Adresse im Record).
