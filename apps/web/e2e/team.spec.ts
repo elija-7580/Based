@@ -220,6 +220,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(presets.getByRole("listitem")).toHaveCount(9);
 
     // Analytics: leer, dann mit einem erledigten Lauf
+    await page.getByTestId("team-more").click();
     await tab(page, "Analytics").click();
     const stats = page.getByTestId("team-analytics");
     await expect(page.getByTestId("team-analytics-empty")).toBeVisible();
@@ -338,7 +339,7 @@ test("Team: Agent mit festen Skills und Verbindungen", async ({ page }) => {
 test("Team: Runtimes zeigt, wo Agenten laufen können", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await open(page);
-  await page.keyboard.press("6");
+  await page.keyboard.press("9");
   await expect(page.getByTestId("team-tab-runtimes")).toHaveAttribute("aria-current", /page|true/);
   const list = page.getByTestId("team-runtimes");
   await expect(list.or(page.getByTestId("team-runtimes-empty"))).toBeVisible();

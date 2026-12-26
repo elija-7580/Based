@@ -438,7 +438,7 @@ function plan(t) {
 function flow(o) {
   const line = (on, label) => `<div class="fl-l" data-on="${on}"><i></i><span>${label}</span></div>`;
   const cloud = o.model === "cloud", local = o.model === "local";
-  return `<div class="fl"><section class="fl-b"><div data-lv="4">Your devices</div><p>Mac, browser, iPhone</p><small>Each one holds the whole workspace and works offline.</small></section>
+  return `<div class="fl"><section class="fl-b"><div data-lv="4">Your devices</div><p>Mac, browser, iPhone</p><small>Each one holds all pages and databases and works offline.</small></section>
   ${line(true, "Sync, inside your own network")}
   <section class="fl-b srv"><div data-lv="4">Your server</div><p>${icon("server")}Based in Docker</p><p>${icon("table")}One database file, files, backups</p><p data-f="ol" data-off="${!local}">${icon("agents")}${local ? "Ollama answers here" : "Room for Ollama"}</p></section>
   <div class="fl-r">${line(cloud, cloud ? "The text of a request" : "Nothing goes to a model outside")}<section class="fl-b" data-off="${!cloud}"><div data-lv="4">Model provider</div><p>${cloud ? "Claude, ChatGPT or an API key" : "Not connected"}</p></section>

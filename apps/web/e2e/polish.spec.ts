@@ -1358,8 +1358,9 @@ test("Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den I
   expect(await page.locator("main .panel").first().evaluate((el) => getComputedStyle(el).outlineStyle)).toBe("none");
 
   await page.goto("/#customers");
-  const crumb = page.getByTestId("area-topbar").locator(".crumb-label").first();
-  expect(await crumb.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  // Der Bereich steht seit 26.12.2026 als Kopf über seiner Spalte, nicht noch einmal im Pfad.
+  await expect(page.getByTestId("area-column-head")).toHaveText("Library");
+  await expect(page.getByTestId("area-topbar").locator(".crumb-label")).toHaveCount(0);
 });
 
 // Elija 15.12.2026 (Bedienung): Rechtsklick auf eine Aufgabe zeigte nur „Search… / New page“ – die Tabelle hatte als

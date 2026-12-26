@@ -111,7 +111,7 @@ describe("Tastatur-Register", () => {
 
   it("das Register nennt jeden Reiter von Agents mit seiner Ziffer (Codex-Review F11)", () => {
     const tabs = KEYMAP.find((e) => e.id === "team.tabs")!;
-    expect(tabs.keys.split(" / ")).toHaveLength(8);
+    expect(tabs.keys.split(" / ")).toHaveLength(9);
     expect(tabs.label).toContain("Memory");
   });
 
