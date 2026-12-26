@@ -27,6 +27,17 @@ import kotlinx.serialization.Serializable
 /** The lines as the workspace holds them. A new `rev` means that it wrote them itself, then the field takes them over. */
 @Serializable data class MailBody(val lines: List<MailLine>, val rev: Int)
 
+/** What parts one address from the next while it is typed. */
+val Apart = charArrayOf(',', ';', ' ', '\n', '\t')
+/** What is left in a line of people once `done` has become an address: only what was typed behind it in the meantime. Whoever
+ *  has gone on writing the same word keeps all of it. */
+fun leftOf(now: String, done: String): String {
+    val text = now.trimStart(*Apart)
+    if (!text.startsWith(done)) return now
+    val more = text.substring(done.length)
+    return if (more.isEmpty() || more[0] in Apart) more.trimStart(*Apart) else now
+}
+
 /** What a letter of a mail looks like. */
 data class MailLook(val marks: String = "", val size: String = "", val color: String = "", val link: String = "") {
     constructor(run: MailLine.Run) : this(run.m ?: "", run.size ?: "", run.color ?: "", run.link ?: "")

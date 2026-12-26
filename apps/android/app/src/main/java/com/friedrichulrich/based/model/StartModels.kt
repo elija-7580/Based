@@ -4,6 +4,21 @@ package com.friedrichulrich.based.model
 
 import kotlinx.serialization.Serializable
 
+/** What a field has told the workspace and not heard back yet. */
+class Told {
+    private val open = ArrayList<String>()
+    fun add(text: String) { open.add(text) }
+    /** Whether the workspace put in something of its own, which the field has to show. Answers come in order: each one settles the
+     *  oldest that says the same, so what was typed after it still waits for its own. */
+    fun isNews(value: String, shown: String): Boolean {
+        val at = open.indexOf(value)
+        if (at >= 0) { open.subList(0, at + 1).clear(); return false }
+        if (value == shown) return false
+        open.clear()
+        return true
+    }
+}
+
 /** The first start and the tour as the workspace describes them (apps/web/src/mobile/nativeStart.ts). */
 @Serializable data class StartModel(val at: String, val steps: List<Step>) {
     @Serializable data class Fix(val before: String, val wrong: String, val pen: String)

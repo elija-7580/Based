@@ -261,7 +261,7 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
         "date" -> Box(Inside) { DayField(shell, item.label, item.value, item.time, item.min, item.none, enabled) { store.act(part, "set", item.id, it) } }
         "people" -> {
             var typed by remember { mutableStateOf("") }
-            PeopleField(shell, item.id, item.label, item.people.orEmpty(), typed, { typed = it }, spots.of(item.id), { read<List<Choice>>(store.ask(part, "find", item.id, it)).orEmpty() }, { text, on -> store.ask(part, "set", item.id, text, on).text != "false" }, Inside)
+            PeopleField(shell, item.id, item.label, item.people.orEmpty(), { typed }, { typed = it }, spots.of(item.id), { read<List<Choice>>(store.ask(part, "find", item.id, it)).orEmpty() }, { text, on -> store.ask(part, "set", item.id, text, on).text != "false" }, Inside)
         }
         "info" -> when {
             item.link == true -> Row(Inside.press(enabled) { press(item) }.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {

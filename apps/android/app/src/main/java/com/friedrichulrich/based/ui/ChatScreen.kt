@@ -86,6 +86,7 @@ import com.friedrichulrich.based.model.ChatModel
 import com.friedrichulrich.based.model.Choice
 import com.friedrichulrich.based.model.TurnModel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A card inside a screen that is one long column. */
@@ -111,7 +112,11 @@ fun ChatScreen(shell: Shell, name: String) {
     /** New words pull the conversation along, until a hand has moved it up. */
     var follows by remember { mutableStateOf(true) }
     LaunchedEffect(list) { snapshotFlow { near to (list.isScrollInProgress && list.lastScrolledBackward) }.collect { (end, up) -> if (end) follows = true else if (up) follows = false } }
-    suspend fun toEnd(slow: Boolean) { val last = list.layoutInfo.totalItemsCount - 1; if (last >= 0) { if (slow) list.animateScrollToItem(last) else list.scrollToItem(last) } }
+    /** Counted from what the list below is made of: its own number is still the one before the newest words. */
+    suspend fun toEnd(slow: Boolean) {
+        val last = 1 + turns.all.size + (store.chat?.let { chat -> chat.queue.size + chat.notes.size + listOfNotNull(chat.approval, chat.error).size } ?: 0)
+        if (slow) list.animateScrollToItem(last) else list.scrollToItem(last)
+    }
     LaunchedEffect(turns.chat) { follows = true; speaker.stop() }
     LaunchedEffect(turns.beat, turns.chat) { if (follows) toEnd(false) }
     LaunchedEffect(model?.approval?.key) { if (model?.approval != null) toEnd(true) }
@@ -119,8 +124,11 @@ fun ChatScreen(shell: Shell, name: String) {
     LaunchedEffect(model?.focus) {
         val focus = model?.focus ?: return@LaunchedEffect
         delay(250)
-        val at = turns.all.indexOfFirst { it.id == focus.at }
-        if (at >= 0) list.animateScrollToItem(at + 1)
+        // The messages may come later than the wish.
+        val at = snapshotFlow { turns.all.indexOfFirst { it.id == focus.at } }.first { it >= 0 }
+        follows = false
+        list.animateScrollToItem(at + 1)
+        follows = near
     }
     LaunchedEffect(shell.screen) { if (shell.screen == name) shell.scrolled = false }
     val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
@@ -387,7 +395,7 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
                 if (field.menu.isNotEmpty()) MenuBox({
                     field.menu.map { it.tool { id, choice -> store.haptics.play(if (choice == null) Haptics.Kind.Soft else Haptics.Kind.Selection); if (choice == null) store.act(Part.chat, "menu", id) else store.act(Part.chat, "menu", id, choice) } }
                 }) { SignButton("plus", "Add and options", Modifier.semantics { testTag = "chat-menu" }, act = it) }
-                SignButton("at", "Mention", size = 21.dp) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
+                SignButton("at", "Mention", size = 21.dp, enabled = field.write) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
                 field.model?.let { model ->
                     Row(Modifier.weight(1f, false).press(label = "Model") { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.chat, "model") }.heightIn(min = 44.dp).padding(horizontal = 4.dp).semantics { testTag = "chat-model" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                         field.logo?.let { SignView(it, size = 18.dp) }; Words(model, Modifier.weight(1f, false), Type.sub, palette.quiet, 1); SignView("chevron.down", size = 13.dp, color = palette.quiet)

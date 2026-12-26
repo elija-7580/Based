@@ -131,6 +131,8 @@ class MailPen {
         text.load(next)
         empty = text.blank
         question = ""
+        // The words it was about are gone.
+        asking = null
         from = 0
         to = 0
         view?.show(true)
@@ -523,6 +525,7 @@ fun MailTools(shell: Shell, pen: MailPen, modifier: Modifier = Modifier, enabled
 private fun MailLinkAsk(shell: Shell, pen: MailPen, ask: MailPen.Asking) {
     var typed by remember(ask) { mutableStateOf(TextFieldValue(ask.old, TextRange(0, ask.old.length))) }
     var refused by remember(ask) { mutableStateOf(false) }
+    var checks by remember(ask) { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     LaunchedEffect(refused) { if (!refused) runCatching { focus.requestFocus() } }
@@ -534,8 +537,13 @@ private fun MailLinkAsk(shell: Shell, pen: MailPen, ask: MailPen.Asking) {
     fun done() {
         val words = typed.text.trim()
         if (words.isEmpty()) { pen.asking = null; if (ask.old.isEmpty()) pen.focus() else pen.connect(ask, "", ""); return }
+        if (checks) return
+        checks = true
         scope.launch {
             val href = pen.address(words)
+            checks = false
+            // Cancelled meanwhile, or the text is another one.
+            if (pen.asking !== ask) return@launch
             if (href == null) { shell.haptics.play(Haptics.Kind.Error); refused = true } else { pen.asking = null; pen.connect(ask, href, words) }
         }
     }

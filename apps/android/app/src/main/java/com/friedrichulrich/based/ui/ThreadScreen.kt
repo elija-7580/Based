@@ -48,6 +48,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -84,8 +85,12 @@ import com.friedrichulrich.based.model.ThreadModel
 import com.friedrichulrich.based.text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 private val Inner = RoundedCornerShape(14.dp)
 
@@ -109,9 +114,10 @@ fun ThreadScreen(shell: Shell, page: String) {
     val first = model?.messages?.firstOrNull { it.open }?.id?.takeIf { id -> model.messages.size > 5 && id != model.messages[0].id }
     LaunchedEffect(model?.messages?.isNotEmpty()) {
         if (reached || model?.messages.isNullOrEmpty()) return@LaunchedEffect
-        reached = true
         delay(120)
-        if (first != null && goal > 0) roll.scrollTo(goal)
+        // A slow phone has not laid it out yet. Whoever scrolls in the meantime is not pulled away.
+        if (first != null) withTimeoutOrNull(3000) { snapshotFlow { goal }.first { it > 0 } }?.let { if (roll.value == 0) roll.scrollTo(it) }
+        reached = true
     }
     CompositionLocalProvider(LocalOpen provides follow) {
         Box(Modifier.fillMaxSize()) {
@@ -155,8 +161,8 @@ private fun MessageCard(shell: Shell, message: ThreadModel.Message) {
     val store = shell.store
     val scope = rememberCoroutineScope()
     val open = LocalOpen.current
-    var details by remember { mutableStateOf(false) }
-    var quote by remember { mutableStateOf(false) }
+    var details by rememberSaveable { mutableStateOf(false) }
+    var quote by rememberSaveable { mutableStateOf(false) }
     /** The file on its way. */
     var fetching by remember { mutableStateOf<String?>(null) }
     fun fetch(file: String) {
@@ -210,7 +216,7 @@ private fun MessageCard(shell: Shell, message: ThreadModel.Message) {
             }
         }
         if (!message.files.isNullOrEmpty()) Column(Modifier.padding(horizontal = 12.dp).padding(top = if (message.html == null) 0.dp else 12.dp, bottom = 12.dp), Arrangement.spacedBy(8.dp)) {
-            message.files.forEach { file ->
+            message.files.forEach { file -> key(file.id) {
                 Column(Modifier.press { fetch(file.id) }.clip(Inner).background(palette.well).semantics { testTag = "message-file" }) {
                     if (file.image == true) MailPicture(store, message.id, file)
                     Row(Modifier.heightIn(min = 48.dp).padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -219,7 +225,7 @@ private fun MessageCard(shell: Shell, message: ThreadModel.Message) {
                         if (fetching == file.id) Ring() else Words(file.size, style = Type.sub.digits(), color = palette.quiet)
                     }
                 }
-            }
+            } }
         }
     }
 }
@@ -229,13 +235,18 @@ fun QuoteButton(open: Boolean, act: () -> Unit) = Box(Modifier.press(act = act).
     Box(Modifier.background(palette.raised, CircleShape).padding(horizontal = 12.dp, vertical = 3.dp)) { SignView("ellipsis", size = 18.dp, color = palette.quiet) }
 }
 
+/** Each comes as a whole and is large in memory until it is made smaller: never many at once. */
+private val Pictures = Semaphore(2)
+
 /** A picture that came with a mail, right where it is attached. */
 @Composable
 private fun MailPicture(store: Store, message: String, file: MailFile) {
     var missing by remember { mutableStateOf(false) }
     val image by produceState<ImageBitmap?>(null, file.id) {
-        val data = store.ask(Part.thread, "file", message, file.id).errand("data")
-        value = withContext(Dispatchers.Default) { data?.let { small(it, 1400) } }
+        value = Pictures.withPermit {
+            val data = store.ask(Part.thread, "file", message, file.id).errand("data")
+            withContext(Dispatchers.Default) { data?.let { small(it, 1400) } }
+        }
         missing = value == null
     }
     if (missing) return
@@ -258,7 +269,8 @@ fun small(bytes: ByteArray, most: Int): ImageBitmap? = runCatching {
 fun Linked(text: String, style: TextStyle = LocalTextStyle.current) {
     val open by rememberUpdatedState(LocalOpen.current)
     val link = palette.accent
-    val linked by produceState(AnnotatedString(text), text, link) {
+    // With another text the old one goes at once, and its links with it.
+    val linked by key(text) { produceState(AnnotatedString(text), text, link) {
         value = withContext(Dispatchers.Default) {
             val made = SpannableString(text)
             Linkify.addLinks(made, Linkify.WEB_URLS or Linkify.EMAIL_ADDRESSES or Linkify.PHONE_NUMBERS)
@@ -266,7 +278,7 @@ fun Linked(text: String, style: TextStyle = LocalTextStyle.current) {
                 for (span in made.getSpans(0, made.length, URLSpan::class.java)) addLink(LinkAnnotation.Clickable(span.url, TextLinkStyles(SpanStyle(link))) { open(span.url) }, made.getSpanStart(span), made.getSpanEnd(span))
             }.toAnnotatedString()
         }
-    }
+    } }
     SelectionContainer { Text(linked, Modifier.fillMaxWidth(), style = style) }
 }
 
@@ -284,7 +296,7 @@ private fun ThreadLinks(store: Store, model: ConnectedModel) {
                 Words("Connected", Modifier.weight(1f).semantics { heading() }, Type.body.semi())
                 if (model.tools.isNotEmpty()) MenuBox(tools) { SignButton("plus", "Connect", Modifier.semantics { testTag = "thread-connect" }, color = palette.quiet, act = it) }
             }
-            rows.forEach { row -> HoldBox(store, Part.connected, row) { RowLine(row, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp)) } }
+            rows.forEach { row -> key(row.id) { HoldBox(store, Part.connected, row) { RowLine(row, Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 6.dp)) } } }
         }
         model.note?.let { note -> Row(Modifier.padding(horizontal = 16.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) { Words(note.text, Modifier.weight(1f, false), Type.sub, palette.quiet); note.button?.let { TextButton(it, style = Type.sub.semi()) { store.haptics.play(Haptics.Kind.Light); store.act(Part.connected, "note") } } } }
     }
@@ -300,8 +312,8 @@ fun MailWeb(shell: Shell, message: String, rev: String, paper: Boolean, part: Pa
     var html by remember(message) { mutableStateOf<String?>(null) }
     var failed by remember(message) { mutableStateOf(false) }
     var ready by remember(message) { mutableStateOf(false) }
-    /** Grows when the process behind the view has died: the view is made anew. */
-    var life by remember { mutableIntStateOf(0) }
+    /** Grows when the process behind the view has died: the view is made anew, but not for a document that always ends it. */
+    var life by remember(message) { mutableIntStateOf(0) }
     var held by remember { mutableStateOf<String?>(null) }
     val follow by rememberUpdatedState(LocalOpen.current)
     LaunchedEffect(message, rev) { val text = shell.store.ask(part, "document", message).text; if (text != null) { html = text; failed = false } else if (html == null) failed = true }
@@ -332,7 +344,7 @@ fun MailWeb(shell: Shell, message: String, rev: String, paper: Boolean, part: Pa
                         /** Only our own document loads. A link leaves the mail, everything else it tries is refused. */
                         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean { if (request.isForMainFrame && request.hasGesture()) follow(request.url.toString()); return true }
                         override fun onPageFinished(view: WebView, url: String?) { ready = true }
-                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { ready = false; life++; return true }
+                        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { ready = false; if (life < 3) life++ else { html = null; failed = true }; return true }
                     }
                     // Held, a link says where it leads.
                     setOnLongClickListener { val hit = hitTestResult; if (hit.type == WebView.HitTestResult.SRC_ANCHOR_TYPE || hit.type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) { held = hit.extra; held != null } else false }

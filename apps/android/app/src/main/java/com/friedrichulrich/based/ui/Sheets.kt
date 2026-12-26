@@ -47,7 +47,7 @@ fun Sheets(shell: Shell) {
     val compose = store.compose.takeIf { ask == null && request == null }
     val form = store.form.takeIf { ask == null && request == null && compose == null }
     Sheet(ask, { "ask" }, { if (it.asked) 0.94f else 0.72f }, gone = { store.act(Part.ask, "close") }) { AskSheet(shell, it) }
-    Sheet(request, { "request" }, { null }, gone = { store.act(Part.request, "close") }) { model ->
+    Sheet(request, { it.key }, { null }, gone = { store.act(Part.request, "close") }) { model ->
         SheetHead("Approval") { store.act(Part.request, "close") }
         Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 6.dp, bottom = 20.dp)) { ApprovalCard(store, Part.request, model) }
     }
@@ -77,7 +77,8 @@ private fun <T : Any> Sheet(model: T?, id: (T) -> String, height: (T) -> Float?,
     val asked by rememberUpdatedState(refuse)
     val rule = remember { { value: SheetValue -> if (value != SheetValue.Hidden || closing || !held(current)) true else { asked(current); false } } }
     val state = rememberModalBottomSheetState(true, rule)
-    LaunchedEffect(open == null) { if (open == null) { state.hide(); last = null } }
+    // A finger can hold it on its way down. Nothing in it does anything any more, so it goes all the same.
+    LaunchedEffect(open == null) { if (open == null) try { state.hide() } finally { if (closing) last = null } }
     ModalBottomSheet({ if (!closing) { refused = now; gone() }; last = null }, sheetState = state, shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = palette.panel, contentColor = palette.text,
         dragHandle = { Grip() }, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {
         SheetBody(height(shown)) { content(shown) }
