@@ -195,6 +195,9 @@ test("Ein Knopf tut dasselbe wie im Browser; einer ohne Schritte führt in den E
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
   // „Edit button“ führt zu seinen Einstellungen, nicht nur zur Seite (Astra, 26.12.2026, F023).
   await expect(page.getByLabel("Button name")).toBeVisible();
+  // Danach gilt ein neues Ziel auf derselben Seite, nicht mehr der Knopf (Astra Pro V-008).
+  await page.evaluate(() => { location.hash += "/" + location.hash.slice("#page-".length) + "-b"; });
+  await expect(page.locator(".bx2-flash", { hasText: "Add a line" }).first()).toBeVisible();
 });
 
 test("Ein Transkript ohne seine Besprechung bleibt im Web", async ({ page }) => {

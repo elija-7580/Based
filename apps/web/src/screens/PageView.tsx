@@ -11,8 +11,8 @@ import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
-import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
-import { EmojiPicker, IconView, openButtonSetup, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
+import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageBlocks, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
+import { EmojiPicker, IconView, openButtonSetup, placeThreads, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -41,7 +41,7 @@ import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
 import { NativeBoard } from "../mobile/NativeBoard.js";
 import { useNativePicks } from "../mobile/nativeForm.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
-import { pagesAround } from "../shell/sidebarModel.js";
+import { hasPagesAround, pagesAround } from "../shell/sidebarModel.js";
 import { IMPORTING, noteDeed, pageNotes, restoredText, type PageStanding } from "../mobile/pageNotes.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
@@ -171,6 +171,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const onComment = useCallback((anchor: { blockID: string; quote: string; start: number }) => setTalkRequest({ anchor }), []);
   const onOpenComments = useCallback((threads: string[]) => setTalkRequest({ threads }), []);
   const talks = useRef(false);
+  /** Steht der Wortlaut noch auf der Seite? Wo iOS sie zeichnet, sagt es der Speicher: Dort gibt es keinen Text zum Nachsehen. */
+  const quoteGone = (anchor: { blockID: string; quote: string; start: number }) => !!store && !placeThreads(store, [{ ...anchor, id: "", count: 1 }], () => pageBlocks(store, pageID).map((b) => b.id)).length;
   const revealThread = (id: string) => {
     const block = article.current?.querySelector(`[data-comments~="${CSS.escape(id)}"]`)?.closest<HTMLElement>("[data-block-id]");
     return block ? () => {
@@ -351,7 +353,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // iPhone-App: Seiten zeichnet iOS. Kommentare und Auftrag liegen als Blatt darüber (mobile/NativePanel.tsx).
   // Was es nur im Editor des Webs gibt (einen Knopf einrichten), öffnet diese eine Seite dort, bis man sie verlässt.
   const [plain, setPlain] = useState<string>(), [aim, setAim] = useState<string>(), [around, setAround] = useState(false);
-  useEffect(() => () => { setPlain(undefined); setAim(undefined); setAround(false); }, [pageID]);
+  useEffect(() => () => { setPlain(undefined); setAround(false); openButtonSetup(undefined); }, [pageID]);
+  // Ein neues Ziel auf derselben Seite (Suche, Erwähnung) geht dem Knopf vor, zu dem „Edit button“ geführt hat.
+  useEffect(() => () => setAim(undefined), [pageID, focusBlock]);
   const native = nativeScreens() && !!store && !!page && phone && plain !== pageID && pageDrawnNatively(store, page, readOnly);
   // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
   const standing = (): PageStanding => {
@@ -373,7 +377,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   };
   // Ein gesperrtes Board zeigt iOS auch, dort lässt es sich nur ansehen. Was nur das Web zeigen kann, meldet NativeBoard selbst.
   // „Pages around this one“ ist in der iPhone-App ein Blatt: Die Seitenleiste des Webs läge über dem Schirm und bekäme keinen Tipp.
-  const near = nativeScreens() ? pagesAround(state.outline, pageID).map((s) => ({ title: s.title, choices: s.ids.map((id) => ({ label: state.titles.get(id) || "Untitled", symbol: state.outline?.nodes[id]?.kind === "database" ? "tablecells" : "doc.text", run: () => onOpenPage(id) })) })) : [];
+  const hasNear = nativeScreens() && hasPagesAround(state.outline, pageID);
+  const near = hasNear && around ? pagesAround(state.outline, pageID).map((s) => ({ title: s.title, choices: s.ids.map((id) => ({ id, label: state.titles.get(id) || "Untitled", symbol: state.outline?.nodes[id]?.kind === "database" ? "tablecells" : "doc.text", run: () => onOpenPage(id) })) })) : [];
   useNativePicks(around && near.length ? { id: "around", title: "Pages around this one", sections: near } : undefined, () => setAround(false));
   const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
@@ -445,7 +450,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
       home: guest ? undefined : { on: isHome, dashboard: ai, toggle: () => startPage.set(isHome ? undefined : pageID) },
       share: phone && !guest && featureVisible("sharing") ? () => setSharing(true) : undefined,
-      tree: nativeScreens() ? (near.length ? () => setAround(true) : undefined) : phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
+      tree: nativeScreens() ? (hasNear ? () => setAround(true) : undefined) : phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
       exportPage: () => setExporting(true),
       find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
       stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
@@ -497,7 +502,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {board ? assign : null}
         {page && !trashed ? (
           <>
-            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ ...(native || nativeBoard ? { drawn: false as const } : {}), request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread, placed }} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ ...(native || nativeBoard ? { gone: quoteGone } : {}), request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread, placed }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>

@@ -35,7 +35,7 @@ type Props = {
   text?: PageTalkHost;
 };
 export interface PageTalkHost {
-  /** Die Seite zeichnet iOS: Hier gibt es keinen Text, in dem eine Stelle zu finden oder zu vermissen wäre. */ drawn?: false;
+  /** Die Seite zeichnet iOS: Hier gibt es keinen Text, in dem eine Stelle zu finden wäre. Ob der Wortlaut noch da ist, sagt sie selbst. */ gone?: (anchor: CommentAnchor) => boolean;
   request: TalkRequest | undefined; onRequest: (r: TalkRequest | undefined) => void; onTalk: (t: PageTalk) => void;
   /** Zur Textstelle eines Gesprächs springen; `undefined`, wenn der Wortlaut nicht mehr da ist. */
   reveal: (threadID: string) => (() => void) | undefined;
@@ -198,7 +198,7 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
   // Gehen die Kommentare zusammen mit der Seite auf, zeichnet der Editor die Stellen erst danach: kurz nachsehen, statt
   // „No longer in the text“ stehen zu lassen.
   const [looks, look] = useReducer((n: number) => n + 1, 0);
-  const inText = !!text && text.drawn !== false;
+  const inText = !!text && !text.gone;
   const unplaced = inText && looks < 10 && roots.some((r) => r.anchor && !r.resolvedAtMs && !text.reveal(r.id));
   useEffect(() => {
     if (!unplaced) return;
@@ -237,7 +237,7 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
     {show ? <BasedButton variant="ghost" label="Show in text" onClick={show} /> : missing ? <span className="t-meta">No longer in the text</span> : null}
   </blockquote>;
   const thread = (root: PageComment) => <section key={root.id} className="discussion-thread" aria-label={"Thread by " + root.name} data-resolved={root.resolvedAtMs ? "" : undefined}>
-    {root.anchor && quote(root.anchor.quote, root.resolvedAtMs ? undefined : text?.reveal(root.id), inText && !root.resolvedAtMs && !unplaced)}
+    {root.anchor && quote(root.anchor.quote, root.resolvedAtMs ? undefined : text?.reveal(root.id), !root.resolvedAtMs && (text?.gone ? text.gone(root.anchor) : inText && !unplaced))}
     {entry(root)}
     {replies.get(root.id)?.map(entry)}
     {root.resolvedAtMs ? <footer className="discussion-resolved">
