@@ -24,6 +24,9 @@ Was gezeichnet wird und wie es sich verhält, steht in `docs/design/elements.md`
 - Die Zurück-Geste von Android ersetzt das Wischen vom linken Rand.
 - Kein Widget und keine Uhr-App.
 
+- Ein Tipp auf einen Schirm in Compose gilt der WebView nicht als Geste. Links, Dateiauswahl und Kopieren übernimmt
+  deshalb die App (`bridge.js`). Anmeldungen, die an `127.0.0.1` zurückkommen müssten, gehen nur am Computer.
+
 ## Bauen und prüfen
 
 Java 17, Gradle 8.14.3 und das Android-SDK 36. Einen Gradle-Wrapper gibt es nicht, damit keine Binärdatei im Repo liegt.
