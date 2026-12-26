@@ -547,7 +547,7 @@ export class StoreHost {
     const apart = (this.apart = new ApartText(store, {
       seqOf: (id) => this.ws?.persistence.change(`block:${id}` as RecordKeyString)?.seq ?? 0,
       pushed: () => this.ws?.persistence.metaInt(PUSHED_KEY) ?? 0,
-    }, (edits) => this.opts.post({ type: "apartEdits", edits })));
+    }, (edits) => this.opts.post({ type: "apartEdits", edits }), (id) => [...this.openPages.values()].some((keys) => keys.has(`block:${id}` as RecordKeyString))));
     store.observe((c) => {
       if (this.liveTextUsed) apart.note(c, this.fromLiveText);
       if ((c.origin !== "remote" && c.name !== "Merge") || c.keys.length > 200) return;
@@ -1649,7 +1649,7 @@ export class StoreHost {
    * zum gemeinsamen Ausgangsstand, sonst zählten sie beim Zusammenführen doppelt.
    */
   private takenOver(msg: Extract<RequestMessage, { type: "applyLocal" }>): Extract<RequestMessage, { type: "applyLocal" }> {
-    const edits = msg.apart ? this.apart?.done(msg.apart) ?? [] : [];
+    const edits = msg.apart ? this.apart?.get(msg.apart) ?? [] : [];
     if (edits.length === 0 || !msg.expected) return msg;
     return { ...msg, expected: msg.expected.map((r): WireRecord => {
       if (r.kind !== "block") return r;
@@ -1663,7 +1663,34 @@ export class StoreHost {
 
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
-    if (this.store.isReadOnly) return false;
+    if (this.store.isReadOnly || !this.write(msg)) return false;
+    if (msg.apart) this.apart?.done(msg.apart);
+    return true;
+  }
+
+  /**
+   * Aus dem Y.Doc abgeleitet ist nur der Text. Alles andere kann der Worker inzwischen geändert haben (ein Agent hakt ab
+   * oder löscht), ohne dass das Fenster es schon weiß.
+   */
+  private onlyText(pageID: string, upserts: readonly WireRecord[]): WireRecord[] {
+    const rest = (r: WireRecord) => ({ kind: r.kind, data: { ...r.data, text: undefined, updatedAt: undefined, updatedBy: undefined } }) as unknown as WireRecord;
+    return upserts.flatMap((r): WireRecord[] => {
+      const now = this.store.record(recordKey(r));
+      if (r.kind !== "block") return [r];
+      if (now?.kind !== "block") {
+        // Die Löschung hat das Fenster wegen seiner eigenen offenen Änderung überhört
+        if (this.openPages.has(pageID)) this.notePageChange(pageID, recordKey(r));
+        this.scheduleFlush();
+        return [];
+      }
+      if (WorkspaceStore.sameContent(rest(now), rest(r))) return [r];
+      if (r.data.stamp) this.store.clock.observe(r.data.stamp);
+      const { text: _, ...data } = now.data;
+      return [{ kind: "block", data: { ...data, ...(r.data.text === undefined ? {} : { text: r.data.text }), stamp: this.store.clock.now() } }];
+    });
+  }
+
+  private write(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
     msg = this.takenOver(msg);
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
@@ -1691,7 +1718,7 @@ export class StoreHost {
       this.applyLocal(upserts, msg.deletions, msg.derived === true, msg.live);
       return !this.store.isReadOnly;
     }
-    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
+    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.onlyText(msg.pageID, msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
     if (msg.derived) this.apart?.overwritten(msg.upserts.map((r) => r.data.id));
     return !this.store.isReadOnly;
   }

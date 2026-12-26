@@ -54,16 +54,63 @@ it("meldet sich das Fenster nicht mehr, darf ein anderes; danach ist es erledigt
   expect(offered).toHaveLength(2);
 });
 
-it("überschreibt ein eben verbundenes Fenster die Änderung, wird sie noch einmal angeboten, außer sie ist schon gesendet", () => {
+it("überschreibt ein eben verbundenes Fenster die Änderung, wird sie noch einmal angeboten, außer sie war schon gesendet", () => {
   observe();
   type("one two three");
   apart.overwritten(["other"]);
   expect(offered).toHaveLength(1);
   apart.overwritten(["x"]);
   expect(offered).toHaveLength(2);
-  pushed = 1; // steht jetzt auch im Y.Doc des Servers
+  apart.done(offered);
+  type("one two three four");
+  pushed = 2; // steht jetzt auch im Y.Doc des Servers
   apart.overwritten(["x"]);
+  expect(offered).toHaveLength(3);
+});
+
+const text = () => store.blocks.get("x")?.text;
+/** Ein verbundenes Fenster schreibt den Stand aus seinem Y.Doc. */
+const derive = (value: string) => {
+  store.transact("Edit", (tx) => tx.update("x", (b) => { b.text = value; }), { undoable: false, derived: true });
+  apart.overwritten(["x"]);
+};
+
+it("überschrieben, und kein Fenster übernimmt: dann schreibt der Worker sie selbst, auch wenn der überschriebene Stand gesendet ist", () => {
+  observe();
+  type("one two three");
+  derive("zero one two");
+  pushed = 99;
+  vi.advanceTimersByTime(4000);
+  expect(text()).toBe("zero one two");
+  vi.advanceTimersByTime(2000);
+  expect(text()).toBe("zero one two three");
+});
+
+it("das Fenster bekommt sie und verschwindet, ein anderes überschreibt: wieder angeboten, und am Ende nicht verloren", () => {
+  observe();
+  type("one two three");
+  apart.take(offered);
+  derive("one two");
+  pushed = 99;
+  vi.advanceTimersByTime(5500);
   expect(offered).toHaveLength(2);
+  vi.advanceTimersByTime(5000);
+  expect(text()).toBe("one two three");
+});
+
+it("zwei Änderungen am selben Block gehen an dasselbe Fenster, eine spätere wartet auf die erste", () => {
+  observe();
+  type("one two three");
+  type("one two four");
+  const [a, b] = offered;
+  expect(apart.take([b!]).map((e) => e.key)).toEqual([a, b]);
+  type("one two");
+  const c = offered.at(-1)!;
+  expect(apart.take([c])).toEqual([]);
+  apart.done([a!, b!]);
+  expect(offered.at(-1)).toBe(c);
+  expect(offered).toHaveLength(4);
+  expect(apart.take([c])).toHaveLength(1);
 });
 
 it("führt mit dem zusammen, was inzwischen getippt wurde, und schreibt nichts doppelt", () => {

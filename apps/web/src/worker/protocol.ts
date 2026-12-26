@@ -289,6 +289,8 @@ export interface DatabaseInfo {
   path?: string;
 }
 
+/** Meldet sich ein Fenster nach `apartTake` so lange nicht (geschlossen, eingefroren), darf ein anderes. */
+export const APART_TAKE_MS = 5000;
 /** Eine Textänderung im Worker, die ein Fenster mit Echtzeit-Text nachholt (apart.ts). */
 export interface ApartEdit { key: number; id: string; before: RichText | undefined; after: RichText | undefined }
 

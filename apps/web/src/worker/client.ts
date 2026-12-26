@@ -18,7 +18,7 @@ import type { ExportFile, PageExportFormat, HTMLExportChoice, ImportSummary, Pri
 import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
 import type { CallsQuery } from "./calls.js";
 import type { CustomersQuery } from "./customers.js";
-import type { ApartEdit, MeetingListItem, UnlinkedMentionInfo } from "./protocol.js";
+import { APART_TAKE_MS, type ApartEdit, type MeetingListItem, type UnlinkedMentionInfo } from "./protocol.js";
 import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } from "@based/brain";
 import type { LiveText } from "@based/sync";
 import { withEdit } from "./apart.js";
@@ -833,6 +833,7 @@ export class PageReplica {
     });
   }
 
+  private closed = false;
   /** Gerade läuft die Übernahme dieser Änderungen aus dem Worker. */
   private applying: number[] | undefined;
 
@@ -840,8 +841,11 @@ export class PageReplica {
   async takeApart(offered: readonly { key: number; id: string }[]) {
     const mine = offered.filter((e) => [...this.store.liveText].some((writes) => writes(e.id))).map((e) => e.key);
     if (mine.length === 0) return;
+    const asked = Date.now();
     const edits = await this.client.request<ApartEdit[]>({ type: "apartTake", keys: mine }).catch(() => []);
-    if (edits.length === 0) return;
+    // Inzwischen geschlossen: Der Worker bietet sie einem anderen Fenster an oder schreibt sie selbst.
+    // Ebenso, wenn dieses Fenster so lange eingefroren war, dass sie schon weitergegeben sind.
+    if (edits.length === 0 || this.closed || Date.now() - asked > APART_TAKE_MS - 1000) return;
     const texts = new Map<string, RichText | undefined>();
     for (const e of edits) {
       const text = texts.has(e.id) ? texts.get(e.id) : this.store.blocks.get(e.id)?.text;
@@ -892,6 +896,7 @@ export class PageReplica {
     // Schließen seine gesammelten Änderungen (DocSession.close → flush). Ohne Aufschub gingen die verloren.
     setTimeout(() => {
       if (this.refs > 0) return;
+      this.closed = true;
       this.unobserve();
       this.client._release(this);
     }, 0);

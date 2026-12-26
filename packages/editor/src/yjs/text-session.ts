@@ -77,7 +77,7 @@ export function richTextOf(ytext: Y.Text): RichText | undefined {
   return t === "" ? undefined : t;
 }
 
-/** Ein Zeichen mit seinen Attributen, zum Vergleichen (Atome als Ganzes). */
+/** Ein Zeichen mit seinen Attributen, zum Vergleichen (Atome als Ganzes). Ganze Codepoints: Yjs zerstört halbierte Emoji. */
 interface Piece { t: string; key: string; run: Run; atom?: string }
 
 function piecesOfRuns(runs: readonly Run[]): Piece[] {
@@ -85,7 +85,7 @@ function piecesOfRuns(runs: readonly Run[]): Piece[] {
   for (const r of runs) {
     const key = JSON.stringify(attrsOf(r, ""));
     if (r.mention !== undefined || r.eq !== undefined) out.push({ t: r.t, key, run: r });
-    else for (const ch of r.t) for (let i = 0; i < ch.length; i++) out.push({ t: ch[i]!, key, run: r });
+    else for (const t of r.t) out.push({ t, key, run: r });
   }
   return out;
 }
@@ -107,7 +107,7 @@ function piecesOfY(ytext: Y.Text): Piece[] {
   for (const r of runs) {
     const key = JSON.stringify(attrsOf(r, ""));
     if (r.mention !== undefined || r.eq !== undefined) out.push({ t: r.t, key, run: r, ...(r.atom ? { atom: r.atom } : {}) });
-    else for (let i = 0; i < r.t.length; i++) out.push({ t: r.t[i]!, key, run: r });
+    else for (const t of r.t) out.push({ t, key, run: r });
   }
   return out;
 }
