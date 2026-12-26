@@ -1,10 +1,7 @@
 /* Seitenleiste: Teamspace-Zeilen, „Create a teamspace“, Fuß (Library · Trash · Settings); „Move to…“-Liste. Nur Tokens. */
 .tree-teamspace { font-weight: var(--weight-heading); color: var(--ink); }
 .tree-teamspace .tree-icon { color: var(--ink-2); }
-.tree-create, .tree-row.tree-create { width: 100%; border: 0; background: transparent; color: var(--muted); text-align: left; gap: var(--space-2); }
-.tree-create:hover, .tree-row.tree-create:hover { color: var(--ink); }
 .sidebar-footer { flex: none; display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-2); border-top: 1px solid var(--line); }
-.sidebar-footer .nav-item { min-height: var(--space-6); }
 .sidebar .synced { margin-top: 0; padding-block: var(--space-2); }
 /* BSD-281: Fuß als Icon-Zeile neben dem Sync-Status (FOOTER_STYLE in shell/sidebarNav.ts) */
 .sidebar-footer.icons { flex-direction: row; align-items: center; justify-content: space-between; gap: var(--space-2); }
@@ -18,8 +15,6 @@
   position: absolute; width: 1px; height: 1px; flex: none; clip: rect(0 0 0 0);
 }
 .synced-row .synced { min-height: var(--space-5); }
-.brand .ws-icon + .sidebar-hide { margin-left: var(--space-1); }
-.nav-icons { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; }
 .nav-icon { position: relative; color: var(--ink-2); }
 .nav-icon[aria-current="page"] { background: var(--accent-soft); color: var(--ink); }
 .nav-icon-badge {
@@ -51,12 +46,9 @@
 .rec-time { margin-left: auto; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .rec-dot { animation: none; } }
 /* BSD-205: Icon des Workspaces neben der Wortmarke */
-.brand .ws-icon { margin-left: auto; font-size: var(--type-ui-size); line-height: 1; }
 
 /* Einträge der Seitenleiste ziehen: Strich in der Fokusfarbe an der Stelle, an der der Eintrag landet
    (oben waagrecht zwischen den Zeilen, in der Icon-Zeile senkrecht zwischen den Icons). */
-.nav-item.nav-drop-before { box-shadow: inset 0 var(--space-half) 0 var(--focus-ring); }
-.nav-item.nav-drop-after { box-shadow: inset 0 calc(-1 * var(--space-half)) 0 var(--focus-ring); }
 /* Icon-Leiste: die Einträge stehen untereinander, der Strich liegt waagrecht dazwischen. */
 .nav-icon.nav-drop-before { box-shadow: inset 0 var(--space-half) 0 var(--focus-ring); }
 .nav-icon.nav-drop-after { box-shadow: inset 0 calc(-1 * var(--space-half)) 0 var(--focus-ring); }

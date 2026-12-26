@@ -496,18 +496,21 @@ class LocalServer {
   private async spawn(generation: number): Promise<void> {
     const active = () => this.generation === generation;
     try {
-      const node = await this.probeNode();
+      const [{ Command }, path] = await Promise.all([import("@tauri-apps/plugin-shell"), import("@tauri-apps/api/path")]);
+      // Node prüfen (ein eigener Prozess) und nebenher Orte und Token holen – nichts davon hängt voneinander ab.
+      const [node, db, home, bundle, documents, whisper, token, codeCache] = await Promise.all([
+        this.probeNode(),
+        path.appDataDir().then((data) => path.join(data, "local-server.sqlite")),
+        path.homeDir(), this.bundle(), path.documentDir(), this.bundledWhisper(), this.token(),
+        // Node hebt dort den übersetzten Code des Bundles auf: ab dem zweiten Start ist der Server schneller da.
+        path.appCacheDir().then((dir) => path.join(dir, "server-code")).catch(() => undefined),
+      ]);
       if (!active()) return;
       if (!node?.ok) { this.set({ status: "failed", error: node?.message }); return; }
-      const [{ Command }, path] = await Promise.all([import("@tauri-apps/plugin-shell"), import("@tauri-apps/api/path")]);
-      const [data, home, bundle, documents, codeCache] = await Promise.all([path.appDataDir(), path.homeDir(), this.bundle(), path.documentDir(),
-        // Node hebt dort den übersetzten Code des Bundles auf: ab dem zweiten Start ist der Server schneller da.
-        path.appCacheDir().then((dir) => path.join(dir, "server-code")).catch(() => undefined)]);
-      const db = await path.join(data, "local-server.sqlite");
       const env = actionEnv(bundle, "local", {
         BASED_DB: db, BASED_CODING_ROOT: home,
         BASED_CLOUD_ROOTS: JSON.stringify(this.state.cloudFolders), BASED_CLOUD_ROOTS_FILE: "",
-        BASED_TOKEN: await this.token(), BASED_LOG_LEVEL: "warning",
+        BASED_TOKEN: token, BASED_LOG_LEVEL: "warning",
         ...(codeCache ? { NODE_COMPILE_CACHE: codeCache } : {}),
         // BSD-455: Port, Besitzer, Kanal und Backup-Ordner (~/Documents/Based Backups bzw. Based Beta Backups)
         // BSD-274: automatische Backups (stündlich bei Änderungen, beim Beenden) außerhalb des App-Speichers
@@ -521,7 +524,7 @@ class LocalServer {
         // BSD-334: über iCloud Drive mit anderen Macs abgleichen (der Server liest/schreibt den Ordner)
         ...folderSyncEnv(home, this.state.icloud, this.state.icloudDevice),
         // BSD-231: Transkription mit dem mitgelieferten whisper.cpp
-        ...whisperEnv(await this.bundledWhisper()),
+        ...whisperEnv(whisper),
       });
       const run = await this.runner();
       if (!active()) return;

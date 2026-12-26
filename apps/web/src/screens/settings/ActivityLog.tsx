@@ -5,7 +5,7 @@
 // filtern und als CSV oder JSON holen. Nur lesen; Server: apps/server/src/audit.ts.
 import { BasedButton, BasedEmpty, BasedMenu, BasedPicker } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { download } from "../../components/ImportExport.js";
+import { download } from "../../shell/download.js";
 import { ACTIVITY_FILTERS, activityActor, activityText, exportActivity, readActivity, type ActivityEntry } from "../../shell/activityLog.js";
 import { syncConfig } from "../../shell/storage.js";
 import { ActivityRetention } from "./ActivityRetention.js";

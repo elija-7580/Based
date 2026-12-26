@@ -44,6 +44,7 @@ test("an unsent Home prompt survives reload offline in the same tab", async ({ p
   await field.fill("name@ 🌍");
   await page.reload();
   await expect(field).toHaveValue("name@ 🌍");
+  await expect(field).toBeEnabled(); // erst wenn der Workspace offen ist, geht das Netz weg
   await page.context().setOffline(true);
   await field.fill("updated offline");
   await page.context().setOffline(false);

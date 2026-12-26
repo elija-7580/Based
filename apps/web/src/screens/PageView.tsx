@@ -12,7 +12,7 @@ import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
-import { BoardView, EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
+import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { githubTaskOfRow } from "@based/brain";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
@@ -26,14 +26,12 @@ import { aiSetting } from "../shell/ai.js";
 import { startPage } from "../shell/storage.js";
 import { openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
-import { ExportDialog } from "../components/ImportExport.js";
-import { MoveDialog } from "../components/MoveDialog.js";
+import { BoardView, ExportDialog, MoveDialog, VersionHistory } from "../components/viewParts.js";
 import { CoverPicker, PageCoverBand, uploadPageIcon, useImageURL } from "../components/PageCover.js";
 import { ShareButton, SharePanel } from "../components/Share.js";
 import { openPhoneAsk } from "../phone/phoneEvents.js";
 import { PageDiscussion, type PageTalk, type TalkRequest } from "../components/PageDiscussion.js";
 import { featureVisible } from "../shell/beta.js";
-import { VersionHistory } from "../components/VersionHistory.js";
 import { SYNC_LABEL } from "../shell/syncText.js";
 import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
@@ -312,9 +310,13 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     setCrumbMenu((open) => (open?.key === m.key ? undefined : { ...m, top: r.bottom + 4, left: r.left }));
   };
   useEffect(() => { setCrumbMenu(undefined); setJob(undefined); }, [pageID]);
+  const titleWanted = useRef<Element | null | undefined>(undefined);
   const focusTitle = () => {
     const field = article.current?.querySelector<HTMLTextAreaElement>(".title-input");
     if (!field) return;
+    // Lädt die Seite noch, ist das Feld gesperrt und nähme den Fokus nicht an: dann, sobald sie da ist.
+    titleWanted.current = field.disabled ? document.activeElement : undefined;
+    if (field.disabled) return;
     field.focus({ preventScroll: true });
     field.setSelectionRange(field.value.length, field.value.length);
     field.scrollIntoView({ block: "center" });
@@ -375,6 +377,13 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
+  useEffect(() => { titleWanted.current = undefined; }, [pageID]);
+  useEffect(() => {
+    if (loading || titleWanted.current === undefined) return;
+    const was = titleWanted.current;
+    titleWanted.current = undefined;
+    if (document.activeElement === was) focusTitle(); // inzwischen woanders hin geklickt: dort bleiben
+  }, [loading]);
   let body;
   if (failed) body = <><p className="t-desc">Couldn't open this page: {failed}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="Couldn’t open this page" text={failed} symbol="exclamationmark.triangle" action={{ label: "Try again", run: () => { setFailed(undefined); setAttempt((n) => n + 1); } }} /> : null}</>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;

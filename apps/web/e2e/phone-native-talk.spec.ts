@@ -53,6 +53,7 @@ test("Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgen
   await expect.poll(async () => (await card(page, "meeting"))?.title).toBe("Friday");
   expect(await form(page)).toBeFalsy();
   await tap(page, "meeting", "contextNote");
+  await expect.poll(async () => (await form(page))?.title).toBe("Add a note"); // vorher nimmt das Blatt nichts an
   await act(page, "form", "set", "text", "Ada, Bo");
   await act(page, "form", "save");
   await expect.poll(async () => (await head(page))?.chips?.map((c) => c.label)).toEqual(["Ada, Bo"]);

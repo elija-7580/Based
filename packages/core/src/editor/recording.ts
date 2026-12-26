@@ -4,7 +4,7 @@
 import type { BlockChangeRecord } from "../bugReport.js";
 import type { Block } from "../model/records.js";
 import type { StoreChange, WorkspaceStore } from "../store/store.js";
-import { newBlockID } from "./commands/blocks.js";
+import { newBlockID } from "./block-id.js";
 
 /** Ein Block im Baum: Typ, Sortierschlüssel, Text und Attribute; Kinder in Reihenfolge. */
 export interface BlockNode {
