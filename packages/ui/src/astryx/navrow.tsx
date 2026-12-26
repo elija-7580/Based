@@ -14,6 +14,10 @@ export interface BasedNavRowProps {
   /** Die Zeile, deren Inhalt gerade offen ist. */
   current?: boolean;
   onClick: () => void;
+  /** Klappt Zeilen darunter auf („More“): `aria-expanded`, `end` ist der Winkel. */
+  expanded?: boolean;
+  /** Zeichen am Ende der Zeile, an der Stelle der Anzahl. */
+  end?: ReactNode;
   testID?: string;
   /** Ziel beim Ziehen (Mail in einen Ordner): `accepts` sieht nur die Typen, `onDrop` bekommt die Daten. */
   drop?: BasedNavRowDrop | undefined;
@@ -24,7 +28,7 @@ export interface BasedNavRowDrop {
   onDrop: (data: DataTransfer) => void;
 }
 
-export function BasedNavRow({ label, icon, count, current = false, onClick, testID, drop }: BasedNavRowProps) {
+export function BasedNavRow({ label, icon, count, current = false, onClick, expanded, end, testID, drop }: BasedNavRowProps) {
   const [over, setOver] = useState(false);
   const target = drop ? {
     onDragOver: (e: React.DragEvent) => { if (!drop.accepts(e.dataTransfer.types)) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; setOver(true); },
@@ -32,10 +36,11 @@ export function BasedNavRow({ label, icon, count, current = false, onClick, test
     onDrop: (e: React.DragEvent) => { setOver(false); if (!drop.accepts(e.dataTransfer.types)) return; e.preventDefault(); drop.onDrop(e.dataTransfer); },
   } : {};
   return (
-    <button type="button" className="tree-row nav-row" aria-current={current ? "page" : undefined} data-drop={over ? "" : undefined} onClick={onClick} {...target} {...(testID ? { "data-testid": testID } : {})}>
+    <button type="button" className="tree-row nav-row" aria-current={current ? "page" : undefined} aria-expanded={expanded} data-drop={over ? "" : undefined} onClick={onClick} {...target} {...(testID ? { "data-testid": testID } : {})}>
       {icon ? <span className="nav-row-icon" aria-hidden="true">{icon}</span> : null}
       <span className="nav-row-label">{label}</span>
       {count ? <span className="nav-row-count">{count}</span> : null}
+      {end ? <span className="nav-row-icon nav-row-end" aria-hidden="true">{end}</span> : null}
     </button>
   );
 }

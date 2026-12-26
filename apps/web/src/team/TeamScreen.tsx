@@ -17,6 +17,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
+import { SkillsView } from "./SkillsView.js";
 import { ModelName } from "../connections/ConnectionIcon.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
@@ -163,13 +164,13 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
       <TeamSidebar current={tab} onTab={setTab} />
       <div className="column">
         {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
-        <AreaActions main={!snap || form || (readOnly && (tab === "agents" || tab === "runs")) ? undefined
+        {tab === "skills" ? null : <AreaActions main={!snap || form || (readOnly && (tab === "agents" || tab === "runs")) ? undefined
           // Agents und Runs zeigen Aufgaben: dort vergibt man eine. Einen neuen Agenten legt man am Ende der Agentenliste an.
           : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign(chosen.current ? { agentID: chosen.current } : "auto") }
           : tab === "runs" ? { label: "Assign task", icon: null, onClick: () => { setTab("agents"); assign("auto"); } }
           : tab === "squads" ? { label: "New squad", onClick: () => setEditing({ kind: "squad" }) }
           : tab === "routines" ? { label: "New routine", onClick: () => setEditing({ kind: "routine" }) }
-          : tab === "plans" ? { label: "New plan", onClick: () => setEditing({ kind: "plan" }) } : undefined} />
+          : tab === "plans" ? { label: "New plan", onClick: () => setEditing({ kind: "plan" }) } : undefined} />}
         {!snap || !form ? null
           : form.kind === "agent" ? <AgentForm key={form.id ?? "new"} client={client} snap={snap} id={form.id} onClose={closeForm} />
           : form.kind === "squad" ? <SquadEditor key={form.id ?? "new"} client={client} snap={snap} id={form.id} preset={form.preset} onClose={closeForm} onCreated={id => assign({ squadID: id })} />
@@ -196,6 +197,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             : loadError ?? <p className="t-desc" role="status">Loading agents…</p>
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
+        ) : tab === "skills" ? (
+          <SkillsView client={client} state={state} readOnly={readOnly} onNavigate={onNavigate} />
         ) : tab === "routines" ? (
           <RoutinesView target={target} client={client} snap={snap} onEdit={(t) => setEditing({ kind: "routine", ...t })} />
         ) : tab === "runtimes" ? (
@@ -246,7 +249,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         </div></ActivePane.Provider>
         {form || tab === "plans" || tab === "runs"
           ? null /* PlansView und die Datenbank der Läufe zeigen ihre Tasten selbst */
-          : tab === "runtimes" || tab === "memory"
+          : tab === "runtimes" || tab === "memory" || tab === "skills"
           ? <AreaKeys testID="team-keys" hints={[{ keys: TAB_KEYS, label: "switch tab" }]} />
           : tab === "analytics"
           ? <AreaKeys testID="team-keys" hints={[{ keys: "T", label: "period" }, { keys: "M", label: "runs, cost, tokens, time" }, { keys: TAB_KEYS, label: "switch tab" }]} />
