@@ -1,0 +1,26 @@
+<!-- SPDX-License-Identifier: AGPL-3.0-or-later
+     SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich -->
+
+# Feinschliff am Desktop
+
+Ausgangspunkt ist `2c57fcfc6`. Der Chromium-Durchlauf bestand alle 41 Bereiche. Die Bilder zeigen trotzdem die folgenden Probleme. Die Messwerte stammen aus demselben Testbestand mit erfundenen Aufgaben, Seiten und Läufen. Die ausgelieferte Leiste wurde zusätzlich ohne `BASED_PAGE_TREE_DEFAULT` geprüft.
+
+| Ursache | Betroffene Ansichten | Gemeinsame Stelle | Beleg | Stand |
+| --- | --- | --- | --- | --- |
+| Der Stand wird aus der Farbe der Option abgeleitet. | Runs, Tabelle, Board, Statusfelder | `circleOfOption`, `circleOf` | „Needs you“ hat einen Halbbogen, „Working“ einen leeren Ring. | Behoben, Browser- und Kontrasttests |
+| Der Rand offener Aufgaben verschwindet auf der Auswahl. | Tasks, Inbox, Agenten, Kalender | `ring`, `tick`, `StatusCircle` | Ring auf dem Hintergrund nur 1,73∶1 hell und 2,65∶1 dunkel. | Behoben, Browser- und Kontrasttests |
+| Der Kalender setzt Rot auch für Zeit, Überfälliges und Überschneidungen ein. | Tag, Woche, Monat, Liste | `planner.css`, `BasedCheck` | Rote Kreise und Zeitlinie in der Woche. | Behoben, Browser- und Kontrasttests |
+| Die Filter bestimmen jeweils selbst, wie viel Platz die Suche bekommt. | Library, People, Drive, Meetings, Mail | `BasedToolbar`, `BasedField` | Bei 1280 beginnt die Suche in Library und People links in einer eigenen Zeile, bei Meetings rechts. | Offen, Mail belegt durch #455 |
+| Die Orte wechseln zwischen Text und Symbol mit Text. Konto und Ordner sind gleichzeitig hervorgehoben. | Tasks, Inbox, Agents, Calendar, Mail, Library | `AreaSidebar`, `BasedNavRow` | „All inboxes“ und „Inbox“ sind beide gefüllt. | Hülle belegt durch #461, Kontowahl in MailSidebar prüfen |
+| Standardbreiten reservieren Platz für kurze Werte und leere Spalten. | Tabellen, Tasks, Runs | `layout.ts`, `TableLayout`, `BoardLayout` | Bei 900 braucht die Tabelle 932 statt 580, Tasks 672 statt 612. Bei 1280 fehlt rechts eine Boardspalte. | Offen, Datenbank-CSS belegt durch #461 |
+| Quelle und Titel teilen sich die schmale Agenda. Die Eingabe überdeckt den nächsten Abschnitt. | Home | `HomeList`, `overview.css` | „Projects“ liegt bei 1280 im Verlauf der Eingabe. Bei gleichen Titeln werden Titel und Quelle gekürzt. | Belegt durch #461, Gruppierung separat |
+| Dekorative Flächen trennen zusammengehörige Dinge. | Analytics, Routines, Drive | `team.css`, `DriveSources` | Sechs graue Kennzahlen, Rahmen um Vorlagen und Speicheranbieter. | Team-Stile belegt durch #460, Drive offen |
+| Kontoverwaltung steht neben täglicher Navigation. | Mail | `MailScreen` | Je Konto zwei dauerhafte Verwaltungszeilen und acht Symbole im Lesekopf. | Belegt durch #455 |
+| Gleichzeitig laufende Änderungen | Seite und Editor, Chat, Einstellungen, ⌘K, Inbox, erster Start | Seitenrahmen, Liste, Nachrichten, Einstieg | Dateien der offenen PRs #440, #455, #458, #459, #460 und #461 | Nur prüfen, belegte Dateien auslassen |
+
+## Prüfhindernisse auf dem Ausgangsstand
+
+- Dieselben zwölf lokalen Fehler in den Tests für Sicherung, Wiederherstellung und Update sowie zwei beanstandete Selektoren in `chat.css` (Zeilen 177 und 178, #458 und #461) treten auch mit den unveränderten Dateien von `2c57fcfc6` auf.
+- Der Design-Wächter meldet in beiden Ständen `breadcrumbs.css` Zeile 46 (220 px, #459). Keine Ausnahme ergänzt.
+- Der Test des ausgelieferten Website-Ordners erwartet einen anderen Dateinamen für das JavaScript-Bündel. Am unveränderten Ausgangsstand separat reproduziert. Die Website bleibt unverändert.
+- WebKit hat mit derselben lokalen Adresse in getrennten Profilen doppelte Testeinträge angezeigt. Die Nachprüfung verwendet pro Fall einen eigenen Port.

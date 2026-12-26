@@ -42,7 +42,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(overdue).toHaveAttribute("data-overdue", "true");
     await expect(rent).toHaveCount(1);
     await expect(rent).not.toHaveAttribute("data-overdue", "true");
-    // Derselbe runde Abhak-Kreis wie überall; überfällig färbt den Kreis, nicht den Titel (24.12.2026).
+    // Derselbe runde Abhak-Kreis wie überall; überfällig steht in kräftiger Schrift.
     const mark = await overdue.evaluate((el) => {
       const ring = getComputedStyle(el.querySelector(".astryx-checkbox-indicator")!), label = getComputedStyle(el.querySelector("label")!);
       return { round: parseFloat(ring.borderTopLeftRadius) >= parseFloat(ring.width) / 2, ring: ring.borderTopColor, label: label.color };
@@ -50,6 +50,8 @@ for (const theme of ["light", "dark"] as const) {
     expect(mark.round).toBe(true);
     expect(mark.label).not.toBe(mark.ring);
     expect(mark.label).toBe(await rent.evaluate((el) => getComputedStyle(el.querySelector("label")!).color));
+    await expect(rent.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", mark.ring);
+    await expect(overdue.locator("label")).toHaveCSS("font-weight", /^(6|7|8)\d\d$/);
     // Erledigtes steht nicht im Kalender.
     await expect(tasks.filter({ hasText: "Call the dentist" })).toHaveCount(0);
     for (const size of SIZES) {
@@ -81,6 +83,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(screen.getByTestId("calendar-agenda").getByTestId("calendar-due-task").filter({ hasText: "File the tax return" })).toBeVisible();
     await expect(screen.getByTestId("calendar-agenda").getByTestId("calendar-due-task").filter({ hasText: "File the tax return" }).locator(".cal-due-date")).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
 
+    await expect(screen.locator(".cal-due-date").first()).toHaveCSS("color", mark.label);
     // Abschaltbar unter „Calendars and display“.
     await page.getByTestId("area-topbar").getByRole("button", { name: /More/ }).click();
     await page.getByRole("menuitem", { name: /Calendars and display/ }).click();
@@ -106,6 +109,7 @@ for (const theme of ["light", "dark"] as const) {
     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
     await expect(more).toHaveText("+9 more");
     // Die Linie „jetzt“ liegt im sichtbaren Teil des Rasters, nicht unter dem Kopf.
+    await expect(screen.locator(".cal-now span")).toHaveCSS("color", await screen.locator(".cal-now").evaluate((el) => getComputedStyle(el).color));
     const nowInView = () => screen.locator(".cal-scroll").evaluate((el) => {
       const line = el.querySelector(".cal-now")?.getBoundingClientRect(), head = el.querySelector(".cal-grid-head")!.getBoundingClientRect(), box = el.getBoundingClientRect();
       return !!line && line.top > head.bottom + 40 && line.top < box.bottom - 40;
@@ -219,6 +223,7 @@ test("An event carries its own reminder: chosen in the event, it fires although 
   await page.keyboard.press("Escape");
   const event = page.getByTestId("agenda-editable").filter({ hasText: "Review with Ben" }).first();
   await event.scrollIntoViewIfNeeded();
+  await expect(event).toHaveCSS("border-left-width", "0px");
   await event.click();
   const form = page.getByTestId("event-dialog");
   // Ohne eigene Zeit gilt die Einstellung des Geräts, und die ist hier aus.
@@ -295,4 +300,24 @@ test("The reminder choice fits the event form in every size, dark too, and None 
   // Ganztägige Termine haben keine Uhrzeit, also auch keine Erinnerung zur Uhrzeit.
   await page.getByTestId("event-dialog").getByRole("checkbox", { name: "All day" }).click();
   await expect(page.getByTestId("event-dialog").getByRole("button", { name: /^Reminder:/ })).toHaveCount(0);
+});
+
+test("Overlapping events keep their visible and spoken warning without a coloured stripe", async ({ page }) => {
+  const screen = await openCalendar(page);
+  await page.keyboard.press("q");
+  const field = screen.getByRole("textbox", { name: "Quick entry" });
+  for (const text of ["Planning today 10:00-11:00", "Review today 10:30-11:30"]) {
+    await field.fill(text);
+    await field.press("Enter");
+    await expect(field).toHaveValue("");
+  }
+  await page.keyboard.press("Escape");
+  const meetings = screen.getByRole("button", { name: /Overlaps another event/ });
+  await expect(meetings).toHaveCount(2);
+  for (const event of await meetings.all()) {
+    await expect(event).toHaveCSS("border-left-width", "0px");
+    const warning = event.locator(".cal-clash");
+    await expect(warning).toBeVisible();
+    await expect(warning).toHaveCSS("color", await event.evaluate((el) => getComputedStyle(el).color));
+  }
 });
