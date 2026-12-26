@@ -34,13 +34,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -133,7 +133,8 @@ private fun FieldRow(shell: Shell, field: PropertyModel, follow: (String) -> Uni
         "date" -> soft { ask(Asked.Days(field)) }
         "line", "text" -> soft { ask(Asked.Words(field)) }
         "web" -> soft { store.act(Part.fields, "web", field.id) }
-        null -> if (leads != null) ({ follow(leads) }) else if (page != null) soft { store.act(Part.fields, "open", page.id) } else null
+        // Only to read, but with more than one page to go to: which one?
+        null -> if (leads != null) ({ follow(leads) }) else if (field.pages.orEmpty().size > 1) ({ shell.haptics.play(Haptics.Kind.Soft); menu = away(shell, field, follow) }) else if (page != null) soft { store.act(Part.fields, "open", page.id) } else null
         else -> null
     }
     val holds = field.edit != null && (leads != null || page != null)
@@ -271,7 +272,7 @@ fun RowSheet(shell: Shell, doc: PageDoc, asked: Asked, close: () -> Unit) {
     val about = doc.model?.title.orEmpty()
     when (asked) {
         is Asked.Find -> FieldFind(shell, asked.field, close)
-        is Asked.Days -> FieldDays(shell, asked.field, close)
+        is Asked.Days -> FieldDays(shell, doc, asked.field, close)
         is Asked.Words -> asked.field.let { field ->
             WriteSheet(shell, field.label, about, "Save", field.source.orEmpty(), field.unit.orEmpty(), "Empty", field.keys, long = field.edit == "text", close = close) { text ->
                 if (store.ask(Part.fields, "text", field.id, text).text == "true") null else if (field.keys == "number") "Enter a number" else "Couldn’t save this."
@@ -280,9 +281,9 @@ fun RowSheet(shell: Shell, doc: PageDoc, asked: Asked, close: () -> Unit) {
         // Return on an empty line ends it, as in a list.
         Asked.Subtask -> WriteSheet(shell, "New sub-task", "", "Add", hint = "Name", many = true, close = close) { text -> if (text.isBlank() || store.ask(Part.subtasks, "add", text).text == "true") null else "Couldn’t add this. It stays here." }
         Asked.Comment -> WriteSheet(shell, "Comment", about, "Send", doc.draft, hint = "@Main agent to ask an agent", long = true, kept = { doc.draft = it }, close = close) { text ->
-            if (text.isBlank()) "Write something first." else if (store.ask(Part.talk, "post", text).text == "true") { doc.draft = ""; null } else "Couldn’t send this. It stays here."
+            if (text.isBlank()) "Write something first." else if (store.ask(Part.talk, "post", text).text == "true") { if (doc.draft == text) doc.draft = ""; null } else "Couldn’t send this. It stays here."
         }
-        is Asked.Edit -> WriteSheet(shell, "Edit comment", "", "Save", asked.post.source.orEmpty(), long = true, close = close) { text -> if (text.isBlank()) "A comment can’t be empty." else { store.act(Part.talk, "edit", asked.post.id, text); null } }
+        is Asked.Edit -> WriteSheet(shell, "Edit comment", "", "Save", asked.post.source.orEmpty(), long = true, close = close) { text -> if (text.isBlank()) "A comment can’t be empty." else if (store.ask(Part.talk, "edit", asked.post.id, text).text == "true") null else "Couldn’t save this. It stays here." }
         is Asked.Remove -> AlertDialog(close, { TextButton("Delete", color = palette.danger, style = Type.body.semi()) { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.talk, "remove", asked.post.id); close() } }, dismissButton = { TextButton("Cancel", act = close) },
             title = { Words("Delete this comment?", style = Type.strong) }, text = { Words("Runs it started and their answers stay.", color = palette.quiet) }, containerColor = palette.panel)
     }
@@ -297,31 +298,40 @@ private fun WriteSheet(
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    /** Could not be taken while the next one was already being written: each comes back by itself once the field is free. */
+    val back = remember { ArrayDeque<Pair<String, String>>() }
     val focus = remember { FocusRequester() }
-    val scope = rememberCoroutineScope()
+    // What is on its way arrives even if the sheet is closed before the answer.
+    val here = remember { booleanArrayOf(true) }
+    DisposableEffect(Unit) { onDispose { here[0] = false } }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    fun next() { back.removeFirstOrNull()?.let { (words, why) -> value = TextFieldValue(words, TextRange(words.length)); error = why } }
     fun go() {
         val sent = value.text
+        if (many && sent.isBlank() && back.isNotEmpty()) { next(); return }
         if (many && sent.isNotBlank()) {
             // The field is free at once, so what is typed while the last one is on its way stays whole.
             value = TextFieldValue("")
+            error = null
             shell.haptics.play(Haptics.Kind.Soft)
-            scope.launch { send(sent)?.let { why -> shell.haptics.play(Haptics.Kind.Error); (if (value.text.isEmpty()) sent else sent + " " + value.text).let { value = TextFieldValue(it, TextRange(it.length)) }; error = why } }
+            next()
+            shell.scope.launch { send(sent)?.let { why -> shell.haptics.play(Haptics.Kind.Error); back.addLast(sent to why); if (value.text.isEmpty()) next() else error = why } }
             return
         }
         if (busy) return
         busy = true
-        scope.launch {
+        shell.scope.launch {
             val why = send(sent)
             busy = false
-            if (why == null) { shell.haptics.play(Haptics.Kind.Success); close() } else { shell.haptics.play(Haptics.Kind.Error); error = why }
+            if (why == null) { shell.haptics.play(Haptics.Kind.Success); if (here[0]) close() } else { shell.haptics.play(Haptics.Kind.Error); error = why }
         }
     }
     val quiet = palette.quiet
     Sheeted(title, about, close, { TextButton(button, color = palette.accent, style = Type.body.semi(), enabled = !busy) { go() } }) {
         Row(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = if (long) 24.dp else 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             BasicTextField(value, { next -> if (next.text != value.text) { error = null; kept(next.text) }; value = next }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = if (unit.isEmpty()) title else "$title in $unit"; testTag = "row-write" },
-                singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1, textStyle = Type.strong.copy(color = palette.text, fontWeight = null), cursorBrush = SolidColor(palette.accent),
+                // What goes out now is what the answer is about: nothing more is written into it until then.
+                readOnly = busy, singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1, textStyle = Type.strong.copy(color = palette.text, fontWeight = null), cursorBrush = SolidColor(palette.accent),
                 keyboardOptions = KeyboardOptions(if (keys == null) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, keys == null, when (keys) { "number" -> KeyboardType.Decimal; "url" -> KeyboardType.Uri; "email" -> KeyboardType.Email; "phone" -> KeyboardType.Phone; else -> KeyboardType.Text }, if (long) ImeAction.Default else ImeAction.Done),
                 keyboardActions = KeyboardActions { go() }, decorationBox = { inner -> Box { if (value.text.isEmpty()) Words(hint, style = Type.strong.copy(fontWeight = null), color = quiet, lines = 1); inner() } })
             if (unit.isNotEmpty()) Words(unit, color = quiet)
@@ -354,16 +364,19 @@ private fun FieldFind(shell: Shell, field: PropertyModel, close: () -> Unit) {
             items(found?.choices.orEmpty().distinctBy { it.id }, { it.id }) { choice ->
                 Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.fields, "pick", field.id, choice.id); after() }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Words(choice.label.ifEmpty { "Untitled" }, Modifier.weight(1f)); if (choice.on == true) SignView("checkmark", color = palette.accent) }
             }
-            found?.add?.let { name -> item("add") { Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Soft); store.act(Part.fields, "add", field.id, name); words = ""; after() }.heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SignView("plus", color = palette.quiet); Words("Add “$name”") } } }
-            found?.let { if (it.choices.isEmpty() && it.add == null) item("none") { Words(it.hint ?: "Nothing found", Modifier.padding(vertical = 24.dp), color = palette.quiet) } }
+            found?.add?.let { name -> item("\nadd") { Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Soft); store.act(Part.fields, "add", field.id, name); words = ""; after() }.heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SignView("plus", color = palette.quiet); Words("Add “$name”") } } }
+            found?.let { if (it.choices.isEmpty() && it.add == null) item("\nnone") { Words(it.hint ?: "Nothing found", Modifier.padding(vertical = 24.dp), color = palette.quiet) } }
         }
     }
 }
 
 /** A date with what may belong to it: a time, an end. Every change is saved at once, as everywhere in Based. */
 @Composable
-private fun FieldDays(shell: Shell, field: PropertyModel, close: () -> Unit) {
+private fun FieldDays(shell: Shell, doc: PageDoc, field: PropertyModel, close: () -> Unit) {
     val old = field.date
+    val now = doc.fields?.fields?.firstOrNull { it.id == field.id }?.date
+    /** What was saved here. Anything else was set somewhere else in the meantime, and saving must not take it back. */
+    val own = remember { hashSetOf(old) }
     var start by remember { mutableStateOf(old?.start?.take(10) ?: Day.iso(Day.now)) }
     var end by remember { mutableStateOf(old?.end?.take(10)) }
     var clock by remember { mutableStateOf(old?.start?.substringAfter('T', "")?.take(5)?.ifEmpty { null } ?: "12:00") }
@@ -376,7 +389,19 @@ private fun FieldDays(shell: Shell, field: PropertyModel, close: () -> Unit) {
         if ((end ?: start) < start) end = start
         if (end == start && endClock < clock) endClock = clock
         has = true
-        shell.store.act(Part.fields, "date", field.id, if (timed) start + "T" + clock else start, end?.let { if (timed) it + "T" + endClock else it }.orEmpty(), timed)
+        val from = if (timed) start + "T" + clock else start
+        val to = end?.let { if (timed) it + "T" + endClock else it }
+        own += PropertyModel.Date(from, to, if (timed) true else null)
+        shell.store.act(Part.fields, "date", field.id, from, to.orEmpty(), timed)
+    }
+    LaunchedEffect(now) {
+        if (now in own) return@LaunchedEffect
+        has = now != null
+        if (now == null) return@LaunchedEffect
+        start = now.start.take(10)
+        end = now.end?.take(10)
+        timed = now.time == true
+        if (timed) { clock = now.start.drop(11); endClock = now.end?.drop(11) ?: clock }
     }
     val today = Day.now
     Sheeted(field.label, "", close, { TextButton("Done", style = Type.body.semi(), act = close) }) {
