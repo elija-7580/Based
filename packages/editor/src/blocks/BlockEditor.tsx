@@ -13,7 +13,7 @@ import { createContext, Fragment, memo, useId, useCallback, useContext, useEffec
 import type { PageEditorProps } from "../ui/props.js";
 import { ASSET_URL_PREFIX, SYNC_CLIPBOARD_PREFIX, syncSourceFromClipboard } from "./prefixes.js";
 import { rememberSyncClipboard } from "../ui/syncClipboard.js";
-import { ChevronIcon, GripIcon, PlusIcon } from "../ui/icons.js";
+import { ChevronIcon, PlusIcon } from "../ui/icons.js";
 import { MenuIcon, menuIconMarkup, type MenuIconName } from "../ui/menuIcons.js";
 import { DateField, MenuGlyph, TimeField, useRowGestures } from "@based/ui/native";
 import { EmojiPicker } from "../ui/EmojiPicker.js";
@@ -26,6 +26,7 @@ import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer, BasedMenuO
 import { comboLabel } from "@based/ui";
 import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
 import { blockSubs } from "./blockSubs.js";
+import { drawEverything, useSlices } from "./drawing.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
 import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, typedAt, type Caret } from "./controller.js";
@@ -293,6 +294,7 @@ export function BlockEditor(props: PageEditorProps) {
   // BSD-101: zu einem Block springen
   useEffect(() => {
     if (!props.focusBlock) return;
+    drawEverything();
     const el = rootRef.current?.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(props.focusBlock)}"]`);
     if (!el) return;
     el.scrollIntoView({ block: "center" });
@@ -1294,6 +1296,7 @@ export function BlockEditor(props: PageEditorProps) {
 
   /** Zeilen aller Blöcke einmal vermessen (Inhalts-Koordinaten des Scrollbereichs). */
   const measure = (exclude: ReadonlySet<string>): Measured[] => {
+    drawEverything();
     const root = rootRef.current!;
     const scroller = scrollParent(root) ?? root.ownerDocument.documentElement;
     const sb = scroller.getBoundingClientRect();
@@ -1774,13 +1777,15 @@ function isColumnable(store: WorkspaceStore, id: string, pageID: string): boolea
 // MARK: Blöcke
 
 const BlockList = memo(function BlockList({ parent, depth }: { parent: string; depth: number }) {
-  const { store } = useCtx();
+  const { store, props } = useCtx();
   const kids = useKids(store, parent);
   useNumbering(store, parent);
+  // Lange Seiten: zuerst der Anfang, der Rest nach dem ersten Bild (drawing.ts). Ein Sprungziel braucht gleich alles.
+  const drawn = useSlices(kids.length, { list: parent, whole: props.focusBlock !== undefined });
   let num = 0;
   return (
     <>
-      {kids.map((k) => {
+      {(drawn < kids.length ? kids.slice(0, drawn) : kids).map((k) => {
         const t = store.blocks.get(k)?.type;
         num = t === "numberedList" ? num + 1 : 0;
         return <BlockView key={k} id={k} depth={depth} number={num} />;
@@ -1850,6 +1855,11 @@ function ChildList({ id, depth }: { id: string; depth: number }) {
   return <div className="bx2-children"><BlockList parent={id} depth={depth} /></div>;
 }
 
+/**
+ * Plus und Griff sind Masken (blocks.css), keine SVGs: Beide stehen an jedem Block, und WebKit sucht für jedes Teil
+ * eines SVGs alle Regeln der App neu ab. Neun Teile je Block waren dort die halbe Rechenzeit beim Öffnen einer Seite
+ * mit 2 000 Blöcken und beim Schließen eines Dialogs darüber (26.12.2026).
+ */
 function Gutter({ id }: { id: string }) {
   const { store, ctrl, editable } = useCtx();
   if (!editable) return null;
@@ -1863,10 +1873,10 @@ function Gutter({ id }: { id: string }) {
   return (
     <div className="bx2-gutter" contentEditable={false}>
       <button type="button" className="bx2-gutter-btn" aria-label="Add block below" tabIndex={-1} onPointerDown={(e) => e.stopPropagation()} onClick={add}>
-        <PlusIcon />
+        <span className="bx2-gutter-plus" aria-hidden="true" />
       </button>
       <button type="button" className="bx2-gutter-btn bx2-grip" aria-label="Drag to move, click for options" tabIndex={-1} data-handle={id} data-testid="block-handle">
-        <GripIcon />
+        <span className="bx2-gutter-grip" aria-hidden="true" />
       </button>
     </div>
   );
@@ -2622,7 +2632,7 @@ function TableOfContents() {
   return (
     <nav className="bx2-embed bx2-toc" data-embed="" contentEditable={false} aria-label="Table of contents">
       {heads.length ? heads.map((h) => (
-        <button key={h.id} type="button" className={"bx2-toc-item bx2-toc-" + h.type} onClick={() => ctrl.root?.querySelector(`[data-block-id="${CSS.escape(h.id)}"]`)?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>
+        <button key={h.id} type="button" className={"bx2-toc-item bx2-toc-" + h.type} onClick={() => (drawEverything(), ctrl.root?.querySelector(`[data-block-id="${CSS.escape(h.id)}"]`))?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })}>
           {plainText(h.text) || "Untitled"}
         </button>
       )) : <span className="bx2-muted">Add headings to build a table of contents.</span>}

@@ -12,7 +12,7 @@ import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
-import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
+import { drawEverything, EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -147,6 +147,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const on = (e: Event) => {
       const a = (e as CustomEvent<ShortcutAction>).detail;
       e.preventDefault();
+      drawEverything(); // gesucht wird im DOM: eine lange Seite, die eben aufgeht, muss dafür ganz dastehen
       // Sofort zeichnen: das Feld hat den Fokus, bevor die nächste Taste kommt.
       // BSD-421: ⌘F ein zweites Mal (Fokus im Suchfeld) schließt die Leiste wieder.
       const inBar = document.activeElement?.closest("[data-testid=find-bar]") != null;

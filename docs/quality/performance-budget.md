@@ -75,6 +75,11 @@ Nicht schneller: eine Seite mit 2 000 Blöcken öffnen (rund 1 250 ms), eine Dat
 (der Browser rechnet beim Sperren des Hintergrunds die ganze Seite neu), Enter in WebKit bleibt spürbar. Die erste
 Änderung in 100 000 Zeilen rechnet mehr als vorher (267 → 354 ms), steht aber früher da (175 → 67 ms).
 
+WebKitGTK, zweite Runde (26.12.2026; ms bis zum nächsten Bild, vorher → nachher): lange Seite öffnen, erstes Bild 2 616 → 432
+(alle 2 000 Blöcke 2 616 → 1 714), Chat mit 200 Nachrichten 3 592 → 136 (alle 3 592 → 3 160), Enter 264 → 109, Löschtaste
+222 → 122, Dialog auf langer Seite schließen 2 874 → 541. Tippen blieb gleich (Seite rund 40, Chat rund 85). Lange Listen
+zeichnen zuerst den sichtbaren Teil (`packages/editor/src/blocks/drawing.ts`); wer das ganze DOM braucht, ruft `drawEverything()`.
+
 Der größte Teil kam von einzelnen CSS-Regeln, die bei jeder Eingabe die ganze App neu rechnen ließen. Regeln dazu:
 `docs/design/elements.md`, „Schnelle Selektoren“, Wächter `ci/css-speed.test.mjs`.
 

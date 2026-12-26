@@ -850,6 +850,11 @@ Eine einzige CSS-Regel kann jede Eingabe der App bremsen, auch auf Seiten, auf d
 - `p + *` und `strong + button:not(:last-of-type)`: links vom `+` steht dann nichts mit Klasse, und jedes eingefügte
   Element der App wird daran geprüft.
 
+- Kein SVG an jedem Block oder jeder Zeile einer langen Liste, wenn es eine Maske tut (`.bx2-gutter-plus`): WebKit sucht für
+  jedes Teil eines SVGs alle Regeln der App neu ab (Seite mit 2 000 Blöcken: halbe Rechenzeit beim Öffnen).
+- Kein `@scope` mit `:where(p)` und Ähnlichem ohne Klasse: WebKit prüft das an jedem Element der App. Die Textregeln der
+  Astryx-Themes schreibt `apps/web/src/themeStyles.ts` deshalb um.
+
 Stattdessen: dem Ziel eine Klasse geben, am Vorfahren ein Attribut setzen (`shell/markAncestors.ts`) oder den Zustand als
 Eigenschaft an den Vorfahren schreiben und beim Kind mit `var()` lesen.
 

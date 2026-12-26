@@ -7,15 +7,16 @@ import { cssClasses, edges, pruneCss, reachableWords } from "../scripts/astryx-c
 import { prebuiltModule, type ThemeCss } from "../scripts/astryx-theme.js";
 import { astryxThemes } from "./astryxTheme.js";
 import { basedIconRegistry } from "./astryxIcons.js";
+import { fastThemeCss } from "./themeStyles.js";
 
 describe("Theme aus dem Bau", () => {
-  it("ist dasselbe wie das beim Start gerechnete, samt CSS", () => {
-    const code = prebuiltModule(astryxThemes, (t) => generateThemeCSS(t)).replace(/^import .*$/m, "").replace("export const astryxThemes =", "return");
+  it("ist dasselbe wie das beim Start gerechnete, das CSS in der schnellen Form", () => {
+    const code = prebuiltModule(astryxThemes, (t) => fastThemeCss(generateThemeCSS(t), t.name)).replace(/^import .*$/m, "").replace("export const astryxThemes =", "return");
     const built = new Function("basedIconRegistry", code)(basedIconRegistry) as Record<"comfortable" | "compact", DefinedTheme & { __basedCss: ThemeCss }>;
     for (const density of ["comfortable", "compact"] as const) {
       const { __basedCss, ...theme } = built[density];
       expect(theme).toEqual(astryxThemes[density]);
-      expect(__basedCss).toEqual(generateThemeCSS(astryxThemes[density]));
+      expect(__basedCss).toEqual(fastThemeCss(generateThemeCSS(astryxThemes[density]), theme.name));
       expect(__basedCss.component).toContain(`[data-astryx-theme="${theme.name}"]`);
     }
   });

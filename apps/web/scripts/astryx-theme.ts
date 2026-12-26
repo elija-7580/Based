@@ -4,10 +4,12 @@
 // Rechnet das Theme „Based Default“ beim Bau aus statt bei jedem Start (defineTheme und das Erzeugen des Theme-CSS
 // kosteten beim Start rund 40 ms und ~50 kB Skript). Quelle bleibt src/astryxTheme.ts mit den Tokens aus tokens.json:
 // der Bau führt genau diese Datei aus und setzt ihr Ergebnis ein, es gibt also keine erzeugte Datei im Repo, die
-// abweichen könnte. Wo und wann das CSS ins Dokument kommt, entscheidet weiter `<Theme>` selbst.
+// abweichen könnte. Das CSS bekommt dabei die Form, die WebKit nicht bremst (src/themeStyles.ts). Wo und wann es ins
+// Dokument kommt, entscheidet weiter `<Theme>` selbst.
 import type { DefinedTheme } from "@astryxdesign/core/theme";
 import { fileURLToPath } from "node:url";
 import { runnerImport, type Plugin } from "vite";
+import { fastThemeCss } from "../src/themeStyles.js";
 
 const source = fileURLToPath(new URL("../src/astryxTheme.ts", import.meta.url));
 
@@ -57,7 +59,7 @@ export function astryxTheme(): Plugin {
       if (id !== source) return;
       const { module } = await runnerImport<typeof import("../src/astryxTheme.js")>(source, { configFile: false, logLevel: "error" });
       const { generateThemeCSS } = await import("@astryxdesign/core/theme");
-      return { code: prebuiltModule(module.astryxThemes, (t) => generateThemeCSS(t)), map: null };
+      return { code: prebuiltModule(module.astryxThemes, (t) => fastThemeCss(generateThemeCSS(t), t.name)), map: null };
     },
     transform(code, id) {
       if (!/@astryxdesign\/core\/dist\/theme\/Theme\.js$/.test(id.split("?")[0]!)) return;

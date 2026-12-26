@@ -69,6 +69,10 @@
   cursor: pointer;
 }
 .bx2-gutter-btn:hover { background: var(--selected); color: var(--ink); }
+/* Plus und Griff als Maske in der Farbe des Knopfs (warum kein SVG im DOM: BlockEditor `Gutter`) */
+.bx2-gutter-plus, .bx2-gutter-grip { display: block; width: var(--icon-sm); height: var(--icon-sm); background: currentColor; -webkit-mask: var(--glyph) center no-repeat; mask: var(--glyph) center no-repeat; }
+.bx2-gutter-plus { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M8 3v10M3 8h10' stroke='black' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.bx2-gutter-grip { --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='16' viewBox='0 0 10 16'%3E%3Cpath d='M2.5 3h0M7.5 3h0M2.5 8h0M7.5 8h0M2.5 13h0M7.5 13h0' stroke='black' stroke-width='2.8' stroke-linecap='round'/%3E%3C/svg%3E"); }
 .bx2-grip { width: 18px; cursor: grab; touch-action: none; }
 /* BSD-532: Greif-Cursor über eine Decke (BlockEditor startHandle), nicht über „*“ – das rechnete beim Start jedes Element
    der Seite neu (300 Blöcke: Start 100 → 25 ms in Chromium) */

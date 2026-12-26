@@ -3,6 +3,7 @@
 // (`props.format.hideOutline`, wie Swift).
 import { activeHeadingIndex, type WorkspaceStore } from "@based/core";
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { drawEverything } from "../blocks/drawing.js";
 import { OutlineHeadings } from "./outlineHeadings.js";
 
 /** Abstand vom oberen Rand, ab dem eine Überschrift als „erreicht“ gilt (Anteil der Höhe des Sichtbereichs). */
@@ -44,6 +45,7 @@ function headingElement(root: HTMLElement | null, id: string): HTMLElement | nul
 
 /** Zur Überschrift scrollen (auch vom Inhaltsverzeichnis-Block benutzt). */
 export function scrollToHeading(root: HTMLElement | null, id: string): void {
+  drawEverything();
   const el = headingElement(root, id);
   if (!el) return;
   const reduce = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
