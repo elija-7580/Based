@@ -135,7 +135,7 @@ Client-Code wiederverwendet. Eingehende Pushes werden als *remote* geloggt; `pul
 `<db>.assets/<ersten 2 Hex>/<sha256>`, angefangene Uploads in `partial/`, Vormerkungen der GC in
 `unreferenced.json` (`--assets <dir>` / `BASED_ASSETS_DIR`, Grenze `--max-asset-mb` / `BASED_MAX_ASSET_MB`,
 Standard 100). Was ein Gast mit Bearbeiten-Rechten insgesamt hochlädt, begrenzt `--guest-storage-mb` /
-`BASED_GUEST_STORAGE_MB` (je Gast oder Link, Standard 0 = unbegrenzt; `docs/sharing.md`). Die SQLite-Datei bleibt unverändert (gleiches Format wie Swift). Der Router kennt dafür Pfadmuster
+`BASED_GUEST_STORAGE_MB` (Standard 5120 je Gast oder Link, 0 = unbegrenzt; `docs/sharing.md`). Die SQLite-Datei bleibt unverändert (gleiches Format wie Swift). Der Router kennt dafür Pfadmuster
 (`/sync/v2/asset/:hash`), `PUT` und `HEAD`; Auth und Body-Grenze (8 MiB je Stück) wie bei jeder Route, ins Log kommt
 das Muster statt des Pfads. Aufräumen (`App.collectAssets`) läuft mit der Tombstone-GC. Backups müssen den
 Assets-Ordner mitnehmen. `test/assets.test.ts`.
@@ -680,6 +680,9 @@ Bedienung: Settings → Agents → „Rules for everyone“.
   ändert ihn ein Gerät, verwirft der Server das und schickt seine Fassung zurück. Unter verbundenen Servern gilt die neuere.
 - **Wo sie gelten:** Chat, Aufträge, Hintergrund-Läufe, Routinen, MCP, Mail-Sortierung, Ideen-Ablage und Abo-Agenten.
   Eine Änderung gilt sofort, auch für laufende Agenten; offene Sitzungen von Claude Code und Codex enden dabei.
+- **Persönliche Regeln in Läufen:** es gelten die des Hauptagenten, dazu die des eigenen Agenten und des Projekts, für das
+  ein Lauf arbeitet; auch wenn er über ein Abo läuft und seine Werkzeuge über `/mcp?run=` holt (`RunRules` in
+  `apps/server/src/shared-tools.ts`).
 - **Zustimmung verfällt:** Wird etwas gesperrt, während eine Frage offen ist, läuft es auch nach „Allow“ nicht.
 - **Muster** sehen alle Angaben eines Aufrufs (Titel, Adresse, Befehl, jede genannte Seite). Lassen sich Seitenpfade nicht
   ermitteln, gelten einschränkende Pfad-Regeln als getroffen.
