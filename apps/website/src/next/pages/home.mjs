@@ -44,7 +44,7 @@ const complaints = () => `<ul class="gripes">${COMPLAINTS.map(([h, p, color, pic
 const FINE = [
   ["One person builds this.", "I'm Elija, in Vienna. There is no support desk. You write to me, and I answer."],
   ["It is a private beta.", "Things break. Keep a second copy of whatever you can't lose."],
-  ["Your mail, your agents.", "Other people sign in with their own account and work on what you share with them. They have no mail and no agents of their own in Based."],
+  ["Your mail, your agents.", "Other people sign in with their own account and work on what you share with them. Members have no mail and no agents. Admins you appoint work with yours."],
   ["Company login is new.", "It passes its tests, but nobody has signed in with a real company account yet. SAML doesn't exist."],
   ["Microsoft 365 is missing.", "Outlook mail works only where IMAP with a password is still allowed."],
   ["Mac and browser first.", "iPhone and Apple Watch are in internal testing. On Windows, Linux and Android you use the web app."],

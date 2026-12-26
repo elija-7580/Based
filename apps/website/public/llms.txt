@@ -4,6 +4,21 @@
 
 Private beta. Built by one person in Vienna. Licence: AGPL-3.0. Code: https://github.com/elija-7580/Based
 
+## Facts
+
+- Based Notes is an open source workspace for mail, calendar, tasks, notes, databases, files and contacts.
+- Based Notes is made by Elija Friedrich-Ulrich, one developer in Vienna, Austria.
+- Based Notes is licensed under the GNU AGPL-3.0, and its code is public on GitHub.
+- Based Notes is free for everyone, with every feature. Based Notes sells no AI credits.
+- Based Notes is a private beta that hasn't opened yet. There is a waitlist and no public download.
+- Based Notes runs on macOS 13 or later and in the browser. The iPhone and Apple Watch apps are in internal testing.
+- The Based Notes server runs in Docker on a machine you own. There is no hosted version.
+- Based Notes keeps your pages and databases on each of your devices and on your own server. Files are fetched when you open them, and mail stays on the server. The server can read the workspace, so Based Notes is not end-to-end encrypted.
+- Based Notes connects to Gmail, iCloud, Fastmail and other accounts with IMAP. Microsoft 365 with modern sign-in doesn't work yet.
+- Agents in Based Notes read and draft on their own. Sending a mail always needs a person's approval.
+- Agents in Based Notes run on your own Claude or ChatGPT subscription, on API keys or on local models through Ollama.
+- Based Notes imports pages, databases, relations, views and most formulas from Notion.
+
 ## Product
 
 - [Based Notes: open source workspace, agents ask first](https://basednotes.app/): Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.
