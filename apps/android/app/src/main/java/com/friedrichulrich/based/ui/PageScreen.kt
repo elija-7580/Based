@@ -127,11 +127,13 @@ fun PageScreen(shell: Shell, page: String) {
 
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.paper).semantics { testTag = "screen-page" }) {
         val margin = maxOf(20.dp, (maxWidth - 700.dp) / 2)
-        val field = remember(doc, ink, margin) { PageField(shell.context, store, doc, scope, ink, with(density) { margin.roundToPx() }) }
+        val field = remember(doc, ink) { PageField(shell.context, store, doc, scope, ink, with(density) { margin.roundToPx() }) }
         DisposableEffect(field) { onDispose { field.close() } }
         val above = with(density) { (room.top + 12.dp).toPx() }
         val under = with(density) { 16.dp.toPx() }
+        val side = with(density) { margin.roundToPx() }
         SideEffect {
+            if (field.paddingLeft != side) field.setPadding(side, 0, side, 0)
             field.follow = follow
             field.readOnly = model?.readOnly == true
             field.up = { titleFocus.requestFocus() }
@@ -200,10 +202,10 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, focus: FocusR
     val store = shell.store
     val room = LocalRoom.current
     val editable = model.readOnly != true
-    var title by remember(doc) { mutableStateOf(TextFieldValue(model.title)) }
+    var title by remember(doc) { mutableStateOf(TextFieldValue(model.title, TextRange(model.title.length))) }
     var writing by remember { mutableStateOf(false) }
     // Who is writing sees what they write; the answers come later than the next key.
-    LaunchedEffect(model.title, writing) { if (!writing && title.text != model.title) title = TextFieldValue(model.title) }
+    LaunchedEffect(model.title, writing) { if (!writing && title.text != model.title) title = TextFieldValue(model.title, TextRange(model.title.length)) }
     var choosing by remember { mutableStateOf(false) }
     val cover = pictureOf(shell, model.cover)
     val sign = pictureOf(shell, model.iconImage)
@@ -227,7 +229,8 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, focus: FocusR
         }
         BasicTextField(title, { next ->
             val old = title.text
-            if (next.text.length == old.length + 1 && next.text.getOrNull(next.selection.end - 1) == '\n') { leave(); return@BasicTextField }
+            val picked = title.selection
+            if (next.text.length == old.length - picked.length + 1 && next.text.getOrNull(picked.min) == '\n') { leave(); return@BasicTextField }
             // Pasted lines become one title.
             title = if ('\n' in next.text) next.copy(next.text.replace(Regex("\\s*\\n\\s*"), " ")) else next
             if (title.text != old) store.act(Part.page, "title", title.text)

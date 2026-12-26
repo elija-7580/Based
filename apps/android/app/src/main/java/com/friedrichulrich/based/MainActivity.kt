@@ -5,6 +5,8 @@ package com.friedrichulrich.based
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -13,11 +15,13 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.util.Base64
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
@@ -38,7 +42,9 @@ import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.platform.ComposeView
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import androidx.core.view.ViewCompat
+import androidx.core.view.ViewGroupCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import com.friedrichulrich.based.model.BarsState
@@ -52,6 +58,7 @@ import com.friedrichulrich.based.ui.roomAbove
 import com.friedrichulrich.based.ui.roomBelow
 import androidx.compose.ui.unit.dp
 import java.io.File
+import java.io.InputStream
 import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -92,13 +99,45 @@ class MainActivity : ComponentActivity() {
     private var told = emptyList<Int>()
     private var chosen: ValueCallback<Array<Uri>>? = null
     private var wish: PermissionRequest? = null
+    /** Recording a voice note, or reading the code that pairs a device. Nothing else, and never both at once. */
+    private fun needs(request: PermissionRequest): String? = when (request.resources.singleOrNull()) {
+        PermissionRequest.RESOURCE_AUDIO_CAPTURE -> Manifest.permission.RECORD_AUDIO
+        PermissionRequest.RESOURCE_VIDEO_CAPTURE -> Manifest.permission.CAMERA
+        else -> null
+    }
 
     private val files = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         chosen?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
         chosen = null
     }
-    private val microphone = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
-        wish?.let { if (answers[Manifest.permission.RECORD_AUDIO] == true) it.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else it.deny() }
+    // The same for a tap on one of our own screens: the web view opens nothing for it, because it never saw a finger.
+    private var picking: ((Any?, String?) -> Unit)? = null
+    /** Chosen and not read yet. Read from other threads by the web view. */
+    private val picked = java.util.concurrent.ConcurrentHashMap<String, Uri>()
+    private val picks = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val reply = picking ?: return@registerForActivityResult
+        picking = null
+        // Another app must not make Based read its own files for it.
+        val all = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data).orEmpty().filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
+        scope.launch { reply(withContext(Dispatchers.IO) { all.map { uri ->
+            val id = UUID.randomUUID().toString()
+            picked[id] = uri
+            val name = runCatching { contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
+            mapOf("at" to Host.PICKED + id, "name" to Routes.fileName(name ?: "File"), "type" to (contentResolver.getType(uri) ?: ""))
+        } }, null) }
+    }
+    private fun held(id: String): InputStream? = picked.remove(id)?.let { runCatching { contentResolver.openInputStream(it) }.getOrNull() }
+    private fun pick(body: JsonObject, reply: (Any?, String?) -> Unit) {
+        picking?.invoke(emptyList<Any>(), null)
+        picking = reply
+        val kinds = body["accept"].text.orEmpty().split(",").map { it.trim().lowercase() }.filter { it.isNotEmpty() }
+            .map { if (it.startsWith(".")) MimeTypeMap.getSingleton().getMimeTypeFromExtension(it.drop(1)) ?: "*/*" else it }.distinct()
+        val ask = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(kinds.singleOrNull() ?: "*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, body["multiple"].text == "true")
+        if (kinds.size > 1 && "*/*" !in kinds) ask.putExtra(Intent.EXTRA_MIME_TYPES, kinds.toTypedArray())
+        try { picks.launch(ask) } catch (_: ActivityNotFoundException) { picking = null; reply(null, "No app can choose files.") }
+    }
+    private val sensors = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        wish?.let { if (answers[needs(it)] == true) it.grant(it.resources) else it.deny() }
         wish = null
     }
 
@@ -111,6 +150,8 @@ class MainActivity : ComponentActivity() {
         root = FrameLayout(this)
         root.addView(ComposeView(this).apply { setContent { StageView(shell) } }, MATCH_PARENT, MATCH_PARENT)
         root.addView(ComposeView(this).apply { setContent { BarsView(shell, ::open, ::escape) } }, MATCH_PARENT, MATCH_PARENT)
+        // Before Android 11 the web view would keep the insets from the bars that lie over it.
+        ViewGroupCompat.installCompatInsetsDispatch(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
@@ -189,7 +230,7 @@ class MainActivity : ComponentActivity() {
             textZoom = (100 * resources.configuration.fontScale).toInt().coerceIn(85, 130)
         }
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
-        view.webViewClient = Client(Host(assets))
+        view.webViewClient = Client(Host(assets, ::held))
         view.webChromeClient = Chrome()
         // Based says itself how much room the bars take (--safe-*), and gives way to the keyboard. Counted by the web view too, it would be twice.
         ViewCompat.setOnApplyWindowInsetsListener(view) { _, _ -> WindowInsetsCompat.CONSUMED }
@@ -248,6 +289,9 @@ class MainActivity : ComponentActivity() {
             "bars" -> bars(body, reply)
             "capture" -> capture(body, reply)
             "file" -> { share(body); reply(true, null) }
+            "open" -> { body["url"].text?.let { visit(this, it.toUri()) }; reply(true, null) }
+            "pick" -> pick(body, reply)
+            "copy" -> reply(runCatching { getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Based", body["text"].text ?: "")) }.isSuccess, null)
             else -> reply(null, "Unknown request.")
         }
     }
@@ -349,10 +393,11 @@ class MainActivity : ComponentActivity() {
 
     private inner class Chrome : WebChromeClient() {
         override fun onPermissionRequest(request: PermissionRequest) {
-            if (!Routes.isLocal(request.origin) || request.resources.toList() != listOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { request.deny(); return }
-            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { request.grant(request.resources); return }
+            val needed = needs(request)
+            if (!Routes.isLocal(request.origin) || needed == null) { request.deny(); return }
+            if (ContextCompat.checkSelfPermission(this@MainActivity, needed) == PackageManager.PERMISSION_GRANTED) { request.grant(request.resources); return }
             wish = request
-            microphone.launch(listOfNotNull(Manifest.permission.RECORD_AUDIO, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null).toTypedArray())
+            sensors.launch(listOfNotNull(needed, if (Build.VERSION.SDK_INT >= 33 && needed == Manifest.permission.RECORD_AUDIO) Manifest.permission.POST_NOTIFICATIONS else null).toTypedArray())
         }
 
         override fun onShowFileChooser(view: WebView, done: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {

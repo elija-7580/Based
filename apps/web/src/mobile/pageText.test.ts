@@ -156,6 +156,12 @@ describe("Seite als Text der iPhone-App", () => {
     expect(field.lines[1]!.depth).toBe(0);
   });
 
+  it("kopiert die richtige Stelle, auch bevor etwas geschrieben wurde", () => {
+    const { field } = open(["Eins", "Zwei", "Drei"]);
+    expect(field.page.copy(5, 9)).toEqual({ text: "Zwei" });
+    expect(open(["Eins", "Zwei", "Drei"]).field.page.copy(5, 9, 1)).toEqual({ text: "Zwei" });
+  });
+
   it("fügt über eine Auswahl ein und kopiert ganze Blöcke als Blöcke", () => {
     const { store, pageID, field } = open(["Eins", "Zwei", "Drei"]);
     field.edit({ op: "turn", from: 0, to: 9, type: "bulletedList" });

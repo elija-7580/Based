@@ -112,6 +112,7 @@ fun ChatScreen(shell: Shell, name: String) {
     var follows by remember { mutableStateOf(true) }
     LaunchedEffect(list) { snapshotFlow { near to (list.isScrollInProgress && list.lastScrolledBackward) }.collect { (end, up) -> if (end) follows = true else if (up) follows = false } }
     suspend fun toEnd(slow: Boolean) { val last = list.layoutInfo.totalItemsCount - 1; if (last >= 0) { if (slow) list.animateScrollToItem(last) else list.scrollToItem(last) } }
+    LaunchedEffect(turns.chat) { follows = true; speaker.stop() }
     LaunchedEffect(turns.beat, turns.chat) { if (follows) toEnd(false) }
     LaunchedEffect(model?.approval?.key) { if (model?.approval != null) toEnd(true) }
     LaunchedEffect(model?.focus) {
@@ -357,11 +358,12 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
     var from by remember { mutableStateOf(field.draft) }
     val focus = remember { FocusRequester() }
     val manager = LocalFocusManager.current
-    LaunchedEffect(field.draft.id, field.draft.rev) {
+    // Also with the same number: back from another screen the workspace counts from the start again.
+    LaunchedEffect(field.draft) {
         val next = field.draft
-        if (next.id == from.id && next.rev == from.rev) return@LaunchedEffect
+        if (next == from) return@LaunchedEffect
         // Put in while one is writing ("Edit message", a command): the hand goes on from there.
-        if (from.id == next.id && next.text.isNotEmpty()) runCatching { focus.requestFocus() }
+        if (from.id == next.id && from.rev != next.rev && next.text.isNotEmpty()) runCatching { focus.requestFocus() }
         from = next
         draft.put(next.text)
     }

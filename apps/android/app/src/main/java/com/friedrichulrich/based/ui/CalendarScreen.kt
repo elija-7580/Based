@@ -72,6 +72,7 @@ import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A day or several beside each other, a month, a list. A tap opens an event as a sheet, a held one can be dragged, and holding
@@ -205,55 +206,57 @@ private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
         val down = rememberScrollState()
         val density = LocalDensity.current
         // The hour stands across its line, so a little room stays above.
-        LaunchedEffect(Unit) { snapshotFlow { down.maxValue }.collect { if (it in 1 until Int.MAX_VALUE && down.value == 0) { down.scrollTo(with(density) { (hour * (model.open / 60) - 12.dp).roundToPx() }.coerceAtLeast(0)); return@collect } } }
-        Row(Modifier.fillMaxSize().verticalScroll(down, held == null).padding(top = 10.dp, bottom = LocalRoom.current.bottom + 12.dp)) {
-            Box(Modifier.width(Gutter).height(hour * 24)) { for (at in 1..23) Words(Day.clock(at * 60), Modifier.offset(y = hour * at - 8.dp).fillMaxWidth(), Type.tiny.digits(), palette.quiet, align = TextAlign.Center) }
-            BoxWithConstraints(Modifier.height(hour * 24).weight(1f)) {
-                val width = maxWidth / count
-                val (wide, high) = with(density) { width.toPx() to hour.toPx() }
-                fun place(at: Offset): Triple<Int, Int, Float>? {
-                    val item = side.layoutInfo.visibleItemsInfo.firstOrNull { at.x >= it.offset && at.x < it.offset + it.size } ?: return null
-                    return Triple(item.key as Int, (at.y / high * 60).toInt(), (at.x - item.offset) / wide)
-                }
-                LazyRow(Modifier.fillMaxSize().pointerInput(count, hour) {
-                    var at = Offset.Zero
-                    var began = Offset.Zero
-                    var moved = false
-                    detectDragGesturesAfterLongPress({ start ->
-                        at = start; began = start; moved = false
-                        val (day, minute, share) = place(start) ?: return@detectDragGesturesAfterLongPress
-                        val hit = store.rows(now.on(day)?.rows.orEmpty()).lastOrNull { row ->
-                            val spot = row.spot?.takeIf { it.size == 4 } ?: return@lastOrNull false
-                            val left = spot[2].toFloat() / spot[3]
-                            minute >= spot[0] && minute <= maxOf(spot[1], spot[0] + 24) && share >= left && share <= left + 1f / spot[3]
-                        }
-                        held = if (hit != null) hit.spot!!.takeIf { hit.moves == true }?.let { Held(hit, day, day, it[0], it[1] - it[0], minute - it[0]) }
-                            else if (now.create == true) Held(null, day, day, (minute / 30 * 30).coerceIn(0, 23 * 60), 60, 30) else null
-                        if (held != null) store.haptics.play(Haptics.Kind.Medium)
-                    }, onDragEnd = {
-                        val last = held?.takeIf { !it.landed }
-                        if (last != null) {
-                            val row = last.row
-                            if (row != null && row.spot?.first() == last.minute && last.from == last.day) held = null else {
-                                if (row != null) store.act(Part.calendar, "move", row.id, last.day, last.minute) else store.act(Part.calendar, "create", last.day, last.minute)
-                                store.haptics.play(Haptics.Kind.Light)
-                                // It stays where it was let go until the workspace has moved it, but never for long.
-                                held = last.copy(landed = true)
-                                scope.launch { delay(2000); if (held?.landed == true) held = null }
-                            }
-                        }
-                    }, onDragCancel = { if (held?.landed != true) held = null }) { change, by ->
-                        change.consume()
-                        at += by
-                        val last = held?.takeIf { !it.landed } ?: return@detectDragGesturesAfterLongPress
-                        // Less than this is a finger that lies still, and nothing may change its time.
-                        moved = moved || (at - began).getDistance() > 8.dp.toPx()
-                        val (day, minute) = place(change.position)?.let { it.first to it.second } ?: return@detectDragGesturesAfterLongPress
-                        val next = last.copy(day = day, minute = (((minute - last.grip) / 15f).roundToInt() * 15).coerceIn(0, 24 * 60 - 15))
-                        if (moved && next != last) { store.haptics.play(Haptics.Kind.Selection); held = next }
+        LaunchedEffect(Unit) { snapshotFlow { down.maxValue }.first { it in 1 until Int.MAX_VALUE }; down.scrollTo(with(density) { (hour * (model.open / 60) - 12.dp).roundToPx() }.coerceAtLeast(0)) }
+        Refreshed(shell, Part.calendar, 4.dp) {
+            Row(Modifier.fillMaxSize().verticalScroll(down, held == null).padding(top = 10.dp, bottom = LocalRoom.current.bottom + 12.dp)) {
+                Box(Modifier.width(Gutter).height(hour * 24)) { for (at in 1..23) Words(Day.clock(at * 60), Modifier.offset(y = hour * at - 8.dp).fillMaxWidth(), Type.tiny.digits(), palette.quiet, align = TextAlign.Center) }
+                BoxWithConstraints(Modifier.height(hour * 24).weight(1f)) {
+                    val width = maxWidth / count
+                    val (wide, high) = with(density) { width.toPx() to hour.toPx() }
+                    fun place(at: Offset): Triple<Int, Int, Float>? {
+                        val item = side.layoutInfo.visibleItemsInfo.firstOrNull { at.x >= it.offset && at.x < it.offset + it.size } ?: return null
+                        return Triple(item.key as Int, (at.y / high * 60).toInt(), (at.x - item.offset) / wide)
                     }
-                }, side, flingBehavior = rememberSnapFlingBehavior(side), userScrollEnabled = held == null) {
-                    items(days, { it }) { day -> DayColumn(shell, model, day, hour, width, count > 1, held) }
+                    LazyRow(Modifier.fillMaxSize().pointerInput(count, hour, width) {
+                        var at = Offset.Zero
+                        var began = Offset.Zero
+                        var moved = false
+                        detectDragGesturesAfterLongPress({ start ->
+                            at = start; began = start; moved = false
+                            val (day, minute, share) = place(start) ?: return@detectDragGesturesAfterLongPress
+                            val hit = store.rows(now.on(day)?.rows.orEmpty()).lastOrNull { row ->
+                                val spot = row.spot?.takeIf { it.size == 4 } ?: return@lastOrNull false
+                                val left = spot[2].toFloat() / spot[3]
+                                minute >= spot[0] && minute <= maxOf(spot[1], spot[0] + 24) && share >= left && share <= left + 1f / spot[3]
+                            }
+                            held = if (hit != null) hit.spot!!.takeIf { hit.moves == true }?.let { Held(hit, day, day, it[0], it[1] - it[0], minute - it[0]) }
+                                else if (now.create == true) Held(null, day, day, (minute / 30 * 30).coerceIn(0, 23 * 60), 60, 30) else null
+                            if (held != null) store.haptics.play(Haptics.Kind.Medium)
+                        }, onDragEnd = {
+                            val last = held?.takeIf { !it.landed }
+                            if (last != null) {
+                                val row = last.row
+                                if (row != null && row.spot?.first() == last.minute && last.from == last.day) held = null else {
+                                    if (row != null) store.act(Part.calendar, "move", row.id, last.day, last.minute) else store.act(Part.calendar, "create", last.day, last.minute)
+                                    store.haptics.play(Haptics.Kind.Light)
+                                    // It stays where it was let go until the workspace has moved it, but never for long.
+                                    held = last.copy(landed = true)
+                                    scope.launch { delay(2000); if (held?.landed == true) held = null }
+                                }
+                            }
+                        }, onDragCancel = { if (held?.landed != true) held = null }) { change, by ->
+                            change.consume()
+                            at += by
+                            val last = held?.takeIf { !it.landed } ?: return@detectDragGesturesAfterLongPress
+                            // Less than this is a finger that lies still, and nothing may change its time.
+                            moved = moved || (at - began).getDistance() > 8.dp.toPx()
+                            val (day, minute) = place(change.position)?.let { it.first to it.second } ?: return@detectDragGesturesAfterLongPress
+                            val next = last.copy(day = day, minute = (((minute - last.grip) / 15f).roundToInt() * 15).coerceIn(0, 24 * 60 - 15))
+                            if (moved && next != last) { store.haptics.play(Haptics.Kind.Selection); held = next }
+                        }
+                    }, side, flingBehavior = rememberSnapFlingBehavior(side), userScrollEnabled = held == null) {
+                        items(days, { it }) { day -> DayColumn(shell, model, day, hour, width, count > 1, held) }
+                    }
                 }
             }
         }

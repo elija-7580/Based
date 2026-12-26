@@ -50,6 +50,38 @@
     })).catch(() => ask("file", { failed: true }));
     return true;
   };
+  // A tap on a screen of the app is no gesture for the web view, so it would open no window, no file dialog and no clipboard.
+  // The app does it instead.
+  const leave = (address) => {
+    // A sign-in that has to come back to this page can't: the browser finds nobody at its address.
+    if (/[?&]redirect_uri=http(%3A%2F%2F|:\/\/)(127\.0\.0\.1|localhost)/i.test(address)) throw new Error("This sign-in only works on a computer for now.");
+    void ask("open", { url: address }).catch(() => {});
+  };
+  const open = window.open;
+  window.open = function (address = "", ...rest) {
+    const to = new URL(address || "about:blank", location.href);
+    if (/^(https?|mailto|tel):$/.test(to.protocol) && to.origin !== location.origin) { leave(to.href); return null; }
+    if (to.href !== "about:blank") return open.call(window, address, ...rest);
+    // Reserved for a sign-in whose address comes later.
+    const later = { opener: null, closed: false, focus() {}, close() { later.closed = true; }, location: { replace: leave, assign: leave, set href(url) { leave(url); } } };
+    return later;
+  };
+  const pick = HTMLInputElement.prototype.click;
+  HTMLInputElement.prototype.click = function () {
+    if (this.type !== "file" || this.disabled || navigator.userActivation?.isActive) { pick.call(this); return; }
+    ask("pick", { accept: this.accept, multiple: String(this.multiple) }).then(async (found) => {
+      if (!found.length) { this.dispatchEvent(new Event("cancel", { bubbles: true })); return; }
+      const files = new DataTransfer();
+      for (const { at, name, type } of found) {
+        const answer = await fetch(at);
+        if (!answer.ok) throw new Error("Couldn’t read the file.");
+        files.items.add(new File([await answer.blob()], name, { type }));
+      }
+      this.files = files.files;
+      for (const kind of ["input", "change"]) this.dispatchEvent(new Event(kind, { bubbles: true }));
+    }).catch((error) => { console.error(error); this.dispatchEvent(new Event("cancel", { bubbles: true })); });
+  };
+  if (navigator.clipboard) navigator.clipboard.writeText = async (text) => { if (!await ask("copy", { text: String(text) })) throw new DOMException("Not copied.", "NotAllowedError"); };
   const click = HTMLAnchorElement.prototype.click;
   HTMLAnchorElement.prototype.click = function () { if (!save(this)) click.call(this); };
   document.addEventListener("click", (event) => { if (event.isTrusted && save(event.target.closest?.("a[download]"))) event.preventDefault(); }, true);

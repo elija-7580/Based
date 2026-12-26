@@ -103,7 +103,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, find,
   }, {
     ...rows.on,
     edit: (feed: string, rev: number, seq: number, edit: PageEdit) => { if (!readOnly) text.current?.edit(feed, rev, seq, edit); },
-    copy: (from: number, to: number) => text.current?.copy(from, to),
+    copy: (from: number, to: number, rev?: number) => text.current?.copy(from, to, rev),
     title: rename, open, image: picture,
     icon: (emoji: string) => { if (!readOnly) setPageIcon(store, pageID, emoji || undefined); },
   });

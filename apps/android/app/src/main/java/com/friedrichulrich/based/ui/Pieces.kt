@@ -462,13 +462,18 @@ fun ScreenList(shell: Shell, name: String, part: Part?, state: LazyListState = r
     val list = @Composable {
         LazyColumn(Modifier.fillMaxSize().semantics { testTag = "screen-" + name.substringBefore(':') }, state, PaddingValues(top = room.top + 6.dp, bottom = maxOf(room.bottom, keyboard) + 20.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
     }
-    if (part == null) { list(); return }
+    if (part == null) list() else Refreshed(shell, part, room.top - 8.dp) { list() }
+}
+
+/** Pulled down, the workspace looks again. */
+@Composable
+fun Refreshed(shell: Shell, part: Part, top: Dp, content: @Composable () -> Unit) {
     val scope = rememberCoroutineScope()
     var looks by remember { mutableStateOf(false) }
     val pull = rememberPullToRefreshState()
     PullToRefreshBox(looks, { looks = true; shell.haptics.play(Haptics.Kind.Light); scope.launch { shell.store.refresh(part); looks = false } }, state = pull, indicator = {
-        PullToRefreshDefaults.Indicator(pull, looks, Modifier.align(Alignment.TopCenter).padding(top = room.top - 8.dp), containerColor = palette.panel, color = palette.quiet)
-    }) { list() }
+        PullToRefreshDefaults.Indicator(pull, looks, Modifier.align(Alignment.TopCenter).padding(top = top), containerColor = palette.panel, color = palette.quiet)
+    }) { content() }
 }
 
 /** Ties a list to the bars: the small title once the large one has gone, and to the top at a second tap on its place. */

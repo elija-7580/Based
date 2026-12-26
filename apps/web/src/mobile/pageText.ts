@@ -204,17 +204,21 @@ export class PageText {
     return (pos) => (this.pin?.field === pos ? this.pin.page : pos <= from ? pos : pos >= field.length - end ? pos + page.length - field.length : Math.min(pos, page.length - end));
   }
 
+  /** Das Feld zeigt den Stand `rev`: Von dort zählen seine Stellen. */
+  private sync(rev: number, page: string): void {
+    if (rev === this.shown) return;
+    this.shadow = this.sent.get(rev) ?? page;
+    this.shown = rev;
+    this.pin = undefined;
+    for (const old of [...this.sent.keys()]) if (old <= rev) this.sent.delete(old);
+  }
+
   /** Eine Eingabe des Textfelds. `rev` ist der Stand, den es zuletzt übernommen hat, `seq` zählt seine Eingaben. */
   edit(feed: string, rev: number, seq: number, e: PageEdit): void {
     if (feed !== this.feed || seq <= this.ack || this.stopped) return;
     const { store, pageID } = this.host;
     const page = this.text();
-    if (rev !== this.shown) {
-      this.shadow = this.sent.get(rev) ?? page;
-      this.shown = rev;
-      this.pin = undefined;
-      for (const old of [...this.sent.keys()]) if (old <= rev) this.sent.delete(old);
-    }
+    this.sync(rev, page);
     this.ack = seq;
     const map = this.map(page);
     let focus: EditorFocus | undefined;
@@ -292,9 +296,12 @@ export class PageText {
   }
 
   /** Auswahl für die Zwischenablage. Ganze Blöcke behalten, was sie sind; ein Stück einer Zeile ist nur Text. */
-  copy(from: number, to: number): { text: string; based?: string } {
+  copy(from: number, to: number, rev?: number): { text: string; based?: string } {
     const { store, pageID } = this.host;
-    const page = this.text(), map = this.map(page), a = map(from), b = map(to);
+    const page = this.text();
+    // Vor der ersten Eingabe hat das Feld noch nichts gemeldet. Ohne `rev` gilt dann die Seite, wie sie ist.
+    if (rev !== undefined) this.sync(rev, page); else if (!this.shown) this.shadow = page;
+    const map = this.map(page), a = map(from), b = map(to);
     const lines = cmd.flatPage(store, pageID).filter((l) => l.start < b && l.start + l.length > a || l.start >= a && l.start + l.length <= b);
     const whole = lines.length > 1 || (lines.length === 1 && !cmd.isTextBlock(lines[0]!.block));
     if (!whole) return { text: page.slice(a, b).replaceAll(cmd.FLAT_BREAK, "\n") };

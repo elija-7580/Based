@@ -10,6 +10,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import java.io.ByteArrayInputStream
 import java.io.IOException
+import java.io.InputStream
 import java.security.MessageDigest
 
 object Routes {
@@ -42,7 +43,7 @@ object Routes {
 }
 
 /** Gives the web view the workspace that lies in the app, with the same rules as the host of the iPhone app (BundleHost.swift). */
-class Host(private val assets: AssetManager) {
+class Host(private val assets: AssetManager, private val picked: (String) -> InputStream?) {
     private val policy: String by lazy {
         // Permit the inline appearance bootstrap by its exact digest; no general inline scripts.
         val html = assets.open("web/index.html").use { it.readBytes().decodeToString() }
@@ -60,6 +61,8 @@ class Host(private val assets: AssetManager) {
         if (!Routes.isLocal(request.url)) return null
         val path = (request.url.path ?: "/").let { if (it == "/") "/index.html" else it }
         if (request.method != "GET" || path.split("/").any { it == ".." || it == "." }) return missing()
+        // A file a hand has just chosen, once and only for the page that asked (bridge.js).
+        if (path.startsWith(PICKED)) return picked(path.removePrefix(PICKED))?.let { WebResourceResponse("application/octet-stream", null, 200, "OK", headers(), it) } ?: missing()
         val body = try { assets.open("web$path", AssetManager.ACCESS_STREAMING) } catch (_: IOException) { return missing() }
         val type = when (val ending = path.substringAfterLast('.', "")) {
             "wasm" -> "application/wasm"
@@ -75,6 +78,8 @@ class Host(private val assets: AssetManager) {
         val text = type.startsWith("text/") || type.endsWith("json") || type.endsWith("xml")
         return WebResourceResponse(type, if (text) "utf-8" else null, 200, "OK", headers(), body)
     }
+
+    companion object { const val PICKED = "/__picked/" }
 
     private fun headers() = mapOf(
         "Content-Security-Policy" to policy, "Cache-Control" to "no-store", "X-Content-Type-Options" to "nosniff", "Referrer-Policy" to "no-referrer",

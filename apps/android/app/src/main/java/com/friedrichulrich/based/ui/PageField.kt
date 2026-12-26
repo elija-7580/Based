@@ -158,6 +158,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         val edit = mutableMapOf<String, Any?>("op" to "text", "from" to out.from, "to" to out.to, "insert" to words)
         marks?.let { if (words.isNotEmpty()) { edit["marks"] = it; marks = null } }
         tell(edit)
+        if (hasFocus()) reveal()
     }
 
     /** A piece of the text with its soft breaks as the workspace writes them. */
@@ -176,7 +177,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     fun here(op: String, vararg more: Pair<String, Any?>) = edit("op" to op, "from" to selectionStart, "to" to selectionEnd, *more)
 
     private fun tell(edit: Map<String, Any?>) {
-        if (doc.feed.isEmpty() || readOnly && edit["op"] !in setOf("check", "fold")) return
+        // The workspace answers no edit of a locked page, and the field would wait for it.
+        if (doc.feed.isEmpty() || readOnly) return
         sent = selectionStart to selectionEnd
         store.act(Part.page, "edit", doc.feed, shown, doc.next(), edit)
         blank = false
@@ -293,10 +295,9 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
 
     override fun onSelectionChanged(start: Int, end: Int) {
         super.onSelectionChanged(start, end)
-        if (!ready || applying) return
+        if (!ready || applying || pending != null) return
         // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
         if (start == end && start == length() && start > 0 && (start == 1 || text[start - 2] == '\n')) { setSelection(start - 1); return }
-        if (pending != null) return
         marks = null
         if (doc.suggest.isNotEmpty() && (start to end) != sent) edit("op" to "close")
         settle()
@@ -373,8 +374,12 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     fun linked(): Triple<Int, Int, String>? = if (selectionEnd > selectionStart) Triple(selectionStart, selectionEnd, style()?.second?.link.orEmpty()) else null
     fun link(from: Int, to: Int, address: String) {
         enter()
-        setSelection(from, to)
-        edit("op" to "format", "from" to from, "to" to to, "key" to "link", "value" to address.ifEmpty { false })
+        // Another device may have made the page shorter while the address was typed.
+        val a = from.coerceIn(0, length())
+        val b = to.coerceIn(a, length())
+        if (a == b) return
+        setSelection(a, b)
+        edit("op" to "format", "from" to a, "to" to b, "key" to "link", "value" to address.ifEmpty { false })
     }
 
     /** Backspace before the first letter: a heading becomes text first, then the caret goes up to the title. */
@@ -449,19 +454,23 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         flush()
         val plain = plain(from, to).replace(SOFT, '\n').replace("\uFFFC", "")
         setSelection(to)
+        val state = shown
         scope.launch {
-            val copy = store.ask(Part.page, "copy", from, to) as? JsonObject
-            val clip = ClipData("Based", arrayOf("text/plain", BLOCKS), ClipData.Item(copy?.get("text").text ?: plain))
+            val copy = store.ask(Part.page, "copy", from, to, state) as? JsonObject
+            val words = copy?.get("text").text ?: plain
+            val clip = ClipData("Based", arrayOf("text/plain", BLOCKS), ClipData.Item(words))
             copy?.get("based").text?.let { clip.addItem(ClipData.Item(android.content.Intent().putExtra(BLOCKS, it))) }
-            context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
-            if (cut) edit("op" to "text", "from" to from, "to" to to, "insert" to "")
+            val board = context.getSystemService(ClipboardManager::class.java)
+            // Android takes about a megabyte. A page longer than that goes without its blocks, and nothing is cut that isn't kept.
+            val kept = runCatching { board.setPrimaryClip(clip) }.isSuccess || runCatching { board.setPrimaryClip(ClipData.newPlainText("Based", words)) }.isSuccess
+            if (cut && kept) edit("op" to "text", "from" to from, "to" to to, "insert" to "")
         }
     }
 
     private fun pasteIn(plain: Boolean) {
         val clip = context.getSystemService(ClipboardManager::class.java).primaryClip ?: return
         val item = clip.getItemAt(0)
-        val words = (item.text ?: item.coerceToText(context))?.toString().orEmpty()
+        val words = (item.text ?: item.uri?.takeIf { it.scheme == "http" || it.scheme == "https" })?.toString().orEmpty()
         if (words.isEmpty()) return
         val more = ArrayList<Pair<String, Any?>>()
         if (plain) more += "plain" to true else {
@@ -542,7 +551,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     private fun meet(it: Target) {
         when (it) {
             is Target.Check -> if (!readOnly) { store.haptics.play(if (it.on) Haptics.Kind.Light else Haptics.Kind.Medium); edit("op" to "check", "id" to it.id) }
-            is Target.Fold -> { store.haptics.play(Haptics.Kind.Soft); edit("op" to "fold", "id" to it.id) }
+            is Target.Fold -> if (!readOnly) { store.haptics.play(Haptics.Kind.Soft); edit("op" to "fold", "id" to it.id) }
             is Target.Open -> { store.haptics.play(Haptics.Kind.Soft); if (writing) leave(); follow(it.link) }
         }
     }
