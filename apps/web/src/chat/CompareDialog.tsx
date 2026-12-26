@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { ModelName } from "../connections/ConnectionIcon.js";
 import { AgentText } from "../components/AgentText.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { useEffect, useRef, useState } from "react";
@@ -72,7 +73,7 @@ function CompareDialogContent({ config, controller, close, settings }: {
       <strong>{question}</strong>
       <div className="compare-answers">
         {columns.map(({ model, answer, error }) => <section key={model} aria-label={model}>
-          <h3 className="t-section">{model}</h3>
+          <h3 className="t-section"><ModelName model={model} /></h3>
           {answer ? <>
             <span className="t-meta">{metrics(answer)}</span>
             <AgentText text={answer.text} className="compare-answer" />

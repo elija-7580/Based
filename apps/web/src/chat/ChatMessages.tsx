@@ -2,6 +2,7 @@
 // Thinking einklappbar, Text als Markdown (lokal gerendert, kein HTML, keine fremden Bilder), Tool-Karten mit Status
 // und Freigabe, Hinweise, Fehler mit Retry, Tokens/Kosten je Antwort (BSD-74).
 import { failureText } from "./failureText.js";
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { appearanceStore } from "../appearance.js";
 import { useNow } from "../home/hooks.js";
 import { ArtifactText } from "./ArtifactWorkspace.js";
@@ -321,7 +322,7 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
         <div className="chat-answer-body">
           {count > 1 && turn.done ? <VariantNav index={shown ?? count - 1} count={count} label={versionLabel(turn, viewing)} onMove={setShown} /> : null}
           {actions && !viewing && <Activity turn={turn} meta={meta} active={active} reconnecting={reconnecting} start={start} expanded={expanded} toggle={() => setDetails(!expanded)} />}
-          {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
+          {!plain && meta && (turn.done || expanded) && <span hidden={!!actions && !expanded && !viewing} className="t-meta chat-meta" data-testid="turn-usage"><ModelLogo model={(viewing ?? turn).model} />{meta}</span>}
           {viewing ? <div className="chat-text" data-testid="answer-text"><ArtifactText text={viewing.text} render={render} /></div> : blocksOf(turn.parts).map((block) => {
             if (Array.isArray(block)) {
               const rows = shownSteps(block, !actions || expanded, p => approvals.some(a => a.call.id === p.id));

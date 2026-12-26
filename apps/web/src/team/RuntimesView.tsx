@@ -3,6 +3,7 @@
 //
 // Agents → Runtimes: wo Agenten laufen können, ob es bereit ist, welche Agenten es nutzen, Läufe der letzten sieben Tage.
 import { BasedButton } from "@based/ui/astryx";
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
 import { elapsed } from "./model.js";
 import type { RuntimeRow } from "./runtimes.js";
@@ -36,7 +37,7 @@ export function RuntimesView({ rows, now, onSetup, usage = [] }: { rows: readonl
     <ul className="group" aria-label="Runtimes" data-testid="team-runtimes">
       {rows.map((r) => (
         <li key={r.kind} className="row" aria-label={r.name} data-state={r.state}>
-          <span className="tile team-avatar"><Icon name="settings" /><span className={r.state === "ready" ? "dot synced-dot" : "dot"} aria-hidden="true" /></span>
+          <span className="tile team-avatar"><ModelLogo model={r.kind} size={20} fallback={<Icon name="settings" />} /><span className={r.state === "ready" ? "dot synced-dot" : "dot"} aria-hidden="true" /></span>
           <span className="grow team-text">
             <strong>{r.name}</strong>
             <span className="t-desc" title={r.hint}>
