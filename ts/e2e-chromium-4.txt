@@ -1,61 +1,61 @@
-success 46ad585995b61cd2ac6693a9ae732c9046053e54
-  ✓  518 [chromium] › e2e/polish.spec.ts:1045:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (2.2s)
-  ✓  519 [chromium] › e2e/sidebar-menu.spec.ts:25:1 › Seitenmenü: neuer Tab, Link kopieren, Export als Markdown (1.9s)
-  ✓  517 [chromium] › e2e/shortcuts.spec.ts:245:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (4.4s)
-  ✓  520 [chromium] › e2e/polish.spec.ts:1073:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (2.9s)
-  ✓  521 [chromium] › e2e/sidebar-menu.spec.ts:49:1 › Mehrfachauswahl: Open in new tabs und Copy links (1.8s)
-  ✓  522 [chromium] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.0s)
-  ✓  523 [chromium] › e2e/polish.spec.ts:1086:1 › Zahl an der Leiste sitzt an ihrem Symbol und hebt sich von der Leiste ab (3.0s)
-  ✓  524 [chromium] › e2e/sidebar-menu.spec.ts:68:1 › Seitenmenü bleibt im kleinsten Fenster ganz sichtbar (3.0s)
-  ✓  525 [chromium] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.5s)
-  ✓  526 [chromium] › e2e/polish.spec.ts:1114:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (1.8s)
-  ✓  527 [chromium] › e2e/sidebar-menu.spec.ts:97:1 › Alle Bereiche bleiben im kleinsten Fenster sichtbar, auch mit den Orten von Tasks (2.2s)
-  ✓  529 [chromium] › e2e/polish.spec.ts:1121:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (2.6s)
-  ✓  528 [chromium] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (3.1s)
-  ✓  530 [chromium] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (2.6s)
-  ✓  533 [chromium] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (2.1s)
-  ✓  531 [chromium] › e2e/polish.spec.ts:1143:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu (2.8s)
-  ✓  532 [chromium] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (2.9s)
-  ✓  534 [chromium] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (2.0s)
-  ✓  535 [chromium] › e2e/polish.spec.ts:1159:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (3.6s)
-  ✓  537 [chromium] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (2.5s)
-  ✓  536 [chromium] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (5.6s)
-  ✓  539 [chromium] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.0s)
-  ✓  538 [chromium] › e2e/polish.spec.ts:1169:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (3.1s)
-  ✓  542 [chromium] › e2e/polish.spec.ts:1183:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (1.8s)
-(node:22388) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  540 [chromium] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (5.1s)
-  ✓  543 [chromium] › e2e/polish.spec.ts:1201:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (3.2s)
-  ✓  545 [chromium] › e2e/polish.spec.ts:1219:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (2.2s)
-  ✓  544 [chromium] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.5s)
-  ✓  546 [chromium] › e2e/polish.spec.ts:1235:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (2.4s)
-  ✓  548 [chromium] › e2e/polish.spec.ts:1262:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (1.5s)
-  ✓  547 [chromium] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (5.0s)
-  ✓  549 [chromium] › e2e/polish.spec.ts:1274:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (2.5s)
-{"t":"2026-12-26T20:47:07.521Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
-{"t":"2026-12-26T20:47:08.815Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  550 [chromium] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.7s)
-  ✓  541 [chromium] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (13.8s)
-  ✓  551 [chromium] › e2e/polish.spec.ts:1305:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (3.5s)
-  ✓  552 [chromium] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (3.4s)
-  ✓  554 [chromium] › e2e/polish.spec.ts:1335:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (2.8s)
-  ✓  555 [chromium] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.0s)
-  ✓  557 [chromium] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (1.2s)
-  ✓  556 [chromium] › e2e/polish.spec.ts:1368:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (3.5s)
-  ✓  553 [chromium] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.0s)
-  ✓  558 [chromium] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.8s)
-{"t":"2026-12-26T20:47:20.370Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  559 [chromium] › e2e/polish.spec.ts:1392:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (3.7s)
-  ✓  560 [chromium] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.9s)
-  ✓  561 [chromium] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (2.7s)
-  ✓  563 [chromium] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px (1.9s)
-  ✓  562 [chromium] › e2e/polish.spec.ts:1426:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (6.9s)
-  ✓  564 [chromium] › e2e/polish.spec.ts:1450:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (2.3s)
-  ✓  565 [chromium] › e2e/polish.spec.ts:1467:1 › Sidebar labels keep their descenders, and route headings show no focus ring (743ms)
-  ✓  566 [chromium] › e2e/polish.spec.ts:1479:1 › Tasks: the switcher stays on a phone screen (758ms)
-  ✓  567 [chromium] › e2e/polish.spec.ts:1492:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.0s)
-  ✓  568 [chromium] › e2e/polish.spec.ts:1519:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (1.9s)
+failure c8c92e48f92a5edff6f514a6d8e35d957bebb044
+        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:160:47
 
+    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-chromium/error-context.md
+
+    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveValue(expected) failed
+
+    Locator: getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
+    Expected: "Contract draft v3"
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toHaveValue" getByRole('form', { name: 'Create linked task' }).getByLabel('Task title') with timeout 5000ms
+      - waiting for getByRole('form', { name: 'Create linked task' }).getByLabel('Task title')
+
+
+      158 |   await page.keyboard.press("t");
+      159 |   const task = page.getByRole("form", { name: "Create linked task" });
+    > 160 |   await expect(task.getByLabel("Task title")).toHaveValue("Contract draft v3");
+          |                                               ^
+      161 |   await task.getByLabel("Task title").fill("Review clause 7");
+      162 |   await page.keyboard.press("Enter");
+      163 |   await expect(page.getByRole("form", { name: "Task linked" })).toBeVisible({ timeout: 15_000 });
+        at /home/runner/work/Based/Based/apps/web/e2e/mail-apple.spec.ts:160:47
+
+    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-chromium-retry1/error-context.md
+
+    Error Context: test-results/mail-apple-Unterhaltung-si-9e2a3-nden-und-zur-Aufgabe-machen-chromium-retry1/error-context.md
+
+  2) [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) 
+
+    TypeError: Invalid URL
+
+      166 |   await login.getByRole("button", { name: "Sign in with OpenRouter" }).click();
+      167 |   const [href] = await opened(page);
+    > 168 |   const url = new URL(href!);
+          |               ^
+      169 |   expect(url.origin + url.pathname).toBe("https://openrouter.ai/auth");
+      170 |   expect(url.searchParams.get("code_challenge_method")).toBe("S256");
+      171 |   expect(url.searchParams.has("callback_url")).toBe(false);
+        at /home/runner/work/Based/Based/apps/web/e2e/provider-login.spec.ts:168:15
+
+    Error Context: test-results/provider-login-OpenRouter--dbb2c-att-API-Key-kopieren-light--chromium/error-context.md
+
+    Error Context: test-results/provider-login-OpenRouter--dbb2c-att-API-Key-kopieren-light--chromium/error-context.md
+
+  1 failed
+    [chromium] › e2e/mail-apple.spec.ts:136:1 › Unterhaltung sichtbar verbinden und zur Aufgabe machen 
+  1 flaky
+    [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) 
   9 skipped
-  559 passed (12.5m)
+  8 did not run
+  549 passed (12.9m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --workers=3 --grep-invert @perf /e2e/polish\.spec\.ts$ /e2e/block-editor\.spec\.ts$ /e2e/mail-apple\.spec\.ts$ /e2e/kit-states\.spec\.ts$ /e2e/phone-capture\.spec\.ts$ /e2e/chat-artifacts\.spec\.ts$ /e2e/home-assign-approve\.spec\.ts$ /e2e/action-keys\.spec\.ts$ /e2e/gast-abnahme\.spec\.ts$ /e2e/interop\.spec\.ts$ /e2e/shortcuts\.spec\.ts$ /e2e/contacts-sales\.spec\.ts$ /e2e/editor-polish\.spec\.ts$ /e2e/shell\.spec\.ts$ /e2e/go-keys\.spec\.ts$ /e2e/fields-and-lists\.spec\.ts$ /e2e/connections\.spec\.ts$ /e2e/provider-login\.spec\.ts$ /e2e/marktplatz-abnahme\.spec\.ts$ /e2e/calls\.spec\.ts$ /e2e/html-block-file\.spec\.ts$ /e2e/area-keys\.spec\.ts$ /e2e/calendar-busycal-tasks\.spec\.ts$ /e2e/workspace-overview\.spec\.ts$ /e2e/font-consistency\.spec\.ts$ /e2e/calendar-busycal-select\.spec\.ts$ /e2e/database-polish\.spec\.ts$ /e2e/connected-devices\.spec\.ts$ /e2e/keyboard-everywhere\.spec\.ts$ /e2e/phone-contacts\.spec\.ts$ /e2e/backups\.spec\.ts$ /e2e/idea-window\.spec\.ts$ /e2e/shell-layout\.spec\.ts$ /e2e/verbindungen-abnahme\.spec\.ts$ /e2e/beta-build\.spec\.ts$ /e2e/chat-project\.spec\.ts$ /e2e/database-perf\.spec\.ts$ /e2e/github-connection\.spec\.ts$ /e2e/model-picker\.spec\.ts$ /e2e/phone-chat\.spec\.ts$ /e2e/phone-native-graph\.spec\.ts$ /e2e/phone-native-start\.spec\.ts$ /e2e/phone-native-things\.spec\.ts$ /e2e/phone-row\.spec\.ts$ /e2e/review-library\.spec\.ts$ /e2e/scale-perf\.spec\.ts$ /e2e/store-worker\.spec\.ts$ /e2e/account-login\.spec\.ts$ /e2e/claude-plan\.spec\.ts$ /e2e/abnahme-datenbanken\.spec\.ts$ /e2e/inline-forms\.spec\.ts$ /e2e/history-katex\.spec\.ts$ /e2e/tabs\.spec\.ts$ /e2e/phone-swiftui\.spec\.ts$ /e2e/sidebar-menu\.spec\.ts$ /e2e/bereiche\.spec\.ts$ /e2e/block-editor-collab\.spec\.ts$ /e2e/graph-drag\.spec\.ts$ /e2e/notion-exit\.spec\.ts$ /e2e/agent-memory\.spec\.ts$ /e2e/property-records\.spec\.ts$ /e2e/editor-passthrough\.spec\.ts$ /e2e/server-runs\.spec\.ts$ /e2e/feedback-2011\.spec\.ts$ /e2e/object-mention\.spec\.ts$ /e2e/agent-text\.spec\.ts$ /e2e/chatgpt\.spec\.ts$ /e2e/objects\.spec\.ts$ /e2e/sweep-findings\.spec\.ts$ /e2e/permissions\.spec\.ts$ /e2e/composer-draft\.spec\.ts$ /e2e/editor-bookmark\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/semantic-search\.spec\.ts$ /e2e/home-results\.spec\.ts$ /e2e/motion\.spec\.ts$ /e2e/area-column-fit\.spec\.ts$ /e2e/graph-layout\.spec\.ts$ /e2e/plan-usage\.spec\.ts$ /e2e/startup-perf\.spec\.ts$ /e2e/phone-inbox\.spec\.ts$ /e2e/plan-steps\.spec\.ts$

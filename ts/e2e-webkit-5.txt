@@ -1,61 +1,61 @@
-success 46ad585995b61cd2ac6693a9ae732c9046053e54
-  ✓  354 [webkit] › e2e/shell.spec.ts:317:1 › Move to Trash: Hinweis mit Undo, ⌘Z holt die Seite zurück (11.6s)
-  ✓  358 [webkit] › e2e/shortcuts.spec.ts:125:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (2.7s)
-  ✓  359 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (light) (5.0s)
-  ✓  360 [webkit] › e2e/shortcuts.spec.ts:147:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (4.5s)
-  ✓  362 [webkit] › e2e/shortcuts.spec.ts:195:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (3.6s)
-  ✓  361 [webkit] › e2e/sidebar-look.spec.ts:14:3 › Seitenleiste: Workspace-Menü ohne Logo, Pfeil erst beim Überfahren (dark) (4.6s)
-  ✓  363 [webkit] › e2e/shortcuts.spec.ts:225:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (2.7s)
-  ✓  364 [webkit] › e2e/sidebar-multi.spec.ts:22:1 › ⇧-Klick wählt mehrere Seiten; Sammelaktionen Favorit und Papierkorb (4.2s)
-  ✓  366 [webkit] › e2e/sidebar-multi.spec.ts:45:1 › Esc und normaler Klick heben die Auswahl auf (3.0s)
-  ✓  365 [webkit] › e2e/shortcuts.spec.ts:245:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (4.6s)
-  ✓  368 [webkit] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.5s)
-  ✓  367 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (4.9s)
-  ✓  369 [webkit] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.2s)
-  ✓  370 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (3.8s)
-  ✓  371 [webkit] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (6.3s)
-  ✓  372 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.4s)
-  ✓  373 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (3.6s)
-  ✓  374 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (3.8s)
-  ✓  375 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (2.2s)
-  ✓  377 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (3.3s)
-  -  378 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
-  ✓  376 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (6.9s)
-  ✓  379 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (3.6s)
-  ✓  381 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (3.8s)
-  ✓  380 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (6.5s)
-  ✓  383 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.5s)
-(node:34745) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2026-12-26T21:02:24.112Z","level":"warning","category":"server","message":"access denied","client":"device 58611ed5-fc08-4a33-8930-08f53938f717","path":"/two-factor/v1/start","attempts":1}
-  ✓  382 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (12.2s)
-  ✓  385 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (3.6s)
-  ✓  386 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.2s)
-  -  387 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
-  -  388 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
-  ✓  384 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (13.8s)
-{"t":"2026-12-26T21:03:36.605Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  389 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.8s)
-  ✓  390 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (7.1s)
-  ✓  392 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (5.6s)
-  ✓  391 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.5s)
-  ✓  394 [webkit] › e2e/two-factor-company.spec.ts:273:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (484ms)
-  -  395 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  396 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  397 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  398 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  399 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  400 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  401 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  ✓  393 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (4.1s)
-  ✓  402 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (4.0s)
-  ✓  403 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (3.6s)
-  ✓  404 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (2.0s)
-  ✓  405 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (3.8s)
-  ✓  406 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (5.6s)
-  ✓  407 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (5.6s)
-  ✓  408 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (5.5s)
-  ✓  409 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (5.6s)
+failure c8c92e48f92a5edff6f514a6d8e35d957bebb044
+  ✓  410 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (8.2s)
 
+
+  1) [webkit] › e2e/calendar-busycal.spec.ts:236:1 › Mouse: drag across days in the grid and in the all-day row, stretch an event into the next day 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('calendar-screen').locator('.cal-whole').locator('.cal-event').filter({ hasText: 'Trip' }).first()
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('calendar-screen').locator('.cal-whole').locator('.cal-event').filter({ hasText: 'Trip' }).first() with timeout 5000ms
+      - waiting for getByTestId('calendar-screen').locator('.cal-whole').locator('.cal-event').filter({ hasText: 'Trip' }).first()
+
+
+      289 |     expect(await noSideScroll(page)).toBe(true);
+      290 |     // Schmal zeigt der Kalender drei Tage ab heute; die Reise kann davor liegen.
+    > 291 |     if (await columns.count() === 7) await expect(whole.locator(".cal-event", { hasText: "Trip" }).first()).toBeVisible();
+          |                                                                                                             ^
+      292 |     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-calendar-multi-day-light-${size.width}.png` });
+      293 |   }
+      294 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal.spec.ts:291:109
+
+    Error Context: test-results/calendar-busycal-Mouse-dra-a289c--an-event-into-the-next-day-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByTestId('calendar-screen').locator('.cal-whole').locator('.cal-event').filter({ hasText: 'Trip' }).first()
+    Expected: visible
+    Timeout: 5000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" getByTestId('calendar-screen').locator('.cal-whole').locator('.cal-event').filter({ hasText: 'Trip' }).first() with timeout 5000ms
+      - waiting for getByTestId('calendar-screen').locator('.cal-whole').locator('.cal-event').filter({ hasText: 'Trip' }).first()
+
+
+      289 |     expect(await noSideScroll(page)).toBe(true);
+      290 |     // Schmal zeigt der Kalender drei Tage ab heute; die Reise kann davor liegen.
+    > 291 |     if (await columns.count() === 7) await expect(whole.locator(".cal-event", { hasText: "Trip" }).first()).toBeVisible();
+          |                                                                                                             ^
+      292 |     if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-calendar-multi-day-light-${size.width}.png` });
+      293 |   }
+      294 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal.spec.ts:291:109
+
+    Error Context: test-results/calendar-busycal-Mouse-dra-a289c--an-event-into-the-next-day-webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/calendar-busycal.spec.ts:236:1 › Mouse: drag across days in the grid and in the all-day row, stretch an event into the next day 
   16 skipped
-  393 passed (16.0m)
+  392 passed (22.1m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/mail-apple\.spec\.ts$ /e2e/daily-flows\.spec\.ts$ /e2e/database-entry\.spec\.ts$ /e2e/interop\.spec\.ts$ /e2e/overflow\.spec\.ts$ /e2e/drive\.spec\.ts$ /e2e/action-keys\.spec\.ts$ /e2e/hangs\.spec\.ts$ /e2e/chat-answer\.spec\.ts$ /e2e/connections\.spec\.ts$ /e2e/shell\.spec\.ts$ /e2e/chat-mail-approval\.spec\.ts$ /e2e/shortcuts\.spec\.ts$ /e2e/home-select\.spec\.ts$ /e2e/database-look\.spec\.ts$ /e2e/editor-menus\.spec\.ts$ /e2e/database-speed\.spec\.ts$ /e2e/calendar-busycal\.spec\.ts$ /e2e/project-page\.spec\.ts$ /e2e/database-polish\.spec\.ts$ /e2e/two-factor-company\.spec\.ts$ /e2e/calendar-busycal-select\.spec\.ts$ /e2e/plans\.spec\.ts$ /e2e/based-field\.spec\.ts$ /e2e/phone-contacts\.spec\.ts$ /e2e/shortcut-toggle\.spec\.ts$ /e2e/ai-switch\.spec\.ts$ /e2e/beta-data\.spec\.ts$ /e2e/composer-height\.spec\.ts$ /e2e/editor-leak\.spec\.ts$ /e2e/mac-review\.spec\.ts$ /e2e/phone-fold\.spec\.ts$ /e2e/phone-native-mail\.spec\.ts$ /e2e/phone-native-talk\.spec\.ts$ /e2e/phone-row\.spec\.ts$ /e2e/review-library\.spec\.ts$ /e2e/start-cost\.spec\.ts$ /e2e/tasks\.spec\.ts$ /e2e/editor-mermaid\.spec\.ts$ /e2e/project-one\.spec\.ts$ /e2e/crash-report\.spec\.ts$ /e2e/backups\.spec\.ts$ /e2e/database-columns\.spec\.ts$ /e2e/tabs\.spec\.ts$ /e2e/computer-access\.spec\.ts$ /e2e/peek-resize\.spec\.ts$ /e2e/mention-everywhere\.spec\.ts$ /e2e/sidebar-multi\.spec\.ts$ /e2e/home-scrollbar\.spec\.ts$ /e2e/phone-swiftui\.spec\.ts$ /e2e/settings-search\.spec\.ts$ /e2e/chat-context\.spec\.ts$ /e2e/google-contacts\.spec\.ts$ /e2e/sidebar-look\.spec\.ts$ /e2e/keyboard\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/agent-text\.spec\.ts$ /e2e/database-relations\.spec\.ts$ /e2e/task-tracker\.spec\.ts$ /e2e/squad-map\.spec\.ts$ /e2e/run-follow-up\.spec\.ts$ /e2e/library-matching\.spec\.ts$ /e2e/scroll-latch\.spec\.ts$ /e2e/plan-steps\.spec\.ts$ /e2e/agents-run-preview\.spec\.ts$ /e2e/server-change\.spec\.ts$
