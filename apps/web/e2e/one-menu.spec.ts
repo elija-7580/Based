@@ -76,7 +76,7 @@ for (const theme of ["light", "dark"] as const) test(`Ein Menü: alle Menü-Fami
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Page menu" }).click();
   await expect(pm).toBeVisible();
-  if (test.info().project.name === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-elements-v11-menu-${theme}.png` });
+  if (test.info().project.name === "chromium") await page.screenshot({ path: `test-results/screens/web-elements-v11-menu-${theme}.png` });
   await page.keyboard.press("Escape");
 
   const wrong: string[] = [];

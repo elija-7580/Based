@@ -9,7 +9,7 @@ import { ready, test } from "./replay/fixture.js";
 const diagTab = (page: import("@playwright/test").Page, name: string) =>
   page.getByTestId("settings-section-diagnostics-details").getByRole("radio", { name, exact: true }).click();
 
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 const STARTED = Date.UTC(2026, 10, 12, 17, 0, 0);
 const TITLE = "Geheimes Tagebuch Ada";
 

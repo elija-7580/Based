@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { isInvitation, linkLike, parsePairingLink, typingLink } from "../shell/pairing.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
-import { assertEmptyDevice, inspectWorkspace, joinTarget, PairingUnreachable } from "../shell/join.js";
+import { askableAddress, assertEmptyDevice, inspectWorkspace, joinTarget, PairingUnreachable } from "../shell/join.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn } from "../shell/account.js";
 import { isMemberSession, joinWithCode, openAsMember } from "../shell/members.js";
 import { startCompanySignIn } from "../shell/companySignIn.js";
@@ -48,7 +48,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   // Wer schon ein Token tippt, hat gewählt (wie unter Settings → Sync & server).
   const typedToken = token.trim() !== "";
   useEffect(() => {
-    if (!join || ticket || chosen || busy || typedToken || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
+    if (!join || ticket || chosen || busy || typedToken || !askableAddress(url)) return;
     let live = true;
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setMode("account"); }), 400);
     return () => { live = false; clearTimeout(timer); };

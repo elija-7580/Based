@@ -27,6 +27,7 @@ export { LOAD_ORIGIN, MemoryYDocStore } from "./yjs/ydoc-store.js";
 export type { YDocStore } from "./yjs/ydoc-store.js";
 export { COLLAB_META_MAP, COLLAB_META_ORIGIN, CollabBinder, fromServer } from "./yjs/collab.js";
 export type { CollabBinderOptions, CollabConnection, CollabHandle, CollabSource, PresenceChannel } from "./yjs/collab.js";
+export type { LiveText } from "./yjs/text-session.js";
 export { richTextOf, TEXT_STORE_ORIGIN, TEXTS, textBlocksOf, textDocName, TextSession, writeRuns } from "./yjs/text-session.js";
 export type { TextSessionOptions } from "./yjs/text-session.js";
 // BSD-319: Diagnose-Sonde

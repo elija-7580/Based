@@ -6,7 +6,7 @@ import { areaMore } from "./area-more.js";
 import { installMailFake, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
 
 // Mail: Nachfassen (23.12.2026). Den Server dazu prüft apps/server/test/mail-followup.test.ts. Fotos
-// (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-mail-follow-up-<theme>-<breite>.png.
+// (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-mail-follow-up-<theme>-<breite>.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }] as const;
 const SUBJECT = "Offer for the summer party", TEXT = "Hi Eva, could you send me the offer by Friday?";
@@ -74,7 +74,7 @@ test("Mail: Nachfassen in drei Größen, hell und dunkel", async ({ page, browse
       await expect(note(page)).toBeInViewport();
       const wide = await note(page).evaluate((el) => el.scrollWidth > el.clientWidth);
       expect(wide, `${size.width}: Zeile läuft über`).toBe(false);
-      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-follow-up-${theme}-${size.width}.png`, animations: "disabled" });
+      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-mail-follow-up-${theme}-${size.width}.png`, animations: "disabled" });
     }
     expect((await new AxeBuilder({ page }).include("[data-testid=mail-reminder-note]").analyze()).violations).toEqual([]);
     await page.goto("about:blank");

@@ -297,7 +297,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
         if (anchor && ids.length) openFlagMenu(anchor, one?.flagColor, rows.some((t) => t.flagged), (color) => void store.setFlagColor(ids, color));
       },
       junk: (which?: string) => {
-        const many = picked(which), out = store.getState().selection.view === "junk";
+        const many = picked(which), out = !!many?.every((id) => store.inJunk(id));
         if (many) void store.moveMany(many, out ? "inbox" : "junk", (n) => (n === 1 ? "Moved" : `Moved ${n} conversations`) + (out ? " to Inbox" : " to Junk"));
         else moveAway((id) => store.junk(id), which);
       },
@@ -1080,7 +1080,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   if (native) {
     const continues = (mode: ComposeMode, word: string, other: string) => (store.unfinished(id, mode) ? "Continue " + word : other);
     const menu: BasedMenuItem[] = [
-      ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id), onPrint: () => void printConversation(store), onRedirect: undefined }) : [])
+      ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: store.inJunk(id), onJunk: () => act.junk(id), onPrint: () => void printConversation(store), onRedirect: undefined }) : [])
         .flatMap((e): BasedMenuItem[] => ("run" in e && e.run ? [{ label: e.label, ...(e.danger ? { danger: true } : {}), onSelect: () => { void e.run!(); } }] : "separator" in e ? [{}] : [])),
       ...(thread && mayAssign ? [{}, { label: "Assign to agent…", onSelect: () => setAssigning(id) }] : []),
     ];
@@ -1114,7 +1114,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
           <BasedIconButton label={summary?.unread ? "Mark as read" : "Mark as unread"} tooltip={`${summary?.unread ? "Mark as read" : "Mark as unread"} (U)`} keys="U" icon={<Icon name="mail" filled={!!summary?.unread} />} onClick={() => void store.toggleUnread(id)} testID="mail-unread" />
           <BasedIconButton label="Flag" tooltip={`${summary?.flagged ? "Remove flag" : "Flag"} (L)`} keys="L" pressed={!!summary?.flagged} icon={<span className="mail-flag-icon" style={summary?.flagColor ? { color: FLAG_TONE[summary.flagColor] } : undefined}><Icon name="flag" filled={!!summary?.flagged} /></span>} onClick={() => void store.toggleFlag(id)} testID="mail-flag" />
           {thread ? <BasedIconButton label="More actions" tooltip="More" keys={ACTION_KEYS.more} icon={<Icon name="more" />} menu={{ expanded: false }} testID="mail-reader-more"
-            onClick={(at) => openReaderMenu(at, { store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id),
+            onClick={(at) => openReaderMenu(at, { store, thread, from: correspondent(thread.messages, self), inJunk: store.inJunk(id), onJunk: () => act.junk(id),
               onFlagColor: () => act.flagColor(at), onPrint: () => void printConversation(store), onRedirect: received && store.knowsMarks() ? () => setRedirecting(received.id) : undefined })} /> : null}
         </div>
       </header>

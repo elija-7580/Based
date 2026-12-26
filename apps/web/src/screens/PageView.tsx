@@ -11,7 +11,7 @@ import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
-import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
+import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { EmojiPicker, IconView, openButtonSetup, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
@@ -414,12 +414,14 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   } else {
     const Editor = slots.PageEditor;
     const Activity = page?.parent.startsWith("d:") ? slots.RowActivity : undefined;
-    body = (
-      <>
-        {Editor
+    const RunBody = page?.parent === "d:" + WORKSPACE_RUNS_DATABASE_ID ? slots.RunBody : undefined;
+    const text = Editor
           ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={aim ?? focusBlock}
             {...(discussed ? { comments: talk?.threads, onOpenComments, ...(talk?.canComment ? { onComment } : {}) } : {})} />
-          : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />}
+          : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />;
+    body = (
+      <>
+        {RunBody ? <RunBody rowID={pageID} readOnly={readOnly} onOpenPage={onOpenPage}>{text}</RunBody> : text}
         {Activity ? <Activity focusPost={focusBlock} key={pageID} rowID={pageID} readOnly={readOnly} /> : null}
       </>
     );

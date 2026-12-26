@@ -18,7 +18,7 @@
 //
 // Das alte Seiten-Y.Doc (`page:<id>`, y-prosemirror) gibt es nicht mehr (BSD-407 Teil 4c): sein Inhalt stand immer in
 // den Records, aus denen dieses Dokument gefüllt wird.
-import { blockCommands, isPageLike, runsOf, toRichText, type Block, type RichText, type WorkspaceStore } from "@based/core";
+import { blockCommands, isPageLike, mergeConcurrentText, plainText, runsOf, toRichText, type Block, type RichText, type StoreChange, type WorkspaceStore } from "@based/core";
 import * as Y from "yjs";
 
 /** Y.Map mit den Texten im Dokument. */
@@ -77,7 +77,7 @@ export function richTextOf(ytext: Y.Text): RichText | undefined {
   return t === "" ? undefined : t;
 }
 
-/** Ein Zeichen mit seinen Attributen, zum Vergleichen (Atome als Ganzes). */
+/** Ein Zeichen mit seinen Attributen, zum Vergleichen (Atome als Ganzes). Ganze Codepoints: Yjs zerstört halbierte Emoji. */
 interface Piece { t: string; key: string; run: Run; atom?: string }
 
 function piecesOfRuns(runs: readonly Run[]): Piece[] {
@@ -85,7 +85,7 @@ function piecesOfRuns(runs: readonly Run[]): Piece[] {
   for (const r of runs) {
     const key = JSON.stringify(attrsOf(r, ""));
     if (r.mention !== undefined || r.eq !== undefined) out.push({ t: r.t, key, run: r });
-    else for (const ch of r.t) for (let i = 0; i < ch.length; i++) out.push({ t: ch[i]!, key, run: r });
+    else for (const t of r.t) out.push({ t, key, run: r });
   }
   return out;
 }
@@ -107,7 +107,7 @@ function piecesOfY(ytext: Y.Text): Piece[] {
   for (const r of runs) {
     const key = JSON.stringify(attrsOf(r, ""));
     if (r.mention !== undefined || r.eq !== undefined) out.push({ t: r.t, key, run: r, ...(r.atom ? { atom: r.atom } : {}) });
-    else for (let i = 0; i < r.t.length; i++) out.push({ t: r.t[i]!, key, run: r });
+    else for (const t of r.t) out.push({ t, key, run: r });
   }
   return out;
 }
@@ -185,10 +185,10 @@ export function textBlocksOf(store: WorkspaceStore, rootID: string): Set<string>
   return out;
 }
 
-/** Liegt der Block (noch) in dieser Seite? */
-function inRoot(store: WorkspaceStore, rootID: string, b: Block | undefined): boolean {
+/** Liegt der Block (noch) in dieser Seite? `trashed`: auch unter etwas, das gerade in den Papierkorb kam. */
+function inRoot(store: WorkspaceStore, rootID: string, b: Block | undefined, trashed = false): boolean {
   for (let cur = b, n = 0; cur && n < 400; n++) {
-    if (cur.trashedAt !== undefined) return false;
+    if (cur.trashedAt !== undefined && !trashed) return false;
     if (!cur.parent.startsWith("b:")) return false;
     const pid = cur.parent.slice(2);
     if (pid === rootID) return true;
@@ -201,6 +201,14 @@ function inRoot(store: WorkspaceStore, rootID: string, b: Block | undefined): bo
 
 // MARK: Sitzung
 
+/** Text eines Blocks, wie er über Yjs hinausging. */
+export type LiveText = readonly [blockID: string, text: RichText | undefined];
+/** So viele unbestätigte Texte je Block, und so viele Zeichen zusammen (die Verbindung bestätigt sonst nach Millisekunden). */
+const MAX_UNCONFIRMED = 200;
+const MAX_UNCONFIRMED_CHARS = 200_000;
+/** So lange wartet der Server nach einem fehlgeschlagenen Schreiben, bevor er es noch einmal versucht. */
+const RETRY_MS = 5000;
+
 export interface TextSessionOptions {
   doc: Y.Doc;
   role: "server" | "device";
@@ -211,6 +219,11 @@ export interface TextSessionOptions {
   /** Gerät: ein anderer hat den Text eines Blocks geändert (für die Schreibmarke: `delta` wie Y.Text). */
   onRemoteEdit?: (blockID: string, delta: readonly { insert?: unknown; delete?: number | undefined; retain?: number | undefined }[]) => void;
   onError?: (error: unknown) => void;
+  /**
+   * Gerät: Texte, die über Yjs hinausgingen oder kamen. `confirmed`: Der Server hat sie; sonst je Block die möglichen
+   * Stände in Reihenfolge, weil offen blieb, wie viel davon ankam.
+   */
+  onSent?: (texts: readonly LiveText[], confirmed: boolean) => void;
   /** Server: läuft, bevor Y-Änderungen als Records geschrieben werden (Y-Zustand sichern). */
   beforeRecords?: () => void;
 }
@@ -223,13 +236,19 @@ export class TextSession {
   private readonly pending = new Set<string>();
   /** Gerät: lokal geänderte Blöcke ohne Y.Text (ihr Text geht beim ersten Binden ins Y.Text). */
   private readonly unbound = new Set<string>();
+  /** Gerät: hier geänderte Blöcke, deren Text der Server noch nicht bestätigt hat. */
+  private readonly unconfirmed = new Map<string, (RichText | undefined)[]>();
   private readonly unobserve: () => void;
+  private readonly writes = (id: string) => this.texts.has(id);
   private readonly onY: (events: Y.YEvent<Y.AbstractType<unknown>>[], tx: Y.Transaction) => void;
 
   constructor(readonly store: WorkspaceStore, readonly rootID: string, private readonly opts: TextSessionOptions) {
     this.texts = opts.doc.getMap<Y.Text>(TEXTS);
     if (opts.role === "server") this.guarded(() => this.fill());
-    else this.guarded(() => this.materialize([...this.texts.keys()]));
+    else this.guarded(() => {
+      const changed = this.materialize([...this.texts.keys()]);
+      if (changed.length > 0) opts.onSent?.(changed, false);
+    });
 
     this.onY = (events, tx) => {
       if (this.closed || tx.origin === TEXT_STORE_ORIGIN) return;
@@ -250,17 +269,23 @@ export class TextSession {
         }
       }
       if (changed.size === 0) return;
-      if (opts.role === "device") this.guarded(() => this.materialize([...changed]));
+      if (opts.role === "device") {
+        this.guarded(() => {
+          this.materialize([...changed]);
+          this.received(changed);
+        });
+      }
       else this.schedule(changed);
     };
     this.texts.observeDeep(this.onY);
+    if (opts.role === "device") store.liveText.add(this.writes);
 
     this.unobserve = store.observe((change) => {
       if (this.writing || this.closed) return;
       const ids = change.keys.filter((k) => k.startsWith("block:")).map((k) => k.slice(6));
       if (ids.length === 0) return;
       this.guarded(() => {
-        if (opts.role === "server") this.fromStoreServer(ids, change.origin);
+        if (opts.role === "server") this.fromStoreServer(ids, change.origin, change.before);
         else this.fromStoreDevice(ids, change.origin);
       });
     });
@@ -296,11 +321,36 @@ export class TextSession {
     writeRuns(yt, b.text);
   }
 
-  private fromStoreServer(ids: string[], origin: string) {
+  private fromStoreServer(ids: string[], origin: string, before: StoreChange["before"]) {
     const parts = origin === "remote" ? this.opts.participants?.() : undefined;
     const doc = this.opts.doc;
-    const stale: string[] = [];
+    const stale: string[] = [], moved: string[] = [];
+    // Getippt, aber noch nicht als Record geschrieben: Wer den Record änderte, kannte das nicht. Beides bleibt.
+    const both = (id: string, b: Block): boolean => {
+      const old = before?.get(`block:${id}`), yt = this.texts.get(id);
+      // War er schon vorher woanders, gehört sein Text dem Dokument dort
+      if (!yt || old?.kind !== "block" || !this.pending.has(id) || !inRoot(this.store, this.rootID, old.data, true)) return false;
+      const typed = richTextOf(yt), merged = mergeConcurrentText(old.data.text, b.text, typed);
+      if (JSON.stringify(merged) !== JSON.stringify(typed ?? "")) writeRuns(yt, merged);
+      return true;
+    };
     doc.transact(() => {
+      // Auf eine andere Seite gezogen: Das Getippte kommt noch in den Record, bevor sein Y.Text hier verschwindet
+      for (const id of ids) {
+        const b = this.store.blocks.get(id);
+        if (b && b.trashedAt === undefined && blockCommands.TEXT_TYPES.has(b.type) && !inRoot(this.store, this.rootID, b) && both(id, b)) moved.push(id);
+      }
+    }, TEXT_STORE_ORIGIN);
+    // Mit einer Spalte oder einem Toggle ziehen auch die Blöcke darin um, ohne selbst geändert zu sein
+    const gone = ids.some((id) => {
+      const b = this.store.blocks.get(id), old = before?.get(`block:${id}`);
+      return b !== undefined && old?.kind === "block" && old.data.parent !== b.parent && !inRoot(this.store, this.rootID, b, true) && inRoot(this.store, this.rootID, old.data, true);
+    });
+    const inside = gone ? [...this.texts.keys()].filter((id) => !ids.includes(id) && !inRoot(this.store, this.rootID, this.store.blocks.get(id), true)) : [];
+    moved.push(...inside.filter((id) => this.pending.has(id)));
+    if (moved.length > 0) this.materialize(moved, true);
+    doc.transact(() => {
+      for (const id of inside) this.texts.delete(id);
       for (const id of ids) {
         const b = this.store.blocks.get(id);
         const has = this.texts.has(id);
@@ -315,6 +365,7 @@ export class TextSession {
           stale.push(id);
           continue;
         }
+        if (both(id, b)) continue; // `flush` schreibt es gleich als Record
         this.toY(id);
       }
     }, TEXT_STORE_ORIGIN);
@@ -334,7 +385,7 @@ export class TextSession {
           continue;
         }
         if (remote) toWrite.push(id);
-        else writeRuns(yt, b.text);
+        else if (writeRuns(yt, b.text)) this.sent(id, b.text);
       }
     }, TEXT_STORE_ORIGIN);
     // Records von außen: Y ist die Quelle (der Record vom Server kann älter sein als das Y.Doc).
@@ -351,7 +402,7 @@ export class TextSession {
       const yt = this.texts.get(id);
       if (!yt || !this.store.blocks.has(id)) return;
       this.guarded(() => {
-        this.opts.doc.transact(() => writeRuns(yt, local), TEXT_STORE_ORIGIN);
+        this.opts.doc.transact(() => { if (writeRuns(yt, local)) this.sent(id, local); }, TEXT_STORE_ORIGIN);
         this.materialize([id]);
       });
     });
@@ -372,21 +423,77 @@ export class TextSession {
     }
     const ids = [...this.pending];
     this.pending.clear();
-    if (ids.length) this.materialize(ids);
+    if (ids.length === 0) return;
+    const again = () => {
+      for (const id of ids) this.pending.add(id);
+      if (!this.closed) this.timer ??= setTimeout(() => this.guarded(() => this.flush()), RETRY_MS);
+    };
+    try {
+      this.materialize(ids);
+    } catch (e) {
+      again();
+      throw e;
+    }
+    // Ließ es sich nicht speichern (Platte voll), meldet das der Store, nicht `transact`
+    if (this.store.isReadOnly) again();
+  }
+
+  /**
+   * Server, vor dem Einspielen eines Pushs: Was über Yjs schon da ist, aber noch nicht als Record steht, kennt kein
+   * Gerät ohne Echtzeit-Text. Als Record geschrieben ist es der neuere Stand; das Gerät führt dann seine Änderung damit
+   * zusammen. Sonst löschte der Abgleich gegen dessen Record genau diese Zeichen aus dem Y.Doc.
+   */
+  settle(records: readonly { id: string; node: string | undefined }[]) {
+    if (this.closed || this.pending.size === 0) return;
+    const parts = this.opts.participants?.();
+    if (records.some((r) => this.pending.has(r.id) && !(r.node !== undefined && parts?.has(r.node)))) this.guarded(() => this.flush());
+  }
+
+  private sent(id: string, text: RichText | undefined) {
+    this.unconfirmed.set(id, [...(this.unconfirmed.get(id) ?? []), text].slice(-Math.max(8, Math.min(MAX_UNCONFIRMED, Math.floor(MAX_UNCONFIRMED_CHARS / (1 + plainText(text).length))))));
+  }
+
+  /** Kam etwas vom Server und ist hier nichts unbestätigt, hat er genau diesen Text. */
+  private received(ids: Iterable<string>) {
+    const same: LiveText[] = [];
+    for (const id of ids) {
+      const yt = this.texts.get(id);
+      if (!yt || this.unbound.has(id)) continue;
+      if (this.unconfirmed.has(id)) this.sent(id, richTextOf(yt));
+      else same.push([id, richTextOf(yt)]);
+    }
+    if (same.length > 0) this.opts.onSent?.(same, true);
+  }
+
+  /** Gerät: Der Server hat alles bis hierher. */
+  confirmed() {
+    const texts = [...this.unconfirmed.keys()].flatMap((id): LiveText[] => {
+      const yt = this.texts.get(id);
+      return yt ? [[id, richTextOf(yt)]] : [];
+    });
+    this.unconfirmed.clear();
+    if (texts.length > 0) this.opts.onSent?.(texts, true);
+  }
+
+  /** Server: Der Text dieses Blocks kommt von diesem Gerät über Yjs. */
+  isLive(id: string, node: string): boolean {
+    return !this.closed && this.texts.has(id) && this.opts.participants?.().has(node) === true;
   }
 
   /** Y.Text → Records (Server: normale Transaktion, wird gepusht; Gerät: „derived“, wird nicht gepusht). */
-  private materialize(ids: readonly string[]) {
+  private materialize(ids: readonly string[], elsewhere = false): LiveText[] {
     const changes: [string, RichText | undefined][] = [];
     for (const id of ids) {
       const yt = this.texts.get(id);
       const b = this.store.blocks.get(id);
       if (!yt || !b || b.trashedAt !== undefined || !blockCommands.TEXT_TYPES.has(b.type)) continue;
       if (this.opts.role === "device" && this.unbound.has(id)) continue;
+      // Ein Block einer anderen Seite gehört deren Dokument
+      if (!elsewhere && !inRoot(this.store, this.rootID, b, true)) continue;
       const text = richTextOf(yt);
       if (JSON.stringify(text ?? "") !== JSON.stringify(b.text ?? "")) changes.push([id, text]);
     }
-    if (changes.length === 0) return;
+    if (changes.length === 0) return changes;
     this.opts.beforeRecords?.();
     this.writing = true;
     try {
@@ -399,12 +506,19 @@ export class TextSession {
     } finally {
       this.writing = false;
     }
+    return changes;
   }
 
   close() {
     if (this.closed) return;
+    this.store.liveText.delete(this.writes);
+    // Was der Server nicht mehr bestätigt hat, kam vielleicht trotzdem an
+    const left = [...this.unconfirmed].flatMap(([id, list]) => list.map((t): LiveText => [id, t]));
+    this.unconfirmed.clear();
+    if (left.length > 0) this.opts.onSent?.(left, false);
     if (this.opts.role === "server") this.flush();
     this.closed = true;
+    clearTimeout(this.timer);
     this.unobserve();
     this.texts.unobserveDeep(this.onY);
   }

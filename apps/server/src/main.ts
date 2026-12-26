@@ -110,7 +110,7 @@ export interface Options {
   folderDevice: string | undefined;
 }
 
-export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--account-reset] [--public-url https://…] [--share-url https://… --share-port 8788] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--guest-storage-mb 0] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
+export const USAGE = "usage: based-server --token <secret> [--db based.sqlite] [--port 8787] [--host 0.0.0.0] [--node server] [--property-records | --revert-property-records] [--account-reset] [--public-url https://…] [--share-url https://… --share-port 8788] [--web-url https://…] [--assets <dir>] [--max-asset-mb 100] [--guest-storage-mb 5120] [--sandbox docker|local] [--sandbox-dir <dir>] [--coding-root <dir>]… [--coding-agents agents.json] [--local [--tailnet]] [--backups <dir>] [--folder-sync <dir> [--folder-device <id>]] | --stdio [--db …]";
 
 /** Optionen aus Argumenten und Umgebung; wirft bei unbekannten Optionen. */
 export function parseOptions(argv: string[], env: Record<string, string | undefined>): Options {

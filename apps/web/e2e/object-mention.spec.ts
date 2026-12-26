@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Objekt-Vertrag, Etappe 3 (Plan „Based benutzbar machen“, 12.12.2026): „@“ im Editor findet nicht nur Seiten, sondern
 // jedes Ding mit einer Heimat (hier eine Person aus Customers). Die Erwähnung trägt `based://person/<id>`, zeigt den
 // Namen mit dem Icon der Art, hat das Objektmenü der Art und öffnet beim Klick die Person.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-object-mention-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-object-mention-<zustand>-<theme>-<breite>.png.
 
 type Client = { customers: (q: unknown) => Promise<unknown>; command: (c: unknown) => Promise<string> };
 const based = <T,>(page: Page, fn: "customers" | "command", q: unknown) =>
@@ -19,7 +19,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-object-mention-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-object-mention-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }

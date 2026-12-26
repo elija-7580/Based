@@ -107,3 +107,22 @@ test("ein spätes Bild nimmt dem Formular den Fokus nicht mehr weg", async ({ pa
   await setup.press("Enter");
   await expect(page.getByTestId("assignment-settings").getByTestId("ai-settings")).toBeVisible();
 });
+
+test("what is typed in the first frame after “Assign task” stays", async ({ page }) => {
+  await page.goto("/#team");
+  const form = page.getByTestId("team-assignment");
+  const task = form.getByRole("textbox", { name: /^Task/ });
+  await task.fill("Research new partners");
+  await task.press("Enter");
+  await expect(form.getByTestId("team-assigned")).toContainText("Research new partners");
+  await expect(task).toBeHidden();
+  await areaMain(page, "Assign task").evaluate(async (button: HTMLElement) => {
+    button.click();
+    const field = document.querySelector<HTMLTextAreaElement>('[data-testid="team-assignment"] textarea')!;
+    while (!field.checkVisibility()) await new Promise(requestAnimationFrame);
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Prepare an editorial plan");
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  await expect(task).toHaveValue("Prepare an editorial plan");
+});

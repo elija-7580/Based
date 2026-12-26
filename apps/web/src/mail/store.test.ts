@@ -588,9 +588,10 @@ describe("Call follow-up from a draft", () => {
     const f = fake();
     f.api.folders = async () => [{ accountId: "a", path: "Drafts", name: "Drafts", role: "drafts", unread: 0, total: 1 }];
     const store = await ready(f);
-    await store.open("t1");
     const file = { id: "f1", filename: "offer.pdf", contentType: "application/pdf", size: 3, inline: false };
-    store.reviewCopy(message(9, { date: 2_000_000, from: { address: account.email }, folder: "Drafts", to: [{ address: "dana@example.org" }, { address: "kim@example.org" }], cc: [{ address: "lee@example.org" }], hasAttachments: true, attachments: [file] }));
+    f.add(9, { threadId: "t1", folder: "Drafts" });
+    await store.open("t1");
+    store.reviewCopy(message(9, { threadId: "t1", date: 2_000_000, from: { address: account.email }, folder: "Drafts", to: [{ address: "dana@example.org" }, { address: "kim@example.org" }], cc: [{ address: "lee@example.org" }], hasAttachments: true, attachments: [file] }));
     expect(store.getState().drafts[NEW_DRAFT]).toMatchObject({ to: "dana@example.org, kim@example.org", cc: "lee@example.org", showCc: true, included: ["f1"], original: { id: "m9" }, replyTo: "m1", savedAs: "m9" });
   });
   it("waits for confirmation, retains failed mail, and separates write-back errors from send errors", async () => {

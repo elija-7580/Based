@@ -17,7 +17,7 @@ const serverPort = 10_000 + webPort;
 const serverURL = `http://127.0.0.1:${serverPort}`;
 const TOKEN = "e2e-assets-token-0123456789";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 
 /** Ein gültiges PNG (Farbverlauf), ohne Datei im Repo. */
 function png(width: number, height: number): Buffer {
@@ -181,7 +181,7 @@ test("komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Se
   }, { url: serverURL, token: TOKEN });
   expect(result.status).toBe(200);
   expect(result.sent).toBeLessThan(result.plain / 5);
-  expect(result.sync).toEqual({ maxPage: 5000, pageBytes: true, gzip: true, runs: true });
+  expect(result.sync).toEqual({ maxPage: 5000, pageBytes: true, gzip: true, runs: true, seen: true });
   expect(result.found).toBe(true);
   await page.context().close();
 });

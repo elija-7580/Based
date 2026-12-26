@@ -54,6 +54,14 @@ applies in both directions:
 - **Pages moved into each other** (24 Dec 2026): two devices move X into Y and Y into X while apart. After a round the
   client looks for such a loop among what arrived (once per session in the whole workspace) and moves one page of it,
   the same on every device, back to the top level; a loop of plain blocks goes to "Recovered blocks".
+- **Two devices edited the same block** (26 Dec 2026): the server still keeps only the later version.
+  The TypeScript client keeps what the block looked like before its own edit (`meta sync.base.<id>`, see
+  `docs/data-format.md`). With such edits waiting it pulls before it pushes and merges both changes against that version
+  (`mergeConcurrentBlock`): text keeps what both sides wrote, table values and block properties merge one by one, anything
+  that can hold only one value takes the later one. The result is a new local edit. The same happens when a push reply or
+  a pull brings a version the other device wrote before it could have seen this one. A change that reaches the server
+  between that pull and the push is caught by `seen` (see `POST /sync/v2/push`). An older client keeps last writer
+  wins on its side; if it pushes a stale edit that is older than the server's version, that edit is still lost.
 - **One refused record does not stop the rest** (24 Dec 2026): on `400 bad push: record N is invalid` the client sends
   the batch again without it and keeps the key in `sync.v2.pushDeferred`; it goes out once it is valid.
 
@@ -155,6 +163,36 @@ takes those copies even though its own stamp is larger (same content, server sta
 future stamp and ignore later edits of other devices to that record. Clients that don't know the field ignore it.
 The server remembers the receive stamp it gave (own table `server_restamped`): if the same change arrives again because
 the reply got lost, it gets the same stamp and doesn't override what others wrote in between.
+
+`seen` (optional, 26 Dec 2026) is a third field of the body: for a block changed on this device, the stamps of the
+server versions it knows. The reply then may carry `unseen`:
+
+```json
+{ "records": […], "deletions": […], "seen": { "<blockID>": [ {"millis": 1793974300424, "counter": 201, "node": "3c8ed7c0"} ] } }
+{ "newer": [ {"kind": "block", "data": {…}} ], "seq": 18240, "deleted": [], "unseen": [ {"kind": "block", "id": "…"} ] }
+```
+
+- **Server:** if a pushed block would replace a version with different content whose stamp is not in its list, the server
+  does not apply it. It returns its own version in `newer` and lists the key in `unseen`; the rest of the push is applied.
+  An empty list means "knows none". A block without an entry, or with an unreadable one, follows last writer wins.
+- **Real-time text:** while the device that stamped the block is connected to the open real-time document containing it,
+  a push with a different text is held even if the stamp is known, or the block has no entry. Accepted, that text would
+  be replaced from the document at once and the device would take it for delivered. Such an entry in `unseen` carries
+  `"live": true`. It needs a `seen` in the body (possibly empty) and does not apply to guests of a shared page.
+- **Client:** it merges the returned version into its own (see "Two devices edited the same block") and pushes the block
+  again with a new stamp, also when there was nothing to merge. After five returns in a row it sends the block without
+  `seen`, so the later stamp decides and nothing gets stuck. Returns with `live` don't count: they end by themselves.
+- **Which servers:** `GET /sync/v2/info` says `sync.seen: true`. The client sends `seen` only then, and remembers it in
+  `meta sync.v2.server-seen` for rounds in which `info` fails.
+- **What a version contains:** push and pull replies may carry `had` and `blind`, each `{ "<blockID>": [stamp, …] }` for
+  blocks in that reply. `had` lists versions contained in the returned one, `blind` versions that a push without `seen`
+  replaced. The client merges against its last own version listed in `had`. Without one (the server restarted, or the
+  text came through the real-time document) it takes the last confirmed version or a later one whose reply got lost,
+  whichever text is closest to the server's; clocks don't matter. Only a version in `blind`, or an older server, falls
+  back to comparing times. The server keeps both in memory only: 24 stamps per block, 10,000 blocks; pushes of more than
+  200 records count only for blocks it already tracks.
+- **Older versions:** all these fields are additive. An older server ignores `seen`, an older client never sends it and so
+  never gets `unseen`. In both cases the later stamp wins as before, and a change made between pull and push can be lost.
 
 ### `GET /sync/v2/pull?after=<seq>&limit=<n>`
 
@@ -262,7 +300,7 @@ nothing: the next round pushes everything after `pushed` again.
 
 ### What the TypeScript client guards against
 
-The protocol is unchanged; these are rules of the client (`packages/sync/src/client.ts`, tests in
+These are rules of the client, not of the protocol (`packages/sync/src/client.ts`, tests in
 `packages/sync/test/integrity.test.ts` and `robustness.test.ts`). The extra `meta` keys are additive: older builds
 ignore them.
 

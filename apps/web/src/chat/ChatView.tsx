@@ -57,6 +57,7 @@ import { PrivateActions } from "./PrivateActions.js";
 import { ConnectedDevices } from "./ConnectedDevices.js";
 import { ChatScope } from "./ChatScope.js";
 import { chatDays } from "./chatDays.js";
+import { useNow } from "../home/hooks.js";
 import { groupChats } from "./projectThread.js";
 import { NativeChatName, NativeChats, NativeCliChat, NativeConversation, NativeSkill } from "../mobile/NativeChat.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
@@ -125,12 +126,20 @@ export function ChatHistoryList({ client, chats, active = {}, current, onOpen, o
   const [searching, setSearching] = useState(false);
   const opener = useRef<HTMLSpanElement>(null);
   const [menuFor, setMenuFor] = useState<string>();
+  // Bleibt die Liste offen stehen, rücken die Chats um Mitternacht von selbst unter „Yesterday“
+  const now = useNow(60_000);
+  // Wer gerade umbenennt, behält seine Zeile: eine neue Antwort schöbe sie sonst unter einen anderen Tag, und das Getippte wäre weg
+  const editing = actions.renaming?.id;
+  const held = useRef<ChatInfo>(undefined);
+  if (held.current?.id !== editing) held.current = editing ? chats.find((c) => c.id === editing) : undefined;
   const { retry, attempt } = useRetry();
   const search = useChatSearch(client, query, false, undefined, attempt);
   const runs = useSyncExternalStore(client.subscribe, client.getState).agents?.runs;
   const importer = <>{extra}{onImport ? <ImportOldChats onImport={onImport} /> : null}</>;
   if (chats.length === 0) return <><p className="t-desc chat-history-empty">No chats yet.</p>{importer}</>;
-  const { pinned, recent, agent } = groupChats(chats, runs ?? [], current);
+  const { pinned, recent, agent } = groupChats(held.current ? chats.map((c) => (c.id === held.current!.id ? { ...c, updatedAt: held.current!.updatedAt, pinned: held.current!.pinned } : c)) : chats, runs ?? [], current);
+  // Der offene Chat steht immer in der Liste, auch wenn er weiter hinten liegt
+  const reach = (list: readonly ChatInfo[], least: number) => Math.max(least, list.findIndex((c) => c.id === current) + 1);
   const openMenu = (c: ChatInfo, at: HTMLElement) => {
     setMenuFor(c.id);
     showMenu([
@@ -162,29 +171,33 @@ export function ChatHistoryList({ client, chats, active = {}, current, onOpen, o
   return (
     <>
     {searching ? (
-      <div className="chat-history-search" data-chat-results={search.hits.length ? "" : undefined}><BasedField type="search" label="Search chats" labelHidden autoFocus placeholder="Search chats" value={query} onChange={setQuery}
+      <div className="chat-history-search" onKeyDown={(e) => {
+        // Beim Schreiben mit einer Eingabehilfe gehört Escape zu ihr
+        if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); closeSearch(); }
+      }} data-chat-results={search.hits.length ? "" : undefined}><BasedField type="search" label="Search chats" labelHidden autoFocus placeholder="Search chats" value={query} onChange={setQuery}
         onEnter={() => { const hit = search.hits[0]; if (hit) onOpen(hit.id, hit.message); }}
         onKeyDown={e => {
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSearch(); return; }
-          if (e.key !== "ArrowDown" || !search.hits.length) return;
+          if (e.nativeEvent.isComposing || e.key !== "ArrowDown" || !search.hits.length) return;
           e.preventDefault();
           e.currentTarget.closest(".chat-history-search")?.nextElementSibling?.querySelector<HTMLElement>("button, [tabindex]")?.focus();
-        }} /></div>
+        }} /><BasedIconButton label="Close search" icon={<Icon name="close" size={16} />} onClick={closeSearch} /></div>
     ) : null}
     {query.trim() ? search.loading ? <p role="status">Searching…</p> : search.error ? <LoadProblem what="chat results" retry={retry} />
       : !search.hits.length ? <p className="t-desc">No chat matches “{query.trim()}”.</p>
-      : <List density="compact">{search.hits.map(h => (
+      : <div onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); closeSearch(); } }}><List density="compact">{search.hits.map(h => (
         <div key={JSON.stringify([h.id, h.message])} data-object={linkOf({ type: "chat", id: h.id, ...(h.message ? { block: h.message } : {}) })}>
         <ListItem label={<Highlight text={h.title || "New chat"} query={query} />}
           description={h.snippet ? <Highlight text={h.snippet} query={query} /> : undefined}
           onClick={() => onOpen(h.id, h.message)} />
         </div>
-      ))}</List> : <BasedShowMore items={recent} limit={12} noun="chats">
-      {(shown) => [...(pinned.length ? [{ label: "Pinned", chats: pinned }] : []), ...chatDays(shown)].map((g, i) => (
+      ))}</List></div> : <BasedShowMore items={recent} limit={reach(recent, 12)} noun="chats">
+      {(shown) => [...(pinned.length ? [{ label: "Pinned", chats: pinned }] : []), ...chatDays(shown, now)].map((g, i) => (
         <AreaSection key={g.label} label={g.label} action={i || searching ? undefined : searchButton}><List density="compact">{g.chats.map(row)}</List></AreaSection>
       ))}
     </BasedShowMore>}
-    {query.trim() || !agent.length ? null : <BasedShowMore items={agent} limit={0} noun="agent transcripts">
+    {/* Nur Mitschriften von Agenten: die Suche steht trotzdem da */}
+    {searching || pinned.length || recent.length ? null : <AreaSection label="Your chats" action={searchButton}><p className="t-desc chat-history-empty">No chats of your own yet.</p></AreaSection>}
+    {query.trim() || !agent.length ? null : <BasedShowMore items={agent} limit={reach(agent, 0)} noun="agent transcripts">
       {(shown) => shown.length > 0 ? <AreaSection label="Agent transcripts"><List density="compact">{shown.map(row)}</List></AreaSection> : null}
     </BasedShowMore>}
     {importer}
@@ -697,7 +710,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <div ref={messages} className="chat-scroll" data-testid="chat-messages">
                 {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
-                  <ChatMessages key={s.chatID ?? ""} client={client} onGrow={settle} title={titleOf} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(key, ok) => controller.answer(key, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
+                  <ChatMessages key={s.chatID ?? ""} client={client} onGrow={settle} title={titleOf} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(key, ok) => controller.answer(key, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (token) => void controller.undoTool(token) }}
                     actions={messageActions} />
                 )}
               </div>
