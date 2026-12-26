@@ -119,7 +119,7 @@ test("Kommentare einer Seite: schreiben, antworten, erledigen, ohne die Seite zu
   const field = await item(page, "New comment");
   expect(field.detail).toBeUndefined();
   await act(page, "form", "set", field.id, "Looks good");
-  await expect.poll(async () => (await sheet(page))!.save).toEqual({ label: "Post" });
+  await expect.poll(async () => (await sheet(page))!.save).toEqual({ label: "Post", id: expect.any(String) });
   await act(page, "form", "save");
   const said = await item(page, "Owner");
   expect(said.row).toMatchObject({ detail: "Looks good", end: "just now", lead: { letter: "O" } });
@@ -198,7 +198,7 @@ test("Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleib
   await press(page, "Choose .ics file");
   await (await chooser).setFiles({ name: "Trip.ics", mimeType: "text/calendar", buffer: Buffer.from("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:1\r\nDTSTART:20261228T090000Z\r\nDTEND:20261228T100000Z\r\nSUMMARY:Ferry\r\nEND:VEVENT\r\nEND:VCALENDAR") });
   await item(page, /^Trip\.ics · 1 appointments?/);
-  expect((await sheet(page))!.save).toEqual({ label: "Import to Based" });
+  expect((await sheet(page))!.save).toEqual({ label: "Import to Based", id: expect.any(String) });
   await closed(page);
 });
 
@@ -209,6 +209,8 @@ test("Was auf die Ablage wartet, ist eine Zeile der Inbox", async ({ page }) => 
   await page.evaluate(() => { location.hash = "notifications"; });
   const rows = async () => ((await part(page, "inbox"))?.sections ?? []).find((s) => s.title === "Quick notes")?.rows ?? [];
   await expect.poll(async () => (await rows())[0]).toMatchObject({ title: "Waiting for filing", end: "1" });
+  // Steht nur sie da, ist die Inbox nicht leer.
+  expect((await part(page, "inbox"))!["empty"]).toBeUndefined();
   await expect(page.locator(".phone-pending")).toHaveCount(0);
   await act(page, "inbox", "tap", (await rows())[0]!.id);
   await titled(page, "Waiting for filing");

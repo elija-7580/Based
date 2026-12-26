@@ -25,7 +25,7 @@ struct PanelScreen: View {
                 Section {
                     ScreenTitle(title: panel.title, detail: panel.detail) { controls(panel) }
                     if let tabs = panel.tabs { TabLine(tabs: tabs.choices) { store.act(.panel, "set", tabs.id, $0) }.plainRow(top: 10) }
-                    if searches, let search = panel.search { ScreenSearch(store: store, part: .panel, prompt: search.placeholder).plainRow(top: 4) }
+                    if searches, let search = panel.search { ScreenSearch(store: store, part: .panel, prompt: search.placeholder, field: search.id).plainRow(top: 4) }
                 }
                 if panel.loading == true { ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden) }
                 ForEach(panel.sections) { part in
@@ -79,7 +79,7 @@ struct PanelScreen: View {
                 Button {
                     Haptics.shared.play(.soft)
                     searches.toggle()
-                    if !searches { store.act(.panel, "search", "") }
+                    if !searches { if let id = search.id { store.act(.panel, "search", "", id) } else { store.act(.panel, "search", "") } }
                 } label: { ControlSymbol(name: searches ? "xmark" : "text.magnifyingglass") }
                     .accessibilityLabel(searches ? "Close search" : search.placeholder).accessibilityIdentifier("panel-search")
             }

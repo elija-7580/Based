@@ -8,6 +8,7 @@
 // Auswahlen über einem Schirm: Sie werden Blätter (FormSheet.swift).
 // Steht dort etwas, das sich so nicht sagen lässt (Zeichenfläche, Video, Terminal), liefert `readMirror` nichts, und
 // das Web zeigt die Fläche selbst. Regeln: docs/design/elements.md, „In SwiftUI“.
+import { flushSync } from "react-dom";
 import type { CircleState } from "@based/ui";
 import { pickEntry, systemItems, systemMenuOf, type SystemMenuItem } from "@based/ui/native";
 import type { NativeItem } from "./nativeForm.js";
@@ -40,7 +41,10 @@ let count = 0;
 export const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "m" + ++count); return id; };
 const drawn = (el: Element) => el.getClientRects().length > 0;
 const off = (el: Element) => (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true";
-const skipped = (el: Element) => el.matches(SKIP) || !drawn(el) && getComputedStyle(el).display !== "contents";
+/** Was `readMirror` gerade auslässt, weil es für sich gezeigt wird: auch dann, wenn es in einer Zeile liegt (Astra Pro F019, F027). */
+let aside = "";
+const skip = () => (aside ? SKIP + ", " + aside : SKIP);
+const skipped = (el: Element) => el.matches(skip()) || !drawn(el) && getComputedStyle(el).display !== "contents";
 /** Ein Punkt am Rand trennte am Desktop vom Nachbarn; allein in einer Zeile trennt er nichts. */
 const tidy = (text: string) => text.replace(/\s+/g, " ").replace(/^ ?· | · ?$/g, "").trim();
 
@@ -49,7 +53,7 @@ function wordsOf(el: Element): string {
   let out = "";
   for (const node of el.childNodes) {
     if (node.nodeType === Node.TEXT_NODE) out += node.nodeValue ?? "";
-    else if (node instanceof Element && !node.matches(SKIP)) out += node.tagName === "BR" ? "\n" : wordsOf(node);
+    else if (node instanceof Element && !node.matches(skip())) out += node.tagName === "BR" ? "\n" : wordsOf(node);
   }
   return out;
 }
@@ -62,7 +66,7 @@ const inline = (el: Element) => /^(inline|contents)$/.test(getComputedStyle(el).
 /** Die Texte eines Elements, so getrennt, wie sie gezeichnet stehen: was in einer Zeile fließt, bleibt ein Stück. */
 function textsOf(el: Element, except: ReadonlySet<Element> = new Set()): string[] {
   if (except.has(el) || skipped(el)) return [];
-  const kids = [...el.children].filter((x) => !x.matches(SKIP));
+  const kids = [...el.children].filter((x) => !x.matches(skip()));
   const flows = !/flex|grid|table-row/.test(getComputedStyle(el).display) && kids.every((x) => inline(x) && !except.has(x));
   if (flows || !kids.length) { const text = tidy(wordsOf(el)); return text ? [text] : []; }
   const own = tidy([...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue).join(" "));
@@ -99,17 +103,32 @@ const NAMED: Record<string, string> = { "Property": "Filter by", "Operator": "Co
 
 /** Kennung → Element, für den Tipp danach. */
 export type Pressed = Map<string, HTMLElement>;
+/** Unter dieser Kennung liegt das Feld, das als Suche der Fläche gezeigt wird. */
+const SEARCH = "search";
+
+/** Ein Eintrag aus dem Menü einer Zeile: Knopf, Platz und Name. Der Name entscheidet, wenn sich das Menü bis zum Tipp ändert. */
+const entryID = (key: string, index: number, label: string) => `${key}#${index}#${label}`;
 
 /** „Actions for Old plans“ steht im Menü der Zeile „Old plans“: Dort genügt „Actions“. */
-const without = (label: string, name: string) => {
+export const without = (label: string, name: string) => {
   const cut = label.replace(": " + name, "");
-  return name && cut.endsWith(" " + name) ? cut.slice(0, -name.length - 1).replace(/ (for|from|of|in)$/, "") || cut : cut;
+  if (!name || !cut.endsWith(" " + name)) return cut;
+  // „Move to Trash“ in einer Zeile „Trash“ meint den Ort, nicht die Zeile.
+  const rest = cut.slice(0, -name.length - 1);
+  return / to$/.test(rest) ? cut : rest.replace(/ (for|from|of|in)$/, "") || cut;
 };
 
 /** Liest eine Fläche. `undefined`: Sie lässt sich nicht als Liste sagen. `apart`: was darin für sich gezeigt wird. */
-export function readMirror(root: Element, pressed: Pressed, apart?: string): PanelView | undefined {
+export function readMirror(root: Element, pressed: Pressed, apart = ""): PanelView | undefined {
+  aside = apart;
+  try { return read(root, pressed); } finally { aside = ""; }
+}
+/** Nur zu lesen: Kein Tipp braucht die Kennung, sie darf also einen Zusatz tragen. */
+const still = (x: PanelItem) => x.kind === "words" || x.kind === "blocks" || x.kind === "chart" || x.kind === "info" && !x.link || x.kind === "row" && !x.tap;
+
+function read(root: Element, pressed: Pressed): PanelView | undefined {
   pressed.clear();
-  if ([...root.querySelectorAll(UNREADABLE)].some((x) => drawn(x) && !x.closest("[hidden]"))) return undefined;
+  if ([...root.querySelectorAll(UNREADABLE)].some((x) => drawn(x) && !x.closest("[hidden]") && !(aside && x.closest(aside)))) return undefined;
   const view: PanelView = { sections: [] };
   let section: PanelSection | undefined;
   const id = (el: Element) => { const key = idOf(el); pressed.set(key, el as HTMLElement); return key; };
@@ -118,14 +137,21 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
   const used = new Set<string>();
   const put = (item: PanelItem | undefined, el: Element) => {
     if (!item) return;
-    if (item.kind === "words") { const key = item.id; for (let n = 2; used.has(item.id); n++) item.id = `${key}/${n}`; }
+    if (used.has(item.id)) {
+      // Dasselbe Bedienelement noch einmal wäre in iOS die erste Zeile doppelt.
+      if (!still(item)) return;
+      const key = item.id;
+      for (let n = 2; used.has(item.id); n++) item.id = `${key}/${n}`;
+      if (item.kind === "row") item.row = { ...item.row, id: item.id };
+    }
     used.add(item.id);
     (section ?? open(el)).items.push(item);
   };
   const words = (text: string, el: Element) => {
     const last = section?.items.at(-1);
     // Die Beschriftung eines Schalters steht schon bei ihm.
-    if (!text || last && "label" in last && (last.label === text || "detail" in last && last.detail === text)) return;
+    // Zwei gleiche Absätze stehen auch im Web zweimal da (Protokoll).
+    if (!text || last && last.kind !== "words" && "label" in last && (last.label === text || "detail" in last && last.detail === text)) return;
     const quiet = !!el.closest(".t-desc, .t-meta, .dbui-hint, [data-color=secondary]");
     // Ein Satz gleich unter der Überschrift gehört zu ihr.
     if (section && !section.items.length && quiet && !section.note && section.title) { section.note = text; return; }
@@ -151,13 +177,16 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
   const hintOf = (el: Element) => tidy((el.getAttribute("aria-describedby") ?? "").split(" ").map((x) => x && el.ownerDocument.getElementById(x)).filter((x): x is HTMLElement => !!x && !x.matches("[role=tooltip]")).map((x) => wordsOf(x)).filter((x) => !/^\s*\d+\s*\/\s*[\d.,]+\s*$/.test(x)).join(" "));
   const field = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, given = "", under?: string): PanelItem | undefined => {
     const label = given || labelOf(el), hint = under || hintOf(el), base = { id: id(el), label, ...(hint ? { detail: hint } : {}), ...(off(el) ? { disabled: true as const } : {}) };
+    if (el instanceof HTMLSelectElement && el.multiple) return { ...base, kind: "chips", choices: [...el.options].map((o) => ({ id: o.value, label: o.label, ...(o.selected ? { on: true } : {}) })) };
     if (el instanceof HTMLSelectElement) return { ...base, kind: "pick", value: el.value, choices: [...el.options].map((o) => ({ id: o.value, label: o.label })) };
+    // Nur zu lesen, aber zu markieren und zu kopieren: kein Feld, in das man vergeblich tippt.
+    if (el.readOnly && (el instanceof HTMLTextAreaElement || !/^(checkbox|date|datetime-local|file|password)$/.test(el.type))) return { ...base, kind: "info", value: el.value };
     if (el instanceof HTMLTextAreaElement) return { ...base, kind: "text", long: true, ...named(el, label), value: el.value, placeholder: el.placeholder || label };
     if (el.type === "file") return undefined;
     if (el.type === "checkbox") return { ...base, kind: "toggle", on: el.checked };
     if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.required ? {} : { none: "No date" }) }; }
     const keys = el.type === "password" ? "secret" as const : el.type === "url" || el.inputMode === "url" ? "url" as const : el.type === "email" ? "email" as const : el.type === "number" || /numeric|decimal/.test(el.inputMode) ? "number" as const : undefined;
-    return { ...base, kind: "text", ...named(el, label), /* Ein Passwort geht nur in eine Richtung: von der Hand ins Formular. */ value: keys === "secret" ? "" : el.value, placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") ? { focus: true as const } : {}) };
+    return { ...base, kind: "text", ...named(el, label), /* Ein Passwort geht nur in eine Richtung: von der Hand ins Formular. */ value: keys === "secret" ? "" : el.value, /* Dass etwas dasteht, darf er wissen: Nach „Keep editing“ sähe das Feld sonst leer aus. */ ...(keys === "secret" && el.value ? { filled: true as const } : {}), placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") ? { focus: true as const } : {}) };
   };
   const button = (el: HTMLElement): PanelItem => {
     const label = nameOf(el), symbol = el.querySelector("svg") ? symbolOf(el) : undefined, dim = off(el) ? { disabled: true as const } : {};
@@ -184,7 +213,15 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
       : named && made.kind === "info" ? { ...made, label: named, value: made.value ?? made.label } : made;
   };
   /** Die äußersten Bedienelemente: der Knopf, nicht das Feld in ihm. */
-  const controls = (el: Element) => [...el.querySelectorAll(CONTROL)].filter((x) => drawn(x) && !x.closest(SKIP) && !(x.parentElement?.closest(CONTROL) && el.contains(x.parentElement.closest(CONTROL)) && x.parentElement.closest(CONTROL) !== el) && !(x.closest(".astryx-field") && /^Clear /.test(x.getAttribute("aria-label") ?? "")));
+  const controls = (el: Element) => [...el.querySelectorAll(CONTROL)].filter((x) => drawn(x) && !x.closest(skip()) && !(x.parentElement?.closest(CONTROL) && el.contains(x.parentElement.closest(CONTROL)) && x.parentElement.closest(CONTROL) !== el) && !(x.closest(".astryx-field") && /^Clear /.test(x.getAttribute("aria-label") ?? "")));
+
+  /** Was sich mit einer Zeile außer dem Öffnen tun lässt. */
+  const actionsOf = (others: Element[], name: string, opens: boolean) => others.filter((x) => nameOf(x) && !off(x)).flatMap((x): NativeAction[] => {
+    const key = id(x), entries = x.hasAttribute("aria-haspopup") ? systemMenuOf(x) : undefined, symbol = symbolOf(x);
+    // „More“ in einer Zeile: Seine Einträge stehen gleich in ihrem Menü.
+    if (entries) return systemItems(entries).flatMap((m, i) => m.label && !m.disabled ? [{ id: entryID(key, i, m.label), label: m.label, ...(m.symbol ? { symbol: m.symbol } : {}), ...(m.danger ? { danger: true as const } : {}) }] : []);
+    return [{ id: key, label: without(nameOf(x), name), ...(symbol ? { symbol } : {}), ...(/danger|destructive/.test((x as HTMLElement).dataset["variant"] ?? "") ? { danger: true as const } : {}), ...(opens && /^(dismiss|delete|remove(?! star)|archive)/i.test(nameOf(x)) ? { edge: "trailing" as const } : {}) }];
+  });
 
   /** Eine Zeile. `false`: Darin steht mehr als eine Zeile, dann wird sie wie eine Fläche gelesen. */
   const line = (el: Element): boolean => {
@@ -206,7 +243,7 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
       for (const x of inside) put(control(x), x);
       return true;
     }
-    const nested = [...el.querySelectorAll(ROW)].filter((x) => x !== el && drawn(x) && !x.closest(SKIP));
+    const nested = [...el.querySelectorAll(ROW)].filter((x) => x !== el && drawn(x) && !x.closest(skip()));
     if (nested.length > 1 || nested.length === 1 && !el.matches("li")) return false;
     if (nested.length === 1) return line(nested[0]!);
     const title = el.querySelector(".based-row-title, .based-choice-title, .backlink-title, strong");
@@ -222,12 +259,7 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
     const rest = texts.filter((x) => x !== name), known = leadOf(el.querySelector(".based-row-icon, .based-choice-dot, [data-logo], [data-icon], .status-circle")?.parentElement ?? el);
     // Ein Logo oder Bild, das iOS nicht kennt: Dort steht der Anfangsbuchstabe.
     const lead = el.matches("article") ? { letter: (name[0] ?? "?").toUpperCase() } : known ?? (name && el.querySelector(".based-row-icon svg, .based-row-icon img, .conn-logo, .avatar, [class*=avatar]") ? { letter: name[0]!.toUpperCase() } : undefined);
-    const actions = others.filter((x) => nameOf(x) && !off(x)).flatMap((x): NativeAction[] => {
-      const key = id(x), entries = x.hasAttribute("aria-haspopup") ? systemMenuOf(x) : undefined, symbol = symbolOf(x);
-      // „More“ in einer Zeile: Seine Einträge stehen gleich in ihrem Menü.
-      if (entries) return systemItems(entries).flatMap((m, i) => m.label && !m.disabled ? [{ id: key + "#" + i, label: m.label, ...(m.symbol ? { symbol: m.symbol } : {}), ...(m.danger ? { danger: true as const } : {}) }] : []);
-      return [{ id: key, label: without(nameOf(x), name), ...(symbol ? { symbol } : {}), ...(/danger|destructive/.test((x as HTMLElement).dataset["variant"] ?? "") ? { danger: true as const } : {}), ...(main && /^(dismiss|delete|remove(?! star)|archive)/i.test(nameOf(x)) ? { edge: "trailing" as const } : {}) }];
-    });
+    const actions = actionsOf(others, name, !!main);
     if (!name && !actions.length) return true;
     if (el.matches(".settings-row")) {
       // Ein Satz ist kein Wert: Er steht unter dem Namen.
@@ -248,7 +280,7 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
     const title = nameOf(head), goal = said(".portfolio-goal"), how = said(".portfolio-progress > .t-ui"), key = id(head), lead = leadOf(head), waits = el.hasAttribute("data-waiting");
     // Was unten beim nächsten Schritt steht, sagt die Karte oben nicht noch einmal.
     const step = said(".portfolio-sub"), stand = waits ? "Needs you" : how === "No tasks" || step.split(" · ").includes(how) ? "" : how, under = [...step.split(" · ").filter((x) => x !== stand), said(".portfolio-people")].filter(Boolean).join(" · ");
-    const entries = more && systemMenuOf(more), first = more && entries ? systemItems(entries).flatMap((m, i) => m.label && m.label !== "Open" ? [{ id: id(more) + "#" + i, label: m.label }] : []) : [];
+    const entries = more && systemMenuOf(more), first = more && entries ? systemItems(entries).flatMap((m, i) => m.label && m.label !== "Open" ? [{ id: entryID(id(more), i, m.label), label: m.label }] : []) : [];
     open(el);
     put({ kind: "row", id: key, label: title, tap: true, row: { id: key, title, ...(goal ? { detail: goal } : {}), ...(stand ? { end: stand, ...(waits ? { tone: "needs" as const } : {}) } : {}), ...(lead ? { lead } : {}), strong: true, ...(first.length ? { actions: first } : {}) } }, head);
     if (next) { const to = id(next), sign: NativeLead | undefined = waits ? { state: "needs" } : /^Stopped\b/.test(step) ? { state: "failed" } : /^Running\b/.test(step) ? { state: "running" } : leadOf(next); put({ kind: "row", id: to, label: nameOf(next), tap: true, row: { id: to, title: nameOf(next), ...(under ? { detail: under } : {}), ...(sign ? { lead: sign } : {}) } }, next); }
@@ -304,9 +336,9 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
       return true;
     }
     if (el.matches(".dbui-filter-row")) {
-      const all = controls(el), last = all.filter((x) => x.matches(".dbui-icon-btn"));
+      const all = controls(el), last = all.filter((x) => x.matches(".dbui-icon-btn")), shown = new Set<Element>();
       if (el.matches("[data-testid=sort-rule]")) open(el);
-      for (const x of all) if (!last.includes(x)) { if (!x.closest(".dbui-option-choices")) put(control(x, NAMED[x.getAttribute("aria-label") ?? ""]), x); else if (x === x.parentElement!.firstElementChild) walk(x.parentElement!); }
+      for (const x of all) if (!last.includes(x)) { if (!x.closest(".dbui-option-choices")) put(control(x, NAMED[x.getAttribute("aria-label") ?? ""]), x); else { const all = x.closest(".dbui-option-choices")!; if (!shown.has(all)) { shown.add(all); walk(all); } } }
       for (const x of last) if (!off(x)) put(control(x), x);
       return true;
     }
@@ -319,7 +351,7 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
   };
 
   const walk = (el: Element) => {
-    if (skipped(el) || apart && el.matches(apart)) return;
+    if (skipped(el)) return;
     if (database(el)) return;
     if (el.matches(".bx2-editor")) { editor(el); return; }
     if (el.matches(".based-empty, .astryx-empty-state")) {
@@ -342,7 +374,7 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
       return;
     }
     if (el.matches("[role=tablist]") && !view.tabs || el.matches(".settings-tabs, .conn-bar .based-switcher, .calls-bar .based-switcher, .cust-bar .based-switcher") && !view.tabs) { const at = el.matches("[role=tablist]") ? el : el.querySelector("[role=radiogroup]"); if (at) view.tabs = { id: id(at), choices: choices(at) }; return; }
-    if (el instanceof HTMLInputElement && el.type === "search" && !view.search) { view.search = { id: id(el), placeholder: el.placeholder || labelOf(el), value: el.value }; return; }
+    if (el instanceof HTMLInputElement && el.type === "search" && !view.search) { pressed.set(SEARCH, el); view.search = { id: id(el), placeholder: el.placeholder || labelOf(el), value: el.value }; return; }
     // Die nächsten sieben Tage stehen als Reiter da; der offene geht mit einem zweiten Tipp wieder zu.
     if (el.matches(".home-agenda-head")) { view.title = tidy(wordsOf(el.querySelector("h2")!)); return; }
     if (el.matches(".agenda-strip")) { view.tabs = { id: id(el), choices: controls(el).map((x) => { const li = x.closest("li")!, day = tidy(li.querySelector(".t-meta")?.textContent ?? ""); return { id: id(x), label: day === "Today" ? day : day + " " + nameOf(x), ...(li.hasAttribute("data-active") ? { on: true } : {}) }; }) }; return; }
@@ -356,8 +388,12 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
     if (el.matches("table")) {
       const heads = [...el.querySelectorAll("thead th")].map((x) => tidy(wordsOf(x)));
       for (const row of el.querySelectorAll("tbody tr")) {
-        const cells = [...row.children], act = controls(row)[0], name = tidy(wordsOf(cells[0] ?? row)), key = act ? id(act) : idOf(row);
-        put({ kind: "row", id: key, label: name, ...(act ? { tap: true as const } : {}), row: { id: key, title: name, detail: cells.slice(1).map((x, i) => [heads[i + 1], tidy(wordsOf(x))]).filter(([, value]) => value).map(([head, value]) => (head ? head + " " : "") + value).join(" · ") } }, row);
+        const cells = [...row.children], inside = controls(row), first = tidy(wordsOf(cells[0] ?? row));
+        // Ein Tipp öffnet nur, was den Namen der Zeile trägt. „Delete“ daneben ist eine Aktion mit eigenem Namen (Astra Pro P2-008).
+        const main = taps(row) ? row : inside.find((x) => taps(x) && cells[0]?.contains(x) && nameOf(x) === first), others = inside.filter((x) => x !== main), typed = others.filter((x) => x.matches("input:not([type=checkbox]), select, textarea"));
+        const said = (x: Element) => tidy(textsOf(x, new Set(others)).join(" ")), name = said(cells[0] ?? row) || first, key = main ? id(main) : idOf(row), actions = actionsOf(others.filter((x) => !typed.includes(x)), name, !!main);
+        put({ kind: "row", id: key, label: name, ...(main ? { tap: true as const } : {}), row: { id: key, title: name, detail: cells.slice(1).map((x, i) => [heads[i + 1], said(x)]).filter(([, value]) => value).map(([head, value]) => (head ? head + " " : "") + value).join(" · "), ...(actions.length ? { actions } : {}) } }, row);
+        for (const x of typed) put(control(x), x);
       }
       return;
     }
@@ -422,6 +458,11 @@ const write = (el: HTMLElement, value: string) => {
   if (el instanceof HTMLSelectElement) el.dispatchEvent(new Event("change", { bubbles: true }));
 };
 
+/** Schreibgeschützt: zu lesen, nicht zu ändern. Eine Auswahl aus einer Liste ist es im Web auch und geht über ihren Knopf. */
+const fixed = (el: HTMLElement) => (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.readOnly;
+/** „2026-12-25 14:30“ → wie es im Feld steht. Ein Tag allein wäre dort ungültig und das Feld bliebe leer. */
+const withTime = (value: string) => { const [day, time = "09:00"] = value.split(" "); return day ? day + "T" + time : ""; };
+
 /** Was ein Tipp in der Hülle an der gelesenen Fläche bewirkt. */
 export function mirrorHandlers(pressed: Pressed) {
   const at = (id: string) => { const el = pressed.get(id); return el?.isConnected && !off(el) ? el : undefined; };
@@ -435,18 +476,34 @@ export function mirrorHandlers(pressed: Pressed) {
   };
   return {
     press, pick, tap: press,
-    action: (_: string, action: string) => { const [id = "", index] = action.split("#"); if (index === undefined) press(id); else pick(id, Number(index)); },
-    set: (id: string, value: string | boolean) => {
+    action: (_: string, action: string) => { const [id = "", index, ...label] = action.split("#"); if (index === undefined) press(id); else pick(id, Number(index), label.join("#")); },
+    set: (id: string, value: string | boolean, on?: boolean) => {
+      const el = at(id);
+      if (!el || fixed(el)) return;
+      if (el instanceof HTMLSelectElement && el.multiple) {
+        // Eine Antwort dazu oder weg; die übrigen bleiben, wie sie stehen.
+        const option = [...el.options].find((o) => o.value === value);
+        if (!option || option.selected === on) return;
+        option.selected = on === true;
+        for (const kind of ["input", "change"]) el.dispatchEvent(new Event(kind, { bubbles: true }));
+      }
+      // Eine Auswahl nennt den Knopf, der sie ausmacht; ein Schalter dreht sich nur, wenn er anders steht.
+      else if (el.matches("[role=radiogroup], [role=tablist], [role=group], ol")) press(String(value));
+      else if (typeof value === "boolean") { const now = el instanceof HTMLInputElement ? el.checked : (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed")) === "true"; if (now !== value) el.click(); }
+      else write(el, el instanceof HTMLInputElement && el.type === "datetime-local" ? withTime(value) : value);
+    },
+    /** Das Feld, das die Fläche als Suche zeigt; `id` nennt es, falls inzwischen ein anderes dort steht. */
+    search: (words: string, id = SEARCH) => { const el = at(id); if (el && !fixed(el)) write(el, words); },
+    /**
+     * Return im Feld, und wenn es die Tastatur abgibt: Manche Felder speichern erst dann. `value` ist, was beim Return
+     * dastand: Meldet iOS den letzten Buchstaben erst danach, gälte sonst „2“ statt „20“ (Astra Pro F024).
+     */
+    submit: (id: string, value?: string) => {
       const el = at(id);
       if (!el) return;
-      // Eine Auswahl nennt den Knopf, der sie ausmacht; ein Schalter dreht sich nur, wenn er anders steht.
-      if (el.matches("[role=radiogroup], [role=tablist], [role=group], ol")) press(String(value));
-      else if (typeof value === "boolean") { const now = el instanceof HTMLInputElement ? el.checked : (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed")) === "true"; if (now !== value) el.click(); }
-      else write(el, el instanceof HTMLInputElement && el.type === "datetime-local" ? value.replace(" ", "T") : value);
+      if (value !== undefined && (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && !el.readOnly && el.value !== value) flushSync(() => write(el, value));
+      el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
     },
-    search: (words: string) => { const el = [...pressed.values()].find((x) => x instanceof HTMLInputElement && x.type === "search" && x.isConnected); if (el) write(el, words); },
-    /** Return im Feld, und wenn es die Tastatur abgibt: Manche Felder speichern erst dann. */
-    submit: (id: string) => { at(id)?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); },
     leave: (id: string) => { at(id)?.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); },
   };
 }

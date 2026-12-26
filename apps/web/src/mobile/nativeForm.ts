@@ -11,7 +11,7 @@ import { useNativePart, type NativeChoice, type NativeRow } from "./nativeScreen
 
 interface Base { id: string; label: string; symbol?: string; detail?: string; disabled?: true }
 export type NativeItem = Base & (
-  | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret" | /** Formel oder Code: nichts wird verbessert. */ "code"; /** Mehrere Zeilen. */ long?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true; /** Der Name steht über dem Feld, weil der Platzhalter etwas anderes sagt. */ named?: true;
+  | { kind: "text"; value: string; placeholder?: string; keys?: "url" | "number" | "email" | "secret" | /** Formel oder Code: nichts wird verbessert. */ "code"; /** Mehrere Zeilen. */ long?: true; /** Bei `secret`: Im Web steht schon etwas, das nicht mitkommt. */ filled?: true; /** Bekommt beim Öffnen die Tastatur. */ focus?: true; /** Der Name steht über dem Feld, weil der Platzhalter etwas anderes sagt. */ named?: true;
       /** Was iOS aus dem Schlüsselbund anbieten darf. */ fills?: "username" | "password" | "name"; /** Was mit dem Wert nicht stimmt, in Rot darunter. */ problem?: string }
   /** Text mit Formatierung (MailField.swift); meldet `lines`. `rev` wechselt nur, wenn das Web die Zeilen selbst ändert. */
   | { kind: "rich"; lines: MailLine[]; rev: number; placeholder?: string }
@@ -40,9 +40,9 @@ export interface NativeForm {
   /** Wovon die Rede ist, groß über den Feldern. */
   lead?: { title: string; lines: string[]; tint?: string };
   sections: (Omit<PanelSection, "items"> & { items: (NativeItem | PanelItem)[] })[];
-  /** Auswahl mit Suchfeld (nativeMirror.ts); meldet `search`. */ search?: { placeholder: string; value: string }; tabs?: { id: string; choices: NativeChoice[] };
+  /** Auswahl mit Suchfeld (nativeMirror.ts); meldet `search`, mit seiner Kennung. */ search?: { id?: string; placeholder: string; value: string }; tabs?: { id: string; choices: NativeChoice[] };
   /** Knopf rechts oben; ohne ihn steht dort nichts. Links steht `close` (sonst „Cancel“ bzw. „Done“). */
-  save?: { label: string; disabled?: true }; close?: string; /** Eine Seite tiefer: Links oben steht der Pfeil zurück, er meldet sich mit `press` und dieser Kennung. */ back?: string; busy?: true; error?: string;
+  save?: { label: string; disabled?: true; /** Kommt mit `save` zurück: Gemeint ist der Knopf, der dastand. */ id?: string }; close?: string; /** Eine Seite tiefer: Links oben steht der Pfeil zurück, er meldet sich mit `press` und dieser Kennung. */ back?: string; busy?: true; error?: string;
   /** Beginnt auf halber Höhe. */ half?: true; /** Angefangenes: Wegwischen fragt erst nach. */ dirty?: true;
 }
 /** Was ein Knopf der Hülle noch aufträgt: in die Zwischenablage legen oder das Teilen-Blatt von iOS öffnen. */
@@ -56,14 +56,29 @@ export interface NativeFormHandlers {
   /** Die Hand hat ein Feld verlassen. */ leave?: (id: string) => void;
   /** Ein Stück einer Datei aus einem Feld `attach`; `say`: Das geht nicht, und warum. */
   take?: (id: string, name: string, type: string, size: number, at: number, data: string) => Promise<{ say?: string; done?: true }>;
-  save?: () => unknown; close: () => void; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
+  save?: (id?: string) => unknown; close: () => void; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
+}
+
+export interface NativePick { /** Was gemeint ist (Seite, Ordner), wo zwei Antworten gleich heißen können. */ id?: string; label: string; detail?: string; symbol?: string; on?: true; danger?: boolean; run: () => void }
+/** Jede Antwort mit einer Kennung, die ihr gehört und nicht ihrem Platz: Der verschiebt sich, bis der Tipp ankommt (Astra Pro P2-006). */
+export function keyedPicks(sections: readonly { title?: string; choices: readonly NativePick[] }[]) {
+  const used = new Set<string>();
+  return sections.map((s) => ({ ...s, choices: s.choices.map((c) => {
+    const own = [s.title ?? "", c.id ?? c.label].join("\n");
+    let key = own;
+    for (let n = 2; used.has(key); n++) key = own + "\n" + n;
+    used.add(key);
+    return { ...c, id: key };
+  }) }));
 }
 
 /** Eine Auswahl als Blatt: Abschnitte aus Antworten, ein Tipp wählt und schließt. */
-export function useNativePicks(ask: { id: string; title: string; sections: { title?: string; choices: { label: string; detail?: string; symbol?: string; on?: true; danger?: boolean; run: () => void }[] }[] } | undefined, close: () => void) {
-  useNativeForm(ask && { id: ask.id, title: ask.title, close: "Cancel", half: true, sections: ask.sections.map((s, i) => ({ id: String(i), ...(s.title ? { title: s.title } : {}),
-    items: s.choices.map(({ run: _, danger, ...c }, n) => ({ kind: "button" as const, id: i + ":" + n, ...c, ...(danger ? { role: "danger" as const } : {}) })) })) },
-  { close, press: (id) => { const [i, n] = id.split(":").map(Number); close(); ask?.sections[i!]?.choices[n!]?.run(); } });
+export function useNativePicks(ask: { id: string; title: string; sections: { title?: string; choices: NativePick[] }[] } | undefined, close: () => void) {
+  const sections = keyedPicks(ask?.sections ?? []);
+  useNativeForm(ask && { id: ask.id, title: ask.title, close: "Cancel", half: true, sections: sections.map((s, i) => ({ id: String(i), ...(s.title ? { title: s.title } : {}),
+    items: s.choices.map(({ run: _, danger, ...c }) => ({ kind: "button" as const, ...c, ...(danger ? { role: "danger" as const } : {}) })) })) },
+  // Gibt es die Antwort nicht mehr, bleibt das Blatt offen: Geschlossen sähe es aus, als sei sie genommen.
+  { close, press: (id) => { const chosen = sections.flatMap((s) => s.choices).find((c) => c.id === id); if (chosen) { close(); chosen.run(); } } });
 }
 
 /** Zeigt das Blatt, solange `form` da ist. Ohne Hülle geschieht nichts. */
@@ -75,6 +90,6 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
     find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
     lines: (id: string, lines: unknown) => { flushSync(() => on.lines?.(id, tidyLines(lines))); }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
     take: async (id: string, name: string, type: string, size: number, at: number, data: string) => (await on.take?.(id, name, type, size, at, data)) ?? null,
-    leave: (id: string) => { on.leave?.(id); }, save: () => { void on.save?.(); }, close: () => { on.close(); }, search: (words: string) => { on.search?.(words); },
+    leave: (id: string) => { on.leave?.(id); }, save: (id?: string) => { void on.save?.(id); }, close: () => { on.close(); }, search: (words: string) => { on.search?.(words); },
   });
 }
