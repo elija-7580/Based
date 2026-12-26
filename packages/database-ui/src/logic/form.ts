@@ -9,6 +9,7 @@ import {
   addRow, plainText, propertyOf, pv, updateView, visiblePropertyIDs, values,
   type Database, type DatabaseView, type PropertySchema, type PropertyValue, type WorkspaceStore,
 } from "@based/core";
+import { hasAppRows } from "./appRows.js";
 import { coordinateError, encodePlace, parseCoordinate } from "./place.js";
 import { parseTextInput } from "./values.js";
 
@@ -199,10 +200,12 @@ export type SubmitResult = { ok: true; rowID: string } | { ok: false; errors: Re
 export function submitForm(store: WorkspaceStore, view: DatabaseView, answers: FormAnswers): SubmitResult {
   const db = store.databases.get(view.databaseID);
   if (!db || db.locked) return { ok: false, errors: { "": "This database is locked" } };
+  if (hasAppRows(store, db)) return { ok: false, errors: { "": "Based adds these pages itself" } };
   const questions = formQuestions(view, db);
   const errors = validateForm(questions, answers);
   if (Object.keys(errors).length) return { ok: false, errors };
   const { title, values: vals } = answersToRow(questions, answers);
   const rowID = addRow(store, db.id, { ...(title ? { title } : {}), values: vals });
-  return rowID ? { ok: true, rowID } : { ok: false, errors: { "": "Couldn’t save the response" } };
+  // Lässt sich gerade nichts speichern, nimmt der Store die Zeile wieder zurück: Dann bleiben die Antworten stehen.
+  return rowID && store.blocks.has(rowID) ? { ok: true, rowID } : { ok: false, errors: { "": "Couldn’t save the response" } };
 }

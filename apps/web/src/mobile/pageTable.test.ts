@@ -1,0 +1,185 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { blockCommands as cmd, MemoryPersistence, plainText, WorkspaceStore, type Block, type WireRecord } from "@based/core";
+import { slashItemsFor } from "@based/editor";
+import { describe, expect, it } from "vitest";
+import type { NativeTableRow, TablePatch } from "./pageTable.js";
+import { PageText, type NativeLine, type PageEdit, type PagePatch } from "./pageText.js";
+
+const block = (id: string, type: string, parent: string, sk: string, more: Partial<Block> = {}): WireRecord =>
+  ({ kind: "block", data: { id, type, parent, sk, createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "x" }, ...more } as Block });
+const key = (n: number) => "a" + String(n).padStart(4, "0").replace(/0$/, "0V");
+
+/** Seite und die Hülle daran: Sie setzt Zeilen und Tabellen aus den Stücken zusammen. */
+function open(records: WireRecord[]) {
+  let now = 1000;
+  const store = new WorkspaceStore({ persistence: new MemoryPersistence([block("P", "page", "w", "a0", { text: "Page" }), ...records]), node: "n", now: () => (now += 10) });
+  const got: PagePatch[] = [], tables = new Map<string, Omit<TablePatch, "at" | "gone">>();
+  let lines: NativeLine[] = [], seq = 0;
+  const page = new PageText({
+    store, pageID: "P", page: () => ({ title: "Other", lead: { symbol: "doc.text" } }), slash: slashItemsFor(false).filter((i) => !i.linkDatabase && !i.inline), slashLead: () => ({ symbol: "circle" }),
+    mentions: async () => [], mentionLead: () => ({ symbol: "plus" }), open: () => undefined,
+    send: (sent) => {
+      const p = structuredClone(sent);
+      got.push(p);
+      lines = p.first ? p.lines : lines.toSpliced(p.at, p.gone, ...p.lines);
+      for (const { at, gone, ...t } of p.tables ?? []) tables.set(t.id, { ...t, rows: (t.first ? [] : tables.get(t.id)!.rows).toSpliced(at, gone, ...t.rows) });
+    },
+  });
+  page.start();
+  const words = (rows: NativeTableRow[]) => rows.map((r) => r.cells.map((c) => c.map((x) => x.t).join("")).join("|"));
+  return {
+    store, page, got, lines: () => lines.map((l) => l.thing ? l.thing.title : l.runs!.map((r) => r.t).join("")), marks: () => lines.map((l) => l.mark ?? ""),
+    table: (id: string) => tables.get(id)!, shown: (id: string) => words(tables.get(id)!.rows), last: () => got.at(-1)!,
+    edit: (e: PageEdit) => { const { feed, rev } = got.at(-1)!; page.edit(feed, rev, ++seq, e); return got.at(-1)!; },
+  };
+}
+const grid = (store: WorkspaceStore, id: string) => cmd.tableModel(store, id)!.rows.map((r) => r.cells.map((c) => plainText(c)).join("|"));
+const small = () => [
+  block("a", "text", "b:P", "a0", { text: "Before" }), block("T", "table", "b:P", "a1", { props: { tableColumns: 2, tableHeaderRow: true, tableHeaderColumn: true, tableColumnColors: ["default", "red"] } }),
+  block("r1", "tableRow", "b:T", "a0", { props: { cells: ["Name", [{ t: "Bold", m: { b: true } }, { t: " x" }]], cellColors: [null, "blueBackground"] } }), block("r2", "tableRow", "b:T", "a1", { props: { cells: ["Two\nlines"] } }),
+];
+
+describe("Tabelle in der Seite der iPhone-App", () => {
+  it("beschreibt Kopf, Farben, Formate und kurze Zeilen", () => {
+    const p = open(small());
+    expect(p.lines()).toEqual(["Before", "Table"]);
+    expect(p.table("T")).toEqual({
+      id: "T", first: true, cols: 2, headerRow: true, headerColumn: true, colors: [null, "red"],
+      rows: [{ id: "r1", cells: [[{ t: "Name" }], [{ t: "Bold", m: "b" }, { t: " x" }]], colors: [null, "blueBackground"] }, { id: "r2", cells: [[{ t: "Two\nlines" }]] }],
+    });
+  });
+
+  it("schickt bei tausend Zellen nur die Zeile, in der geschrieben wird, und beim Text daneben keine", () => {
+    const rows = Array.from({ length: 100 }, (_, i) => block("r" + i, "tableRow", "b:T", key(i), { props: { cells: Array.from({ length: 10 }, (_, j) => `${i}/${j}`) } }));
+    const p = open([block("a", "text", "b:P", "a0", { text: "Before" }), block("T", "table", "b:P", "a1", { props: { tableColumns: 10 } }), ...rows]);
+    expect(p.table("T").rows).toHaveLength(100);
+    const sent = p.edit({ op: "cell", id: "T", row: 70, rid: "r70", col: 3, text: "new" });
+    expect(sent.lines).toEqual([]);
+    expect(sent.tables).toMatchObject([{ id: "T", at: 70, gone: 1, rows: [{ id: "r70" }] }]);
+    expect(sent.tables![0]!.first).toBeUndefined();
+    expect(JSON.stringify(sent).length).toBeLessThan(700);
+    expect(grid(p.store, "T")[70]).toBe("70/0|70/1|70/2|new|70/4|70/5|70/6|70/7|70/8|70/9");
+    expect(p.edit({ op: "text", from: 6, to: 6, insert: "!" }).tables).toBeUndefined();
+    expect(p.shown("T")).toEqual(grid(p.store, "T"));
+  });
+
+  it("schreibt in Zellen, legt an, löscht und schaltet den Kopf, alles rückgängig", () => {
+    const p = open(small());
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 1, text: "Bolder x" });
+    expect(p.table("T").rows[0]!.cells[1]).toEqual([{ t: "Bolder", m: "b" }, { t: " x" }]);
+    const row = p.edit({ op: "table", id: "T", do: "row", row: 0, rid: "r1", col: 0, write: true });
+    expect(row.cell).toEqual({ id: "T", row: 1, col: 0 });
+    expect(p.shown("T").slice(1)).toEqual(["|", "Two\nlines|"]);
+    expect(p.edit({ op: "table", id: "T", do: "column", row: 0, rid: "r1", col: 1 }).cell).toBeUndefined();
+    expect(p.table("T").cols).toBe(3);
+    p.edit({ op: "table", id: "T", do: "deleteColumn", row: 0, rid: "r1", col: 0 });
+    expect(p.shown("T")[0]).toBe("Bolder x|");
+    expect(p.table("T").colors).toEqual(["red", null]);
+    // Die gemeinte Zeile gilt, auch wenn sie inzwischen woanders steht.
+    p.edit({ op: "table", id: "T", do: "deleteRow", row: 0, rid: "r2", col: 0 });
+    expect(p.table("T").rows.map((r) => r.id)).toEqual(["r1", expect.any(String)]);
+    p.edit({ op: "table", id: "T", do: "headerRow", row: 0, col: 0 });
+    p.edit({ op: "table", id: "T", do: "headerColumn", row: 0, col: 0 });
+    expect([p.table("T").headerRow, p.table("T").headerColumn]).toEqual([undefined, undefined]);
+    for (let i = 0; i < 7; i++) p.edit({ op: "undo" });
+    expect(p.shown("T")).toEqual(["Name|Bold x", "Two\nlines"]);
+    expect(p.table("T")).toMatchObject({ headerRow: true, headerColumn: true, cols: 2 });
+    // Weg und wieder da: Dann kommt sie ganz.
+    expect(p.edit({ op: "table", id: "T", do: "delete", row: 0, col: 0 }).tables).toBeUndefined();
+    expect(p.lines()).toEqual(["Before"]);
+    expect(p.edit({ op: "undo" }).tables).toMatchObject([{ id: "T", first: true, at: 0, gone: 0 }]);
+    // Eine Zeile, die ein anderes Gerät gelöscht hat, bekommt nichts mehr.
+    p.edit({ op: "cell", id: "T", row: 0, rid: "gone", col: 0, text: "lost" });
+    expect(grid(p.store, "T")[0]).toBe("Name|Bold x");
+  });
+
+  it("liest alte Tabellen ohne Zeilen und lässt in leere schreiben", () => {
+    const p = open([block("T", "table", "b:P", "a0", { props: { tableColumns: 2, cells: ["a", "b", "c", "d"] } }), block("E", "table", "b:P", "a1", { props: { tableColumns: 2 } })]);
+    expect(p.shown("T")).toEqual(["a|b", "c|d"]);
+    expect(p.shown("E")).toEqual([""]);
+    p.edit({ op: "cell", id: "T", row: 1, col: 0, text: "C" });
+    p.edit({ op: "cell", id: "E", row: 0, col: 1, text: "x" });
+    expect([p.shown("T"), p.shown("E")]).toEqual([["a|b", "C|d"], ["|x"]]);
+  });
+
+  it("„/table“ legt eine an und stellt die Marke in die erste Zelle, unter ihr geht es im Text weiter", () => {
+    const p = open([block("a", "text", "b:P", "a0", { text: "" })]);
+    for (const [i, c] of [..."/table"].entries()) p.edit({ op: "text", from: i, to: i, insert: c });
+    const rows = p.got.findLast((g) => g.suggest)!.suggest!, made = p.edit({ op: "pick", id: rows.find((s) => s.title === "Simple table")!.id });
+    expect(made).toMatchObject({ cell: { row: 0, col: 0 }, tables: [{ first: true, cols: 2, headerRow: true, rows: [{ cells: [[], []] }, { cells: [[], []] }] }] });
+    const id = made.cell!.id;
+    expect(p.edit({ op: "table", id, do: "leave", row: 1, col: 1 }).caret).toEqual({ from: 2, to: 2 });
+    expect(p.lines()).toEqual(["Table", ""]);
+    expect(p.edit({ op: "table", id, do: "leave", row: 1, col: 1 }).caret).toEqual({ from: 2, to: 2 });
+    expect(p.lines()).toEqual(["Table", ""]);
+    expect(p.edit({ op: "text", from: 0, to: 0, insert: "x" }).lines).toHaveLength(1);
+    expect(p.page.copy(2, 3, p.last().rev).text).toMatch(/^\|.*\|/);
+  });
+});
+
+describe("Spalten in der Seite der iPhone-App", () => {
+  const cols = () => [
+    block("n", "numberedList", "b:P", "a0", { text: "First" }), block("L", "columnList", "b:P", "a1"), block("c1", "column", "b:L", "a0"), block("c2", "column", "b:L", "a1"),
+    block("x", "numberedList", "b:c1", "a0", { text: "Left" }), block("y", "numberedList", "b:c1", "a1", { text: "Left too" }), block("z", "numberedList", "b:c2", "a0", { text: "Right" }),
+  ];
+  it("stehen untereinander, jede zählt für sich, und darunter geht die Seite weiter", () => {
+    const p = open(cols());
+    expect(p.lines()).toEqual(["First", "Left", "Left too", "Right"]);
+    expect(p.marks()).toEqual(["1.", "1.", "2.", "1."]);
+    p.edit({ op: "end" });
+    expect(p.store.children("b:P").at(-1)).not.toBe("L");
+    expect(p.lines()).toEqual(["First", "Left", "Left too", "Right", ""]);
+  });
+
+  it("rücken ein, tauschen und kopieren in ihrer Spalte; ganz gewählt sind sie die Spalten", () => {
+    const p = open(cols());
+    p.edit({ op: "up", from: 20, to: 20 });
+    expect(p.lines()).toEqual(["First", "Left", "Left too", "Right"]);
+    p.edit({ op: "indent", from: 12, to: 12 });
+    expect(p.store.blocks.get("y")!.parent).toBe("b:x");
+    p.edit({ op: "outdent", from: 12, to: 12 });
+    expect(p.store.blocks.get("y")!.parent).toBe("b:c1");
+    p.edit({ op: "up", from: 12, to: 12 });
+    expect(p.lines()).toEqual(["First", "Left too", "Left", "Right"]);
+    const copy = p.page.copy(6, 25);
+    expect(JSON.parse(copy.based!)).toMatchObject({ roots: ["L"] });
+    p.edit({ op: "delete", from: 20, to: 20 });
+    expect(p.lines()).toEqual(["First", "Left too", "Left"]);
+    expect(p.store.blocks.has("L")).toBe(false);
+    p.edit({ op: "undo" });
+    expect(p.store.children("b:L")).toEqual(["c1", "c2"]);
+  });
+
+  it("„/“ legt sie an, die Marke steht in der ersten", () => {
+    const p = open([block("a", "text", "b:P", "a0", { text: "" })]);
+    for (const [i, c] of [..."/2 col"].entries()) p.edit({ op: "text", from: i, to: i, insert: c });
+    const rows = p.got.findLast((g) => g.suggest)!.suggest!;
+    expect(p.edit({ op: "pick", id: rows.find((s) => s.title === "2 columns")!.id }).caret).toEqual({ from: 0, to: 0 });
+    p.edit({ op: "text", from: 0, to: 0, insert: "L" });
+    p.edit({ op: "text", from: 2, to: 2, insert: "R" });
+    const list = p.store.children("b:P")[0]!;
+    expect(p.store.blocks.get(list)!.type).toBe("columnList");
+    expect(p.store.children("b:" + list).map((c) => p.store.children("b:" + c).map((t) => plainText(p.store.blocks.get(t)!.text)))).toEqual([["L"], ["R"]]);
+  });
+
+  it("schreibt nicht in eine fremde Spalte, wenn inzwischen eine dazukam", () => {
+    const p = open(small());
+    cmd.addTableColumn(p.store, "T", 0);
+    const before = grid(p.store, "T");
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 1, cols: 2, text: "wrong" });
+    p.edit({ op: "table", id: "T", do: "deleteColumn", row: 0, rid: "r1", col: 1, cols: 2 });
+    expect(grid(p.store, "T")).toEqual(before);
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 2, cols: 3, text: "right" });
+    expect(grid(p.store, "T")[0]).toBe("Name||right");
+    p.edit({ op: "table", id: "T", do: "deleteRow", row: 1, rid: "r2", col: 0, cols: 2 });
+    expect(grid(p.store, "T")).toHaveLength(1);
+  });
+
+  it("schickt nach einem Stück, das nicht passte, die ganze Seite neu", () => {
+    const p = open(small());
+    p.edit({ op: "cell", id: "T", row: 0, rid: "r1", col: 0, text: "New" });
+    p.page.again();
+    expect(p.last()).toMatchObject({ first: true, ack: 0, tables: [{ id: "T", first: true }] });
+  });
+});

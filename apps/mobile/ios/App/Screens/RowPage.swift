@@ -57,6 +57,11 @@ extension PageScreen: RowPartsHost {
         }))
     }
 
+    func github(_ tool: String) {
+        Haptics.shared.play(.soft)
+        store.act(.github, "tool", tool)
+    }
+
     func connect(_ tool: String) { store.act(.connected, "tool", tool) }
 
     func undoConnect() {

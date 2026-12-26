@@ -208,6 +208,8 @@ ersten Start und in der Tour gilt eine Ausnahme von „Eine Farbe“ und „kein
 - **iPhone-App, eine Ausnahme mehr** (Elijá, 25. 12. 2026, 18:03: „Funktionen sollen ruhig sein, aber halt das Onboarding und
   teilweise … diese Maskottchen“): Figuren dürfen dort auch stehen, wo noch nichts zu tun ist (beim Öffnen, im leeren
   Fragen-Blatt, in leeren Listen). Arbeit, Suche und Fehler bleiben ohne. Quelle `FigurePaths.swift`, erzeugt aus denselben SVGs.
+  Den ersten Start selbst zeichnet dort SwiftUI (`StartScreen.swift`), mit denselben Texten, Farben, Figuren und Strichen;
+  was er sagt und tut, beschreibt weiter das Web (`mobile/nativeStart.ts`).
 - Ein Witz je Schritt, nie in Knöpfen, Fehlern oder dem, was man zum Entscheiden braucht.
 
 ## Figuren in leeren Bereichen

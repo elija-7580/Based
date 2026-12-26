@@ -5,7 +5,7 @@
 // Lauf. Von Hand gesetzt, stünde dort etwas, das nicht stimmt („Done“, obwohl die Freigabe noch wartet), und der
 // nächste Schritt des Laufs überschriebe es. Auch neue Zeilen legt nur ein Lauf an. Eigene Felder, Name, Ansichten,
 // Sortierung und Filter bleiben frei; Löschen legt die Zeile wie überall in den Papierkorb.
-import { completionOf, isRunsDatabase, RUN_ROW_PROPERTIES, type Completion, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
+import { completionOf, importPendingSource, isRunsDatabase, pageFormat, RUN_ROW_PROPERTIES, setCompleted, type Completion, type Database, type PropertySchema, type WorkspaceStore } from "@based/core";
 import { isEditable } from "../cells/editable.js";
 
 const WRITTEN = new Set<string>(Object.values(RUN_ROW_PROPERTIES));
@@ -24,4 +24,19 @@ export const canEdit = (store: WorkspaceStore, db: Database, p: PropertySchema):
 export function checkable(store: WorkspaceStore, db: Database): Completion | undefined {
   const c = completionOf(db);
   return c && !isAppProperty(store, db, c.property.id) ? c : undefined;
+}
+
+/**
+ * Darf man in dieser Datenbank nichts ändern? Gefragt wird für Zeilen, die in einer anderen zu sehen sind (Widget eines
+ * Dashboards): Dort gilt, was für die Seite der Quelle gilt, nicht nur die Sperre des Dashboards.
+ */
+export function sourceLocked(store: WorkspaceStore, db: Database): boolean {
+  const home = store.blocks.get(db.blockID);
+  return db.locked === true || home?.trashedAt !== undefined || importPendingSource(home) !== undefined || pageFormat(store, db.blockID).locked;
+}
+
+/** Eine Zeile abhaken, wo immer sie gerade zu sehen ist: Es gilt der Status ihrer eigenen Datenbank. */
+export function checkRow(store: WorkspaceStore, rowID: string, done: boolean): void {
+  const row = store.blocks.get(rowID), db = row && store.databases.get(row.parent.slice(2)), completion = db && checkable(store, db);
+  if (completion && row.trashedAt === undefined && !sourceLocked(store, db)) setCompleted(store, rowID, completion, done);
 }

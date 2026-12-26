@@ -7,6 +7,7 @@
 import type { MailAccount } from "@based/brain/mail";
 import { waitAtServer } from "../connections/oauth.js";
 import { isTauri } from "../desktop.js";
+import { signInSheet } from "../mobile/signInSheet.js";
 import { gmailRequest, type GoogleMailServer } from "./gmail.js";
 
 const CLOSED_GRACE_MS = 4000;
@@ -20,10 +21,12 @@ export const googleRedirect = (server: GoogleMailServer) => server.url.replace(/
  */
 export async function googleServerSignIn(server: GoogleMailServer, start: object, signal: AbortSignal): Promise<MailAccount | undefined> {
   let popup: Window | null = null;
-  const close = () => { try { popup?.close(); } catch { /* Already closed. */ } };
+  // In der iPhone-App gibt es kein zweites Fenster: Dort öffnet die Hülle das Anmeldeblatt von iOS.
+  const sheet = signInSheet();
+  const close = () => { try { popup?.close(); } catch { /* Already closed. */ } sheet?.close(); };
   signal.addEventListener("abort", close, { once: true });
   try {
-    if (!isTauri()) {
+    if (!sheet && !isTauri()) {
       popup = window.open("about:blank", "_blank", "popup,width=520,height=720");
       if (!popup) throw new Error("Allow the Google sign-in window and try again.");
       popup.opener = null;
@@ -32,14 +35,15 @@ export async function googleServerSignIn(server: GoogleMailServer, start: object
     if (signal.aborted) return undefined;
     if (new URL(grant.url).origin !== "https://accounts.google.com") throw new Error("Invalid Google sign-in address.");
     if (popup) popup.location.replace(grant.url);
+    else if (sheet) sheet.open(grant.url);
     else await (await import("@tauri-apps/plugin-opener")).openUrl(grant.url);
     // Wer das Fenster schließt, wartet nicht zehn Minuten: kurz danach endet der Versuch (der Server kann den Code
     // im selben Moment schon haben, deshalb die Frist).
     const wait = new AbortController();
     const stop = () => wait.abort();
     signal.addEventListener("abort", stop, { once: true });
-    const watch = popup ? window.setInterval(() => {
-      if (!popup?.closed) return;
+    const watch = popup || sheet ? window.setInterval(() => {
+      if (!(sheet ?? popup)?.closed) return;
       window.clearInterval(watch);
       window.setTimeout(stop, CLOSED_GRACE_MS);
     }, 500) : undefined;

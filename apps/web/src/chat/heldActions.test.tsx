@@ -132,7 +132,7 @@ it("iPhone-App: scheitert das Bearbeiten, kommt der Text nur in ein leeres Feld 
     let fail = () => {};
     const stuck = () => { backend.chatSave = () => new Promise((_, no) => { fail = () => no(new Error("disk full")); }); };
     const over = async () => { await vi.waitFor(() => expect(controller.getState().running).toBe(true)); await new Promise((r) => setTimeout(r, 10)); fail(); await new Promise((r) => setTimeout(r, 30)); };
-    const edit = async () => { act("tool", "u1", "edit"); await new Promise((r) => setTimeout(r, 10)); };
+    const edit = async () => { act("tool", controller.getState().chatID + "/u1", "edit"); await new Promise((r) => setTimeout(r, 10)); };
     await edit();
     expect(field().value).toBe("B1");
     stuck();

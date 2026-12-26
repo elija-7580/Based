@@ -23,7 +23,8 @@ import { GroupSection, supportsGrouping, ViewSettings } from "./menus/ViewSettin
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 import { Icon, MenuItem, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
 import { scoped } from "./logic/filters.js";
-import { SystemList, type SystemListProps } from "./layouts/SystemList.js";
+import type { SystemListProps } from "./layouts/SystemList.js";
+import { systemDraws, SystemView, type SystemPlace } from "./layouts/SystemViews.js";
 import { useQuery, ViewBody } from "./ViewBody.js";
 import { useScrollEdges } from "./scrollEdges.js";
 import { useControlFocus } from "./controlFocus.js";
@@ -559,6 +560,11 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
   }, [reordered, taskKey, taskTable, source, store, version]);
   const returning = back && active?.id === back.view ? back : undefined;
   const [search, setSearch] = useState(returning?.search ?? "");
+  // Nur in der App: der Wert, der Pin oder das Widget, das offen ist, und ob gerade das Web die Ansicht einrichtet.
+  const [place, setPlace] = useState<SystemPlace>(returning?.place ?? {});
+  const placeNow = useRef(place);
+  placeNow.current = place;
+  const [setup, setSetup] = useState<string>();
   const save = useRef<TableHistory["save"]["current"]>(null);
   const [restore, setRestore] = useState(returning?.position);
   useLayoutEffect(() => {
@@ -589,7 +595,7 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
   const [requestEdit, setRequestEdit] = useState<{ rowID: string } | undefined>(undefined);
   // Der Auftrag „Namen der neuen Zeile bearbeiten“ gilt nur bis zum Wechsel der Ansicht: sonst öffnete die Tabelle bei der
   // Rückkehr das Feld noch einmal, und die nächsten Tasten landeten im Namen.
-  const select = useCallback((id: string) => { setRequestEdit(undefined); setSelected(id); onViewChange?.(id); }, [onViewChange]);
+  const select = useCallback((id: string) => { setRequestEdit(undefined); setPlace({}); setSetup(undefined); setSelected(id); onViewChange?.(id); }, [onViewChange]);
   const outerOpen = ctx.onOpenPage;
 
   // Peek: Zustand hier, damit er Ansichtswechsel überlebt; gespeichert über `peek.storage` (Neuladen).
@@ -618,7 +624,7 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
     if (historyEntry && view && outerOpen && !peekOptions?.bypass?.()) {
       const position = save.current?.(rowID);
       visits.set(historyEntry, {
-        view: view.id, position, search, row: rowID,
+        view: view.id, position, search, row: rowID, place: placeNow.current,
         scrolls: position ? [] : scrollers(body.current).map(el => ({ left: el.scrollLeft, top: el.scrollTop })),
       });
     }
@@ -656,14 +662,13 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
   const titled = showTitle && !(inline && active.showTitle === false);
   const peekView = peek ? views.find((v) => v.id === peek.viewID) ?? active : undefined;
   const showTable = (on: boolean) => { phoneTable.set(active.id, on); setAsTable({ id: active.id, on }); };
-  // Bahnen und ein Board ohne Gruppe zeichnet das Web.
-  const board = shown.type === "board" && !shown.swimlanePropertyID && !!groupProperty(db, shown);
   const timed = (shown.type === "calendar" || shown.type === "timeline") && !!calendarDateProperty(db, shown);
-  const system = !!phone && !inline && (shown.type === "list" || shown.type === "gallery" || board || timed) && !!renderSystemList;
+  const system = !!phone && !inline && (["list", "gallery", "board", "table"].includes(shown.type) || timed || systemDraws(shown.type) && setup !== active.id) && !!renderSystemList;
   const press = (selector: string) => () => head.current?.querySelector<HTMLElement>(selector)?.click();
   const onNew = (template?: string) => {
     // Die Hülle hat ihr eigenes Feld für den Namen; eine Vorlage öffnet sich wie überall.
-    if (system && template === undefined) { setEntry((n) => n + 1); return; }
+    // Ein Board ohne Gruppe hat keinen Platz dafür: Dort entsteht die Zeile wie im Browser und öffnet sich.
+    if (system && template === undefined && (shown.type !== "board" || groupProperty(db, shown))) { setEntry((n) => n + 1); return; }
     const values = newRowValues(db, scoped(active, ctx.scope), groupProperty(db, active), null);
     // BSD-8: in Kalender und Timeline bekommt die neue Zeile heute als Datum (sonst landet sie unter „No date“).
     const dateProp = active.type === "calendar" || active.type === "timeline" ? calendarDateProperty(db, active) : undefined;
@@ -693,15 +698,20 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
         </BasedToolbar>
       </div>
       <div ref={body} className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={shown.type} data-phone-rows={phone ? "" : undefined}>
+        {setup === active.id && !system && <span data-native-back=""><BasedButton label="Done" variant="primary" onClick={() => setSetup(undefined)} /></span>}
         <TableHistoryContext.Provider value={!inline && shown.type === "table" ? history : null}>
-          <RowNoun.Provider value={noun}><ClearSearch.Provider value={clearSearch}><PhoneRows.Provider value={!!phone}>{system ? <SystemList key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select}
+          <RowNoun.Provider value={noun}><ClearSearch.Provider value={clearSearch}><PhoneRows.Provider value={!!phone}>{system ? <SystemView key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select} place={place} onPlace={setPlace}
             views={views.map((v) => ({ id: v.id, name: phoneViewName(v, active, shown.type), type: v.id === active.id ? shown.type : v.type, on: v.id === active.id }))}
             tools={[
+              // Fragen und Widgets legt man im Web an und ordnet sie dort; „Done“ führt zurück.
+              ...((active.type === "form" || active.type === "dashboard") && !ctx.locked ? [{ id: "edit", label: active.type === "form" ? "Edit form" : "Edit dashboard", icon: "edit", on: false, run: () => setSetup(active.id) }] : []),
+              ...(active.type === "form" || active.type === "dashboard" ? [] : [
               { id: "filter", label: "Filter", icon: "filter", on: countConditions(active.filter) > 0, run: press("[data-db-command=KeyF]") },
               { id: "sort", label: "Sort", icon: "sort", on: !!active.sorts?.length, run: press("[data-db-command=KeyS]") },
-              { id: "group", label: "Group", icon: "group", on: !!active.groupBy, run: press("[data-db-command=KeyG]") },
+              ...(systemDraws(active.type) ? [] : [{ id: "group", label: "Group", icon: "group", on: !!active.groupBy, run: press("[data-db-command=KeyG]") }]),
+              ]),
               { id: "settings", label: "View settings", icon: "settings", on: false, run: press("[aria-label='View settings']") },
-              ...(active.type === "table" ? [{ id: "table", label: "Show as table", icon: "table", on: false, run: () => showTable(true) }] : []),
+              ...(active.type === "table" ? [{ id: "table", label: shown.type === "table" ? "Show as list" : "Show as table", icon: shown.type === "table" ? "list" : "table", on: false, run: () => showTable(shown.type !== "table") }] : []),
             ]} /> : <ViewBody key={active.id + shown.type} view={shown} search={search} requestEdit={requestEdit} />}</PhoneRows.Provider></ClearSearch.Provider></RowNoun.Provider>
         </TableHistoryContext.Provider>
       </div>

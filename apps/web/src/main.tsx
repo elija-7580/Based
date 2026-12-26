@@ -27,6 +27,7 @@ import { WebAppSection } from "./screens/settings/WebAppSection.js";
 import { capturePairingFragment, pairingInbox } from "./shell/pairing.js";
 import { nativePort } from "./mobile/nativeInbox.js";
 import { installSystemUI } from "./mobile/nativeBars.js";
+import { holdNativeStart } from "./mobile/nativeStart.js";
 import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
@@ -205,6 +206,7 @@ async function startOwner() {
   const root = createRoot(element);
   const appearance = appearanceStore.get();
   const begin = () => {
+    holdNativeStart();
     root.unmount();
     start(undefined);
   };

@@ -12,13 +12,13 @@ final class BasedUITests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    /// `mail`: with a mail server that only lives in the app.
-    private func launch(mail: Bool = false, arguments: [String] = []) throws {
+    /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
+    private func launch(mail: Bool = false, asks: Bool = false, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (asks ? "window.basedAsks = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top")
@@ -79,6 +79,17 @@ final class BasedUITests: XCTestCase {
         if named.waitForExistence(timeout: 4) { return named }
         let native = app.buttons.matching(said).firstMatch
         return native.waitForExistence(timeout: 4) ? native : app.webViews.descendants(matching: .any).matching(said).firstMatch
+    }
+
+    /// XCTest also calls a button tappable that lies below the field of a chat. The finger rolls until it stands free.
+    private func free(_ element: XCUIElement) {
+        let height = app.frame.height
+        for _ in 0..<8 where !element.exists || !(height * 0.18..<height * 0.78).contains(element.frame.midY) {
+            // A long list draws only what is near: what is not there yet lies further down.
+            let up = !element.exists || element.frame.midY > height / 2, from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.65 : 0.3))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: up ? -height * 0.25 : height * 0.25)), withVelocity: .slow, thenHoldForDuration: 0.1)
+            pause(0.6)
+        }
     }
 
     private var list: XCUIElement { app.collectionViews.firstMatch }
@@ -793,6 +804,111 @@ final class BasedUITests: XCTestCase {
         photo("73-model")
     }
 
+    /// An agent asks under its answer: several pages for the Trash together, what can't be taken back alone.
+    func testRequests() throws {
+        try launch(asks: true)
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        tab("Chat")
+        row("Clearing out old notes")
+        XCTAssertTrue(any("chat-requests").waitForExistence(timeout: 15), "The requests are not under the answer")
+        pause(1.5)
+        photo("74-requests")
+        app.swipeDown(velocity: .slow)
+        pause(0.8)
+        photo("74b-requests-pages")
+        let all = app.buttons["Show all 8 to decide"].firstMatch
+        XCTAssertFalse(app.buttons["Allow all 8"].exists, "Pages out of sight could be allowed")
+        free(all)
+        press(all, "Show all 8 to decide")
+        let garden = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Garden sketch")).firstMatch
+        free(garden)
+        press(garden, "the tick of one page")
+        let allow = app.buttons["Allow 7"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 5), "The button does not count")
+        photo("74c-requests-ticks")
+        free(allow)
+        photo("74d-requests-buttons")
+        press(allow, "Allow 7")
+        let moved = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Move 7 pages to the Trash")).firstMatch
+        XCTAssertTrue(moved.waitForExistence(timeout: 20), "No line for what was allowed")
+        pause(1.5)
+        photo("74e-requests-allowed")
+        // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
+        for _ in 0..<2 {
+            let deny = app.buttons["Deny"].firstMatch
+            free(deny)
+            press(deny, "Deny")
+            pause(1.5)
+        }
+        XCTAssertFalse(app.buttons["Deny"].exists, "A request is still open")
+        photo("74f-requests-done")
+    }
+
+    /// Boards with lanes and without a group, a table, and a row that stands for an issue on GitHub.
+    func testLanes() throws {
+        try launch()
+        tab("Search")
+        app.searchFields.firstMatch.typeText("Release b")
+        pause(1.5)
+        row("Release board")
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The database is not drawn by SwiftUI")
+        let show = { (name: String) in
+            self.press(any("list-view"), "the view")
+            self.press(self.app.buttons[name].firstMatch, name)
+            self.pause(1)
+        }
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch }
+        show("Lanes")
+        XCTAssertTrue(named("Design").waitForExistence(timeout: 8), "The board has no lanes")
+        photo("80-lanes")
+        press(named("Design"), "the lane Design")
+        XCTAssertTrue(named("Draw the new icons").waitForNonExistence(timeout: 5), "The lane did not fold")
+        photo("80b-lane-folded")
+        press(named("Design"), "the lane Design")
+        let add = app.buttons["New page in Drafting, Design"].firstMatch
+        for _ in 0..<3 where !(add.exists && add.isHittable) { app.swipeLeft(velocity: .slow); pause(0.8) }
+        press(add, "New in a column of a lane")
+        let entry = app.textFields["list-entry"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "No field for a new card")
+        entry.typeText("Choose the colours\n")
+        pause(0.8)
+        photo("80c-lane-entry")
+        entry.typeText("\n")
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "An empty Return did not close the field")
+        XCTAssertTrue(named("Choose the colours").waitForExistence(timeout: 5), "The new card is missing")
+        app.swipeLeft(velocity: .slow)
+        pause(1)
+        photo("80d-lanes-beside")
+
+        show("Unsorted")
+        photo("81-board-ungrouped")
+        press(named("Status"), "Status")
+        XCTAssertTrue(app.buttons["New page in Drafting"].waitForExistence(timeout: 8), "The board has no columns")
+        photo("81b-board-grouped")
+
+        show("Sheet")
+        press(any("list-options"), "the options")
+        press(app.buttons["Show as table"].firstMatch, "Show as table")
+        let paid = app.buttons["Paid, Draw the new icons"].firstMatch
+        XCTAssertTrue(named("Draw the new icons").waitForExistence(timeout: 8), "The table has no names")
+        photo("82-table")
+        for _ in 0..<4 where !(paid.exists && paid.isHittable) { app.swipeLeft(velocity: .slow); pause(0.6) }
+        press(paid, "the box")
+        XCTAssertEqual(paid.value as? String, "On")
+        // The name follows the finger and stays there to tap.
+        XCTAssertTrue(named("Draw the new icons").isHittable, "The names went away with the columns")
+        photo("82b-table-beside")
+
+        press(named("#131"), "the issue")
+        XCTAssertTrue(any("field-Status").waitForExistence(timeout: 15), "The row with an issue is not a page of iOS")
+        let page = app.textViews["page-text"].firstMatch, issue = any("github-issue")
+        for _ in 0..<4 where !(issue.exists && issue.isHittable) { page.swipeUp(velocity: .slow); pause(0.6) }
+        XCTAssertTrue(issue.exists, "The issue is missing")
+        photo("83-row-issue")
+        bar("native-back")
+    }
+
     /// Write two tasks, tick one off and take it back, give one a day, hold one.
     private func tasks() {
         create()
@@ -838,5 +954,610 @@ final class BasedUITests: XCTestCase {
         let left = app.buttons[item].firstMatch.frame.midX < app.frame.midX
         app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.95 : 0.1, dy: 0.6)).tap()
         pause(0.8)
+    }
+
+    /// A page with columns and a table: writing in cells, adding and removing, and a table made with "/".
+    func testTable() throws {
+        try launch()
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Room plan"), "Room plan")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "A page with columns and a table is not drawn by iOS")
+        pause(1.5)
+        photo("85-table")
+        let said = (text.value as? String ?? "").replacingOccurrences(of: "\n", with: "|")
+        XCTAssertTrue(said.contains("Ground floor|Measure the door|First floor|Desks by the window|"), "The columns do not stand one below the other: \(said)")
+        func cell(_ row: Int, _ col: Int) -> XCUIElement { app.descendants(matching: .any)["table-cell-\(row)-\(col)"].firstMatch }
+        let field = app.textViews["table-field"].firstMatch, menu = app.buttons["table-more"].firstMatch
+        press(cell(1, 1), "a cell")
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "A tap does not write in the cell")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the cell")
+        field.typeText(" and lamp")
+        press(app.buttons["table-next"].firstMatch, "Next cell")
+        field.typeText("Mia")
+        photo("85b-table-writing")
+        press(app.buttons["table-row"].firstMatch, "Add row")
+        XCTAssertTrue(cell(4, 0).waitForExistence(timeout: 5), "No new row")
+        field.typeText("Lift")
+        press(menu, "Table options")
+        photo("85c-table-options")
+        press(app.buttons["Header column"].firstMatch, "Header column")
+        pause(0.8)
+        press(app.buttons["table-close"].firstMatch, "Hide keyboard")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "The cell is still being written")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard stays and writes in the page")
+        XCTAssertEqual(cell(1, 1).value as? String, "Desk and lamp")
+        XCTAssertEqual(cell(1, 2).value as? String, "Mia")
+        photo("85d-table-changed")
+        cell(2, 1).press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Delete row"].waitForExistence(timeout: 5), "A long press has no menu")
+        photo("85e-table-menu")
+        press(app.buttons["Delete row"].firstMatch, "Delete row")
+        XCTAssertTrue(cell(4, 0).waitForNonExistence(timeout: 5), "The row is still there")
+        app.scrollViews["page-table"].firstMatch.swipeLeft(velocity: .slow)
+        pause(0.8)
+        photo("85f-table-sideways")
+        XCTAssertTrue(cell(1, 4).exists, "The table does not roll sideways")
+
+        // From the top of the library again: looking for a page only goes down.
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Interview questions"), "Interview questions")
+        XCTAssertTrue(text.waitForExistence(timeout: 10), "The empty page is not drawn by iOS")
+        text.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
+        text.typeText("/simple")
+        pause(1)
+        press(app.buttons.matching(identifier: "page-suggestion").firstMatch, "the table offered")
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "The new table cannot be written in at once")
+        field.typeText("Question")
+        press(app.buttons["table-next"].firstMatch, "Next cell")
+        field.typeText("Answer")
+        photo("85g-table-new")
+        XCTAssertEqual(cell(0, 0).value as? String, "Question")
+    }
+
+    /// Blocks without words in a page: files, sound, formulas, a diagram, a database, a button.
+    func testThings() throws {
+        try launch()
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Moving kit"), "Moving kit")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch }
+        // The text view makes cards only for what is near the screen.
+        let reach = { (thing: XCUIElement, what: String) in
+            for _ in 0..<8 where !(thing.exists && thing.isHittable && thing.frame.maxY < self.app.frame.maxY - 110) { text.swipeUp(velocity: .slow); self.pause(0.5) }
+            XCTAssertTrue(thing.exists && thing.isHittable, "Missing on the page: \(what)")
+        }
+        pause(2)
+        photo("110-things")
+        let heading = named("Numbers")
+        XCTAssertTrue(heading.waitForExistence(timeout: 5), "No table of contents")
+
+        press(named("Packing list.txt"), "the file")
+        // "Done" until iOS 18, a cross since iOS 26.
+        let done = app.buttons.matching(NSPredicate(format: "label ==[c] %@ OR label ==[c] %@", "Done", "Close")).firstMatch
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "Quick Look does not open")
+        pause(1)
+        photo("110b-things-file")
+        press(done, "Done")
+        let play = app.buttons.matching(NSPredicate(format: "label == %@ AND value CONTAINS %@", "Play", "landlord")).firstMatch
+        reach(play, "the recording")
+        press(play, "Play")
+        let position = app.sliders["Position"].firstMatch
+        XCTAssertTrue(position.waitForExistence(timeout: 8), "Nothing plays")
+        pause(1.5)
+        photo("110c-things-playing")
+        press(app.buttons["Pause"].firstMatch, "Pause")
+        XCTAssertTrue(play.waitForExistence(timeout: 5), "It does not stop")
+        press(named("Add an image"), "the empty image")
+        XCTAssertTrue(app.buttons["Photo Library"].waitForExistence(timeout: 5), "Nothing asks where the image comes from")
+        photo("110d-things-add-image")
+        // Since iOS 26 the question stands at its block and has no "Cancel": a tap beside it closes it.
+        if app.buttons["Cancel"].firstMatch.exists { press(app.buttons["Cancel"].firstMatch, "Cancel") } else { dismissMenu("Photo Library") }
+        XCTAssertTrue(app.buttons["Photo Library"].waitForNonExistence(timeout: 5), "The question does not close")
+
+        // The table of contents leads down to its heading.
+        for _ in 0..<3 where !heading.isHittable { text.swipeDown(velocity: .fast); pause(0.6) }
+        press(heading, "a heading")
+        pause(1)
+        photo("111-things-drawn")
+        let formula = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "boxes")).firstMatch
+        press(formula, "the formula")
+        XCTAssertTrue(app.staticTexts["Equation"].waitForExistence(timeout: 8), "The formula can't be written")
+        photo("111b-things-equation")
+        press(app.buttons["Cancel"].firstMatch, "Cancel")
+        press(named("Diagram"), "the diagram")
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "The diagram does not open")
+        pause(1)
+        photo("111c-things-diagram")
+        press(done, "Done")
+        reach(named("Label for the boxes"), "the HTML page")
+        press(named("Label for the boxes"), "the HTML page")
+        XCTAssertTrue(app.staticTexts["Fragile"].waitForExistence(timeout: 10), "The HTML page is empty")
+        XCTAssertGreaterThan(app.staticTexts["Fragile"].frame.height, 14, "The HTML page is laid out for a desk, not for the phone")
+        photo("111d-things-html")
+        press(done, "Done")
+
+        reach(named("Add a box"), "the button")
+        photo("112-things-database")
+        press(named("Add a box"), "the button")
+        XCTAssertTrue((text.value as? String ?? "").contains("One more box"), "The button did nothing")
+        named("Add a box").press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Duplicate"].waitForExistence(timeout: 5), "A block has no menu")
+        photo("112b-things-menu")
+        dismissMenu("Duplicate")
+        press(named("Movers"), "the database")
+        XCTAssertTrue(named("Two Men and a Van").waitForExistence(timeout: 10), "The database does not open")
+        photo("112c-things-database-open")
+        bar("native-back")
+        XCTAssertTrue(text.waitForExistence(timeout: 10), "Back does not lead to the page")
+    }
+
+    /// A chart, a dashboard, a map and a form of a database.
+    func testDrawnViews() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        tab("Search")
+        app.searchFields.firstMatch.typeText("Shops")
+        pause(1.5)
+        row("Shops")
+        XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The database is not drawn by SwiftUI")
+        let show = { (name: String) in
+            self.press(any("list-view"), "the view")
+            self.press(self.app.buttons[name].firstMatch, name)
+            self.pause(1)
+        }
+        show("Kinds")
+        let plot = any("chart-plot")
+        XCTAssertTrue(plot.waitForExistence(timeout: 8), "No chart of iOS")
+        photo("80-chart")
+        plot.coordinate(withNormalizedOffset: CGVector(dx: 0.17, dy: 0.7)).tap()
+        XCTAssertTrue(any("chart-close").waitForExistence(timeout: 5), "A bar does not show its rows")
+        XCTAssertTrue(find("Walther König").waitForExistence(timeout: 5), "The rows of the bar are missing")
+        pause(0.8)
+        photo("80b-chart-rows")
+        press(any("chart-close"), "Close")
+        XCTAssertTrue(any("chart-close").waitForNonExistence(timeout: 5), "The rows of the bar stay")
+
+        show("Overview")
+        XCTAssertTrue(any("widget-Copies by kind").waitForExistence(timeout: 8), "The dashboard has no cards")
+        photo("81-dashboard")
+        app.swipeUp(velocity: .slow)
+        pause(0.8)
+        photo("81b-dashboard-below")
+        app.swipeDown(velocity: .fast)
+        pause(0.8)
+        press(any("widget-Copies by kind"), "a widget")
+        XCTAssertTrue(plot.waitForExistence(timeout: 8), "The widget has no screen of its own")
+        pause(1)
+        photo("81c-widget")
+        bar("native-back")
+        XCTAssertTrue(any("widget-Copies by kind").waitForExistence(timeout: 8), "Back did not lead to the dashboard")
+        pause(0.8)
+
+        show("Places")
+        let pin = app.buttons["Louisiana"].firstMatch
+        XCTAssertTrue(pin.waitForExistence(timeout: 12), "The map has no pins")
+        pause(2)
+        photo("82-map")
+        press(pin, "a pin")
+        XCTAssertTrue(any("map-row").waitForExistence(timeout: 5), "The pin does not show its row")
+        pause(0.6)
+        photo("82b-map-row")
+        press(app.buttons["Close"].firstMatch, "Close")
+        press(any("map-placeless"), "No location")
+        XCTAssertTrue(find("Kiosk at the station").waitForExistence(timeout: 5), "The row without a place is not listed")
+        pause(0.8)
+        photo("82c-map-placeless")
+        press(app.buttons["Close"].firstMatch, "Close")
+        pause(0.8)
+
+        show("Sign up")
+        let name = any("form-title")
+        XCTAssertTrue(name.waitForExistence(timeout: 8), "The form is not drawn by SwiftUI")
+        photo("83-form")
+        press(name, "Name")
+        name.typeText("Yvon Lambert")
+        photo("83b-form-typing")
+        _ = scroll(to: "Submit")
+        press(any("form-submit"), "Submit")
+        XCTAssertTrue(app.staticTexts["This question is required"].waitForExistence(timeout: 5), "A missing answer is not named")
+        pause(0.8)
+        photo("83c-form-wrong")
+        let mail = any("form-ml")
+        press(mail, "Email")
+        mail.typeText("post@example.invalid")
+        _ = scroll(to: "Submit")
+        press(any("form-submit"), "Submit")
+        XCTAssertTrue(app.buttons["Submit another response"].waitForExistence(timeout: 8), "The response was not sent")
+        pause(0.8)
+        photo("83d-form-sent")
+    }
+
+    /// The graph: it moves, says what is linked, finds and filters pages, and leads to them.
+    func testGraph() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        tab("Home")
+        press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
+        press(app.buttons["Library"].firstMatch, "Library")
+        press(any("list-view"), "what the library shows")
+        press(app.buttons["Graph"].firstMatch, "Graph")
+        let field = any("graph-field")
+        XCTAssertTrue(field.waitForExistence(timeout: 20), "The graph is not drawn by SwiftUI")
+        let page = { (name: String) in self.app.buttons.matching(NSPredicate(format: "identifier == %@ AND label == %@", "graph-page", name)).firstMatch }
+        XCTAssertTrue(page("Launch plan").waitForExistence(timeout: 10), "The graph has no pages")
+        pause(1.5)
+        photo("95-graph")
+
+        // Pushed, brought closer and shown as a whole again.
+        field.swipeLeft(velocity: .slow)
+        field.pinch(withScale: 2, velocity: 2)
+        pause(1)
+        photo("95b-graph-closer")
+        press(any("graph-fit"), "Fit")
+        photo("95c-graph-whole")
+
+        // One tap says what a page is linked to, the button leads to its neighbours only.
+        press(page("Launch plan"), "a page of the graph")
+        XCTAssertTrue(any("graph-open").waitForExistence(timeout: 5), "No card for the page")
+        XCTAssertTrue(app.staticTexts["Launch plan"].firstMatch.exists, "The card does not say which page it is")
+        photo("96-graph-card")
+        press(any("graph-close"), "Close")
+        XCTAssertTrue(any("graph-open").waitForNonExistence(timeout: 5), "The card stays")
+
+        page("Launch plan").press(forDuration: 0.9)
+        XCTAssertTrue(app.buttons["Show neighbourhood"].waitForExistence(timeout: 5), "No menu at a page")
+        photo("96b-graph-menu")
+        press(app.buttons["Show neighbourhood"].firstMatch, "Show neighbourhood")
+        XCTAssertTrue(any("graph-around").waitForExistence(timeout: 5), "The neighbourhood is not shown")
+        pause(1)
+        photo("96c-graph-around")
+        press(any("graph-around"), "the whole graph")
+
+        press(any("graph-options"), "the filters")
+        XCTAssertTrue(app.buttons["Only connected pages"].waitForExistence(timeout: 5), "No filters")
+        photo("97-graph-filters")
+        dismissMenu("Only connected pages")
+
+        press(any("graph-search"), "Find a page")
+        let words = app.textFields["graph-words"].firstMatch
+        XCTAssertTrue(words.waitForExistence(timeout: 5), "No field to search in")
+        words.typeText("interview")
+        XCTAssertTrue(any("graph-found").waitForExistence(timeout: 5), "The search finds nothing")
+        pause(0.8)
+        photo("97b-graph-search")
+        press(any("graph-found"), "the page that was found")
+        XCTAssertTrue(any("graph-open").waitForExistence(timeout: 5), "The found page is not chosen")
+        pause(1)
+        photo("97c-graph-found")
+        press(any("graph-open"), "Open")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 10), "The page does not open")
+        photo("98-graph-opened")
+        bar("native-back")
+        XCTAssertTrue(field.waitForExistence(timeout: 10), "Back does not lead to the graph")
+    }
+
+    /// Write with formatting, close and open the draft again, choose several mails, look at an account and its signature.
+    func testMailWriting() throws {
+        try launch(mail: true)
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        tab("Search")
+        row("Mail")
+        XCTAssertTrue(named("Quarterly numbers are in").waitForExistence(timeout: 15), "The mails are missing")
+        create()
+        let text = any("compose-text")
+        XCTAssertTrue(text.waitForExistence(timeout: 8), "No sheet to write in")
+        press(any("compose-subject"), "Subject")
+        any("compose-subject").typeText("Packing list\n")
+        pause(0.6)
+        press(any("compose-format"), "Format")
+        press(any("mail-format-bold"), "Bold")
+        XCTAssertTrue(any("mail-format-bold").isSelected, "Bold is not on")
+        text.typeText("For Friday")
+        press(any("mail-format-bold"), "Bold")
+        text.typeText("\n")
+        press(any("mail-format-bulleted-list"), "Bulleted list")
+        text.typeText("Two tents\nOne lamp\n\n")
+        pause(0.5)
+        XCTAssertFalse(any("mail-format-bulleted-list").isSelected, "Return in an empty point does not end the list")
+        photo("68-format")
+        press(any("mail-format-link"), "Link")
+        let address = any("mail-link")
+        XCTAssertTrue(address.waitForExistence(timeout: 5), "No question for the address")
+        address.typeText("northwind.example")
+        photo("68b-link")
+        press(app.alerts.buttons["Done"].firstMatch, "Done")
+        XCTAssertTrue((text.value as? String ?? "").contains("northwind.example"), "The address is not in the text")
+        text.typeText(" is the shop.")
+        photo("68c-written")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        press(app.buttons["Save draft"].firstMatch, "Save draft")
+        XCTAssertTrue(text.waitForNonExistence(timeout: 8), "The sheet stays after saving")
+
+        press(any("list-options"), "the options of the list")
+        press(app.buttons["Select"].firstMatch, "Select")
+        XCTAssertTrue(any("pick-title").waitForExistence(timeout: 5), "Nothing can be chosen")
+        let rows = app.buttons.matching(identifier: "pick-row")
+        press(rows.element(boundBy: 0), "the first mail")
+        press(rows.element(boundBy: 1), "the second mail")
+        XCTAssertEqual(any("pick-title").label, "2 selected")
+        photo("69-select")
+        press(any("pick-read"), "Mark read")
+        XCTAssertTrue(any("pick-title").waitForNonExistence(timeout: 5), "The choice stays after it is done")
+
+        press(any("list-options"), "the options of the list")
+        press(app.buttons["Work settings"].firstMatch, "Work settings")
+        XCTAssertTrue(any("form-password").waitForExistence(timeout: 8), "The account is not drawn by SwiftUI")
+        pause(0.6)
+        photo("69b-account")
+        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Signature")).firstMatch, "Signature")
+        XCTAssertTrue(app.navigationBars["Signature"].waitForExistence(timeout: 8), "No sheet for the signature")
+        pause(0.6)
+        photo("69c-signature")
+    }
+
+    /// The first start beyond its straight way: a workspace that exists already, what the finger does in the tour, and the
+    /// choice at its end. The script installs the app anew for every test, so the first question comes.
+    func testStart() throws {
+        app = XCUIApplication()
+        app.launch()
+        photo("90-start-launch")
+        let begin = app.buttons["start-begin"].firstMatch
+        XCTAssertTrue(begin.waitForExistence(timeout: 90), "The first question is not drawn by SwiftUI")
+        pause(2)
+        photo("90-start-question")
+
+        press(app.buttons["start-join"].firstMatch, "Open an existing workspace")
+        let address = app.textFields["start-field-url"].firstMatch
+        XCTAssertTrue(address.waitForExistence(timeout: 8), "No field for the address")
+        photo("91-start-join")
+        XCTAssertFalse(app.buttons["start-send"].firstMatch.isEnabled, "Connect without an address")
+        press(address, "the address")
+        address.typeText("https://sync.example.invalid\n")
+        pause(0.8)
+        let token = app.textFields["start-field-token"].firstMatch
+        token.typeText("bdo_test")
+        // A token is secret from its first letters on. The field stays open under the finger and closes once it is left.
+        XCTAssertTrue(token.exists, "The field was swapped while it is written in")
+        XCTAssertEqual(token.value as? String, "bdo_test", "What was typed is gone")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard went while typing")
+        XCTAssertTrue(app.buttons["start-send"].firstMatch.isHittable, "The button lies below the keyboard")
+        photo("91b-start-join-keyboard")
+        press(address, "the address")
+        XCTAssertTrue(app.secureTextFields["start-field-token"].firstMatch.waitForExistence(timeout: 5), "The token stays in the open")
+        photo("91d-start-join-covered")
+        // Pictures leave out what stands in a secret field, so its dots are counted here. Touched again, it can be written on.
+        let covered = app.secureTextFields["start-field-token"].firstMatch
+        XCTAssertEqual((covered.value as? String)?.count, 8, "The token is gone once its field is left")
+        XCTAssertNotEqual(covered.value as? String, "bdo_test", "The token can still be read")
+        press(covered, "the token again")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard went with the covered field")
+        // As in every secret field of iOS the first letter begins anew. A short code now must not swap the field either.
+        app.typeText("ab12")
+        XCTAssertEqual((covered.value as? String)?.count, 4, "Writing on does not reach the token")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard went while writing on")
+        photo("91e-start-join-again")
+        press(app.buttons["start-account"].firstMatch, "Sign in with email")
+        XCTAssertTrue(app.textFields["start-field-email"].firstMatch.waitForExistence(timeout: 5), "No field for the email")
+        photo("91c-start-account")
+        // Back with the finger from the edge.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.3))
+            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3)))
+        XCTAssertTrue(begin.waitForExistence(timeout: 8), "The edge does not lead back")
+        pause(1)
+
+        press(begin, "Start on this device")
+        let tour = app.buttons["start-next"].firstMatch
+        XCTAssertTrue(tour.waitForExistence(timeout: 30), "The tour is not drawn by SwiftUI")
+        pause(1)
+        photo("92-start-tour")
+        let left = { self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.55)).press(forDuration: 0.05, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.55))) }
+        left()
+        XCTAssertTrue(app.descendants(matching: .any)["Your data stays on this device"].firstMatch.waitForExistence(timeout: 5), "The finger does not lead on")
+        pause(1)
+        photo("92b-start-tour-data")
+        press(app.buttons["start-back"].firstMatch, "Back")
+        XCTAssertFalse(app.buttons["start-back"].firstMatch.exists, "Back did not lead to the first step")
+        press(app.buttons["start-skip"].firstMatch, "Skip")
+        let template = app.buttons["start-tasks"].firstMatch
+        XCTAssertTrue(template.waitForExistence(timeout: 5), "No templates")
+        photo("93-start-choice")
+        app.swipeUp()
+        pause(0.8)
+        photo("93b-start-choice-below")
+        press(template, "the template")
+        XCTAssertTrue(template.waitForNonExistence(timeout: 15), "The start stays after the choice")
+        pause(1)
+        photo("94-start-done")
+    }
+
+    /// Pages one can only read: locked, then in the Trash. What stands above them says why and leads out, and nothing
+    /// written there reaches the page.
+    func testStill() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let text = app.textViews["page-text"].firstMatch
+        let holds = { (words: String) in (text.value as? String ?? "").contains(words) }
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "House rules"), "House rules")
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The locked page is not drawn by iOS")
+        XCTAssertTrue(any("page-notes").waitForExistence(timeout: 5), "Nothing says that the page is locked")
+        pause(1)
+        photo("125-still-locked")
+        text.tap()
+        pause(0.8)
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "A locked page takes the keyboard")
+        press(app.buttons["Unlock"].firstMatch, "Unlock")
+        XCTAssertTrue(any("page-notes").waitForNonExistence(timeout: 5), "The note stays after unlocking")
+        text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The page can't be written after unlocking")
+        photo("125b-still-unlocked")
+
+        bar("native-Page menu")
+        // Above the keyboard the menu is longer than its room, and iOS only knows the entries near it. The finger rolls inside the menu.
+        let trash = app.buttons["Move to Trash"].firstMatch, low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.44))
+        for _ in 0..<5 where !(trash.exists && trash.isHittable) { low.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.14))); pause(0.8) }
+        photo("125c-still-menu")
+        press(trash, "Move to Trash")
+        tab("Home")
+        press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
+        press(app.buttons["Trash"].firstMatch, "Trash")
+        row("House rules")
+        XCTAssertTrue(any("page-notes").waitForExistence(timeout: 10), "Nothing says that the page is in the Trash")
+        XCTAssertTrue(holds("Shoes stay at the door."), "The page in the Trash is empty")
+        pause(1)
+        photo("121-still-trash")
+        press(app.buttons["Delete forever"].firstMatch, "Delete forever")
+        XCTAssertTrue(app.alerts.firstMatch.waitForExistence(timeout: 5), "It deletes without a question")
+        photo("121b-still-forever")
+        press(app.alerts.buttons["Cancel"].firstMatch, "Cancel")
+        XCTAssertTrue(any("page-notes").exists, "Cancel did not keep the page")
+        press(app.buttons["Restore"].firstMatch, "Restore")
+        XCTAssertTrue(any("page-notes").waitForNonExistence(timeout: 8), "The page did not come back")
+        photo("121c-still-restored")
+    }
+
+    /// A meeting on its page (notes, summary, transcript, the name of a speaker) and the quick note as a sheet of iOS.
+    /// A simulator may have no microphone: what comes after "Record" is only photographed.
+    func testTalk() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Printer call"), "Printer call")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "A page with a meeting is not drawn by iOS")
+        XCTAssertTrue(any("meeting-title").waitForExistence(timeout: 8), "The meeting has no head")
+        pause(1)
+        photo("120-meeting")
+        press(app.buttons["Notes"].firstMatch, "Notes")
+        XCTAssertTrue((text.value as? String ?? "").contains("Paper is the open question."), "The notes are not in the text")
+        photo("120b-meeting-notes")
+        app.buttons["Transcript"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        pause(1.2)
+        XCTAssertTrue(named("Good morning").waitForExistence(timeout: 5) || app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Good morning")).firstMatch.exists, "No transcript")
+        photo("120c-meeting-transcript")
+        press(app.buttons["Speaker 2"].firstMatch, "a speaker")
+        let name = any("form-text")
+        XCTAssertTrue(name.waitForExistence(timeout: 8), "No sheet for the name")
+        photo("120d-meeting-speaker")
+        press(app.navigationBars.buttons["Cancel"].firstMatch, "Cancel")
+        press(any("meeting-title"), "the title")
+        XCTAssertTrue(name.waitForExistence(timeout: 8), "No sheet for the title")
+        photo("120e-meeting-title")
+        press(app.navigationBars.buttons["Cancel"].firstMatch, "Cancel")
+        bar("native-back")
+
+        press(scroll(to: "Weekly sync"), "Weekly sync")
+        XCTAssertTrue(any("meeting-start").waitForExistence(timeout: 8), "Nothing starts the meeting")
+        photo("121-meeting-ready")
+        press(any("meeting-write"), "the empty notes")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the notes")
+        text.typeText("Agenda\nBudget")
+        pause(1)
+        XCTAssertTrue((text.value as? String ?? "").contains("Agenda\nBudget"), "The notes were not written")
+        photo("121b-meeting-written")
+        tab("Home")
+
+        let note = any("form-text")
+        let type = {
+            self.app.buttons["native-speak"].firstMatch.press(forDuration: 1)
+            self.press(self.app.buttons["Type an idea"].firstMatch, "Type an idea")
+            XCTAssertTrue(note.waitForExistence(timeout: 8), "No sheet for the note")
+        }
+        type()
+        photo("122-note")
+        note.typeText("Buy lemons")
+        press(any("form-attach"), "Add a photo or file")
+        photo("122b-note-attach")
+        dismissMenu("Files")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        XCTAssertTrue(note.waitForNonExistence(timeout: 8), "The sheet stays")
+        type()
+        XCTAssertTrue((note.value as? String ?? "").contains("Buy lemons"), "The note was lost")
+        press(any("form-save"), "Save")
+        XCTAssertTrue(app.staticTexts["Saved on this device"].waitForExistence(timeout: 15), "The note was not saved")
+        photo("122c-note-saved")
+        press(app.navigationBars.buttons["Done"].firstMatch, "Done")
+        type()
+        press(named("Record a voice note"), "Record a voice note")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
+        if allow.waitForExistence(timeout: 4) { allow.tap() }
+        pause(2.5)
+        photo("123-note-recording")
+        let stop = any("native-recording-action")
+        if stop.exists { press(stop, "Stop"); pause(1.5); photo("123b-note-kept") }
+    }
+
+    /// A whiteboard: seen whole, drawn on with a finger, pushed with two, an object chosen, coloured, written in and moved.
+    func testBoard() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let objects = app.descendants(matching: .any).matching(identifier: "board-object")
+        tab("Search")
+        app.searchFields.firstMatch.typeText("Studio sketch")
+        pause(1.5)
+        row("Studio sketch")
+        XCTAssertTrue(any("board-field").waitForExistence(timeout: 15), "The board is not drawn by SwiftUI")
+        XCTAssertTrue(app.buttons["board-tool-pen"].firstMatch.waitForExistence(timeout: 8), "No tools")
+        pause(1.5)
+        photo("A0-board")
+        XCTAssertEqual(objects.count, 7, "Not every object of the board is there")
+
+        press(app.buttons["board-tool-pen"].firstMatch, "the pen")
+        photo("A1-board-pen")
+        press(app.buttons["board-ink-red"].firstMatch, "Red")
+        let field = any("board-field"), at = { (x: CGFloat, y: CGFloat) in field.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        at(0.2, 0.1).press(forDuration: 0.05, thenDragTo: at(0.75, 0.16))
+        pause(1.5)
+        XCTAssertEqual(objects.count, 8, "The stroke did not reach the board")
+        photo("A2-board-stroke")
+        press(app.buttons["board-undo"].firstMatch, "Undo")
+        XCTAssertEqual(objects.count, 7, "Undo left the stroke")
+        press(app.buttons["board-redo"].firstMatch, "Redo")
+        XCTAssertEqual(objects.count, 8, "Redo did not bring it back")
+        field.pinch(withScale: 2, velocity: 2)
+        pause(1)
+        photo("A3-board-close")
+        XCTAssertEqual(objects.count, 8, "Two fingers drew something")
+        press(app.buttons["board-fit"].firstMatch, "Fit")
+
+        press(app.buttons["board-tool-select"].firstMatch, "Select")
+        let note = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'board-object' AND label CONTAINS 'Van at 8'")).firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "The note has no name")
+        press(note, "the note")
+        XCTAssertTrue(any("board-selection").waitForExistence(timeout: 5), "A tap does not choose")
+        photo("A4-board-chosen")
+        press(app.buttons["board-fill-blue"].firstMatch, "Blue")
+        let before = note.frame
+        note.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.05, thenDragTo: at(0.5, 0.6))
+        pause(1.5)
+        XCTAssertGreaterThan(note.frame.midY, before.midY + 20, "The note did not follow the finger")
+        photo("A5-board-moved")
+        press(app.buttons["board-do-text"].firstMatch, "Edit text")
+        let writer = app.textViews["board-writer"].firstMatch
+        XCTAssertTrue(writer.waitForExistence(timeout: 5), "No field for the text")
+        writer.typeText(" today")
+        photo("A6-board-writing")
+        press(app.buttons["board-done"].firstMatch, "Done")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Mia today'")).firstMatch.waitForExistence(timeout: 5), "The text was lost")
+        photo("A7-board-written")
+
+        press(app.buttons["board-more"].firstMatch, "Board options")
+        press(app.buttons["Present frames"].firstMatch, "Present frames")
+        XCTAssertTrue(app.buttons["board-present-end"].firstMatch.waitForExistence(timeout: 5), "No way out of the slides")
+        pause(1)
+        photo("A8-board-present")
+        press(app.buttons["board-present-end"].firstMatch, "Stop presenting")
+        bar("native-back")
+        XCTAssertFalse(any("board-field").isHittable, "Back does not lead away from the board")
     }
 }

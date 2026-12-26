@@ -24,6 +24,39 @@ const edit = (s: WorkspaceStore, from: number, to: number, insert: string, forwa
 const three = () => make([blk("a", "text", "b:P", "a0", { text: "One" }), blk("b", "heading2", "b:P", "a1", { text: "Two" }), blk("c", "bulletedList", "b:P", "a2", { text: "Three" }), blk("d", "bulletedList", "b:c", "a0", { text: "Child" })]);
 
 describe("flache Seite", () => {
+  it("zeigt ein Ergebnis statt seines Codes und verbindet beides nie mit dem Absatz daneben", () => {
+    const s = make([blk("a", "text", "b:P", "a0", { text: "One" }), blk("m", "code", "b:P", "a1", { text: "graph TD\nA-->B", props: { language: "mermaid" } }), blk("b", "text", "b:P", "a2", { text: "Two" }), blk("e", "text", "b:P", "a3", { text: "" }),
+      blk("h", "code", "b:P", "a4", { text: "<b>Hi</b>", props: { language: "html" } }), blk("c", "code", "b:P", "a5", { text: "<i>raw</i>", props: { language: "html", codeView: "code" } })]);
+    expect(text(s)).toBe("One\n\uFFFC\nTwo\n\n\uFFFC\n<i>raw</i>\n");
+    // ⌫ vor „Two“ und ⌦ hinter „One“: Der Code bleibt, was er ist.
+    edit(s, 5, 6, "");
+    edit(s, 3, 4, "", true);
+    expect(plainText(s.blocks.get("m")!.text)).toBe("graph TD\nA-->B");
+    expect(text(s)).toBe("One\n\uFFFC\nTwo\n\n\uFFFC\n<i>raw</i>\n");
+    // Der leere Absatz vor einem Ergebnis geht weg; über es hinweg fällt es ganz.
+    edit(s, 10, 11, "");
+    expect(text(s)).toBe("One\n\uFFFC\nTwo\n\uFFFC\n<i>raw</i>\n");
+    edit(s, 2, 7, "");
+    expect(text(s)).toBe("Onwo\n\uFFFC\n<i>raw</i>\n");
+  });
+
+  it("klappt auf Wunsch auf und zu, ohne die Seite zu ändern", () => {
+    const s = make([blk("t", "toggle", "b:P", "a0", { text: "More" }), blk("k", "text", "b:t", "a0", { text: "Inside" }), blk("o", "toggle", "b:P", "a1", { text: "Open", props: { isOpen: true } }), blk("l", "text", "b:o", "a0", { text: "Seen" })]);
+    const as = (open?: (b: Block) => boolean | undefined) => cmd.flatPage(s, "P", undefined, open).map((l) => l.id);
+    expect(as()).toEqual(["t", "o", "l"]);
+    expect(as((b) => (b.id === "t" ? true : undefined))).toEqual(["t", "k", "o", "l"]);
+    expect(as(() => false)).toEqual(["t", "o"]);
+    expect(as()).toEqual(["t", "o", "l"]);
+  });
+
+  it("zeigt unter einer Kopie den Inhalt des Originals, jeden Block nur einmal, und die Vorlage eines Knopfs gar nicht", () => {
+    const s = make([blk("q", "page", "w", "a1"), blk("o", "syncedBlock", "b:q", "a0", { props: { syncSource: "o" } }), blk("x", "text", "b:o", "a0", { text: "Shared" }),
+      blk("s", "syncedBlock", "b:P", "a0", { props: { syncSource: "o" } }), blk("s2", "syncedBlock", "b:P", "a1", { props: { syncSource: "o" } }), blk("n", "button", "b:P", "a2"), blk("k", "text", "b:n", "a0", { text: "Template" })]);
+    expect(shape(s)).toEqual(["syncedBlock: ", "  text: Shared", "syncedBlock: ", "button: "]);
+    edit(s, 2, 2, "Now ");
+    expect(plainText(s.blocks.get("x")!.text)).toBe("Now Shared");
+  });
+
   it("bildet Zeilen, Umbrüche und Blöcke ohne Text ab", () => {
     const s = make([blk("a", "text", "b:P", "a0", { text: "One\nmore" }), blk("i", "divider", "b:P", "a1"), blk("t", "toggle", "b:P", "a2", { text: "Closed" }), blk("h", "text", "b:t", "a0", { text: "hidden" })]);
     expect(text(s)).toBe("One\u2028more\n\uFFFC\nClosed\n");
@@ -77,6 +110,64 @@ describe("flache Seite", () => {
     edit(make([]), 0, 0, "First");
   });
 
+  it("stellt Spalten untereinander und lässt Text in seiner Spalte", () => {
+    const cols = () => make([
+      blk("a", "text", "b:P", "a0", { text: "Top" }), blk("L", "columnList", "b:P", "a1"), blk("c1", "column", "b:L", "a0"), blk("c2", "column", "b:L", "a1"),
+      blk("x", "text", "b:c1", "a0", { text: "One" }), blk("y", "text", "b:c1", "a1", { text: "Two" }), blk("z", "text", "b:c2", "a0", { text: "Right" }), blk("k", "bulletedList", "b:z", "a0", { text: "Kid" }),
+      blk("e", "text", "b:P", "a2", { text: "End" }),
+    ]);
+    const at = (s: WorkspaceStore, id: string) => s.blocks.get(id)?.parent;
+    const col = (s: WorkspaceStore, id: string) => s.children("b:" + id).map((c) => plainText(s.blocks.get(c)!.text));
+    expect(text(cols())).toBe("Top\nOne\nTwo\nRight\nKid\nEnd\n");
+    // ⌫ am Anfang der zweiten Spalte und ⌦ am Ende der ersten: nichts wandert, die Marke bleibt.
+    let s = cols();
+    expect(edit(s, 11, 12, "")).toBe(12);
+    expect(edit(s, 11, 12, "", true)).toBe(11);
+    expect(edit(s, 3, 4, "")).toBe(4);
+    expect(text(s)).toBe(text(cols()));
+    // Return und Tippen am Rand der Spalte bleiben in ihr.
+    expect(edit(s, 11, 11, "\n")).toBe(12);
+    edit(s, 12, 12, "New");
+    expect(col(s, "c1")).toEqual(["One", "Two", "New"]);
+    expect(col(s, "c2")).toEqual(["Right"]);
+    // Über den Rand gelöscht: Beide Hälften bleiben, wo sie sind; Getipptes kommt an den Anfang der Auswahl.
+    s = cols();
+    expect(edit(s, 9, 14, "!")).toBe(10);
+    expect(col(s, "c1")).toEqual(["One", "T!"]);
+    expect(col(s, "c2")).toEqual(["ght"]);
+    s.undo();
+    expect(text(s)).toBe(text(cols()));
+    // Die zweite Spalte ganz weg: Übrig bleibt keine Liste mit nur einer Spalte, der Unterpunkt war nicht gewählt.
+    edit(s, 11, 17, "");
+    expect(text(s)).toBe("Top\nOne\nTwo\nKid\nEnd\n");
+    expect(at(s, "k")).toBe("b:c2");
+    s = cols();
+    edit(s, 11, 21, "");
+    expect(text(s)).toBe("Top\nOne\nTwo\nEnd\n");
+    expect([at(s, "x"), at(s, "y"), s.blocks.has("L"), s.blocks.has("c1")]).toEqual(["b:P", "b:P", false, false]);
+    // Davor bis dahinter ist eine gewöhnliche Auswahl.
+    s = cols();
+    edit(s, 1, 23, "");
+    expect(text(s)).toBe("Tnd\n");
+    expect(s.blocks.has("L")).toBe(false);
+    // Ein leerer Absatz am Anfang der Spalte geht mit ⌫, eine leere Spalte mit ihm.
+    s = cols();
+    cmd.outdentBlocks(s, ["k"]);
+    edit(s, 12, 17, "");
+    expect(edit(s, 11, 12, "")).toBe(11);
+    expect(col(s, "c2")).toEqual(["Kid"]);
+    cmd.replaceText(s, { blockId: "k", from: 0, to: 3 }, "");
+    edit(s, 11, 12, "");
+    expect(s.blocks.get("k")!.type).toBe("text");
+    edit(s, 11, 12, "");
+    expect(text(s)).toBe("Top\nOne\nTwo\nEnd\n");
+    expect(s.blocks.has("L")).toBe(false);
+    // Alles in den Spalten gewählt: gemeint sind die Spalten.
+    s = cols();
+    expect(cmd.flatRoots(s, cmd.flatPage(s, "P"), ["x", "y", "z", "k"])).toEqual(["L"]);
+    expect(cmd.flatRoots(s, cmd.flatPage(s, "P"), ["x", "y"])).toEqual(["x", "y"]);
+  });
+
   it("fügt mehrere Absätze als Absätze ein", () => {
     const s = make([blk("a", "text", "b:P", "a0", { text: "ab" })]);
     edit(s, 1, 1, "1\n2");
@@ -94,12 +185,24 @@ describe("flache Seite", () => {
         recs.push(blk(id, type, "b:" + parent, "a" + String(i).padStart(2, "0"), type === "divider" ? {} : { text: "w".repeat(rnd(3)) + String.fromCharCode(97 + i), ...(type === "toggle" ? { props: { isOpen: true } } : {}) }));
         if (!["divider", "heading1"].includes(type)) nest.push(id);
       }
-      const s = make(recs), old = text(s), lines = cmd.flatPage(s, "P");
+      // Jede dritte Seite steht in Spalten, jede sechste in Spalten in einer Spalte.
+      if (round % 3 === 0) {
+        const outer = round % 6 === 0;
+        recs.push(blk("L", "columnList", outer ? "b:C" : "b:P", "a045"), blk("L1", "column", "b:L", "a0"), blk("L2", "column", "b:L", "a1"));
+        if (outer) recs.push(blk("O", "columnList", "b:P", "a045"), blk("C", "column", "b:O", "a0"), blk("D", "column", "b:O", "a1"), blk("dd", "text", "b:D", "a0", { text: "z" }));
+        for (const r of recs) if (r.kind === "block" && r.data.parent === "b:P" && !["L", "O"].includes(r.data.id)) (r.data as { parent: string }).parent = rnd(3) === 0 ? "b:P" : "b:L" + (1 + rnd(2));
+        for (const c of ["L1", "L2"]) if (!recs.some((r) => r.kind === "block" && r.data.parent === "b:" + c)) recs.push(blk("f" + c, "text", "b:" + c, "a0", { text: "q" }));
+      }
+      const s = make(recs), old = text(s), room = (id: string): string => { const p = s.blocks.get(id)!.parent.slice(2), b = s.blocks.get(p); return !b || b.type === "column" || b.type === "page" ? p : room(p); };
+      const rooms = new Map(cmd.flatPage(s, "P").map((l) => [l.id, room(l.id)])), lines = cmd.flatPage(s, "P");
       const from = rnd(old.length), to = from + 2 + rnd(old.length - from);
       if (to > old.length) continue;
       edit(s, from, to, "");
       const letters = (t: string) => [...t.replaceAll("\n", "")].join("");
       expect(letters(text(s)), `${round}: ${JSON.stringify(old)} ${from}-${to}\n${lines.map((l) => l.depth + l.block.type).join(" ")}`).toBe(letters(old.slice(0, from) + old.slice(to)));
+      // Keine leere Spalte, keine Liste mit nur einer, und was noch in einer Spalte steht, steht in seiner.
+      for (const b of s.blocks.values()) if (/^column/.test(b.type)) expect(s.children("b:" + b.id).length, `${round}: ${b.id}`).toBeGreaterThan(b.type === "column" ? 0 : 1);
+      for (const l of cmd.flatPage(s, "P")) if (rooms.has(l.id) && s.blocks.has(rooms.get(l.id)!)) expect(room(l.id), `${round}: ${l.id}`).toBe(rooms.get(l.id));
       s.undo();
       expect(text(s)).toBe(old);
     }
