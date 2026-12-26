@@ -248,7 +248,7 @@ export function nativeSeat(part: NativePart, model: unknown): string | undefined
   }
 }
 
-const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object; seat: string | undefined }>();
+const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object; seat: string | undefined; failed?: () => void; /** Die Hülle konnte diesen Stand nicht lesen. */ refused?: true }>();
 /** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
 export const sendPart = (part: NativePart | "text" | "turns" | "net" | "objects", model: unknown, failed?: () => void) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => failed?.()); };
 
@@ -282,8 +282,15 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
     // Die nächste Freigabe rückt an dieselbe Stelle: Der neue Besitzer übernimmt, bevor der alte geht.
     const handlers: NativeHandlers = new Proxy({}, { get: (_, name: string) => (...values: unknown[]) => run(name, values) });
     const old = parts.get(part);
-    parts.set(part, { sent: next, on: handlers, owner, seat });
-    if (old?.sent !== next) sendPart(part, JSON.parse(next), () => refused());
+    parts.set(part, { sent: next, on: handlers, owner, seat, failed: () => refused() });
+    if (old?.sent === next && !old.refused) return;
+    // Die Antwort braucht ihre Zeit. Sie gilt nur dem Stand, den sie meint, und wer ihn dann zeigt, erfährt es.
+    sendPart(part, JSON.parse(next), () => {
+      const now = parts.get(part);
+      if (now?.sent !== next) return;
+      now.refused = true;
+      now.failed?.();
+    });
   }, [part, next, owner, seat]);
   const shown = !!next;
   // Folgt im selben Augenblick ein anderer Besitzer, geht der Teil nur über: Ein Blatt schlösse sich sonst und käme neu.
@@ -315,6 +322,17 @@ export function afterTick(run: () => unknown) {
   document.addEventListener("visibilitychange", now);
 }
 
+/** Zeilen, deren Haken gerade dasteht. */
+const ticking = new Set<string>();
+/** Der Haken einer Zeile, `afterTick`. Bis er gilt, bewirkt dieselbe Zeile ihn kein zweites Mal, auch nicht mit einem Wischen. */
+export function tickRow(id: string, run: () => unknown) {
+  if (ticking.has(id)) return;
+  ticking.add(id);
+  afterTick(() => { ticking.delete(id); run(); });
+}
+/** Erledigt eine Zeile, wie der Haken davor: So heißt die Handlung bei Aufgaben (`done`) und in Datenbanken (`check`). */
+const finishes = (action: string) => action === "done" || action === "check";
+
 /** Zeilen und was sie tun, an einer Stelle geschrieben: `row` merkt sich die Handlung zur Kennung. */
 export function nativeRows() {
   const taps = new Map<string, () => unknown>(), acts = new Map<string, (value?: string) => unknown>(), checks = new Map<string, () => unknown>();
@@ -322,12 +340,12 @@ export function nativeRows() {
     row(row: Omit<NativeRow, "actions">, tap: () => unknown, actions: readonly (NativeAction & { run: (value?: string) => unknown })[] = []): NativeRow {
       taps.set(row.id, tap);
       for (const a of actions) acts.set(row.id + "\n" + a.id, a.run);
-      const done = row.lead && "check" in row.lead ? actions.find((a) => a.leaves) : undefined;
+      const done = row.lead && "check" in row.lead ? actions.find((a) => finishes(a.id)) : undefined;
       if (done) checks.set(row.id, () => done.run());
       return { ...row, ...(actions.length ? { actions: actions.map(({ run: _, edge, ...a }) => ({ ...a, ...(edge && phoneGestures.get() !== "off" ? { edge } : {}) })) } : {}) };
     },
-    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string, value?: string) => { acts.get(id + "\n" + action)?.(value); },
-      /** Das Kästchen vor der Zeile. */ check: (id: string) => { const run = checks.get(id); if (run) afterTick(run); } },
+    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string, value?: string) => { if (!(ticking.has(id) && finishes(action))) acts.get(id + "\n" + action)?.(value); },
+      /** Das Kästchen vor der Zeile. */ check: (id: string) => { const run = checks.get(id); if (run) tickRow(id, run); } },
   };
 }
 

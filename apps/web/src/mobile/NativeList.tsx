@@ -9,7 +9,7 @@ import { BasedButton } from "@based/ui/astryx";
 import { editorClient } from "../editorSlot.js";
 import { FIELD } from "./NativeFields.js";
 import { picture } from "./nativePicture.js";
-import { afterTick, nativeRows, useNativePart, type NativeAction, type NativeChoice, type NativeNote, type NativeSection } from "./nativeScreens.js";
+import { nativeRows, tickRow, useNativePart, type NativeAction, type NativeChoice, type NativeNote, type NativeSection } from "./nativeScreens.js";
 import { checkLead, nativeViews } from "./nativeViews.js";
 import { systemSymbol } from "./systemSymbols.js";
 
@@ -75,7 +75,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
     ...rows.on,
     view: list.onView, tool: (id: string, value?: string) => list.tools.find((t) => t.id === id)?.run(value ?? ""), search: list.onSearch,
     tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id), button: (note: string, pressed: string) => frame.onNote?.(note, pressed),
-    check: (id: string, done: boolean) => { const run = list.onCheck; afterTick(() => run(id, done)); }, cell: list.onCell, toggle: list.onToggle, more: (cell?: string) => list.onMore(cell || undefined), note: () => note?.run(),
+    check: (id: string, done: boolean) => { const run = list.onCheck; tickRow(id, () => run(id, done)); }, cell: list.onCell, toggle: list.onToggle, more: (cell?: string) => list.onMore(cell || undefined), note: () => note?.run(),
     // `true`: Die Zeile ist angelegt. Sonst behält die Hülle, was geschrieben wurde.
     add: (title: string, groupID: string, top?: boolean) => { if (list.locked || !title.trim()) return false; list.onAdd(title.trim(), groupID, top === true); return true; },
     // Eine Karte kann noch in der Luft sein, wenn die Datenbank gesperrt wird.

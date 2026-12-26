@@ -72,7 +72,7 @@ export function NativeCalendar(p: NativeCalendarProps) {
     ]);
   };
   const taskRow = (t: DayTask) => rows.row({
-    id: "task:" + t.rowID, title: t.title || "Untitled", detail: t.list, lead: { check: true },
+    id: "task:" + t.rowID, title: t.title || "Untitled", detail: t.list, lead: p.onFinish ? { check: true } : { state: "open" },
     ...(t.overdue ? { end: dueDate(t), tone: "danger" as const } : t.allDay ? {} : { end: clock(t.dueMs) }),
   }, () => p.onTask(t), p.onFinish ? [{ id: "done", label: "Complete", symbol: "checkmark.circle", edge: "leading", leaves: true, run: () => p.onFinish!(t) }] : []);
 

@@ -324,9 +324,9 @@ private struct WholeRow: View {
             }
             Button { store.tap(.calendar, row) } label: {
                 HStack(spacing: 6) {
-                    if row.lead?.check == true, narrow { Image(systemName: "circle").font(.caption2).foregroundStyle(Palette.quiet) }
+                    if row.lead != nil, narrow { Image(systemName: "circle").font(.caption2).foregroundStyle(Palette.quiet) }
                     Text(row.title).font(narrow ? .caption.weight(.medium) : .footnote.weight(.medium)).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
-                    if !narrow, let end = row.end, row.lead?.check == true { Text(end).font(.caption).monospacedDigit().foregroundStyle(row.tone == "danger" ? Palette.danger : Palette.quiet) }
+                    if !narrow, let end = row.end, row.lead != nil { Text(end).font(.caption).monospacedDigit().foregroundStyle(row.tone == "danger" ? Palette.danger : Palette.quiet) }
                 }
                 .padding(.horizontal, narrow ? 5 : 10).frame(minHeight: narrow ? 26 : 36)
                 .background(Color(uiColor: row.tint.flatMap { Palette.grounds[$0] } ?? Palette.wellColor), in: RoundedRectangle(cornerRadius: 7, style: .continuous))

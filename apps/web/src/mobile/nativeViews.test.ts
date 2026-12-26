@@ -27,6 +27,30 @@ describe("Ein Haken", () => {
     expect(run).toHaveBeenCalledTimes(1);
     vi.useRealTimers();
   });
+  it("schließt ab, auch wenn davor etwas anderes die Zeile verschwinden lässt (P1-002)", () => {
+    vi.useFakeTimers();
+    const run = vi.fn(), archive = vi.fn(), rows = nativeRows();
+    rows.row({ id: "r", title: "Task", lead: { check: true } }, none, [{ id: "archive", label: "Archive", leaves: true, run: archive }, { id: "done", label: "Complete", leaves: true, run }]);
+    rows.on.check("r");
+    vi.advanceTimersByTime(400);
+    expect([run, archive].map((f) => f.mock.calls.length)).toEqual([1, 0]);
+    vi.useRealTimers();
+  });
+  it("und ein Wischen gleich danach erledigen die Zeile einmal (P1-003)", () => {
+    vi.useFakeTimers();
+    const run = vi.fn(), later = vi.fn(), task = () => { const rows = nativeRows(); rows.row({ id: "r", title: "Task", lead: { check: true } }, none, [{ id: "later", label: "Later", run: later }, { id: "done", label: "Complete", leaves: true, run }]); return rows; };
+    task().on.check("r");
+    vi.advanceTimersByTime(100);
+    // Inzwischen wurde neu gezeichnet: neue Zeilen, dieselbe Kennung.
+    const rows = task();
+    rows.on.action("r", "done");
+    rows.on.action("r", "later");
+    vi.advanceTimersByTime(400);
+    expect([run, later].map((f) => f.mock.calls.length)).toEqual([1, 1]);
+    rows.on.action("r", "done");
+    expect(run).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
   it("wartet nicht, wenn die App verschwindet, und gilt nur einmal", () => {
     vi.useFakeTimers();
     const run = vi.fn();
