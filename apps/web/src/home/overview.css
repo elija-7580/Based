@@ -132,13 +132,13 @@ html:not([data-phone]) .home {
   .home-request { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
   .home-request .home-section-head { margin-block-end: 0; }
   .home-request .stage-item { margin-inline: 0; padding-block: 0; }
-  .home-needs ul { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
-  .home-needs li { cursor: pointer; }
-  .home-needs li + li { border-block-start: 1px solid var(--line); }
-  .home-needs .based-approval, .home-needs .based-approval-actions { flex-wrap: nowrap; }
+  .home-needs > ul { list-style: none; margin: var(--space-1) 0 0; padding: 0; }
+  .home-needs > ul > li { cursor: pointer; }
+  .home-needs > ul > li + li { border-block-start: 1px solid var(--line); }
+  .home-needs li > .based-approval, .home-needs li > .based-approval .based-approval-actions { flex-wrap: nowrap; }
   /* Die Zeile reicht so weit wie „Projects“, die Knöpfe bleiben bei ihrer Bitte. */
-  .home-needs .based-approval { min-height: var(--space-8); max-width: 46rem; }
-  .home-needs .based-approval-text { flex-basis: 0; }
+  .home-needs li > .based-approval { min-height: var(--space-8); max-width: 46rem; }
+  .home-needs li > .based-approval .based-approval-text { flex-basis: 0; }
   /* Rechts bündig mit „Projects“ darunter (Elijá 26.12.2026: leerer Streifen neben der Agenda); die Linie je Zeile führt zum Knopf. */
   .home-needs { container: needs / inline-size; }
   .home-needs-more { display: block; margin-inline-start: var(--space-4); }
@@ -162,9 +162,9 @@ html:not([data-phone]) .home .home-preview-title { font-size: var(--type-greetin
 /* Schmale Mitte: niemand erlaubt etwas, das er nicht lesen kann. Titel und Wunsch behalten die ganze Breite, die Antwort
    steht darunter, bündig mit dem Text. */
 @container needs (max-width: 26rem) {
-  html:not([data-phone]) .home .home-needs .based-approval { display: grid; grid-template-columns: auto minmax(0, 1fr); }
-  html:not([data-phone]) .home .home-needs .based-approval-text + * { grid-column: 2; justify-self: start; }
-  html:not([data-phone]) .home .home-needs :is(.based-approval-title, .based-approval-detail) { white-space: normal; }
+  html:not([data-phone]) .home .home-needs li > .based-approval { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  html:not([data-phone]) .home .home-needs li > .based-approval .based-approval-text + * { grid-column: 2; justify-self: start; }
+  html:not([data-phone]) .home .home-needs li > .based-approval :is(.based-approval-title, .based-approval-detail) { white-space: normal; }
 }
 /* Schmale Agenda: bei Aufgaben und Terminen bekommt der Titel den Platz; woher sie kommen, liest der Vorleser weiter und zeigt die
    Vorschau. Bei allem anderen („Failed · …“) bleibt vom zweiten Text immer das erste Wort lesbar. */
@@ -240,3 +240,17 @@ html[data-phone] .home .home-dock:not([data-focus], :has([aria-expanded="true"])
 html[data-phone] .home .home-dock .home-planner { display: var(--dock-planner, flex); }
 html[data-phone] .home:not([data-selected]) .home-main > :is(.work-views, .home-list, .home-empty, .home-keys) { order: 2; }
 html[data-phone] .home:not([data-selected]) .home-side { order: 1; }
+/* Zwei Spalten, die rollen: ihr Balken stand als Strich mitten auf der Seite. Er erscheint, solange gerollt oder er
+   selbst angefasst wird (`data-rolling` setzt Home.tsx); oben läuft der Inhalt weich aus, statt angeschnitten zu stehen (Elijá 26.12.2026). */
+html:not([data-phone]) .home :is(.home-side, .home-list):not([data-rolling])::-webkit-scrollbar-thumb:not(:hover, :active) { background-color: transparent; }
+html:not([data-phone]) .home .home-top { position: relative; z-index: 1; }
+html:not([data-phone]) .home .home-top::after { content: ""; position: absolute; inset-inline: 0; top: 100%; height: var(--space-4); background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+/* Aufgeklappt in „Needs you“: Überschrift und Antwort an der Stelle der Zeile, Projekte bleiben darunter stehen. */
+html:not([data-phone]) .home .home-side { scroll-padding-block: var(--space-4) calc(var(--home-dock-height, 8rem) + var(--space-5)); }
+html:not([data-phone]) .home .home-needs > ul > .home-needs-open { cursor: auto; max-width: 46rem; padding-block: var(--space-2) var(--space-4); }
+html:not([data-phone]) .home .home-preview[data-inline] { max-width: none; min-height: 0; margin: 0; gap: var(--space-1); overflow: visible; }
+html:not([data-phone]) .home .home-preview[data-inline] .home-preview-title { flex: 1; min-width: 0; font-size: var(--type-ui-size); font-weight: var(--weight-heading); letter-spacing: normal; text-wrap: pretty; }
+html:not([data-phone]) .home .home-preview[data-inline] > :not(.home-preview-head) { max-width: 46rem; }
+.task-bare, .task-bare .phase { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.task-bare { max-width: 46rem; overflow-wrap: anywhere; }
+.task-bare .task-actions { flex-wrap: wrap; }

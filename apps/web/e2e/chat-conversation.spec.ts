@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Gesprächsführung nach Odysseus (14. 12. 2026): Nachricht bearbeiten (↑ und Knopf), Antwort neu schreiben mit
-// Fassungen, Slash-Befehle (/rename, /compact), Anheften in der Liste. Fotos: docs/design/screens/web-chat-actions-*.png
+// Fassungen, Slash-Befehle (/rename, /compact), Anheften in der Liste. Fotos: test-results/screens/web-chat-actions-*.png
 // (nur mit BASED_SCREENSHOTS=1).
 import { expect, test, type Page } from "@playwright/test";
 
@@ -217,7 +217,7 @@ test("/research ohne Frage erklärt sich; /remember speichert; Skill aus einer A
   await expect(panel(page).getByTestId("skill-chip")).toHaveAttribute("data-skill", "Packing list");
 });
 
-// Fotos für docs/design/screens (nur mit BASED_SCREENSHOTS=1, Chromium): drei Größen, hell und dunkel.
+// Fotos für test-results/screens (nur mit BASED_SCREENSHOTS=1, Chromium): drei Größen, hell und dunkel.
 test("Screenshots web-chat-actions-*", async ({ page, browserName }) => {
   test.skip(!process.env.BASED_SCREENSHOTS || browserName !== "chromium", "nur auf Wunsch");
   test.setTimeout(180_000);
@@ -246,7 +246,7 @@ test("Screenshots web-chat-actions-*", async ({ page, browserName }) => {
       await input(page).fill("/");
       await page.mouse.move(0, 0);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-chat-actions-${theme}-${w}.png` });
+      await page.screenshot({ path: `test-results/screens/web-chat-actions-${theme}-${w}.png` });
       await input(page).fill("");
     }
   }
@@ -272,7 +272,7 @@ test("Screenshots web-chat-research-*", async ({ page, browserName }) => {
       await expect(answers(page).first()).toContainText("Sources", { timeout: 10_000 });
       await page.mouse.move(0, 0);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-chat-research-${theme}-${w}.png` });
+      await page.screenshot({ path: `test-results/screens/web-chat-research-${theme}-${w}.png` });
     }
   }
 });

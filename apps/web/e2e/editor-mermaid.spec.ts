@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 // BSD-209: Mermaid-Vorschau unter einem Codeblock – „/Mermaid diagram“, Diagramm erscheint als Bild (gebündelt,
 // ohne Netz), Fehler in einem Satz, nach dem Neuladen wieder da, neu gezeichnet beim Umschalten hell/dunkel.
-// Bildschirmfotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-editor-mermaid-*.png.
+// Bildschirmfotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-editor-mermaid-*.png.
 
 const test = base.extend<{ page: Page }>({
   page: async ({ playwright, browserName, baseURL }, use) => {
@@ -145,7 +145,7 @@ test("Bildschirmfotos: Mermaid-Vorschau", async ({ page, browserName }) => {
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       await expect(editor(page).locator("[data-testid=mermaid-preview]").first()).toHaveAttribute("data-state", "ready", { timeout: 20_000 });
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-editor-mermaid-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-editor-mermaid-${w}x${h}-${theme}.png` });
     }
   }
 });

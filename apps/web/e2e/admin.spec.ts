@@ -17,7 +17,7 @@ const TOKEN = "e2e-admin-token-0123456789abcdef";
 const LOGIN = "owner@example.org";
 const PASSWORD = "correct horse battery";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 test.describe.configure({ mode: "serial" });
 
 let server: ChildProcess;
@@ -44,7 +44,7 @@ test.afterAll(async () => {
 });
 
 const SIZES = [[1280, 820], [900, 600], [1728, 1000]] as const;
-/** Drei Größen, hell und dunkel; mit BASED_SCREENSHOTS=1 schreibt Chromium die Bilder nach docs/design/screens. */
+/** Drei Größen, hell und dunkel; mit BASED_SCREENSHOTS=1 schreibt Chromium die Bilder nach test-results/screens. */
 async function shots(page: Page, name: string, browserName: string, themes: readonly ("light" | "dark")[] = ["light", "dark"]) {
   for (const theme of themes) {
     await page.emulateMedia({ colorScheme: theme });

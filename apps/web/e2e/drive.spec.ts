@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Bereich „Drive“ (Elija 11.12.2026): Dateien hochladen, Ordner, öffnen (PDF, Text, Bild), umbenennen, verschieben,
 // Stern, Papierkorb mit Zurückholen und endgültigem Löschen, Suche und Filter. Ohne Netz; die Dateien entstehen hier.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-drive-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-drive-<zustand>-<theme>-<breite>.png.
 
 /** Kleines gültiges PDF mit je einer Textzeile pro Seite. */
 function pdf(pages: string[]): Buffer {
@@ -57,7 +57,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-drive-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-drive-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }
@@ -126,7 +126,7 @@ for (const theme of ["light", "dark"] as const) {
     await row(page, "Offer 2026.pdf").getByRole("button", { name: "Actions for Offer 2026.pdf" }).click();
     await expect(menuItem(page, "Move to…")).toBeVisible();
     await page.waitForTimeout(200);
-    if (theme === "light" && process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-drive-menu-light-1280.png" });
+    if (theme === "light" && process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: "test-results/screens/web-drive-menu-light-1280.png" });
     await menuItem(page, "Move to…").click();
     await menuItem(page, "Contracts").click();
     await expect(toast(page)).toContainText("Moved to “Contracts”");
@@ -583,7 +583,7 @@ test("Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums", asy
   if (process.env.BASED_SCREENSHOTS) {
     await page.mouse.move(700, 500);
     await page.waitForTimeout(200);
-    await page.screenshot({ path: "../../docs/design/screens/web-drive-sidebar-light.png" });
+    await page.screenshot({ path: "test-results/screens/web-drive-sidebar-light.png" });
   }
 });
 

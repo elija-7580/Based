@@ -39,7 +39,7 @@ for (const theme of ["light", "dark"] as const) {
           if (!h.count.sameLine) wrong.push(`${name}: Anzahl nicht neben dem Titel`);
         }
       }
-      if (browserName === "chromium" && name !== "Library") await page.screenshot({ path: `../../docs/design/screens/web-elements-v11-head-${name.toLowerCase()}-${theme}.png` });
+      if (browserName === "chromium" && name !== "Library") await page.screenshot({ path: `test-results/screens/web-elements-v11-head-${name.toLowerCase()}-${theme}.png` });
     }
     expect(wrong).toEqual([]);
     // Settings behält den eigenen Titel über seinen Feldern (20 / 650)
