@@ -934,6 +934,7 @@ export function createApp(opts: AppOptions): App {
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,
+        appName: app ? app.name : undefined,
         registerEffect: (id, name, input) => ledger.record(id, device, name, effectInput(name, input)),
       };
       // Gewöhnliche Werkzeugaufrufe ohne den Umweg über das SDK (mcp-direct.ts); Rechte und Aufrufer wie unten.

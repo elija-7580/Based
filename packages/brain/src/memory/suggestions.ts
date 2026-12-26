@@ -21,6 +21,8 @@ export interface MemoryRecord {
   about?: string[];
   /** Etappe 7: der Agent, der sie gemerkt hat (Zeile „Saved by:“ im Rumpf); fehlt = du oder der Chat. */
   by?: string;
+  /** Name der verbundenen App, die sie über MCP gemerkt hat. */
+  app?: string;
 }
 
 export interface MemorySuggestion {
