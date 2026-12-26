@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -278,13 +279,13 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
 @Composable
 private fun Mentions(suggest: ComposeModel.Suggest, pick: (String) -> Unit) = Column(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.well)) {
     Column(Modifier.heightIn(max = 48.dp * 3).verticalScroll(rememberScrollState())) {
-        suggest.rows.forEach { row ->
+        suggest.rows.forEach { row -> key(row.id) { // The finger takes who it went down on, also when others arrive meanwhile.
             Row(Modifier.fillMaxWidth().press { pick(row.id) }.heightIn(min = 48.dp).padding(horizontal = 12.dp).semantics { testTag = "compose-suggestion" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 LeadView(row.lead)
                 Words(row.title, Modifier.weight(1f, false), lines = 1)
                 row.detail?.let { Words(it, style = Type.sub, color = palette.quiet, lines = 1) }
             }
-        }
+        } }
     }
     suggest.note?.let { Words(it, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), Type.foot, palette.quiet) }
 }

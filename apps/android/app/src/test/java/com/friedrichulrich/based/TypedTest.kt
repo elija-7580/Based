@@ -17,6 +17,9 @@ class TypedTest {
         assertEquals("b@y", leftOf("a@x.de,b@y", "a@x.de"))
         assertEquals("b@y", leftOf(" a@x.de; b@y", "a@x.de"))
         assertEquals("Lee", leftOf("Ann Lee", "Ann"))
+        // A suggestion is taken for all that was typed, a space in front of it too.
+        assertEquals("", leftOf(" ann", " ann"))
+        assertEquals("b@y", leftOf(" ann, b@y", " ann"))
     }
 
     @Test fun whoGoesOnWritingTheSameAddressKeepsIt() {
