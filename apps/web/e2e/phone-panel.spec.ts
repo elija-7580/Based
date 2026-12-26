@@ -257,7 +257,8 @@ test("Import und Export sind Blätter von iOS", async ({ page }) => {
   const format = await item(page, "Format", "form");
   expect(format).toMatchObject({ kind: "pick", detail: "ZIP with .md and .csv files, sub-pages in folders, assets/" });
   expect(format.choices!.map((c) => c.label)).toEqual(["Markdown", "HTML", "Based archive"]);
-  expect((await bars(page))!.covered).toBe(false);
+  await expect.poll(async () => (await bars(page))!.covered).toBe(false);
+  expect(await page.evaluate(() => (window as unknown as Shell).hid)).toBe(false);
   await act(page, "form", "set", format.id, choice(format, "Based archive"));
   const file = page.waitForEvent("download");
   await act(page, "form", "save");

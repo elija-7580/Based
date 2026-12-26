@@ -103,10 +103,13 @@ export function readRecording(doc: Document = document): BarRecording | undefine
 type Given = Pick<BarState, "tabs" | "tab" | "ask" | "speak" | "workspace" | "root" | "creates">;
 
 /** Hält die Leisten der Hülle auf dem Stand der Seite, bis die zurückgegebene Funktion läuft. */
+/** So lange (ms) darf ein Dialog brauchen, bis feststeht, ob iOS ihn zeichnet. Etwas mehr, als NativePanel.tsx sammelt. */
+const HOLD = 100;
+
 export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   const root = document.documentElement;
   const buttons = new Map<string, HTMLElement>();
-  let sent = "", frame = 0, misses = 0, again: ReturnType<typeof setTimeout> | undefined;
+  let sent = "", frame = 0, misses = 0, over = 0, again: ReturnType<typeof setTimeout> | undefined, late: ReturnType<typeof setTimeout> | undefined;
   // Je Knopf das Menü, das iOS dafür zuletzt geholt hat: Zwei Menüs dicht hintereinander vertauschen ihre Zeilen nicht.
   const open = new Map<string, readonly MenuEntry[]>();
   const send = () => {
@@ -119,6 +122,11 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
     if (head.screen?.startsWith("chat:")) { delete now.ask; delete now.speak; }
     if (head.screen === "search") { now.tab = "search"; delete now.ask; delete now.speak; }
     if (head.screen) root.dataset.nativeScreen = head.screen; else delete root.dataset.nativeScreen;
+    // Fast jeder Dialog wird gleich ein Blatt von iOS (NativePanel.tsx). Bis das feststeht, bleibt der Schirm: Sonst zuckte er für ein Bild weg.
+    if (head.covered && head.screen && !root.hasAttribute("data-bars-covered")) {
+      over ||= performance.now();
+      if (performance.now() - over < HOLD) { head.covered = false; clearTimeout(late); late = setTimeout(soon, HOLD); }
+    } else over = 0;
     // Unter einem Blatt verschwinden die Leisten; der Inhalt dahinter soll dabei nicht springen.
     if (head.covered !== root.hasAttribute("data-bars-covered")) {
       const css = getComputedStyle(root);
@@ -171,7 +179,7 @@ export function followBars(port: Port, given: () => Given, on: BarHandlers) {
   send();
   return { update: soon, stop() {
     quiet();
-    cancelAnimationFrame(frame); clearTimeout(again);
+    cancelAnimationFrame(frame); clearTimeout(again); clearTimeout(late);
     seen.disconnect(); theme.disconnect();
     document.removeEventListener("scroll", soon, { capture: true });
     document.removeEventListener("input", soon, { capture: true });
