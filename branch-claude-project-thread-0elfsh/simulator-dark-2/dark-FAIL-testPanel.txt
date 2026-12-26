@@ -1,0 +1,193 @@
+XCTAssertTrue failed - Connections is not drawn by SwiftUI
+Attributes: Application, 0x115766bc0, pid: 20402, label: 'Based'
+Element subtree:
+ →Application, 0x115766bc0, pid: 20402, label: 'Based'
+    Window (Main), 0x115766d00, {{0.0, 0.0}, {402.0, 874.0}}
+      Other, 0x115766e40, {{0.0, 0.0}, {402.0, 874.0}}
+        Other, 0x115766f80, {{0.0, 0.0}, {402.0, 874.0}}
+          Other, 0x1157670c0, {{0.0, 0.0}, {402.0, 874.0}}
+            Other, 0x115767200, {{0.0, 0.0}, {402.0, 874.0}}
+              NavigationBar, 0x115767340, {{0.0, 62.0}, {402.0, 54.0}}, identifier: 'Based.BarsPage'
+                Button, 0x115767480, {{20.0, 66.0}, {36.0, 36.0}}, identifier: 'native-back', label: 'Back'
+                StaticText, 0x1157675c0, {{168.0, 73.7}, {65.7, 20.7}}
+                Button, 0x115767700, {{346.0, 66.0}, {36.0, 36.0}}, identifier: 'native-More', label: 'More'
+              Other, 0x115767840, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x115767980, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x115767ac0, {{0.0, 0.0}, {402.0, 874.0}}
+                    Other, 0x115767c00, {{0.0, 0.0}, {402.0, 874.0}}
+                      Other, 0x115767d40, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x115767e80, {{0.0, 0.0}, {402.0, 116.0}}
+                        Other, 0x1154e5040, {{0.0, 0.0}, {402.0, 874.0}}
+                          CollectionView, 0x1154e5e00, {{0.0, 0.0}, {402.0, 874.0}}, identifier: 'panel-connections'
+                            Other, 0x1154e5f40, {{-16.0, -1632.0}, {434.0, 1874.0}}
+                            Other, 0x1154e6080, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x1154e61c0, {{0.0, 0.0}, {402.0, 170.8}}
+                              Other, 0x1154e6300, {{0.0, 733.2}, {402.0, 140.8}}
+                            Other, 0x1154e6440, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x1154e7700, {{0.0, 733.2}, {402.0, 140.8}}
+                                Image, 0x1154e7200, {{-120.0, 738.0}, {642.0, 272.0}}, identifier: 'AdditionalDimmingOverlay'
+                                Other, 0x1154e6580, {{0.0, 733.2}, {402.0, 140.8}}
+                                  Other, 0x1154e66c0, {{0.0, 733.2}, {402.0, 140.8}}
+                                Other, 0x1154e6800, {{0.0, 733.2}, {402.0, 140.8}}
+                                  Other, 0x1154e6e40, {{0.0, 733.2}, {402.0, 140.8}}
+                                  Other, 0x1154e6f80, {{0.0, 733.2}, {402.0, 140.8}}
+                            Cell, 0x1154e70c0, {{16.0, 116.0}, {370.0, 82.0}}
+                              Other, 0x1154e7480, {{16.0, 116.0}, {370.0, 82.0}}
+                                Other, 0x1154e7c00, {{16.0, 116.0}, {370.0, 82.0}}
+                                  Other, 0x1154e6a80, {{16.0, 116.0}, {370.0, 82.0}}
+                              Other, 0x1154e7ac0, {{16.0, 116.0}, {370.0, 82.0}}
+                                Other, 0x1154e7980, {{16.0, 116.0}, {370.0, 82.0}}
+                                  Other, 0x1154e7840, {{16.0, 116.0}, {370.0, 82.0}}
+                                    Other, 0x1154e6bc0, {{20.0, 122.0}, {362.0, 44.0}}
+                                    StaticText, 0x11576c000, {{20.0, 127.2}, {166.7, 33.7}}, label: 'Connections'
+                                    Button, 0x11576c140, {{294.0, 122.0}, {44.0, 44.0}}, identifier: 'panel-search', label: 'Search connections'
+                                      Image, 0x11576c280, {{294.0, 122.0}, {44.0, 44.0}}
+                                    Button, 0x11576c3c0, {{338.0, 122.0}, {44.0, 44.0}}, identifier: 'panel-options', label: 'View options'
+                                      Button, 0x11576c500, {{338.0, 122.0}, {44.0, 44.0}}
+                                        Image, 0x11576c640, {{338.0, 122.0}, {44.0, 44.0}}
+                                    StaticText, 0x11576c780, {{20.0, 168.0}, {175.7, 18.0}}, label: 'Nothing is connected yet.'
+                            Cell, 0x11576c8c0, {{16.0, 198.0}, {370.0, 44.0}}
+                              Other, 0x11576ca00, {{16.0, 198.0}, {370.0, 44.0}}
+                                Other, 0x11576cb40, {{16.0, 198.0}, {370.0, 44.0}}
+                                  Other, 0x11576cc80, {{16.0, 198.0}, {370.0, 44.0}}
+                              Other, 0x11576cdc0, {{16.0, 198.0}, {370.0, 44.0}}
+                                Other, 0x11576cf00, {{16.0, 198.0}, {370.0, 44.0}}
+                                  Other, 0x11576d040, {{16.0, 198.0}, {370.0, 44.0}}
+                                    SegmentedControl, 0x11576d180, {{16.0, 209.7}, {370.0, 31.0}}, identifier: 'tabs'
+                                      Button, 0x11576d2c0, {{16.0, 209.7}, {185.0, 32.0}}, label: 'All connections', Selected
+                                      Button, 0x11576d400, {{201.0, 209.7}, {185.0, 32.0}}, label: 'MCP servers'
+                            Other, 0x11576d540, {{-16.0, 262.0}, {434.0, 687.3}}
+                            Cell, 0x11576d680, {{16.0, 262.0}, {370.0, 38.0}}
+                              Other, 0x11576d7c0, {{16.0, 262.0}, {370.0, 38.0}}
+                              Other, 0x11576d900, {{16.0, 262.0}, {370.0, 38.0}}
+                                Other, 0x11576da40, {{16.0, 262.0}, {370.0, 38.0}}
+                                  Other, 0x11576db80, {{16.0, 262.0}, {370.0, 38.0}}
+                                    StaticText, 0x11576dcc0, {{16.0, 262.0}, {370.0, 38.0}}, label: 'Google'
+                            Cell, 0x11576de00, {{16.0, 300.0}, {370.0, 130.3}}
+                              Other, 0x11576df40, {{16.0, 300.0}, {370.0, 130.3}}
+                                Other, 0x11576e080, {{16.0, 300.0}, {370.0, 130.3}}
+                                  Other, 0x11576e1c0, {{16.0, 300.0}, {370.0, 130.3}}
+                              Other, 0x11576e300, {{16.0, 300.0}, {370.0, 130.3}}
+                                Other, 0x11576e440, {{16.0, 300.0}, {370.0, 130.3}}
+                                  Other, 0x11576e580, {{16.0, 300.0}, {370.0, 130.3}}
+                                    Image, 0x11576e6c0, {{35.0, 354.3}, {22.0, 22.0}}
+                                    StaticText, 0x11576e800, {{72.0, 315.0}, {43.3, 20.3}}, label: 'Gmail'
+                                    StaticText, 0x11576e940, {{72.0, 337.3}, {198.0, 78.0}}, label: 'Read, answer and send your Gmail in Mail. Calendar and Contacts can share the sign-in.'
+                                    Button, 0x11576ea80, {{281.3, 343.3}, {88.7, 44.0}}, label: 'Connect, Gmail'
+                            Cell, 0x11576ebc0, {{16.0, 430.3}, {370.0, 150.3}}
+                              Other, 0x11576ed00, {{16.0, 430.3}, {370.0, 150.3}}
+                                Other, 0x11576ee40, {{16.0, 430.3}, {370.0, 150.3}}
+                                  Other, 0x11576ef80, {{16.0, 430.3}, {370.0, 150.3}}
+                              Other, 0x11576f0c0, {{16.0, 430.3}, {370.0, 150.3}}
+                                Other, 0x11576f200, {{16.0, 430.3}, {370.0, 150.3}}
+                                  Other, 0x11576f340, {{16.0, 430.3}, {370.0, 150.3}}
+                                    Image, 0x11576f480, {{35.0, 494.7}, {22.0, 22.0}}
+                                    StaticText, 0x11576f5c0, {{71.8, 445.3}, {127.3, 20.3}}, label: 'Google Calendar'
+                                    StaticText, 0x11576f700, {{71.8, 467.7}, {201.7, 98.0}}, label: 'Your Google calendars in Calendar and on Home: read, add, change and delete events. Uses the Google sign-in of Gmail.'
+                                    Button, 0x11576f840, {{281.7, 483.7}, {88.7, 44.0}}, label: 'Connect, Google Calendar'
+                            Other, 0x11576f980, {{72.0, 429.3}, {298.0, 1.0}}
+                            Cell, 0x11576fac0, {{16.0, 580.7}, {370.0, 90.3}}
+                              Other, 0x11576fc00, {{16.0, 580.7}, {370.0, 90.3}}
+                                Other, 0x11576fd40, {{16.0, 580.7}, {370.0, 90.3}}
+                                  Other, 0x11576fe80, {{16.0, 580.7}, {370.0, 90.3}}
+                              Other, 0x115770000, {{16.0, 580.7}, {370.0, 90.3}}
+                                Other, 0x115770140, {{16.0, 580.7}, {370.0, 90.3}}
+                                  Other, 0x115770280, {{16.0, 580.7}, {370.0, 90.3}}
+                                    Image, 0x1157703c0, {{35.0, 614.7}, {22.0, 22.3}}
+                                    StaticText, 0x115770500, {{72.0, 595.7}, {128.0, 20.3}}, label: 'Google Contacts'
+                                    StaticText, 0x115770640, {{72.0, 618.0}, {174.3, 38.0}}, label: 'Sync your contacts with People in both directions.'
+                                    Button, 0x115770780, {{281.3, 604.0}, {88.7, 44.0}}, label: 'Connect, Google Contacts'
+                            Other, 0x1157708c0, {{72.0, 579.7}, {298.0, 1.0}}
+                            Cell, 0x115770a00, {{16.0, 671.0}, {370.0, 130.3}}
+                              Other, 0x115770b40, {{16.0, 671.0}, {370.0, 130.3}}
+                                Other, 0x115770c80, {{16.0, 671.0}, {370.0, 130.3}}
+                                  Other, 0x115770dc0, {{16.0, 671.0}, {370.0, 130.3}}
+                              Other, 0x115770f00, {{16.0, 671.0}, {370.0, 130.3}}
+                                Other, 0x115771040, {{16.0, 671.0}, {370.0, 130.3}}
+                                  Other, 0x115771180, {{16.0, 671.0}, {370.0, 130.3}}
+                                    Image, 0x1157712c0, {{35.0, 725.3}, {22.0, 22.0}}
+                                    StaticText, 0x115771400, {{72.0, 686.0}, {185.7, 20.3}}, label: 'Google Workspace tools'
+                                    StaticText, 0x115771540, {{72.0, 708.3}, {194.7, 78.0}}, label: 'Drive, Docs, Sheets, Slides, Gmail, Tasks and Calendar (create and change events) as tools for chat and agents.'
+                                    Button, 0x115771680, {{281.3, 714.3}, {88.7, 44.0}}, label: 'Connect, Google Workspace tools'
+                            Other, 0x1157717c0, {{72.0, 670.0}, {298.0, 1.0}}
+                            Cell, 0x115771900, {{16.0, 801.3}, {370.0, 130.3}}
+                              Other, 0x115771a40, {{16.0, 801.3}, {370.0, 130.3}}
+                                Other, 0x115771b80, {{16.0, 801.3}, {370.0, 130.3}}
+                                  Other, 0x115771cc0, {{16.0, 801.3}, {370.0, 130.3}}
+                              Other, 0x115771e00, {{16.0, 801.3}, {370.0, 130.3}}
+                                Other, 0x115771f40, {{16.0, 801.3}, {370.0, 130.3}}
+                                  Other, 0x115772080, {{16.0, 801.3}, {370.0, 130.3}}
+                                    Image, 0x1157721c0, {{35.0, 855.7}, {22.0, 22.0}}
+                                    StaticText, 0x115772300, {{72.0, 816.3}, {155.0, 20.3}}, label: 'Google calendar link'
+                                    StaticText, 0x115772440, {{72.0, 838.7}, {195.3, 78.0}}, label: 'Subscribe to one Google calendar by its secret iCal link. Based shows its events and cannot change them.'
+                                    Button, 0x115772580, {{281.3, 844.7}, {88.7, 44.0}}, label: 'Connect, Google calendar link'
+                            Other, 0x1157726c0, {{72.0, 800.3}, {298.0, 1.0}}
+                            Other, 0x115772800, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 5 pages', value: 0%
+                              Other, 0x115772940, {{396.0, 780.0}, {3.0, 7.0}}
+                            Other, 0x115772a80, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 5 pages', value: 0%
+                              Other, 0x115772bc0, {{396.0, 780.0}, {3.0, 7.0}}
+                    WebView, 0x115772d00, {{0.0, 0.0}, {402.0, 874.0}}
+                      WebView, 0x115772e40, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x115772f80, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x1157730c0, {{0.0, 0.0}, {402.0, 170.8}}
+                        WebView, 0x115773200, {{0.0, 0.0}, {402.0, 874.0}}
+                          Other, 0x115773340, {{0.0, 0.0}, {402.0, 874.0}}
+                            Other, 0x115773480, {{0.0, 0.0}, {402.0, 874.0}}
+                              Other, 0x1157735c0, {{0.0, 0.0}, {402.0, 874.0}}
+                                Other, 0x115773700, {{0.0, 0.0}, {402.0, 874.0}}, label: 'Based', Focused
+                                  Other, 0x115773840, {{0.0, 0.0}, {402.0, 874.0}}, Focused
+                                    Other, 0x115773980, {{0.0, 0.0}, {402.0, 874.0}}, label: 'main', Focused
+                                      Other, 0x115773ac0, {{0.0, 0.0}, {402.0, 10.0}}, Focused
+                                    Other, 0x115773c00, {{0.0, 0.0}, {402.0, 10.0}}, label: 'application status', Focused
+                                    Other, 0x115773d40, {{0.0, 0.0}, {402.0, 10.0}}, label: 'content information', Focused
+                                  Image, 0x115773e80, {{0.0, 437.0}, {1.0, 1.0}}, label: 'Examples ready', Focused
+                        Other, 0x11577c000, {{0.0, 0.0}, {402.0, 874.0}}
+                        Other, 0x11577c140, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x11577c280, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x11577c3c0, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x11577c500, {{65.0, 784.0}, {272.0, 3.0}}
+                        Other, 0x11577c640, {{369.0, 116.0}, {30.0, 674.0}}, label: 'Vertical scroll bar, 1 page', value: 0%
+                          Other, 0x11577c780, {{396.0, 119.0}, {3.0, 668.0}}
+                        Other, 0x11577c8c0, {{62.0, 757.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                          Other, 0x11577ca00, {{65.0, 784.0}, {272.0, 3.0}}
+              ScrollView, 0x11577cb40, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11577cc80, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11577cdc0, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x11577cf00, {{0.0, 0.0}, {402.0, 874.0}}
+                  Other, 0x11577d040, {{0.0, 0.0}, {402.0, 170.8}}
+                    Image, 0x11577d180, {{-120.0, -166.0}, {642.0, 332.0}}, identifier: 'AdditionalDimmingOverlay'
+                    Other, 0x11577d2c0, {{0.0, 0.0}, {402.0, 106.0}}
+                    Other, 0x11577d400, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11577d540, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x11577d680, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11577d7c0, {{0.0, 0.0}, {402.0, 170.8}}
+                    Other, 0x11577d900, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11577da40, {{0.0, 0.0}, {402.0, 170.8}}
+                      Other, 0x11577db80, {{0.0, 0.0}, {402.0, 170.8}}
+                Other, 0x11577dcc0, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x11577de00, {{336.0, 868.0}, {7.0, 3.0}}
+                Other, 0x11577df40, {{62.0, 841.0}, {278.0, 30.0}}, label: 'Horizontal scroll bar, 1 page', value: 0%
+                  Other, 0x11577e080, {{336.0, 868.0}, {7.0, 3.0}}
+              Other, 0x11577e1c0, {{0.0, 0.0}, {402.0, 874.0}}
+                Other, 0x11577e300, {{0.0, 0.0}, {402.0, 874.0}}
+              Other, 0x11577e440, {{16.0, 798.0}, {370.0, 52.0}}
+                Other, 0x11577e580, {{16.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x11577e6c0, {{16.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x11577e800, {{16.0, 798.0}, {52.0, 52.0}}, identifier: 'native-search', label: 'Search'
+                Other, 0x11577e940, {{78.0, 798.0}, {246.0, 52.0}}
+                  Other, 0x11577ea80, {{78.0, 798.0}, {246.0, 52.0}}
+                    Other, 0x11577ebc0, {{78.0, 798.0}, {246.0, 52.0}}
+                      Other, 0x11577ed00, {{78.0, 798.0}, {246.0, 52.0}}
+                        Button, 0x11577ee40, {{78.0, 798.0}, {190.0, 52.0}}, identifier: 'native-ask', label: 'No model yet'
+                          StaticText, 0x11577ef80, {{96.0, 813.7}, {101.3, 20.3}}, label: 'No model yet'
+                        Button, 0x11577f0c0, {{268.0, 798.0}, {56.0, 52.0}}, identifier: 'native-speak', label: 'Record an idea'
+                Other, 0x11577f200, {{334.0, 798.0}, {52.0, 52.0}}
+                  Other, 0x11577f340, {{334.0, 798.0}, {52.0, 52.0}}
+                    Button, 0x11577f480, {{334.0, 798.0}, {52.0, 52.0}}, identifier: 'native-create', label: 'New'
+Path to element:
+ →Application, 0x115766bc0, pid: 20402, label: 'Based'
+Query chain:
+ →Find: Target Application 'com.friedrich-ulrich.based.next'
+  Output: {
+    Application, 0x11577f5c0, pid: 20402, label: 'Based'
+  }
