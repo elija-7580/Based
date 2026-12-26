@@ -320,7 +320,8 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
                  decisionHandler: @escaping (WKPermissionDecision) -> Void) {
         let trusted = inbox.enabled && frame.isMainFrame && origin.protocol == "http"
             && origin.host == AppRoutes.host && origin.port == Int(AppRoutes.port)
-        decisionHandler(trusted ? .prompt : .deny)
+        // iOS itself asks for the microphone, with the name of the app. WebKit would ask once more, for “127.0.0.1”.
+        decisionHandler(!trusted ? .deny : type == .microphone ? .grant : .prompt)
     }
 }
 

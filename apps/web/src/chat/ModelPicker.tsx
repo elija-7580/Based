@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { BasedButton, BasedConfirm, BasedPicker, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
+import { appShellPort } from "../desktop.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
 import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
@@ -80,7 +81,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
           detail: row.subscription && row.group !== "Favorites" ? planDetail ?? effort?.description ?? "Automatic" : row.detail,
           keywords: effort ? row.keywords + " · " + effort.search : row.keywords,
           group: row.subscription && row.group !== "Favorites" && config.serverReachable()
-            ? row.group + " · " + (config.executionLocation() === "This Mac" ? "Ready on this Mac" : "Ready on your server")
+            ? row.group + " · " + (config.executionLocation() === "This Mac" ? appShellPort() ? "Ready on your Mac" : "Ready on this Mac" : "Ready on your server")
             : row.choice && !row.subscription && row.group !== "Favorites" && config.isLocal(row.choice) ? row.group + " · Local" : row.group,
           icon: <ModelLogo model={row.connect ?? row.choice?.ref} fallback={<Icon size={16} name={row.id === "server" ? "sync" : row.level ? row.level === "low" ? "fast" : row.level === "high" ? "deep" : "auto"
             : row.connect ? "plus" : !row.choice ? "agent" : row.api ? "link" : "model"} />} />,

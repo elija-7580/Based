@@ -73,7 +73,7 @@ struct CalendarScreen: View {
     // MARK: Head
 
     private func controls(_ model: CalendarModel) -> some View {
-        ScreenControls(store: store, part: .calendar, name: model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
+        ScreenControls(store: store, part: .calendar, name: model.searching == true ? "Results" : model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
             searches.toggle()
             if !searches { store.act(.calendar, "search", "") }
         } extra: {

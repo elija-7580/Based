@@ -15,6 +15,7 @@ import type { StoreClient } from "../worker/client.js";
 import { ago } from "../team/routines.js";
 import { shareHost } from "./shareModel.js";
 import { mentionPlain } from "@based/core";
+import { appShellPort } from "../desktop.js";
 import { MentionText } from "./MentionText.js";
 import { useComposeMention } from "./useComposeMention.js";
 import "./pageDiscussion.css";
@@ -251,7 +252,7 @@ function Discussion({ client, pageID, request, known, text, api, close, draft, s
       onSubmit={() => { if (removing) return; if (editing) save(); else post(); }} testID="page-discussion" actions={<>
         {isGuest() && <BasedButton variant="ghost" label="Refresh" disabled={busy} onClick={() => void load()} />}
         <BasedButton variant="secondary" label="Close" disabled={busy} onClick={close} />
-        {feed?.canComment && !editing && <BasedButton variant="primary" label={reply ? "Post reply" : "Post comment"}
+        {feed?.canComment && !editing && <BasedButton variant="primary" label={appShellPort() ? "Post" : reply ? "Post reply" : "Post comment"}
           busy={busy} disabled={!draft.trim()} onClick={post} />}
       </>}>
       {error && <p role="alert" className="t-desc">{error}</p>}

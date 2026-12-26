@@ -18,6 +18,7 @@ import "./chat.css";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { Icon } from "../icons.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
+import { appShellPort } from "../desktop.js";
 import { BasedButton, BasedPicker } from "@based/ui/astryx";
 
 export const PERMISSIONS: { mode: PermissionMode; name: string; short: string; desc: string }[] = [
@@ -149,7 +150,7 @@ function PlanPanel({ config, on, kind, sheet = false, onUse }: PlanPanelProps & 
     <div className="fields" data-testid={kind === "claude" ? "claude-plan-status" : "chatgpt-status"} data-state={state}>
       <Group>
         <Row label="Status"><Value>{active ? "Connected, in use" : "Connected"}</Value></Row>
-        <Row label="Runs on"><Value>{server ? "Your server" : "This Mac"}</Value></Row>
+        <Row label="Runs on"><Value>{server ? "Your server" : appShellPort() ? "Your Mac" : "This Mac"}</Value></Row>
       </Group>
       <div className="ai-actions">
         {server && <BasedButton variant="ghost" label="View usage" onClick={() => { onUse?.(); usage(); }} />}

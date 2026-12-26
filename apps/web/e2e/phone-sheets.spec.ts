@@ -113,7 +113,7 @@ test("Kommentare einer Seite: schreiben, antworten, erledigen, ohne die Seite zu
   const field = await item(page, "New comment");
   expect(field.detail).toBeUndefined();
   await act(page, "form", "set", field.id, "Looks good");
-  await expect.poll(async () => (await sheet(page))!.save).toEqual({ label: "Post comment" });
+  await expect.poll(async () => (await sheet(page))!.save).toEqual({ label: "Post" });
   await act(page, "form", "save");
   const said = await item(page, "Owner");
   expect(said.row).toMatchObject({ detail: "Looks good", end: "just now", lead: { letter: "O" } });
