@@ -545,6 +545,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(entry.waitForExistence(timeout: 8), "No field for a new row")
         entry.typeText("Proofread the issue\n")
         pause(0.8)
+        photo("40a-month-entry")
         entry.typeText("\n")
         XCTAssertTrue(find("Proofread the issue").waitForExistence(timeout: 8), "The new row is not on today")
         photo("40b-month-new")
@@ -630,6 +631,19 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Site visit")).firstMatch.waitForExistence(timeout: 8), "The next day did not come")
         photo("54-tomorrow")
         press(any("calendar-today"), "Today")
+        // From the last day of a week into the next one it is one day as well. It once ran on for five weeks.
+        let calendar = Calendar.current, left = 6 - (calendar.component(.weekday, from: .now) - calendar.firstWeekday + 7) % 7
+        let names = DateFormatter()
+        names.locale = Locale(identifier: "en_GB")
+        names.dateFormat = "EEEE, d MMMM"
+        let cell = { (days: Int) in self.app.buttons[names.string(from: calendar.date(byAdding: .day, value: days, to: .now)!)].firstMatch }
+        press(cell(left), "the last day of the week")
+        app.swipeLeft(velocity: .fast)
+        XCTAssertTrue(cell(left + 1).waitForExistence(timeout: 8), "The next week did not come")
+        pause(1.5)
+        XCTAssertTrue(cell(left + 1).exists && cell(left + 1).isSelected, "The swipe went further than one day")
+        photo("54b-next-week")
+        press(any("calendar-today"), "Today")
         create()
         XCTAssertTrue(title.waitForExistence(timeout: 8), "No form for a new event")
         pause(0.8)
@@ -644,6 +658,7 @@ final class BasedUITests: XCTestCase {
         show("List")
         XCTAssertTrue(scroll(to: "Print deadline").exists, "The list ends too early")
         photo("58-list")
+        for _ in 0..<6 where !any("calendar-view").exists { app.swipeDown(velocity: .fast); pause(0.6) }
         // The search from the grid of hours: the whole word arrives in one field, and nothing else takes its place meanwhile.
         show("Day")
         press(any("calendar-search"), "the search")

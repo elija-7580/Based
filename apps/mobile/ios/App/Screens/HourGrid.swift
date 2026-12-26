@@ -3,8 +3,8 @@
 import SwiftUI
 import UIKit
 
-/// The hours of one day or several beside each other. Sideways it goes on to the next days: three weeks are there
-/// already, the workspace brings the others as one gets near.
+/// The hours of one day or several beside each other. Sideways it goes on to the next days: the columns of a
+/// year are there already, the workspace brings what is in them as one gets near.
 struct HourGrid: View {
     let store: ScreenStore
     let model: CalendarModel
@@ -15,6 +15,8 @@ struct HourGrid: View {
     @State private var told: [Int] = []
     @State private var held: Held?
     @State private var all = false
+    /// The day the columns were laid out around.
+    @State private var middle: Int?
 
     /// What the finger holds: an event on its way, or the place of a new one.
     struct Held: Equatable {
@@ -40,7 +42,10 @@ struct HourGrid: View {
     private static let gutter: CGFloat = 50
     private var hour: CGFloat { 60 * CGFloat(min(max(model.zoom, 0.5), 3)) }
     private var first: Int { shown ?? model.day }
-    private var days: [Int] { let week = model.week(of: model.day); return Array(week - 7..<week + 14) }
+    /// Half a year to each side, and they stay as they are while the finger goes through them. When they moved along with the
+    /// chosen day, a swipe from Saturday to Sunday pushed the week away below its own glide: that chose the next day, which
+    /// pushed again, and it ended five weeks further on.
+    private var days: Range<Int> { let week = model.week(of: middle ?? model.day); return week - 26 * 7..<week + 27 * 7 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -57,7 +62,7 @@ struct HourGrid: View {
                 }
                 .refreshable { await store.refresh(.calendar) }
                 .onAppear {
-                    if shown == nil { shown = model.day }
+                    if shown == nil { middle = model.day; shown = model.day }
                     // The grid has its height only after the first layout. The hour stands across its line, so a little room stays above.
                     DispatchQueue.main.async { reader.scrollTo(model.open / 60, anchor: UnitPoint(x: 0.5, y: 0.03)) }
                 }
@@ -81,7 +86,12 @@ struct HourGrid: View {
             if let at = told.firstIndex(of: new) { told.removeFirst(at + 1); return }
             // Chosen elsewhere, in the week above for one: that is newer than what is still on its way from here.
             told = []
-            if new != shown { withAnimation(.snappy) { shown = new } }
+            guard new != shown else { return }
+            if days.contains(new) { withAnimation(.snappy) { shown = new }; return }
+            // Further away than the columns reach: they are laid out again around it.
+            middle = new
+            shown = nil
+            DispatchQueue.main.async { shown = new }
         }
         .onChange(of: model.days) { if held?.landed == true { held = nil } }
     }
@@ -170,6 +180,7 @@ struct HourGrid: View {
         .scrollTargetBehavior(.viewAligned)
         .scrollPosition(id: $shown, anchor: .leading)
         .scrollDisabled(held != nil)
+        .id(middle)
         .frame(height: 24 * hour)
     }
 
@@ -180,7 +191,7 @@ struct HourGrid: View {
         let width = size.width / CGFloat(days.count)
         guard width > 0 else { return nil }
         let at = min(max(Int(point.x / width), 0), days.count - 1)
-        return (days[at], Int(point.y / hour * 60), CGPoint(x: point.x - width * CGFloat(at), y: point.y), width)
+        return (days.lowerBound + at, Int(point.y / hour * 60), CGPoint(x: point.x - width * CGFloat(at), y: point.y), width)
     }
 
     private func began(_ point: CGPoint, _ size: CGSize) -> Bool {
@@ -218,7 +229,7 @@ struct HourGrid: View {
         guard kept else { held = nil; return }
         if let row = now.row {
             // Changed or gone while the finger held it: what another hand did is not written over.
-            let day = days.first { model.on($0)?.rows.contains { $0.id == row.id && $0.moves == true && $0.spot?.prefix(2) == row.spot?.prefix(2) } == true }
+            let day = model.days.first { $0.rows.contains { $0.id == row.id && $0.moves == true && $0.spot?.prefix(2) == row.spot?.prefix(2) } }?.day
             guard let day, row.spot?.first != now.minute || day != now.day else { held = nil; return }
             store.act(.calendar, "move", row.id, now.day, now.minute)
         } else { store.act(.calendar, "create", now.day, now.minute) }
