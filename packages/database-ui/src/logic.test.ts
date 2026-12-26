@@ -203,6 +203,7 @@ describe("Werte der Editoren", () => {
   it("Zahlen und Text", () => {
     expect(parseNumberInput("1,234.5")).toBe(1234.5);
     expect(parseNumberInput("€ 3")).toBe(3);
+    expect(["2,5", "-0,125", "1.234,50", "12,50 €", "1,234", "1,234,567", "1.234.567", "2.5", "1.234"].map(parseNumberInput)).toEqual([2.5, -0.125, 1234.5, 12.5, 1234, 1234567, 1234567, 2.5, 1.234]);
     expect(parseNumberInput("abc")).toBeUndefined();
     expect(parseTextInput("number", "12")).toEqual(pv("number", 12));
     expect(parseTextInput("number", "x")).toBeUndefined();

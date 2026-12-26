@@ -34,7 +34,8 @@ const columns = (page: Page) => page.getByRole("grid").locator(".dbui-th-btn").a
 async function add(page: Page, type: string) {
   await page.getByRole("button", { name: "Add property" }).click();
   await page.getByTestId("type-" + type).click();
-  await expect(page.getByTestId("type-" + type)).toHaveCount(0);
+  await page.keyboard.press("Enter"); // der Name steht zum Tippen bereit, Enter übernimmt ihn
+  await expect(page.getByLabel("Property name")).toHaveCount(0);
 }
 
 test("Spalten lassen sich im Kopf ziehen und per Menü verschieben, der Name bleibt vorn", async ({ page }) => {
