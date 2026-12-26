@@ -187,13 +187,12 @@ class BasedUITest {
         type("https://sync.example.invalid\n")
         pause(0.8)
         type("bdo_test")
-        // The field stays open under the finger and is covered once it is left.
-        check(find("bdo_test", 3) != null, "What was typed is gone, or covered while it is written")
+        // A code is typed in the open. As soon as it turns out to be a token it is covered, and no letter is lost on the way.
+        check(find("••••••••", 3) != null && seen(By.text("bdo_test")) == null, "What was typed is gone, or a token stands in the open")
         check(keyboard(), "The keyboard went while typing")
         check((seen(id("start-send"))?.visibleCenter?.y ?: device.displayHeight) < device.displayHeight * 0.75, "The button lies below the keyboard")
         photo("91b-start-join-keyboard")
         press("start-field-url", "the address")
-        check(gone(By.text("bdo_test"), 5), "The token stays in the open")
         photo("91d-start-join-covered")
         press("start-field-token", "the token again")
         check(keyboard(), "The keyboard went with the covered field")
