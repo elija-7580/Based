@@ -68,3 +68,9 @@ The offline command index is a projection of [ACP registry metadata](https://cdn
 Agents → Runtimes has one switch. It starts off. Based checks the [default Unix socket](https://herdr.dev/tui/docs/socket-api/) and [Herdr 0.9.5 protocol](https://github.com/herdrdev/herdr/blob/v0.9.5/docs/next/api/herdr-api.schema.json) for each operation. Only agents reporting an allowed coding folder appear. There is no remote socket selector. The new-task flow uses the server user's existing program setup. Separate Based login profiles require using Coding for launches.
 
 Select a task, choose a folder and write the prompt. After inspecting the result, add the displayed text to the task as a comment if appropriate. This association lasts while Runtimes stays open. Nothing marks the task done. Herdr estimates activity from the screen. A blocked agent needs a person in Herdr. A lost connection requires checking the pane before sending again.
+
+## Coding worktrees
+
+Choose a Git repository root and enable **Use a separate Git worktree** before starting. Based creates a unique branch and folder under .based-worktrees. Changes compares the current working tree to the starting commit, including new non-ignored files. For an ordinary shared folder the comparison uses HEAD and includes other people's work. The view uses a temporary Git index and object directory. Binary patches are summarized by Git. Very large diffs above 16 MiB fail explicitly.
+
+End all sessions using the new worktree before requesting its removal. Removal is available only for a clean, unchanged worktree created in the current server process. Ignored files, changed branches and new commits prevent removal. Git keeps the branch. After a server restart use Git to inspect the worktree manually. No commit, push or merge is performed.
