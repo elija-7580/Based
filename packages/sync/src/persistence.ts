@@ -439,6 +439,7 @@ export class SqlitePersistence implements Persistence {
   private keepBases(upserts: readonly WireRecord[], deletions: readonly RecordKeyString[], local: boolean): void {
     const ids = this.basedIDs;
     const drop = (id: string) => {
+      this.later.delete(BASE_PREFIX + id);
       if (ids.delete(id)) setMeta(this.db, BASE_PREFIX + id, undefined);
     };
     for (const key of deletions) if (ids.size > 0 && key.startsWith("block:")) drop(key.slice(6));
@@ -539,6 +540,7 @@ export class SqlitePersistence implements Persistence {
   }
 
   private writeBases(all: ReadonlyMap<string, readonly BlockBase[]>) {
+    for (const id of all.keys()) this.later.delete(BASE_PREFIX + id);
     for (const [id, list] of all) setMeta(this.db, BASE_PREFIX + id, encodeBases(list));
   }
 
@@ -555,6 +557,14 @@ export class SqlitePersistence implements Persistence {
     const values: Record<string, string | undefined> = {};
     for (const [id, list] of all) values[BASE_PREFIX + id] = encodeBases(list);
     this.setMetas(values);
+    this.trackBases(all);
+  }
+
+  /** Wartet auf das nächste `setMetas`. Geht es bei einem Absturz verloren, gilt der Stand weiter als unbestätigt. */
+  private readonly later = new Map<string, string | undefined>();
+  /** Wie `saveBases`, ohne eigene Transaktion: Der Sync-Cursor, der gleich folgt, schreibt es mit. */
+  saveBasesLater(all: ReadonlyMap<string, readonly BlockBase[]>): void {
+    for (const [id, list] of all) this.later.set(BASE_PREFIX + id, encodeBases(list));
     this.trackBases(all);
   }
 
@@ -728,6 +738,7 @@ export class SqlitePersistence implements Persistence {
   // MARK: Meta
 
   meta(key: string): string | undefined {
+    if (this.later.has(key)) return this.later.get(key);
     return asText(first(this.db, "SELECT value FROM meta WHERE key = ?", [key])?.value);
   }
 
@@ -741,12 +752,14 @@ export class SqlitePersistence implements Persistence {
   /** Mehrere Werte in einer Transaktion: alle oder keiner. */
   setMetas(values: Readonly<Record<string, string | undefined>>): void {
     this.guard("write meta", () => {
-      const changed = Object.entries(values).filter(([key, value]) => this.meta(key) !== value);
-      if (changed.length === 0) return;
+      const changed = Object.entries(values).filter(([key, value]) => !this.later.has(key) && this.meta(key) !== value);
+      const waiting = [...this.later].map(([key, value]) => [key, key in values ? values[key] : value] as const);
+      if (changed.length + waiting.length === 0) return;
       this.db.exec("BEGIN IMMEDIATE");
       try {
-        for (const [key, value] of changed) setMeta(this.db, key, value);
+        for (const [key, value] of [...changed, ...waiting]) setMeta(this.db, key, value);
         this.db.exec("COMMIT");
+        this.later.clear();
       } catch (e) {
         try {
           this.db.exec("ROLLBACK");

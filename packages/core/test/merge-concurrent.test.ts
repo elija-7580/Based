@@ -87,4 +87,12 @@ describe("Zusammenführen: lange und dichte Texte", () => {
     expect(textDistance("milk and fresh bread", theirs)).toBeLessThan(textDistance("milk", theirs));
     expect(textDistance("milk", "milk")).toBe(0);
   });
+
+  it("löscht einer im Wort, das der andere ändert, steht der Rest nicht doppelt da", () => {
+    expect(mergeConcurrentText("e下u万丈不专丞", "e下u万两丈专丞", "eu万丈丞")).toBe("eu万两丈丞");
+  });
+
+  it("kommt ein Wort zweimal vor, zählt das an derselben Stelle", () => {
+    expect(String(mergeConcurrentText("st丆ar丄t七", "丑丛 与s丝t丆art七", "专s上t丆ar三且 万丕丄t七")).match(/丆/g)).toHaveLength(1);
+  });
 });

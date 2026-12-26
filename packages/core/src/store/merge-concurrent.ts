@@ -108,6 +108,8 @@ function fewEdits(base: readonly Run[][], next: readonly Run[][]): [number, numb
   return [];
 }
 
+const sameEdge = (a: Run | undefined, b: Run | undefined) => a !== undefined && b !== undefined && sameText(a, b);
+
 /** Woran sich zwei Texte ausrichten: lieber an einem Wort als an einem Leerzeichen. */
 const weightOf = (piece: readonly Run[]) => (piece.every((u) => /^\s*$/u.test(u.t)) ? 1 : 2 + 2 * piece.length);
 
@@ -135,14 +137,17 @@ function align(base: readonly Run[][], next: readonly Run[][]): Int32Array {
       part(i, j, a, b);
       return;
     }
-    const best = new Uint32Array((n + 1) * w), weights = Array.from({ length: n }, (_, i) => weightOf(base[i0 + i]!));
+    const best = new Uint32Array((n + 1) * w), weights = Array.from({ length: n }, (_, i) => 4 * weightOf(base[i0 + i]!));
+    // Kommt ein Wort mehrmals vor, zählt das mit denselben Nachbarn
+    const near = (i: number, j: number) => (sameEdge(base[i - 1]?.at(-1), next[j - 1]?.at(-1)) ? 1 : 0) + (sameEdge(base[i + 1]?.[0], next[j + 1]?.[0]) ? 1 : 0);
+    const match = (i: number, j: number) => (sameTexts(base[i0 + i]!, next[j0 + j]!) ? best[(i + 1) * w + j + 1]! + weights[i]! + near(i0 + i, j0 + j) : 0);
     for (let i = n - 1; i >= 0; i--) {
       for (let j = m - 1; j >= 0; j--) {
-        best[i * w + j] = sameTexts(base[i0 + i]!, next[j0 + j]!) ? best[(i + 1) * w + j + 1]! + weights[i]! : Math.max(best[(i + 1) * w + j]!, best[i * w + j + 1]!);
+        best[i * w + j] = Math.max(match(i, j), best[(i + 1) * w + j]!, best[i * w + j + 1]!);
       }
     }
     for (let i = 0, j = 0; i < n && j < m; ) {
-      if (sameTexts(base[i0 + i]!, next[j0 + j]!)) out[i0 + i++] = j0 + j++;
+      if (match(i, j) === best[i * w + j]! && best[i * w + j]! > 0) out[i0 + i++] = j0 + j++;
       else if (best[(i + 1) * w + j]! >= best[i * w + j + 1]!) i++;
       else j++;
     }
@@ -161,8 +166,11 @@ function contains(all: string, part: string): boolean {
   return false;
 }
 
-/** Steht vom alten Text noch das meiste da? */
-const keptOf = (b: readonly Run[], next: readonly Run[]) => b.length > 0 && align(b.map((u) => [u]), next.map((u) => [u])).filter((i) => i >= 0).length >= b.length * 0.6;
+/** Steht vom alten Text noch das meiste da, oder wurde nur gelöscht? Dann ist es noch das alte Wort. */
+const keptOf = (b: readonly Run[], next: readonly Run[]) => {
+  const kept = align(b.map((u) => [u]), next.map((u) => [u])).filter((i) => i >= 0).length;
+  return kept > 0 && (kept >= b.length * 0.5 || kept === next.length);
+};
 
 /** Eine Stelle, die beide geändert haben: zeichenweise, soweit es geht; sonst steht beides da, erst `theirs`. */
 function mergeSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[], deep: boolean): Run[] {
