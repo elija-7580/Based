@@ -3,11 +3,35 @@
 // UI-Schrift mit festen Ziffern, Fortschritt als Astryx-Slider, Ton aus/an, bei Video Vollbild. Tastatur auf dem Player: Leertaste/K
 // spielt oder hält an, ←/→ springen 5 s, M schaltet den Ton, F Vollbild. Aussehen nur aus Tokens (media.css).
 import { HStack } from "@astryxdesign/core/Layout";
-import { Slider } from "@astryxdesign/core/Slider";
+import type { Slider as SliderType } from "@astryxdesign/core/Slider";
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { BasedIconButton } from "./index.js";
 import { EXPAND, Glyph, MUTED, PAUSE, PLAY, SOUND } from "./mediaIcons.js";
 import "./media.css";
+
+let Slider: typeof SliderType | undefined;
+let sliderLoading: Promise<void> | undefined;
+/** Holt den Regler (mediaSlider.tsx). Beim Start erst, wenn der Browser Ruhe hat; ein sichtbarer Player holt ihn sofort. */
+function loadSlider(): Promise<void> {
+  sliderLoading ??= import("./mediaSlider.js").then((m) => { Slider = m.Slider; }, () => { sliderLoading = undefined; });
+  return sliderLoading;
+}
+if (typeof window !== "undefined") {
+  if (typeof requestIdleCallback === "function") requestIdleCallback(() => void loadSlider(), { timeout: 5000 });
+  else setTimeout(() => void loadSlider(), 2000);
+}
+
+/** Der Regler, sobald er da ist (fast immer sofort). Seinen Platz in der Leiste hält `.based-media-seek`. */
+function useSlider(): typeof SliderType | undefined {
+  const [, ready] = useState(Slider !== undefined);
+  useEffect(() => {
+    if (Slider) return;
+    let on = true;
+    void loadSlider().then(() => { if (on) ready(true); });
+    return () => { on = false; };
+  }, []);
+  return Slider;
+}
 
 /** „1:05“, „12:00“, „1:02:03“; unbekannte Dauer „–:––“. */
 export function formatMediaTime(seconds: number): string {
@@ -47,6 +71,7 @@ export function BasedMediaPlayer({ src, kind, label, testID }: BasedMediaPlayerP
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(Number.NaN);
   const [muted, setMuted] = useState(false);
+  const Seek = useSlider();
 
   const sync = useCallback(() => {
     const m = media.current;
@@ -100,8 +125,8 @@ export function BasedMediaPlayer({ src, kind, label, testID }: BasedMediaPlayerP
         <BasedIconButton label={playing ? "Pause" : "Play"} tooltip={playing ? "Pause (Space)" : "Play (Space)"} icon={<Glyph d={playing ? PAUSE : PLAY} filled={!playing} />} onClick={toggle} testID="media-play" />
         <span className="based-media-time" data-testid="media-time">{formatMediaTime(time)} / {formatMediaTime(duration)}</span>
         <span className="based-media-seek">
-          <Slider label="Position" isLabelHidden valueDisplay="none" width="100%" min={0} max={known ? duration : 1} step={0.1}
-            value={known ? Math.min(time, duration) : 0} isDisabled={!known} formatValue={formatMediaTime} onChange={(v: number) => seek(v)} />
+          {Seek ? <Seek label="Position" isLabelHidden valueDisplay="none" width="100%" min={0} max={known ? duration : 1} step={0.1}
+            value={known ? Math.min(time, duration) : 0} isDisabled={!known} formatValue={formatMediaTime} onChange={(v: number) => seek(v)} /> : null}
         </span>
         <BasedIconButton label={muted ? "Unmute" : "Mute"} tooltip={muted ? "Unmute (M)" : "Mute (M)"} pressed={muted} icon={<Glyph d={muted ? MUTED : SOUND} />} onClick={mute} testID="media-mute" />
         {kind === "video" ? <BasedIconButton label="Full screen" tooltip="Full screen (F)" icon={<Glyph d={EXPAND} />} onClick={fullscreen} testID="media-fullscreen" /> : null}

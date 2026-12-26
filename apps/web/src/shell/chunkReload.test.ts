@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+import { expect, test, vi } from "vitest";
+import { installChunkReload, type ChunkReloadHost } from "./chunkReload.js";
+
+const page = (hash: string) => `<script type="module" crossorigin src="/assets/index-${hash}.js"></script>`;
+
+function setup(over: Partial<ChunkReloadHost> = {}, unsaved = () => false) {
+  const kept = new Map<string, string>();
+  let fire = () => {};
+  let now = 1_000_000;
+  const reload = vi.fn();
+  installChunkReload(unsaved, {
+    addEventListener: (_type, fn) => { fire = fn; },
+    entry: () => "/assets/index-alt.js",
+    fetchIndex: () => Promise.resolve(page("neu")),
+    storage: () => ({ getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) }),
+    reload,
+    now: () => now,
+    settle: () => Promise.resolve(),
+    ...over,
+  });
+  return { reload, later: (ms: number) => { now += ms; }, fail: async () => { fire(); await new Promise((r) => setTimeout(r)); } };
+}
+
+test("fehlt ein Teil nach einem App-Update, lädt das Fenster einmal neu", async () => {
+  const s = setup();
+  await s.fail();
+  await s.fail();
+  expect(s.reload).toHaveBeenCalledTimes(1);
+  s.later(61_000);
+  await s.fail();
+  expect(s.reload).toHaveBeenCalledTimes(2);
+});
+
+test("gleiche Fassung, offline oder fremde Seite davor: kein Neuladen", async () => {
+  for (const fetchIndex of [() => Promise.resolve(page("alt")), () => Promise.reject(new Error("offline")), () => Promise.resolve("<h1>Sign in</h1>"), () => Promise.resolve(undefined)]) {
+    const s = setup({ fetchIndex });
+    await s.fail();
+    expect(s.reload).not.toHaveBeenCalled();
+  }
+});
+
+test("Ungespeichertes geht vor, auch wenn es während der Prüfung entsteht", async () => {
+  const before = setup({}, () => true);
+  await before.fail();
+  expect(before.reload).not.toHaveBeenCalled();
+  let dirty = false;
+  const during = setup({ fetchIndex: () => { dirty = true; return Promise.resolve(page("neu")); } }, () => dirty);
+  await during.fail();
+  expect(during.reload).not.toHaveBeenCalled();
+});
+
+test("verlässt jemand die Seite, während Teile laden, fragt sie nichts mehr ab", async () => {
+  const fetchIndex = vi.fn(() => Promise.resolve(page("neu")));
+  const s = setup({ fetchIndex, settle: () => new Promise(() => undefined) });
+  await s.fail();
+  expect(fetchIndex).not.toHaveBeenCalled();
+});

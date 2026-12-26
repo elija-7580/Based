@@ -4,6 +4,7 @@
 // - Browser: IndexedDB „based-reports“ (kein Dateisystem); „Save as file…“ lädt das Bündel als eine JSON-Datei herunter.
 import { parseBugBundle, summarizeBundle, type BugBundle, type BugBundleSummary } from "@based/core";
 import { isTauri } from "../desktop.js";
+import { idbMissing } from "./idbMissing.js";
 
 export const REPORTS_DIR = ".config/based/reports";
 /** BSD-632: Marke im Bericht-Ordner – noch nicht an Based gesendet. */
@@ -157,6 +158,7 @@ function browserStore(): ReportStore {
       await tx("readwrite", (s) => s.put(on ? { ...rest, outbox: true } : rest));
     },
     async queued() {
+      if (await idbMissing(DB)) return [];
       const rows = await tx<Row[]>("readonly", (s) => s.getAll() as IDBRequest<Row[]>);
       return rows.filter((r) => r.outbox).map((r) => r.id).sort();
     },

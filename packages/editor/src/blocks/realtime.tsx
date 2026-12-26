@@ -22,7 +22,7 @@ interface PeerState {
 export interface PresenceMe { person?: string | undefined; device: string }
 
 /** Jemand anderes auf der Seite (Kopf der Seite). `show` rollt zu seiner Schreibmarke; fehlt, solange er keine setzt. */
-export interface PagePeer { id: string; name: string; color: number; show?: () => void }
+export interface PagePeer { id: string; name: string; tone: PeerTone; show?: () => void }
 
 /** Andere heißen wie die Person, die eigenen Geräte wie das Gerät: „Mac“ sagt mehr als der eigene Name. */
 export const peerName = (st: { name?: string; person?: string; device?: string }, me: PresenceMe | undefined): string =>
@@ -31,12 +31,27 @@ export const peerName = (st: { name?: string; person?: string; device?: string }
 /** Nach so viel Ruhe verschwindet der Name an der Schreibmarke, sonst verdeckt er die Zeile darüber. */
 export const NAME_MS = 3000;
 
-const PEER_COLORS = 6;
-const colorOf = (node: string) => {
-  let h = 0;
-  for (let i = 0; i < node.length; i++) h = (h * 31 + node.charCodeAt(i)) >>> 0;
-  return h % PEER_COLORS;
-};
+/** Die Tischfarben von Based (`desk-*`), in fester Reihenfolge. */
+const TONES = ["sky", "sun", "mint", "peach", "lilac"] as const;
+export type PeerTone = (typeof TONES)[number];
+/**
+ * Farbe je Gerät, auf allen Bildschirmen dieselbe: aus der Kennung, und wenn sie schon jemand hat, die nächste freie.
+ * Doppelt wird eine erst ab dem sechsten Gerät.
+ */
+export function peerTones(states: ReadonlyMap<number, unknown>): Map<string, PeerTone> {
+  const nodes = [...new Set([...states.values()].flatMap((s) => { const n = (s as PeerState).node; return typeof n === "string" ? [n] : []; }))].sort();
+  const out = new Map<string, PeerTone>(), taken = new Set<number>();
+  for (const node of nodes) {
+    let h = 0;
+    for (let i = 0; i < node.length; i++) h = (h * 31 + node.charCodeAt(i)) >>> 0;
+    let t = h % TONES.length;
+    if (taken.size === TONES.length) taken.clear();
+    while (taken.has(t)) t = (t + 1) % TONES.length;
+    taken.add(t);
+    out.set(node, TONES[t]!);
+  }
+  return out;
+}
 
 /**
  * Verbindet den Editor mit dem Echtzeit-Dokument der Seite. Liefert den Präsenz-Kanal (oder `undefined`).
@@ -151,13 +166,14 @@ export function usePeers(presence: PresenceChannel | undefined, me: PresenceMe |
     let last = "";
     const report = () => {
       const mine = (presence.getStates().get(presence.clientID) as PeerState | undefined)?.node;
+      const tones = peerTones(presence.getStates());
       const found = new Map<string, { peer: PagePeer; block: string | undefined }>();
       for (const [client, raw] of presence.getStates()) {
         const st = raw as PeerState;
         if (client === presence.clientID || typeof st.node !== "string" || st.node === mine) continue;
         const block = st.cursor?.block;
         if (found.has(st.node) && !block) continue;
-        found.set(st.node, { block, peer: { id: st.node, name: peerName(st, { person, device: device ?? "" }), color: colorOf(st.node), ...(block ? { show: () => showRef.current(client, block) } : {}) } });
+        found.set(st.node, { block, peer: { id: st.node, name: peerName(st, { person, device: device ?? "" }), tone: tones.get(st.node)!, ...(block ? { show: () => showRef.current(client, block) } : {}) } });
       }
       const list = [...found.values()].sort((a, b) => Number(!a.block) - Number(!b.block) || a.peer.name.localeCompare(b.peer.name) || a.peer.id.localeCompare(b.peer.id));
       const sig = JSON.stringify(list);
@@ -171,7 +187,7 @@ export function usePeers(presence: PresenceChannel | undefined, me: PresenceMe |
   }, [presence, person, device, onPeers]);
 }
 
-interface Mark { key: number; color: number; name: string; left: number; top: number; height: number; boxes: { left: number; top: number; width: number; height: number }[] }
+interface Mark { key: number; tone: PeerTone; name: string; left: number; top: number; height: number; boxes: { left: number; top: number; width: number; height: number }[] }
 
 /** Schreibmarken der anderen über dem Editor (Koordinaten relativ zum Editor). */
 export function PresenceLayer({ presence, ctrl, store, root, me, shown }: { presence: PresenceChannel; ctrl: EditorController; store: WorkspaceStore; root: HTMLElement | null; me?: PresenceMe | undefined;
@@ -211,7 +227,7 @@ export function PresenceLayer({ presence, ctrl, store, root, me, shown }: { pres
   useLayoutEffect(() => {
     if (!root) return;
     const box = root.getBoundingClientRect();
-    const out: Mark[] = [];
+    const out: Mark[] = [], tones = peerTones(presence.getStates());
     for (const [client, raw] of presence.getStates()) {
       if (client === presence.clientID) continue;
       const st = raw as PeerState;
@@ -235,7 +251,7 @@ export function PresenceLayer({ presence, ctrl, store, root, me, shown }: { pres
       })();
       out.push({
         key: client,
-        color: colorOf(st.node),
+        tone: tones.get(st.node)!,
         name: peerName(st, { person, device: device ?? "" }),
         left: caret.right - box.left,
         top: caret.top - box.top,
@@ -250,16 +266,21 @@ export function PresenceLayer({ presence, ctrl, store, root, me, shown }: { pres
     }
   }, [version, root, presence, ctrl, person, device]);
   return (
-    <div className="bx2-presence" aria-hidden="true" data-testid="presence">
-      {marks.map((m) => (
-        <div key={m.key} className={"bx2-peer bx2-peer-" + m.color} data-peer={m.name} data-named={named.has(m.key) ? "" : undefined}>
-          {m.boxes.map((b, i) => <div key={i} className="bx2-peer-sel" style={{ left: b.left, top: b.top, width: b.width, height: b.height }} />)}
-          <div className="bx2-peer-caret" style={{ left: m.left, top: m.top, height: m.height }}>
-            <div className="bx2-peer-name">{m.name}</div>
+    <>
+      {/* Eigene Ebene: die Auswahl färbt den Grund wie ein Textmarker, ohne die Schrift zu verdecken. */}
+      <div className="bx2-presence bx2-presence-sel" aria-hidden="true">
+        {marks.flatMap((m) => m.boxes.map((b, i) => <div key={m.key + ":" + i} className="bx2-peer-sel" data-tone={m.tone} style={{ left: b.left, top: b.top, width: b.width, height: b.height }} />))}
+      </div>
+      <div className="bx2-presence" aria-hidden="true" data-testid="presence">
+        {marks.map((m) => (
+          <div key={m.key} className="bx2-peer" data-tone={m.tone} data-peer={m.name} data-named={named.has(m.key) ? "" : undefined}>
+            <div className="bx2-peer-caret" style={{ left: m.left, top: m.top, height: m.height }}>
+              <div className="bx2-peer-name" data-tone={m.tone} data-theme="light">{m.name}</div>
+            </div>
           </div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </>
   );
 }
 

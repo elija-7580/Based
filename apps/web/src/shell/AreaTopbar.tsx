@@ -16,7 +16,7 @@ import "./breadcrumbs.css";
 import { useAreaSidebarShown } from "./areaSidebar.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { TABS } from "../team/tabs.js";
-import { DRIVE_TABS } from "../drive/model.js";
+import { DRIVE_TABS } from "../drive/tabs.js";
 import { driveSources } from "../drive/cloudTypes.js";
 import { useCallKind } from "../calls/kind.js";
 import { CALENDAR_PLACES, calendarPlace } from "./areaPlaces.js";

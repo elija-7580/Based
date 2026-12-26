@@ -7,7 +7,8 @@ import { isBoardPage, pageCover, setPageIcon, type Block, type WorkspaceStore } 
 import { ASSET_URL_PREFIX, isEmojiIcon, findMentions, slashItemsFor, useLiveText, watchAppearance, type SlashItem } from "@based/editor";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBacklinks } from "../components/Backlinks.js";
-import { objectSearch, pageDirectory, usePageCollab } from "../editorSlot.js";
+import { objectSearch, pageDirectory } from "../editorSlot.js";
+import { usePageCollab } from "../editorView.js";
 import type { IconName } from "../icons.js";
 import { hiddenBlockTypes } from "../shell/beta.js";
 import { stopTypedAhead, takeFreshPage } from "../shell/freshPage.js";

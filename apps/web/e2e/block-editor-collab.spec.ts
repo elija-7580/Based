@@ -204,6 +204,11 @@ test("Echtzeit: andere stehen mit Namen da, das eigene zweite Gerät mit seinem 
       await a.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
       await a.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
       await a.screenshot({ path: `../../docs/design/screens/live-presence-${theme}-${width}.png` });
+      if (width !== 1280) continue;
+      // Nach 3 s Ruhe: Strich und Punkt statt Namen
+      await expect(a.locator(".bx2-peer[data-named]")).toHaveCount(0, { timeout: 10_000 });
+      await a.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
+      await a.screenshot({ path: `../../docs/design/screens/live-presence-quiet-${theme}-${width}.png` });
     }
   } finally {
     proc.kill();

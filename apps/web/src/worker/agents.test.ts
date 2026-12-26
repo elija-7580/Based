@@ -15,6 +15,7 @@ import { clientRunBackend, clientTaskBackend, deviceCalendarFires, runBrainHost,
 import { AiConfig } from "../chat/aiConfig.js";
 import { ServerRuntime } from "../chat/serverRuntime.js";
 import { StoreHost } from "./host.js";
+import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import type { Endpoint, Event, RequestMessage } from "./protocol.js";
 
 let hosts: StoreHost[] = [];

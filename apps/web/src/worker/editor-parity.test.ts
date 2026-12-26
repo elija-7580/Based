@@ -5,6 +5,7 @@ import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
 import { StoreHost } from "./host.js";
+import "./features.js"; // schon übersetzt, bevor die Uhr eines Tests läuft (der Host lädt ihn sonst erst im Test)
 import type { Event } from "./protocol.js";
 
 let hosts: StoreHost[] = [];
@@ -19,6 +20,7 @@ async function setup() {
   const host = new StoreHost({ post: (e) => sent.push(structuredClone(e)), open: async ({ device }) => ({ ...openWorkspace(db, { device }), persistent: true }), defer: (fn) => fn() });
   hosts.push(host);
   await host.init(undefined, undefined, undefined);
+  await host.loadFeatures(); // `command` unten geht an der Schlange vorbei, die sonst darauf wartet
   const store = host.ws!.store;
   const page = (title: string) => host.command({ op: "createPage", title }) as string;
   const put = (b: Partial<Block> & { id: string; type: string; parent: string }) => {

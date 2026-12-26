@@ -4,7 +4,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
-import { peerName, usePeers, type PagePeer, type PresenceMe } from "../src/blocks/realtime.js";
+import { peerName, peerTones, usePeers, type PagePeer, type PresenceMe } from "../src/blocks/realtime.js";
 import type { PresenceChannel } from "../src/yjs/collab.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -45,4 +45,12 @@ it("meldet je Gerät einmal, wer da ist, und wohin man springen kann", async () 
   await act(async () => root.unmount());
   expect(peers).toEqual([]);
   expect(listeners.size).toBe(0);
+});
+
+it("gibt fünf Geräten fünf verschiedene Farben, auf jedem Bildschirm dieselben", () => {
+  const on = (nodes: string[]) => peerTones(new Map(nodes.map((node, i) => [i, { node }])));
+  const five = on(["a", "b", "f", "k", "p"]);
+  expect(new Set(five.values()).size).toBe(5);
+  expect(on(["p", "k", "a", "f", "b", "a"])).toEqual(five);
+  expect(on(["a", "b", "f", "k", "p", "q"]).size).toBe(6);
 });

@@ -281,19 +281,13 @@
 .based-faces > span[data-tone] { background: var(--desk); color: var(--ink); }
 .based-faces > span + span { margin-inline-start: calc(-1 * var(--space-1)); }
 
-/* Wer die Seite offen hat (BasedPresence): Farben wie die Schreibmarken im Editor (.bx2-peer) */
+/* Wer die Seite offen hat (BasedPresence): Tischfarben, dieselben wie an den Schreibmarken im Editor (.bx2-peer) */
 .based-presence { display: inline-flex; flex: none; align-items: center; user-select: none; -webkit-user-select: none; }
 .based-presence > * { display: grid; place-items: center; box-sizing: border-box; width: var(--space-6); height: var(--control-md); padding: 0; border: 0; border-radius: var(--radius-md); background: none; font: inherit; }
 .based-presence > button { cursor: pointer; }
-.based-presence > button:hover > .based-presence-face { box-shadow: 0 0 0 var(--space-half) var(--bg), 0 0 0 calc(2 * var(--space-half)) var(--peer); }
+.based-presence > button:hover > .based-presence-face { box-shadow: 0 0 0 var(--space-half) var(--bg), 0 0 0 calc(2 * var(--space-half)) var(--control-edge); }
 .based-presence > button:focus-visible { outline: var(--space-half) solid var(--focus-ring); outline-offset: calc(-1 * var(--space-half)); }
-.based-presence-face { --peer: var(--muted); display: grid; place-items: center; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-pill); background: var(--peer); color: var(--bg); font-size: var(--type-meta-size); font-weight: var(--weight-heading); line-height: 1; }
-.based-presence-face[data-peer="0"] { --peer: var(--block-blue-text); }
-.based-presence-face[data-peer="1"] { --peer: var(--block-green-text); }
-.based-presence-face[data-peer="2"] { --peer: var(--block-orange-text); }
-.based-presence-face[data-peer="3"] { --peer: var(--block-purple-text); }
-.based-presence-face[data-peer="4"] { --peer: var(--block-pink-text); }
-.based-presence-face[data-peer="5"] { --peer: var(--block-red-text); }
+.based-presence-face { display: grid; place-items: center; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-pill); background: var(--desk, var(--surface-raised)); color: var(--ink); font-size: var(--type-meta-size); font-weight: var(--weight-heading); line-height: 1; }
 
 /* Projektbaum: Projekt, darunter eingerückt seine Schritte; Spalten für Stand, Fortschritt, wer, wann. */
 .based-work-row { position: relative; border-radius: var(--radius-md); }

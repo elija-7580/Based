@@ -7,10 +7,9 @@ import { richPlain, titleOf } from "../query/engine.js";
 import type { Block } from "../model/records.js";
 import type { WorkspaceStore } from "./store.js";
 import { hasPageTitle, isPageLike, sectionOf } from "./pages.js";
+import { PRIVATE_SECTION, sectionKey, SHARED_SECTION } from "./outline-keys.js";
 
-export const PRIVATE_SECTION = "private";
-/** BSD-235: Sektion für geteilte Seiten ohne bekannte Eltern (Gast-Modus). */
-export const SHARED_SECTION = "shared";
+export { PRIVATE_SECTION, sectionKey, SHARED_SECTION };
 
 export interface OutlineSection {
   /** `private` oder die Teamspace-ID. */
@@ -50,8 +49,6 @@ export interface Outline {
   favorites: string[];
   trash: TrashEntry[];
 }
-
-export const sectionKey = (id: string) => "section:" + id;
 
 /** Gehört die Datenbank diesem Block (nicht nur eine verknüpfte Ansicht)? */
 function ownsDatabase(store: WorkspaceStore, b: Block): boolean {
