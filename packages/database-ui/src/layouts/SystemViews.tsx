@@ -103,7 +103,7 @@ function useFrame(p: SystemViewProps, layout: SystemListProps["layout"], count: 
   return {
     noun, layout, views: p.views, onView: p.onView, tools: p.tools, entry: p.entry, groups: [], more: false, sortable: false, note: undefined, count, locked, searching: p.search !== "",
     ...(p.within ? { within: p.within } : {}),
-    onSearch: p.onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => { if (!locked) checkRow(store, id, done); }, onAdd: (title) => { addRow(null, { title }); }, onToggle: nothing, onMove: nothing, onMore: nothing, onCell: nothing,
+    onSearch: p.onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => { if (!locked) checkRow(store, id, done); }, onAdd: (title) => !!addRow(null, { title }), onToggle: nothing, onMove: nothing, onMore: nothing, onCell: nothing,
   };
 }
 

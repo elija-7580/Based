@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import Charts
+import CoreImage
 import SwiftUI
 
 /// Every area without a screen of its own: agents, settings, connections, Drive, people. The workspace reads what the
@@ -314,5 +315,32 @@ extension View {
     /// A control between the groups of a list, without a card of its own.
     func plainRow(top: CGFloat = 0) -> some View {
         listRowBackground(Color.clear).listRowSeparator(.hidden).listRowInsets(EdgeInsets(top: top, leading: 0, bottom: 0, trailing: 0))
+    }
+}
+
+/// A code for the camera of another device, drawn here from what it says. Black on white in the dark as well: many cameras
+/// read nothing else. Its content goes nowhere, and no file is made of it.
+struct CodePicture: View {
+    let text: String
+    let label: String
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.white)
+            if let image { Image(uiImage: image).interpolation(.none).resizable().scaledToFit().padding(16) }
+        }
+        .frame(width: 240, height: 240)
+        .frame(maxWidth: .infinity).padding(.vertical, 4)
+        .onChange(of: text, initial: true) { image = Self.draw(text) }
+        .accessibilityElement(children: .ignore).accessibilityLabel(label).accessibilityAddTraits(.isImage).accessibilityIdentifier("qr-code")
+    }
+
+    private static func draw(_ text: String) -> UIImage? {
+        guard !text.isEmpty, let filter = CIFilter(name: "CIQRCodeGenerator") else { return nil }
+        filter.setValue(Data(text.utf8), forKey: "inputMessage")
+        filter.setValue("M", forKey: "inputCorrectionLevel")
+        guard let made = filter.outputImage, let picture = CIContext().createCGImage(made, from: made.extent) else { return nil }
+        return UIImage(cgImage: picture)
     }
 }

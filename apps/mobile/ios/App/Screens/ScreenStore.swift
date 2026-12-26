@@ -185,7 +185,9 @@ final class ScreenStore {
     private(set) var panels: [String: PanelModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
     @ObservationIgnored private var docs: [String: PageDoc] = [:]
-    @ObservationIgnored private var drafts: [String: String] = [:]
+    @ObservationIgnored private var drafts: [String: PageDrafts] = [:]
+    /// Rows written in a list that the workspace did not take, by page and in the order they were written (ListScreen).
+    @ObservationIgnored var unsent: [String: [UnsentRow]] = [:]
     /// Whiteboards, by page. Their surface asks them itself, only the bars belong to SwiftUI.
     @ObservationIgnored private var boards: [String: BoardDoc] = [:]
     /// The list the workspace is showing.
@@ -287,8 +289,7 @@ final class ScreenStore {
 
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }
-        let made = PageDoc(id: page)
-        made.draft = drafts.removeValue(forKey: page) ?? ""
+        let made = PageDoc(id: page, written: drafts.removeValue(forKey: page) ?? PageDrafts())
         docs[page] = made
         return made
     }
@@ -307,8 +308,8 @@ final class ScreenStore {
         let id = String(screen[screen.index(after: colon)...])
         switch screen[..<colon] {
         case "page":
-            // A comment that was never sent waits for the next time this page opens.
-            if let draft = docs[id]?.draft, !draft.isEmpty { drafts[id] = draft }
+            // What was written and never arrived waits for the next time this page opens.
+            if let written = docs[id]?.written, !written.isEmpty { drafts[id] = written }
             docs[id] = nil
         case "thread":
             if let link = threads[id]?.links { links[link] = nil }

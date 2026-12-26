@@ -132,7 +132,7 @@ function readSheet(at: Element, pressed: Pressed): NativeForm | undefined {
   if (sections[0]?.title === title) delete sections[0].title;
   const items = sections.flatMap((s) => s.items);
   return {
-    id: idOf(at), title, ...(view.back ? { back: view.back } : {}), ...(items.length <= 6 && !items.some((x) => x.kind === "text" || x.kind === "blocks") ? { half: true as const } : {}), ...(view.detail ? { lead: { title, lines: [view.detail] } } : {}),
+    id: idOf(at), title, ...(view.back ? { back: view.back } : {}), ...(items.length <= 6 && !items.some((x) => x.kind === "text" || x.kind === "blocks" || x.kind === "qr") ? { half: true as const } : {}), ...(view.detail ? { lead: { title, lines: [view.detail] } } : {}),
     sections: [...sections.filter((s) => s.items.length || s.note || s.fold), ...(main.length > 1 ? [{ id: "main", items: main.slice(0, -1) }] : []),
       ...(view.empty ? [{ id: "empty", items: [{ kind: "words" as const, id: "empty", label: [view.empty.title, view.empty.text].filter(Boolean).join(". "), tone: "quiet" as const }, ...(view.empty.press ? [{ kind: "button" as const, id: view.empty.press, label: view.empty.button! }] : [])] }] : [])],
     ...(save && "label" in save ? { save: { id: save.id, label: save.label, ...("disabled" in save && save.disabled ? { disabled: true as const } : {}) } } : {}),

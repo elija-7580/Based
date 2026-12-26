@@ -78,7 +78,8 @@ export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativ
       ...(form.submitted ? { done: { title: form.submitted === 1 ? "Response submitted" : `${form.submitted} responses submitted`, text: "A new page was added to the database.", button: "Submit another response" } } : {}),
     } },
     // „Submit“ sagt, ob es ging: Die Hülle rollt sonst zur ersten Frage, an der etwas fehlt.
-    on: { set: (id: string, value: string | boolean, on?: boolean) => form.onSet(id, value, on), press: (id: string) => (id === "again" ? form.onAgain() : form.onSubmit()) },
+    // Abgeschickt ist abgeschickt: Was danach noch kommt, gehört nicht in das nächste, leere Formular.
+    on: { set: (id: string, value: string | boolean, on?: boolean) => { if (!form.submitted) form.onSet(id, value, on); }, press: (id: string) => (id === "again" ? form.onAgain() : form.onSubmit()) },
   };
   if (dashboard) return {
     closed: true,

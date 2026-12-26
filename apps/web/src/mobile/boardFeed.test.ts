@@ -3,7 +3,7 @@
 import { boardObjectToBlock, createBoardPage, encodeInk, MemoryPersistence, parseWBObject, WorkspaceStore, type WBObject } from "@based/core";
 import { BoardSession, boardInks, boardTaskAt, namedTheme, type BoardOp, type BoardTheme } from "@based/editor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoardFeed, boardFits, BoardHand, type BoardCam, type BoardItem, type BoardPatch, type BoardStroke } from "./boardFeed.js";
+import { BoardFeed, boardFits, BoardHand, type BoardCam, type BoardDraft, type BoardItem, type BoardPatch, type BoardStroke } from "./boardFeed.js";
 
 const FILLS = { gray: "#eee", blue: "#def" }, PENS = { ink: "#111", red: "#d00" }, MARKS = { sky: "#cde", rose: "#fcd" };
 const THEME: BoardTheme = {
@@ -261,6 +261,66 @@ describe("Board für die Hülle: Finger", () => {
     hand.type("Too late", 40);
     session.remove(["a"]);
     expect(session.get("a")).toBeUndefined();
+  });
+
+  it("ein gesperrt verlassenes Board gibt den Text beim nächsten Öffnen zurück (Astra Pro P7-002)", () => {
+    const { store, page, session, hand, ctl } = open([note("a", 100, 100, "a0", { text: "Old" }), note("b", 300, 100, "a1", { text: "Mine" })]);
+    let kept: BoardDraft[] = [];
+    // Wie im Speicher des Geräts: Nichts darin ist noch dasselbe Objekt.
+    const drafts = { read: () => JSON.parse(JSON.stringify(kept)) as BoardDraft[], write: (d: BoardDraft[]) => { kept = d; } };
+    const again = (locked: boolean) => { const s = new BoardSession(store, page); s.setLocked(locked); const h = new BoardHand(s, { drafts, taskAt: boardTaskAt, onOpenPage: () => undefined, onOpenFile: () => undefined }); stop.push(() => { h.ctl.destroy(); s.destroy(); }); return { s, h }; };
+    const first = again(false);
+    first.h.ctl.startEdit("a");
+    first.h.type("Draft 17", 40);
+    first.s.setLocked(true);
+    first.h.leave();
+    expect(kept.map((d) => d.text)).toEqual(["Draft 17"]);
+    // Noch gesperrt: Er wartet weiter.
+    again(true).h.leave();
+    expect(kept).toHaveLength(1);
+    const { s } = again(false);
+    expect(s.get("a")).toMatchObject({ text: "Draft 17" });
+    expect(kept).toEqual([]);
+    // Schrieb dort inzwischen jemand anderes, bleibt beides.
+    const third = again(false);
+    third.h.ctl.startEdit("b");
+    third.h.type("Mine and more", 40);
+    third.s.setLocked(true);
+    third.h.leave();
+    ctl.startEdit("b");
+    hand.write("Theirs", 40);
+    const last = again(false).s;
+    expect(last.get("b")).toMatchObject({ text: "Theirs" });
+    expect(last.objects.filter((o) => o.kind === "text")).toMatchObject([{ text: "Mine and more" }]);
+    expect(session.objects).toHaveLength(3);
+  });
+
+  it("was nach „Done“ noch getippt wurde, kommt nach, auch neben einem offenen Feld (Astra Pro P7-003)", () => {
+    const { hand, ctl, session } = open([note("a", 100, 100), note("b", 300, 100, "a1")]);
+    ctl.startEdit("a");
+    const a = ctl.editing!;
+    hand.write("A", 40);
+    ctl.startEdit("b");
+    hand.type("Other", 40);
+    const b = ctl.editing;
+    hand.rest(a, "AB", 40);
+    expect(session.get("a")).toMatchObject({ text: "AB" });
+    expect(ctl.editing).toBe(b);
+    hand.leave();
+    expect(session.get("b")).toMatchObject({ text: "Other" });
+    // Dasselbe noch einmal ist nichts Neues.
+    ctl.undo();
+    ctl.undo();
+    hand.rest(a, "AB ", 40);
+    expect(session.get("a")).not.toHaveProperty("text", "AB");
+    // Gesperrt wartet es; ein neuer Text entsteht nur einmal.
+    ctl.startText({ x: 0, y: 500 });
+    const c = ctl.editing!;
+    hand.write("New", 24);
+    session.setLocked(true);
+    hand.rest(c, "New words", 24);
+    session.setLocked(false);
+    expect(session.objects.filter((o) => o.kind === "text")).toMatchObject([{ text: "New words" }]);
   });
 
   it("gesperrt liegt wieder die Auswahl in der Hand: Eine Leiste, um sie zu wechseln, gibt es dann nicht", () => {

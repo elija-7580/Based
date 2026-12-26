@@ -8,7 +8,7 @@ import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from
 import {
   addMonths, addRow as addRowTo, addRowOnDay, cellText, deleteRows, duplicateRow, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToCell, moveRowToGroup, pv, setCompleted, setGroupBy, setTaskRepeat, setValue,
   spanLabel, startOfMonth, TASK_REPEATS, TIMELINE_SCALES, timelineRange, timelineTicks, updateView, valueCase, values, ymdOf,
-  type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type QueryResult, type RowSpan, type TaskRepeat, type TimelineScale,
+  type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type QueryResult, type RowGroup, type RowSpan, type TaskRepeat, type TimelineScale,
 } from "@based/core";
 import { canEdit, checkable, checkRow, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import type { CircleState } from "@based/ui";
@@ -100,9 +100,9 @@ export interface SystemListProps {
   onOpen: (rowID: string) => void;
   onCheck: (rowID: string, done: boolean) => void;
   onToggle: (groupID: string) => void;
-  /** `top`: aus dem Feld über der Liste. Dort landet die Zeile auch, die nächste gleich darunter. */
-  onAdd: (title: string, groupID: string | null, top: boolean) => void;
-  /** `from`: die Zelle, aus der eine Karte kommt. Mit mehreren Optionen steht sie in mehreren Spalten. */
+  /** `top`: aus dem Feld über der Liste. Dort landet die Zeile auch, die nächste gleich darunter. `false`: Es entstand keine. */
+  onAdd: (title: string, groupID: string | null, top: boolean) => boolean;
+  /** `from`: die Gruppe oder Zelle, aus der eine Karte kommt. Mit mehreren Optionen steht sie in mehreren Spalten. */
   onMove: (rowID: string, to: { before: string } | { after: string } | undefined, groupID: string | null, from?: string) => void;
   /** Mit einer Zelle (Bahnen) kommen nur dort weitere Karten dazu. */
   onMore: (cellID?: string) => void;
@@ -130,6 +130,12 @@ export function fieldText(engine: QueryEngine, db: Database, row: Block, p: Prop
   if (v.t === "date") return formatDateShort(v.v, p);
   if (v.t === "list") return v.v.map((x) => cellText(engine.store, x)).filter(Boolean).join(", ");
   return formatValue(engine, v, p);
+}
+
+/** Die Gruppe, aus der eine Zeile kommt. Mit mehreren Optionen steht sie in mehreren, dann zählt, wo sie gegriffen wurde. */
+export function sourceOf(groups: readonly RowGroup[] | undefined, rowID: string, from: string | undefined): string | undefined {
+  const holding = groups?.filter((g) => g.rows.some((r) => r.id === rowID));
+  return (holding?.find((g) => g.id === from) ?? holding?.[0])?.id;
 }
 
 /** Ein anderer Tag, sonst dasselbe Datum: Uhrzeit und Dauer bleiben. */
@@ -308,7 +314,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
       if (dated && spans.props && spans.writable && groupID !== UNDATED) {
         const id = addRowOnDay(store, db.id, spans.props, layout === "calendar" ? day : today, { title, values: newRowValues(db, scoped(view, scope), group, layout === "timeline" && result.groups ? groupID : null) });
         if (id) engine.keep(scoped(view, scope), id);
-        return;
+        return !!id;
       }
       if (lane && laned) {
         // Aus dem Feld über den Bahnen gehört die Karte noch zu keiner; „+“ in einer Zelle setzt beide Werte.
@@ -318,11 +324,12 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
         // Sie steht am Ende ihrer Zelle: Der Platz dort wächst mit, sonst wäre sie gleich hinter „n more“ verschwunden.
         const full = cell && laned.find((l) => l.group.id === cell.lane)?.columns.find((c) => c.id === cell.group)?.rows.length;
         if (full !== undefined) setCells((now) => new Map(now).set(groupID!, Math.max(now.get(groupID!) ?? CELL, full + 1)));
-        return;
+        return !!id;
       }
       const after = above.current?.entry === entry ? above.current.id : undefined;
       const id = addRow(result.groups ? groupID : null, { title, ...(top ? { position: after && store.blocks.has(after) ? { after } : "start" as const } : {}) });
       if (top && id) above.current = { entry, id };
+      return !!id;
     },
     onMove: (rowID, to, groupID, from) => {
       const target = groupID === null ? undefined : cellOf(groupID);
@@ -333,7 +340,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
         if (source) moveRowToCell(store, rowID, { propertyID: group.id, from: source.group, to: target.group }, { propertyID: lane.id, from: source.lane, to: target.lane }, view.sorts?.length ? undefined : to);
         return;
       }
-      const old = result.groups?.find((g) => g.rows.some((r) => r.id === rowID))?.id;
+      const old = sourceOf(result.groups, rowID, from);
       const across = group && groupID !== null && old !== undefined && old !== groupID;
       if (across && isAppProperty(store, db, group.id)) return;
       if (across) moveRowToGroup(store, rowID, group.id, old, groupID, view.sorts?.length ? undefined : to);

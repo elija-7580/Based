@@ -151,6 +151,10 @@ test("Frame, Form und Verbindung entstehen beim Ziehen; doppelt getippt lässt s
   await expect.poll(async () => labels(page)).toContain("Shape: Start");
   // Eine späte Antwort trifft kein anderes Feld.
   expect(await ask(page, "board", "write", 1, "Lost", 20, false)).toBe(false);
+  // Fragt die Hülle noch einmal nach dem Anfang, weil die erste Antwort ausblieb, bekommt sie ihn (Astra Pro P7-007).
+  const asked = (await model(page)).look!.rev;
+  await act(page, "board", "camera", CAM, true);
+  await expect.poll(async () => (await model(page)).look!.rev).toBe(asked + 1);
 
   await act(page, "board", "present", true);
   await expect.poll(async () => (await model(page)).present).toEqual({ at: 1, of: 1, title: "Frame" });
@@ -167,12 +171,31 @@ test("Wer mitten im Schreiben zurückgeht, verliert den Text nicht", async ({ pa
   await act(page, "board", "touch", "down", [200, 300], CAM, false);
   await act(page, "board", "touch", "up", [200, 300], CAM, false);
   await expect.poll(async () => (await model(page)).edit?.kind).toBe("note");
-  await act(page, "board", "draft", (await model(page)).edit!.key, "Half a thou", 40);
+  const { key } = (await model(page)).edit!;
+  // Ein Feld, das es nicht gibt, füllt keines (Astra Pro P7-008).
+  await act(page, "board", "draft", key + 1, "Wrong", 40);
+  await act(page, "board", "draft", key, "Half a thou", 40);
   await back(page);
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
   await page.evaluate((i) => { location.hash = "page-" + i; }, id);
   await expect.poll(async () => (await bars(page))?.screen).toBe("board:" + id);
   await expect.poll(async () => labels(page)).toEqual(["Sticky note: Half a thou"]);
+});
+
+test("Buchstaben nach „Done“ kommen nach, auch wenn das Feld im Web schon zu ist (Astra Pro P7-003)", async ({ page }) => {
+  await board(page);
+  await act(page, "board", "tool", "note");
+  await expect.poll(async () => (await model(page)).tool).toBe("note");
+  await act(page, "board", "touch", "down", [200, 300], CAM, false);
+  await act(page, "board", "touch", "up", [200, 300], CAM, false);
+  await expect.poll(async () => (await model(page)).edit?.kind).toBe("note");
+  const { key } = (await model(page)).edit!;
+  expect(await ask(page, "board", "write", key, "A", 40, false)).toBe(true);
+  await expect.poll(async () => labels(page)).toEqual(["Sticky note: A"]);
+  expect(await ask(page, "board", "write", key, "AB", 40, false)).toBe(false);
+  expect(await ask(page, "board", "rest", key, "AB", 40)).toBe(true);
+  await expect.poll(async () => labels(page)).toEqual(["Sticky note: AB"]);
+  expect(await ask(page, "board", "rest", key + 7, "Lost", 40)).toBe(false);
 });
 
 test("Stift: Farbe und Stärke, gemerkte Stifte, gerade Linie als Vorschau; der Radierer nimmt den Strich", async ({ page }) => {

@@ -219,6 +219,8 @@ final class BoardDoc {
     @ObservationIgnored private var rev = 0
     @ObservationIgnored private var coming: Coming?
     @ObservationIgnored private var asked: [String: Int] = [:]
+    /// Strokes that lay on the board already, while their files still wait for the workspace to save them.
+    @ObservationIgnored private var echoed: Set<String> = []
 
     /// Pieces wait here for the last one: a board with half of its objects must not look like all of it.
     private struct Coming {
@@ -296,6 +298,8 @@ final class BoardDoc {
             // A few find their place by themselves, for many it is quicker to sort once.
             let sorts = next.gone.count + next.set.filter { items[$0.id]?.z != $0.z }.count > 64
             for id in next.gone {
+                // Taken back: after the next start its file must not bring it again.
+                if echoed.remove(id) != nil { BoardOutbox.drop(id, on: self.id, after: 0) }
                 guard let old = items.removeValue(forKey: id) else { continue }
                 spoil(old.reach)
                 if !sorts { list.remove(at: place(of: old)) }
@@ -347,6 +351,7 @@ final class BoardDoc {
     func drop(_ stroke: String, refused: Bool = false) {
         strokes.removeAll { $0.id == stroke }
         asked[stroke] = nil
+        if !refused { echoed.insert(stroke) }
         BoardOutbox.drop(stroke, on: id, after: refused ? 0 : 2)
     }
 
