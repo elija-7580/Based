@@ -139,7 +139,8 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
             if (request.url.scheme in setOf("data", "about", "blob")) null else WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
         /** Not again by itself: what used up the memory once would do it a second time. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            if (view === page) { view.alpha = 0f; store.act(Part.frame, "stopped", own) }
+            // It goes at once: until the workspace takes the place away, any `update` would show the dead view again. The id stays, so none begins anew.
+            if (view === page) { remove(); id = own; store.act(Part.frame, "stopped", own) }
             return true
         }
     }
