@@ -10,7 +10,7 @@ import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
 import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, parseAddressList, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
-import { reopenRich } from "./richText.js";
+import { draftParts, reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
@@ -42,6 +42,10 @@ export interface MailDraft {
   restoredHTML?: string | undefined;
   /** Eigener Teil mit Formatierung (bereinigtes HTML aus `RichBody`); fehlt es, ist die Nachricht reiner Text. `text` hält immer die Textfassung. */
   html?: string | undefined;
+  /** Zitat unter dem eigenen Teil, seit es Formatierung gibt. Ohne das gälte ein eingefügtes „On … wrote:“ als Zitat (C07-3). */
+  quoted?: string | undefined;
+  /** Letzte Fassung mit Formatierung, nachdem „Format“ ausgeschaltet wurde: gilt, solange der Text derselbe ist. */
+  wasRich?: { html: string; text: string; quoted: string } | undefined;
   files?: readonly File[];
   original?: { id: string; files: import("@based/brain/mail").MailAttachment[] };
   included?: readonly string[];
@@ -660,13 +664,26 @@ export class MailStore {
     this.resending.add(id);
     try {
       await this.restoreDelivery(id);
-      // Bleibt der Hinweis stehen, ginge mit „Retry“ dieselbe Nachricht neben dem Entwurf noch einmal hinaus.
-      await queue?.dismiss?.(id).catch((e: unknown) => {
-        if (queue === this.deliveryApi()) this.toast(`The message is open as a draft, but the earlier one could not be dismissed. ${message(e)} Check Scheduled before you send.`, "error");
-      });
+      await this.settleCopied(id, queue);
     } catch (e) { if (queue === this.deliveryApi()) this.toast(message(e), "error"); }
     finally { this.resending.delete(id); }
     await this.loadAccounts();
+  }
+  /** Der gescheiterte Auftrag ist als Entwurf offen. Bliebe sein Hinweis stehen, ginge mit „Retry“ dieselbe Nachricht noch einmal hinaus. */
+  private async settleCopied(id: string, queue = this.api?.delivery) {
+    await queue?.dismiss?.(id).catch((e: unknown) => {
+      if (queue === this.deliveryApi()) this.toast(`The message is open as a draft, but the earlier one could not be dismissed. ${message(e)} Check Scheduled before you send.`, "error");
+    });
+  }
+  /** „Edit copy“ in „Scheduled mail“. Fehler gehen an das Fenster, das dann offen bleibt. */
+  async copyDelivery(id: string, failed: boolean): Promise<void> {
+    if (this.resending.has(id)) throw new Error("This message is already being sent again.");
+    this.resending.add(id);
+    try {
+      const queue = this.api?.delivery;
+      await this.restoreDelivery(id);
+      if (failed) { await this.settleCopied(id, queue); await this.loadAccounts(); }
+    } finally { this.resending.delete(id); }
   }
   async dismissDelivery(id: string): Promise<void> {
     const queue = this.api?.delivery;
@@ -1773,7 +1790,7 @@ export class MailStore {
     const rich = reopenRich(m.html, m.text);
     const draft: MailDraft = {
       uid: crypto.randomUUID(), mode: "new", accountId: m.accountId, to: addressText(m.to), cc: addressText(m.cc), bcc: addressText(m.bcc), showCc: m.cc.length + m.bcc.length > 0,
-      subject: m.subject, text: rich?.text ?? m.text, ...(rich ? { html: rich.html } : {}), initial: "", signature: false, savedAs: m.id,
+      subject: m.subject, text: rich?.text ?? m.text, ...(rich ? { html: rich.html, quoted: draftParts(rich).quoted } : {}), initial: "", signature: false, savedAs: m.id,
       ...(files.length ? { original: { id: m.id, files }, included: files.map((f) => f.id) } : {}), ...(answered ? { replyTo: answered.id } : {}),
     };
     this.set({ drafts: { ...this.state.drafts, [NEW_DRAFT]: draft }, composing: NEW_DRAFT, sendError: undefined });

@@ -101,9 +101,21 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
     setMenu(undefined);
   };
 
+  const latest = useRef({ id: session.id, text, paths });
+  latest.current = { id: session.id, text, paths };
+  const sending = useRef(new Set<string>());
   const send = async () => {
-    if (!text.trim() || session.state !== "idle") return;
-    if (await model.send(text, files)) { setText(""); setFiles([]); setDismissed(undefined); }
+    const { id } = session;
+    if (!text.trim() || session.state !== "idle" || sending.current.has(id)) return;
+    sending.current.add(id);
+    try {
+      if (!(await model.send(text, files))) return;
+      // Was während des Sendens dazukam, ist noch nicht verschickt und bleibt stehen.
+      const now = latest.current;
+      if (now.id !== id || now.text === text) setText("");
+      if (now.id !== id || now.paths === paths) setPaths("");
+      if (now.id === id && now.text === text) setDismissed(undefined);
+    } finally { sending.current.delete(id); }
   };
 
   const cycleMode = () => { const m = nextMode(modes, session.agentMode); if (m) void model.setAgentMode(m); };

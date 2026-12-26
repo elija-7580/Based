@@ -15,6 +15,8 @@ import { DatabaseView } from "./DatabaseView.js";
 import { proposeAutofill, type AutofillProgress } from "./logic/autofill.js";
 import { FilterEditor } from "./menus/FilterEditor.js";
 import { PropertyMenu } from "./menus/PropertyMenu.js";
+import { fromInputValue, withDate } from "./logic/values.js";
+import { useFormFill } from "./useFormFill.js";
 
 const PROPS: PropertySchema[] = [
   { id: "a", name: "Alpha", type: "text" }, { id: "f", name: "Calc", type: "formula", formula: "1" }, { id: "who", name: "Owner", type: "person" }, { id: "rel", name: "Link", type: "relation" },
@@ -169,6 +171,74 @@ describe("Schließen verliert nichts", () => {
     type(document.querySelector<HTMLTextAreaElement>("[aria-label=Formula]")!, "1 + 2");
     clickAway();
     expect(prop(m, "f").formula).toBe("1 + 2");
+  });
+});
+
+describe("Durchsicht, mittlere Befunde", () => {
+  const item = (label: string) => act(() => [...document.querySelectorAll<HTMLElement>(".dbui-popover [role=menuitem]")].find((b) => b.textContent?.includes(label))!.click());
+  const menu = (m: Made, id: string) => {
+    const Menu = () => <PropertyMenu p={prop(m, id)} view={m.store.views.get(m.viewID)!} anchor={host} onClose={() => act(() => root.render(null))} />;
+    act(() => root.render(<Bench m={m}><Menu /></Bench>));
+  };
+  it("C11-13: der getippte Spaltenname gilt auch, wenn ein Eintrag das Menü schließt", () => {
+    const m = make();
+    for (const [label, name] of [["Sort ascending", "One"], ["Filter", "Two"], ["Duplicate property", "Three"]] as const) {
+      menu(m, "a");
+      type(document.querySelector<HTMLInputElement>('[aria-label="Property name"]')!, name);
+      item(label);
+      expect(prop(m, "a").name).toBe(name);
+    }
+    expect(m.store.views.get(m.viewID)!.sorts).toMatchObject([{ propertyID: "a", ascending: true }]);
+    expect(m.store.databases.get(m.dbID)!.properties.some((p) => p.id !== "a" && p.name.startsWith("Three"))).toBe(true);
+  });
+
+  it("C11-11: eine ungültige Zahl bleibt beim ersten Klick daneben mit Hinweis stehen; Escape verwirft", () => {
+    const m = make();
+    m.store.transact("n", (tx) => { const d = structuredClone(m.store.databases.get(m.dbID)!); d.properties.push({ id: "n", name: "Count", type: "number" } as PropertySchema); tx.put({ kind: "database", data: d }); });
+    const onClose = vi.fn();
+    cellEditor(m, "n", undefined, onClose);
+    type(field()!, "12 Stück");
+    clickAway();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(field()!.value).toBe("12 Stück");
+    expect(document.querySelector(".dbui-popover")!.textContent).toContain("Enter a number");
+    press(field()!, "Escape");
+    expect(onClose).toHaveBeenCalled();
+    expect(text(m, m.rows[0]!, "n")).toBeUndefined();
+  });
+
+  it("C11-10: ein Zeitraum läuft nie rückwärts, auch nicht mitten im Tippen", () => {
+    const d = { start: 10, end: 30, includeTime: false };
+    expect(withDate(d, { start: 50 })).toMatchObject({ start: 50, end: 50 });
+    expect(withDate(d, { end: 5 })).toMatchObject({ start: 5, end: 5 });
+    expect(withDate(d, { start: 20 })).toMatchObject({ start: 20, end: 30 });
+    const m = make();
+    m.store.transact("n", (tx) => { const x = structuredClone(m.store.databases.get(m.dbID)!); x.properties.push({ id: "d", name: "When", type: "date" } as PropertySchema); tx.put({ kind: "database", data: x }); });
+    const at = (s: string) => fromInputValue(s)!;
+    setValue(m.store, m.rows[0]!, "d", pv("date", { start: at("2026-12-03"), end: at("2026-12-20"), includeTime: false }));
+    cellEditor(m, "d");
+    const end = document.querySelector<HTMLInputElement>('[aria-label="When end"]')!;
+    act(() => end.focus());
+    type(end, "2026-12-1");
+    type(end, "2026-12-15");
+    expect(text(m, m.rows[0]!, "d")).toMatchObject({ start: at("2026-12-03"), end: at("2026-12-15") });
+  });
+
+  it("C10-10: angefangene Antworten eines Formulars überstehen den Wechsel, nach dem Absenden sind sie weg", () => {
+    const m = make();
+    let fill!: ReturnType<typeof useFormFill>;
+    const Form = () => { fill = useFormFill(m.store, m.store.databases.get(m.dbID)!, m.store.views.get(m.viewID)!); return null; };
+    const open = () => act(() => root.render(<Form />));
+    open();
+    const q = fill.questions.find((x) => x.prop.type === "title") ?? fill.questions[0]!;
+    act(() => fill.set(q, "Half an answer"));
+    act(() => root.render(null));
+    open();
+    expect(fill.answers[q.prop.id]).toBe("Half an answer");
+    act(() => { fill.submit(); });
+    act(() => root.render(null));
+    open();
+    expect(fill.answers).toEqual({});
   });
 });
 

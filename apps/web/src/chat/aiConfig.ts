@@ -268,6 +268,16 @@ export class AiConfig {
       this.catalogs = {};
     }
     this.state = { settings: sanitize(raw), hasKey: { anthropic: false, openai: false, ollama: false, chatgpt: false, claude: false, openrouter: false, compatible: false }, loaded: false };
+    // Ein anderes Fenster hat die Einstellungen geändert: übernehmen. Sonst schriebe die nächste Änderung hier den alten
+    // Stand darüber (C03-9).
+    globalThis.addEventListener?.("storage", (e: Event) => {
+      const { key, newValue, storageArea } = e as StorageEvent;
+      if (key !== STORAGE_KEY || !newValue || (storageArea && storageArea !== this.storage)) return;
+      let next: unknown;
+      try { next = JSON.parse(newValue); } catch { return; }
+      this.set({ settings: sanitize(next) });
+      void this.load();
+    });
   }
 
   /** Expose automatic routing until a model is pinned. Do not persist a server decision as a device setting. */

@@ -172,7 +172,7 @@ export class HybridImportManager {
           break;
         case "asset":
           // Erst bestätigen, wenn die Datei abgelegt ist (oder nicht ablegbar war) – der Schritt, der auf sie zeigt, wartet darauf.
-          void s.client.importAsset(m.asset).then(() => true, () => false).then(() => { if (this.worker === worker) worker.postMessage({ type: "ack", id: m.id }); });
+          void s.client.importAsset(m.asset, true).then(() => true, () => false).then(() => { if (this.worker === worker) worker.postMessage({ type: "ack", id: m.id }); });
           break;
         case "progress":
           if (this.status.k === "running" || this.status.k === "stopping") {

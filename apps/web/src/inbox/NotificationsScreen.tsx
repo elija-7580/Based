@@ -20,6 +20,7 @@ import { MoveDialog } from "../components/MoveDialog.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { BasedButton, BasedEmpty, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { pastedFile } from "./pastedFile.js";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { StatusCircle } from "@based/ui";
 import { showMenu, useRowGestures } from "@based/ui/native";
@@ -323,7 +324,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   return (
     <div className="inbox" {...(listed ? { "data-native-page": "inbox" } : {})} onPaste={(e) => {
       if (!writable || capture || (e.target as HTMLElement).closest("input,textarea,[contenteditable=true],[role=dialog]")) return;
-      const file = e.clipboardData.files[0];
+      const file = pastedFile(e.clipboardData);
       const text = e.clipboardData.getData("text/plain");
       if (file || text.trim()) { e.preventDefault(); setCapture(file ? { file } : { text }); }
     }} onDragOver={(e) => { if (writable && e.dataTransfer.types.includes("Files")) e.preventDefault(); }}

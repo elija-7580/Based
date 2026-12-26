@@ -16,7 +16,7 @@ import { TITLE, useComposer } from "../mail/Composer.js";
 import type { DeliveryChoice } from "../mail/delivery.js";
 import { changeRecipients, recipientChoices, suggestRecipients } from "../mail/RecipientField.js";
 import { deliveryNote, DELIVERY_OPTIONS } from "../mail/ScheduledMail.js";
-import { richToText } from "../mail/richText.js";
+import { draftParts, richToText } from "../mail/richText.js";
 import { draftHasText, type MailStore } from "../mail/store.js";
 import { mentionAt } from "../phone/askCard.js";
 import { insertMention } from "../shell/composeMention.js";
@@ -44,8 +44,8 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
   const [wrong, setWrong] = useState<Partial<Record<Line, string>>>({}), [problem, setProblem] = useState<string>();
   const d = form?.d, files = d?.files ?? [];
   // Was das Blatt gerade zeigt. Weicht der Entwurf davon ab, hat ihn jemand anderes geändert, dann übernimmt das Blatt ihn.
-  const [held, setHeld] = useState(() => ({ html: d?.html, text: d?.text, quoted: splitDraftText(d?.text ?? "").quoted, rev: 0 }));
-  if (d && (held.html !== d.html || held.text !== d.text)) setHeld({ html: d.html, text: d.text, quoted: splitDraftText(d.text).quoted, rev: held.rev + 1 });
+  const [held, setHeld] = useState(() => ({ html: d?.html, text: d?.text, quoted: d ? draftParts(d).quoted : "", rev: 0 }));
+  if (d && (held.html !== d.html || held.text !== d.text)) setHeld({ html: d.html, text: d.text, quoted: draftParts(d).quoted, rev: held.rev + 1 });
   // Das Zitat steht fest, seit das Blatt offen ist: Wer selbst „On … wrote:“ tippt, hat damit nichts zitiert.
   const { quoted } = held, own = d && ownText(d.text, quoted);
   // `restoredHTML` zählt nur, solange niemand geschrieben hat.
@@ -92,7 +92,7 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
       setProblem(undefined); form.setDeliveryError("");
       const next = tidyLines(given), html = styled(next) ? mailHtml(next) : undefined, words = html === undefined ? plainText(next) : richToText(html), text = quoted ? words + "\n\n" + quoted : words;
       setHeld((now) => ({ ...now, html, text }));
-      form.set({ html, text });
+      form.set({ html, text, quoted: html === undefined ? undefined : quoted });
     }),
     link: (typed: string) => linkFrom(typed) ?? null,
     at: (typed: string) => { setBefore(typed); },

@@ -130,3 +130,26 @@ it("Freigabe: widerspricht der Name der Art, nennt der Knopf die Art", () => {
   for (const [kind, name] of [["allow_once", "Allow"], ["allow_once", "Yes, proceed"], ["allow_always", "Always Allow"], ["allow_always", "Yes, and don't ask again for npm"],
     ["reject_once", "Reject"], ["reject_once", "No, and tell Claude what to do differently"], ["reject_always", "Never allow"]] as const) expect(optionLabel({ kind, name })).toBe(name);
 });
+
+it("C02-6: zweimal ⌘↩ sendet einmal, und was beim Senden dazukommt, bleibt stehen", async () => {
+  sessionStorage.clear();
+  let done!: (ok: boolean) => void;
+  const send = vi.fn(() => new Promise<boolean>((r) => { done = r; }));
+  const model = { send, searchFiles: async () => [] } as unknown as CodingModel;
+  await act(async () => root.render(<Composer model={model} session={{ id: "s", state: "idle" } as unknown as CodingSessionView} />));
+  const area = () => host.querySelector("textarea")!;
+  const type = (value: string) => act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), value);
+    area().dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  const press = () => area().dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true, cancelable: true }));
+  await type("First");
+  await act(async () => { press(); press(); });
+  expect(send).toHaveBeenCalledTimes(1);
+  await type("First and more");
+  await act(async () => done(true));
+  expect(area().value).toBe("First and more");
+  await act(async () => press());
+  await act(async () => done(true));
+  expect(area().value).toBe("");
+});

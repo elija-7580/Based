@@ -14,12 +14,14 @@ export function TriageSettings({ state }: { client: StoreClient; state: ShellSta
   const [current, setCurrent] = useState<{ server: typeof server; status: Status }>();
   const [error, setError] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState(false);
+  const [confirm, setConfirm] = useState<"on" | "off">();
+  /** Ablage-Regeln, die das Ausschalten mit löschte; `undefined`: nicht bekannt. */
+  const [rules, setRules] = useState<number>();
   const [retry, setRetry] = useState(0);
   const status = current?.server === server ? current?.status : undefined;
 
   useEffect(() => {
-    setConfirm(false);
+    setConfirm(undefined);
     setError(false);
     setBusy(false);
     if (!server) return;
@@ -58,14 +60,19 @@ export function TriageSettings({ state }: { client: StoreClient; state: ShellSta
         {error ? <BasedButton label="Reload" onClick={() => setRetry(n => n + 1)} />
           : status?.available || status?.enabled ? (
             <BasedButton label={status.enabled ? "Turn off" : "Turn on"} ariaLabel={status.enabled ? "Turn off capture summaries" : "Turn on capture summaries"}
-              busy={busy} disabled={state.status.state === "readonly"} onClick={() => status.enabled ? void update(false) : setConfirm(true)} />
+              busy={busy} disabled={state.status.state === "readonly"} onClick={() => status.enabled ? (rules === 0 ? void update(false) : setConfirm("off")) : setConfirm("on")} />
           ) : null}
       </Row>
-      {server && status?.enabled && state.status.state !== "readonly" ? <FilingRules target={server} /> : null}
-      {confirm && status ? (
+      {server && status?.enabled && state.status.state !== "readonly" ? <FilingRules target={server} onCount={setRules} /> : null}
+      {confirm === "off" && status ? (
+        <BasedConfirm open title="Turn off capture summaries?" actionLabel="Turn off" busy={busy}
+          description={`${rules === undefined ? "This also removes any automatic filing rules" : rules === 1 ? "This also removes your automatic filing rule" : `This also removes your ${rules} automatic filing rules`}. Turning summaries on again doesn’t bring ${rules === 1 ? "it" : "them"} back. Files that were already filed stay where they are.`}
+          onClose={() => setConfirm(undefined)} onConfirm={() => update(false)} />
+      ) : null}
+      {confirm === "on" && status ? (
         <BasedConfirm open title="Summarize new captures?" actionLabel="Turn on" danger={false} busy={busy}
           description={`For every device in this workspace, your server will send new capture text, filenames, available transcripts and recognized image text to ${status.model}. This may incur model costs. Original files stay out of the model request. Only Inbox suggestions change.`}
-          onClose={() => setConfirm(false)} onConfirm={() => update(true)} />
+          onClose={() => setConfirm(undefined)} onConfirm={() => update(true)} />
       ) : null}
     </Group>
   );

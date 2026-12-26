@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { pastedFile } from "./pastedFile.js";
 import { useEffect, useRef, useState } from "react";
 import { BasedButton, BasedDialog, BasedInlineForm, BasedTextArea } from "@based/ui/astryx";
 import type { StoreClient } from "../worker/client.js";
@@ -61,7 +62,7 @@ export function CaptureDialog({ client, initial, inline, onClose }: {
     <BasedButton label="Save to Inbox" variant="primary" keys="Mod+Enter" disabled={!file && !text.trim()} busy={busy} onClick={submit} />
   </>;
   const fields = <div className={inline ? "capture-fields form-stacked" : "capture-fields"} onPaste={(e) => {
-      const image = e.clipboardData.files[0];
+      const image = pastedFile(e.clipboardData);
       if (image && !busy) { e.preventDefault(); setFile(image); setError(""); }
     }}>
       <BasedTextArea autoFocus label="Note or link" placeholder="Paste a screenshot or write a note…" rows={inline ? 3 : 4} value={text} onChange={setText} />
