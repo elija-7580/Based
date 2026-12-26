@@ -36,6 +36,7 @@ export function QuickModelSetup({ onChoose }: { onChoose: (kind: QuickProvider) 
   </div>;
 }
 
+import { Programs } from "../coding/Programs.js";
 export function AiSettingsSection({ config = aiConfig(), compact = false, initialKind }: { config?: AiConfig; compact?: boolean; initialKind?: ProviderKind }) {
   const state = useSyncExternalStore(config.subscribe, config.getState);
   const [kind, setKind] = useState<ProviderKind | undefined>(initialKind);
@@ -69,6 +70,7 @@ export function AiSettingsSection({ config = aiConfig(), compact = false, initia
           <QuickModelSetup onChoose={setKind} />
         </Row>
         <div className="ai-settings ai-settings-provider">{picker}{provider}</div>
+        <Programs />
       </Group>
     </section>
   );
