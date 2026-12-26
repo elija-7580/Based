@@ -7,8 +7,9 @@ import { describe, expect, it } from "vitest";
 import {
   addDashboardWidget, addOption, addProperty, addRow, addView, changePropertyType, commitImport, createLinkedView, dashboardWidgetIDs, deleteOption, deleteProperty, deleteView,
   ImportBuilder, makeBlock, MemoryPersistence, moveView, renameProperty, renameView, setDatabaseTitle, setPropertyVisible, setValue, setViewType,
-  updateProperty, viewsForBlock, WorkspaceStore,
+  updateProperty, updateView, viewsForBlock, WorkspaceStore,
 } from "../src/index.js";
+import { notionPropertyID } from "../src/interop/notion-api/mapper.js";
 import type { Database, DatabaseView, PropertySchema, PropertyValue } from "../src/index.js";
 
 const C = "10000000-0000-4000-8000-000000000001", D = "20000000-0000-4000-8000-000000000001";
@@ -218,6 +219,86 @@ describe.each([false, true])("erneuter Import einer Datenbank (Spalten als Recor
     run(v, source({ views: dash([6, 8]) }));
     expect(widgets(v)).toEqual([V(6), V(8)]);
     expect(v.views.has(V(7))).toBe(false);
+  });
+
+  it("gelöschte Spalten und Ansichten bleiben gelöscht, auch wenn die Quelle sie zwischendurch nicht nannte", () => {
+    const s = first();
+    deleteProperty(s, D, "legs");
+    deleteView(s, V(2));
+    const less = source({ views: [source().views[0]!] });
+    less.props = less.props.filter((p) => p.id !== "legs");
+    run(s, less);
+    run(s, less);
+    run(s, source());
+    expect(names(s)).toEqual(["Name", "Kind", "Note"]);
+    expect(tabs(s)).toEqual(["All"]);
+    // Was die Quelle selbst wegnahm und wieder nennt, kommt zurück.
+    const t = first();
+    run(t, less);
+    run(t, source());
+    expect(names(t)).toEqual(["Name", "Kind", "Note", "Legs"]);
+    expect(tabs(t)).toEqual(["All", "By kind"]);
+  });
+
+  it("gelöschtes Dashboard: ein neues Widget der Quelle entsteht nicht ohne es; ein Widget, das Reiter wird, steht in der Liste", () => {
+    const dash = (w: number[]): Partial<DatabaseView>[] => [{ id: V(1), name: "All", type: "table", sortKey: "a0" },
+      { id: V(5), name: "Board", type: "dashboard", sortKey: "a1", dashboard: { rows: w.map((n) => ({ id: "r" + n, widgets: [{ id: "w" + n, viewID: V(n), width: 12 }] })) } },
+      ...w.map((n) => ({ id: V(n), name: "W" + n, type: "table", sortKey: "a0", widgetOf: V(5) }))];
+    const s = first({ views: dash([6]) });
+    deleteView(s, V(5));
+    run(s, source({ views: dash([6, 7]) }));
+    expect([...s.views.keys()]).toEqual([V(1)]);
+
+    const t = first({ views: dash([6, 7]) });
+    run(t, source({ views: [...dash([6]), { id: V(7), name: "W7", type: "table", sortKey: "a2" }] }));
+    expect(tabs(t)).toEqual(["All", "Board", "W7"]);
+    expect(linked(t)).toEqual([V(1), V(5), V(7)]);
+
+    // Das geänderte Dashboard bleibt als Ganzes, auch wenn die Quelle eines seiner Widgets herauslöst.
+    const u = first({ views: dash([6, 7]) });
+    renameView(u, V(5), "Mine");
+    run(u, source({ views: [...dash([6]), { id: V(7), name: "W7", type: "table", sortKey: "a2" }] }));
+    expect(tabs(u)).toEqual(["All", "Mine"]);
+    expect(u.views.get(V(7))!.widgetOf).toBe(V(5));
+  });
+
+  it("Kennung aus dem Namen, dann Notions eigene: auch ohne Merkfelder dieselbe Spalte, eine gleichnamige eigene nicht", () => {
+    const byName = notionPropertyID(D, "name:Legs"), native = notionPropertyID(D, "abcd");
+    const has = (id: string) => source({ props: source().props.map((p) => (p.id === "legs" ? { ...p, id } : p)) });
+    for (const marks of [true, false]) {
+      const s = fresh();
+      run(s, has(byName));
+      setValue(s, R(1), byName, { number: { _0: 4 } } as unknown as PropertyValue);
+      if (!marks) forgetMarks(s);
+      run(s, has(native));
+      expect(names(s)).toEqual(["Name", "Kind", "Note", "Legs"]);
+      expect(s.blocks.get(R(1))!.values![native]).toEqual({ number: { _0: 4 } });
+    }
+    const t = first({ props: source().props.filter((p) => p.id !== "legs") });
+    const own = addProperty(t, D, "Legs", "number")!;
+    run(t, has(native));
+    expect(prop(t, own)!.name).toBe("Legs");
+    expect(prop(t, native)!.name).not.toBe("Legs");
+  });
+
+  it("nennt die Quelle für den Block keine Ansicht mehr, verweist auch ein geänderter Block auf keine entfernte", () => {
+    const s = first();
+    s.transact("t", (tx) => tx.update(C, (x) => { x.text = "Mine"; }));
+    const b = new ImportBuilder({ now: () => T });
+    b.add(makeBlock({ id: C, type: "databasePage", parent: "w", text: "Animals", props: { databaseID: D }, createdAt: T }, T), true);
+    b.addDatabase({ id: D, blockID: C, title: "Animals", properties: source().props, createdAt: T, updatedAt: T, stamp });
+    commitImport(s, b);
+    expect(s.blocks.get(C)!.text).toBe("Mine");
+    for (const id of s.blocks.get(C)!.props!.viewIDs!) expect(s.views.has(id)).toBe(true);
+  });
+
+  it("eine Spalte, die eine eigene Ansicht nur in ihrer Summenzeile nennt, bleibt", () => {
+    const s = first();
+    updateView(s, V(1), (v) => { v.calculations = { legs: "sum" }; });
+    const next = source();
+    next.props = next.props.filter((p) => p.id !== "legs");
+    run(s, next);
+    expect(names(s)).toContain("Legs");
   });
 
   it("Titel, Vorlagen und Zähler: umbenannte Datenbank bleibt, die nächste Nummer sinkt nie", () => {

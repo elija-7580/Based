@@ -85,6 +85,9 @@ function columnAddress(v: JSONValue | undefined): { source: string; id: string }
 /** `collectionPropertyOption://<Quelle>/<Spalte>/<Option>`. Optionen nennt die API roh, nicht kodiert. */
 const optionAddress = (v: JSONValue | undefined) => rawID(/^collectionPropertyOption:\/\/[^/]+\/[^/]+\/([^/?#]+)$/.exec(jstr(v) ?? "")?.[1]);
 
+/** `view://<Ansicht>`, oder die Adresse der Datenbank mit der Ansicht dahinter (`?v=…`). */
+const describedViewID = (v: JSONValue | undefined) => describedID(/^https?:.*[?&]v=([0-9a-f-]+)/i.exec(jstr(v) ?? "")?.[1] ?? v);
+
 const VIEW_KEYS = ["url", "dataSourceUrl", "name", "type", "icon", "displayProperties", "columnWidths", "simpleFilters", "advancedFilter", "sorts", "chartConfig", "groupBy"];
 
 export function parseNotionDescription(text: string): NotionDescription {
@@ -136,7 +139,7 @@ export function parseNotionDescription(text: string): NotionDescription {
       if (had === undefined || owner === id) out.sources.set(ds, { id: ds, database: owner, state: st, columns: new Map() });
     });
     jarr(at(j, "views")).forEach((v, k) => {
-      const vid = describedID(at(v, "url")), source = describedID(at(v, "dataSourceUrl")) ?? (db.sources.length === 1 ? db.sources[0] : undefined);
+      const vid = describedViewID(at(v, "url")), source = describedID(at(v, "dataSourceUrl")) ?? (db.sources.length === 1 ? db.sources[0] : undefined);
       if (vid === undefined) { errors.push(`Line ${n}: views[${k}] has no "url"`); return; }
       if (source === undefined) { errors.push(`Line ${n}: views[${k}] has no "dataSourceUrl"`); return; }
       if (jstr(at(v, "type")) === undefined) errors.push(`Line ${n}: views[${k}] has no "type"`);
@@ -196,6 +199,9 @@ const TYPE: Record<string, string> = {
 /** Typname aus Beschreibung oder Export → API. */
 export const apiType = (t: string | undefined): string | undefined => (t !== undefined && Object.hasOwn(TYPE, t) ? TYPE[t] : undefined);
 
+/** Kennung (Form der API) einer Spalte, deren eigene die Beschreibung nicht nennt. Der erneute Import erkennt sie daran wieder. */
+export const columnFromName = (name: string) => "name:" + name;
+
 const GROUPS: [string, string, string][] = [["to_do", "To-do", "gray"], ["in_progress", "In progress", "blue"], ["complete", "Complete", "green"]];
 /** Leerraum wie im Export: zusammengefasst, ohne Rand. */
 export const squash = (s: string) => s.replace(/\s+/g, " ").trim();
@@ -226,7 +232,7 @@ export function describedProperties(src: DescribedSource, findings: OfflineFindi
       ...(DATES.includes(type ?? "") || type === "formula" || type === "rollup" ? ["date_format"] : [])];
     unknownKeys(p, known, `schema[${raw ?? "?"}]`, findings);
     if (type === undefined) findings.add("Property types this importer doesn't know (values kept as text)", `${label(name)}: ${raw ?? "no type"}`);
-    const prop: OfflineProperty = { id: type === "title" ? "title" : "name:" + name, name, type: type ?? "rich_text" };
+    const prop: OfflineProperty = { id: type === "title" ? "title" : columnFromName(name), name, type: type ?? "rich_text" };
     let more: Obj | undefined;
     if (line) {
       if (type !== "title") { prop.id = line.id; prop.own = true; }

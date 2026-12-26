@@ -5,7 +5,7 @@
 // fixtures/notion-real-export.ts; der Vergleich mit dem Weg über das Token läuft an fixtures/hybrid-world.ts.
 import { describe, expect, it } from "vitest";
 import {
-  DESCRIPTION_FINDING, HybridNotionImport, MemoryAssetSink, MemoryHybridState, MemoryPersistence, NotionClient, OFFLINE_FINDING, WorkspaceStore, chartPoints, convertNotionFormula, hybridPending, notionExportDatabases, QueryEngine,
+  addProperty, addRow, deleteProperty, DESCRIPTION_FINDING, renameProperty, setPropertyVisible, setValue, HybridNotionImport, MemoryAssetSink, MemoryHybridState, MemoryPersistence, NotionClient, OFFLINE_FINDING, WorkspaceStore, chartPoints, convertNotionFormula, hybridPending, notionExportDatabases, QueryEngine,
   offlineNotionSource, openNotionExport, parseNotionDescription, plainText, storeHybridTarget, writeZip, type Block, type JSONValue,
 } from "../src/index.js";
 import { notionPropertyID } from "../src/interop/notion-api/mapper.js";
@@ -485,6 +485,158 @@ describe("Was fehlt, wird gemeldet und nicht verloren", () => {
     const { w, store: s, found } = await lab({ lines: (l) => { for (const x of l) if (x.title === "Projects") { const o = schemaOf(x, "Tags"); o.options = (o.options as Obj[]).filter((y) => y.name !== "urgent"); } } });
     expect(prop(s, dsOf(dbNamed(w, "Projects").id), "Tags").options!.find((o) => o.name === "urgent")?.color).toBe("red");
     expect(found(F.option)).toEqual(["Projects / Tags: urgent"]);
+  });
+});
+
+describe("Zeilen, die nur die CSV-Datei kennt", () => {
+  const text = (b: Uint8Array | undefined) => new TextDecoder().decode(b), bytes = (t: string) => new TextEncoder().encode(t);
+  const change = (f: Files, part: string, end: string, to: (t: string) => string) => { for (const k of Object.keys(f)) if (k.includes(part) && k.endsWith(end)) f[k] = bytes(to(text(f[k]))); };
+  const tasks = (s: WorkspaceStore, w: RWorld) => { const T = dsOf(dbNamed(w, "Tasks").id); return kids(s, "d:" + T).map((b) => [plainText(b.text), (value(s, T, b.id, "Estimate") as { number?: { _0: number } } | undefined)?.number?._0]); };
+
+  it("gleicher Titel: die fehlende Zeile kommt dazu, nicht eine zweite Fassung der vorhandenen", async () => {
+    const { w, store: s, found } = await lab({ files: (f, x) => change(f, dbNamed(x, "Tasks").id, "_all.csv", (t) => t.replace(/\nBuy reagents,/, "\nBuy reagents,,,,Low,,,77\nBuy reagents,")) });
+    expect(tasks(s, w).filter(([t]) => t === "Buy reagents")).toEqual([["Buy reagents", 2.5], ["Buy reagents", 77]]);
+    expect(found(F.rowCSV)).toEqual(["Tasks / Buy reagents"]);
+  });
+
+  it("gleicher Titel und nichts, was die Zeilen unterscheidet: die Zahl stimmt, und der Bericht sagt es", async () => {
+    const { w, store: s, found } = await lab({ files: (f, x) => {
+      const id = dbNamed(x, "Experiments").rows[1]!.id;
+      for (const k of Object.keys(f)) if (k.endsWith(".html")) f[k] = bytes(text(f[k]).replace(new RegExp(`(<tr id="${dashed(id)}">).*?</tr>`, "g"), `$1<td class="cell-title">Western blot</td></tr>`));
+      for (const k of Object.keys(f)) if (k.includes(id) && k.endsWith(".html")) delete f[k];
+      change(f, dbNamed(x, "Experiments").id, "_all.csv", (t) => t + "Western blot,,Negative,\"March 1, 2026\",\n");
+    } });
+    expect(titles(s, "d:" + dsOf(dbNamed(w, "Experiments").id)).filter((t) => t === "Western blot")).toHaveLength(2);
+    expect(found(F.rowCSV)).toEqual(["Experiments / Western blot (several rows have this title and nothing tells them apart: compare them)"]);
+  });
+
+  it("eine Zeile der Tabelle ohne Kennung und eine aus der CSV-Datei fallen nicht zusammen", async () => {
+    const { w, store: s } = await lab({ files: (f, x) => {
+      const row = dbNamed(x, "Tasks").rows.find((r) => r.title === "Compare suppliers")!.id;
+      for (const k of Object.keys(f)) if (k.includes(row)) delete f[k];
+      for (const k of Object.keys(f)) if (k.endsWith(".html")) f[k] = bytes(text(f[k]).replaceAll(`<tr id="${dashed(row)}">`, "<tr>").replace(new RegExp(`<a href="[^"]*${row}\\.html">([^<]*)</a>`, "g"), "$1"));
+      change(f, dbNamed(x, "Tasks").id, "_all.csv", (t) => t + "Compare suppliers,,,,Low,,,77\n");
+    } });
+    expect(tasks(s, w).filter(([t]) => t === "Compare suppliers")).toEqual([["Compare suppliers", 1], ["Compare suppliers", 77]]);
+  });
+});
+
+describe("Seltene Formen im Export", () => {
+  it("„#“ im Titel: die Seite behält Notions Kennung", async () => {
+    const { w, store: s, src } = await lab({ world: (x) => { x.pages.get(x.roots[0]!)!.title = "C# Guide"; }, files: (f, x) => expect(Object.keys(f)).toContain(`C# Guide ${x.roots[0]!}.html`) });
+    expect(src.stats.pages).toBe(5);
+    expect(kids(s, "w").map((b) => b.id)).toContain(dashed(w.roots[0]!));
+  });
+
+  it("eine Spalte namens „__proto__“ und eine Verifizierung behalten ihren Wert", async () => {
+    const { w, store: s } = await lab({
+      world: (x) => { const d = dbNamed(x, "Projects"); d.props.push({ name: "__proto__", type: "text" }, { name: "Checked", type: "text" }); d.rows.forEach((r, i) => { r.values = Object.fromEntries([...Object.entries(r.values), ["__proto__", i === 0 ? "kept" : ""], ["Checked", i === 0 ? "Verified by Ada" : ""]]); }); },
+      lines: (l, x) => { for (const y of l) for (const d of y.dataSources) if (d.url === "collection://" + dsOf(dbNamed(x, "Projects").id)) { const st = d.state as Obj; st.schema = Object.fromEntries([...Object.entries(st.schema as Obj), ["__proto__", { name: "__proto__", type: "text" }], ["Checked", { name: "Checked", type: "verification" }]]); } },
+    });
+    const P = dsOf(dbNamed(w, "Projects").id), alpha = rowNamed(dbNamed(w, "Projects"), "Alpha");
+    const plain = (name: string) => plainText((value(s, P, alpha, name) as { text: { _0: Block["text"] } }).text._0);
+    expect([plain("__proto__"), plain("Checked")]).toEqual(["kept", "Verified by Ada"]);
+  });
+
+  it("zwei Quellen in einer Datenbank: Zeilen, die in keiner Tabelle stehen, kommen nach ihren Spalten in die richtige", async () => {
+    const other = "d5000000-0000-4000-8000-0000000000aa", row = "abcdef00000040008000000000000002";
+    const { w, store: s } = await lab({
+      lines: (l, x) => { const d = dbNamed(x, "Tasks"); lineFor(l, d.id).dataSources.push({ url: "collection://" + other, databaseUrl: "https://app.notion.com/p/" + d.id, state: { name: "Visits", schema: { Name: { name: "Name", type: "title" }, Place: { name: "Place", type: "text" }, Guests: { name: "Guests", type: "number" } } } }); },
+      files: (f, x) => {
+        const at = Object.keys(f).find((k) => k.includes(dbNamed(x, "Tasks").rows[0]!.id) && k.endsWith(".html"))!;
+        f[at.slice(0, at.lastIndexOf("/")) + `/Zoo ${row}.html`] = new TextEncoder().encode(`<html><body><article id="${dashed(row)}" class="page sans"><header><h1 class="page-title">Zoo</h1><table class="properties"><tbody><tr class="property-row property-row-text"><th>Place</th><td>Cologne</td></tr><tr class="property-row property-row-number"><th>Guests</th><td>3</td></tr></tbody></table></header><div class="page-body"></div></article></body></html>`);
+      },
+    });
+    expect(s.blocks.get(dashed(row))?.parent).toBe("d:" + other);
+    expect(value(s, other, dashed(row), "Guests")).toEqual({ number: { _0: 3 } });
+    expect(kids(s, "d:" + dsOf(dbNamed(w, "Tasks").id))).toHaveLength(5);
+  });
+
+  it("eine Datei mit Zusatz an der Adresse wird gefunden, ein eingebettetes Symbol gemeldet", async () => {
+    const edit = (f: Files, from: string, to: string) => { let n = 0; for (const k of Object.keys(f)) if (k.endsWith(".html")) { const t = new TextDecoder().decode(f[k]); if (t.includes(from)) { n += 1; f[k] = new TextEncoder().encode(t.replaceAll(from, to)); } } expect(n).toBeGreaterThan(0); };
+    const { w, store: s, found } = await lab({ files: (f) => { edit(f, 'protocol.pdf"', 'protocol.pdf?download=1#x"'); edit(f, '<div class="page-header-icon undefined"><span class="icon">🧪</span>', '<div class="page-header-icon undefined"><img class="icon" src="data:image/png;base64,AAAA"/>'); } });
+    const p = dbNamed(w, "Projects");
+    expect(JSON.stringify(value(s, dsOf(p.id), rowNamed(p, "Alpha"), "Protocol"))).toContain("asset");
+    expect(found(F.file)).toEqual([]);
+    expect(found(F.skipped)).toEqual([expect.stringMatching(/^An icon or cover embedded in .*Lab HQ/)]);
+  });
+
+  it("eine Ansicht als Adresse der Datenbank mit „?v=“ bleibt eine eigene Ansicht", () => {
+    const db = "aaaaaaaa000040008000000000000001", v = (n: number) => `bbbbbbbb00004000800000000000000${n}`;
+    const d = parseNotionDescription(JSON.stringify({ kind: "database", id: db, title: "X", dataSources: [{ url: "collection://" + dashed(v(9)), databaseUrl: "https://app.notion.com/p/" + db, state: { schema: { Name: { name: "Name", type: "title" } } } }],
+      views: [1, 2].map((n) => ({ url: `https://app.notion.com/p/${db}?v=${v(n)}`, name: "V" + n, type: "table" })) }));
+    expect(d.databases.get(dashed(db))!.views.map((x) => x.id)).toEqual([dashed(v(1)), dashed(v(2))]);
+  });
+
+  it("eine Datenbank mit Zeilen in einer Vorlagenseite geht nicht mit der Vorlage verloren und steht im Bericht", async () => {
+    const { store: s, found } = await lab({
+      world: (x) => { const d = x.dbs.get([...x.dbs.values()].find((y) => y.title === "Experiments" && y.rows.length === 0)!.id)!; d.rows.push({ id: "abcdef00000040008000000000000003", title: "Sample row", values: {}, body: [] }); },
+      lines: (l, x) => { for (const y of l) if (y.title === "Projects") (y.dataSources[0]!.state as Obj).page_templates = [{ name: "T", url: "https://app.notion.com/p/" + x.roots[4]! }]; },
+    });
+    expect(found(F.template)).toEqual(["_Project Name_"]);
+    const row = s.blocks.get("abcdef00-0000-4000-8000-000000000003")!, db = s.databases.get(row.parent.slice(2))!;
+    expect(s.blocks.get(db.blockID)).toMatchObject({ parent: "w", type: "databasePage" });
+    expect(found(F.noPlace)).toEqual([`“Experiments” (${db.blockID})`]);
+  });
+});
+
+describe("Erneuter Import mit einer anderen Beschreibung", () => {
+  const again = async (first: (l: DLine[], w: RWorld) => void, edit: (s: WorkspaceStore, w: RWorld) => void, second: (l: DLine[], w: RWorld) => void) => {
+    const w = labWorld(), zip = nestedZip(htmlExport(w, { folderIDs: true, viewCSV: true }));
+    const text = (f: typeof first) => { const l = describeWorld(w); f(l, w); return jsonl(l); };
+    const one = await run(zip, text(first));
+    edit(one.store, w);
+    await run(zip, text(second), { store: one.store, state: new MemoryHybridState() });
+    return { w, s: one.store };
+  };
+  const columns = (l: DLine[], w: RWorld) => {
+    const P = dsOf(dbNamed(w, "Projects").id), option = (name: string, id: string) => ({ name, url: optionURL(P, "tg@s", id) });
+    l.push(columnLine(P, "bdgt", { type: "number", name: "Budget" }), columnLine(P, "webs", { type: "url", name: "Website" }), columnLine(P, "phon", { type: "phone_number", name: "Phone" }),
+      columnLine(P, "tg@s", { type: "multi_select", name: "Tags", options: [option("lab", "o1"), option("urgent", "o2"), option("grant", "o3")] }));
+  };
+  const none = () => {};
+
+  it.each([["erst ohne, dann mit Einzelabfragen", none, columns], ["erst mit, dann ohne", columns, none]] as const)("%s: Geändertes zieht auf die neuen Kennungen um, nichts steht doppelt da", async (_n, a, b) => {
+    const { w, s } = await again(a, (st, x) => {
+      const P = dsOf(dbNamed(x, "Projects").id), alpha = rowNamed(dbNamed(x, "Projects"), "Alpha");
+      setValue(st, alpha, prop(st, P, "Budget").id, { number: { _0: 5 } });
+      renameProperty(st, P, prop(st, P, "Website").id, "Homepage");
+      deleteProperty(st, P, prop(st, P, "Phone").id);
+      setPropertyVisible(st, viewOf(dbNamed(x, "Projects").id), prop(st, P, "Tags").id, false);
+    }, b);
+    const fresh = await run(nestedZip(htmlExport(w, { folderIDs: true, viewCSV: true })), (() => { const l = describeWorld(w); b(l, w); return jsonl(l); })());
+    const P = dsOf(dbNamed(w, "Projects").id), alpha = rowNamed(dbNamed(w, "Projects"), "Alpha"), db = s.databases.get(P)!;
+    expect(db.properties.map((p) => p.name)).toEqual(fresh.store.databases.get(P)!.properties.map((p) => (p.name === "Website" ? "Homepage" : p.name)).filter((n) => n !== "Phone"));
+    for (const [mine, theirs] of [["Budget", "Budget"], ["Homepage", "Website"], ["Tags", "Tags"]] as const) expect(prop(s, P, mine).id).toBe(prop(fresh.store, P, theirs).id);
+    expect(value(s, P, alpha, "Budget")).toEqual({ number: { _0: 5 } });
+    expect(value(s, P, alpha, "Tags")).toEqual(value(fresh.store, P, alpha, "Tags"));
+    expect(s.views.get(viewOf(dbNamed(w, "Projects").id))!.properties!.find((p) => p.id === prop(s, P, "Tags").id)!.visible).toBe(false);
+  });
+
+  it("dieselbe Spalte, erst ohne, dann mit Kennungen der Optionen: geänderte Zeilen ziehen mit", async () => {
+    const bare = (l: DLine[], x: RWorld) => { columns(l, x); for (const c of (l.at(-1)!.schema as Obj).options as Obj[]) delete c.url; };
+    const { w, s } = await again(bare, (st, x) => {
+      const P = dsOf(dbNamed(x, "Projects").id), tags = prop(st, P, "Tags"), id = (n: string) => tags.options!.find((o) => o.name === n)!.id;
+      setValue(st, rowNamed(dbNamed(x, "Projects"), "Beta"), tags.id, { multiSelect: { _0: [id("urgent"), id("lab")] } });
+    }, columns);
+    const P = dsOf(dbNamed(w, "Projects").id);
+    expect(prop(s, P, "Tags").options!.map((o) => o.id)).toEqual(["o1", "o2", "o3"]);
+    expect(value(s, P, rowNamed(dbNamed(w, "Projects"), "Beta"), "Tags")).toEqual({ multiSelect: { _0: ["o2", "o1"] } });
+  });
+
+  it("eine Datenbank, die beim ersten Mal nicht beschrieben war, wird dieselbe, samt eigener Zeile und Spalte", async () => {
+    const { w, s } = await again((l, x) => { l.splice(0, l.length, ...l.filter((y) => y.id !== dashed(dbNamed(x, "Milestones").id))); }, (st, x) => {
+      const block = dashed(dbNamed(x, "Milestones").id), D1 = st.blocks.get(block)!.props!.databaseID!;
+      expect(D1).not.toBe(dsOf(dbNamed(x, "Milestones").id));
+      addRow(st, D1, { title: "Mine" });
+      deleteProperty(st, D1, prop(st, D1, "When").id);
+      addProperty(st, D1, "Own", "text");
+    }, none);
+    const m = dbNamed(w, "Milestones"), M = dsOf(m.id);
+    expect(s.blocks.get(dashed(m.id))!.props!.databaseID).toBe(M);
+    expect([...s.databases.values()].filter((d) => d.blockID === dashed(m.id))).toHaveLength(1);
+    expect(titles(s, "d:" + M).sort()).toEqual(["Baseline", "Mine", "Report"]);
+    expect(s.databases.get(M)!.properties.map((p) => p.name).sort()).toEqual(["Name", "Own", "Reached"]);
   });
 });
 

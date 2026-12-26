@@ -51,15 +51,28 @@ export function removingPercentEncoding(s: string): string | undefined {
 
 /** Die letzte Notion-ID in einem Datei-, URL- oder Pfadnamen („Project Plan 1a2b….html“, „…/Title-1a2b…?v=…“). */
 export function notionIDInName(name: string): string | undefined {
-  let s = name;
-  const q = s.search(/[?#]/);
-  if (q >= 0) s = s.slice(0, q);
-  s = removingPercentEncoding(s) ?? s;
+  const q = name.search(/[?#]/);
+  if (q >= 0) {
+    // „C# Guide <ID>.html“: in einem Dateinamen gehören „#“ und „?“ zum Titel; die Kennung steht nach einem Leerzeichen am Ende.
+    const file = name.includes("://") ? undefined : /\s([0-9a-f]{32})(?:_[^/]*)?(?:\.[a-z0-9]+)?$/i.exec(name);
+    return idIn(name.slice(0, q)) ?? (file ? notionUUID(file[1]!) : undefined);
+  }
+  return idIn(name);
+}
+
+function idIn(name: string): string | undefined {
+  const s = removingPercentEncoding(name) ?? name;
   // Swift sucht rückwärts: der am weitesten rechts beginnende Treffer.
   for (let i = s.length - 36; i >= 0; i--) {
     const m = DASHED.exec(s.slice(i, i + 36));
-    if (m) return notionUUID(m[0]);
+    // Steht dahinter noch eine ohne Striche, ist die mit Strichen Teil des Titels.
+    if (m) return compactID(s.slice(i + 36)) ?? notionUUID(m[0]);
   }
+  return compactID(s);
+}
+
+/** Die letzte ID ohne Striche: genau 32 Hexziffern am Stück. */
+function compactID(s: string): string | undefined {
   const chars = [...s.toLowerCase()];
   let found: string | undefined;
   let i = 0;

@@ -38,7 +38,8 @@ Seiten über die API.
 - Was in Based geändert wurde, gewinnt. Eine in beiden geänderte Seite bleibt unangetastet und steht als Konflikt
   im Bericht.
 - Das gilt auch für importierte Datenbanken: eigene und geänderte Spalten, Optionen und Ansichten bleiben, Unverändertes folgt
-  Notion, unveränderte Spalten und Ansichten, die es dort nicht mehr gibt, gehen. Woran der Import das erkennt, steht in
+  Notion, unveränderte Spalten und Ansichten, die es dort nicht mehr gibt, gehen. In Based Gelöschtes bleibt gelöscht, auch wenn
+  ein Import dazwischen es nicht nannte. Woran der Import das erkennt, steht in
   [data-format.md](data-format.md) („Erneuter Import · Merkfelder“). Bei Importen von vor dem 26.12.2026 bleibt im Zweifel
   die Fassung in Based; der Bericht nennt die Anzahl.
 - In Based auf eine andere Seite verschobene Blöcke bleiben dort, die alte Seite steht als `conflict` im Bericht. Verschiebt
@@ -213,7 +214,10 @@ Nichts kürzen, umbenennen oder „aufräumen“. Eine Zeile je Datenbank oder S
   Kennungen. Eine kaputte Zeile lehnt den Lauf ab, bevor etwas entsteht. Eine Datenbank ohne Zeile in der Beschreibung
   kommt trotzdem, mit Typen aus dem Export und einer schlichten Tabelle.
 - **Zeilen.** Eine Zeile ohne eigene Datei bleibt eine Zeile mit den Werten aus der Tabelle. Eine Zeile, die nur in der
-  CSV-Datei steht, wird angelegt, wenn die Zahlen genau aufgehen. Vorlagenseiten bleiben weg.
+  CSV-Datei steht, wird angelegt, wenn die Zahlen genau aufgehen. Bei gleichen Titeln entscheiden die Werte, welche fehlt;
+  unterscheidet sie nichts, sagt es der Bericht. Vorlagenseiten bleiben weg, eine Datenbank mit Zeilen darin nicht: sie steht
+  oben und unter „Databases without a place of their own“. Teilen sich mehrere Quellen eine Datenbank, sagen die Spalten einer
+  Zeilenseite, zu welcher sie gehört.
 - **Relationen** führen auf die Zeilen. Zwei Spalten gelten als Gegenrichtungen, wenn ihre Kennungen es sagen, die Werte
   sich genau spiegeln oder nach `propertyUrl` nur ein Paar möglich ist; sonst bleiben sie getrennt und stehen im Bericht.
 - **Fortsetzen** braucht dieselbe Beschreibung. Ein Ordner bleibt bei dem Weg, auf dem er begann.
@@ -223,11 +227,17 @@ Unterschiede zum Import mit Token:
 - Seiten, Zeilen, Datenbanken, Datenquellen und Ansichten tragen Notions Kennungen, wie mit Token. Spalten und
   Optionen nur mit einer Zeile aus der Einzelabfrage (Relationen auch über die Gegenspalte); sonst entsteht die Kennung aus dem
   Namen. Die Kennungen der drei Statusgruppen entstehen immer aus dem Namen. Ein späterer
-  Lauf mit Token ersetzt Spalten und Werte und verdoppelt nichts. Zeilen, die inzwischen in Based geändert wurden, behalten
-  aber ihre alten Spaltenkennungen: erst mit Token neu einlesen, dann bearbeiten.
+  Lauf mit Token oder mit mehr Einzelabfragen verdoppelt nichts: Spalten mit einer Kennung aus dem Namen bekommen Notions
+  eigene, und was in Based geändert wurde (Zeilen, Ansichten, Namen, gelöschte Spalten), zieht mit. Umgekehrt auch, wenn eine
+  Einzelabfrage beim nächsten Mal fehlt. Das geht nur, wenn Name und Typ der Spalte in Notion gleich geblieben sind (eine
+  Formel darf vom festen Wert zur Formel werden).
+- Beschreibe jede Datenbank schon beim ersten Mal. Kommt die Zeile erst später dazu, zieht der Bestand über die Namen um. Nur wenn
+  der Block im Export eine andere Kennung trägt als seine Datenbank, entsteht sie neu, und Eigenes
+  bleibt in der alten.
 - Ohne Notion-Kennung sind nur Zeilen aus der CSV-Datei, Datenbanken, die der Export nur als Ordner ohne ID zeigt, die Quelle
   einer nicht beschriebenen Datenbank und Platzhalter-Ansichten. Ein Lauf mit Token legte solche Zeilen und Datenbanken
-  noch einmal an; `report.txt` nennt sie.
+  noch einmal an; `report.txt` nennt sie. Ihre Kennung entsteht aus Titel und Reihenfolge: wird eine solche Zeile in Notion
+  umbenannt, kommt sie beim nächsten Lauf als neue Zeile, und gleich betitelte können die Plätze tauschen.
 - Rollups und Formeln ohne übersetzbaren Ausdruck sind feste Werte (Zahl, Datum, Haken oder Text).
 - Erstell- und Bearbeitungszeiten gibt es nur, wo die Datenbank eine Spalte dafür hat; sonst steht dort der Import.
 - Zahlen sind so genau, wie Notion sie anzeigt. Uhrzeiten gelten in der Zeitzone des Rechners, der importiert.
