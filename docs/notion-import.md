@@ -84,6 +84,35 @@ Der Abschlussdialog zeigt allgemeine Grenzen auch dann, wenn die API keine Liste
 
 **Rückweg.** Der Workspace-Export als Markdown mit Unterseiten enthält CSV-Dateien der Datenbanken und eigene Markdown-Dateien für Zeilen mit Inhalt. Der Test `packages/core/test/notion-exit.test.ts` liest dieses ZIP in einen leeren Speicher zurück. CSV enthält die dargestellten Werte. Beziehungen, Berechnungsregeln, Ansichten, Freigaben und Verlauf lassen sich daraus nicht vollständig zurückgewinnen. Für eine identische Wiederherstellung zusätzlich die Based-Datei und Anhänge sichern.
 
+## Testlauf auf dem Rechner (`scripts/notion-import`)
+
+Ein Vollimport in einen **getrennten** Test-Workspace, ohne die App: zum Abgleich mit Notion, bevor der echte Workspace
+drankommt. Die Befehle öffnen nur Dateien, die sie im Ausgabeordner selbst angelegt haben.
+
+```sh
+pnpm install --frozen-lockfile
+security add-generic-password -a notion -s based-notion-import -w     # fragt nach dem Token, zeigt es nicht
+node scripts/notion-import/bin/import.mjs --check --out ~/Notion-Test ~/Downloads/Export-….zip
+caffeinate -is node --max-old-space-size=8192 scripts/notion-import/bin/import.mjs --out ~/Notion-Test ~/Downloads/Export-….zip
+caffeinate -is node --max-old-space-size=8192 scripts/notion-import/bin/import.mjs --out ~/Notion-Test --resume   # nach ⌃C oder Fehler
+pnpm --filter @based/web exec playwright install chromium
+node scripts/notion-import/bin/view.mjs --out ~/Notion-Test --pages seiten.txt    # Bilder nach ~/Notion-Test/screens
+node scripts/notion-import/bin/view.mjs --out ~/Notion-Test --open                # im Fenster ansehen
+```
+
+- **Abgelehnt** wird ein nicht leerer Ordner (außer `--resume` auf einen eigenen), alles unter `~/Library`, Ordner mit
+  einer Based-Datenbank oder einem Sync-Ordner darüber, Git-Ordner und ein Start mit weniger als 5 GB Rest auf der
+  Platte. Unter 2 GB hält ein laufender Import an.
+- **Notion wird nur gelesen:** `src/transport.ts` lässt GET, `search`, `data_sources/{id}/query` und die temporären
+  Ansichtsabfragen durch (gelöscht werden nur selbst angelegte). Alles andere wird nicht gesendet und beendet den Lauf
+  mit Fehler.
+- **Ergebnis:** `workspace.sqlite`, `assets/`, `report.txt` (Bericht mit Seitentiteln) und `inventory.json` (Zahlen je
+  Art und je Datenbank). Alles privat, nicht ins Repo legen.
+- **Fortsetzen:** Der Inhalt geht dort weiter, wo er war. Eine abgebrochene Struktur beginnt neu.
+- **Ansehen:** Die Web-App bekommt eine Kopie in einem eigenen Browser-Profil ohne Netz. Icons und Bilder, die nur als
+  Adresse gespeichert sind, bleiben dort leer. Ab 350 MB Records kommt nur der Inhalt der genannten Seiten mit.
+  Dateien: für Bildschirmfotos die der genannten Seiten, mit `--open` alle, bis 600 MB voll sind.
+
 ## Bekannte Grenzen
 
 - Ändert sich eine Seite in Notion, setzt der nächste Lauf ihren Inhalt neu ein. Die Ansichten verknüpfter Datenbanken
@@ -93,4 +122,5 @@ Der Abschlussdialog zeigt allgemeine Grenzen auch dann, wenn die API keine Liste
 - Die Reihenfolge der obersten Seiten kennt weder die API noch der Dateiname; sie kommen in Suchreihenfolge.
 - In Notion Gelöschtes erkennt nur ein voller Lauf, nicht der Delta-Abgleich.
 - Dateien aus Datei-Eigenschaften, Icons und Covers lädt der Struktur-Lauf über die API (signierte URLs laufen
-  nach einer Stunde ab). Bei sehr vielen solchen Dateien verlängert das den ersten Schritt.
+  nach einer Stunde ab). Bei sehr vielen solchen Dateien verlängert das den ersten Schritt. Eine Datei, die Notion mit
+  4xx ablehnt, hält den Import nicht auf; sie steht als Warnung im Bericht.

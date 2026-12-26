@@ -3,7 +3,7 @@
 // Relationen über Teilbäume, Abbruch + Fortsetzen, Idempotenz, Delta-Abgleich.
 import { describe, expect, it } from "vitest";
 import {
-  HybridImportError, HybridNotionImport, MemoryHybridState, MemoryPersistence, NotionClient, WorkspaceStore, hybridDeviationWarnings, hybridDiagnosticReport,
+  HybridImportError, HybridNotionImport, MemoryAssetSink, MemoryHybridState, MemoryPersistence, NotionClient, WorkspaceStore, hybridDeviationWarnings, hybridDiagnosticReport,
   hybridPending, importPendingSource, openNotionExport, storeHybridTarget, writeZip, ZIP_ONLY_ROOT,
 } from "../src/index.js";
 import type { Block, HybridImportOptions, HybridMode } from "../src/index.js";
@@ -255,6 +255,38 @@ describe("Notion-Hybrid-Import (BSD-317)", () => {
     const ok = await s2.run("resume");
     expect(ok.remaining).toBe(0);
     expect(outline(s2.store)).toEqual(outline(store));
+  });
+
+  it("Dateien: einmal und sofort geladen, ausgelagert statt im Speicher; eine tote Datei hält den Import nicht auf", async () => {
+    const w = smallWorld();
+    const file = (name: string, sig: number) => ({ type: "file", file: { url: `https://files.example/${name}?sig=${sig}` } });
+    w.pages.get(IDS.SPEC)!.cover = file("cover.png", 1);
+    w.pages.get(IDS.NOTES)!.cover = file("gone.png", 1);
+    const world = w.transport();
+    const loads: string[] = [];
+    let before = -1;
+    const client = new NotionClient("secret_x", {
+      send: async (method, url, headers, body, signal) => {
+        if (!url.startsWith("https://files.example/")) return world.send(method, url, headers, body, signal);
+        if (loads.length === 0) before = w.get("database");
+        loads.push(url);
+        return url.includes("gone") ? { status: 403, headers: {}, body: new Uint8Array(0) } : { status: 200, headers: {}, body: new Uint8Array([1, 2, 3]) };
+      },
+    }, { requestsPerSecond: 0, sleep: async () => {} });
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "t" });
+    const sink = new MemoryAssetSink();
+    const spilled: number[] = [];
+    const rep = await new HybridNotionImport(client, openNotionExport(w.zip()), storeHybridTarget(store), sink, {
+      spill: (data) => { spilled.push(data.length); return { size: data.length, load: () => data }; },
+    }).run("full");
+    expect(rep.remaining).toBe(0);
+    expect(loads).toHaveLength(2);
+    expect(before).toBe(0); // vor den Datenbanken, solange die Adresse gilt
+    expect(spilled).toEqual([3]);
+    expect([...sink.files.values()].map((f) => f.ref.name)).toEqual(["cover.png"]);
+    expect(store.blocks.get(IDS.SPEC)!.props?.cover).toMatchObject({ asset: { _0: { size: 3 } } });
+    expect(rep.state.warnings.some((x) => x.startsWith("File gone.png"))).toBe(true);
+    expect(rep.state.warnings.join("\n")).not.toContain("sig=");
   });
 
   it("geöffnete Seite wird vorgezogen", async () => {

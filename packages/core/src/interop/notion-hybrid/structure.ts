@@ -6,7 +6,7 @@
 // Die Hierarchie ergibt sich aus dem `parent` jedes API-Objekts. Der bestehende Mapper platziert Unterseiten über
 // `child_page`-Blöcke im Inhalt; die bauen wir hier aus den Eltern-Verweisen nach, statt den Inhalt zu holen.
 import type { JSONValue } from "../../json.js";
-import { ImportBuilder, type AssetSink } from "../builder.js";
+import { ImportBuilder, type AssetSink, type LazyAsset } from "../builder.js";
 import { derivedID } from "../importids.js";
 import { NotionHTMLImporter } from "../notion-html.js";
 import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
@@ -67,6 +67,8 @@ export interface HybridStructureOptions {
    */
   exportSkewHours?: number | undefined;
   assets?: AssetSink | undefined;
+  /** Heruntergeladene Dateien auslagern, statt sie bis zum Schreiben im Speicher zu halten (`NotionImportOptions.spill`). */
+  spill?: ((data: Uint8Array) => LazyAsset) | undefined;
   onProgress?: ((done: number, total: number, message: string) => void) | undefined;
   now?: (() => number) | undefined;
 }
@@ -79,7 +81,7 @@ const abortLike = (e: unknown) => !(e instanceof NotionAPIError && (e.kind === "
 export async function crawlHybridStructure(client: NotionClient, index: NotionExportIndex | undefined, opts: HybridStructureOptions = {}): Promise<HybridStructure> {
   const crawler = new NotionCrawler(client, {
     rowContent: false, followRelations: true, downloadFiles: opts.downloadFiles ?? true, subpages: true, maxConcurrent: 3,
-    blockContent: false, strict: true, ...(opts.editedSince !== undefined ? { editedSince: opts.editedSince } : {}),
+    blockContent: false, strict: true, spill: opts.spill, ...(opts.editedSince !== undefined ? { editedSince: opts.editedSince } : {}),
   });
   crawler.onProgress = opts.onProgress;
   const snap = await crawler.crawl([]);

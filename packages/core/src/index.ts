@@ -68,7 +68,7 @@ export {
 } from "./interop/prepare-files.js";
 // BSD-665: Import-Nutzlast als übertragbare Bytes (kein Klonen im Hauptthread)
 export { isPackedImportPayload, packImportPayload, packValue, unpackImportPayload, unpackValue, type PackedImportPayload, type PackedImportRecords } from "./interop/payload-codec.js";
-export { DEFAULT_ZIP_LIMITS, ImportCancelled, ZIP_EAGER_BYTES, ZipError, crc32, extractZip, isZip, readZipEntries, sanitizedZipPath, writeZip, zipEntryData, zipEntryStart } from "./interop/zip.js";
+export { DEFAULT_ZIP_LIMITS, ImportCancelled, ZIP_EAGER_BYTES, ZipError, crc32, extractZip, isExportArchive, isZip, readZipEntries, sanitizedZipPath, writeZip, zipEntryData, zipEntryStart } from "./interop/zip.js";
 export type { ExtractOptions, ExtractResult, ZipEntry, ZipErrorKind, ZipLimits, ZipWriteEntry } from "./interop/zip.js";
 export { extractTar, isTar } from "./interop/tar.js";
 export { convertForeignExport } from "./interop/foreign/index.js";
@@ -104,7 +104,7 @@ export type { HTMLExportOptions, HTMLExportResult } from "./interop/html-export.
 export { ASSETS_FOLDER, defaultHTMLPageLink, encodeExportPath, exportSummary, planWorkspaceExport, relativeExportPath, subpages, topLevelPages, uniqueExportName, writeExportZip } from "./interop/workspace-export.js";
 export type { ExportFormat, ExportPlan, ExportPlanOptions, ExportReport } from "./interop/workspace-export.js";
 export { ARCHIVE_FORMAT, ARCHIVE_PLAIN_VERSION, ARCHIVE_VERSION, ArchiveError, PACKAGE_EXTENSION, PACKAGE_RECORDS, applyImported, applyImportedRecords, archiveAssetRefs, archiveEntryPath,
-  archiveDamage, assetRefForEntry, encodeArchive, importArchive, importArchiveRecords, isArchive, loadArchive, mergeWorkspace, readArchive, writeArchive, writeArchivePackage } from "./interop/archive.js";
+  archiveDamage, archiveHeaderLine, archiveRecordLine, assetRefForEntry, compareArchiveRecords, encodeArchive, importArchive, importArchiveRecords, isArchive, loadArchive, mergeWorkspace, readArchive, writeArchive, writeArchivePackage } from "./interop/archive.js";
 export type { ArchiveHeader, ArchiveImportResult, ArchiveReadResult, LoadedArchive } from "./interop/archive.js";
 export * from "./backup/backup.js";
 export { Steps, type StepOptions } from "./backup/steps.js";

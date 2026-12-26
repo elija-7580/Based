@@ -8,7 +8,7 @@
 // Fortsetzen: welche Seiten noch Inhalt brauchen, steht an den Seiten selbst (`importPending`). Der kleine
 // `HybridImportState` daneben merkt sich nur Phase, Zeitmarke für den Delta-Abgleich und den Bericht.
 import type { WorkspaceStore } from "../../store/store.js";
-import type { AssetSink } from "../builder.js";
+import type { AssetSink, LazyAsset } from "../builder.js";
 import { NotionAPIError, type NotionClient } from "../notion-api/client.js";
 import { ImportCancelled } from "../zip.js";
 import { commitHybridContent, commitHybridStructure, hybridPending, hybridStructureToWire, type HybridContentResult, type HybridPendingPage, type HybridStructureResult, type HybridStructureWire } from "./commit.js";
@@ -94,6 +94,8 @@ export interface HybridImportOptions {
   /** Uhr für Zeitmarken (Tests). */
   clock?: (() => Date) | undefined;
   isCancelled?: (() => boolean) | undefined;
+  /** Dateien der Struktur (Icons, Titelbilder, Datei-Eigenschaften) auslagern statt im Speicher halten. */
+  spill?: ((data: Uint8Array) => LazyAsset) | undefined;
   /** Nach jedem Schreibschritt: der Oberfläche Luft lassen. */
   yield?: (() => Promise<void>) | undefined;
 }
@@ -194,7 +196,7 @@ export class HybridNotionImport {
     s.nextWatermark = new Date(this.now().getTime() - WATERMARK_OVERLAP_MS).toISOString();
     this.onProgress?.({ phase: "structure", fraction: 0, message: delta ? "Checking Notion for changes…" : "Reading the workspace structure from Notion…", done: 0, total: 0 });
     const structure = await crawlHybridStructure(this.client, this.index, {
-      downloadFiles: this.options.downloadFiles, exportedAt: s.exportedAt, exportSkewHours: this.options.exportSkewHours, assets: this.assets,
+      downloadFiles: this.options.downloadFiles, exportedAt: s.exportedAt, exportSkewHours: this.options.exportSkewHours, assets: this.assets, spill: this.options.spill,
       ...(delta && s.watermark !== undefined ? { editedSince: s.watermark } : {}),
       onProgress: (done, total, message) => this.onProgress?.({ phase: "structure", fraction: Math.min(0.95, done / Math.max(total, 1)), message, done: 0, total: 0 }),
     });

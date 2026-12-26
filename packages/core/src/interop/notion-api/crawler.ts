@@ -2,6 +2,7 @@
 // Datenbanken, Datenquellen, Ansichten, Zeilen, abgeschnittene Property-Werte, Dateien, Nutzer. Ergebnis ist ein
 // reiner Datenstand (`NotionSnapshot`), den `mapNotionSnapshot` offline in Records übersetzt.
 import type { JSONValue } from "../../json.js";
+import type { LazyAsset } from "../builder.js";
 import { notionUUID } from "../importids.js";
 import { NotionAPIError, type NotionClient } from "./client.js";
 
@@ -28,7 +29,15 @@ export interface NotionImportOptions {
   editedSince?: string;
   /** BSD-317: Netz- und Serverfehler brechen ab, statt als Warnung zu einem lückenhaften Ergebnis zu führen. */
   strict?: boolean;
+  /**
+   * Heruntergeladene Dateien gleich auslagern (z. B. auf die Platte), statt sie bis zum Ende der Struktur im Speicher
+   * zu halten. Zurück kommt, wie die Datei später gelesen wird.
+   */
+  spill?: ((data: Uint8Array) => LazyAsset) | undefined;
 }
+
+/** Heruntergeladene Datei: im Speicher (`data`) oder ausgelagert (`lazy`). */
+export interface NotionFile { name: string; data?: Uint8Array; lazy?: LazyAsset }
 
 export const defaultNotionImportOptions = (): NotionImportOptions => ({ rowContent: true, followRelations: true, downloadFiles: true, subpages: true, maxConcurrent: 3 });
 
@@ -44,7 +53,7 @@ export interface NotionSnapshot {
   rows: Map<string, string[]>;
   propertyItems: Map<string, Map<string, JSONValue[]>>;
   /** `notionFileKey(url)` → heruntergeladene Datei. */
-  files: Map<string, { name: string; data: Uint8Array }>;
+  files: Map<string, NotionFile>;
   users: Map<string, string>;
   warnings: string[];
 }
@@ -77,12 +86,13 @@ type Job =
   | { k: "database"; id: string } | { k: "dataSource"; id: string } | { k: "rows"; id: string } | { k: "views"; id: string }
   | { k: "propertyItem"; page: string; prop: string } | { k: "download"; url: string; name: string | undefined } | { k: "users" };
 
-const jobKey = (j: Job) => JSON.stringify(j);
+// Eine Datei zählt einmal: Suche und Zeilenabfrage nennen dieselbe Datei mit verschiedenen Signaturen.
+const jobKey = (j: Job) => (j.k === "download" ? "download:" + notionFileKey(j.url) : JSON.stringify(j));
 
 interface Outcome {
   pages: JSONValue[]; children: [string, JSONValue[]][]; databases: JSONValue[]; dataSources: JSONValue[]; views: [string, JSONValue[]][];
   rows: [string, string[]][]; viewOrders: [string, string[]][]; propertyItems: [string, string, JSONValue[]][];
-  files: [string, { name: string; data: Uint8Array }][]; users: [string, string][]; roots: NotionRoot[]; searchResults: JSONValue[];
+  files: [string, NotionFile][]; users: [string, string][]; roots: NotionRoot[]; searchResults: JSONValue[];
   warnings: string[]; next: Job[];
 }
 const outcome = (): Outcome => ({ pages: [], children: [], databases: [], dataSources: [], views: [], rows: [], viewOrders: [], propertyItems: [], files: [], users: [], roots: [], searchResults: [], warnings: [], next: [] });
@@ -93,6 +103,8 @@ export class NotionCrawler {
   onProgress: ((done: number, total: number, message: string) => void) | undefined;
   private readonly snap = emptySnapshot();
   private queue: Job[] = [];
+  /** So viele Dateien stehen vorn in der Schlange. */
+  private downloads = 0;
   private readonly seen = new Set<string>();
   private done = 0;
   private readonly viewOrders = new Map<string, string[]>();
@@ -113,6 +125,7 @@ export class NotionCrawler {
     while (this.queue.length > 0) {
       if (this.client.signal?.aborted) throw new NotionAPIError("cancelled", "");
       const batch = this.queue.splice(0, Math.max(1, this.options.maxConcurrent));
+      this.downloads = Math.max(0, this.downloads - batch.length);
       const outcomes = await Promise.all(batch.map((j) => this.run(j)));
       for (const o of outcomes) this.merge(o);
       this.done += batch.length;
@@ -139,10 +152,14 @@ export class NotionCrawler {
   /**
    * Bricht dieser Fehler den Lauf ab? Immer: Token abgelehnt, abgebrochen. Mit `strict` außerdem alles, was kein
    * „nicht gefunden / nicht geteilt“ ist (Netz weg, 5xx, Ratenlimit erschöpft) – ein lückenhafter Stand wäre sonst
-   * nicht von einem vollständigen zu unterscheiden.
+   * nicht von einem vollständigen zu unterscheiden. Ausnahme: eine Datei, die Notion nicht (mehr) herausgibt (4xx).
+   * Sie käme bei jedem Versuch wieder und hielte den ganzen Import auf; sie steht als Warnung im Bericht. Dasselbe gilt,
+   * wenn Notion den Inhalt einer Seite, eine Ansicht oder einen Property-Wert mit 400 ablehnt.
    */
-  private fatal(e: unknown): boolean {
+  private fatal(e: unknown, job?: Job): boolean {
     if (e instanceof NotionAPIError && (e.kind === "unauthorized" || e.kind === "cancelled")) return true;
+    if (job?.k === "download" && e instanceof NotionAPIError && e.status >= 400 && e.status < 500) return false;
+    if ((job?.k === "children" || job?.k === "views" || job?.k === "propertyItem") && e instanceof NotionAPIError && e.status === 400) return false;
     return this.options.strict === true && !(e instanceof NotionAPIError && (e.kind === "notFound" || e.kind === "restricted"));
   }
 
@@ -188,7 +205,9 @@ export class NotionCrawler {
     const k = jobKey(job);
     if (this.seen.has(k)) return;
     this.seen.add(k);
-    this.queue.push(job);
+    // Dateien zuerst: ihre signierten Adressen laufen nach einer Stunde ab, die Struktur kann länger dauern.
+    if (job.k === "download") this.queue.splice(this.downloads++, 0, job);
+    else this.queue.push(job);
   }
 
   private merge(o: Outcome) {
@@ -300,12 +319,12 @@ export class NotionCrawler {
         }
         case "download": {
           const f = await c.download(job.url, job.name);
-          o.files.push([notionFileKey(job.url), f]);
+          o.files.push([notionFileKey(job.url), this.options.spill ? { name: f.name, lazy: this.options.spill(f.data) } : f]);
           break;
         }
       }
     } catch (e) {
-      if (this.fatal(e)) throw e;
+      if (this.fatal(e, job)) throw e;
       o.warnings.push(`${describeJob(job)}: ${e instanceof Error ? e.message : String(e)}`);
     }
     return o;
@@ -342,7 +361,7 @@ export class NotionCrawler {
 
   /** Ersatz-Objekt für eine verknüpfte Datenbank: Inline-Container mit den Quellen, die seine Ansichten zeigen. */
   private async linkedContainer(id: string): Promise<JSONValue | undefined> {
-    const views = await readContainerViews(this.client, id, (e) => { if (this.fatal(e)) throw e; }).catch((e: unknown) => { if (!isMissing(e)) throw e; return [] as JSONValue[]; });
+    const views = await readContainerViews(this.client, id, (e) => { if (this.fatal(e, { k: "views", id })) throw e; }).catch((e: unknown) => { if (!isMissing(e)) throw e; return [] as JSONValue[]; });
     const sources = [...new Set(views.flatMap((v) => { const ds = nid(at(v, "data_source_id")); return ds ? [ds] : []; }))];
     if (sources.length === 0) return undefined;
     return { object: "database", id, is_inline: true, title: [], data_sources: sources.map((x) => ({ id: x })) };
@@ -352,12 +371,12 @@ export class NotionCrawler {
     let refs: JSONValue[];
     try { refs = await this.client.paginateGet("views", { database_id: dbID }); }
     catch (e) {
-      if (this.fatal(e)) throw e;
+      if (this.fatal(e, { k: "views", id: dbID })) throw e;
       o.warnings.push(`Views of database ${dbID} unavailable (${e instanceof Error ? e.message : String(e)}); a default table view is used.`);
       return;
     }
     const full = await readViews(this.client, refs, (e, what) => {
-      if (this.fatal(e)) throw e;
+      if (this.fatal(e, { k: "views", id: dbID })) throw e;
       o.warnings.push(`${what} of database ${dbID} couldn't be read (${e instanceof Error ? e.message : String(e)}).`);
     });
     // Datenbanken mitnehmen, die Widgets zeigen.
@@ -382,7 +401,7 @@ export class NotionCrawler {
       try {
         const order = await this.client.viewOrder(vid);
         o.viewOrders.push([ds, order.map((x) => notionUUID(x) ?? x)]);
-      } catch (e) { if (this.fatal(e)) throw e; /* ohne Reihenfolge */ }
+      } catch (e) { if (this.fatal(e, { k: "views", id: dbID })) throw e; /* ohne Reihenfolge */ }
     }
   }
 

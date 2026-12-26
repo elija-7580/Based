@@ -17,7 +17,7 @@ import { derivedID, notionUUID, removingPercentEncoding } from "../importids.js"
 import { isNotionHost, notionTarget } from "./client.js";
 import { localizedStandardCompare } from "../../query/value.js";
 import { normalize, toRichText, type Marks, type Run } from "../runs.js";
-import { at, emptySnapshot, jarr, jobj, jstr, nid, notionFileKey, notionTitle, type NotionSnapshot } from "./crawler.js";
+import { at, emptySnapshot, jarr, jobj, jstr, nid, notionFileKey, notionTitle, type NotionFile, type NotionSnapshot } from "./crawler.js";
 
 type DateValue = { start: number; end?: number; includeTime: boolean };
 type ViewProperty = NonNullable<DatabaseView["properties"]>[number];
@@ -1247,7 +1247,7 @@ class Mapper {
         const local = this.snap.files.get(notionFileKey(url));
         if (local) {
           const ext = local.name.includes(".") ? local.name.slice(local.name.lastIndexOf(".") + 1) : "";
-          return { asset: this.builder.asset(notionFileKey(url), local.data, (jstr(at(j, "custom_emoji", "name")) ?? "emoji") + "." + ext) };
+          return { asset: this.fileAsset(notionFileKey(url), local, (jstr(at(j, "custom_emoji", "name")) ?? "emoji") + "." + ext) };
         }
         return { url };
       }
@@ -1262,13 +1262,18 @@ class Mapper {
     return m.asset ? { asset: { _0: m.asset } } : m.url !== undefined ? { url: { _0: m.url } } : undefined;
   }
 
+  /** Datei aus dem Snapshot, ohne eine ausgelagerte jetzt schon zu lesen. */
+  private fileAsset(key: string, f: NotionFile, name: string): AssetRef {
+    return f.lazy ? this.builder.assetLazy(key, f.lazy.size, f.lazy.load, name) : this.builder.asset(key, f.data ?? new Uint8Array(0), name);
+  }
+
   private media(j: JSONValue | undefined): { asset?: AssetRef; url?: string } {
     if (j === undefined) return {};
     const t = jstr(at(j, "type")) ?? "";
     const url = jstr(at(j, t, "url")) ?? jstr(at(j, "external", "url")) ?? jstr(at(j, "file", "url"));
     if (url === undefined) return {};
     const local = t !== "external" ? this.snap.files.get(notionFileKey(url)) : undefined;
-    if (local) return { asset: this.builder.asset(notionFileKey(url), local.data, jstr(at(j, "name")) ?? local.name) };
+    if (local) return { asset: this.fileAsset(notionFileKey(url), local, jstr(at(j, "name")) ?? local.name) };
     return { url };
   }
 
