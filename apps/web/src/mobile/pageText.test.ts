@@ -239,9 +239,9 @@ describe("Seite als Text der iPhone-App", () => {
     expect(plainText(store.blocks.get("b0")!.text)).toBe("Eins");
   });
 
-  it("sieht beim Lesen auch unter Zugeklapptes: Ein Meeting darin bleibt im Web", () => {
+  it("sieht beim Lesen auch unter Zugeklapptes: Was nur das Web zeigt, bleibt dort", () => {
     const { store, pageID } = open(["Eins"]);
-    store.transact("Seed", (tx) => { tx.put(shut("t", "a1")); tx.put(record("m", "meeting", "b:t", "a0", "")); });
+    store.transact("Seed", (tx) => { tx.put(shut("t", "a1")); tx.put(record("m", "meetingSection", "b:t", "a0", "")); });
     expect(nativePageFits(store, pageID)).toBe(true);
     expect(nativePageFits(store, pageID, true)).toBe(false);
   });

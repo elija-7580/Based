@@ -47,10 +47,10 @@ function hexes(inks: Record<string, string>): Record<string, string> {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 1;
   const pen = canvas.getContext("2d", { willReadFrequently: true });
+  if (!pen) return {};
   return Object.fromEntries(Object.entries(inks).map(([name, css]) => {
-    if (!pen) return [name, "#808080ff"];
     pen.clearRect(0, 0, 1, 1);
-    pen.fillStyle = "#808080";
+    pen.fillStyle = "gray";
     pen.fillStyle = css;
     pen.fillRect(0, 0, 1, 1);
     return [name, "#" + [...pen.getImageData(0, 0, 1, 1).data].map((v) => v.toString(16).padStart(2, "0")).join("")];

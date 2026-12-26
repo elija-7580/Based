@@ -138,8 +138,13 @@ test("Import, Meeting und Datenbank: was iOS liest und was im Web bleibt", async
   await opened(page, waiting);
   expect(await shown(page)).toEqual(["importing:"]);
   expect((await notes(page))[0]!.lines[0]).toContain("still importing from Notion");
-  // Ein Meeting in einem zugeklappten Abschnitt: Beim Lesen lässt er sich öffnen, also zeichnet gleich das Web.
-  const meeting = await seed(page, "Standup", [{ id: "t", type: "toggle", text: "Notes" }, { id: "m", type: "meeting", parent: "t" }], { props: { format: { locked: true } } });
+  // Eine gesperrte Besprechung zeichnet iOS wie jede andere Seite, nur zum Lesen.
+  const held = await seed(page, "Retro", [{ id: "h", type: "meeting" }], { props: { format: { locked: true } } });
+  await go(page, "page-" + held);
+  await expect.poll(() => screen(page), { timeout: 15000 }).toBe("page:" + held);
+  expect((await shown(page))[0]).toContain("Unlock");
+  // Ein Transkript ohne seine Besprechung in einem zugeklappten Abschnitt: Beim Lesen lässt er sich öffnen, also zeichnet gleich das Web.
+  const meeting = await seed(page, "Standup", [{ id: "t", type: "toggle", text: "Notes" }, { id: "m", type: "transcript", parent: "t" }], { props: { format: { locked: true } } });
   await go(page, "page-" + meeting);
   await expect(page.getByTestId("block-editor")).toBeVisible();
   await expect.poll(() => screen(page)).toBeUndefined();
