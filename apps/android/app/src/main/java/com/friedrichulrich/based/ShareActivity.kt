@@ -37,8 +37,10 @@ class ShareActivity : Activity() {
             val mime = contentResolver.getType(uri)?.takeIf { it.startsWith("image/") } ?: throw IOException("Not a picture.")
             batch.append(Capture(UUID.randomUUID().toString(), now + index, "share", mime, Routes.fileName(name(uri) ?: "Photo")), bytes(uri))
         }
+        val text = given.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
+        // The words beside a picture. Its subject is only a file name most of the time.
+        if (files.isNotEmpty() && text.isNotEmpty()) batch.append(Capture(UUID.randomUUID().toString(), now + files.size, "share", "text/plain", "Shared.txt"), text.toByteArray())
         if (files.isEmpty()) {
-            val text = given.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
             val title = given.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()?.trim().orEmpty()
             val whole = if (title.isNotEmpty() && title !in text) "$title\n$text" else text
             require(whole.isNotBlank())

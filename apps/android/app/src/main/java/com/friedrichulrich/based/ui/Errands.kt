@@ -30,8 +30,9 @@ import kotlinx.serialization.json.JsonObject
 fun JsonElement?.errand(name: String): String? = (this as? JsonObject)?.get(name).text
 
 fun copy(context: Context, haptics: Haptics, text: String) {
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Based", text))
-    haptics.play(Haptics.Kind.Success)
+    // Android refuses what is longer than about half a million letters.
+    val done = runCatching { context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Based", text)) }.isSuccess
+    haptics.play(if (done) Haptics.Kind.Success else Haptics.Kind.Error)
 }
 
 fun share(context: Context, text: String) =
@@ -44,16 +45,24 @@ class Speaker(private val context: Context, private val scope: CoroutineScope) {
     var reading by mutableStateOf<String?>(null)
         private set
     private var voice: TextToSpeech? = null
+    /** The voice takes a moment to come. Until then `words` waits, always the last ones wished for. */
+    private var ready = false
+    private var words = ""
     private var start: Job? = null
 
     fun read(text: String, of: String) {
         stop()
         if (text.isBlank()) return
         reading = of
+        words = text
         val now = voice
-        if (now != null) { speak(now, text); return }
+        if (now != null) { if (ready) speak(now, text); return }
         voice = TextToSpeech(context.applicationContext) { state ->
-            scope.launch { if (reading == of) voice?.takeIf { state == TextToSpeech.SUCCESS }?.let { speak(it, text) } ?: run { reading = null } }
+            scope.launch {
+                ready = state == TextToSpeech.SUCCESS
+                if (!ready) { close(); return@launch }
+                voice?.let { if (reading != null) speak(it, words) }
+            }
         }
     }
 
@@ -76,7 +85,8 @@ class Speaker(private val context: Context, private val scope: CoroutineScope) {
                 parts.add(rest.take(at)); rest = rest.drop(at)
             }
             parts.add(rest)
-            parts.forEachIndexed { index, part -> voice.speak(part, if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, if (index == parts.lastIndex) "$of/end" else "$of/$index") }
+            val taken = parts.indices.all { index -> voice.speak(parts[index], if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD, null, if (index == parts.lastIndex) "$of/end" else "$of/$index") == TextToSpeech.SUCCESS }
+            if (!taken) end(of)
         }
     }
 
@@ -89,5 +99,5 @@ class Speaker(private val context: Context, private val scope: CoroutineScope) {
     private fun end(of: String) { scope.launch { if (reading == of) reading = null } }
 
     fun stop() { start?.cancel(); reading = null; voice?.stop() }
-    fun close() { stop(); voice?.shutdown(); voice = null }
+    fun close() { stop(); voice?.shutdown(); voice = null; ready = false }
 }

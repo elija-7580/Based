@@ -5,6 +5,7 @@ package com.friedrichulrich.based
 import android.app.Activity
 import android.print.PrintAttributes
 import android.print.PrintManager
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -25,6 +26,8 @@ class PrintSheet(private val activity: Activity) {
         made.webViewClient = object : WebViewClient() {
             // Only our own document loads.
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest) = true
+            // It shares its process with the workspace. Unanswered, Android would end the whole app.
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean { if (view === page) close(); return true }
             override fun onPageFinished(view: WebView, url: String) { if (view === page) show(view, title.ifBlank { "Based" }) }
         }
         made.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)

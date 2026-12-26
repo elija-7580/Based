@@ -37,8 +37,13 @@ object Routes {
 
     /** Where an attachment or an export is stored: only its name, never a way through folders. */
     fun fileName(text: String): String {
-        val last = text.replace('\\', '/').substringAfterLast('/').filter { !it.isISOControl() }.trimStart('.').trim().take(120)
-        return last.ifEmpty { "File" }
+        val last = text.replace('\\', '/').substringAfterLast('/').filter { !it.isISOControl() }.trimStart('.').trim().ifEmpty { return "File" }
+        // Android takes 255 bytes, not letters. The ending stays: it says which app can open the file.
+        val end = last.substringAfterLast('.', "").takeIf { it.length in 1..10 }?.let { ".$it" }.orEmpty()
+        var name = last.dropLast(end.length).take(120 - end.length)
+        while (name.toByteArray().size > 200) name = name.dropLast(1)
+        if (name.lastOrNull()?.isHighSurrogate() == true) name = name.dropLast(1)
+        return name + end
     }
 }
 
