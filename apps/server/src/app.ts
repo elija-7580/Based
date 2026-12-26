@@ -18,7 +18,7 @@ import { createMcpServer, mcpInventory, mcpRuleRefusal, mcpToolHandlers, mcpTool
 import { answerDirect, directRequest } from "./mcp-direct.js";
 import { Pages } from "./pages.js";
 import { rankServerFacts } from "./memory-context.js";
-import { error, json, LARGE_BODY_LIMIT, Router, tokenEquals, type Caller } from "./router.js";
+import { error, json, LARGE_BODY_LIMIT, requestURL, Router, tokenEquals, type Caller } from "./router.js";
 import type { AgentRunnerOptions, CodingSessions, PtyFactory, ToolHost } from "@based/brain";
 import { bookingToolHost, registerBookingRoutes, type BookingApi } from "./booking-routes.js";
 import { registerCalendarRoutes } from "./calendar-routes.js";
@@ -888,7 +888,7 @@ export function createApp(opts: AppOptions): App {
 
   const makeServer = () => createServer({ requestTimeout: 120_000, headersTimeout: 30_000, keepAliveTimeout: 5_000 }, (req, res) => {
     // CardDAV spricht eigene Methoden (PROPFIND, REPORT) und Basic-Anmeldung; das öffentliche Tor kennt diese Pfade nicht
-    if (CardDav.handles(new URL(req.url ?? "/", "http://localhost").pathname)) { carddav.handle(req, res).catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } }); return; }
+    if (CardDav.handles(requestURL(req)?.pathname ?? "")) { carddav.handle(req, res).catch(() => { if (!res.headersSent) { res.writeHead(500); res.end(); } }); return; }
     void router.handle(req, res);
   });
   const server = makeServer();
