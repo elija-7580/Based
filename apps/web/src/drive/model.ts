@@ -98,15 +98,15 @@ export function siblingFile(ix: DriveIndex, file: DriveFile, direction: 1 | -1):
 
 const sizeOf = (it: DriveItem) => (it.kind === "file" ? (it.asset.size ?? 0) : -1);
 
-function compare(sort: DriveSort, desc: boolean): (a: DriveRow, b: DriveRow) => number {
+function compare(sort: DriveSort, desc: boolean, mixed = false): (a: DriveRow, b: DriveRow) => number {
   const dir = desc ? -1 : 1;
   return (a, b) => {
-    // Ordner stehen immer vor Dateien, gleich wie sortiert wird.
-    if (a.item.kind !== b.item.kind) return a.item.kind === "folder" ? -1 : 1;
+    // Ordner stehen immer vor Dateien, gleich wie sortiert wird. Nur im Papierkorb zählt nach Datum allein, was zuletzt gelöscht wurde.
+    if (!mixed && a.item.kind !== b.item.kind) return a.item.kind === "folder" ? -1 : 1;
     if (sort === "name" && !desc) return byName(a.item, b.item);
     let c = 0;
-    if (sort === "modified") c = a.modified - b.modified;
-    else if (sort === "size") c = sizeOf(a.item) - sizeOf(b.item);
+    if (sort === "modified") return (a.modified - b.modified) * dir || byName(a.item, b.item);
+    if (sort === "size") c = sizeOf(a.item) - sizeOf(b.item);
     else if (sort === "kind") c = collator.compare(KIND_LABEL[a.kind], KIND_LABEL[b.kind]);
     return (c || collator.compare(a.item.name, b.item.name)) * dir || (a.item.id < b.item.id ? -1 : 1);
   };
@@ -151,7 +151,7 @@ export function driveListing(s: DriveSnapshot, v: DriveView, ix: DriveIndex = dr
   const path = v.tab === "drive" && !missing ? drivePath(ix, v.folderID) : [];
   let items: DriveItem[];
   let showLocation = false;
-  const sort = compare(v.sort, v.desc);
+  const sort = compare(v.sort, v.desc, v.tab === "trash" && v.sort === "modified");
   if (missing) items = [];
   else if (v.tab === "drive") {
     if (q) {

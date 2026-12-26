@@ -196,7 +196,8 @@ describe("Dateien über den Store-Worker", () => {
 
   it("Texte der Anzeige", () => {
     expect(assetsLabel(undefined)).toBe("");
-    expect(assetsLabel({ uploads: 2, downloads: 1, failed: 1 })).toBe("2 files uploading · 1 file downloading · 1 file too large for the server");
+    expect(assetsLabel({ uploads: 2, downloads: 1, failed: 1, tooLarge: 1 })).toBe("2 files uploading · 1 file downloading · 1 file too large for the server");
+    expect(assetsLabel({ uploads: 0, downloads: 0, failed: 3, tooLarge: 1, missing: 1 })).toBe("1 file too large for the server · 1 file missing on this device · 1 file not accepted by the server");
     expect(assetNotice("missing")).toMatch(/hasn't been uploaded yet/);
     expect(assetNotice("something-else")).toMatch(/can't be loaded/);
   });

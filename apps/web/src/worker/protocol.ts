@@ -69,8 +69,10 @@ export interface AssetsInfo {
   /** Noch hochzuladen. */
   uploads: number;
   downloads: number;
-  /** Endgültig abgelehnt (zu groß für den Server). */
+  /** Endgültig gescheitert; davon zu groß für den Server und auf diesem Gerät nicht mehr da. */
   failed: number;
+  tooLarge?: number;
+  missing?: number;
   /** Warum Uploads gerade warten (`offline`, `unauthorized`, `unsupported` …). */
   paused?: string;
 }

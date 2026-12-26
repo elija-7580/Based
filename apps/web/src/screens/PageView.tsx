@@ -1,6 +1,7 @@
 // Seite: Vor/Zurück, Breadcrumb, Titel, Metazeile; Inhalt im Steckplatz für @based/editor (bis dahin Lese-Darstellung),
 // Datenbankseiten im Steckplatz für @based/database-ui (bis dahin Platzhalter). Die Inhalte kommen aus einer
 // Seiten-Replik (StoreClient.openPage), der Titel aus der Titel-Tabelle des Workers.
+import { showMessage } from "../shell/prompts.js";
 import { TODAY_NAME } from "../shell/names";
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
@@ -145,6 +146,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const [find, setFind] = useState<{ focus: number; step: { n: number; delta: 1 | -1 } } | undefined>();
   useEffect(() => {
     const on = (e: Event) => {
+      // Zwei Seiten nebeneinander: nur die aktive Hälfte sucht.
+      if (article.current?.closest(".panel[data-pane]:not([data-active])")) return;
       const a = (e as CustomEvent<ShortcutAction>).detail;
       e.preventDefault();
       // Sofort zeichnen: das Feld hat den Fokus, bevor die nächste Taste kommt.
@@ -404,7 +407,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
     // BSD-266: Dateien auf dem Board liegen im selben Dateispeicher wie Bilder im Editor (nur die Adresse im Record).
     const files = assets();
-    body = <BoardView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage}
+    body = <BoardView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })}
       renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
       {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />;
   } else if (dbID) {
@@ -445,7 +448,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       duplicate: guestReadOnly ? undefined : () => void client.command<string[]>({ op: "duplicate", ids: [pageID] }).then(([copy]) => { if (copy) onNavigate({ name: "page", id: copy }); }),
       move: guestReadOnly ? undefined : () => setMoving(true),
       favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
-      home: guest ? undefined : { on: isHome, dashboard: ai, toggle: () => startPage.set(isHome ? undefined : pageID) },
+      // Ein Eintrag einer Datenbank steht nicht in der Seitenleiste und kann deshalb nicht Home sein.
+      home: guest || (outsideOutline && !isHome) ? undefined : { on: isHome, dashboard: ai, toggle: () => startPage.set(isHome ? undefined : pageID) },
       share: phone && !guest && featureVisible("sharing") ? () => setSharing(true) : undefined,
       tree: phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
       exportPage: () => setExporting(true),
@@ -599,8 +603,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                   <>
                     <button type="button" className="btn ghost" onClick={() => iconFile.current?.click()}>Upload image</button>
                     <input ref={iconFile} type="file" accept="image/*" hidden data-testid="icon-file" onChange={async (e) => {
-                      const f = e.target.files?.[0];
-                      if (f && store && await uploadPageIcon(store, pageID, f)) setIconPicker(false);
+                      const input = e.currentTarget, f = input.files?.[0];
+                      try { if (f && store && await uploadPageIcon(store, pageID, f)) setIconPicker(false); }
+                      catch { client.showNotice("Couldn’t save this image. Try again."); }
+                      finally { input.value = ""; }
                     }} />
                   </>
                 ) : null}
@@ -619,7 +625,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             {format.locked ? (
               <div className="page-locked t-desc" role="status">
                 <Icon name="lock" size={14} /> Locked
-                {!storeReadOnly && store ? <button type="button" className="btn ghost" onClick={() => setPageFormat(store, pageID, { locked: false })}>Unlock</button> : null}
+                {!storeReadOnly && !guestReadOnly && store ? <button type="button" className="btn ghost" onClick={() => setPageFormat(store, pageID, { locked: false })}>Unlock</button> : null}
               </div>
             ) : null}
             <BasedDetailPanel title={<PhoneTitle ring={phone && store && !dbID ? <TodoRing store={store} pageID={pageID} /> : null} on={phone}>
@@ -965,6 +971,8 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
   };
   const [value, setValue] = useState(title === "Untitled" ? "" : title);
   const focused = useRef(false);
+  /** Seit dem Fokus etwas geändert? */
+  const typed = useRef(false);
   const selectFresh = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
@@ -981,6 +989,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
     const el = field.current;
     if (ahead?.title) {
       focused.current = true; // der Wert vom Worker („Untitled …“) soll das Getippte nicht überschreiben
+      typed.current = true;
       setValue(ahead.title);
       rename(ahead.title, title);
     }
@@ -1053,11 +1062,17 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
         rows={1}
         value={value}
         readOnly={readOnly}
-        onFocus={() => (focused.current = true)}
-        onBlur={() => { focused.current = false; selectFresh.current = false; }}
+        onFocus={() => { focused.current = true; typed.current = false; }}
+        onBlur={() => {
+          focused.current = false;
+          selectFresh.current = false;
+          // Woanders umbenannt, während hier nur die Schreibmarke stand: der neue Titel gilt.
+          if (!typed.current && !conflict) setValue(title === "Untitled" ? "" : title);
+        }}
         onChange={(e) => {
           const next = e.target.value.replace(/[\r\n]+/g, " ");
           selectFresh.current = false;
+          typed.current = true;
           setValue(next);
           if (!conflict) rename(next, value);
         }}
@@ -1075,6 +1090,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
             const detail: Parameters<typeof intoBody>[1] = { at: "start", insert: true, text: after, ...(split && !conflict ? { title: { full: value, before } } : {}) };
             if (!intoBody(el, detail)) el.blur();
             else if (split) {
+              typed.current = true;
               setValue(before);
               if (!conflict && !detail.titled) rename(before, value);
             }

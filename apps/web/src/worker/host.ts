@@ -655,6 +655,8 @@ export class StoreHost {
       ...(this.opts.assetTiming ?? {}),
       onStatus: () => this.postStatus(),
     });
+    // Was damals nicht hochging und inzwischen nirgends mehr vorkommt, braucht keine Meldung mehr (sonst lüde das jeden Start alles).
+    if (this.assets.status().failed > 0) this.assets.dropFailed(assetIDsInStore(store));
     this.startHistory();
     this.writes = recoverWrites(store, (readOnly) => {
       if (!readOnly) this.saveHeld();
@@ -2515,7 +2517,7 @@ export class StoreHost {
     // (Bericht 13.11.: „On this device · 412 files uploading“ ohne Server nach einem Notion-Import).
     const uploads = a && this.assets?.configured ? a.pending : 0;
     if (a && (uploads > 0 || a.downloading > 0 || a.failed > 0)) {
-      s.assets = { uploads, downloads: a.downloading, failed: a.failed };
+      s.assets = { uploads, downloads: a.downloading, failed: a.failed, tooLarge: a.tooLarge, missing: a.missing };
       if (uploads > 0 && a.lastError) s.assets.paused = a.lastError;
     }
     return s;

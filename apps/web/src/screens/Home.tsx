@@ -861,7 +861,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const answerApproval = async (it: HomeItem, allow: boolean) => {
     if (it.needs?.kind !== "approval") return;
     setError(undefined);
-    try { await rt.agents.approve(it.needs.runID, it.needs.callID, allow); }
+    try { await settleApproval(client, rt.agents, it.needs, allow ? "allow" : "deny", ""); }
     catch (e) { setError(e instanceof Error ? e.message : String(e)); throw e; }
   };
   const summary = homeListSummary(today);

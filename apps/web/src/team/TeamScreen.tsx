@@ -5,6 +5,7 @@
 // und Anweisungen, Squads aus Agenten mit einer Leitung, und „Assign task“ – die Aufgabe wird ein Lauf, den Based im
 // Hintergrund abarbeitet (bei einem Squad verteilt die Leitung). Darunter die letzten Aufgaben mit Stand; ein Klick
 // öffnet den Lauf. Alles liegt als Records im Workspace (synct); gerechnet wird in ./model.ts und @based/brain.
+import { settleApproval } from "../home/settleApproval.js";
 import { dateText } from "@based/core";
 import { runUndoable } from "../shell/pageUndo.js";
 import { circleOf, StatusCircle } from "@based/ui";
@@ -238,7 +239,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
             ))}
           </ul>
         )}
-        {tab === "squads" && snap ? <SquadsBoard client={client} snap={snap} now={now} readOnly={readOnly} approvals={ui.approvals} decide={(run, call, ok) => rt.agents.approve(run, call, ok)}
+        {tab === "squads" && snap ? <SquadsBoard client={client} snap={snap} now={now} readOnly={readOnly} approvals={ui.approvals} decide={(run, call, tool, ok) => settleApproval(client, rt.agents, { runID: run, callID: call, tool }, ok ? "allow" : "deny", "")}
           onNavigate={onNavigate} onEdit={(id) => setEditing({ kind: "squad", id })} /> : null}
         {tab === "squads" && snap && !readOnly ? <SquadSuggestions client={client} snap={snap} onReview={(preset) => setEditing({ kind: "squad", preset })} /> : null}
 

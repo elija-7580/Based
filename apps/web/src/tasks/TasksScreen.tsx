@@ -3,6 +3,7 @@
 // BSD-195/196/160: schlichte Auftragsliste zum Testen des Agenten-Kerns – Eingabe wird sofort eine Karte
 // („Received“), dann Plan, Rückfrage-Knöpfe, Vorschlag bestätigen, Undo, Try again; Unteragenten mit Kosten und
 // Freigaben. Die eigentliche Startseite (Zeitbogen, fliegende Karten; BSD-162/197) baut darauf auf.
+import { settleApproval } from "../home/settleApproval.js";
 import { composerDraft } from "../shell/composerDraft.js";
 import { ModelState, type ModelSetup } from "../components/ModelState.js";
 import { askedPage } from "../home/ApprovalDetails.js";
@@ -287,7 +288,7 @@ function Requests({ target, client, state, onReview, onSetup }: { target: string
                     {snap?.runs.find(r => r.id === a.runID)?.data.kind === "request"
                       ? <BasedButton label="Review in Inbox" onClick={() => onReview(a.runID)} />
                       : <ApprovalRequest tool={a.name} input={a.input} always={false} text={approvalSentence(askingAgent(snap?.runs.find((r) => r.id === a.runID), snap), a.name, a.input, askedPage(a.input))}
-                      onAnswer={(c) => rt.agents.approve(a.runID, a.callID, c !== "deny")} />}
+                      onAnswer={(c) => settleApproval(client, rt.agents, { runID: a.runID, callID: a.callID, tool: a.name }, c === "deny" ? "deny" : "allow", "")} />}
                   </VStack>
                 </Card>
               ))}

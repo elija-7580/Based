@@ -1,5 +1,6 @@
 // BSD-155: Dashboard (Swift DashboardLayout): Zeilen mit bis zu 4 Widgets auf 12 Spalten; jedes Widget ist
 // eine eigene Ansicht (Diagramm, Tabelle, Board …), auch aus anderen Datenbanken.
+import { BasedButton } from "@based/ui/astryx";
 import { createContext, useContext, useEffect, useRef, useState, type ComponentType } from "react";
 import {
   addDashboardWidget, moveDashboardWidget, plainText, removeDashboardWidget, setDashboardRowHeight, setDashboardWidgetWidth, WIDGET_TYPES, type DatabaseView,
@@ -82,7 +83,7 @@ function MissingWidget({ viewID, place, text }: { viewID: string; place: Place; 
   return (
     <section className="dbui-widget missing">
       <EmptyState>{text}</EmptyState>
-      {!locked && <button type="button" className="dbui-btn" onClick={() => removeDashboardWidget(store, place.dashboardID, viewID)}>Remove widget</button>}
+      {!locked && <BasedButton label="Remove widget" size="sm" variant="secondary" onClick={() => removeDashboardWidget(store, place.dashboardID, viewID)} />}
     </section>
   );
 }

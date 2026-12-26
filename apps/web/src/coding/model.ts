@@ -101,6 +101,8 @@ export class CodingModel {
         ...(s.id === this.state.selected && s.state !== "closed" && s.state !== "failed" ? { state: cur.state } : {}),
       } as CodingSessionView;
     });
+    // Eben erst angelegt: die Liste war da schon unterwegs.
+    sessions.push(...this.state.sessions.filter((s) => !before.has(s.id) && !list.some((x) => x.id === s.id)));
     if (JSON.stringify(sessions) !== JSON.stringify(this.state.sessions)) this.set({ sessions });
   }
 

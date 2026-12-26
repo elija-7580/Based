@@ -7,8 +7,9 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { Button } from "@astryxdesign/core/Button";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { List, ListItem } from "@astryxdesign/core/List";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { BasedChip, BasedField } from "@based/ui/astryx";
+import { LoadProblem } from "../components/LoadProblem.js";
 import { LibraryTabs } from "../components/LibraryTabs.js";
 import { Icon } from "../icons.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
@@ -33,12 +34,15 @@ function minutes(sec: number): string {
 export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: Props) {
   const sideShown = useAreaSidebarShown();
   const [items, setItems] = useState<MeetingListItem[] | undefined>();
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt((n) => n + 1), []);
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
-    client.meetings().then((m) => { if (live) setItems(m); }, () => { if (live) setItems([]); });
+    client.meetings().then((m) => { if (live) { setItems(m); setFailed(false); } }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [client, state.ready, state.titles, state.outline]);
+  }, [client, state.ready, state.titles, state.outline, attempt]);
   // Audit A14: alte Notizen finden – nach Titel oder Seite suchen, nach Zustand filtern
   // Beides bleibt stehen, wenn man eine Notiz öffnet und zurückkommt.
   const [text, setText] = useListPreference("meetings.search");
@@ -54,9 +58,10 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
 
   return (
     <div className="lib" data-testid="meetings" data-loaded={items ? "" : undefined}>
-      <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite">{items === undefined ? "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>}
+      <AreaActions count={<p className="t-meta area-count" role="status" aria-live="polite">{items === undefined ? failed ? "" : "Loading…" : filtered ? `${shown.length} of ${items.length} meetings` : `${items.length} ${items.length === 1 ? "meeting" : "meetings"}`}</p>}
         main={{ label: "New meeting", onClick: onNewMeeting }} />
       {sideShown ? null : <div className="lib-switch"><LibraryTabs value="meetings" onNavigate={onSwitch} /></div>}
+      {failed ? <LoadProblem what="your meetings" retry={retry} /> : null}
       {items && items.length > 0 ? (
         <div className="meet-find" role="group" aria-label="Find meetings">
           <BasedField label="Search meetings" labelHidden placeholder="Search meetings" value={text} onChange={setText} />

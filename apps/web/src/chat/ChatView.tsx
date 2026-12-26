@@ -1,6 +1,7 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { composing } from "../shell/composing.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { ChatSchedule } from "./ChatSchedule.js";
 import { useChatScroll } from "./useChatScroll.js";
@@ -173,11 +174,11 @@ export function ChatHistoryList({ client, chats, active = {}, current, onOpen, o
     {searching ? (
       <div className="chat-history-search" onKeyDown={(e) => {
         // Beim Schreiben mit einer Eingabehilfe gehört Escape zu ihr
-        if (e.key === "Escape" && !e.nativeEvent.isComposing) { e.preventDefault(); e.stopPropagation(); closeSearch(); }
+        if (e.key === "Escape" && !composing(e)) { e.preventDefault(); e.stopPropagation(); closeSearch(); }
       }} data-chat-results={search.hits.length ? "" : undefined}><BasedField type="search" label="Search chats" labelHidden autoFocus placeholder="Search chats" value={query} onChange={setQuery}
         onEnter={() => { const hit = search.hits[0]; if (hit) onOpen(hit.id, hit.message); }}
         onKeyDown={e => {
-          if (e.nativeEvent.isComposing || e.key !== "ArrowDown" || !search.hits.length) return;
+          if (composing(e) || e.key !== "ArrowDown" || !search.hits.length) return;
           e.preventDefault();
           e.currentTarget.closest(".chat-history-search")?.nextElementSibling?.querySelector<HTMLElement>("button, [tabindex]")?.focus();
         }} /><BasedIconButton label="Close search" icon={<Icon name="close" size={16} />} onClick={closeSearch} /></div>
@@ -758,7 +759,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <GithubReview text={draft} />
               <div className="chat-composer" onKeyDownCapture={(e) => {
                 // Slash-Menü und ↑ (letzte Nachricht bearbeiten) – der Fokus bleibt im Feld.
-                if (e.nativeEvent.isComposing || e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;
+                if (composing(e) || e.metaKey || e.ctrlKey || e.altKey || !(e.target instanceof HTMLTextAreaElement)) return;
                 const stop = () => { e.preventDefault(); e.stopPropagation(); };
                 if (slash.items.length > 0) {
                   if (e.key === "ArrowDown") { stop(); slash.move(1); return; }
