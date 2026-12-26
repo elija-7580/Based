@@ -129,7 +129,7 @@ class MainActivity : ComponentActivity() {
             val id = UUID.randomUUID().toString()
             picked[id] = uri
             val name = runCatching { contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull()
-            mapOf("at" to Host.PICKED + id, "name" to Routes.fileName(name ?: "File"), "type" to (contentResolver.getType(uri) ?: ""))
+            mapOf("at" to Host.PICKED + id, "name" to Routes.fileName(name ?: "File"), "type" to (runCatching { contentResolver.getType(uri) }.getOrNull() ?: ""))
         } }, null) }
     }
     private fun held(id: String): InputStream? = picked.remove(id)?.let { runCatching { contentResolver.openInputStream(it) }.getOrNull() }
@@ -155,9 +155,10 @@ class MainActivity : ComponentActivity() {
         shell = Shell(this, scope, haptics, bridge)
         shell.changed = { paint(); settle() }
         root = FrameLayout(this)
-        stage = ComposeView(this).apply { setContent { StageView(shell) } }
+        stage = ComposeView(this).apply { id = R.id.stage; setContent { StageView(shell) } }
         root.addView(stage, MATCH_PARENT, MATCH_PARENT)
-        root.addView(ComposeView(this).apply { setContent { BarsView(shell, ::open, ::escape) } }, MATCH_PARENT, MATCH_PARENT)
+        // Each with a name of its own, or Android keeps the state of only one of them.
+        root.addView(ComposeView(this).apply { id = R.id.bars; setContent { BarsView(shell, ::open, ::escape) } }, MATCH_PARENT, MATCH_PARENT)
         // Before Android 11 the web view would keep the insets from the bars that lie over it.
         ViewGroupCompat.installCompatInsetsDispatch(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
@@ -173,14 +174,16 @@ class MainActivity : ComponentActivity() {
         RecordingService.stop = { bridge.tell("based:recording-stop") }
         RecordingService.report(this, "ended", 0)
         paint()
-        take(intent)
+        // Made anew, the activity still has the intent it once began with.
+        if (savedInstanceState == null) take(intent)
         open()
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
 
     private fun take(intent: Intent?) {
-        if (intent?.action != Intent.ACTION_VIEW) return
+        // Opened again from the recent apps, an old link comes along. It counted once.
+        if (intent?.action != Intent.ACTION_VIEW || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         link = Routes.pairingLink(intent.dataString ?: return) ?: return
         bridge.tell("based:pair")
     }
@@ -204,7 +207,7 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); paint(); settle() }
+    override fun onConfigurationChanged(newConfig: Configuration) { super.onConfigurationChanged(newConfig); browser?.let(::zoom); paint(); settle() }
 
     private fun night() = shell.look ?: (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
 
@@ -218,6 +221,9 @@ class MainActivity : ComponentActivity() {
     }
 
     // The workspace
+
+    /** The text size of Android reaches the workspace as well. */
+    private fun zoom(view: WebView) { view.settings.textZoom = (100 * resources.configuration.fontScale).toInt().coerceIn(85, 130) }
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun open() {
@@ -239,9 +245,8 @@ class MainActivity : ComponentActivity() {
             allowContentAccess = false
             setGeolocationEnabled(false)
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-            // The text size of Android reaches the workspace as well.
-            textZoom = (100 * resources.configuration.fontScale).toInt().coerceIn(85, 130)
         }
+        zoom(view)
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
         view.webViewClient = Client(Host(assets, ::held))
         view.webChromeClient = Chrome()
@@ -350,7 +355,8 @@ class MainActivity : ComponentActivity() {
                 val url = body["url"].text?.toUri()
                 if (url?.scheme?.lowercase() != "https") return reply(true, null)
                 signing = { reply(true, null) }
-                visit(this, url)
+                // Nobody comes back from a browser that isn't there.
+                if (!opens(this, url)) signed()
             }
             else -> reply(null, "Unknown request.")
         }
@@ -414,7 +420,7 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.store.reset(); shell.endStart(); shell.changed() }
+        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.store.reset(); shell.endStart(); RecordingService.report(this@MainActivity, "ended", 0); shell.changed() }
         override fun onPageFinished(view: WebView, url: String) { shell.ready = true; settle() }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) fail() }
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) fail() }
@@ -445,10 +451,12 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
-        fun visit(context: Context, url: Uri) {
-            if (url.scheme?.lowercase() !in setOf("https", "http", "mailto", "tel")) return
-            try { context.startActivity(Intent(if (url.scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            catch (_: ActivityNotFoundException) { Toast.makeText(context, "No app can open this link.", Toast.LENGTH_SHORT).show() }
+        fun visit(context: Context, url: Uri) { opens(context, url) }
+        /** The same. False when no app took it. */
+        fun opens(context: Context, url: Uri): Boolean {
+            if (url.scheme?.lowercase() !in setOf("https", "http", "mailto", "tel")) return false
+            try { context.startActivity(Intent(if (url.scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return true }
+            catch (_: ActivityNotFoundException) { Toast.makeText(context, "No app can open this link.", Toast.LENGTH_SHORT).show(); return false }
         }
 
         /** Older copies than an hour have been taken by whoever wanted them. */

@@ -148,7 +148,7 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     }
 
     /** The page loads anew. */
-    fun endStart() { scanning = false; store.endStart() }
+    fun endStart() { scanning = false; menu = null; confirm = null; store.endStart() }
 
     // Places
 

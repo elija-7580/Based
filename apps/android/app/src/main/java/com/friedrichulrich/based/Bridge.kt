@@ -84,6 +84,8 @@ class Bridge(private val receive: (to: String, body: JsonObject, reply: (Any?, S
 
     private fun take(text: String, proxy: JavaScriptReplyProxy) {
         val message = runCatching { Reader.parseToJsonElement(text).jsonObject }.getOrNull() ?: return
+        // The first word of every page. What the one before it was asked, nobody answers any more.
+        if (message["to"].text == "hello") reset()
         page = proxy
         message["answer"]?.int?.let { id -> waiting.remove(id)?.invoke(message["value"].takeIf { it !is JsonNull }); return }
         val id = message["id"]?.jsonPrimitive?.intOrNull ?: return

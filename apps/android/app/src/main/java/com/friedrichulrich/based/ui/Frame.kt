@@ -102,15 +102,16 @@ fun StageView(shell: Shell) = Themed(shell) {
         if (!shell.ready || shell.failed != null) return@Box
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        // Hidden bars keep their room here: the screen below a sheet must not jump.
-        val room = Room(top + BarHeight, if (shell.screen == "search" || Shell.isChat(shell.screen) || Shell.isThread(shell.screen)) roomBelow(shell.bars?.copy(covered = false, plain = null), bottom) else lift(bottom) + RowHeight + 8.dp)
+        // Hidden bars keep their room here: the screen below a sheet must not jump. Each screen has its own, also beside another one on their way past each other.
+        fun room(name: String) = Room(top + BarHeight, if (name == "search" || Shell.isChat(name) || Shell.isThread(name)) roomBelow(shell.bars?.copy(covered = false, plain = null), bottom) else lift(bottom) + RowHeight + 8.dp)
         val holder = rememberSaveableStateHolder()
         DisposableEffect(holder) { shell.forgotten = { holder.removeState(it) }; onDispose { shell.forgotten = {} } }
         val slide = shell.slide
         val open = shell.screen
         val shown = if (slide != null) listOf(slide.from, slide.to) else listOfNotNull(open)
-        CompositionLocalProvider(LocalRoom provides room) {
-            for (name in shown) key(name) {
+        for (name in shown) key(name) {
+            val room = room(name)
+            CompositionLocalProvider(LocalRoom provides room) {
                 val deeper = slide != null && slide.step > 0
                 Box(Modifier.zIndex(if (slide == null || (name == slide.to) == deeper) 1f else 0f).fillMaxSize().graphicsLayer {
                     if (slide == null) return@graphicsLayer

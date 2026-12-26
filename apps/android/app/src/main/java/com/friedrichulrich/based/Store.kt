@@ -134,8 +134,10 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     var dating by mutableStateOf<Dating?>(null)
     /** Screens at the start of a place. Its capsule says the name already, so they begin with their content. */
     var roots by mutableStateOf(setOf("home", "inbox")); private set
-    /** Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back. */
-    var gone by mutableStateOf(emptySet<String>()); private set
+    /** A row on its way out of a part. Each time is one of its own, so the clock of an earlier one can't end a later one. */
+    private class Away(val part: Part)
+    /** Rows swiped or ticked away, by id. The workspace takes a moment to agree, and until then they must not come back. */
+    private var gone by mutableStateOf(emptyMap<String, Away>())
 
     /** False when the message can't be read, so the workspace learns that this shell is older than it is. */
     fun take(name: String, value: JsonElement?): Boolean {
@@ -143,11 +145,11 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
         val empty = value == null || value is JsonNull
         when (part) {
             // A page that slides away uncovers the screen it came from, so these keep their last state.
-            Part.home -> home = (read<HomeModel>(value) ?: return empty).also { settle(it.sections) }
-            Part.inbox -> inbox = (read<InboxModel>(value) ?: return empty).also { settle(it.sections) }
+            Part.home -> home = (read<HomeModel>(value) ?: return empty).also { settle(part, it.sections) }
+            Part.inbox -> inbox = (read<InboxModel>(value) ?: return empty).also { settle(part, it.sections) }
             Part.search -> search = read(value) ?: return empty
-            Part.list -> (read<ListModel>(value) ?: return empty).let { lists[it.page] = it; settleRows(it.shown) }
-            Part.calendar -> calendar = (read<CalendarModel>(value) ?: return empty).also { next -> settleRows(next.days.flatMap { it.whole + it.rows }) }
+            Part.list -> (read<ListModel>(value) ?: return empty).let { lists[it.page] = it; settleRows(part, it.shown) }
+            Part.calendar -> calendar = (read<CalendarModel>(value) ?: return empty).also { next -> settleRows(part, next.days.flatMap { it.whole + it.rows }) }
             Part.thread -> (read<ThreadModel>(value) ?: return empty).let { threads[it.page] = it }
             Part.connected -> (read<ConnectedModel>(value) ?: return empty).let { links[it.page] = it }
             Part.chat -> chat = read(value) ?: return empty
@@ -183,7 +185,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     }
 
     /** A page that loads again starts from nothing: no sheet may stay that nobody answers. */
-    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; dating = null; asked = emptyMap(); gone = emptySet() }
+    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; dating = null; asked = emptyMap(); gone = emptyMap() }
 
     /** The first start needs no bars and outlives them. Only a page that loads anew ends it. */
     fun endStart() { start = null }
@@ -195,12 +197,14 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
         val id = screen.substringAfter(':')
         when (screen.substringBefore(':')) {
             "thread" -> threads.remove(id)?.links?.let(links::remove)
-            "chat" -> { chat = null; turns.clear(); asked = emptyMap() }
+            // There is one conversation at a time: another one may already stand in its place.
+            "chat" -> if (chat?.page == id) { chat = null; turns.clear(); asked = emptyMap() }
             "panel" -> panels.remove(id)
             "list" -> lists.remove(id)
             // A stroke nobody has answered yet waits here for its board.
             "board" -> if (boards[id]?.strokes?.isEmpty() == true) boards.remove(id)
-            "page" -> { docs.remove(id); links.remove(id) }
+            // Nor is a comment lost that was written and not sent.
+            "page" -> { if (docs[id]?.draft.isNullOrBlank()) docs.remove(id); links.remove(id) }
         }
     }
 
@@ -231,8 +235,9 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
         }
         haptics.play(if (action.leaves == true) Haptics.Kind.Medium else Haptics.Kind.Soft)
         if (action.leaves == true) {
-            gone = gone + row.id
-            scope.launch { delay(3000); gone = gone - row.id }
+            val away = Away(part)
+            gone = gone + (row.id to away)
+            scope.launch { delay(3000); if (gone[row.id] === away) gone = gone - row.id }
         }
         if (choice != null) act(part, "action", row.id, action.id, choice) else act(part, "action", row.id, action.id)
     }
@@ -240,7 +245,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     /** Takes the last change of a list back. What was swiped away may return at once. */
     fun undo() {
         haptics.play(Haptics.Kind.Light)
-        gone = emptySet()
+        gone = emptyMap()
         act(Part.list, "note")
     }
 
@@ -249,6 +254,11 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
 
     fun rows(rows: List<RowModel>): List<RowModel> = if (gone.isEmpty()) rows else rows.filter { it.id !in gone }
 
-    private fun settle(sections: List<Section>) = settleRows(sections.flatMap { it.rows })
-    private fun settleRows(rows: List<RowModel>) { if (gone.isNotEmpty()) gone = gone intersect rows.mapTo(HashSet()) { it.id } }
+    private fun settle(part: Part, sections: List<Section>) = settleRows(part, sections.flatMap { it.rows })
+    /** Only the part a row left can say that it is really gone. */
+    private fun settleRows(part: Part, rows: List<RowModel>) {
+        if (gone.isEmpty()) return
+        val here = rows.mapTo(HashSet()) { it.id }
+        gone = gone.filter { (id, away) -> away.part != part || id in here }
+    }
 }
