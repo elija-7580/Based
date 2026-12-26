@@ -151,7 +151,7 @@ async function signedInAs(page: Page, login: string) {
 
 test("Echtzeit: andere stehen mit Namen da, das eigene zweite Gerät mit seinem Gerätenamen", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(150_000);
-  const port = 20_000 + webPort + 6600 + 5 * test.info().parallelIndex + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 6600 + (browserName === "webkit" ? 100 : 0);
   const serverURL = `http://127.0.0.1:${port}`;
   const { proc, dir } = await startServer(port);
   try {
