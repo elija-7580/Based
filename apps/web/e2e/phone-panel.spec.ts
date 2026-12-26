@@ -111,6 +111,38 @@ test("Verbindungen: Filter im Menü, Suche, und der Weg zur Anmeldung als Blatt"
   await expect.poll(async () => JSON.stringify([await part(page, "form"), await panel(page)])).toMatch(/token/i);
 });
 
+test("Ein Bereich steht von seinem ersten Bild an in SwiftUI, auch wenn er erst geladen wird", async ({ page }) => {
+  await page.evaluate(() => {
+    const s = window as unknown as Shell & { screens: (string | undefined)[] }, port = (s.webkit as { messageHandlers: { basedBars: { postMessage(m: unknown): Promise<unknown> } } }).messageHandlers.basedBars, send = port.postMessage;
+    s.screens = [];
+    port.postMessage = (m) => { const { op, state } = m as { op: string; state?: Shell["bars"] }; if (op === "bars") s.screens.push(state?.screen); return send(m); };
+  });
+  for (const [hash, screen] of [["team", "team"], ["connections", "connections"], ["customers", "customers"], ["settings", "settings"], ["trash", "trash"]] as const) {
+    await go(page, hash);
+    await expect.poll(async () => (await bars(page))?.screen).toBe("panel:" + screen);
+    // Ohne Schirm zeigt die Hülle das Web.
+    expect(await page.evaluate(() => (window as unknown as { screens: (string | undefined)[] }).screens.map((x) => x ?? "web")), hash).not.toContain("web");
+  }
+});
+
+test("Während der nächste Schirm lädt, bleibt der letzte zu sehen: Tasks, Chat, Seite, Datenbank", async ({ page }) => {
+  const ids = await page.evaluate(async () => {
+    const s = window as unknown as Shell & { opaque: string[] }, c = s.__based.client, root = document.documentElement;
+    // Nach jedem gezeichneten Bild: Lag das Web undurchsichtig über dem Schirm der Hülle?
+    s.opaque = [];
+    const after = new MessageChannel(), look = () => requestAnimationFrame(() => after.port2.postMessage(0));
+    after.port1.onmessage = () => { if (getComputedStyle(document.querySelector(".panel")!).visibility !== "hidden") s.opaque.push(location.hash + " " + (root.dataset.nativeScreen ?? "")); look(); };
+    const made = [await c.command({ op: "createPage", title: "Plan" }), await c.command({ op: "createDatabase", title: "Launch", template: "tasks" })];
+    look();
+    return made;
+  });
+  for (const [hash, screen] of [["tasks", "list:tasks"], ["chat", "list:chats"], ["page-" + ids[0], "page:" + ids[0]], ["page-" + ids[1], "list:" + ids[1]]] as const) {
+    await go(page, hash);
+    await expect.poll(async () => (await bars(page))?.screen).toBe(screen);
+  }
+  expect(await page.evaluate(() => (window as unknown as { opaque: string[] }).opaque)).toEqual([]);
+});
+
 test("Ein Dialog kommt als Blatt, Wegziehen schließt ihn", async ({ page }) => {
   await page.evaluate(() => {
     const box = document.createElement("dialog");
