@@ -25,7 +25,7 @@ it("reviews a scanned ticket before any request and retries an interrupted save 
   vi.spyOn(syncConfig, "load").mockResolvedValue(undefined);
   vi.stubGlobal("indexedDB", {});
   const storage = { getDirectory: async () => ({ async *keys() { yield "based-diagnostics"; } }) };
-  vi.stubGlobal("navigator", Object.create(navigator, { storage: { value: storage } }));
+  vi.stubGlobal("navigator", { storage, userAgent: "Mozilla/5.0 (iPhone) Safari/605.1.15" });
   const request = vi.fn(async (url: string) => {
     if (url.endsWith("/pairing/claim")) return Response.json({ receipt: "bdr_mock", code: "123456" });
     if (url.endsWith("/pairing/redeem")) return Response.json({ token: "bdo_mock" }, { status: 201 });
