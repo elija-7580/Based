@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798286633806.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798291688360.json
 
-BUILD SUCCESSFUL in 15s
+BUILD SUCCESSFUL in 25s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -102,17 +102,17 @@ FAILED: things (dark)
 com.friedrichulrich.based.BasedUITest:
 Error in things(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-No new row
+Missing: Header column
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 184.489
+Time: 245.588
 There was 1 failure:
 1) things(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
-No new row
+Missing: Header column
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
@@ -123,70 +123,32 @@ Tests run: 1,  Failures: 1
 == calendar (dark)
 == mail (dark)
 == mailWriting (dark)
-FAILED: mailWriting (dark)
-
-com.friedrichulrich.based.BasedUITest:
-Error in mailWriting(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-No question for the address
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 89.408
-There was 1 failure:
-1) mailWriting(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-No question for the address
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == requests (dark)
 == chat (dark)
-== panel (dark)
-== note (dark)
-FAILED: note (dark)
+FAILED: chat (dark)
 
 com.friedrichulrich.based.BasedUITest:
-Error in note(com.friedrichulrich.based.BasedUITest):
+Error in chat(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-Missing: the file
-The file did not arrive
-Missing: Close
-Missing: the microphone
-Missing: Type an idea
-No sheet for the note
-The note was lost
-Missing: Save
-The note was not saved
+Missing: the steps
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 143.883
+Time: 99.97
 There was 1 failure:
-1) note(com.friedrichulrich.based.BasedUITest)
+1) chat(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
-Missing: the file
-The file did not arrive
-Missing: Close
-Missing: the microphone
-Missing: Type an idea
-No sheet for the note
-The note was lost
-Missing: Save
-The note was not saved
+Missing: the steps
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 FAILURES!!!
 Tests run: 1,  Failures: 1
+== panel (dark)
+== note (dark)
 == graph (dark)
 == board (dark)
 == looks (dark)
