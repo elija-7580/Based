@@ -92,6 +92,8 @@ fun lift(safe: Dp): Dp = maxOf(safe + 4.dp, 14.dp)
 /** Whether the row at the bottom is seen. A chat has its own field, a mail its own answers: there is one row, never two. */
 fun hasRow(bars: BarsState?): Boolean = bars != null && !bars.hidden && bars.screen != "search" && (bars.picks != true || bars.recording != null) && (!bars.talks || bars.recording != null)
 fun roomBelow(bars: BarsState?, safe: Dp): Dp = if (hasRow(bars)) lift(safe) + RowHeight + 8.dp else safe
+/** Where the workspace leaves its phone layout, in dp. The same as PHONE_LAYOUT_QUERY in apps/web/src/phone/usePhoneLayout.ts. */
+fun isWide(width: Float, height: Float): Boolean = width > 640 && (width > 960 || height > 512)
 fun roomAbove(bars: BarsState?, safe: Dp): Dp = if (bars == null || bars.hidden) safe else safe + BarHeight
 
 @Composable
@@ -102,7 +104,7 @@ fun Themed(shell: Shell, content: @Composable () -> Unit) = BasedTheme(shell.loo
 @Composable
 fun StageView(shell: Shell) = Themed(shell) {
     Box(Modifier.fillMaxSize().background(palette.ground)) {
-        if (!shell.ready || shell.failed != null) return@Box
+        if (!shell.ready || shell.failed != null || shell.wide) return@Box
         val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         // Hidden bars keep their room here: the screen below a sheet must not jump. Each screen has its own, also beside another one on their way past each other.

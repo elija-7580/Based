@@ -55,6 +55,7 @@ import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.ui.ArtifactFrame
 import com.friedrichulrich.based.ui.BarsView
 import com.friedrichulrich.based.ui.StageView
+import com.friedrichulrich.based.ui.isWide
 import com.friedrichulrich.based.ui.roomAbove
 import com.friedrichulrich.based.ui.roomBelow
 import androidx.compose.ui.unit.dp
@@ -297,11 +298,15 @@ class MainActivity : ComponentActivity() {
         if (stage.importantForAccessibility != lies) stage.importantForAccessibility = lies
         // A keyboard of one of our own screens is none of its business.
         val lifted = if (typing && !view.gives) (keyboard * density).toInt() else 0
+        // The wide layout knows nothing of the clock and the bar of Android. There it lies between them.
+        shell.wide = bars == null && shell.ready && !shell.starts && isWide(root.width / density, root.height / density)
+        val edge = if (shell.wide) safe.map { (it * density).toInt() } else listOf(0, 0, 0, 0)
         val room = view.layoutParams as FrameLayout.LayoutParams
-        if (room.bottomMargin != lifted) { room.bottomMargin = lifted; view.layoutParams = room }
+        val wants = listOf(edge[3], edge[0], edge[1], maxOf(edge[2], lifted))
+        if (wants != listOf(room.leftMargin, room.topMargin, room.rightMargin, room.bottomMargin)) { room.setMargins(wants[0], wants[1], wants[2], wants[3]); view.layoutParams = room }
         // The search lies below the workspace, which is clear there. An artifact would lie above its results.
         artifact.update(view, bars == null || bars.covered || bars.screen == "search" || shell.starts)
-        val next = listOf(roomAbove(bars, safe[0].dp).value, safe[1], if (lifted > 0) 0f else roomBelow(bars, safe[2].dp).value, safe[3]).map { Math.round(it) }
+        val next = if (shell.wide) listOf(0, 0, 0, 0) else listOf(roomAbove(bars, safe[0].dp).value, safe[1], if (lifted > 0) 0f else roomBelow(bars, safe[2].dp).value, safe[3]).map { Math.round(it) }
         if (next != told && bridge.open) { told = next; bridge.call("safe", "", next) }
     }
 

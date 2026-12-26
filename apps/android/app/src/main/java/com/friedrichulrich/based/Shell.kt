@@ -36,6 +36,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     val store = Store(scope, haptics) { values, done -> bridge.call("screens", "act", values, done) }
 
     var bars by mutableStateOf<BarsState?>(null); private set
+    /** The window is as wide as a tablet: the workspace shows everything itself, and nothing of ours may lie behind it. */
+    var wide by mutableStateOf(false)
     /** The first page has been drawn. */
     var ready by mutableStateOf(false)
     var failed by mutableStateOf<String?>(null)
