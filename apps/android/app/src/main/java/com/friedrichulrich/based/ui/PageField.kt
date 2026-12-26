@@ -124,7 +124,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     private val low get() = min(selectionStart, selectionEnd)
     private val high get() = max(selectionStart, selectionEnd)
     private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
-    private val send = Runnable { flush() }
+    // A keyboard may write the same word once more: then nothing goes out, no answer comes, and what arrived meanwhile would wait for the next one.
+    private val send = Runnable { flush(); apply() }
     private val taken: () -> Unit = { apply() }
     private val drawn = ViewTreeObserver.OnPreDrawListener { place(); true }
 
