@@ -160,7 +160,7 @@ test("Needs you in der Liste: Freigabe in der Vorschau → Agent-Detail → Allo
 
   await page.getByTestId("home-list").focus();
   await page.keyboard.press("Home");
-  await expect(asking).toHaveAttribute("aria-selected", "true");
+  await expect(asking).toHaveAttribute("data-open", "");
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("run-row").getByRole("region", { name: "Needs you" })).toBeVisible();
   await page.goBack();
@@ -349,7 +349,7 @@ test("Home ganz mit der Tastatur: i zum Composer, Esc zurück, Home/End, e und z
   await expect(asking).toBeVisible({ timeout: 10_000 });
   await page.keyboard.press("Escape");
   await page.keyboard.press("Home");
-  await expect(selected).toHaveText(/sync engines/);
+  await expect(asking).toHaveAttribute("data-open", "");
   await expect(page.getByTestId("home-approval")).toBeVisible();
   // Abnahme A9 (22.12.2026): Y gilt für die gezeigte Freigabe, egal wo der Fokus steht (hier auf einem Knopf der
   // Vorschau; vorher nur mit Fokus in der Liste). Alle Fokus-Zustände: home-assign-approve.spec.ts.

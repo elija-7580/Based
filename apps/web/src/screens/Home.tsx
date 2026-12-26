@@ -686,6 +686,14 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   const keys = useRef({ list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign });
   keys.current = { list, selectedKey, selected, moreKey, open, done, doneMany, batch, picked, pick, moveSelectedKey, extendPick, clearPicked, approve, toast, snooze, retry, canCapture, phone, step, startFollowUp, openAssign };
   const homeRef = useRef<HTMLDivElement>(null);
+  // Die Rollbalken der Spalten erscheinen, solange gerollt wird (overview.css).
+  const rolling = useRef(new Map<HTMLElement, number>());
+  const markRolling = (el: EventTarget) => {
+    if (phone || !(el instanceof HTMLElement)) return;
+    el.dataset.rolling = "";
+    window.clearTimeout(rolling.current.get(el));
+    rolling.current.set(el, window.setTimeout(() => { delete el.dataset.rolling; rolling.current.delete(el); }, 900));
+  };
   // Das Feld liegt über der Spalte und wächst mit dem Text: so weit lässt sich die Spalte darunter hervorrollen (overview.css).
   const bottomRef = useCallback((el: HTMLDivElement | null) => {
     if (!el || typeof ResizeObserver === "undefined") return;
@@ -982,7 +990,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     <WorkStage client={client} snap={snap} work={projectWork} now={now} writable={state.status.state !== "readonly"} view={stage} omit={requested?.id} focus={available ? projectID : ""}
       onFocus={(id) => { setProject(id); homeRef.current?.querySelector<HTMLElement>("#home-ask")?.focus(); }} onNavigate={onNavigate} onStep={openStep} /> : null;
   // Rechts steht nur, was die Fläche links nicht schon zeigt; ist so ein Eintrag gewählt, zeigt die Liste seine Gruppe.
-  const elsewhere = phone ? undefined : new Set([...(!selected || selected.group !== "needs" ? ["needs"] : []),
+  const elsewhere = phone ? undefined : new Set(["needs",
     ...(projects && !requested && view === "all" ? ["running", "queued"].filter((id) => id !== selected?.group) : [])]);
   const listed = list.groups.some((g) => !elsewhere?.has(g.id));
   // Ohne die Projektfläche bleibt die Anfrage als Karte am Eingabefeld.
@@ -1084,18 +1092,21 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   // Solange eine Idee geschrieben wird, tritt die Vorschau zurück; danach steht sie wieder da
   const writing = !phone && captureForm;
   // Die große Fläche: Projekte als Bild, bei einer Auswahl ihre Vorschau
-  const stageArea = (
-    <aside className="home-side" aria-label={batch ? "Selection" : selected || step ? "Preview" : "Projects"}>
-      {batch && !writing ? <HomeBatch items={batch} onDone={() => doneMany(batch)} onClear={clearPicked} /> : selected && !writing ? (
-        <HomePreview sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onOpenEvent={(id) => onNavigate({ name: "calendar", event: id })} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
+  // Was auf dich wartet, klappt in seiner Zeile auf; alles andere bekommt die Fläche als Vorschau.
+  const inline = !phone && !batch && !writing && !!selected && needsItems.some((it) => it.key === selected.key);
+  const preview = selected && <HomePreview inline={inline} sourceTask={sourceTask} blocked={(runReview?.status === "failed" || runReview?.status === "cancelled") ? runReview.blocked : undefined} onRetry={retry} retrying={!!retrying} canRemember={!!request && canRemember(request)} approvalInput={pending?.input} agentName={agentOf(selected)} writable={state.status.state !== "readonly"} reviewInInbox={isRequest(selected.runID)} item={selected} onOpenEvent={(id) => onNavigate({ name: "calendar", event: id })} notificationLinked={selected.kind === "notification" && !!notificationRoute(selected)} answer={answer} client={client} onClose={closePreview} onOpen={open} onDone={done} onSnooze={phone ? undefined : snooze} onApprove={approve}
           onStopRun={stopRun} onUndoTask={(id) => act(() => rt.runner.undo(id))} taskHandlers={taskHandlers} projectName={projectName}
           onFollowUp={startFollowUp} following={!!following} onOpenTask={(runTaskRow ?? issueRow) ? () => onOpenPage((runTaskRow ?? issueRow)!) : undefined} assign={assign}
           onTodoToTask={selected.due?.todoID && state.status.state !== "readonly" ? () => todoToTask(selected) : undefined}
-            onPageEdited={() => setDueRev((n) => n + 1)} />
+            onPageEdited={() => setDueRev((n) => n + 1)} />;
+  const stageArea = (
+    <aside className="home-side" aria-label={batch ? "Selection" : (selected && !inline) || step ? "Preview" : "Projects"}>
+      {batch && !writing ? <HomeBatch items={batch} onDone={() => doneMany(batch)} onClear={clearPicked} /> : selected && !writing && !inline ? (
+        preview
       ) : step && snap && !writing ? <StepView step={step} snap={snap} client={client} readOnly={state.status.state === "readonly"} onOpenPage={onOpenPage} onClose={() => setStep(undefined)} onStop={state.status.state === "readonly" ? undefined : (id) => { stopRun(id); setStep(undefined); }} onOpenRun={(id) => onNavigate({ name: "agent", id })} /> : (
           <section className="home-idle" aria-label="Your day">
             {writing}
-            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />
+            <NeedsYouRows items={needsItems} writable={state.status.state !== "readonly"} inInbox={(it) => !!isRequest(it.runID)} agentName={agentOf} openKey={inline ? selected?.key : undefined} detail={inline ? preview : undefined} onSelect={setSelectedKey} onOpen={open} onAnswer={answerApproval} />
             {prefs.recent && !phone ? recentCards : null}
             {projects && requestCard ? <section className="home-request" aria-label="Your request" data-testid="home-request-section">
               <header className="home-section-head"><h2 className="t-heading">Your request</h2></header>
@@ -1132,8 +1143,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
       onClose={message => { editEvent(undefined); if (message) void calendar.refresh(true); }} /> : null}
   </aside>;
   return (
-    <div className="home" data-testid="home" ref={homeRef} data-section={phone ? section : undefined} data-selected={selected ? "" : undefined}
-      onFocusCapture={(e) => mark(e.target)} onPointerDownCapture={(e) => mark(e.target)}>
+    <div className="home" data-testid="home" ref={homeRef} data-section={phone ? section : undefined} data-selected={selected && !inline ? "" : undefined}
+      onFocusCapture={(e) => mark(e.target)} onPointerDownCapture={(e) => mark(e.target)} onScrollCapture={(e) => markRolling(e.target)}>
      <div className="home-inner">
       {headActions}
       {!phone && <div className="home-top">{greet}</div>}
