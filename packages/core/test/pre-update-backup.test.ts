@@ -57,6 +57,23 @@ describe("Sicherung vor dem Update (BSD-456)", () => {
     expect(norm(fresh)).toEqual(norm(s));
   });
 
+  it("gelesen wird Byte für Byte: gleich lang mit anderem Inhalt gilt nicht als gesichert", async () => {
+    const { writeArchive } = await import("../src/index.js");
+    const jsonl = new TextEncoder().encode(writeArchive(workspace()));
+    const swapped = new TextEncoder().encode(new TextDecoder().decode(jsonl).replace("Alpha", "Alphb"));
+    expect(swapped).toHaveLength(jsonl.length);
+    const t = memoryTarget({ async read() { return swapped; } });
+    const r = await writePreUpdateBackup(t, { archive: async () => jsonl, from: "1", to: "2" });
+    expect(r).toMatchObject({ ok: false, message: "The saved copy didn't match your workspace" });
+  });
+
+  it("die eben geschriebene Sicherung bleibt, auch wenn die Uhr zurückgestellt wurde", async () => {
+    const t = memoryTarget();
+    for (const day of [1, 2, 3]) t.files.set(`2030-01-0${day}T00-00-00Z Based 1 before 2.based.zip`, new Uint8Array());
+    const r = await writePreUpdateBackup(t, { archive: archiveOf(workspace()), from: "1", to: "2", now: new Date("2026-11-17T03:30:00Z") });
+    expect(t.files.has((r as { name: string }).name)).toBe(true);
+  });
+
   it("nur Records (großer Workspace): .based.jsonl, wieder einspielbar", async () => {
     const s = workspace();
     const t = memoryTarget();

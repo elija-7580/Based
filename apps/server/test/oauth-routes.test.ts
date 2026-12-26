@@ -34,3 +34,13 @@ describe("Rückkehr der Anmeldung per Browser", () => {
     expect((await fetch(`${app.url}/oauth/callback?code=x`)).status).toBe(400);
   });
 });
+
+it("keeps the answer the owner is waiting for when the page is opened many times", async () => {
+  const app = await startApp();
+  apps.push(app);
+  const result = async () => (await fetch(`${app.url}/local/oauth/result?state=mine`, { headers: auth })).json();
+  expect(await result()).toEqual({ pending: true });
+  await fetch(`${app.url}/oauth/callback?code=abc123&state=mine`);
+  for (let i = 0; i < 80; i++) await fetch(`${app.url}/oauth/callback?code=x&state=other-${i}`);
+  expect(await result()).toEqual({ code: "abc123" });
+});

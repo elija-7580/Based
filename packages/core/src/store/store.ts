@@ -49,6 +49,11 @@ export interface Persistence {
    * denen dieser Speicher nichts weiß, eine Löschung eintragen. Vorhandene Zeilen (auch unlesbare) bleiben unberührt.
    */
   raiseTombstones?(stamps: ReadonlyMap<RecordKeyString, Stamp>, unknown: boolean): void;
+  /**
+   * Der neueste Stempel aller gespeicherten Löschungen, höchstens `maxMillis` (siehe `LazyPersistence.clockFloor`). Die
+   * Uhr setzt auch dahinter fort: Was unter derselben ID neu entsteht, verlöre sonst gegen die ältere Löschung.
+   */
+  deletionFloor?(maxMillis: number): Stamp | undefined;
   /** Schreibt eine Probe; wirft, wenn die Datenbank nicht beschreibbar ist (für `retryWrites`). */
   checkWritable?(): void;
   /** ADR 0017 Stufe B: Laden nach Bedarf. Fehlt es, lädt der Store immer alles. */
@@ -127,6 +132,11 @@ export class MemoryPersistence implements Persistence {
       const old = this.tombs.get(k);
       if (!old || compareStamps(s, old) > 0) this.tombs.set(k, s);
     }
+  }
+  deletionFloor(maxMillis: number): Stamp | undefined {
+    let max: Stamp | undefined;
+    for (const s of this.tombs.values()) if (s && s.millis <= maxMillis && (!max || compareStamps(s, max) > 0)) max = s;
+    return max;
   }
   private *storedBlocks(): Iterable<Block> {
     for (const r of this.records.values()) if (r.kind === "block") yield r.data;
@@ -235,6 +245,8 @@ export class Tx {
    * Transaktionen des Stores selbst – fremder Code darf sich auf die sofort aktuelle Liste von `children` verlassen.
    */
   batch = false;
+  /** @internal Gespeichert: ab hier wird nichts mehr zurückgedreht. */
+  committed = false;
 
   constructor(private readonly store: WorkspaceStore) {}
 
@@ -604,6 +616,8 @@ export class WorkspaceStore {
       // gestellte Systemuhr) älter gestempelt als der Stand, den sie ändert, und verliert gegen dessen Wiederkehr.
       if (resume) this.clock.observe(stampOf(r));
     }
+    const deleted = resume ? opts.persistence?.deletionFloor?.(this.clock.wallClock() + StampClock.maxDrift) : undefined;
+    if (deleted) this.clock.observe(deleted);
     this.composing = true;
     if (this.propertyRecords) for (const id of this.cores.keys()) this.compose(id);
     const t = this.now();
@@ -1153,7 +1167,8 @@ export class WorkspaceStore {
       this.commit(tx, name, opts.coalesce, origin, opts.keepStamps || opts.derived ? false : opts.undoable ?? true, !opts.keepStamps);
       return result;
     } catch (e) {
-      this.rollback(tx);
+      // Schon gespeichert (ein Beobachter hat geworfen): der Speicher bleibt beim Stand der Platte.
+      if (!tx.committed) this.rollback(tx);
       throw e;
     }
   }
@@ -1324,6 +1339,7 @@ export class WorkspaceStore {
       this.onWriteFailureChanged?.();
       return false;
     }
+    tx.committed = true;
 
     if (undo) {
       const { before, after } = undo;
@@ -1356,7 +1372,12 @@ export class WorkspaceStore {
       const change: StoreChange = notified.length > 0 ? { keys, origin, notified, name } : { keys, origin, name };
       if (created) change.created = created;
       if (moved.length > 0) change.moved = moved;
-      for (const fn of this.observers) fn(change);
+      // Wirft einer, erfahren es die übrigen trotzdem: die Änderung ist gespeichert.
+      let failed: { error: unknown } | undefined;
+      for (const fn of this.observers) {
+        try { fn(change); } catch (error) { failed ??= { error }; }
+      }
+      if (failed) throw failed.error;
     }
     return true;
   }

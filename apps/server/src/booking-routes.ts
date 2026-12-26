@@ -6,6 +6,7 @@ import { BOOKING_CREATE_TOOL, BOOKING_DELETE_TOOL, BOOKING_LIST_TOOL, BOOKING_TO
 import { companyCall, companyVerdict, type JSONValue, type ToolHost, type ToolResult } from "@based/brain";
 import type { WorkspaceStore } from "@based/core";
 import type { SqlDatabase } from "@based/sync";
+import { atomically, type AuditLog } from "./audit.js";
 import { bookingPage } from "./booking-page.js";
 import type { Router } from "./router.js";
 
@@ -16,6 +17,8 @@ export interface BookingSources {
   store: WorkspaceStore;
   now?: (() => number) | undefined;
   shareURL?: string | undefined;
+  /** Protokoll: jeder angelegte oder entfernte Link, auch die von Agenten. */
+  audit?: AuditLog | undefined;
   providers?: {
     accounts(): string[];
     busy(fromMs: number, toMs: number, zone: string): Promise<Slot[]>;
@@ -48,7 +51,7 @@ function free(slot: Slot, busy: (Slot & { free?: boolean })[]) {
   return !busy.some((event) => !event.free && event.startMs < slot.endMs && slot.startMs < event.endMs);
 }
 
-export function registerBookingRoutes(router: Router, { db, store, providers, shareURL, now = Date.now }: BookingSources) {
+export function registerBookingRoutes(router: Router, { db, store, providers, shareURL, audit, now = Date.now }: BookingSources) {
   const base = baseURL(shareURL);
   db.exec(`CREATE TABLE IF NOT EXISTS booking_links (
     id TEXT PRIMARY KEY, hash TEXT UNIQUE NOT NULL, offer TEXT NOT NULL, expires INTEGER NOT NULL
@@ -119,13 +122,14 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     });
     return { configured: !!base, links };
   };
-  const remove = (id: string) => {
+  const remove = (id: string, agent?: true) => atomically(audit, () => {
     const found = db.all("SELECT id FROM booking_links WHERE id=?", [id]).length > 0;
     db.run("DELETE FROM booking_links WHERE id=?", [id]);
     db.run("DELETE FROM booking_claims WHERE link=?", [id]);
     shown.delete(id);
+    if (found) audit?.add("booking_link_removed", { target: { kind: "link", id }, detail: { agent } });
     return found;
-  };
+  });
   // `wide` (nur für `bookingToolHost`): mehr Zeiten annehmen und erst nach dem Abzug belegter Zeiten auf 256 kürzen.
   const create = async (input: Record<string, unknown>, wide = false) => {
     if (!base) return fail("Set BASED_SHARE_URL to the HTTPS address of your Based share gate.", 503);
@@ -155,7 +159,10 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     const id = randomUUID(), secret = randomBytes(32).toString("base64url");
     const expiresMs = offer.slots.at(-1)!.startMs;
     prune();
-    db.run("INSERT INTO booking_links(id,hash,offer,expires) VALUES(?,?,?,?)", [id, digest(secret), JSON.stringify(offer), expiresMs]);
+    atomically(audit, () => {
+      db.run("INSERT INTO booking_links(id,hash,offer,expires) VALUES(?,?,?,?)", [id, digest(secret), JSON.stringify(offer), expiresMs]);
+      audit?.add("booking_link_created", { target: { kind: "link", id }, detail: { agent: wide || undefined } });
+    });
     return reply({ id, title, url: base + page + "#" + secret, count: offer.slots.length, ...(open.length > 256 ? { left: open.length - 256 } : {}), expiresMs, singleUse: offer.singleUse, bookings: 0 }, 201);
   };
   // `tools`: dieser Server führt die Werkzeuge für den Chat der App aus (POST …/tool); ältere nennen das Feld nicht.
@@ -232,7 +239,7 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     db.run("UPDATE booking_claims SET receipt=?, event=? WHERE link=? AND start=?", [receipt, event, id, slot.startMs]);
     return confirmed();
   }, publicPost);
-  const api: BookingApi = { list, remove, create: async (input) => { const made = await create(input, true); return { status: made.status, ...(made.json as object) }; } };
+  const api: BookingApi = { list, remove: (id) => remove(id, true), create: async (input) => { const made = await create(input, true); return { status: made.status, ...(made.json as object) }; } };
   // Dieselben Werkzeuge für den Chat und die Agenten der App (`httpBookingTools`). Rückfragen stellt die App vorher.
   const tools = bookingToolHost(() => api, { now });
   router.add("POST", root + "/tool", async ({ body }) => {

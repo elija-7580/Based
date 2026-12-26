@@ -88,6 +88,36 @@ describe("POST /local/transcribe (BSD-231 Teil 3c)", () => {
     expect((await post(`${plain.url}/local/transcribe`, wav(1))).status).toBe(404);
   });
 
+  it("wer nicht mehr wartet, belegt whisper-cli nicht; über der Grenze sagt der Server, dass er beschäftigt ist", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-whisper-test-"));
+    const { bin, model } = fakeWhisper(dir);
+    const go = join(dir, "go"), calls = () => (existsSync(join(dir, "calls.jsonl")) ? readFileSync(join(dir, "calls.jsonl"), "utf8").trim().split("\n").length : 0);
+    // Der erste Lauf hält an, bis die Datei da ist.
+    writeFileSync(bin, readFileSync(bin, "utf8").replace("const wav =", `while (!fs.existsSync(${JSON.stringify(go)})) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);\nconst wav =`));
+    const app = await startApp({ whisper: { bin, model } });
+    apps.push(app);
+    const url = `${app.url}/local/transcribe`, headers = { Authorization: `Bearer ${TOKEN}` };
+    const first = post(url, wav(1));
+    await expect.poll(calls).toBe(1);
+    const gone = new AbortController();
+    const left = fetch(url, { method: "POST", body: wav(1), headers, signal: gone.signal }).catch(() => "gone");
+    await new Promise((r) => setTimeout(r, 200));
+    gone.abort();
+    expect(await left).toBe("gone");
+    // Rund 256 MB dürfen warten: siebzehn Stücke zu knapp 16 MB nicht mehr.
+    const big = wav(1), body = new Uint8Array((16 << 20) - 1024);
+    body.set(big.subarray(0, 44));
+    const many = Array.from({ length: 17 }, () => post(url, body).then((r) => r.status));
+    const busy = await Promise.race(many);
+    expect(busy).toBe(503);
+    writeFileSync(go, "");
+    expect((await first).status).toBe(200);
+    const all = await Promise.all(many);
+    expect(all.filter((x) => x === 200).length).toBeGreaterThanOrEqual(15);
+    // Der erste, die angenommenen; der abgebrochene lief nie.
+    expect(calls()).toBe(1 + all.filter((x) => x === 200).length);
+  }, 60_000);
+
   it("Teil 3d: Modell aus dem Katalog erst auf ausdrücklichen Aufruf laden (geprüft), dann transkribieren, entfernen", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-whisper-test-"));
     const { bin } = fakeWhisper(dir);

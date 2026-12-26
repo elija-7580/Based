@@ -49,6 +49,8 @@ export interface SandboxHandle {
   hostWorkspace: string;
   image: string;
   runID?: string;
+  /** Grenzen und Mounts vom Anlegen: ein wiederhergestellter Container bekommt dieselben. */
+  limits?: Pick<SandboxSpec, "cpus" | "memoryMB" | "network" | "readOnlyMounts" | "hostGateway">;
   snapshots: SandboxSnapshot[];
 }
 
@@ -247,7 +249,8 @@ export class DockerSandboxProvider implements SandboxProvider {
     const r = await this.call(this.runArguments(spec, this.containerName(spec)));
     const id = r.stdout.trim();
     if (!id) throw new SandboxError("docker run returned no container id");
-    return { provider: "docker", id, project: spec.project, workdir: workdirFor(spec.project), hostWorkspace: spec.hostWorkspace, image: spec.image ?? DEFAULT_IMAGE, ...(spec.runID ? { runID: spec.runID } : {}), snapshots: [] };
+    const { project, hostWorkspace, image, runID, ...limits } = spec;
+    return { provider: "docker", id, project, workdir: workdirFor(project), hostWorkspace, image: image ?? DEFAULT_IMAGE, ...(runID ? { runID } : {}), limits: structuredClone(limits), snapshots: [] };
   }
 
   exec(s: SandboxHandle, command: string[], env: Record<string, string> = {}): Promise<ExecResult> {
@@ -275,7 +278,7 @@ export class DockerSandboxProvider implements SandboxProvider {
     if (!snap) throw new SandboxError(`Unknown snapshot: ${name}`);
     await this.call(["rm", "-f", s.id]);
     await unarchive(this.runner, this.baseEnvironment, snap.archive, s.hostWorkspace, this.now());
-    const spec: SandboxSpec = { project: s.project, hostWorkspace: s.hostWorkspace, image: snap.image, ...(s.runID ? { runID: s.runID } : {}) };
+    const spec: SandboxSpec = { ...s.limits, project: s.project, hostWorkspace: s.hostWorkspace, image: snap.image, ...(s.runID ? { runID: s.runID } : {}) };
     const r = await this.call(this.runArguments(spec, `based-${slug(s.project)}-${slug(name)}-${Math.floor(this.now() / 1000)}`, snap.image));
     return { ...s, id: r.stdout.trim(), image: snap.image };
   }

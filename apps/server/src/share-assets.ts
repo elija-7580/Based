@@ -40,6 +40,9 @@ export function namedIn(value: unknown, out: Set<string> = new Set()): Set<strin
   return out;
 }
 
+/** Wie viel ein Gast insgesamt hochladen darf: ohne Angabe unbegrenzt (`BASED_GUEST_STORAGE_MB`). */
+export const DEFAULT_GUEST_STORAGE_BYTES = 0;
+
 export class SharedAssets {
   /** Hash → Records, die ihn nennen. Entsteht mit der ersten Frage danach (Gast, Aufräumen) und folgt danach dem Store. */
   private byHash: Map<string, Set<RecordKeyString>> | undefined;
@@ -50,6 +53,8 @@ export class SharedAssets {
     db.exec("CREATE TABLE IF NOT EXISTS share_asset_unproven (key TEXT NOT NULL, hash TEXT NOT NULL, who TEXT NOT NULL, PRIMARY KEY (key, hash))");
     // (Hinter einem Neustart ohne Gast gibt es das Verzeichnis unten noch nicht; `changed` räumt auch dann auf.)
     db.exec("CREATE TABLE IF NOT EXISTS share_asset_proofs (who TEXT NOT NULL, hash TEXT NOT NULL, PRIMARY KEY (who, hash))");
+    // `uploads`: was ein Gast seit dem 26.12.2026 selbst hochgeladen oder angefangen hat (`reserve`).
+    db.exec("CREATE TABLE IF NOT EXISTS share_asset_uploads (who TEXT NOT NULL, hash TEXT NOT NULL, bytes INTEGER NOT NULL, PRIMARY KEY (who, hash))");
   }
 
   private index(): Map<string, Set<RecordKeyString>> {
@@ -124,6 +129,24 @@ export class SharedAssets {
   /** Zählt der Verweis dieses Records noch nicht? Dann gibt auch der Server nichts aus der Datei in den Record. */
   unproven(key: RecordKeyString, hash: string): boolean {
     return this.db.all("SELECT 1 FROM share_asset_unproven WHERE key = ? AND hash = ?", [key, hash]).length > 0;
+  }
+
+  /**
+   * Platz für eine Datei dieses Gastes vormerken; `false`: mit ihr käme er über `limit` (0 = ohne Grenze). Zählt auch,
+   * wenn es die Datei auf dem Server schon gibt: sonst verriete die Grenze, dass es sie gibt. Aufgeräumte Dateien
+   * (`here` sagt nein) zählen nicht mehr.
+   */
+  reserve(who: string, hash: string, bytes: number, limit: number, here: (hash: string) => boolean): boolean {
+    const used = () => Number(this.db.all("SELECT COALESCE(SUM(bytes), 0) AS n FROM share_asset_uploads WHERE who = ? AND hash <> ?", [who, hash])[0]!.n);
+    if (limit > 0 && used() + bytes > limit) {
+      for (const r of this.db.all("SELECT hash FROM share_asset_uploads WHERE who = ?", [who])) { const h = asText(r.hash) ?? ""; if (h !== hash && !here(h)) this.release(who, h); }
+      if (used() + bytes > limit) return false;
+    }
+    this.db.run("INSERT INTO share_asset_uploads(who, hash, bytes) VALUES(?, ?, ?) ON CONFLICT(who, hash) DO UPDATE SET bytes = excluded.bytes WHERE bytes <> excluded.bytes", [who, hash, bytes]);
+    return true;
+  }
+  release(who: string, hash: string) {
+    this.db.run("DELETE FROM share_asset_uploads WHERE who = ? AND hash = ?", [who, hash]);
   }
 
   proven(who: string, hash: string): boolean {

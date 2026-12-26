@@ -37,6 +37,8 @@ export interface ChangeEntry {
    */
   derived: boolean;
   deletedStamp: Stamp | undefined;
+  /** Die Löschung trägt einen Stempel, er lässt sich aber nicht lesen (anders als eine Löschung ohne Stempel, vor v3). */
+  stampUnreadable?: true;
 }
 
 /** Wert der Spalte `changes.local`: 0 angekommen, 1 lokal (pushen), 2 abgeleitet (BSD-220, nicht pushen). */
@@ -77,7 +79,7 @@ export function decodeStamp(text: string | undefined): Stamp | undefined {
   if (!text) return undefined;
   try {
     const v = JSON.parse(text) as Partial<Stamp>;
-    if (typeof v.millis === "number" && typeof v.counter === "number" && typeof v.node === "string") {
+    if (typeof v?.millis === "number" && typeof v.counter === "number" && typeof v.node === "string") {
       return { millis: v.millis, counter: v.counter, node: v.node };
     }
   } catch {
@@ -85,6 +87,11 @@ export function decodeStamp(text: string | undefined): Stamp | undefined {
   }
   return undefined;
 }
+
+const deletionStamp = (value: SqlRow[string] | undefined): { deletedStamp: Stamp | undefined; stampUnreadable?: true } => {
+  const text = asText(value), deletedStamp = decodeStamp(text);
+  return text && !deletedStamp ? { deletedStamp, stampUnreadable: true } : { deletedStamp };
+};
 
 /**
  * Ein Stempel mit halben Millisekunden macht den Record ungültig. Solche Zeilen schrieb ein Gerät, dessen Uhr der
@@ -411,12 +418,16 @@ export class SqlitePersistence implements Persistence {
     this.guard("write", () => {
       this.db.exec("BEGIN IMMEDIATE");
       try {
+        const pushed = derived ? this.metaInt("sync.v2.pushed") : 0;
         const logChange = (kind: string, id: string, deleted: boolean, stamp: Stamp | undefined) => {
+          // Wartet eine eigene Änderung an diesem Record noch auf den Push (Häkchen, Verschieben), bleibt sie es auch, wenn
+          // gleich danach nur der Echtzeit-Text dazukommt: sonst ginge sie nie hinaus.
+          const before = derived ? this.change(keyOf(kind as RecordKind, id)) : undefined;
           this.db.run(LOG_SQL, [
             kind,
             id,
             deleted ? 1 : 0,
-            flag,
+            before?.local && before.seq > pushed ? 1 : flag,
             deleted && stamp ? encodeStamp(stamp) : null,
           ]);
         };
@@ -470,6 +481,12 @@ export class SqlitePersistence implements Persistence {
     const i = key.indexOf(":");
     const row = first(this.db, "SELECT deleted_stamp FROM changes WHERE kind = ? AND id = ? AND deleted = 1", [key.slice(0, i), key.slice(i + 1)]);
     return decodeStamp(asText(row?.deleted_stamp));
+  }
+
+  deletionFloor(maxMillis: number): Stamp | undefined {
+    const at = (field: string) => `json_extract(deleted_stamp, '$.${field}')`;
+    return this.guard("read tombstones", () => decodeStamp(asText(first(this.db,
+      `SELECT deleted_stamp FROM changes WHERE deleted = 1 AND CASE WHEN json_valid(deleted_stamp) THEN ${at("millis")} <= ? END ORDER BY ${at("millis")} DESC, ${at("counter")} DESC LIMIT 1`, [Math.floor(maxMillis)])?.deleted_stamp)));
   }
 
   raiseTombstones(stamps: ReadonlyMap<RecordKeyString, Stamp>, unknown: boolean): void {
@@ -535,7 +552,7 @@ export class SqlitePersistence implements Persistence {
           deleted: asInt(r.deleted) !== 0,
           local: asInt(r.local) !== 0 && asInt(r.local) !== LOCAL_DERIVED,
           derived: asInt(r.local) === LOCAL_DERIVED,
-          deletedStamp: decodeStamp(asText(r.deleted_stamp)),
+          ...deletionStamp(r.deleted_stamp),
         })),
     );
   }
@@ -547,7 +564,7 @@ export class SqlitePersistence implements Persistence {
       const r = first(this.db, "SELECT seq, deleted, local, deleted_stamp FROM changes WHERE kind = ? AND id = ?", [key.slice(0, i), key.slice(i + 1)]);
       if (!r) return undefined;
       const local = asInt(r.local);
-      return { seq: asInt(r.seq), key, deleted: asInt(r.deleted) !== 0, local: local !== 0 && local !== LOCAL_DERIVED, derived: local === LOCAL_DERIVED, deletedStamp: decodeStamp(asText(r.deleted_stamp)) };
+      return { seq: asInt(r.seq), key, deleted: asInt(r.deleted) !== 0, local: local !== 0 && local !== LOCAL_DERIVED, derived: local === LOCAL_DERIVED, ...deletionStamp(r.deleted_stamp) };
     });
   }
 
@@ -744,6 +761,17 @@ export function openWorkspace(
  */
 export function revertPropertyRecords(db: SqlDatabase): number {
   if (!hasPropertyRecords(db)) return 0;
+  // Die Umstellung löscht alle Property-Zeilen. Kann diese Version eine davon (oder ihre Datenbank) nicht lesen, stünde
+  // sie danach nirgends mehr.
+  const lost = db.all("SELECT kind, id, data FROM records WHERE kind IN ('database', 'property')").filter((row) => {
+    try {
+      const data = JSON.parse(asText(row.data) ?? "") as unknown;
+      return !safeParseRecord({ kind: asText(row.kind), data }).ok && !safeParseRecord({ kind: asText(row.kind), data: withWholeStamp(data) }).ok;
+    } catch {
+      return true;
+    }
+  }).length;
+  if (lost > 0) throw new PersistenceError(`reverting property records stopped: ${lost} database or property record${lost === 1 ? "" : "s"} can't be read by this version; nothing was changed`, "migration");
   const { store } = openWorkspace(db, { node: "revert" });
   const databases = store.exportRecords().filter((r) => r.kind === "database");
   db.exec("BEGIN IMMEDIATE");

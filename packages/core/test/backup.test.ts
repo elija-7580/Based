@@ -168,10 +168,30 @@ describe("Backups (BSD-274)", () => {
     await pruneBackups(t, { recent: 2, hourly: 0, daily: 0, monthly: 0 }, cache);
     // gleiche Sekunde wie der neueste Stand, jetzt mit einer anderen Datei statt HASH
     s.transact("swap", (tx) => tx.update("img1", (b) => { b.props = { asset: { id: other, name: "dog.png" } }; }));
-    await writeSnapshot(t, { records: s.exportRecords(), workspaceName: "W", assets: [{ id: other, read: () => new Uint8Array([2]) }], now: at(2), force: true, cache });
+    await writeSnapshot(t, { records: s.exportRecords(), workspaceName: "W", assets: [{ id: other, read: () => new Uint8Array([2]) }], now: at(2), force: true, replace: true, cache });
     await writeSnapshot(t, { records: s.exportRecords(), workspaceName: "W", assets: [{ id: other, read: () => new Uint8Array([2]) }], now: at(3), force: true, cache });
     await pruneBackups(t, { recent: 2, hourly: 0, daily: 0, monthly: 0 }, cache);
     expect((await t.list("assets")).sort()).toEqual([other]);
+  });
+
+  it("zwei Stände in derselben Sekunde bleiben beide erhalten", async () => {
+    const { s } = workspace();
+    const t = memoryTarget();
+    const input = () => ({ records: s.exportRecords(), workspaceName: "W", assets: [], now: new Date("2026-11-12T05:00:00Z"), force: true });
+    const first = (await writeSnapshot(t, input()))!;
+    const second = (await writeSnapshot(t, input()))!;
+    expect([first.name, second.name]).toEqual(["2026-11-12T05-00-00Z.based.jsonl", "2026-11-12T05-00-01Z.based.jsonl"]);
+    expect(await listSnapshots(t)).toHaveLength(2);
+  });
+
+  it("Aufräumen: der eben geschriebene Stand bleibt, auch wenn die Uhr zurückgestellt wurde", async () => {
+    const { s } = workspace();
+    const t = memoryTarget();
+    const write = async (now: string) => (await writeSnapshot(t, { records: s.exportRecords(), workspaceName: "W", assets: [], now: new Date(now), force: true }))!;
+    for (const day of [1, 2, 3]) await write(`2030-01-0${day}T00:00:00Z`);
+    const now = await write("2026-11-12T05:00:00Z");
+    await pruneBackups(t, { recent: 2, hourly: 0, daily: 0, monthly: 0 }, undefined, undefined, now.name);
+    expect((await listSnapshots(t)).map((x) => x.name)).toEqual(["2030-01-03T00-00-00Z.based.jsonl", "2030-01-02T00-00-00Z.based.jsonl", now.name]);
   });
 
   // BSD-648: ein beschädigter Stand (abgeschnitten, unlesbare Zeilen) wird erkannt und gemeldet – nur lesen, nichts ändern.

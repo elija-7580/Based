@@ -511,7 +511,8 @@ export function createImapSmtpTransport(opts: ImapSmtpOptions = {}): MailTranspo
     async sendMail(creds, mail: OutgoingMail) {
       const t = await smtp(creds);
       try {
-        await t.sendMail({ envelope: { from: mail.from, to: mail.to }, raw: mail.raw });
+        const info = await t.sendMail({ envelope: { from: mail.from, to: mail.to }, raw: mail.raw }) as { rejected?: unknown };
+        return { rejected: Array.isArray(info.rejected) ? info.rejected.map((r: unknown) => (typeof r === "string" ? r : String((r as { address?: unknown }).address ?? ""))).filter(Boolean) : [] };
       } catch (e) {
         throw classifyError(e, "smtp");
       } finally {

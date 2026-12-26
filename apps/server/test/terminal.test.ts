@@ -103,6 +103,27 @@ describe("Terminal (BSD-314)", () => {
     expect((await post(`${app.url}/coding/sessions`, { agent: "fake", cwd: root })).body?.id).toBeTruthy();
   });
 
+  it("ein Empfänger, der nicht mehr liest, wird getrennt; die Shell läuft weiter", async () => {
+    const root = realpathSync(mkdtempSync(join(tmpdir(), "term-")));
+    const coding = new CodingSessions({ agents: () => [fake], roots: [root], connect: (agent, cwd, roots, permissions) => spawnAgent(agent, { cwd, allowedRoots: roots, permissions, baseEnv: { PATH: process.env.PATH } }) });
+    let onData: ((d: string) => void) | undefined, killed = false;
+    const app = await startApp({ coding, ptySpawn: () => ({ onData: (cb) => { onData = cb; }, onExit: () => {}, write: () => {}, resize: () => {}, kill: () => { killed = true; } }) });
+    apps.push(app);
+    const id = (await post(`${app.url}/coding/sessions`, { agent: "fake", cwd: root })).body!.id as string;
+    const t = open(app.url, id);
+    await t.ready;
+    await expect.poll(() => onData !== undefined).toBe(true);
+    t.ws.pause();
+    const lines: string[] = [];
+    const warning = vi.spyOn(app.log, "warning").mockImplementation((m) => { lines.push(m); });
+    for (let i = 0; i < 60 && !lines.length; i++) onData!("x".repeat(1 << 20));
+    expect(lines).toEqual(["terminal reader too slow, connection closed"]);
+    onData!("still running");
+    expect(killed).toBe(false);
+    warning.mockRestore();
+    t.ws.resume();
+  });
+
   it("Nachrichten werden geprüft, Größe begrenzt; Puffer bleibt begrenzt", () => {
     expect(parseTerminalMessage("x")).toBeUndefined();
     expect(parseTerminalMessage(JSON.stringify({ type: "resize", cols: 99999, rows: -3 }))).toEqual({ type: "resize", cols: 500, rows: 2 });

@@ -370,6 +370,18 @@ describe("pendingLocal (BSD-252)", () => {
     await a.client.command({ op: "createPage", parent: homePageID!, title: "Child" });
     await expect.poll(() => a.client.pendingLocal(homePageID!), { timeout: 8_000 }).toBe(false);
   }, 15_000);
+
+  it("der Server ist nach einem Neustart zurück: schon die erste Frage merkt es", async () => {
+    const server = fakeServer();
+    const a = device(server.fetcher, { migrateDelayMs: 60_000 });
+    const { homePageID } = await a.client.init({ sync });
+    await expect.poll(() => a.host.status().sync ?? a.host.status().state).toBe("synced");
+    server.state.offline = true;
+    await a.client.syncNow();
+    await expect.poll(() => a.host.status().sync ?? a.host.status().state).toBe("offline");
+    server.state.offline = false;
+    expect(await a.client.pendingLocal(homePageID!)).toBe(false);
+  }, 15_000);
 });
 
 // BSD-287: Nur im Speicher bleibt sichtbar, auch wenn der Sync läuft.
