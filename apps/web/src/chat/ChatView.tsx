@@ -220,7 +220,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const [scheduled, setScheduled] = useState<string>();
   const [jump, setJump] = useState<{ id: string; message?: string }>();
   const reading = pane === "chat" && !cli && !s.loading;
-  const { messages, away, latest } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0);
+  const { messages, away, latest, settle } = useChatScroll(s.chatID, reading, !!jump?.message, t.items, s.approvals.length > 0);
   const show = useCallback((id: string, message?: string) => {
     setPane("chat");
     setCli(undefined);
@@ -616,7 +616,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <div ref={messages} className="chat-scroll" data-testid="chat-messages">
                 {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
-                  <ChatMessages title={(id) => client.getState().titles.get(id)} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
+                  <ChatMessages client={client} onGrow={settle} title={(id) => client.getState().titles.get(id)} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(id, ok) => controller.answer(id, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
                     actions={messageActions} />
                 )}
               </div>

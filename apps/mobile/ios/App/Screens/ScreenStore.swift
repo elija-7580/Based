@@ -9,6 +9,8 @@ struct RowModel: Decodable, Equatable, Identifiable {
     struct Action: Decodable, Equatable, Identifiable {
         let id: String; let label: String; let symbol: String?
         let danger: Bool?; let edge: String?; let leaves: Bool?
+        /// Puts something aside, decides nothing: no blue on the swipe.
+        let quiet: Bool?
         /// A submenu, or a question for a day ("" while there is none). The answer goes back as a value.
         let choices: [ChoiceModel]?; let day: String?
     }
@@ -39,7 +41,7 @@ extension ChoiceModel {
 }
 struct ButtonModel: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool?; let symbol: String?; let disabled: Bool? }
 /// A hint with its own buttons, above a list or at a message.
-struct NoteModel: Decodable, Equatable, Identifiable { let id: String; let title: String?; let lines: [String]; let symbol: String?; let danger: Bool?; let buttons: [ButtonModel] }
+struct NoteModel: Decodable, Equatable, Identifiable { let id: String; let title: String?; let lines: [String]; let symbol: String?; let danger: Bool?; let warn: String?; let buttons: [ButtonModel] }
 struct EmptyModel: Decodable, Equatable { let title: String; let text: String; let symbol: String?; let button: String? }
 
 struct HomeModel: Decodable, Equatable { let title: String; let date: String; let sections: [SectionModel]; let note: String? }

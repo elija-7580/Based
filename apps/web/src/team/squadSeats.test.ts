@@ -14,10 +14,12 @@ it("sortiert Mitglieder um; an derselben Stelle ändert sich nichts", () => {
   expect(moveSeat(s, "a", { at: "member", index: 1 })).toBe(s);
   expect(moveSeat(s, "x", { at: "member" }).memberIDs).toEqual(["a", "b", "c", "x"]);
 });
-it("Leitung: tauscht mit dem Mitglied, der Hauptagent tritt ab", () => {
+it("Leitung: tauscht mit dem Mitglied; der Hauptagent bleibt dabei, außer als Platzhalter im neuen Squad", () => {
   expect(moveSeat(s, "b", { at: "lead" })).toEqual({ leaderID: "b", memberIDs: ["a", "l", "c"] });
   expect(moveSeat(s, "x", { at: "lead" })).toEqual({ leaderID: "x", memberIDs: ["l", "a", "b", "c"] });
-  expect(moveSeat({ leaderID: MAIN, memberIDs: ["a"] }, "x", { at: "lead" })).toEqual({ leaderID: "x", memberIDs: ["a"] });
+  expect(moveSeat({ leaderID: MAIN, memberIDs: ["a"] }, "x", { at: "lead" })).toEqual({ leaderID: "x", memberIDs: [MAIN, "a"] });
+  expect(moveSeat({ leaderID: MAIN, memberIDs: ["a", "b"] }, "b", { at: "lead" })).toEqual({ leaderID: "b", memberIDs: ["a", MAIN] });
+  expect(moveSeat({ leaderID: MAIN, memberIDs: ["a"] }, "x", { at: "lead" }, true)).toEqual({ leaderID: "x", memberIDs: ["a"] });
 });
 it("geht die Leitung, übernimmt der Hauptagent; geht er, das erste Mitglied", () => {
   expect(moveSeat(s, "l", { at: "out" })).toEqual({ leaderID: MAIN, memberIDs: ["a", "b", "c"] });

@@ -8,6 +8,7 @@ struct ApprovalCard: View {
     let store: ScreenStore
     let part: ScreenStore.Part
     let model: ApprovalModel
+    @Environment(\.dynamicTypeSize) private var type
     @State private var full = false
     /// Buttons wait half a second. A request that slips under a finger already on its way is not approved by it.
     @State private var armed = false
@@ -40,7 +41,7 @@ struct ApprovalCard: View {
                     .font(.subheadline.weight(.medium)).foregroundStyle(Palette.quiet).buttonStyle(.borderless)
                     .frame(minHeight: 32)
             }
-            if let note = model.note, !note.isEmpty { Text(note).font(.footnote).foregroundStyle(Palette.quiet) }
+            if let note = model.note, !note.isEmpty { Text(note).font(.subheadline).foregroundStyle(.primary) }
             if let error = model.error, !error.isEmpty {
                 Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger)
             }
@@ -76,8 +77,20 @@ struct ApprovalCard: View {
 
     private var mayAllow: Bool { armed && model.checked && !model.busy }
 
-    private var decision: some View {
-        HStack(spacing: 10) {
+    /// With very large text the request has left the screen by the time its buttons show, so they name it once more.
+    @ViewBuilder private var decision: some View {
+        if type.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(model.title).font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet).lineLimit(2)
+                    // A list would press it into one line.
+                    .fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+                buttons
+            }
+        } else { HStack(spacing: 10) { buttons } }
+    }
+
+    private var buttons: some View {
+        Group {
             Button { answer(false) } label: { Text("Deny").frame(maxWidth: .infinity) }
                 .buttonStyle(SoftStyle()).disabled(!armed || model.busy)
             Button { answer(true) } label: {

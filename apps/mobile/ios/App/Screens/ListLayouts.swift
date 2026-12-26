@@ -137,7 +137,7 @@ struct GalleryCard: View {
                     if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1) }
                     if let end = row.end {
                         Text(end).font(.subheadline).monospacedDigit().lineLimit(1)
-                            .foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.action : Palette.quiet)
+                            .foregroundStyle(row.tone == "danger" ? Palette.danger : row.tone == "needs" ? Palette.accent : Palette.quiet)
                     }
                 }
                 .padding(12)
@@ -256,7 +256,7 @@ struct SpanChart: View {
                     // A week is named after its first day, so the number stands there. Only a day of its own can be today.
                     let single = step.width <= day, today = step.now && single
                     Text(step.label).font(.caption.weight(today ? .bold : .regular)).monospacedDigit()
-                        .foregroundStyle(today ? Palette.action : Palette.quiet).lineLimit(1).fixedSize()
+                        .foregroundStyle(today ? Palette.accent : Palette.quiet).lineLimit(1).fixedSize()
                         .padding(.leading, single ? 0 : 4)
                         .frame(width: step.width, height: 24, alignment: single ? .center : .leading)
                 }
@@ -300,6 +300,20 @@ struct SpanChart: View {
         ForEach(store.rows(section.rows)) { line($0, seen) }
     }
 
+    /// An arrow at the edge behind which the bar lies, so a row without its bar doesn't look empty.
+    private func away(_ from: CGFloat, _ to: CGFloat, _ seen: CGFloat) -> some View {
+        ForEach([false, true], id: \.self) { later in
+            Image(systemName: later ? "arrow.right" : "arrow.left").font(.footnote.weight(.semibold)).foregroundStyle(Palette.quiet)
+                .frame(width: 20, height: 14)
+                .visualEffect { content, place in
+                    let left = -place.frame(in: .scrollView(axis: .horizontal)).minX
+                    return content.offset(x: left + (later ? seen - 32 : 12)).opacity(later ? (from >= left + seen ? 1 : 0) : (to <= left ? 1 : 0))
+                }
+                .padding(.top, 36)
+        }
+        .accessibilityHidden(true)
+    }
+
     private func line(_ row: RowModel, _ seen: CGFloat) -> some View {
         ZStack(alignment: .topLeading) {
             if let span = row.span, span.count == 2, span[1] >= axis.from, span[0] <= axis.to {
@@ -307,6 +321,7 @@ struct SpanChart: View {
                     .frame(width: max(12, x(span[1] + 1) - x(span[0]) - 2), height: 14)
                     .offset(x: x(span[0]) + 1, y: 36)
                     .accessibilityHidden(true)
+                away(x(span[0]), x(span[1] + 1), seen)
             }
             Button { store.tap(.list, row) } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {

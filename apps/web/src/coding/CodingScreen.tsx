@@ -1,6 +1,8 @@
 // BSD-223 Teil 4: Coding-Agenten (#coding) – Sitzungen mit Konsole (Transkript wie im Chat, Modus, Stopp,
 // Agentenwechsel), Freigabe-Inbox oben (jedes Gerät mit derselben Server-Verbindung sieht sie), CLI-Verlauf
 // (Claude Code, Codex) mit Fortsetzen und Setup-Doctor. Alles läuft auf dem based-server (`--coding-root`).
+import { Icon } from "../icons.js";
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
@@ -168,7 +170,7 @@ function NewSession({ model }: { model: CodingModel }) {
   return (
     <Card padding={3}>
       <VStack gap={2}>
-        <Selector label="Agent" value={chosen ?? ""} width="100%" options={s.agents.map((a) => ({ value: a.id, label: a.name }))} onChange={(v) => v && setAgent(v)} />
+        <Selector label="Agent" value={chosen ?? ""} width="100%" options={s.agents.map((a) => ({ value: a.id, label: a.name, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))} onChange={(v) => v && setAgent(v)} />
         <TextInput label="Folder on the server" placeholder="/home/me/code/project" value={cwd} onChange={setCwd} onEnter={() => void start()} />
         <Button variant="primary" onClick={() => void start()} isDisabled={busy || !chosen || !cwd.trim()} data-testid="coding-start" label={busy ? "Starting…" : "Start session"} />
       </VStack>
@@ -180,7 +182,7 @@ function SwitchAgent({ model, from, cwd }: { model: CodingModel; from: string; c
   const s = useSyncExternalStore(model.subscribe, model.getState);
   return (
     <Selector label="Switch agent" isLabelHidden placeholder="Switch agent…" value="" width="auto"
-      options={s.agents.map((a) => ({ value: a.id, label: `Continue with ${a.name}` }))}
+      options={s.agents.map((a) => ({ value: a.id, label: `Continue with ${a.name}`, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))}
       onChange={(v) => v && void model.create({ agent: v, cwd, handoffFrom: from })} />
   );
 }
@@ -215,7 +217,7 @@ function History({ model, onOpened }: { model: CodingModel; onOpened: () => void
             <Text type="supporting" weight="semibold">{g.project}</Text>
             <List aria-label={g.project}>
               {g.sessions.map((x) => (
-                <ListItem key={`${x.tool}-${x.id}`} label={x.title} description={`${x.tool === "codex" ? "Codex" : "Claude Code"} · ${new Date(x.updatedAt).toLocaleString()}`}
+                <ListItem key={`${x.tool}-${x.id}`} label={x.title} startContent={<ModelLogo model={x.tool} />} description={`${x.tool === "codex" ? "Codex" : "Claude Code"} · ${new Date(x.updatedAt).toLocaleString()}`}
                   isSelected={open?.session.id === x.id} onClick={() => void show(x)} />
               ))}
             </List>

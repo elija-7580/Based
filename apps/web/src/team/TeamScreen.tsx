@@ -16,6 +16,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { useCreateIntent } from "../shell/createIntent.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { RuntimesView } from "./RuntimesView.js";
+import { ModelName } from "../connections/ConnectionIcon.js";
 import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
@@ -92,6 +93,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     find();
     return () => cancelAnimationFrame(frame);
   }, [target, tab, snap]);
+  /** Der gewählte Agent: „Assign task“ im Kopf meint ihn wie der Knopf an ihm (Astra, 26.12.2026, Befund 4). */
+  const chosen = useRef<string | undefined>(undefined);
   const agentKeys = useRef<((e: KeyboardEvent) => boolean) | undefined>(undefined);
   useTeamKeys(root, { own: agentKeys, tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
   const [editing, setEditing] = useState<Editing>();
@@ -158,7 +161,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
         <AreaActions main={!snap || form || (readOnly && (tab === "agents" || tab === "runs")) ? undefined
           // Agents und Runs zeigen Aufgaben: dort vergibt man eine. Einen neuen Agenten legt man am Ende der Agentenliste an.
-          : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign("auto") }
+          : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign(chosen.current ? { agentID: chosen.current } : "auto") }
           : tab === "runs" ? { label: "Assign task", icon: null, onClick: () => { setTab("agents"); assign("auto"); } }
           : tab === "squads" ? { label: "New squad", onClick: () => setEditing({ kind: "squad" }) }
           : tab === "routines" ? { label: "New routine", onClick: () => setEditing({ kind: "routine" }) }
@@ -185,7 +188,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
 
         {tab === "agents" ? (
           snap ? <AgentsView client={client} snap={snap} now={now} agents={agents} rt={rt} ui={ui} readOnly={readOnly} target={target} request={recipient} onAssign={assign} onAssignDone={() => setRecipient(undefined)}
-            keys={agentKeys} onNavigate={onNavigate} onNewAgent={() => setEditing({ kind: "agent" })} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
+            keys={agentKeys} chosen={chosen} onNavigate={onNavigate} onNewAgent={() => setEditing({ kind: "agent" })} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
             : loadError ?? <p className="t-desc" role="status">Loading agents…</p>
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />
@@ -335,7 +338,7 @@ function AgentForm({ client, snap, id, onClose }: { client: StoreClient; snap: A
   );
 }
 
-function AnalyticsTable({ title, rows, testID, metric }: { title: string; rows: readonly AnalyticsRow[]; testID: string; metric: Metric }) {
+function AnalyticsTable({ title, rows, testID, metric, models }: { models?: boolean; title: string; rows: readonly AnalyticsRow[]; testID: string; metric: Metric }) {
   if (!rows.length) return null;
   const ranked = [...rows].sort((a, b) => metricOf(b, metric) - metricOf(a, metric) || a.name.localeCompare(b.name));
   const peak = Math.max(...ranked.map((r) => metricOf(r, metric)), 0) || 1;
@@ -347,7 +350,7 @@ function AnalyticsTable({ title, rows, testID, metric }: { title: string; rows: 
         <tbody>
           {ranked.map((r) => (
             <tr key={r.key}>
-              <th scope="row">{r.name}</th>
+              <th scope="row">{models ? <ModelName model={r.key}>{r.name}</ModelName> : r.name}</th>
               <td className="team-rank"><span className="team-rank-track" aria-hidden="true"><span className="team-rank-bar" style={{ width: `${Math.round((metricOf(r, metric) / peak) * 100)}%` }} /></span></td>
               <td>{r.runs}</td><td>{r.done}</td><td>{r.failed}</td><td>{compact(r.tokens)}</td><td>{euro(r.costEUR)}</td>
             </tr>
@@ -398,7 +401,7 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
       </div>
       {a.empty ? <p className="t-desc" data-testid="team-analytics-empty">No runs in this period yet. Assign a task or add a routine, and the numbers show up here.</p> : null}
       <AnalyticsTable title="By agent" rows={a.byAgent} testID="team-by-agent" metric={metric} />
-      <AnalyticsTable title="By model" rows={a.byModel} testID="team-by-model" metric={metric} />
+      <AnalyticsTable title="By model" rows={a.byModel} testID="team-by-model" models metric={metric} />
       {a.failures.length ? (
         <section className="team-failures" aria-label="Failures" data-testid="team-failures">
           <h2 className="t-section">Why runs failed</h2>

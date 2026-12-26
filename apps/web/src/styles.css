@@ -1326,3 +1326,8 @@ html:not([data-phone]) .sidebar .menu { background: var(--surface-card); }
 /* Eine Ansicht ist abgestürzt (shell/ViewBoundary.tsx): steht mittig in ihrer Fläche statt lose in der Ecke. */
 .view-error { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); min-height: calc(var(--space-8) * 4); padding: var(--space-6); text-align: center; }
 .view-error-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-2); margin-top: var(--space-2); }
+
+/* Logo eines KI-Anbieters vor dem Namen eines Modells (connections/ConnectionIcon.tsx) */
+.model-logo { display: inline-block; flex: none; vertical-align: text-bottom; }
+.model-name > .model-logo { margin-inline-end: var(--space-1); }
+.chat-meta > .model-logo { margin-inline-end: var(--space-1); }

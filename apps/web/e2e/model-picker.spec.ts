@@ -171,6 +171,12 @@ test("Subscription models come from the CLI; model and thinking level are separa
     await expect.poll(() => bar.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     expect(await thinking.getByRole("button").evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
     expect((await trigger.boundingBox())!.width).toBeGreaterThan(120);
+    // Neben einer offenen Vorschau bliebe vom Modell sonst nur „Claud…“ (26.12.2026).
+    await page.setViewportSize({ width: 1512, height: 900 });
+    await page.locator(".chat-main").evaluate(el => { const pane = document.createElement("aside"); pane.className = "artifact-panel"; el.after(pane); });
+    await expect.poll(() => trigger.locator("span").first().evaluate(el => el.scrollWidth - el.clientWidth), "Name des Modells ganz lesbar").toBeLessThanOrEqual(0);
+    expect((await page.locator(".chat-main").boundingBox())!.width).toBeLessThan(544);
+    await page.locator("aside.artifact-panel").evaluate(el => el.remove());
     // Im Seitenpanel ist die Leiste zu schmal für alles: Modell und Denkstufe stehen darüber, beide lesbar.
     await page.goto("/#home");
     await page.keyboard.press("ControlOrMeta+j");

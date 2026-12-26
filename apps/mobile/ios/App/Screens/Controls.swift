@@ -28,7 +28,7 @@ struct ScreenControls<Extra: View>: View {
             extra
             if name != nil { ShowMenu(store: store, part: part, tabs: tabs, tab: tab, views: views, small: true) }
             if let find {
-                Button { Haptics.shared.play(.soft); search() } label: { ControlSymbol(name: searches ? "xmark" : "magnifyingglass") }
+                Button { Haptics.shared.play(.soft); search() } label: { ControlSymbol(name: searches ? "xmark" : "text.magnifyingglass") }
                     .accessibilityLabel(searches ? "Close search" : find).accessibilityIdentifier("\(part.rawValue)-search")
             }
             if !tools.isEmpty {

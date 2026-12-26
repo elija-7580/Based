@@ -46,7 +46,12 @@ export function NeedsYou({ items, writable, inInbox, agentName, onSelect, onOpen
       const show = () => (mail ? onOpen(item) : onSelect(item.key));
       const ask = item.needs?.kind === "approval" ? approvalText(item.needs.tool, item.needs.args, askedPage(item.needs.args)) : item.context;
       const who = agentName(item), detail = who && ask?.startsWith("Wants to ") ? `${who} w${ask.slice(1)}` : ask;
-      const text = <BasedApprovalText title={item.title} detail={detail} onOpen={show} />;
+      // Bei einer Freigabe steht oben, was geschieht und womit; die Aufgabe, aus der sie kommt, darunter. Umgekehrt las man
+      // „Water the plants“ und erlaubte das Löschen einer Seite (Astra, 26.12.2026, Befunde 6, 43 und 73).
+      const asks = item.needs?.kind === "approval" && !!detail;
+      const text = asks
+        ? <BasedApprovalText title={detail} detail={item.title && item.title !== detail ? `For “${item.title}”` : undefined} wrap onOpen={show} />
+        : <BasedApprovalText title={item.title} detail={detail} onOpen={show} />;
       return <li key={item.key} data-testid={mail ? "home-review-replies" : "home-row"} data-kind={item.kind} data-key={item.key}
         data-object={item.runID ? objectAttr("run", item.runID) : undefined}
         // Die ganze Zeile öffnet die Einzelheiten, nicht nur der Titel; Deny und Allow antworten nur.

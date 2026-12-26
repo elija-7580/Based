@@ -125,7 +125,7 @@ final class BasedUITests: XCTestCase {
             self.press(self.app.buttons["native-places"].firstMatch, "the sign of the workspace")
             self.press(self.app.buttons[name].firstMatch, name)
         }
-        for (name, page) in [("Agents", "team"), ("Projects", "projects"), ("Connections", "connections"), ("Contacts", "customers"), ("Settings", "settings")] {
+        for (name, page) in [("Agents", "team"), ("Projects", "projects"), ("Connections", "connections"), ("People", "customers"), ("Settings", "settings")] {
             open(name)
             let shown = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "panel-")).firstMatch
             XCTAssertTrue(shown.waitForExistence(timeout: 12), "\(name) is not drawn by SwiftUI")
@@ -156,7 +156,7 @@ final class BasedUITests: XCTestCase {
         pause(0.6)
         photo("83b-project-budget")
         // A wrong amount says so below. Correcting it keeps the keyboard, and the row says the new limit.
-        let amount = app.textFields["Budget"].firstMatch
+        let amount = app.textFields["Monthly budget in euro"].firstMatch
         amount.typeText("abc\n")
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Enter an amount")).firstMatch.waitForExistence(timeout: 5), "A wrong amount is not explained")
         pause(0.6)
@@ -230,9 +230,9 @@ final class BasedUITests: XCTestCase {
         dismissMenu("Settings")
 
         create()
-        XCTAssertTrue(app.buttons["Quick note"].waitForExistence(timeout: 5), "The menu of iOS did not open")
+        XCTAssertTrue(app.buttons["New project"].waitForExistence(timeout: 5), "The menu of iOS did not open")
         photo("03-new-menu")
-        dismissMenu("Quick note")
+        dismissMenu("New project")
 
         tab("Inbox")
         photo("04-inbox")
@@ -241,9 +241,9 @@ final class BasedUITests: XCTestCase {
             // Held halfway the actions stay open, a full swipe would finish the row.
             read.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
                 .press(forDuration: 0.05, thenDragTo: read.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-            XCTAssertTrue(app.buttons["Done"].waitForExistence(timeout: 3), "The swipe shows no action")
+            XCTAssertTrue(app.buttons["Hide"].waitForExistence(timeout: 3), "The swipe shows no action")
             photo("04b-inbox-swipe")
-            press(app.buttons["Done"].firstMatch, "Done")
+            press(app.buttons["Hide"].firstMatch, "Hide")
             photo("04c-inbox-done")
         } else { XCTFail("Missing: the second request in the inbox") }
         row("Send the issue to 240 readers")
@@ -464,12 +464,11 @@ final class BasedUITests: XCTestCase {
         photo("31-task")
         for _ in 0..<4 where !(comment.exists && comment.isHittable) { page.swipeUp(velocity: .slow); pause(0.6) }
         press(app.descendants(matching: .any)["row-add-subtask"].firstMatch, "Add a sub-task")
-        write.typeText("Label the boxes\n")
-        pause(0.8)
-        write.typeText("Empty the fridge\n")
+        // Without a pause: what is typed while the first one is on its way must stay whole.
+        write.typeText("Label the boxes\nWrap the glasses\nEmpty the fridge\n")
         pause(0.8)
         press(app.buttons["Cancel"].firstMatch, "Cancel")
-        XCTAssertTrue(find("Empty the fridge").waitForExistence(timeout: 8), "The second sub-task is missing")
+        for name in ["Label the boxes", "Wrap the glasses", "Empty the fridge"] { XCTAssertTrue(find(name).waitForExistence(timeout: 8), "The sub-task “\(name)” is missing") }
         for _ in 0..<4 where !comment.isHittable { page.swipeUp(velocity: .slow); pause(0.6) }
         press(comment, "Write a comment")
         write.typeText("The van comes at nine.")
@@ -516,6 +515,7 @@ final class BasedUITests: XCTestCase {
         app.swipeUp(velocity: .slow)
         pause(0.8)
         photo("41b-cards-below")
+        XCTAssertTrue(app.navigationBars.staticTexts["Content plan"].waitForExistence(timeout: 5), "The name of the database is gone below the cards")
         app.swipeDown(velocity: .fast)
         pause(1)
         show("Plan")
