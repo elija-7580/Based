@@ -1043,6 +1043,8 @@ class BasedUITest {
         photo("98-graph-opened")
         press("native-back", "back")
         check(wait(id("graph-field"), 10) != null, "Back does not lead to the graph")
+    }
+
     @Test fun board() {
         launch()
         search("Studio sketch")
