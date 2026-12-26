@@ -1,6 +1,7 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { EmptyDesk } from "../screens/Desk.js";
 import { ChatSchedule } from "./ChatSchedule.js";
 import { useChatScroll } from "./useChatScroll.js";
 import { isGuest } from "../shell/guest.js";
@@ -463,9 +464,9 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   // Mitte, ein Hinweis und die Wahl zugleich.
   const needsSetup = !s.ready && mode === "page" && !compact && !serverMissing && !s.error && !modelState.checking && !models.length;
   const empty = s.ready ? (
-    <BasedEmpty icon={<Icon name="chat" />} headingLevel={2} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
+    <BasedEmpty figure={<EmptyDesk area="chat" />} headingLevel={2} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
   ) : needsSetup ? (
-    <BasedEmpty icon={<Icon name="chat" />} headingLevel={2} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
+    <BasedEmpty figure={<EmptyDesk area="chat" />} headingLevel={2} title="Ask Based" description="Ask about your workspace, draft a page or schedule a task." />
   ) : null;
 
   const showSettings = pane === "settings";

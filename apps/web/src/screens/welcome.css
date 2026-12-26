@@ -4,11 +4,6 @@
 
 /* Tisch (Desk.tsx): farbige Fläche von Rand zu Rand, die Figur steht auf der unteren Kante. Die Farben sind die der
    Website und stehen nur hier; darauf gelten immer die hellen Werte (data-theme="light"). */
-[data-tone="sun"] { --desk: var(--desk-sun); }
-[data-tone="mint"] { --desk: var(--desk-mint); }
-[data-tone="sky"] { --desk: var(--desk-sky); }
-[data-tone="peach"] { --desk: var(--desk-peach); }
-[data-tone="lilac"] { --desk: var(--desk-lilac); }
 .desk, .workspace-start { --muted: color-mix(in srgb, var(--ink) 76%, var(--desk)); --color-text-secondary: var(--muted); --unit: 0.05rem; color: var(--ink); color-scheme: light; }
 .desk { position: relative; isolation: isolate; display: flex; align-items: flex-end; gap: var(--space-5); min-height: 19.75rem; box-sizing: border-box; padding-top: calc(var(--space-8) + var(--space-3)); }
 /* von Rand zu Rand ohne waagrechten Rollweg: der Schatten zählt nicht zur Größe */
@@ -22,7 +17,6 @@
 .desk .tour-dots { margin-bottom: auto; padding-bottom: var(--space-3); }
 .desk .tour-dots li { background: var(--ink); opacity: 0.25; }
 .desk .tour-dots li[aria-current="step"] { opacity: 1; }
-.desk-figure { display: block; flex: 0 1 auto; min-width: 0; width: calc(var(--figure) * var(--unit)); max-width: 100%; height: auto; user-select: none; pointer-events: none; }
 
 /* Blauer Kugelschreiber: so hoch wie die Schrift daneben */
 .pen-struck { position: relative; white-space: nowrap; }
@@ -48,16 +42,19 @@
 }
 .welcome-lead { margin: 0; font-size: var(--type-body-size); }
 
+/* Zwei Wege als Zeilen mit Linie, wie die Punkte der Schritte davor. Elija, 26. 12. 2026, zu den Karten mit grauen
+   Symbolen: „diese kacheln schauen da nicht so cool aus“. */
 .welcome-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--page-measure) / 3), 1fr)); gap: var(--space-3); }
+.welcome-ways { display: flex; flex-direction: column; margin-inline: calc(var(--space-3) * -1); }
 .welcome-choice {
-  display: flex; align-items: flex-start; gap: var(--space-3); min-width: 0; text-align: left; border: 0; cursor: pointer;
-  padding: var(--space-4); border-radius: var(--radius-xl); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink);
-  transition: background var(--duration-fast) var(--ease-out);
+  position: relative; display: flex; align-items: center; gap: var(--space-4); min-width: 0; text-align: left; border: 0; cursor: pointer;
+  padding: var(--space-3); border-radius: var(--radius-lg); background: transparent; color: var(--ink); transition: background var(--duration-fast) var(--ease-out);
 }
+.welcome-choice + .welcome-choice::before { content: ""; position: absolute; inset: 0 var(--space-3) auto; border-top: 1px solid var(--line); }
+.welcome-choice-way { flex: none; display: grid; color: var(--muted); rotate: -90deg; }
 @media (hover: hover) { .welcome-choice:hover:not(:disabled) { background: var(--surface-raised); } }
-.welcome-choice:disabled { cursor: default; opacity: 0.6; }
-/* verschachtelte Rundung: Kachel innen = Karte außen minus Abstand */
-.welcome-choice .tile { border-radius: calc(var(--radius-xl) - var(--space-2)); }
+.welcome-choice:active:not(:disabled) { background: var(--surface-raised); }
+.welcome-choice:disabled, .welcome-template:disabled { cursor: default; opacity: 0.6; }
 .welcome-choice-text { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; flex: 1; }
 .welcome-choice-text strong { font-weight: var(--weight-heading); overflow-wrap: anywhere; }
 .welcome-choice-text .t-desc { overflow-wrap: anywhere; }
@@ -69,13 +66,18 @@
 .welcome-ai .welcome-choice-text { flex: 1 1 calc(var(--page-measure) / 2.4); }
 .welcome-foot { margin: 0; }
 
-/* BSD-436: Startvorlagen als dritter Weg – kleine Karten nur mit Titel, vier in einer Zeile (bei wenig Platz zwei) */
+/* BSD-436: Startvorlagen als dritter Weg. Jede steht auf ihrem eigenen kleinen Tisch, vier in einer Reihe, am Telefon zwei. */
 .welcome-templates { display: flex; flex-direction: column; gap: var(--space-2); }
 .welcome-templates-title { margin: 0; user-select: none; }
-.welcome-choices.compact { grid-template-columns: repeat(auto-fit, minmax(calc(var(--page-measure) / 6), 1fr)); gap: var(--space-2); }
-.welcome-choice.compact { align-items: center; padding: var(--space-3); border-radius: var(--radius-lg); }
-.welcome-choice.compact .tile { border-radius: calc(var(--radius-lg) - var(--space-1)); }
-.welcome-choice.compact .welcome-choice-text { gap: 0; }
+.welcome-desks { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-2); }
+.welcome-template {
+  --unit: 0.0225rem; display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; min-width: 0; height: 7rem; border: 0; cursor: pointer;
+  padding: var(--space-3) var(--space-3) 0; overflow: hidden; border-radius: var(--radius-xl); background: var(--desk); color: var(--ink); color-scheme: light;
+}
+.welcome-template strong { flex: none; align-self: stretch; margin-block-end: calc(var(--space-3) * -1); font-weight: var(--weight-heading); text-align: start; overflow-wrap: anywhere; }
+.welcome-template .desk-figure { flex: none; transition: translate var(--duration-fast) var(--ease-out); }
+@media (hover: hover) { .welcome-template:hover:not(:disabled) .desk-figure { translate: 0 calc(var(--space-1) * -1); } }
+.welcome-template:active:not(:disabled) { opacity: 0.8; }
 
 /* BSD-551: Einstieg in Schritten (WelcomeTour.tsx) – Fortschrittspunkte, Punkte als Zeilen mit Linie, Aktionen unten. */
 .welcome-tour { display: flex; flex-direction: column; gap: var(--space-5); }
@@ -127,7 +129,7 @@
   .welcome .tour-actions { justify-content: space-between; row-gap: var(--space-2); }
   .welcome .tour-actions:has(.tour-next button[data-variant="secondary"]) > button:first-child { width: 100%; min-height: 2.75rem; }
   .welcome .welcome-choices { grid-template-columns: minmax(0, 1fr); }
-  .welcome .welcome-choices.compact { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .welcome-desks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 /* Am Telefon gibt es keine Tasten, also auch keine Hinweise darauf. */
@@ -159,6 +161,9 @@ html[data-phone] .shell [data-step="start"] .tour-actions { position: static; }
 html[data-phone] .shell .tour-actions .welcome-foot { grid-column: 1 / -1; grid-row: 1; text-align: center; }
 html[data-phone] .shell .panel:has(.welcome)::after { display: none; }
 @media (min-height: 44em) { html[data-phone] .shell .desk { --unit: 0.05rem; } }
+/* Bei der Wahl sollen auch unter der Uhr alle vier Vorlagen zu sehen sein: etwas weniger Luft, die Figur etwas kleiner. */
+html[data-phone] .shell .welcome [data-step="start"] { gap: var(--space-4); }
+html[data-phone] .shell [data-step="start"] .desk { --unit: 0.039rem; }
 /* Wie in der iPhone-App: Solange es noch keinen Ort gibt, gibt es keine Leiste. */
 html[data-phone] .shell:has(.panel .welcome) .phone-dock:not(:has(dialog[open])) { display: none; }
 /* Über dem Tisch verblasst nichts: Er ist die Farbe hinter der Uhr. */

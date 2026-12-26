@@ -160,8 +160,18 @@ test("Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set 
     await expect(step(page)).toHaveAttribute("data-step", "start");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     for (const name of [/Import from Notion/, /Start empty/, /^Tasks$/, /^Notes$/, /^Journal$/, /^Wiki$/, /Set up connections/]) await expect(welcome(page).getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    await page.mouse.move(0, 0);
+    // Jede Vorlage hat ihre Figur: sie steht unten auf der Kante, ganz im Tisch, und lässt dem Namen Platz.
+    const desks = () => welcome(page).locator(".welcome-template").evaluateAll((els) => els.map((e) => {
+      const desk = e.getBoundingClientRect(), name = document.createRange(), figure = e.querySelector("img")!.getBoundingClientRect();
+      name.selectNodeContents(e.querySelector("strong")!);
+      const text = name.getBoundingClientRect();
+      return { stands: Math.abs(desk.bottom - figure.bottom) < 1, inside: figure.left >= desk.left && figure.right <= desk.right,
+        free: figure.top >= text.bottom || figure.left >= text.right };
+    }));
+    await expect.poll(desks).toEqual(Array.from({ length: 4 }, () => ({ stands: true, inside: true, free: true })));
     // Beschriftungen der Wege laufen nicht heraus
-    const clipped = await welcome(page).locator(".welcome-choice strong, .welcome-ai strong").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length);
+    const clipped = await welcome(page).locator(".welcome-choice strong, .welcome-template strong, .welcome-ai strong").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).length);
     expect(clipped).toBe(0);
   } finally {
     await close();
@@ -647,6 +657,14 @@ test("Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen", a
       await swipe(120);
       await expect(step(page)).toHaveAttribute("data-step", "welcome");
     }
+    // Die Wahl: vier kleine Tische, zwei nebeneinander, jeder groß genug für den Daumen.
+    await page.setViewportSize({ width: 402, height: 874 });
+    await toStart(page);
+    const desks = await welcome(page).locator(".welcome-template").evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, h: r.height, end: r.bottom }; }));
+    expect(new Set(desks.map((d) => d.x)).size).toBe(2);
+    expect(new Set(desks.map((d) => d.y)).size).toBe(2);
+    expect(Math.min(...desks.map((d) => d.h))).toBeGreaterThanOrEqual(44);
+    await page.screenshot({ path: SHOTS + "phone-welcome-start-402.png" });
   } finally {
     await close();
   }

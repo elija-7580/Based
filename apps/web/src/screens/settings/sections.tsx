@@ -789,7 +789,7 @@ function TodayLayoutSection(_: SettingsSectionProps) {
       <LayoutSwitch id="briefing" label="Daily briefing" />
       <LayoutSwitch id="progress" label="Work progress" />
       <LayoutSwitch id="projects" label="Projects" />
-      <LayoutSwitch id="notes" label="Recent pages" />
+      <LayoutSwitch id="recent" label="Recent pages" />
     </Group>
   );
 }

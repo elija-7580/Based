@@ -208,4 +208,6 @@ test("Leere Personen: neu anlegen oder Kontakte verbinden", async ({ page }) => 
   await expect.poll(async () => (await panel(page))?.empty).toMatchObject({ title: "No people yet", button: "New person", other: "Connect contacts…" });
   await act(page, "panel", "press", (await panel(page))!.empty!.pressOther);
   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:connections");
+  // Nach einem ganzen Satz steht kein „·“, zwischen den Angaben schon.
+  expect((await item(page, "Google Contacts")).row!.detail).toBe("Sync your contacts with People in both directions. Works in People · Read and write · Sign in with Google");
 });

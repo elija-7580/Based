@@ -82,8 +82,10 @@ function install() {
   window.addEventListener("scroll", (e) => {
     const t = e.target;
     for (const l of [...layers].reverse()) {
+      // Wer in einem langen Menü rollt, will weiter unten wählen: Es bleibt offen, auch an einem Punkt (Rechtsklick).
+      if (t instanceof Node && l.el.contains(t)) continue;
       const a = l.opts.anchor instanceof Element ? l.opts.anchor : l.opts.scrollWith;
-      if (t instanceof Document || !a || (t instanceof Node && t !== l.el && !l.el.contains(t) && t.contains(a))) l.close();
+      if (t instanceof Document || !a || (t instanceof Node && t.contains(a))) l.close();
     }
   }, true);
   window.addEventListener("resize", closeLayers);

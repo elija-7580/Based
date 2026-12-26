@@ -26,6 +26,7 @@
 .chat-panel .chat-head { border-bottom: 1px solid var(--line); }
 .chat-panel .chat-scroll { padding-top: var(--space-3); }
 .chat-title { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chat-page .chat-title, .chat-view:not([data-compact]) .chat-title { font-size: var(--type-heading-size); font-weight: var(--weight-heading); letter-spacing: var(--type-heading-tracking); }
 .chat-head-actions { display: inline-flex; gap: var(--space-1); flex: none; }
 
 .chat-body { flex: 1; min-height: 0; display: flex; }

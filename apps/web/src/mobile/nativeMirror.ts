@@ -68,6 +68,8 @@ function textsOf(el: Element, except: ReadonlySet<Element> = new Set()): string[
   return [...(own ? [own] : []), ...kids.flatMap((x) => textsOf(x, except))];
 }
 export const nameOf = (el: Element) => { const seen = tidy(wordsOf(el)), label = el.getAttribute("aria-label"); return seen || label || tidy(el.textContent ?? ""); };
+/** Angaben mit „·“ dazwischen. Nach einem ganzen Satz steht keiner: Dort begann sonst eine Zeile mit dem Punkt. */
+const joined = (texts: string[]) => texts.reduce((all, x) => all + (/[.!?…]$/.test(all) ? " " : " · ") + x);
 /** Der volle Name, wo der kurze allein nichts sagt („Connect“ in einer Liste von Diensten). */
 const fullName = (el: Element) => el.getAttribute("aria-label") || nameOf(el);
 
@@ -208,7 +210,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     const tone = el.querySelector(".based-row-meta[data-tone=danger]") ? { tone: "danger" as const } : {}, ended = end ? tidy(wordsOf(end)) : time, selected = el.getAttribute("aria-current") === "true" || el.querySelector("[aria-current=true]") || el.getAttribute("aria-checked") === "true";
     const key = main ? id(main) : idOf(el);
     put({ kind: "row", id: key, label: name, ...(main ? { tap: true as const } : {}), ...(selected ? { on: true } : {}),
-      row: { id: key, title: name, ...(rest.length ? { detail: rest.join(" · ") } : {}), ...(ended ? { end: ended, ...tone } : {}), ...(lead ? { lead } : {}), ...(el.matches("[data-unread]") ? { unread: true } : {}), ...(actions.length ? { actions } : {}) } }, el);
+      row: { id: key, title: name, ...(rest.length ? { detail: joined(rest) } : {}), ...(ended ? { end: ended, ...tone } : {}), ...(lead ? { lead } : {}), ...(el.matches("[data-unread]") ? { unread: true } : {}), ...(actions.length ? { actions } : {}) } }, el);
     return true;
   };
 
