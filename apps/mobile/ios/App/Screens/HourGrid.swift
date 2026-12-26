@@ -255,6 +255,8 @@ private struct DayColumn: View {
                 Circle().fill(Palette.danger).frame(width: 8, height: 8).opacity(drawn ? 0 : 1)
                 Rectangle().fill(Palette.danger).frame(height: 1.5).opacity(drawn ? 1 : 0)
             }
+            // It ends where the events end, or a red stub would look out beside them.
+            .padding(.trailing, narrow ? 3 : 11)
             .offset(y: y((parts.hour ?? 0) * 60 + (parts.minute ?? 0)) - 4)
         }
         .allowsHitTesting(false).accessibilityHidden(true)
