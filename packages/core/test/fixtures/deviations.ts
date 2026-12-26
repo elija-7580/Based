@@ -114,4 +114,10 @@ export const DEVIATIONS: Record<string, Record<string, Deviation>> = {
       },
     },
   },
+  "import/notion-api.utc.json": {
+    "Dashboard mit Widgets": {
+      reason: "Durchsicht Notion-Import (26.12.2026): ein Widget eines Dashboards bestimmt die Zeilenfolge der Datenbank nicht mehr, seine Abfrage entfällt; die Records sind gleich",
+      output: (swift) => JSON.parse(JSON.stringify(swift).replace("34 Notion API requests.", "33 Notion API requests.")) as unknown,
+    },
+  },
 };

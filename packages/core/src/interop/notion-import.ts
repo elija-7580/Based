@@ -429,7 +429,8 @@ class MarkdownNotionImporter {
       this.assignIDs(root);
       this.findLinkedViews();
       if (this.opts.isCancelled?.()) throw new ImportCancelled();
-      key = keyBetween(key, undefined);
+      // Ein Ordner kann mehrere Wurzeln angelegt haben: hinter der letzten weiter.
+      key = keyBetween(rootKeys.at(-1) ?? key, undefined);
       rootKeys.push(key);
       const id = this.importItem(normalizePath(src.path), "w", key, rootKeys);
       if (id !== undefined) this.report.rootIDs.push(id);
@@ -479,23 +480,31 @@ class MarkdownNotionImporter {
       if (all !== undefined) pick.set(k, all); else if (!pick.has(k)) pick.set(k, p);
     }
     if (pick.size < 2) return;
-    const groups = new Map<string, { key: string; header: string[] }[]>();
+    type Table = { key: string; header: string[]; rows: string[][] };
+    const groups = new Map<string, Table[]>();
     for (const [key, file] of pick) {
       const raw = this.files.readStrictText(file) ?? this.legacyText(file);
       const table = raw === undefined ? [] : decodeCSV(raw);
       const header = table[0];
       if (!header || header.length === 0 || table.length < 2) continue;
       const sig = header[0] + "\u001e" + table.slice(1).map((r) => trimSpaces(r[0] ?? "")).sort().join("\u001f");
-      groups.set(sig, [...(groups.get(sig) ?? []), { key, header }]);
+      groups.set(sig, [...(groups.get(sig) ?? []), { key, header, rows: table.slice(1) }]);
     }
     const rowPages = (key: string) => { const f = this.childFolder(pick.get(key)!); return f !== undefined && this.files.list(f).some((x) => extname(x).toLowerCase() === "md"); };
+    // Gleiche Titel allein genügen nicht: auch die gemeinsamen Spalten müssen dasselbe sagen. Zellen mit Pfaden hängen
+    // vom Ordner der CSV ab und zählen nicht.
+    const sameValues = (x: Table, src: Table) => {
+      const cols = x.header.map((h, i) => [i, src.header.indexOf(h)] as const).filter(([i, j]) => ![[x, i], [src, j]].some(([t, c]) => (t as Table).rows.some((r) => /[/]|\.md\)/.test(r[c as number] ?? ""))));
+      const lines = (t: Table, side: 0 | 1) => t.rows.map((r) => cols.map((c) => trimSpaces(r[c[side]] ?? "")).join("\u001f")).sort().join("\u001e");
+      return lines(x, 0) === lines(src, 1);
+    };
     for (const g of groups.values()) {
       if (g.length < 2) continue;
       let sources = g.filter((x) => rowPages(x.key));
       if (sources.length === 0) sources = g.filter((x) => cleanTitle(basename(x.key)) !== "Untitled");
       if (sources.length !== 1) continue;
       const src = sources[0]!;
-      for (const x of g) if (x !== src && !rowPages(x.key) && x.header.every((h) => src.header.includes(h))) this.linkedTo.set(x.key, src.key);
+      for (const x of g) if (x !== src && !rowPages(x.key) && x.header.every((h) => src.header.includes(h)) && sameValues(x, src)) this.linkedTo.set(x.key, src.key);
     }
   }
 
@@ -894,7 +903,7 @@ class MarkdownNotionImporter {
         // Abnahme F3: die CSV kennt weder Gruppen noch Farben. Nach dem Namen wie der HTML-Weg („Done“ ist erledigt,
         // „In progress“ läuft) und in Notions Standardfarben – vorher stand jede Option unter „To-do“.
         if (prop.type === "status") {
-          const kind = (n: string) => { const l = n.toLowerCase(); return STATUS_DONE.some((k) => l.includes(k)) ? "done" : STATUS_DOING.some((k) => l.includes(k)) && !l.includes("not started") ? "doing" : "todo"; };
+          const kind = (n: string) => { const l = n.toLowerCase(); if (STATUS_NEGATED.test(l)) return "todo"; return STATUS_DONE.some((k) => l.includes(k)) ? "done" : STATUS_DOING.some((k) => l.includes(k)) && !l.includes("not started") ? "doing" : "todo"; };
           const group = (k: string, name: string, color: string) => ({ id: stableDB !== undefined && !taken ? derivedID(stableDB + propName, k) : makeRecordID(), name, color: color as never, optionIDs: options.filter((o) => kind(o.name) === k).map((o) => o.id) });
           for (const o of options) o.color = ({ todo: "gray", doing: "blue", done: "green" })[kind(o.name)] as never;
           prop.statusGroups = [group("todo", "To-do", "gray"), group("doing", "In progress", "blue"), group("done", "Complete", "green")];
@@ -1131,6 +1140,9 @@ export function parseRelationCell(raw: string): { title: string; path?: string }
 const STATUS_DONE = ["done", "complete", "completed", "erledigt", "fertig", "closed", "shipped", "abgeschlossen"];
 const STATUS_DOING = ["progress", "doing", "arbeit", "review", "active", "started"];
 
+/** „Not done“, „Incomplete“, „Nicht erledigt“: enthalten ein Wort für erledigt und meinen das Gegenteil. */
+const STATUS_NEGATED = /(^|[^\p{L}])(not|never|nicht)([^\p{L}]|$)|incomplete|unvollst|unerledigt|unfertig/u;
+
 /** Notizen im Markdown-Import. */
 const NOTE_EXT = new Set(["md", "markdown", "txt"]);
 /** Name aus einem Notion-Export: „Titel <32 hex>“ (auch „…_all“). Ein bloßer Hash („d41d8c….png“) zählt nicht. */
@@ -1140,11 +1152,22 @@ const hiddenPath = (rel: string) => rel.split("/").some((part) => part.startsWit
 /** Schlüssel einer CSV-Datenbank: Pfad ohne Endung und ohne „_all“ (= der Ordner ihrer Zeilenseiten). */
 const dbKey = (csv: string) => joinPath(dirname(csv), basename(stripExtension(csv)).replace(/_all$/i, ""));
 
+const GROUPED = /^\D*\d{1,3}(,\d{3})+(\.\d+)?\D*$/;
+const DECIMAL_COMMA = /^\D*\d+,\d+\D*$/;
+/** Kommas trennen entweder überall Tausender („1,234“) oder überall Nachkommastellen („12,5“). Gemischt ist nicht zu entscheiden. */
+function commasAgree(values: string[]): boolean {
+  const v = values.filter((x) => x.includes(","));
+  return v.every((x) => GROUPED.test(x)) || v.every((x) => DECIMAL_COMMA.test(x) && !GROUPED.test(x));
+}
+/** Zahl ohne Tausenderkommas; ein Dezimalkomma wird zum Punkt. */
+const plainCommas = (s: string) => (DECIMAL_COMMA.test(s) && !GROUPED.test(s) ? s.replace(",", ".") : s.replaceAll(",", ""));
+
 /** Zahlenformat einer Spalte, deren Werte alle Währung oder Prozent sind („$1,200.00“, „12,5 €“, „50%“). */
 function csvNumberFormat(column: string[]): string | undefined {
   const v = column.map(trimSpaces).filter((x) => x !== "");
   if (v.length === 0) return undefined;
   const SYM: [string, string][] = [["R$", "real"], ["CHF", "franc"], ["$", "dollar"], ["€", "euro"], ["£", "pound"], ["¥", "yen"], ["₹", "rupee"], ["₩", "won"], ["₽", "ruble"], ["₺", "lira"]];
+  if (!commasAgree(v)) return undefined;
   const num = "-?\\d[\\d,]*(?:\\.\\d+)?";
   if (v.every((x) => new RegExp(`^${num} ?%$`).test(x))) return "percent";
   for (const [sym, f] of SYM) {
@@ -1218,7 +1241,7 @@ export function inferCSVType(name: string, column: string[]): string {
   if (lname === "status") return "status";
   if (values.length === 0) return "text";
   if (values.every((v) => v === "Yes" || v === "No")) return "checkbox";
-  if (values.every((v) => isSwiftDouble(v.replaceAll(",", "")))) return "number";
+  if (values.every((v) => isSwiftDouble(v.replaceAll(",", ""))) && commasAgree(values)) return "number";
   // BSD-487/543: Unique-ID nur, wenn die Spalte so heißt („ID“, „Task ID“ – Notions Standardname; dann auch mit leeren
   // Zellen) oder mindestens drei Zeilen dicht nummeriert sind. Sonst würde eine Textspalte mit „COVID-19“ oder
   // „JIRA-12, JIRA-40“ eine gesperrte Nummernspalte, die nicht mehr bearbeitbar ist und selbst weiterzählt.
@@ -1262,7 +1285,7 @@ export function uniqueIDPrefix(values: string[]): string | undefined {
   return prefix;
 }
 
-const optionNamed = (p: PropertySchema, name: string) => p.options?.find((o) => o.name.toLowerCase() === name.toLowerCase());
+const optionNamed = (p: PropertySchema, name: string) => p.options?.find((o) => o.name === name) ?? p.options?.find((o) => o.name.toLowerCase() === name.toLowerCase());
 const ev = (kind: string, v: unknown): PropertyValue => ({ [kind]: { _0: v } }) as PropertyValue;
 
 /** Wert einer CSV-Zelle (Swift `NotionImporter.parseValue`). */
@@ -1271,7 +1294,7 @@ export function parseCSVValue(raw: string, p: PropertySchema): PropertyValue | u
   if (s === "") return p.type === "checkbox" ? ev("checkbox", false) : undefined;
   switch (p.type) {
     case "number": {
-      const n = p.numberFormat !== undefined && p.numberFormat !== "number" ? parseNotionNumber(s.replace(/[^\d.,%eE+-]/g, "").replaceAll(",", "")) : parseSwiftDouble(s.replaceAll(",", ""));
+      const n = p.numberFormat !== undefined && p.numberFormat !== "number" ? parseNotionNumber(plainCommas(s.replace(/[^\d.,%eE+-]/g, ""))) : parseSwiftDouble(plainCommas(s));
       return n === undefined ? undefined : ev("number", n);
     }
     case "checkbox": return ev("checkbox", s === "Yes");

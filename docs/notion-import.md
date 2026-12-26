@@ -50,6 +50,18 @@ Seiten über die API.
   Container auf zwei Seiten (synchronisierter Block), bekommt jede Seite ihren eigenen Block mit eigenen Ansichten.
 - Ein Filter wird nie enger als in Notion: lässt sich ein Teil nicht übertragen („ich“, unbekannte Person), fällt in einer
   „und“-Gruppe die Bedingung weg, in einer „oder“-Gruppe die ganze Gruppe. Der Bericht nennt die Ansicht und die Anzahl.
+- Ein Datumsfilter relativ zu heute („vor einer Woche“) bleibt relativ. Kennt Based den Zeitraum nicht genau, nimmt der
+  Import den nächstweiteren und nennt die Ansicht im Bericht. Gibt es keinen, fällt die Bedingung weg wie oben.
+- Unvollständige Antworten gelten nie als vollständig: fehlt einer Antwort die Liste, die ID oder der Zeiger auf die nächste
+  Seite, wird sie wiederholt und bricht dann den Lauf ab. Nennt Notion bei einer Quelle nur die ersten 10.000 Zeilen, liest der
+  Import nach Erstellzeit weiter. Werte, die ein Seitenobjekt gekürzt nennt (ab 25 Personen, Erwähnungen, Relationen),
+  werden einzeln nachgelesen.
+- Lässt sich der Inhalt eines Blocks (z. B. eines Toggles) nicht lesen, bleibt der bisherige Unterbaum in Based stehen. Die
+  Seite steht als `unreadable` im Bericht und trägt kein `notionEdited`, damit der nächste volle Lauf sie noch einmal holt.
+- Reiter und Dashboard-Widgets dürfen Quellen aus anderen Containern zeigen; sie werden mit eingelesen. Ein Widget bestimmt
+  weder den Namen noch die Zeilenfolge der Datenbank. Nicht geteilte Quellen stehen im Bericht.
+- Eine geteilte Zeile, deren Datenbank nicht geteilt ist, kommt als eigene Seite an. War die Datenbank früher lesbar, bleiben
+  Zeile und Werte in Based stehen.
 - Filtert oder sortiert eine verknüpfte Ansicht nach Erstell- oder Bearbeitungszeit und die Quelle hat dafür keine Spalte,
   bekommt sie eine („Created time“, „Last edited time“), in allen Tabellen verborgen.
 - Blöcke aus dem ZIP tragen als Bearbeitungszeit die der Seite in Notion (der Export nennt keine je Block).
@@ -79,13 +91,14 @@ Die Größe der Testwelt in `packages/core/test/fixtures/notion-exit.ts` beträg
 | Checkbox, URL, E-Mail, Telefon | Eigene Based-Typen | Leere Einträge bleiben ohne Wert. |
 | Formel | Auswertbarer Ausdruck als Formel. Sonst statischer Wert und Ausdruck in der Beschreibung. Den damaligen API-Wert hält der Zeilenblock zusätzlich in `notionFormulaValues`. | „Formula imported as values only“ nennt statische Spalten. Auch bei einer lebenden Formel Ergebnis mit Notion vergleichen. Ein fehlendes API-Ergebnis kann Based nicht wiederherstellen. |
 | Relation, Selbstbezug, Gegenrichtung | Referenzen auf die ursprünglichen Zeilenkennungen und, wenn vorhanden, die Gegenspalte | Fehlende Zielquelle führt zu Text, fehlende Zeile zu offenem Verweis. Quelle teilen und vollständig neu einlesen. |
-| Rollup | Eigene Berechnung bei bekannter Relation, Zielspalte und Funktion. Sonst Wert oder Text. | „Rollup imported as values only“ und fehlende Ziele prüfen. |
+| Rollup | Eigene Berechnung bei bekannter Relation, Zielspalte und Funktion. Sonst Wert oder Text. | „Rollup imported as values only“ und fehlende Ziele prüfen. „Eindeutige Werte zeigen“ nennt in Based Doppelte mehrfach; der Bericht nennt die Spalte. |
 | Erstellt und geändert, jeweils Zeit und Person | Metadaten des Seitenblocks, angezeigt über Systemspalten | Kein Versionsverlauf. Spätere Änderungen in Based aktualisieren die Bearbeitungsdaten. |
+| Verifizierung | Text mit Status, Person und Zeitraum | Läuft in Based nicht ab. |
 | Unique ID, Button | Nummer mit Präfix. Knopfspalte ohne Notion-Aktion. | „Button actions ignored“ nennt die Spalten. Aktionen und Automationen separat einrichten. |
 | Eingebettete und verknüpfte Datenbanken | Eigene Datenbank mit Ansichten. Verknüpfte Datenbanken zeigen dieselbe Quelle mit ihren eigenen Ansichten aus Notion: Name, Layout, Spalten, Filter samt Schnellfiltern, Sortierung und Gruppen. | Von Hand sortierte und ausgeblendete Gruppen sowie das Symbol einer Ansicht nennt die API nicht. „Diese Woche“ und „dieser Monat“ werden zu mitlaufenden Zeiträumen. Lässt sich eine Ansicht nicht lesen, erscheint eine Tabelle; unbekannte Zuordnungen stehen im Bericht. |
 | Toggle, Callout, Spalten, Embed | Aufklappbarer Inhalt, Hinweis, Spalten, Einbettungsadresse soweit im HTML erkennbar | Breiten und externe Darstellung kontrollieren. Ein eingebetteter Dienst bleibt extern. |
 | Reiter (Tabs) | Je Reiter ein Toggle mit Namen und vollem Inhalt (Weg über die API) | Based hat keinen Reiter-Block. Knöpfe („Button“) gibt die API nicht heraus. |
-| Links auf Notion-Seiten | Führen zur Seite in Based, auch von `app.notion.com`. Ziele außerhalb des Imports behalten ihre Notion-Adresse samt Anker und `?v=`. Dateiadressen (`file.notion.so`, signierte Bilder) sind keine Seitenlinks. | Seiten, die erst später geteilt werden, brauchen einen neuen vollen Lauf. |
+| Links auf Notion-Seiten | Führen zur Seite in Based, auch von `app.notion.com`. Der Anker auf einen Block bleibt erhalten, die Ansicht (`?v=`) nicht. Ziele außerhalb des Imports behalten ihre Notion-Adresse samt Anker und `?v=`. Dateiadressen (`file.notion.so`, signierte Bilder) sind keine Seitenlinks. | Seiten, die erst später geteilt werden, brauchen einen neuen vollen Lauf. |
 | Synchronisierter Block | HTML kann nur eine Textkopie enthalten. Die API kennt teilweise die Quelle. | Synchronisierung zwischen Kopien nicht voraussetzen. |
 | Kommentare, Vorlagen | Im HTML sichtbarer Text kann im Seiteninhalt stehen. | Keine Übernahme als Diskussion mit Autor, Antworten und Status. Keine ausführbaren Datenbankvorlagen. Wichtige Diskussionen sichern und Vorlagen neu anlegen. |
 
@@ -134,3 +147,7 @@ node scripts/notion-import/bin/view.mjs --out ~/Notion-Test --open              
 - Dateien aus Datei-Eigenschaften, Icons und Covers lädt der Struktur-Lauf über die API (signierte URLs laufen
   nach einer Stunde ab). Bei sehr vielen solchen Dateien verlängert das den ersten Schritt. Eine Datei, die Notion mit
   4xx ablehnt, hält den Import nicht auf; sie steht als Warnung im Bericht.
+- Zeigt ein verknüpfter Block in Notion später eine andere Ansicht derselben Quelle, erkennt ein erneuter Lauf das nicht.
+- „Markdown & CSV“ (gewöhnlicher ZIP-Import): Der Export nennt keine Block-Kennungen, keine Relationen als solche und keine
+  Zugehörigkeit einer Zeile zu einer benannten Ansicht. Zahlen mit Dezimalkomma werden erkannt; mischt eine Spalte
+  „12,5“ und „1,234“, bleibt sie Text. Gleich aufgebaute Tabellen gelten nur bei gleichen Werten als verknüpfte Ansicht.

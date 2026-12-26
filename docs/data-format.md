@@ -253,6 +253,12 @@ Import erkennt daran einen verschobenen Block und lässt ihn stehen. Blöcke ohn
 nichts wird nachgetragen. Die Zeiten importierter Blöcke (`createdAt`, `updatedAt`) sind wie bisher die aus Notion, bei
 Blöcken aus dem HTML-Export die der Seite; für die Synchronisierung zählt allein der Stempel.
 
+### Hybridimport · `notionEdited` kann fehlen
+
+`notionEdited` (Bearbeitungsstand der Seite in Notion beim letzten Einlesen) war schon immer optional. Konnte der Import einen
+Teil der Seite nicht lesen, lässt er das Feld weg: Der nächste volle Lauf vergleicht dann nicht, sondern liest die Seite neu.
+Bedeutung und Form ändern sich nicht, bestehende Seiten werden nicht angefasst.
+
 ### Feldabgleich in der Library · 21.12.2026
 
 Optionales Zusatzfeld `relation.rowMatch` an einer einseitigen Relation. `{v: 1, sourceID, targetID, mode: "exact" | "domain"}` verbindet zwei stabile Eigenschaftskennungen. Die Zieldatenbank bleibt `relation.databaseID`. Treffer und Index werden beim Lesen berechnet. Es gibt keinen neuen Zellwert, keinen zusätzlichen Dateityp und keine Änderung bestehender Zeilen. Eine gespeicherte manuelle Verknüpfung hat Vorrang. Clients ohne die Funktion zeigen nur die manuellen Verknüpfungen. Bei fehlenden Feldern oder unbekannter Regelversion entfällt der berechnete Treffer.
