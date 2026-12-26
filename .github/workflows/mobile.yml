@@ -22,6 +22,10 @@ on:
         description: "Nur im Simulator bedienen: UI-Tests hell und dunkel, Bilder auf den Branch ci-logs"
         type: boolean
         default: false
+      tests:
+        description: "Mit simulator: nur diese UI-Tests, mit Leerzeichen getrennt (leer = alle)"
+        type: string
+        required: false
       testflight:
         description: "Signieren und als internen iOS- und Watch-Build zu TestFlight hochladen"
         type: boolean
@@ -78,6 +82,7 @@ jobs:
       - name: Bedienen und fotografieren
         env:
           BASED_PHOTOS: /tmp/out
+          BASED_TESTS: ${{ inputs.tests }}
         run: |
           set -o pipefail
           mkdir -p /tmp/out
