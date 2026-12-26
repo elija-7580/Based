@@ -1,2 +1,8 @@
 --- smoke
+
+Running 37 tests using 2 workers
+
+  ✓   2 [chromium] › e2e/block-editor.spec.ts:37:1 › Tippen, Enter, Markdown-Kürzel, ⌫ zusammenführen, Undo, Neuladen @smoke (1.9s)
+  ✓   1 [chromium] › e2e/ai-switch.spec.ts:23:1 › ohne AI: kein Chat, keine Agenten, Home ist eine Seite @smoke (3.7s)
+  ✓   3 [chromium] › e2e/block-editor.spec.ts:105:1 › Griff sitzt an der ersten Zeile jedes Blocktyps; Klick darauf verschiebt nichts und öffnet das Blockmenü @smoke (3.1s)
 --- beta
