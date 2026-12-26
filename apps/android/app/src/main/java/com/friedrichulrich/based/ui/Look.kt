@@ -158,7 +158,7 @@ internal object Strokes {
 /** The signs of Based by the names the workspace has for them: a round line, the same as on the Mac and on the iPhone. */
 internal object Sign {
     /** Signs that stay readable as a surface. All others are lines, also when they are on. */
-    private val surfaces = SignPaths.cuts.keys + setOf("star", "flag", "folder", "bubble.left")
+    private val surfaces = SignPaths.cuts.keys + setOf("star", "flag", "folder", "bubble.left", "play")
 
     class Drawn(val line: Path, val cut: Path?, val filled: Boolean, val width: Float)
 

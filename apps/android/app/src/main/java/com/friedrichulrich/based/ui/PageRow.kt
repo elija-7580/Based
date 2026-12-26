@@ -178,6 +178,7 @@ fun PageBelow(shell: Shell, doc: PageDoc, model: PageModel?, modifier: Modifier,
             Spacer(Modifier.height(0.dp))
             doc.run?.let { Rows(shell, listOf(it.row), Part.run) }
             doc.subtasks?.let { Subtasks(shell, it) { ask(Asked.Subtask) } }
+            doc.github?.let { GithubPart(shell, it, follow) }
             connected?.let { Connected(shell, it) }
             doc.talk?.let { Activity(shell, it, ask) }
             val title = model?.linksTitle

@@ -63,8 +63,10 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -131,12 +133,20 @@ fun PageScreen(shell: Shell, page: String) {
         val margin = maxOf(20.dp, (maxWidth - 700.dp) / 2)
         val field = remember(doc, ink) { PageField(shell.context, store, doc, scope, ink, with(density) { margin.roundToPx() }) }
         DisposableEffect(field) { onDispose { field.close() } }
+        // What stands between the lines (PageThings.kt, PageTable.kt).
+        val tables = remember(field) { PageTables(shell, doc, field) }
+        DisposableEffect(tables) { onDispose { tables.close() } }
+        val things = remember(field) { PageThings(shell, doc, field, tables) }
+        val focuses = LocalFocusManager.current
+        var textTop by remember(page) { mutableIntStateOf(0) }
+        val (screen, high) = with(density) { maxWidth.roundToPx() to maxHeight.roundToPx() }
         val above = with(density) { (room.top + 12.dp).toPx() }
         val under = with(density) { 16.dp.toPx() }
         val side = with(density) { margin.roundToPx() }
         SideEffect {
             if (field.paddingLeft != side) field.setPadding(side, 0, side, 0)
             field.follow = follow
+            tables.release = { focuses.clearFocus(true) }
             field.readOnly = model?.readOnly == true
             field.up = { titleFocus.requestFocus() }
             // The bar covers the top of the column, so the line needs that much air above it.
@@ -144,13 +154,15 @@ fun PageScreen(shell: Shell, page: String) {
         }
         val keys = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
         val writing = field.writing && open
-        val foot = when { writing || finding -> maxOf(keys, room.bottom) + BarTall + 8.dp; else -> keys }
+        val cell = tables.at != null && open
+        val foot = when { writing || finding || cell -> maxOf(keys, room.bottom) + BarTall + 8.dp; else -> keys }
         // The keyboard has just taken half of the screen: the line one writes in must still be seen.
         LaunchedEffect(foot > room.bottom && writing) { if (writing) { delay(60); field.reveal() } }
         LaunchedEffect(writing) { if (!writing) panel = Panel.None }
         // The back gesture puts the keyboard away, and with it the writing.
         var typed by remember(field) { mutableStateOf(false) }
-        LaunchedEffect(keys > 0.dp, writing) { if (keys > 0.dp && writing) typed = true else if (typed && keys == 0.dp) { typed = false; if (writing) field.clearFocus() } else if (!writing) typed = false }
+        LaunchedEffect(keys > 0.dp, writing || cell) { if (keys > 0.dp && (writing || cell)) typed = true else if (typed && keys == 0.dp) { typed = false; if (writing) field.clearFocus() else if (cell) tables.end() } else if (!writing && !cell) typed = false }
+        LaunchedEffect(model?.readOnly == true || !open) { if (tables.at != null) tables.end() }
 
         val focus = model?.focus
         LaunchedEffect(focus, open, field) {
@@ -160,19 +172,28 @@ fun PageScreen(shell: Shell, page: String) {
             delay(360)
             if (focus.at == "title") titleFocus.requestFocus() else { field.enter(); field.edit("op" to "end") }
         }
+        SideEffect {
+            things.roll = { place, always ->
+                val from = textTop + place.first
+                // Between the bar above and what lies below. What can be seen already stays where it is, unless somebody asked for it.
+                if (always || from - scroll.value < above || textTop + place.last - scroll.value > high - under) scroll.animateScrollTo((from - above).toInt().coerceAtLeast(0))
+            }
+        }
         val find = model?.find
         LaunchedEffect(find, open) { if (open && find != null && find != doc.found) { doc.found = find; finding = true } }
 
         Column(Modifier.fillMaxSize().padding(bottom = foot).verticalScroll(scroll)) {
             if (model != null) PageHead(shell, doc, model, titleFocus, margin, { titleEnd = it - with(density) { room.top.roundToPx() } }) { rest -> field.enter(); field.setSelection(0); field.edit("op" to "start", "text" to rest) }
+            model?.notes?.takeIf { it.isNotEmpty() }?.let { PageNotes(shell, it, Modifier.padding(horizontal = margin).padding(bottom = 16.dp)) }
             doc.fields?.let { fields -> if (fields.fields.isNotEmpty() || fields.failed != null) FieldsView(shell, doc, fields, Modifier.padding(horizontal = margin).padding(bottom = 16.dp), follow) { asked = it } }
-            Box {
+            Box(Modifier.onPlaced { textTop = it.positionInParent().y.toInt() }) {
                 key(field) { AndroidView({ field }, Modifier.fillMaxWidth().bringIntoViewRequester(reach)) }
-                if (field.blank) Words("Write something…", Modifier.padding(start = margin, top = 3.dp), color = colors.quiet)
+                if (field.blank && model?.readOnly != true) Words("Write something…", Modifier.padding(start = margin, top = 3.dp), color = colors.quiet)
+                key(field) { ThingsLayer(shell, things, tables, field, doc, scroll, screen, high) { textTop } }
             }
             PageBelow(shell, doc, model, Modifier.padding(horizontal = margin), follow) { asked = it }
             // The rest of the page belongs to the text: a tap below the last line goes on writing.
-            Box(Modifier.fillMaxWidth().height(room.bottom + if (writing || doc.talk != null) 24.dp else 160.dp).clickable(null, null, model?.readOnly != true && doc.talk == null) { field.enter(); field.edit("op" to "end") })
+            Box(Modifier.fillMaxWidth().height(room.bottom + if (writing || cell || doc.talk != null) 24.dp else 160.dp).clickable(null, null, model?.readOnly != true && doc.talk == null) { field.enter(); field.edit("op" to "end") })
         }
 
         if (writing && !finding) Column(Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp)) {
@@ -188,6 +209,8 @@ fun PageScreen(shell: Shell, page: String) {
             }
             WriteBar(shell, field, panel, { panel = if (panel == it) Panel.None else it }) { linking = field.linked(); if (linking == null) shell.haptics.play(Haptics.Kind.Warning) }
         }
+        if (cell && !finding) TableBar(shell, tables, doc, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp))
+        key(field) { ThingsHost(shell, things, field, open) }
         if (finding) FindBar(field, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp)) { finding = false; field.look("") }
         linking?.let { (from, to, old) -> LinkAsk(old, { linking = null }) { address -> linking = null; field.link(from, to, address) } }
     }
@@ -256,13 +279,13 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, focus: FocusR
 private val TitleType = Type.huge
 
 @Composable
-private fun pictureOf(shell: Shell, source: String?): ImageBitmap? = produceState<ImageBitmap?>(null, source) { value = source?.let { picture(shell.store, Part.page, it) } }.value
+internal fun pictureOf(shell: Shell, source: String?): ImageBitmap? = produceState<ImageBitmap?>(null, source) { value = source?.let { picture(shell.store, Part.page, it) } }.value
 
 // Above the keyboard
 
 /** A surface of its own over the text. */
 @Composable
-private fun Plate(content: @Composable () -> Unit) =
+internal fun Plate(content: @Composable () -> Unit) =
     Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).shadow(10.dp, PlateShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(palette.panel, PlateShape).border(1.dp, palette.raised, PlateShape).clip(PlateShape)) { content() }
 private val PlateShape = RoundedCornerShape(18.dp)
 
@@ -281,9 +304,10 @@ private fun Suggestions(shell: Shell, rows: List<PageSuggestion>, pick: (String)
 }
 
 @Composable
-private fun PanelLine(label: String, symbol: String, modifier: Modifier, color: Color = palette.text, on: Boolean = false, act: () -> Unit) =
+internal fun PanelLine(label: String, symbol: String?, modifier: Modifier, color: Color = palette.text, on: Boolean = false, act: () -> Unit) =
     Row(modifier.clip(RoundedCornerShape(12.dp)).background(if (on) palette.well else Color.Transparent).press(act = act).heightIn(min = 46.dp).padding(horizontal = 10.dp).semantics { selected = on }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-        SignView(symbol, size = 20.dp, color = if (color == palette.text) palette.quiet else color); Words(label, style = Type.sub.medium(), color = color, lines = 1)
+        if (symbol == null) Spacer(Modifier.size(20.dp)) else SignView(symbol, size = 20.dp, color = if (color == palette.text) palette.quiet else color)
+        Words(label, style = Type.sub.medium(), color = color, lines = 1)
     }
 
 private val Kinds = listOf(

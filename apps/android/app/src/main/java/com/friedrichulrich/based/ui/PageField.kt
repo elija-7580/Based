@@ -24,6 +24,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -59,6 +60,9 @@ private const val CODE = EDITABLE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 private const val BLOCKS = "application/x-based-blocks"
 private const val SOFT = '\u2028'
 
+/** Where a card or a table belongs: its block, and the room the text keeps for it, in pixels of the field. `chosen`: the selection holds it. */
+data class ThingPlace(val id: String, val thing: PageLine.Thing, val look: BlockLook, val x: Int, val y: Int, val width: Int, val chosen: Boolean)
+
 /**
  * The text of a page, all of it in one field of Android. What is typed stands there at once and goes to the workspace as
  * "from–to became this". There it runs through the same commands as in the browser, and what they made of it comes back
@@ -72,6 +76,10 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     var follow: (String) -> Unit = {}
     /** The caret has a new place, in the coordinates of this view. */
     var moved: (Rect) -> Unit = {}
+    /** Nobody sees Based any more. */
+    var hidden: () -> Unit = {}
+    /** A block that was just made asks for its file or its address. */
+    var begins: (String) -> Unit = {}
 
     // For the bar above the keyboard.
     var writing by mutableStateOf(false); private set
@@ -83,9 +91,11 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     /** What "Find in page" has found, and which of them is meant. */
     var hits by mutableStateOf<List<IntRange>>(emptyList()); private set
     var hit by mutableStateOf(0); private set
+    /** The cards and tables of the page. They are drawn over this field. */
+    var places by mutableStateOf<List<ThingPlace>>(emptyList()); private set
 
     var readOnly = false
-        set(next) { if (field != next) { field = next; isCursorVisible = !next; showSoftInputOnFocus = !next } }
+        set(next) { if (field != next) { if (next && ready && hasFocus()) leave(); field = next; isCursorVisible = !next; showSoftInputOnFocus = !next } }
 
     /** False while the parent is made: it calls some of the functions below before the fields of this class exist. */
     private var ready = false
@@ -105,6 +115,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
     private val send = Runnable { flush() }
     private val taken: () -> Unit = { apply() }
+    private val drawn = ViewTreeObserver.OnPreDrawListener { place(); true }
 
     init {
         layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
@@ -239,6 +250,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         if (hits.isNotEmpty() && differs) hits = emptyList()
         if (hasFocus() && (from to to) != before) reveal()
         invalidate()
+        doc.begin?.let { id -> doc.begin = null; post { begins(id) } }
     }
 
     /** Everything about how a line looks lies in its spans. They are only touched where they differ: a line laid out again costs time. */
@@ -249,7 +261,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         val want = ArrayList<Want>()
         want += Want(from, to, BlockSpan(look, ink), Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
         want += Want(from, to, RunSpan(look, "", "", "", false, ink), Spanned.SPAN_INCLUSIVE_EXCLUSIVE)
-        line.thing?.let { want += Want(from, from + 1, ThingSpan(it, look, ink, { room }, pictures::get), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); it.image?.let(::load) }
+        line.thing?.let { want += Want(from, from + 1, ThingSpan(it, look, ink, { room }, doc.heights::get, pictures::get), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE); it.image?.let(::load) }
         var place = from
         for (run in line.runs.orEmpty()) {
             val end = place + run.t.length
@@ -285,15 +297,53 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
             val image = picture(store, Part.page, source)?.asAndroidBitmap() ?: return@launch
             pictures[source] = image
             // The room was a guess. Now that the picture is there, its line is laid out again.
-            applying = true
-            for (span in text.getSpans(0, text.length, ThingSpan::class.java)) if (span.thing.image == source) {
-                val (from, to) = text.getSpanStart(span) to text.getSpanEnd(span)
-                text.removeSpan(span)
-                text.setSpan(ThingSpan(span.thing, span.look, ink, { room }, pictures::get), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            applying = false
+            relay { it.thing.image == source }
         }
     }
+
+    private fun relay(which: (ThingSpan) -> Boolean) {
+        val held = applying
+        applying = true
+        for (span in text.getSpans(0, text.length, ThingSpan::class.java)) if (which(span)) {
+            val (from, to) = text.getSpanStart(span) to text.getSpanEnd(span)
+            text.removeSpan(span)
+            text.setSpan(ThingSpan(span.thing, span.look, ink, { room }, doc.heights::get, pictures::get), from, to, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        applying = held
+    }
+
+    // Cards and tables
+
+    /** A card or a table is so high now. */
+    fun tall(id: String, height: Int) {
+        if (height <= 0 || doc.heights[id] == height) return
+        doc.heights[id] = height
+        // Compose says this in the middle of its own layout.
+        post { relay { it.look.id == id }; if (hasFocus()) reveal() }
+    }
+
+    /** Looks where the cards are, before every picture this window draws. */
+    private fun place() {
+        val layout = layout ?: return
+        val now = text.getSpans(0, length(), ThingSpan::class.java).filter { it.thing.card != null || it.thing.table == true }.mapNotNull { span ->
+            val at = text.getSpanStart(span)
+            if (at < 0 || at >= length()) return@mapNotNull null
+            val indent = ink.dp(span.look.indent).roundToInt()
+            val side = if (span.look.boxed) ink.dp(BlockLook.PAD - BlockLook.OVER).roundToInt() else 0
+            ThingPlace(span.look.id, span.thing, span.look, totalPaddingLeft + indent, totalPaddingTop + layout.getLineBaseline(layout.getLineForOffset(at)) - span.height.roundToInt(), max(ink.dp(40).roundToInt(), room - indent - side), hasFocus() && selectionStart <= at && selectionEnd > at)
+        }.distinctBy { it.id }
+        if (now != places) places = now
+    }
+
+    override fun onWindowVisibilityChanged(next: Int) { super.onWindowVisibilityChanged(next); if (ready && next != VISIBLE) hidden() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); viewTreeObserver.addOnPreDrawListener(drawn) }
+    override fun onDetachedFromWindow() { viewTreeObserver.removeOnPreDrawListener(drawn); super.onDetachedFromWindow() }
+
+    private fun block(id: String) = text.getSpans(0, length(), BlockSpan::class.java).firstOrNull { it.look.id == id }
+    /** The first letter behind a block. */
+    fun behind(id: String): Int? = block(id)?.let { min(text.getSpanEnd(it), length()) }
+    /** Where a block begins and ends in this view. */
+    fun height(id: String): IntRange? = block(id)?.let(::words)?.let { (top, bottom) -> top.toInt() + totalPaddingTop..bottom.toInt() + totalPaddingTop }
 
     // The caret
 
@@ -529,7 +579,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
             if (look.kind == "todo") return Target.Check(look.id, look.on)
             if (look.kind == "toggle" || look.folds) return Target.Fold(look.id)
         }
-        look.thing?.let { return it.link?.let(Target::Open) }
+        look.thing?.let { return if (it.card != null || it.table == true) null else it.link?.let(Target::Open) }
         val near = layout.getOffsetForHorizontal(line, x)
         for (at in listOf(near, near - 1)) {
             if (at < 0 || at >= length()) continue
@@ -555,7 +605,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     private fun meet(it: Target) {
         when (it) {
             is Target.Check -> if (!readOnly) { store.haptics.play(if (it.on) Haptics.Kind.Light else Haptics.Kind.Medium); edit("op" to "check", "id" to it.id) }
-            is Target.Fold -> if (!readOnly) { store.haptics.play(Haptics.Kind.Soft); edit("op" to "fold", "id" to it.id) }
+            // Folding changes nothing in the page: who may only read it still looks inside.
+            is Target.Fold -> { store.haptics.play(Haptics.Kind.Soft); if (readOnly) store.act(Part.page, "fold", it.id) else edit("op" to "fold", "id" to it.id) }
             is Target.Open -> { store.haptics.play(Haptics.Kind.Soft); if (writing) leave(); follow(it.link) }
         }
     }
