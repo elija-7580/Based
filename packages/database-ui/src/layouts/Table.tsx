@@ -199,6 +199,10 @@ function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; wid
   const [autofill, setAutofill] = useState(false);
   const { store, db, locked } = useDB();
   const { ai } = useContext(ShellSlots);
+  const task = useContext(RowNoun)?.[0] === "task";
+  // In der schmalsten Aufgabenansicht den freien Platz um die Überschrift verteilen.
+  // So bleiben benachbarte Namen getrennt, ohne die Titelspalte zu verkürzen.
+  const compact = width <= MIN_COLUMN_WIDTH && !touchOnly();
   const start = useRef<{ x: number; w: number } | null>(null);
   const original = useRef<number | null>(null);
   const resizeKey = (e: KeyboardEvent<HTMLSpanElement>) => {
@@ -225,7 +229,8 @@ function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; wid
   return (
     <div role="columnheader" className="dbui-th" style={{ width }} data-column={p.id} data-drop={drag.marker(p.id)}
       {...drag.column(p.id, p.type !== "title", () => start.current !== null)}>
-      <button type="button" className="dbui-th-btn" style={width <= MIN_COLUMN_WIDTH && !touchOnly() ? { paddingInline: "var(--space-1)" } : undefined} onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
+      <button type="button" className="dbui-th-btn" style={compact ? { paddingInline: "var(--space-1)", justifyContent: task ? "center" : undefined } : undefined}
+        onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
         <span className="dbui-clip">{p.name}</span>
         {p.autofill?.auto ? <span className="dbui-th-auto" title="AI fills new rows" data-testid="column-autofill">Auto</span> : null}
       </button>
