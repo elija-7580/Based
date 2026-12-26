@@ -1,0 +1,47 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPanel]' started.
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (294.592 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPage]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:451: error: -[BasedUITests.BasedUITests testPage] : failed - Missing: native-back
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:452: error: -[BasedUITests.BasedUITests testPage] : XCTAssertTrue failed - The new title is not on Home
+Test Case '-[BasedUITests.BasedUITests testPage]' failed (242.978 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 21:03:40.002.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 21:03:40.005.
+Test Suite 'Selected tests' failed at 2026-12-26 21:03:40.008.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (239.580 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testChatRolls]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:887: error: -[BasedUITests.BasedUITests testChatRolls] : failed - Missing: Moving the studio
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:888: error: -[BasedUITests.BasedUITests testChatRolls] : XCTAssertTrue failed - The conversation is not drawn by SwiftUI
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:890: error: -[BasedUITests.BasedUITests testChatRolls] : failed - Missing: the steps
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:894: error: -[BasedUITests.BasedUITests testChatRolls] : XCTAssertTrue failed - No way to the end, round 1
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:896: error: -[BasedUITests.BasedUITests testChatRolls] : Failed to tap "chat-latest" Any: No matches found for first query match sequence: `Descendants matching type Any` -> `Elements matching predicate '"chat-latest" IN identifiers'`, given input App element pid: 61409
+Test Case '-[BasedUITests.BasedUITests testChatRolls]' failed (136.418 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 21:12:24.535.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 21:12:24.537.
+Test Suite 'Selected tests' failed at 2026-12-26 21:12:24.538.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testTable]' started.
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (444.072 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testThings]' started.
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (310.254 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (246.560 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTalk]' started.
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (313.346 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testModels]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2000: error: -[BasedUITests.BasedUITests testModels] : failed - Missing: OpenAI
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2001: error: -[BasedUITests.BasedUITests testModels] : XCTAssertTrue failed - No sheet “OpenAI”
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2003: error: -[BasedUITests.BasedUITests testModels] : Failed to tap Button (First Match): No matches found for first query match sequence: `Descendants matching type NavigationBar` -> `Elements matching predicate '"OpenAI" IN identifiers'` -> `Descendants matching type Button`, given input App element pid: 37188
+Test Case '-[BasedUITests.BasedUITests testModels]' failed (108.723 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 21:41:42.169.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 21:41:42.170.
+Test Suite 'Selected tests' failed at 2026-12-26 21:41:42.172.
+** TEST EXECUTE FAILED **
