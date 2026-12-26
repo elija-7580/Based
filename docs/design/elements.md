@@ -568,7 +568,12 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
   `apps/web/src/mobile/pageText.ts` macht daraus dieselben Befehle wie im Browser („- “ wird ein Punkt, Return teilt) und schickt
   nur zurück, was sich dadurch geändert hat. Das Feld übernimmt das erst, wenn alles eigene Getippte darin ist. Neue
   Blockarten: `pageThings.ts` und `PageThings.swift`; was keine Seite unlesbar machen darf, bekommt eine neutrale Karte.
-- Eine Tabelle geht neben dem Text zur Hülle (`pageTable.ts` → `PageTable.swift`), und nur die geänderten Zeilen.
+- Eine Tabelle geht neben dem Text zur Hülle (`pageTable.ts` → `PageTable.swift`), und nur die geänderten Zeilen. „Color“ im Menü einer
+  Zelle legt eine der neun Hintergrundfarben hinter die Zelle, „Whole row“ und „Whole column“ dahinter hinter die ganze Reihe;
+  „Default“ nimmt sie weg. Der Browser zeigt dieselben Farben.
+- **Bilder in einer Antwort** (`AnswerPicture`, in Chat, Fragen und Kommentaren): eigene Dateien und eingebettete stehen da, höchstens
+  360 pt hoch, nie größer als sie sind, Radius 14; ein Tipp zeigt sie groß. Ein Bild von einer fremden Adresse lädt nie ungefragt: eine
+  Karte auf `phone-panel-well` mit Zeichen, Name, Host und „Load“. In Überschriften und Tabellen steht nur der Name.
 - Was der Nachbau nicht bearbeiten kann (Schreibfeld mit fremdem HTML), trägt `data-native-web` und bleibt im Web.
 - Eine Freigabe meldet den Schlüssel dessen, was gelesen wurde. Ist im Web inzwischen die nächste dran, geschieht nichts.
 - SwiftUI liegt **hinter** dem Web, das dort durchsichtig ist (`data-native-page`). Blätter, Hinweise mit „Undo“ und

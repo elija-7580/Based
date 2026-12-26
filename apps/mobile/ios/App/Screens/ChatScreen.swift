@@ -68,6 +68,9 @@ final class ChatTurns {
         return order.count == patch.order.count
     }
 
+    /// Something in it became taller without new words: a picture arrived.
+    func grew() { beat += 1 }
+
     func clear() { held = [:]; all = []; chat = "" }
 }
 
@@ -232,7 +235,7 @@ private struct TurnView: View {
         Group {
             switch model.kind {
             case "ask": AskedView(store: store, model: model, use: use)
-            case "mark": MarkView(model: model)
+            case "mark": MarkView(store: store, model: model)
             default: AnsweredView(store: store, model: model, reading: speaker.reading == model.id, use: use)
             }
         }
@@ -307,6 +310,7 @@ private struct AskedView: View {
 
 /// From here on only the summary counts for the model.
 private struct MarkView: View {
+    let store: ScreenStore
     let model: TurnModel
     @State private var open = false
     var body: some View {
@@ -319,7 +323,7 @@ private struct MarkView: View {
                 .font(.subheadline).foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(PressStyle()).accessibilityValue(open ? "Expanded" : "Collapsed")
-            if open { ForEach(model.pieces ?? []) { AnswerView(blocks: $0.blocks ?? []).foregroundStyle(Palette.quiet) } }
+            if open { ForEach(model.pieces ?? []) { AnswerView(blocks: $0.blocks ?? [], store: store).foregroundStyle(Palette.quiet) } }
         }
     }
 }
@@ -370,10 +374,10 @@ private struct AnsweredView: View {
     }
 
     @ViewBuilder private func piece(_ piece: TurnModel.Piece) -> some View {
-        if let blocks = piece.blocks { AnswerView(blocks: blocks) }
+        if let blocks = piece.blocks { AnswerView(blocks: blocks, store: store) }
         if let steps = piece.steps { StepsView(store: store, turn: model.id, steps: steps) }
         if let thought = piece.thought {
-            AnswerView(blocks: thought).font(.subheadline).foregroundStyle(Palette.quiet).padding(.leading, 14)
+            AnswerView(blocks: thought, store: store).font(.subheadline).foregroundStyle(Palette.quiet).padding(.leading, 14)
                 .overlay(alignment: .leading) { Capsule().fill(Palette.raised).frame(width: 3) }
         }
         if let artifact = piece.artifact {

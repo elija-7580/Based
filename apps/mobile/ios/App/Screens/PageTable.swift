@@ -108,7 +108,7 @@ final class TableSheet {
 
     func isHeader(_ row: Int, _ col: Int) -> Bool { headerRow && row == 0 || headerColumn && col == 0 }
 
-    private func color(_ row: Int, _ col: Int) -> String? {
+    func color(_ row: Int, _ col: Int) -> String? {
         if rows.indices.contains(row), let colors = rows[row].colors, colors.indices.contains(col), let own = colors[col] { return own }
         return tints.indices.contains(col) ? tints[col] : nil
     }
@@ -788,11 +788,11 @@ final class PageTables: NSObject, UITextViewDelegate {
         send?(Self.about(place, ["op": "table", "do": "leave"]))
     }
 
-    private func run(_ what: String, _ place: Place) {
+    private func run(_ what: String, _ place: Place, _ more: [String: Any] = [:]) {
         let writes = at?.id == place.id
         if writes { say() }
         if what == "delete" { cell.resignFirstResponder() }
-        var edit = Self.about(place, ["op": "table", "do": what])
+        var edit = Self.about(place, more.merging(["op": "table", "do": what]) { $1 })
         if writes, what != "delete" { edit["write"] = true }
         send?(edit)
     }
@@ -801,6 +801,34 @@ final class PageTables: NSObject, UITextViewDelegate {
         var found: [(title: String, link: String)] = []
         for run in doc.tables[id]?.runs(row, col) ?? [] { if let link = run.link { found.append((title: run.t, link: link)) } }
         return found
+    }
+
+    /// A small field of that colour. Its edge shows the pale ones on a white menu.
+    private func swatch(_ ground: UIColor) -> UIImage {
+        let look = field.traitCollection
+        return UIGraphicsImageRenderer(size: CGSize(width: 20, height: 20)).image { _ in
+            let shape = UIBezierPath(roundedRect: CGRect(x: 0.5, y: 0.5, width: 19, height: 19), cornerRadius: 5)
+            ground.resolvedColor(with: look).setFill()
+            shape.fill()
+            UIColor.separator.resolvedColor(with: look).setStroke()
+            shape.stroke()
+        }.withRenderingMode(.alwaysOriginal)
+    }
+
+    /// The colours that can lie behind a cell, its row or its column. `now` has the check.
+    private func grounds(_ now: String?, _ place: Place, _ whole: String? = nil) -> [UIAction] {
+        let names: [String?] = [nil] + BlockStyle.colors.map { $0 }
+        let held = now == "default" ? nil : now
+        return names.map { name in
+            let color = name.map { $0 + "Background" }
+            return UIAction(title: name?.capitalized ?? "Default", image: swatch(name.flatMap { Palette.grounds[$0] } ?? Palette.paperColor), state: whole == nil && color == held ? .on : .off) { [weak self] _ in
+                Haptics.shared.play(.selection)
+                var more: [String: Any] = [:]
+                if let color { more["color"] = color }
+                if let whole { more["whole"] = whole }
+                self?.run("color", place, more)
+            }
+        }
     }
 
     private func options(_ id: String, _ row: Int, _ col: Int) -> UIMenu? {
@@ -821,6 +849,11 @@ final class PageTables: NSObject, UITextViewDelegate {
         let fewRows: UIMenuElement.Attributes = sheet.rows.count > 1 ? .destructive : [.destructive, .disabled]
         let fewCols: UIMenuElement.Attributes = sheet.cols > 1 ? .destructive : [.destructive, .disabled]
         let remove = [act("Delete row", "trash", "deleteRow", fewRows, false), act("Delete column", "trash", "deleteColumn", fewCols, false), act("Delete table", "trash", "delete", .destructive, false)]
-        return UIMenu(children: [read, add, heads, remove].filter { !$0.isEmpty }.map { UIMenu(options: .displayInline, children: $0) })
+        let paint = UIMenu(title: "Color", image: Sign.image("paintpalette"), children: [
+            UIMenu(options: .displayInline, children: grounds(sheet.color(row, col), place)),
+            UIMenu(options: .displayInline, children: [UIMenu(title: "Whole row", children: grounds(nil, place, "row")), UIMenu(title: "Whole column", children: grounds(nil, place, "column"))])
+        ])
+        let groups: [[UIMenuElement]] = [read, add, [paint], heads, remove]
+        return UIMenu(children: groups.filter { !$0.isEmpty }.map { UIMenu(options: .displayInline, children: $0) })
     }
 }

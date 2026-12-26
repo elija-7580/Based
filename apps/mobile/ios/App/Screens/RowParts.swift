@@ -49,6 +49,7 @@ struct RowParts: Equatable {
 /// What the parts of a row ask the page for: sheets belong to a screen, and these views lie in a text view.
 @MainActor
 protocol RowPartsHost: AnyObject {
+    var store: ScreenStore { get }
     func change(_ field: PropertyModel)
     func pick(_ field: PropertyModel, _ choice: String)
     func toggle(_ field: PropertyModel)
@@ -319,7 +320,7 @@ struct RowTail: View {
                         .padding(.vertical, -12).accessibilityLabel("Comment actions")
                     }
                 }
-                AnswerView(blocks: post.text ?? [])
+                AnswerView(blocks: post.text ?? [], store: host?.store, part: .talk)
             }
         }
         .padding(.vertical, 10)

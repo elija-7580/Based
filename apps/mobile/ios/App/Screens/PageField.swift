@@ -312,7 +312,6 @@ final class PageBar: UIView {
         ("todo", "To-do", "checklist"), ("bulletedList", "Bulleted list", "list.bullet"), ("numberedList", "Numbered list", "list.number"), ("toggle", "Toggle", "chevron.right.circle"),
         ("quote", "Quote", "text.quote"), ("callout", "Callout", "exclamationmark.bubble"), ("code", "Code", "chevron.left.forwardslash.chevron.right")
     ]
-    private static let colors = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"]
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 320, height: Self.bar + 8))
@@ -349,7 +348,7 @@ final class PageBar: UIView {
         let close = button(.close, "keyboard.chevron.compact.down", "Hide keyboard")
         plate.contentView.addSubview(close)
         func palette(_ title: String, _ tail: String, _ of: [String: UIColor]) -> UIMenu {
-            UIMenu(title: title, options: .displayInline, children: Self.colors.map { name in
+            UIMenu(title: title, options: .displayInline, children: BlockStyle.colors.map { name in
                 let dot = UIImage(systemName: tail.isEmpty ? "textformat" : "square.fill")?.withTintColor(of[name] ?? .label, renderingMode: .alwaysOriginal)
                 return UIAction(title: name.capitalized, image: dot) { [weak self] _ in self?.colored?(name + tail) }
             })
