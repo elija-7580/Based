@@ -111,6 +111,9 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     /** The selection right after the last edit went out. If it has moved since, the answer must not pull it back. */
     private var sent: Pair<Int, Int>? = null
     private var room = 0
+    /** How high the text was when it was painted last. */
+    private var painted = 0
+    private var plain = true
     private val pictures = HashMap<String, Bitmap>()
     private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
     private val send = Runnable { flush() }
@@ -333,6 +336,10 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
             ThingPlace(span.look.id, span.thing, span.look, totalPaddingLeft + indent, totalPaddingTop + layout.getLineBaseline(layout.getLineForOffset(at)) - span.height.roundToInt(), max(ink.dp(40).roundToInt(), room - indent - side), hasFocus() && selectionStart <= at && selectionEnd > at)
         }.distinctBy { it.id }
         if (now != places) places = now
+        // Android keeps a picture of the words. When a card above them grows, it goes on showing them as they were, or cuts them off.
+        // Only another colour makes it draw them anew. Every letter has a colour of its own, so nobody sees this one.
+        val high = layout.height
+        if (high != painted) { painted = high; plain = !plain; setTextColor(if (plain) ink.text else ink.text xor 1) }
     }
 
     override fun onWindowVisibilityChanged(next: Int) { super.onWindowVisibilityChanged(next); if (ready && next != VISIBLE) hidden() }
@@ -723,6 +730,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
             val area = RectF(bounds)
             val at = selectionStart.coerceAtLeast(0)
             val span = text.getSpans(at, min(at + 1, length()), BlockSpan::class.java).firstOrNull { at >= text.getSpanStart(it) && at < text.getSpanEnd(it) }
+            // In front of a card there is nothing to write, only its corners would let the caret through.
+            if (span?.look?.thing?.let { it.card != null || it.table == true } == true) return
             val layout = layout
             if (span != null && layout != null) {
                 val line = layout.getLineForOffset(at)
