@@ -390,7 +390,7 @@ export class AssetSync {
       if (limits === null) throw new AssetError("unsupported", "This sync server doesn't store files");
       for (const item of [...this.queue]) {
         if (item.failed) continue;
-        const outcome = await this.upload(item, limits);
+        const outcome = await this.upload(item, limits, switched);
         if (switched()) return;
         if (outcome === "done") this.queue = this.queue.filter((q) => q.hash !== item.hash);
         else item.failed = outcome;
@@ -414,7 +414,7 @@ export class AssetSync {
     this.emit();
   }
 
-  private async upload(item: QueuedUpload, limits: ServerLimits): Promise<"done" | "too-large" | "rejected" | "missing"> {
+  private async upload(item: QueuedUpload, limits: ServerLimits, switched: () => boolean): Promise<"done" | "too-large" | "rejected" | "missing"> {
     const bytes = await this.blobs.get(item.hash);
     if (!bytes) {
       // Nicht still aus der Warteschlange nehmen: ein Record nennt die Datei vielleicht, und kein Gerät hat sie mehr.
@@ -434,6 +434,8 @@ export class AssetSync {
     const step = Math.max(1, Math.min(this.chunkSize, limits.chunkBytes));
     let restarts = 0;
     for (;;) {
+      // Der Rest der Datei gehört nicht auf einen anderen Server; `flush` fängt dort von vorn an.
+      if (switched()) throw new AssetError("http", "sync server changed during the upload");
       this.uploadedBytes = offset;
       this.emit();
       const chunk = bytes.subarray(offset, Math.min(offset + step, bytes.length));

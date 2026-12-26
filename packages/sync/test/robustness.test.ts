@@ -338,7 +338,7 @@ describe("ein vom Server abgelehnter Eintrag", () => {
         if (old && i >= 0) return new Response(JSON.stringify({ error: `bad push: record ${i} is invalid` }), { status: 400 });
       }
       const reply = await server.fetch(input, init);
-      if (url.pathname !== "/sync/v2/info") return reply;
+      if (!reply.ok || !/^\/sync\/v2\/(info|push|pull)$/.test(url.pathname)) return reply;
       return new Response(JSON.stringify({ ...(await reply.json() as object), boot }), { status: reply.status });
     };
     const a = openWorkspace(openNodeDatabase(), { node: "A" });

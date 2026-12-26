@@ -183,4 +183,61 @@ describe("Ordner-Sync (BSD-296, Spike)", () => {
     expect(await blobsB.has(hash)).toBe(true);
     expect(await b.get("../evil")).toBeUndefined();
   });
+
+  it("kaputter Zeitpunkt einer Löschung: das Segment wartet, statt bedingungslos zu löschen", () => {
+    const file = (stamp: unknown) => new TextEncoder().encode([
+      { format: "based-folder-sync", v: 1, device: "macA", seq: 1, count: 1 },
+      { op: "del", key: "block:x", ...(stamp === undefined ? {} : { stamp }) },
+      { end: true, count: 1 },
+    ].map((x) => JSON.stringify(x)).join("\n") + "\n");
+    for (const bad of [null, {}, { millis: "5", counter: 0, node: "a" }, { millis: 5, counter: 0 }]) expect(parseSegment(file(bad), "macA", 1)).toBeUndefined();
+    expect(parseSegment(file({ millis: 5, counter: 0, node: "a" }), "macA", 1)?.stamps.size).toBe(1);
+    expect(parseSegment(file(undefined), "macA", 1)?.dels).toEqual(["block:x"]);
+  });
+
+  it("eine Löschung, die vor der Seite ankommt, gilt: die ältere Seite kommt nicht zurück", async () => {
+    const f = folder(), late = folder();
+    const a = device("macZ", f), b = device("macB", f);
+    const id = createPage(a.store, { title: "Weg" });
+    await a.sync.push();
+    await b.sync.pull();
+    trashPages(b.store, [id]);
+    emptyTrash(b.store);
+    await b.sync.push();
+    // C sieht zuerst nur die Löschung von B
+    for (const [k, v] of f.files) if (k.startsWith("devices/macB/")) late.files.set(k, v);
+    const c = device("macC", late);
+    await c.sync.pull();
+    for (const [k, v] of f.files) if (k.startsWith("devices/macZ/")) late.files.set(k, v);
+    await c.sync.pull();
+    expect(c.store.blocks.has(id)).toBe(false);
+  });
+
+  it("fehlt ein eigenes Segment dazwischen, wird nicht kompaktiert", async () => {
+    const f = folder();
+    const a = device("macA", f);
+    for (let i = 0; i < 4; i++) { createPage(a.store, { title: `P${i}` }); await a.sync.push(); }
+    const gap = `devices/macA/${segmentName(2)}`;
+    const bytes = f.files.get(gap)!;
+    f.files.delete(gap);
+    expect(await a.sync.compact()).toBe(0);
+    f.files.set(gap, bytes);
+    expect(await a.sync.compact()).toBe(4);
+  });
+
+  it("lässt sich der eigene Ordner nicht auflisten, wird kein vorhandenes Segment ersetzt", async () => {
+    const f = folder();
+    const a = device("macA", f);
+    createPage(a.store, { title: "Eins" });
+    await a.sync.push();
+    const first = f.files.get(`devices/macA/${segmentName(1)}`)!;
+    let broken = true;
+    const b = device("macA", { ...f, list: async (d) => { if (broken) throw new Error("EIO"); return f.list(d); } });
+    createPage(b.store, { title: "Zwei" });
+    await expect(b.sync.push()).rejects.toThrow("EIO");
+    broken = false;
+    await b.sync.push();
+    expect(f.files.get(`devices/macA/${segmentName(1)}`)).toBe(first);
+    expect(f.files.has(`devices/macA/${segmentName(2)}`)).toBe(true);
+  });
 });

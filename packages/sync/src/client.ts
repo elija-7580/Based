@@ -1497,7 +1497,8 @@ export class SyncClient {
    * nächste Runde (sofort) prüft ihn neu.
    */
   private checkBoot(boot: unknown) {
-    if (this.boot === undefined || typeof boot !== "string" || boot === this.boot) return;
+    // Auch eine Antwort ohne Kennung zählt: Wer sie in `info` nennt, nennt sie auf Wunsch immer.
+    if (this.boot === undefined || boot === this.boot) return;
     this.rerun = true;
     throw new Error("The sync server restarted during the sync. Trying again.");
   }

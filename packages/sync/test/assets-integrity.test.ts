@@ -138,6 +138,31 @@ describe("Sync-Integrität · 4 · Datei-Uploads", () => {
     expect(a.status()).toMatchObject({ pending: 0, failed: 0 });
   });
 
+  it("Serverwechsel zwischen zwei Stücken: kein weiteres Stück geht mit altem Stand an den neuen Server", async () => {
+    const fresh = assetServer();
+    const offsets: string[] = [];
+    const switchServer = { run: () => undefined as void };
+    const old = assetServer((method) => {
+      if (method === "PUT") switchServer.run();
+      return undefined;
+    });
+    const fetcher: typeof fetch = (input, init) => {
+      const url = new URL(String(input));
+      if (url.host === "old.test") return old.fetcher(input, init);
+      if (init?.method === "PUT") offsets.push(url.searchParams.get("offset")!);
+      return fresh.fetcher(input, init);
+    };
+    const data = bytes(250);
+    const a = new AssetSync(new MemoryAssetBlobStore(), memoryMeta(), { ...fast, fetch: fetcher, server: server("old") });
+    switchServer.run = () => a.configure(server("new"));
+    await a.add(data, "a.bin");
+    await a.flush();
+    await a.flush();
+    a.stop();
+    expect(offsets).toEqual(["0", "100", "200"]);
+    expect(fresh.blobs.has(await sha256Hex(data))).toBe(true);
+  });
+
   it("Serverwechsel: „kennt keine Dateien“ des alten Servers bleibt nicht am neuen hängen", async () => {
     let release!: () => void, arrived!: () => void;
     const held = new Promise<void>((r) => (release = r));
