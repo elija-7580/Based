@@ -223,7 +223,7 @@ Version) steckt nur in Lint-/Test-/Build-Werkzeugen.
 
 ## Write anywhere (Mac, opt-in)
 
-Settings → Models → *Write anywhere on this Mac* registers a system-wide shortcut (⌃⌥Space). Pressed in any
+Settings → Models → *Write anywhere on this Mac* registers a system-wide shortcut (⌃⌥Space, or another one from the list there). Pressed in any
 app, it opens a small Based window that writes with the chat model and what the memory knows about you (About me,
 writing style, matching memories) and pastes the result where the cursor was.
 
@@ -232,10 +232,16 @@ writing style, matching memories) and pastes the result where the cursor was.
   screenshots, never password fields (`AXSecureTextField`). At most the last 4 000 characters of the field.
 - **Where it goes:** to the configured AI provider, like a chat message. Privacy-Redact applies when it is on.
 - **Inserting:** clipboard + ⌘V into the app that was in front; the previous clipboard text is put back afterwards.
-- **Permission:** macOS *Accessibility* (asked when the setting is turned on). The app is ad-hoc signed, so macOS may
-  ask again after an update.
+- **Permission:** macOS *Accessibility*. The shortcut itself works without it: the small window then says what is
+  missing. *Open System Settings* opens the right page, and Settings notices within a second that access was given.
+  macOS ties the entry to the app's signature. An entry from the time Based was signed ad hoc still looks switched on
+  but no longer counts; *Reset access* removes only Based's own entry (`tccutil reset Accessibility <bundle id>`), then
+  it is switched on once more. With the Developer ID signature it should survive updates.
+- **Shortcut doesn't open anything:** macOS uses ⌃⌥Space itself when several keyboard layouts are set up (next input
+  source). Choose another one in Settings.
 - **Limits:** apps that do not expose their fields to Accessibility (some Electron and browser fields) are not read;
-  the window still writes from the instruction alone. Based itself in front: the shortcut does nothing (use Ask AI).
+  the window still writes from the instruction alone. Based itself in front: the window
+  opens too, but reads nothing.
 - Code: `apps/desktop/src-tauri/src/anywhere.rs` (reading, shortcut, pasting), `apps/web/src/desktop/anywhere.ts`
   (what is sent, the service in the main window), `AnywherePanel.tsx` (the window), capability `anywhere.json`.
 

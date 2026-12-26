@@ -524,6 +524,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             register_voice_note, open_external, take_open_links, power_on_battery, mic_users, clipboard_html, spell_check, spell_learn, spell_ignore,
             anywhere::anywhere_trusted, anywhere::anywhere_context, anywhere::anywhere_insert, anywhere::anywhere_enable,
+            anywhere::anywhere_request_access, anywhere::anywhere_dismiss,
             system_audio_status, system_audio_start, system_audio_take, system_audio_stop
         ])
         .setup(|app| {
