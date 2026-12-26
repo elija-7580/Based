@@ -28,9 +28,14 @@ function useReviews(client: StoreClient, snap: AgentSnapshot, wanted: boolean) {
   const [round, setRound] = useState(0);
   useEffect(() => {
     if (!wanted) return;
-    let live = true;
-    void client.agents<Review[]>({ op: "pendingReviews" }).then((rows) => { if (live) { setReviews(rows); setFailed(false); } }, () => { if (live) setFailed(true); });
-    return () => { live = false; };
+    let live = true, again: ReturnType<typeof setTimeout> | undefined;
+    // Scheitert es, versucht es sich selbst wieder. So lange gilt auch die Fassung davor nicht als gelesen.
+    void client.agents<Review[]>({ op: "pendingReviews" }).then((rows) => { if (live) { setReviews(rows); setFailed(false); } }, () => {
+      if (!live) return;
+      setFailed(true);
+      again = setTimeout(() => setRound((n) => n + 1), 5000);
+    });
+    return () => { live = false; clearTimeout(again); };
   }, [client, snap, wanted, round]);
   return { reviews, failed, reload: () => setRound((n) => n + 1) };
 }
@@ -123,8 +128,10 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
   const { fields, body } = approvalSummary(input, envelope);
   const rules = snap.main.permissions.rules;
   const canRemember = !request && !!needs && writable && run?.data.approval?.callID === needs.callID && canAlwaysAllow(run, needs.tool, rules);
+  /** Die Anfrage ließ sich nicht laden: Es dreht sich nichts, und entschieden wird erst wieder, wenn sie da ist. */
+  const unread = request && failed;
   const answer = async (allow: boolean, always = false) => {
-    if (!needs || busy) return;
+    if (!needs || busy || unread) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -149,12 +156,12 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
   const card = {
     who, action: needs ? approvalText(needs.tool, input).replace(/^W/, "w") : item.kind === "question" ? "has a question" : "stopped and needs you", title: item.title,
     fields: needs ? fields : [], body: !needs ? undefined : envelope ? body : review?.preview || body,
-    busy: busy || (request && !review), checked: !needed || !!envelope,
-    error: error ?? (request && failed ? "Could not load this request. Check your connection." : unchecked ? MAIL_UNCHECKED : undefined),
+    busy: busy || (request && !review && !failed), checked: !needed || !!envelope,
+    error: error ?? (unread ? "Could not load this request. Check your connection." : unchecked ? MAIL_UNCHECKED : undefined),
   };
   const key = [item.key, needs?.callID, review?.revision].join("|");
   useNativePart(part, !native ? undefined : {
-    ...card, body: card.body ?? "", key, error: card.error ?? "", decide: !!needs && writable, note: review?.effect ?? "",
+    ...card, body: card.body ?? "", key, error: card.error ?? "", decide: !!needs && writable, note: review?.effect ?? "", ...(unread ? { hold: true as const } : {}),
     details: !needs ? [] : [
       ...(all.memories ? [{ label: all.memories.length === 1 ? "Memory" : "Memories", value: all.memories.join("\n") }] : []),
       ...all.rows.map((r) => ({ label: r.label.replace(/^./, (c) => c.toUpperCase()), value: r.values.join("\n") })),
@@ -165,11 +172,11 @@ function Approval({ client, snap, item, run, approvals, review, failed, reload, 
     // Ob erlaubt werden darf, entscheidet diese Seite, nicht der Knopf in der Hülle. `read`: worüber man dort gelesen
     // hat. Ist hier inzwischen die nächste Freigabe dran, gilt der Tipp nicht ihr.
     answer: (read: string, allow: boolean, always: boolean) => { if (read === key && needs && writable && !card.busy && (!allow || card.checked)) void answer(allow, always && canRemember); },
-    open: () => onOpen(), close: () => onClose?.(),
+    open: (read: string) => { if (read === key) onOpen(); }, close: () => onClose?.(),
   });
   if (native) return null;
   if (!needs) return <BasedReviewCard testID="phone-approval" who={who} action={card.action} title={card.title} open={{ label: openLabel, onClick: onOpen }} />;
-  return <BasedReviewCard testID="phone-approval" {...card}
+  return <BasedReviewCard testID="phone-approval" {...card} busy={card.busy || unread}
     details={input === undefined && !review ? undefined : <>
       {review ? <p>{review.effect}</p> : null}
       <ApprovalDetails input={shownInput} />
