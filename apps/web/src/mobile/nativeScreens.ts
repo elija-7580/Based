@@ -66,6 +66,15 @@ export interface NativeApproval {
   /** Wechselt sie, liest man etwas Neues: Die Knöpfe warten dann wieder einen Augenblick. */
   key: string; who: string; action: string; title: string; fields: NativeField[]; body?: string; details: NativeField[]; note?: string;
   busy: boolean; checked: boolean; error?: string; decide: boolean; /** Diese Art künftig ohne Frage erlauben. */ always?: true; open?: string;
+  /** Eben hat sich etwas geändert: Einen Augenblick lang nimmt auch „Deny“ nichts an. */ hold?: true;
+}
+/** Rückfragen eines Agenten unter seiner Antwort (NativeChatRequests.tsx). */
+export interface NativeAsked {
+  /** Die Antwort im Verlauf. */ id: string; /** Hier ist gerade nichts zu entscheiden, und warum. */ line?: string;
+  outcomes: { id: string; state: CircleState; label: string; text: string; reason?: string }[];
+  /** Seiten für den Papierkorb, zusammen zu entscheiden. `key`: die angehakten in den Fassungen, die dastehen. Mit `all` fehlen noch welche: erst zeigen, dann entscheiden. */
+  pages?: { key: string; title: string; text: string; rows: { id: string; page: string; title: string; detail?: string; on: boolean }[]; all?: string; allow: string; deny: string; status?: string; missed?: string; busy?: true; off?: true };
+  asks: NativeApproval[]; more?: string; error?: string;
 }
 export interface NativeButton { id: string; label: string; primary?: true; quiet?: true; symbol?: string; disabled?: true }
 /** Hinweis mit eigenen Knöpfen: über einer Liste, an einer Unterhaltung oder an einer Nachricht. */
@@ -180,6 +189,8 @@ export interface NativeParts {
     /** Fehlt es, lässt sich hier nur lesen. */
     field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; /** Logo des Anbieters vor dem Modell. */ logo?: string; running?: true; send: boolean; write: boolean };
   };
+  /** Was unter Antworten dieses Gesprächs auf ein Ja wartet oder beantwortet ist. */
+  asked: { page: string; chat: string; turns: NativeAsked[] };
   /** Blatt mit Feldern (nativeForm.ts): Termin, Einstellungen eines Bereichs, Freigeben. */
   form: NativeForm;
   /** Jeder Bereich ohne eigenen Schirm, abgelesen von seinen Bausteinen (nativeMirror.ts). */

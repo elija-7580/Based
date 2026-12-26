@@ -12,10 +12,27 @@
     document.body.append(mark); document.body.dataset.seeded = "";
   };
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  // Ein Gespräch, in dem ein Agent um Erlaubnis fragt (testRequests). Nur dort: Offene Rückfragen stehen auch auf Home.
+  const asks = async () => {
+    if (!window.basedAsks) return;
+    while (!window.__based) await wait(100);
+    const { client } = window.__based, idOf = (text) => /\(id: ([^)]+)\)/.exec(text)[1], events = [{ type: "userMessage", text: "Clean up my old notes", at: Date.now() - 60e3 }, { type: "started", model: "claude-opus-5-6" }];
+    const parent = idOf((await client.chatTool("create_page", { title: "Old notes" })).text), ask = async (title, name) => {
+      const id = idOf((await client.chatTool("create_page", { title, parent_id: parent })).text), question = `${name === "trash_page" ? "Move to Trash" : "Delete forever"}: “${title}”`;
+      const run = await client.agents({ op: "createRun", data: { kind: "request", status: "needsYou", agentID: "Claude", title: question, approval: { callID: "request", name, arguments: { id } }, requestedBy: { kind: "agent", name: "Claude" } } });
+      events.push({ type: "toolUse", id: "q" + run.id, name: "mcp__based__run_tool", input: { kind: "other", rawInput: { name, args: { id } } } },
+        { type: "toolResult", id: "q" + run.id, isError: false, output: `Asked the user in Based's inbox (request ${run.id}): “${question}”. The request waits there until they answer.` });
+    };
+    for (const title of ["Packing list 2023", "Garden sketch", "Draft: bike route", "Reading list (old)", "Recipe tests", "Paint colours", "Museum tips", "Moving checklist"]) await ask(title, "trash_page");
+    await ask("Old plan", "delete_forever");
+    events.push({ type: "text", text: "I found eight pages without content and one old plan. Nothing has moved yet." }, { type: "result", text: "", isError: false });
+    await client.chatSave((await client.chatCreate("Clearing out old notes")).id, 0, events);
+  };
   if (localStorage.getItem("based-ui-test")) {
     // Die App macht dort weiter, wo sie zuletzt war. Jeder Test fängt auf Home an, egal welcher vor ihm lief.
     for (let i = 0; i < 300 && !document.querySelector("[data-testid=based-root][data-ready]"); i++) await wait(100);
     if (!document.querySelector("[data-testid=based-root][data-ready]")) return;
+    await asks();
     location.hash = "home";
     await wait(500);
     ready(); return;
@@ -177,6 +194,7 @@
     for (const name of ["Skip", "Start empty"]) press(name);
     await wait(400);
   }
+  await asks();
   location.hash = "home";
   await wait(800);
   ready();

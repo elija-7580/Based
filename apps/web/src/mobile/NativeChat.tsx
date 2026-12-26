@@ -11,7 +11,7 @@ import type { useModel } from "../ai/model.js";
 import { appearanceStore } from "../appearance.js";
 import { jumpToBlock } from "../brain/jump.js";
 import type { BrainChat } from "../brain/runtime.js";
-import { activityOf, blocksOf, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
+import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
 import { ArtifactDock, useShelf } from "../chat/ArtifactWorkspace.js";
@@ -41,6 +41,7 @@ import { relative } from "../shell/format.js";
 import { objectFromLink, routeOfObject } from "../shell/objects.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import type { StoreClient } from "../worker/client.js";
+import { NativeChatRequests } from "./NativeChatRequests.js";
 import { useNativeDraft } from "./nativeDraft.js";
 import { useNativeForm, useNativePicks } from "./nativeForm.js";
 import { nativeRows, sendPart, symbolLead, useNativePart, type NativeApproval, type NativeBlock, type NativeChoice, type NativeNote, type NativePiece, type NativeStep, type NativeTurn, type TurnsPatch } from "./nativeScreens.js";
@@ -370,6 +371,8 @@ export function NativeConversation(p: NativeConversationProps) {
   const turns = useNativeTurns({ s, items: s.loading ? [] : p.items, chat, resumable: p.resumable, title: (id) => client.getState().titles.get(id), actions: p.actions, brain, brainEvents: p.brainEvents, onRetry: p.onRetry,
     onUndo: (id, token) => void controller.undoTool(id, token), onOpenArtifact: showArtifact, onGithub: p.onGithub });
 
+  const wanted = s.loading ? [] : requestsByTurn(p.items).flatMap((ids, i) => { const item = p.items[i]!; return ids.length && item.kind === "assistant" ? [{ turn: item.id, ids, live: s.running && !item.turn.done && i === p.items.length - 1 }] : []; });
+
   const choices = modelChoices(config, undefined, true), value = currentChoice(config, choices), selected = choices.find((r) => r.id === value);
   const active = value === "server" || selected?.level ? undefined : config.activeModel(), thinking = config.thinking(active);
   const pick = (row: ModelRow) => { if (row.connect) p.onSettings(); else if (row.api && (row.id !== value || config.needsApproval())) setPending(row); else applyRow(config, row, active?.ref); };
@@ -445,6 +448,7 @@ export function NativeConversation(p: NativeConversationProps) {
     {/* Was Text ins Feld legt (Bearbeiten, Artefakt überarbeiten, Befehle), schreibt wie überall in das Feld mit dieser Kennung. */}
     <textarea id={p.inputID} hidden aria-hidden="true" tabIndex={-1} value={field.text} onChange={(e) => field.put(e.currentTarget.value)} />
     <span ref={extras}>{p.extras}</span>
+    <NativeChatRequests client={client} page={PAGE} chat={chat} turns={wanted} />
     {pending ? <BasedConfirm open danger={false} title="Allow separate charges?" description={`${pending.label} · ${pending.detail}. This may incur charges outside your subscription. From the next reply, in all chats on this device.`} actionLabel="Use this option"
       onClose={() => setPending(undefined)} onConfirm={() => { const now = modelChoices(config, undefined, true).find((r) => r.id === pending.id); if (now && now.choice?.ref === pending.choice?.ref && now.detail === pending.detail) applyRow(config, now, active?.ref); }} /> : null}
   </>;

@@ -20,7 +20,7 @@ import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMe
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
-import { activityOf, blocksOf, requestIDs, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
+import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
 import { ChatRequests } from "./ChatRequests.js";
 import type { StoreClient } from "../worker/client.js";
 import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, type StepGroup } from "./steps.js";
@@ -409,10 +409,7 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
     ordinals.push(m);
     return m;
   }, 0);
-  // Fragt eine spätere Antwort dasselbe noch einmal („Already asked“), steht die Freigabe nur dort.
-  const claimed = new Set<string>();
-  const requests = client ? items.map((item) => (item.kind === "assistant" ? requestIDs(item.turn) : [])) : [];
-  for (let i = requests.length - 1; i >= 0; i--) requests[i] = requests[i]!.filter((id) => !claimed.has(id) && !!claimed.add(id));
+  const requests = client ? requestsByTurn(items) : [];
   return (
     <StepTitles value={title}>
     <ChatMessageList isStreaming={running} density="compact" emptyState={empty} align="top">

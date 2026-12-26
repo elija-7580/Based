@@ -55,6 +55,8 @@ struct ApprovalModel: Decodable, Equatable {
     let key: String; let who: String; let action: String; let title: String
     let fields: [FieldModel]; let body: String?; let details: [FieldModel]; let note: String?
     let busy: Bool; let checked: Bool; let error: String?; let decide: Bool; let always: Bool?; let open: String?
+    /// Something just changed. For a moment not even "Deny" counts.
+    let hold: Bool?
 }
 
 struct InboxModel: Decodable, Equatable {
@@ -135,7 +137,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, panel, graph, net, start }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, asked, panel, graph, net, start }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -159,6 +161,8 @@ final class ScreenStore {
     /// The conversation with Based, and what was said in it.
     private(set) var chat: ChatModel?
     let turns = ChatTurns()
+    /// What agents asked for in their answers, by answer.
+    private(set) var asked: [String: AskedModel] = [:]
     /// The graph, and apart from it its pages with their places: those only come when they change.
     private(set) var graph: GraphModel?
     private(set) var net: GraphNet?
@@ -211,6 +215,10 @@ final class ScreenStore {
             return empty || compose != nil
         case .chat: if let next = read(ChatModel.self) { chat = next } else { return empty }
         case .turns: if let next = read(TurnsPatch.self) { return turns.take(next) } else { return empty }
+        case .asked:
+            let next = read(AskedPart.self)
+            asked = Dictionary((next?.turns ?? []).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            return empty || next != nil
         case .panel: if let next = read(PanelModel.self) { panels[next.page] = next } else { return empty }
         case .graph: if let next = read(GraphModel.self) { graph = next } else { return empty }
         case .net: if let next = GraphNet(value) { net = next } else { return empty }
@@ -254,6 +262,7 @@ final class ScreenStore {
         case "chat":
             chat = nil
             turns.clear()
+            asked = [:]
         case "panel": panels[id] = nil
         default: lists[id] = nil
         }

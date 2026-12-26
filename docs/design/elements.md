@@ -493,6 +493,7 @@ Artefakt-Vorschau. Am iPad bleibt der erste Start Web.
 | Suche in einer Liste | Lupe vor Zeilen (`text.magnifyingglass`) neben dem Titel; die Lupe allein steht unten und sucht überall |
 | Freigabe bei sehr großer Schrift | Über „Deny“ und „Allow“ steht noch einmal, worum es geht; der Kopf der Karte ist dann weggerollt |
 | Freigabe im Gespräch | Die Karte ersetzt ihren Schritt; geöffnet zeigt die Antwort weiter alle Schritte |
+| Rückfragen eines Agenten im Gespräch | unter seiner Antwort (`RequestCards`), Regeln wie im Web („Rückfragen im Chat“): Beantwortetes je Ergebnis eine Zeile, Seiten für den Papierkorb als eine Karte mit Haken und Knöpfen, die zählen, alles andere je eine Freigabekarte, ab der fünften hinter „Show … more requests“ |
 | Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |
 | Status, Priority, Repeat | Untermenüs im `contextMenu` der Zeile |
 | Board | Spalten nebeneinander auf `phone-panel-well` (Radius 20), rund 82 % breit, die nächste schaut herein; Karten auf `phone-card` (Radius 14), Titel zweizeilig. Karte halten und ziehen: andere Spalte oder andere Stelle; halten ohne Ziehen: ihr Menü. „+“ im Kopf der Spalte legt dort an |

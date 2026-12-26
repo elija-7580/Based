@@ -12,13 +12,13 @@ final class BasedUITests: XCTestCase {
 
     override func setUp() { continueAfterFailure = true }
 
-    /// `mail`: with a mail server that only lives in the app.
-    private func launch(mail: Bool = false, arguments: [String] = []) throws {
+    /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
+    private func launch(mail: Bool = false, asks: Bool = false, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (asks ? "window.basedAsks = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top")
@@ -791,6 +791,44 @@ final class BasedUITests: XCTestCase {
         press(any("chat-model"), "the model")
         pause(1)
         photo("73-model")
+    }
+
+    /// An agent asks under its answer: several pages for the Trash together, what can't be taken back alone.
+    func testRequests() throws {
+        try launch(asks: true)
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        tab("Chat")
+        row("Clearing out old notes")
+        XCTAssertTrue(any("chat-requests").waitForExistence(timeout: 15), "The requests are not under the answer")
+        pause(1.5)
+        photo("74-requests")
+        app.swipeDown(velocity: .slow)
+        pause(0.8)
+        photo("74b-requests-pages")
+        let all = app.buttons["Show all 8 to decide"].firstMatch
+        XCTAssertFalse(app.buttons["Allow all 8"].exists, "Pages out of sight could be allowed")
+        press(all, "Show all 8 to decide")
+        let garden = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Garden sketch")).firstMatch
+        press(garden, "the tick of one page")
+        let allow = app.buttons["Allow 7"].firstMatch
+        XCTAssertTrue(allow.waitForExistence(timeout: 5), "The button does not count")
+        photo("74c-requests-ticks")
+        for _ in 0..<3 where !allow.isHittable { app.swipeUp(velocity: .slow); pause(0.6) }
+        photo("74d-requests-buttons")
+        press(allow, "Allow 7")
+        let moved = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Move 7 pages to the Trash")).firstMatch
+        XCTAssertTrue(moved.waitForExistence(timeout: 20), "No line for what was allowed")
+        pause(1.5)
+        photo("74e-requests-allowed")
+        // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
+        for _ in 0..<2 {
+            let deny = app.buttons["Deny"].firstMatch
+            for _ in 0..<3 where !(deny.exists && deny.isHittable) { app.swipeUp(velocity: .slow); pause(0.6) }
+            press(deny, "Deny")
+            pause(1.5)
+        }
+        XCTAssertFalse(app.buttons["Deny"].exists, "A request is still open")
+        photo("74f-requests-done")
     }
 
     /// Boards with lanes and without a group, a table, and a row that stands for an issue on GitHub.
