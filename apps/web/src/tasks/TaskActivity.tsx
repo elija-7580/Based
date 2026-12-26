@@ -96,12 +96,13 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
       return true;
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; } finally { setBusy(false); }
   };
-  const change = (id: string, body?: string) => {
-    if (!c || busy) return;
+  /** `false`: nicht gespeichert, das Blatt der Hülle bleibt offen. */
+  const change = (id: string, body?: string): Promise<boolean> => {
+    if (!c || busy) return Promise.resolve(false);
     setBusy(true);
     setError(undefined);
-    (body === undefined ? runUndoable(c, { op: "agents", q: { op: "changeTaskComment", id } }, "Comment deleted", load) : c.agents({ op: "changeTaskComment", id, body }))
-      .then(() => { setEditing(undefined); setBusy(false); load(); }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); });
+    return (body === undefined ? runUndoable(c, { op: "agents", q: { op: "changeTaskComment", id } }, "Comment deleted", load) : c.agents({ op: "changeTaskComment", id, body }))
+      .then(() => { setEditing(undefined); setBusy(false); load(); return true; }, (e: unknown) => { setBusy(false); setError(e instanceof Error ? e.message : String(e)); return false; });
   };
   const send = () => void post(commentBody(draft), true);
   const runLine = (it: ActivityItem & { kind: "run" }) => `${it.who} ${STATUS[it.status] ?? it.status}${it.viaComment ? " (asked in a comment)" : ""}`;
@@ -114,8 +115,8 @@ export function TaskActivity({ rowID, readOnly, focusPost, drawn }: RowActivityP
   } : undefined, {
     image: picture, post: (text: string) => post(commentBody(text), false),
     quick: (label: string) => { const q = QUICK.find((x) => x.label === label); return q ? post(`@Main agent ${q.prompt}`, false) : false; },
-    edit: (id: string, text: string) => { if (!readOnly && text.trim()) change(id, commentBody(text)); },
-    remove: (id: string) => { if (!readOnly) change(id); },
+    edit: (id: string, text: string) => !readOnly && !!text.trim() && change(id, commentBody(text)),
+    remove: (id: string) => { if (!readOnly) void change(id); },
     run: (id: string) => { location.hash = "agent-" + id; },
     assign: () => setAssigning(true),
   });

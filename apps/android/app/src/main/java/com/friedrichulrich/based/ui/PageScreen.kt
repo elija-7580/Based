@@ -1,0 +1,412 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+@file:OptIn(ExperimentalFoundationApi::class)
+package com.friedrichulrich.based.ui
+
+import android.content.res.Configuration
+import android.view.ContextThemeWrapper
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.net.toUri
+import androidx.emoji2.emojipicker.EmojiPickerView
+import com.friedrichulrich.based.Haptics
+import com.friedrichulrich.based.MainActivity
+import com.friedrichulrich.based.PageDoc
+import com.friedrichulrich.based.Part
+import com.friedrichulrich.based.R
+import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.model.PageModel
+import com.friedrichulrich.based.model.PageSuggestion
+import com.friedrichulrich.based.wholeLink
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+private val BarTall = 48.dp
+
+/** What stands above the keyboard in place of the suggestions. */
+private enum class Panel { None, Turn, Color, More }
+
+/**
+ * A page with text: title, for a row its properties, the text in one field of Android, and below it what belongs to it. All
+ * of it scrolls as one column, so the field is as tall as its text (PageField.kt).
+ */
+@Composable
+fun PageScreen(shell: Shell, page: String) {
+    val store = shell.store
+    val doc = remember(page) { store.doc(page) }
+    val model = doc.model
+    val name = "page:$page"
+    val open = shell.screen == name
+    val scroll = rememberScrollState()
+    var titleEnd by remember(page) { mutableIntStateOf(200) }
+    val scope = rememberCoroutineScope()
+    val colors = palette
+    val density = LocalDensity.current
+    val room = LocalRoom.current
+    val ink = remember(colors, density) { PageInk(colors, density.density, density.fontScale) }
+    val reach = remember(page) { BringIntoViewRequester() }
+    val titleFocus = remember(page) { FocusRequester() }
+    var panel by remember(page) { mutableStateOf(Panel.None) }
+    var asked by remember(page) { mutableStateOf<Asked?>(null) }
+    var linking by remember(page) { mutableStateOf<PageField.Piece?>(null) }
+    var finding by remember(page) { mutableStateOf(false) }
+    val follow = remember(store) { { link: String ->
+        if (link.startsWith("based:")) store.act(Part.page, "open", link) else MainActivity.visit(shell.context, link.toUri())
+    } }
+
+    BoxWithConstraints(Modifier.fillMaxSize().background(colors.paper).semantics { testTag = "screen-page" }) {
+        val margin = maxOf(20.dp, (maxWidth - 700.dp) / 2)
+        val field = remember(doc, ink) { PageField(shell.context, store, doc, scope, ink, with(density) { margin.roundToPx() }) }
+        DisposableEffect(field) { onDispose { field.close() } }
+        // What stands between the lines (PageThings.kt, PageTable.kt).
+        val tables = remember(field) { PageTables(shell, doc, field) }
+        DisposableEffect(tables) { onDispose { tables.close() } }
+        val things = remember(field) { PageThings(shell, doc, field, tables) }
+        val focuses = LocalFocusManager.current
+        var textTop by remember(page) { mutableIntStateOf(0) }
+        val (screen, high) = with(density) { maxWidth.roundToPx() to maxHeight.roundToPx() }
+        val above = with(density) { (room.top + 12.dp).toPx() }
+        val under = with(density) { 16.dp.toPx() }
+        val side = with(density) { margin.roundToPx() }
+        // Before its words are there, and while it slides past, nobody would take what is written on it.
+        val still = model?.readOnly == true || !open || !field.fed
+        SideEffect {
+            if (field.paddingLeft != side) field.setPadding(side, 0, side, 0)
+            field.follow = follow
+            tables.release = { focuses.clearFocus(true) }
+            field.readOnly = still
+            field.up = { titleFocus.requestFocus() }
+            // The bar covers the top of the column, so the line needs that much air above it.
+            field.moved = { place -> scope.launch { reach.bringIntoView(Rect(0f, place.top - above, 1f, place.bottom + under)) } }
+        }
+        val keys = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+        val writing = field.writing && open
+        val cell = tables.at != null && open
+        val foot = when { writing || finding || cell -> maxOf(keys, room.bottom) + BarTall + 8.dp; else -> keys }
+        // The keyboard has just taken half of the screen: once it stands, the line one writes in must still be seen.
+        LaunchedEffect(foot, writing) { if (writing) { delay(60); field.reveal() } }
+        LaunchedEffect(writing) { if (!writing) panel = Panel.None }
+        // The back gesture puts the keyboard away, and with it the writing.
+        var typed by remember(field) { mutableStateOf(false) }
+        LaunchedEffect(keys > 0.dp, writing || cell) { if (keys > 0.dp && (writing || cell)) typed = true else if (typed && keys == 0.dp) { typed = false; if (writing) field.clearFocus() else if (cell) tables.end() } else if (!writing && !cell) typed = false }
+        LaunchedEffect(model?.readOnly == true || !open) { if (tables.at != null) tables.end() }
+
+        val focus = model?.focus
+        LaunchedEffect(focus, open, field) {
+            if (!open || focus == null || focus.rev == doc.focused) return@LaunchedEffect
+            // The screen is still sliding in.
+            delay(360)
+            doc.focused = focus.rev
+            if (focus.at == "title") titleFocus.requestFocus() else { field.enter(); field.edit("op" to "end") }
+        }
+        SideEffect {
+            things.roll = { place, always ->
+                val from = textTop + place.first
+                // Between the bar above and what lies below. What can be seen already stays where it is, unless somebody asked for it.
+                if (always || from - scroll.value < above || textTop + place.last - scroll.value > high - under) scroll.animateScrollTo((from - above).toInt().coerceAtLeast(0))
+            }
+        }
+        val find = model?.find
+        LaunchedEffect(find, open) { if (open && find != null && find != doc.found) { doc.found = find; finding = true } }
+
+        Column(Modifier.fillMaxSize().padding(bottom = foot).verticalScroll(scroll)) {
+            if (model != null) PageHead(shell, doc, model, !still, titleFocus, margin, { titleEnd = it - with(density) { room.top.roundToPx() } }) { rest -> field.enter(); field.setSelection(0); field.edit("op" to "start", "text" to rest) }
+            model?.notes?.takeIf { it.isNotEmpty() }?.let { PageNotes(shell, it, Modifier.padding(horizontal = margin).padding(bottom = 16.dp)) }
+            doc.fields?.let { fields -> if (fields.fields.isNotEmpty() || fields.failed != null) FieldsView(shell, doc, fields, Modifier.padding(horizontal = margin).padding(bottom = 16.dp), follow) { asked = it } }
+            Box(Modifier.onPlaced { textTop = it.positionInParent().y.toInt() }) {
+                key(field) { AndroidView({ field }, Modifier.fillMaxWidth().bringIntoViewRequester(reach)) }
+                if (field.blank && model?.readOnly != true) Words("Write something…", Modifier.padding(start = margin, top = 3.dp), color = colors.quiet)
+                key(field) { ThingsLayer(shell, things, tables, field, doc, scroll, screen, high) { textTop } }
+            }
+            PageBelow(shell, doc, model, Modifier.padding(horizontal = margin), follow) { asked = it }
+            // The rest of the page belongs to the text: a tap below the last line goes on writing.
+            Box(Modifier.fillMaxWidth().height(room.bottom + if (writing || cell || doc.talk != null) 24.dp else 160.dp).clickable(null, null, !still && doc.talk == null) { field.enter(); field.edit("op" to "end") })
+        }
+
+        if (writing && !finding) Column(Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp)) {
+            val close = { panel = Panel.None }
+            when {
+                doc.suggest.isNotEmpty() -> Suggestions(shell, doc.suggest) { field.edit("op" to "pick", "id" to it) }
+                panel == Panel.Turn -> TurnPanel(shell, field.kind) { field.here("turn", "type" to it); close() }
+                panel == Panel.Color -> ColorPanel(shell) { field.color(it); close() }
+                panel == Panel.More -> Plate { Row(Modifier.padding(6.dp)) {
+                    PanelLine("Duplicate", "plus.square.on.square", Modifier.weight(1f)) { shell.haptics.play(Haptics.Kind.Soft); field.here("duplicate"); close() }
+                    PanelLine("Delete block", "trash", Modifier.weight(1f), palette.danger) { shell.haptics.play(Haptics.Kind.Medium); field.here("delete"); close() }
+                } }
+            }
+            WriteBar(shell, field, panel, { panel = if (panel == it) Panel.None else it }) { linking = field.linked(); if (linking == null) shell.haptics.play(Haptics.Kind.Warning) }
+        }
+        if (cell && !finding) TableBar(shell, tables, doc, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp))
+        key(field) { ThingsHost(shell, things, field, open) }
+        if (finding) FindBar(field, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp)) { finding = false; field.look("") }
+        linking?.let { on -> LinkAsk(on.link, { linking = null }) { address -> linking = null; field.link(on, address) } }
+    }
+    asked?.let { RowSheet(shell, doc, it) { asked = null } }
+    // The bar names the page once its title has gone under it.
+    Follow(shell, name, scroll) { titleEnd }
+}
+
+// Above the text
+
+/** Cover, icon, title and the quiet line below it. */
+@Composable
+private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boolean, focus: FocusRequester, margin: Dp, ends: (Int) -> Unit, left: (String) -> Unit) {
+    val store = shell.store
+    val room = LocalRoom.current
+    var title by remember(doc) { mutableStateOf(TextFieldValue(model.title, TextRange(model.title.length))) }
+    var writing by remember { mutableStateOf(false) }
+    // Who is writing sees what they write; the answers come later than the next key.
+    LaunchedEffect(model.title, writing) { if (!writing && title.text != model.title) title = TextFieldValue(model.title, TextRange(model.title.length)) }
+    var choosing by remember { mutableStateOf(false) }
+    // With keys pressed in a sheet, Android looks for a place for them on the page below: it must not be the title.
+    val window = LocalWindowInfo.current
+    val cover = pictureOf(shell, model.cover)
+    val sign = pictureOf(shell, model.iconImage)
+    val has = model.icon != null || model.iconImage != null
+    if (model.cover != null) Box(Modifier.fillMaxWidth().height(room.top + 124.dp).background(palette.well).clipToBounds()) { cover?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) } }
+    else Spacer(Modifier.height(room.top + 8.dp))
+    Column(Modifier.padding(horizontal = margin).then(if (model.cover != null) Modifier.padding(top = if (has) 0.dp else 16.dp) else Modifier)) {
+        if (has) MenuBox({ listOf(Entry("Change icon", "face.smiling") { choosing = true }, Entry("Remove icon", "trash", danger = true) { store.act(Part.page, "icon", "") }) }, Modifier.offset(y = if (model.cover != null) (-36).dp else 0.dp)) { open ->
+            Box(Modifier.size(72.dp).clickable(null, null, editable, "Change icon", Role.Button, open).semantics { contentDescription = "Page icon"; testTag = "page-icon" }, Alignment.CenterStart) {
+                if (sign != null) Image(sign, null, Modifier.size(64.dp).clip(RoundedCornerShape(12.dp))) else model.icon?.let { Words(it, style = Type.huge.copy(fontSize = 50.sp, lineHeight = 64.sp), lines = 1) }
+            }
+        } else if (editable && writing) Row(Modifier.press { choosing = true }.heightIn(min = 44.dp).semantics { testTag = "page-icon" }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { SignView("face.smiling", size = 18.dp, color = palette.quiet); Words("Add icon", style = Type.sub, color = palette.quiet) }
+        val quiet = palette.quiet
+        // Return leaves the title: what stood behind the caret goes on in the text.
+        fun leave() {
+            val at = title.selection.min
+            val rest = title.text.substring(title.selection.max)
+            title = TextFieldValue(title.text.substring(0, at), TextRange(at))
+            store.act(Part.page, "title", title.text)
+            left(rest)
+        }
+        BasicTextField(title, { next ->
+            val old = title.text
+            val picked = title.selection
+            if (next.text.length == old.length - picked.length + 1 && next.text.getOrNull(picked.min) == '\n') { leave(); return@BasicTextField }
+            // Pasted lines become one title.
+            title = if ('\n' in next.text) next.copy(next.text.replace(Regex("\\s*\\n\\s*"), " ")) else next
+            if (title.text != old) store.act(Part.page, "title", title.text)
+        }, Modifier.fillMaxWidth().focusRequester(focus).focusProperties { canFocus = writing || window.isWindowFocused }.onFocusChanged { writing = it.isFocused }.onGloballyPositioned { ends((it.positionInParent().y + (it.parentLayoutCoordinates?.positionInParent()?.y ?: 0f)).toInt() + it.size.height) }.semantics { contentDescription = "Title"; testTag = "page-title" },
+            editable, textStyle = TitleType.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next), keyboardActions = KeyboardActions { leave() },
+            decorationBox = { inner -> Box { if (title.text.isEmpty()) Words("Untitled", style = TitleType, color = quiet); inner() } })
+        model.detail?.takeIf { it.isNotEmpty() }?.let { Words(it, Modifier.padding(top = 4.dp), Type.sub, palette.quiet, 1) }
+        Spacer(Modifier.height(14.dp))
+    }
+    if (choosing) Choose("Icon", { choosing = false }) {
+        val dark = palette.dark
+        AndroidView({ context ->
+            // The picker takes its colours from the look of the phone. Based may be set to another one.
+            val look = ContextThemeWrapper(context, R.style.Based).apply { applyOverrideConfiguration(Configuration().apply { uiMode = if (dark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO }) }
+            EmojiPickerView(look).apply { emojiGridColumns = 8; setOnEmojiPickedListener { choosing = false; shell.haptics.play(Haptics.Kind.Selection); store.act(Part.page, "icon", it.emoji) } }
+        }, Modifier.fillMaxWidth().height(380.dp).padding(horizontal = 8.dp))
+    }
+}
+private val TitleType = Type.huge
+
+@Composable
+internal fun pictureOf(shell: Shell, source: String?): ImageBitmap? = produceState<ImageBitmap?>(null, source) { value = source?.let { picture(shell.store, Part.page, it) } }.value
+
+// Above the keyboard
+
+/** A surface of its own over the text. */
+@Composable
+internal fun Plate(content: @Composable () -> Unit) =
+    Box(Modifier.fillMaxWidth().padding(bottom = 8.dp).shadow(10.dp, PlateShape, ambientColor = Color.Black.copy(alpha = 0.3f), spotColor = Color.Black.copy(alpha = 0.3f)).background(palette.panel, PlateShape).border(1.dp, palette.raised, PlateShape).clip(PlateShape)) { content() }
+private val PlateShape = RoundedCornerShape(18.dp)
+
+/** What "/" and "@" offer. */
+@Composable
+private fun Suggestions(shell: Shell, rows: List<PageSuggestion>, pick: (String) -> Unit) = Plate {
+    Column(Modifier.heightIn(max = 216.dp).verticalScroll(rememberScrollState())) {
+        rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Soft); pick(row.id) }.heightIn(min = 48.dp).padding(horizontal = 12.dp).semantics { testTag = "page-suggestion" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                LeadView(row.lead)
+                Words(row.title, Modifier.weight(1f, false), lines = 1)
+                row.detail?.let { Words(it, style = Type.sub, color = palette.quiet, lines = 1) }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PanelLine(label: String, symbol: String?, modifier: Modifier, color: Color = palette.text, on: Boolean = false, swatch: Pair<Color, Color>? = null, act: () -> Unit) =
+    Row(modifier.clip(RoundedCornerShape(12.dp)).background(if (on) palette.well else Color.Transparent).press(act = act).heightIn(min = 46.dp).padding(horizontal = 10.dp).semantics { selected = on }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+        if (swatch != null) SwatchView(swatch) else if (symbol == null) Spacer(Modifier.size(20.dp)) else SignView(symbol, size = 20.dp, color = if (color == palette.text) palette.quiet else color)
+        Words(label, style = Type.sub.medium(), color = color, lines = 1)
+    }
+
+private val Kinds = listOf(
+    Triple("text", "Text", "textformat") to "text", Triple("todo", "To-do", "checklist") to "todo", Triple("heading1", "Heading 1", "textformat.size") to "h1", Triple("bulletedList", "Bulleted list", "list.bullet") to "bullet",
+    Triple("heading2", "Heading 2", "textformat.size") to "h2", Triple("numberedList", "Numbered list", "list.number") to "number", Triple("heading3", "Heading 3", "textformat.size") to "h3", Triple("toggle", "Toggle", "chevron.right.circle") to "toggle",
+    Triple("quote", "Quote", "text.quote") to "quote", Triple("callout", "Callout", "exclamationmark.bubble") to "callout", Triple("code", "Code", "chevron.left.forwardslash.chevron.right") to "code",
+)
+
+/** What a line can become, in two columns. The keyboard stays, so the line stays in sight. */
+@Composable
+private fun TurnPanel(shell: Shell, kind: String, turn: (String) -> Unit) = Plate {
+    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(6.dp).semantics { testTag = "page-turn" }) {
+        Kinds.chunked(2).forEach { pair ->
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                pair.forEach { (it, own) -> PanelLine(it.second, it.third, Modifier.weight(1f), on = own == kind) { shell.haptics.play(Haptics.Kind.Selection); turn(it.first) } }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+internal val Colors = listOf("gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red")
+
+@Composable
+private fun ColorPanel(shell: Shell, choose: (String) -> Unit) = Plate {
+    val say = { name: String -> shell.haptics.play(Haptics.Kind.Selection); choose(name) }
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) { Words("Text", Modifier.weight(1f), Type.foot.semi(), palette.quiet); TextButton("Default", style = Type.sub.medium()) { say("") } }
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { Colors.forEach { name -> Swatch(name, "text", { say(name) }) { Words("A", style = Type.strong, color = palette.inks[name] ?: palette.text) } } }
+        Words("Background", style = Type.foot.semi(), color = palette.quiet)
+        Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { Colors.forEach { name -> Swatch(name, "background", { say(name + PageInk.GROUND) }) { Box(Modifier.size(30.dp).background(palette.grounds[name] ?: palette.well, RoundedCornerShape(9.dp)).border(1.dp, palette.raised, RoundedCornerShape(9.dp))) } } }
+    }
+}
+@Composable
+private fun Swatch(name: String, what: String, act: () -> Unit, content: @Composable () -> Unit) = Box(Modifier.press(act = act).size(44.dp).semantics { contentDescription = name.replaceFirstChar(Char::uppercase) + " " + what }, Alignment.Center) { content() }
+
+/** What can be done with the text at the caret. It slides, the way out stays at its end. */
+@Composable
+private fun WriteBar(shell: Shell, field: PageField, panel: Panel, show: (Panel) -> Unit, link: () -> Unit) {
+    val marks = field.marksOn
+    Row(Modifier.fillMaxWidth().height(BarTall).floats().semantics { testTag = "page-bar" }, verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 6.dp)) {
+            @Composable fun tool(symbol: String, label: String, on: Boolean = false, act: () -> Unit) =
+                Box(Modifier.size(46.dp, BarTall).clickable(role = Role.Button) { shell.haptics.play(Haptics.Kind.Soft); act() }.semantics { contentDescription = label; testTag = "page-$label"; selected = on }, Alignment.Center) {
+                    Box(Modifier.size(38.dp, 36.dp).background(if (on) palette.raised else Color.Transparent, RoundedCornerShape(11.dp)), Alignment.Center) { SignView(symbol, size = 21.dp) }
+                }
+            tool("plus", "Insert") { show(Panel.None); field.sign("/") }
+            tool("textformat.size", "Turn into", panel == Panel.Turn) { show(Panel.Turn) }
+            tool("checklist", "To-do", field.kind == "todo") { field.here("turn", "type" to if (field.kind == "todo") "text" else "todo") }
+            tool("bold", "Bold", 'b' in marks) { field.format("b") }
+            tool("italic", "Italic", 'i' in marks) { field.format("i") }
+            tool("underline", "Underline", 'u' in marks) { field.format("u") }
+            tool("strikethrough", "Strikethrough", 's' in marks) { field.format("s") }
+            tool("chevron.left.forwardslash.chevron.right", "Code", 'c' in marks) { field.format("c") }
+            tool("link", "Link", act = link)
+            tool("paintpalette", "Color", panel == Panel.Color) { show(Panel.Color) }
+            tool("decrease.indent", "Outdent") { field.here("outdent") }
+            tool("increase.indent", "Indent") { field.here("indent") }
+            tool("arrow.up", "Move up") { field.here("up") }
+            tool("arrow.down", "Move down") { field.here("down") }
+            tool("at", "Mention") { show(Panel.None); field.sign("@") }
+            tool("arrow.uturn.backward", "Undo") { field.edit("op" to "undo") }
+            tool("arrow.uturn.forward", "Redo") { field.edit("op" to "redo") }
+            tool("ellipsis", "More", panel == Panel.More) { show(Panel.More) }
+        }
+        Box(Modifier.padding(vertical = 12.dp).size(1.dp, 24.dp).background(palette.raised))
+        SignButton("keyboard.chevron.compact.down", "Hide keyboard", Modifier.padding(horizontal = 4.dp), 22.dp) { shell.haptics.play(Haptics.Kind.Soft); field.leave() }
+    }
+}
+
+/** Search in this page: what was found stands out in the text, the arrows lead from one to the next. */
+@Composable
+private fun FindBar(field: PageField, modifier: Modifier, close: () -> Unit) {
+    var words by remember { mutableStateOf("") }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val quiet = palette.quiet
+    Row(modifier.fillMaxWidth().height(BarTall).floats().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        BasicTextField(words, { words = it; field.look(it) }, Modifier.weight(1f).focusRequester(focus).semantics { testTag = "page-find" }, singleLine = true, textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search), keyboardActions = KeyboardActions { field.go(field.hit + 1) }, decorationBox = { inner -> Box { if (words.isEmpty()) Words("Find in page", color = quiet, lines = 1); inner() } })
+        if (words.isNotEmpty()) Words(if (field.hits.isEmpty()) "None" else "${field.hit + 1} of ${field.hits.size}", Modifier.padding(horizontal = 6.dp), Type.sub.digits(), quiet, 1)
+        SignButton("chevron.up", "Previous", size = 20.dp, enabled = field.hits.isNotEmpty()) { field.go(field.hit - 1) }
+        SignButton("chevron.down", "Next", size = 20.dp, enabled = field.hits.isNotEmpty()) { field.go(field.hit + 1) }
+        SignButton("xmark", "Close search", size = 20.dp, act = close)
+    }
+}
+
+@Composable
+private fun LinkAsk(old: String, close: () -> Unit, set: (String) -> Unit) {
+    var address by remember { mutableStateOf(TextFieldValue(old, TextRange(0, old.length))) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val quiet = palette.quiet
+    AlertDialog(close, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { set(wholeLink(address.text)) } }, title = { Words("Link", style = Type.strong) }, containerColor = palette.panel,
+        dismissButton = { Row { if (old.isNotEmpty()) TextButton("Remove link", color = palette.danger) { set("") }; TextButton("Cancel", act = close) } },
+        text = {
+            BasicTextField(address, { address = it }, Modifier.fillMaxWidth().background(palette.well, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 13.dp).focusRequester(focus).semantics { testTag = "page-link" }, singleLine = true, textStyle = Type.body.copy(color = palette.text),
+                cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { set(wholeLink(address.text)) },
+                decorationBox = { inner -> Box { if (address.text.isEmpty()) Words("https://", color = quiet, lines = 1); inner() } })
+        })
+}

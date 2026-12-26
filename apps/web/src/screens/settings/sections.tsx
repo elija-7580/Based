@@ -16,8 +16,8 @@ import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
 import { assetsLabel } from "../../assetBridge.js";
 import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js";
-import { appIdentity, checkForUpdates, isMobileShell, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
-import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
+import { appIdentity, checkForUpdates, isMobileShell, isPhoneApp, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
+import { GIVE_ONCE_URL, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
 import { anyDirtyDraft } from "../../shell/draftGuard.js";
@@ -660,14 +660,20 @@ function DeviceSection({ state }: SettingsSectionProps) {
   );
 }
 
-// Elija 18.11.: Spenden wie auf basednotes.app (GitHub Sponsors); bezahlte Pläne erst nach der Beta ab 1.000 Nutzern.
+// Elija 24.12.: Die App bleibt für alle kostenlos; Geld nur von Firmen, für Support mit Zusage und eine eigene Lizenz.
+// Elija 26.12.: Zum Start wird noch nichts verkauft, deshalb steht es hier als Ankündigung.
+// In der App vom App Store steht davon nichts: Apple erlaubt keine Hinweise auf Käufe und Spenden außerhalb.
 function BillingSection() {
   return (
     <Group>
       <Row label="Current plan" hint="All features included. No card required.">
-        <Value>Free · beta</Value>
+        <Value>Free</Value>
       </Row>
-      <Row label="After the beta" hint={`Paid plans start after beta at ${PAID_PLANS_AT_USERS.toLocaleString("en-US")} users.`} />
+      {isPhoneApp() ? null : (
+        <Row label="For companies" hint="Paid support and a license other than the AGPL are planned, not on sale yet. The app stays free.">
+          <Value>hello@basednotes.app</Value>
+        </Row>
+      )}
     </Group>
   );
 }
@@ -742,6 +748,9 @@ function AboutSection() {
     <Group>
       <Row label={productName()} labelID={id} hint={productBlurb()} />
       <Row label="License" hint="Free software under the GNU Affero General Public License, version 3 or later"><Value>AGPL-3.0 · open source</Value></Row>
+      <Row label="Privacy policy">
+        <Link href="https://basednotes.app/privacy/" target="_blank">basednotes.app/privacy</Link>
+      </Row>
       <Row label="Source code">
         <Link href="https://github.com/elija-7580/Based" target="_blank">github.com/elija-7580/Based</Link>
       </Row>
@@ -977,8 +986,8 @@ export function registerBuiltinSettings() {
     keywords: ["Audit log", "Audit", "History of sign-ins", "Export CSV", "Export JSON", "Security", "Retention", "Keep entries"] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
     keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Sign in with email", "Password", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Backup status", "Last backup"] });
-  registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 20, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
-  registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 30, component: SupportSection,
+  registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 20, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", ...(isPhoneApp() ? [] : ["For companies", "Paid support", "Commercial license"])] });
+  if (!isPhoneApp()) registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 30, component: SupportSection,
     keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });
   registerSettingsSection({ id: "device", page: "account", title: "This device", order: 10, component: DeviceSection, keywords: ["Device ID", "Storage"] });
   registerSettingsSection({ id: "updates", page: "updates", title: "Updates", order: 10, component: UpdatesSection, provides: ["Automatic update checks on or off"], keywords: ["Check for updates", "Check automatically", "Version"] });
@@ -995,5 +1004,5 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "capture-triage", page: "agent-work", title: "Inbox captures", order: 40, ai: true, component: TriageSettings, keywords: ["OCR", "Inbox", "Watch", "Photo", "Screenshots", "Intake"] });
   registerSettingsSection({ id: "background-work", page: "agent-work", title: "Background work", order: 30, ai: true, component: (p: SettingsSectionProps) => <Group><BackgroundWork {...p} /></Group>, keywords: ["Orchestration", "GitHub", "Server", "Webhooks", "Issues", "Sync", "Projects"] });
   registerSettingsSection({ id: "ai-providers", page: "agents", title: "Models and keys", order: 10, ai: true, component: () => <AiSettingsSection />, provides: ["API keys for AI providers", "Permissions"], keywords: ["API keys", "Models", "Providers", "Permissions"] });
-  registerSettingsSection({ id: "about", page: "about", title: "Licenses and source", order: 40, component: AboutSection, keywords: ["License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
+  registerSettingsSection({ id: "about", page: "about", title: "Licenses, privacy and source", order: 40, component: AboutSection, keywords: ["Privacy policy", "Data protection", "License", "Third-party licenses", "Source code", "Fonts", "Icons", "Open source"] });
 }

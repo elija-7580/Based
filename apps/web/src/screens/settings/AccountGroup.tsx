@@ -13,6 +13,7 @@ import { useCompanyLabel, useCompanySignIn } from "../../components/CompanySignI
 import { useSecondFactor } from "../../components/SecondFactor.js";
 import { startCompanySignIn } from "../../shell/companySignIn.js";
 import { Row } from "./parts.js";
+import { DeleteAccount } from "./DeleteAccount.js";
 import { RecoveryCodes, SignOutFailed, sessionKey, useSignInSecurity } from "./SignInSecurity.js";
 
 type Step = "create" | "signin" | "again" | "password" | "codes" | "token-off" | "token-on" | "signout" | "still-in";
@@ -48,6 +49,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [others, setOthers] = useState(true);
+  const [deleting, setDeleting] = useState(false);
 
   // Immer mit der aktuellen Verbindung fragen, und nur die jüngste Antwort gilt: nach „Sign in“ wechselt das Token,
   // eine ältere Anfrage darf den neuen Stand nicht überschreiben.
@@ -83,6 +85,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   if (owner !== session) {
     setOwner(session);
     setStep(undefined);
+    setDeleting(false);
     setLogin(""); setCurrent(""); setPassword(""); setRepeat("");
     setBusy(false);
     setError("");
@@ -194,6 +197,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
           ...security.items,
           {},
           { label: "Sign out", danger: true, onSelect: () => open("signout") },
+          { label: "Delete account…", danger: true, onSelect: () => setDeleting(true) },
         ]} />
       </Row>
     ) : (
@@ -232,6 +236,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
 
     {codes ? <RecoveryCodes codes={codes} twoFactor={security.two?.enabled === true} onClose={() => setCodes(undefined)} /> : null}
     {security.dialogs}
+    {deleting && info.login ? <DeleteAccount server={server} login={info.login} role={info.admin ? "admin" : "owner"} companyOnly={security.company?.only === true} onClose={() => setDeleting(false)} onDeleted={onSignedOut} /> : null}
 
     <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}
       description="This device loses access to the server and stops syncing. Pages already stored here stay."

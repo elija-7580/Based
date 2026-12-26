@@ -4,7 +4,8 @@
 // New-Menü, nicht in den Einstellungen und nicht über alte Links/Tabs. Daten bleiben unberührt: ein vorhandener
 // Meeting-Block wird weiter angezeigt, nur neue lassen sich nicht anlegen.
 //
-// Build-Schalter (vite.config.ts): BASED_CHANNEL=beta → __BASED_CHANNEL__ = "beta". AI hängt zusätzlich am AI-Schalter
+// Build-Schalter (vite.config.ts): BASED_CHANNEL=beta → __BASED_CHANNEL__ = "beta"; BASED_CHANNEL=stable → "stable"
+// („Based Notes“ für alle: zeigt alles wie Based Next, nennt sich aber nicht Beta; docs/releases/README.md). AI hängt zusätzlich am AI-Schalter
 // (shell/ai.ts), der auf beta ganz fehlt.
 //
 // Eine Funktion wieder in die Beta nehmen: Eintrag aus BETA_HIDDEN entfernen (Begründung steht daneben und auf der
@@ -12,10 +13,10 @@
 
 declare const __BASED_CHANNEL__: string | undefined;
 
-export type Channel = "dev" | "beta";
+export type Channel = "dev" | "beta" | "stable";
 
 /** Kanal dieses Builds. Ohne Build-Schalter (Tests, Entwicklung): "dev". */
-export const CHANNEL: Channel = typeof __BASED_CHANNEL__ === "string" && __BASED_CHANNEL__ === "beta" ? "beta" : "dev";
+export const CHANNEL: Channel = typeof __BASED_CHANNEL__ === "string" && (__BASED_CHANNEL__ === "beta" || __BASED_CHANNEL__ === "stable") ? __BASED_CHANNEL__ : "dev";
 
 /** Funktionen, die ein Kanal ausblenden kann. */
 export type GatedFeature = "meetings" | "graph" | "realtimeText" | "coding" | "sharing" | "agentMarks" | "whiteboard" | "fastStart" | "calendar" | "calls" | "customers" | "connections" | "inbox" | "mail" | "drive" | "tasks";
@@ -100,11 +101,11 @@ export function settingsPageVisible(id: string, channel: Channel = CHANNEL): boo
  * Beta heißt sichtbar „Based Notes Beta“. Nur Anzeige – Kennungen (Bundle-ID, Ports, Discovery-Besitzer, Ordner,
  * CLI `based-beta`) stehen in @based/core desktopPlaces und bleiben, damit Tester Daten und Updates behalten.
  */
-export const APP_NAME = CHANNEL === "beta" ? "Based Notes Beta" : "Based";
+export const APP_NAME = CHANNEL === "beta" ? "Based Notes Beta" : CHANNEL === "stable" ? "Based Notes" : "Based";
 
-/** BSD-485/514: Produktname auf der Über-Seite – „Based Notes Beta“ auf beta, sonst „Based Next“. */
+/** BSD-485/514: Produktname auf der Über-Seite – „Based Notes Beta“ auf beta, „Based Notes“ auf stable, sonst „Based Next“. */
 export function productName(channel: Channel = CHANNEL): string {
-  return channel === "beta" ? "Based Notes Beta" : "Based Next";
+  return channel === "beta" ? "Based Notes Beta" : channel === "stable" ? "Based Notes" : "Based Next";
 }
 
 /** BSD-485: Kurzbeschreibung auf der Über-Seite – auf beta ohne Agenten (die gibt es dort nicht). */
@@ -123,14 +124,14 @@ export function workspaceNameHint(channel: Channel = CHANNEL): string {
 /** Feedback 20. 11.: Satz unter „Copy report“ in Diagnostics → Overview; auf beta der Weg zu uns (wie BSD-483).
  *  BSD-646: zuerst „Send to Based“ (⇧⌘B, BSD-632), Mail als zweiter Weg – wie docs/beta/README.md. */
 export function copyReportHint(channel: Channel = CHANNEL): string {
-  return channel === "beta"
+  return channel !== "dev"
     ? "Report a Problem (⇧⌘B) sends it to us in one click with Send to Based. Or copy this report and email it to hello@basednotes.app. It holds the state, hangs and log — never page content."
     : "Copy the report and pass it on. It holds the state, hangs and log — never page content.";
 }
 
 /** BSD-646: Absturzberichte gehen nicht von selbst raus – der Weg zu uns ist „Send to Based“ (⇧⌘B), dann Mail. */
 export function reportSendingHint(channel: Channel = CHANNEL): string {
-  return channel === "beta"
+  return channel !== "dev"
     ? "Crash reports are never sent on their own. To reach us, use Report a Problem (⇧⌘B) → Send to Based, or save the report as a file and email it to hello@basednotes.app."
     : "Not available in this beta yet — save the report as a file or copy it and pass it on.";
 }

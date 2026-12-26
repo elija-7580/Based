@@ -3,7 +3,7 @@
 /* In der iPhone-App zeichnet iOS Leiste, Kopf, Menüs und Rückfragen (mobile/nativeBars.ts). Hier wird ihr Platz im
    Inhalt frei gehalten: Der Inhalt läuft unter beiden durch, wie in jeder App. Die gezeichneten Knöpfe bleiben im DOM,
    denn von ihnen liest die Leiste ab, was es gibt, und sie drückt sie. */
-html[data-native-bars] { --bar-top: env(safe-area-inset-top, 0px); --bar-bottom: env(safe-area-inset-bottom, 0px); }
+html[data-native-bars] { --bar-top: var(--safe-top); --bar-bottom: var(--safe-bottom); }
 html[data-native-bars][data-phone-typing] { --bar-bottom: 0px; }
 html[data-native-bars] .shell[data-phone] { padding-block: 0; }
 html[data-native-bars] .shell[data-phone] .panel::after { content: ""; flex: none; height: calc(var(--bar-bottom) + var(--space-2)); }
@@ -35,7 +35,7 @@ html[data-native-bars] .shell[data-phone] .panel:has(.inbox[data-open]) .area-to
 /* Rollt ein Schritt des Einstiegs, bleibt hinter der Uhr ein Streifen in der Farbe des Tischs. Er gehört dem Tisch, der auch
    im Dunkeln hell bleibt. */
 html[data-native-bars] .shell[data-phone] .welcome .desk { z-index: 1; }
-html[data-native-bars] .shell[data-phone] .welcome .desk::after { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); background: var(--desk); pointer-events: none; }
+html[data-native-bars] .shell[data-phone] .welcome .desk::after { content: ""; position: fixed; inset: 0 0 auto; height: var(--safe-top); background: var(--desk); pointer-events: none; }
 /* Was nach oben rollt, verblasst hinter Uhr und Knöpfen, wie bei Apple. Hinter einem Blatt fehlt der Kopf, dann endet
    der Rand unter der Uhr. */
 html[data-native-bars] .shell[data-phone]::before { content: ""; position: fixed; z-index: 6; inset: 0 0 auto; height: var(--bar-top); pointer-events: none; background: linear-gradient(var(--bg) 65%, transparent); }
