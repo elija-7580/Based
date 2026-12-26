@@ -68,6 +68,10 @@ for (const [width, height] of [[390, 844], [430, 932], [900, 600], [1280, 820], 
             return result;
           };
         });
+        // Der allererste Start lädt nach dem ersten Bild weiter (features.ts, Aufnahme, Wiedergabe). Ohne Netz geht, was
+        // geladen ist: also erst fertig laden lassen. Bricht es mittendrin ab, prüft das start-hang.spec.ts.
+        await page.waitForLoadState("networkidle");
+        await page.evaluate(() => (globalThis as unknown as { __based: { client: { agents(cmd: { op: string }): Promise<unknown> } } }).__based.client.agents({ op: "snapshot" }));
         await ctx.setOffline(true);
         const shortcut = "Control+Alt+Shift+m";
         if (browserName === "webkit" && await page.evaluate(() => typeof MediaRecorder === "undefined")) {

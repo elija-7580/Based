@@ -27,7 +27,8 @@ import {
 } from "@based/brain/home";
 import { agentName, githubIssueRowID, inboxRows, isRunFinished, toMs, type AgentSnapshot, type SkillRecord, type TaskAssignees } from "@based/brain";
 import { asSplit } from "../shell/newTabIntent.js";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
+import { sameHome } from "../home/sameHome.js";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { useBackStep } from "../shell/backSteps.js";
 import { calendarStore } from "../calendar/store.js";
@@ -80,6 +81,7 @@ import { PageTile } from "../components/PageTile.js";
 import type { Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
+import { reuse } from "../worker/reuse.js";
 import { BasedButton, BasedEmpty, BasedJumpCard, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
 import { homeVisit, recentPages, startPage, WELCOME_TITLE } from "../shell/storage.js";
@@ -87,7 +89,8 @@ import { PagePickerDialog } from "../components/MoveDialog.js";
 
 // Back should return to the same section. A new Home history entry starts on Pages.
 const sections = new WeakMap<Route, string>();
-interface Props {
+const NO_CALENDARS: ReturnType<ReturnType<typeof calendarStore>["getState"]>["writable"] = [];
+export interface HomeProps {
   entry?: Route;
   client: StoreClient;
   state: ShellState;
@@ -121,13 +124,17 @@ function keysBlocked(e: KeyboardEvent): boolean {
   return !!openOverlay(document, "[role=menu], [role=dialog]", "dialog[open]");
 }
 
-export const Home = guarded("Home", HomeContent);
+/**
+ * Neu gezeichnet wird Home nur für das, was es zeigt. Die Hülle zeichnet bei jeder Meldung des Stores (Sync-Stand,
+ * Chats, Dateien, Hinweise); mehrere hundert Zeilen und Knöpfe von Home hängen nicht daran, vom Status nur, ob man schreiben darf.
+ */
+export const Home = memo(guarded("Home", HomeContent), sameHome);
 /** Ein erledigter Eintrag von Home und sein Rückweg in der Datenbank. */
 interface Settled { it: HomeItem; step?: string | undefined; marked?: boolean }
 /** Was kurz nacheinander erledigt wurde: eine Meldung, ein ⌘Z. */
 interface Streak { items: Settled[]; work: Promise<unknown>; undo?: () => Promise<void> }
 
-function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind, commands }: Props) {
+function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate, onNewPage, onNewDatabase, onImport, onQuickFind, commands }: HomeProps) {
   const media = useMemo(() => window.matchMedia(PHONE_LAYOUT_QUERY), []);
   const phone = useSyncExternalStore(useCallback((notify) => {
     media.addEventListener("change", notify);
@@ -210,24 +217,38 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, []);
+  // Ändert sich an den Agenten etwas, kann sich auch an ihren Aufgaben etwas geändert haben. Das erste Eintreffen ist
+  // keine Änderung: die Abfragen unten gehen beim Start zusammen mit der nach den Agenten hinaus.
+  const agentsSeen = useRef({ snap: state.agents, changes: 0 });
+  if (agentsSeen.current.snap !== state.agents) {
+    agentsSeen.current = { snap: state.agents, changes: agentsSeen.current.changes + (agentsSeen.current.snap ? 1 : 0) };
+  }
+  const agentChanges = agentsSeen.current.changes;
   useEffect(() => {
     if (!state.ready) return;
     let live = true;
     const w = briefWindow(Date.now());
-    client.agents<ProjectsWork>({ op: "projectsWork" }).then((x) => { if (live) setProjectWork(x); }, () => undefined);
-    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks(), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined)]).then(([a, b, o, t]) => {
+    const work = client.agents<ProjectsWork>({ op: "projectsWork" }).catch(() => undefined);
+    Promise.all([client.dueItems(w.fromMs, w.todayMs - 1), client.dueItems(w.todayMs, w.toMs), client.openTasks(), client.openTodos(todosOpen ? TODOS_OPEN_LIMIT : undefined)]).then(async ([a, b, o, t]) => {
+      const x = await work; // alles auf einmal zeigen
       if (!live) return;
-      setBriefDue({ items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT });
-      setOpenTasks(o);
-      setOpenTodos(t);
+      if (x) setProjectWork((was) => reuse(was, x));
+      setBriefDue((was) => reuse(was, { items: [...a, ...b], capped: a.length >= DUE_LIMIT || b.length >= DUE_LIMIT }));
+      setOpenTasks((was) => reuse(was, o));
+      setOpenTodos((was) => reuse(was, t));
     }, () => undefined);
     return () => { live = false; };
-  }, [state.ready, client, minute, state.titles, state.outline, dueRev, state.agents?.projects, todosOpen]);
+  }, [state.ready, client, minute, state.titles, state.outline, dueRev, agentChanges, todosOpen]);
   const brief = useMemo(() => morningBrief(briefDue.items, now), [briefDue, hour]); // `now` tickt sekündlich; der Überblick ändert sich höchstens stündlich
 
   // Termine aus den verbundenen Kalendern (der Speicher holt höchstens alle zehn Minuten neu)
   const calendar = calendarStore();
-  const cal = useSyncExternalStore(calendar.subscribe, calendar.getState);
+  // Nur was Home zeigt: „lädt gerade“ und der Stand der Abos zeichnen Home nicht neu.
+  const cal = {
+    loaded: useSyncExternalStore(calendar.subscribe, () => calendar.getState().loaded),
+    events: useSyncExternalStore(calendar.subscribe, () => calendar.getState().events),
+    writable: useSyncExternalStore(calendar.subscribe, () => event ? calendar.getState().writable : NO_CALENDARS), // nur der Dialog fragt danach
+  };
   useEffect(() => { void calendar.refresh(); }, [calendar, minute]);
 
   const excluded = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
@@ -315,7 +336,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   useEffect(() => {
     if (!state.ready || !available) return;
     let alive = true;
-    void new BrainClient(client).skills().then((list) => { if (alive) setSkills(list); }, () => undefined);
+    void new BrainClient(client).skills().then((list) => { if (alive) setSkills((was) => reuse(was, list)); }, () => undefined);
     return () => { alive = false; };
   }, [client, state.ready, available]);
   const slashCommands = useMemo(() => homeCommands(commands ?? [], skills), [commands, skills]);

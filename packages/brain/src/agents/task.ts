@@ -13,18 +13,12 @@
 import { z } from "zod";
 import { jsonValue } from "@based/core";
 import type { ValidPlan } from "./plan.js";
+import { isFinished, needsUser, needsWork, TASK_STATES, type TaskState } from "./taskState.js";
 
 export const TASK_TYPE = "agentTask";
 
-export const TASK_STATES = ["received", "understanding", "question", "proposal", "executing", "delegated", "done", "failed", "filed", "undone"] as const;
-export type TaskState = (typeof TASK_STATES)[number];
-
-/** Endzustände (laufen nicht von selbst weiter). */
-export const isFinished = (s: TaskState) => s === "done" || s === "failed" || s === "filed" || s === "undone";
-/** Zustände, in denen der Runner weiterarbeitet (nach Neustart: fortsetzen). */
-export const needsWork = (s: TaskState) => s === "received" || s === "understanding" || s === "executing";
-/** Wartet auf den Nutzer („Needs you“). */
-export const needsUser = (s: TaskState) => s === "question" || s === "proposal";
+export { isFinished, needsUser, needsWork, TASK_STATES };
+export type { TaskState };
 
 export type Decision = "auto" | "propose" | "ask" | "deny";
 

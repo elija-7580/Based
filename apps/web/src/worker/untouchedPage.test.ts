@@ -17,6 +17,7 @@ async function setup() {
   const host = new StoreHost({ post: () => undefined, open: async ({ device }) => ({ ...openWorkspace(db, { device }), persistent: true }), defer: (fn) => fn() });
   hosts.push(host);
   await host.init(undefined, undefined, undefined);
+  await host.loadFeatures(); // `trashUntouched` fragt das Brain, das erst nach dem Start nachkommt
   const store = host.ws!.store;
   return {
     host, store,

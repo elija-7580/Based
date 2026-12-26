@@ -174,28 +174,124 @@ export function memoryKV(): SecretKV & { map: Map<string, unknown> } {
   };
 }
 
-/** IndexedDB „based-secrets“, ein Objektspeicher „kv“. */
-export function indexedDBKV(name = "based-secrets"): SecretKV {
+export interface IndexedDBKVOptions {
+  factory?: IDBFactory;
+  /** So lange (ms) darf eine Antwort dauern, bevor noch einmal gefragt wird. */
+  answerMs?: number;
+  /** So oft wird gefragt, bevor es als gescheitert gilt. */
+  tries?: number;
+  /** Gibt es die Datenbank womöglich noch nicht? Dann erst nachsehen, statt sie zum Lesen anzulegen. */
+  mayBeMissing?: () => boolean;
+}
+
+/** Die Verbindung zur Datenbank ist weg oder antwortet nicht (WebKit: „Connection to Indexed Database server lost“). */
+const connectionLost = (e: unknown) => /^(InvalidStateError|UnknownError|TimeoutError)$/.test(String((e as { name?: unknown } | null)?.name));
+const noAnswer = () => Object.assign(new Error("IndexedDB did not answer"), { name: "TimeoutError" });
+
+/**
+ * IndexedDB „based-secrets“, ein Objektspeicher „kv“.
+ *
+ * Der Start wartet auf diese Datei (Sync-Server), deshalb darf sie ihn nie aufhalten: WebKit lässt `open` vereinzelt
+ * ohne jedes Ereignis liegen und verliert Verbindungen, wenn sein Speicherprozess neu startet. Kommt keine Antwort, wird
+ * noch einmal gefragt, und die erste Antwort gilt – eine nur langsame Platte (alles wartet auf fsync) verliert dadurch
+ * nichts. Eine verlorene Verbindung wird neu geöffnet, ein Fehlschlag nicht für die ganze Sitzung gemerkt.
+ */
+export function indexedDBKV(name = "based-secrets", opts: IndexedDBKVOptions = {}): SecretKV {
+  const factory = () => opts.factory ?? indexedDB;
+  const answerMs = opts.answerMs ?? 3000;
+  let tries = opts.tries ?? 4;
   let opened: Promise<IDBDatabase> | undefined;
-  const db = () =>
-    (opened ??= new Promise<IDBDatabase>((resolve, reject) => {
-      const req = indexedDB.open(name, 1);
-      req.onupgradeneeded = () => req.result.createObjectStore("kv");
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error ?? new Error("IndexedDB"));
-    }));
-  const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
-    const d = await db();
-    return new Promise<T>((resolve, reject) => {
-      const tx = d.transaction("kv", mode);
-      const req = fn(tx.objectStore("kv"));
-      tx.oncomplete = () => resolve(req.result);
-      tx.onerror = () => reject(tx.error ?? new Error("IndexedDB"));
-      tx.onabort = () => reject(tx.error ?? new Error("IndexedDB"));
-    });
+
+  const open = () => new Promise<IDBDatabase>((resolve, reject) => {
+    let asked = 0;
+    let waiting = 0;
+    let done = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const finish = (run: () => void) => { done = true; clearTimeout(timer); run(); };
+    const failed = (e: unknown) => {
+      waiting -= 1;
+      if (done || waiting > 0) return;
+      clearTimeout(timer);
+      if (asked < tries) timer = setTimeout(ask, 150);
+      // Gibt es hier gar kein IndexedDB (manche privaten Fenster), nicht bei jedem Lesen wieder warten.
+      else { tries = 1; finish(() => reject(e instanceof Error ? e : new Error("IndexedDB"))); }
+    };
+    const ask = () => {
+      asked += 1;
+      waiting += 1;
+      timer = setTimeout(() => (asked < tries ? ask() : finish(() => reject(noAnswer()))), answerMs);
+      let req: IDBOpenDBRequest;
+      try { req = factory().open(name, 1); } catch (e) { failed(e); return; }
+      req.onupgradeneeded = () => { if (!req.result.objectStoreNames.contains("kv")) req.result.createObjectStore("kv"); };
+      req.onsuccess = () => {
+        const d = req.result;
+        if (done) { d.close(); return; }
+        finish(() => resolve(d));
+      };
+      req.onerror = () => failed(req.error ?? new Error("IndexedDB"));
+    };
+    ask();
+  });
+
+  const db = (): Promise<IDBDatabase> => {
+    if (opened) return opened;
+    const p = (opened = open());
+    const forget = () => { if (opened === p) opened = undefined; };
+    p.then((d) => {
+      d.onclose = forget;
+      d.onversionchange = () => { forget(); d.close(); };
+    }, forget);
+    return p;
   };
+
+  const once = <T>(d: IDBDatabase, mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>) => new Promise<T>((resolve, reject) => {
+    const tx = d.transaction("kv", mode);
+    const req = fn(tx.objectStore("kv"));
+    // Nur Lesen hat eine Frist: ein Schreiben, das noch unterwegs ist, darf ein späteres nie überholen.
+    const timer = mode === "readonly" ? setTimeout(() => reject(noAnswer()), answerMs) : undefined;
+    const end = (run: () => void) => { clearTimeout(timer); run(); };
+    tx.oncomplete = () => end(() => resolve(req.result));
+    tx.onerror = () => end(() => reject(tx.error ?? new Error("IndexedDB")));
+    tx.onabort = () => end(() => reject(tx.error ?? new Error("IndexedDB")));
+  });
+  const run = async <T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> => {
+    for (let round = 1; ; round++) {
+      const p = db();
+      const d = await p;
+      try {
+        return await once(d, mode, fn);
+      } catch (e) {
+        if (round >= 3 || !connectionLost(e)) throw e;
+        if (opened === p) opened = undefined;
+        // `close` wartet auf laufende Transaktionen, bricht also nichts ab, was noch ankommt.
+        try { d.close(); } catch { /* schon zu */ }
+      }
+    }
+  };
+
+  let looked: { at: number; absent: Promise<boolean> } | undefined;
+  /** Wer nie einen Server oder Schlüssel gespeichert hat, hat keine Datenbank. Sie nur zum Lesen anzulegen kostet in
+   *  WebKit rund 20 fsync, und der Start wartet darauf (300 ms je fsync: 23 s leeres Fenster, 25.12.2026). Bleibt die
+   *  Antwort aus, länger warten als bei `open`: das stünde in derselben Schlange und täte noch mehr. */
+  const missing = async (): Promise<boolean> => {
+    if (opened || !opts.mayBeMissing?.()) return false;
+    // Der Start liest mehrere Schlüssel nacheinander: einmal fragen genügt. Speichert inzwischen dieses Fenster, ist
+    // `opened` gesetzt; speichert ein anderes, sagt es `mayBeMissing`.
+    if (!looked || Date.now() - looked.at > 2000) looked = { at: Date.now(), absent: look() };
+    return (await looked.absent) && !opened;
+  };
+  const look = async (): Promise<boolean> => {
+    const f = factory();
+    if (typeof f.databases !== "function") return false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<undefined>((r) => { timer = setTimeout(() => r(undefined), answerMs * tries); });
+    const list = await Promise.race([f.databases().catch(() => undefined), late]);
+    clearTimeout(timer);
+    return !!list && !list.some((d) => d.name === name);
+  };
+
   return {
-    get: (k) => run("readonly", (s) => s.get(k)),
+    get: async (k) => ((await missing()) ? undefined : run("readonly", (s) => s.get(k) as IDBRequest<unknown>)),
     add: async (k, v) => void (await run("readwrite", (s) => s.add(v, k))),
     set: async (k, v) => void (await run("readwrite", (s) => s.put(v, k))),
     delete: async (k) => void (await run("readwrite", (s) => s.delete(k))),

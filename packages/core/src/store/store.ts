@@ -73,6 +73,11 @@ export interface LazyPersistence {
   loadChildren(parents: readonly string[]): Block[];
   /** Alle Blöcke, deren ID `skip` nicht kennt (der Rest, wenn doch alles gebraucht wird). */
   loadRemaining(skip: (id: string) => boolean): Block[];
+  /**
+   * Wie `loadRemaining`, aber nur das nächste Stück hinter `after` (zuerst 0), etwa `limit` Zeilen; `next` ist die
+   * Stelle für den nächsten Aufruf, am Ende fehlt es. Was zwischen den Aufrufen geschrieben wird, liegt im Speicher.
+   */
+  loadRemainingChunk?(after: number, limit: number, skip: (id: string) => boolean): { blocks: Block[]; next: number | undefined };
   /** Zahl der gespeicherten Blöcke. */
   countBlocks(): number;
   /**
@@ -142,6 +147,8 @@ export class MemoryPersistence implements Persistence {
     loadBlocks: (ids) => ids.flatMap((id) => { const r = this.records.get(keyOf("block", id)); return r?.kind === "block" ? [cloneRecord(r.data)] : []; }),
     loadChildren: (parents) => { const set = new Set(parents); return [...this.storedBlocks()].filter((b) => set.has(b.parent)).map((b) => cloneRecord(b)); },
     loadRemaining: (skip) => [...this.storedBlocks()].filter((b) => !skip(b.id)).map((b) => cloneRecord(b)),
+    // In einem Zug (Tests): die Reihenfolge der Einträge ist hier keine feste Stelle, an der es weitergehen könnte.
+    loadRemainingChunk: (_after, _limit, skip) => ({ blocks: this.lazy.loadRemaining(skip), next: undefined }),
     countBlocks: () => { let n = 0; for (const _ of this.storedBlocks()) n += 1; return n; },
     scanBlocks: (containing, each, opts) => {
       const fold = (s: string) => (opts?.ignoreCase ? s.toLowerCase() : s);
@@ -455,6 +462,12 @@ export interface StoreOptions {
   lazy?: boolean;
 }
 
+/** Geschwister nach (sk, id), wie `compareSiblings` – mit den Blöcken in der Hand, ohne sie je Vergleich nachzuschlagen. */
+function sortedIDs(group: Block[]): string[] {
+  if (group.length > 1) group.sort((a, b) => (a.sk !== b.sk ? (a.sk < b.sk ? -1 : 1) : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return group.map((b) => b.id);
+}
+
 // ref 877d0d31defd
 export class WorkspaceStore {
   readonly blocks = new BlockMap();
@@ -593,6 +606,11 @@ export class WorkspaceStore {
     for (const r of initial ?? opts.persistence?.loadAll() ?? []) {
       if (r.kind === "workspace") {
         if (!ws || r.data.id === WORKSPACE_ID) ws = r.data;
+      } else if (r.kind === "block") {
+        // Ohne `_set`: das sortierte jeden Block einzeln in seine Kinderliste ein, und gleich danach entstehen alle
+        // Listen in einem Durchgang (`rebuildChildIndex`).
+        this.blocks.set(r.data.id, r.data);
+        this.trackSkeleton(r.data);
       } else this._set(r);
       // Die Uhr setzt hinter dem Gespeicherten fort: eine lokale Änderung ist sonst (gleiche Millisekunde, zurück
       // gestellte Systemuhr) älter gestempelt als der Stand, den sie ändert, und verliert gegen dessen Wiederkehr.
@@ -711,14 +729,51 @@ export class WorkspaceStore {
     const source = this.lazySource;
     if (!source) return;
     for (const b of source.loadRemaining((id) => this.blocks.peek(id) !== undefined || this.gone.has(id))) this.adopt(b);
+    this.finishLoading();
+    this.rebuildChildIndex();
+    this.fullLoads += 1;
+    this.onFullLoad?.(why);
+  }
+
+  private finishLoading(): void {
     this.lazySource = undefined;
     this.blocks.source = undefined;
     this.loadedParents.clear();
     this.strays.clear();
     this.gone.clear();
-    this.rebuildChildIndex();
-    this.fullLoads += 1;
-    this.onFullLoad?.(why);
+  }
+
+  /** Wie weit `loadMore` in der Datei ist; `undefined`: alles gelesen, es fehlen nur noch Kinderlisten. */
+  private restAt: number | undefined = 0;
+  /**
+   * Den Rest im Hintergrund holen: je Aufruf ein Stück von etwa `limit` Blöcken. `true`: alles liegt im Speicher, der
+   * Store ist wie ohne Laden nach Bedarf. Dazwischen darf beliebig gelesen und geschrieben werden: Was schon im Speicher
+   * liegt oder hier entfernt wurde, übergeht das Nachladen; Geändertes liegt immer schon im Speicher. Eine Kinderliste
+   * ist weiter ganz da oder gar nicht; erst wenn alle Blöcke da sind, entstehen die fehlenden. Zählt nicht als `fullLoads`.
+   */
+  loadMore(limit = 512): boolean {
+    const source = this.lazySource;
+    if (!source) return true;
+    if (this.restAt !== undefined) {
+      if (!source.loadRemainingChunk) return false;
+      const { blocks, next } = source.loadRemainingChunk(this.restAt, limit, (id) => this.blocks.peek(id) !== undefined || this.gone.has(id));
+      for (const b of blocks) if (this.adopt(b)) this.stray(b);
+      this.restAt = next;
+      return false;
+    }
+    // Jeder Block ohne fertige Kinderliste wartet in `strays`; jetzt sind es alle Kinder dieser Eltern.
+    let n = 0;
+    for (const [parent, ids] of this.strays) {
+      if (n >= limit) return false;
+      n += ids.size + 1;
+      const group: Block[] = [];
+      for (const id of ids) { const b = this.blocks.peek(id); if (b?.parent === parent) group.push(b); }
+      if (group.length > 0) this.childIndex.set(parent, sortedIDs(group));
+      this.loadedParents.add(parent);
+      this.strays.delete(parent);
+    }
+    this.finishLoading();
+    return true;
   }
 
   /**
@@ -1066,12 +1121,13 @@ export class WorkspaceStore {
   private rebuildChildIndex() {
     this.pending.clear();
     this.childIndex.clear();
+    const groups = new Map<string, Block[]>();
     for (const b of this.blocks.loaded()) {
-      const list = this.childIndex.get(b.parent) ?? [];
-      list.push(b.id);
-      this.childIndex.set(b.parent, list);
+      const group = groups.get(b.parent);
+      if (group) group.push(b);
+      else groups.set(b.parent, [b]);
     }
-    for (const list of this.childIndex.values()) list.sort((x, y) => this.compareSiblings(x, y));
+    for (const [parent, group] of groups) this.childIndex.set(parent, sortedIDs(group));
   }
 
   // MARK: Transaktionen

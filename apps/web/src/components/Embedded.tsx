@@ -2,7 +2,8 @@
 // bearbeitbare Seite auf einem Board. Beide öffnen ihre eigene Replik der Seite (wie PageView) und zeigen den
 // Editor bzw. die Board-Fläche der App. Tiefe begrenzt: ein Board in einer Seite in einem Board … endet nach zwei Stufen.
 import { createContext, useContext, useEffect, useState, useSyncExternalStore } from "react";
-import { BoardView, type BoardEmbed } from "@based/editor";
+import type { BoardEmbed } from "@based/editor";
+import { BoardView } from "./viewParts.js";
 import type { WorkspaceStore } from "@based/core";
 import { assets } from "../assetBridge.js";
 import { slots } from "../slots.js";

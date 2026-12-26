@@ -999,7 +999,11 @@ describe("Whiteboard für Agenten", () => {
     expect(second).toContain("0 added, 1 changed, 2 removed");
     expect(second).toContain("no such page");
     expect(second).toContain("not understood");
-    expect(ok("read_board", { page_id: board })).toBe(`${a} note "renamed" @0,0 168x150 {agent}`);
+    // Eine Kennung ist so lang, wie sie zum Unterscheiden sein muss: Gleichen sich zwei zufällige IDs am Anfang, ist
+    // sie nach dem Löschen kürzer als vorher (CI 25.12.2026: `8cf64`, danach `8cf6`).
+    const [left, short] = /^(\w+) note "renamed" @0,0 168x150 \{agent\}$/.exec(ok("read_board", { page_id: board })) ?? [];
+    expect(left).toBeDefined();
+    expect(a!.startsWith(short!)).toBe(true);
     expect(store.children("b:" + board)).toHaveLength(1);
   });
   it("Elija 18.11.: Dateien aus dem Workspace wählen und aufs Board legen; Farben, Zeichnen, Hintergrund", () => {

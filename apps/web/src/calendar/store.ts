@@ -12,6 +12,7 @@ import { isTauri } from "../desktop.js";
 import { localServer } from "../desktop/localServer.js";
 import { sharedAccounts, SharedRequestError, type SharedAccountsClient } from "../connections/shared.js";
 import { secretVault, syncConfig } from "../shell/storage.js";
+import { reuse } from "../worker/reuse.js";
 
 /** `paused` (Verbindungen-Seite): das Abo bleibt, wird aber nicht geholt und zeigt keine Termine. */
 export interface CalendarLink { id: string; name: string; url: string; paused?: boolean }
@@ -156,7 +157,11 @@ export class CalendarStore {
     const calendars = this.all().map((l): CalendarInfo => ({ id: l.id, name: l.name, host: "shared" in l ? l.host : hostOf(l.url), ...("shared" in l ? { place: "everywhere" } : offered ? { place: "device" } : {}), ...(l.paused ? { paused: true } : {}), ...this.status.get(l.id) }));
     const range = agendaWindow(this.now());
     const events = [...this.active().flatMap((l) => this.byCalendar.get(l.id) ?? []), ...this.extra, ...this.workspace.filter((e) => e.startMs < range.toMs && e.endMs > range.fromMs)].sort((a, b) => a.startMs - b.startMs || a.title.localeCompare(b.title));
-    this.state = { ...this.state, ...patch, calendars, events };
+    // Beim Start melden sich Abos, Konten und Workspace nacheinander, meist mit demselben Stand: Gleiches behält seine
+    // Objekte, und ein ganz gleicher Stand meldet nichts.
+    const next = reuse(this.state, { ...this.state, ...patch, calendars, events });
+    if (next === this.state) return;
+    this.state = next;
     for (const fn of this.listeners) fn();
   }
 

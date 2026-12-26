@@ -3,17 +3,16 @@
 // pro offener Seite, auf dem Editor und Lese-Ansicht arbeiten. Lokale Änderungen der Replik gehen an den Worker
 // (der sie speichert und synct), Änderungen aus dem Worker kommen als `pageChanges` zurück.
 import {
-  recordKey,
-  WorkspaceStore,
   type GraphFilter,
   type LibraryItem,
   type Outline,
-  type Persistence,
-  type RecordKeyString,
   type WireRecord,
 } from "@based/core";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
+import type { PageReplica } from "./pageReplica.js";
+export type { PageReplica } from "./pageReplica.js";
 import { LayeredMap } from "./titleMap.js";
+import { reuse } from "./reuse.js";
 import type { ExportFile, PageExportFormat, HTMLExportChoice, ImportSummary, PrintDocument, WorkspaceExportFormat } from "./interop.js";
 import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
 import type { CallsQuery } from "./calls.js";
@@ -65,7 +64,14 @@ function isWrite(req: Request): boolean {
   return !(req.type === "command" && typeof op === "string" && READ_COMMANDS.has(op));
 }
 
+/** Die Einträge mit Titel, ohne Zwischenliste (beim Start sind es alle des Workspace). */
+function* titled(titles: Record<string, string>): Generator<[string, string]> {
+  for (const id in titles) if (titles[id]) yield [id, titles[id]];
+}
+
 const SLOW_REQUEST_MS = 1000;
+/** So lange sammelt der Client beim Öffnen Meldungen für ein gemeinsames Zeichnen (`ready` wartet nicht darauf). */
+const OPENING_MS = 50;
 const now = () => globalThis.performance?.now() ?? Date.now();
 /** BSD-418: Name einer Anfrage für die Hänger-Analyse – Art und Operation, nie Inhalte. */
 export function requestName(req: Request): string {
@@ -112,6 +118,8 @@ export class StoreClient {
     for (const p of this.pending.values()) p.reject(new RequestCancelled());
     this.pending.clear();
     this.writes.clear();
+    if (this.soon !== undefined) clearTimeout(this.soon);
+    this.soon = undefined;
     this.checkSettled();
   }
 
@@ -137,7 +145,7 @@ export class StoreClient {
     for (const id of [...this.writes].sort((a, b) => a - b)) {
       const req = this.pending.get(id)?.req;
       if (req?.type !== "applyLocal" || req.derived) continue;
-      for (const r of req.upserts) byKey.set(recordKey(r), r);
+      for (const r of req.upserts) byKey.set(`${r.kind}:${r.data.id}`, r);
     }
     if (byKey.size === 0) return 0;
     const text = JSON.stringify({ v: 1, at: Date.now(), upserts: [...byKey.values()] });
@@ -208,8 +216,34 @@ export class StoreClient {
   };
 
   private set(patch: Partial<ShellState>) {
+    const opening = !this.state.ready && !patch.ready && patch.error === undefined;
     this.state = { ...this.state, ...patch };
+    if (opening) this.notifySoon();
+    else this.notify();
+  }
+
+  private notify() {
+    if (this.soon !== undefined) clearTimeout(this.soon);
+    this.soon = undefined;
     for (const fn of this.listeners) fn();
+  }
+
+  private soon: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * Beim Öffnen schickt der Worker Struktur, Titel, Status und die Antwort auf `init` direkt hintereinander. Jede
+   * Nachricht einzeln gemeldet zeichnete die ganze Hülle vier- bis fünfmal neu, bevor sie zu gebrauchen ist. Bis
+   * `ready` wartet die Meldung deshalb einen Augenblick auf die nächsten (`getState` hat jede sofort); `ready` und
+   * Fehler melden gleich.
+   */
+  private notifySoon() {
+    this.soon ??= setTimeout(() => { this.soon = undefined; this.notify(); }, OPENING_MS);
+  }
+
+  /** Stand der Agenten übernehmen; was gleich geblieben ist, behält seine Objekte, ein gleicher Stand meldet nichts. */
+  private setAgents(snapshot: AgentSnapshot): AgentSnapshot {
+    const agents = reuse(this.state.agents, snapshot);
+    if (agents !== this.state.agents) this.set({ agents });
+    return agents;
   }
 
   /** Hinweis der Hülle an derselben Stelle wie die des Workers (components/Notice.tsx). */
@@ -250,18 +284,28 @@ export class StoreClient {
       case "outline": this.set({ outline: ev.outline }); return;
       case "titles": {
         // Nur die Änderungen kopieren, nicht alle Titel (LayeredMap; bei 120 000 Titeln ~20 ms je Taste im Titel).
-        const changes = Object.entries(ev.titles).map(([id, t]) => [id, t || undefined] as const);
-        this.titleMap = ev.full ? LayeredMap.of(changes.filter((c): c is readonly [string, string] => c[1] !== undefined)) : this.titleMap.with(changes);
+        this.titleMap = ev.full ? LayeredMap.of(titled(ev.titles)) : this.titleMap.with(Object.entries(ev.titles).map(([id, t]) => [id, t || undefined] as const));
         this.set({ titles: this.titleMap });
         return;
       }
-      case "status": this.set({ status: ev.status }); return;
+      case "status": {
+        const status = reuse(this.state.status, ev.status);
+        if (status !== this.state.status) this.set({ status });
+        return;
+      }
       case "busy": this.onBusy?.(ev.op, ev.ms, ev.at); return;
       case "device": this.onDevice?.(ev.node); return;
       case "liveText": this.onLiveText?.(ev.discard, ev.at); return;
       case "objects": this.objectRevision += 1; this.objectListeners.forEach((f) => f()); return;
       case "chats": this.set({ chats: ev.chats }); return;
-      case "agents": this.set({ agents: ev.snapshot }); return;
+      case "agents": {
+        // Der Worker meldet sich nur, wenn sich etwas geändert hat – auch etwas, das nicht im Stand steht (Antwort auf
+        // einen Kommentar). Wer nur auf den Stand hört, um nachzufragen, braucht deshalb immer ein neues Objekt; die
+        // Teile darin bleiben, soweit sie gleich sind.
+        const agents = reuse(this.state.agents, ev.snapshot);
+        this.set({ agents: agents === this.state.agents ? { ...agents } : agents });
+        return;
+      }
       case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
       case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions); return;
@@ -506,9 +550,7 @@ export class StoreClient {
 
   /** Stand laden; danach hält der Worker ihn über `agents`-Ereignisse aktuell. */
   async agentSnapshot(): Promise<AgentSnapshot> {
-    const snapshot = await this.agents<AgentSnapshot>({ op: "snapshot" });
-    this.set({ agents: snapshot });
-    return snapshot;
+    return this.setAgents(await this.agents<AgentSnapshot>({ op: "snapshot" }));
   }
 
   // MARK: Drive (Dateien und Ordner, worker/drive.ts)
@@ -698,6 +740,8 @@ export class StoreClient {
       existing.refs += 1;
       return existing;
     }
+    // Vor der Anfrage: zwischen Antwort und Replik darf nichts liegen, sonst ginge ein `pageChanges` dazwischen verloren.
+    const { PageReplica } = await loadReplicas();
     const data = await this.request<PageRecords>({ type: "openPage", pageID });
     const again = this.replicas.get(pageID);
     if (again) {
@@ -739,122 +783,6 @@ export class StoreClient {
   }
 }
 
-/** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
-class ReplicaPersistence implements Persistence {
-  constructor(private records: WireRecord[]) {}
-  loadAll(): WireRecord[] {
-    const r = this.records;
-    this.records = [];
-    return r;
-  }
-  write(): void {}
-  tombstone(): undefined {
-    return undefined;
-  }
-}
-
-/**
- * Replik einer Seite im Hauptthread: ein WorkspaceStore mit der Seite und allem darin (Zeilen, Datenbanken,
- * Ansichten). Editor und Datenbank-Ansicht arbeiten darauf wie auf dem echten Store; der Worker ist die Quelle.
- */
-export class PageReplica {
-  readonly pageID: string;
-  readonly store: WorkspaceStore;
-  refs = 1;
-  /** Gesendet, aber noch nicht bestätigt: Echos davon überschreiben neuere Eingaben nicht. */
-  // Records are immutable. Retain references, send only prior versions of edited records.
-  private baseline = new Map<RecordKeyString, WireRecord>();
-  private inflight = new Map<RecordKeyString, number>();
-  private unobserve: () => void;
-  /** Letzter Fehler beim Speichern (z. B. schreibgeschützt). */
-  lastError: string | undefined;
-
-  constructor(private readonly client: StoreClient, data: PageRecords) {
-    this.pageID = data.pageID;
-    for (const r of data.records) this.baseline.set(recordKey(r), r);
-    // BSD-30: gleiche Form wie der Worker – so schickt eine Schema-Änderung nur die geänderte Property zurück
-    this.store = new WorkspaceStore({ node: data.node, persistence: new ReplicaPersistence(data.records), propertyRecords: data.propertyRecords === true, resumeClock: false });
-    this.unobserve = this.store.observe((c) => {
-      if (c.origin !== "local" && c.origin !== "undo" && c.origin !== "redo" && c.origin !== "derived") return;
-      const upserts: WireRecord[] = [];
-      const deletions: RecordKeyString[] = [];
-      // BSD-30: nur was wirklich geschrieben wurde (nicht die bloß benachrichtigte Datenbank einer Property)
-      const sent = c.notified?.length ? c.keys.filter((k) => !c.notified!.includes(k)) : c.keys;
-      for (const key of sent) {
-        const r = this.store.record(key);
-        // BSD-604: ohne structuredClone – Records im Store werden nie an Ort und Stelle geändert, und postMessage
-        // kopiert ohnehin (bei 100 000 Zeilen kostete die doppelte Kopie ~150 ms am Stück)
-        if (r) upserts.push(r);
-        else deletions.push(key);
-        this.inflight.set(key, (this.inflight.get(key) ?? 0) + 1);
-      }
-      const done = () => {
-        for (const key of sent) {
-          const n = (this.inflight.get(key) ?? 1) - 1;
-          if (n <= 0) this.inflight.delete(key);
-          else this.inflight.set(key, n);
-        }
-      };
-      const expected = sent.flatMap(key => this.baseline.get(key) ?? []);
-      for (const r of upserts) this.baseline.set(recordKey(r), r);
-      for (const key of deletions) this.baseline.delete(key);
-      const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
-      if (expected.length && c.origin !== "derived") req.expected = expected;
-      if (c.origin === "derived") req.derived = true;
-      this.client.request(req).then(
-        () => {
-          this.lastError = undefined;
-          done();
-        },
-        (e: Error) => {
-          this.lastError = e.message;
-          // Nicht angenommen: die nächste Änderung geht wieder vom letzten gemeinsamen Stand aus. Sonst beriefe sie sich
-          // auf eine Fassung, die es nur hier gibt, und bliebe für immer ungespeichert.
-          for (const before of expected) {
-            const key = recordKey(before);
-            if (upserts.includes(this.baseline.get(key)!)) this.baseline.set(key, before);
-          }
-          done();
-        },
-      );
-    });
-  }
-
-  /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */
-  receive(upserts: WireRecord[], deletions: RecordKeyString[]) {
-    const take = upserts.filter((r) => {
-      const key = recordKey(r);
-      if (!this.inflight.has(key)) return true;
-      // eigenes Echo: nur den Stempel übernehmen, wenn der Inhalt schon stimmt; sonst kommt unsere neuere Fassung noch
-      return WorkspaceStore.sameContent(this.store.record(key), r);
-    });
-    const del = deletions.filter((k) => !this.inflight.has(k));
-    for (const r of take) this.baseline.set(recordKey(r), r);
-    for (const key of del) this.baseline.delete(key);
-    if (take.length || del.length) this.store.applyRemote(take, del);
-  }
-
-  /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */
-  reset(records: WireRecord[]) {
-    const have = new Set(records.map(recordKey));
-    const gone: RecordKeyString[] = [];
-    const s = this.store;
-    for (const b of s.blocks.values()) gone.push(recordKey({ kind: "block", data: b }));
-    for (const d of s.databases.values()) gone.push(recordKey({ kind: "database", data: d }));
-    for (const v of s.views.values()) gone.push(recordKey({ kind: "view", data: v }));
-    for (const p of s.properties.values()) gone.push(recordKey({ kind: "property", data: p }));
-    this.receive(records, gone.filter((k) => !have.has(k)));
-  }
-
-  close() {
-    this.refs -= 1;
-    if (this.refs > 0) return;
-    // Erst nach dem aktuellen Abbau freigeben: React räumt die Seite vor dem Editor auf, und der Editor schreibt beim
-    // Schließen seine gesammelten Änderungen (DocSession.close → flush). Ohne Aufschub gingen die verloren.
-    setTimeout(() => {
-      if (this.refs > 0) return;
-      this.unobserve();
-      this.client._release(this);
-    }, 0);
-  }
-}
+let replicas: Promise<typeof import("./pageReplica.js")> | undefined;
+/** Code der Seiten-Repliken, einmal geladen (main.tsx holt ihn schon beim Start). Ein Fehlschlag wird nicht gemerkt. */
+export const loadReplicas = () => (replicas ??= import("./pageReplica.js").catch((e: unknown) => { replicas = undefined; throw e; }));

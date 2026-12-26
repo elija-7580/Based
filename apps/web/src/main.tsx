@@ -1,7 +1,8 @@
 import { serverUsesPropertyRecords } from "./worker/workspaceMode.js";
-import { ObjectActions } from "./components/ObjectActions.js";
+import { ObjectActions } from "./components/ObjectActionsHost.js";
 import { authorID } from "@based/core";
 import { askUser } from "./shell/prompts.js";
+import "./startStyles.js";
 // BSD-153: Start der Web-Shell. Der Store läuft in einem Dedicated Worker (SQLite-WASM auf OPFS); die UI spricht mit
 // ihm über StoreClient. Mehrere Browser-Tabs: nur ein Tab startet den Worker, die anderen reden über ihn
 // (worker/leader.ts). Gerätekennung im localStorage, Sync-Server verschlüsselt in IndexedDB (shell/secrets.ts).
@@ -18,7 +19,6 @@ import type { SyncConfig } from "./worker/protocol.js";
 import { memberSelf } from "./shell/members.js";
 import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
-import { GuestRevoked } from "./shell/GuestRevoked.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
 import { ANY_APP, isPromptWindow as isMeetingPromptWindow } from "./meeting/detect.js";
@@ -33,8 +33,11 @@ import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
+import { preloadAfterReady } from "./shell/startParts.js";
 import { installStylesLoading } from "./shell/stylesLoading.js";
 import { StoreClient } from "./worker/client.js";
+import { atMost, noteBootWait, watchStep } from "./shell/bootWatch.js";
+import { followSync } from "./shell/followSync.js";
 
 /** BSD-416: Journal unbestätigter Editor-Änderungen (localStorage; gesperrt → ohne). */
 const journalStorage = () => { try { return globalThis.localStorage ?? undefined; } catch { return undefined; } };
@@ -50,33 +53,35 @@ import "./styles.css";
 import { waitForBasedFonts } from "./fonts.js";
 // Nichts vom System: eigenes Kontextmenü, eigene Auswahllisten und Tooltips im ganzen Fenster (@based/ui/native).
 import "@based/ui/native.css";
+// Datenbank, Aufgaben und Agententext kommen nachgeladen; ihre Styles stehen wie bisher am Ende des Start-CSS.
+import "@based/database-ui/work.css";
+import "@based/database-ui/styles.css";
+import "./database/rowPeek.css";
+import "./tasks/tasks.css";
+import "./components/agent-text.css";
 import { installNativeFree, setCalendarWeekStart } from "@based/ui/native";
 import { weekStartForLocale } from "@based/core";
 import { weekStartPref } from "./shell/storage.js";
 import { iconElement } from "./icons.js";
-import { ShellDatabaseView } from "./databaseSlot.js";
+import { idleParts, MemberAccount, PageView, PhoneBar, VoiceRecording } from "./components/viewParts.js";
+import { preloadIdle } from "./shell/part.js";
+import { isPhoneLayout } from "./phone/usePhoneLayout.js";
+import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart } from "./slotParts.js";
 import { connectAssets } from "./assetBridge.js";
 import { guardFileDrops } from "./shell/dropGuard.js";
-import { connectEditor, meetingHost, ShellPageEditor } from "./editorSlot.js";
+import { connectEditor, meetingHost } from "./editorSlot.js";
 import { registerSlots } from "./slots.js";
-import { RowConnected } from "./components/Connected.js";
-import { connectTaskActivity, TaskActivity } from "./tasks/TaskActivity.js";
-import { connectRunRow, RunRow } from "./team/RunRowSlot.js";
-import { connectTaskGithub, TaskGithub } from "./tasks/TaskGithub.js";
-import { connectTaskSubtasks, TaskSubtasks } from "./tasks/TaskSubtasks.js";
-import type { RowActivityProps } from "./slots.js";
 import { registerSettingsSection } from "./screens/settings/registry.js";
 import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./shell/diagnostics.js";
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
+import { installChunkReload } from "./shell/chunkReload.js";
 import { anyDirtyDraft, confirmLeave, dirtyDraft } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
-/** Unter einer Aufgabe: zuerst die Unteraufgaben, dann GitHub (nur bei einem gespiegelten Issue), Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
-function TaskRowExtras(p: RowActivityProps) { return <><RunRow {...p} /><TaskSubtasks {...p} /><TaskGithub {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }
 capturePairingFragment();
-registerSlots({ PageEditor: ShellPageEditor, DatabaseView: ShellDatabaseView, RowActivity: TaskRowExtras });
+registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
 const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindow();
 
@@ -134,7 +139,8 @@ if (handleOAuthReturn()) {
   const id = guestIDFromSearch(location.search);
   if (!id) void startOwner();
   else {
-    void loadGuest(secretVault(), id).then(async (config) => {
+    // Nicht lesbar ist wie unbekannt: weiter unten normal starten statt ein leeres Fenster zu lassen.
+    void watchStep("guest link", loadGuest(secretVault(), id)).catch((e: unknown) => { diagnosticsLog.add("error", `guest link could not be read: ${e instanceof Error ? e.name : "error"}`); return undefined; }).then(async (config) => {
       if (!config) {
         // unbekannt (anderes Profil, gelöscht): normal starten
         history.replaceState(null, "", location.pathname);
@@ -200,7 +206,7 @@ async function startOwner() {
       keywords: ["Offline access", "Install Based", "Home Screen", "Add to Dock", "PWA"] });
     installWebApp();
   }
-  if ((!welcomeAllowed() && !pairingInbox.get()) || isPageWindow() || deviceNode.get() || firstRun.get() || await syncConfig.load()) return start(undefined);
+  if ((!welcomeAllowed() && !pairingInbox.get()) || isPageWindow() || deviceNode.get() || firstRun.get() || await watchStep("server settings", syncConfig.load()) || syncConfig.unread()) return start(undefined);
   const element = document.getElementById("root")!;
   const { WorkspaceStart } = await import("./screens/WorkspaceStart.js");
   const root = createRoot(element);
@@ -249,10 +255,11 @@ async function showAnywherePanel() {
 }
 
 /** `signedOut`: das Token einer Person (Konto oder Einladung) gilt nicht mehr, kein Link. */
-function showGuestRevoked(removed = false, member?: { login: string; server: SyncConfig; onSignedOut: () => void }, signedOut = false) {
+async function showGuestRevoked(removed = false, member?: { login: string; server: SyncConfig; onSignedOut: () => void }, signedOut = false) {
   const root = document.getElementById("root");
   if (!root) throw new Error("#root is missing");
   document.title = member ? "Signed in · Based" : signedOut ? "Signed out · Based" : removed ? "No longer shared · Based" : "Link no longer works · Based";
+  const { GuestRevoked } = await import("./shell/GuestRevoked.js");
   const appearance = appearanceStore.get();
   createRoot(root).render(
     <StrictMode>
@@ -266,24 +273,36 @@ function showGuestRevoked(removed = false, member?: { login: string; server: Syn
 function start(guest: GuestBoot | undefined) {
   if (guest) setGuestAccess(guest.me, guest.start);
   const devices = guest ? guestDeviceNode(guest.id) : deviceNode;
+  // Eine Abfrage für den Speicher und das erste Zeichnen: Zwei getrennte endeten nacheinander, und die des Speichers lag
+  // dann hinter dem ersten Zeichnen (rund 100 ms, in denen der Worker auf `init` wartete).
+  let firstSync: ReturnType<typeof syncConfig.load> | undefined = syncConfig.load();
+  const settings = firstSync.catch(() => undefined);
   const link = new StoreLink({
     ...browserLinkOptions(guest ? `based-guest-${guest.id}` : undefined),
     ...(guest ? { lockName: `based-guest-${guest.id}` } : {}),
-    startStore() {
+    onWait: noteBootWait,
+    startStore(attempt) {
       // BSD-330 (Test-Haken): ?based-fail-store=history|ydocs lässt diese Nebendatei absichtlich in den Speicher fallen.
       const fail = new URLSearchParams(location.search).get("based-fail-store");
-      const worker = new Worker(new URL("./worker/store.worker.ts", import.meta.url), { type: "module", name: fail && /^(history|ydocs)$/.test(fail) ? `based-store fail-${fail}` : "based-store" });
-      return { endpoint: worker as unknown as Endpoint<Event, RequestMessage>, terminate: () => worker.terminate() };
+      const worker = new Worker(new URL("./worker/store.worker.ts", import.meta.url), { type: "module", name: (fail && /^(history|ydocs)$/.test(fail) ? `based-store fail-${fail}` : "based-store") + (attempt > 1 ? " again" : "") });
+      return {
+        endpoint: worker as unknown as Endpoint<Event, RequestMessage>,
+        terminate: () => worker.terminate(),
+        onFailed: (fn) => worker.addEventListener("error", (e) => fn(e.message ? `script error: ${e.message.slice(0, 120)}` : "its script did not load")),
+      };
     },
     async initParams() {
       // bei jeder Übernahme frisch: ein anderer Tab kann Server oder Gerätekennung inzwischen gesetzt haben
+      // (beim Start selbst: das eben begonnene Lesen, nicht noch einmal)
       const device = devices.get();
-      const sync = await syncConfig.load();
+      const first = firstSync;
+      firstSync = undefined;
+      const sync = await (first ?? syncConfig.load());
       // BSD-235: ein Gast läuft nur im Speicher (der OPFS-Pool gehört dem Store-Tab des Besitzers) und synct mit dem Link.
       // BSD-30: ein Gast richtet sich nach dem Server (sein Store lebt nur im Speicher und muss dessen Protokoll sprechen)
       // BSD-579: ein Gast schreibt nie als „me“ (das ist der Besitzer), sondern als Gast mit seinem Namen bzw. Link
       if (guest) return { userID: authorID({ kind: "guest", name: guest.me?.name || guest.id }), ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(sync ? { propertyRecords: (await serverUsesPropertyRecords(sync.url)) === true } : {}) };
-      return { opfs: "based.sqlite", ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(propertyRecordsSetting.get() ? { propertyRecords: true } : propertyRecordsSetting.pinnedOld() ? { propertyRecords: false } : {}), ...(lazyStoreSetting.get() ? { lazy: true } : {}) };
+      return { opfs: "based.sqlite", ...(device ? { device } : {}), ...(sync ? { sync } : {}), ...(syncConfig.unread() ? { syncUnread: true } : {}), ...(propertyRecordsSetting.get() ? { propertyRecords: true } : propertyRecordsSetting.pinnedOld() ? { propertyRecords: false } : {}), ...(lazyStoreSetting.get() ? { lazy: true } : {}) };
     },
   });
   const client = new StoreClient(link);
@@ -340,13 +359,12 @@ function start(guest: GuestBoot | undefined) {
   }
   // BSD-336: Neuladen/Schließen fragt nur nach, solange eine Änderung noch nicht beim Store-Tab gespeichert ist.
   // Eine laufende Aufnahme liegt bis „Stop“ nur im Speicher (die schnelle Sprachnotiz fragt schon selbst).
-  installUnloadGuard(window, () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0));
+  const unsaved = () => client.unsavedWrites + (anyDirtyDraft() ? 1 : 0) + (meetingHost()?.getState().recording ? 1 : 0);
+  installUnloadGuard(window, unsaved);
+  installChunkReload(() => unsaved() > 0);
   installSelectAll(window);
   connectEditor(client);
-  connectTaskActivity(client);
-  connectRunRow(client);
-  connectTaskGithub(client);
-  connectTaskSubtasks(client);
+  connectSlotParts(client);
   link.onReconnect = () => void client.resync();
   client.onDevice = devices.set;
   connectAssets(client);
@@ -372,6 +390,13 @@ function start(guest: GuestBoot | undefined) {
     pairingInbox.subscribe(showInvitation);
     showInvitation();
   }
+  // Editor und Datenbank gehören nicht zum Startskript: Ist die erste Ansicht eine Seite, laden sie sofort, sonst gleich
+  // nach dem ersten Bild (`Root`). Bis der Speicher (im Worker) offen ist, sind sie da: Der erste Klick wartet nicht, und
+  // wer gleich nach dem Start offline geht, arbeitet weiter.
+  const phone = isPhoneLayout();
+  const loadPage = () => { void PageView.preload(); void VoiceRecording.preload(); };
+  if (history.route.name === "page" || (history.route.name === "home" && (!!guest || !aiSetting.get()))) loadPage();
+  if (guest) void MemberAccount.preload();
   // BSD-368: Hänger und Herzschlag nennen nach dem Start die offene Ansicht (nur den Namen der Route, keine Inhalte).
   {
     let started = false;
@@ -383,6 +408,7 @@ function start(guest: GuestBoot | undefined) {
       started = true;
       note();
       off();
+      preloadIdle(idleParts);
     });
   }
   // BSD-164: in der Tauri-Hülle Titelleiste, Updates und ⌘W aus dem Menü (im Browser ohne Wirkung).
@@ -396,6 +422,7 @@ function start(guest: GuestBoot | undefined) {
     .then((r) => {
       if (!guest) void client.replayJournal(journalStorage()).then((n) => { if (n > 0) diagnosticsLog.add("info", `restored ${n} unsaved change${n === 1 ? "" : "s"} from the last session`); }, () => undefined);
       if (r.created && r.homePageID) recentPages.touch(r.homePageID);
+      if (!guest && syncConfig.unread()) followSync(client);
       // BSD-275: frischer Workspace → Willkommensbildschirm an Stelle von Home (nicht für Gäste, nicht in E2E-Browsern)
       if (!guest) firstRun.noteInit(r);
       // Native transfers remain queued if this device cannot persist the workspace.
@@ -430,7 +457,11 @@ function start(guest: GuestBoot | undefined) {
   function Root() {
     const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
     const [, bump] = useState(0);
-    useEffect(() => bootMark("first render"), []);
+    useEffect(() => {
+      bootMark("first render");
+      if (!guest) preloadAfterReady();
+      requestAnimationFrame(() => setTimeout(loadPage));
+    }, []);
     useEffect(() => (appearance.theme === "system" ? onSystemThemeChange(() => bump((n) => n + 1)) : undefined), [appearance.theme]);
     return (
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
@@ -444,8 +475,12 @@ function start(guest: GuestBoot | undefined) {
   if (!root) throw new Error("#root is missing");
   // Sync-Server erst aus IndexedDB lesen (wenige ms), damit die Einstellungen ihn beim ersten Zeichnen kennen.
   bootMark("shell started");
-  void Promise.all([syncConfig.load().catch(() => undefined), fontsBeforeFirstPaint]).finally(() => {
-    bootMark("settings read");
+  // Bleibt die Antwort aus, zeichnet die App ohne sie (statt eines leeren Fensters) und zeichnet nach, wenn sie kommt.
+  // Dasselbe für die Leiste am Handy: Hängt ihr Code im Netz, kommt sie nach.
+  void Promise.all([atMost(settings, 1500), fontsBeforeFirstPaint, phone && !guest ? atMost(PhoneBar.preload(), 1500) : undefined]).then(([read]) => {
+    firstSync = undefined;
+    bootMark(read === "late" ? "settings late" : "settings read");
+    if (read === "late") void settings.then((c) => { if (c) syncConfig.announce(); });
     createRoot(root).render(<StrictMode><Root /></StrictMode>);
   });
 }

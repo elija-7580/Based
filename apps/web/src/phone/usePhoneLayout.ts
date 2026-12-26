@@ -4,7 +4,7 @@ import { useLayoutEffect, useSyncExternalStore } from "react";
 
 export const PHONE_LAYOUT_QUERY = "(max-width: 40rem), (pointer: coarse) and (max-width: 60rem) and (max-height: 32rem)";
 // Ohne matchMedia (Unit-Tests in jsdom) ist es kein Handy.
-const matches = () => window.matchMedia?.(PHONE_LAYOUT_QUERY).matches ?? false;
+export const isPhoneLayout = () => window.matchMedia?.(PHONE_LAYOUT_QUERY).matches ?? false;
 function subscribe(change: () => void) {
   const media = window.matchMedia?.(PHONE_LAYOUT_QUERY);
   if (!media) return () => undefined;
@@ -73,7 +73,7 @@ export function followKeyboard(win: Window) {
 }
 
 /** Nur die Frage „Handy-Layout?“, ohne an der Seite etwas einzustellen. */
-export const useIsPhone = () => useSyncExternalStore(subscribe, matches, () => false);
+export const useIsPhone = () => useSyncExternalStore(subscribe, isPhoneLayout, () => false);
 
 export function usePhoneLayout() {
   const phone = useIsPhone();
