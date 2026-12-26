@@ -27,7 +27,7 @@ async function shots(page: Page, name: string) {
     await page.emulateMedia({ colorScheme: theme });
     for (const [width, height] of SIZES) {
       await page.setViewportSize({ width, height });
-      await page.screenshot({ path: `../../docs/design/screens/${name}-${theme}-${width}.png` });
+      await page.screenshot({ path: `test-results/screens/${name}-${theme}-${width}.png` });
     }
   }
   await page.emulateMedia({ colorScheme: "light" });

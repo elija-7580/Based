@@ -137,10 +137,10 @@ test("Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Ico
     if (process.env.BASED_SCREENSHOTS && shell === "web") {
       for (const theme of ["light", "dark"] as const) {
         await page.emulateMedia({ colorScheme: theme });
-        await page.screenshot({ path: `../../docs/design/screens/web-rail-only-peek-${theme}-1280.png` });
+        await page.screenshot({ path: `test-results/screens/web-rail-only-peek-${theme}-1280.png` });
         await page.mouse.move(700, 400);
         await expect(view).toBeHidden();
-        await page.screenshot({ path: `../../docs/design/screens/web-rail-only-${theme}-1280.png` });
+        await page.screenshot({ path: `test-results/screens/web-rail-only-${theme}-1280.png` });
         await page.getByTestId("sidebar-show").hover();
         await expect(view).toBeVisible();
       }
@@ -371,7 +371,7 @@ test("Unterseite, Erwähnung und Datei ohne Icon: Linien-Icon statt Emoji", asyn
         await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
         await expect(file).toBeVisible();
         await page.mouse.move(w - 10, h - 10);
-        await page.screenshot({ path: `../../docs/design/screens/web-block-editor-icons-${theme}-${w}x${h}.png` });
+        await page.screenshot({ path: `test-results/screens/web-block-editor-icons-${theme}-${w}x${h}.png` });
       }
     }
     await page.evaluate(() => localStorage.removeItem("based.appearance"));
@@ -418,7 +418,7 @@ test("Luft unter der letzten Zeile nur auf langen Seiten", async ({ page }) => {
         await page.waitForTimeout(300);
         await panel.evaluate((p) => { p.scrollTop = p.scrollHeight; });
         await page.waitForTimeout(200);
-        await page.screenshot({ path: `../../docs/design/screens/web-block-editor-air-below-${theme}-${w}x${h}.png` });
+        await page.screenshot({ path: `test-results/screens/web-block-editor-air-below-${theme}-${w}x${h}.png` });
       }
     }
     await page.evaluate(() => localStorage.removeItem("based.appearance"));
@@ -450,7 +450,7 @@ test("Sync-Status: Karte beim Überfahren und mit der Tastatur, Klick öffnet di
         await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
         await status.hover();
         await page.waitForTimeout(250);
-        await page.screenshot({ path: `../../docs/design/screens/web-sync-card-${theme}-${w}x${h}.png` });
+        await page.screenshot({ path: `test-results/screens/web-sync-card-${theme}-${w}x${h}.png` });
       }
     }
     await page.evaluate(() => localStorage.removeItem("based.appearance"));
@@ -547,7 +547,7 @@ test("Datei-Block: Vorschau für Text und CSV", async ({ page }) => {
         await expect(previews).toHaveCount(2);
         await page.mouse.move(w - 10, h - 10);
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-block-editor-file-preview-${theme}-${w}x${h}.png` });
+        await page.screenshot({ path: `test-results/screens/web-block-editor-file-preview-${theme}-${w}x${h}.png` });
       }
     }
     await page.evaluate(() => localStorage.removeItem("based.appearance"));
@@ -574,12 +574,12 @@ test("Slash-Menü: Gruppenköpfe kommen je einmal vor, auch beim Filtern", async
     const filtered = await heads();
     expect(new Set(filtered).size, `/${q}: ${filtered.join(", ")}`).toBe(filtered.length);
     if (q === "h" && browserName === "chromium") {
-      if (PHOTOS) await page.screenshot({ path: "../../docs/design/screens/slash-menu-groups-light.png" });
+      if (PHOTOS) await page.screenshot({ path: "test-results/screens/slash-menu-groups-light.png" });
       await page.keyboard.press("ControlOrMeta+Shift+l");
       await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
       if (PHOTOS) {
         await page.waitForTimeout(400);
-        await page.screenshot({ path: "../../docs/design/screens/slash-menu-groups-dark.png" });
+        await page.screenshot({ path: "test-results/screens/slash-menu-groups-dark.png" });
       }
       await page.keyboard.press("ControlOrMeta+Shift+l");
     }
@@ -616,12 +616,12 @@ test("Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenst
       expect(m.y).toBeGreaterThanOrEqual(0);
       expect(m.y + m.height).toBeLessThanOrEqual(h);
       if (key === "/" && w === 1280 && browserName === "chromium") {
-        if (PHOTOS) await page.screenshot({ path: "../../docs/design/screens/slash-menu-above-light.png" });
+        if (PHOTOS) await page.screenshot({ path: "test-results/screens/slash-menu-above-light.png" });
         await page.keyboard.press("ControlOrMeta+Shift+l");
         await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
         if (PHOTOS) {
           await page.waitForTimeout(400);
-          await page.screenshot({ path: "../../docs/design/screens/slash-menu-above-dark.png" });
+          await page.screenshot({ path: "test-results/screens/slash-menu-above-dark.png" });
         }
         await page.keyboard.press("ControlOrMeta+Shift+l");
       }
@@ -754,7 +754,7 @@ test("Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabell
       await page.evaluate(() => document.fonts.ready);
       await page.mouse.move(5, 815);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-db-font-based-punctuation-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-db-font-based-punctuation-${theme}.png` });
     }
   }
 });
@@ -786,7 +786,7 @@ test("Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-
         await page.emulateMedia({ colorScheme: theme });
         await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
         await page.waitForTimeout(250);
-        await page.screenshot({ path: `../../docs/design/screens/web-import-sources-${size.width}x${size.height}-${theme}.png` });
+        await page.screenshot({ path: `test-results/screens/web-import-sources-${size.width}x${size.height}-${theme}.png` });
       }
     }
   }
@@ -828,7 +828,7 @@ test("Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900
       }
       expect(await home.evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `kein waagrechtes Rollen (${w})`).toBe(true);
       if (w === 1280) {
-        if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `../../docs/design/screens/web-home-chat-open-${theme}.png` });
+        if (process.env.BASED_SCREENSHOTS === "1") await page.screenshot({ path: `test-results/screens/web-home-chat-open-${theme}.png` });
       } else {
         // BSD-607: in 900 × 600 schwebt das Panel über Home (wie die Seitenleiste unter 860 px), Home behält die
         // volle Spalte.

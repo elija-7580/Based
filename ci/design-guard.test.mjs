@@ -2,7 +2,10 @@
 // JSX-Attributen öffnet keinen Kommentar mehr. Läuft in ci/typecheck/run-ts.sh (node --test).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { stripTSComments } from "./design-guard.mjs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { screenWriters, stripTSComments } from "./design-guard.mjs";
 
 const count = (src, file = "x.tsx") => (stripTSComments(src, file).match(/<button\b/g) ?? []).length;
 
@@ -28,4 +31,14 @@ test("size=\"sm\" wird nach dem Entfernen der Kommentare gezählt (docs/design/e
   const src = stripTSComments(`// size="sm" im Kommentar
   export const D = () => <><BasedButton size="sm" label="a" /><BasedButton size={"sm"} label="b" /><BasedButton size="md" label="c" /></>;`);
   assert.equal((src.match(/\bsize\s*=\s*(?:"sm"|\{\s*"sm"\s*\})/g) ?? []).length, 2);
+});
+
+test("kein Test schreibt in die Ablage docs/design/screens", () => {
+  assert.deepEqual(screenWriters(), []);
+  const root = mkdtempSync(join(tmpdir(), "guard-"));
+  mkdirSync(join(root, "apps/web/e2e"), { recursive: true });
+  writeFileSync(join(root, "apps/web/e2e/a.spec.ts"), "await page.screenshot({ path: `../../docs/design/screens/a.png` });");
+  writeFileSync(join(root, "apps/web/e2e/b.spec.ts"), "await page.screenshot({ path: `test-results/screens/b.png` });");
+  assert.deepEqual(screenWriters(root), ["apps/web/e2e/a.spec.ts"]);
+  rmSync(root, { recursive: true });
 });

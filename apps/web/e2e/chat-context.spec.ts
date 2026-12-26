@@ -56,7 +56,7 @@ test("der Chat kennt den offenen Bereich; die Pille lässt sich per Tastatur abw
         if (!(await panel(page).isVisible())) await page.keyboard.press(`${mod}+j`);
         await expect(chip(page)).toBeVisible();
         await page.mouse.move(w / 3, h - 10);
-        await page.screenshot({ path: `../../docs/design/screens/web-chat-context-${theme}-${w}x${h}.png` });
+        await page.screenshot({ path: `test-results/screens/web-chat-context-${theme}-${w}x${h}.png` });
       }
     }
   }
@@ -110,7 +110,7 @@ test("beim Zuweisen einer Mail steht da, dass der Agent sie lesen kann", async (
       await page.getByRole("button", { name: /^Assign to agent/ }).first().click();
       const text = page.getByText("The agent gets your instructions and can read this conversation.");
       await expect(text).toBeInViewport({ ratio: 1 });
-      if (process.env.BASED_SCREENSHOTS === "1" && test.info().project.name === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-mail-assign-${theme}-${w}x${h}.png` });
+      if (process.env.BASED_SCREENSHOTS === "1" && test.info().project.name === "chromium") await page.screenshot({ path: `test-results/screens/web-mail-assign-${theme}-${w}x${h}.png` });
     }
   }
 });

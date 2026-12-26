@@ -109,7 +109,7 @@ for (const theme of ["light", "dark"]) test(`zeichnet ein Skript mit, steht erst
   expect(await dots.evaluate((e) => [(e as HTMLElement).offsetWidth, (e as HTMLElement).offsetHeight]), "nicht verzerrt").toEqual([560, 420]);
   await page.waitForTimeout(3000);
   expect(await page.evaluate(() => (globalThis as { ran?: number }).ran), "nur die geöffnete Vorschau führt aus").toBe(1);
-  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-chat-still-${theme}-1280.png` });
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-chat-still-${theme}-1280.png` });
 });
 
 test("nach mehreren Fehlern gibt es genau ein Retry", async ({ page }) => {
@@ -168,11 +168,11 @@ for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, {
       await box.evaluate((e) => { e.scrollTop = 0; });
       await expect(panel(page).getByRole("button", { name: "Jump to latest" })).toBeVisible();
       const shots = process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium";
-      if (shots) await page.screenshot({ path: `../../docs/design/screens/web-chat-long-${theme}-${size.width}.png` });
+      if (shots) await page.screenshot({ path: `test-results/screens/web-chat-long-${theme}-${size.width}.png` });
       // Die eigene Nachricht holt den Verlauf ans Ende, auch wenn man weiter oben las
       await ask(page, "budget as html");
       await expect.poll(() => box.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight)).toBeLessThan(2);
-      if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: `../../docs/design/screens/web-chat-result-${theme}-${size.width}.png` }); }
+      if (shots) { await page.waitForTimeout(300); await page.screenshot({ path: `test-results/screens/web-chat-result-${theme}-${size.width}.png` }); }
     });
   }
 }

@@ -236,10 +236,10 @@ for (const theme of ["light", "dark"] as const) {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await open(page);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-settings-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-settings-${theme}.png` });
     await nav(page).getByRole("button", { name: "Sync & server" }).click();
     await expect(page.getByLabel("Server URL")).toBeVisible();
-    await page.screenshot({ path: `../../docs/design/screens/web-settings-sync-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-settings-sync-${theme}.png` });
   });
   // Checkliste: die ruhigere Liste in drei Fenstergrößen – alle Einträge ohne Rollen sichtbar (ab 820 hoch), nichts gekürzt.
   for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
@@ -256,7 +256,7 @@ for (const theme of ["light", "dark"] as const) {
       await rows.last().scrollIntoViewIfNeeded();
       await expect(rows.last()).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "kein waagrechter Rollbalken").toBe(true);
-      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-settings-list-${theme}-${w}x${h}.png` });
+      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-settings-list-${theme}-${w}x${h}.png` });
     });
   }
 }
@@ -299,7 +299,7 @@ for (const theme of ["light", "dark"] as const) {
         expect(value.x, "Wert rechts").toBeGreaterThan(label.x + label.width);
         expect(value.y, "Wert auf Höhe der Zeile").toBeLessThan(label.y + label.height * 2.5);
       }
-      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-settings-browser-storage-${theme}-${w}x${h}.png` });
+      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-settings-browser-storage-${theme}-${w}x${h}.png` });
     });
   }
 }
@@ -324,7 +324,7 @@ for (const theme of ["light", "dark"] as const) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "kein waagrechter Rollbalken").toBe(true);
       await toggle.click();
       await expect(toggle).toBeChecked();
-      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-settings-fast-start-${theme}-${w}x${h}.png` });
+      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-settings-fast-start-${theme}-${w}x${h}.png` });
       const before = (await info()).totalBlocks;
       await page.reload();
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
@@ -364,7 +364,7 @@ test("About: „Show licenses“ zeigt die Lizenztexte der eingebauten Pakete", 
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(dialog.getByRole("button", { name: "Close" }).last()).toBeInViewport();
       if (process.env.BASED_SCREENSHOTS) await page.waitForTimeout(300); // Farbwechsel abwarten
-      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-licenses-${theme}-${width}.png` });
+      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-licenses-${theme}-${width}.png` });
     }
   }
   await page.keyboard.press("Escape");
@@ -410,7 +410,7 @@ for (const theme of ["light", "dark"] as const) {
         expect(m.lines[0], `${id} bei ${w}`).toMatch(/^0\+/);
         if (browserName === "chromium" && process.env.BASED_SCREENSHOTS && ["overview", "sync", "sync-advanced", "agents", "agent-work", "sidebar"].includes(id)) {
           await page.mouse.move(0, 0);
-          await page.screenshot({ path: `../../docs/design/screens/web-settings-clear-${id}-${theme}-${w}.png` });
+          await page.screenshot({ path: `test-results/screens/web-settings-clear-${id}-${theme}-${w}.png` });
         }
       }
     }

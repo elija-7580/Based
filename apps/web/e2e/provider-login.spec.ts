@@ -88,7 +88,7 @@ async function shoot(page: Page, name: string, theme: string, browserName: strin
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
     if (shots && browserName === "chromium") {
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: `../../docs/design/screens/web-settings-${name}-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/web-settings-${name}-${theme}-${size.width}.png` });
     }
   }
   await page.setViewportSize({ width: 1280, height: 820 });
