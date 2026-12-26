@@ -3,6 +3,7 @@
 // der Geräteverwaltung selbst und ist einzeln widerrufbar.
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import type { SqlDatabase } from "@based/sync";
+import { shortName } from "./names.js";
 
 export interface OwnerDevice { scope?: "mcp"; id: string; name: string; createdAt: number; lastSeenAt: number | undefined }
 
@@ -36,7 +37,7 @@ export class OwnerDevices {
   /** Neues Gerät; das Token gibt es nur hier, einmal. */
   // Separate namespaces keep app tokens unusable even on a downgraded server.
   add(name: string, scope: "device" | "mcp" = "device"): { device: OwnerDevice; token: string } {
-    const clean = name.trim().slice(0, 80) || "Device";
+    const clean = shortName(name) || "Device";
     const token = (scope === "mcp" ? "bdm_" : "bdo_") + randomBytes(32).toString("base64url");
     const device: OwnerDevice = { ...(scope === "mcp" ? { scope, id: "mcp-" + randomUUID() } : { id: randomUUID() }), name: clean, createdAt: this.now(), lastSeenAt: undefined };
     this.db.run("INSERT INTO owner_devices(id, name, hash, created, last_seen) VALUES(?, ?, ?, ?, NULL)", [device.id, clean, hash(token), device.createdAt]);

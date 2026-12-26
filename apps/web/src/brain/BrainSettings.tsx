@@ -1,13 +1,14 @@
 // Einstellungen → Skills & memories und Privacy: Skills (BSD-198/163), Privacy-Redact (BSD-199), Memories (BSD-163). Angemeldet über
 // die Registry (registerSettingsSection), Seite „agents“.
 import { isTauri } from "../desktop.js";
+import { ACCESS_HINT, ACCESS_RESET_HINT, ANYWHERE_SHORTCUTS, anywhereShortcut, anywhereShortcutError } from "../desktop/anywhere.js";
 import { aiSetting } from "../shell/ai.js";
 import { Switch } from "@astryxdesign/core/Switch";
 import { Text } from "@astryxdesign/core/Text";
 import { TextArea } from "@astryxdesign/core/TextArea";
 import { VStack } from "@astryxdesign/core/Layout";
 import { Redactor, REDACT_KIND_LABELS, REDACT_KINDS, type SkillRecord } from "@based/brain";
-import { BasedButton, BasedConfirm, BasedKeys } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedPicker, visibleKeys } from "@based/ui/astryx";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Row, Value } from "../screens/settings/parts.js";
 import { registerSettingsSection, type SettingsSectionProps } from "../screens/settings/registry.js";
@@ -201,15 +202,24 @@ function AnywhereSection(_: SettingsSectionProps) {
   const settings = useSyncExternalStore(brainSettings().subscribe, brainSettings().getState);
   const on = settings.anywhere === true;
   const [trusted, setTrusted] = useState<boolean>();
-  const check = (prompt: boolean) => void import("@tauri-apps/api/core").then(({ invoke }) => invoke<boolean>("anywhere_trusted", { prompt })).then(setTrusted, () => setTrusted(undefined));
-  // Die Freigabe erteilt man in den Systemeinstellungen: beim Zurückkommen neu nachsehen.
+  const [failed, setFailed] = useState<string>();
+  const shortcutError = useSyncExternalStore(anywhereShortcutError.subscribe, anywhereShortcutError.get);
+  const invoke = async <T,>(command: string, args: Record<string, unknown>) => (await import("@tauri-apps/api/core")).invoke<T>(command, args);
+  const check = (prompt: boolean) => void invoke<boolean>("anywhere_trusted", { prompt }).then(setTrusted, () => setTrusted(undefined));
+  const access = (reset: boolean) => {
+    setFailed(undefined);
+    void invoke<void>("anywhere_request_access", { reset }).catch((e: unknown) => setFailed(e instanceof Error ? e.message : String(e)));
+  };
+  // Die Freigabe erteilt man in den Systemeinstellungen, oft mit Based daneben: solange sie fehlt, jede Sekunde
+  // nachsehen, sonst beim Zurückkommen.
   useEffect(() => {
     if (!on) return;
     check(false);
     const again = () => check(false);
     addEventListener("focus", again);
-    return () => removeEventListener("focus", again);
-  }, [on]);
+    const timer = trusted === false ? setInterval(again, 1000) : undefined;
+    return () => { removeEventListener("focus", again); clearInterval(timer); };
+  }, [on, trusted]);
   return (
     <Group>
       <Switch
@@ -218,11 +228,22 @@ function AnywhereSection(_: SettingsSectionProps) {
         value={on} onChange={(v) => { brainSettings().update((s) => ({ ...s, anywhere: v })); if (v) check(true); }}
         labelPosition="start" labelSpacing="spread" width="100%"
       />
-      {on ? <Row label="Shortcut" hint="Press it with the cursor in a text field."><BasedKeys keys="Ctrl+Alt+Space" /></Row> : null}
-      {on && trusted === false ? (
-        <Row label="Needs Accessibility access" hint="macOS asks once: System Settings → Privacy & Security → Accessibility → Based Next. After an app update macOS may ask again.">
-          <BasedButton label="Ask again" onClick={() => check(true)} />
+      {on ? (
+        <Row label="Shortcut" hint={shortcutError ? `This shortcut can't be used: ${shortcutError}. Choose another one.` : "Works in every app, also here to try it. If nothing opens, macOS or another app uses it: choose another one."}>
+          <BasedPicker label="Shortcut" brief value={anywhereShortcut(settings.anywhereShortcut)} options={ANYWHERE_SHORTCUTS.map((k) => ({ id: k.id, label: visibleKeys(k.keys) }))}
+            onChange={(id) => brainSettings().update((s) => ({ ...s, anywhereShortcut: id }))} testID="anywhere-shortcut" />
         </Row>
+      ) : null}
+      {on && trusted === true ? <Row label="Accessibility access" hint="Based can read and fill the text field you are in."><Value testID="anywhere-access">Allowed</Value></Row> : null}
+      {on && trusted === false ? (
+        <>
+          <Row label="Needs Accessibility access" hint={ACCESS_HINT}>
+            <BasedButton label="Open System Settings" onClick={() => access(false)} />
+          </Row>
+          <Row label="Already on there?" hint={failed ? `That didn't work: ${failed}` : ACCESS_RESET_HINT}>
+            <BasedButton label="Reset access" onClick={() => access(true)} />
+          </Row>
+        </>
       ) : null}
     </Group>
   );

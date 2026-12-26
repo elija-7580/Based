@@ -1,5 +1,5 @@
 // Props des Seiten-Editors (Block-Editor, ADR 0016). Bis BSD-407 Teil 4 lagen sie beim alten BlockNote-Editor.
-import type { BookmarkMeta, WorkspaceStore } from "@based/core";
+import type { BookmarkMeta, EmbedTarget, WorkspaceStore } from "@based/core";
 import type { ReactNode } from "react";
 import type { BoardEmbed } from "../whiteboard/BoardView.js";
 import type { CollabSource } from "../yjs/collab.js";
@@ -26,6 +26,8 @@ export interface PageEditorProps {
   renderEquationHTML?: (expression: string, onReady: () => void) => string | undefined;
   /** BSD-209: Bookmark-Vorschau holen (Desktop-App über Tauri-HTTP, nur auf Klick „Fetch preview“). */
   fetchLinkPreview?: (url: string) => Promise<BookmarkMeta>;
+  /** Adresse, unter der diese Hülle eine Einbettung zeigt; `undefined`: hier geht kein Rahmen (Vorschaubild oder Karte). Ohne: der Anbieter direkt. */
+  embedSource?: (target: EmbedTarget) => Promise<string | undefined>;
   /** Klick auf Unterseite, Seitenlink oder Seiten-Erwähnung. */
   onOpenPage?: (pageID: string) => void;
   /** Personen für @-Erwähnungen. */

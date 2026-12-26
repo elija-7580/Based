@@ -47,6 +47,10 @@ it("checks email addresses and passwords", () => {
   expect(normalizeLogin(7)).toBeUndefined();
   expect(passwordProblem("short")).toMatch(/12/);
   expect(passwordProblem("aaaaaaaaaaaaaaaa")).toBeDefined();
+  // Nur Unsichtbares: Tabs, geschütztes und breites Leerzeichen, Nullbreite
+  for (const blank of [" \t".repeat(8), "\u00a0 \u3000\t".repeat(4), "\u200b\u200d\ufeff \u2060".repeat(4), "\u3164 ".repeat(8)]) expect(passwordProblem(blank)).toMatch(/spaces/);
+  expect(passwordProblem("  \t  .  \t  \t  ")).toBeUndefined();
+  expect(passwordProblem("пароль и ещё слово")).toBeUndefined();
   expect(passwordProblem(LOGIN + "", LOGIN)).toBeDefined();
   expect(passwordProblem(PASSWORD, LOGIN)).toBeUndefined();
 });
