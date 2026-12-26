@@ -10,6 +10,7 @@
 // ordnet nach Anbieter (./providers.ts), jede Zeile sagt, was sie verbindet, wo es wirkt und was schon verbunden ist.
 // Die Menüs „Apple“ und „Google“ über der Liste (derselbe Inhalt ein zweites Mal) und die vier Knöpfe im Inhalt gibt
 // es nicht mehr: Orte stehen unter „More“ im Kopf (docs/design/elements.md, „Ordnung der Knöpfe“).
+import { NotionView } from "../notion/NotionView.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
@@ -49,11 +50,14 @@ export interface ConnectionsScreenProps {
   client: StoreClient;
   /** In den Einstellungen: die Seite dort hat schon Titel und Rand. */
   embedded?: boolean;
-  setup?: "welcome" | "guided";
+  setup?: "welcome" | "guided" | `notion/${string}`;
   navigate?: Navigate;
 }
 
-export const ConnectionsScreen = guarded("ConnectionsScreen", ConnectionsScreenContent);
+export const ConnectionsScreen = guarded("ConnectionsScreen", function Connections(props: ConnectionsScreenProps) {
+  if (props.setup?.startsWith("notion/") && !isGuest()) return <NotionView key={props.setup} {...props} id={props.setup.slice(7)} />;
+  return <ConnectionsScreenContent {...props} />;
+});
 function ConnectionsScreenContent({ client, embedded = false, setup, navigate }: ConnectionsScreenProps) {
   registerBuiltinConnections(client);
   registerServerAgentConnections();
@@ -352,6 +356,10 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                   </span>
                   <span className="conn-side">
                     <span className="conn-state" data-state={item.state} data-testid="connection-state">{STATE_LABEL[item.state]}</span>
+                    {item.offerID === "tool:notion" && item.state === "connected" && !isGuest() ? <BasedButton label="Open Notion" onClick={() => {
+                      if (navigate) navigate({name:"connections", setup:"notion/browse"});
+                      else location.hash="notion/browse";
+                    }} /> : null}
                     {mcp && item.Edit ? <BasedButton label="Details" ariaLabel={"Details for " + item.name}
                       onClick={() => setOpen({ kind: "edit", id: item.id, name: item.name, Edit: item.Edit! })} /> : null}
                     {fix ? <BasedButton label={fix.label} ariaLabel={`${fix.label} ${item.name}`} onClick={() => run(item, fix)} busy={busy === item.id} /> : null}
@@ -386,7 +394,7 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                     <li key={o.id} className="conn-card conn-offer" aria-label={o.name} data-testid="connection-offer" data-row={"add:" + o.id} aria-current={current === "add:" + o.id || undefined} data-open={on || undefined}
                       onClick={(e) => { if (!on && !(e.target as Element).closest("button")) setOpen({ kind: "add", offer: o }); }}>
                       <span className="conn-card-head"><span className="tile"><ConnectionIcon offer={o.id} fallback={o.icon} /></span><strong>{o.name}</strong>
-                        {on ? null : <BasedButton label={has ? "Add another" : "Connect"} ariaLabel={has ? `Connect another ${o.name}` : `Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />}</span>
+                        {on || (has && o.id === "tool:notion") ? null : <BasedButton label={has ? "Add another" : "Connect"} ariaLabel={has ? `Connect another ${o.name}` : `Connect ${o.name}`} onClick={() => setOpen({ kind: "add", offer: o })} />}</span>
                       <span className="t-desc">{o.purpose}</span>
                       {/* K3: was schon besteht, steht am Angebot – niemand meldet sich aus Versehen ein zweites Mal an. */}
                       {has ? <span className="conn-state" data-state={has.broken ? "reconnect" : "connected"} data-testid="offer-state" title={has.detail}>{has.broken ? "Needs attention" : "Connected"}<span className="conn-state-detail"> · {has.detail}</span></span> : null}

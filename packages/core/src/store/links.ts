@@ -14,7 +14,7 @@ import { parseKey, type RecordKeyString, type StoreChange, type WorkspaceStore }
 function addLinked(link: string, into: Set<string>): void {
   // Seiten-Links wie bisher (alte Formen, Notion-IDs ohne Striche); andere Arten mit ihrer ID
   const obj = parseObjectLink(link);
-  const id = obj && obj.type !== "page" ? obj.id : pageIDFromLink(link);
+  const id = obj?.type === "notion" ? "notion:" + obj.id : obj && obj.type !== "page" ? obj.id : pageIDFromLink(link);
   if (id) into.add(id);
   // Abnahme G-3: `pageIDFromLink` schreibt eine UUID klein (Notion), eigene Seiten tragen sie groß. Die Kennung, wie
   // sie in der Adresse steht, zählt deshalb auch – sonst fände eine Seite ihre Erwähnung nicht.

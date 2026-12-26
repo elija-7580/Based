@@ -4,14 +4,19 @@
 Self-hosting, Security, MCP, Keyboard, Import, Leaving Notion, Beta, Inspirations, Roadmap, Manifesto, FAQ, Docs und die
 Pflichtseiten.
 
-**Erzählung:** Jede Seite beginnt mit dem Problem („Your software has you running errands.“), der erste Absatz nennt es
-in einem Satz und antwortet dann genau auf die Suchfrage der Seite.
+**Startseite:** Sie sagt zuerst, was es ist (Elijá, 26. 12. 2026: „deutlich klarer“). Überschrift, ein Absatz und die
+bedienbare App stehen auf dem ersten Bildschirm, auch am Handy. Danach kommt der Reihe nach: was es ersetzt, was ein Agent
+tut, wie es innen aussieht, was anders ist, für wen es passt und für wen noch nicht, was es kostet. Überschriften sagen es
+ohne Bild; der Witz steht daneben (Zettel, Vertrag, Rechnung). Ein Test hält die Reihenfolge fest.
+
+**Übrige Seiten:** Jede beginnt mit dem Problem, der erste Absatz nennt es in einem Satz und antwortet dann genau auf die
+Suchfrage der Seite.
 
 **Gestaltung:** Die Website ist ein Büro aus Papier: weiße Blätter auf farbigen Tischen, und jemand hat mit blauem
 Kugelschreiber hineingeschrieben. Blau heißt: Hier entscheidet ein Mensch. Deshalb höchstens ein Stiftstrich je Seite
 neben der Überschrift. Papiere sind eckig, Bedienelemente rund wie in der App (`docs/design/elements.md`, v13).
 
-- **Farbe:** Jede Abteilung hat eine (`lib/look.mjs`), überall dieselbe: Seitenkopf, Etage im Aufzug, Kachel unter
+- **Farbe:** Jede Abteilung hat eine (`lib/look.mjs`), überall dieselbe: Seitenkopf, Reiter der Mappe, Kachel unter
   „Keep reading“. Grau gibt es nur in der kleinen Kopie der App. Im Dunkelmodus bleiben Papier und Tische hell, dunkel
   werden der Raum dazwischen und die App-Fenster.
 - **Zeichnungen:** Büropapiere mit Beinen, die die Botengänge machen (`lib/ink.mjs`). Eigene Zeichnungen aus dem
@@ -49,10 +54,12 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 | `lib/pen.mjs` | der blaue Stift: durchstreichen, unterstreichen, einkreisen, verbessern. Das gedruckte Wort bleibt im Text stehen |
 | `lib/pairs.mjs` | Gegenüberstellungen, siehe unten |
 | `lib/keys.mjs` | Jede Taste, die die Website nennt, mit der Kennung aus `apps/web/src/shell/keymap.ts`. `next.test.mjs` vergleicht beides: ändert sich eine Taste in der App, wird der Test rot |
-| `lib/paper.mjs`, `client/paper.mjs` | Laufzettel mit Brief, Aufzug, Arbeitsvertrag, Rechnung, Liste zum Durchstreichen. Eine Unterschrift bleibt im Speicher der Seite und wird nirgends gesichert |
+| `lib/areas.mjs` | Mappe mit Reitern auf der Startseite: die Bereiche heißen wie in der Seitenleiste der App (ein Test vergleicht), Bilder nur hell und immer das ganze Fenster: `shots/area-<id>.webp` (dazu `-1160`), unter 960 px `-phone` |
+| `lib/paper.mjs`, `client/paper.mjs` | Laufzettel mit Brief, Arbeitsvertrag, Rechnung, Liste zum Durchstreichen. Eine Unterschrift bleibt im Speicher der Seite und wird nirgends gesichert |
 | `demo/` | die bedienbare kleine App: `world` (Beispieldaten), `views` (Zustand zu HTML), `act` (Zustand ändern), `scenes` und `minis` (kleine Beispiele neben einem Absatz) |
 | `client/` | im Browser: `morph` (Dinge wandern von ihrem alten an ihren neuen Platz), `demo`, `site` |
-| `shots/` | Bilder aus der echten App, nur Beispieldaten: `<name>-light.webp`, `-dark.webp`, `-1360.webp`; tauschen = Datei ersetzen |
+| `shots/` | Bilder aus der echten App, nur Beispieldaten: `<name>-light.webp`, `-dark.webp`, `-1360.webp`; tauschen = Datei ersetzen. Bis 640 px `<name>-phone-light.webp`, `-dark.webp`: ganze Bildschirme, 860 breit, Höhe in `PHONE` (`lib/html.mjs`). Ohne Handybild fehlt das Bild dort |
+| Handy (bis 640 px) | Block „Handy“ am Ende von `site.css`: dichte Listen, kleine Zeichnungen, Tippflächen um 40 px, Felder mit 16 px. Fußzeile und Vertrag ab § 3 klappt `client/site.mjs` zu (`data-fold`), im HTML sind sie offen. Nichts läuft rechts aus dem Bild: Bilder, Board, Tastatur, Plan und Befehle passen in die Breite |
 | `og/` | ein Bild je Seite für geteilte Links |
 | `icons/` | Symbole für Startbildschirm, Lesezeichen und ältere Browser |
 

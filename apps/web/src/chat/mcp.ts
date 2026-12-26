@@ -80,6 +80,12 @@ export class McpRuntime {
     });
   }
 
+  notionConnection() {
+    const c = this.state.connections.find(c => c.data.enabled && c.data.catalogID === "notion" &&
+      c.data.url === "https://mcp.notion.com/mcp" && c.data.auth === "oauth");
+    const conn = c && this.live.get(c.id)?.conn;
+    return conn?.status === "ready" ? conn : undefined;
+  }
   getState = (): McpState => this.state;
   subscribe = (fn: () => void): (() => void) => {
     this.listeners.add(fn);
