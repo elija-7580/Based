@@ -273,7 +273,9 @@ test("Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause", async ({ 
   await expect(row).toContainText("Last run:");
   await page.keyboard.press("Enter");
   await expect(dialog).toContainText("Edit routine");
-  await page.keyboard.press("j"); // bei offenem Dialog: nichts
+  await page.keyboard.press("j"); // bei offenem Dialog: nur ein Buchstabe im Namen, deshalb fragt Escape einmal nach
+  await page.keyboard.press("Escape");
+  await expect(dialog).toContainText("Press Esc again to discard");
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
 

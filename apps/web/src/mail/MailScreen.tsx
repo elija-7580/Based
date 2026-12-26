@@ -585,7 +585,7 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
   if (!d || (d.mode === "edit" && !account)) return null;
   return (
     <>
-      <BasedInlineForm onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} testID="mail-account-dialog">
+      <BasedInlineForm guard onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} testID="mail-account-dialog">
         <AccountForm key={account?.id ?? "new"} account={account} onDone={(m) => { close(); if (m) store.notify(m); }} onCancel={close}
           {...(account ? { onSignature: () => { close(); store.showSignatureDialog(account.id); } } : {})}
           extraActions={account ? <BasedButton label="Remove account" variant="danger" onClick={() => setRemoving(true)} /> : undefined} />

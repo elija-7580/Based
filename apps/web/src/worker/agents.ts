@@ -158,7 +158,7 @@ export type AgentAction =
    */
   | { op: "inboxSync"; extra?: InboxSyncExtra }
   | { op: "inboxSeen" | "inboxDone" | "inboxUndo"; ids: string[] }
-  | { op: "inboxClear"; scope?: { sinceMs?: number; beforeMs?: number; unreadOnly?: boolean; categories?: InboxCategory[] } }
+  | { op: "inboxClear"; scope?: { sinceMs?: number; beforeMs?: number; unreadOnly?: boolean; categories?: InboxCategory[]; keep?: string[] } }
   | { op: "inboxMute"; categories: InboxCategory[] }
   | { op: "inboxMuteAgent"; agentID: string; muted: boolean }
   | { op: "suggestionRun" | "suggestionStop" | "suggestionOpened" | "suggestionUndo"; id: string }

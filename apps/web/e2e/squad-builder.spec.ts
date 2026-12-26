@@ -56,14 +56,15 @@ for (const theme of ["light", "dark"]) test(`Squad bauen: Vorschläge, neuer Age
   await form.getByRole("button", { name: "Add Reviewer" }).click();
   await drag(page, form.getByTestId("squad-suggestions").getByRole("listitem", { name: "Project coordinator" }), seats.getByRole("group", { name: "Main agent, lead" }));
   await expect(seats.getByRole("group", { name: "Project coordinator, lead" })).toBeVisible();
+  // Wer die Leitung abgibt, bleibt im Squad, auch der Hauptagent (Astra, 26.12.2026)
   // Umsortieren: Reviewer vor Developer; Esc bricht einen Zug ab, ohne das Formular zu schließen.
   await drag(page, row.getByRole("group", { name: "Reviewer" }), row.getByRole("group", { name: "Developer" }), 0.1);
-  await expect(row.getByRole("group")).toHaveText([/^Reviewer/, /^Developer/]);
+  await expect(row.getByRole("group")).toHaveText([/^Main agent/, /^Reviewer/, /^Developer/]);
   await drag(page, row.getByRole("group", { name: "Reviewer" }), row.getByRole("group", { name: "Developer" }), 0.9, false);
   await page.keyboard.press("Escape");
   await page.mouse.up();
   await expect(form).toBeVisible();
-  await expect(row.getByRole("group")).toHaveText([/^Reviewer/, /^Developer/]);
+  await expect(row.getByRole("group")).toHaveText([/^Main agent/, /^Reviewer/, /^Developer/]);
 
   // Neuer Agent gleich hier; ohne Namen speichert es nicht.
   await form.getByRole("button", { name: "New agent" }).click();
@@ -77,7 +78,7 @@ for (const theme of ["light", "dark"]) test(`Squad bauen: Vorschläge, neuer Age
   expect(await stored(page)).toEqual({ "Publit Development": ["Main agent"] });
   await form.getByRole("button", { name: "Save" }).click();
   await expect(form).toHaveCount(0);
-  expect(await stored(page)).toEqual({ "Publit Development": ["Project coordinator", "Reviewer", "Developer", "Release helper"] });
+  expect(await stored(page)).toEqual({ "Publit Development": ["Project coordinator", "Main agent", "Reviewer", "Developer", "Release helper"] });
 
   // Ein ⌘Z nimmt Squad und neue Agenten zusammen zurück.
   await page.getByRole("button", { name: "Undo", exact: true }).click();

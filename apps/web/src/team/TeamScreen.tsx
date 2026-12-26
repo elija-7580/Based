@@ -93,6 +93,8 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
     find();
     return () => cancelAnimationFrame(frame);
   }, [target, tab, snap]);
+  /** Der gewählte Agent: „Assign task“ im Kopf meint ihn wie der Knopf an ihm (Astra, 26.12.2026, Befund 4). */
+  const chosen = useRef<string | undefined>(undefined);
   const agentKeys = useRef<((e: KeyboardEvent) => boolean) | undefined>(undefined);
   useTeamKeys(root, { own: agentKeys, tabs: TAB_IDS, onTab: useCallback((id: string) => setTab(TABS.find((t) => t.id === id)?.id ?? "agents"), [setTab]) });
   const [editing, setEditing] = useState<Editing>();
@@ -159,7 +161,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         {/* Titel und Aktionen stehen in der einen Kopfzeile der Fläche (AreaTopbar); „N“ drückt die Hauptaktion. */}
         <AreaActions main={!snap || form || (readOnly && (tab === "agents" || tab === "runs")) ? undefined
           // Agents und Runs zeigen Aufgaben: dort vergibt man eine. Einen neuen Agenten legt man am Ende der Agentenliste an.
-          : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign("auto") }
+          : tab === "agents" ? { label: "Assign task", icon: null, onClick: () => assign(chosen.current ? { agentID: chosen.current } : "auto") }
           : tab === "runs" ? { label: "Assign task", icon: null, onClick: () => { setTab("agents"); assign("auto"); } }
           : tab === "squads" ? { label: "New squad", onClick: () => setEditing({ kind: "squad" }) }
           : tab === "routines" ? { label: "New routine", onClick: () => setEditing({ kind: "routine" }) }
@@ -186,7 +188,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
 
         {tab === "agents" ? (
           snap ? <AgentsView client={client} snap={snap} now={now} agents={agents} rt={rt} ui={ui} readOnly={readOnly} target={target} request={recipient} onAssign={assign} onAssignDone={() => setRecipient(undefined)}
-            keys={agentKeys} onNavigate={onNavigate} onNewAgent={() => setEditing({ kind: "agent" })} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
+            keys={agentKeys} chosen={chosen} onNavigate={onNavigate} onNewAgent={() => setEditing({ kind: "agent" })} onEdit={(id) => setEditing({ kind: "agent", id })} onMemory={(id) => { setMemoryOf(id); setTab("memory"); }} />
             : loadError ?? <p className="t-desc" role="status">Loading agents…</p>
         ) : tab === "memory" ? (
           <MemoryView client={client} snap={snap} only={memoryOf} onShowAll={() => setMemoryOf(undefined)} onNavigate={onNavigate} />

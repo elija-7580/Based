@@ -240,7 +240,7 @@ export function ComposeDialog({ store = mailStore(), client }: { store?: MailSto
       {open ? <BasedInlineForm onClose={close} title="New message" busy={s.sending} testID="mail-compose-dialog">
         <Composer client={client} draftKey={NEW_DRAFT} store={store} onClose={() => undefined} />
       </BasedInlineForm> : null}
-      <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="Unsaved changes will be lost. To keep them, cancel and choose Save draft." actionLabel="Discard"
+      <BasedConfirm open={asking} onClose={() => setAsking(false)} title="Discard this message?" description="You can bring it back with Undo right after. To keep it for later, cancel and choose Save draft." actionLabel="Discard"
         onConfirm={() => { store.closeComposer(true); }} />
     </>
   );
