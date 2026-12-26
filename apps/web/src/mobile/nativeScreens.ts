@@ -233,16 +233,17 @@ export const nativeScreens = (): boolean => (window as Shell).basedShell?.screen
 export const NATIVE_TAP = "based:native-tap";
 
 /**
- * Wessen Platz ein Teil einnimmt (`seat`): welche Liste in welcher Ansicht, welches Formular, welcher Schritt. Es geht mit dem Teil hinaus und kommt
+ * Wessen Platz ein Teil einnimmt (`seat`): welche Liste in welcher Ansicht, welches Formular, welcher Schritt, welches Gespräch. Es geht mit dem Teil hinaus und kommt
  * mit dem Tipp zurück, denn ein Tipp braucht seine Zeit: Steht bis dahin eine andere Liste da, gilt er nicht ihr.
  */
 export function nativeSeat(part: NativePart, model: unknown): string | undefined {
-  const m = model as { page?: string; id?: string; at?: string; visit?: number; views?: { id: string; on?: boolean }[] };
+  const m = model as { page?: string; id?: string; at?: string; visit?: number; views?: { id: string; on?: boolean }[]; field?: { draft: { id: string } } };
   switch (part) {
     case "list": return `${m.page}\n${m.views?.find((v) => v.on)?.id ?? ""}`;
     case "form": case "compose": return m.id;
     case "start": return m.at;
     case "graph": return String(m.visit);
+    case "chat": return m.field?.draft.id ?? m.page;
     default: return m.page;
   }
 }

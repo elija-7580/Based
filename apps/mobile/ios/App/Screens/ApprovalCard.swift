@@ -11,7 +11,8 @@ struct ApprovalCard: View {
     @Environment(\.dynamicTypeSize) private var type
     @State private var full = false
     /// Buttons wait half a second. A request that slips under a finger already on its way is not approved by it.
-    @State private var armed = false
+    /// Kept with what it counts for: the next one is not free until its own time has passed.
+    @State private var ready: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -52,10 +53,10 @@ struct ApprovalCard: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("native-approval")
-        .task(id: "\(model.key)|\(model.checked)") {
-            armed = false
+        .task(id: reading) {
+            let seen = reading
             try? await Task.sleep(for: .milliseconds(500))
-            if !Task.isCancelled { armed = true }
+            if !Task.isCancelled { ready = seen }
         }
     }
 
@@ -75,6 +76,8 @@ struct ApprovalCard: View {
         .accessibilityLabel("More")
     }
 
+    private var reading: String { "\(model.key)|\(model.checked)" }
+    private var armed: Bool { ready == reading }
     private var mayAllow: Bool { armed && model.checked && !model.busy && model.hold != true }
 
     /// With very large text the request has left the screen by the time its buttons show, so they name it once more.

@@ -58,6 +58,12 @@ test("Ohne Gespräch: Liste, neues Gespräch, Frage und Antwort", async ({ page 
   await expect.poll(() => words(page)).toBe("Lisbon is **sunny**.\nPack light\nBring sunscreen");
   expect((await turns(page))[0]).toMatchObject({ kind: "ask", runs: [{ t: "How is Lisbon?" }] });
   expect((await chat(page))!.field.draft.text).toBe("");
+  // Aus einem anderen Gespräch abgeschickt, während sich dieses öffnete: Es kommt hier nicht an.
+  const from = (seat: string, ...rest: unknown[]) => page.evaluate(([at, ...values]) => { (window as unknown as { basedScreens: { from(...v: unknown[]): unknown } }).basedScreens.from("chat", at, ...values); }, [seat, ...rest] as unknown[]);
+  await from('["chat","another"]', "send", "Meant for another chat");
+  await from((await chat(page))!.field.draft.id, "type", "Meant for this one", 18);
+  await expect.poll(() => page.locator("textarea[hidden]").first().inputValue()).toBe("Meant for this one");
+  expect(JSON.stringify(await turns(page))).not.toContain("another chat");
   expect((await answer(page))!.tools!.map((t) => t.id)).toEqual(expect.arrayContaining(["copy", "again", "shorter", "simpler", "page", "fork"]));
   await expect(page.locator(".chat-main, .chat-composer")).toHaveCount(0);
   // Zurück führt zur Liste, dort steht das Gespräch.

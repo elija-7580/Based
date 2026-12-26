@@ -8,6 +8,8 @@ import Foundation
 final class RecordingStatus {
     /// A voice note records. Whatever else sounds in the app stops, or it would be on it.
     static let live = Notification.Name("based.recording.live")
+    /// Something records or waits to go on. Taking the sound now would end it. Main thread only.
+    private(set) static var on = false
     private var activity: Activity<RecordingAttributes>?
     /// Updates and the end reach the system in the order they were reported: each step waits for the one before.
     private var last: Task<Void, Never>?
@@ -21,6 +23,7 @@ final class RecordingStatus {
 
     func report(state: String, seconds: Int) {
         guard state == "live" || state == "paused" else { end(); return }
+        Self.on = true
         if state == "live" { NotificationCenter.default.post(name: Self.live, object: nil) }
         let seconds = max(0, min(seconds, 24 * 60 * 60))
         let content = ActivityContent(
@@ -38,6 +41,7 @@ final class RecordingStatus {
     }
 
     func end() {
+        Self.on = false
         guard let current = activity else { return }
         activity = nil
         finish(current)
