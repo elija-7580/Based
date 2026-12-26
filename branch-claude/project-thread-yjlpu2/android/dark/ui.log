@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798244850232.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798246566694.json
 
-BUILD SUCCESSFUL in 17s
+BUILD SUCCESSFUL in 18s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -96,19 +96,21 @@ com.friedrichulrich.based.BasedUITest:
 Error in firstStart(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
 Missing: Continue
+Missing: Continue
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:127)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
 
 
-Time: 25.25
+Time: 33.941
 There was 1 failure:
 1) firstStart(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
 Missing: Continue
+Missing: Continue
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:127)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
 
 FAILURES!!!
 Tests run: 1,  Failures: 1
@@ -116,40 +118,44 @@ Tests run: 1,  Failures: 1
 FAILED: walk (dark)
 
 com.friedrichulrich.based.BasedUITest:
-Process crashed while executing walk(com.friedrichulrich.based.BasedUITest):
-java.lang.IllegalStateException: A MonotonicFrameClock is not available in this CoroutineContext. Callers should supply an appropriate MonotonicFrameClock using withContext.
-	at androidx.compose.runtime.MonotonicFrameClockKt.getMonotonicFrameClock(MonotonicFrameClock.kt:116)
-	at androidx.compose.runtime.MonotonicFrameClockKt.withFrameNanos(MonotonicFrameClock.kt:85)
-	at androidx.compose.animation.core.SuspendAnimationKt.callWithFrameNanos(SuspendAnimation.kt:305)
-	at androidx.compose.animation.core.SuspendAnimationKt.animate(SuspendAnimation.kt:231)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invokeSuspend(Animatable.kt:305)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:2)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invokeSuspend(InternalMutatorMutex.kt:124)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:4)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndspatched(Undispatched.kt:66)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturn(Undispatched.kt:43)
-	at kotlinx.coroutines.CoroutineScopeKt.coroutineScope(CoroutineScope.kt:286)
-	at androidx.compose.animation.core.MutatorMutex.mutate(InternalMutatorMutex.kt:117)
-	at androidx.compose.animation.core.MutatorMutex.mutate$default(InternalMutatorMutex.kt:114)
-	at androidx.compose.animation.core.Animatable.runAnimation(Animatable.kt:296)
-	at androidx.compose.animation.core.Animatable.animateTo(Animatable.kt:238)
-	at androidx.compose.animation.core.Animatable.animateTo$default(Animatable.kt:224)
-	at com.friedrichulrich.based.Shell$go$1.invokeSuspend(Shell.kt:117)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at android.os.Handler.handleCallback(Handler.java:959)
-	at android.os.Handler.dispatchMessage(Handler.java:100)
-	at android.os.Looper.loopOnce(Looper.java:232)
-	at android.os.Looper.loop(Looper.java:317)
-	at android.app.ActivityThread.main(ActivityThread.java:8705)
-	at java.lang.reflect.Method.invoke(Native Method)
-	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
-	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
-	Suppressed: kotlinx.coroutines.internal.DiagnosticCoroutineContextException: [StandaloneCoroutine{Cancelling}@142dd75, Dispatchers.Main]
-INSTRUMENTATION_RESULT: shortMsg=Process crashed.
-INSTRUMENTATION_CODE: 0
+Error in walk(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The swipe shows no action
+Missing: Hide
+Missing: Content plan
+The database is not drawn by Compose
+The back gesture did not lead home
+Missing: Library
+The library is not drawn by Compose
+Missing: the options
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: Launch plan
+The page did not open
+Missing: the page menu
+The page menu did not open
+Missing: back
+Missing: Ask Based
+No field to ask
+Missing: Close
+Missing: the answer
+Missing: Close
+Missing: the search
+Search opened without the keyboard
+Missing: back
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+
+Time: 430.41
+There was 1 failure:
+1) walk(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
 == views (dark)
 == page (dark)
 FAILED: page (dark)
@@ -157,20 +163,57 @@ FAILED: page (dark)
 com.friedrichulrich.based.BasedUITest:
 Error in page(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-Missing: back
+The page says “sk about the studio|Light|Heating||## Costs|Rent and vanA|” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|”
+The page says “sk about the studio|Light|Heating||## Costs|Rent and van|A|Call the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
+Missing: Color
+Missing: Color
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:127)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
 
 
-Time: 65.358
+Time: 114.349
 There was 1 failure:
 1) page(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
-Missing: back
+The page says “sk about the studio|Light|Heating||## Costs|Rent and vanA|” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|”
+The page says “sk about the studio|Light|Heating||## Costs|Rent and van|A|Call the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
+Missing: Color
+Missing: Color
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:127)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== row (dark)
+FAILED: row (dark)
+
+com.friedrichulrich.based.BasedUITest:
+Error in row(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: Search or create
+The sub-task “Label the boxes” is missing
+The sub-task “Wrap the glasses” is missing
+Missing: Write a comment
+Missing: Send
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+
+Time: 126.172
+There was 1 failure:
+1) row(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Missing: Search or create
+The sub-task “Label the boxes” is missing
+The sub-task “Wrap the glasses” is missing
+Missing: Write a comment
+Missing: Send
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
 
 FAILURES!!!
 Tests run: 1,  Failures: 1
@@ -178,152 +221,108 @@ Tests run: 1,  Failures: 1
 FAILED: calendar (dark)
 
 com.friedrichulrich.based.BasedUITest:
-Process crashed while executing calendar(com.friedrichulrich.based.BasedUITest):
-java.lang.IllegalStateException: A MonotonicFrameClock is not available in this CoroutineContext. Callers should supply an appropriate MonotonicFrameClock using withContext.
-	at androidx.compose.runtime.MonotonicFrameClockKt.getMonotonicFrameClock(MonotonicFrameClock.kt:116)
-	at androidx.compose.runtime.MonotonicFrameClockKt.withFrameNanos(MonotonicFrameClock.kt:85)
-	at androidx.compose.animation.core.SuspendAnimationKt.callWithFrameNanos(SuspendAnimation.kt:305)
-	at androidx.compose.animation.core.SuspendAnimationKt.animate(SuspendAnimation.kt:231)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invokeSuspend(Animatable.kt:305)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:2)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invokeSuspend(InternalMutatorMutex.kt:124)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:4)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndspatched(Undispatched.kt:66)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturn(Undispatched.kt:43)
-	at kotlinx.coroutines.CoroutineScopeKt.coroutineScope(CoroutineScope.kt:286)
-	at androidx.compose.animation.core.MutatorMutex.mutate(InternalMutatorMutex.kt:117)
-	at androidx.compose.animation.core.MutatorMutex.mutate$default(InternalMutatorMutex.kt:114)
-	at androidx.compose.animation.core.Animatable.runAnimation(Animatable.kt:296)
-	at androidx.compose.animation.core.Animatable.animateTo(Animatable.kt:238)
-	at androidx.compose.animation.core.Animatable.animateTo$default(Animatable.kt:224)
-	at com.friedrichulrich.based.Shell$go$1.invokeSuspend(Shell.kt:117)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at android.os.Handler.handleCallback(Handler.java:959)
-	at android.os.Handler.dispatchMessage(Handler.java:100)
-	at android.os.Looper.loopOnce(Looper.java:232)
-	at android.os.Looper.loop(Looper.java:317)
-	at android.app.ActivityThread.main(ActivityThread.java:8705)
-	at java.lang.reflect.Method.invoke(Native Method)
-	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
-	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
-	Suppressed: kotlinx.coroutines.internal.DiagnosticCoroutineContextException: [StandaloneCoroutine{Cancelling}@d126e36, Dispatchers.Main]
-INSTRUMENTATION_RESULT: shortMsg=Process crashed.
-INSTRUMENTATION_CODE: 0
+Error in calendar(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The next day did not come
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+
+Time: 76.588
+There was 1 failure:
+1) calendar(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The next day did not come
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
 == mail (dark)
 FAILED: mail (dark)
 
 com.friedrichulrich.based.BasedUITest:
-Process crashed while executing mail(com.friedrichulrich.based.BasedUITest):
-java.lang.IllegalStateException: A MonotonicFrameClock is not available in this CoroutineContext. Callers should supply an appropriate MonotonicFrameClock using withContext.
-	at androidx.compose.runtime.MonotonicFrameClockKt.getMonotonicFrameClock(MonotonicFrameClock.kt:116)
-	at androidx.compose.runtime.MonotonicFrameClockKt.withFrameNanos(MonotonicFrameClock.kt:85)
-	at androidx.compose.animation.core.SuspendAnimationKt.callWithFrameNanos(SuspendAnimation.kt:305)
-	at androidx.compose.animation.core.SuspendAnimationKt.animate(SuspendAnimation.kt:231)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invokeSuspend(Animatable.kt:305)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:2)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invokeSuspend(InternalMutatorMutex.kt:124)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:4)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndspatched(Undispatched.kt:66)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturn(Undispatched.kt:43)
-	at kotlinx.coroutines.CoroutineScopeKt.coroutineScope(CoroutineScope.kt:286)
-	at androidx.compose.animation.core.MutatorMutex.mutate(InternalMutatorMutex.kt:117)
-	at androidx.compose.animation.core.MutatorMutex.mutate$default(InternalMutatorMutex.kt:114)
-	at androidx.compose.animation.core.Animatable.runAnimation(Animatable.kt:296)
-	at androidx.compose.animation.core.Animatable.animateTo(Animatable.kt:238)
-	at androidx.compose.animation.core.Animatable.animateTo$default(Animatable.kt:224)
-	at com.friedrichulrich.based.Shell$go$1.invokeSuspend(Shell.kt:117)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at android.os.Handler.handleCallback(Handler.java:959)
-	at android.os.Handler.dispatchMessage(Handler.java:100)
-	at android.os.Looper.loopOnce(Looper.java:232)
-	at android.os.Looper.loop(Looper.java:317)
-	at android.app.ActivityThread.main(ActivityThread.java:8705)
-	at java.lang.reflect.Method.invoke(Native Method)
-	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
-	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
-	Suppressed: kotlinx.coroutines.internal.DiagnosticCoroutineContextException: [StandaloneCoroutine{Cancelling}@b3a0b9, Dispatchers.Main]
-INSTRUMENTATION_RESULT: shortMsg=Process crashed.
-INSTRUMENTATION_CODE: 0
-== chat (dark)
-FAILED: chat (dark)
+Error in mail(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: Archive
+The archived mail stays
+Missing: the newsletter
+Missing: the long conversation
+Missing: Reply
+No sheet to write in
+Missing: compose-text
+Missing: Send
+No field for the addresses
+Missing: the person offered
+A word was taken for an address
+Deleting the word took the address before it
+Missing: Subject
+Missing: the text
+Missing: Close
+What was written goes without a question
+Missing: Save draft
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
 
-com.friedrichulrich.based.BasedUITest:
-Process crashed while executing chat(com.friedrichulrich.based.BasedUITest):
-java.lang.IllegalStateException: A MonotonicFrameClock is not available in this CoroutineContext. Callers should supply an appropriate MonotonicFrameClock using withContext.
-	at androidx.compose.runtime.MonotonicFrameClockKt.getMonotonicFrameClock(MonotonicFrameClock.kt:116)
-	at androidx.compose.runtime.MonotonicFrameClockKt.withFrameNanos(MonotonicFrameClock.kt:85)
-	at androidx.compose.animation.core.SuspendAnimationKt.callWithFrameNanos(SuspendAnimation.kt:305)
-	at androidx.compose.animation.core.SuspendAnimationKt.animate(SuspendAnimation.kt:231)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invokeSuspend(Animatable.kt:305)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:2)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invokeSuspend(InternalMutatorMutex.kt:124)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:4)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndspatched(Undispatched.kt:66)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturn(Undispatched.kt:43)
-	at kotlinx.coroutines.CoroutineScopeKt.coroutineScope(CoroutineScope.kt:286)
-	at androidx.compose.animation.core.MutatorMutex.mutate(InternalMutatorMutex.kt:117)
-	at androidx.compose.animation.core.MutatorMutex.mutate$default(InternalMutatorMutex.kt:114)
-	at androidx.compose.animation.core.Animatable.runAnimation(Animatable.kt:296)
-	at androidx.compose.animation.core.Animatable.animateTo(Animatable.kt:238)
-	at androidx.compose.animation.core.Animatable.animateTo$default(Animatable.kt:224)
-	at com.friedrichulrich.based.Shell$go$1.invokeSuspend(Shell.kt:117)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at android.os.Handler.handleCallback(Handler.java:959)
-	at android.os.Handler.dispatchMessage(Handler.java:100)
-	at android.os.Looper.loopOnce(Looper.java:232)
-	at android.os.Looper.loop(Looper.java:317)
-	at android.app.ActivityThread.main(ActivityThread.java:8705)
-	at java.lang.reflect.Method.invoke(Native Method)
-	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
-	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
-	Suppressed: kotlinx.coroutines.internal.DiagnosticCoroutineContextException: [StandaloneCoroutine{Cancelling}@e1ee730, Dispatchers.Main]
-INSTRUMENTATION_RESULT: shortMsg=Process crashed.
-INSTRUMENTATION_CODE: 0
+
+Time: 255.096
+There was 1 failure:
+1) mail(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Missing: Archive
+The archived mail stays
+Missing: the newsletter
+Missing: the long conversation
+Missing: Reply
+No sheet to write in
+Missing: compose-text
+Missing: Send
+No field for the addresses
+Missing: the person offered
+== chat (dark)
 == panel (dark)
 FAILED: panel (dark)
 
 com.friedrichulrich.based.BasedUITest:
-Process crashed while executing panel(com.friedrichulrich.based.BasedUITest):
-java.lang.IllegalStateException: A MonotonicFrameClock is not available in this CoroutineContext. Callers should supply an appropriate MonotonicFrameClock using withContext.
-	at androidx.compose.runtime.MonotonicFrameClockKt.getMonotonicFrameClock(MonotonicFrameClock.kt:116)
-	at androidx.compose.runtime.MonotonicFrameClockKt.withFrameNanos(MonotonicFrameClock.kt:85)
-	at androidx.compose.animation.core.SuspendAnimationKt.callWithFrameNanos(SuspendAnimation.kt:305)
-	at androidx.compose.animation.core.SuspendAnimationKt.animate(SuspendAnimation.kt:231)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invokeSuspend(Animatable.kt:305)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.Animatable$runAnimation$2.invoke(Unknown Source:2)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invokeSuspend(InternalMutatorMutex.kt:124)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:8)
-	at androidx.compose.animation.core.MutatorMutex$mutate$2.invoke(Unknown Source:4)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndspatched(Undispatched.kt:66)
-	at kotlinx.coroutines.intrinsics.UndispatchedKt.startUndispatchedOrReturn(Undispatched.kt:43)
-	at kotlinx.coroutines.CoroutineScopeKt.coroutineScope(CoroutineScope.kt:286)
-	at androidx.compose.animation.core.MutatorMutex.mutate(InternalMutatorMutex.kt:117)
-	at androidx.compose.animation.core.MutatorMutex.mutate$default(InternalMutatorMutex.kt:114)
-	at androidx.compose.animation.core.Animatable.runAnimation(Animatable.kt:296)
-	at androidx.compose.animation.core.Animatable.animateTo(Animatable.kt:238)
-	at androidx.compose.animation.core.Animatable.animateTo$default(Animatable.kt:224)
-	at com.friedrichulrich.based.Shell$go$1.invokeSuspend(Shell.kt:117)
-	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:33)
-	at kotlinx.coroutines.DispatchedTask.run(DispatchedTask.kt:100)
-	at android.os.Handler.handleCallback(Handler.java:959)
-	at android.os.Handler.dispatchMessage(Handler.java:100)
-	at android.os.Looper.loopOnce(Looper.java:232)
-	at android.os.Looper.loop(Looper.java:317)
-	at android.app.ActivityThread.main(ActivityThread.java:8705)
-	at java.lang.reflect.Method.invoke(Native Method)
-	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:580)
-	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:886)
-	Suppressed: kotlinx.coroutines.internal.DiagnosticCoroutineContextException: [StandaloneCoroutine{Cancelling}@cdabddf, Dispatchers.Main]
-INSTRUMENTATION_RESULT: shortMsg=Process crashed.
-INSTRUMENTATION_CODE: 0
+Error in panel(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: the sign of the workspace
+Missing: Projects
+Projects is not drawn by Compose
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: the sign of the workspace
+Missing: Connections
+Connections is not drawn by Compose
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: the sign of the workspace
+Missing: People
+People is not drawn by Compose
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: the sign of the workspace
+Missing: Settings
+Settings is not drawn by Compose
+Missing: Appearance
 == looks (dark)
