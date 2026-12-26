@@ -201,7 +201,8 @@ final class ScreenStore {
     /// the time this arrives, nothing happens, and the answer is nil, as if it had never arrived.
     func call(_ part: String, _ name: String, _ values: [Any], seat: String? = nil, _ done: ((Any?) -> Void)? = nil) { bridge(part, seat, name, values, done) }
 
-    /// False when the message can't be read, so the workspace learns that this shell is older than it is.
+    /// False when the message can't be read, so the workspace learns that this shell is older than it is. Then nothing
+    /// changes: a sheet on the screen keeps what it shows until the workspace takes it away.
     func take(_ name: String, _ value: Any?) -> Bool {
         guard let part = Part(rawValue: name) else { return false }
         let empty = value == nil || value is NSNull
@@ -223,21 +224,25 @@ final class ScreenStore {
             if next.page.hasPrefix("mail:") { links[next.page] = next } else { doc(next.page).take(\.connected, next) }
         case .talk: if let next = read(TalkModel.self) { doc(next.page).take(\.talk, next) } else { return empty }
         case .calendar: if let next = read(CalendarModel.self) { calendar = next; settle(next.days.flatMap { $0.whole + $0.rows }) } else { return empty }
-        case .form: form = read(FormModel.self); if form != nil { lastForm = form }; return empty || form != nil
+        case .form:
+            let next = read(FormModel.self)
+            guard empty || next != nil else { return false }
+            form = next
+            if next != nil { lastForm = next }
         case .thread: if let next = read(ThreadModel.self) { threads[next.page] = next } else { return empty }
         case .compose:
-            let before = compose?.id
-            compose = read(ComposeModel.self)
-            if compose != nil { lastCompose = compose }
+            let next = read(ComposeModel.self), before = compose?.id
+            guard empty || next != nil else { return false }
+            compose = next
+            if next != nil { lastCompose = next }
             // The question whether to keep a message stays while something else about this message changes.
-            if compose?.id != before { leavesCompose = false }
-            return empty || compose != nil
+            if next?.id != before { leavesCompose = false }
         case .chat: if let next = read(ChatModel.self) { chat = next } else { return empty }
         case .turns: if let next = read(TurnsPatch.self) { return turns.take(next) } else { return empty }
         case .asked:
             let next = read(AskedPart.self)
+            guard empty || next != nil else { return false }
             asked = Dictionary((next?.turns ?? []).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
-            return empty || next != nil
         case .panel: if let next = read(PanelModel.self) { panels[next.page] = next } else { return empty }
         case .graph: if let next = read(GraphModel.self) { graph = next } else { return empty }
         case .net: if let next = GraphNet(value) { net = next } else { return empty }
@@ -248,13 +253,13 @@ final class ScreenStore {
             return board(page).take(patch)
         case .start:
             let next = read(StartModel.self).flatMap { model in model.steps.contains(where: { $0.id == model.at }) ? model : nil }
+            guard empty || next != nil else { return false }
             for step in next?.steps ?? [] where startSteps[step.id] != step { startSteps[step.id] = step }
             start = next
-            return empty || next != nil
-        case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
-        case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
-        case .request: request = read(ApprovalModel.self); return empty || request != nil
-        case .ask: ask = read(AskModel.self); return empty || ask != nil
+        case .approval: if let next = read(ApprovalModel.self) { approval = next } else if empty { approval = nil } else { return false }
+        case .waiting: if let next = read(WaitingModel.self) { waiting = next } else if empty { waiting = nil } else { return false }
+        case .request: if let next = read(ApprovalModel.self) { request = next } else if empty { request = nil } else { return false }
+        case .ask: if let next = read(AskModel.self) { ask = next } else if empty { ask = nil } else { return false }
         }
         return true
     }

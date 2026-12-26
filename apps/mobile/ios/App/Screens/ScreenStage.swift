@@ -313,13 +313,28 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
     private var closing = false
     /// Pulled down by hand. Until the workspace has heard of it, the form or the mail must not come back.
     private var refused: String?
+    /// The form or the mail that was there when the hand began to pull. By the time the sheet is gone it may be another one.
+    private var pulled: String?
+    private var waiting = false
 
     init(store: ScreenStore, top: @escaping () -> UIViewController?) {
         self.store = store
         self.top = top
     }
 
-    func update() {
+    func update() { update(tries: 50) }
+
+    /// Looks again in a moment: something is still coming or going, and iOS would ignore the next step without a word.
+    private func again(_ tries: Int) {
+        guard tries > 0, !waiting else { return }
+        waiting = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            self?.waiting = false
+            self?.update(tries: tries - 1)
+        }
+    }
+
+    private func update(tries: Int) {
         if let refused, store.form?.id != refused, store.compose?.id != refused { self.refused = nil }
         let wanted: Kind? = store.ask != nil ? .ask : store.request != nil ? .request : store.compose != nil && refused != store.compose?.id ? .compose : store.form != nil && refused == nil ? .form : nil
         if let shown {
@@ -330,6 +345,7 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
                 return
             }
             guard !closing else { return }
+            guard !shown.sheet.isBeingPresented, !shown.sheet.isBeingDismissed else { again(tries); return }
             closing = true
             shown.sheet.dismiss(animated: true) { [weak self] in
                 self?.shown = nil
@@ -339,7 +355,8 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
             }
             return
         }
-        guard let wanted, let top = top() else { return }
+        guard let wanted else { return }
+        guard let top = top() else { again(tries); return }
         let sheet: UIViewController = switch wanted {
         case .ask: UIHostingController(rootView: AskSheet(store: store))
         case .request: UIHostingController(rootView: RequestSheet(store: store))
@@ -383,21 +400,28 @@ final class ScreenSheets: NSObject, UIAdaptivePresentationControllerDelegate {
 
     func presentationControllerDidAttemptToDismiss(_ controller: UIPresentationController) {
         if shown?.kind == .compose, store.compose?.busy != true { store.leavesCompose = true }
-        if shown?.kind == .form, store.form?.busy != true { store.act(.form, "close") }
+        if shown?.kind == .form, store.form?.busy != true { store.act(.form, seat: store.form?.id, "close") }
     }
 
     /// An answer opens the sheet fully once. Pulled down again, it stays where the hand left it.
     private var grown = false
 
+    func presentationControllerWillDismiss(_ controller: UIPresentationController) {
+        pulled = shown?.kind == .form ? store.form?.id : shown?.kind == .compose ? store.compose?.id : nil
+    }
+
     func presentationControllerDidDismiss(_ controller: UIPresentationController) {
         guard let shown else { return }
         self.shown = nil
         grown = false
+        let id = pulled
+        pulled = nil
         switch shown.kind {
         case .ask: store.act(.ask, "close")
         case .request: store.act(.request, "close")
-        case .form: refused = store.form?.id; store.act(.form, "close")
-        case .compose: refused = store.compose?.id; store.act(.compose, "close", false)
+        case .form: refused = id ?? store.form?.id; store.act(.form, seat: refused, "close"); update()
+        // If the next mail has come meanwhile, it wasn't pulled down: it stays and comes up again.
+        case .compose: refused = id ?? store.compose?.id; store.act(.compose, seat: refused, "close", false); update()
         }
     }
 }

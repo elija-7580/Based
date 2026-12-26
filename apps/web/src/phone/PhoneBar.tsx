@@ -159,7 +159,7 @@ export function PhoneBar({ client, writable, history, route, ai, advanced, notif
   const bars = useRef<ReturnType<typeof followBars>>(undefined);
   const barTabs = useEffectEvent(() => ({
     tabs: capsules.tabs.map((id) => ({ id, label: PLACE_LABEL[id], symbol: systemSymbol(placeIcon(id))!, ...(id === "notifications" && unread ? { badge: Math.min(99, unread) } : {}) })),
-    tab: last.current, ...(ai && writable ? { ask: missing ? "No model yet" : "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note" } : {}),
+    tab: last.current, ...(ai && writable ? { ask: missing ? "No model yet" : "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note", ...(quickNote ? { types: true as const } : {}) } : {}),
     workspace: client?.getState().outline?.workspaceName.trim() || "Workspace", ...(writable && create?.length ? { creates: true as const } : {}),
     // Eine Unterhaltung, ein Projekt, ein Agent liegen eine Ebene tiefer: Dort führt „Zurück“ hinaus.
     ...(active !== "search" && capsules.tabs.includes(active) && route.name === destination(active).name && !["id", "thread", "item", "plan", "page", "projectID"].some((key) => (route as Record<string, unknown>)[key]) ? { root: true as const } : {}),
@@ -174,7 +174,7 @@ export function PhoneBar({ client, writable, history, route, ai, advanced, notif
   });
   const barSpeak = useEffectEvent((kind: "voice" | "text") => {
     if (quickNote) window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: kind }));
-    else toggleVoiceNote();
+    else if (kind === "voice") toggleVoiceNote();
   });
   const barCreate = useEffectEvent(() => phoneNewEntries(create ?? [], quickNote));
   // Alles, was keine eigene Kapsel hat, hinter dem Zeichen des Workspace: ein Tipp, kein Umweg über Home.

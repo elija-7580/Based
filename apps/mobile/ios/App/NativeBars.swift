@@ -23,6 +23,8 @@ struct BarsState: Decodable, Equatable {
     let covered: Bool
     let ask: String?
     let speak: String?
+    /// A typed note goes to the inbox too: the microphone offers it when held.
+    let types: Bool?
     let recording: Recording?
     let look: String
     /// Settings > Phone > Haptics is off.
@@ -121,11 +123,6 @@ final class AskAccessory: UIView {
         mic.configuration = round
         mic.accessibilityIdentifier = "native-speak"
         mic.addAction(UIAction { [weak self] _ in self?.speak?("voice") }, for: .touchUpInside)
-        // Hold for the typed note. The tap keeps recording at once.
-        mic.menu = UIMenu(children: [
-            UIAction(title: "Record an idea", image: Sign.image("mic")) { [weak self] _ in self?.speak?("voice") },
-            UIAction(title: "Type an idea", image: Sign.image("square.and.pencil")) { [weak self] _ in self?.speak?("text") }
-        ])
         idle.addArrangedSubview(field)
         idle.addArrangedSubview(mic)
 
@@ -169,7 +166,15 @@ final class AskAccessory: UIView {
 
     required init?(coder: NSCoder) { nil }
 
+    /// Hold for the typed note. The tap keeps recording at once.
+    private lazy var kinds = UIMenu(children: [
+        UIAction(title: "Record an idea", image: Sign.image("mic")) { [weak self] _ in self?.speak?("voice") },
+        UIAction(title: "Type an idea", image: Sign.image("square.and.pencil")) { [weak self] _ in self?.speak?("text") }
+    ])
+
     func show(_ state: BarsState) {
+        // Only when it changes: a menu given anew closes the open one.
+        if (mic.menu != nil) != (state.types == true) { mic.menu = state.types == true ? kinds : nil }
         field.configuration?.title = state.ask
         field.isHidden = state.ask == nil
         mic.isHidden = state.speak == nil
@@ -373,8 +378,10 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             if moves, next.root == true, let seat, seat != next.tab, let from = index(of: seat), let to = index(of: next.tab) { beside = to > from ? 1 : -1 }
             seat = next.tab
         }
-        if next.screen != nil, next.root != true, let id = next.back { stage.back = { [weak self] in self?.send("press", [id]) } } else { stage.back = nil }
-        stage.rests = next.root != true
+        // The search lies above the screen it was opened from. Its way back closes it, and leads nowhere else.
+        if next.screen == "search" { stage.back = { [weak self] in self?.store.act(.search, "close") } }
+        else if next.screen != nil, next.root != true, let id = next.back { stage.back = { [weak self] in self?.send("press", [id]) } } else { stage.back = nil }
+        stage.rests = next.root != true || next.screen == "search"
         stage.show(next.screen, step: step, beside: beside)
         if next.screen == nil || next.covered { stage.view.endEditing(true) }
         browser.gives = next.screen != nil && !next.covered
@@ -408,7 +415,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
 
     /// The place beside the open one: a swipe over the capsules, or from the edge of the screen.
     private func step(_ by: Int) {
-        guard let state, state.root == true, !state.covered, let at = index(of: heading ?? state.tab), state.tabs.indices.contains(at + by) else { return }
+        guard let state, state.root == true, state.screen != "search", !state.covered, let at = index(of: heading ?? state.tab), state.tabs.indices.contains(at + by) else { return }
         choose(state.tabs[at + by].id)
     }
 
@@ -616,7 +623,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     /// Something new stands on the screen, or has left it.
     var changed: (() -> Void)?
     private let store = ScreenStore()
-    private lazy var sheets = ScreenSheets(store: store) { [weak self] in self?.host.map { self!.top($0) } }
+    private lazy var sheets = ScreenSheets(store: store) { [weak self] in self?.free() }
 
     override init() {
         super.init()
@@ -630,8 +637,10 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         }
     }
 
-    /// The page starts anew: what it said before no longer has anyone who answers.
+    /// The page starts anew: what it said before no longer has anyone who answers. Its bars go too, and with them what was
+    /// searched and who gets the taps, until the new page asks for its own. It may be one without any.
     func pageReset() {
+        remove()
         store.reset(anew: true)
         store.endStart()
         covered = false
@@ -653,13 +662,15 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         }
         switch op {
         case "bars":
-            if let state = BarsController.decode(BarsState.self, body["state"]), !state.tabs.isEmpty {
+            if body["state"] == nil || body["state"] is NSNull { remove() } else {
+                // Only the workspace takes its bars away. What can't be read leaves those that stand there, and it hears of it.
+                guard let state = BarsController.decode(BarsState.self, body["state"]), !state.tabs.isEmpty else { reply(nil, "Unreadable bars."); return }
                 // On the root, so the status bar, alerts and menus follow a look chosen in Settings. Otherwise iOS decides.
                 host?.overrideUserInterfaceStyle = state.look == "dark" ? .dark : state.look == "light" ? .light : .unspecified
                 install().show(state)
                 covered = state.covered
                 isPlaced = state.plain != true
-            } else { remove() }
+            }
             begin()
             reply(true, nil)
         case "part":
@@ -677,12 +688,15 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
                   let at = BarsController.decode(BarsRect.self, body["at"]), let webView else { reply(-1, nil); return }
             choose(items, at: at, in: webView) { reply($0, nil) }
         case "confirm":
-            guard let ask = BarsController.decode(BarsConfirm.self, body["ask"]), let host else { reply(false, nil); return }
-            if ask.danger { Haptics.shared.play(.warning) }
+            guard let ask = BarsController.decode(BarsConfirm.self, body["ask"]) else { reply(false, nil); return }
             let alert = UIAlertController(title: ask.title, message: ask.message, preferredStyle: .alert)
             alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply(false, nil) })
             alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in reply(true, nil) })
-            top(host).present(alert, animated: true)
+            whenFree { top in
+                guard let top else { reply(false, nil); return }
+                if ask.danger { Haptics.shared.play(.warning) }
+                top.present(alert, animated: true)
+            }
         case "signin":
             // Without an address the workspace is done with the page. The answer to the first call comes once it is closed.
             guard let text = body["url"] as? String else { SignInWindow.shared.close(); reply(true, nil); return }
@@ -700,11 +714,27 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         return at
     }
 
+    /// Who can show something now. Nil while a sheet is still coming or going: iOS refuses the next one then without a word.
+    private func free() -> UIViewController? {
+        guard let host else { return nil }
+        let at = top(host)
+        return at.presentedViewController == nil && !at.isBeingPresented && at.viewIfLoaded?.window != nil ? at : nil
+    }
+
+    /// Waits a moment for that. Nil if nobody could, so that whoever asked gets an answer in any case.
+    private func whenFree(_ tries: Int = 30, _ run: @escaping (UIViewController?) -> Void) {
+        if let at = free() { run(at); return }
+        guard tries > 0 else { run(nil); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+            guard let self else { run(nil); return }
+            self.whenFree(tries - 1, run)
+        }
+    }
+
     private func choose(_ items: [BarsMenuItem], at: BarsRect, in webView: WKWebView, done: @escaping (Int) -> Void) {
         let rect = CGRect(x: at.x, y: at.y, width: max(at.width, 1), height: max(at.height, 1))
         guard #available(iOS 17.4, *) else {
             // Before 17.4 no app can open a menu by itself; the action sheet is the element for that.
-            guard let host else { done(-1); return }
             let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
             for (index, item) in items.enumerated() {
                 guard let label = item.label else { continue }
@@ -715,7 +745,10 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done(-1) })
             sheet.popoverPresentationController?.sourceView = webView
             sheet.popoverPresentationController?.sourceRect = rect
-            top(host).present(sheet, animated: true)
+            whenFree { top in
+                guard let top else { done(-1); return }
+                top.present(sheet, animated: true)
+            }
             return
         }
         webView.endEditing(true)
@@ -809,6 +842,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         store.reset()
         sheets.update()
         webView.gives = false
+        webView.islands = []
         webView.translatesAutoresizingMaskIntoConstraints = false
         host.view.addSubview(webView)
         NSLayoutConstraint.activate([
