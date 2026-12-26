@@ -59,6 +59,8 @@ export interface RunData {
   /** Auftrag an einen Unteragenten / geplanten Lauf. */
   instructions?: string;
   model?: string;
+  /** Owner's subscription on its original server. Absent for the default login. */
+  account?: string;
   /** Stable provider/model selection, independent of the engine's display label. */
   modelRef?: string;
   /** Distinguishes an explicit retry from an offline replay of the initial queue entry. */
@@ -177,6 +179,8 @@ export interface AgentData {
   kind: "main" | "agent";
   writeScope?: import("./writeScope.js").AgentWriteScope;
   model?: string;
+  /** Owner's subscription on its original server. Absent for the default login. */
+  account?: string;
   /** € je Kalendermonat; `undefined` = unbegrenzt. */
   monthlyBudgetEUR?: number;
   /** BSD-392 (Swift `dailyTokenBudget`): Tokens je Kalendertag; ab 80 % Low, ab 100 % keine geplanten Läufe. `undefined` = unbegrenzt. */

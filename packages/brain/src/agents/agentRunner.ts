@@ -75,6 +75,7 @@ export interface AgentRunBackend {
 
 export interface AgentEngineRequest {
   model?: string | undefined;
+  account?: string | undefined;
   policy: ToolPolicy;
   /** BSD-250: Projekt des Laufs – sein Connection-Scope gilt zusätzlich zu dem des Agenten. */
   project?: ProjectData | undefined;
@@ -560,7 +561,7 @@ export class AgentRunner {
       const low = !agentLow.forceLow && planBudget?.level === "low" ? { forceLow: true, reason: `plan budget at ${Math.round((planBudget.spentEUR / planBudget.budgetEUR!) * 100)} %` } : agentLow;
       selected = run.data.modelRef ?? run.data.model;
       const engine = await this.o.engine({
-        runID, model: selected, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
+        runID, model: selected, ...(run.data.account && { account: run.data.account }), policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
         ...(low.forceLow ? { forceLow: true, ...(low.reason ? { forceLowReason: low.reason } : {}) } : {}),
       });
       if (expired) return;

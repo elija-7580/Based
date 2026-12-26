@@ -53,7 +53,7 @@ export type AgentAction =
   | { op: "unassignTask"; rowID: string }
   /** ⌘Z nach „Assign“: nur zurück, was diese Zuweisung geändert hat. */
   | { op: "undoAssign"; rowID: string; back: AssignBack }
-  | { op: "delegate"; deviceID?: string; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
+  | ({ op: "delegate" } & Parameters<typeof delegateTask>[2])
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
   | { op: "assignIssue"; id: string; to: Assignee }
   | { op: "searchTasks"; q: string; limit?: number }
@@ -322,7 +322,7 @@ export class AgentHost {
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
       case "run": return s.run(a.id);
-      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "delegate": return this.checked(() => delegateTask(this.store, s, a));
       case "taskAssignees": return taskAssignees(this.store, a.rowID);
       case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));
       case "undoAssign": return this.checked(() => undoAssign(this.store, a.rowID, a.back));

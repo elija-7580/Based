@@ -46,7 +46,7 @@ export interface SpawnedAgent {
 export async function spawnAgent(agent: AgentDefinition, o: SpawnAgentOptions): Promise<SpawnedAgent> {
   const bad = secretInArguments(agent.args);
   if (bad) throw new Error(`Refusing to start ${agent.name}: a secret-looking argument (${bad}) belongs in an approved environment variable, not on the command line.`);
-  const env = childEnvironment(o.baseEnv ?? process.env, { agentId: agent.id, approved: o.approvedEnv ?? [], extra: agent.env });
+  const env = childEnvironment(agent.isolated ? {} : o.baseEnv ?? process.env, { agentId: agent.id, approved: o.approvedEnv ?? [], extra: agent.env });
   const child = spawn(agent.command, agent.args, { cwd: o.cwd, env, stdio: ["pipe", "pipe", "pipe"], shell: process.platform === "win32" });
   const peer = new JsonRpcPeer((line) => {
     if (!child.stdin || child.stdin.destroyed || child.exitCode !== null) throw new Error("Process exited");

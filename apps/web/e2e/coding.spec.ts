@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -117,6 +117,9 @@ test("Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert", asyn
   if (browserName === "chromium") await page.screenshot({ path: join(screens, "web-coding-light.png") });
   await ask.getByRole("button", { name: "Allow" }).click();
   await expect(page.getByTestId("coding-console").getByText("edited")).toBeVisible({ timeout: 15_000 });
+  const step = page.getByTestId("coding-console").getByTestId("tool-card").filter({ hasText: root + "/a.txt" });
+  await expect(step).toHaveCount(1);
+  expect((await step.innerText()).split(root + "/a.txt")).toHaveLength(2);
   await expect(page.getByTestId("coding-inbox")).toHaveCount(0);
   expect(readFileSync(join(root, "a.txt"), "utf8")).toBe("new\n");
 
@@ -294,6 +297,11 @@ test("BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt d
         expect(menu.x + menu.width).toBeLessThanOrEqual(w);
         expect(menu.y + menu.height).toBeLessThanOrEqual(field.y + 1);
         await expect(page.getByTestId("coding-agent-mode")).toBeInViewport();
+        await expect(page.getByTestId("coding-send")).toBeInViewport({ ratio: 1 });
+        const status = page.getByTestId("coding-sessions").locator('[aria-current="true"] .connected-label');
+        await expect(status).toHaveText("Ready");
+        expect(await status.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        expect(await page.getByTestId("coding-screen").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await page.screenshot({ path: join(screens, `web-coding-files-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
       }
       await page.setViewportSize({ width: 1280, height: 820 });
@@ -353,6 +361,11 @@ test("BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Gr
         // Beide im selben Moment messen: ab 1120 px kommt die Spalte des Bereichs einen Takt später dazu und macht die Fläche schmaler
         await expect.poll(() => term.evaluate((el) => el.querySelector(".xterm-screen")!.getBoundingClientRect().width / el.getBoundingClientRect().width)).toBeGreaterThan(0.85);
         await expect(page.getByTestId("coding-agent-mode")).toBeInViewport();
+        await expect(page.getByTestId("coding-send")).toBeInViewport({ ratio: 1 });
+        const status = page.getByTestId("coding-sessions").locator('[aria-current="true"] .connected-label');
+        await expect(status).toHaveText("Ready");
+        expect(await status.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        expect(await page.getByTestId("coding-screen").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await page.screenshot({ path: join(screens, `web-coding-terminal-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
       }
       await page.setViewportSize({ width: 1280, height: 820 });
@@ -407,4 +420,30 @@ test("BSD-315: #coding auf dem Handy (390 × 844)", async ({ page, browserName }
   }
   await allow.click();
   await expect(page.getByTestId("coding-inbox")).toHaveCount(0);
+});
+
+test("owner can start a separate Git worktree, review its diff and remove only when clean",async({request})=>{
+  const dir=mkdtempSync(join(root,"repo-"));
+  function git(...args:string[]){
+    execFileSync("git",["-c","user.name=Test","-c","user.email=test@example.invalid","-c","core.hooksPath=/dev/null",...args],{cwd:dir});
+  }
+  git("init","-q");
+  writeFileSync(join(dir,"text"),"before\n");
+  git("add","text");git("commit","-qm","fixture");
+  const headers={Authorization:"Bearer "+TOKEN};
+  const url=serverURL+"/coding/worktrees";
+  expect((await request.post(url,{data:{agent:"fake",cwd:dir}})).ok()).toBe(false);
+  const started=await request.post(url,{headers,data:{agent:"fake",cwd:dir}});
+  expect(started.status()).toBe(201);
+  const session=await started.json();
+  const api=serverURL+"/coding/sessions/"+session.id;
+  expect(session.cwd).not.toBe(dir);
+  writeFileSync(join(session.cwd,"text"),"after\n");
+  expect(readFileSync(join(dir,"text"),"utf8")).toBe("before\n");
+  expect((await (await request.get(api+"/changes",{headers})).json()).diff).toContain("+after");
+  expect((await request.delete(api+"/changes",{headers})).status()).toBe(409);
+  expect((await request.delete(api,{headers})).ok()).toBe(true);
+  expect((await request.delete(api+"/changes",{headers})).status()).toBe(409);
+  writeFileSync(join(session.cwd,"text"),"before\n");
+  expect((await request.delete(api+"/changes",{headers})).ok()).toBe(true);
 });
