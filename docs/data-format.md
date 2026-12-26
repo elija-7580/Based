@@ -202,6 +202,10 @@ Die leere Zeichenkette bezeichnet einen gemeinsamen Eintrag. Fehlt die Eigenscha
 Zuordnung aus der Zeile „Saved by“ für die Anzeige erhalten. Der automatische Laufkontext übernimmt nur
 Einträge mit gespeicherter Agentenkennung. Bestehende Zeilen werden nicht umgeschrieben.
 
+Seit 26.12.2026 trägt eine Zeile, die eine verbundene KI-App über MCP speichert, optional `props.memoryApp`: der Name der
+App aus ihrer Anmeldung am Server, nie aus dem Aufruf. Der Eintrag bleibt gemeinsam (`memoryAgentID` leer). Ohne das Feld
+ist die App unbekannt; ältere Apps lassen es stehen. Nichts wird nachgetragen.
+
 ### 17.12.2026 · Herkunft gespeicherter Aufgabenaufträge
 
 Ein durch `delegateTask` angelegter Lauf kann in `props.run.orderSource` die Kennungen unter `blocks` für Titel und Notizblöcke der neuen Aufgabenzeile enthalten. Bei einer bereits bestehenden Zeile bezeichnet `start` stattdessen den Anfang des vom Nutzer ergänzten Auftrags in `instructions` in UTF-16-Codeeinheiten ab null. Die Angaben sind optional. Ohne eindeutige Herkunft erzeugt der Index keine Verweise aus dem zusammengesetzten Agentenauftrag. Die Änderung schreibt keine Altbestände um. Verweise aus Kommentaren, Hauptagentenaufträgen und eigenen Chatbeiträgen bleiben abgeleitet.

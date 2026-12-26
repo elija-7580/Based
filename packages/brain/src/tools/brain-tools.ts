@@ -16,6 +16,12 @@ function savedBy(v: Args[string] | undefined): { id: string; name: string } | un
   return typeof o.id === "string" && o.id && typeof o.name === "string" ? { id: o.id, name: o.name } : undefined;
 }
 
+/** Verbundene App in `saved_by` (setzt der MCP-Server aus der Anmeldung, nie der Client). */
+function savedByApp(v: Args[string] | undefined): string | undefined {
+  const app = v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>).app : undefined;
+  return typeof app === "string" && app.trim() ? app.trim() : undefined;
+}
+
 /** So viele Merksätze nimmt ein `remember`-Aufruf mit `facts` höchstens. */
 export const MEMORY_BATCH_MAX = 20;
 
@@ -162,7 +168,7 @@ export function brainTools(ctx: ToolCtx): ToolDef[] {
           isPageLike(store.blocks.get(id)) && !isTrashed(store, id));
         const r = ctx.brain().remember({
           fact, kind, about, source: optStr(a, "source"), replaces, detail,
-          review: looksSensitive(`${fact} ${detail ?? ""}`), by: savedBy(a.saved_by),
+          review: looksSensitive(`${fact} ${detail ?? ""}`), by: savedBy(a.saved_by), app: savedByApp(a.saved_by),
         });
         if (r.outcome === "duplicate") return `Already remembered: “${r.title}” (id: ${r.id}). Nothing added.`;
         if (r.outcome === "linked") return `Already remembered: “${r.title}” (id: ${r.id}). Added the new links.`;

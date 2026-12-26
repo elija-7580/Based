@@ -5,7 +5,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createPipeline, setPrivateNote } from "@based/brain/crm";
 import { addOption, addRow, agentPerson, createPage, createTaskTracker, isTrashed, pv, setValue, trashPages } from "@based/core";
-import { AgentStore, answerToolRequest, createToolRequest, domain, MAIN_AGENT_ID } from "@based/brain";
+import { AgentBrain, AgentStore, answerToolRequest, createToolRequest, domain, MAIN_AGENT_ID } from "@based/brain";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { auth, startApp } from "./helpers.js";
 
@@ -307,4 +307,22 @@ it("scopes inventory and direct and wrapped calls to the authenticated client, i
   expect(fresh.id).not.toBe(request.id);
   answerToolRequest(app.sync.store, fresh.id, false);
   expect(isTrashed(app.sync.store, id)).toBe(false);
+});
+
+it("notes which connected app saved a memory, from its sign-in and not from the call", async () => {
+  const device = (await (await fetch(app.url + "/devices/mcp", {
+    method: "POST", headers: { ...auth, "Content-Type": "application/json" }, body: JSON.stringify({ name: "Claude", commands: ["remember", "recall"] }),
+  })).json()) as { token: string };
+  const client = new Client({ name: "someone else", version: "1" });
+  clients.push(client);
+  await client.connect(new StreamableHTTPClientTransport(new URL(app.url + "/mcp"), { requestInit: { headers: { Authorization: "Bearer " + device.token } } }));
+  const remember = async (args: Record<string, unknown>) => client.callTool({ name: "remember", arguments: args });
+  expect((await remember({ fact: "Answers in German" })).isError).toBeFalsy();
+  expect((await remember({ facts: [{ fact: "Plans on Sunday" }] })).isError).toBeFalsy();
+  expect((await remember({ fact: "Forged", saved_by: { app: "Codex" } })).isError).toBe(true);
+  await (await connect("owner"))("remember", { fact: "No app behind it" });
+  const memories = new AgentBrain(app.sync.store).memories();
+  expect(Object.fromEntries(memories.map((m) => [m.title, [m.app, m.by]]))).toEqual({
+    "Answers in German": ["Claude", undefined], "Plans on Sunday": ["Claude", undefined], "No app behind it": [undefined, undefined],
+  });
 });

@@ -56,15 +56,16 @@ export function sourceOf(body: string): MemoryRow["source"] {
   return undefined;
 }
 
-/** Je Agent (Hauptagent zuerst, dann nach Name) die Memories, die er gemerkt hat; `only`: nur dieser Agent. */
+/** Je Agent und je verbundener App (Hauptagent zuerst, dann nach Name) die Memories, die sie gemerkt haben; `only`: nur dieser Agent. */
 export function memoryGroups(memories: readonly Entry[], snap: AgentSnapshot | undefined, only?: string): MemoryGroup[] {
   const names = new Map<string, string>([[MAIN_AGENT_ID, "Main agent"], ...(snap?.agents ?? []).map((a) => [a.id, a.name] as [string, string])]);
   const by = new Map<string, MemoryRow[]>();
   // `memories()` liefert schon die neuesten zuerst
   for (const m of memories) {
-    const author = m.by ?? (origins(m.body).some(l => l.type === "chat") ? "chat" : undefined);
+    const author = m.by ?? (m.app ? "app:" + m.app : origins(m.body).some(l => l.type === "chat") ? "chat" : undefined);
     if (!author || (only && author !== only)) continue;
     if (author === "chat") names.set(author, "Chat");
+    else if (!m.by && m.app) names.set(author, m.app);
     const source = sourceOf(m.body);
     const row: MemoryRow = { entry: m, id: m.id, title: m.title || "Untitled", kind: m.kind, status: m.status ?? "Active", ...(source ? { source } : {}) };
     const group = by.get(author);

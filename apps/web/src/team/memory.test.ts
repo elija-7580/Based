@@ -20,6 +20,11 @@ describe("memory per agent", () => {
     expect(memoryGroups([], snap, "a2")).toEqual([{ agentID: "a2", name: "Mail sorter", rows: [] }]);
   });
 
+  it("groups what a connected app saved under its name", () => {
+    const g = memoryGroups([{ ...mem("m1", undefined), app: "Claude" }, mem("m2", undefined), mem("m3", "a1")], snap);
+    expect(g.map((x) => [x.agentID, x.name, x.rows.map((r) => r.id)])).toEqual([["app:Claude", "Claude", ["m1"]], ["a1", "Researcher", ["m3"]]]);
+  });
+
   it("reads the source page", () => {
     expect(sourceOf("x\n\nSource: [Call notes](based://page/p1)\n\nSaved by: [A](based://agent/a1)")).toEqual({ id: "p1", title: "Call notes" });
     expect(sourceOf("About: [X](based://page/p2)")).toBeUndefined();
