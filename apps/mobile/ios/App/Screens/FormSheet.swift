@@ -552,6 +552,9 @@ private struct FormText: View {
                 if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
             }
             .padding(.vertical, 2)
+            .contentShape(Rectangle())
+            // The name above belongs to the field, and one tap is enough even while the list still settles.
+            .simultaneousGesture(TapGesture().onEnded { if focus.wrappedValue != item.id { focus.wrappedValue = item.id } })
         } else { field }
     }
 
