@@ -1,0 +1,42 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (115.956 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPanel]' started.
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (218.629 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLooks]' started.
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (68.628 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (399.177 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPage]' started.
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (196.924 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testRow]' started.
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (188.430 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testViews]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:534: error: -[BasedUITests.BasedUITests testViews] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type TextField` -> `Elements matching predicate '"list-entry" IN identifiers'`, given input App element pid: 84934
+Test Case '-[BasedUITests.BasedUITests testViews]' failed (119.491 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 19:04:15.540.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 19:04:15.541.
+Test Suite 'Selected tests' failed at 2026-12-26 19:04:15.541.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:616: error: -[BasedUITests.BasedUITests testCalendar] : XCTAssertTrue failed - The next day did not come
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:570: error: -[BasedUITests.BasedUITests testCalendar] : failed - Missing: the view
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:571: error: -[BasedUITests.BasedUITests testCalendar] : failed - Missing: Day
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:635: error: -[BasedUITests.BasedUITests testCalendar] : failed - Missing: the search
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:637: error: -[BasedUITests.BasedUITests testCalendar] : XCTAssertTrue failed - No search field in the calendar
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:638: error: -[BasedUITests.BasedUITests testCalendar] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type TextField` -> `Elements matching predicate '"calendar-words" IN identifiers'`, given input App element pid: 92686
+Test Case '-[BasedUITests.BasedUITests testCalendar]' failed (270.971 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 19:10:20.316.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 19:10:20.317.
+Test Suite 'Selected tests' failed at 2026-12-26 19:10:20.318.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testMail]' started.
+Test Case '-[BasedUITests.BasedUITests testMail]' passed (291.273 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testChat]' started.
