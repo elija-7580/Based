@@ -121,6 +121,13 @@ test("Konto anlegen, dieses Gerät anmelden, Server-Token von außen abschalten"
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   await shots(page, "signed-in", browserName);
 
+  // Passwort ändern: der Dialog sagt, dass auch gekoppelte Geräte enden, und passt in jede Größe.
+  await page.getByRole("button", { name: "Manage", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Change password…" }).click();
+  await expect(dialog).toContainText("including paired devices");
+  await shots(page, "password", browserName);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
   // Server-Token von außen abschalten: mit Passwort; danach kommt nur noch das angemeldete Gerät hinein.
   expect(await outside(TOKEN)).toBe(200);
   await page.getByRole("button", { name: "Turn off…" }).click();

@@ -192,7 +192,7 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
           <BasedField label={step === "password" ? "New password" : "Password"} type="password" autoComplete="new-password" value={password} onChange={setPassword} disabled={busy} hint="At least 12 characters." />
           <BasedField label="Repeat password" type="password" autoComplete="new-password" value={repeat} onChange={setRepeat} disabled={busy} onEnter={submit} />
         </> : null}
-        {step === "password" ? <BasedCheck label="Sign out my other devices" description="Devices that signed in with the old password. Paired devices stay." checked={others} onChange={setOthers} disabled={busy} /> : null}
+        {step === "password" ? <BasedCheck label="Sign out my other devices" description="Ends every other sign-in, including paired devices and connected apps. Pair or connect them again afterwards." checked={others} onChange={setOthers} disabled={busy} /> : null}
         {second.field({ disabled: busy, onEnter: submit })}
         {viaCompany}
         </>}

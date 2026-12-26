@@ -468,3 +468,11 @@ test("Mail 22. 12.: Hinweise des Systems und Zahl am Dock – Plugin eingebunden
   assert.match(readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8"), /\.plugin\(tauri_plugin_notification::init\(\)\)/);
   assert.match(readFileSync(new URL("../src-tauri/Cargo.toml", import.meta.url), "utf8"), /^tauri-plugin-notification = "2"$/m);
 });
+
+test("YouTube in Seiten: Zwischenseite nur auf diesem Gerät, eingebunden und erreichbar für die Oberfläche", () => {
+  const lib = readFileSync(new URL("../src-tauri/src/lib.rs", import.meta.url), "utf8");
+  assert.match(lib, /generate_handler!\[[^\]]*\bvideo_player_address\b/);
+  const player = readFileSync(new URL("../src-tauri/src/player.rs", import.meta.url), "utf8");
+  assert.match(player, /TcpListener::bind\(\(Ipv4Addr::LOCALHOST, 0\)\)/);
+  assert.match(player, /frame-src https:\/\/www\.youtube-nocookie\.com\\r/);
+});

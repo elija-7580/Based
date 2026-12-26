@@ -17,6 +17,8 @@ export interface BrainSettings {
   memories: { suggest: boolean; learn?: boolean };
   /** Mac-App: Tastenkürzel, das in jedem Programm das kleine Based-Fenster öffnet (opt-in, desktop/anywhere.ts). */
   anywhere?: boolean;
+  /** Anderes Tastenkürzel dafür (desktop/anywhere.ts, ANYWHERE_SHORTCUTS); fehlt es, gilt das erste. */
+  anywhereShortcut?: string;
 }
 
 export const DEFAULT_BRAIN_SETTINGS: BrainSettings = {
@@ -63,6 +65,7 @@ export function parseBrainSettings(v: unknown): BrainSettings {
     skills: { auto: o.skills?.auto !== false },
     memories: { suggest: o.memories?.suggest === true, ...(o.memories?.learn === true ? { learn: true } : {}) },
     ...(o.anywhere === true ? { anywhere: true } : {}),
+    ...(typeof o.anywhereShortcut === "string" && o.anywhereShortcut ? { anywhereShortcut: o.anywhereShortcut } : {}),
   };
 }
 

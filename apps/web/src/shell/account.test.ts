@@ -40,6 +40,7 @@ it("signs in to a device token and explains refusals", async () => {
 
 it("checks a new password before it is sent", () => {
   expect(passwordHint("short")).toMatch(/12/);
+  expect(passwordHint(" \t".repeat(8))).toMatch(/spaces/);
   expect(passwordHint("long enough password", "long enough passwort")).toMatch(/match/);
   expect(passwordHint("long enough password", "long enough password")).toBeUndefined();
 });

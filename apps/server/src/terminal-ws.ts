@@ -9,7 +9,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import { parseTerminalMessage, Terminals, type CodingSessions, type PtyFactory } from "@based/brain";
 import { AuthGuard, clientAddress } from "./auth-guard.js";
 import type { Logger } from "./log.js";
-import { tokenEquals } from "./router.js";
+import { requestURL, tokenEquals } from "./router.js";
 
 export const TERMINAL_PATH = /^\/coding\/terminal\/([^/]+)$/;
 
@@ -40,9 +40,11 @@ export class TerminalSockets {
 
   /** Upgrade übernehmen, wenn der Pfad passt (sonst `false`). */
   handle = (req: IncomingMessage, socket: Duplex, head: Buffer): boolean => {
-    const m = TERMINAL_PATH.exec(new URL(req.url ?? "/", "http://localhost").pathname);
+    const m = TERMINAL_PATH.exec(requestURL(req)?.pathname ?? "");
     if (!m) return false;
-    this.wss.handleUpgrade(req, socket, head, (ws) => this.connect(ws, decodeURIComponent(m[1]!), clientAddress(req)));
+    let id: string;
+    try { id = decodeURIComponent(m[1]!); } catch { return false; }
+    this.wss.handleUpgrade(req, socket, head, (ws) => this.connect(ws, id, clientAddress(req)));
     return true;
   };
 
@@ -63,6 +65,8 @@ export class TerminalSockets {
   private connect(ws: WebSocket, sessionId: string, client: string) {
     const send = (o: unknown) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(o)); };
     const fail = (message: string, code = 4000) => { send({ type: "error", message }); ws.close(code, message.slice(0, 100)); };
+    // Wie bei /collab: `ws` schließt die Verbindung bei einem Fehler selbst.
+    ws.on("error", () => this.log.debug("terminal connection failed"));
     let link: ReturnType<Terminals["attach"]> | undefined;
     const timer = setTimeout(() => { if (!link) fail("authentication timeout", 4001); }, 5000);
     ws.on("message", (data: Buffer, isBinary: boolean) => {

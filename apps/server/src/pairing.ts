@@ -7,6 +7,7 @@ import type { OwnerDevices } from "./devices.js";
 import type { IncomingMessage } from "node:http";
 import { clientAddress } from "./auth-guard.js";
 import { error, tokenEquals, tooMany, type Caller, type Router } from "./router.js";
+import { shortName } from "./names.js";
 
 const json = (value: unknown, status = 200) => ({ status, json: value, headers: { "Cache-Control": "no-store" } });
 const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
@@ -30,7 +31,7 @@ const SHORT_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 const shortCode = () => Array.from({ length: 8 }, () => SHORT_ALPHABET[randomInt(SHORT_ALPHABET.length)]).join("");
 const readShort = (value: string) => value.toUpperCase().replace(/[^0-9A-Z]/g, "");
 /** Der Name kommt vom neuen Gerät und steht in der Frage: keine Steuerzeichen, keine Umkehrung der Schreibrichtung. */
-const deviceName = (value: unknown) => (typeof value === "string" ? value.replace(/[\p{C}\p{Z}]+/gu, " ").trim().slice(0, 80) : "") || undefined;
+const deviceName = (value: unknown) => (typeof value === "string" ? shortName(value.replace(/[\p{C}\p{Z}]+/gu, " ")) : "") || undefined;
 
 /** Drei Zahlen, die sich schon an den ersten zwei Ziffern unterscheiden, in zufälliger Reihenfolge. */
 function choicesFor(code: string): string[] {
@@ -63,7 +64,7 @@ export function registerPairing(router: Router, devices: OwnerDevices, now: () =
     try { return JSON.parse(body.toString("utf8")) ?? {}; } catch { return {}; }
   };
   // Ticket und Beleg sind Geheimnisse ohne Anmeldung davor: falsche zählen wie falsche Tokens.
-  const attempt = <T>(req: IncomingMessage, given: string, path: string, verify: () => T | undefined) => router.guard.check(clientAddress(req), given, path, verify, () => ({ kind: "pairing" }));
+  const attempt = <T>(req: IncomingMessage, given: string, path: string, verify: () => T | undefined, typed = false) => router.guard.check(clientAddress(req), given, path, verify, () => ({ kind: "pairing" }), typed);
   const options = { access: "public" as const, bodyLimit: 1024 };
   router.add("POST", "/pairing/start", ({ caller, body }) => {
     if (!manage(caller)) return error("Main token required", 403);
@@ -72,7 +73,7 @@ export function registerPairing(router: Router, devices: OwnerDevices, now: () =
     // Erneuert sich eine offene Seite von selbst, darf sie keine Kopplung beenden, die inzwischen woanders läuft.
     const open = current();
     if (typeof renews === "string" && open && !tokenEquals(renews, open.ticket)) return error("Another device is being added", 409);
-    pending = { name: name.trim().slice(0, 80), ticket: secret("bdp_"), short: shortCode(), deadline: now() + 120000, ...(caller?.kind === "owner" && caller.device ? { by: caller.device } : {}), actor: audit?.actor() };
+    pending = { name: shortName(name), ticket: secret("bdp_"), short: shortCode(), deadline: now() + 120000, ...(caller?.kind === "owner" && caller.device ? { by: caller.device } : {}), actor: audit?.actor() };
     return json({ ticket: pending.ticket, code: pending.short.slice(0, 4) + "-" + pending.short.slice(4), expiresIn: 120 }, 201);
   }, { bodyLimit: 1024 });
   router.add("POST", "/pairing/status", ({ caller, body }) => {
@@ -98,7 +99,7 @@ export function registerPairing(router: Router, devices: OwnerDevices, now: () =
     const found = attempt(req, given, "/pairing/claim", () => {
       const open = current();
       return open && tokenEquals(given, typeof ticket === "string" ? open.ticket : open.short) ? open : undefined;
-    });
+    }, typeof ticket !== "string");
     if (!found.ok) return found.retryAfter === undefined ? invalid() : tooMany(found.retryAfter);
     const p = found.value;
     // Zweimal benutzt heißt: jemand hat den Code mitgelesen oder abfotografiert. Welches der beiden Geräte das eigene

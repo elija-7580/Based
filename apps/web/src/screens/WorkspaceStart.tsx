@@ -126,7 +126,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         <p className="t-desc welcome-lead">{join
           ? ticket ? "Check the server address. Connect only if you created this invitation on your other device."
             : mode === "account" ? "Sign in with the account on your Based server. If your other device shows a short code, choose Use a code."
-            : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once."
+            : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once. All other devices and connected apps are signed out."
             : mode === "invite" ? "Enter the code you got from the person who manages this workspace, and choose your password. The code works once."
             : "On a device that already has your workspace, open Settings, Sync & server, and choose Add device. Scan the code it shows, or type its address and short code here."
           : "Start with an empty workspace stored on this device, or connect to the workspace on your other devices."}</p>

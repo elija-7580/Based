@@ -376,8 +376,10 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   abgeleitet) gilt weiter.
 - **Wiederherstellung:** acht Einmal-Codes (nur als Hash gespeichert), beim Anlegen einmal gezeigt, neu erzeugbar
   unter „Manage → New recovery codes…“. Ein Code setzt auf dem Startbildschirm („Forgot password?“) ein neues
-  Passwort; dasselbe geht in Settings → Sync & server (Adresse eintragen → „Forgot password?“). Andere angemeldete
-  Geräte bleiben dabei angemeldet. Die Codes gibt es nur einmal: der Dialog schließt allein über „I saved them“
+  Passwort; dasselbe geht in Settings → Sync & server (Adresse eintragen → „Forgot password?“). Dabei
+  enden alle anderen Zugänge des Besitzers: angemeldete und gekoppelte Geräte und verbundene Apps (auch mit eigenem
+  `bdm_…`-Token); sie werden danach neu angemeldet oder gekoppelt. Dasselbe tut „Sign out my other devices“ beim
+  Ändern des Passworts, nur das eigene Gerät bleibt. Geräte von Admins und das Haupt-Token bleiben. Die Codes gibt es nur einmal: der Dialog schließt allein über „I saved them“
   (kein Esc, kein Klick daneben). Sind Passwort und Codes weg: an der Konsole des Servers
   `docker compose run --rm based --account-reset` (ohne Docker: `based-server --account-reset --db <Datei>`), dann
   den Server neu starten. Das entfernt Konto, Codes und angemeldete Geräte; Arbeitsbereich und gekoppelte Geräte
@@ -403,8 +405,10 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   schon verbunden ist. Nur gescannte Geräte können selbst keine weiteren hinzufügen, dafür
   melden sie sich mit dem Konto an. Ein Server im Tailnet ist nur mit Tailscale am neuen Gerät erreichbar.
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
-  Konto: nach 30 Fehlversuchen in 10 Minuten, egal von welchen Adressen, nimmt der Server so lange keine neue
-  Anmeldung an (`429`). Angemeldete Geräte arbeiten weiter.
+  Anmeldename: nach 30 Fehlversuchen in 10 Minuten (über alle Namen: 100) nimmt der Server so lange keine neue
+  Anmeldung von unbekannten Adressen an (`429`). Ausgenommen sind Adressen, von denen in den letzten 30 Tagen seit dem
+  Start eine gültige Anmeldung kam (nie lokale und private, dahinter könnte ein Proxy stehen); dort gilt nur die Sperre je Adresse. Angemeldete Geräte zählen auch bei heiklen
+  Änderungen für sich, und ein Wiederherstellungs-Code geht auch während dieser Grenze.
 
 | Methode | Pfad | Zugriff | Zweck |
 | --- | --- | --- | --- |
