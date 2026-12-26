@@ -59,10 +59,13 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 composeCompiler { stabilityConfigurationFiles.add(rootProject.layout.projectDirectory.file("compose-stable.conf")) }
 
 // The workspace lies in the app as `web/…`. A build without it would open an empty screen, so it stops.
-val bundleWeb by tasks.registering(Copy::class) {
+// The check is a task of its own: with nothing to copy, Gradle would pass over the other one and its check with it.
+val webIsBuilt by tasks.registering { doLast { check(dist.resolve("index.html").exists()) { "apps/web/dist is missing: BASED_AI_DEFAULT=on pnpm --filter @based/web build" } } }
+// Sync, not Copy: files of an older build must not stay in the app.
+val bundleWeb by tasks.registering(Sync::class) {
+    dependsOn(webIsBuilt)
     from(dist) { exclude("**/*.map", "based-sw.js") }
     into(layout.buildDirectory.dir("web/web"))
-    doFirst { check(dist.resolve("index.html").exists()) { "apps/web/dist is missing: BASED_AI_DEFAULT=on pnpm --filter @based/web build" } }
 }
 android.sourceSets["main"].assets.srcDir(layout.buildDirectory.dir("web"))
 tasks.matching { it.name.matches(Regex("(merge|package|generate).*(Assets|Lint.*)|lint.*")) }.configureEach { dependsOn(bundleWeb) }
