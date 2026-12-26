@@ -27,8 +27,9 @@ function Form({ account, store }: { account: MailAccount; store: MailStore }) {
   // Wer HTML vor sich hat, bleibt dabei, auch wenn es zwischendurch einfach genug für „Formatted“ wäre.
   const [code, setCode] = useState<Partial<Record<SignatureSlot, boolean>>>({});
   const lines = html.trim() ? mailLines(html) : plainLines(""), way: Way = kind === "plain" ? "plain" : code[slot] ?? !lines ? "html" : "rich";
-  const [seen, setSeen] = useState({ html, rev: 0 });
-  useEffect(() => { const timer = setTimeout(() => setSeen((now) => (now.html === html ? now : { html, rev: now.rev + 1 })), 400); return () => clearTimeout(timer); }, [html]);
+  // Auch Hell und Dunkel und die Schrift stehen in der Vorschau, nicht nur das HTML.
+  const [seen, setSeen] = useState({ html, frame, rev: 0 });
+  useEffect(() => { const timer = setTimeout(() => setSeen((now) => (now.html === html && now.frame === frame ? now : { html, frame, rev: now.rev + 1 })), 400); return () => clearTimeout(timer); }, [html, frame]);
   // Je Platz die beiden Fassungen, wie sie zuletzt zusammenpassten. Weicht eine davon ab, ist sie die neuere, und der Wechsel geht von ihr aus.
   const [pair, setPair] = useState<Partial<Record<SignatureSlot, { text: string; html: string }>>>({}), [replacing, setReplacing] = useState<Exclude<Way, "plain">>();
   const known = pair[slot] ?? { text: account[slot]?.text ?? "", html: account[slot]?.html ?? "" };

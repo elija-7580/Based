@@ -68,6 +68,30 @@ export function moveTargets(s: Pick<MailState, "folders">, accountId: string, fr
   });
 }
 
+/**
+ * Ordner für alle Gewählten eines Kontos. Kommen sie aus verschiedenen, fehlt keiner davon: Für die übrigen ist er ein Ziel.
+ * Sonst hinge die Auswahl davon ab, welche Zeile oben steht.
+ */
+export function sharedTargets(s: Pick<MailState, "folders">, chosen: readonly Pick<MailThreadSummary, "accountId" | "origin">[], origin: string): { id: string; label: string }[] {
+  const first = chosen[0], from = new Set(chosen.map((t) => t.origin ?? origin));
+  return !first || chosen.some((t) => t.accountId !== first.accountId) ? [] : moveTargets(s, first.accountId, from.size === 1 ? [...from][0]! : "");
+}
+
+/** Der erste Buchstabe, ganz: Ein Emoji oder ein Zeichen mit Akzent besteht aus mehreren Teilen. */
+export const firstLetter = (name: string) => { for (const { segment } of new Intl.Segmenter("en").segment(name.trim())) return segment.toUpperCase(); return ""; };
+
+/** Was ein Mail-Link vorgibt (RFC 6068). Alles Weitere darin, auch Anhänge, zählt nicht. */
+export function mailLink(href: string): { to: string[]; cc: string; bcc: string; subject: string; text: string } {
+  const plain = (part: string) => { try { return decodeURIComponent(part); } catch { return part; } };
+  const [path = "", query = ""] = href.replace(/^mailto:/i, "").replace(/#.*$/s, "").split(/\?(.*)/s), said: Record<string, string[]> = {};
+  for (const pair of query.split(/&(?:amp;)?/)) { const at = pair.indexOf("="); if (at > 0) (said[plain(pair.slice(0, at)).toLowerCase()] ??= []).push(plain(pair.slice(at + 1))); }
+  // In den Zeilen einer Mail gibt es keinen Umbruch.
+  const line = (name: string, sep: string) => (said[name] ?? []).join(sep).replace(/[\r\n]+/g, " ").trim();
+  // Erst trennen, dann lesen: Ein Komma im Namen ist im Link verschlüsselt.
+  const to = [...path.split(",").map((x) => plain(x).replace(/[\r\n]+/g, " ").trim()), line("to", ", ")].filter(Boolean);
+  return { to, cc: line("cc", ", "), bcc: line("bcc", ", "), subject: line("subject", " "), text: (said["body"] ?? []).join("\n").replace(/\r\n?/g, "\n") };
+}
+
 export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote, onScheduled, onReviews, origin }: {
   s: MailState; store: MailStore; acts: NativeMailActs; items: readonly BasedMenuItem[]; /** Konto ohne Verbindung, nicht gesendete Mail, gespeicherte Suche. */ notes: NativeNote[]; /** Wie viele Mails auf ihre Zeit warten; fehlt, wenn der Server das nicht kann. */ scheduled: number | undefined;
   onNote: (id: string, button: string) => void; onScheduled: () => void; onReviews: () => void; origin: string;
@@ -113,7 +137,7 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
     ...others.map((f) => ({ id: f.role === "junk" ? "junk" : f.path, label: f.name + count(f.unread), symbol: f.role === "junk" ? "xmark.bin" : "folder" })),
   ].map((v) => ({ ...v, on: v.id === view }));
   const label = viewLabel(s), q = sel.q.trim(), unread = viewCount(s.folders, view, sel.accountId);
-  const first = chosen?.[0], places = first && chosen.every((t) => t.accountId === first.accountId) ? moveTargets(s, first.accountId, first.origin ?? origin) : [];
+  const places = sharedTargets(s, chosen ?? [], origin);
   const picks = chosen && {
     ids: chosen.map((t) => t.id), title: chosen.length ? chosen.length + " selected" : "Select conversations", done: "Done", ...(chosen.length < s.threads.length ? { all: "Select loaded" } : {}),
     buttons: [
@@ -129,7 +153,7 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
     { id: "unread", label: "Unread only", symbol: "envelope.badge", on: sel.unreadOnly },
     ...(scheduled !== undefined ? [{ id: "scheduled", label: "Scheduled…", symbol: "clock" }] : []), { id: "reviews", label: "Review replies…", symbol: "text.badge.checkmark" }, ...menuTools(items),
   ];
-  const empty = q ? { title: "No matches", text: s.searching ? `Still searching older mail in ${label}…` : `No conversation in ${label} matches “${q}”, on the mail server either.`, symbol: "magnifyingglass" }
+  const empty = q ? { title: "No matches", text: s.offline ? `No loaded conversation in ${label} matches “${q}”. The mail server can’t be reached right now.` : s.searching ? `Still searching older mail in ${label}…` : `No conversation in ${label} matches “${q}”, on the mail server either.`, symbol: "magnifyingglass" }
     : sel.unreadOnly ? { title: "Nothing unread", text: "Every conversation here is read.", symbol: "checkmark.circle", button: "Show all" }
     : view === "inbox" ? { title: "You’re all caught up", text: "New mail shows up here by itself.", symbol: "checkmark.circle" }
     : view === "reminders" ? { title: "No reminders", text: "Hold a conversation and choose “Remind me…” to bring it back later.", symbol: "clock" }
@@ -158,7 +182,9 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
       // `read`: was in der Hülle gewählt zu sehen war. Hat sich die Auswahl seither geändert, gilt der Tipp nicht.
       if (read && (read.length !== chosen.length || chosen.some((t) => !read.includes(t.id)))) return;
       if (id === "archive") acts.archive(); else if (id === "read") acts.unread(); else if (id === "flag") acts.flag(); else if (id === "trash") acts.trash();
-      else { const to = places.find((x) => x.id === choice); if (!to) return; void store.moveMany(chosen.map((t) => t.id), to.id, (n) => "Moved " + n + " to " + to.label); }
+      else { const to = places.find((x) => x.id === choice); if (!to) return; 
+        // Was schon dort liegt, bleibt.
+        void store.moveMany(chosen.filter((t) => moveTargets(s, t.accountId, t.origin ?? origin).some((x) => x.id === to.id)).map((t) => t.id), to.id, (n) => "Moved " + n + " to " + to.label); }
       picksDone();
     },
     button: (id: string, button: string) => { if (id === "scheduled") onScheduled(); else if (id === "reviews") onReviews(); else onNote(id, button); },
@@ -192,7 +218,11 @@ export function NativeRemind({ thread, onPick, onClose }: { thread: Pick<MailThr
     ],
   }, {
     close: onClose, set: (_, value) => { const [day, time] = String(value).split(" "); setOwn({ day: day!, time: time ?? "08:00" }); },
-    save: () => { if (at !== undefined && at > Date.now()) pick({ at, kind: "later" }); },
+    save: () => {
+      if (at !== undefined && at > Date.now()) pick({ at, kind: "later" });
+      // Beim Zeichnen lag die Zeit noch vor uns. Neu gezeichnet sagt das Blatt, dass sie vorbei ist.
+      else setOwn((now) => now && { ...now });
+    },
     press: (id) => {
       if (id === "own") { const d = new Date(remindTimes().find((t) => t.label === "Tomorrow")!.at); setOwn({ day: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`, time: "08:00" }); return; }
       if (id === "none") { pick(null); return; }
@@ -308,7 +338,9 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
   };
   const files = (m: MailMessage): NativeMailFile[] => m.attachments.filter((a) => !a.inline).map((a) => ({ id: a.id, name: a.filename || "attachment", size: fileSize(a.size), symbol: fileSymbol(a.filename || "", a.contentType), ...(previewKind(a.filename || "", a.contentType) === "image" && a.size <= 8 << 20 ? { image: true as const } : {}) }));
   const messages = thread?.messages.map((m): NativeMessage => {
-    const l = look(m), who = self.has(m.from.address.toLowerCase()) ? "me" : displayName(m.from), head = { id: m.id, who, letter: upper(displayName(m.from)).slice(0, 1), address: m.from.address, time: listTime(m.date), snippet: m.snippet, open: l.open };
+    const l = look(m), name = displayName(m.from);
+    // „me“ bin ich. Wer sich nur so nennt, steht mit seiner Adresse da.
+    const who = self.has(m.from.address.toLowerCase()) ? "me" : /^me$/i.test(name.trim()) ? formatAddress(m.from) : name, head = { id: m.id, who, letter: firstLetter(name), address: m.from.address, time: listTime(m.date), snippet: m.snippet, open: l.open };
     if (!l.open) return head;
     const parts = splitQuoted(m.text), inline = s.fetched.get(m.id);
     return { ...head, when: fullTime(m.date), to: recipientLine(m.to, m.cc, self) || "No recipients",
@@ -328,10 +360,14 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
   useNativePart("thread", { page: id, title, ...(thread ? { links: mailSourceID(thread.accountId, thread.id) } : {}), ...(s.openError ? { error: s.openError } : thread ? {} : { loading: true as const }), notes, messages, buttons: thread ? buttons : [] }, {
     toggle: (m: string) => { const at = by(m); if (at) setShown((now) => ({ ...now, [m]: { ...now[m], open: !look(at).open } })); },
     document: (m: string) => { const at = by(m); return at?.html ? mailDocument(at.html, { ...frame, phone: true, images: look(at).images, inline: s.fetched.get(m) }) : null; },
-    file: async (m: string, file: string) => {
+    // `here`: Die Datei geht groß auf, aber nur über ihrer eigenen Unterhaltung.
+    file: async (m: string, file: string, here?: boolean) => {
       const at = by(m), a = at?.attachments.find((x) => x.id === file);
       if (!at || (file && !a)) return null;
-      try { return { name: a ? a.filename || "attachment" : emlFilename(at.subject), data: await base64(await store.attachment(m, file || undefined)) }; }
+      try {
+        const data = await base64(await store.attachment(m, file || undefined));
+        return here && store.getState().openId !== id ? { left: true } : { name: a ? a.filename || "attachment" : emlFilename(at.subject), data };
+      }
       catch (e) { store.notify(message(e), "error"); return null; }
     },
     tool: (m: string, tool: string) => { const at = by(m); if (!at) return; if (tool === "look") setShown((now) => ({ ...now, [m]: { ...now[m], original: !look(at).original } })); else store.compose(tool as ComposeMode, m); },
@@ -347,7 +383,7 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
       else { setShown((now) => ({ ...now, [m]: { ...now[m], original: true } })); if (button === "always") void store.setSender(at.from.address, { images: true, name }); else store.allowImages(m); }
       return null;
     },
-    press: onButton, retry: () => void store.open(id), write: (address: string) => void store.writeTo([address]),
+    press: onButton, retry: () => void store.open(id), write: (address: string) => { if (!/^mailto:/i.test(address)) { void store.writeTo([address]); return; } const { to, ...rest } = mailLink(address); void store.writeTo(to, rest); },
   });
 
   const moves = summary ? moveTargets(s, summary.accountId, summary.origin ?? (["flagged", "vip", "reminders"].includes(s.selection.view) ? "inbox" : s.selection.view)) : [];
