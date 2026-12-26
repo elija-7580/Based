@@ -47,7 +47,7 @@ export function Desk({ tone, figure, children }: { tone: Tone; figure: FigureNam
 /** Farbe und Figur je Bereich, an einer Stelle: derselbe Bereich zeigt immer dieselbe. */
 const EMPTY = {
   chat: ["sky", "call"], meetings: ["sky", "call"], inbox: ["mint", "run"], mail: ["sun", "plug"], people: ["peach", "crew"],
-  library: ["lilac", "move"], drive: ["mint", "safe"], projects: ["peach", "build"], agents: ["sun", "build"], squads: ["sun", "crew"], memory: ["mint", "safe"],
+  library: ["lilac", "move"], drive: ["mint", "safe"], projects: ["peach", "build"], agents: ["sun", "build"], squads: ["sun", "crew"], memory: ["mint", "safe"], skills: ["lilac", "build"],
 } as const satisfies Record<string, readonly [Tone, FigureName]>;
 
 /** Der Tisch klein im Leerzustand eines Bereichs (`BasedEmpty figure`): nur, wo wirklich noch nichts ist. Nie bei einer Suche ohne

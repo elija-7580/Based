@@ -83,8 +83,8 @@ for (const theme of ["light", "dark"] as const) {
     await open(page, theme);
     const ids = await seed(page);
 
-    // Reiter Runs (Taste 7): die Datenbank mit Board nach Stand
-    await page.keyboard.press("7");
+    // Reiter Runs (Taste 4): die Datenbank mit Board nach Stand
+    await page.keyboard.press("4");
     await expect(page.getByTestId("team-tab-runs")).toHaveAttribute("aria-current", /.+/);
     const db = page.getByTestId("runs-database");
     await expect(db.getByRole("tab", { name: "Board" })).toHaveAttribute("aria-selected", "true");

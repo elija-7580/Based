@@ -10,7 +10,7 @@ import { routeToHash } from "../shell/router.js";
 import { ModelState } from "../components/ModelState.js";
 import { GithubReview } from "./GithubReview.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
-import { AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
+import { AreaSection, AreaSidebar, useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { Highlight } from "../components/QuickFind.js";
 import { useBackStep } from "../shell/backSteps.js";
 import { copyText } from "../shell/copyText.js";
@@ -41,7 +41,6 @@ import { Composer, type ComposerOption } from "../components/Composer.js";
 import { BasedEmpty } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { keyLabel } from "../shell/keyHints.js";
-import { relative } from "../shell/format.js";
 import { AiSettingsSection, PERMISSIONS, QuickModelSetup } from "./AiSettingsSection.js";
 import { ModelPicker } from "./ModelPicker.js";
 import { applyRow, modelChoices } from "./modelChoices.js";
@@ -57,6 +56,7 @@ import { CompareDialog } from "./CompareDialog.js";
 import { PrivateActions } from "./PrivateActions.js";
 import { ConnectedDevices } from "./ConnectedDevices.js";
 import { ChatScope } from "./ChatScope.js";
+import { chatDays } from "./chatDays.js";
 import { groupChats } from "./projectThread.js";
 import { NativeChatName, NativeChats, NativeCliChat, NativeConversation, NativeSkill } from "../mobile/NativeChat.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
@@ -66,9 +66,6 @@ import { answerSources } from "./artifacts.js";
 import "./chat.css";
 
 const NO_SOURCES: readonly string[] = [];
-
-/** Swift-Datum (Sekunden seit 2001) → ms seit 1970. */
-const fromSwift = (t: number) => (t + 978_307_200) * 1000;
 
 /**
  * „KI überall“: was der Chat von der offenen Ansicht mitbekommt – als Pille über dem Composer. Gedrückt heißt: geht
@@ -124,6 +121,9 @@ export function matchChats(chats: readonly ChatInfo[], query: string): ChatInfo[
 
 export function ChatHistoryList({ client, chats, active = {}, current, onOpen, onDelete, onImport, extra, actions = {} }: { client: StoreClient; chats: readonly ChatInfo[]; /** Chats, in denen gerade gearbeitet wird. */ active?: Readonly<Record<string, "running" | "needs">>; current: string | undefined; onOpen: (id: string, message?: string) => void; /** Ohne: nur lesen. */ onDelete?: ((id: string) => void) | undefined; onImport?: () => Promise<number>; /** Weitere Gruppen unter den Chats (BSD-251: Gespräche aus Claude Code und Codex). */ extra?: React.ReactNode; actions?: ChatRowActions }) {
   const [query, setQuery] = useState("");
+  // Die Suche ist ein Zeichen in der ersten Überschrift; das Feld kommt erst, wenn man sucht (Elijá 26.12.2026).
+  const [searching, setSearching] = useState(false);
+  const opener = useRef<HTMLSpanElement>(null);
   const [menuFor, setMenuFor] = useState<string>();
   const { retry, attempt } = useRetry();
   const search = useChatSearch(client, query, false, undefined, attempt);
@@ -145,24 +145,27 @@ export function ChatHistoryList({ client, chats, active = {}, current, onOpen, o
     <div key={c.id} data-object={objectAttr("chat", c.id)}>
     {actions.renaming?.id === c.id ? <BasedInlineName label="Chat name" value={c.title || "New chat"} testID="chat-rename" onSave={actions.renaming.save} onClose={actions.renaming.close} /> : <ListItem
       label={c.title || "New chat"}
-      description={active[c.id] === "needs" ? "Needs approval" : active[c.id] ? "Working…" : relative(new Date(fromSwift(c.updatedAt)))}
+      {...(active[c.id] ? { description: active[c.id] === "needs" ? "Needs approval" : "Working…" } : {})}
       {...(active[c.id] ? { startContent: <StatusCircle state={active[c.id]!} size={16} /> } : {})}
       isSelected={c.id === current}
       onClick={() => onOpen(c.id)}
       endContent={
-        <span onClick={(e) => e.stopPropagation()} className="chat-row-menu">
+        <span onClick={(e) => e.stopPropagation()} className="chat-row-menu" data-open={menuFor === c.id ? "" : undefined}>
           <BasedIconButton label={`Actions for ${c.title || "chat"}`} tooltip={onDelete ? "Rename, pin, copy link, export, delete" : "Copy link, export"} icon={<Icon name="more" size={16} />} menu={{ expanded: menuFor === c.id }} testID="chat-row-menu" onClick={(el) => openMenu(c, el)} />
         </span>
       }
     />}
     </div>
   );
+  const searchButton = <span ref={opener}><BasedIconButton label="Search chats" icon={<Icon name="search" size={16} />} onClick={() => setSearching(true)} /></span>;
+  const closeSearch = () => { setQuery(""); setSearching(false); requestAnimationFrame(() => opener.current?.querySelector("button")?.focus()); };
   return (
     <>
-    {chats.length > 0 ? (
-      <div className="chat-history-search" data-chat-results={search.hits.length ? "" : undefined}><BasedField type="search" label="Search chats" labelHidden placeholder="Search chats" value={query} onChange={setQuery}
+    {searching ? (
+      <div className="chat-history-search" data-chat-results={search.hits.length ? "" : undefined}><BasedField type="search" label="Search chats" labelHidden autoFocus placeholder="Search chats" value={query} onChange={setQuery}
         onEnter={() => { const hit = search.hits[0]; if (hit) onOpen(hit.id, hit.message); }}
         onKeyDown={e => {
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); closeSearch(); return; }
           if (e.key !== "ArrowDown" || !search.hits.length) return;
           e.preventDefault();
           e.currentTarget.closest(".chat-history-search")?.nextElementSibling?.querySelector<HTMLElement>("button, [tabindex]")?.focus();
@@ -176,15 +179,14 @@ export function ChatHistoryList({ client, chats, active = {}, current, onOpen, o
           description={h.snippet ? <Highlight text={h.snippet} query={query} /> : undefined}
           onClick={() => onOpen(h.id, h.message)} />
         </div>
-      ))}</List> : <>
-    {pinned.length > 0 ? <List density="compact" header={<span className="t-meta">Pinned</span>}>{pinned.map(row)}</List> : null}
-    {recent.length > 0 && <BasedShowMore items={recent} limit={8} noun="chats">
-      {(shown) => <List density="compact" header={<span className="t-meta">Recent chats</span>}>{shown.map(row)}</List>}
+      ))}</List> : <BasedShowMore items={recent} limit={12} noun="chats">
+      {(shown) => [...(pinned.length ? [{ label: "Pinned", chats: pinned }] : []), ...chatDays(shown)].map((g, i) => (
+        <AreaSection key={g.label} label={g.label} action={i || searching ? undefined : searchButton}><List density="compact">{g.chats.map(row)}</List></AreaSection>
+      ))}
     </BasedShowMore>}
-    {agent.length > 0 && <BasedShowMore items={agent} limit={0} noun="agent transcripts">
-      {(shown) => shown.length > 0 ? <List density="compact" header={<span className="t-meta">Agent transcripts</span>}>{shown.map(row)}</List> : null}
+    {query.trim() || !agent.length ? null : <BasedShowMore items={agent} limit={0} noun="agent transcripts">
+      {(shown) => shown.length > 0 ? <AreaSection label="Agent transcripts"><List density="compact">{shown.map(row)}</List></AreaSection> : null}
     </BasedShowMore>}
-    </>}
     {importer}
     </>
   );
