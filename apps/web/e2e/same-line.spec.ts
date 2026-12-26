@@ -25,7 +25,7 @@ async function photograph(page: Page, state: "on" | "off") {
     // Erst nach dem Farbwechsel fotografieren: Übergänge beginnen im nächsten Bild
     await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
     await page.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
-    await page.screenshot({ path: `../../docs/design/screens/live-text-${state}-${theme}-${width}.png` });
+    await page.screenshot({ path: `test-results/screens/live-text-${state}-${theme}-${width}.png` });
   }
   await page.emulateMedia({ colorScheme: "light" });
   await page.setViewportSize({ width: 1280, height: 800 });
