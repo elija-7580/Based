@@ -5,19 +5,20 @@
 import { decodeEntities, type Block, type Database } from "@based/core";
 
 type Text = Block["text"];
-/** Bleiben stehen: In Text über HTML oder Code meinen sie meistens sich selbst. */
-const KEEP = new Set(["&amp;", "&lt;", "&gt;", "&#38;", "&#60;", "&#62;", "&#x26;", "&#x3c;", "&#x3e;"]);
+/** Bleiben stehen, gleich wie geschrieben (`&amp;`, `&#38;`, `&#038;`): In Text über HTML meinen sie meistens sich selbst. */
+const KEEP = new Set(["&", "<", ">"]);
+/** Ein Tag im Text: das ist Quelltext, auch wenn der Block keiner ist. */
+const TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i;
 const ENTITY = /&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,9});/g;
 /** Blöcke, in denen der Text Quelltext ist. */
 export const CODE_TYPES = new Set(["code", "equation", "html", "embed", "mermaid"]);
 
 export function decodeText(s: string): string {
-  if (!s.includes("&")) return s;
+  if (!s.includes("&") || TAG.test(s)) return s;
   // In einer Adresse ist „&copy;“ ein Teil der Adresse.
   return s.split(/(\S*:\/\/\S*)/).map((part, i) => i % 2 === 1 ? part : part.replace(ENTITY, (e) => {
-    if (KEEP.has(e.toLowerCase())) return e;
     const c = decodeEntities(e);
-    if (c === e) return e;
+    if (c === e || KEEP.has(c)) return e;
     const n = c.codePointAt(0)!;
     // Steuerzeichen und private Codes (Icon-Schriften) haben als Text keine Bedeutung.
     if (n < 0x20 || (n >= 0x7f && n < 0xa0) || (n >= 0xe000 && n <= 0xf8ff) || n >= 0xf0000 || n === 0xfffe || n === 0xffff) return e;
@@ -28,6 +29,7 @@ export function decodeText(s: string): string {
 export function decodeRich(t: Text): Text {
   if (typeof t === "string") return decodeText(t);
   if (!Array.isArray(t)) return t;
+  if (TAG.test(t.map((r) => r.t ?? "").join(""))) return t;
   return t.map((r) => (typeof r.t !== "string" || r.eq !== undefined || r.mention !== undefined || r.m?.c ? r : { ...r, t: decodeText(r.t) }));
 }
 

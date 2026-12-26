@@ -25622,15 +25622,15 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join as join2 } from "node:path";
 
 // packages/sync/entity-fix/decode.ts
-var KEEP = /* @__PURE__ */ new Set(["&amp;", "&lt;", "&gt;", "&#38;", "&#60;", "&#62;", "&#x26;", "&#x3c;", "&#x3e;"]);
+var KEEP = /* @__PURE__ */ new Set(["&", "<", ">"]);
+var TAG = /<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>/i;
 var ENTITY = /&(?:#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[A-Za-z][A-Za-z0-9]{1,9});/g;
 var CODE_TYPES = /* @__PURE__ */ new Set(["code", "equation", "html", "embed", "mermaid"]);
 function decodeText(s) {
-  if (!s.includes("&")) return s;
+  if (!s.includes("&") || TAG.test(s)) return s;
   return s.split(/(\S*:\/\/\S*)/).map((part, i) => i % 2 === 1 ? part : part.replace(ENTITY, (e) => {
-    if (KEEP.has(e.toLowerCase())) return e;
     const c = decodeEntities(e);
-    if (c === e) return e;
+    if (c === e || KEEP.has(c)) return e;
     const n = c.codePointAt(0);
     if (n < 32 || n >= 127 && n < 160 || n >= 57344 && n <= 63743 || n >= 983040 || n === 65534 || n === 65535) return e;
     return c;
@@ -25639,6 +25639,7 @@ function decodeText(s) {
 function decodeRich(t) {
   if (typeof t === "string") return decodeText(t);
   if (!Array.isArray(t)) return t;
+  if (TAG.test(t.map((r) => r.t ?? "").join(""))) return t;
   return t.map((r) => typeof r.t !== "string" || r.eq !== void 0 || r.mention !== void 0 || r.m?.c ? r : { ...r, t: decodeText(r.t) });
 }
 var same3 = (a, b) => JSON.stringify(a) === JSON.stringify(b);

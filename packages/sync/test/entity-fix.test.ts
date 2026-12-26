@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { createDatabase, type Block, type WireRecord } from "@based/core";
 import { run } from "../entity-fix/run.js";
-import { decodeText } from "../entity-fix/decode.js";
+import { decodeRich, decodeText } from "../entity-fix/decode.js";
 import { FakeServer } from "./fake-server.js";
 
 const rec = (id: string, over: Partial<Block>): WireRecord => ({ kind: "block", data: { id, type: "paragraph", parent: "b:p1", sk: "a" + id, createdAt: 5, updatedAt: 7, updatedBy: "me", ...over } } as WireRecord);
@@ -27,6 +27,10 @@ function setup(propertyRecords = true) {
 describe("HTML-Zeichen im Bestand", () => {
   it("lässt Code, Adressen, private Codes und &amp; stehen", () => {
     expect(decodeText("&uuml; &quot;x&quot; &#8211; &#x2013; &bogus; AT&T; &amp; &lt; &#60; &#57344; &#0; &#7;")).toBe("ü \"x\" – – &bogus; AT&T; &amp; &lt; &#60; &#57344; &#0; &#7;");
+    expect(decodeText("A &#038; B &#x0026; &AMP; &uuml;")).toBe("A &#038; B &#x0026; &AMP; ü");
+    expect(decodeText('<a href="x">weiter &rarr;</a>')).toBe('<a href="x">weiter &rarr;</a>');
+    expect(decodeRich([{ t: "<a href=x>" }, { t: "&rarr;", m: { b: true } }])).toEqual([{ t: "<a href=x>" }, { t: "&rarr;", m: { b: true } }]);
+    expect(decodeText("a < b &sup2; > c")).toBe("a < b ² > c");
     expect(decodeText("https://x.test/?a&uuml;b &uuml;")).toBe("https://x.test/?a&uuml;b ü");
   });
 
