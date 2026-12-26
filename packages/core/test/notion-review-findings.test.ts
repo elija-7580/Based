@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HybridNotionImport, ImportBuilder, MemoryHybridState, MemoryPersistence, NotionClient, NotionWorkspaceImport, QueryEngine, WorkspaceStore, addView, commitImport,
-  emptySnapshot, mapNotionSnapshot, openNotionExport, storeHybridTarget, titleOf,
+  commitHybridStructure, emptySnapshot, hybridStructureToWire, mapNotionSnapshot, openNotionExport, planHybridStructure, storeHybridTarget, titleOf, updateView,
 } from "../src/index.js";
 import type { Block, DatabaseView, HybridMode, JSONValue, NotionSnapshot, NotionTransport } from "../src/index.js";
 import { IDS, smallWorld, uid, type World } from "./fixtures/hybrid-world.js";
@@ -510,6 +510,27 @@ describe("Notion-Zuordnung: Container und ihre Quellen", () => {
       expect(a).toEqual([DB, DS, [DS]]);
       expect(b![0]).not.toBe(DB);
       expect(b!.slice(1)).toEqual([DS2, [DS2]]);
+    }
+  });
+  it("andere Reihenfolge oder eine fehlende Quelle beim erneuten Import: jede Quelle bleibt in ihrem Block, mit ihren Ansichten", () => {
+    const DS3 = uid(3, 3);
+    const run = (store: WorkspaceStore, order: string[]) => {
+      const s = emptySnapshot();
+      s.databases.set(DB, { object: "database", id: DB, title: rich("DB"), data_sources: order.map((id) => ({ id })) });
+      s.roots.push({ database: DB });
+      for (const ds of order) { s.dataSources.set(ds, source(ds, DB, {})); s.rows.set(ds, []); }
+      return commitHybridStructure(store, hybridStructureToWire(planHybridStructure(s, undefined, new Map())));
+    };
+    const state = (store: WorkspaceStore, ds: string) => { const b = store.databases.get(ds)!.blockID; return [b, store.blocks.get(b)!.props?.databaseID, viewsOf(store, b).map((v) => [v.id, v.name, v.databaseID, v.blockID])]; };
+    for (const again of [[DS2, DS], [DS2], [DS3, DS, DS2]]) {
+      const store = newStore();
+      run(store, [DS, DS2]);
+      for (const ds of [DS, DS2]) updateView(store, viewsOf(store, store.databases.get(ds)!.blockID)[0]!.id, (v) => { v.name = "Mine " + ds; });
+      const before = [DS, DS2].map((ds) => state(store, ds));
+      expect(before[0]![0]).toBe(DB);
+      run(store, again);
+      expect([DS, DS2].map((ds) => state(store, ds))).toEqual(before);
+      if (again.includes(DS3)) expect(state(store, DS3).slice(1)).toMatchObject([DS3, [[expect.any(String), "Table", DS3, store.databases.get(DS3)!.blockID]]]);
     }
   });
 });
