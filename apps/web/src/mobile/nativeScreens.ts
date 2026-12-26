@@ -215,6 +215,8 @@ export interface NativeParts {
   talk: { page: string; items: NativePost[]; quick: NativeChoice[]; /** Darf man schreiben? */ writable?: true; assign?: true; busy?: true; error?: string; focus?: string };
   /** Whiteboard-Seite (NativeBoard.tsx). Was auf der Fläche liegt, kommt als `objects` in Stücken (boardFeed.ts). */
   board: NativeBoardModel;
+  /** Die Seite eines Artefakts (ArtifactFrame.tsx): wo sie liegt, in Punkten des Fensters. `shown`: Sie steht und hat etwas zu zeigen. */
+  frame: { id: string; shown: boolean; x: number; y: number; width: number; height: number };
 }
 /** Eine Eigenschaft: ein SystemField (packages/database-ui) mit Zeichen und Tastatur. */
 export type NativeProperty = Omit<SystemField, "type"> & { symbol: string; keys?: "number" | "url" | "email" | "phone" };

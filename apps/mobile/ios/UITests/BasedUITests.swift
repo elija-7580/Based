@@ -1700,4 +1700,40 @@ final class BasedUITests: XCTestCase {
         bar("native-back")
         XCTAssertFalse(any("board-field").isHittable, "Back does not lead away from the board")
     }
+
+    /// A page built in a chat runs in a view of its own at the place kept for it, and one that can't work says why.
+    func testArtifact() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let says = { (words: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        tab("Chat")
+        row("Build me a city")
+        XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "The conversation is not drawn by SwiftUI")
+        let small = app.buttons.matching(NSPredicate(format: "identifier == 'chat-artifact' AND label CONTAINS 'Small city'")).firstMatch
+        free(small)
+        press(small, "the small city")
+        let page = any("artifact-page")
+        XCTAssertTrue(page.waitForExistence(timeout: 10), "The page does not run")
+        XCTAssertTrue(page.staticTexts["5 houses"].waitForExistence(timeout: 10), "The page stays empty")
+        XCTAssertGreaterThan(page.frame.height, app.frame.height * 0.5, "The page has little room")
+        photo("B1-artifact")
+        press(page.buttons["Add a house"].firstMatch, "the button in the page")
+        XCTAssertTrue(page.staticTexts["6 houses"].waitForExistence(timeout: 5), "Its script does not run")
+        press(app.navigationBars.buttons["More"].firstMatch, "More")
+        photo("B2-artifact-menu")
+        press(says("Remember app state"), "Remember app state")
+        XCTAssertTrue(page.staticTexts["5 houses"].waitForExistence(timeout: 10), "The page did not start again")
+        photo("B3-artifact-kept")
+        press(app.navigationBars.buttons["View source"].firstMatch, "View source")
+        XCTAssertFalse(page.exists, "The page lies above its source")
+        photo("B4-artifact-source")
+        bar("native-back")
+        XCTAssertFalse(page.exists, "The page outlives its screen")
+        let large = app.buttons.matching(NSPredicate(format: "identifier == 'chat-artifact' AND label CONTAINS 'Large city'")).firstMatch
+        free(large)
+        press(large, "the large city")
+        XCTAssertTrue(says("It loads code from cdn.example.com").waitForExistence(timeout: 10), "An empty page does not say why")
+        photo("B5-artifact-blocked")
+        bar("native-back")
+    }
 }

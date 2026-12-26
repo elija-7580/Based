@@ -595,6 +595,8 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     private let store = ScreenStore()
     private lazy var sheets = ScreenSheets(store: store) { [weak self] in self?.host.map { self!.top($0) } }
 
+    private lazy var artifact = ArtifactFrame(store: store)
+
     override init() {
         super.init()
         store.call = { [weak self] part, name, values, done in
@@ -607,6 +609,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         store.reset()
         store.endStart()
         sheets.update()
+        lay()
         begin()
     }
 
@@ -626,6 +629,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
                 host?.overrideUserInterfaceStyle = state.look == "dark" ? .dark : state.look == "light" ? .light : .unspecified
                 install().show(state)
                 covered = state.covered
+                lay()
                 isPlaced = state.plain != true
             } else { remove() }
             begin()
@@ -633,6 +637,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         case "part":
             guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
             sheets.update()
+            if part == ScreenStore.Part.frame.rawValue { lay() }
             self.controller?.redrawn()
             if part == ScreenStore.Part.start.rawValue { begin() }
             reply(true, nil)
@@ -717,6 +722,9 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         return made
     }
 
+    /// The page of an open artifact lies in the workspace, at the place kept for it there.
+    private func lay() { artifact.update(in: webView, covered: covered) }
+
     /// Shows the first start above everything that lies there, or lets it go.
     private func begin() {
         defer { changed?() }
@@ -773,6 +781,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         controller = nil
         store.reset()
         sheets.update()
+        lay()
         webView.gives = false
         webView.translatesAutoresizingMaskIntoConstraints = false
         host.view.addSubview(webView)

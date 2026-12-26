@@ -251,8 +251,8 @@ test("remember state is opt-in, isolated per source, survives reopening and can 
   await slider.press("ArrowRight");
   await action(page, "Restart preview");
   await expect(slider).toHaveValue("3");
-  await pane.getByText("Remember app state").click();
-  await expect(pane.getByText(/Turn off to erase/)).toBeVisible();
+  await action(page, "Remember app state");
+  await expect(pane.getByText("Inputs are kept on this device from now on.")).toBeVisible();
   await slider.press("ArrowRight");
   await expect(pane.getByText("Saved on this device.")).toBeVisible();
   await page.getByTestId("artifact-close").click();
@@ -263,7 +263,7 @@ test("remember state is opt-in, isolated per source, survives reopening and can 
   await opener(page).first().click();
   await expect(slider).toHaveValue("4");
   await expect(pane.locator("iframe").contentFrame().locator("#total")).toHaveText("4 nights · €240");
-  await pane.getByText("Remember app state").click();
+  await action(page, "Forget app state");
   await expect(slider).toHaveValue("3");
   await page.getByTestId("artifact-close").click();
   await opener(page).first().click();
@@ -275,14 +275,42 @@ test("app JSON save survives restart and does not enter the source", async ({ pa
   await opener(page).click();
   const pane = panel(page);
   const frame = pane.locator("iframe").contentFrame();
-  await pane.getByText("Remember app state").click();
-  await expect(pane.getByText(/Turn off to erase/)).toBeVisible();
+  await action(page, "Remember app state");
+  await expect(pane.getByText("Inputs are kept on this device from now on.")).toBeVisible();
   await frame.getByText("Count").click();
   await expect(pane.getByText("Saved on this device.")).toBeVisible();
   await action(page, "Restart preview");
   await expect(frame.locator("output")).toHaveText("7");
   await pane.getByText("Source", { exact: true }).click();
   await expect(pane.locator("code")).not.toContainText('"controls"');
+});
+
+// Elijá, 26.12.2026 („Das Laden von HTML Preview funktioniert irgendwie nicht“): Die Fläche blieb leer, ohne ein Wort dazu.
+test("a page that needs the internet says so instead of staying empty, and asks for a version without it", async ({ page }) => {
+  const asked: string[] = [];
+  await page.route("https://cdn.example.com/**", (route) => { asked.push(route.request().url()); return route.abort(); });
+  const input = await start(page, "~~~html\n<!doctype html><title>City</title><style>html,body{margin:0;height:100%;background:#101418}</style><div id=city></div><script src='https://cdn.example.com/three.min.js'></script><script>new THREE.Scene()</script>\n~~~");
+  await opener(page).click();
+  const problem = panel(page).getByTestId("artifact-problem");
+  await expect(problem).toContainText("This page can’t be shown");
+  await expect(problem).toContainText("It loads code from cdn.example.com. Previews don’t connect to the internet.");
+  expect(asked).toEqual([]);
+  await problem.getByText("Ask to fix").click();
+  await expect(input).toHaveValue(/work without the internet/);
+});
+
+test("missing parts are named below a page that still shows something; a late drawing takes the notice back", async ({ page }) => {
+  await start(page, "~~~html\n<title>Styled</title><link rel=stylesheet href='https://cdn.example.com/a.css'><p>Still here</p>\n~~~\n\n~~~html\n<title>Late</title><main></main><script>setTimeout(()=>{document.querySelector('main').textContent='Now there'},2500)</script>\n~~~");
+  const pane = panel(page);
+  await opener(page).first().click();
+  await expect(pane.getByText(/Parts of this page are missing. It loads styles from cdn.example.com/)).toBeVisible();
+  await expect(pane.locator("iframe").contentFrame().getByText("Still here")).toBeVisible();
+  await expect(pane.getByTestId("artifact-problem")).toHaveCount(0);
+  await page.getByTestId("artifact-close").click();
+  await opener(page).last().click();
+  await expect(pane.getByTestId("artifact-problem")).toContainText("This page is empty");
+  await expect(pane.getByTestId("artifact-problem")).toHaveCount(0);
+  await expect(pane.locator("iframe").contentFrame().getByText("Now there")).toBeVisible();
 });
 
 test("separate page threads follow a saved artifact and stay out of the document", async ({ page }) => {

@@ -4,7 +4,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { unifiedDiff } from "@based/brain";
 import { blockCommands, escapeMarkdown } from "@based/core";
-import { ArtifactPreview } from "./ArtifactPreview.js";
+import { ArtifactPreview, type PreviewMemory } from "./ArtifactPreview.js";
 import { ArtifactData } from "./ArtifactData.js";
 import { artifactKey, readArtifact, writeArtifact } from "./artifactStorage.js";
 import { PageDiscussion } from "../components/PageDiscussion.js";
@@ -63,6 +63,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   /** Für welche Quelle nachgesehen ist, ob es ihre Seite schon gibt. */
   const [lookedUp, setLookedUp] = useState<string>();
   const [status, setStatus] = useState("");
+  const [memory, setMemory] = useState<PreviewMemory>();
   const [temporary, setTemporary] = useState(false);
   const tasks = useSyncExternalStore(client.subscribe, client.getState).agents?.tasks;
   const counts = live && tasks ? JSON.stringify(requestCounts(tasks, project ? scope : undefined)) : "";
@@ -164,11 +165,12 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
     download({ name, mime: fileType[item.format], data: new TextEncoder().encode(source), summary: "" });
     setStatus("Downloaded source. Files opened outside Based run without its sandbox.");
   };
+  const framed = useIsPhone() && nativeScreens();
   const renderPreview = (data?: string) => <div className="artifact-preview" data-phone-width={phone || undefined}>
     {item.format === "markdown" ? <article className="chat-text">{markdown(source)}</article> :
       identity?.source === current && <ArtifactPreview key={generation + ":" + position + ":" + Boolean(counts || data !== undefined)}
         source={source} counts={counts} data={data} storageKey={item.format === "html" ? key : undefined}
-        fix={revise ? () => ask("Fix the script error in this preview. Keep the existing functionality.") : undefined} />}
+        fix={revise ? ask : undefined} onMemory={setMemory} native={framed} />}
   </div>;
   const view = mode === "edit" ? "source" : mode;
   const copy = () => void copyText(source).then(ok => setStatus(ok ? label + " copied." : "Could not copy. Select the source to copy it."));
@@ -188,6 +190,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
     }] : []),
     { label: "Download " + label, icon: "download", run: exportSource },
     { label: phone ? "Fit to panel" : "Phone width", icon: "width", run: () => setPhone(!phone) },
+    ...(mode === "preview" && memory ? [{ label: memory.on ? "Forget app state" : "Remember app state", icon: "archive", hint: memory.on ? "Erases it" : "Trusted apps only", run: memory.toggle }] : []),
     { label: "Restart preview", icon: "sync", run: () => { restart(g => g + 1); change("preview"); } },
     ...(position < versions.length - 1 && work.draft === undefined ? [{ label: "Restore as new version", run: () => commit(current) }] : []),
     ...(revise ? item.format === "markdown" ? [
@@ -203,8 +206,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       else panel.current?.querySelector<HTMLTextAreaElement>(".artifact-feedback textarea")?.focus();
     } }] : []),
   ];
-  // iPhone-App: Was um das Artefakt herum steht, zeichnet iOS; hier bleibt der Rahmen, in dem es läuft.
-  const framed = useIsPhone() && nativeScreens();
+  // iPhone-App: Was um das Artefakt herum steht, zeichnet iOS; hier bleibt der Platz, an dem es läuft (mobile/ArtifactFrame.tsx).
   const bar = framed ? <NativeArtifactBar title={item.title} close={close} versions={pickable}
     artifacts={items.map((a, i) => ({ label: a.title, detail: formatLabel[a.format], ...(i === index ? { on: true as const } : {}), run: () => choose(a) }))}
     buttons={mode === "edit" ? [{ label: "Save version", icon: "check", disabled: !source.trim() || source === current, run: () => commit(source) }] : [
@@ -220,7 +222,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         pageID ? { label: "Open page", onSelect: () => navigate({ name: "page", id: pageID }) } : { label: saved ? "Saved" : "Save as page", disabled: saved || saving || lookedUp !== source, onSelect: () => void save() },
       ]), {}, { label: "Copy " + label, onSelect: copy },
       // Breiter als das Telefon ist es hier ohnehin nie.
-      ...actions.filter(a => a.icon !== "width").map(({ label, run }) => ({ label, onSelect: run })),
+      ...actions.filter(a => a.icon !== "width").map(({ label, run, ...a }) => ({ label, onSelect: run, ...("hint" in a && a.hint ? { description: a.hint } : {}) })),
     ]} /> : null;
   return <aside className="artifact-panel" data-framed={framed || undefined} data-expanded={expanded || undefined} ref={panel} aria-label="Chat artifacts" onKeyDown={e => {
     if (e.key !== "Escape" || e.defaultPrevented || sharing || menu || (e.target as HTMLElement).closest('[role="dialog"]')) return;
