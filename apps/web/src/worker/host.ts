@@ -1941,14 +1941,16 @@ export class StoreHost {
     if (!this.index || this.indexDirty.size === 0) return;
     const upserts: WireRecord[] = [];
     const deletions: RecordKeyString[] = [];
+    const keys: RecordKeyString[] = [];
     for (const key of this.indexDirty) {
       if (limit-- <= 0) break;
-      this.indexDirty.delete(key);
+      keys.push(key);
       const r = this.store.logicalRecord(key);
       if (r) upserts.push(r);
       else deletions.push(key);
     }
     this.index.apply({ upserts, deletions });
+    for (const key of keys) this.indexDirty.delete(key); // erst jetzt: Nach einem Lesefehler bleibt die Änderung vorgemerkt
   }
 
   // MARK: Vorbereitung im Hintergrund
@@ -2024,7 +2026,12 @@ export class StoreHost {
       this.pendingSearch = undefined;
       // Abbrechen, sobald eine neuere Suche ansteht (z. B. über `defer` eingereiht).
       const began = Date.now();
-      const r = this.search(p.query, p.limit, () => this.pendingSearch !== undefined, p.filters, p.sort);
+      let r: SearchResult | undefined;
+      try {
+        r = this.search(p.query, p.limit, () => this.pendingSearch !== undefined, p.filters, p.sort);
+      } catch (e) {
+        return this.opts.post({ type: "reply", id: p.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+      }
       this.reportBusy("search", began);
       if (r) this.opts.post({ type: "reply", id: p.id, ok: true, result: r });
       else this.opts.post({ type: "reply", id: p.id, ok: false, error: "cancelled", cancelled: true });
@@ -2247,7 +2254,8 @@ export class StoreHost {
    */
   async migrateImportedAssets(): Promise<number> {
     const imported = this.opts.importedAssets;
-    if (!imported || !this.assets || !this.ws || this.store.isReadOnly) return 0;
+    // Ohne Dateispeicher auf dem Gerät (nur im Speicher) bleiben die Originale, wo sie sind: sonst wären sie nach dem Schließen weg.
+    if (!imported || !this.assets || !this.ws?.assets || this.store.isReadOnly) return 0;
     const map = new Map<string, string>();
     for (const id of assetIDsInStore(this.store)) {
       if (/^[0-9a-f]{64}$/.test(id)) continue;
@@ -2258,6 +2266,7 @@ export class StoreHost {
     }
     if (map.size === 0) return 0;
     remapStoreAssets(this.store, map);
+    if (this.store.isReadOnly) return 0; // Verweise nicht gespeichert: Die Datei zeigt weiter auf die Originale.
     for (const id of map.keys()) await imported.delete?.(id).catch(() => undefined);
     return map.size;
   }

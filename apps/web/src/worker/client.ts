@@ -151,6 +151,7 @@ export class StoreClient {
       const req = this.pending.get(id)?.req;
       if (req?.type !== "applyLocal" || req.derived) continue;
       for (const r of req.upserts) byKey.set(`${r.kind}:${r.data.id}`, r);
+      for (const k of req.deletions) byKey.delete(k); // danach gelöscht: nicht beim nächsten Start zurückholen
     }
     if (byKey.size === 0) return 0;
     const text = JSON.stringify({ v: 1, at: Date.now(), upserts: [...byKey.values()] });

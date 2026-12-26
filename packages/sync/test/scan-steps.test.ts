@@ -131,7 +131,7 @@ it("scanBlocksChunk findet über alle Stücke dasselbe wie scanBlocks", () => {
     const all: string[] = [], parts: string[] = [];
     p.lazy.scanBlocks(hints, (b) => all.push(b.id), opts);
     for (let after: number | undefined = 0; after !== undefined;) {
-      const r: { blocks: Block[]; next: number | undefined } = p.lazy.scanBlocksChunk(after, 97, hints, opts);
+      const r: { blocks: Block[]; next: number | undefined } = p.lazy.scanBlocksChunk!(after, 97, hints, opts);
       parts.push(...r.blocks.map((b) => b.id));
       after = r.next;
     }
@@ -145,7 +145,7 @@ it("scheitert der Durchlauf, fängt der nächste von vorn an", () => {
   const real = (s.persistence as SqlitePersistence).lazy;
   const chunk = real.scanBlocksChunk;
   let calls = 0;
-  real.scanBlocksChunk = (...args) => { if (++calls === 3) throw new Error("disk"); return chunk(...args); };
+  real.scanBlocksChunk = (...args) => { if (++calls === 3) throw new Error("disk"); return chunk!(...args); };
   expect(() => runAtOnce(prepareScans(s, [heldLinks, heldMeetings]))).toThrow("disk");
   s.transact("t", (tx) => tx.update("P1-1", (b) => { b.text = mention("P2"); }));
   expectFresh(s);

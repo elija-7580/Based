@@ -69,6 +69,17 @@ describe("BSD-416 Journal unbestätigter Änderungen", () => {
     expect(s.getItem(JOURNAL_PREFIX + "u")).toBeNull();
   });
 
+  it("was nach dem Tippen gelöscht wurde, kommt nicht zurück; wieder Eingefügtes schon", () => {
+    const { client } = silentClient();
+    void client.request({ type: "applyLocal", pageID: "p", upserts: [block("x", "typed", 10), block("y", "typed", 10)], deletions: [] });
+    void client.request({ type: "applyLocal", pageID: "p", upserts: [], deletions: ["block:x", "block:y"] });
+    void client.request({ type: "applyLocal", pageID: "p", upserts: [block("y", "undone", 12)], deletions: [] });
+    const s = new MapStorage();
+    expect(client.journalUnsaved(s, JOURNAL_PREFIX + "t")).toBe(1);
+    expect(s.getItem(JOURNAL_PREFIX + "t")).toContain("undone");
+    expect(s.getItem(JOURNAL_PREFIX + "t")).not.toContain("typed");
+  });
+
   it("nächster Start holt nach – nur was neuer ist –, dann ist das Journal leer", async () => {
     const { client } = setup();
     await client.init({ device: "dev" });
