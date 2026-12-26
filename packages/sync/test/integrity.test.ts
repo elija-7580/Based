@@ -887,7 +887,8 @@ describe.each([
       await client(a, server).syncOnce();
       await client(b, server).syncOnce();
       await client(a, server).syncOnce();
-      expect(a.store.blocks.get("shared")?.text).toBe("B was later");
+      // Beide haben denselben Titel ersetzt, ohne voneinander zu wissen: Nichts davon verschwindet
+      expect(a.store.blocks.get("shared")?.text).toBe("A was here B was later");
       expect(snapshot(a.store)).toEqual(snapshot(b.store));
       expect(pageIDs(a.store, ["only-a", "only-b", "only-b2"])).toEqual(["only-a", "only-b2"]);
     });

@@ -204,6 +204,8 @@ export interface StoreChange {
   moved?: RecordKeyString[];
   /** Keys of newly inserted blocks in this transaction, including offline uploads. */
   created?: ReadonlySet<RecordKeyString>;
+  /** Der Stand vor dieser Transaktion, je angefasstem Record. */
+  before?: ReadonlyMap<RecordKeyString, WireRecord | undefined>;
 }
 
 export interface RemoteMergeResult {
@@ -534,6 +536,8 @@ export class WorkspaceStore {
   /** Wird gerufen, wenn `writeFailure` gesetzt oder gelöscht wird (Banner in der UI). */
   onWriteFailureChanged: (() => void) | undefined;
   private observers = new Set<(change: StoreChange) => void>();
+  /** Wer den Text eines Blocks gerade selbst über Echtzeit-Text verschickt (`TextSession`). */
+  readonly liveText = new Set<(blockID: string) => boolean>();
   private undoStack: UndoEntry[] = [];
   private undoSeq = 0;
   private redoStack: UndoEntry[] = [];
@@ -1382,7 +1386,9 @@ export class WorkspaceStore {
     if (undo) {
       const { before, after } = undo;
       const top = this.undoStack[this.undoStack.length - 1];
-      if (coalesce !== undefined && top && top.coalesceKey === coalesce && now - top.time < this.undoCoalesceInterval) {
+      // Kam dazwischen etwas von einem anderen Gerät, beginnt ein neuer Schritt: Rückgängig nähme sonst dessen Text mit
+      const untouched = () => [...before].every(([k, v]) => !top!.after.has(k) || WorkspaceStore.sameContent(v, top!.after.get(k)));
+      if (coalesce !== undefined && top && top.coalesceKey === coalesce && now - top.time < this.undoCoalesceInterval && untouched()) {
         for (const [k, v] of before) if (!top.before.has(k)) top.before.set(k, v);
         for (const [k, v] of after) top.after.set(k, v);
         top.time = now;
@@ -1409,6 +1415,7 @@ export class WorkspaceStore {
       }
       const change: StoreChange = notified.length > 0 ? { keys, origin, notified, name } : { keys, origin, name };
       if (created) change.created = created;
+      change.before = tx.before;
       if (moved.length > 0) change.moved = moved;
       // Wirft einer, erfahren es die übrigen trotzdem: die Änderung ist gespeichert.
       let failed: { error: unknown } | undefined;

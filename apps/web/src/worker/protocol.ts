@@ -1,7 +1,8 @@
 // BSD-153: Nachrichten zwischen UI (Hauptthread) und Store-Worker. Der WorkspaceStore liegt im Worker (SQLite-WASM
 // auf OPFS braucht einen Dedicated Worker); die UI bekommt Snapshots und Änderungen und schickt Befehle, die der
 // Worker als Transaktionen ausführt. Alles hier ist strukturiert klonbar (keine Klassen, keine Funktionen).
-import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, Outline, PageGraph, RecordKeyString, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
+import type { Block, DriveSnapshot, DropZone, GraphFilter, HistoryStats, HistoryVersion, HybridPageContent, HybridStructureWire, Outline, PageGraph, RecordKeyString, RichText, SearchFilters, SearchSort, StarterTemplateID, WireRecord } from "@based/core";
+import type { LiveText } from "@based/sync";
 import type { ImportPayload, PackedImportPayload } from "./importer.js";
 import type { PageExportFormat, HTMLExportChoice, WorkspaceExportFormat } from "./interop.js";
 import type { ChatAction } from "./chat.js";
@@ -17,6 +18,9 @@ export interface SyncConfig {
   /** BSD-220: Echtzeit-Text (Beta) – Seitentext über `/collab` (Yjs) abgleichen. Standard aus. */
   collab?: boolean;
 }
+
+/** Echtzeit-Text ist nur an, wenn ihn jemand eingeschaltet hat. */
+export const liveTextOn = (c: SyncConfig | undefined): boolean => !!c?.url && c.collab === true;
 
 /** Zustand des Speichers und des Syncs, wie ihn die Seitenleiste zeigt. */
 export type SyncState =
@@ -292,6 +296,11 @@ export interface DatabaseInfo {
   path?: string;
 }
 
+/** Meldet sich ein Fenster nach `apartTake` so lange nicht (geschlossen, eingefroren), darf ein anderes. */
+export const APART_TAKE_MS = 5000;
+/** Eine Textänderung im Worker, die ein Fenster mit Echtzeit-Text nachholt (apart.ts). */
+export interface ApartEdit { key: number; id: string; before: RichText | undefined; after: RichText | undefined }
+
 export type Request =
   | { type: "init"; device?: string; sync?: SyncConfig; opfs?: string; propertyRecords?: boolean; lazy?: boolean; /** BSD-579: wer hier schreibt, wenn es nicht der Besitzer ist (Gast: `g-…`); ohne Angabe „me“. */ userID?: string; /** Ein Sync-Server ist gespeichert, ließ sich aber nicht lesen (InitParams). */ syncUnread?: boolean }
   | { type: "command"; command: Command }
@@ -300,7 +309,7 @@ export type Request =
   | { type: "openPage"; pageID: string }
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
-  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean }
+  | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean }
   | { type: "setSync"; sync?: SyncConfig; decline?: string }
   | { type: "syncNow" }
   /** Zustimmung zu `StatusInfo.serverChange`: `to` muss die dort genannte Adresse sein. Antwort: ob sie galt. */
@@ -383,6 +392,12 @@ export type Request =
   | { type: "pendingLocal"; rootID: string }
   /** Echtzeit-Text dieses Tabs ist getrennt und wartet auf `liveText` (`true`) bzw. hat sich geklärt. */
   | { type: "liveTextWaiting"; tab: string; waiting: boolean }
+  /** Textänderungen aus dem Worker (Agenten) ins Y.Doc übernehmen; nur das erste Fenster bekommt sie. Antwort: ApartEdit[]. */
+  | { type: "apartTake"; keys: number[] }
+  /** Stand schon im Y.Doc. */
+  | { type: "apartDone"; keys: number[] }
+  /** Über Yjs hinausgegangene Texte; `confirmed`: Der Server hat sie. */
+  | { type: "liveTextSent"; texts: readonly LiveText[]; confirmed: boolean }
   /** BSD-220: Y-Zustand einer Dokument-Wurzel speichern (Antwort: true). */
   | { type: "ydocSave"; rootID: string; state: Uint8Array }
   /** Without allow, this only reads the session setting and local installation status. */
@@ -471,6 +486,8 @@ export type Event =
    * verwerfen). `at` (Date.now()): Kommt die Nachricht zu spät an (Tab eingefroren), wird verworfen.
    */
   | { type: "liveText"; discard: boolean; at: number }
+  /** Der Worker hat Text an Echtzeit-Text vorbei geändert: Welches verbundene Fenster übernimmt ihn? */
+  | { type: "apartEdits"; edits: { key: number; id: string }[] }
   /** Die Chat-Liste hat sich geändert (lokal, anderer Tab oder Sync). */
   | { type: "chats"; chats: ChatInfo[] }
   /** Agenten-Records haben sich geändert (lokal, anderer Tab oder Sync). */
@@ -481,7 +498,8 @@ export type Event =
   /** Eine Datenbank-Zeile oder Aufnahme hat sich geändert (auch nur ein Wert): Listen darüber laden neu. */
   | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */
-  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[] }
+  /** `corrected`: gilt im Fenster auch gegen einen neueren Stempel, weil der Worker dessen Fassung nicht angenommen hat. */
+  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[] }
   /** BSD-231: Fortschritt beim Laden eines lokalen Modells; `done` am Ende, `error` beim Scheitern/Abbruch. */
   | { type: "localModelProgress"; id: string; loaded: number; total: number; done?: boolean; error?: string }
   /**

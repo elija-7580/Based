@@ -395,3 +395,21 @@ Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine
 eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein
 Feld ändert seine Bedeutung, kein Versionswechsel, keine Migration.
+
+### 26.12.2026 · Ausgangsstände für das Zusammenführen
+
+Ändert ein Gerät einen Block, den der Server schon hat, steht der Stand von vorher im `meta`-Wert `sync.base.<Block-ID>`
+der lokalen Datei: eine Liste `[{ at, data, open? }]`, zuerst der gemeinsame Stand vor der eigenen Änderung (`at: 0`),
+dann bis zu sieben hinausgeschickte mit dem Zeitpunkt (ms), vor dem kein anderes Gerät sie haben konnte. `open: true`
+steht an einem Push, auf den noch keine Antwort kam: Ob der Server diesen Stand hat, ist offen. Daraus führt der
+Abgleich zwei gleichzeitige Änderungen zusammen (`docs/sync-protocol.md`); danach ist der Stand des Servers der einzige
+Eintrag. Ein hier neu angelegter Block hat keinen Stand vorher; bis zum ersten Push steht dort nur die leere Liste `[]`.
+Texte, die bei Echtzeit-Text über Yjs hinausgingen, kommen ebenso dazu: bestätigt als gemeinsamer Stand, sonst mit
+`open: true`. `data` hat dann keinen `stamp`, ebenso wenn der Stand vorher aus dem
+Y.Doc abgeleitet war: Er benennt keine Fassung des Servers. Kommt der Block von außen neu, entfällt der Eintrag; ohne
+Server entsteht keiner. Ab 200 Einträgen vergisst das Gerät, was seit 24 Stunden hinausgeschickt und seither unberührt
+ist. Er gehört dem Gerät und geht nicht in den Sync; nur die Stempel daraus nennt der Push in `seen`. Er darf verloren
+gehen: Fehlt er (Datei einer älteren Version, noch nicht hinausgeschickte Änderung von vor dem Update), gilt wie bisher
+der spätere Stand. Ältere Versionen lesen ihn nicht. Hat danach eine ältere Version in dieselbe Datei geschrieben, kann
+ein Eintrag veraltet sein: Es wird dann gegen einen älteren gemeinsamen Stand zusammengeführt. Kein Record und keine
+Tabelle ändert sich, keine Migration.

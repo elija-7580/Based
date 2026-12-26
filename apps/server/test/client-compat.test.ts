@@ -116,7 +116,7 @@ describe("SyncClient ↔ TS-Server", () => {
     expect(app.sync.store.blocks.has("p1")).toBe(false);
   });
 
-  it("newer in der Push-Antwort", async () => {
+  it("der Server hat eine neuere Version: beide Änderungen bleiben", async () => {
     const { client } = await server();
     const a = device(), b = device();
     createPage(a.store, "p1", "alt");
@@ -127,7 +127,7 @@ describe("SyncClient ↔ TS-Server", () => {
     await client(b).syncNow();
     a.store.setText("p1", "älter von A");
     expect((await client(a).syncOnce()).pushed).toBe(1);
-    expect(a.store.blocks.get("p1")?.text).toBe("neu von B");
+    expect(a.store.blocks.get("p1")?.text).toBe("neu von B älter von A");
   });
 
   it("Seiten mit kleiner Seitengröße, Cursor stimmen", async () => {
