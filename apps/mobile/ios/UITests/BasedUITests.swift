@@ -793,6 +793,71 @@ final class BasedUITests: XCTestCase {
         photo("73-model")
     }
 
+    /// Boards with lanes and without a group, a table, and a row that stands for an issue on GitHub.
+    func testLanes() throws {
+        try launch()
+        tab("Search")
+        app.searchFields.firstMatch.typeText("Release b")
+        pause(1.5)
+        row("Release board")
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        XCTAssertTrue(any("list-view").waitForExistence(timeout: 15), "The database is not drawn by SwiftUI")
+        let show = { (name: String) in
+            self.press(any("list-view"), "the view")
+            self.press(self.app.buttons[name].firstMatch, name)
+            self.pause(1)
+        }
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch }
+        show("Lanes")
+        XCTAssertTrue(named("Design").waitForExistence(timeout: 8), "The board has no lanes")
+        photo("80-lanes")
+        press(named("Design"), "the lane Design")
+        XCTAssertTrue(named("Draw the new icons").waitForNonExistence(timeout: 5), "The lane did not fold")
+        photo("80b-lane-folded")
+        press(named("Design"), "the lane Design")
+        let add = app.buttons["New page in Drafting, Design"].firstMatch
+        for _ in 0..<3 where !(add.exists && add.isHittable) { app.swipeLeft(velocity: .slow); pause(0.8) }
+        press(add, "New in a column of a lane")
+        let entry = app.textFields["list-entry"].firstMatch
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "No field for a new card")
+        entry.typeText("Choose the colours\n")
+        pause(0.8)
+        photo("80c-lane-entry")
+        entry.typeText("\n")
+        XCTAssertTrue(entry.waitForNonExistence(timeout: 5), "An empty Return did not close the field")
+        XCTAssertTrue(named("Choose the colours").waitForExistence(timeout: 5), "The new card is missing")
+        app.swipeLeft(velocity: .slow)
+        pause(1)
+        photo("80d-lanes-beside")
+
+        show("Unsorted")
+        photo("81-board-ungrouped")
+        press(named("Status"), "Status")
+        XCTAssertTrue(app.buttons["New page in Drafting"].waitForExistence(timeout: 8), "The board has no columns")
+        photo("81b-board-grouped")
+
+        show("Sheet")
+        press(any("list-options"), "the options")
+        press(app.buttons["Show as table"].firstMatch, "Show as table")
+        let paid = app.buttons["Paid, Draw the new icons"].firstMatch
+        XCTAssertTrue(named("Draw the new icons").waitForExistence(timeout: 8), "The table has no names")
+        photo("82-table")
+        for _ in 0..<4 where !(paid.exists && paid.isHittable) { app.swipeLeft(velocity: .slow); pause(0.6) }
+        press(paid, "the box")
+        XCTAssertEqual(paid.value as? String, "On")
+        // The name follows the finger and stays there to tap.
+        XCTAssertTrue(named("Draw the new icons").isHittable, "The names went away with the columns")
+        photo("82b-table-beside")
+
+        press(named("#131"), "the issue")
+        XCTAssertTrue(any("field-Status").waitForExistence(timeout: 15), "The row with an issue is not a page of iOS")
+        let page = app.textViews["page-text"].firstMatch, issue = any("github-issue")
+        for _ in 0..<4 where !(issue.exists && issue.isHittable) { page.swipeUp(velocity: .slow); pause(0.6) }
+        XCTAssertTrue(issue.exists, "The issue is missing")
+        photo("83-row-issue")
+        bar("native-back")
+    }
+
     /// Write two tasks, tick one off and take it back, give one a day, hold one.
     private func tasks() {
         create()

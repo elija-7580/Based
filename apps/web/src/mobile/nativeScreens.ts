@@ -9,7 +9,7 @@
 import { PAGE_TONES, pageTone } from "../home/pageTone.js";
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
-import type { SystemField, SystemListProps } from "@based/database-ui";
+import type { SystemCell, SystemColumn, SystemField, SystemListProps } from "@based/database-ui";
 import type { NativeForm } from "./nativeForm.js";
 import type { PanelView } from "./nativeMirror.js";
 import type { CircleState } from "@based/ui";
@@ -40,6 +40,10 @@ export interface NativeRow {
   span?: [from: number, to: number];
   /** Termin: Ende neben dem Beginn (`end`), Farbe seines Kalenders, Überschneidung, keine belegte Zeit. */
   until?: string; tint?: NativeTint; clash?: true; free?: true;
+  /** Tabelle: was in den Spalten nach dem Namen steht. */
+  cells?: SystemCell[];
+  /** Adresse draußen: iOS öffnet sie selbst, das Web hätte dafür keinen Klick. */
+  link?: string;
   /** Dritte Zeile (Anfang einer Mail) und kleine Zeichen von iOS hinter dem Titel. */
   preview?: string; marks?: string[];
   /** Sein Platz im Raster des Tages: Minuten von und bis, Spalte und wie viele Spalten sich die Breite teilen. */
@@ -52,6 +56,8 @@ export const nativeTone = pageTone;
 export const NATIVE_TINTS = ["blue", "green", "purple", "orange", "pink"] as const;
 export type NativeTint = typeof NATIVE_TINTS[number];
 export interface NativeSection { id: string; title?: string; /** Karten zum Schieben statt Zeilen, zwei Kacheln nebeneinander, oder runde Gesichter in einer Reihe. */ cards?: true; tiles?: true; faces?: true; /** Gruppe einer Liste: ihr Stand, wie viele Zeilen sie hat, und ob sie aufgeklappt ist. */ state?: CircleState; count?: number; open?: boolean; rows: NativeRow[] }
+/** Bahn eines Boards. Ihre Spalten tragen die Kennung der Zelle; `add`, `move` und `more` nehmen sie statt der Gruppe. */
+export interface NativeLane { id: string; title: string; state?: CircleState; count: number; open: boolean; sections: NativeSection[] }
 export interface NativeField { label: string; value: string }
 export interface NativeApproval {
   /** Wechselt sie, liest man etwas Neues: Die Knöpfe warten dann wieder einen Augenblick. */
@@ -107,12 +113,14 @@ export interface NativeParts {
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
   /** Liste einer Datenbank, auch Tasks (NativeList.tsx). `page` sagt, welche: Jede hat in der Hülle ihren eigenen Schirm. */
   list: {
-    page: string; /** Was die Auswahl neben dem Titel wählt, sonst das Projekt. */ scopeLabel?: string; scopeSymbol?: string; notes?: NativeNote[]; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
+    page: string; /** Was die Auswahl neben dem Titel wählt, sonst das Projekt. */ scopeLabel?: string; scopeSymbol?: string; notes?: NativeNote[]; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline" | "table"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
     views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; /** Die Zeilen folgen dem Suchfeld. */ searching?: true; more?: true; sortable?: true;
     /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
     create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: NativeEmpty;
     /** Kalender: Die erste Gruppe gehört zu `day`; `marks` zählt je Tag. Tage zählen seit 1970, der Monat meldet sich mit `month`. */
     month?: { day: number; today: number; weekStart: number; marks: Record<number, number> };
+    /** Board mit Bahnen (`sections` sind dann nur die Köpfe der Spalten) und Tabelle (die erste Spalte ist der Name, `cell` schaltet ein Kästchen). */
+    lanes?: NativeLane[]; columns?: SystemColumn[];
     axis?: SystemListProps["axis"]; cards?: SystemListProps["cards"];
   };
   /** Seite mit Text (NativePage.tsx). Der Text selbst kommt als `PagePatch` (pageText.ts), hier steht, was um ihn herum steht. */
@@ -126,6 +134,8 @@ export interface NativeParts {
   /** Zeile der Datenbank „Runs“: der Weg zum Lauf. */
   run: { page: string; row: NativeRow };
   subtasks: { page: string; rows: NativeRow[]; done: number; /** Es lassen sich neue anlegen. */ create?: true };
+  /** Issue auf GitHub, das eine Zeile spiegelt (tasks/TaskGithub.tsx): es selbst und seine Pull Requests, Labels, was sich von hier tun lässt. */
+  github: { page: string; rows: NativeRow[]; labels?: string[]; /** Leise Sätze: kein Pull Request, nur zu lesen. */ hints?: string[]; /** Was gerade geschehen ist. */ note?: string; tools: NativeChoice[] };
   connected: { page: string; sections: NativeSection[]; tools: NativeChoice[]; note?: { text: string; button?: string } };
   /** Kalender (NativeCalendar.tsx). Tage zählen seit 1970, Uhrzeiten in Minuten. */
   calendar: {

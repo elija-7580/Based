@@ -13,7 +13,6 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { BoardView, EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
-import { githubTaskOfRow } from "@based/brain";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -326,9 +325,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       : <BasedButton label="Assign to agent…" variant="ghost" onClick={() => setAssignment(pageID)} />}
   </span> : null;
   // iPhone-App: Seiten zeichnet iOS. Was dort noch kein eigenes Fenster hat (Kommentare, Auftrag, Verlauf), öffnet sich über der Seite aus dem Web.
-  // Zeilen mit GitHub-Issue zeigt noch das Web: Dort stehen Labels, Pull Requests und was nach außen geht (tasks/TaskGithub.tsx).
-  const mirrored = !!parentID && !!githubTaskOfRow((state.agents?.tasks ?? []).filter((t) => t.data.githubIssue), pageID);
-  const native = nativeScreens() && !!store && !!page && phone && !trashed && !guest && !format.locked && !pendingImport && !assigning && !job && !restored && !talkRequest && !mirrored && pageDrawnNatively(store, page);
+  const native = nativeScreens() && !!store && !!page && phone && !trashed && !guest && !format.locked && !pendingImport && !assigning && !job && !restored && !talkRequest && pageDrawnNatively(store, page);
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;

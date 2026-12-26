@@ -9,9 +9,9 @@ struct ListScreen: View {
     let page: String
 
     @State private var words = ""
-    @State private var searches = false
+    @State var searches = false
     /// The group the field for a new row stands in. Nil while there is none.
-    @State private var entry: String?
+    @State var entry: String?
     @State private var draft = ""
     /// Return takes the focus for a moment. That is no farewell.
     @State private var stays = false
@@ -49,9 +49,10 @@ struct ListScreen: View {
     @ViewBuilder private var content: some View {
         if let list {
             switch list.layout {
-            case .board: board(list)
+            case .board: if let lanes = list.lanes { laneBoard(list, lanes) } else { board(list) }
             case .gallery: gallery(list)
             case .timeline: timeline(list)
+            case .table: table(list)
             case .calendar, nil: rows
             }
         } else { rows }
@@ -211,7 +212,7 @@ struct ListScreen: View {
     // MARK: Board
 
     /// Title and controls where they are no rows of a list of iOS.
-    private func top(_ list: ListModel) -> some View {
+    func top(_ list: ListModel) -> some View {
         VStack(spacing: 0) {
             if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon).padding(.horizontal, 4) }
             if hasControls(list) { controls(list) }
@@ -326,8 +327,8 @@ struct ListScreen: View {
         .buttonStyle(.borderless)
     }
 
-    private static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
-    private static let panel = RoundedRectangle(cornerRadius: 20, style: .continuous)
+    static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
+    static let panel = RoundedRectangle(cornerRadius: 20, style: .continuous)
 
     private func card(_ list: ListModel, _ row: RowModel, in section: SectionModel) -> some View {
         CardRow(store: store, row: row)
@@ -337,7 +338,7 @@ struct ListScreen: View {
             .dropDestination(for: String.self) { ids, _ in drop(ids, before: row.id, in: section) }
     }
 
-    private func drop(_ ids: [String], before: String?, in section: SectionModel) -> Bool {
+    func drop(_ ids: [String], before: String?, in section: SectionModel) -> Bool {
         // Text dragged in from another app is no row of this list.
         guard let id = ids.first, id != before, list?.sections.contains(where: { $0.rows.contains { $0.id == id } }) == true else { return false }
         Haptics.shared.play(.medium)
@@ -348,11 +349,11 @@ struct ListScreen: View {
 
     // MARK: A new row
 
-    private static let top = "\u{0}"
+    static let top = "\u{0}"
     /// The last row of the chosen day in a calendar.
     private static let dayEnd = "day-end"
 
-    private func newButton(_ create: ListModel.Create, in group: String) -> some View {
+    func newButton(_ create: ListModel.Create, in group: String) -> some View {
         Button { Haptics.shared.play(.soft); write(in: group) } label: {
             HStack(spacing: 12) {
                 SignView(name: "plus").frame(width: 28, height: 28)
@@ -364,7 +365,7 @@ struct ListScreen: View {
         .listRowBackground(Palette.card)
     }
 
-    private func entryField(_ create: ListModel.Create, group: String) -> some View {
+    func entryField(_ create: ListModel.Create, group: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: "circle.dashed").font(.title3).foregroundStyle(Palette.quiet).frame(width: 28, height: 28).accessibilityHidden(true)
             TextField(create.label, text: $draft).focused($focus, equals: .entry).submitLabel(.next)
@@ -375,7 +376,7 @@ struct ListScreen: View {
         .onAppear { focus = .entry }
     }
 
-    private func write(in group: String) {
+    func write(in group: String) {
         guard entry != group else { focus = .entry; return }
         draft = ""
         withAnimation(.snappy) { entry = group }
@@ -425,7 +426,7 @@ struct ListScreen: View {
 }
 
 /// A card of the board: the row of the list with a little more room.
-private struct CardRow: View {
+struct CardRow: View {
     let store: ScreenStore
     let row: RowModel
     var body: some View {
@@ -444,7 +445,7 @@ private struct CardRow: View {
 }
 
 /// Lets a card be carried away, unless the list may only be read.
-private struct Carried: ViewModifier {
+struct Carried: ViewModifier {
     let id: String?
     func body(content: Content) -> some View {
         if let id { content.draggable(id) } else { content }

@@ -44,6 +44,9 @@ export function groupProperty(db: Database, view: DatabaseView): PropertySchema 
   return undefined;
 }
 
+/** Wonach sich gruppieren lässt: im Browser unter „Group by“, in der iPhone-App an einem Board ohne Gruppe. */
+export const groupable = (db: Database) => db.properties.filter((p) => !["button", "files", "relation", "rollup", "formula"].includes(p.type));
+
 export interface NoteAction { text: string; label: string; run: () => void }
 /** Hinweis nach einer Geste am Telefon („Completed · Undo“): schwebt über der Leiste und geht nach einigen Sekunden von selbst. */
 export function GestureNote({ note, onDone }: { note: NoteAction; onDone: () => void }) {

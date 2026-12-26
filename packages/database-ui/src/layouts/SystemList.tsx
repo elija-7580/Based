@@ -6,7 +6,7 @@
 // schickt sie an die Hülle (`renderSystemList`, apps/web/src/mobile/NativeList.tsx).
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  addMonths, addRowOnDay, cellText, completionOf, deleteRows, duplicateRow, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToGroup, pv, setCompleted, setTaskRepeat, setValue,
+  addMonths, addRow as addRowTo, addRowOnDay, cellText, completionOf, deleteRows, duplicateRow, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToCell, moveRowToGroup, pv, setCompleted, setGroupBy, setTaskRepeat, setValue,
   spanLabel, startOfMonth, TASK_REPEATS, TIMELINE_SCALES, timelineRange, timelineTicks, updateView, valueCase, values, ymdOf,
   type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type QueryResult, type RowSpan, type TaskRepeat, type TimelineScale,
 } from "@based/core";
@@ -16,12 +16,15 @@ import { circleOfOption } from "../ui.js";
 import { cardCover } from "../logic/cover.js";
 import { dueLabel } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
+import { boardLanes, cellOf, laneProperty, withLane } from "../logic/lanes.js";
 import { pickOption, rowCommands, stopWaiting } from "../logic/rowCommands.js";
 import { rowTitle } from "../logic/rowTitle.js";
 import { fromInputValue, storedDate, storedFiles, toInputValue, withDate } from "../logic/values.js";
 import { useQuery } from "../ViewBody.js";
-import { cardProperties, groupProperty, hasValue, newRowValues, useAddRow, type NoteAction } from "./shared.js";
+import { cardProperties, groupable, groupProperty, hasValue, newRowValues, useAddRow, type NoteAction } from "./shared.js";
 import { useToday, useViewSpans } from "./spans.js";
+import { CELL, CELL_MORE, describeLanes, shutLanes, toggleLane, type SystemLane } from "./SystemLanes.js";
+import { tableCell, tableColumns, type SystemCell, type SystemColumn } from "./SystemTable.js";
 
 export interface SystemChoice { id: string; label: string; on: boolean }
 export interface SystemCommand {
@@ -45,13 +48,15 @@ export interface SystemRow {
   cover?: { image: string } | { text: string } | { emoji: string } | { color: string };
   /** Zeitleiste: erster und letzter Tag (Tage seit 1970). */
   span?: [from: number, to: number];
+  /** Tabelle: was in den Spalten nach dem Namen steht. */
+  cells?: SystemCell[];
   commands: SystemCommand[];
 }
 export interface SystemGroup { id: string; title: string | undefined; /** Stand einer Statusgruppe, wie ihn der Kreis davor zeigt. */ state?: CircleState; count: number; open: boolean; rows: SystemRow[] }
 export interface SystemListProps {
   noun: readonly [string, string];
-  /** Untereinander, als Spalten nebeneinander, als Karten, unter einem Monat oder an einer Zeitachse. */
-  layout: "list" | "board" | "gallery" | "calendar" | "timeline";
+  /** Untereinander, als Spalten nebeneinander, als Karten, unter einem Monat oder an einer Zeitachse, als Tabelle. */
+  layout: "list" | "board" | "gallery" | "calendar" | "timeline" | "table";
   /** Kalender: die Zeilen gehören zu `day`, `marks` sagt, an welchem Tag wie viele liegen. Tage zählen seit 1970. */
   month?: { day: number; today: number; weekStart: number; marks: Record<number, number>; onDay: (day: number) => void; onMonth: (day: number) => void };
   /** Zeitleiste: von wann bis wann sie reicht, und was über ihr steht. */
@@ -62,6 +67,13 @@ export interface SystemListProps {
   /** Werkzeuge der Ansicht (Filter, Sort …): Sie öffnen die Blätter, die es auch im Browser gibt. */
   tools: { id: string; label: string; icon: string; on: boolean; /** Wenige Antworten stehen gleich im Menü; `run` bekommt die gewählte. */ choices?: SystemChoice[]; run: (value: string) => void }[];
   groups: SystemGroup[];
+  /** Board mit Bahnen: `groups` sind dann nur die Köpfe der Spalten, die Karten stehen hier. */
+  lanes?: SystemLane[];
+  /** Tabelle: der Name und die übrigen Spalten; `onCell` schaltet ein Kästchen. */
+  columns?: SystemColumn[];
+  onCell: (rowID: string, propertyID: string, on: boolean) => void;
+  /** Ein Board ohne Gruppe hat keine Spalten: wonach es sich ordnen lässt. */
+  choose?: { options: { id: string; label: string; type: string }[]; run: (propertyID: string) => void };
   /** Es gibt mehr Zeilen, als hier stehen. */
   more: boolean;
   count: number;
@@ -79,8 +91,10 @@ export interface SystemListProps {
   onToggle: (groupID: string) => void;
   /** `top`: aus dem Feld über der Liste. Dort landet die Zeile auch, die nächste gleich darunter. */
   onAdd: (title: string, groupID: string | null, top: boolean) => void;
-  onMove: (rowID: string, to: { before: string } | { after: string } | undefined, groupID: string | null) => void;
-  onMore: () => void;
+  /** `from`: die Zelle, aus der eine Karte kommt. Mit mehreren Optionen steht sie in mehreren Spalten. */
+  onMove: (rowID: string, to: { before: string } | { after: string } | undefined, groupID: string | null, from?: string) => void;
+  /** Mit einer Zelle (Bahnen) kommen nur dort weitere Karten dazu. */
+  onMore: (cellID?: string) => void;
 }
 
 /** So viele Zeilen gehen auf einmal an die Hülle; am Ende der Liste kommen die nächsten. */
@@ -128,7 +142,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const result = useQuery(view, search);
   const addRow = useAddRow(view);
   // Wer sucht, will alle Treffer sehen und nicht die eines Tages.
-  const layout: SystemListProps["layout"] = view.type === "board" || view.type === "gallery" || view.type === "timeline" ? view.type as "board" | "gallery" | "timeline" : view.type === "calendar" && !search ? "calendar" : "list";
+  const layout: SystemListProps["layout"] = view.type === "board" || view.type === "gallery" || view.type === "timeline" || view.type === "table" ? view.type as "board" | "gallery" | "timeline" | "table" : view.type === "calendar" && !search ? "calendar" : "list";
   const dated = layout === "calendar" || layout === "timeline";
   const spans = useViewSpans(view, dated ? result : NO_ROWS);
   const today = useToday();
@@ -139,6 +153,8 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const scale = zoom ?? TIMELINE_SCALES.find((s) => s === view.timelineScale) ?? "week";
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set([UNDATED]));
   const [limit, setLimit] = useState(PAGE);
+  const [shut, setShut] = useState(() => shutLanes(view));
+  const [cells, setCells] = useState<ReadonlyMap<string, number>>(new Map());
   const [note, setNote] = useState<NoteAction>();
   useEffect(() => {
     if (!note) return;
@@ -151,6 +167,10 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const completion = useMemo(() => completionOf(db), [db]);
   const group = groupProperty(db, view);
+  const lane = layout === "board" && group ? laneProperty(db, view) : undefined;
+  const laned = useMemo(() => (lane && result.groups ? boardLanes(engine, view, scope, lane, result.groups) : undefined), [engine, version, view, scope, lane, result]);
+  // Aufgaben, nach Status gruppiert: Die Überschrift sagt den Status schon, wie in der gezeichneten Tabelle.
+  const fields = useMemo(() => (layout === "table" ? props.filter((p) => p.type !== "button" && !(noun[0] === "task" && p.type === "status" && p.id === group?.id)) : []), [layout, props, group, noun[0]]);
   const date = dated ? spans.dateProp : props.find((p) => p.type === "date");
   const filtered = !!scoped(view, scope).filter?.items.length || !!view.groupBy;
 
@@ -166,8 +186,8 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     const status = completion ? valueCase(row.values?.[completion.property.id])?.[1] : undefined;
     // Das Kästchen sagt offen oder erledigt; der Status steht nur da, wenn er mehr sagt („In review“).
     const told = (p: PropertySchema) => p.id === date?.id && (dated || !!completion) || dated && p.id === spans.endProp?.id || completion !== undefined && p.id === completion.property.id && (done || status === completion.open);
-    const detail = props.filter((p) => !told(p)).map((p) => fieldText(engine, db, row, p)).filter(Boolean).slice(0, 2).join(" · ");
-    const when = date && !dated ? storedDate(row, date) : undefined;
+    const detail = layout === "table" ? "" : props.filter((p) => !told(p)).map((p) => fieldText(engine, db, row, p)).filter(Boolean).slice(0, 2).join(" · ");
+    const when = date && !dated && layout !== "table" ? storedDate(row, date) : undefined;
     const span = dated ? spans.byID.get(row.id) : undefined, cover = layout === "gallery" ? cardCover(store, db, view, row) : undefined;
     const icon = row.props?.icon, emoji = typeof icon === "string" ? icon : icon?.emoji;
     const can = rowCommands(store, db, row, locked);
@@ -192,7 +212,8 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     if (!locked) commands.push({ id: "duplicate", label: "Duplicate", run: () => { duplicateRow(store, row.id); } },
       { id: "delete", label: "Delete", danger: true, leaves: true, ...(completion ? {} : { edge: "trailing" as const }), run: () => { deleteRows(store, [row.id]); undoable("Deleted"); } });
     return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when && completion ? { due: dueLabel(when, date) } : {}), ...(span ? spanned(span) : {}),
-      ...(cover && Object.values(cover)[0] ? { cover: cover as NonNullable<SystemRow["cover"]> } : {}), ...(done === undefined ? {} : { done }), commands };
+      ...(cover && Object.values(cover)[0] ? { cover: cover as NonNullable<SystemRow["cover"]> } : {}), ...(done === undefined ? {} : { done }),
+      ...(layout === "table" ? { cells: fields.map((p) => tableCell(engine, db, row, p, locked)) } : {}), commands };
   };
 
   // Der Kalender sagt den Tag schon; dort steht nur, was darüber hinausgeht: die Uhrzeit oder dass es länger dauert.
@@ -202,8 +223,14 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   };
 
   // `version`: Texte aus Formeln und Relationen ändern sich, ohne dass sich das Ergebnis der Abfrage ändert.
-  const { groups, more } = useMemo(() => {
+  const { groups, more, lanes } = useMemo((): { groups: SystemGroup[]; more: boolean; lanes?: SystemLane[] } => {
     const board = layout === "board";
+    const stateIn = (p: PropertySchema | undefined) => (id: string) => { const o = p?.type === "status" ? p.options?.find((x) => x.id === id) : undefined; return o && circleOfOption(p!, o); };
+    if (laned) {
+      const state = stateIn(group), found = describeLanes(laned, { closed: shut, limit, cells, laneState: stateIn(lane), state, row: describe });
+      return { ...found, groups: (result.groups ?? []).filter((g) => g.id !== "" || g.rows.length > 0).map((g) => { const mark = state(g.id); return { id: g.id, title: g.title, ...(mark ? { state: mark } : {}), count: g.rows.length, open: true, rows: [] }; }) };
+    }
+    if (board && !group) return { groups: [], more: false };
     let left = limit;
     // Auf dem Board hat jede Spalte ihre eigene Grenze, sonst bliebe die letzte leer.
     const take = (rows: Block[]) => { const some = rows.slice(0, left); if (!board) left -= some.length; return some.map(describe); };
@@ -216,12 +243,13 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     }
     const list: SystemGroup[] = result.groups
       ? result.groups.filter((g) => !board || g.id !== "" || g.rows.length > 0).map((g) => {
-        const open = board || !closed.has(g.id), option = group?.type === "status" ? group.options?.find((o) => o.id === g.id) : undefined;
-        return { id: g.id, title: g.title, ...(option ? { state: circleOfOption(group!, option) } : {}), count: g.rows.length, open, rows: open ? take(g.rows) : [] };
+        const open = board || !closed.has(g.id), mark = stateIn(group)(g.id);
+        return { id: g.id, title: g.title, ...(mark ? { state: mark } : {}), count: g.rows.length, open, rows: open ? take(g.rows) : [] };
       })
       : [{ id: "", title: undefined, count: result.rows.length, open: true, rows: take(result.rows) }];
     return { groups: list, more: list.some((g) => g.open && g.count > g.rows.length) };
-  }, [result, version, view, group, closed, limit, props, completion, locked, rowActions, layout, spans, day, today]);
+  }, [result, version, view, group, closed, limit, props, completion, locked, rowActions, layout, spans, day, today, laned, lane, shut, cells, fields]);
+  const columns = useMemo(() => (layout === "table" ? tableColumns(engine, db, view, fields, result.rows) : undefined), [layout, engine, version, db, view, fields, result]);
 
   const marks = useMemo(() => {
     const out: Record<number, number> = {};
@@ -249,10 +277,17 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     tools: layout === "timeline" ? [{ id: "scale", label: "Zoom", icon: "timeline", on: false, choices: TIMELINE_SCALES.map((s) => ({ id: s, label: SCALE_LABELS[s], on: s === scale })), run: rescale }, ...tools] : tools,
     ...(layout === "calendar" ? { month: { day, today, weekStart, marks, onDay: setPicked, onMonth: setMonth } } : {}), ...(axis ? { axis } : {}),
     ...(layout === "gallery" ? { cards: view.cardSize === "small" || view.cardSize === "large" ? view.cardSize : "medium" } : {}),
+    ...(lanes ? { lanes } : {}), ...(columns ? { columns } : {}),
+    ...(layout === "board" && !group ? { choose: { options: locked ? [] : groupable(db).map((p) => ({ id: p.id, label: p.name, type: p.type })), run: (id: string) => setGroupBy(store, view.id, { propertyID: id }) } } : {}),
+    onCell: (id, propertyID, on) => {
+      if (locked || db.properties.find((p) => p.id === propertyID)?.type !== "checkbox") return;
+      engine.keep(scoped(view, scope), id);
+      setValue(store, id, propertyID, pv("checkbox", on));
+    },
     more, locked, note, entry, count: result.rows.length, searching: search !== "",
     sortable: !locked && !dated && !view.sorts?.length && !search,
     onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => check(id, done, true),
-    onToggle: (id) => setClosed((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; }),
+    onToggle: (id) => laned ? setShut(toggleLane(view, id)) : setClosed((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; }),
     onAdd: (title, groupID, top) => {
       // Wie im Browser: Im Kalender gehört die neue Zeile zum gezeigten Tag, an der Zeitleiste zu heute.
       if (dated && spans.props && spans.writable && groupID !== UNDATED) {
@@ -260,15 +295,32 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
         if (id) engine.keep(scoped(view, scope), id);
         return;
       }
+      if (lane && laned) {
+        // Aus dem Feld über den Bahnen gehört die Karte noch zu keiner; „+“ in einer Zelle setzt beide Werte.
+        const cell = groupID === null ? undefined : cellOf(groupID), shown = scoped(view, scope), values = newRowValues(db, shown, group, cell?.group ?? groupID);
+        const id = addRowTo(store, db.id, { title, values: cell ? withLane(values, lane, cell.lane) : values });
+        if (id) engine.keep(shown, id);
+        // Sie steht am Ende ihrer Zelle: Der Platz dort wächst mit, sonst wäre sie gleich hinter „n more“ verschwunden.
+        const full = cell && laned.find((l) => l.group.id === cell.lane)?.columns.find((c) => c.id === cell.group)?.rows.length;
+        if (full !== undefined) setCells((now) => new Map(now).set(groupID!, Math.max(now.get(groupID!) ?? CELL, full + 1)));
+        return;
+      }
       const after = above.current?.entry === entry ? above.current.id : undefined;
       const id = addRow(result.groups ? groupID : null, { title, ...(top ? { position: after && store.blocks.has(after) ? { after } : "start" as const } : {}) });
       if (top && id) above.current = { entry, id };
     },
-    onMove: (rowID, to, groupID) => {
-      const from = result.groups?.find((g) => g.rows.some((r) => r.id === rowID))?.id;
-      if (group && groupID !== null && from !== undefined && from !== groupID) moveRowToGroup(store, rowID, group.id, from, groupID, view.sorts?.length ? undefined : to);
+    onMove: (rowID, to, groupID, from) => {
+      const target = groupID === null ? undefined : cellOf(groupID);
+      if (lane && laned && group && target) {
+        const home = laned.find((l) => l.columns.some((c) => c.rows.some((r) => r.id === rowID)));
+        const source = (from === undefined ? undefined : cellOf(from)) ?? (home && { lane: home.group.id, group: home.columns.find((c) => c.rows.some((r) => r.id === rowID))!.id });
+        if (source) moveRowToCell(store, rowID, { propertyID: group.id, from: source.group, to: target.group }, { propertyID: lane.id, from: source.lane, to: target.lane }, view.sorts?.length ? undefined : to);
+        return;
+      }
+      const old = result.groups?.find((g) => g.rows.some((r) => r.id === rowID))?.id;
+      if (group && groupID !== null && old !== undefined && old !== groupID) moveRowToGroup(store, rowID, group.id, old, groupID, view.sorts?.length ? undefined : to);
       else if (to && !view.sorts?.length) moveRow(store, rowID, to);
     },
-    onMore: () => setLimit((n) => n + PAGE),
+    onMore: (cell) => cell === undefined ? setLimit((n) => n + PAGE) : setCells((now) => new Map(now).set(cell, (now.get(cell) ?? CELL) + CELL_MORE)),
   });
 }

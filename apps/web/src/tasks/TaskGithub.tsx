@@ -8,9 +8,11 @@
 // (tasks/TaskActivity.tsx). Alles von GitHub ist fremder Text und wird nur als Text gezeigt.
 import { BasedButton, BasedDialog, BasedField, BasedMenu, BasedTextArea, BasedToken, type BasedMenuItem } from "@based/ui/astryx";
 import { githubTaskOfRow, issueURL, pullLine, pullURL, type AgentSnapshot } from "@based/brain";
+import type { CircleState } from "@based/ui";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { githubApi, reviewGitHubTask, type GithubIssueInfo, type GithubServer } from "../brain/github.js";
 import { Icon } from "../icons.js";
+import { nativeRows, useNativePart } from "../mobile/nativeScreens.js";
 import { syncConfig } from "../shell/storage.js";
 import type { RowActivityProps } from "../slots.js";
 import type { StoreClient } from "../worker/client.js";
@@ -21,23 +23,28 @@ let client: StoreClient | undefined;
 export function connectTaskGithub(c: StoreClient) { client = c; }
 
 type Task = AgentSnapshot["tasks"][number];
+type Pull = NonNullable<NonNullable<Task["data"]["githubIssue"]>["pulls"]>[number];
 const noSub = () => () => undefined;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** „bug, ui , bug“ → ["bug", "ui"] */
 export const parseLabels = (text: string): string[] => [...new Set(text.split(",").map((l) => l.trim()).filter(Boolean))];
 
-export function TaskGithub({ rowID, readOnly }: RowActivityProps) {
+export function TaskGithub({ rowID, readOnly, drawn }: RowActivityProps) {
   const c = client;
   const tasks = useSyncExternalStore(c ? (l) => c.subscribe(l) : noSub, () => c?.getState().agents?.tasks);
   // Nur Aufträge mit Issue werden geprüft; ohne GitHub kostet das nichts.
   const task = useMemo(() => githubTaskOfRow((tasks ?? []).filter((t) => t.data.githubIssue), rowID), [tasks, rowID]);
   if (!task) return null;
-  return <TaskGithubPanel task={task} readOnly={readOnly} />;
+  return <TaskGithubPanel task={task} readOnly={readOnly} {...(drawn ? { drawnFor: rowID } : {})} />;
 }
 
 type Open = { kind: "comment"; text: string } | { kind: "labels"; text: string } | { kind: "close"; review?: Awaited<ReturnType<typeof reviewGitHubTask>> };
 
-export function TaskGithubPanel({ task, readOnly }: { task: Task; readOnly: boolean }) {
+/** Stand eines Pull Requests als Kreis: Rot nur, solange an ihm noch etwas zu retten ist. */
+const pullCircle = (p: Pull): CircleState => (p.state === "merged" ? "done" : p.state === "closed" ? "stopped" : p.checks === "failing" ? "failed" : "open");
+
+/** `drawnFor`: Diese Zeile zeichnet iOS (Teil `github`), hier stehen dann nur die Dialoge. */
+export function TaskGithubPanel({ task, readOnly, drawnFor }: { task: Task; readOnly: boolean; drawnFor?: string }) {
   const issue = task.data.githubIssue!;
   const config = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const server: GithubServer | undefined = config?.url ? { url: config.url, token: config.token } : undefined;
@@ -70,22 +77,67 @@ export function TaskGithubPanel({ task, readOnly }: { task: Task; readOnly: bool
     try { const review = await reviewGitHubTask(server, task.id); setOpen((o) => (o?.kind === "close" ? { kind: "close", review } : o)); }
     catch (e) { setError(message(e)); }
   };
+  const writes: { id: string; label: string; symbol: string; description: string; run: () => void }[] = canWrite && issue.state === "open" ? [
+    { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => begin({ kind: "comment", text: "" }) },
+    { id: "labels", label: "Set labels…", symbol: "tag", description: "Replace the labels of the issue", run: () => begin({ kind: "labels", text: (issue.labels ?? []).join(", ") }) },
+    ...(closing ? [] : [{ id: "close", label: "Close issue…", symbol: "checkmark.circle", description: "Close it on GitHub and complete the task", run: () => void startClose() }]),
+  ] : [];
   const items: BasedMenuItem[] = [
     { label: "Open on GitHub", description: "Opens the issue in your browser", onSelect: () => { window.open(issueURL(issue.repo, issue.number), "_blank", "noopener,noreferrer"); } },
-    ...(canWrite && issue.state === "open" ? [
-      { label: "Comment…", description: "Post a comment on the issue", onSelect: () => begin({ kind: "comment", text: "" }) },
-      { label: "Set labels…", description: "Replace the labels of the issue", onSelect: () => begin({ kind: "labels", text: (issue.labels ?? []).join(", ") }) },
-      ...(closing ? [] : [{ label: "Close issue…", description: "Close it on GitHub and complete the task", onSelect: () => void startClose() }]),
-    ] : []),
+    ...writes.map(({ label, description, run }) => ({ label, description, onSelect: run })),
   ];
   const pulls = issue.pulls ?? [];
-  const where = `${issue.repo} #${issue.number}`;
+  const where = `${issue.repo} #${issue.number}`, state = closing ? "Closing…" : issue.state === "closed" ? "Closed" : "Open";
+  const noPull = `No linked pull request. A pull request that mentions #${issue.number} shows here with its CI status.`;
+  const mayNot = !readOnly && server && info && !info.write && issue.state === "open" ? `Read-only. To comment, label or close from here, turn on “Allow changes” for ${issue.repo} under Connections → GitHub.` : undefined;
+  const rows = nativeRows(), outside = () => undefined; // iOS öffnet die Adresse selbst (`link`).
+  useNativePart("github", drawnFor ? {
+    page: drawnFor, tools: writes.map(({ id, label, symbol }) => ({ id, label, symbol })), ...(note ? { note } : {}), ...(issue.labels?.length ? { labels: issue.labels } : {}),
+    rows: [rows.row({ id: "issue", title: where, detail: "Issue", end: state, lead: { state: issue.state === "closed" ? "done" : "open" }, link: issueURL(issue.repo, issue.number) }, outside),
+      ...pulls.map((p) => rows.row({ id: "pull:" + p.number, title: p.title || `Pull request #${p.number}`, detail: pullLine(p), lead: { state: pullCircle(p) }, link: pullURL(issue.repo, p.number) }, outside))],
+    ...(pulls.length && !mayNot ? {} : { hints: [...(pulls.length ? [] : [noPull]), ...(mayNot ? [mayNot] : [])] }),
+  } : undefined, { ...rows.on, tool: (id: string) => writes.find((w) => w.id === id)?.run() });
+  // Auch ein geschlossener Dialog trägt `aria-modal`; die Hülle hielte die Seite darunter für verdeckt (mobile/nativeBars.ts).
+  const dialog = (kind: Open["kind"]) => !drawnFor || open?.kind === kind;
+  const dialogs = (
+    <>
+      {dialog("comment") ? <BasedDialog open={open?.kind === "comment"} onClose={() => setOpen(undefined)} title="Comment on GitHub" subtitle={where} form busy={busy} testID="github-comment-dialog"
+        onSubmit={() => { if (open?.kind === "comment" && open.text.trim()) void act(async (s) => { await githubApi.comment(s, task.id, open.text.trim(), requestID); return "Comment posted on GitHub."; }); }}
+        actions={<>
+          <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(undefined)} />
+          <BasedButton label="Post to GitHub" variant="primary" keys="Mod+Enter" busy={busy} disabled={open?.kind !== "comment" || !open.text.trim()}
+            onClick={() => { if (open?.kind === "comment") void act(async (s) => { await githubApi.comment(s, task.id, open.text.trim(), requestID); return "Comment posted on GitHub."; }); }} />
+        </>}>
+        <p className="t-desc">Everyone who can see {where} on GitHub can read this. It is posted in your name and cannot be taken back from Based.</p>
+        <BasedTextArea label="Comment" value={open?.kind === "comment" ? open.text : ""} onChange={(text) => setOpen({ kind: "comment", text })} rows={5} autoFocus {...(error ? { error } : {})} />
+      </BasedDialog> : null}
+      {dialog("labels") ? <BasedDialog open={open?.kind === "labels"} onClose={() => setOpen(undefined)} title="Set labels on GitHub" subtitle={where} form busy={busy} testID="github-labels-dialog"
+        actions={<>
+          <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(undefined)} />
+          <BasedButton label="Set labels on GitHub" variant="primary" busy={busy}
+            onClick={() => { if (open?.kind === "labels") void act(async (s) => { const r = await githubApi.labels(s, task.id, parseLabels(open.text)); return r.labels.length ? `Labels on GitHub: ${r.labels.join(", ")}.` : "All labels removed on GitHub."; }); }} />
+        </>}>
+        <p className="t-desc">This replaces all labels of the issue. A name that does not exist yet is created in the repository.</p>
+        <BasedField label="Labels" hint="Separate with commas" value={open?.kind === "labels" ? open.text : ""} onChange={(text) => setOpen({ kind: "labels", text })} {...(error ? { error } : {})} />
+      </BasedDialog> : null}
+      {dialog("close") ? <BasedDialog open={open?.kind === "close"} onClose={() => setOpen(undefined)} title="Close issue on GitHub?" subtitle={where} busy={busy} testID="github-close-dialog"
+        actions={<>
+          <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(undefined)} />
+          <BasedButton label="Close issue" variant="danger" busy={busy} disabled={open?.kind !== "close" || !open.review}
+            onClick={() => { if (open?.kind === "close" && open.review) { const review = open.review; void act(async () => { const r = await review.confirmCompletion(); return r.state === "closed" ? "Closed on GitHub." : "Closing on GitHub…"; }); } }} />
+        </>}>
+        <p className="t-desc">{open?.kind === "close" && open.review ? `“${open.review.issue.title}” will be closed on GitHub and the task completed here.` : error ? "" : "Checking the current version on GitHub…"}</p>
+        {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
+      </BasedDialog> : null}
+    </>
+  );
+  if (drawnFor) return dialogs;
   return (
     <section className="task-github" aria-label="GitHub" data-testid="task-github">
       <div className="task-github-head">
         <h3 className="t-label">GitHub</h3>
         <a className="task-github-link" href={issueURL(issue.repo, issue.number)} target="_blank" rel="noopener noreferrer" data-testid="task-github-issue">{where}</a>
-        <span className="t-meta" data-testid="task-github-state" data-state={issue.state}>{closing ? "Closing…" : issue.state === "closed" ? "Closed" : "Open"}</span>
+        <span className="t-meta" data-testid="task-github-state" data-state={issue.state}>{state}</span>
         <span className="task-github-more"><BasedMenu label="GitHub actions" icon={<Icon name="more" size={16} />} variant="ghost" align="end" items={items} /></span>
       </div>
       {issue.labels?.length ? <span className="task-github-labels" aria-label="Labels" data-testid="task-github-labels">{issue.labels.map((l) => <BasedToken key={l} label={l} />)}</span> : null}
@@ -99,40 +151,10 @@ export function TaskGithubPanel({ task, readOnly }: { task: Task; readOnly: bool
             </li>
           ))}
         </ul>
-      ) : <p className="t-meta">No linked pull request. A pull request that mentions #{issue.number} shows here with its CI status.</p>}
-      {!readOnly && server && info && !info.write && issue.state === "open" ? <p className="t-meta" data-testid="task-github-readonly">Read-only. To comment, label or close from here, turn on “Allow changes” for {issue.repo} under Connections → GitHub.</p> : null}
+      ) : <p className="t-meta">{noPull}</p>}
+      {mayNot ? <p className="t-meta" data-testid="task-github-readonly">{mayNot}</p> : null}
       {note ? <p className="t-meta" role="status" data-testid="task-github-note">{note}</p> : null}
-
-      <BasedDialog open={open?.kind === "comment"} onClose={() => setOpen(undefined)} title="Comment on GitHub" subtitle={where} form busy={busy} testID="github-comment-dialog"
-        onSubmit={() => { if (open?.kind === "comment" && open.text.trim()) void act(async (s) => { await githubApi.comment(s, task.id, open.text.trim(), requestID); return "Comment posted on GitHub."; }); }}
-        actions={<>
-          <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(undefined)} />
-          <BasedButton label="Post to GitHub" variant="primary" keys="Mod+Enter" busy={busy} disabled={open?.kind !== "comment" || !open.text.trim()}
-            onClick={() => { if (open?.kind === "comment") void act(async (s) => { await githubApi.comment(s, task.id, open.text.trim(), requestID); return "Comment posted on GitHub."; }); }} />
-        </>}>
-        <p className="t-desc">Everyone who can see {where} on GitHub can read this. It is posted in your name and cannot be taken back from Based.</p>
-        <BasedTextArea label="Comment" value={open?.kind === "comment" ? open.text : ""} onChange={(text) => setOpen({ kind: "comment", text })} rows={5} autoFocus {...(error ? { error } : {})} />
-      </BasedDialog>
-
-      <BasedDialog open={open?.kind === "labels"} onClose={() => setOpen(undefined)} title="Set labels on GitHub" subtitle={where} form busy={busy} testID="github-labels-dialog"
-        actions={<>
-          <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(undefined)} />
-          <BasedButton label="Set labels on GitHub" variant="primary" busy={busy}
-            onClick={() => { if (open?.kind === "labels") void act(async (s) => { const r = await githubApi.labels(s, task.id, parseLabels(open.text)); return r.labels.length ? `Labels on GitHub: ${r.labels.join(", ")}.` : "All labels removed on GitHub."; }); }} />
-        </>}>
-        <p className="t-desc">This replaces all labels of the issue. A name that does not exist yet is created in the repository.</p>
-        <BasedField label="Labels" hint="Separate with commas" value={open?.kind === "labels" ? open.text : ""} onChange={(text) => setOpen({ kind: "labels", text })} {...(error ? { error } : {})} />
-      </BasedDialog>
-
-      <BasedDialog open={open?.kind === "close"} onClose={() => setOpen(undefined)} title="Close issue on GitHub?" subtitle={where} busy={busy} testID="github-close-dialog"
-        actions={<>
-          <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => setOpen(undefined)} />
-          <BasedButton label="Close issue" variant="danger" busy={busy} disabled={open?.kind !== "close" || !open.review}
-            onClick={() => { if (open?.kind === "close" && open.review) { const review = open.review; void act(async () => { const r = await review.confirmCompletion(); return r.state === "closed" ? "Closed on GitHub." : "Closing on GitHub…"; }); } }} />
-        </>}>
-        <p className="t-desc">{open?.kind === "close" && open.review ? `“${open.review.issue.title}” will be closed on GitHub and the task completed here.` : error ? "" : "Checking the current version on GitHub…"}</p>
-        {error ? <p className="t-desc plan-error" role="alert">{error}</p> : null}
-      </BasedDialog>
+      {dialogs}
     </section>
   );
 }
