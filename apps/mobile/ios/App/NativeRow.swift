@@ -6,8 +6,8 @@ import UIKit
 /// its name (docs/design/elements.md, "Telefon").
 final class CapsuleRow: UIView {
     var choose: ((String) -> Void)?
-    let workspace = UIButton(type: .system)
-    private let stack = UIStackView()
+    let workspace: UIButton = PlacesButton(type: .system)
+    private let stack = CapsuleStack()
     private var capsules: [CapsuleButton] = []
 
     override init(frame: CGRect) {
@@ -127,7 +127,16 @@ final class CapsuleButton: UIButton {
         set { super.accessibilityTraits = newValue }
     }
 
-    /// 44 points for the finger, the drawing is a little lower.
+    /// 44 points for the finger, the drawing is a little lower. The row around it has to let the finger through as well.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -3, dy: -4).contains(point) }
+}
+
+/// As high as its capsules, but a finger just above or below still reaches them.
+private final class CapsuleStack: UIStackView {
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: 0, dy: -4).contains(point) }
+}
+
+private final class PlacesButton: UIButton {
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool { bounds.insetBy(dx: -3, dy: -4).contains(point) }
 }
 

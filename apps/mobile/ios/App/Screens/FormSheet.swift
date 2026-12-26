@@ -89,11 +89,17 @@ struct FormSheet: View {
         if let save = form.save {
             ToolbarItem(placement: .confirmationAction) {
                 if form.busy == true { ProgressView() } else {
-                    Button(save.label) { Haptics.shared.play(.light); rest(); store.act(.form, seat: form.id, "save") }
-                        .fontWeight(.semibold).tint(Palette.accent).disabled(save.disabled == true).accessibilityIdentifier("form-save")
+                    Button(Self.short(save.label)) { Haptics.shared.play(.light); rest(); store.act(.form, seat: form.id, "save") }
+                        .accessibilityLabel(save.label).fontWeight(.semibold).tint(Palette.accent).disabled(save.disabled == true).accessibilityIdentifier("form-save")
                 }
             }
         }
+    }
+
+    /// The title says what it is about, so a long button only says what it does: “Create”, not “Create database”.
+    private static func short(_ label: String) -> String {
+        guard label.count > 12, let verb = label.split(separator: " ").first, !["Turn", "Log", "Sign", "Set", "Try"].contains(verb) else { return label }
+        return String(verb)
     }
 
     private func head(_ lead: FormModel.Lead) -> some View {
@@ -474,6 +480,7 @@ private struct FormSecret: View {
     let item: FormModel.Item
     let focus: FocusState<String?>.Binding
     @State private var text = ""
+    @State private var told = ""
     @Environment(\.seat) private var seat
 
     var body: some View {
@@ -484,6 +491,12 @@ private struct FormSecret: View {
         }
     }
 
+    private func tell(_ new: String) {
+        guard new != told else { return }
+        told = new
+        store.act(part, seat: seat, "set", item.id, new)
+    }
+
     private var field: some View {
         SecureField(item.placeholder ?? item.label, text: $text)
             .focused(focus, equals: item.id)
@@ -491,9 +504,9 @@ private struct FormSecret: View {
             .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
             .privacySensitive()
             .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
-            .onSubmit { store.act(part, seat: seat, "submit", item.id) }
-            .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { store.act(part, seat: seat, "leave", item.id) } }
-            .onChange(of: text) { _, new in store.act(part, seat: seat, "set", item.id, new) }
+            .onSubmit { tell(text); store.act(part, seat: seat, "submit", item.id) }
+            .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
+            .onChange(of: text) { _, new in tell(new) }
     }
 }
 
@@ -542,6 +555,13 @@ private struct FormText: View {
         } else { field }
     }
 
+    private func tell(_ new: String) {
+        let new = item.keys == "code" ? straight(new) : new
+        guard new != told.last ?? item.value ?? "" else { return }
+        told.append(new)
+        store.act(part, seat: seat, "set", item.id, new)
+    }
+
     private var field: some View {
         Group {
             TextField(item.placeholder ?? item.label, text: $text, axis: item.long == true ? .vertical : .horizontal)
@@ -555,17 +575,16 @@ private struct FormText: View {
         .textContentType(contentType(item.fills))
         .submitLabel(.done)
         // Some fields save with Return, others once the hand leaves them.
-        .onSubmit { if item.long != true { store.act(part, seat: seat, "submit", item.id) } }
-        .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { store.act(part, seat: seat, "leave", item.id) } }
+        // SwiftUI may report Return before the last letters: they are told first, or “20” is saved as “2”.
+        .onSubmit { if item.long != true { tell(text); store.act(part, seat: seat, "submit", item.id) } }
+        .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
         .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
         .onAppear { if told.isEmpty { text = item.value ?? "" } }
         .onChange(of: text) { _, new in
             // In code a curly quote means something else than a straight one.
             let plain = item.keys == "code" ? straight(new) : new
             guard plain == new else { text = plain; return }
-            guard new != told.last ?? item.value ?? "" else { return }
-            told.append(new)
-            store.act(part, seat: seat, "set", item.id, new)
+            tell(new)
         }
         .onChange(of: item.value) { _, new in
             let new = new ?? ""

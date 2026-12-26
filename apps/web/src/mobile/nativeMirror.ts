@@ -100,8 +100,14 @@ const NAMED: Record<string, string> = { "Property": "Filter by", "Operator": "Co
 /** Kennung → Element, für den Tipp danach. */
 export type Pressed = Map<string, HTMLElement>;
 
-/** Liest eine Fläche. `undefined`: Sie lässt sich nicht als Liste sagen. */
-export function readMirror(root: Element, pressed: Pressed): PanelView | undefined {
+/** „Actions for Old plans“ steht im Menü der Zeile „Old plans“: Dort genügt „Actions“. */
+const without = (label: string, name: string) => {
+  const cut = label.replace(": " + name, "");
+  return name && cut.endsWith(" " + name) ? cut.slice(0, -name.length - 1).replace(/ (for|from|of|in)$/, "") || cut : cut;
+};
+
+/** Liest eine Fläche. `undefined`: Sie lässt sich nicht als Liste sagen. `apart`: was darin für sich gezeigt wird. */
+export function readMirror(root: Element, pressed: Pressed, apart?: string): PanelView | undefined {
   pressed.clear();
   if ([...root.querySelectorAll(UNREADABLE)].some((x) => drawn(x) && !x.closest("[hidden]"))) return undefined;
   const view: PanelView = { sections: [] };
@@ -220,7 +226,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
       const key = id(x), entries = x.hasAttribute("aria-haspopup") ? systemMenuOf(x) : undefined, symbol = symbolOf(x);
       // „More“ in einer Zeile: Seine Einträge stehen gleich in ihrem Menü.
       if (entries) return systemItems(entries).flatMap((m, i) => m.label && !m.disabled ? [{ id: key + "#" + i, label: m.label, ...(m.symbol ? { symbol: m.symbol } : {}), ...(m.danger ? { danger: true as const } : {}) }] : []);
-      return [{ id: key, label: nameOf(x).replace(": " + name, ""), ...(symbol ? { symbol } : {}), ...(/danger|destructive/.test((x as HTMLElement).dataset["variant"] ?? "") ? { danger: true as const } : {}), ...(main && /^(dismiss|delete|remove|archive)/i.test(nameOf(x)) ? { edge: "trailing" as const } : {}) }];
+      return [{ id: key, label: without(nameOf(x), name), ...(symbol ? { symbol } : {}), ...(/danger|destructive/.test((x as HTMLElement).dataset["variant"] ?? "") ? { danger: true as const } : {}), ...(main && /^(dismiss|delete|remove(?! star)|archive)/i.test(nameOf(x)) ? { edge: "trailing" as const } : {}) }];
     });
     if (!name && !actions.length) return true;
     if (el.matches(".settings-row")) {
@@ -313,7 +319,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
   };
 
   const walk = (el: Element) => {
-    if (skipped(el)) return;
+    if (skipped(el) || apart && el.matches(apart)) return;
     if (database(el)) return;
     if (el.matches(".bx2-editor")) { editor(el); return; }
     if (el.matches(".based-empty, .astryx-empty-state")) {

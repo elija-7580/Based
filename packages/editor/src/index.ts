@@ -1,6 +1,6 @@
 // @based/editor – Block-Editor (ADR 0016) + Yjs (ein Y.Text je Textblock). BlockNote ist ganz entfernt (BSD-407 Teil 4,
 // zuletzt 4c: kopfloser Konverter, BlockNote-Abbildung und DocSession für die alten `page:`-Dokumente).
-export { BlockEditor, blockTypeLabel, dropTarget, sectionColor, uploadedProps } from "./blocks/BlockEditor.js";
+export { BlockEditor, openButtonSetup, blockTypeLabel, dropTarget, sectionColor, uploadedProps } from "./blocks/BlockEditor.js";
 export { EditorController } from "./blocks/controller.js";
 export { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./blocks/slash.js";
 export { findMentions, placeMention, type MentionItem } from "./blocks/mentions.js";

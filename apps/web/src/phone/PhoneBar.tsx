@@ -162,7 +162,7 @@ export function PhoneBar({ client, writable, history, route, ai, advanced, notif
     tab: last.current, ...(ai && writable ? { ask: missing ? "No model yet" : "Ask Based…" } : {}), ...(writable ? { speak: quickNote ? "Record an idea" : "Record a voice note" } : {}),
     workspace: client?.getState().outline?.workspaceName.trim() || "Workspace", ...(writable && create?.length ? { creates: true as const } : {}),
     // Eine Unterhaltung, ein Projekt, ein Agent liegen eine Ebene tiefer: Dort führt „Zurück“ hinaus.
-    ...(active !== "search" && capsules.tabs.includes(active) && route.name === destination(active).name && !["id", "thread", "item", "plan", "page"].some((key) => (route as Record<string, unknown>)[key]) ? { root: true as const } : {}),
+    ...(active !== "search" && capsules.tabs.includes(active) && route.name === destination(active).name && !["id", "thread", "item", "plan", "page", "projectID"].some((key) => (route as Record<string, unknown>)[key]) ? { root: true as const } : {}),
   }));
   const barTab = useEffectEvent((id: string) => {
     if (id !== "search") closeNativeSearch();

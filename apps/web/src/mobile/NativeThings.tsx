@@ -23,13 +23,13 @@ type ThingAsked = Exclude<ThingForm, MeetingForm> & { text: string };
 export const straight = (text: string, before: string) => (/[“”„‘’—]/.test(before) ? text : text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replaceAll("—", "--"));
 
 export function useNativeThings({ client, store, pageID, readOnly, later, open, web }: {
-  client: StoreClient; store: WorkspaceStore; pageID: string; readOnly: boolean; later: () => void; open: (id: string) => void; web: () => void;
+  client: StoreClient; store: WorkspaceStore; pageID: string; readOnly: boolean; later: () => void; open: (id: string) => void; web: (blockID: string) => void;
 }) {
   const [asked, ask] = useState<Asked>();
-  const host = useEffectEvent((what: "later" | "web" | "still") => { if (what === "later") later(); else if (what === "web") web(); return readOnly; });
+  const host = useEffectEvent((what: "later" | "still") => { if (what === "later") later(); return readOnly; }), edit = useEffectEvent((id: string) => web(id));
   const go = useEffectEvent((id: string) => open(id));
   const things = useMemo(() => new PageThings({
-    store, pageID, readOnly: () => host("still"), later: () => { host("later"); }, web: () => { host("web"); }, open: (id) => go(id),
+    store, pageID, readOnly: () => host("still"), later: () => { host("later"); }, web: (id) => edit(id), open: (id) => go(id),
     page: (id) => pageDirectory()?.get(id)?.title ?? plainText(store.blocks.get(id)?.text),
     pageExists: (id) => { const held = store.blocks.get(id); if (held) return held.trashedAt === undefined; const ref = pageDirectory()?.get(id); return !(ref?.missing || ref?.trashed); },
     include: (id) => client.includeDatabase(pageID, id),

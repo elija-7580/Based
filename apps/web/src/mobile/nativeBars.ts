@@ -89,7 +89,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
   const screen = doc.querySelector<HTMLElement>("[data-native-page=search]") ?? panel?.querySelector<HTMLElement>("[data-native-page]");
   const islands = !screen ? [] : [...doc.querySelectorAll(ISLAND)].filter(drawn).map((el) => el.getBoundingClientRect()).map(({ x, y, width, height }) => ({ x: Math.round(x), y: Math.round(y), width: Math.round(width), height: Math.round(height) }));
   const top = parseFloat(getComputedStyle(doc.documentElement).getPropertyValue("--bar-top")) || 0;
-  return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
+  return { title, ...(small ? { subtitle: text(small) } : {}), showsTitle: named !== undefined || !drawn(big) || big.getBoundingClientRect().bottom <= top + 4,
     ...(back ? { back: add(back) } : {}), actions, covered: !!doc.querySelector(MODAL) || !!screen && !!doc.querySelector(OVER), ...(screen ? { screen: screen.dataset.nativePage! } : {}), ...(screen?.dataset.nativePicks !== undefined ? { picks: true as const } : {}), ...(islands.length ? { islands } : {}), ...(panel?.querySelector(".welcome") ? { plain: true as const } : {}) };
 }
 

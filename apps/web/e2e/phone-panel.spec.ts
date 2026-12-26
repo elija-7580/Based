@@ -5,7 +5,7 @@
 // `form`, und ein Tipp dort bewirkt dasselbe wie im Browser (mobile/nativeMirror.ts, mobile/NativePanel.tsx).
 import { expect, test, type Page } from "@playwright/test";
 import { installModelsFake } from "./models-fake.js";
-import { act, bars, openShell, part, type Shell } from "./native-shell.js";
+import { act, back, bars, openShell, part, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
@@ -307,4 +307,66 @@ test("Einstellungen: jede Zeile hat ihre eigene Kennung, und das iPhone ist kein
   await seen(["Sync & server", "This device"]);
   expect((await seen(["Notifications"])).find((x) => x.label === "Notifications")).toMatchObject({ kind: "toggle", disabled: true });
   expect((await seen(["About"])).some((x) => x.label === "Based for iPhone")).toBe(true);
+});
+
+// Astra, 26.12.2026, F031: Ohne Seitenleiste kam man am Telefon nicht an Gelöschtes.
+test("Drive führt am Telefon in den Papierkorb und zurück", async ({ page }) => {
+  await go(page, "drive");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:drive");
+  await page.evaluate(() => {
+    const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /more/i.test(a.label))!.id;
+    const all = s.basedBars!["menu"]!(id) as { label?: string }[];
+    s.basedBars!["pick"]!(id, all.findIndex((i) => i.label === "Trash"));
+  });
+  await expect.poll(async () => (await panel(page))?.title).toBe("Trash");
+  await back(page);
+  await expect.poll(async () => (await panel(page))?.title).toBe("Drive");
+});
+
+// F032: „Chat“ steht in der iPhone-App schon fest, als Wahl für den dritten Platz bewirkte er nichts.
+test("Der freie Platz in der Leiste bietet nur an, was ihn ändert", async ({ page }) => {
+  await go(page, "prefs-appearance");
+  const place = await item(page, "Place in the bar");
+  expect(place.detail).toBe("Between Inbox and Chat");
+  const entries = place.items!.map((c) => c.label);
+  expect(entries).toContain("Calendar");
+  expect(entries).not.toContain("Chat");
+});
+
+// F019, F027: Was über einem Bereich liegt, stand in dessen Liste ein zweites Mal.
+test("Ein Dialog und ein Hinweis mit Undo stehen nicht noch einmal in der Liste dahinter", async ({ page }) => {
+  const menu = async (label: string) => {
+    await expect.poll(async () => (await bars(page))!.actions.some((a) => /more/i.test(a.label))).toBe(true);
+    await page.evaluate((label) => {
+      const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /more/i.test(a.label))!.id;
+      const all = s.basedBars!["menu"]!(id) as { label?: string }[];
+      s.basedBars!["pick"]!(id, all.findIndex((i) => i.label?.startsWith(label)));
+    }, label);
+  };
+  await go(page, "customers");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:customers");
+  await menu("Your people database");
+  await item(page, /Database/, "form");
+  expect((await items(page)).some((x) => /^(Database|Save|Cancel)$/.test(x.label))).toBe(false);
+  await act(page, "form", "close");
+
+  await go(page, "drive");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:drive");
+  await menu("New folder");
+  const name = await item(page, "Folder name");
+  await act(page, "panel", "set", name.id, "Old plans");
+  await act(page, "panel", "submit", name.id);
+  const folder = await item(page, "Old plans");
+  expect(folder.row!.actions!.map((a) => a.label)).toEqual(["Star", "Actions"]);
+  // Der Kopf der Spalten ist am Telefon kein Eintrag, sortiert wird über „Sort“.
+  expect((await items(page)).map((x) => x.label)).not.toContain("Name ↑");
+  // Das Menü der Zeile ist eines von iOS: Hier antwortet der Mitschreiber mit „Move to Trash“.
+  await page.evaluate(() => {
+    const port = (window as unknown as { webkit: { messageHandlers: { basedBars: { postMessage(m: { op: string; items?: { label?: string }[] }): Promise<unknown> } } } }).webkit.messageHandlers.basedBars, post = port.postMessage;
+    port.postMessage = (m) => (m.op === "menu" ? Promise.resolve(m.items!.findIndex((i) => i.label === "Move to Trash")) : post(m));
+  });
+  await act(page, "panel", "action", folder.id, folder.row!.actions!.find((a) => a.label === "Actions")!.id);
+  await expect(page.getByTestId("drive-toast")).toBeVisible();
+  await page.waitForTimeout(300);
+  expect((await items(page)).map((x) => x.label).filter((l) => /Undo|Moved to Trash/.test(l))).toEqual([]);
 });

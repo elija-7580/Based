@@ -104,26 +104,21 @@ final class ShareViewController: UIViewController {
 
     private static func load(_ provider: NSItemProvider) async throws -> (Capture, Data) {
         if provider.hasItemConformingToTypeIdentifier(UTType.image.identifier) {
-            return try await withCheckedThrowingContinuation { continuation in
-                provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { file, error in
-                    // The system owns this URL and removes it when this callback returns.
-                    do {
-                        if let error { throw error }
-                        guard let file else { throw CaptureError.unsupported }
-                        let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                        guard size <= CaptureQueue.maxBytes else { throw CaptureError.tooLarge }
-                        let data = try Data(contentsOf: file, options: .mappedIfSafe)
-                        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-                              let identifier = CGImageSourceGetType(source) as String?,
-                              let type = UTType(identifier),
-                              [.png, .jpeg, .heic, .heif, .webP, .gif].contains(type),
-                              let mime = type.preferredMIMEType, let ext = type.preferredFilenameExtension
-                        else { throw CaptureError.unsupported }
-                        let item = Capture(source: .share, mime: mime, name: "Shared image." + ext)
-                        continuation.resume(returning: (item, data))
-                    } catch { continuation.resume(throwing: error) }
-                }
+            if let data = try await file(provider), let found = imageCapture(data) { return (found, data) }
+            // An app may hand over the picture itself instead of a file, or in a format that Based can't show.
+            guard let picture = try await item(provider, .image) else { throw CaptureError.unsupported }
+            let data: Data? = switch picture {
+            case let image as UIImage: image.pngData()
+            case let url as URL: try Data(contentsOf: url, options: .mappedIfSafe)
+            case let data as Data: data
+            default: nil
             }
+            guard let data else { throw CaptureError.unsupported }
+            guard data.count <= CaptureQueue.maxBytes else { throw CaptureError.tooLarge }
+            if let found = imageCapture(data) { return (found, data) }
+            guard let png = UIImage(data: data)?.pngData(), let found = imageCapture(png) else { throw CaptureError.unsupported }
+            guard png.count <= CaptureQueue.maxBytes else { throw CaptureError.tooLarge }
+            return (found, png)
         }
         if provider.canLoadObject(ofClass: NSURL.self) {
             let url: URL = try await withCheckedThrowingContinuation { continuation in
@@ -138,19 +133,61 @@ final class ShareViewController: UIViewController {
             }
             return (Capture(source: .share, mime: "text/plain", name: "Shared link.txt"), Data(url.absoluteString.utf8))
         }
-        if provider.canLoadObject(ofClass: NSString.self) {
-            let text: String = try await withCheckedThrowingContinuation { continuation in
-                provider.loadObject(ofClass: NSString.self) { value, error in
-                    guard let value = value as? String else {
-                        continuation.resume(throwing: error ?? CaptureError.unsupported)
-                        return
-                    }
-                    continuation.resume(returning: value)
-                }
+        if provider.hasItemConformingToTypeIdentifier(UTType.text.identifier) || provider.canLoadObject(ofClass: NSString.self) {
+            // Text that an app passes on as it is comes as an object, not as a file: reading it as NSString fails then.
+            let text: String? = switch try? await item(provider, .plainText) {
+            case let text as String: text
+            case let text as NSAttributedString: text.string
+            case let data as Data: String(data: data, encoding: .utf8)
+            case let url as URL: try? String(contentsOf: url, encoding: .utf8)
+            default: nil
             }
-            return (textCapture(), Data(text.utf8))
+            if let text { return (textCapture(), Data(text.utf8)) }
+            return (textCapture(), Data(try await plain(provider).utf8))
         }
         throw CaptureError.unsupported
+    }
+
+    /// The picture as a file. `nil`: the app offers none.
+    private static func file(_ provider: NSItemProvider) async throws -> Data? {
+        try await withCheckedThrowingContinuation { continuation in
+            provider.loadFileRepresentation(forTypeIdentifier: UTType.image.identifier) { file, _ in
+                // The system owns this URL and removes it when this callback returns.
+                guard let file else { continuation.resume(returning: nil); return }
+                do {
+                    let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+                    guard size <= CaptureQueue.maxBytes else { throw CaptureError.tooLarge }
+                    continuation.resume(returning: try Data(contentsOf: file))
+                } catch { continuation.resume(throwing: error) }
+            }
+        }
+    }
+
+    /// What the app has handed over, in whatever shape.
+    private static func item(_ provider: NSItemProvider, _ type: UTType) async throws -> NSSecureCoding? {
+        try await withCheckedThrowingContinuation { continuation in
+            provider.loadItem(forTypeIdentifier: type.identifier, options: nil) { item, error in
+                if let error { continuation.resume(throwing: error) } else { continuation.resume(returning: item) }
+            }
+        }
+    }
+
+    private static func plain(_ provider: NSItemProvider) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            provider.loadObject(ofClass: NSString.self) { value, error in
+                if let value = value as? String { continuation.resume(returning: value) } else { continuation.resume(throwing: error ?? CaptureError.unsupported) }
+            }
+        }
+    }
+
+    private static func imageCapture(_ data: Data) -> Capture? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let identifier = CGImageSourceGetType(source) as String?,
+              let type = UTType(identifier),
+              [.png, .jpeg, .heic, .heif, .webP, .gif].contains(type),
+              let mime = type.preferredMIMEType, let ext = type.preferredFilenameExtension
+        else { return nil }
+        return Capture(source: .share, mime: mime, name: "Shared image." + ext)
     }
 }
 

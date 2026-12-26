@@ -19,6 +19,7 @@ html[data-native-bars] .shell[data-phone] .topbar :is(.history-buttons, .area-ac
 html[data-native-bars] .shell[data-phone] .area-topbar .breadcrumb { padding-block: var(--space-1) var(--space-2); }
 html[data-native-bars] .shell[data-phone] .area-topbar :is(.area-title, .crumb-current) { font-size: 2.125rem; line-height: 2.5625rem; font-weight: var(--type-title-weight); letter-spacing: .01em; }
 html[data-native-bars] .phone-home { padding-block-start: var(--bar-top); }
+html[data-native-bars] .chat-head[data-app] { visibility: hidden; min-height: var(--bar-top); }
 html[data-native-bars] .phone-home-head { padding: var(--space-1) var(--space-4) var(--space-2); }
 html[data-native-bars] .phone-home-mark { display: none; }
 html[data-native-bars] .phone-home-head h1 { font-size: 2.125rem; line-height: 2.5625rem; font-weight: var(--type-title-weight); letter-spacing: .01em; }

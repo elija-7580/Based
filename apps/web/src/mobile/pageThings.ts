@@ -56,7 +56,7 @@ export interface PageThingsHost {
   open(pageID: string): void;
   form(ask: ThingForm): void;
   /** Diese Seite im Editor des Webs weiter bearbeiten. */
-  web(): void;
+  web(id: string): void;
   confirm(ask: SystemConfirm): Promise<boolean>;
   /** Läuft gerade eine Aufnahme? */
   recording(): boolean;
@@ -265,7 +265,7 @@ export class PageThings {
     if (what === "delete") cmd.deleteBlocks(store, [id]);
     if (what === "duplicate") cmd.duplicateBlocks(store, [id]);
     if (what === "unsync") unsyncCopy(store, id);
-    if (what === "edit") { if (b.type === "button") host.web(); else host.form({ kind: "code", id }); }
+    if (what === "edit") { if (b.type === "button") host.web(id); else host.form({ kind: "code", id }); }
     return {};
   }
 
@@ -320,7 +320,7 @@ export class PageThings {
           if (e.kind === "open") this.host.open(e.id);
           else if (e.kind === "openURL") out.open = web(e.url);
           else if (e.kind === "focusEnd") out.to = e.id;
-          else if (await this.host.confirm({ title: "This button needs setting up", message: "Choose what it does. The page opens in the full editor for that.", action: "Set up", danger: false })) { this.host.web(); return {}; } else return out;
+          else if (await this.host.confirm({ title: "This button needs setting up", message: "Choose what it does. The page opens in the full editor for that.", action: "Set up", danger: false })) { this.host.web(id); return {}; } else return out;
         }
         if (!pause) return out;
         if (!await this.host.confirm({ title: buttonLabel(store.blocks.get(id)), message: pause.message, action: "Continue", danger: false })) return out;

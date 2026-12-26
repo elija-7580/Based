@@ -5,6 +5,7 @@
 // Ende. Hier steht, wie ein Schritt beschrieben wird; was er tut, entscheiden weiter WorkspaceStart.tsx, WelcomeTour.tsx
 // und Welcome.tsx. Gezeichnet wird er über allem anderen (apps/mobile/ios/App/Screens/StartScreen.swift), denn die erste
 // Frage kommt, bevor es Leisten oder einen Bereich gibt.
+import { flushSync } from "react-dom";
 import { useLayoutEffect, useState } from "react";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import type { FigureName, PenText, Tone } from "../screens/Desk.js";
@@ -55,7 +56,9 @@ export const nativePen = (text: PenText) => ({ name: penName(text), label: text 
 export function useNativeStart(model: NativeStart, on: NativeHandlers): boolean {
   const phone = useIsPhone(), [failed, setFailed] = useState(false);
   const drawn = phone && !failed && nativeScreens();
-  useNativePart("start", drawn ? model : undefined, on, () => setFailed(true));
+  // Sofort übernommen: Kommen zwei Buchstaben in einem Zug, sähe der zweite aus wie eingefügt, und das Feld leerte sich.
+  const { set } = on, typed = set ? { ...on, set: (...v: Parameters<typeof set>) => { let said: unknown; flushSync(() => { said = set(...v); }); return said ?? null; } } : on;
+  useNativePart("start", drawn ? model : undefined, typed, () => setFailed(true));
   // Liegt einmal ein Fenster des Webs darüber, soll dahinter nicht die alte Fassung stehen, nur ihr Tisch (welcome.css).
   useLayoutEffect(() => {
     if (!drawn) return;

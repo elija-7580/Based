@@ -31,6 +31,9 @@ function follow(root: Element, read: () => void) {
   return () => { clearTimeout(wait); watch.disconnect(); for (const name of events) root.removeEventListener(name, soon, true); };
 }
 
+/** Ein Dialog ist sein eigenes Blatt, ein Hinweis mit „Undo“ schwebt über dem Schirm: Im Bereich stünden beide ein zweites Mal. */
+const ABOVE = "dialog, .dialog-backdrop, .based-toast, .app-notice, .vh-toast";
+
 /** Reiter und Filter eines Bereichs bleiben derselbe Schirm; ein anderes Ding ist ein anderer. */
 export function panelPage(route: Route): string {
   if (route.name === "team" && route.tab === "projects" && !route.item) return "projects";
@@ -50,7 +53,7 @@ function Mirror({ page, own }: { page: string; own: boolean }) {
     const panel = mark.current!.closest(".panel")!;
     let last = "";
     return follow(panel, () => {
-      const seen = panel.querySelector("[data-native-page]:not([data-native-mirror])") || page === "home" && !panel.querySelector(HOME) ? undefined : readMirror(panel, pressed);
+      const seen = panel.querySelector("[data-native-page]:not([data-native-mirror])") || page === "home" && !panel.querySelector(HOME) ? undefined : readMirror(panel, pressed, ABOVE);
       // „Loading…“ allein ist kein Satz zum Lesen, sondern das Rad von iOS.
       const waits = !!seen && !seen.sections.length && /^Loading/.test(seen.detail ?? "");
       if (waits) delete seen.detail;

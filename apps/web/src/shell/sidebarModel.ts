@@ -161,3 +161,13 @@ export function pickRange(order: readonly string[], from: string, to: string): s
   if (a < 0 || b < 0) return [];
   return order.slice(Math.min(a, b), Math.max(a, b) + 1);
 }
+
+/** Was um eine Seite herum liegt, für das Blatt „Pages around this one“ der iPhone-App: der Weg nach oben, was in ihr liegt, was neben ihr. */
+export function pagesAround(outline: Outline | undefined, id: string, max = 30): { title: string; ids: string[] }[] {
+  const node = outline?.nodes[id];
+  if (!outline || !node) return [];
+  const above: string[] = [];
+  for (let at = node.parent; at && outline.nodes[at] && !above.includes(at) && at !== id; at = outline.nodes[at]!.parent) above.unshift(at);
+  const beside = (outline.children[node.parent ?? sectionKey(node.section)] ?? []).filter((x) => x !== id);
+  return [{ title: "Above", ids: above }, { title: "Inside", ids: outline.children[id] ?? [] }, { title: "Next to it", ids: beside.slice(0, max) }].filter((s) => s.ids.length);
+}

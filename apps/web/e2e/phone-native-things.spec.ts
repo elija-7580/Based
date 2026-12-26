@@ -193,6 +193,8 @@ test("Ein Knopf tut dasselbe wie im Browser; einer ohne Schritte führt in den E
   await ask(page, "page", "thing", (await line(page, "n"))!.id, "edit");
   await expect(page.getByTestId("block-editor")).toBeVisible();
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  // „Edit button“ führt zu seinen Einstellungen, nicht nur zur Seite (Astra, 26.12.2026, F023).
+  await expect(page.getByLabel("Button name")).toBeVisible();
 });
 
 test("Ein Transkript ohne seine Besprechung bleibt im Web", async ({ page }) => {

@@ -38,7 +38,7 @@ export function pageDrawnNatively(store: WorkspaceStore, page: Block, readOnly =
 }
 
 export function NativePage({ client, store, page, title, detail, readOnly, notes, onNote, find, onOpenPage, onWeb }: {
-  client: StoreClient; store: WorkspaceStore; page: Block; title: string; detail?: string | undefined; readOnly: boolean; /** Papierkorb, Sperre, Import … (pageNotes.ts). */ notes: NativeNote[]; onNote: (note: string, button: string) => void; /** ⌘F und „Find in page“ zählen hoch. */ find?: number | undefined; onOpenPage: (id: string) => void; /** Diese Seite im Editor des Webs öffnen. */ onWeb: () => void;
+  client: StoreClient; store: WorkspaceStore; page: Block; title: string; detail?: string | undefined; readOnly: boolean; /** Papierkorb, Sperre, Import … (pageNotes.ts). */ notes: NativeNote[]; onNote: (note: string, button: string) => void; /** ⌘F und „Find in page“ zählen hoch. */ find?: number | undefined; onOpenPage: (id: string) => void; /** Diese Seite im Editor des Webs öffnen, bei den Einstellungen dieses Knopfs. */ onWeb: (blockID: string) => void;
 }) {
   const pageID = page.id;
   useLiveText(store, pageID, usePageCollab(pageID));

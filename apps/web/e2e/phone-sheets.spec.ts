@@ -24,6 +24,12 @@ async function item(page: Page, label: string | RegExp, name = "form") {
 const press = async (page: Page, label: string | RegExp) => act(page, "form", "press", (await item(page, label)).id);
 const titled = (page: Page, title: string) => expect.poll(async () => (await sheet(page))?.title).toBe(title);
 const closed = async (page: Page) => { await act(page, "form", "close"); await expect.poll(async () => (await sheet(page)) ?? null).toBeNull(); };
+/** Eine Zeile aus dem Menü „…“ in der Leiste. */
+const more = (page: Page, label: string) => page.evaluate((label) => {
+  const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /^(more|page menu)/i.test(a.label))!.id;
+  const all = s.basedBars!["menu"]!(id) as { label?: string }[];
+  s.basedBars!["pick"]!(id, all.findIndex((i) => i.label === label));
+}, label);
 const names = async (page: Page) => ((await part(page, "list"))?.sections ?? []).flatMap((s) => s.rows.map((r) => r.title));
 const tasks = async (page: Page) => {
   await seedTasks(page);
@@ -213,11 +219,7 @@ test("Was auf die Ablage wartet, ist eine Zeile der Inbox", async ({ page }) => 
 // Astra, 26.12.2026, F011: „Workflow“ schloss nur das Menü, das Formular stand unsichtbar hinter der Liste.
 test("Workflow der Aufgaben ist ein Blatt über der Liste und speichert", async ({ page }) => {
   await tasks(page);
-  const open = () => page.evaluate(() => {
-    const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /more/i.test(a.label))!.id;
-    const all = s.basedBars!["menu"]!(id) as { label?: string }[];
-    s.basedBars!["pick"]!(id, all.findIndex((i) => i.label === "Workflow"));
-  });
+  const open = () => more(page, "Workflow");
   await open();
   await titled(page, "Workflow");
   expect((await bars(page))!).toMatchObject({ covered: false, screen: "list:tasks" });
@@ -231,4 +233,53 @@ test("Workflow der Aufgaben ist ein Blatt über der Liste und speichert", async 
   await titled(page, "Workflow");
   await expect.poll(async () => (await item(page, "Instructions")).value).toBe("Sum up the task");
   await closed(page);
+});
+
+// Astra, 26.12.2026, F026: Die Seitenleiste des Webs lag über dem Schirm, jeder Tipp ging an den Editor dahinter.
+test("Seiten um eine Seite herum sind ein Blatt, ein Tipp öffnet die Seite", async ({ page }) => {
+  const ids = await page.evaluate(async () => {
+    const { client } = (window as unknown as Shell).__based;
+    const home = await client.command({ op: "createPage", title: "Summer trip" });
+    const inside = await client.command({ op: "createPage", title: "Hotels", parent: home });
+    await client.command({ op: "createPage", title: "Food", parent: home });
+    location.hash = "page-" + inside;
+    return { home, inside };
+  });
+  await expect.poll(async () => (await part(page, "page"))?.["page"]).toBe(ids.inside);
+  await more(page, "Pages around this one");
+  await titled(page, "Pages around this one");
+  expect((await sheet(page))!.sections.map((s) => s.title)).toEqual(["Above", "Next to it"]);
+  expect((await bars(page))!.covered).toBe(false);
+  await press(page, "Summer trip");
+  await expect.poll(async () => (await part(page, "page"))?.["page"]).toBe(ids.home);
+  await expect.poll(async () => (await sheet(page)) ?? null).toBeNull();
+});
+
+// F028: „Open run“ führte zur selben Seite zurück.
+test("Open run zeigt den Lauf mit seinen Schritten", async ({ page }) => {
+  const run = await page.evaluate(async () => {
+    const { client } = (window as unknown as Shell).__based;
+    const run = await client.agents({ op: "createRun", data: { kind: "subagent", status: "running", agentID: "00000000-0000-4000-8000-0000000a6e17", title: "Sort the photos", instructions: "Sort the photos", startedAt: 0 } });
+    await client.agents({ op: "updateRun", id: run.id, patch: { status: "done", result: "Three albums made." } });
+    location.hash = "agent-" + run.id;
+    return run.id;
+  });
+  await expect.poll(async () => (await part(page, "run"))?.["row"], { timeout: 15_000 }).toMatchObject({ title: "Open run" });
+  await act(page, "run", "tap", run);
+  await expect(page).toHaveURL(new RegExp("#agentlog-" + run));
+  await expect.poll(async () => JSON.stringify((await part(page, "panel")) ?? null)).toContain("Three albums made.");
+});
+
+// F020: Kapseln über dem Projektnamen. Wie jeder geöffnete Chat liegt er eine Ebene tiefer.
+test("Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln", async ({ page }) => {
+  await page.evaluate(async () => {
+    const { client } = (window as unknown as Shell).__based;
+    const p = await client.agents({ op: "createProject", name: "Newsletter for the spring" });
+    location.hash = "chat-project/" + p.id;
+  });
+  await expect(page.getByTestId("project-thread")).toBeVisible();
+  await expect.poll(() => bars(page)).toMatchObject({ title: "Newsletter for the spring", showsTitle: true });
+  expect((await bars(page))!.root).toBeUndefined();
+  const schedule = page.locator(".chat-contexts").getByRole("button", { name: "Schedule" });
+  expect(await schedule.evaluate((b) => [...b.querySelectorAll("*"), b].every((e) => e.scrollWidth <= e.clientWidth + 1))).toBe(true);
 });
