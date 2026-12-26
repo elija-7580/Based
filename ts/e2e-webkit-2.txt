@@ -1,0 +1,61 @@
+success 5bda7b9f19d82f7be1eb98dc07d5494219d1f8be
+  ✓  415 [webkit] › e2e/polish.spec.ts:1450:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (4.3s)
+  ✓  414 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (4.7s)
+  ✓  416 [webkit] › e2e/polish.spec.ts:1467:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.2s)
+  ✓  417 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (3.9s)
+  ✓  418 [webkit] › e2e/polish.spec.ts:1479:1 › Tasks: the switcher stays on a phone screen (2.5s)
+  ✓  420 [webkit] › e2e/polish.spec.ts:1492:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (6.6s)
+  ✓  419 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (light) (9.6s)
+  ✓  421 [webkit] › e2e/polish.spec.ts:1519:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (3.2s)
+  ✓  423 [webkit] › e2e/settings-billing.spec.ts:5:1 › Billing: Spenden-Knöpfe öffnen GitHub Sponsors, Plan sagt gratis während der Beta (3.1s)
+  ✓  424 [webkit] › e2e/settings-billing.spec.ts:21:1 › Billing: Suche in den Einstellungen findet „Donate“ (2.2s)
+  -  425 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (light)
+  -  426 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1280 × 820 (dark)
+  -  427 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (light)
+  -  428 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 900 × 600 (dark)
+  -  429 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (light)
+  -  430 [webkit] › e2e/settings-billing.spec.ts:30:5 › Foto: Billing 1728 × 1000 (dark)
+  ✓  422 [webkit] › e2e/runs-database.spec.ts:81:3 › Agents → Runs: Datenbank, Ergebnis als Seite, Nachfrage und Retry (dark) (10.1s)
+  ✓  432 [webkit] › e2e/store-worker.spec.ts:9:1 › Store worker: files can still be added after the chat tools have loaded (2.3s)
+  ✓  431 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (6.0s)
+  ✓  434 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.4s)
+  ✓  433 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (11.7s)
+  ✓  435 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (6.3s)
+  ✓  437 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.6s)
+  ✓  438 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.7s)
+  ✓  436 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (11.8s)
+  ✓  439 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (4.1s)
+  ✓  441 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (4.2s)
+  ✓  442 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.7s)
+  ✓  440 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (11.6s)
+  ✓  443 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (3.2s)
+  ✓  445 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.4s)
+  ✓  444 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (11.3s)
+  ✓  446 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.0s)
+(node:40885) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  447 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.1s)
+{"t":"2026-12-26T13:36:52.520Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
+{"t":"2026-12-26T13:36:53.513Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  448 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (12.4s)
+  ✓  449 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (9.3s)
+  ✓  451 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.5s)
+  ✓  452 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (3.0s)
+  ✓  453 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.0s)
+  ✓  450 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (12.1s)
+  ✓  454 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (3.3s)
+{"t":"2026-12-26T13:37:10.112Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  455 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (5.8s)
+  ✓  457 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.7s)
+  ✓  456 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (8.2s)
+  -  459 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  460 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  461 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  462 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  463 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  464 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  465 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  458 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.2s)
+
+  43 skipped
+  422 passed (20.0m)
