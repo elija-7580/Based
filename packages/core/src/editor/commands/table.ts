@@ -106,7 +106,7 @@ export function setTableCell(store: WorkspaceStore, tableId: string, row: number
 export function addTableRow(store: WorkspaceStore, tableId: string, after?: number): boolean {
   const m = after === undefined ? undefined : tableModel(store, tableId), above = m?.rows[after!]?.id;
   if (m && above && after! < m.rows.length - 1) {
-    // Dazwischen kommt ein eigener Record; die Zeilen darunter behalten ihren
+    // Dazwischen kommt ein eigener Record; die Zeilen darunter behalten ihren.
     store.transact("Add row", (tx) => create(store, tx, "tableRow", "b:" + tableId, sortKeys(store, "b:" + tableId, { kind: "after", id: above }, 1)[0]!, [], { cells: Array.from({ length: m.cols }, () => "") }));
     return true;
   }

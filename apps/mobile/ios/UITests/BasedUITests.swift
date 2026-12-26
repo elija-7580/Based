@@ -882,13 +882,15 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("85f-table-sideways")
         XCTAssertTrue(cell(1, 4).exists, "The table does not roll sideways")
-        bar("native-back")
 
+        // From the top of the library again: looking for a page only goes down.
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
         press(scroll(to: "Interview questions"), "Interview questions")
         XCTAssertTrue(text.waitForExistence(timeout: 10), "The empty page is not drawn by iOS")
         text.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
-        text.typeText("/table")
+        text.typeText("/simple")
         pause(1)
         press(app.buttons.matching(identifier: "page-suggestion").firstMatch, "the table offered")
         XCTAssertTrue(field.waitForExistence(timeout: 8), "The new table cannot be written in at once")
