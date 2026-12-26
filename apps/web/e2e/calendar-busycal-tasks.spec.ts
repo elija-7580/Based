@@ -4,7 +4,7 @@
 // Kalender nach BusyCal, Runde 2 (Elija 22.12.2026): fällige Aufgaben mit Häkchen an ihrem Tag (Überfälliges auf heute),
 // gespeicherte Kalender-Sets mit den Tasten 1–9, Erinnerung vor Terminen.
 // Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-calendar-<zustand>-<theme>-<breite>.png.
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./replay/fixture.js";
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
@@ -15,6 +15,16 @@ async function openCalendar(page: Page) {
   await expect(page.getByTestId("area-topbar").getByRole("button", { name: "New event" })).toBeEnabled();
   return page.getByTestId("calendar-screen");
 }
+// Vergleich in der Farbschreibweise des Browsers, auch im dunklen Thema.
+const calendarColor = (screen: Locator, token: "--danger" | "--ring") => screen.evaluate((el, name) => {
+  const sample = document.createElement("span");
+  sample.style.color = `var(${name})`;
+  el.append(sample);
+  const color = getComputedStyle(sample).color;
+  sample.remove();
+  return color;
+}, token);
+
 /** Wie der Takt der Erinnerung (calendar/EventReminders.tsx), nur ohne ihn abzuwarten: die Uhr der Seite geht je 20 s vor, bis der Hinweis steht. */
 async function untilReminder(page: Page, text: string) {
   const note = page.getByTestId("event-reminder");
@@ -42,7 +52,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(overdue).toHaveAttribute("data-overdue", "true");
     await expect(rent).toHaveCount(1);
     await expect(rent).not.toHaveAttribute("data-overdue", "true");
-    // Derselbe runde Abhak-Kreis wie überall; überfällig steht in kräftiger Schrift.
+    // 24.12.2026: Bei Überfälligem sind nur der runde Kreis und das Datum rot.
+    const red = await calendarColor(screen, "--danger");
     const mark = await overdue.evaluate((el) => {
       const ring = getComputedStyle(el.querySelector(".astryx-checkbox-indicator")!), label = getComputedStyle(el.querySelector("label")!);
       return { round: parseFloat(ring.borderTopLeftRadius) >= parseFloat(ring.width) / 2, ring: ring.borderTopColor, label: label.color };
@@ -50,8 +61,11 @@ for (const theme of ["light", "dark"] as const) {
     expect(mark.round).toBe(true);
     expect(mark.label).not.toBe(mark.ring);
     expect(mark.label).toBe(await rent.evaluate((el) => getComputedStyle(el.querySelector("label")!).color));
-    await expect(rent.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", mark.ring);
-    await expect(overdue.locator("label")).toHaveCSS("font-weight", /^(6|7|8)\d\d$/);
+    expect(mark.ring).toBe(red);
+    const neutral = await calendarColor(screen, "--ring");
+    expect(neutral).not.toBe(red);
+    await expect(rent.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", neutral);
+    await expect(overdue.locator("label")).toHaveCSS("font-weight", await rent.locator("label").evaluate((el) => getComputedStyle(el).fontWeight));
     // Erledigtes steht nicht im Kalender.
     await expect(tasks.filter({ hasText: "Call the dentist" })).toHaveCount(0);
     for (const size of SIZES) {
@@ -75,15 +89,19 @@ for (const theme of ["light", "dark"] as const) {
     await screen.locator(".cal-body").focus();
     await page.keyboard.press("m");
     await expect(screen.locator(".cal-date[data-today]").getByTestId("calendar-due-task").first()).toBeVisible();
+    await expect(overdue.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", red);
+    await expect(overdue.locator("label")).toHaveCSS("color", mark.label);
     // Die Tageszahl bleibt über den Aufgaben stehen.
     await expect(screen.locator(".cal-date[data-today] > button").first()).toBeVisible();
     await page.mouse.click(5, 400);
     await shot(page, browserName, `due-tasks-month-${theme}-1280`);
     await page.keyboard.press("l");
-    await expect(screen.getByTestId("calendar-agenda").getByTestId("calendar-due-task").filter({ hasText: "File the tax return" })).toBeVisible();
-    await expect(screen.getByTestId("calendar-agenda").getByTestId("calendar-due-task").filter({ hasText: "File the tax return" }).locator(".cal-due-date")).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
-
-    await expect(screen.locator(".cal-due-date").first()).toHaveCSS("color", mark.label);
+    const listed = screen.getByTestId("calendar-agenda").getByTestId("calendar-due-task").filter({ hasText: "File the tax return" });
+    await expect(listed).toBeVisible();
+    await expect(listed.locator(".cal-due-date")).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
+    await expect(listed.locator(".cal-due-date")).toHaveCSS("color", red);
+    await expect(listed.locator(".astryx-checkbox-indicator")).toHaveCSS("border-top-color", red);
+    await expect(listed.locator("label")).toHaveCSS("color", mark.label);
     // Abschaltbar unter „Calendars and display“.
     await page.getByTestId("area-topbar").getByRole("button", { name: /More/ }).click();
     await page.getByRole("menuitem", { name: /Calendars and display/ }).click();
@@ -109,7 +127,13 @@ for (const theme of ["light", "dark"] as const) {
     const more = today.getByRole("button", { name: /^Show all \d+ tasks due/ });
     await expect(more).toHaveText("+9 more");
     // Die Linie „jetzt“ liegt im sichtbaren Teil des Rasters, nicht unter dem Kopf.
-    await expect(screen.locator(".cal-now span")).toHaveCSS("color", await screen.locator(".cal-now").evaluate((el) => getComputedStyle(el).color));
+    const red = await calendarColor(screen, "--danger");
+    const now = screen.locator(".cal-now");
+    await expect(now).toHaveCSS("border-top-style", "solid");
+    await expect(now).not.toHaveCSS("border-top-width", "0px");
+    await expect(now).toHaveCSS("border-top-color", red);
+    await expect(now.locator("span")).toBeVisible();
+    await expect(now.locator("span")).toHaveCSS("color", red);
     const nowInView = () => screen.locator(".cal-scroll").evaluate((el) => {
       const line = el.querySelector(".cal-now")?.getBoundingClientRect(), head = el.querySelector(".cal-grid-head")!.getBoundingClientRect(), box = el.getBoundingClientRect();
       return !!line && line.top > head.bottom + 40 && line.top < box.bottom - 40;

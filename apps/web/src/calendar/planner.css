@@ -81,8 +81,8 @@
 .cal-list-item[data-picked] { background:var(--accent-soft); }
 .cal-resize { position:absolute; bottom:0; left:0; right:0; height:var(--space-2); cursor:ns-resize; }
 .cal-now, .cal-selection { position:absolute; inset-inline:0; pointer-events:none; z-index:2; }
-.cal-now { color:var(--ink); border-top:1px solid currentColor; }
-.cal-now span { position:absolute; top:0; left:0; transform:translateY(-50%); background:var(--bg); color:inherit; padding-inline:var(--space-1); font-size:var(--type-meta-size); border-radius:var(--radius-pill); }
+.cal-now { border-top:1px solid var(--danger); }
+.cal-now span { position:absolute; top:0; left:0; transform:translateY(-50%); background:var(--bg); color:var(--danger); padding-inline:var(--space-1); font-size:var(--type-meta-size); border-radius:var(--radius-pill); }
 /* Bei niedrigen Stunden läge die Uhrzeit auf den Titeln; die Linie sagt dort genug. */
 .cal-layout[data-low] .cal-now span { display:none; }
 .cal-selection, .cal-whole[data-over], .cal-date[data-over] { background:var(--selected); color:var(--ink); outline:1px dashed var(--ink-2); outline-offset:-1px; }
@@ -255,10 +255,12 @@
 .cal-due-task { display:flex; align-items:center; gap:var(--space-1); min-width:0; }
 .cal-due-task > :first-child { flex:1; min-width:0; overflow:hidden; }
 .cal-due-task label, .cal-due-task .t-desc { overflow:hidden; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
-/* Der Kreis sagt „offen“. Überfälliges trägt im Raster einen kräftigen Titel, in der Liste das Datum. */
+/* Derselbe runde Abhak-Kreis wie in Agenda, Tasks und Datenbank. Überfälliges: nur Kreis und Datum rot, der Titel bleibt
+   lesbar (24. 12. 2026: 31 überfällige Titel in Rot färbten die ganze Liste). */
 .cal-due-task .astryx-checkbox-indicator { width:var(--space-4); height:var(--space-4); border-radius:var(--radius-pill); border-color:var(--ring); }
-:is(.cal-date,.cal-whole) .cal-due-task[data-overdue] :is(label,.t-desc), .cal-due-task > .cal-due-date { color:var(--ink); font-weight:var(--weight-heading); }
+.cal-due-task[data-overdue] .astryx-checkbox-indicator { border-color:var(--danger); }
 .cal-due-task > .cal-due-date { flex:none; font-variant-numeric:tabular-nums; }
+.cal-due-task[data-overdue] > .cal-due-date { color:var(--danger); }
 .cal-due-task > button { flex:none; }
 /* Liste: Stelle der Tasten und gewählte Aufgaben wie bei den Terminen darunter. */
 .cal-due-task[data-selected] { outline:1px solid var(--ink); outline-offset:-1px; }
