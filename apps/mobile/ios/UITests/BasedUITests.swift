@@ -1008,6 +1008,7 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Green"].firstMatch, "Green")
         pause(0.8)
         XCTAssertTrue(field.exists && app.keyboards.firstMatch.exists, "The keyboard went with the colour")
+        photo("85k-table-cell-green")
         press(menu, "Table options")
         press(app.buttons["Color"].firstMatch, "Color")
         press(app.buttons["Whole column"].firstMatch, "Whole column")
