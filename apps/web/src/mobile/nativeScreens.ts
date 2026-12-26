@@ -11,6 +11,7 @@ import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
 import type { SystemField, SystemListProps } from "@based/database-ui";
 import type { NativeForm } from "./nativeForm.js";
+import type { NativeChart, NativeDashboard, NativeMap, NativeQuestions } from "./nativeViews.js";
 import type { PanelView } from "./nativeMirror.js";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
@@ -107,13 +108,15 @@ export interface NativeParts {
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
   /** Liste einer Datenbank, auch Tasks (NativeList.tsx). `page` sagt, welche: Jede hat in der Hülle ihren eigenen Schirm. */
   list: {
-    page: string; /** Was die Auswahl neben dem Titel wählt, sonst das Projekt. */ scopeLabel?: string; scopeSymbol?: string; notes?: NativeNote[]; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
+    page: string; /** Was die Auswahl neben dem Titel wählt, sonst das Projekt. */ scopeLabel?: string; scopeSymbol?: string; notes?: NativeNote[]; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline" | "chart" | "map" | "form" | "dashboard"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
     views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; /** Die Zeilen folgen dem Suchfeld. */ searching?: true; more?: true; sortable?: true;
     /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
     create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: NativeEmpty;
     /** Kalender: Die erste Gruppe gehört zu `day`; `marks` zählt je Tag. Tage zählen seit 1970, der Monat meldet sich mit `month`. */
     month?: { day: number; today: number; weekStart: number; marks: Record<number, number> };
     axis?: SystemListProps["axis"]; cards?: SystemListProps["cards"];
+    /** Je Darstellung eines davon (nativeViews.ts). */
+    chart?: NativeChart; map?: NativeMap; form?: NativeQuestions; dashboard?: NativeDashboard;
   };
   /** Seite mit Text (NativePage.tsx). Der Text selbst kommt als `PagePatch` (pageText.ts), hier steht, was um ihn herum steht. */
   page: {

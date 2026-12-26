@@ -16,7 +16,10 @@ export {
   setFormDescription, setFormTitle, setQuestionDescription, setQuestionRequired, submitForm, validateAnswer, validateForm,
 } from "./logic/form.js";
 export type { FormAnswer, FormAnswers, FormConfig, FormQuestion, FormQuestionConfig, PlaceAnswer, SubmitResult } from "./logic/form.js";
+export { useFormFill } from "./useFormFill.js";
 export type { SystemListProps, SystemRow, SystemCommand } from "./layouts/SystemList.js";
+export type { SystemChart, SystemMark } from "./logic/chart.js";
+export type { SystemChartView, SystemDashboard, SystemForm, SystemMap, SystemPin, SystemPlaceRow, SystemQuestion, SystemWidget, SystemWithin } from "./layouts/SystemViews.js";
 export { SystemFields } from "./layouts/SystemFields.js";
 export type { SystemDate, SystemField, SystemFieldsProps, SystemFound } from "./layouts/SystemFields.js";
 export { defaultIsAgentEdit } from "./logic/values.js";

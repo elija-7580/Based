@@ -81,7 +81,7 @@ struct SearchModel: Decodable, Equatable {
 struct ListModel: Decodable, Equatable {
     struct Create: Decodable, Equatable { let label: String; let rev: Int }
     struct Note: Decodable, Equatable { let text: String; let button: String }
-    enum Layout: String, Decodable { case board, gallery, calendar, timeline }
+    enum Layout: String, Decodable { case board, gallery, calendar, timeline, chart, map, form, dashboard }
     /// The first section holds the rows of `day`. Days count from 1970 (DayNumber), `marks` has the busy ones.
     struct Month: Decodable, Equatable { let day: Int; let today: Int; let weekStart: Int; let marks: [String: Int] }
     struct Axis: Decodable, Equatable { let from: Int; let to: Int; let today: Int; let scale: String; let major: [Tick]; let minor: [Tick] }
@@ -101,6 +101,8 @@ struct ListModel: Decodable, Equatable {
     let month: Month?; let axis: Axis?; let cards: String?
     /// What the menu beside the title chooses. Without a name it is the project.
     let scopeLabel: String?; let scopeSymbol: String?; let notes: [NoteModel]?
+    /// One of these for the layout of its name (ViewChart.swift, ViewMap.swift, ViewForm.swift, ViewDashboard.swift).
+    let chart: ChartModel?; let map: PlacesModel?; let form: QuestionsModel?; let dashboard: DashboardModel?
 }
 
 /// Days are counted from 1970, as the workspace counts them. A day is no moment: no time zone may move it.

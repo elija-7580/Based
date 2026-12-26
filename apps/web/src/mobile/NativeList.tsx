@@ -5,9 +5,11 @@
 // Was in der Liste steht und was eine Zeile kann, beschreibt packages/database-ui (layouts/SystemList.tsx); hier wird
 // daraus der Teil `list` der Hülle. Gezeichnet in apps/mobile/ios/App/Screens/ListScreen.swift.
 import type { SystemCommand, SystemListProps } from "@based/database-ui";
+import { BasedButton } from "@based/ui/astryx";
 import { editorClient } from "../editorSlot.js";
 import { picture } from "./nativePicture.js";
 import { nativeRows, useNativePart, type NativeAction, type NativeChoice } from "./nativeScreens.js";
+import { nativeViews } from "./nativeViews.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was der Bereich um die Liste herum sagt. */
@@ -25,7 +27,7 @@ const VIEW: Record<string, string> = {
   list: "list.bullet", table: "tablecells", board: "rectangle.split.3x1", gallery: "square.grid.2x2", calendar: "calendar", timeline: "chart.bar.xaxis",
   chart: "chart.bar", dashboard: "rectangle.3.group", form: "list.clipboard", map: "map",
 };
-const TOOL: Record<string, string> = { filter: "line.3.horizontal.decrease", sort: "arrow.up.arrow.down", group: "rectangle.grid.1x2", settings: "slider.horizontal.3", table: "tablecells", scale: "plus.magnifyingglass" };
+const TOOL: Record<string, string> = { filter: "line.3.horizontal.decrease", sort: "arrow.up.arrow.down", group: "rectangle.grid.1x2", settings: "slider.horizontal.3", table: "tablecells", edit: "square.and.pencil", scale: "plus.magnifyingglass" };
 const COMMAND: Record<string, string> = { check: "checkmark.circle", day: "calendar", pick: "tag", repeat: "repeat", wait: "hourglass", more: "ellipsis", status: "circle.lefthalf.filled", priority: "flag", duplicate: "plus.square.on.square", delete: "trash" };
 
 /** Diese Seiten standen schon als Liste da: Solange sie wieder laden, bleibt ihr Schirm stehen, statt kurz leer zu sein. */
@@ -37,9 +39,12 @@ const action = ({ id, label, kind, choices, day, danger, edge, leaves, run }: Sy
   return { id, label, ...(symbol ? { symbol } : {}), ...(choices ? { choices: choices.map((c) => { const s = id === "more" ? systemSymbol(undefined, c.label) : undefined; return s ? { ...c, symbol: s } : c; }) } : {}), ...(day === undefined ? {} : { day }), ...(danger ? { danger } : {}), ...(edge ? { edge } : {}), ...(leaves ? { leaves } : {}), run: (value) => run(value ?? "") };
 };
 
-export function NativeList({ frame, list }: { frame: NativeListFrame; list: SystemListProps }) {
+export function NativeList({ frame: around, list }: { frame: NativeListFrame; list: SystemListProps }) {
   const rows = nativeRows();
-  const { noun, note } = list;
+  const { noun, note, within } = list;
+  // Ein Widget ist ein Schirm für sich: Er schiebt sich über sein Dashboard und behält seinen Rollstand.
+  const frame: NativeListFrame = within ? { page: `${around.page}/${within.id}`, title: within.title } : around;
+  const drawn = nativeViews(list, rows);
   const [one, many] = noun;
   seen.add(frame.page);
   useNativePart("list", {
@@ -55,12 +60,12 @@ export function NativeList({ frame, list }: { frame: NativeListFrame; list: Syst
       ...(r.cover ? { cover: r.cover } : {}), ...(r.span ? { span: r.span } : {}),
     }, () => list.onOpen(r.id), r.commands.map(action))) })),
     ...(list.searching ? { searching: true as const } : {}), ...(list.more ? { more: true as const } : {}), ...(list.sortable ? { sortable: true as const } : {}),
-    ...(list.locked ? {} : { create: { label: list.month && one === "page" ? `Add to ${frame.title}` : `New ${one}`, rev: list.entry } }),
-    ...(list.month ? { month: { day: list.month.day, today: list.month.today, weekStart: list.month.weekStart, marks: list.month.marks } } : {}), ...(list.axis ? { axis: list.axis } : {}), ...(list.cards ? { cards: list.cards } : {}),
+    ...(list.locked || drawn.closed ? {} : { create: { label: list.month && one === "page" ? `Add to ${frame.title}` : `New ${one}`, rev: list.entry } }),
+    ...(list.month ? { month: { day: list.month.day, today: list.month.today, weekStart: list.month.weekStart, marks: list.month.marks } } : {}), ...(list.axis ? { axis: list.axis } : {}), ...(list.cards ? { cards: list.cards } : {}), ...drawn.model,
     ...(note ? { note: { text: note.text, button: note.label } } : {}),
-    ...(list.count || list.month ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : `Tap + to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),
+    ...(list.empty ? { empty: { ...list.empty, ...(list.searching || !VIEW[list.layout] ? {} : { symbol: VIEW[list.layout]! }) } } : list.count || list.month ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : `Tap + to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),
   }, {
-    ...rows.on,
+    ...rows.on, ...drawn.on,
     view: list.onView, tool: (id: string, value?: string) => list.tools.find((t) => t.id === id)?.run(value ?? ""), search: list.onSearch,
     tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id),
     check: list.onCheck, toggle: list.onToggle, more: list.onMore, note: () => note?.run(),
@@ -69,5 +74,5 @@ export function NativeList({ frame, list }: { frame: NativeListFrame; list: Syst
     day: (day: number) => list.month?.onDay(day), month: (day: number) => list.month?.onMonth(day), image: picture,
     refresh: () => editorClient()?.syncNow(),
   });
-  return <div hidden data-native-page={"list:" + frame.page} />;
+  return <><div hidden data-native-page={"list:" + frame.page} />{within ? <span data-native-back=""><BasedButton label={`Back to ${within.back}`} onClick={within.onBack} /></span> : null}</>;
 }

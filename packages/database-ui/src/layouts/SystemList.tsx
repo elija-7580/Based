@@ -22,6 +22,7 @@ import { fromInputValue, storedDate, storedFiles, toInputValue, withDate } from 
 import { useQuery } from "../ViewBody.js";
 import { cardProperties, groupProperty, hasValue, newRowValues, useAddRow, type NoteAction } from "./shared.js";
 import { useToday, useViewSpans } from "./spans.js";
+import type { SystemChartView, SystemDashboard, SystemForm, SystemMap, SystemWithin } from "./SystemViews.js";
 
 export interface SystemChoice { id: string; label: string; on: boolean }
 export interface SystemCommand {
@@ -51,7 +52,13 @@ export interface SystemGroup { id: string; title: string | undefined; /** Stand 
 export interface SystemListProps {
   noun: readonly [string, string];
   /** Untereinander, als Spalten nebeneinander, als Karten, unter einem Monat oder an einer Zeitachse. */
-  layout: "list" | "board" | "gallery" | "calendar" | "timeline";
+  layout: "list" | "board" | "gallery" | "calendar" | "timeline" | "chart" | "map" | "form" | "dashboard";
+  /** Je Darstellung eines davon (SystemViews.tsx). */
+  chart?: SystemChartView; map?: SystemMap; form?: SystemForm; dashboard?: SystemDashboard;
+  /** Steht in einer anderen Ansicht: eigener Name, eigener Weg zurück. */
+  within?: SystemWithin;
+  /** Was statt des Üblichen dasteht, wenn es nichts zu zeigen gibt. */
+  empty?: { title: string; text: string };
   /** Kalender: die Zeilen gehören zu `day`, `marks` sagt, an welchem Tag wie viele liegen. Tage zählen seit 1970. */
   month?: { day: number; today: number; weekStart: number; marks: Record<number, number>; onDay: (day: number) => void; onMonth: (day: number) => void };
   /** Zeitleiste: von wann bis wann sie reicht, und was über ihr steht. */
@@ -119,9 +126,9 @@ export function onDay(d: DateValue | undefined, day: string): DateValue | undefi
   return withDate(d, { start, end: fromInputValue(end)! });
 }
 
-export function SystemList({ view, search, onSearch, views, onView, tools, entry }: {
+export function SystemList({ view, search, onSearch, views, onView, tools, entry, within }: {
   view: DatabaseView; search: string; onSearch: (text: string) => void; entry: number;
-} & Pick<SystemListProps, "views" | "onView" | "tools">): ReactNode {
+} & Pick<SystemListProps, "views" | "onView" | "tools" | "within">): ReactNode {
   const { store, db, engine, version, locked, scope, onOpenPage, rowActions, weekStart } = useDB();
   const { renderSystemList } = useContext(ShellSlots);
   const noun = useContext(RowNoun) ?? ["page", "pages"];
@@ -245,7 +252,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
 
   if (!renderSystemList) return null;
   return renderSystemList({
-    noun, layout, views, onView, groups,
+    noun, layout, views, onView, groups, ...(within ? { within } : {}),
     tools: layout === "timeline" ? [{ id: "scale", label: "Zoom", icon: "timeline", on: false, choices: TIMELINE_SCALES.map((s) => ({ id: s, label: SCALE_LABELS[s], on: s === scale })), run: rescale }, ...tools] : tools,
     ...(layout === "calendar" ? { month: { day, today, weekStart, marks, onDay: setPicked, onMonth: setMonth } } : {}), ...(axis ? { axis } : {}),
     ...(layout === "gallery" ? { cards: view.cardSize === "small" || view.cardSize === "large" ? view.cardSize : "medium" } : {}),

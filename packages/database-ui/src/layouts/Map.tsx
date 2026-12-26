@@ -6,12 +6,12 @@ import { plainText, propertyOf, type Block, type Database, type DatabaseView, ty
 import { CellEditor } from "../cells/CellEditor.js";
 import { CellView } from "../cells/CellView.js";
 import { useDB } from "../context.js";
-import { cluster, clampViewport, fitBounds, graticuleStep, mapHeightUnits, pan, project, ringsToPath, toScreen, unproject, worldSize, zoomAt, type Pt, type Size, type Viewport } from "../map/geo.js";
+import { clampViewport, fitBounds, graticuleStep, mapHeightUnits, pan, project, ringsToPath, toScreen, unproject, worldSize, zoomAt, type Pt, type Size, type Viewport } from "../map/geo.js";
+import { clustersIn, openPins, projectRows } from "../map/pins.js";
 import { mapRows, type LocatedRow } from "../map/rows.js";
 import { Icon, type Anchor } from "../ui.js";
 import { CardBody, cardProperties, EmptyState } from "./shared.js";
 
-const CLUSTER_RADIUS = 40;
 const LIST_PAGE = 100;
 
 /** Eigenschaft, nach der die Karte auslegt (`mapPropertyID`, sonst die erste Place-Property). */
@@ -165,7 +165,7 @@ export function MapLayout({ view, result }: { view: DatabaseView; result: QueryR
   const { db, locked } = useDB();
   const prop = mapProperty(db, view);
   const { located, unlocated } = useMemo(() => mapRows(result.rows, prop?.id), [result.rows, prop?.id]);
-  const projected = useMemo(() => located.map((r) => ({ r, p: project(r.place) })), [located]);
+  const projected = useMemo(() => projectRows(located), [located]);
   const box = useRef<HTMLDivElement>(null);
   const size = useSize(box);
   const [vp, setVp] = useState<Viewport | undefined>();
@@ -181,15 +181,7 @@ export function MapLayout({ view, result }: { view: DatabaseView; result: QueryR
   }, [size, fitAll]);
 
   // Pins im Bild, zu Clustern zusammengefasst (nur Sichtbares wird gerechnet und gezeichnet).
-  const clusters = useMemo(() => {
-    if (!vp || !size) return [];
-    const m = CLUSTER_RADIUS;
-    const pts = projected.flatMap(({ r, p }) => {
-      const s = toScreen(p, vp, size);
-      return s.x < -m || s.y < -m || s.x > size.width + m || s.y > size.height + m ? [] : [{ item: r, x: s.x, y: s.y }];
-    });
-    return cluster(pts, CLUSTER_RADIUS);
-  }, [projected, vp, size]);
+  const clusters = useMemo(() => (vp && size ? clustersIn(projected, vp, size) : []), [projected, vp, size]);
 
   const byID = useMemo(() => new Map(located.map((l) => [l.row.id, l])), [located]);
   const selectedRows = (selected ?? []).flatMap((id) => byID.get(id) ?? []);
@@ -240,9 +232,8 @@ export function MapLayout({ view, result }: { view: DatabaseView; result: QueryR
 
   const openCluster = (items: LocatedRow[]) => {
     if (!size || !vp) return;
-    const same = items.every((x) => x.place.lat === items[0]!.place.lat && x.place.lon === items[0]!.place.lon);
-    if (items.length === 1 || same || vp.zoom >= 16) { setSelected(items.map((x) => x.row.id)); return; }
-    setVp(fitBounds(items.map((x) => x.place), size, { padding: 80, maxZoom: 16 }));
+    const to = openPins(items, vp, size);
+    if ("rows" in to) setSelected(to.rows); else setVp(to.vp);
   };
 
   if (!prop) return <EmptyState>Add a Place property to show pages on a map.</EmptyState>;

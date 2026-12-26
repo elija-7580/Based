@@ -1,9 +1,9 @@
 // BSD-155: Diagramm-Ansicht (Swift ChartLayout): Balken (vertikal/horizontal), Linie, Fläche, Kreis, Donut,
 // Zahl. Daten aus chartPoints/chartNumber im Kern; SVG mit Token-Farben.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { chartNumber, chartPoints, formatNumber, propertyOf, type ChartPoint, type DatabaseView, type QueryResult } from "@based/core";
+import type { ChartPoint, DatabaseView, QueryResult } from "@based/core";
 import { useDB } from "../context.js";
-import { optionTone } from "../logic/values.js";
+import { chartData, chartTotal, numberLabel, pointTone, themedPoints } from "../logic/chart.js";
 import { EmptyState } from "./shared.js";
 import { BasedButton } from "@based/ui/astryx";
 import { rowTitle } from "./spans.js";
@@ -16,21 +16,12 @@ const pickable = (p: ChartPoint, fmt: (n: number) => string, onPick: Pick, picke
   onKeyDown: (e: React.KeyboardEvent) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onPick(p); } },
 } : {};
 
-const DEFAULT_CHART: NonNullable<DatabaseView["chart"]> = { kind: "bar", aggregate: "count", dateBucket: "month", showLegend: true, showValues: true, sortByValue: false };
-// Notion/Swift: small / medium / large / extra_large („xlarge“ aus älteren TS-Ständen gilt weiter)
-const HEIGHTS: Record<string, number> = { small: 200, medium: 300, large: 420, extra_large: 560, xlarge: 560 };
-
 /** BSD-216: Farbschema wie Notion/Swift `colorTheme` – „auto“ = Optionsfarben, „colorful“ = je Wert eine Farbe, sonst eine Farbe für alles. */
 export const CHART_THEMES: { id: string; label: string }[] = [
   { id: "auto", label: "Auto" }, { id: "colorful", label: "Colorful" }, { id: "gray", label: "Gray" }, { id: "blue", label: "Blue" },
   { id: "green", label: "Green" }, { id: "orange", label: "Orange" }, { id: "pink", label: "Pink" }, { id: "red", label: "Red" },
 ];
-const CYCLE = ["blue", "green", "orange", "pink", "red", "gray"];
-export function themedPoints(pts: ChartPoint[], theme: string | undefined): ChartPoint[] {
-  if (!theme || theme === "auto") return pts;
-  if (theme === "colorful") return pts.map((p, i) => ({ ...p, color: CYCLE[i % CYCLE.length]! }));
-  return pts.map((p) => ({ ...p, color: theme }));
-}
+export { themedPoints };
 
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
@@ -45,7 +36,7 @@ function useWidth() {
   return [ref, w] as const;
 }
 
-const tone = (p: ChartPoint) => (p.color ? `tone-${optionTone(p.color)}` : "tone-ink");
+const tone = (p: ChartPoint) => "tone-" + pointTone(p);
 /** Balken tragen ihren Namen: ohne gewähltes Farbschema eine ruhige Farbe für alle (elements.md, v13 Punkt 1). */
 const barTone = (p: ChartPoint, calm: boolean) => (calm ? "tone-calm" : tone(p));
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
@@ -118,7 +109,7 @@ function Lines({ pts, w, h, fmt, values, area, onPick, picked }: { pts: ChartPoi
 }
 
 function Pie({ pts, h, fmt, donut, values, onPick, picked }: { pts: ChartPoint[]; h: number; fmt: (n: number) => string; donut: boolean; values: boolean; onPick?: Pick; picked?: string | undefined }) {
-  const total = pts.reduce((a, p) => a + Math.max(0, p.value), 0) || 1;
+  const total = chartTotal(pts);
   const r = h / 2 - 8, cx = h / 2, cy = h / 2, inner = donut ? r * 0.58 : 0;
   let a0 = -Math.PI / 2;
   const arc = (a: number, rr: number) => [cx + rr * Math.cos(a), cy + rr * Math.sin(a)] as const;
@@ -147,13 +138,9 @@ export function ChartLayout({ view, result, height }: { view: DatabaseView; resu
   // Audit A10: gewählter Wert → Liste seiner Zeilen unter dem Diagramm (Esc oder „Close“ zurück zur Marke)
   const [drill, setDrill] = useState<string | undefined>();
   const toggleDrill = (p: ChartPoint) => setDrill((k) => (k === p.key ? undefined : p.key));
-  const c = view.chart ?? DEFAULT_CHART;
-  const yProp = c.yPropertyID ? propertyOf(db, c.yPropertyID) : undefined;
-  // Prozent wird in der Anzeige gerundet (der Wert ist ein Anteil – vorab auf zwei Stellen runden schnitte ihn ab)
-  const fmt = (n: number) => (yProp ? formatNumber(yProp.numberFormat === "percent" ? n : Math.round(n * 100) / 100, yProp.numberFormat) : formatNumber(Math.round(n * 100) / 100));
-  const pts = useMemo(() => (c.kind === "number" ? [] : themedPoints(chartPoints(engine, result.rows, db, c), c.colorTheme)), [engine, result, db, c]);
-  const h = height ?? HEIGHTS[c.height ?? "medium"] ?? 300;
-  const calm = (c.colorTheme ?? "auto") === "auto";
+  const data = useMemo(() => chartData(engine, result.rows, db, view), [engine, result, db, view]);
+  const { config: c, points: pts, fmt, calm } = data;
+  const h = height ?? data.height;
   const pk = { onPick: toggleDrill, picked: drill };
   const point = drill === undefined ? undefined : pts.find((p) => p.key === drill);
   const byID = useMemo(() => new Map(result.rows.map((r) => [r.id, r])), [result]);
@@ -161,8 +148,8 @@ export function ChartLayout({ view, result, height }: { view: DatabaseView; resu
   if (c.kind === "number") {
     body = (
       <div className="dbui-chart-number" data-testid="chart-number">
-        <span className="dbui-chart-big">{fmt(chartNumber(engine, result.rows, db, c))}</span>
-        <span className="dbui-field-label">{yProp ? `${c.aggregate} of ${yProp.name}` : "Count"}</span>
+        <span className="dbui-chart-big">{fmt(data.number ?? 0)}</span>
+        <span className="dbui-field-label">{numberLabel(data)}</span>
       </div>
     );
   } else if (pts.length === 0) body = <EmptyState>No data to chart.</EmptyState>;
