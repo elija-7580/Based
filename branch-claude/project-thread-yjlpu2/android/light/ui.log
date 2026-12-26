@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798281465317.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798286428081.json
 
-BUILD SUCCESSFUL in 16s
+BUILD SUCCESSFUL in 22s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -103,34 +103,16 @@ com.friedrichulrich.based.BasedUITest:
 Error in things(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
 No new row
-Missing: Cancel
-Missing: Cancel
-Missing: the title
-Missing: Cancel
-Missing: back
-Missing: the search
-Missing: Weekly sync
-Missing: the empty notes
-No keyboard for the notes
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 252.855
+Time: 217.119
 There was 1 failure:
 1) things(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
 No new row
-Missing: Cancel
-Missing: Cancel
-Missing: the title
-Missing: Cancel
-Missing: back
-Missing: the search
-Missing: Weekly sync
-Missing: the empty notes
-No keyboard for the notes
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
@@ -146,23 +128,17 @@ FAILED: mailWriting (light)
 com.friedrichulrich.based.BasedUITest:
 Error in mailWriting(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-Bold is not on
-Missing: Link
 No question for the address
-Missing: Done
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 97.946
+Time: 112.764
 There was 1 failure:
 1) mailWriting(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
-Bold is not on
-Missing: Link
 No question for the address
-Missing: Done
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
@@ -192,7 +168,7 @@ The note was not saved
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 143.677
+Time: 156.889
 There was 1 failure:
 1) note(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
