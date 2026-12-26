@@ -42,7 +42,7 @@ pnpm --filter @based/mobile ios:archive
 `apps/mobile/ios/ui-test.sh` baut die App mit `uitests.yml` (das normale Projekt plus UI-Tests, nie im Archiv), legt einen
 eigenen Simulator an, füllt ihn mit Beispielen (`UITests/seed.js`), tippt sich hell und dunkel durch die App und legt von
 jedem Schritt ein Bild ab (`$BASED_PHOTOS`). Ein offener Simulator bleibt unberührt. Ohne Mac: Workflow `mobile` mit
-`simulator: true` starten; Bilder und Protokoll liegen danach auf dem Branch `ci-logs` unter `branch-<name>/simulator-light` und `simulator-dark` (nur einzelne Tests: `tests: "testChat testMail"`).
+`simulator: true` starten; Bilder und Protokoll liegen danach auf dem Branch `ci-logs` unter `branch-<name>/simulator-light-1`, `-light-2`, `-dark-1` und `-dark-2` (nur einzelne Tests: `tests: "testChat testMail"`).
 Welche Elemente von iOS kommen, steht in `docs/design/elements.md`, „In der iPhone-App: Elemente von iOS“.
 
 ## Signatur und interne Verteilung

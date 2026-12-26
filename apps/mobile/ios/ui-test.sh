@@ -3,7 +3,7 @@
 # SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 # UI-Tests im eigenen Simulator „Based UI“ (nie der, der gerade offen ist). Bilder: $BASED_PHOTOS oder .build/photos.
 # Vorher `pnpm --filter @based/web build`. Nur einzelne Tests: BASED_TESTS="testChat testMail".
-# Nur hell oder dunkel: BASED_LOOKS=dark.
+# Nur hell oder dunkel: BASED_LOOKS=dark. Auf mehrere Rechner verteilt: BASED_PART=1/2 nimmt jeden zweiten Test ab dem ersten.
 set -eu
 cd "$(dirname "$0")"
 photos=${BASED_PHOTOS:-$PWD/.build/photos}
@@ -45,11 +45,13 @@ until xcrun simctl io "$device" screenshot "${TMPDIR:-/tmp}/based-ui-warm.png" >
   [ "$warm" -lt 12 ] || { echo "The simulator delivers no picture." >&2; exit 1; }
   sleep 5
 done
+tests=$(printf '%s\n' ${BASED_TESTS:-$(sed -n 's/^ *func \(test[A-Za-z]*\)().*/\1/p' UITests/BasedUITests.swift)} \
+  | awk -v part="${BASED_PART:-1/1}" 'BEGIN { split(part, p, "/") } (NR - 1) % p[2] == p[1] - 1')
 status=0
 for look in ${BASED_LOOKS:-light dark}; do
   xcrun simctl ui "$device" appearance "$look"
   # Jeder Test beginnt mit einer frischen App: Was der vorige geöffnet, abgehakt oder gefragt hat, ließ sonst den nächsten scheitern.
-  for test in ${BASED_TESTS:-$(sed -n 's/^ *func \(test[A-Za-z]*\)().*/\1/p' UITests/BasedUITests.swift)}; do
+  for test in $tests; do
     xcrun simctl uninstall "$device" "$bundle" 2>/dev/null || true
     TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building "-only-testing:BasedUITests/BasedUITests/$test" || { echo "FAILED: $test ($look)" >&2; status=1; }
   done

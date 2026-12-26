@@ -64,6 +64,8 @@ jobs:
       fail-fast: false
       matrix:
         look: [light, dark]
+        # Alle Tests einer Farbe auf einem Rechner brauchten zuletzt länger als die 60 Minuten (26.12.2026).
+        part: ${{ fromJSON(inputs.tests && '[1]' || '[1, 2]') }}
     permissions:
       contents: write # Bilder und Protokoll nach ci-logs
     steps:
@@ -88,6 +90,7 @@ jobs:
           BASED_PHOTOS: /tmp/out
           BASED_LOOKS: ${{ matrix.look }}
           BASED_TESTS: ${{ inputs.tests }}
+          BASED_PART: ${{ matrix.part }}/${{ inputs.tests && 1 || 2 }}
         run: |
           set -o pipefail
           mkdir -p /tmp/out
@@ -98,7 +101,7 @@ jobs:
           mkdir -p /tmp/out
           grep -E "error:|warning: .*NativeBars|Test Case|\\*\\* |Assertion|failed" /tmp/ui-test.log | tail -n 200 > /tmp/out/summary.txt || true
           tail -n 300 /tmp/ui-test.log > /tmp/out/log.txt || true
-          bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME//\//-}/simulator-${{ matrix.look }}"
+          bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME//\//-}/simulator-${{ matrix.look }}-${{ matrix.part }}"
 
   ios:
     if: ${{ !inputs.inspect_build && !inputs.simulator }}
