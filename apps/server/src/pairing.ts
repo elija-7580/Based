@@ -42,13 +42,14 @@ function choicesFor(code: string): string[] {
   return all;
 }
 
+// `now` misst vergangene Zeit, keine Uhrzeit: eine zurückgestellte Uhr am Server verlängert keinen Code.
 // One outstanding invitation per server. No database entry until the approved device redeems it.
-export function registerPairing(router: Router, devices: OwnerDevices, now = Date.now, manage: (caller: Caller<unknown> | undefined) => boolean = (caller) => caller?.kind === "owner" && !caller.device,
+export function registerPairing(router: Router, devices: OwnerDevices, now: () => number = () => performance.now(), manage: (caller: Caller<unknown> | undefined) => boolean = (caller) => caller?.kind === "owner" && !caller.device,
   /** Ein gekoppeltes Gerät gehört zum Konto dessen, der gekoppelt hat (members.ts). */
   onPaired?: (device: string, by: string | undefined) => void, audit?: AuditLog) {
   let pending: Pending | undefined;
-  // Only retain the short-lived owner handle and device id. Never retain a redeemed bearer or code.
-  let issued: { ticket: string; deadline: number; id: string } | undefined;
+  // Only retain the short-lived owner handle, receipt and device id. Never retain a redeemed bearer or code.
+  let issued: { ticket: string; deadline: number; id: string; receipt: string; name: string; by?: string; actor?: AuditActor | undefined } | undefined;
   // Ein zweites Gerät hat denselben Code benutzt: niemand kommt herein, und wer koppelt, erfährt den Grund.
   let reused: { ticket: string; deadline: number } | undefined;
   const current = () => {
@@ -66,8 +67,11 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
   const options = { access: "public" as const, bodyLimit: 1024 };
   router.add("POST", "/pairing/start", ({ caller, body }) => {
     if (!manage(caller)) return error("Main token required", 403);
-    const { name } = parse(body);
+    const { name, renews } = parse(body);
     if (typeof name !== "string" || !name.trim()) return error("Device name required", 400);
+    // Erneuert sich eine offene Seite von selbst, darf sie keine Kopplung beenden, die inzwischen woanders läuft.
+    const open = current();
+    if (typeof renews === "string" && open && !tokenEquals(renews, open.ticket)) return error("Another device is being added", 409);
     pending = { name: name.trim().slice(0, 80), ticket: secret("bdp_"), short: shortCode(), deadline: now() + 120000, ...(caller?.kind === "owner" && caller.device ? { by: caller.device } : {}), actor: audit?.actor() };
     return json({ ticket: pending.ticket, code: pending.short.slice(0, 4) + "-" + pending.short.slice(4), expiresIn: 120 }, 201);
   }, { bodyLimit: 1024 });
@@ -130,15 +134,20 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
   router.add("POST", "/pairing/cancel", ({ caller, body }) => {
     if (!manage(caller)) return error("Main token required", 403);
     const { ticket } = parse(body);
+    current();
     if (pending && ticket === pending.ticket) pending = undefined;
-    return json({ ok: true });
+    // Zu spät: das Gerät hat seinen Schlüssel schon. Dann hilft nur Entfernen, und das muss man erfahren.
+    return json({ ok: true, ...(issued && ticket === issued.ticket ? { issued: true } : {}) });
   }, { bodyLimit: 1024 });
   router.add("POST", "/pairing/redeem", ({ req, body }) => {
     const { receipt } = parse(body);
     if (typeof receipt !== "string") return invalid();
     const found = attempt(req, receipt, "/pairing/redeem", () => {
       const open = current();
-      return open?.claim && tokenEquals(receipt, open.claim.receipt) ? { name: open.claim.name ?? open.name, ticket: open.ticket, approved: open.claim.approved, by: open.by, actor: open.actor } : undefined;
+      // Die Antwort mit dem Schlüssel ging verloren: solange ihn niemand benutzt hat, bekommt derselbe Beleg einen neuen.
+      const last = issued;
+      if (last && tokenEquals(receipt, last.receipt) && devices.list().some((d) => d.id === last.id && d.lastSeenAt === undefined)) return { ...last, approved: true, replaces: last.id };
+      return open?.claim && tokenEquals(receipt, open.claim.receipt) ? { name: open.claim.name ?? open.name, ticket: open.ticket, approved: open.claim.approved, by: open.by, actor: open.actor, replaces: undefined } : undefined;
     });
     if (!found.ok) return found.retryAfter === undefined ? invalid() : tooMany(found.retryAfter);
     const p = found.value;
@@ -149,11 +158,12 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
       return invalid();
     }
     if (!p.approved) return json({ pending: true }, 202);
-    pending = undefined;
+    if (p.replaces) devices.remove(p.replaces);
+    else pending = undefined;
     const result = devices.add(p.name);
     onPaired?.(result.device.id, p.by);
     audit?.add("device_paired", { actor: p.actor, target: { kind: "device", id: result.device.id, label: result.device.name } });
-    issued = { ticket: p.ticket, deadline: now() + 120000, id: result.device.id };
+    issued = { ticket: p.ticket, deadline: p.replaces && issued ? issued.deadline : now() + 120000, id: result.device.id, receipt, name: p.name, ...(p.by === undefined ? {} : { by: p.by }), actor: p.actor };
     router.config.log.info("device paired", { device: result.device.id });
     return json(result, 201);
   }, options);

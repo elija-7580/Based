@@ -52,6 +52,7 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
   const [left, setLeft] = useState(LIFETIME);
   const panel = useRef<HTMLDivElement>(null);
   const renewals = useRef(0);
+  const gone = useRef(false);
   const actions = useRef({ access, onChange });
   actions.current = { access, onChange };
 
@@ -62,10 +63,13 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
     setBusy(true);
     setNote("");
     try {
-      const r = await post("start", { name: "New device" });
+      const r = await post("start", { name: "New device", ...(again && invite ? { renews: invite.ticket } : {}) });
+      if (r.status === 409) throw new Error("A device is being added from somewhere else, so this code ended.");
       if (!r.ok) throw new Error(r.status === 404 ? "Update your server to add devices." : r.status === 403 ? "Sign in on this device first. Then you can add others." : "Could not create a code. Try again.");
       const data = await r.json().catch(() => undefined) as { ticket?: unknown; code?: unknown } | undefined;
       if (typeof data?.ticket !== "string" || !/^bdp_[\w-]+$/.test(data.ticket)) throw new Error("The server sent an invalid answer. Try again.");
+      // Seite schon verlassen: ein Code, den niemand sieht, gilt nicht.
+      if (gone.current) return void post("cancel", { ticket: data.ticket }).catch(() => undefined);
       setClaim(undefined);
       setApproved(false);
       setTyped("");
@@ -79,9 +83,14 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
   const renew = useRef(start);
   renew.current = start;
   const end = (message = "") => { setInvite(undefined); setClaim(undefined); setApproved(false); setTyped(""); setNote(message); };
-  const cancel = (message = "") => {
-    if (invite) void post("cancel", { ticket: invite.ticket }).catch(() => undefined); // läuft sonst nach zwei Minuten ab
-    end(message);
+  const cancel = async (message = "") => {
+    if (!invite || busy) return;
+    setBusy(true);
+    // Ohne Antwort läuft der Code nach zwei Minuten ab. Hat das Gerät seinen Schlüssel schon, sagt es der Server.
+    const late = await post("cancel", { ticket: invite.ticket }).then(async (r) => (await r.json() as { issued?: unknown }).issued === true).catch(() => undefined);
+    setBusy(false);
+    if (late) actions.current.onChange?.();
+    end(late ? "Too late to stop: the device is already connected. Remove it in the list below." : late === undefined && message ? "Could not reach the server. Check the list below for a device you do not know." : message);
   };
   const choose = async (code: string, picked: boolean) => {
     if (busy || !invite) return;
@@ -99,9 +108,10 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
   // Verlässt man die Seite, gilt der angezeigte Code nicht weiter. Ein bestätigtes Gerät darf noch fertig werden.
   const open = useRef<string | undefined>(undefined);
   open.current = approved ? undefined : invite?.ticket;
-  useEffect(() => () => {
+  useEffect(() => { gone.current = false; return () => {
+    gone.current = true;
     if (open.current) void ownerRequest(actions.current.access, "/pairing/cancel", { method: "POST", body: JSON.stringify({ ticket: open.current }) }).catch(() => undefined);
-  }, []);
+  }; }, []);
 
   // Der Fokus geht auf die Gruppe, nie auf eine Zahl: Enter darf kein Gerät hereinlassen.
   const step = !invite ? "" : claim ? "claimed" : "waiting";
@@ -137,6 +147,7 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
         }
         if (r.status === 404) return setBlind(true);
         // Abgelaufen meldet auch die Uhr oben, sie holt dann einen neuen Code.
+        if (r.status === 410 && approved) return finish("Check the list below to see whether the device is connected.");
         if (r.status === 410 && invite.until - Date.now() > 3000) return finish("This code is no longer active. Nothing was connected.");
         const data = r.ok ? await r.json() as { state?: string; name?: unknown; choices?: unknown } : undefined;
         if (done) return;
@@ -191,7 +202,7 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
         </div> : numberField}
         <div className="add-device-actions">
           {claim.choices ? null : approve}
-          <BasedButton label={claim.choices ? "None of these" : "Cancel"} variant="ghost" disabled={busy} onClick={() => cancel("Nothing was connected.")} />
+          <BasedButton label={claim.choices ? "None of these" : "Cancel"} variant="ghost" disabled={busy} onClick={() => void cancel("Nothing was connected.")} />
         </div>
       </> : <div className="add-device-code">
         {qr ? <img className="tailnet-qr" src={qr} alt="QR code for the new device" width={224} height={224} /> : null}
@@ -209,7 +220,7 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
           <div className="add-device-actions">
             {blind ? approve : null}
             <BasedButton label="Copy link" onClick={async () => { setNote(await copyText(link) ? "Link copied. It works once." : "Could not copy the link. Scan the code instead."); }} />
-            <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => cancel()} />
+            <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => void cancel()} />
             <span className="t-meta">Works once · {time}</span>
           </div>
         </div>

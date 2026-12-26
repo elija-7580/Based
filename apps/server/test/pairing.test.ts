@@ -86,3 +86,41 @@ it("guessing short codes runs into the lock", async () => {
   expect(statuses.slice(0, 10).every((s) => s === 410)).toBe(true);
   expect(statuses.at(-1)).toBe(429);
 });
+
+it("a lost answer does not leave an unknown device: the same receipt replaces the unused key once", async () => {
+  const { ticket } = await start();
+  const claim = (await call("/pairing/claim", { ticket, name: "Phone" })).json;
+  await call("/pairing/approve", { ticket, code: claim.code, picked: true }, TOKEN);
+  const lost = (await call("/pairing/redeem", { receipt: claim.receipt })).json.token;
+  const again = await call("/pairing/redeem", { receipt: claim.receipt });
+  expect(again.status).toBe(201);
+  expect(again.json.token).not.toBe(lost);
+  expect(await devices()).toEqual(["Phone"]);
+  expect((await call("/sync/v2/info", undefined, lost, "GET")).status).toBe(401);
+  expect((await call("/sync/v2/info", undefined, again.json.token, "GET")).status).toBe(200);
+  // Benutzt heißt angekommen: ab jetzt gibt der Beleg nichts mehr her, und Abbrechen sagt, dass es zu spät ist.
+  expect((await call("/pairing/redeem", { receipt: claim.receipt })).status).toBe(410);
+  expect((await call("/pairing/cancel", { ticket }, TOKEN)).json).toEqual({ ok: true, issued: true });
+  expect(await devices()).toEqual(["Phone"]);
+});
+
+it("the receipt gives nothing after its time or after the device was removed", async () => {
+  for (const how of ["late", "removed"]) {
+    const { ticket } = await start();
+    const claim = (await call("/pairing/claim", { ticket })).json;
+    await call("/pairing/approve", { ticket, code: claim.code }, TOKEN);
+    const id = (await call("/pairing/redeem", { receipt: claim.receipt })).json.device.id;
+    if (how === "late") now += 120_001;
+    else await call("/devices/" + id, undefined, TOKEN, "DELETE");
+    expect((await call("/pairing/redeem", { receipt: claim.receipt })).status).toBe(410);
+  }
+});
+
+it("a page that renews its code by itself does not end a pairing started elsewhere", async () => {
+  const first = await start();
+  const second = await start();
+  const claim = (await call("/pairing/claim", { ticket: second.ticket })).json;
+  expect((await call("/pairing/start", { name: "New device", renews: first.ticket }, TOKEN)).status).toBe(409);
+  expect((await progress(second.ticket)).choices).toContain(claim.code);
+  expect((await call("/pairing/start", { name: "New device", renews: second.ticket }, TOKEN)).status).toBe(201);
+});

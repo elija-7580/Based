@@ -30,6 +30,7 @@ export function usePairing() {
     cancel();
     const controller = new AbortController();
     current.current = controller;
+    setCode(""); // nie die Zahl eines früheren Versuchs zeigen
     const timer = setTimeout(() => controller.abort(new DOMException("Expired", "TimeoutError")), 120000);
     try {
       const device = await redeemPairing(input, setCode, controller.signal, undefined, thisDeviceName(undefined, isTauri() || isMobileShell()));
