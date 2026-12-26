@@ -605,6 +605,7 @@ function DeviceSection({ state }: SettingsSectionProps) {
 }
 
 // Elija 24.12.: Die App bleibt für alle kostenlos; Geld nur von Firmen, für Support mit Zusage und eine eigene Lizenz.
+// Elija 26.12.: Zum Start wird noch nichts verkauft, deshalb steht es hier als Ankündigung.
 // In der App vom App Store steht davon nichts: Apple erlaubt keine Hinweise auf Käufe und Spenden außerhalb.
 function BillingSection() {
   return (
@@ -613,7 +614,7 @@ function BillingSection() {
         <Value>Free</Value>
       </Row>
       {isPhoneApp() ? null : (
-        <Row label="For companies" hint="Paid support, or a license other than the AGPL. The app stays the same and free.">
+        <Row label="For companies" hint="Paid support and a license other than the AGPL are planned, not on sale yet. The app stays free.">
           <Value>hello@basednotes.app</Value>
         </Row>
       )}
