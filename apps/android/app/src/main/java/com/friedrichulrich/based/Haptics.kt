@@ -28,7 +28,7 @@ class Haptics(private val context: Context) {
         @Suppress("DEPRECATION")
         if (Settings.System.getInt(context.contentResolver, Settings.System.HAPTIC_FEEDBACK_ENABLED, 1) == 0) return
         last = now
-        runCatching { motor.vibrate(effect(kind)) }
+        runCatching { motor?.vibrate(effect(kind)) }
     }
 
     private fun effect(kind: Kind): VibrationEffect {

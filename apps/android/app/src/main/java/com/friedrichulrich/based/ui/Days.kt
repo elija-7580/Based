@@ -118,7 +118,7 @@ fun DaySheet(shell: Shell, asked: Store.Dating) {
         store.dating = null
     }
     Choose(asked.action.label, { store.dating = null }) {
-        DayChoice(shell, asked.action.day, ::choose)
+        DayChoice(shell, asked.action.day) { choose(it) }
     }
 }
 

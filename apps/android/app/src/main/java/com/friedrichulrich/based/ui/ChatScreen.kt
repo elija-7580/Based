@@ -145,7 +145,7 @@ fun ChatScreen(shell: Shell, name: String) {
                     item("end") { Box(Modifier.fillMaxWidth().height(1.dp)) }
                 }
                 // At the edge, where lines end: in the middle it lay on the words.
-                AnimatedVisibility(!near && turns.all.isNotEmpty(), Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp), fadeIn(), fadeOut()) {
+                androidx.compose.animation.AnimatedVisibility(!near && turns.all.isNotEmpty(), Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 10.dp), fadeIn(), fadeOut()) {
                     Box(Modifier.size(44.dp).floats().clickable { store.haptics.play(Haptics.Kind.Soft); scope.launch { toEnd(true) } }.semantics { contentDescription = "Scroll to latest"; testTag = "chat-latest" }, Alignment.Center) { SignView("arrow.down") }
                 }
             }

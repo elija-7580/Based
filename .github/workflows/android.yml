@@ -55,7 +55,7 @@ jobs:
         with: { name: based-android, path: /tmp/Based.apk }
       - name: Protokoll
         if: always()
-        run: bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME}/android/build"
+        run: bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME}/android/app"
 
   device:
     name: Im Emulator bedienen (${{ matrix.look }})
