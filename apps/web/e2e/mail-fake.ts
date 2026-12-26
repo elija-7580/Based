@@ -49,7 +49,8 @@ export interface MailFakeControl {
   sent: unknown[];
   drafts: unknown[];
   /** Neue Mail im Posteingang (löst den Long-Poll aus). */
-  receive(subject?: string): void;
+  /** `threadId`: in eine bestehende Unterhaltung, sonst in eine neue. */
+  receive(subject?: string, threadId?: string): void;
   /** Eine gesetzte Erinnerung wird jetzt fällig. */
   due(threadId: string): void;
   /** Eine gesendete Mail an Eva Brandt, auf die niemand geantwortet hat: Based schlägt vor nachzufassen. */
@@ -156,8 +157,8 @@ export function installMailFake(opts: MailFakeOptions) {
   let waiters: (() => void)[] = [];
   const bump = () => { seq++; const w = waiters; waiters = []; for (const f of w) f(); };
 
-  function receive(subject = "Just arrived") {
-    const m = add({ threadId: `t-new-${n}`, from: lena, subject, text: "This one came in while you were looking.", date: Date.now(), unread: true });
+  function receive(subject = "Just arrived", threadId = `t-new-${n}`) {
+    const m = add({ threadId, from: lena, subject, text: "This one came in while you were looking.", date: Date.now(), unread: true });
     events.push({ type: "mail.received", accountId: m.accountId, account: me.work!.address, messageId: m.id, threadId: m.threadId, folder: m.folder, from: m.from, to: [me.work!.address], subject, snippet: m.snippet, receivedAt: m.date, unread: true, hasAttachments: false });
     bump();
   }

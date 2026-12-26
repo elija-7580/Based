@@ -370,3 +370,25 @@ test("Drucken gibt iOS dasselbe Blatt wie der Browser", async ({ page }) => {
   expect(sheet.html).toContain("Content-Security-Policy");
   await expect(page.locator("iframe[data-based-print]")).toHaveCount(0);
 });
+
+test("„Redirect“ leitet die gewählte Nachricht um, auch wenn inzwischen eine neue ankommt", async ({ page }) => {
+  await openMail(page);
+  await expect.poll(async () => (await rowIDs(page)).includes("t-numbers")).toBe(true);
+  await act(page, "list", "tap", "t-numbers");
+  const shown = async () => ((await part(page, "thread")) as unknown as { messages?: { id: string }[] } | null)?.messages?.map((m) => m.id) ?? [];
+  await expect.poll(async () => (await shown()).length).toBeGreaterThan(0);
+  const chosen = (await shown()).at(-1)!;
+  await page.evaluate(() => {
+    const w = window as unknown as Shell & { webkit: { messageHandlers: { basedBars: { postMessage(m: { op: string; items?: { label?: string }[] }): Promise<unknown> } } } }, port = w.webkit.messageHandlers.basedBars, was = port.postMessage;
+    port.postMessage = (m) => (m.op === "menu" ? Promise.resolve(m.items!.findIndex((i) => i.label === "Redirect…")) : was(m));
+  });
+  await press(page, "More");
+  await title(page).toBe("Redirect");
+  await ask(page, "form", "set", "to", "carl@example.org", true);
+  await expect.poll(async () => (await form(page))?.save?.disabled).toBeUndefined();
+  // Eine Antwort kommt in dieselbe Unterhaltung, während das Blatt offen ist.
+  await page.evaluate(() => (window as unknown as { __mailFake: MailFakeControl }).__mailFake.receive("Re: Quarterly numbers are in", "t-numbers"));
+  await expect.poll(async () => (await shown()).at(-1)).not.toBe(chosen);
+  await act(page, "form", "save");
+  await expect.poll(() => calls(page, "redirect")).toEqual([[chosen, [{ address: "carl@example.org" }]]]);
+});

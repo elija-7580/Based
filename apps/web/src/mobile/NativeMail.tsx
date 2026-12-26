@@ -270,7 +270,9 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
   // Aufgeklappt und wie gezeigt: gilt, solange diese Unterhaltung offen ist.
   const [shown, setShown] = useState<Record<string, { open?: boolean; original?: boolean }>>({});
   const [invites, setInvites] = useState<Record<string, InviteView>>({});
-  const [sheet, setSheet] = useState<"remind" | "move" | "color" | "redirect">();
+  const [sheet, setSheet] = useState<"remind" | "move" | "color">();
+  // Die Nachricht selbst, nicht „die letzte“: Kommt inzwischen eine neue, ginge sonst sie an die Empfänger.
+  const [redirecting, setRedirecting] = useState<MailMessage>();
   const [leaving, setLeaving] = useState<MailMessage>();
   const tell = useMemo(() => (m: string, view: InviteView | undefined) => setInvites((now) => { if (view) return { ...now, [m]: view }; const { [m]: _, ...rest } = now; return rest; }), []);
   const known = store.knowsMarks(), proxy = store.canFetchImages(), auto = s.imageMode === "auto";
@@ -348,7 +350,7 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
   const more: BasedMenuItem[] = [
     { label: summary?.unread ? "Mark as read" : "Mark as unread", onSelect: () => acts.unread(id) }, { label: summary?.flagged ? "Remove flag" : "Flag", onSelect: () => void store.toggleFlag(id) },
     ...(known ? [{ label: "Flag color…", onSelect: () => setSheet("color") }, { label: summary?.reminder ? "Change reminder…" : "Remind me…", onSelect: () => setSheet("remind") }] : []),
-    ...(moves.length ? [{ label: "Move to…", onSelect: () => setSheet("move") }] : []), {}, ...menu, {}, ...(received && known ? [{ label: "Redirect…", onSelect: () => setSheet("redirect") }] : []),
+    ...(moves.length ? [{ label: "Move to…", onSelect: () => setSheet("move") }] : []), {}, ...menu, {}, ...(received && known ? [{ label: "Redirect…", onSelect: () => setRedirecting(received) }] : []),
   ];
   return <>
     <div hidden data-native-page={"thread:" + id} />
@@ -356,7 +358,7 @@ export function NativeThread({ s, store, client, thread, title, frame, acts, men
     <AreaActions main={{ label: "Archive", icon: <Icon name="archive" size={16} />, onClick: () => acts.archive(id) }} more={[...more, {}, { label: "Move to Trash", danger: true, onSelect: () => acts.trash(id) }]} />
     {thread?.messages.filter((m) => m.invite && look(m).open).map((m) => <InviteSource key={m.id} m={m} store={store} client={client} tell={tell} />)}
     {sheet === "remind" ? <NativeRemind thread={summary} onClose={() => setSheet(undefined)} onPick={(choice) => acts.remind(id, choice)} /> : null}
-    {sheet === "redirect" && received ? <NativeRedirect m={received} store={store} client={client} onClose={() => setSheet(undefined)} /> : null}
+    {redirecting ? <NativeRedirect key={redirecting.id} m={redirecting} store={store} client={client} onClose={() => setRedirecting(undefined)} /> : null}
     <BasedConfirm open={!!leaving} onClose={() => setLeaving(undefined)} title="Unsubscribe?" danger={false} actionLabel="Unsubscribe"
       description={leaving?.unsubscribe?.how === "email" ? `Based sends a message to ${leaving.unsubscribe.to} asking to remove you.` : `Based asks ${leaving?.unsubscribe?.to ?? "the sender"} to remove your address.`}
       onConfirm={() => { if (leaving) void store.unsubscribe(leaving.id); }} />
