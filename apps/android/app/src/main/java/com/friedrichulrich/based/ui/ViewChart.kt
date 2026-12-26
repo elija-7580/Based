@@ -84,6 +84,9 @@ internal fun LazyListScope.chart(store: Store, title: String, chart: ChartModel)
     gap("picked", 18.dp)
 }
 
+/** How wide the ring of a donut is, of its radius. */
+private const val RING = 0.42f
+
 /** One chart of any kind. Without `pick` it only shows, and what lies around it takes the tap. */
 @Composable
 internal fun ChartPlot(title: String, chart: ChartModel, picked: String? = null, pick: ((String) -> Unit)? = null) {
@@ -108,7 +111,7 @@ private fun Modifier.chartWords(title: String, chart: ChartModel, pick: ((String
     contentDescription = "Chart of $title"
     stateDescription = chartSummary(chart.marks)
     testTag = "chart-plot"
-    if (pick != null) customActions = chart.marks.take(24).map { mark -> CustomAccessibilityAction("Show ${mark.label}, ${mark.text}") { pick(mark.id); true } }
+    if (pick != null) customActions = chart.marks.map { mark -> CustomAccessibilityAction("Show ${mark.label}, ${mark.text}") { pick(mark.id); true } }
 }
 
 internal fun chartSummary(marks: List<ChartModel.Mark>): String {
@@ -119,14 +122,14 @@ internal fun chartSummary(marks: List<ChartModel.Mark>): String {
 /** Values share the plot evenly, so the place of the finger says which one it is. Nobody has to hit a small bar. */
 internal fun markAt(part: Float, count: Int): Int? = if (count == 0 || !part.isFinite()) null else (part * count).toInt().coerceIn(0, count - 1)
 
-/** The slice under a finger, clockwise from the top. `x` and `y` are counted from the middle. */
-internal fun sliceAt(x: Double, y: Double, radius: Double, values: List<Double>): Int? {
+/** The slice under a finger, clockwise from the top. `x` and `y` are counted from the middle, `hole` is what a ring leaves free there. */
+internal fun sliceAt(x: Double, y: Double, radius: Double, values: List<Double>, hole: Double = 0.0): Int? {
     val sum = values.sumOf { maxOf(0.0, it) }
-    if (sum <= 0 || hypot(x, y) > radius) return null
+    if (sum <= 0 || hypot(x, y) > radius || hypot(x, y) < hole) return null
     var turn = atan2(x, -y) / (2 * PI)
     if (turn < 0) turn += 1
     var seen = 0.0
-    values.forEachIndexed { at, value -> seen += maxOf(0.0, value) / sum; if (turn <= seen) return at }
+    values.forEachIndexed { at, value -> seen += maxOf(0.0, value) / sum; if (value > 0 && turn <= seen) return at }
     return null
 }
 
@@ -230,11 +233,12 @@ private fun Lying(title: String, chart: ChartModel, picked: String?, pick: ((Str
         val high = 20.dp.toPx()
         val texts = marks.map { if (chart.values || it.id == picked) words(measure, it.text, Type.tiny.medium().digits().copy(color = colors.text)) else null }
         val room = maxOf(0f, size.width - from - 8.dp.toPx() - (texts.maxOf { it?.size?.width ?: 0 } + 6.dp.toPx()))
+        val most = highest(chart)
         marks.forEachIndexed { at, mark ->
             val middle = slot * (at + 0.5f)
             val name = words(measure, mark.label, Type.foot.copy(color = colors.text), from, 2)
             drawText(name, topLeft = Offset(0f, middle - name.size.height / 2))
-            val length = (maxOf(0.0, mark.value) / highest(chart)).toFloat() * room
+            val length = (maxOf(0.0, mark.value) / most).toFloat() * room
             drawRoundRect(toneOf(colors, chart, mark), Offset(from + 8.dp.toPx(), middle - high / 2), Size(length, high), CornerRadius(minOf(4.dp.toPx(), length / 2)), alpha = if (picked == null || picked == mark.id) 1f else 0.4f)
             texts[at]?.let { drawText(it, topLeft = Offset(from + 14.dp.toPx() + length, middle - it.size.height / 2)) }
         }
@@ -247,13 +251,13 @@ private fun Round(title: String, chart: ChartModel, picked: String?, pick: ((Str
     val marks = chart.marks
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
         Box(Modifier.size(minOf(260.dp, plotHeight(chart))).chartWords(title, chart, pick).picks(chart, pick) { at, size ->
-            sliceAt((at.x - size.width / 2).toDouble(), (at.y - size.height / 2).toDouble(), size.width / 2.0, marks.map { it.value })
+            sliceAt((at.x - size.width / 2).toDouble(), (at.y - size.height / 2).toDouble(), size.width / 2.0, marks.map { it.value }, if (chart.kind == "donut") size.width / 2.0 * (1 - RING) else 0.0)
         }, Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val sum = marks.sumOf { maxOf(0.0, it.value) }
                 if (sum <= 0) return@Canvas
                 val radius = size.minDimension / 2
-                val ring = if (chart.kind == "donut") radius * 0.42f else radius
+                val ring = if (chart.kind == "donut") radius * RING else radius
                 val inset = ring / 2
                 var from = -90f
                 marks.forEach { mark ->

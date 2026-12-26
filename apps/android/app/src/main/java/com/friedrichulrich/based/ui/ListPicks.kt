@@ -57,8 +57,8 @@ private fun PickRow(store: Store, row: RowModel, on: Boolean, letter: Boolean) =
 fun PickBar(store: Store, picks: ListModel.Picks, modifier: Modifier = Modifier) {
     val room = LocalRoom.current
     val some = picks.ids.isNotEmpty()
-    // The room ends 8 dp above the row that stood here.
-    Column(modifier.padding(horizontal = 16.dp).padding(bottom = room.bottom - 60.dp).widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+    // The room ends 8 dp above the row that stood here. On the way to the search it is smaller for a moment.
+    Column(modifier.padding(horizontal = 16.dp).padding(bottom = (room.bottom - 60.dp).coerceAtLeast(0.dp)).widthIn(max = 560.dp).fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
         Row(Modifier.fillMaxWidth().floats().heightIn(min = 52.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Words(picks.title, Modifier.weight(1f).semantics { testTag = "pick-title" }, Type.sub.semi().digits(), lines = 1)
             picks.all?.let { TextButton(it, style = Type.sub.medium()) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.list, "pickAll") } }

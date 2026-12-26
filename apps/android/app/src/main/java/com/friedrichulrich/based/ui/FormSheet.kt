@@ -39,6 +39,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -119,7 +120,8 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel) {
             errand.errand("share")?.let { share(shell.context, it) }
         }
     }
-    LazyColumn(Modifier.weight(1f, form.half != true).fillMaxWidth().semantics { testTag = "form" }, contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp)) {
+    // The next step of a form begins at its top, with fields of its own.
+    key(form.id) { LazyColumn(Modifier.weight(1f, form.half != true).fillMaxWidth().semantics { testTag = "form" }, contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp)) {
         form.lead?.let { lead -> item("lead") {
             SelectionContainer(Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 16.dp)) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Words(lead.title, Modifier.semantics { heading() }, Type.head); lead.lines.forEach { Words(it, style = Type.sub, color = palette.quiet) } } }
         } }
@@ -127,7 +129,7 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel) {
         form.search?.let { item("search") { ScreenSearch(shell, Part.form, it.placeholder, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp), false) } }
         form.tabs?.let { tabs -> item("tabs") { TabLine(shell, tabs.choices) { store.act(Part.form, "set", tabs.id, it) } } }
         form.sections.forEach { part(shell, Part.form, it, spots, busy, false, ::press) }
-    }
+    } }
 }
 
 /** The fields of a screen by their id, so the workspace can say where the hand begins. */
@@ -220,10 +222,12 @@ private fun LazyListScope.part(shell: Shell, part: Part, model: FormModel.Part, 
     gap(model.id, 20.dp)
 }
 
-/** What the hand has just said, until the workspace says the same. Otherwise a switch would jump back for a moment. */
+/** What the hand has just said, until the workspace says the same. Otherwise a switch would jump back for a moment, also when the
+ *  answer to the choice before arrives after the next one. */
 @Composable
 fun <T> Answer(value: T, tell: (T) -> Unit, content: @Composable (T, (T) -> Unit) -> Unit) {
-    var said by remember(value) { mutableStateOf<Said<T>?>(null) }
+    var said by remember { mutableStateOf<Said<T>?>(null) }
+    LaunchedEffect(value) { if (said?.value == value) said = null }
     LaunchedEffect(said) { if (said != null) { delay(2000); said = null } }
     val now = said?.value ?: value
     content(now) { next -> if (next != now) { said = Said(next); tell(next) } }
@@ -252,16 +256,16 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
         "pick" -> Answer(item.value ?: "", { set(it) }) { now, say ->
             MenuBox({ item.choices.orEmpty().map { Entry(it.label, it.symbol, it.detail, on = it.id == now) { say(it.id) } } }) { open -> ValueLine(item, item.choices?.firstOrNull { it.id == now }?.label ?: "", "chevron.up.chevron.down", enabled, open) }
         }
-        "segments" -> Answer(item.value ?: "", { set(it) }) { now, say -> Segments(item.choices.orEmpty(), now, say) }
+        "segments" -> Answer(item.value ?: "", { set(it) }) { now, say -> Segments(item.choices.orEmpty(), now, enabled, say) }
         "find" -> { var open by remember { mutableStateOf(false) }; ValueLine(item, item.value ?: "", "chevron.right", enabled) { open = true }; if (open) FindSheet(shell, part, item) { open = false } }
         "chips" -> Column(Inside.padding(vertical = 10.dp), Arrangement.spacedBy(4.dp)) {
             Words(item.label)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.choices.orEmpty().forEach { choice -> Answer(choice.on == true, { set(choice.id, it) }) { on, say -> TabCapsule(choice.label, on, palette.raised) { if (enabled) say(!on) } } } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.choices.orEmpty().forEach { choice -> key(choice.id) { Answer(choice.on == true, { set(choice.id, it) }) { on, say -> TabCapsule(choice.label, on, palette.raised) { if (enabled) say(!on) } } } } }
         }
         "date" -> Box(Inside) { DayField(shell, item.label, item.value, item.time, item.min, item.none, enabled) { store.act(part, "set", item.id, it) } }
         "people" -> {
             var typed by remember { mutableStateOf("") }
-            PeopleField(shell, item.id, item.label, item.people.orEmpty(), { typed }, { typed = it }, spots.of(item.id), { read<List<Choice>>(store.ask(part, "find", item.id, it)).orEmpty() }, { text, on -> store.ask(part, "set", item.id, text, on).text != "false" }, Inside)
+            PeopleField(shell, item.id, item.label, item.people.orEmpty(), { typed }, { typed = it }, spots.of(item.id), { read<List<Choice>>(store.ask(part, "find", item.id, it)).orEmpty() }, { text, on -> store.ask(part, "set", item.id, text, on).text != "false" }, Inside, enabled = enabled)
         }
         "info" -> when {
             item.link == true -> Row(Inside.press(enabled) { press(item) }.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -273,7 +277,7 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
             item.label.isEmpty() -> SelectionContainer(Inside.padding(vertical = 12.dp)) { Words(item.value ?: "") }
             else -> Row(Inside.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Name(item) }; SelectionContainer(Modifier.weight(1.4f, false)) { Words(item.value ?: "", color = palette.quiet, align = TextAlign.End) } }
         }
-        "row" -> item.row?.let { FormLine(shell, part, item, it, leads) }
+        "row" -> item.row?.let { FormLine(shell, part, item, it, enabled, leads) }
         "words" -> Marked(item.label, Inside.padding(vertical = 12.dp), if (item.tone == null) Type.body else Type.sub, if (item.tone == "danger") palette.danger else if (item.tone == null) palette.text else palette.quiet)
         "blocks" -> AnswerView(item.blocks.orEmpty(), Inside.padding(vertical = 12.dp))
         "menu" -> MenuBox({ item.items.orEmpty().entries { store.haptics.play(Haptics.Kind.Selection); store.act(part, "pick", item.id, it, item.items?.get(it)?.label) } }) { ValueLine(item, item.value ?: "", "chevron.up.chevron.down", enabled, it) }
@@ -315,9 +319,12 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
     LaunchedEffect(item.value) {
         if (secret) return@LaunchedEffect
         val new = item.value ?: ""
-        val at = told.lastIndexOf(new)
+        // The oldest one: "a", "ab", "a" come back one after the other.
+        val at = told.indexOf(new)
         if (at >= 0) told.subList(0, at + 1).clear() else if (new != draft.text) { told.clear(); draft.put(new) }
     }
+    // Some fields never repeat what they hear. Long after the last letter nothing is on its way any more.
+    LaunchedEffect(draft.text) { delay(5000); told.clear() }
     var on by remember { mutableStateOf(false) }
     val long = item.long == true
     val quiet = palette.quiet
@@ -385,9 +392,10 @@ private fun FindSheet(shell: Shell, part: Part, item: FormModel.Item, close: () 
 
 /** One that leads somewhere is a button and holds the rest in its menu; one that only says something shows what can be done at its end. */
 @Composable
-private fun FormLine(shell: Shell, part: Part, item: FormModel.Item, row: RowModel, leads: Boolean) {
+private fun FormLine(shell: Shell, part: Part, item: FormModel.Item, row: RowModel, enabled: Boolean, leads: Boolean) {
     val store = shell.store
     when {
+        item.tap == true && !enabled -> RowLine(row, Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), 3)
         item.tap == true && leads -> HoldBox(store, part, row) {
             Row(Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { RowLine(row, Modifier.weight(1f), 3); SignView("chevron.right", size = 16.dp, color = palette.quiet) }
         }
@@ -397,8 +405,8 @@ private fun FormLine(shell: Shell, part: Part, item: FormModel.Item, row: RowMod
             // What a connection may read and write stands at the end of its description: never cut short.
             RowLine(row, Modifier.weight(1f), 12)
             val actions: List<RowAction> = row.actions.orEmpty()
-            if (actions.size == 1) QuietButton(actions[0].label, color = if (actions[0].danger == true) palette.danger else palette.text) { store.run(actions[0], row, part) }
-            else if (actions.isNotEmpty()) MenuBox({ holdEntries(store, part, row) }) { SignButton("ellipsis", "More for ${row.title}", color = palette.quiet, act = it) }
+            if (actions.size == 1) QuietButton(actions[0].label, color = if (actions[0].danger == true) palette.danger else palette.text, enabled = enabled) { store.run(actions[0], row, part) }
+            else if (actions.isNotEmpty()) MenuBox({ holdEntries(store, part, row) }) { SignButton("ellipsis", "More for ${row.title}", color = palette.quiet, enabled = enabled, act = it) }
         }
     }
 }
@@ -415,17 +423,17 @@ private fun TabCapsule(label: String, on: Boolean, back: Color, act: () -> Unit)
 fun TabLine(shell: Shell, tabs: List<Choice>, choose: (String) -> Unit) {
     val now = (tabs.firstOrNull { it.on == true } ?: tabs.firstOrNull())?.id ?: return
     Answer(now, { shell.haptics.play(Haptics.Kind.Selection); choose(it) }) { on, say ->
-        if (tabs.size <= 4 && tabs.sumOf { it.label.length } <= 36) Box(Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).semantics { testTag = "tabs" }) { Segments(tabs, on, say) }
+        if (tabs.size <= 4 && tabs.sumOf { it.label.length } <= 36) Box(Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).semantics { testTag = "tabs" }) { Segments(tabs, on, true, say) }
         else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Margin).padding(bottom = 8.dp).semantics { testTag = "tabs" }, Arrangement.spacedBy(8.dp)) { tabs.forEach { tab -> TabCapsule(tab.label, tab.id == on, palette.raised) { say(tab.id) } } }
     }
 }
 
 @Composable
-private fun Segments(choices: List<Choice>, on: String, say: (String) -> Unit) {
+private fun Segments(choices: List<Choice>, on: String, enabled: Boolean, say: (String) -> Unit) {
     Row(Modifier.fillMaxWidth().background(palette.raised, CircleShape).padding(3.dp)) {
         choices.forEach { choice ->
             val chosen = choice.id == on
-            Box(Modifier.weight(1f).clip(CircleShape).background(if (chosen) (if (palette.dark) palette.quiet.copy(alpha = 0.45f) else palette.card) else Color.Transparent).press(role = Role.Tab) { say(choice.id) }.heightIn(min = 38.dp).semantics { selected = chosen }, Alignment.Center) {
+            Box(Modifier.weight(1f).clip(CircleShape).background(if (chosen) (if (palette.dark) palette.quiet.copy(alpha = 0.45f) else palette.card) else Color.Transparent).press(enabled, role = Role.Tab) { say(choice.id) }.heightIn(min = 38.dp).semantics { selected = chosen }, Alignment.Center) {
                 Words(choice.label, style = if (chosen) Type.sub.semi() else Type.sub.medium(), color = if (chosen) palette.text else palette.quiet, lines = 1)
             }
         }
@@ -436,10 +444,12 @@ private fun Segments(choices: List<Choice>, on: String, say: (String) -> Unit) {
 @Composable
 private fun FormChart(item: FormModel.Item) {
     val points = item.points.orEmpty()
-    val most = points.maxOfOrNull { it.value }?.takeIf { it > 0 } ?: 1.0
+    val high = points.maxOfOrNull { it.value } ?: 0.0
+    // Without anything to show there is still something to divide by.
+    val most = high.takeIf { it > 0 } ?: 1.0
     val (bar, line) = palette.action to palette.line
     Column(Inside.padding(vertical = 14.dp).semantics(true) { contentDescription = item.label + ": " + points.joinToString { it.label + " " + number(it.value) } }, Arrangement.spacedBy(10.dp)) {
-        Row { Words(item.label, Modifier.weight(1f), Type.sub, palette.quiet); Words("Most: " + number(most), style = Type.sub.digits(), color = palette.quiet) }
+        Row { Words(item.label, Modifier.weight(1f), Type.sub, palette.quiet); Words("Most: " + number(high), style = Type.sub.digits(), color = palette.quiet) }
         Canvas(Modifier.fillMaxWidth().height(140.dp)) {
             for (at in 0..2) drawRect(line, Offset(0f, (size.height - 1) * at / 2), Size(size.width, 1f))
             val step = size.width / points.size.coerceAtLeast(1)

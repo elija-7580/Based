@@ -75,8 +75,9 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     private var pulled = false
     private var moving: Job? = null
 
-    fun send(name: String, vararg values: Any?) = bridge.call("bars", name, values.toList())
-    fun ask(name: String, vararg values: Any?, done: (JsonElement?) -> Unit) = bridge.call("bars", name, values.toList(), done)
+    // A tick just set is told first: after the way back nobody would hear it.
+    fun send(name: String, vararg values: Any?) { store.ticks.flush(); bridge.call("bars", name, values.toList()) }
+    fun ask(name: String, vararg values: Any?, done: (JsonElement?) -> Unit) { store.ticks.flush(); bridge.call("bars", name, values.toList(), done) }
 
     fun show(next: BarsState?) {
         val old = bars

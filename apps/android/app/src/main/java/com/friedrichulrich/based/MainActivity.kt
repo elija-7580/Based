@@ -188,7 +188,7 @@ class MainActivity : ComponentActivity() {
         bridge.tell("based:pair")
     }
 
-    override fun onPause() { super.onPause(); away = true }
+    override fun onPause() { super.onPause(); away = true; shell.store.ticks.flush() }
 
     override fun onResume() {
         super.onResume()

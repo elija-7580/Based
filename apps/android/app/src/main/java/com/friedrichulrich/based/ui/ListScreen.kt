@@ -52,6 +52,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -135,7 +136,7 @@ fun ListScreen(shell: Shell, page: String) {
     Box(Modifier.fillMaxSize()) {
         when {
             list == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Ring() }
-            list.layout == ListModel.Layout.Board && list.lanes == null -> Board(shell, name, list, entry, write, top, field)
+            list.layout == ListModel.Layout.Board && list.lanes == null -> Board(shell, name, list, entry, rev, write, top, field)
             list.layout == ListModel.Layout.Form && list.form != null -> QuestionScreen(shell, name, page, list.form) { top(list) }
             // Views with a frame of their own: the controls stay above it.
             list.layout == ListModel.Layout.Timeline || list.layout == ListModel.Layout.Board || list.layout == ListModel.Layout.Table && list.columns != null || list.layout == ListModel.Layout.Map && list.map != null -> Column(Modifier.padding(top = LocalRoom.current.top + 6.dp)) {
@@ -150,7 +151,11 @@ fun ListScreen(shell: Shell, page: String) {
                     else -> list.axis?.let { SpanChart(shell, list, it) }
                 }
             }
-            else -> CompositionLocalProvider(LocalRoom provides if (list.picks == null) LocalRoom.current else LocalRoom.current.let { Room(it.top, it.bottom + 60.dp) }) { ScreenList(shell, name, Part.list) {
+            else -> CompositionLocalProvider(LocalRoom provides if (list.picks == null) LocalRoom.current else LocalRoom.current.let { Room(it.top, it.bottom + 60.dp) }) {
+                val state = rememberLazyListState()
+                // Wanted from the bar far down in the list, the field stands out of sight: nothing would open and nothing could be written.
+                LaunchedEffect(entry, rev) { withFrameNanos {}; if (entry == TOP && state.layoutInfo.visibleItemsInfo.none { it.key == "entry" }) state.scrollToItem(1 + list.notes.orEmpty().size + if (list.month != null) 1 else 0) }
+                ScreenList(shell, name, Part.list, state) {
                 item("top") { top(list) }
                 list.notes?.forEach { note ->
                     item("note/" + note.id) { NoteCard(store, note, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).background(palette.card, CardShape).padding(16.dp)) { store.act(Part.list, "button", note.id, it.id) } }
@@ -213,13 +218,14 @@ private fun LazyListScope.group(shell: Shell, list: ListModel, section: Section,
 
 /** Its place in an order one can change. */
 internal fun orders(store: Store, list: ListModel, all: List<RowModel>, at: Int, group: String): List<Entry> = if (list.sortable != true) emptyList() else listOfNotNull(
-    all.getOrNull(at - 1)?.let { Entry("Move up", "arrow.up") { move(store, all[at], it.id, "before", group) } },
-    all.getOrNull(at + 1)?.let { Entry("Move down", "arrow.down") { move(store, all[at], it.id, "after", group) } },
+    all.getOrNull(at - 1)?.let { Entry("Move up", "arrow.up") { move(store, all[at], it.id, "before", group, group) } },
+    all.getOrNull(at + 1)?.let { Entry("Move down", "arrow.down") { move(store, all[at], it.id, "after", group, group) } },
 )
 
-private fun move(store: Store, row: RowModel, next: String, side: String, group: String) {
+/** `from`: with several options a row stands in several groups, so the workspace also hears which one it leaves. */
+private fun move(store: Store, row: RowModel, next: String, side: String, group: String, from: String) {
     store.haptics.play(Haptics.Kind.Medium)
-    store.act(Part.list, "move", row.id, next, side, group)
+    store.act(Part.list, "move", row.id, next, side, group, from)
 }
 
 @Composable
@@ -280,13 +286,15 @@ fun BoxScope.UndoNote(note: Undo?, undo: () -> Unit) {
 
 /** Columns side by side, the next one looks in from the edge. Held, a card goes to another column. */
 @Composable
-private fun Board(shell: Shell, name: String, list: ListModel, entry: String?, write: (String) -> Unit, top: @Composable (ListModel) -> Unit, field: @Composable (ListModel.Create, String, Modifier) -> Unit) {
+private fun Board(shell: Shell, name: String, list: ListModel, entry: String?, rev: Int, write: (String) -> Unit, top: @Composable (ListModel) -> Unit, field: @Composable (ListModel.Create, String, Modifier) -> Unit) {
     val store = shell.store
     val room = LocalRoom.current
     LaunchedEffect(shell.screen) { if (shell.screen == name) shell.scrolled = false }
     Column(Modifier.fillMaxSize().padding(top = room.top + 6.dp)) {
         top(list)
         val state = rememberLazyListState()
+        // From the bar the field opens in the first column.
+        LaunchedEffect(entry, rev) { if (entry == TOP) state.scrollToItem(0) }
         BoxWithConstraints(Modifier.weight(1f)) {
             val width = minOf(340.dp, maxWidth * 0.82f)
             LazyRow(Modifier.fillMaxSize(), state, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = rememberSnapFlingBehavior(state)) {
@@ -300,12 +308,14 @@ private fun Board(shell: Shell, name: String, list: ListModel, entry: String?, w
                             }
                             list.create?.let { SignButton("plus", it.label + " in " + section.title.orEmpty(), color = palette.quiet) { write(section.id) } }
                         }
-                        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = room.bottom + 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            val opens = entry == section.id || entry == TOP && section.id == list.sections.first().id
+                        val opens = entry == section.id || entry == TOP && section.id == list.sections.first().id
+                        val cards = rememberLazyListState()
+                        LaunchedEffect(opens, rev) { if (opens) cards.scrollToItem(0) }
+                        LazyColumn(Modifier.fillMaxSize(), cards, PaddingValues(start = 8.dp, end = 8.dp, bottom = room.bottom + 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             list.create?.takeIf { opens }?.let { item("entry") { field(it, if (entry == TOP) TOP else section.id, Modifier.background(palette.card, Tile)) } }
                             items(store.rows(section.rows).distinctBy { it.id }, { it.id }) { row ->
                                 BoardCard(store, row, Modifier.animateItem()) {
-                                    if (list.create == null) emptyList() else list.sections.filter { it.id != section.id }.map { other -> Entry("Move to " + other.title.orEmpty(), "arrow.right") { move(store, row, other.rows.lastOrNull()?.id ?: "", "after", other.id) } }
+                                    if (list.create == null) emptyList() else list.sections.filter { it.id != section.id }.map { other -> Entry("Move to " + other.title.orEmpty(), "arrow.right") { move(store, row, other.rows.lastOrNull { it.id != row.id }?.id ?: "", "after", other.id, section.id) } }
                                 }
                             }
                             if ((section.count ?: 0) > section.rows.size) item("more/" + section.rows.size) { More(store, Part.list) }
@@ -353,7 +363,7 @@ private fun GalleryCard(store: Store, row: RowModel, size: String, modifier: Mod
 
 @Composable
 private fun CoverView(store: Store, cover: Cover, modifier: Modifier) {
-    val image by produceState<ImageBitmap?>(null, cover.image) { value = cover.image?.let { picture(store, Part.list, it) } }
+    val image by produceState<ImageBitmap?>(null, cover.image) { value = cover.image?.let(::heldPicture); value = cover.image?.let { picture(store, Part.list, it) } }
     Box(modifier.background(cover.color?.let { palette.grounds[it] } ?: palette.well).clipToBounds(), Alignment.Center) {
         val seen = image
         when {
@@ -373,10 +383,20 @@ fun heldPicture(source: String): ImageBitmap? = pictures.get(source)
 suspend fun picture(store: Store, part: Part, source: String): ImageBitmap? {
     pictures.get(source)?.let { return it }
     // Files of the workspace come through it, anything else from its address.
-    val image = if (source.startsWith("https:") || source.startsWith("http:")) withContext(Dispatchers.IO) { runCatching { java.net.URL(source).openStream().use { it.readBytes() } }.getOrNull()?.let { small(it, 1600) } }
+    val image = if (source.startsWith("https:") || source.startsWith("http:")) withContext(Dispatchers.IO) { runCatching { fetched(source) }.getOrNull()?.let { small(it, 1600) } }
     else if (source.startsWith("data:")) withContext(Dispatchers.Default) { small(source, 1600) }
     else store.ask(part, "image", source).text?.let { withContext(Dispatchers.Default) { small(it, 1600) } }
     return image?.also { pictures.put(source, it) }
+}
+
+/** Any address can stand in a cover: one that never answers or never ends must not hold a thread or fill the memory. */
+private fun fetched(source: String): ByteArray? = java.net.URL(source).openConnection().run {
+    connectTimeout = 10_000; readTimeout = 20_000
+    getInputStream().use { from ->
+        val (all, piece) = java.io.ByteArrayOutputStream() to ByteArray(1 shl 16)
+        while (true) { val count = from.read(piece); if (count < 0) return@use all.toByteArray(); if (all.size() + count > 32 shl 20) return@use null; all.write(piece, 0, count) }
+        null
+    }
 }
 
 // Timeline
@@ -394,9 +414,10 @@ private fun SpanChart(shell: Shell, list: ListModel, axis: Axis) {
     fun limit(at: Float) = at.coerceIn(0f, maxOf(0f, whole - wide))
     fun now() = limit((axis.today - axis.from) * day - wide * 0.3f)
     var at by remember(axis.scale, axis.from) { mutableFloatStateOf(-1f) }
-    val seen = if (at < 0) now() else at
+    fun stands() = if (at < 0) now() else limit(at)
+    val seen = stands()
     fun x(on: Int) = (on.coerceIn(axis.from, axis.to + 1) - axis.from) * day - seen
-    val push = rememberScrollableState { by -> val next = limit(seen - by); val used = seen - next; at = next; used }
+    val push = rememberScrollableState { by -> val last = stands(); at = limit(last - by); last - at }
     Box(Modifier.fillMaxSize().padding(horizontal = 8.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp)).background(colors.card).scrollable(push, Orientation.Horizontal).drawBehind {
         wide = size.width
         axis.major.filter { it.day > axis.from }.forEach { drawRect(colors.raised, Offset(x(it.day), 0f), Size(1.dp.toPx(), size.height)) }
