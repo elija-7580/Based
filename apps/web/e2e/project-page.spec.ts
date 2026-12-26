@@ -111,6 +111,20 @@ test("Projektseite: Auftrag aus dem Eingabefeld steht ohne „For …:“ unter 
   await expect(d.getByTestId("project-now")).not.toContainText("For Launch:");
 });
 
+test("Projektseite: Escape schließt das Formular zum Vergeben auch, bevor sein Feld den Fokus hat", async ({ page }) => {
+  await openProject(page, "Launch");
+  const d = page.getByTestId("project-detail");
+  // Das nächste Bild kommt erst nach einer Weile, wie in Safari unter Last.
+  await page.evaluate(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback) => window.setTimeout(() => frame(callback), 600);
+  });
+  await page.keyboard.press("n");
+  await expect(d.getByTestId("team-assignment")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(d.getByRole("textbox", { name: "Tell Based about Launch" })).toBeVisible();
+});
+
 for (const theme of ["light", "dark"] as const) {
   for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
     test(`Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (${width} × ${height}, ${theme})`, async ({ page, browserName }) => {
