@@ -40,10 +40,19 @@ Seiten über die API.
 - Nichts wird gelöscht, weil es in Notion fehlt; ein voller Lauf meldet es. In Based Gelöschtes bleibt gelöscht.
 - Abweichungen zwischen ZIP, API und Based werden nie still verworfen: `missingInZip`, `editedAfterExport`,
   `onlyInZip`, `titleDiffers`, `conflict`, `unmatchedDatabase`, `danglingRelation`, `deletedInNotion`,
-  `unreadable`. Der Dialog zeigt je Art eine Zeile, „Copy report“ alle einzeln (ohne Token, ohne Inhalt).
+  `unreadable`, `linkedViews`. Der Dialog zeigt je Art eine Zeile, „Copy report“ alle einzeln (ohne Token, ohne Inhalt).
 - Nur der HTML-Export. „Markdown & CSV“ wird mit Erklärung abgelehnt (dafür bleibt der gewöhnliche ZIP-Import).
 - Netz- und Serverfehler brechen einen Lauf ab, statt ein lückenhaftes Ergebnis zu schreiben; „Continue“ macht
-  weiter. „Nicht gefunden / nicht geteilt“ ist eine Warnung.
+  weiter. „Nicht gefunden / nicht geteilt“ ist eine Warnung. Ausnahme: antwortet Notion nur auf die Ansichten einer
+  verknüpften Datenbank dauerhaft mit 5xx (und sonst normal), kommt dort eine Tabelle hin; im Bericht steht `linkedViews`.
+- Verknüpfte Datenbanken: gibt Notion die Ansichten bei einem erneuten Lauf nicht mehr her, bleiben Block und Ansichten in
+  Based stehen (`linkedViews`). Ein in Based auf eine andere Seite verschobener Block bleibt dort. Zeigt Notion denselben
+  Container auf zwei Seiten (synchronisierter Block), bekommt jede Seite ihren eigenen Block mit eigenen Ansichten.
+- Ein Filter wird nie enger als in Notion: lässt sich ein Teil nicht übertragen („ich“, unbekannte Person), fällt in einer
+  „und“-Gruppe die Bedingung weg, in einer „oder“-Gruppe die ganze Gruppe. Der Bericht nennt die Ansicht und die Anzahl.
+- Filtert oder sortiert eine verknüpfte Ansicht nach Erstell- oder Bearbeitungszeit und die Quelle hat dafür keine Spalte,
+  bekommt sie eine („Created time“, „Last edited time“), in allen Tabellen verborgen.
+- Blöcke aus dem ZIP tragen als Bearbeitungszeit die der Seite in Notion (der Export nennt keine je Block).
 - ZIP-Zeiten tragen keine Zeitzone. Als „nach dem Export geändert“ gilt deshalb alles, was später als 14 h vor
   der jüngsten Datei im ZIP bearbeitet wurde – lieber eine Seite zu viel über die API als ein veralteter Stand.
 - Der reine API-Import (ohne ZIP) ist unverändert der Rückfall.
@@ -76,7 +85,7 @@ Die Größe der Testwelt in `packages/core/test/fixtures/notion-exit.ts` beträg
 | Eingebettete und verknüpfte Datenbanken | Eigene Datenbank mit Ansichten. Verknüpfte Datenbanken zeigen dieselbe Quelle mit ihren eigenen Ansichten aus Notion: Name, Layout, Spalten, Filter samt Schnellfiltern, Sortierung und Gruppen. | Von Hand sortierte und ausgeblendete Gruppen sowie das Symbol einer Ansicht nennt die API nicht. „Diese Woche“ und „dieser Monat“ werden zu mitlaufenden Zeiträumen. Lässt sich eine Ansicht nicht lesen, erscheint eine Tabelle; unbekannte Zuordnungen stehen im Bericht. |
 | Toggle, Callout, Spalten, Embed | Aufklappbarer Inhalt, Hinweis, Spalten, Einbettungsadresse soweit im HTML erkennbar | Breiten und externe Darstellung kontrollieren. Ein eingebetteter Dienst bleibt extern. |
 | Reiter (Tabs) | Je Reiter ein Toggle mit Namen und vollem Inhalt (Weg über die API) | Based hat keinen Reiter-Block. Knöpfe („Button“) gibt die API nicht heraus. |
-| Links auf Notion-Seiten | Führen zur Seite in Based, auch von `app.notion.com`. Ziele außerhalb des Imports bleiben Links zu Notion. | Seiten, die erst später geteilt werden, brauchen einen neuen vollen Lauf. |
+| Links auf Notion-Seiten | Führen zur Seite in Based, auch von `app.notion.com`. Ziele außerhalb des Imports behalten ihre Notion-Adresse samt Anker und `?v=`. Dateiadressen (`file.notion.so`, signierte Bilder) sind keine Seitenlinks. | Seiten, die erst später geteilt werden, brauchen einen neuen vollen Lauf. |
 | Synchronisierter Block | HTML kann nur eine Textkopie enthalten. Die API kennt teilweise die Quelle. | Synchronisierung zwischen Kopien nicht voraussetzen. |
 | Kommentare, Vorlagen | Im HTML sichtbarer Text kann im Seiteninhalt stehen. | Keine Übernahme als Diskussion mit Autor, Antworten und Status. Keine ausführbaren Datenbankvorlagen. Wichtige Diskussionen sichern und Vorlagen neu anlegen. |
 
@@ -117,6 +126,7 @@ node scripts/notion-import/bin/view.mjs --out ~/Notion-Test --open              
 
 - Ändert sich eine Seite in Notion, setzt der nächste Lauf ihren Inhalt neu ein. Die Ansichten verknüpfter Datenbanken
   darauf bleiben dabei so, wie sie in Based stehen; Änderungen an diesen Ansichten in Notion kommen nicht nach.
+- Seiten, die nur im Export stehen (`onlyInZip`), haben keine Notion-Zeiten; sie zeigen den Zeitpunkt des Imports.
 - ZIP-Dateien, die in Notion an einer Seite hängen, bleiben Anhänge und werden nicht ausgepackt.
 - Die Reihenfolge von Unterseiten ist bis zum Laden des Elterninhalts vorläufig (nach Erstellzeit).
 - Die Reihenfolge der obersten Seiten kennt weder die API noch der Dateiname; sie kommen in Suchreihenfolge.
