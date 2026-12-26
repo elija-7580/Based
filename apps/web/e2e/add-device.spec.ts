@@ -166,6 +166,51 @@ test("benutzt ein zweites Gerät denselben Code, wird keines verbunden", async (
   const claim = () => fetch(serverURL + "/pairing/claim", { method: "POST", body: JSON.stringify({ code }) });
   expect((await claim()).status).toBe(200);
   expect((await claim()).status).toBe(410);
-  await expect(page.getByText(/^Two devices used this code/)).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/^This code was used twice/)).toBeVisible({ timeout: 10_000 });
   await expect(panel).toHaveCount(0);
+});
+
+test("ein kurzer Netzausfall beendet die Kopplung auf keiner Seite", async ({ page, playwright, browserName, baseURL }) => {
+  test.setTimeout(90_000);
+  const panel = await connected(page);
+  const device = await newDevice({ playwright, browserName, baseURL }, { phone: false });
+  let dropped = 0;
+  await device.route("**/pairing/redeem", (route) => (dropped++ < 2 ? route.abort() : route.continue()));
+  await device.getByLabel("Server address or pairing link").fill(serverURL);
+  await device.getByLabel("Code or device token").fill((await panel.getByTestId("pair-short-code").textContent())!);
+  await device.getByRole("button", { name: "Connect", exact: true }).click();
+  const number = await shown(device);
+  await expect.poll(() => dropped, { timeout: 10_000 }).toBeGreaterThan(2);
+  // Die Bestätigung kommt an, nur ihre Antwort nicht.
+  await page.route("**/pairing/approve", async (route) => { await route.fetch(); await route.abort(); });
+  await panel.getByRole("button", { name: number, exact: true }).click();
+  await expect(device.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 25_000 });
+  await expect(page.getByText(/ is connected\.$/)).toBeVisible({ timeout: 15_000 });
+});
+
+test("nach einem verbrauchten Code ist das Feld frei für den nächsten", async ({ page, playwright, browserName, baseURL }) => {
+  test.setTimeout(60_000);
+  const panel = await connected(page);
+  const device = await newDevice({ playwright, browserName, baseURL }, { phone: false });
+  await device.getByLabel("Server address or pairing link").fill(serverURL);
+  await device.getByLabel("Code or device token").fill((await panel.getByTestId("pair-short-code").textContent())!);
+  await device.getByRole("button", { name: "Connect", exact: true }).click();
+  await shown(device);
+  await panel.getByRole("button", { name: "None of these" }).click();
+  await expect(device.getByRole("alert")).toHaveText(/Get a new code/, { timeout: 10_000 });
+  await expect(device.getByLabel("Code or device token")).toHaveValue("");
+});
+
+test("älterer Server ohne Stand der Kopplung: die Zahl wird getippt", async ({ page, playwright, browserName, baseURL }) => {
+  test.setTimeout(90_000);
+  await page.route("**/pairing/status", (route) => route.fulfill({ status: 404, headers: { "Access-Control-Allow-Origin": "*" }, json: {} }));
+  const panel = await connected(page);
+  const device = await newDevice({ playwright, browserName, baseURL }, { phone: false });
+  await device.getByLabel("Server address or pairing link").fill(serverURL);
+  await device.getByLabel("Code or device token").fill((await panel.getByTestId("pair-short-code").textContent())!);
+  await device.getByRole("button", { name: "Connect", exact: true }).click();
+  await panel.getByLabel("Code from new device").fill(await shown(device));
+  await panel.getByRole("button", { name: "Approve device" }).click();
+  await expect(device.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 25_000 });
+  await expect(page.getByText("Approved. Check that the new device is connected.")).toBeVisible({ timeout: 10_000 });
 });

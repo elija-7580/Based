@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
 import { isInvitation, parsePairingLink } from "../shell/pairing.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
-import { assertEmptyDevice, inspectWorkspace, joinTarget } from "../shell/join.js";
+import { assertEmptyDevice, inspectWorkspace, joinTarget, PairingUnreachable } from "../shell/join.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn } from "../shell/account.js";
 import { isMemberSession, joinWithCode, openAsMember } from "../shell/members.js";
 import { startCompanySignIn } from "../shell/companySignIn.js";
@@ -97,7 +97,11 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       } else {
         let target = { url, token };
         if (isInvitation(token)) {
-          target = await pairing.redeem(target);
+          target = await pairing.redeem(target).catch((e: unknown) => {
+            // The code is spent or wrong: make room for a new one instead of a Connect button that cannot work.
+            if (!(e instanceof PairingUnreachable)) { setToken(""); setChosen(true); }
+            throw e;
+          });
           // Keep the issued token in this screen if the network drops or storage fails. A retry must not redeem twice.
           setToken(target.token);
         }
@@ -121,7 +125,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         <h1 className="t-title">{join ? "Open your workspace" : "Where do you want to start?"}</h1>
         <p className="t-desc welcome-lead">{join
           ? ticket ? "Check the server address. Connect only if you created this invitation on your other device."
-            : mode === "account" ? "Sign in with the account on your Based server."
+            : mode === "account" ? "Sign in with the account on your Based server. If your other device shows a short code, choose Use a code."
             : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once."
             : mode === "invite" ? "Enter the code you got from the person who manages this workspace, and choose your password. The code works once."
             : "On a device that already has your workspace, open Settings, Sync & server, and choose Add device. Scan the code it shows, or type its address and short code here."

@@ -110,6 +110,8 @@ export function ScanPairing({ onLink, disabled }: { onLink(value: string): void;
     void start().catch(unavailable);
     return () => { stop(); document.removeEventListener("visibilitychange", hidden); };
   }, [open, disabled]);
+  // The camera starts only after a press on Scan, so it must not come back by itself when a failed attempt ends.
+  useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
   const paste = async () => {
     setReading(true);
     setError("");

@@ -43,6 +43,8 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
   const [claim, setClaim] = useState<Claim>();
   /** Bestätigt, das Gerät holt gerade seinen Schlüssel. */
   const [approved, setApproved] = useState(false);
+  /** Älterer Server ohne `/pairing/status`: er meldet das neue Gerät nicht, also steht das Zahlenfeld gleich da. */
+  const [blind, setBlind] = useState(false);
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -120,7 +122,7 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
       setLeft(seconds);
       if (seconds || done) return;
       if (approved) return finish("The device did not finish connecting. Check the list below and try again.");
-      if (claim || document.hidden || renewals.current >= RENEWALS) return finish("The code expired. Nothing was connected.");
+      if (claim || blind || document.hidden || renewals.current >= RENEWALS) return finish("The code expired. Nothing was connected.");
       done = true;
       renewals.current += 1;
       void renew.current(true);
@@ -133,11 +135,12 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
           actions.current.onChange?.();
           return finish("Approved. Check that the new device is connected.");
         }
+        if (r.status === 404) return setBlind(true);
         // Abgelaufen meldet auch die Uhr oben, sie holt dann einen neuen Code.
         if (r.status === 410 && invite.until - Date.now() > 3000) return finish("This code is no longer active. Nothing was connected.");
         const data = r.ok ? await r.json() as { state?: string; name?: unknown; choices?: unknown } : undefined;
         if (done) return;
-        if (data?.state === "reused") return finish("Two devices used this code, so nothing was connected. Make sure nobody else can see your screen, then try again.");
+        if (data?.state === "reused") return finish("This code was used twice, so nothing was connected. If that was not you, make sure nobody else can see your screen. Then try again.");
         if (data?.state === "claimed" && !claim) {
           setNote("");
           return setClaim({
@@ -145,6 +148,8 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
             ...(Array.isArray(data.choices) && data.choices.every((c) => typeof c === "string") ? { choices: data.choices as string[] } : {}),
           });
         }
+        // Bestätigt, aber die Antwort darauf ging verloren.
+        if ((data?.state === "approved" || data?.state === "issued") && !approved) return setApproved(true);
         if (data?.state === "issued" || data?.state === "connected") {
           if (!issued) actions.current.onChange?.();
           issued = true;
@@ -158,12 +163,16 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
     };
     timer = setTimeout(() => void progress(), 1000);
     return () => { done = true; clearTimeout(timer); clearInterval(tick); };
-  }, [invite, claim, approved]);
+  }, [invite, claim, approved, blind]);
 
   const browserLink = invite ? webPairingLink(location.href, address, invite.ticket) : undefined;
   const link = invite ? (web && browserLink ? browserLink : pairingLink(address, invite.ticket)) : "";
   const qr = useMemo(() => { try { return link ? qrDataURL(link) : undefined; } catch { return undefined; } }, [link]);
   const time = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+
+  const numberField = <BasedField label="Code from new device" inputMode="numeric" autoComplete="off" disabled={busy} value={typed}
+    onEnter={() => { if (/^\d{6}$/.test(typed)) void choose(typed, false); }} onChange={(v) => setTyped(v.replace(/\D/g, "").slice(0, 6))} />;
+  const approve = <BasedButton label="Approve device" variant="primary" disabled={!/^\d{6}$/.test(typed)} busy={busy} onClick={() => void choose(typed, false)} />;
 
   return <div className="add-device-box">
     {!invite ? <Row label="Add a device" hint="Scan a code with your phone or tablet. On a computer, type a short code instead.">
@@ -179,17 +188,16 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
         </div>
         {claim.choices ? <div className="add-device-numbers" role="group" aria-label="Number on the new device">
           {claim.choices.map((c) => <BasedButton key={c} label={c} size="lg" disabled={busy} onClick={() => void choose(c, true)} />)}
-        </div> : <BasedField label="Code from new device" inputMode="numeric" autoComplete="off" disabled={busy} value={typed}
-          onEnter={() => { if (/^\d{6}$/.test(typed)) void choose(typed, false); }} onChange={(v) => setTyped(v.replace(/\D/g, "").slice(0, 6))} />}
+        </div> : numberField}
         <div className="add-device-actions">
-          {claim.choices ? null : <BasedButton label="Approve device" variant="primary" disabled={!/^\d{6}$/.test(typed)} busy={busy} onClick={() => void choose(typed, false)} />}
+          {claim.choices ? null : approve}
           <BasedButton label={claim.choices ? "None of these" : "Cancel"} variant="ghost" disabled={busy} onClick={() => cancel("Nothing was connected.")} />
         </div>
       </> : <div className="add-device-code">
         {qr ? <img className="tailnet-qr" src={qr} alt="QR code for the new device" width={224} height={224} /> : null}
         <div className="add-device-text">
           <strong className="t-section">Scan with the new device</strong>
-          <p className="t-desc">{web && browserLink ? "Use its camera. Based opens in the browser." : "Use its camera, or open Based there and choose Open an existing workspace, then Scan QR code."}</p>
+          <p className="t-desc">{web && browserLink ? "Use its camera. Based opens in the browser." : "If the Based app is installed there, use its camera. Or open Based and choose Open an existing workspace, then Scan QR code."}</p>
           {browserLink ? <BasedSwitcher label="Open in" value={web ? "web" : "app"} items={[{ id: "app", label: "Based app" }, { id: "web", label: "Browser" }]} onChange={(id) => setWeb(id === "web")} /> : null}
           {invite.code ? <dl className="add-device-typed" data-testid="pair-typed">
             <dt className="t-desc">No camera? Type this in Based on the new device.</dt>
@@ -197,7 +205,9 @@ export function AddDevice({ address, access, onChange }: { address: string; acce
             <dd className="add-device-short" data-selectable="" data-testid="pair-short-code">{invite.code}</dd>
           </dl> : null}
           {loopbackAddress(address) ? <p className="t-desc" data-testid="pair-loopback">This address points to {hostOf(address)}, which only works on this computer. To add a phone, connect this device through the server’s network address first.</p> : null}
+          {blind ? numberField : null}
           <div className="add-device-actions">
+            {blind ? approve : null}
             <BasedButton label="Copy link" onClick={async () => { setNote(await copyText(link) ? "Link copied. It works once." : "Could not copy the link. Scan the code instead."); }} />
             <BasedButton label="Cancel" variant="ghost" disabled={busy} onClick={() => cancel()} />
             <span className="t-meta">Works once · {time}</span>

@@ -32,6 +32,9 @@ export async function inspectWorkspace(input: SyncConfig, request = fetch): Prom
   return config;
 }
 
+/** The server did not answer. The invitation may still be good, so the caller can keep it for another try. */
+export class PairingUnreachable extends Error {}
+
 export async function redeemPairing(input: SyncConfig, showCode: (code: string) => void, signal: AbortSignal, request = fetch, name?: string): Promise<SyncConfig> {
   const { url, token } = joinTarget(input);
   const ticket = /^bdp_[\w-]+$/.test(token);
@@ -41,7 +44,7 @@ export async function redeemPairing(input: SyncConfig, showCode: (code: string) 
     const response = await request(url + "/pairing/" + path, {
       method: "POST", redirect: "error", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal,
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(value),
-    }).catch(() => { throw new Error("Could not reach the server. Check the address and network, then create a fresh link."); });
+    }).catch(() => { throw new PairingUnreachable("Could not reach the server. Check the address and network, then try again."); });
     if (response.status === 404) throw new Error("This server does not support pairing. Update the server first.");
     if (response.status === 429) throw new Error("Too many attempts. Wait 15 minutes and try again.");
     if (!response.ok) throw new Error(path === "claim" ? "This code is wrong, expired or already used. Get a new one on your other device." : "Pairing stopped. Get a new code on your other device.");
@@ -54,8 +57,10 @@ export async function redeemPairing(input: SyncConfig, showCode: (code: string) 
   signal.throwIfAborted();
   showCode(claim.code);
   for (;;) {
-    const response = await post("redeem", { receipt: claim.receipt });
-    if (response.status === 202) {
+    // A short network drop must not end the pairing: the receipt exists only here, and claiming the same code again would
+    // look like a second device. The caller's signal limits the wait.
+    const response = await post("redeem", { receipt: claim.receipt }).catch((e: unknown) => { if (e instanceof PairingUnreachable) return undefined; throw e; });
+    if (!response || response.status === 202) {
       signal.throwIfAborted();
       await new Promise<void>((resolve, reject) => {
         const abort = () => { clearTimeout(timer); reject(signal.reason); };

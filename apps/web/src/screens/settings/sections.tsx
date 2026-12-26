@@ -326,7 +326,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
                   company.start(server, () => startCompanySignIn(server));
                 }} /> : null}
                 {signingIn && url.trim() ? <BasedButton label={recover ? "Back to sign in" : "Forgot password?"} variant="ghost" type="button" disabled={saving} onClick={() => { setRecover(!recover); setPassword(""); setError(undefined); }} /> : null}
-                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => { setByAccount(!signingIn); setChosen(true); setRecover(false); setError(undefined); }} /> : null}
+                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a code or token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => { setByAccount(!signingIn); setChosen(true); setRecover(false); setError(undefined); }} /> : null}
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
