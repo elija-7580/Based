@@ -134,6 +134,7 @@ private fun Screen(shell: Shell, name: String) {
         name == "inbox" -> InboxScreen(shell)
         name == "search" -> SearchScreen(shell)
         name == "calendar" -> CalendarScreen(shell)
+        name == "graph" -> GraphScreen(shell)
         name.startsWith("list:") -> ListScreen(shell, id)
         name.startsWith("page:") -> PageScreen(shell, id)
         name.startsWith("thread:") -> ThreadScreen(shell, id)
@@ -215,7 +216,7 @@ private fun TopBar(shell: Shell, bars: BarsState) {
             }
             else -> {
                 Way(shell, bars.back)
-                val shows = if (bars.screen == null) bars.showsTitle else shell.scrolled || Shell.isChat(bars.screen)
+                val shows = if (bars.screen == null) bars.showsTitle else shell.scrolled || Shell.isChat(bars.screen) || bars.screen == "graph"
                 Words(if (shows) shell.store.heading(bars.screen) ?: bars.title else "", Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() }, Type.body.semi(), lines = 1)
                 Actions(shell, bars)
             }
