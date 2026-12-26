@@ -168,7 +168,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setByAccount(true); }), 400);
     return () => { live = false; clearTimeout(timer); };
   }, [connected, ticket, chosen, saving, typedToken, url]);
-  const signingIn = byAccount && !ticket && !connected;
+  /** Ein getippter Link steht noch als Text da: Bis „Connect“ ihn liest, fragt hier nichts nach Zugangsdaten. */
+  const typed = !connected && linkLike(url);
+  const signingIn = byAccount && !ticket && !typed && !connected;
   const second = useSecondFactor();
   const companyName = useCompanyLabel(url, signingIn && !recover);
   const signedIn = (device: { url: string; token: string }) => {
@@ -363,7 +365,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             {second.field({ disabled: saving })}
           </> : null}
           {company.error ? <p role="alert" className="dialog-error">{company.error}</p> : null}
-          {!signingIn && (!ticket || byHand) && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={(v) => { setToken(v); setByHand(true); }} hint="The short code under Add device on your other device works too." /> : null}
+          {!signingIn && !typed && (!ticket || byHand) && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={(v) => { setToken(v); setByHand(true); }} hint="The short code under Add device on your other device works too." /> : null}
           <HStack gap={2} wrap="wrap" vAlign="center">
             {connected ? (
               <>
@@ -372,7 +374,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
               </>
             ) : (
               company.waiting ? <BasedButton label="Cancel" variant="ghost" type="button" disabled={company.busy} onClick={company.cancel} /> : !pairing.code ? <>
-                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || !linkLike(url) && (signingIn ? !login.trim() || !password || (recover && !code.trim()) || second.missing : !token.trim())} />
+                <BasedButton label={!signingIn ? "Connect" : recover ? "Reset password" : "Sign in"} variant="primary" type="submit" busy={saving} disabled={!url.trim() || !typed && (signingIn ? !login.trim() || !password || (recover && !code.trim()) || second.missing : !token.trim())} />
                 {signingIn && companyName ? <BasedButton label={`Sign in with ${companyName}`} type="button" disabled={saving || company.busy} onClick={() => {
                   setError(undefined);
                   let server: string;
@@ -380,7 +382,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
                   company.start(server, () => startCompanySignIn(server));
                 }} /> : null}
                 {signingIn && url.trim() ? <BasedButton label={recover ? "Back to sign in" : "Forgot password?"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(recover ? "account" : "recover")} /> : null}
-                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a code or token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(signingIn ? "token" : "account")} /> : null}
+                {!ticket && !typed && url.trim() ? <BasedButton label={signingIn ? "Use a code or token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(signingIn ? "token" : "account")} /> : null}
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
