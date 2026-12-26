@@ -1,7 +1,7 @@
 // BSD-155: Menü einer Property (Spaltenkopf): umbenennen, Typ ändern (mit Verlust-Warnung über
 // conversionLoss), Einstellungen je Typ (Optionen, Zahlformat, Formel, Relation, Rollup, Datum, ID),
 // sortieren, filtern, gruppieren, verstecken, duplizieren, löschen.
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import {
   ADDABLE_PROPERTY_TYPES, CALCULATION_LABELS, ENUMS, Formula, NUMBER_FORMAT_LABELS, NUMBER_FORMATS, PROPERTY_TYPE_LABELS, addOption, addProperty,
   changePropertyType, conversionLoss, deleteOption, deleteProperty, duplicateProperty, filledCellCount, makeRelationTwoWay, plainText,
@@ -308,18 +308,38 @@ function DescriptionField({ p }: { p: PropertySchema }) {
   );
 }
 
-/** „+“ im Tabellenkopf: Typ wählen → Property anlegen (sichtbar in dieser Ansicht) → Menü der neuen Property. */
+/** „+“ im Tabellenkopf: Typ wählen → Property anlegen (sichtbar in dieser Ansicht) → Name (und Einstellungen) der neuen. */
 const NEEDS_SETUP = new Set(["relation", "rollup", "formula"]);
+
+/** Name der gerade angelegten Property, ganz markiert: Tippen ersetzt „Number“, Enter schließt. */
+function NewName({ id, onDone }: { id: string; onDone: () => void }) {
+  const { store, db } = useDB();
+  const p = db.properties.find((x) => x.id === id);
+  const [typed, setTyped] = useState<string>();
+  // Übernommen wird beim Verlassen des Popovers, auch durch Klick daneben oder Escape (wie im Menü der Property).
+  const last = useRef<string>(undefined);
+  last.current = typed;
+  useEffect(() => () => { const t = last.current; if (t?.trim() && store.databases.get(db.id)?.properties.some((x) => x.id === id)) renameProperty(store, db.id, id, t); }, [store, db.id, id]);
+  return p ? (
+    <div className="dbui-option-field">
+      <span className="dbui-menu-icon" aria-hidden><Icon name={PROPERTY_ICONS[p.type] ?? "text"} /></span>
+      <input className="dbui-input bare" aria-label="Property name" value={typed ?? p.name} onFocus={(e) => e.currentTarget.select()} onChange={(e) => setTyped(e.target.value)}
+        onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) { e.preventDefault(); onDone(); } }} />
+    </div>
+  ) : null;
+}
 
 export function AddPropertyMenu({ view, anchor, onClose, onAdded }: { view: DatabaseView; anchor: Anchor; onClose: () => void; onAdded?: (id: string) => void }) {
   const { store, db } = useDB();
-  // Relation, Rollup und Formel sind ohne Einstellung leer: nach dem Anlegen gleich die Einstellungen zeigen.
+  // 26. 12.: Nach dem Anlegen steht der Name zum Tippen bereit. Vorher ging der Fokus in die Tabelle, und wer den Namen
+  // der Spalte gleich tippte, überschrieb damit den Namen der ersten Zeile.
+  // Relation, Rollup und Formel sind ohne Einstellung leer: dort stehen darunter gleich die Einstellungen.
   const [added, setAdded] = useState<{ id: string; type: string } | null>(null);
   if (added) {
     return (
       <Popover key="setup" anchor={anchor} onClose={onClose} className="dbui-property-menu" label={`New ${PROPERTY_TYPE_LABELS[added.type] ?? "property"}`}>
-        <MenuLabel>{PROPERTY_TYPE_LABELS[added.type] ?? "Property"}</MenuLabel>
-        <LiveConfig id={added.id} />
+        <NewName id={added.id} onDone={onClose} />
+        {NEEDS_SETUP.has(added.type) && <LiveConfig id={added.id} />}
       </Popover>
     );
   }
@@ -329,7 +349,7 @@ export function AddPropertyMenu({ view, anchor, onClose, onAdded }: { view: Data
       <TypeMenu onPick={(type) => {
         const id = addProperty(store, db.id, PROPERTY_TYPE_LABELS[type] ?? "Property", type, { showIn: view.id });
         if (id) onAdded?.(id);
-        if (id && NEEDS_SETUP.has(type)) setAdded({ id, type });
+        if (id) setAdded({ id, type });
         else onClose();
       }} />
     </Popover>

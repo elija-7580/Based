@@ -140,6 +140,7 @@ export {
   ADDABLE_PROPERTY_TYPES, CALCULATION_LABELS, FILTER_OP_LABELS, NUMBER_FORMAT_LABELS, NUMBER_FORMATS, PROPERTY_TYPE_LABELS,
   READ_ONLY_TYPES, RELATIVE_DATE_LABELS, calculationOptions, calculationText, formatDateCell, formatDateShort, formatNumber, formatValue, percentShown,
 } from "./query/display.js";
+export { plainDecimal } from "./query/value.js";
 export { changeAffects, databaseDependencies, watchDatabase } from "./query/dependencies.js";
 export { DEFAULT_GEOCODER, geocodeURL, lookupAddress, parseGeocode, tileURL, validateTiles, visibleTiles } from "./query/geocode.js";
 export type { GeocodeHit, GeocoderConfig, TileConfig } from "./query/geocode.js";

@@ -935,7 +935,7 @@ function PageMenu({ pos, onClose, onHistory, outline, options, actions, board }:
  * abgeschnitten zu werden. Enter beendet die Eingabe (kein Zeilenumbruch im Titel).
  */
 /** Fokus in den Text der Seite geben (Ereignis „bx:focus“ des Editors). `false`: kein Editor da oder nicht übernommen. */
-function intoBody(from: Element, detail: { at: "start" | "end"; insert?: boolean; text?: string }): boolean {
+function intoBody(from: Element, detail: { at: "start" | "end"; insert?: boolean; text?: string; title?: { full: string; before: string }; titled?: boolean }): boolean {
   const host = from.closest(".page")?.querySelector(".page-body .bx2-editor");
   return host ? !host.dispatchEvent(new CustomEvent("bx:focus", { cancelable: true, detail })) : false;
 }
@@ -1065,10 +1065,12 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
             const table = el.closest(".page-database")?.querySelector<HTMLElement>('.shell-database.full [data-row-entry-start]');
             if (table && !table.dispatchEvent(new Event("dbui:enter", { cancelable: true }))) return;
             const before = value.slice(0, el.selectionStart), after = readOnly ? "" : value.slice(el.selectionEnd);
-            if (!intoBody(el, { at: "start", insert: true, text: after })) el.blur();
-            else if (!readOnly && before !== value) {
+            const split = !readOnly && before !== value;
+            const detail: Parameters<typeof intoBody>[1] = { at: "start", insert: true, text: after, ...(split && !conflict ? { title: { full: value, before } } : {}) };
+            if (!intoBody(el, detail)) el.blur();
+            else if (split) {
               setValue(before);
-              if (!conflict) rename(before, value);
+              if (!conflict && !detail.titled) rename(before, value);
             }
           } else if (e.key === "ArrowDown" && !e.shiftKey && onLastLine(el) && intoBody(el, { at: "start" })) e.preventDefault();
         }}

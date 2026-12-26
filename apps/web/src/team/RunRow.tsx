@@ -12,6 +12,7 @@ import { BasedButton, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ModelName } from "../connections/ConnectionIcon.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
+import { WrittenPages } from "../home/WrittenPages.js";
 import { AgentText } from "../components/AgentText.js";
 import { clock, useNow } from "../home/hooks.js";
 import { RunApproval } from "../home/RunApproval.js";
@@ -91,6 +92,7 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
       <span className="task-actions">
         {retryable ? <BasedButton label="Retry" variant="secondary" onClick={retry} /> : null}
         {!finished && writable ? <BasedButton label="Stop" variant="secondary" onClick={stop} /> : null}
+        {finished ? <WrittenPages client={client} run={d.run} skip={r.taskRowID} onOpen={(id) => go({ name: "page", id })} /> : null}
         {r.chatID && finished ? <BasedButton label="Open transcript" variant="ghost" onClick={transcript} /> : null}
         {r.planID ? <BasedButton label="Open plan" variant="ghost" onClick={() => go({ name: "team", plan: r.planID! })} /> : null}
         <BasedButton label="Full log" variant="ghost" ariaLabel="Open the full log of this run" onClick={() => go({ name: "agent", id: runID, log: true })} />
