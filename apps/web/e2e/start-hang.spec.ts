@@ -63,11 +63,10 @@ test("IndexedDB antwortet nie: die App zeichnet sofort, öffnet die Daten und ne
 test("Der Code der Leiste am Handy bleibt im Netz hängen: die App zeichnet trotzdem und ist bedienbar", async () => {
   const page = await tab();
   await page.setViewportSize({ width: 402, height: 874 });
-  await seed(page);
+  // Schon beim ersten Laden anhalten: Nach einem Neuladen nimmt WebKit den Code aus seinem Speicher, ohne zu fragen.
   let held = 0;
   await ctx.route(/PhoneBar-[^/]*\.js/, () => { held++; });
-  await page.reload();
-  await ready(page);
+  await seed(page);
   await expectMine(page);
   expect(held).toBeGreaterThan(0);
   await expect(page.locator(".panel")).toBeVisible();
