@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // @vitest-environment jsdom
-// Was sich nicht zurücknehmen lässt: Zugang widerrufen trifft genau ein Gerät und meldet ein Scheitern, ein Backup kommt
+// Was sich nicht zurücknehmen lässt: Zugang widerrufen fragt genau einmal und meldet ein Scheitern, ein Backup kommt
 // nur aus dem Ordner und dem Stand zurück, nach dem gefragt wurde.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { mountView } from "../test/dom.js";
@@ -37,13 +37,19 @@ const dialog = () => document.querySelector<HTMLElement>("[role=alertdialog][ope
 const inDialog = (label: string) => [...dialog()!.querySelectorAll("button")].find((b) => b.textContent?.trim() === label)!.click();
 const text = () => document.body.textContent ?? "";
 
-test("lokales Gerät: Widerrufen geht einmal an genau dieses Gerät, ein Fehler bleibt sichtbar und das Gerät in der Liste", async () => {
+test("lokales Gerät: Abbrechen schickt nichts, ein Fehler bleibt sichtbar und das Gerät in der Liste", async () => {
   vi.spyOn(ls, "devices").mockResolvedValue([{ id: "p1", name: "Old phone", createdAt: 1 }]);
   const remove = vi.spyOn(ls, "removeDevice").mockRejectedValue(new Error("403"));
   view = mountView(<TailnetGroup />);
   await vi.waitFor(() => expect(byName("Revoke Old phone")).toBeTruthy());
+  byName("Revoke Old phone")!.click();
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("Old phone will lose server access"));
+  inDialog("Cancel");
+  await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(remove).not.toHaveBeenCalled();
   byName("Revoke Old phone")!.click();
+  await vi.waitFor(() => expect(dialog()).toBeTruthy());
+  inDialog("Revoke");
   await vi.waitFor(() => expect(text()).toContain("Could not revoke access for Old phone"));
   expect(remove).toHaveBeenCalledExactlyOnceWith("p1");
   expect(byName("Revoke Old phone")).toBeTruthy();
@@ -69,7 +75,7 @@ test("lokaler Server: ein abgelehntes Widerrufen und eine abgelehnte Liste sind 
   } finally { real.state = before; }
 });
 
-test("KI-Apps: dieses Gerät kann sich nicht selbst widerrufen, bei anderen trifft es genau das gewählte", async () => {
+test("KI-Apps: dieses Gerät kann sich nicht selbst widerrufen, andere fragen vorher", async () => {
   const cfg = { url: "https://demo.example", token: "synthetic" };
   vi.spyOn(syncConfig, "get").mockReturnValue(cfg);
   const deleted: string[] = [];
@@ -81,9 +87,14 @@ test("KI-Apps: dieses Gerät kann sich nicht selbst widerrufen, bei anderen trif
   view = mountView(<ConnectAIAppsDialog open initialTarget="server" onClose={() => undefined} onOpenSync={() => undefined} />);
   await vi.waitFor(() => expect(byName("Revoke Codex")).toBeTruthy());
   expect(byName("Revoke This laptop")).toBeUndefined();
-  expect(byName("Revoke Other laptop")).toBeTruthy();
+  byName("Revoke Other laptop")!.click();
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("owner access"));
+  inDialog("Cancel");
+  await vi.waitFor(() => expect(dialog()).toBeNull());
   expect(deleted).toEqual([]);
   byName("Revoke Codex")!.click();
+  await vi.waitFor(() => expect(dialog()?.textContent).toContain("must be set up again"));
+  inDialog("Revoke");
   await vi.waitFor(() => expect(deleted).toEqual(["https://demo.example/devices/mcp-1"]));
 });
 
