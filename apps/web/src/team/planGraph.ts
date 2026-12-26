@@ -73,8 +73,9 @@ export function planBudgetView(plan: Rec<AgentPlanData>, runs: readonly Rec<RunD
  * `undefined`. 0 entfernt das Budget wie leer.
  */
 export function parseEuro(text: string): number | null | undefined {
+  if (!text.trim()) return null;
   const t = text.trim().replace(/^€\s*|\s*€$/g, "").replace(/\s/g, "");
-  if (!t) return null;
+  if (!t) return undefined; // nur ein „€“: angefangen, nicht „kein Budget“
   if (!/^\d+([.,]\d{1,2})?$/.test(t)) return undefined;
   const n = Number(t.replace(",", "."));
   return n > 0 ? Math.round(n * 100) / 100 : null;
@@ -215,8 +216,28 @@ export interface GraphLayout {
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
-export function layoutGraph(cols: readonly PlanColumn[]): GraphLayout {
-  const { tileW, tileH, colGap, rowGap, head } = GRID;
+/** Schmaler wird eine Kachel nicht: darunter bliebe vom Titel eines Schritts zu wenig. */
+const MIN_TILE_W = 36;
+
+/**
+ * Kachelbreite, mit der alle Wellen in `room` Rastereinheiten passen (Astra, 26.12.2026, Befund 62). Geht das nicht,
+ * behalten die Kacheln ihre volle Breite, und man geht mit Knöpfen durch die Wellen.
+ */
+export function fitTileW(waves: number, room: number | undefined): number {
+  if (!waves || !room) return GRID.tileW;
+  const w = Math.floor((room - (waves - 1) * GRID.colGap) / waves);
+  return w < MIN_TILE_W ? GRID.tileW : Math.min(GRID.tileW, w);
+}
+
+/** Welche Wellen bei diesem Rollstand ganz zu sehen sind (Rastereinheiten), ab 0; mindestens eine. */
+export function wavesInView(waves: number, tileW: number, left: number, room: number): { first: number; last: number } {
+  const step = tileW + GRID.colGap;
+  const first = Math.min(Math.max(0, waves - 1), Math.max(0, Math.ceil((left - 1) / step)));
+  return { first, last: Math.min(waves - 1, Math.max(first, Math.floor((left + room - tileW + 1) / step))) };
+}
+
+export function layoutGraph(cols: readonly PlanColumn[], tileW: number = GRID.tileW): GraphLayout {
+  const { tileH, colGap, rowGap, head } = GRID;
   const tiles: TileBox[] = [];
   const at = new Map<string, TileBox>();
   const tile = new Map<string, PlanTile>();

@@ -173,7 +173,10 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
   html:not([data-phone]) .home .home-list .based-fit { flex-wrap: nowrap; }
   html:not([data-phone]) .home .home-list .based-row-desc { flex: 1 0 4rem; }
   html:not([data-phone]) .home .home-list :is([data-kind="due"], [data-kind="event"]) .based-row-title { flex-grow: 1; }
-  html:not([data-phone]) .home .home-list :is([data-kind="due"], [data-kind="event"]) .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  html:not([data-phone]) .home .home-list :is([data-kind="due"]:not([data-source]), [data-kind="event"]) .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  /* Gleicher Name in zwei Datenbanken: die Quelle entscheidet, welche gemeint ist, und bekommt höchstens zwei Fünftel. */
+  html:not([data-phone]) .home .home-list [data-source] .based-row-title { flex: 1 1 0; }
+  html:not([data-phone]) .home .home-list [data-source] .based-row-desc { flex: 0 1 auto; max-width: 40%; }
   /* Fertiges sagt mit seinem Ergebnis etwas, ein halbes Wort davon nicht: es steht unter dem Titel. */
   html:not([data-phone]) .home .home-list [data-kind="finished"] .based-fit { flex-wrap: wrap; height: auto; padding-block: var(--space-1); line-height: var(--space-5); }
   html:not([data-phone]) .home .home-list [data-kind="finished"] :is(.based-row-title, .based-row-desc) { flex: 0 0 100%; }
@@ -182,7 +185,10 @@ html:not([data-phone]) .home .home-main { container: agenda / inline-size; }
    dann der rote Kreis; der Grund steht in der Vorschau und für den Vorleser weiter in der Zeile. */
 @container agenda (max-width: 15rem) {
   html:not([data-phone]) .home .home-list .based-row-title { flex-grow: 1; }
-  html:not([data-phone]) .home .home-list .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  html:not([data-phone]) .home .home-list [data-kind]:not([data-source]) .based-row-desc { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+  /* Neben der Quelle blieben dem Titel zehn Buchstaben: sie steht hier darunter, wie bei Fertigem. */
+  html:not([data-phone]) .home .home-list [data-source] .based-fit { flex-wrap: wrap; height: auto; padding-block: var(--space-1); line-height: var(--space-5); }
+  html:not([data-phone]) .home .home-list [data-source] :is(.based-row-title, .based-row-desc) { flex: 0 0 100%; max-width: 100%; }
 }
 @container home (max-width: 60rem) {
   /* Schmal: die Suche steht ohnehin in der Leiste. */

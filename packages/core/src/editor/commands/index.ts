@@ -9,8 +9,8 @@ export type { BlockPlace, DropZone, Focus, ReplaceTextOptions, TextRange } from 
 export { BASED_CLIPBOARD_MIME, copyBlocks, insertContent, insertContentAfter, isBasedClipboard, parsePaste } from "./paste.js";
 export type { BasedClipboard, PasteContent, PasteOptions } from "./paste.js";
 export {
-  canNestUnder, isBoundary, isCollapsed, isTextBlock, isToggle, nextVisible, previousVisible, sortByDocument, TEXT_TYPES, topLevel, visibleChildren, visibleOrder,
+  canNestUnder, isBoundary, isCollapsed, isTextBlock, isToggle, liveChildren, nextVisible, previousVisible, sortByDocument, TEXT_TYPES, topLevel, visibleChildren, visibleOrder,
 } from "./tree.js";
 export { editPlainText, hasMark, marksAt, replaceRuns, runsLength, runsOf, setMark, splitRuns, toggleMark, type MarkKey, type Marks, type Run } from "./text.js";
 export { addTableColumn, addTableRow, deleteTableColumn, deleteTableRow, insertTable, setTableCell, tableModel, tableProps, type TableModel } from "./table.js";
-export { editFlat, FLAT_BREAK, FLAT_OBJECT, flatPage, flatRange, flatRanges, flatText, type FlatEdit, type FlatLine } from "./flat.js";
+export { editFlat, FLAT_BREAK, FLAT_OBJECT, flatBeside, flatDoomed, flatPage, flatRange, flatRanges, flatRoots, flatText, isFlatText, isMeetingPart, type FlatEdit, type FlatLine, type FlatMeetingPart, type FlatMeetings } from "./flat.js";

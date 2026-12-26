@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // BSD-226: welche Spuren eine Stelle im Meeting abspielt.
 import { describe, expect, it } from "vitest";
 import { pieceAfter, tracksAt } from "./player.js";

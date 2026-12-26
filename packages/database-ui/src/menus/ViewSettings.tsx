@@ -12,7 +12,7 @@ import { InlineView, useDB } from "../context.js";
 import { openModeOf } from "../logic/peek.js";
 import { MAP_HEIGHTS } from "../map/geo.js";
 import { mapProperty } from "../layouts/Map.js";
-import { groupProperty } from "../layouts/shared.js";
+import { groupable, groupProperty } from "../layouts/shared.js";
 import { PropertyPicker } from "./PropertyPicker.js";
 import { Icon, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
 
@@ -40,6 +40,7 @@ function PropertiesSection({ view }: { view: DatabaseView }) {
       next.properties = columns.map(p => p.id === id ? { ...p, visible: on } : p);
     }, on ? "Show property" : "Hide property");
   };
+  const titleID = db.properties.find((p) => p.type === "title")?.id;
   const ordered = [...visible.flatMap((id) => db.properties.find((p) => p.id === id) ?? []), ...db.properties.filter((p) => !visible.includes(p.id))];
   return (
     <section className="dbui-config-section" aria-label="Properties">
@@ -50,12 +51,13 @@ function PropertiesSection({ view }: { view: DatabaseView }) {
       {ordered.map((p) => {
         const on = visible.includes(p.id);
         const i = visible.indexOf(p.id);
+        // Der Name bleibt vorn, wie beim Ziehen im Kopf und bei „Move left/right“ (PropertyMenu).
         return (
           <div key={p.id} className="dbui-prop-line">
             <span className="dbui-menu-label">{p.name}</span>
             <span className="dbui-hint">{PROPERTY_TYPE_LABELS[p.type] ?? p.type}</span>
-            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} up`} disabled={i <= 0} onClick={() => move(p.id, Math.max(0, i - 1))}><Icon name="arrowUp" size={12} /></button>}
-            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} down`} disabled={i >= visible.length - 1} onClick={() => move(p.id, i + 1)}><Icon name="arrowDown" size={12} /></button>}
+            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} up`} disabled={i <= 0 || (i === 1 && visible[0] === titleID)} onClick={() => move(p.id, Math.max(0, i - 1))}><Icon name="arrowUp" size={12} /></button>}
+            {on && <button type="button" className="dbui-icon-btn" aria-label={`Move ${p.name} down`} disabled={i >= visible.length - 1 || p.id === titleID} onClick={() => move(p.id, i + 1)}><Icon name="arrowDown" size={12} /></button>}
             <button type="button" className="dbui-icon-btn" aria-label={`${on ? "Hide" : "Show"} ${p.name}`} aria-pressed={on} disabled={p.type === "title"}
               onClick={() => toggle(p.id, !on)}><Icon name={on ? "eye" : "eyeOff"} size={14} /></button>
           </div>
@@ -75,7 +77,7 @@ export function GroupSection({ view, groups }: { view: DatabaseView; groups: { i
   const [picking, setPicking] = useState(!p);
   const chosen = useRef(false);
   if (picking || !p) return (
-    <PropertyPicker title="Group by" selected={p?.id} properties={db.properties.filter((x) => !["button", "files", "relation", "rollup", "formula"].includes(x.type))}
+    <PropertyPicker title="Group by" selected={p?.id} properties={groupable(db)}
       onPick={(x) => { chosen.current = true; if (x.id !== g?.propertyID) setGroupBy(store, view.id, { propertyID: x.id }); setPicking(false); }}
       none={view.type === "board" ? undefined : () => { setGroupBy(store, view.id, undefined); setPicking(true); }} />
   );

@@ -99,8 +99,12 @@ export function installDiagnostics(win: Window & typeof globalThis = globalThis 
 
   let lastWrite = 0;
   let pendingBeat: number | undefined;
+  // Beim Neuladen kommt „verborgen“ erst nach pagehide: ein Herzschlag dort machte aus dem sauberen Ende wieder ein
+  // unerwartetes, und jedes Neuladen warnte unter Diagnostics.
+  let left = false;
   const beat = () => {
     if (pendingBeat !== undefined) { win.clearTimeout(pendingBeat); pendingBeat = undefined; }
+    if (left) return;
     lastWrite = Date.now();
     const heap = heapMB();
     heartbeat(store, Date.now(), { stalls, log: diagnosticsLog.all.slice(-50), activity: phase, ...(heap !== undefined ? { heapMB: heap } : {}) });
@@ -127,11 +131,11 @@ export function installDiagnostics(win: Window & typeof globalThis = globalThis 
     lastBeat = now;
     beat();
   });
-  win.addEventListener("pagehide", () => endSession(store, Date.now(), diagnosticsLog.all.slice(-50)));
+  win.addEventListener("pagehide", () => { left = true; endSession(store, Date.now(), diagnosticsLog.all.slice(-50)); });
   // WKWebView (Desktop-Hülle) meldet pagehide beim Beenden der App nicht zuverlässig; beforeunload zusätzlich.
   win.addEventListener("beforeunload", () => endSession(store, Date.now(), diagnosticsLog.all.slice(-50)));
   // Wird die Seite aus dem Back/Forward-Cache zurückgeholt, läuft die Sitzung weiter.
-  win.addEventListener("pageshow", (e: PageTransitionEvent) => { if (e.persisted) beginSession(store, Date.now()); });
+  win.addEventListener("pageshow", (e: PageTransitionEvent) => { if (e.persisted) { left = false; beginSession(store, Date.now()); } });
 }
 
 /** Bericht zum Kopieren (Fakten aus der Shell, vorige Sitzung, Log). */

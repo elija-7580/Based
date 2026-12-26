@@ -158,6 +158,25 @@ test("Befehle, Bearbeiten und das Menü am Feld", async ({ page }) => {
   await expect.poll(async () => (await part(page, "form"))?.title).toBe("Model");
 });
 
+test("Ein Menü aus dem vorigen Gespräch gilt nicht im nächsten", async ({ page }) => {
+  await newChat(page, [[{ text: "From the first chat." }], [{ text: "From the second chat." }]]);
+  await act(page, "chat", "send", "First question");
+  await expect.poll(() => words(page)).toBe("From the first chat.");
+  const [question, reply] = (await turns(page)).map((t) => t.id);
+  await press(page, "New chat");
+  await expect.poll(async () => (await turns(page)).length).toBe(0);
+  await act(page, "chat", "send", "Second question");
+  await expect.poll(() => words(page)).toBe("From the second chat.");
+  await expect.poll(async () => (await turns(page))[0]!.tools?.find((t) => t.id === "edit")?.disabled ?? false).toBe(false);
+  // Beide stehen an derselben Stelle ihres Gesprächs; der Tipp von vorhin darf die zweite weder kopieren noch ändern.
+  expect(await ask(page, "chat", "tool", reply, "copy") ?? null).toBeNull();
+  await act(page, "chat", "tool", question, "edit");
+  expect(await ask(page, "chat", "tool", (await turns(page))[1]!.id, "copy")).toEqual({ copy: "From the second chat." });
+  expect((await chat(page))!.notes.map((n) => n.id)).not.toContain("editing");
+  await act(page, "chat", "tool", (await turns(page))[0]!.id, "edit");
+  await expect.poll(async () => (await chat(page))!.notes.map((n) => n.id)).toContain("editing");
+});
+
 test("Umbenennen, Anheften, Suchen und Löschen", async ({ page }) => {
   await newChat(page, [{ text: "Zebra crossing" }]);
   await act(page, "chat", "send", "Where is it?");
@@ -191,7 +210,7 @@ test("Artefakt: eine Karte im Gespräch, offen zeigt es das Web, danach steht da
   const at = (await answer(page))!;
   await act(page, "chat", "artifact", at.id, at.pieces!.at(-1)!.id);
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
-  await expect(page.getByTestId("artifact-close")).toBeVisible();
-  await page.getByTestId("artifact-close").click();
+  await expect(page.locator(".artifact-panel iframe")).toBeVisible();
+  await back(page);
   await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
 });

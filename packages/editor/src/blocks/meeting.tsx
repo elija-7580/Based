@@ -100,7 +100,7 @@ export function MeetingBlock(props: MeetingBlockProps) {
   const error = info.error ?? host?.errorFor(id) ?? (recordingHere ? hs.error : undefined);
   const speakers = new Set(meetingTranscript(store, id, false).map((s) => s.sp).filter((s) => s !== undefined)).size;
   const meta = [
-    info.startedAt !== undefined ? new Date(978_307_200_000 + info.startedAt * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : undefined,
+    info.startedAt !== undefined ? new Date(978_307_200_000 + info.startedAt * 1000).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : undefined,
     info.duration ? timecode(info.duration) : undefined,
     speakers > 0 ? `${speakers} speaker${speakers === 1 ? "" : "s"}` : undefined,
   ].filter((x) => x !== undefined);

@@ -137,9 +137,28 @@ test("Ein Dialog kommt als Blatt, Wegziehen schließt ihn", async ({ page }) => 
 });
 
 test("Was sich nicht sagen lässt, zeigt das Web selbst", async ({ page }) => {
-  await go(page, "graph");
-  await expect(page.getByTestId("graph")).toBeVisible();
-  expect(await page.evaluate(() => (window as unknown as Shell).bars?.screen)).toBeUndefined();
+  await go(page, "trash");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:trash");
+  // Eine Zeichnung lässt sich nicht als Liste sagen.
+  await page.evaluate(() => { document.querySelector("[data-native-mirror]")!.closest(".panel")!.append(Object.assign(document.createElement("canvas"), { width: 100, height: 100 })); });
+  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  await page.evaluate(() => { document.querySelector(".panel canvas")!.remove(); });
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:trash");
+});
+
+test("Einstellungen „General“: ein geschlossenes Popover verdeckt die Leisten nicht", async ({ page }) => {
+  await go(page, "settings");
+  await act(page, "panel", "tap", (await item(page, "General")).id);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:settings/workspace");
+  // Es steht weiter im Baum, nur zu.
+  await expect(page.locator("[popover] [aria-modal=true]")).not.toHaveCount(0);
+  await expect.poll(async () => (await bars(page))?.covered).toBe(false);
+});
+
+test("Eine gelöschte Seite sagt es auf einem Schirm von iOS", async ({ page }) => {
+  await go(page, "page-gone");
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:gone/gone");
+  expect((await panel(page))!.empty).toMatchObject({ title: "This page was deleted" });
 });
 
 test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die Projektseite nennt Name und Wert in einer Zeile", async ({ page }) => {

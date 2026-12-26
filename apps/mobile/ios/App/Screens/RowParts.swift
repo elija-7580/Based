@@ -41,6 +41,7 @@ struct RowParts: Equatable {
     var fields: FieldsModel?
     var run: RunLinkModel?
     var subtasks: SubtasksModel?
+    var github: GithubModel?
     var connected: ConnectedModel?
     var talk: TalkModel?
 }
@@ -58,6 +59,7 @@ protocol RowPartsHost: AnyObject {
     func tap(_ part: ScreenStore.Part, _ row: RowModel)
     func act(_ action: RowModel.Action, _ row: RowModel, _ part: ScreenStore.Part)
     func addSubtask()
+    func github(_ tool: String)
     func connect(_ tool: String)
     func undoConnect()
     func comment()
@@ -193,6 +195,7 @@ struct RowTail: View {
         VStack(alignment: .leading, spacing: 28) {
             if let run = parts.run { lines([run.row], .run) }
             if let tasks = parts.subtasks { subtasks(tasks) }
+            if let github = parts.github { GithubPart(model: github, host: host) }
             if let connected = parts.connected { links(connected) }
             if let talk = parts.talk { activity(talk) }
         }
@@ -331,7 +334,7 @@ struct PageBelow: View {
     weak var host: RowPartsHost?
     let tap: (RowModel) -> Void
 
-    private var hasRow: Bool { row.run != nil || row.subtasks != nil || row.connected != nil || row.talk != nil }
+    private var hasRow: Bool { row.run != nil || row.subtasks != nil || row.github != nil || row.connected != nil || row.talk != nil }
     var empty: Bool { !hasRow && links.isEmpty }
 
     var body: some View {
@@ -343,7 +346,7 @@ struct PageBelow: View {
 }
 
 /// The box of a property: soft corners like everything else, large enough to be seen as something to tap.
-private struct CheckBox: View {
+struct CheckBox: View {
     let on: Bool
     private let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
     var body: some View {

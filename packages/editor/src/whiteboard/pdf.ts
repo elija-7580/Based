@@ -88,6 +88,16 @@ export class BoardPdfCache {
     return d;
   }
 
+  /** Eine Seite als JPEG (base64), für eine Hülle, die selbst zeichnet und ihre Bilder selbst hält. `undefined`: nicht zu lesen. */
+  async picture(ref: string, page: number, width = TIERS[2]): Promise<string | undefined> {
+    const key = `${ref}#${page}@${width}`;
+    if (!this.pages.get(key)?.canvas) { this.pages.set(key, { at: ++this.clock, tier: width, state: "loading" }); this.render(ref, page, width, key); }
+    await this.queue;
+    const made = this.pages.get(key)?.canvas?.toDataURL("image/jpeg", 0.88).split(",")[1];
+    if (!made) this.pages.delete(key);
+    return made;
+  }
+
   private render(ref: string, page: number, width: number, key: string) {
     this.queue = this.queue.then(async () => {
       if (this.dead) return;

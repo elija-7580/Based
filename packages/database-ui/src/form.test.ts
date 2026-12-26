@@ -171,9 +171,27 @@ describe("Absenden", () => {
     s.store.undo();
     expect(rowsOf(s.store, "db")).toHaveLength(0);
   });
+  it("behält die Antworten, wenn sich gerade nichts speichern lässt", () => {
+    const s = setup(allVisible), commit = Reflect.get(s.store, "commit") as (...a: unknown[]) => boolean;
+    // So endet ein Schreiben, wenn die Platte voll ist: Der Store nimmt die Zeile zurück, ohne zu werfen.
+    Reflect.set(s.store, "commit", (tx: unknown) => { (Reflect.get(s.store, "rollback") as (tx: unknown) => void).call(s.store, tx); return false; });
+    expect(submitForm(s.store, s.view(), { title: "Grace" })).toEqual({ ok: false, errors: { "": "Couldn’t save the response" } });
+    Reflect.set(s.store, "commit", commit);
+    expect(submitForm(s.store, s.view(), { title: "Grace" }).ok).toBe(true);
+  });
   it("gesperrte Datenbank nimmt nichts an", () => {
     const s = setup();
     s.store.transact("Lock", (tx) => tx.put({ kind: "database", data: { ...s.db(), locked: true } }));
     expect(submitForm(s.store, s.view(), { title: "x" }).ok).toBe(false);
   });
+});
+
+it("Prozentfeld: „25“ und „25 %“ sind 0.25, wie in der Zelle", () => {
+  const prop = { id: "pct", name: "Share", type: "number", numberFormat: "percent" };
+  const ask = { prop, required: false, description: "" } as never;
+  for (const answer of ["25", "25 %", "25%"]) {
+    expect(validateAnswer(ask, answer)).toBeUndefined();
+    expect(answersToRow([ask], { pct: answer }).values).toEqual({ pct: pv("number", 0.25) });
+  }
+  expect(validateAnswer(ask, "%")).toBe("Enter a number");
 });

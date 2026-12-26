@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { fileSize } from "./body.js";
+import { fileIcon } from "./fileIcon.js";
 import { attachmentProblem } from "./attachments.js";
 
 export function MailFiles({ files, disabled, onChange }: {
@@ -27,6 +28,7 @@ export function MailFiles({ files, disabled, onChange }: {
       <span className="t-meta">{files.length ? fileSize(files.reduce((n, f) => n + f.size, 0)) + " of 15 MiB" : "Up to 15 MiB"}</span>
     </div>
     {files.map((file, i) => <div key={i} className="mail-file">
+      <Icon name={fileIcon(file.name, file.type)} size={16} />
       <span title={file.name} dir="auto">{file.name}</span><span className="t-meta">{fileSize(file.size)}</span>
       <BasedIconButton label={"Remove " + file.name} tooltip="Remove attachment" disabled={disabled} icon={<Icon name="close" />}
         onClick={() => pick(files.filter((_, index) => index !== i))} />

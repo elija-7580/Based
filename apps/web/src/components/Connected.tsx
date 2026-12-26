@@ -18,6 +18,8 @@ import { readDeadline } from "../shell/readDeadline.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { domain } from "@based/brain";
+import type { CalendarEvent } from "@based/brain/calendar";
+import { when } from "../calendar/planner.js";
 import { matchCombo, parseCombo } from "@based/ui";
 import { objectLink, TASK_SUBTASKS } from "@based/core";
 import { BasedButton, BasedIconButton, BasedMenu, BasedLinkRow, BasedToast } from "@based/ui/astryx";
@@ -35,7 +37,7 @@ import "./backlinks.css";
 
 const GROUP: Record<string, string> = {
   page: "Pages", task: "Tasks", project: "Projects", person: "People", company: "Companies", call: "Meetings", file: "Files", folder: "Folders",
-  mail: "Mail", chat: "Chats", request: "Requests", agent: "Agents", squad: "Squads", run: "Runs", routine: "Routines", plan: "Plans",
+  mail: "Mail", chat: "Chats", request: "Requests", agent: "Agents", squad: "Squads", run: "Runs", routine: "Routines", plan: "Plans", event: "Calendar",
 };
 const ORDER = Object.keys(GROUP);
 /** Tastenkürzel für „Link…“ (Register: keymap.ts, `linkObject`). */
@@ -62,6 +64,8 @@ export function groupConnected(items: readonly ConnectedItem[]): Array<{ type: s
 
 export interface ConnectedProps {
   postsOnly?: boolean;
+  /** Aufgabe: ihre Termine aus dem Kalender stehen mit da. */
+  planned?: boolean;
   client: StoreClient;
   id: string;
   empty?: string;
@@ -85,7 +89,7 @@ export interface ConnectedProps {
 }
 
 export const Connected = guarded("Connected", ConnectedContent);
-function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask, hide, quiet = false, drawn }: ConnectedProps) {
+function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = false, via, ask, hide, quiet = false, drawn, planned = false }: ConnectedProps) {
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const active = useContext(ActivePane);
   const [loadedItems, setItems] = useState<ConnectedItem[]>();
@@ -101,6 +105,18 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
     const t = setTimeout(() => void readDeadline(client.connected(id)).then((r) => { if (alive) { loaded.current = true; setFailed(false); setItems(postsOnly ? r.filter(item => item.posts?.length) : r); } }, () => alive && setFailed(true)), loaded.current ? 800 : 0);
     return () => { alive = false; clearTimeout(t); };
   }, [client, id, state.titles, state.outline, state.agents, postsOnly, version, attempt]);
+  // Termine, die für diese Aufgabe im Kalender stehen: der Kalender nannte die Aufgabe, sie selbst sagte „Nothing linked
+  // yet“ und bot einen zweiten Termin an (Astra, 26.12.2026, Befund 14). Geändert werden sie im Kalender.
+  const [events, setEvents] = useState<{ id: string; items: ConnectedItem[] }>();
+  const revision = state.agents?.workspaceCalendarRevision;
+  useEffect(() => {
+    if (!planned) return;
+    let alive = true;
+    void client.agents<CalendarEvent[]>({ op: "taskEvents", rowID: id }).then((r) => {
+      if (alive && Array.isArray(r)) setEvents({ id, items: r.map((e) => ({ id: e.id, type: "event", title: e.title, label: when(e), direction: "in", kind: "reference" })) });
+    }, () => undefined);
+    return () => { alive = false; };
+  }, [client, id, planned, revision, version]);
   const refresh = useCallback(() => { window.dispatchEvent(new Event("based:relations-changed")); }, []);
   useEffect(() => {
     const reload = () => { loaded.current = false; setVersion((v) => v + 1); };
@@ -152,7 +168,7 @@ function ConnectedContent({ client, id, empty, title, postsOnly, readOnly = fals
     if (c.type === "call" && c.linked) setJump(c.id, { taskID: id });
     pushOpenLinks([objectLink({ type: c.type, id: c.id })]);
   };
-  const items = loadedItems?.filter((c) => !hide?.(c));
+  const items = loadedItems && [...loadedItems.filter((c) => !hide?.(c)), ...(events?.id === id ? events.items : [])];
   const rows = nativeRows();
   useNativePart("connected", drawn && items && (items.length || !readOnly) ? {
     page: id, tools: readOnly ? [] : [{ id: "link", label: "Link…", symbol: "link" }, { id: "task", label: "Create linked task…", symbol: "checkmark.circle" }],
@@ -218,7 +234,7 @@ export function RowConnected({ rowID, readOnly, drawn }: { rowID: string; readOn
   const client = editorClient();
   const title = useSyncExternalStore(client?.subscribe ?? noop, () => client?.getState().titles.get(rowID));
   if (!client) return null;
-  const connected = <Connected client={client} id={rowID} readOnly={readOnly} drawn={drawn} hide={isSubtask} {...(title ? { title } : {})} />;
+  const connected = <Connected client={client} id={rowID} readOnly={readOnly} drawn={drawn} planned hide={isSubtask} {...(title ? { title } : {})} />;
   return drawn ? connected : <div className="row-connected">{connected}</div>;
 }
 const noop = () => () => undefined;

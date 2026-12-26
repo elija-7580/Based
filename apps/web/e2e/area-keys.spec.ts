@@ -126,6 +126,8 @@ test("Virtual rows, native text, context menu and focus after closing the sheet"
     await expect(page.locator('[data-key-id="graph.fit"]')).toBeVisible();
     await key("Escape");
     await expect(search).toBeFocused();
+    // Die Suche bleibt in dieser Sitzung stehen, auch über ein Neuladen; hier geht es um die Liste danach.
+    await search.fill("");
     await page.reload();
     await expect(page.getByRole("heading", { name: "Library" })).toBeFocused();
     await expect(page.getByTestId("library")).toHaveAttribute("data-loaded", "");

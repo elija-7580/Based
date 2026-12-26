@@ -5,7 +5,7 @@
 // Tab-Stopp, die Auswahl wandert mit j/k bzw. ↑/↓ (Home.tsx hört auf die Tasten, auch ohne Fokus in der Liste).
 // Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StatusCircle } from "@based/ui";
 import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -26,6 +26,17 @@ export function homeObject(it: HomeItem): string | undefined {
   if (it.runID) return objectAttr("run", it.runID);
   if (it.projectID) return objectAttr("project", it.projectID);
   return undefined;
+}
+
+/** Aufgaben gleichen Namens aus verschiedenen Datenbanken: nur bei ihnen steht die Quelle auch in der schmalen Agenda. */
+export function sameNamed(items: readonly HomeItem[]): ReadonlySet<string> {
+  const first = new Map<string, string | undefined>(), twice = new Set<string>();
+  for (const { kind, title, context } of items) {
+    if (kind !== "due") continue;
+    if (!first.has(title)) first.set(title, context);
+    else if (first.get(title) !== context) twice.add(title);
+  }
+  return twice;
 }
 
 export const rowID = (key: string) => "home-row-" + key.replace(/[^a-zA-Z0-9_-]/g, "_");
@@ -66,6 +77,7 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
     if (row?.dataset.key !== cursor) setCursor(row?.dataset.key);
   };
   useLayoutEffect(track);
+  const twins = useMemo(() => sameNamed(list.items), [list]);
   const active = selected ?? (desktop ? cursor : undefined);
   // Auswahl per Tastatur bleibt im Blick, ohne dass die Liste bei jedem Klick springt
   useEffect(() => {
@@ -103,7 +115,7 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
                 description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}
                 {...(time ? { meta: time, metaTone: g.id === "overdue" ? "strong" as const : "muted" as const } : {})}
                 agent={!!it.agent} unread={!!it.unseen}
-                data={{ picked: picked?.has(it.key) ? "" : undefined, cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
+                data={{ picked: picked?.has(it.key) ? "" : undefined, cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, source: it.kind === "due" && twins.has(it.title) ? "" : undefined, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
                 onClick={(e) => {
                   if (desktop) ref.current?.focus({ preventScroll: true });
                   // „… more to-dos in pages“ klappt auf, statt eine Vorschau zu öffnen

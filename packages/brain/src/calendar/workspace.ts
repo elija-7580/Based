@@ -193,6 +193,18 @@ export function workspaceEventIndex(store: WorkspaceStore, now = Date.now()): { 
   return out;
 }
 
+/** Every event or series planned for this task, by start. A series stands once, with its next date. */
+export function workspaceEventsOfTask(store: WorkspaceStore, taskID: string, now = Date.now()): CalendarEvent[] {
+  const out: CalendarEvent[] = [];
+  const viewer = deviceZone();
+  for (const { id, data } of listRecords<EventData>(store, WORKSPACE_EVENT)) {
+    if (data?.taskID !== taskID || !valid(data) || typeof data.revision !== "string") continue;
+    const event = representative(id, data, viewer, now);
+    if (event) out.push({ ...event, id: "workspace:" + id });
+  }
+  return out.sort(byStart);
+}
+
 /** The event behind an ID from `workspaceEvents` (one occurrence) or `workspaceEventIndex` (event or series). */
 export function workspaceEventByID(store: WorkspaceStore, eventID: string, now = Date.now()): CalendarEvent | undefined {
   const [type, id, extra] = eventID.split("@")[0]!.split(":");

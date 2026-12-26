@@ -12,10 +12,15 @@ export type GeneralAccess =
   /** `own`: der Link liegt auf dieser Seite (änderbar); sonst von einer Seite darüber geerbt. */
   | { mode: "link"; role: ShareRole; link: ShareLinkInfo; own: boolean };
 
-/** „Wer den Link hat“: der aktive Access-Link dieser Seite, sonst einer von weiter oben, sonst nur Eingeladene. */
+const WIDTH: Record<ShareRole, number> = { view: 0, comment: 1, edit: 2, full: 3 };
+
+/**
+ * „Wer den Link hat“: der aktive Access-Link dieser Seite, sonst einer von weiter oben, sonst nur Eingeladene. Haben
+ * mehrere eigene Links verschiedene Rollen, zählt die weiteste: das Panel zeigt nie weniger, als jemand wirklich darf.
+ */
 export function generalAccess(access: PageAccess | undefined): GeneralAccess {
   const links = (access?.links ?? []).filter((l) => l.kind === "access" && l.active);
-  const own = links.find((l) => !l.inherited);
+  const own = links.filter((l) => !l.inherited).reduce<ShareLinkInfo | undefined>((a, l) => (a && WIDTH[a.role] >= WIDTH[l.role] ? a : l), undefined);
   const link = own ?? links[0];
   return link ? { mode: "link", role: link.role, link, own: !link.inherited } : { mode: "restricted" };
 }

@@ -384,7 +384,11 @@ struct NoteCard: View {
     let press: (ButtonModel) -> Void
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            if let symbol = note.symbol { Image(sign: symbol).foregroundStyle(note.danger == true ? Palette.danger : Palette.quiet).frame(width: 24).accessibilityHidden(true) }
+            if let symbol = note.symbol {
+                Image(sign: symbol).foregroundStyle(note.danger == true ? Palette.danger : Palette.quiet).frame(width: 24).accessibilityHidden(true)
+                    // A drawn sign has no baseline and would stand on the line: its middle belongs to the middle of the capitals.
+                    .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5.5 }
+            }
             VStack(alignment: .leading, spacing: 4) {
                 if let title = note.title { Text(title).font(.body.weight(.semibold)) }
                 ForEach(Array(note.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(note.title == nil ? Color.primary : Palette.quiet) }

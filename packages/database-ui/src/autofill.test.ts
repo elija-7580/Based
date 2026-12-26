@@ -1,7 +1,7 @@
 // BSD-225 Teil 2: Autofill – Prompt, Antwort → Wert je Typ, ein Undo-Schritt, Abbruch.
 import { createDatabase, MemoryPersistence, WorkspaceStore, type PropertySchema } from "@based/core";
 import { describe, expect, it } from "vitest";
-import { applyAutofill, autofillPrompt, autofillValue, proposeAutofill, rowContext, runAutofill, valueText } from "./logic/autofill.js";
+import { applyAutofill, autoFillCell, autofillPrompt, autofillValue, proposeAutofill, rowContext, runAutofill, valueText } from "./logic/autofill.js";
 
 const sel: PropertySchema = { id: "s", name: "Area", type: "select", options: [{ id: "o1", name: "Work", color: "blue" }, { id: "o2", name: "Home", color: "green" }] };
 
@@ -165,5 +165,64 @@ describe("KI-Spalte füllt neue Zeilen selbst (14.12.2026)", () => {
     setPropertyAutofill(store, made.databaseID, "s", { auto: false });
     expect(db().properties.find((p) => p.id === "s")?.autofill).toMatchObject({ auto: false, instruction: "Pick the area" });
     expect(autoFillCandidates(store, db(), now + 10)).toEqual([]);
+  });
+});
+
+describe("Übernehmen prüft den Stand von jetzt", () => {
+  const setup = async () => {
+    let t = 0;
+    const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence(), now: () => (t += 1) });
+    const made = createDatabase(store, { parent: "w", title: "Notes", sampleRows: 3, undoable: false });
+    const patch = (f: (p: PropertySchema[]) => PropertySchema[], locked = false) => store.transact("schema", (tx) => {
+      const d = structuredClone(store.databases.get(made.databaseID)!);
+      tx.put({ kind: "database", data: { ...d, properties: f(d.properties), ...(locked ? { locked } : {}) } });
+    }, { undoable: false });
+    patch((ps) => [...ps, sel]);
+    const db = store.databases.get(made.databaseID)!;
+    const ai = { available: () => true, write: async () => "Work" };
+    const proposals = await proposeAutofill(store, db, sel, ai, new AbortController().signal, { scope: "all" });
+    expect(proposals).toHaveLength(3);
+    const value = (i: number) => store.blocks.get(proposals[i]!.rowID)?.values?.s;
+    return { store, patch, proposals, value, ai };
+  };
+  const work = { select: { _0: "o1" } }, home = { select: { _0: "o2" } };
+
+  it("eine inzwischen geänderte Zelle behält ihren Wert, eine Zeile im Papierkorb bleibt unberührt", async () => {
+    const { store, proposals, value } = await setup();
+    store.transact("edit", (tx) => tx.update(proposals[0]!.rowID, (x) => { x.values = { ...x.values, s: home }; }));
+    store.deleteBlocks([proposals[1]!.rowID]);
+    expect(applyAutofill(store, sel, proposals)).toBe(1);
+    expect([value(0), value(1), value(2)]).toEqual([home, undefined, work]);
+  });
+
+  it("eine Zeile, die inzwischen in einer anderen Datenbank mit derselben Spalte liegt, bleibt unberührt", async () => {
+    const { store, proposals, value, ai } = await setup();
+    const copy = createDatabase(store, { parent: "w", title: "Copy", undoable: false }).databaseID;
+    store.transact("schema", (tx) => {
+      const d = structuredClone(store.databases.get(copy)!);
+      tx.put({ kind: "database", data: { ...d, properties: [...d.properties, sel] } });
+    }, { undoable: false });
+    const move = (i: number) => store.transact("move", (tx) => tx.update(proposals[i]!.rowID, (x) => { x.parent = "d:" + copy; }));
+    move(0);
+    expect(applyAutofill(store, sel, proposals.slice(0, 1))).toBe(0);
+    const late = { ...ai, write: async () => { move(1); return "Work"; } };
+    expect(await autoFillCell(store, sel, proposals[1]!.rowID, late, new AbortController().signal)).toBe(false);
+    expect([value(0), value(1)]).toEqual([undefined, undefined]);
+  });
+
+  it("Spalte gelöscht oder umgestellt, Option weg, Datenbank gesperrt: nichts wird geschrieben", async () => {
+    const other = (p: PropertySchema) => p.id !== "s";
+    for (const [f, locked] of [
+      [(ps: PropertySchema[]) => ps.filter(other)],
+      [(ps: PropertySchema[]) => [...ps.filter(other), { ...sel, type: "text" }]],
+      [(ps: PropertySchema[]) => [...ps.filter(other), { ...sel, options: [sel.options![1]!] }]],
+      [(ps: PropertySchema[]) => ps, true],
+    ] as [(ps: PropertySchema[]) => PropertySchema[], boolean?][]) {
+      const { store, patch, proposals, value, ai } = await setup();
+      patch(f, locked);
+      expect(applyAutofill(store, sel, proposals)).toBe(0);
+      expect(await autoFillCell(store, sel, proposals[0]!.rowID, ai, new AbortController().signal)).toBe(false);
+      expect(value(0)).toBeUndefined();
+    }
   });
 });

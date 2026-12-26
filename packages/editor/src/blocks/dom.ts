@@ -218,14 +218,14 @@ export function offsetOf(root: HTMLElement, node: Node, offset: number): number 
   if (!root.contains(node)) return node.compareDocumentPosition(root) & Node.DOCUMENT_POSITION_FOLLOWING ? 0 : textLength(root);
   let count = 0;
   let done = false;
+  /** Stelle in `n` selbst: beim Text die Zeichen davor, sonst die Kinder davor. */
+  const inside = (n: Node) => {
+    if (n.nodeType === 3) count += offset;
+    else for (let i = 0; i < offset && i < n.childNodes.length; i++) count += nodeLength(n.childNodes[i]!);
+    done = true;
+  };
   const visit = (n: Node): void => {
     if (done) return;
-    if (n === node) {
-      if (n.nodeType === 3) count += offset;
-      else for (let i = 0; i < offset && i < n.childNodes.length; i++) count += nodeLength(n.childNodes[i]!);
-      done = true;
-      return;
-    }
     if (isAtomEl(n)) {
       if (n.contains(node)) {
         // Position in einer Erwähnung: davor oder dahinter
@@ -236,6 +236,7 @@ export function offsetOf(root: HTMLElement, node: Node, offset: number): number 
       count += atomLen(n);
       return;
     }
+    if (n === node) return inside(n);
     if (n.nodeType === 3) {
       count += (n.nodeValue ?? "").length;
       return;
@@ -245,7 +246,9 @@ export function offsetOf(root: HTMLElement, node: Node, offset: number): number 
       if (done) return;
     }
   };
-  for (const c of Array.from(root.childNodes)) {
+  // Neben einer Erwähnung steht die Schreibmarke im Feld selbst (`pointAt`), nicht in einem Textknoten
+  if (node === root) inside(root);
+  else for (const c of Array.from(root.childNodes)) {
     visit(c);
     if (done) break;
   }

@@ -98,7 +98,12 @@ function tidyColumns(store: WorkspaceStore, tx: Tx, columnListIDs: Iterable<stri
     const empty = liveChildren(store, listID).filter((col) => store.blocks.get(col)?.type === "column" && store.children("b:" + col).length === 0);
     if (empty.length > 0) store.deleteBlocksIn(tx, empty);
     const cols = liveChildren(store, listID);
-    if (cols.length <= 1) dissolveIn(store, tx, listID);
+    if (cols.length <= 1) {
+      // Lagen die Spalten selbst in einer Spalte, kann auch die jetzt leer sein.
+      const outer = columnListOf(store, listID);
+      dissolveIn(store, tx, listID);
+      if (outer) tidyColumns(store, tx, [outer]);
+    }
     else if (empty.length > 0) for (const c of cols) clearRatio(tx, c);
   }
 }

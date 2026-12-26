@@ -35,7 +35,10 @@ export function rowCommands(store: WorkspaceStore, db: Database, row: Block, loc
 export const pickOption = (store: WorkspaceStore, rowID: string, { prop, current }: RowCommands["picks"][number], optionID: string) =>
   setValue(store, rowID, prop.id, optionID === current ? null : pv(prop.type, optionID));
 
-export function stopWaiting(store: WorkspaceStore, rowID: string, { prop, ids }: NonNullable<RowCommands["waits"]>, id: string) {
-  const rest = ids.filter((x) => x !== id);
+/** Aus der ganzen, aktuellen Liste nehmen: `waits.ids` nennt nur geladene Aufgaben, die übrigen müssen bleiben. */
+export function stopWaiting(store: WorkspaceStore, rowID: string, { prop }: NonNullable<RowCommands["waits"]>, id: string) {
+  const all = valueCase(store.blocks.get(rowID)?.values?.[prop.id]);
+  if (all?.[0] !== "relation" || !Array.isArray(all[1])) return;
+  const rest = (all[1] as string[]).filter((x) => x !== id);
   setValue(store, rowID, prop.id, rest.length ? pv("relation", rest) : null);
 }

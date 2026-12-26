@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 // Feedback 17. 11.: Wo kann transkribiert werden? Zuerst der lokale Server der Mac-App (auf diesem Mac, nichts
 // verlässt ihn), dann der verbundene based-server. Bisher wurde nur der verbundene gefragt – die Mac-App meldete
 // deshalb immer „Transcription isn't available“.

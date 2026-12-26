@@ -59,6 +59,14 @@ interface Props {
 /** Befehls-ID „diesen Link öffnen“ (der Link folgt dahinter, App.tsx löst ihn auf). */
 export const OPEN_LINK = "open-link:";
 
+/**
+ * Darf ein wartendes Enter das öffnen, was jetzt an seiner Stelle steht? Ein Treffer oder ein Ort ja. „Hand to the main
+ * agent“ erscheint erst, wenn nichts gefunden wurde, und startet Arbeit: das braucht ein eigenes Enter.
+ */
+export function opensLate(it: { command: { id: string } } | object | undefined): boolean {
+  return !(it && "command" in it && (it.command as { id: string }).id.startsWith("team.hand:"));
+}
+
 export function enterWaits(cur: number, commandCount: number, hitsCurrent: boolean): boolean {
   return cur >= commandCount && !hitsCurrent;
 }
@@ -331,6 +339,7 @@ function QuickFindContent({ desktop, client, titles, recent, outline, currentPag
     if (p === undefined || !current || resolving(items[p.i]) || (!items.length && waiting)) return;
     pendingEnter.current = undefined;
     const it = items[p.i];
+    if (!opensLate(it)) return;
     // In einen Tab oder daneben geht nur, was eine Route hat; sonst wie Enter.
     open(p.i, p.how && it && refOfItem(it) ? p.how : undefined);
   }, [hits, result?.resolving, searchKey, waiting, items.length]);

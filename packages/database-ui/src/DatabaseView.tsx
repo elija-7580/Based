@@ -9,6 +9,8 @@ import {
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
 import { hasAppRows } from "./logic/appRows.js";
+import { dropDraft, keepDraft, noteDraft } from "./logic/draftRow.js";
+import { joinUndo, undoOwner } from "./logic/undoOwner.js";
 import { DBContext, INLINE_PAGE_SIZE, ClearSearch, RowNoun, TypeToEdit, InlineView, PhoneRows, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type MentionHost, type RelationSource, type RowActions } from "./context.js";
 import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
@@ -21,7 +23,8 @@ import { GroupSection, supportsGrouping, ViewSettings } from "./menus/ViewSettin
 import { groupProperty, newRowValues } from "./layouts/shared.js";
 import { Icon, MenuItem, Popover, VIEW_ICONS, type Anchor } from "./ui.js";
 import { scoped } from "./logic/filters.js";
-import { SystemList, type SystemListProps } from "./layouts/SystemList.js";
+import type { SystemListProps } from "./layouts/SystemList.js";
+import { systemDraws, SystemView, type SystemPlace } from "./layouts/SystemViews.js";
 import { useQuery, ViewBody } from "./ViewBody.js";
 import { useScrollEdges } from "./scrollEdges.js";
 import { useControlFocus } from "./controlFocus.js";
@@ -60,6 +63,8 @@ export interface DatabaseViewProps {
   databaseID: string;
   /** Anfangs (bzw. von außen gesteuert) gezeigte Ansicht; sonst die erste Ansicht des Blocks. */
   viewID?: string | undefined;
+  /** Ansicht, mit der es losgeht, wenn weder `viewID` noch der Verlauf eine nennt (z. B. die zuletzt gewählte). */
+  startView?: string | undefined;
   /** Block, dessen Ansichten als Tabs erscheinen (verknüpfte Ansicht); Standard: der Block der Datenbank. */
   blockID?: string | undefined;
   /** Zeile/Seite öffnen (Titel, Relationen, Karten). */
@@ -126,6 +131,9 @@ const phoneTable = {
   set(viewID: string, on: boolean) { try { if (on) localStorage.setItem(this.key(viewID), "1"); else localStorage.removeItem(this.key(viewID)); } catch { /* nur für diese Sitzung */ } },
 };
 
+/** Passt das Board nicht (`narrowList`), steht es als Liste da: Zeichen und Standardname sagen das auch (Astra, 26.12.2026, Befund 56). */
+const tabIcon = (v: View, listed: boolean) => VIEW_ICONS[listed && v.type === "board" ? "list" : v.type] ?? "table";
+const tabName = (v: View, listed: boolean) => (listed && v.type === "board" && v.name === "Board" ? "List" : v.name);
 /** Unbenannte Tabelle, die als Liste steht: sonst stünde „Table“ über einer Liste. */
 const phoneViewName = (v: View, active: View, shown: string) => (v.id === active.id && shown === "list" && v.type === "table" && v.name === "Table" ? "List" : v.name);
 
@@ -171,7 +179,7 @@ export function overflowing(tabs: readonly { id: string; width: number }[], acti
   }).map((t) => t.id);
 }
 
-function Tabs({ views, active, onSelect, blockID, inline, onEdit, pill }: { pill?: { shown: string; onTable: (on: boolean) => void } | undefined; views: View[]; active: View; onSelect: (id: string) => void; blockID: string; inline?: boolean | undefined; onEdit: (a: Anchor) => void }) {
+function Tabs({ views, active, onSelect, blockID, inline, onEdit, pill, listed = false }: { listed?: boolean | undefined; pill?: { shown: string; onTable: (on: boolean) => void } | undefined; views: View[]; active: View; onSelect: (id: string) => void; blockID: string; inline?: boolean | undefined; onEdit: (a: Anchor) => void }) {
   const { store, locked } = useDB();
   const [add, setAdd] = useState<Anchor | null>(null);
   // Inline mit nur einer Ansicht: kein einzelner Tab („Table“) – wie Notion; „+“ bleibt beim Überfahren erreichbar.
@@ -185,7 +193,7 @@ function Tabs({ views, active, onSelect, blockID, inline, onEdit, pill }: { pill
   const moreRef = useRef<HTMLSpanElement>(null);
   const [over, setOver] = useState<readonly string[]>([]);
   const [list, setList] = useState<Anchor | null>(null);
-  const names = views.map((v) => v.id + v.name).join("\u0001");
+  const names = views.map((v) => v.id + tabName(v, listed)).join("\u0001");
   useLayoutEffect(() => {
     const row = rowRef.current, bar = barRef.current;
     if (inline || pill || !row || !bar) return;
@@ -221,7 +229,7 @@ function Tabs({ views, active, onSelect, blockID, inline, onEdit, pill }: { pill
       {pill && <ViewPill views={views} active={active} shown={pill.shown} onSelect={onSelect} onTable={pill.onTable} onAdd={locked ? undefined : setAdd} />}
       {!single && !pill && <div ref={barRef} className="dbui-contents" role="tablist" aria-label="Views" data-more-left={!inline && more.left ? "" : undefined} data-more-right={!inline && more.right ? "" : undefined}>{views.map((v) => (
         <button key={v.id} type="button" role="tab" className="dbui-tab" aria-selected={v.id === active.id} aria-haspopup="dialog" data-view-id={v.id} data-over={over.includes(v.id) ? "" : undefined} aria-hidden={over.includes(v.id) || undefined}
-          {...(v.id === active.id ? toolKey("V", v.name) : { "data-tip": v.name })}
+          {...(v.id === active.id ? toolKey("V", tabName(v, listed)) : { "data-tip": tabName(v, listed) })}
           onKeyDown={(e) => {
             if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
             e.preventDefault();
@@ -232,16 +240,16 @@ function Tabs({ views, active, onSelect, blockID, inline, onEdit, pill }: { pill
           }}
           onClick={(e) => { if (v.id === active.id) onEdit(e.currentTarget); else onSelect(v.id); }}
           onContextMenu={(e) => { e.preventDefault(); onSelect(v.id); onEdit(e.currentTarget); }}>
-          <Icon name={VIEW_ICONS[v.type] ?? "table"} size={14} />{v.name}
+          <Icon name={tabIcon(v, listed)} size={14} />{tabName(v, listed)}
         </button>
       ))}</div>}
       {hidden.length ? <span ref={moreRef} className="dbui-more-views"><BasedButton label="More views" ariaLabel={`More views: ${hidden.length}`} variant="ghost" onClick={() => setList(moreRef.current)} /></span> : null}
-      {list && hidden.length ? <Popover anchor={list} onClose={() => setList(null)} role="menu" label="More views">
-        {hidden.map((v) => <MenuItem key={v.id} icon={<Icon name={VIEW_ICONS[v.type] ?? "table"} />} onClick={() => {
+      {list && hidden.length ? <Popover anchor={list} onClose={() => setList(null)} role="menu" label="More views" layoutKey={over.join()}>
+        {hidden.map((v) => <MenuItem key={v.id} icon={<Icon name={tabIcon(v, listed)} />} onClick={() => {
           setList(null);
           onSelect(v.id);
           requestAnimationFrame(() => barRef.current?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")?.focus());
-        }}>{v.name}</MenuItem>)}
+        }}>{tabName(v, listed)}</MenuItem>)}
       </Popover> : null}
       {!locked && !pill && <button type="button" className="dbui-icon-btn" aria-label="Add view" onClick={(e) => setAdd(e.currentTarget)}><Icon name="plus" size={14} /></button>}
       {add && (
@@ -459,7 +467,7 @@ function Peek({ state, view, search, options, onChange }: { state: PeekState; vi
   return <>{options.render({
     store, rowID: state.rowID, row: store.blocks.get(state.rowID), mode: mode === "fullPage" ? "sidePeek" : mode, index: pos.index, total: pos.total,
     onPrev, onNext, onClose: () => onChange(undefined), locked,
-    onOpenFull: outer ? () => { onChange(undefined); outer(state.rowID); } : undefined,
+    onOpenFull: outer ? () => { keepDraft(store, state.rowID); onChange(undefined); outer(state.rowID); } : undefined,
   })}</>;
 }
 
@@ -500,7 +508,7 @@ export function taskLayoutSource(view: Pick<View, "updatedAt" | "name" | "stamp"
   return view.stamp?.node === node ? "local" : "remote";
 }
 
-function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline, noun, phone, narrowList }: { phone?: boolean | undefined; narrowList?: boolean | undefined; historyEntry?: object | undefined; createRowRef?: DatabaseViewProps["createRowRef"]; noun?: readonly [string, string] | undefined; blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
+function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewChange, showTitle, peek: peekOptions, inline, noun, phone, narrowList }: { startView?: string | undefined; phone?: boolean | undefined; narrowList?: boolean | undefined; historyEntry?: object | undefined; createRowRef?: DatabaseViewProps["createRowRef"]; noun?: readonly [string, string] | undefined; blockID: string; viewID: string | undefined; onViewChange: ((id: string) => void) | undefined; showTitle: boolean; peek: PeekOptions | undefined; inline?: boolean | undefined }) {
   const ctx = useDB();
   const { store, db, version } = ctx;
   const views = useMemo(() => {
@@ -509,7 +517,7 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   }, [store, blockID, db.id, version]);
   const body = useRef<HTMLDivElement>(null);
   const [back] = useState(() => !inline && historyEntry ? visits.get(historyEntry) : undefined);
-  const [selected, setSelected] = useState(viewID ?? back?.view);
+  const [selected, setSelected] = useState(viewID ?? back?.view ?? startView);
   useEffect(() => { if (viewID) setSelected(viewID); }, [viewID]);
   const selectedView = views.find((v) => v.id === selected) ?? views[0];
   // Remember the desktop layout across renames and filters without rewriting the shared view
@@ -552,6 +560,11 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   }, [reordered, taskKey, taskTable, source, store, version]);
   const returning = back && active?.id === back.view ? back : undefined;
   const [search, setSearch] = useState(returning?.search ?? "");
+  // Nur in der App: der Wert, der Pin oder das Widget, das offen ist, und ob gerade das Web die Ansicht einrichtet.
+  const [place, setPlace] = useState<SystemPlace>(returning?.place ?? {});
+  const placeNow = useRef(place);
+  placeNow.current = place;
+  const [setup, setSetup] = useState<string>();
   const save = useRef<TableHistory["save"]["current"]>(null);
   const [restore, setRestore] = useState(returning?.position);
   useLayoutEffect(() => {
@@ -582,13 +595,16 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const [requestEdit, setRequestEdit] = useState<{ rowID: string } | undefined>(undefined);
   // Der Auftrag „Namen der neuen Zeile bearbeiten“ gilt nur bis zum Wechsel der Ansicht: sonst öffnete die Tabelle bei der
   // Rückkehr das Feld noch einmal, und die nächsten Tasten landeten im Namen.
-  const select = useCallback((id: string) => { setRequestEdit(undefined); setSelected(id); onViewChange?.(id); }, [onViewChange]);
+  const select = useCallback((id: string) => { setRequestEdit(undefined); setPlace({}); setSetup(undefined); setSelected(id); onViewChange?.(id); }, [onViewChange]);
   const outerOpen = ctx.onOpenPage;
 
   // Peek: Zustand hier, damit er Ansichtswechsel überlebt; gespeichert über `peek.storage` (Neuladen).
   const [peek, setPeekState] = useState<PeekState | undefined>(undefined);
   const storage = peekOptions?.storage;
   const setPeek = useCallback((s: PeekState | undefined) => { setPeekState(s); storage?.set(serializePeek(s)); }, [storage]);
+  // Eine neue Aufgabe, die im Peek unberührt blieb, geht mit ihm (logic/draftRow.ts).
+  const peekRow = peek?.rowID;
+  useEffect(() => (peekRow ? () => { dropDraft(store, peekRow); } : undefined), [peekRow, store]);
   const restored = useRef(false);
   useEffect(() => {
     if (restored.current || !peekOptions || !active) return;
@@ -603,21 +619,22 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const activeRef = useRef(active);
   activeRef.current = active;
   const leaveForRow = useCallback((rowID: string) => {
+    keepDraft(store, rowID);
     const view = activeRef.current;
     if (historyEntry && view && outerOpen && !peekOptions?.bypass?.()) {
       const position = save.current?.(rowID);
       visits.set(historyEntry, {
-        view: view.id, position, search, row: rowID,
+        view: view.id, position, search, row: rowID, place: placeNow.current,
         scrolls: position ? [] : scrollers(body.current).map(el => ({ left: el.scrollLeft, top: el.scrollTop })),
       });
     }
     outerOpen?.(rowID);
-  }, [historyEntry, outerOpen, search, peekOptions]);
+  }, [store, historyEntry, outerOpen, search, peekOptions]);
   const openRow = useCallback((rowID: string) => {
     const view = activeRef.current;
     const row = store.blocks.get(rowID);
     const mode = openModeOf(view);
-    if (peekOptions?.bypass?.()) { outerOpen?.(rowID); return; }
+    if (peekOptions?.bypass?.()) { keepDraft(store, rowID); outerOpen?.(rowID); return; }
     if (!peekOptions || !view || !row || row.parent !== "d:" + db.id || mode === "fullPage") { leaveForRow(rowID); return; }
     setPeek({ rowID, viewID: view.id });
   }, [peekOptions, store, db.id, outerOpen, leaveForRow, setPeek]);
@@ -645,14 +662,13 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const titled = showTitle && !(inline && active.showTitle === false);
   const peekView = peek ? views.find((v) => v.id === peek.viewID) ?? active : undefined;
   const showTable = (on: boolean) => { phoneTable.set(active.id, on); setAsTable({ id: active.id, on }); };
-  // Bahnen und ein Board ohne Gruppe zeichnet das Web.
-  const board = shown.type === "board" && !shown.swimlanePropertyID && !!groupProperty(db, shown);
   const timed = (shown.type === "calendar" || shown.type === "timeline") && !!calendarDateProperty(db, shown);
-  const system = !!phone && !inline && (shown.type === "list" || shown.type === "gallery" || board || timed) && !!renderSystemList;
+  const system = !!phone && !inline && (["list", "gallery", "board", "table"].includes(shown.type) || timed || systemDraws(shown.type) && setup !== active.id) && !!renderSystemList;
   const press = (selector: string) => () => head.current?.querySelector<HTMLElement>(selector)?.click();
   const onNew = (template?: string) => {
     // Die Hülle hat ihr eigenes Feld für den Namen; eine Vorlage öffnet sich wie überall.
-    if (system && template === undefined) { setEntry((n) => n + 1); return; }
+    // Ein Board ohne Gruppe hat keinen Platz dafür: Dort entsteht die Zeile wie im Browser und öffnet sich.
+    if (system && template === undefined && (shown.type !== "board" || groupProperty(db, shown))) { setEntry((n) => n + 1); return; }
     const values = newRowValues(db, scoped(active, ctx.scope), groupProperty(db, active), null);
     // BSD-8: in Kalender und Timeline bekommt die neue Zeile heute als Datum (sonst landet sie unter „No date“).
     const dateProp = active.type === "calendar" || active.type === "timeline" ? calendarDateProperty(db, active) : undefined;
@@ -661,6 +677,7 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
       ? addRowOnDay(store, db.id, { dateID: dateProp.id, ...(endProp && endProp.id !== dateProp.id ? { endID: endProp.id } : {}) }, today(), { values, ...(template !== undefined ? { template } : {}) })
       : addRow(store, db.id, { values, ...(template !== undefined ? { template } : {}) });
     if (!id) return;
+    noteDraft(store, db, id);
     ctx.engine.keep(scoped(active, ctx.scope), id);
     if (shown.type === "table" && !template && (!search || !onOpenPage)) setRequestEdit({ rowID: id });
     else onOpenPage?.(id);
@@ -671,7 +688,7 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
       <div ref={head} className={"dbui-head" + (titled ? "" : " untitled")}>
         {titled && <Title />}
         <BasedToolbar label="Database tools" className="dbui-toolbar">
-          <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} onEdit={setEditView} pill={phone ? { shown: shown.type, onTable: showTable } : undefined} />
+          <Tabs views={views} active={active} onSelect={select} blockID={blockID} inline={inline} listed={narrow} onEdit={setEditView} pill={phone ? { shown: shown.type, onTable: showTable } : undefined} />
           <Toolbar createRowRef={createRowRef} view={active} search={search} setSearch={setSearch} onNew={onNew} settingsRequest={editView} onSettingsShown={clearEditView} onSelect={select} canDelete={views.length > 1} noun={noun} />
           {inline && outerOpen ? (
             <button type="button" className="dbui-icon-btn dbui-open-full" aria-label="Open as full page" title="Open as full page" onClick={() => outerOpen(blockID)}>
@@ -681,15 +698,20 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
         </BasedToolbar>
       </div>
       <div ref={body} className="dbui-body" role="tabpanel" aria-label={active.name} data-view-type={shown.type} data-phone-rows={phone ? "" : undefined}>
+        {setup === active.id && !system && <span data-native-back=""><BasedButton label="Done" variant="primary" onClick={() => setSetup(undefined)} /></span>}
         <TableHistoryContext.Provider value={!inline && shown.type === "table" ? history : null}>
-          <RowNoun.Provider value={noun}><ClearSearch.Provider value={clearSearch}><PhoneRows.Provider value={!!phone}>{system ? <SystemList key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select}
+          <RowNoun.Provider value={noun}><ClearSearch.Provider value={clearSearch}><PhoneRows.Provider value={!!phone}>{system ? <SystemView key={active.id} view={shown} search={search} onSearch={setSearch} entry={entry} onView={select} place={place} onPlace={setPlace}
             views={views.map((v) => ({ id: v.id, name: phoneViewName(v, active, shown.type), type: v.id === active.id ? shown.type : v.type, on: v.id === active.id }))}
             tools={[
+              // Fragen und Widgets legt man im Web an und ordnet sie dort; „Done“ führt zurück.
+              ...((active.type === "form" || active.type === "dashboard") && !ctx.locked ? [{ id: "edit", label: active.type === "form" ? "Edit form" : "Edit dashboard", icon: "edit", on: false, run: () => setSetup(active.id) }] : []),
+              ...(active.type === "form" || active.type === "dashboard" ? [] : [
               { id: "filter", label: "Filter", icon: "filter", on: countConditions(active.filter) > 0, run: press("[data-db-command=KeyF]") },
               { id: "sort", label: "Sort", icon: "sort", on: !!active.sorts?.length, run: press("[data-db-command=KeyS]") },
-              { id: "group", label: "Group", icon: "group", on: !!active.groupBy, run: press("[data-db-command=KeyG]") },
+              ...(systemDraws(active.type) ? [] : [{ id: "group", label: "Group", icon: "group", on: !!active.groupBy, run: press("[data-db-command=KeyG]") }]),
+              ]),
               { id: "settings", label: "View settings", icon: "settings", on: false, run: press("[aria-label='View settings']") },
-              ...(active.type === "table" ? [{ id: "table", label: "Show as table", icon: "table", on: false, run: () => showTable(true) }] : []),
+              ...(active.type === "table" ? [{ id: "table", label: shown.type === "table" ? "Show as list" : "Show as table", icon: shown.type === "table" ? "list" : "table", on: false, run: () => showTable(shown.type !== "table") }] : []),
             ]} /> : <ViewBody key={active.id + shown.type} view={shown} search={search} requestEdit={requestEdit} />}</PhoneRows.Provider></ClearSearch.Provider></RowNoun.Provider>
         </TableHistoryContext.Provider>
       </div>
@@ -714,27 +736,36 @@ export function DatabaseView(props: DatabaseViewProps) {
   const inline = useMemo(() => (props.inline ? { pageSize: INLINE_PAGE_SIZE } : null), [props.inline]);
   const slots = useMemo(() => ({ renderForm: props.renderForm, renderSystemList: props.renderSystemList, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions }), [props.renderForm, props.renderSystemList, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions]);
   // BSD-293: ⌘Z/⇧⌘Z (⌘Y) für Änderungen in der Datenbank, solange der Fokus nicht in einem Textfeld oder Editor liegt.
-  // Mehrere Ansichten derselben Seite teilen den Store: die erste nimmt die Taste (preventDefault), die anderen nicht.
+  // Mehrere Datenbanken im Fenster (geteilte Ansicht: jede mit eigenem Store): genau eine nimmt die Taste (logic/undoOwner.ts).
+  const root = useRef<HTMLDivElement>(null);
+  const found = !!ctx;
   useEffect(() => {
-    if (props.readOnly) return;
+    const el = root.current;
+    if (props.readOnly || !el) return;
+    const leave = joinUndo(el);
     const onKey = (e: KeyboardEvent) => {
       const k = undoKey(e);
-      if (!k || e.defaultPrevented || isEditable(e.target)) return;
+      if (!k || e.defaultPrevented || isEditable(e.target) || undoOwner(e.target) !== root.current) return;
       e.preventDefault();
       if (k === "undo") store.undo();
       else store.redo();
     };
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [store, props.readOnly]);
+    return () => { leave(); window.removeEventListener("keydown", onKey); };
+  }, [store, props.readOnly, found]);
   const controlFocus = useControlFocus();
+  const attach = useCallback((el: HTMLDivElement) => {
+    root.current = el;
+    const stop = controlFocus(el);
+    return () => { stop(); root.current = null; };
+  }, [controlFocus]);
   if (!ctx) return <div className="dbui-root dbui-empty" style={style} role="status">Database not found.</div>;
   return (
     <DBContext.Provider value={ctx}>
       <ShellSlots.Provider value={slots}>
       <InlineView.Provider value={inline}>
       <TypeToEdit.Provider value={props.typeToEdit !== false}>
-      <div ref={controlFocus} className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view"
+      <div ref={attach} className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view"
         onKeyDownCapture={(e) => {
           if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || e.defaultPrevented || isEditable(e.target)) return;
           const target = e.target as HTMLElement;
@@ -746,7 +777,7 @@ export function DatabaseView(props: DatabaseViewProps) {
           if (e.code === "KeyV" || tool.tagName === "INPUT") tool.focus();
           else (tool.querySelector("button") ?? tool).click();
         }}>
-        <Inner historyEntry={props.historyEntry} createRowRef={props.createRowRef} blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} phone={props.phone} narrowList={props.narrowList} />
+        <Inner startView={props.startView} historyEntry={props.historyEntry} createRowRef={props.createRowRef} blockID={props.blockID ?? ctx.db.blockID} viewID={props.viewID} onViewChange={props.onViewChange} showTitle={props.showTitle !== false} peek={props.peek} inline={props.inline} noun={props.noun} phone={props.phone} narrowList={props.narrowList} />
       </div>
       </TypeToEdit.Provider>
       </InlineView.Provider>

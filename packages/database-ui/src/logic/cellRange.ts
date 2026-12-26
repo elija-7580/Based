@@ -27,10 +27,13 @@ export function cellString(store: WorkspaceStore, engine: QueryEngine, db: Datab
   return cellText(store, v);
 }
 
-/** TSV schreiben (Felder mit Tab, Zeilenumbruch oder Anführungszeichen in Anführungszeichen, wie Tabellenprogramme). */
+/** TSV schreiben (Felder mit Tab, Zeilenumbruch oder Anführungszeichen in Anführungszeichen, wie Tabellenprogramme).
+ * Endet eine Spalte leer, schließt ein Umbruch sie ab (wie Excel): sonst läse sich „X, leer“ wie ein einzelnes „X“, und
+ * das füllt beim Einfügen den ganzen Bereich. */
 export function encodeTSV(table: readonly (readonly string[])[]): string {
   const field = (s: string) => (/[\t\n\r"]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s);
-  return table.map((r) => r.map(field).join("\t")).join("\n");
+  const last = table.length > 1 ? table[table.length - 1]! : undefined;
+  return table.map((r) => r.map(field).join("\t")).join("\n") + (last?.length === 1 && last[0] === "" ? "\n" : "");
 }
 
 /** TSV lesen (Excel, Numbers, Google Sheets, Notion). Ein abschließender Zeilenumbruch erzeugt keine leere Zeile. */

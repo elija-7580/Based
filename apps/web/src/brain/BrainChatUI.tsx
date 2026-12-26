@@ -107,6 +107,8 @@ export function brainEventsByTurn(events: readonly StoredChatEvent[]): Map<numbe
   let n = 0;
   for (const e of events) {
     if (e.type === "userMessage") n += 1;
+    // Nur die Wahl zu schwärzen (chat/controller.ts): Ersetzt wurde noch nichts.
+    else if (e.type === "redaction" && (e as RedactionEvent).count === 0) continue;
     else if (e.type === "skills" || e.type === "redaction" || e.type === "memorySuggestion" || e.type === "memoryDecision") {
       const list = out.get(n) ?? [];
       list.push(e);

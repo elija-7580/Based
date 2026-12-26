@@ -86,4 +86,88 @@ describe("CodingModel", () => {
     }
     m.stop();
   });
+
+  // Rechte und Freigaben: Antworten kommen erst, wenn der Test sie freigibt.
+  async function open(initial: Record<string, unknown> = {}) {
+    const server = { ...session, modes: [{ id: "default", name: "Default" }, { id: "plan", name: "Plan" }], agentMode: "default", ...initial };
+    const posts: { path: string; body: { mode?: string; optionId?: string | null }; reply: (json: unknown, status?: number) => void; fail: () => void }[] = [];
+    const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status });
+    const items = [{ id: "ask-1", agent: "Fake", title: "Run", argument: "ls", options: [] }];
+    const fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+      const path = new URL(String(url)).pathname;
+      if (init?.method === "POST") return new Promise<Response>((res, rej) => { posts.push({ path, body: JSON.parse(String(init.body)), reply: (v, s) => res(json(v, s)), fail: () => rej(new TypeError("offline")) }); });
+      if (path === "/coding/agents") return json({ agents: [] });
+      if (path === "/coding/sessions") return json({ sessions: [{ ...server }] });
+      await new Promise((r) => setTimeout(r, 3));
+      return path === "/coding/inbox" ? json({ version: 1, items }) : json({ events: [], next: 0, state: "idle", session: { ...server } });
+    }) as typeof globalThis.fetch;
+    const m = new CodingModel({ url: "http://s", token: "t", fetch }, 3);
+    await m.start();
+    m.select("cs-1");
+    await vi.waitFor(() => expect(m.getState().inbox).toHaveLength(1));
+    return { m, server, posts, view: () => m.getState().sessions[0]! };
+  }
+  const settle = () => new Promise((r) => setTimeout(r, 25));
+
+  it("eine Freigabe bleibt stehen, wenn die Antwort nicht ankam, und verschwindet, wenn sie erledigt ist", async () => {
+    const { m, posts } = await open();
+    let done = m.answer("ask-1", undefined);
+    posts[0]!.fail();
+    await done;
+    expect(m.getState().inbox.map((i) => i.id)).toEqual(["ask-1"]);
+    done = m.answer("ask-1", undefined);
+    posts[1]!.reply({ error: "permission request not found (already answered?)" }, 404);
+    await done;
+    expect(m.getState().inbox).toEqual([]);
+    m.stop();
+  });
+
+  it("Rechte, die ein anderes Gerät ändert, erscheinen hier", async () => {
+    const { m, server, view } = await open({ mode: "free" });
+    expect(view().mode).toBe("free");
+    server.mode = "ask";
+    await vi.waitFor(() => expect(view().mode).toBe("ask"));
+    m.stop();
+  });
+
+  it("zwei Rechteänderungen gehen nacheinander hinaus, die letzte gilt", async () => {
+    const { m, server, posts, view } = await open();
+    const a = m.setMode("free");
+    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    const b = m.setMode("ask");
+    await settle();
+    expect(posts.map((p) => p.body.mode)).toEqual(["free"]);
+    server.mode = "free";
+    posts[0]!.reply({ ...server });
+    await vi.waitFor(() => expect(posts.map((p) => p.body.mode)).toEqual(["free", "ask"]));
+    expect(view().mode).toBe("askEdits"); // die überholte Antwort wird nicht gezeigt
+    server.mode = "ask";
+    posts[1]!.reply({ ...server });
+    await Promise.all([a, b]);
+    expect(view().mode).toBe("ask");
+    m.stop();
+  });
+
+  it("die Antwort auf ⇧Tab überschreibt keine neueren Rechte; ein Fehler stellt den bestätigten Modus wieder her", async () => {
+    const { m, server, posts, view } = await open({ mode: "free" });
+    const a = m.setAgentMode("plan");
+    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    const old = { ...server, agentMode: "plan" };
+    const b = m.setMode("ask");
+    await vi.waitFor(() => expect(posts).toHaveLength(2));
+    server.mode = "ask";
+    posts[1]!.reply({ ...server });
+    await b;
+    server.agentMode = "plan";
+    posts[0]!.reply(old);
+    await a;
+    expect(view()).toMatchObject({ mode: "ask", agentMode: "plan" });
+    const c = m.setAgentMode("default");
+    expect(view().agentMode).toBe("default");
+    await vi.waitFor(() => expect(posts).toHaveLength(3));
+    posts[2]!.fail();
+    await c;
+    expect(view().agentMode).toBe("plan");
+    m.stop();
+  });
 });

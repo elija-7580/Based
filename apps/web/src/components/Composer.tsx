@@ -93,7 +93,12 @@ export interface ComposerProps {
   onAttach?: () => void;
 }
 
-export function Composer({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
+/** Je Entwurf ein eigenes Feld: ein anderer `draftKey` (anderes Gespräch) übernimmt weder Text noch Sendezustand des vorigen. */
+export function Composer(props: ComposerProps) {
+  return <ComposerField key={props.draftKey ?? ""} {...props} />;
+}
+
+function ComposerField({ client, modelPicker, showDetails, onSubmit, busy = false, onStop, disabled = false, sendDisabled = false, placeholder, options, foot, picked: pickedProp, onPick, hide = [], details, autoFocus, inputID = "ask", draftKey, onDraftChange, label = "Ask Based", submitRequest, notice, commands, tools, onAttach }: ComposerProps) {
   const [open, setOpen] = useState<Menu["key"] | null>(null);
   const [pickedState, setPicked] = useState<Record<Menu["key"], string>>({ agent: "Main", compute: "Auto", permission: "Ask before edits" });
   const picked = { ...pickedState, ...pickedProp };

@@ -1,0 +1,160 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+// Ein Menü an einer Antwort und eine angefangene Änderung gehören zu ihrem Chat und ihrer Nachricht, auch wenn inzwischen etwas anderes dasteht.
+import { MemoryPersistence, WorkspaceStore, attachSearchIndex, type JSONValue } from "@based/core";
+import { ScriptedEngine, type ChatMeta, type StoredChatEvent } from "@based/brain";
+import { flushSync } from "react-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mountView } from "../test/dom.js";
+import { ChatHost, type ChatLoaded, type ToolCatalog } from "../worker/chat.js";
+import type { StoreClient } from "../worker/client.js";
+import { AiConfig } from "./aiConfig.js";
+import { ChatController, type ChatBackend } from "./controller.js";
+import { ChatView } from "./ChatView.js";
+
+let view: ReturnType<typeof mountView> | undefined;
+beforeEach(() => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+  vi.stubGlobal("matchMedia", () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  sessionStorage.clear();
+});
+afterEach(() => { view?.close(); view = undefined; document.querySelectorAll(".nf-layer, .nf-menu").forEach((el) => el.remove()); vi.unstubAllGlobals(); });
+
+/** Zwei Chats mit je zwei Fragen; „B“ ist offen. */
+async function open(mode: "panel" | "page" = "panel") {
+  const store = new WorkspaceStore({ node: "t", persistence: new MemoryPersistence() });
+  const search = attachSearchIndex(store), host = new ChatHost(store, () => search.index);
+  const call = <T,>(a: Parameters<ChatHost["handle"]>[0]) => Promise.resolve(host.handle(a)).then((r) => structuredClone(r) as T);
+  const backend: ChatBackend = {
+    chatList: () => call({ op: "list" }), chatCreate: (title) => call(title ? { op: "create", title } : { op: "create" }), chatLoad: (id) => call<ChatLoaded>({ op: "load", id }),
+    chatSave: (id, base, events: StoredChatEvent[], meta?: ChatMeta) => call(meta ? { op: "save", id, base, events, meta } : { op: "save", id, base, events }),
+    chatDelete: (id) => call({ op: "delete", id }), chatToolSpecs: () => call<ToolCatalog>({ op: "toolSpecs" }), chatTool: (name, input: JSONValue) => call({ op: "tool", name, input }),
+    chatFork: (id, upTo) => call({ op: "fork", id, upTo }),
+  };
+  const controller = new ChatController({ backend, saveEveryMs: 1 });
+  controller.setEngineFactory((ctx) => new ScriptedEngine({ script: (req) => (req.prompt === "wait" ? [{ hold: true }] : [{ text: "Answer to " + req.prompt }]), tools: ctx.tools, policy: ctx.policy }));
+  const idle = () => vi.waitFor(async () => { expect(controller.getState().running).toBe(false); await new Promise((r) => setTimeout(r, 10)); expect(controller.getState().running).toBe(false); });
+  const ids: string[] = [];
+  for (const name of ["A", "B"]) {
+    controller.newChat();
+    for (const n of [1, 2]) { controller.send(`${name}${n}`); await idle(); }
+    ids.push(controller.getState().chatID!);
+  }
+  const state = { ready: true, status: { state: "live" }, titles: new Map(), agents: undefined, chats: [] };
+  const client = { subscribe: () => () => undefined, getState: () => state, agents: async () => undefined, agentSnapshot: async () => undefined } as unknown as StoreClient;
+  view = mountView(<ChatView client={client} controller={controller} chats={[]} mode={mode} config={new AiConfig({ storage: undefined })} />);
+  const field = () => document.getElementById("chat-input-" + mode) as HTMLTextAreaElement;
+  const go = async (id: string) => { await controller.open(id); flushSync(() => undefined); await new Promise((r) => setTimeout(r, 20)); };
+  return { controller, host, backend, idle, ids, field, go,
+    type: (text: string) => flushSync(() => { Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field(), text); field().dispatchEvent(new Event("input", { bubbles: true })); }),
+    click: (testID: string, at: number) => flushSync(() => document.querySelectorAll<HTMLElement>(`[data-testid=${testID}]`)[at]!.click()),
+    choose: (label: string) => { const row = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((e) => e.textContent!.includes(label))!; flushSync(() => { row.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); row.click(); }); } };
+}
+
+it.each(["Shorter", "Simpler", "Fork from here", "Save as page"])("„%s“ aus einem Menü, das vor dem Chatwechsel aufging, ändert keinen Chat", async (label) => {
+  const { controller, host, idle, ids: [a, b], go, click, choose } = await open();
+  await go(a!);
+  const before = [a, b].map((id) => structuredClone(host.chats.load(id!))), page = vi.spyOn(controller, "saveAnswerAsPage"), fork = vi.spyOn(controller, "fork");
+  click("chat-more", 0);
+  await go(b!);
+  choose(label);
+  await idle();
+  expect([a, b].map((id) => host.chats.load(id!))).toEqual(before);
+  expect(page).not.toHaveBeenCalled();
+  expect(fork).not.toHaveBeenCalled();
+  expect(document.body.textContent).toContain("This chat has changed since.");
+});
+
+it("im selben Chat tut das Menü weiter, was es sagt; ist die Nachricht inzwischen eine andere, nicht mehr", async () => {
+  const { controller, idle, field, click, choose, type } = await open();
+  click("chat-more", 1);
+  choose("Shorter");
+  await vi.waitFor(() => expect(controller.getState().running).toBe(true));
+  await idle();
+  const rewrite = vi.spyOn(controller, "rewrite");
+  click("chat-more", 1);
+  controller.edit(2);
+  type("B2 sharper");
+  flushSync(() => field().form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+  await vi.waitFor(() => expect(controller.userText(2)).toBe("B2 sharper"));
+  await idle();
+  choose("Shorter");
+  expect(rewrite).not.toHaveBeenCalled();
+});
+
+it("welche Fassung einer Antwort zu sehen ist, gilt nicht im nächsten Chat", async () => {
+  const { controller, idle, ids: [a, b], go } = await open();
+  const shown = () => document.querySelector("[data-testid=answer-versions] .t-data")?.textContent;
+  for (const id of [a!, b!]) { await go(id); await controller.rewrite(2, "again"); await idle(); }
+  // In A läuft noch etwas: Er steht beim Wechsel sofort da, ohne „Loading…“ dazwischen.
+  await go(a!);
+  controller.send("wait");
+  await go(b!);
+  await vi.waitFor(() => expect(shown()).toBe("2 / 2"));
+  flushSync(() => document.querySelector<HTMLElement>('[aria-label="Previous version"]')!.click());
+  expect(shown()).toBe("1 / 2");
+  await go(a!);
+  expect(shown()).toBe("2 / 2");
+  controller.stop();
+});
+
+it("eine angefangene Änderung bleibt, wenn man eine andere Nachricht bearbeitet oder den Chat wechselt; Abbrechen verwirft sie", async () => {
+  const { controller, ids: [a, b], go, click, field, type } = await open();
+  type("half a thought");
+  click("chat-edit", 0);
+  expect(field().value).toBe("B1");
+  type("B1 half changed");
+  click("chat-edit", 1);
+  expect(field().value).toBe("B2");
+  click("chat-edit", 0);
+  expect(field().value).toBe("B1 half changed");
+  await go(a!);
+  await go(b!);
+  await vi.waitFor(() => expect(field().value).toBe("half a thought"));
+  click("chat-edit", 0);
+  expect(field().value).toBe("B1 half changed");
+  flushSync(() => field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  await vi.waitFor(() => expect(field().value).toBe("half a thought"));
+  expect(controller.getState().editing).toBeUndefined();
+  click("chat-edit", 0);
+  expect(field().value).toBe("B1");
+});
+
+it("iPhone-App: scheitert das Bearbeiten, kommt der Text nur in ein leeres Feld desselben Chats zurück; sonst holt ihn „Edit message“", async () => {
+  const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens?: { act(part: string, name: string, ...v: unknown[]): unknown } };
+  shell.basedShell = { screens: true };
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: async () => undefined } } };
+  try {
+    const { controller, backend, ids: [a], go, field } = await open("page");
+    const act = (name: string, ...v: unknown[]) => flushSync(() => { shell.basedScreens!.act("chat", name, ...v); });
+    const save = backend.chatSave;
+    let fail = () => {};
+    const stuck = () => { backend.chatSave = () => new Promise((_, no) => { fail = () => no(new Error("disk full")); }); };
+    const over = async () => { await vi.waitFor(() => expect(controller.getState().running).toBe(true)); await new Promise((r) => setTimeout(r, 10)); fail(); await new Promise((r) => setTimeout(r, 30)); };
+    const edit = async () => { act("tool", controller.getState().chatID + "/u1", "edit"); await new Promise((r) => setTimeout(r, 10)); };
+    await edit();
+    expect(field().value).toBe("B1");
+    stuck();
+    act("send", "B1 sharper");
+    expect(field().value).toBe("");
+    await over();
+    expect(field().value).toBe("B1 sharper");
+    act("send", "B1 sharper");
+    act("type", "something newer");
+    await over();
+    expect(field().value).toBe("something newer");
+    act("type", "B1 third");
+    act("send", "B1 third");
+    await vi.waitFor(() => expect(controller.getState().running).toBe(true));
+    const b = controller.getState().chatID!;
+    await go(a!);
+    fail();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(field().value).toBe("");
+    backend.chatSave = save;
+    await go(b);
+    await edit();
+    expect(field().value).toBe("B1 third");
+  } finally { view?.close(); view = undefined; delete shell.basedShell; delete shell.webkit; }
+});

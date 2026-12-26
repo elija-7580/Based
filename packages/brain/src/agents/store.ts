@@ -198,6 +198,8 @@ export interface PlanningContext {
 export interface RunPatch {
   requireOwner?: string;
   requireExpired?: boolean;
+  /** Nur solange der Lauf nicht beendet ist: ein Abbruch überschreibt kein Ergebnis, das gerade eben fertig wurde. */
+  requireOpen?: boolean;
   abandonedLease?: RunData["lease"];
   retry?: boolean;
   /** Nach einem vorübergehenden Fehler wieder einreihen (recovery.ts). */
@@ -810,7 +812,7 @@ export class AgentStore {
 
   updateRun(id: string, patch: RunPatch): Rec<RunData> | undefined {
     const current = this.run(id);
-    if (!current) return undefined;
+    if (!current || (patch.requireOpen && isRunFinished(current.data.status))) return undefined;
     if (patch.requireOwner !== undefined || patch.requireExpired || patch.abandonedLease) {
       if (!onAgentDevice(current.data, this.deviceID, this.pinnedOnly)) return undefined;
       const { status, lease } = current.data;

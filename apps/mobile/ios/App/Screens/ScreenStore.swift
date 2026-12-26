@@ -27,6 +27,10 @@ struct RowModel: Decodable, Equatable, Identifiable {
     let spot: [Int]?; let moves: Bool?
     /// A conversation: how its last message begins, and small signs beside the time.
     let preview: String?; let marks: [String]?
+    /// What stands in the columns of a table after the name (ListTable.swift).
+    let cells: [CellModel]?
+    /// An address outside. iOS opens it itself.
+    let link: String?
 }
 
 struct SectionModel: Decodable, Equatable, Identifiable {
@@ -51,6 +55,8 @@ struct ApprovalModel: Decodable, Equatable {
     let key: String; let who: String; let action: String; let title: String
     let fields: [FieldModel]; let body: String?; let details: [FieldModel]; let note: String?
     let busy: Bool; let checked: Bool; let error: String?; let decide: Bool; let always: Bool?; let open: String?
+    /// Something just changed. For a moment not even "Deny" counts.
+    let hold: Bool?
 }
 
 struct InboxModel: Decodable, Equatable {
@@ -81,7 +87,7 @@ struct SearchModel: Decodable, Equatable {
 struct ListModel: Decodable, Equatable {
     struct Create: Decodable, Equatable { let label: String; let rev: Int }
     struct Note: Decodable, Equatable { let text: String; let button: String }
-    enum Layout: String, Decodable { case board, gallery, calendar, timeline }
+    enum Layout: String, Decodable { case board, gallery, calendar, timeline, chart, map, form, dashboard, table }
     /// The first section holds the rows of `day`. Days count from 1970 (DayNumber), `marks` has the busy ones.
     struct Month: Decodable, Equatable { let day: Int; let today: Int; let weekStart: Int; let marks: [String: Int] }
     struct Axis: Decodable, Equatable { let from: Int; let to: Int; let today: Int; let scale: String; let major: [Tick]; let minor: [Tick] }
@@ -99,8 +105,15 @@ struct ListModel: Decodable, Equatable {
     let views: [ChoiceModel]; let tools: [ChoiceModel]; let sections: [SectionModel]
     let searching: Bool?; let more: Bool?; let sortable: Bool?; let create: Create?; let note: Note?; let empty: EmptyModel?
     let month: Month?; let axis: Axis?; let cards: String?
+    /// A board with lanes: then `sections` are only the heads of its columns. And the columns of a table, the name first.
+    let lanes: [LaneModel]?; let columns: [ColumnModel]?
     /// What the menu beside the title chooses. Without a name it is the project.
     let scopeLabel: String?; let scopeSymbol: String?; let notes: [NoteModel]?
+    /// One of these for the layout of its name (ViewChart.swift, ViewMap.swift, ViewForm.swift, ViewDashboard.swift).
+    let chart: ChartModel?; let map: PlacesModel?; let form: QuestionsModel?; let dashboard: DashboardModel?
+    /// While it is there, a tap chooses a row, and what can be done with the chosen ones stands below (ListPicks.swift).
+    struct Picks: Decodable, Equatable { let ids: [String]; let title: String; let all: String?; let done: String; let buttons: [RowModel.Action] }
+    let picks: Picks?
 }
 
 /// Days are counted from 1970, as the workspace counts them. A day is no moment: no time zone may move it.
@@ -124,7 +137,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form, thread, compose, chat, turns, panel }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, asked, panel, graph, net, start, board, objects }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -148,14 +161,24 @@ final class ScreenStore {
     /// The conversation with Based, and what was said in it.
     private(set) var chat: ChatModel?
     let turns = ChatTurns()
+    /// What agents asked for in their answers, by answer.
+    private(set) var asked: [String: AskedModel] = [:]
+    /// The graph, and apart from it its pages with their places: those only come when they change.
+    private(set) var graph: GraphModel?
+    private(set) var net: GraphNet?
     /// By page. The screens of the lists seen last stay as they were (ScreenStage).
     private(set) var lists: [String: ListModel] = [:]
     /// Areas without a screen of their own, by address.
     private(set) var panels: [String: PanelModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
     @ObservationIgnored private var docs: [String: PageDoc] = [:]
+    /// Whiteboards, by page. Their surface asks them itself, only the bars belong to SwiftUI.
+    @ObservationIgnored private var boards: [String: BoardDoc] = [:]
     /// The list the workspace is showing.
     @ObservationIgnored private var page = ""
+    /// The first start and its tour, above everything else. The steps stay readable while one slides away.
+    private(set) var start: StartModel?
+    private(set) var startSteps: [String: StartModel.Step] = [:]
     var dating: Dating?
     /// Screens at the start of a place. Its capsule says the name already, so they begin with their content.
     private(set) var roots: Set<String> = ["home", "inbox"]
@@ -173,12 +196,13 @@ final class ScreenStore {
         case .home: if let next = read(HomeModel.self) { home = next; settle(next.sections) } else { return empty }
         case .inbox: if let next = read(InboxModel.self) { inbox = next; settle(next.sections) } else { return empty }
         case .search: if let next = read(SearchModel.self) { search = next } else { return empty }
-        case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections) } else { return empty }
+        case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections + (next.lanes ?? []).flatMap(\.sections)) } else { return empty }
         case .page: if let next = read(PageModel.self) { doc(next.page).take(next) } else { return empty }
         case .text: if let next = read(PagePatch.self) { return doc(next.page).take(next) } else { return empty }
         case .fields: if let next = read(FieldsModel.self) { doc(next.page).take(\.fields, next) } else { return empty }
         case .run: if let next = read(RunLinkModel.self) { doc(next.page).take(\.run, next) } else { return empty }
         case .subtasks: if let next = read(SubtasksModel.self) { doc(next.page).take(\.subtasks, next) } else { return empty }
+        case .github: if let next = read(GithubModel.self) { doc(next.page).take(\.github, next) } else { return empty }
         case .connected: 
             guard let next = read(ConnectedModel.self) else { return empty }
             if next.page.hasPrefix("mail:") { links[next.page] = next } else { doc(next.page).take(\.connected, next) }
@@ -193,7 +217,23 @@ final class ScreenStore {
             return empty || compose != nil
         case .chat: if let next = read(ChatModel.self) { chat = next } else { return empty }
         case .turns: if let next = read(TurnsPatch.self) { return turns.take(next) } else { return empty }
+        case .asked:
+            let next = read(AskedPart.self)
+            asked = Dictionary((next?.turns ?? []).map { ($0.id, $0) }, uniquingKeysWith: { _, last in last })
+            return empty || next != nil
         case .panel: if let next = read(PanelModel.self) { panels[next.page] = next } else { return empty }
+        case .graph: if let next = read(GraphModel.self) { graph = next } else { return empty }
+        case .net: if let next = GraphNet(value) { net = next } else { return empty }
+        case .board: if let next = read(BoardModel.self) { board(next.page).take(next) } else { return empty }
+        case .objects:
+            // By hand: a stroke has thousands of numbers, and none of them needs a type of its own.
+            guard let patch = value as? [String: Any], let page = patch["page"] as? String else { return empty }
+            return board(page).take(patch)
+        case .start:
+            let next = read(StartModel.self).flatMap { model in model.steps.contains(where: { $0.id == model.at }) ? model : nil }
+            for step in next?.steps ?? [] where startSteps[step.id] != step { startSteps[step.id] = step }
+            start = next
+            return empty || next != nil
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
@@ -205,10 +245,22 @@ final class ScreenStore {
     /// A page that loads again starts from nothing: no sheet may stay that nobody answers.
     func reset() { approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; gone = [] }
 
+    /// The first start needs no bars and outlives them. Only a page that loads anew ends it.
+    func endStart() { start = nil }
+    /// Its table is gone from the screen, and with it what was typed there.
+    func forgetStart() { if start == nil { startSteps = [:] } }
+
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }
         let made = PageDoc(id: page)
         docs[page] = made
+        return made
+    }
+
+    func board(_ page: String) -> BoardDoc {
+        if let held = boards[page] { return held }
+        let made = BoardDoc(id: page)
+        boards[page] = made
         return made
     }
 
@@ -224,7 +276,10 @@ final class ScreenStore {
         case "chat":
             chat = nil
             turns.clear()
+            asked = [:]
         case "panel": panels[id] = nil
+        // A stroke nobody has answered yet waits here for its board.
+        case "board": if boards[id]?.strokes.isEmpty == true { boards[id] = nil }
         default: lists[id] = nil
         }
     }

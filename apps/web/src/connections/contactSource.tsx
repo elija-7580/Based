@@ -190,7 +190,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
       return { ...item, stateText: item.state === "reconnect" && item.stateText ? item.stateText + " · " + status : status,
         actions: [...actions, account.enabled
           ? { id: prefix + "pause", label: "Pause contact sync", run: () => run(path, "PUT", { enabled: false }) }
-          : { id: prefix + "enable", label: "Enable contact sync for", danger: true,
+          : { id: prefix + "enable", label: "Enable contact sync", confirmTitle: "Enable contact sync for", danger: true,
               confirm: google ? "Sync People and Google Contacts in both directions. Contacts from other accounts can be uploaded. Deletions wait for your approval."
                 : "Use this calendar login to sync People and iCloud Contacts in both directions. This can upload contacts from other accounts and propagate changes and deletions.",
               run: () => run(path, "PUT", { enabled: true }) }],
@@ -207,7 +207,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
           ...(a.enabled ? [
             { id: "sync", label: "Sync now", run: () => run(path + "/run", "POST", {}) },
             { id: "pause", label: "Pause sync", run: () => run(path, "PUT", { enabled: false }) },
-          ] : [{ id: "enable", label: "Enable sync for", danger: true,
+          ] : [{ id: "enable", label: "Enable sync", confirmTitle: "Enable sync for", danger: true,
             confirm: "This copies contacts in both directions. People with email or phone numbers can be uploaded to this address book, including people from other linked accounts. Deletions wait for your approval.",
             run: () => run(path, "PUT", { enabled: true }) }]),
           { id: "remove", label: "Disconnect", danger: true, confirm: "Remove the stored credentials and stop sync. Existing contacts stay in both address books.",

@@ -31,10 +31,11 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
     /// Lists, pages and conversations lie deeper than Home, the inbox and the search.
     static func isDeep(_ screen: String?) -> Bool {
         guard let screen else { return false }
-        return screen == "calendar" || ["list:", "page:", "thread:", "chat:", "panel:"].contains { screen.hasPrefix($0) }
+        return screen == "calendar" || screen == "graph" || ["list:", "page:", "thread:", "chat:", "panel:", "board:"].contains { screen.hasPrefix($0) }
     }
     static func isThread(_ screen: String?) -> Bool { screen?.hasPrefix("thread:") == true }
     static func isChat(_ screen: String?) -> Bool { screen?.hasPrefix("chat:") == true }
+    static func isBoard(_ screen: String?) -> Bool { screen?.hasPrefix("board:") == true }
     private var slide: UIViewPropertyAnimator?
     /// The finger has already moved the screens, the workspace only follows.
     private var pulled = false
@@ -95,7 +96,7 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
 
     /// Only the open screen, at its place.
     private func rest() {
-        for (id, host) in hosts { host.view.isHidden = id != screen; host.view.transform = .identity }
+        for (id, host) in hosts { host.view.isHidden = id != screen; host.view.transform = .identity; if id != screen { (host as? PageScreen)?.things.leave() } }
         if let screen, let host = hosts[screen] { view.bringSubviewToFront(host.view) }
     }
 
@@ -200,12 +201,14 @@ final class ScreenStage: UIViewController, UIGestureRecognizerDelegate {
         case "home": made = UIHostingController(rootView: HomeScreen(store: store))
         case "inbox": made = UIHostingController(rootView: InboxScreen(store: store))
         case "calendar": made = UIHostingController(rootView: CalendarScreen(store: store))
+        case "graph": made = UIHostingController(rootView: GraphScreen(store: store))
         case "search": made = UIHostingController(rootView: SearchScreen(store: store))
         case let list where list.hasPrefix("list:"): made = UIHostingController(rootView: ListScreen(store: store, page: String(list.dropFirst(5))))
         case let page where page.hasPrefix("page:"): made = PageScreen(store: store, page: String(page.dropFirst(5)))
         case let thread where Self.isThread(thread): made = UIHostingController(rootView: ThreadScreen(store: store, page: String(thread.dropFirst(7))))
         case let chat where Self.isChat(chat): made = UIHostingController(rootView: ChatScreen(store: store))
         case let panel where panel.hasPrefix("panel:"): made = UIHostingController(rootView: PanelScreen(store: store, page: String(panel.dropFirst(6))))
+        case let board where Self.isBoard(board): made = UIHostingController(rootView: BoardScreen(store: store, doc: store.board(String(board.dropFirst(6)))))
         default: return nil
         }
         hosts[name] = made

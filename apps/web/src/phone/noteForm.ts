@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Die schnelle Notiz als Blatt von iOS (mobile/nativeForm.ts, gezeichnet in FormSheet.swift): dieselben Schritte und Texte
+// wie im gezeichneten Blatt daneben (PhoneCapture.tsx).
+import { formatBytes, isGeneratedVoiceTitle } from "@based/core";
+import type { NotificationData } from "@based/brain/inbox";
+import type { NativeForm } from "../mobile/nativeForm.js";
+import { filing } from "./filing.js";
+
+type Items = NativeForm["sections"][number]["items"];
+export interface NoteView {
+  panel: "text" | "saving" | "discard" | "retry" | "error" | "saved" | "queue";
+  text: string; file: File | undefined; /** Gerade läuft schon eine Aufnahme. */ busyVoice: boolean;
+  /** Gespeichert wird eine Aufnahme, keine getippte Notiz. */ voice: boolean;
+  persistent: boolean; temporary: boolean; error: string; queueTitle: string; truncated: boolean;
+  /** Die eben gespeicherte Notiz, sobald sie in der Inbox steht. */ saved: NotificationData | undefined; /** Was sich im Blatt „gespeichert“ anhören lässt. */ sound: boolean;
+  queue: readonly { id: string; data: NotificationData }[];
+  playing: { id: string; playing: boolean; failed?: true } | undefined;
+}
+
+/** Kennung der Wiedergabe im Blatt „gespeichert“. */
+export const SAVED = "saved";
+const quiet = (id: string, label: string) => ({ kind: "words" as const, id, label, tone: "quiet" as const });
+
+export function noteForm(v: NoteView): NativeForm {
+  const player = (id: string): Items => {
+    const mine = v.playing?.id === id ? v.playing : undefined;
+    return [{ kind: "button", id: "play:" + id, label: mine?.playing ? "Pause" : "Play", symbol: mine?.playing ? "pause.fill" : "play.fill" },
+      ...(mine?.failed ? [{ kind: "words" as const, id: "failed:" + id, label: "Can’t play this file here. Try again when it’s available.", tone: "danger" as const }] : [])];
+  };
+  const receipt = (id: string, data: NotificationData): Items => {
+    const { page, label } = filing(data);
+    return [page ? { kind: "button", id: "page:" + page, label, symbol: "arrow.up.forward" } : quiet("filing:" + id, label)];
+  };
+  const audio = (data: NotificationData) => !!data.captureFile?.mime?.startsWith("audio/");
+  const alarm: NativeForm["sections"] = v.temporary && v.panel !== "text" ? [{ id: "temporary", items: [{ kind: "words", id: "temporary", label: "Temporary storage. Notes may disappear on reload.", tone: "danger" }] }] : [];
+  if (v.panel === "text" || (v.panel === "saving" && !v.voice)) {
+    return {
+      id: "quick-note", title: v.persistent ? "Quick note" : "Temporary note", close: "Close", save: { label: "Save", ...(v.text.trim() || v.file ? {} : { disabled: true as const }) }, ...(v.panel === "saving" ? { busy: true as const } : {}),
+      sections: [
+        { id: "note", items: [{ kind: "text", id: "text", label: "Note", placeholder: "Write a note…", value: v.text, long: true, focus: true }] },
+        { id: "more", items: [
+          ...(v.file ? [{ kind: "info" as const, id: "file", label: v.file.name, value: formatBytes(v.file.size), symbol: "paperclip" }, { kind: "button" as const, id: "remove", label: "Remove file", symbol: "trash" }]
+            : [{ kind: "attach" as const, id: "attach", label: "Add a photo or file", symbol: "paperclip" }]),
+          { kind: "button", id: "record", label: "Record a voice note", symbol: "mic", ...(v.busyVoice ? { disabled: true as const } : {}) },
+        ] },
+      ],
+    };
+  }
+  const base = { title: "Inbox", half: true as const };
+  switch (v.panel) {
+    case "saving": return { ...base, id: "quick-note-saving", close: "Close", busy: true, sections: [...alarm, { id: "saving", items: [quiet("saving", "Saving…")] }] };
+    case "retry": return { ...base, id: "quick-note-retry", close: "Close", error: v.error, sections: [...alarm,
+      { id: "retry", items: [{ kind: "button", id: "retry", label: "Retry", role: "primary", symbol: "arrow.clockwise" }] },
+      { id: "more", items: [{ kind: "button", id: "copy", label: "Download a copy", symbol: "square.and.arrow.up" }, { kind: "button", id: "discard", label: "Discard…", symbol: "trash", role: "danger" }] }] };
+    case "discard": return { ...base, id: "quick-note-discard", close: "Close", sections: [...alarm, { id: "what", items: [{ kind: "words", id: "what", label: "This removes the unsaved draft from this screen." }] },
+      { id: "choose", items: [{ kind: "button", id: "keep", label: "Keep", symbol: "arrow.uturn.backward" }, { kind: "button", id: "discard:yes", label: "Discard", symbol: "trash", role: "danger" }] }] };
+    case "error": return { ...base, id: "quick-note-error", close: "Done", error: v.error, sections: alarm };
+    case "saved": return { ...base, id: "quick-note-saved", close: "Done", sections: [...alarm, { id: "saved", items: [
+      { kind: "words", id: "saved", label: "Saved on this device" },
+      ...(v.saved && v.sound && !isGeneratedVoiceTitle(v.saved.title) ? [{ kind: "words" as const, id: "heard", label: v.saved.title }] : []),
+      ...(v.saved ? receipt(SAVED, v.saved) : [quiet("filing", "Waiting for filing · Outside the recent Inbox preview")]),
+      ...(v.sound || (v.saved && audio(v.saved)) ? player(SAVED) : []),
+    ] }] };
+    default: return { id: "quick-note-queue", title: v.queueTitle, close: "Done", sections: [...alarm, ...(v.truncated ? [{ id: "latest", items: [], note: "Only the latest Inbox entries are shown." }] : []),
+      ...v.queue.map(({ id, data }): NativeForm["sections"][number] => ({ id, items: [
+        { kind: "button", id: "open:" + id, label: data.title, symbol: audio(data) ? "waveform" : "doc.text", ...(data.target?.type === "page" ? {} : { disabled: true as const }) },
+        ...(audio(data) ? player(id) : []), ...receipt(id, data),
+        ...(data.captureFiling && (data.captureIdea || audio(data)) ? [quiet("copy:" + id, copied(data.captureFiling))] : []),
+      ] }))] };
+  }
+}
+
+/** Was aus der Datei im Ablageordner wurde. */
+export function copied(f: NonNullable<NotificationData["captureFiling"]>): string {
+  return f.status === "failed" ? "Copy failed · " + (f.reason ?? f.filename) : f.status === "copied" ? "File copied to " + f.folder + "/" + f.filename : "Waiting for file sync";
+}

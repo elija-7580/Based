@@ -119,9 +119,15 @@ export type Command =
   | { op: "calendarBatch"; changes: import("@based/brain/calendar").EventChange[] }
   | { op: "rename"; id: string; title: string; expectedTitle?: string }
   | { op: "trash"; ids: string[] }
+  /** Eine eben angelegte Seite wegräumen, wenn niemand etwas an ihr getan hat (untouchedPage.ts). Antwort: `true`, wenn sie jetzt im Papierkorb liegt. */
+  | { op: "trashUntouched"; id: string }
+  /** Zurückholen, was `trashUntouched` weggeräumt hat; hat inzwischen jemand etwas an der Seite getan, bleibt sie liegen. */
+  | { op: "restoreUntouched"; id: string }
   | { op: "restore"; ids: string[] }
-  | { op: "deleteForever"; ids: string[] }
-  | { op: "emptyTrash" }
+  /** `trashedOnly`: nur, was noch im Papierkorb liegt; ein anderes Gerät kann die Seite eben zurückgeholt haben. */
+  | { op: "deleteForever"; ids: string[]; trashedOnly?: boolean }
+  /** `ids`: nur diese (bestätigten) Seiten, soweit sie noch im Papierkorb liegen; ohne: alle. */
+  | { op: "emptyTrash"; ids?: string[] }
   | { op: "drop"; ids: string[]; target: string; zone: DropZone }
   | { op: "moveToSection"; ids: string[]; section: string }
   | { op: "favorite"; ids: string[]; on: boolean }

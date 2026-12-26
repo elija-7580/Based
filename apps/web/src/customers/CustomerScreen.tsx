@@ -95,8 +95,10 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     client.customers<RecordDetail | null>({ op: "record", id: recordID }).then((d) => {
       if (!live) return;
       setDetail(d);
-      // Eigene, noch nicht gespeicherte Eingaben bleiben stehen; sonst folgt das Formular den Daten.
-      setDraft((cur) => (d && (!cur || !dirtyAgainst(cur, prevRef.current)) ? draftOf(d) : cur));
+      // Eigene, noch nicht gespeicherte Eingaben bleiben stehen; jedes andere Feld folgt den Daten. Sonst schriebe „Save“
+      // den alten Wert eines Feldes zurück, das inzwischen woanders geändert wurde.
+      const prev = prevRef.current;
+      setDraft((cur) => (d ? cur && prev ? rebase(cur, draftOf(prev), draftOf(d)) : draftOf(d) : cur));
       prevRef.current = d ?? undefined;
     }, () => { if (live) setRecordFailed(true); });
     client.customers<RecordExtras>({ op: "extras", id: recordID }).then((x) => { if (live) setExtras(x); }, () => undefined);
@@ -111,10 +113,11 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   }, [client, tab, state.ready, state.titles, revision]);
 
   const reload = () => { setTick((n) => n + 1); reloadOverview(); };
-  const update = async (patch: RecordPatch) => {
-    await client.customers({ op: "update", id: recordID, patch });
-    reload();
+  // Scheitert eine Aktion (schreibgeschützt, Speicher voll), sagt es der Hinweis; vorher geschah still nichts.
+  const attempt = async (action: () => Promise<unknown>) => {
+    try { await action(); reload(); } catch (e) { setNotice(message(e)); }
   };
+  const update = (patch: RecordPatch) => attempt(() => client.customers({ op: "update", id: recordID, patch }));
 
   const people: PersonItem[] = useMemo(() => (detail?.kind === "company" ? detail.people : detail?.kind === "person" ? [detail.person] : []), [detail]);
   const linked = useMemo(() => {
@@ -161,8 +164,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
     if (!detail) return;
     const name = detail.kind === "company" ? companyLabel(detail.company) : personLabel(detail.person);
     if (fromDB) return setNotice(`${name} comes from ${fromDB}. Change the row there.`);
-    await runUndoable(client, { op: "crm", q: { op: "update", id: recordID, patch: { archived } } }, `${name} ${archived ? "archived" : "restored"}`);
-    reload();
+    await attempt(() => runUndoable(client, { op: "crm", q: { op: "update", id: recordID, patch: { archived } } }, `${name} ${archived ? "archived" : "restored"}`));
   };
 
   // Zurück zur Liste: über den gemeinsamen Seitenkopf (shell/AreaTopbar.tsx, Pfad „People / Contact“) und Esc
@@ -227,7 +229,7 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
         prevRef.current = next;
         setDetail(next);
         const sent = draft;
-        setDraft((cur) => (cur === sent ? draftOf(next) : cur));
+        setDraft((cur) => (cur ? rebase(cur, sent, draftOf(next)) : cur));
       }
       reload();
       return true;
@@ -240,11 +242,10 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   };
   saveRef.current = save;
 
-  const addTo = async (p: PipelineInfo) => {
+  const addTo = (p: PipelineInfo) => attempt(async () => {
     const r = await client.customers<AddEntryResult>({ op: "addEntry", pipelineID: p.id, recordID });
     setNotice("error" in r ? (r.error === "exists" ? `Already in ${p.name}` : "This pipeline is gone") : `Added to ${p.name}${p.stages[0] ? " at " + p.stages[0].name : ""}`);
-    reload();
-  };
+  });
   const ask = () => {
     const what = company ? `the company “${title}”${detail.company.domains[0] ? ` (${detail.company.domains[0]})` : ""}` : `${title}${detail.person.companyName ? ` at ${detail.person.companyName}` : ""}`;
     const text = `Tell me what we know about ${what}. It is the row with ID ${recordID} in the ${company ? "Companies" : "People"} database of Customers. Summarise the record, its notes, its pipeline entries and related meetings, and suggest a next step.`;
@@ -272,23 +273,17 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
   // Nächster Termin mit dieser Person bzw. jemandem aus der Firma (aus den verbundenen Kalendern, über die Adresse).
   const addresses = new Set(emails.map((e) => e.toLowerCase()));
   const next = addresses.size ? events.find((e) => e.endMs >= now && e.people?.some((p) => addresses.has(p.email))) : undefined;
-  const logContact = async () => {
+  const logContact = () => attempt(async () => {
     await client.customers({ op: "touch", id: recordID });
     setNotice("Contact logged for today");
-    reload();
-  };
-  const removeRelation = async (edgeID: string) => {
-    await runUndoable(client, { op: "crm", q: { op: "unlink", edgeID } }, "Relationship removed");
-    reload();
-  };
-  const mergeNow = async () => {
+  });
+  const removeRelation = (edgeID: string) => attempt(() => runUndoable(client, { op: "crm", q: { op: "unlink", edgeID } }, "Relationship removed"));
+  const mergeNow = () => attempt(async () => {
     if (!mergeFrom) return;
     const name = "domains" in mergeFrom ? companyLabel(mergeFrom) : personLabel(mergeFrom);
     const done = await runUndoable(client, { op: "crm", q: { op: "merge", keepID: recordID, dropID: mergeFrom.id } }, `Merged ${name} into this ${company ? "company" : "person"}`);
-    setMergeFrom(undefined);
     if (!done) setNotice(`${name} isn't in Customers anymore`);
-    reload();
-  };
+  }).finally(() => setMergeFrom(undefined));
 
   return (
     <div className="content" data-testid="customer-screen" data-loaded="" data-kind={detail.kind} ref={root}>
@@ -318,15 +313,16 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
             keys="M" onClick={() => void writeMailTo(emails, () => onNavigate({ name: "mail" }))} />
           {company || fromDB ? null : <BasedButton label="Log contact" keys="L" ariaLabel="Log contact: you were in touch today" onClick={() => void logContact()} />}
           {fromDB ? null : <BasedMenu label="Add to pipeline" keys="P" items={pipelineItems} />}
-          {item.archived ? <BasedButton label="Restore" keys={ACTION_KEYS.done} onClick={() => void archive(false)} /> : null}
+          {item.archived && !fromDB ? <BasedButton label="Restore" keys={ACTION_KEYS.done} onClick={() => void archive(false)} /> : null}
           <BasedMenu label="More" variant="ghost" keys={ACTION_KEYS.more} items={[
             ...(aiEnabled() ? [{ label: "Ask Based", description: "What we know and a next step", keys: ACTION_KEYS.ask, onSelect: ask }] : []),
             ...(detail.kind === "person" ? [{ label: "Export vCard", description: "Download contact details as .vcf", onSelect: () => saveFile("contact.vcf", personVCard(detail.person)) }] : []),
             ...(person ? [{ label: "Contact briefing…", description: "History and related records in one place", onSelect: () => setDialog("briefing") }] : []),
             { label: "Open as page", description: "All properties, including your own", onSelect: () => onOpenPage(recordID) },
-            item.archived
+            // Eine Zeile aus der eigenen Personen-Datenbank wird dort archiviert (die Taste E sagt es).
+            ...(fromDB ? [] : [item.archived
               ? { label: company ? "Restore company" : "Restore person", description: company ? "Brings back the company and its people" : "Back into the list", keys: ACTION_KEYS.done, onSelect: () => void archive(false) }
-              : { label: company ? "Archive company" : "Archive person", description: company ? "Hides the company and its people from the lists" : "Hides the person from the list", keys: ACTION_KEYS.done, onSelect: () => void archive(true) },
+              : { label: company ? "Archive company" : "Archive person", description: company ? "Hides the company and its people from the lists" : "Hides the person from the list", keys: ACTION_KEYS.done, onSelect: () => void archive(true) }]),
             {},
             { label: "Delete…", keys: ACTION_KEYS.remove, danger: true, onSelect: () => setConfirm(true) },
           ]} />
@@ -508,10 +504,23 @@ function CustomerScreenContent({ client, state, recordID, tabID, onSettle, onNav
         description={`${title} stays. Details it lacks, notes, links, deals${company ? " and people" : " and relationships"} move over from the other record, which goes to Trash.`} actionLabel="Merge" danger={false} onConfirm={mergeNow} />
       <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title={company ? "Delete this company?" : "Delete this person?"}
         description={company ? `${title} moves to Trash. Its people stay in Customers without a company.` : `${title} moves to Trash. You can restore it from there.`} actionLabel="Delete"
-        onConfirm={async () => { setDraft(saved); await runUndoable(client, { op: "crm", q: { op: "remove", id: recordID } }, `${title} moved to Trash`); setConfirm(false); onNavigate({ name: "customers", view: company ? "companies" : "people" }); }} />
+        onConfirm={async () => {
+          // Erst wenn das Löschen geklappt hat, gibt es an den Eingaben nichts mehr zu retten.
+          try { await runUndoable(client, { op: "crm", q: { op: "remove", id: recordID } }, `${title} moved to Trash`); }
+          catch (e) { setConfirm(false); setNotice(`${title} could not be deleted. ${message(e)}`); return; }
+          flushSync(() => { setDraft(saved); setConfirm(false); });
+          onNavigate({ name: "customers", view: company ? "companies" : "people" });
+        }} />
       <BasedToast open={notice !== undefined} onClose={() => setNotice(undefined)} testID="customer-notice">{notice}</BasedToast>
     </div>
   );
+}
+
+/** Neuer Stand unter einem Entwurf: was darin geändert ist, bleibt; was noch wie `prev` dasteht, folgt `next`. */
+export function rebase<T extends { [K in keyof T]: string }>(draft: T, prev: T, next: T): T {
+  const out = { ...draft };
+  for (const k of Object.keys(next) as (keyof T)[]) if (draft[k].trim() === prev[k].trim()) out[k] = next[k];
+  return out;
 }
 
 function dirtyAgainst(draft: Draft, prev: RecordDetail | undefined): boolean {

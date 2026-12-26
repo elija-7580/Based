@@ -250,6 +250,9 @@
   font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); padding: 0 var(--space-2); height: calc(var(--space-5) - var(--space-1));
 }
 .dbui-vrow[data-hot] .dbui-open-btn { display: inline-flex; }
+/* Der Name kürzt vor dem Knopf (Astra, 26.12.2026, Befund 52). Umbrechende Zeilen bleiben, sonst änderte sich ihre Höhe. */
+.dbui-vrow[data-hot]:not(.wrap) .dbui-cell.title:has(.dbui-open-btn) { padding-right: calc(var(--space-7) + var(--space-1)); }
+.dbui-vrow[data-hot]:not(.wrap) .dbui-cell.title:has(.dbui-open-btn[data-wide]) { padding-right: calc(var(--space-8) + var(--space-3)); }
 /* Werkzeuge der Zeile (14.12.2026): ohne eigene Breite am Ende der Zeile, kleben am rechten Rand des sichtbaren
    Bereichs; blenden beim Überfahren, mit Fokus und in der Zeile der aktiven Zelle ein (120 ms, nur Deckkraft). */
 .dbui-row-tools { position: sticky; right: 0; flex: none; width: 0; margin-left: auto; align-self: stretch; z-index: 1; }
@@ -358,6 +361,8 @@
 .dbui-card-title { font-weight: var(--weight-heading); min-width: 0; }
 .dbui-card-open { border: 0; background: transparent; padding: 0; text-align: left; width: 100%; display: flex; min-width: 0; font-weight: inherit; }
 .dbui-card-field { display: flex; align-items: center; min-width: 0; min-height: calc(var(--space-5) - var(--space-1)); font-size: var(--type-description-size); }
+/* Ein Satz auf der Karte darf zwei Zeilen haben: in einer war der Grund eines Laufs abgeschnitten (Astra, 26.12.2026, Befund 60). */
+.dbui-card-field[data-text] > .dbui-wrap { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; white-space: normal; }
 .dbui-card-menu { position: absolute; top: var(--space-2); right: var(--space-2); border: 0; border-radius: var(--radius-sm); background: var(--bg); color: var(--muted); opacity: 0; padding: var(--space-1); display: inline-flex; }
 .dbui-card:hover .dbui-card-menu, .dbui-card-menu:focus-visible { opacity: 1; }
 .dbui-board-hidden { flex: none; display: flex; flex-direction: column; gap: var(--space-1); padding: var(--space-2); min-width: calc(var(--space-8) * 3); }

@@ -12,10 +12,27 @@
     document.body.append(mark); document.body.dataset.seeded = "";
   };
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+  // Ein Gespräch, in dem ein Agent um Erlaubnis fragt (testRequests). Nur dort: Offene Rückfragen stehen auch auf Home.
+  const asks = async () => {
+    if (!window.basedAsks) return;
+    while (!window.__based) await wait(100);
+    const { client } = window.__based, idOf = (text) => /\(id: ([^)]+)\)/.exec(text)[1], events = [{ type: "userMessage", text: "Clean up my old notes", at: Date.now() - 60e3 }, { type: "started", model: "claude-opus-5-6" }];
+    const parent = idOf((await client.chatTool("create_page", { title: "Old notes" })).text), ask = async (title, name) => {
+      const id = idOf((await client.chatTool("create_page", { title, parent_id: parent })).text), question = `${name === "trash_page" ? "Move to Trash" : "Delete forever"}: “${title}”`;
+      const run = await client.agents({ op: "createRun", data: { kind: "request", status: "needsYou", agentID: "Claude", title: question, approval: { callID: "request", name, arguments: { id } }, requestedBy: { kind: "agent", name: "Claude" } } });
+      events.push({ type: "toolUse", id: "q" + run.id, name: "mcp__based__run_tool", input: { kind: "other", rawInput: { name, args: { id } } } },
+        { type: "toolResult", id: "q" + run.id, isError: false, output: `Asked the user in Based's inbox (request ${run.id}): “${question}”. The request waits there until they answer.` });
+    };
+    for (const title of ["Packing list 2023", "Garden sketch", "Draft: bike route", "Reading list (old)", "Recipe tests", "Paint colours", "Museum tips", "Moving checklist"]) await ask(title, "trash_page");
+    await ask("Old plan", "delete_forever");
+    events.push({ type: "text", text: "I found eight pages without content and one old plan. Nothing has moved yet." }, { type: "result", text: "", isError: false });
+    await client.chatSave((await client.chatCreate("Clearing out old notes")).id, 0, events);
+  };
   if (localStorage.getItem("based-ui-test")) {
     // Die App macht dort weiter, wo sie zuletzt war. Jeder Test fängt auf Home an, egal welcher vor ihm lief.
     for (let i = 0; i < 300 && !document.querySelector("[data-testid=based-root][data-ready]"); i++) await wait(100);
     if (!document.querySelector("[data-testid=based-root][data-ready]")) return;
+    await asks();
     location.hash = "home";
     await wait(500);
     ready(); return;
@@ -82,6 +99,24 @@
       toggle, block('text', 'Who paints the walls?', undefined, toggle.id), block('callout', 'The lift is only free before ten.', { icon: '⏰' }), block('quote', 'Pack the kettle last, unpack it first.'),
       block('code', 'van: 7.5 t\nkeys: with Mia', { language: 'plain' }), block('divider', undefined), block('text', 'Keys go back on 2 February.', { color: 'red' }), { ...block('linkToPage', undefined, { linkTarget: o.p2 }) },
     ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } })));
+    // Zwei Spalten und eine Tabelle, die breiter ist als das Telefon (testTable).
+    o.p4 = await c.command({ op: 'createPage', title: 'Room plan' });
+    { const { store: plan } = await c.openPage(o.p4), sides = block('columnList', undefined, undefined, o.p4), left = block('column', undefined, undefined, sides.id), right = block('column', undefined, undefined, sides.id);
+      const grid = block('table', undefined, { tableColumns: 5, tableHeaderRow: true, tableColumnColors: ['default', 'default', 'default', 'default', 'blueBackground'] }, o.p4), line = (...cells) => block('tableRow', undefined, { cells }, grid.id);
+      plan.transact('Seed', (tx) => [
+        block('text', 'What goes where on 31 January.', undefined, o.p4), sides, left, block('heading3', 'Ground floor', undefined, left.id), block('todo', 'Measure the door', undefined, left.id),
+        right, block('heading3', 'First floor', undefined, right.id), block('bulletedList', 'Desks by the window', undefined, right.id), grid,
+        line('Room', 'What', 'Who', 'Until', 'Notes'), line([{ t: 'Office', m: { b: true } }], 'Desk', '', '30 January', 'The big one goes in first'), line('Kitchen', 'Kettle and cups', 'Paul', '31 January', ''), line('Store', 'Paper', 'Mia', '2 February', [{ t: 'late', m: { color: 'red' } }]),
+        block('text', 'Everything else goes to the cellar.', undefined, o.p4),
+      ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } }))); }
+    // Ein Whiteboard mit Frame, Zetteln, Formen und Verbindung (testBoard).
+    { const id = await c.command({ op: 'createBoard', title: 'Studio sketch' }), { store: sketch } = await c.openPage(id), now = (Date.now() - 978307200000) / 1000, ids = {};
+      const put = (key, kind, x, y, w, h, text, style, more) => { ids[key] = crypto.randomUUID(); return { id: ids[key], type: 'boardObject', parent: 'b:' + id, createdAt: now, updatedAt: now, ...(text ? { text } : {}), props: { wb: { kind, x, y, w, h, rot: 0, ...(style ? { style } : {}), ...more } } }; };
+      sketch.transact('Seed', (tx) => [
+        put('f', 'frame', 0, 0, 620, 420, 'Moving day'), put('a', 'note', 30, 50, 180, 140, 'Van at 8, **both** keys with Mia', { color: 'orange' }), put('b', 'note', 400, 50, 180, 140, '- [x] Boxes\n- [ ] Tape\n- [ ] Labels', { color: 'green' }),
+        put('c', 'shape', 60, 270, 140, 90, 'Old studio', { shape: 'rect', color: 'blue' }), put('d', 'shape', 400, 260, 160, 110, 'New studio', { shape: 'oval', fill: 'purple' }), put('t', 'text', 230, 225, 160, 26, 'Twelve minutes'),
+        { id: crypto.randomUUID(), type: 'boardObject', parent: 'b:' + id, createdAt: now, updatedAt: now, text: '3 trips', props: { wb: { kind: 'connector', from: { id: ids.c, side: 'auto' }, to: { id: ids.d, side: 'auto' }, shape: 'curved' } } },
+      ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } }))); }
     // Eine Zeile mit allen Arten von Feldern (testRow).
     const v = (type, value) => ({ [type]: { _0: value } });
     o.v = await seed('Movers', [
@@ -93,6 +128,71 @@
     { const { store } = await c.openPage(o.v), id = [...store.blocks.values()].find((b) => b.text === 'Schmid Removals' || b.text?.[0]?.t === 'Schmid Removals').id, there = (await c.openPage(id)).store;
       there.transact('Seed', (tx) => [block('text', 'Two people, one van, four hours. They bring blankets.', undefined, id), block('todo', 'Send them the floor plan', undefined, id)].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + i } })));
       await c.linkObjects(id, o.p3); }
+    // Eine Besprechung mit Notizen, Zusammenfassung und Transkript, und eine, die noch nicht begonnen hat (testTalk).
+    try {
+      const meet = async (title, meeting, list) => {
+        const page = await c.command({ op: 'createPage', title }), { store } = await c.openPage(page), id = (name) => page + '-' + name;
+        store.transact('Seed', (tx) => [['meet', 'meeting', title, { meeting }], ...list].forEach(([name, type, text, props, parent], i) => tx.put({ kind: 'block', data: { ...block(type, text, props, name === 'meet' ? page : id(parent ?? 'meet')), id: id(name), sk: 'b' + String.fromCharCode(97 + i) } })));
+      };
+      await meet('Printer call', { status: 'ready', startedAt: now - 86400, duration: 95, speakers: [{ id: 's1', name: 'Mia' }, { id: 's2', name: 'Speaker 2' }] }, [
+        ['notes', 'meetingSection', undefined, { meetingSection: 'notes' }], ['n1', 'text', 'Paper is the open question.', undefined, 'notes'], ['n2', 'todo', 'Ask for a sample', undefined, 'notes'],
+        ['summary', 'meetingSection', undefined, { meetingSection: 'summary' }], ['s1', 'heading3', 'Decisions', undefined, 'summary'], ['s2', 'bulletedList', 'The January issue goes to print on the 12th.', undefined, 'summary'],
+        ['words', 'transcript', undefined, { segments: [{ id: '1', s: 0, e: 6, t: 'Good morning. Shall we start with the paper?', sp: 's1' }, { id: '2', s: 7, e: 16, t: 'Yes. The matte one is out of stock until February, so we would take the uncoated one.', sp: 's2' }, { id: '3', s: 17, e: 24, t: 'Then please send me a sample this week.', sp: 's1' }] }],
+      ]);
+      await meet('Weekly sync', { status: 'ready' }, [['notes', 'meetingSection', undefined, { meetingSection: 'notes' }]]);
+    } catch (e) { console.log('SEED', e.message); }
+    // Eine Seite mit Blöcken ohne eigenen Text (testThings). Geht hier etwas schief, fehlt nur ihr etwas.
+    try {
+      o.k = await c.command({ op: 'createPage', title: 'Moving kit' });
+      const { store } = await c.openPage(o.k), dbID = (await c.openPage(o.v)).store.blocks.get(o.v).props.databaseID, id = (name) => o.k + '-' + name;
+      store.transact('Seed', (tx) => tx.update(o.k, (page) => { page.props = { ...page.props, icon: 'phosphor:truck:blue', cover: { gradient: { _0: 4 } } }; }));
+      store.transact('Seed', (tx) => [
+        ['toc', 'tableOfContents'], ['h1', 'heading1', 'Papers'], ['file', 'file'], ['sound', 'audio'], ['image', 'image'], ['video', 'video', undefined, { url: 'https://media.example.invalid/tour.mp4' }],
+        ['h2', 'heading2', 'Numbers'], ['math', 'equation', undefined, { expression: '\\text{boxes} = \\sum_{r=1}^{n} \\frac{w_r \\cdot h_r}{\\sqrt{2}}' }], ['plan', 'code', 'graph LR\n  Pack --> Load\n  Load --> Drive\n  Drive --> Unpack', { language: 'mermaid' }],
+        ['html', 'code', '<title>Label for the boxes</title><h1>Fragile</h1><p>This side up.</p>', { language: 'html' }], ['db', 'databaseInline', undefined, { databaseID: dbID, viewIDs: ['kit-view'] }],
+        ['button', 'button', undefined, { buttonLabel: 'Add a box', buttonActions: [{ kind: 'insertBlocks' }] }], ['box', 'todo', 'One more box', undefined, id('button')], ['later', 'hologram'], ['end', 'text', 'Tape is in the kitchen.'],
+      ].forEach(([name, type, text, props, parent], i) => tx.put({ kind: 'block', data: { ...block(type, text, props, parent ?? o.k), id: id(name), sk: 'b' + String.fromCharCode(97 + i) } })));
+      store.transact('Seed', (tx) => tx.put({ kind: 'view', data: { id: 'kit-view', databaseID: dbID, blockID: id('db'), name: 'Offers', type: 'list', sortKey: 'a0', createdAt: now, updatedAt: now, stamp: { millis: 1, counter: 0, node: 'seed' }, properties: ['title', 'st', 'pr'].map((p) => ({ id: p, visible: true })) } }));
+      location.hash = 'page-' + o.k; await wait(1500);
+      // Ein leiser Ton von zwölf Sekunden: WAV, 8 Bit, 8 kHz.
+      const rate = 8000, long = rate * 12, wav = new DataView(new ArrayBuffer(44 + long)), word = (at, text) => [...text].forEach((ch, i) => wav.setUint8(at + i, ch.charCodeAt(0)));
+      word(0, 'RIFF'); wav.setUint32(4, 36 + long, true); word(8, 'WAVEfmt '); wav.setUint32(16, 16, true); wav.setUint16(20, 1, true); wav.setUint16(22, 1, true);
+      wav.setUint32(24, rate, true); wav.setUint32(28, rate, true); wav.setUint16(32, 1, true); wav.setUint16(34, 8, true); word(36, 'data'); wav.setUint32(40, long, true);
+      for (let i = 0; i < long; i++) wav.setUint8(44 + i, 128 + Math.round(12 * Math.sin(i * 2 * Math.PI * 330 / rate)));
+      const give = async (to, name, type, bytes) => { let raw = ''; for (const b of bytes) raw += String.fromCharCode(b); for (const data of ['', btoa(raw)]) await window.basedScreens.act('page', 'take', id(to), name, type, bytes.length, 0, data); };
+      await give('sound', 'Note from the landlord.wav', 'audio/wav', new Uint8Array(wav.buffer));
+      await give('file', 'Packing list.txt', 'text/plain', new TextEncoder().encode('Boxes\nTape\nLabels\n'));
+    } catch (e) { console.error('SEED', e); }
+    // Board mit Bahnen, ohne Gruppe und als Tabelle, dazu eine Zeile mit GitHub-Issue (testLanes).
+    { const all = (n) => ({ select: { _0: n } }), team = { id: 'ch', name: 'Team', type: 'select', options: [{ id: 'de', name: 'Design', color: 'purple' }, { id: 'co', name: 'Code', color: 'blue' }] };
+      o.rb = await seed('Release board', [status, team, { id: 'pr', name: 'Budget', type: 'number', numberFormat: 'euro' }, { id: 'ok', name: 'Paid', type: 'checkbox' }], [
+        ['Draw the new icons', { st: st('dr'), ch: all('de'), pr: v('number', 480) }], ['Poster for the launch', { st: st('id'), ch: all('de'), pr: v('number', 120) }], ['Record the short film', { st: st('id'), ch: all('de') }],
+        ['Faster first start', { st: st('dr'), ch: all('co'), ok: v('checkbox', true) }], ['Export to PDF', { st: st('pb'), ch: all('co'), pr: v('number', 900) }], ['Thank the testers', { st: st('id') }],
+      ], [{ name: 'Lanes', type: 'board', groupBy: { propertyID: 'st' }, swimlanePropertyID: 'ch', properties: [{ id: 'title', visible: true }] },
+        { name: 'Unsorted', type: 'board', groupBy: { propertyID: 'gone' } }, { name: 'Sheet', type: 'table', properties: ['title', 'st', 'ch', 'pr', 'ok'].map((id) => ({ id, visible: true })), calculations: { pr: 'sum' } }]);
+      // Die Kennung der Zeile leitet sich aus Projekt, Repository und Nummer ab (githubIssueRowID).
+      const { store } = await c.openPage(o.rb), db = store.blocks.get(o.rb).props.databaseID, ms = Date.now(), now = (ms - 978307200000) / 1000;
+      store.transact('Seed', (tx) => {
+        tx.put({ kind: 'block', data: { id: '762e9c85-c79b-50b1-8b61-c4f8f4215f01', type: 'page', parent: 'd:' + db, sk: 'c09', text: '#131 Export button does nothing', values: { st: st('dr'), ch: all('co') }, createdAt: now, updatedAt: now } });
+        tx.put({ kind: 'block', data: { id: crypto.randomUUID(), type: 'agentTask', parent: 'w', sk: 'zz1', text: 'Export button does nothing', createdAt: now, updatedAt: now, props: { task: {
+          v: 1, state: 'done', input: 'Export button does nothing', result: 'Noted', createdAt: now, updatedAt: now, attempts: 0, log: [], source: 'GitHub', projectID: 'seed-site',
+          githubIssue: { repo: 'studio/site', number: 131, title: 'Export button does nothing', state: 'open', updatedAt: ms, receivedAt: ms, labels: ['bug', 'export'], pulls: [{ number: 140, title: 'Export works in Safari again', state: 'open', checks: 'failing', updatedAt: ms }] } } } } });
+      }); }
+  // Eine gesperrte Seite mit zugeklapptem Abschnitt (testStill). Den Papierkorb füllt der Test selbst.
+  { const id = await c.command({ op: 'createPage', title: 'House rules' }), { store } = await c.openPage(id), now = (Date.now() - 978307200000) / 1000;
+    const line = (name, type, sk, text, parent = id) => ({ kind: 'block', data: { id: id + '-' + name, type, parent: 'b:' + parent, sk, text, createdAt: now, updatedAt: now } });
+    store.transact('Seed', (tx) => { [line('a', 'text', 'b0', 'Shoes stay at the door.'), line('t', 'toggle', 'b1', 'Quiet hours'), line('k', 'text', 'b0', 'After ten in the evening.', id + '-t'), line('d', 'todo', 'b2', 'Sign and return')].forEach((r) => tx.put(r));
+      tx.update(id, (page) => { page.props = { ...page.props, format: { ...page.props?.format, locked: true } }; }); }); }
+  // Diagramm, Karte, Formular und Dashboard (testDrawnViews).
+  { const v = (type, value) => ({ [type]: { _0: value } }), at = (lat, lon, name) => v('place', JSON.stringify({ lat, lon, name })), all = { properties: ['title', 'kd', 'pl', 'vs', 'ml'].map((id) => ({ id, visible: true })) };
+    const chart = (kind, more) => ({ type: 'chart', chart: { kind, xPropertyID: 'kd', aggregate: 'count', dateBucket: 'month', showLegend: true, showValues: true, sortByValue: false, ...more }, ...all });
+    const of = { widgetOf: 'Shov1' };
+    await seed('Shops', [{ id: 'kd', name: 'Kind', type: 'select', options: [{ id: 'bk', name: 'Bookshop', color: 'blue' }, { id: 'cf', name: 'Café', color: 'orange' }, { id: 'ms', name: 'Museum', color: 'green' }] }, { id: 'pl', name: 'Place', type: 'place' }, { id: 'vs', name: 'Copies', type: 'number' }, { id: 'ml', name: 'Email', type: 'email' }],
+      [['Phil', 'bk', at(48.2005, 16.3595, 'Vienna'), 40], ['Walther König', 'bk', at(52.5219, 13.4014, 'Berlin'), 85], ['Do you read me?!', 'bk', at(52.5276, 13.3979, 'Berlin'), 60], ['Corso', 'cf', at(41.9028, 12.4964, 'Rome'), 12], ['Louisiana', 'ms', at(55.9696, 12.5431, 'Humlebæk'), 150], ['Kiosk at the station', 'cf', undefined, 5]]
+        .map(([name, kind, place, copies]) => [name, { kd: sel(kind), vs: v('number', copies), ...(place ? { pl: place } : {}) }]),
+      [{ name: 'Kinds', ...chart('bar') }, { name: 'Overview', type: 'dashboard', dashboard: { rows: [{ id: 'r1', widgets: [{ id: 'w1', viewID: 'Shov4', width: 6 }, { id: 'w2', viewID: 'Shov5', width: 6 }] }, { id: 'r2', widgets: [{ id: 'w3', viewID: 'Shov6', width: 12 }] }] } }, { name: 'Places', type: 'map', ...all },
+        { name: 'Sign up', type: 'form', form: { title: 'Sell our magazine', description: 'Tell us about your shop. We answer within a week.', questions: { ml: { required: true, description: 'Only for the delivery.' } } }, ...all },
+        { name: 'Copies by kind', ...chart('donut', { yPropertyID: 'vs', aggregate: 'sum' }), ...of }, { name: 'Copies', ...chart('number', { yPropertyID: 'vs', aggregate: 'sum' }), ...of }, { name: 'All shops', type: 'list', ...all, ...of }]); }
   // Ein paar Tage im Kalender (testCalendar).
   { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, on = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m).getTime(); };
     for (const [title, from, to, extra] of [["Standup", on(0, 9), on(0, 9, 30)], ["Layout review", on(0, 10), on(0, 11, 30), { location: "Studio, second floor", notes: "Bring the printed pages of the January issue." }],
@@ -120,6 +220,7 @@
     for (const name of ["Skip", "Start empty"]) press(name);
     await wait(400);
   }
+  await asks();
   location.hash = "home";
   await wait(800);
   ready();

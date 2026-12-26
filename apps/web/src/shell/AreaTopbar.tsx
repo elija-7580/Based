@@ -18,9 +18,11 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { TABS } from "../team/tabs.js";
 import { DRIVE_TABS } from "../drive/model.js";
 import { driveSources } from "../drive/cloudTypes.js";
+import { useCallKind } from "../calls/kind.js";
+import { CALENDAR_PLACES, calendarPlace } from "./areaPlaces.js";
 
 /** Bereich der Icon-Leiste und Ort darin, für den Pfad. Rein, getestet. */
-export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { label: string; route: Route }; place?: string } | undefined {
+export function areaCrumbs(route: Route, /** Die offene Aufnahme ist eine Sprachnotiz (calls/kind.ts). */ voice = false): { area: string; root: Route; mid?: { label: string; route: Route }; place?: string } | undefined {
   const name = (id: string) => NAV.find((n) => n.id === id)?.name ?? id;
   switch (route.name) {
     case "notifications": return { area: name("notifications"), root: { name: "notifications" }, place: "Notifications" };
@@ -50,7 +52,7 @@ export function areaCrumbs(route: Route): { area: string; root: Route; mid?: { l
       ? { area: name("calendar"), root: { name: "calendar" }, place: "Meetings" }
       : { area: name("library"), root: { name: "library" }, place: "Meetings" };
     case "calls": return { area: name("calendar"), root: { name: "calendar" }, place: route.voice ? "Voice notes" : "Meetings" };
-    case "call": return { area: name("calendar"), root: { name: "calendar" }, mid: { label: "Meetings", route: { name: "meetings" } }, place: "Details" };
+    case "call": return { area: name("calendar"), root: { name: "calendar" }, mid: voice ? { label: "Voice notes", route: { name: "calls", voice: true } } : { label: "Meetings", route: { name: "meetings" } }, place: "Details" };
     case "connections": return { area: name("settings"), root: { name: "settings" }, place: "Connections" };
     case "trash": return { area: name("trash"), root: { name: "trash" } };
     default: return undefined;
@@ -90,7 +92,8 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
   useSyncExternalStore(history.subscribe, () => `${history.canBack}/${history.canForward}`);
   const sideShown = useAreaSidebarShown();
   const phone = useIsPhone();
-  const crumbs = areaCrumbs(route);
+  const voice = useCallKind(route.name === "call" ? route.id : undefined) === "voiceNote";
+  const crumbs = areaCrumbs(route, voice);
   if (!crumbs) return null;
   // Am Telefon heißt der Eingang im Kopf wie in der Leiste darunter.
   const raw: typeof crumbs = phone && route.name === "notifications" ? { area: crumbs.area, root: crumbs.root } : crumbs;
@@ -136,9 +139,8 @@ export function AreaTopbar({ route, history, onNavigate, splitMenu }: {
       }>
       {/* Orte eines Bereichs stehen in seiner Leiste; nur ohne Leiste übernimmt der Umschalter hier. */}
       {!sideShown && commandVisible("calls") && (route.name === "calendar" || route.name === "meetings" || route.name === "calls") &&
-        <span className="time-navigation"><BasedSwitcher label="Calendar areas" value={route.name === "calendar" ? "calendar" : "meetings"}
-          items={[{ id: "calendar", label: "Calendar" }, { id: "meetings", label: "Meetings" }]}
-          onChange={v => onNavigate({ name: v === "meetings" ? v : "calendar" })} /></span>}
+        <span className="time-navigation"><BasedSwitcher label="Calendar areas" value={calendarPlace(route) ?? "calendar"} items={CALENDAR_PLACES.map(({ id, label }) => ({ id, label }))}
+          onChange={v => onNavigate(CALENDAR_PLACES.find(p => p.id === v)?.route ?? { name: "calendar" })} /></span>}
       <span className="area-actions" data-area-actions="" />
       {splitMenu ? <span className="area-split">{splitMenu}</span> : null}
       <span className="area-more" data-area-more="" />
