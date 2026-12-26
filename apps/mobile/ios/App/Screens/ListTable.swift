@@ -55,8 +55,8 @@ extension ListScreen {
 struct TableGrid<Tail: View>: View {
     let store: ScreenStore
     let list: ListModel
-    /// Something was put down on a row.
-    let drop: ([String], String, SectionModel) -> Bool
+    /// Something was put down before a row, or at the end of its group.
+    let drop: ([String], String?, SectionModel) -> Bool
     @ViewBuilder let tail: (SectionModel) -> Tail
     @Environment(\.seat) private var seat
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
@@ -126,10 +126,11 @@ struct TableGrid<Tail: View>: View {
                 .frame(width: seen).modifier(Pinned())
         }
         ForEach(store.rows(section.rows)) { row in
-            line(row, in: section, seen).dropDestination(for: String.self) { ids, _ in drop(ids, row.id, section) }
+            line(row, in: section, seen).modifier(DropRow(last: row.id == section.rows.last?.id) { ids, after in drop(ids, after ? nil : row.id, section) })
             Divider()
         }
         tail(section).frame(width: seen, alignment: .leading).modifier(Pinned())
+            .dropDestination(for: String.self) { ids, _ in drop(ids, nil, section) }
     }
 
     // MARK: Rows
@@ -176,7 +177,7 @@ struct TableGrid<Tail: View>: View {
         } else {
             Button { store.tap(.list, row, seat: seat) } label: { room(value(cell), column) }
                 .buttonStyle(PressStyle())
-                .accessibilityLabel(column.label).accessibilityValue(cell.on.map { $0 ? "On" : "Off" } ?? cell.text ?? "Empty")
+                .accessibilityLabel("\(column.label), \(row.title)").accessibilityValue(cell.on.map { $0 ? "On" : "Off" } ?? cell.text ?? "Empty")
         }
     }
 

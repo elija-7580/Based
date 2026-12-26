@@ -58,6 +58,8 @@ struct ListScreen: View {
             .onAppear { offer() }
             // Coming back, the workspace shows everything again: the field must not claim otherwise.
             .onChange(of: list?.searching) { _, new in if new != true, focus != .search { closeSearch() } }
+            // A field nobody has written in yet doesn't wait behind a form for the next view.
+            .onChange(of: list.map(findable) == true) { _, now in if !now, list != nil, words.isEmpty { closeSearch() } }
             // Last, so that the bar below and the sheet have it too.
             .environment(\.seat, list?.seat)
     }
@@ -79,10 +81,10 @@ struct ListScreen: View {
     /// The month fills the screen. Once a day is chosen, its rows come into sight below it.
     private var rows: some View {
         ScrollViewReader { reader in
-            listing.onChange(of: list?.month?.day) { old, day in
+            listing.modifier(EntryInSight(entry: entry, calls: calls, reader: reader)).onChange(of: list?.month?.day) { old, day in
                 guard old != nil, day != nil, let list, let shown = list.sections.first else { return }
-                // Without "New" (locked, or its field is open) the last row ends the day.
-                let end = list.create != nil && entry != shown.id ? Self.dayEnd : shown.rows.last?.id
+                // Without "New" (locked, or its field is open here or at the top) the last row ends the day.
+                let end = list.create != nil && entry != shown.id && entry != Self.top ? Self.dayEnd : shown.rows.last?.id
                 if let end { withAnimation(.snappy) { reader.scrollTo(end, anchor: .bottom) } }
             }
             // The rows of a value stand below the chart, maybe far below. As little as brings the first of them into sight.
@@ -104,7 +106,7 @@ struct ListScreen: View {
                             .listRowBackground(Palette.card).listRowInsets(EdgeInsets(top: 4, leading: 8, bottom: 8, trailing: 8))
                     }
                 }
-                if entry == Self.top, let create = list.create { Section { entryField(create, at: Self.top) } }
+                if entry == Self.top, let create = list.create { Section { entryField(create, at: Self.top).id(Self.top) } }
                 if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle", figure: figure) { closeSearch(); store.act(.list, seat: list.seat, "clear") } } }
                 if let chart = list.chart { ChartSections(store: store, title: list.title, chart: chart) }
                 if let dashboard = list.dashboard { WidgetSections(store: store, dashboard: dashboard) }
@@ -138,7 +140,7 @@ struct ListScreen: View {
         Section {
             if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) }
             if hasControls(list) { controls(list).plainRow() }
-            if searches { searchField.plainRow(top: 4) }
+            if searches, findable(list) { searchField.plainRow(top: 4) }
         }
     }
 
@@ -160,10 +162,13 @@ struct ListScreen: View {
     /// At the start of a place there is no title, the open capsule has said its name: a list without any choice says how much there is.
     private func hasControls(_ list: ListModel) -> Bool { root || !list.views.isEmpty || (list.tabs?.count ?? 0) > 1 || list.scopes?.isEmpty == false }
 
+    /// Forms and dashboards have no rows of their own to look through.
+    private func findable(_ list: ListModel) -> Bool { !list.views.isEmpty && list.form == nil && list.dashboard == nil }
+
     private func controls(_ list: ListModel) -> some View {
         let nameless = list.views.isEmpty && (list.tabs?.count ?? 0) < 2
         return ScreenControls(store: store, part: .list, note: root && nameless ? list.detail ?? "" : nil, tabs: list.tabs ?? [], tab: list.tab, views: list.views, tools: list.tools,
-                              find: list.views.isEmpty || list.form != nil || list.dashboard != nil ? nil : "Search this list", searches: searches) {
+                              find: findable(list) ? "Search this list" : nil, searches: searches) {
             if searches { closeSearch(); store.act(.list, seat: list.seat, "search", "") } else { searches = true; focus = .search }
         } extra: { scope(list) }
     }
@@ -254,7 +259,7 @@ struct ListScreen: View {
         VStack(spacing: 0) {
             if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon).padding(.horizontal, 4) }
             if hasControls(list) { controls(list) }
-            if searches { searchField.padding(.top, 4) }
+            if searches, findable(list) { searchField.padding(.top, 4) }
             ForEach(list.notes ?? []) { reason(list, $0).padding(12).background(Palette.card, in: Self.card).padding(.top, 8) }
         }
         .padding(.horizontal, 16).padding(.bottom, 8)
@@ -264,16 +269,25 @@ struct ListScreen: View {
     private func board(_ list: ListModel) -> some View {
         VStack(spacing: 0) {
             top(list)
-            GeometryReader { room in
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 12) {
-                        ForEach(list.sections) { column(list, $0).frame(width: min(340, room.size.width * 0.82)) }
+            // Above the columns: in one of them it could be out of sight, and then no keyboard comes.
+            if entry == Self.top, let create = list.create {
+                entryField(create, at: Self.top).padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+            }
+            // Empty columns are places to write and to put down. Only a search that found nothing says so instead.
+            if let empty = list.empty, entry == nil, list.searching == true || list.sections.isEmpty {
+                EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "rectangle.split.3x1").frame(maxHeight: .infinity)
+            } else {
+                GeometryReader { room in
+                    ScrollView(.horizontal) {
+                        LazyHStack(alignment: .top, spacing: 12) {
+                            ForEach(list.sections) { column(list, $0).frame(width: min(340, room.size.width * 0.82)) }
+                        }
+                        .scrollTargetLayout()
                     }
-                    .scrollTargetLayout()
+                    .contentMargins(.horizontal, 16, for: .scrollContent)
+                    .scrollTargetBehavior(.viewAligned)
+                    .scrollIndicators(.hidden)
                 }
-                .contentMargins(.horizontal, 16, for: .scrollContent)
-                .scrollTargetBehavior(.viewAligned)
-                .scrollIndicators(.hidden)
             }
         }
         .background(Palette.ground.ignoresSafeArea())
@@ -281,8 +295,7 @@ struct ListScreen: View {
     }
 
     private func column(_ list: ListModel, _ section: SectionModel) -> some View {
-        let first = list.sections.first?.id == section.id
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 if let state = section.state { GroupMark(state: state) }
                 Text(section.title ?? "").font(.subheadline.weight(.semibold))
@@ -296,11 +309,12 @@ struct ListScreen: View {
                 }
             }
             .padding(.leading, 12).frame(minHeight: 44).accessibilityElement(children: .contain)
+            // Not among the cards: the column may have been pushed up.
+            if let create = list.create, entry == section.id {
+                entryField(create, at: section.id).padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 8).padding(.bottom, 8)
+            }
             ScrollView {
                 LazyVStack(spacing: 8) {
-                    if let create = list.create, entry == section.id || entry == Self.top && first {
-                        entryField(create, at: entry == Self.top ? Self.top : section.id).padding(12).background(Palette.card, in: Self.card)
-                    }
                     ForEach(store.rows(section.rows)) { card(list, $0, in: section) }
                     if let count = section.count, count > section.rows.count {
                         Color.clear.frame(height: 1).id("more-\(section.rows.count)").onAppear { store.act(.list, seat: list.seat, "more") }
@@ -320,24 +334,32 @@ struct ListScreen: View {
     // MARK: Gallery and timeline
 
     private func gallery(_ list: ListModel) -> some View {
-        ScrollView {
+        ScrollViewReader { reader in cards(list).modifier(EntryInSight(entry: entry, calls: calls, reader: reader)) }
+    }
+
+    private func cards(_ list: ListModel) -> some View {
+        let wide = list.cards == "large"
+        return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 top(list)
                 if entry == Self.top, let create = list.create {
-                    entryField(create, at: Self.top).padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+                    entryField(create, at: Self.top).padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12).id(Self.top)
                 }
                 if let empty = list.empty, entry == nil { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "square.grid.2x2").padding(.top, 48) }
                 ForEach(list.sections) { section in
                     if let title = section.title { header(title, section).padding(.leading, 32).padding(.trailing, 20) }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: list.cards == "large" ? 1 : 2), spacing: 12) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: wide ? 1 : 2), spacing: 12) {
                         ForEach(store.rows(section.rows)) { row in
                             GalleryCard(store: store, row: row, size: list.cards ?? "medium")
                                 .background(Palette.card).clipShape(Self.card)
                                 .contentShape(.dragPreview, Self.card).contentShape(.contextMenuPreview, Self.card)
                                 .modifier(Carried(id: list.create == nil ? nil : row.id + Self.origin + section.id))
-                                .dropDestination(for: String.self) { ids, _ in drop(ids, before: row.id, in: section) }
+                                .modifier(DropRow(last: row.id == section.rows.last?.id, across: !wide) { ids, after in drop(ids, before: after ? nil : row.id, in: section) })
                         }
                     }
+                    // A group without cards is a place to put one down as well.
+                    .frame(minHeight: section.title != nil && section.open != false ? 44 : 0).contentShape(Rectangle())
+                    .dropDestination(for: String.self) { ids, _ in drop(ids, before: nil, in: section) }
                     .padding(.horizontal, 16).padding(.bottom, 20)
                 }
                 if list.more == true {
@@ -569,11 +591,50 @@ struct Carried: ViewModifier {
     }
 }
 
+/// Takes what is put down on a row: it goes before that row. On the far half of the last one it goes behind it, there is no
+/// other place for the end of a group.
+struct DropRow: ViewModifier {
+    let last: Bool
+    /// Rows beside each other: the far half is the right one.
+    var across = false
+    let drop: ([String], Bool) -> Bool
+    @State private var size = CGSize.zero
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                GeometryReader { room in
+                    Color.clear.onAppear { size = room.size }.onChange(of: room.size) { _, now in size = now }
+                }
+            }
+            .dropDestination(for: String.self) { ids, at in
+                drop(ids, last && size != .zero && (across ? at.x > size.width / 2 : at.y > size.height / 2))
+            }
+    }
+}
+
+/// Brings the field at the top of a list into sight when it is called for further down. Out of sight iOS doesn't even make it.
+private struct EntryInSight: ViewModifier {
+    let entry: String?
+    let calls: Int
+    let reader: ScrollViewProxy
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: entry) { _, now in if now == ListScreen.top { show() } }
+            .onChange(of: calls) { if entry == ListScreen.top { show() } }
+    }
+
+    private func show() { DispatchQueue.main.async { withAnimation(.snappy) { reader.scrollTo(ListScreen.top) } } }
+}
+
 /// The day of a row: three days close by, no day, or one from the calendar. One tap decides and closes.
 private struct DaySheet: View {
     let store: ScreenStore
     let asked: ScreenStore.Dating
     @State private var day: Date
+    /// Moves on at midnight, for the days beside the names.
+    @State private var now = Date.now
     @Environment(\.dismiss) private var dismiss
 
     init(store: ScreenStore, asked: ScreenStore.Dating) {
@@ -586,8 +647,8 @@ private struct DaySheet: View {
         NavigationStack {
             List {
                 Section {
-                    quick("Today", "star", 0)
-                    quick("Tomorrow", "sunrise", 1)
+                    quick("Today", "star") { _ in 0 }
+                    quick("Tomorrow", "sunrise") { _ in 1 }
                     quick("Next week", "calendar.badge.clock", Self.toMonday)
                     if asked.action.day?.isEmpty == false {
                         Button { choose("") } label: { Label("No date", sign: "xmark.circle") }.tint(.primary)
@@ -607,11 +668,13 @@ private struct DaySheet: View {
         }
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in DispatchQueue.main.async { now = .now } }
     }
 
-    private func quick(_ label: String, _ symbol: String, _ days: Int) -> some View {
-        let to = Calendar.current.date(byAdding: .day, value: days, to: .now) ?? .now
-        return Button { choose(Self.text(to)) } label: {
+    /// `days` from today. A sheet may stay open past midnight, so what counts is the day of the tap.
+    private func quick(_ label: String, _ symbol: String, _ days: @escaping (Date) -> Int) -> some View {
+        let day = { (from: Date) in Calendar.current.date(byAdding: .day, value: days(from), to: from) ?? from }, to = day(now)
+        return Button { choose(Self.text(day(.now))) } label: {
             HStack {
                 Label(label, sign: symbol)
                 Spacer(minLength: 8)
@@ -629,8 +692,8 @@ private struct DaySheet: View {
     }
 
     /// Days until the next Monday, a week when today is one.
-    private static var toMonday: Int {
-        let days = (9 - Calendar(identifier: .gregorian).component(.weekday, from: .now)) % 7
+    private static func toMonday(_ from: Date) -> Int {
+        let days = (9 - Calendar(identifier: .gregorian).component(.weekday, from: from)) % 7
         return days == 0 ? 7 : days
     }
 
