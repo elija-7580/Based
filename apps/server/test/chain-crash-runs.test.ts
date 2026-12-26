@@ -7,7 +7,7 @@
 // Länger mit BASED_SOAK_KILLS=12.
 import { afterEach, expect, it } from "vitest";
 import type { MailAccount } from "@based/brain/mail";
-import { fromMs } from "@based/brain";
+import { fromMs, retryWaits } from "@based/brain";
 import { createPage, plainText } from "@based/core";
 import { chainDevice, chainDir, ChainServer, eventually, freePort, pause, startMailbox, startModel } from "./chain-stack.js";
 
@@ -69,8 +69,22 @@ it("jeder Anlass führt zu genau einem Lauf und höchstens einem Ergebnis, auch 
     const runs = app.agents.runs().filter((r) => r.data.scheduleID);
     return { rows, runs };
   };
+  // Trifft der Absturz denselben Lauf zweimal, wartet er nach Plan fünf Minuten (TEMPORARY_PAUSES). Der Test stellt nur
+  // diese Uhr vor; anlaufen und enden muss der Lauf weiter von selbst.
+  const skipPause = async () => {
+    const waiting = read().runs.filter((r) => retryWaits(r.data, Date.now() + 5000));
+    if (!waiting.length) return;
+    app.store.transact("due now", (tx) => {
+      for (const r of waiting) tx.update(r.id, (b) => {
+        const props = b.props as unknown as Record<string, Record<string, unknown>>;
+        for (const v of Object.values(props)) if (v && typeof v === "object" && "retryAt" in v) v.retryAt = fromMs(Date.now());
+      });
+    });
+    await app.sync();
+  };
   await eventually(async () => {
     await app.sync();
+    await skipPause();
     const { runs } = read();
     const open = runs.filter((r) => !["done", "failed", "cancelled"].includes(r.data.status));
     if (runs.length < expected.size || open.length) throw new Error(`${runs.length}/${expected.size} runs, open: ${JSON.stringify(open.map((r) => [r.data.title, r.data.status, r.data.autoRetries, r.data.error]))} ${server.log.slice(-400)}`);
