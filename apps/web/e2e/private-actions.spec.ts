@@ -35,7 +35,7 @@ for (const [width, height] of [[900,600],[1280,820],[1728,1000],[390,844]] as co
       await expect(dialog.getByText("https://approval.test", { exact: true })).toBeVisible();
       expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
       if (browserName === "chromium" && process.env.BASED_SCREENSHOTS === "1") {
-        await page.screenshot({ path: "../../docs/design/screens/private-" + width + "-" + theme + ".png" });
+        await page.screenshot({ path: "test-results/screens/private-" + width + "-" + theme + ".png" });
       }
       latest.status = "succeeded";
       await dialog.getByRole("button", { name: "Refresh" }).click();

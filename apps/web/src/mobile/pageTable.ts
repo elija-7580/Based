@@ -8,7 +8,7 @@ import { blockCommands as cmd, type Block, type EditorFocus, type RichText, type
 import { nativeRuns, type NativeRun } from "./pageText.js";
 
 /** Zeile einer Tabelle. Ohne `id` hat sie noch keinen eigenen Record; fehlende Zellen am Ende sind leer. */
-export interface NativeTableRow { id?: string; cells: NativeRun[][]; /** Farbe je Zelle. */ colors?: (string | null)[] }
+export interface NativeTableRow { id?: string; cells: NativeRun[][]; /** Farbe je Zelle, sonst gilt die der Spalte; „default“ heißt keine. */ colors?: (string | null)[] }
 /** Ab Zeile `at` fallen `gone` weg, `rows` kommen. Alles andere gilt für die ganze Tabelle. */
 export interface TablePatch {
   id: string; first?: true; cols: number; headerRow?: true; headerColumn?: true; /** Breite je Spalte in Punkten. */ widths?: number[]; /** Farbe je Spalte. */ colors?: (string | null)[];
@@ -19,7 +19,8 @@ export interface NativeCellPlace { id: string; row: number; col: number }
 /** `row` zählt, wie die Hülle die Tabelle gerade zeigt; `rid` ist die Kennung dieser Zeile und gilt zuerst. */
 export type TableEdit =
   | { op: "cell"; id: string; row: number; rid?: string; col: number; /** So viele Spalten hatte die Tabelle, als die Hand dort war. */ cols?: number; text: string }
-  | { op: "table"; id: string; do: "row" | "column" | "deleteRow" | "deleteColumn" | "headerRow" | "headerColumn" | "delete" | "leave"; row: number; rid?: string; col: number; cols?: number; /** Die Tastatur steht in dieser Tabelle und soll dort bleiben. */ write?: true };
+  | { op: "table"; id: string; do: "row" | "column" | "deleteRow" | "deleteColumn" | "headerRow" | "headerColumn" | "delete" | "leave"; row: number; rid?: string; col: number; cols?: number; /** Die Tastatur steht in dieser Tabelle und soll dort bleiben. */ write?: true }
+  | { op: "table"; id: string; do: "color"; /** Fehlt sie, kommt die Farbe weg. */ color?: string; /** Statt der einen Zelle. */ whole?: "row" | "column"; row: number; rid?: string; col: number; cols?: number; write?: true };
 
 const rowBlocks = (store: WorkspaceStore, id: string) => store.children("b:" + id).map((c) => store.blocks.get(c)!).filter((b) => b.type === "tableRow" && b.trashedAt === undefined);
 const cellsOf = (cells: readonly RichText[] | undefined) => (cells ?? []).map((c) => nativeRuns(c).map((r) => ({ ...r, t: r.t.replaceAll(cmd.FLAT_BREAK, "\n") })));
@@ -62,7 +63,7 @@ export class PageTables {
 
   private row(b: Block): NativeTableRow {
     let made = this.made.get(b);
-    if (!made) this.made.set(b, made = { id: b.id, cells: cellsOf(b.props?.cells), ...some(b.props?.cellColors) });
+    if (!made) this.made.set(b, made = { id: b.id, cells: cellsOf(b.props?.cells), ...(b.props?.cellColors?.some((c) => c) ? { colors: b.props.cellColors } : {}) });
     return made;
   }
 }
@@ -94,6 +95,11 @@ export function editTable(store: WorkspaceStore, e: TableEdit): { cell?: NativeC
     case "deleteColumn": cmd.deleteTableColumn(store, id, col); return stay(row, col);
     case "headerRow": cmd.setBlockProps(store, [id], { tableHeaderRow: !m.header }, "Header row"); return stay(row, col);
     case "headerColumn": cmd.setBlockProps(store, [id], { tableHeaderColumn: store.blocks.get(id)!.props?.tableHeaderColumn !== true }, "Header column"); return stay(row, col);
+    case "color": {
+      if (!m.rows.length) cmd.addTableRow(store, id);
+      cmd.setTableColor(store, id, row, col, e.color, e.whole);
+      return stay(row, col);
+    }
     case "delete": return { focus: cmd.deleteBlocks(store, [id]) };
     case "leave": {
       const next = cmd.nextVisible(store, id), text = next && cmd.isTextBlock(store.blocks.get(next)) ? next : undefined;

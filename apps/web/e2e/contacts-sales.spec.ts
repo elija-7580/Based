@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Kontakte und Vertrieb in „Customers“ (Elija 11.12.2026): Beziehungen zwischen Personen (ein Record, beide Seiten
 // lesen ihn), Rolle, In Kontakt bleiben, Verlauf, Dubletten zusammenführen; „Sales“ mit Prognose, nächsten Schritten
-// und fälligen Kontakten. Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-contacts-<zustand>-<theme>-<breite>.png.
+// und fälligen Kontakten. Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-contacts-<zustand>-<theme>-<breite>.png.
 
 type Client = { customers: (q: unknown) => Promise<unknown> };
 const customers = <T,>(page: Page, q: unknown) =>
@@ -26,7 +26,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-contacts-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-contacts-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }
@@ -362,7 +362,7 @@ test("Customers hat seine eigene Leiste: Listen, Follow-ups, Pipelines; auch auf
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
         await page.setViewportSize(size);
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-contacts-area-sidebar-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-contacts-area-sidebar-${theme}-${size.width}.png` });
       }
     }
     await page.setViewportSize({ width: 1280, height: 820 });

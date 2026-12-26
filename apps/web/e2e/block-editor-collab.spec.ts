@@ -63,7 +63,7 @@ const pulled = async (serverURL: string, text: string) => {
 
 test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt, Schreibmarke des anderen", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(150_000);
-  const port = 20_000 + webPort + 3300 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 3300 + 5 * test.info().parallelIndex + (browserName === "webkit" ? 100 : 0);
   const serverURL = `http://127.0.0.1:${port}`;
   const { proc, dir } = await startServer(port);
   try {
@@ -110,7 +110,7 @@ test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt
       for (const theme of ["light", "dark"] as const) {
         await a.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
         await a.mouse.move(0, 0);
-        await a.screenshot({ path: `../../docs/design/screens/web-block-editor-presence-1280x800-${theme}.png` });
+        await a.screenshot({ path: `test-results/screens/web-block-editor-presence-1280x800-${theme}.png` });
       }
       await a.evaluate(() => { document.documentElement.dataset.theme = "light"; });
     }

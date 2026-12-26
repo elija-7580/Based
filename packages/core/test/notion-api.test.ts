@@ -43,6 +43,36 @@ describe("Notion-API", () => {
     expect(calls[0]!.headers).toMatchObject({ Authorization: "Bearer secret_abc", "Notion-Version": "2026-03-11" });
   });
 
+  it("429: alle wartenden Anfragen rücken hinter die Pause, statt sich zu ballen", async () => {
+    // Eigene Uhr: `sleep` stellt sie vor, wenn alle schlafen.
+    let now = 1_000_000;
+    const sleepers: { at: number; wake: () => void }[] = [];
+    const real = Date.now;
+    Date.now = () => now;
+    try {
+      const sent: number[] = [];
+      let first = true;
+      const t: NotionTransport = { send: async () => {
+        sent.push(now);
+        if (first) { first = false; return json(429, { code: "rate_limited", message: "slow" }, { "retry-after": "5" }); }
+        return json(200, { ok: true });
+      } };
+      const c = new NotionClient("x", t, { requestsPerSecond: 10, sleep: (ms) => new Promise((wake) => { sleepers.push({ at: now + ms, wake }); }) });
+      let open = 8;
+      const all = Promise.all(Array.from({ length: 8 }, (_, i) => c.get("pages/" + i).then(() => { open -= 1; })));
+      while (open > 0) {
+        for (let i = 0; i < 20; i++) await Promise.resolve();
+        sleepers.sort((a, b) => a.at - b.at);
+        const next = sleepers.shift();
+        if (next) { now = Math.max(now, next.at); next.wake(); }
+      }
+      await all;
+      expect(sent).toHaveLength(9);
+      expect(sent[1]! - sent[0]!).toBeGreaterThanOrEqual(5000);
+      for (let i = 2; i < sent.length; i++) expect(sent[i]! - sent[i - 1]!).toBeGreaterThanOrEqual(100);
+    } finally { Date.now = real; }
+  });
+
   it("Fehler nennen die Anfrage, nie das Token", async () => {
     const { t } = scripted([() => json(404, { code: "object_not_found", message: "Could not find page" })]);
     const c = new NotionClient("secret_abc", t, { requestsPerSecond: 0 });

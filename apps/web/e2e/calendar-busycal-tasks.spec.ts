@@ -3,7 +3,7 @@
 //
 // Kalender nach BusyCal, Runde 2 (Elija 22.12.2026): fällige Aufgaben mit Häkchen an ihrem Tag (Überfälliges auf heute),
 // gespeicherte Kalender-Sets mit den Tasten 1–9, Erinnerung vor Terminen.
-// Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-calendar-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-calendar-<zustand>-<theme>-<breite>.png.
 import { expect, type Locator, type Page } from "@playwright/test";
 import { test } from "./replay/fixture.js";
 
@@ -37,7 +37,7 @@ async function untilReminder(page: Page, text: string) {
 }
 const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
 const shot = (page: Page, browserName: string, name: string) => process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium"
-  ? page.screenshot({ path: `../../docs/design/screens/web-calendar-${name}.png` }) : Promise.resolve();
+  ? page.screenshot({ path: `test-results/screens/web-calendar-${name}.png` }) : Promise.resolve();
 
 for (const theme of ["light", "dark"] as const) {
   test(`Due tasks sit on their day, overdue ones on today, and are checked off in the grid (${theme})`, async ({ page, browserName }) => {

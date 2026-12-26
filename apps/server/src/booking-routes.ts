@@ -229,7 +229,7 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     db.run("INSERT INTO booking_claims(link,start,receipt) VALUES(?,?,?)", [id, slot.startMs, "pending"]);
     let event: string;
     try {
-      event = changeWorkspaceEvent(store, { kind: "create", fields: {
+      event = changeWorkspaceEvent(store, { kind: "create", outside: true, fields: {
         title: offer.title + " · " + name + " (" + email + ")", allDay: false, zone: offer.zone, ...slot,
       } });
     } catch {

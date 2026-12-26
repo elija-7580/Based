@@ -44,6 +44,7 @@ import type { StoreClient } from "../worker/client.js";
 import { NativeChatRequests } from "./NativeChatRequests.js";
 import { useNativeDraft } from "./nativeDraft.js";
 import { useNativeForm, useNativePicks } from "./nativeForm.js";
+import { picture } from "./nativePicture.js";
 import { nativeRows, sendPart, symbolLead, useNativePart, type NativeApproval, type NativeBlock, type NativeChoice, type NativeNote, type NativePiece, type NativeStep, type NativeTurn, type TurnsPatch } from "./nativeScreens.js";
 
 const PAGE = "main";
@@ -193,10 +194,10 @@ function useNativeTurns(input: TurnsInput) {
       const named = (at: string) => targetName(at, input.title ?? (() => undefined));
       const target = named(many && !same ? "" : ask && basedTool(ask.call.name) && !acpKind(ask.call.arguments) ? stepTarget({ ...part, input: ask.call.arguments }) : stepTarget(part));
       const token = !many && part.status === "done" && s.undoSession && part.undo?.startsWith(s.undoSession + ":") ? part.undo : undefined;
-      const result = many ? undefined : s.undone[part.id], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
+      const result = many || !part.undo ? undefined : s.undone[part.undo], failed = g.parts.every((p) => p.status === "failed"), targets = many && !same ? g.parts.map((p) => named(stepTarget(p))).filter(Boolean) : [];
       return { id: g.id, label: g.label, state: failed ? "stopped" : many ? "done" : STEP_STATE[part.status] ?? "done", ...(target ? { target } : {}), ...(many ? { count: g.parts.length } : {}), ...(failed ? { failed: part.output ? plainOutput(part.output) : "This step didn’t work." } : {}),
         ...(targets.length ? { items: targets } : {}), ...((!many || same) && part.output && !failed ? { output: plainOutput(part.output).slice(0, 4000) } : {}), ...(!many && stepPage(part) && !(result?.ok && !result.pending) ? { open: true as const } : {}),
-        ...(token && (!result || result.pending) ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
+        ...(token && !result?.ok ? { undo: result?.pending ? "busy" as const : "ready" as const } : {}), ...(result && !result.pending ? { note: result.text } : {}) };
     };
     const lastAnswer = items.findLastIndex((i) => i.kind === "assistant"), since = items.findLast((i) => i.kind === "user")?.at;
     const out = items.map((item, i): NativeTurn => {
@@ -371,7 +372,7 @@ export function NativeConversation(p: NativeConversationProps) {
   // Beantwortet ist beantwortet: Die nächste Freigabe rückt nach, noch bevor der Agent weitermacht.
   const ask = s.approvals.find((a) => !answered.has(chat + "|" + a.key)), approval = useToolApproval(chat, ask);
   const turns = useNativeTurns({ s, items: s.loading ? [] : p.items, chat, resumable: p.resumable, title: (id) => client.getState().titles.get(id), actions: p.actions, brain, brainEvents: p.brainEvents, onRetry: p.onRetry,
-    onUndo: (id, token) => void controller.undoTool(id, token), onOpenArtifact: showArtifact, onGithub: p.onGithub });
+    onUndo: (_step, token) => void controller.undoTool(token), onOpenArtifact: showArtifact, onGithub: p.onGithub });
 
   const wanted = s.loading ? [] : requestsByTurn(p.items).flatMap((ids, i) => { const item = p.items[i]!; return ids.length && item.kind === "assistant" ? [{ turn: turnKey(chat, item.id), ids, live: s.running && !item.turn.done && i === p.items.length - 1 }] : []; });
 
@@ -434,7 +435,7 @@ export function NativeConversation(p: NativeConversationProps) {
       chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model", ...(modelLogo ? { logo: modelLogo } : {}),
       ...(s.running ? { running: true as const } : {}), send: (s.ready && !config.needsApproval()) || /^\/schedule\b/.test(field.text), write: !s.loading },
   }, {
-    ...rows.on, ...turns, type: field.type, send: (value: string) => { const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
+    ...rows.on, ...turns, image: picture, type: field.type, send: (value: string) => { const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,
     button: (id: string, button: string) => notes.find((n) => n.id === id)?.press[button]?.(),
     menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
     chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),
@@ -467,7 +468,7 @@ export function NativeCliChat({ session, connection, onBack }: { session: CliSes
     page: PAGE, title: session.title || "Untitled", detail: cli.origin + (cli.live ? " · Live" : ""), queue: [], ...(!cli.items && !cli.error ? { loading: true as const } : {}), ...(cli.error ? { error: cli.error } : {}),
     ...(cli.items && !cli.items.length ? { empty: { title: "Nothing to show", text: "This conversation has no messages Based can read.", symbol: "terminal" } } : {}),
     notes: [{ id: "cli", lines: [], buttons: cli.error && !cli.items ? [{ id: "retry", label: "Try again" }] : [{ id: "resume", label: cli.busy ? "Opening…" : "Continue in Based", primary: true, ...(cli.busy ? { disabled: true as const } : {}) }, { id: "copy", label: cli.copied ? "Copied" : "Copy terminal command" }] }],
-  }, { ...turns, link: openLink, button: (_: string, button: string) => press[button]?.() });
+  }, { ...turns, image: picture, link: openLink, button: (_: string, button: string) => press[button]?.() });
   return <><div hidden data-native-page={"chat:" + PAGE} data-native-title={session.title || "Untitled"} /><span data-native-back=""><BasedButton label="Back to chats" onClick={onBack} /></span><GithubReview text={github.text} request={github.n} /></>;
 }
 const IDLE: TurnsInput["s"] = { running: false, approvals: [], undone: {}, undoSession: undefined };

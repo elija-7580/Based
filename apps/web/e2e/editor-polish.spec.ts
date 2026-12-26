@@ -7,7 +7,7 @@ import { join } from "node:path";
 
 // BSD-305: Feinschliff-Durchgang Editor. Eine Seite mit vielen Blocktypen in Ruhe und in den wichtigsten Zuständen
 // (leere Seite, Slash-Menü oben/gefiltert/ohne Treffer, Formatleiste, Blockmenü am Griff, Blockauswahl), hell und
-// dunkel, 1280 × 820 und 900 × 600. Fotos mit BASED_SCREENSHOTS=1 (Chromium): docs/design/screens/web-editor-polish-*.
+// dunkel, 1280 × 820 und 900 × 600. Fotos mit BASED_SCREENSHOTS=1 (Chromium): test-results/screens/web-editor-polish-*.
 // Ohne Fotos prüft der Test die Zustände selbst (jede Fläche erscheint, nichts läuft über das Fenster).
 
 const SHOTS = process.env.BASED_SCREENSHOTS === "1";
@@ -69,7 +69,7 @@ test("Editor in Ruhe und in seinen Zuständen", async ({ page, browserName }) =>
     await noHorizontalOverflow(page);
     if (!SHOTS || browserName !== "chromium") return;
     await page.waitForTimeout(350); // Ein- und Ausblenden (--duration) abwarten
-    await page.screenshot({ path: `../../docs/design/screens/web-editor-polish-${name}-${theme}${w === 1280 ? "" : "-" + w}.png` });
+    await page.screenshot({ path: `test-results/screens/web-editor-polish-${name}-${theme}${w === 1280 ? "" : "-" + w}.png` });
   };
   const firstText = () => editor(page).getByText("Plain paragraph", { exact: false });
 
@@ -191,7 +191,7 @@ test("Blockfarben im Dunkelmodus aus den Tokens", async ({ page, browserName }) 
   });
   expect(bg).toBe(token);
   expect(inner).toBe("rgba(0, 0, 0, 0)");
-  if (SHOTS && browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-editor-polish-block-colors-dark.png" });
+  if (SHOTS && browserName === "chromium") await page.screenshot({ path: "test-results/screens/web-editor-polish-block-colors-dark.png" });
   await page.evaluate(() => localStorage.removeItem("based.appearance"));
 });
 
@@ -269,7 +269,7 @@ test("Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog", async (
         await scroller.evaluate((el, top) => { el.scrollTop = top; }, y);
         await page.waitForTimeout(250);
         for (const f of [...(await overflows(page)), ...(await overlaps(page))]) found.push(`${w}×${h} @${y}: ${f}`);
-        if (shots && i < 3) await page.screenshot({ path: `../../docs/design/screens/web-editor-polish-corpus-${i}-${suffix}.png` });
+        if (shots && i < 3) await page.screenshot({ path: `test-results/screens/web-editor-polish-corpus-${i}-${suffix}.png` });
       }
       await scroller.evaluate((el) => { el.scrollTop = 0; });
       // Suche in der Seite mit Treffern
@@ -280,7 +280,7 @@ test("Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog", async (
       await expect(page.getByTestId("find-count")).not.toHaveText("");
       await page.waitForTimeout(300);
       for (const f of [...(await overflows(page)), ...(await overlaps(page))]) found.push(`find ${w}×${h}: ${f}`);
-      if (shots) await page.screenshot({ path: `../../docs/design/screens/web-editor-polish-find-${suffix}.png` });
+      if (shots) await page.screenshot({ path: `test-results/screens/web-editor-polish-find-${suffix}.png` });
       await page.keyboard.press("Escape");
       await expect(page.getByTestId("find-bar")).toHaveCount(0);
       // Link-Dialog über einem markierten Wort
@@ -292,7 +292,7 @@ test("Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog", async (
       await expect(page.getByTestId("link-popover")).toBeVisible();
       await page.waitForTimeout(300);
       for (const f of [...(await overflows(page)), ...(await overlaps(page))]) found.push(`link ${w}×${h}: ${f}`);
-      if (shots) await page.screenshot({ path: `../../docs/design/screens/web-editor-polish-link-${suffix}.png` });
+      if (shots) await page.screenshot({ path: `test-results/screens/web-editor-polish-link-${suffix}.png` });
       await page.keyboard.press("Escape");
       await page.keyboard.press("Escape");
     }
@@ -338,7 +338,7 @@ test("Video und Audio: Based-Leiste statt Browser-Steuerung", async ({ page, bro
     await expect(audio.getByRole("button", { name: "Full screen" })).toHaveCount(0);
     if (SHOTS && browserName === "chromium") {
       await page.mouse.move(0, 0);
-      await page.screenshot({ path: `../../docs/design/screens/web-editor-media-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-editor-media-${theme}.png` });
     }
   }
   const audio = editor(page).getByTestId("media-player").first();
@@ -398,7 +398,7 @@ test("Ziehen: Einfügestrich und Geisterbild mitten im Ziehen", async ({ page, b
       return { bg: getComputedStyle(el).backgroundColor, ink2 };
     });
     expect(look.bg).toBe(look.ink2);
-    if (SHOTS && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-editor-drag-${theme}.png` });
+    if (SHOTS && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-editor-drag-${theme}.png` });
     await page.mouse.up();
     await expect(page.locator(".bx2-ghost, .bx2-drop")).toHaveCount(0);
     await expect.poll(() => editor(page).locator("[data-editable-id]").allInnerTexts()).toEqual(["Gamma", "Alpha", "Beta"]);
