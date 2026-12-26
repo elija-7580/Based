@@ -53,6 +53,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -95,6 +96,7 @@ import com.friedrichulrich.based.TableSheet
 import com.friedrichulrich.based.TableSpot
 import com.friedrichulrich.based.apart
 import com.friedrichulrich.based.model.PageCell
+import com.friedrichulrich.based.model.PageLine
 import com.friedrichulrich.based.model.PageTableRow
 import java.util.IdentityHashMap
 import kotlin.math.max
@@ -116,6 +118,9 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     /** Gives the keyboard back. */
     var release: () -> Unit = {}
     private var sent = ""
+    /** Written and not answered yet: whoever comes back to such a cell finds what they wrote, not what stood there before. */
+    private val open = HashMap<Triple<String, Any, Int>, String>()
+    private fun name(spot: TableSpot) = Triple(spot.id, spot.rid ?: spot.row, spot.col)
     private val taken: (List<String>, PageCell?) -> Unit = { ids, next -> changed(ids, next) }
 
     init { doc.tablesChanged = taken }
@@ -125,6 +130,7 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     // From the workspace
 
     private fun changed(ids: List<String>, next: PageCell?) {
+        if (doc.settled) open.clear()
         if (next != null) want = next to System.currentTimeMillis() + 2000
         val spot = at ?: return
         if (doc.lines.none { it.id == spot.id }) { drop(); return }
@@ -148,7 +154,7 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     // Writing in a cell
 
     fun tap(sheet: TableSheet, row: Int, col: Int, letter: Int?) {
-        if (field.readOnly) sheet.runs(row, col).firstNotNullOfOrNull { it.link }?.let { shell.haptics.play(Haptics.Kind.Soft); field.follow(it) }
+        if (field.readOnly) linkAt(sheet.runs(row, col), letter)?.let { shell.haptics.play(Haptics.Kind.Soft); field.follow(it) }
         else begin(sheet.id, row, col, letter)
     }
 
@@ -166,11 +172,13 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         val (cell, until) = want ?: return
         if (cell.id != id) return
         want = null
-        if (System.currentTimeMillis() < until) begin(id, cell.row, cell.col)
+        if (System.currentTimeMillis() < until && !field.readOnly && doc.tables[id]?.has(cell.row, cell.col) == true) begin(id, cell.row, cell.col)
+        // The cell before may be gone, and only this one kept the keyboard.
+        else at?.let { if (doc.tables[it.id]?.find(it) == null) drop() }
     }
 
     private fun fill(sheet: TableSheet, row: Int, col: Int) {
-        val words = sheet.plain(row, col)
+        val words = open[name(sheet.spot(row, col))] ?: sheet.plain(row, col)
         value = TextFieldValue(words, TextRange(words.length))
         sent = words
     }
@@ -178,7 +186,7 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     fun type(next: TextFieldValue) {
         // Return leads down, also when the keyboard corrects the last word with it. Pasted lines stay in the cell.
         val at = next.selection.min
-        val down = next.selection.collapsed && next.text.getOrNull(at - 1) == '\n' && next.text.count { it == '\n' } == value.text.count { it == '\n' } + 1 && next.text != value.text
+        val down = next.selection.collapsed && isReturn(value.text, next.text, at)
         value = if (down) TextFieldValue(next.text.removeRange(at - 1, at), TextRange(at - 1)) else next
         say()
         if (down) use("down")
@@ -200,6 +208,7 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         val spot = at ?: return
         if (value.text == sent) return
         sent = value.text
+        open[name(spot)] = sent
         send(spot, "op" to "cell", "text" to sent)
     }
 
@@ -255,7 +264,7 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     fun options(colors: Palette, sheet: TableSheet, row: Int, col: Int): List<Entry> {
         val words = sheet.plain(row, col)
         val read = sheet.runs(row, col).mapNotNull { run -> run.link?.let { link -> Entry("Open “${run.t}”", "link") { field.follow(link) } } } +
-            listOfNotNull(if (words.isEmpty()) null else Entry("Copy", "doc.on.doc") { copy(shell.context, shell.haptics, words) })
+            listOfNotNull(if (words.isEmpty()) null else Entry("Copy", "doc.on.doc") { copy(shell.context, shell.haptics, at?.takeIf { it.id == sheet.id && it.row == row && it.col == col }?.let { value.text } ?: words) })
         if (field.readOnly) return read
         val spot = sheet.spot(row, col)
         fun act(label: String, symbol: String?, what: String, danger: Boolean = false, on: Boolean? = null, enabled: Boolean = true) =
@@ -268,6 +277,23 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
             act("Delete row", "trash", "deleteRow", true, enabled = sheet.rows.size > 1), act("Delete column", "trash", "deleteColumn", true, enabled = sheet.cols > 1), act("Delete table", "trash", "delete", true),
         )
     }
+}
+
+/** Return, perhaps together with the last word the keyboard corrected. A passage pasted with a break at its end has gaps between its words. */
+internal fun isReturn(old: String, now: String, at: Int): Boolean {
+    if (now.getOrNull(at - 1) != '\n' || now.count { it == '\n' } != old.count { it == '\n' } + 1) return false
+    val head = apart(old, now).first
+    return head >= at || now.substring(head, at - 1).none(Char::isWhitespace)
+}
+
+/** The link under a finger. Where a cell has only one, all of it leads there; without a place (TalkBack) the first counts. */
+internal fun linkAt(runs: List<PageLine.Run>, letter: Int?): String? {
+    val links = runs.mapNotNull { it.link }.distinct()
+    if (letter == null || links.size < 2) return links.firstOrNull()
+    var end = 0
+    // Behind the last letter a tap still means that one.
+    for (run in runs) { end += run.t.length; if (letter < end || letter == end && run === runs.last()) return run.link }
+    return null
 }
 
 // How cells look
@@ -305,7 +331,7 @@ private fun dressed(typed: String, base: AnnotatedString): AnnotatedString {
 private class TableMeasure(private val sheet: TableSheet, private val measurer: TextMeasurer, private val density: Density, private val colors: Palette) {
     /** `wide`: each cell on one line. `high` holds for the columns `lefts`. */
     private class Held(val head: Boolean, val wide: IntArray) { var high = 0; var lefts: IntArray? = null }
-    private val held = IdentityHashMap<PageTableRow, Held>()
+    private var held = IdentityHashMap<PageTableRow, Held>()
     private var heads = Triple(0, false, false)
     private var last: TablePlan? = null
     private var room = 0
@@ -326,6 +352,8 @@ private class TableMeasure(private val sheet: TableSheet, private val measurer: 
             if (typed != null && spot?.row == row) Held(head, IntArray(sheet.cols) { col -> wide(row, col) })
             else held[it]?.takeIf { old -> old.head == head } ?: Held(head, IntArray(sheet.cols) { col -> wide(row, col) }).also { made -> held[it] = made }
         }
+        // Every answer brings a new row. The old ones need not be kept.
+        if (held.size > all.size + 64) held = IdentityHashMap<PageTableRow, Held>().also { now -> for (row in sheet.rows) held[row]?.let { now[row] = it } }
         val natural = IntArray(sheet.cols) { col -> (all.maxOfOrNull { it.wide[col] } ?: 0) + pad * 2 + edge }
         val old = last?.takeIf { typed != null && room == width }?.lefts
         val widths = TablePlan.widths(natural, sheet.fixed, width, density.density, density.fontScale, old?.let { edges -> IntArray(edges.size - 1) { edges[it + 1] - edges[it] } })
@@ -384,14 +412,17 @@ fun PageTableView(tables: PageTables, sheet: TableSheet, place: ThingPlace, scre
     val shape = RoundedCornerShape(8.dp)
     with(density) {
         Box(Modifier.offset { IntOffset(if (boxed) place.x else 0, place.y) }.width(wide.toDp()).semantics { testTag = "page-table" }.horizontalScroll(roll).padding(start = start.toDp(), end = max(0, wide - start - place.width).toDp())) {
-            Box(Modifier.size(plan.width.toDp(), plan.height.toDp()).clip(shape).background(colors.raised)) {
+            // Measured by hand: a table of some thousand rows is higher than a size Compose can ask a view for.
+            Layout({
                 val (rows, cols) = window
                 for (row in rows) for (col in cols) {
                     if (!sheet.has(row, col) || spot?.row == row && spot.col == col) continue
                     key(sheet.rows[row].id ?: row, col) { TableCell(tables, sheet, measure, plan, row, col) }
                 }
                 if (spot != null && sheet.has(spot.row, spot.col) && spot.row + 1 < plan.tops.size && spot.col + 1 < plan.lefts.size) key("field") { CellField(tables, sheet, plan, measure.edge, spot) }
-                Box(Modifier.size(plan.width.toDp(), plan.height.toDp()).border(if (place.chosen) 2.dp else 1.dp, if (place.chosen) colors.accent else colors.raised, shape))
+            }, Modifier.clip(shape).background(colors.raised).border(if (place.chosen) 2.dp else 1.dp, if (place.chosen) colors.accent else colors.raised, shape)) { all, _ ->
+                val cells = all.map { it.measure(Constraints()) }
+                layout(plan.width, plan.height) { cells.forEach { it.placeRelative(0, 0) } }
             }
         }
     }
@@ -442,9 +473,9 @@ private fun CellField(tables: PageTables, sheet: TableSheet, plan: TablePlan, ed
     val top = LocalRoom.current.top
     LaunchedEffect(Unit) { focus.requestFocus() }
     // Between the bar and the keyboard, and between the edges of the screen. Of a cell higher than that, the line being written.
-    LaunchedEffect(spot.row, spot.col, value.selection, width, height) {
+    LaunchedEffect(spot.row, spot.col, value.selection, width, height, laid) {
         val pad = with(density) { Pad.toPx() }
-        val line = laid?.takeIf { height > with(density) { 160.dp.toPx() } }?.let { it.getCursorRect(value.selection.end.coerceIn(0, it.layoutInput.text.length)) }
+        val line = laid?.takeIf { it.layoutInput.text.text == value.text && height > with(density) { 160.dp.toPx() } }?.let { it.getCursorRect(value.selection.end.coerceIn(0, it.layoutInput.text.length)) }
         val above = with(density) { (top + 12.dp).toPx() }
         val under = with(density) { 16.dp.toPx() }
         reach.bringIntoView(Rect(-pad, (line?.top?.plus(pad) ?: 0f) - above, width + pad, (line?.bottom?.plus(pad) ?: height.toFloat()) + under))
