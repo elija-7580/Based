@@ -40,8 +40,8 @@ export function namedIn(value: unknown, out: Set<string> = new Set()): Set<strin
   return out;
 }
 
-/** Wie viel ein Gast insgesamt hochladen darf: ohne Angabe unbegrenzt (`BASED_GUEST_STORAGE_MB`). */
-export const DEFAULT_GUEST_STORAGE_BYTES = 0;
+/** Wie viel ein Gast insgesamt hochladen darf: 5 GiB (`BASED_GUEST_STORAGE_MB`). */
+export const DEFAULT_GUEST_STORAGE_BYTES = 5 * 1024 ** 3;
 
 export class SharedAssets {
   /** Hash → Records, die ihn nennen. Entsteht mit der ersten Frage danach (Gast, Aufräumen) und folgt danach dem Store. */
