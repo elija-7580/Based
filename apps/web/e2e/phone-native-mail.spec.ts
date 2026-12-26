@@ -115,8 +115,9 @@ test("Konto ändern und entfernen", async ({ page }) => {
 });
 
 test("Mit Google: Die Hülle öffnet das Anmeldeblatt, schließen beendet den Versuch", async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem("based.sync", JSON.stringify({ url: "http://127.0.0.1:9", token: "t" })));
-  await page.route("http://127.0.0.1:9/**", async (route) => {
+  // Kein gesperrter Port: Auf Port 9 lehnt WebKit ab, bevor die Antworten hier unten gefragt sind.
+  await page.addInitScript(() => localStorage.setItem("based.sync", JSON.stringify({ url: "http://127.0.0.1:47999", token: "t" })));
+  await page.route("http://127.0.0.1:47999/**", async (route) => {
     const url = route.request().url(), headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     if (url.endsWith("/gmail/config")) return route.fulfill({ headers, json: { configured: true } });

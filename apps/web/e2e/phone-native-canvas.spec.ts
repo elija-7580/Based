@@ -4,7 +4,7 @@
 // Whiteboard in der iPhone-App: Die Leisten kommen als `board`, was auf der Fläche liegt in Stücken als `objects`; ein Strich,
 // ein Zug und ein Text gehen als Absicht zurück (mobile/NativeBoard.tsx, boardFeed.ts). Was nur das Web zeigt, zeigt das Web.
 import { expect, test, type Page } from "@playwright/test";
-import { act, ask, back, bars, openShell, part, type Shell } from "./native-shell.js";
+import { act, ask, back, bars, kept, openShell, part, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
 
@@ -60,7 +60,7 @@ test("Leeres Board: Titel, Werkzeuge wie im Web, der Hinweis; das Web liegt unsi
   expect(await objects(page)).toMatchObject({ all: [], background: "dots", whole: true });
 });
 
-test("Ein Strich der Hülle liegt auf dem Board, einmal, und übersteht Neuladen; Rückgängig nimmt ihn weg", async ({ page }) => {
+kept("Ein Strich der Hülle liegt auf dem Board, einmal, und übersteht Neuladen; Rückgängig nimmt ihn weg", async ({ page }) => {
   const id = await board(page);
   expect(await ask(page, "board", "stroke", stroke("s-1", id, WAVE))).toBe(true);
   expect(await ask(page, "board", "stroke", stroke("s-1", id, WAVE))).toBe(true);

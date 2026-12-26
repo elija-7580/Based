@@ -2,7 +2,10 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // An Stelle der iPhone-Hülle ein Mitschreiber: was die Seite beschreibt (`part`, `bars`) und was ein Tipp dort bewirkt (`act`).
-import { expect, type Page } from "@playwright/test";
+import { expect, test, type BrowserContext, type Page } from "@playwright/test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 export interface Row { id: string; title: string; detail?: string; end?: string; tone?: string; lead?: Record<string, unknown>; actions?: { id: string; label: string; edge?: string; day?: string; choices?: { id: string; label: string; on?: boolean }[] }[] }
 export interface Part { title?: string; key?: string; fields?: { label: string; value: string }[]; body?: string; rows?: Row[]; sections?: { id: string; title?: string; count?: number; open?: boolean; rows: Row[] }[]; [key: string]: unknown }
@@ -11,6 +14,22 @@ export interface Text { page: string; feed: string; rev: number; ack: number; li
 export type Client = { command(c: unknown): Promise<string>; agents(c: unknown): Promise<{ id: string }> };
 export type Shell = Window & { parts: Record<string, Part | null>; bars?: { tab: string; screen?: string; back?: string; root?: boolean; plain?: boolean; picks?: boolean; creates?: boolean; workspace?: string; covered: boolean; ask?: string; actions: { id: string; label: string; create?: boolean }[] }; /** Verschwanden die Leisten je? Ein kurzes Zucken sieht der letzte Stand nicht. */ hid?: boolean; __based: { client: Client };
   basedBars?: Record<string, (...v: unknown[]) => unknown>; basedScreens?: { act(...v: unknown[]): unknown }; webkit?: unknown; basedShell?: unknown };
+
+/**
+ * Mit dauerhaftem Profil, für Tests, in denen ein zweites Fenster oder ein Neuladen dasselbe sehen muss: Ohne eins hat WebKit
+ * keinen Speicher, den sich zwei Fenster teilen (BSD-416, persist-reload.spec.ts).
+ */
+export const kept = test.extend<{ context: BrowserContext; page: Page }>({
+  context: async ({ playwright, browserName, baseURL, viewport, hasTouch }, use) => {
+    // Ein kurzer Pfad: Mit dem Titel des Tests darin wurde er so lang, dass auch Chromium dort nichts speichern konnte.
+    const dir = mkdtempSync(join(tmpdir(), "based-kept-"));
+    const context = await playwright[browserName].launchPersistentContext(dir, { baseURL: baseURL!, viewport, hasTouch });
+    await use(context);
+    await context.close();
+    rmSync(dir, { recursive: true, force: true });
+  },
+  page: async ({ context }, use) => use(context.pages()[0] ?? await context.newPage()),
+});
 
 /** Nur der Mitschreiber. Der erste Start kommt vor dem Workspace und wartet nicht auf ihn. */
 export async function installShell(page: Page) {

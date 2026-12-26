@@ -5,7 +5,7 @@
 // Seite doch im Web bleibt. Die Regeln selbst prüfen src/mobile/pageTable.test.ts und packages/core/test/editor-flat.test.ts,
 // wie es aussieht testTable in apps/mobile/ios/UITests.
 import { expect, test, type Page } from "@playwright/test";
-import { act, bars, edit, openShell, part, text, type Shell } from "./native-shell.js";
+import { act, bars, edit, kept, openShell, part, text, type Shell } from "./native-shell.js";
 
 interface Row { id?: string; cells: { t: string; m?: string; color?: string }[][]; colors?: (string | null)[] }
 interface Patch { id: string; first?: true; cols: number; headerRow?: true; headerColumn?: true; widths?: number[]; colors?: (string | null)[]; at: number; gone: number; rows: Row[] }
@@ -73,7 +73,7 @@ const go = async (page: Page, id: string) => {
 };
 const row = (...cells: unknown[]): B => ({ type: "tableRow", props: { cells } });
 
-test("„/“ setzt eine Tabelle ein, geschrieben wird gleich in der ersten Zelle, und der Browser zeigt dasselbe", async ({ page, context }) => {
+kept("„/“ setzt eine Tabelle ein, geschrieben wird gleich in der ersten Zelle, und der Browser zeigt dasselbe", async ({ page, context }) => {
   const id = await make(page, "Costs", []);
   await go(page, id);
   await edit(page, { op: "end" });
@@ -153,7 +153,7 @@ test("Eine Tabelle kommt mit Farben, Formaten und Breiten; in einer großen geht
   await expect.poll(async () => (await grid(page))[57]).toContain("r57c3");
 });
 
-test("Spalten stehen untereinander, Getipptes bleibt in seiner Spalte, am Computer stehen sie nebeneinander", async ({ page, context }) => {
+kept("Spalten stehen untereinander, Getipptes bleibt in seiner Spalte, am Computer stehen sie nebeneinander", async ({ page, context }) => {
   const id = await make(page, "Two sides", [
     { type: "text", text: "Top" },
     { type: "columnList", kids: [
