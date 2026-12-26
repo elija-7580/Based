@@ -385,7 +385,7 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   den Server neu starten. Das entfernt Konto, Codes und angemeldete Geräte; Arbeitsbereich und gekoppelte Geräte
   bleiben, das Haupt-Token gilt wieder von überall.
 - **Geräte (Abnahme 22.12.2026):** Settings → Sync & server zeigt an jedem Server, den das Gerät verwalten darf
-  (Haupt-Token oder angemeldet; auch ohne HTTPS, z. B. im Tailnet), „Pair a device“ mit QR-Code und die Liste
+  (Haupt-Token oder angemeldet; auch ohne HTTPS, z. B. im Tailnet), „Add a device“ mit QR-Code (siehe „Neues Gerät verbinden“) und die Liste
   „Devices“: dieses Gerät zuerst, je Gerät „Signed in“ oder „Paired“ und „last seen“, „Revoke“ mit Rückfrage (nicht
   für das eigene Gerät). Am eigenen lokalen Server der Mac-App steht beides unter „This computer“. Ein abgemeldetes
   oder widerrufenes Gerät liest „This device no longer has access to the server“ statt der Rohmeldung
@@ -393,6 +393,17 @@ Code: `apps/server/src/account.ts`, Oberfläche: Settings → Sync & server → 
   lokal gespeicherten Seiten bleiben. Derselbe Satz steht mit einer Aktion über jeder Ansicht
   (`apps/web/src/shell/SyncDenied.tsx`, Baustein `BasedInlineStatus`), nicht nur in den Einstellungen: „Sign in
   again…“ führt nach Settings → Sync & server und öffnet dort den Dialog (ohne Konto: „Reconnect…“).
+- **Neues Gerät verbinden (26.12.2026):** „Add device“ zeigt sofort einen QR-Code. Das neue Gerät scannt ihn (Kamera
+  oder „Scan QR code“ in Based), zeigt eine Zahl, und man tippt sie am ersten Gerät an. Ohne Kamera genügen Adresse und
+  ein kurzer Code (`XXXX-XXXX`). Der Code gilt zwei Minuten und einmal; ein dauerhaftes Token steht nie darin. Eine
+  falsche Zahl beendet die Kopplung, ebenso ein zweites Gerät mit demselben Code (abfotografiert). Ablauf am Server:
+  `/pairing/start` → `{ticket, code}`, `/pairing/claim` mit `ticket` oder `code` und optional `name`, `/pairing/status`
+  → bei `claimed` drei Zahlen (`choices`), `/pairing/approve` mit `picked: true`. Ältere Apps schicken die sechs
+  Ziffern ohne `picked` und dürfen sich vertippen. Eine offene Seite erneuert ihren Code mit `renews`; läuft
+  inzwischen eine andere Kopplung, antwortet der Server 409. Geht die Antwort mit dem Schlüssel verloren, bekommt
+  derselbe Beleg einen neuen, solange der alte unbenutzt ist. `/pairing/cancel` meldet `issued: true`, wenn das Gerät
+  schon verbunden ist. Nur gescannte Geräte können selbst keine weiteren hinzufügen, dafür
+  melden sie sich mit dem Konto an. Ein Server im Tailnet ist nur mit Tailscale am neuen Gerät erreichbar.
 - **Schutz vor Raten:** falsche Passwörter und Codes zählen in der Sperre je Adresse (siehe unten). Zusätzlich je
   Anmeldename: nach 30 Fehlversuchen in 10 Minuten (über alle Namen: 100) nimmt der Server so lange keine neue
   Anmeldung von unbekannten Adressen an (`429`). Ausgenommen sind Adressen, von denen in den letzten 30 Tagen seit dem

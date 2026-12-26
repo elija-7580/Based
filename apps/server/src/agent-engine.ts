@@ -4,6 +4,7 @@
 import { agentSignIn, AnthropicProvider, claudePlanAgent, CodexChatEngine, ModelEngine, OpenAIProvider, planSessionChoice, WorkspaceTools, type AgentRunnerOptions, type AIProvider, type CodingSessions, type FetchLike } from "@based/brain";
 import { AgentStore, attributeMemories, combineToolHosts, MAIN_AGENT_ID, type ToolHost } from "@based/brain";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
+import { pdfTextNode } from "./drive-tools.js";
 import type { WorkspaceStore } from "@based/core";
 import { serverPrivateTools } from "./private-actions.js";
 import { serverStationTools } from "./stations/transport.js";
@@ -51,7 +52,7 @@ export function anthropicAgentEngine(store: WorkspaceStore, o: ServerModelOption
   // sich nichts selbst frei). „team“ gehört dazu, damit die Leitung eines Squads mit `delegate_task` verteilen kann;
   // `WorkspaceTools.callForRun` lässt das nur der Leitung zu.
   const workspaceTools = new WorkspaceTools(store, { groups: ["pages", "blocks", "boards", "files", "databases", "brain", "team"] }); // kurze Liste für das Modell, alles aufrufbar
-  const tools = (runID?: string) => combineToolHosts(workspaceTools.host(runID), ...(o.mail ? [mailToolHost(o.mail)] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []), ...(o.github ? [o.github] : []));
+  const tools = (runID?: string) => combineToolHosts(workspaceTools.host(runID), ...(o.mail ? [mailToolHost(o.mail, { pdf: pdfTextNode })] : []), ...(o.calendar ? [o.calendar] : []), ...(o.web ? [o.web] : []), ...(o.github ? [o.github] : []));
   const fallback = o.model || DEFAULT_AGENT_MODEL;
   const low = o.lowModel || fallback;
   return (req) => new ModelEngine({ provider, model: serverModelFor(req.model, req.forceLow ? low : fallback), tools: tools(req.runID), policy: req.policy });
@@ -316,7 +317,7 @@ export class ServerAgents {
       const stations = runID && agentID ? await serverStationTools(this.c.env.BASED_STATIONS_FILE, agentID, permitted) : undefined;
       const actions = runID && agentID ? await serverPrivateTools(this.c.env.BASED_PRIVATE_ACTIONS_FILE, agentID, action => permitted("private:" + action), runID) : undefined;
       const linked = runID ? await this.c.connections?.host(() => runScope(this.store, runID)) : undefined;
-      const tools = combineToolHosts(workspace, ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail)] : []),
+      const tools = combineToolHosts(workspace, ...(actions ? [actions] : []), ...(stations ? [stations] : []), ...(this.c.mail ? [mailToolHost(this.c.mail, { pdf: pdfTextNode })] : []),
         ...(this.c.calendar ? [this.c.calendar] : []), ...(this.c.web ? [this.c.web] : []), ...(this.c.github ? [this.c.github] : []), ...(folders ? [folders] : []), ...(linked ? [linked] : []));
       const local = this.localTools.forRun(agents, req, this.c.env);
       const host = local.length ? combineToolHosts(tools, ...local) : tools;

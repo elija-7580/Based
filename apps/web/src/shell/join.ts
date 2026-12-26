@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
 import { DIAGNOSTICS_DIR } from "./hangMarkers.js";
+import { isInvitation } from "./pairing.js";
 import { validateSyncForm } from "./settings.js";
 import type { SyncConfig } from "../worker/protocol.js";
 
@@ -19,7 +20,7 @@ export function joinTarget(input: SyncConfig): SyncConfig {
 
 export async function inspectWorkspace(input: SyncConfig, request = fetch): Promise<SyncConfig> {
   const config = joinTarget(input);
-  if (config.token.startsWith("bdp_")) throw new Error("Use the pairing screen to approve this device.");
+  if (isInvitation(config.token)) throw new Error("Use the pairing screen to approve this device.");
   const r = await request(config.url + "/sync/v2/info", {
     headers: { Authorization: "Bearer " + config.token }, redirect: "error", cache: "no-store",
     credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(10000),
@@ -31,28 +32,35 @@ export async function inspectWorkspace(input: SyncConfig, request = fetch): Prom
   return config;
 }
 
-export async function redeemPairing(input: SyncConfig, showCode: (code: string) => void, signal: AbortSignal, request = fetch): Promise<SyncConfig> {
+/** The server did not answer. The invitation may still be good, so the caller can keep it for another try. */
+export class PairingUnreachable extends Error {}
+
+export async function redeemPairing(input: SyncConfig, showCode: (code: string) => void, signal: AbortSignal, request = fetch, name?: string): Promise<SyncConfig> {
   const { url, token } = joinTarget(input);
-  if (!/^bdp_[\w-]+$/.test(token)) throw new Error("Enter a new pairing link.");
+  const ticket = /^bdp_[\w-]+$/.test(token);
+  if (!ticket && !isInvitation(token)) throw new Error("Enter a new pairing link.");
   const post = async (path: string, value: Record<string, string>) => {
     signal.throwIfAborted();
     const response = await request(url + "/pairing/" + path, {
       method: "POST", redirect: "error", cache: "no-store", credentials: "omit", referrerPolicy: "no-referrer", signal,
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(value),
-    }).catch(() => { throw new Error("Could not reach the server. Check the address and network, then create a fresh link."); });
+    }).catch(() => { throw new PairingUnreachable("Could not reach the server. Check the address and network, then try again."); });
     if (response.status === 404) throw new Error("This server does not support pairing. Update the server first.");
-    if (!response.ok) throw new Error("Pairing expired or cancelled. Create a new link.");
+    if (response.status === 429) throw new Error("Too many attempts. Wait 15 minutes and try again.");
+    if (!response.ok) throw new Error(path === "claim" ? "This code is wrong, expired or already used. Get a new one on your other device." : "Pairing stopped. Get a new code on your other device.");
     return response;
   };
-  const claim = await (await post("claim", { ticket: token })).json().catch(() => undefined);
+  const claim = await (await post("claim", { ...(ticket ? { ticket: token } : { code: token.trim() }), ...(name ? { name } : {}) })).json().catch(() => undefined);
   if (typeof claim?.receipt !== "string" || !/^bdr_[\w-]+$/.test(claim.receipt) || typeof claim.code !== "string" || !/^\d{6}$/.test(claim.code)) {
     throw new Error("Invalid pairing response.");
   }
   signal.throwIfAborted();
   showCode(claim.code);
   for (;;) {
-    const response = await post("redeem", { receipt: claim.receipt });
-    if (response.status === 202) {
+    // A short network drop must not end the pairing: the receipt exists only here, and claiming the same code again would
+    // look like a second device. The caller's signal limits the wait.
+    const response = await post("redeem", { receipt: claim.receipt }).catch((e: unknown) => { if (e instanceof PairingUnreachable) return undefined; throw e; });
+    if (!response || response.status === 202) {
       signal.throwIfAborted();
       await new Promise<void>((resolve, reject) => {
         const abort = () => { clearTimeout(timer); reject(signal.reason); };
