@@ -773,6 +773,11 @@ final class PageTables: NSObject, UITextViewDelegate {
         place.rid = sheet.rows[row].id
         place.count = sheet.rows.count
         at = place
+        // The workspace was loaded again and never heard what was typed last.
+        if doc.unheard, doc.settled, cell.markedTextRange == nil, sheet.plain(row, place.col) != cell.said {
+            sent = sheet.plain(row, place.col)
+            say()
+        }
         // What was typed counts until the workspace has all of it.
         if doc.settled, cell.markedTextRange == nil, cell.said == sent, sheet.plain(row, place.col) != sent { fill(place, sheet) }
         else { dress(place, sheet) }
@@ -795,6 +800,8 @@ final class PageTables: NSObject, UITextViewDelegate {
 
     /// `hand`: somebody goes there. Otherwise the workspace said so, after an edit of ours.
     private func begin(_ id: String, _ row: Int, _ col: Int, _ point: CGPoint? = nil, hand: Bool = true) {
+        // A colour or a heading for the cell that is being written: the hand stays where it is.
+        if !hand, let at, at.id == id, at.row == row, at.col == col, cell.isFirstResponder { want = nil; reveal(); return }
         guard field.isEditable, let view = views[id], view.window != nil, let sheet = doc.tables[id], sheet.rows.indices.contains(row), col >= 0, col < sheet.cols else { return }
         want = nil
         moving = true
@@ -824,14 +831,17 @@ final class PageTables: NSObject, UITextViewDelegate {
     private func fill(_ place: Place, _ sheet: TableSheet) {
         cell.attributedText = sheet.words(place.row, place.col)
         cell.typingAttributes = sheet.look(place.row, place.col)
-        cell.accessibilityLabel = "Row \(place.row + 1), column \(place.col + 1)"
+        name(place)
         sent = cell.said
         undressed = false
         sheet.write(TableSheet.Draft(row: place.row, col: place.col, words: cell.attributedText))
     }
 
+    private func name(_ place: Place) { cell.accessibilityLabel = "Row \(place.row + 1), column \(place.col + 1)" }
+
     /// What stands in the field stays, and so does the caret. Only its look follows: another size of the text, or a mark set elsewhere.
     private func dress(_ place: Place, _ sheet: TableSheet, all: Bool = false) {
+        name(place)
         if cell.markedTextRange != nil { undressed = undressed || all } else {
             let next = sheet.words(place.row, place.col, as: cell.said), storage = cell.textStorage
             if next.length == storage.length, all || !Self.same(next, storage) {
@@ -898,8 +908,11 @@ final class PageTables: NSObject, UITextViewDelegate {
 
     func textViewDidChange(_ view: UITextView) {
         guard let at, let sheet = doc.tables[at.id] else { return }
+        let bare = sent.isEmpty
         // While a word is being composed it belongs to the keyboard alone.
         if cell.markedTextRange == nil { say() }
+        // With its first letter there is something to copy.
+        if bare != cell.said.isEmpty { bar.options(options(at.id, at.row, at.col)) }
         if undressed { dress(at, sheet, all: true) }
         sheet.write(TableSheet.Draft(row: at.row, col: at.col, words: cell.attributedText))
         refresh(at.id)
@@ -929,7 +942,15 @@ final class PageTables: NSObject, UITextViewDelegate {
     func reveal() {
         guard let at, let sheet = doc.tables[at.id], let view = views[at.id], view.superview === field else { return }
         let frame = sheet.frame(at.row, at.col)
-        if view.isScrollEnabled { view.scrollRectToVisible(CGRect(x: frame.minX - 8, y: 0, width: frame.width + 16, height: 1), animated: false) }
+        if view.isScrollEnabled {
+            var side = CGRect(x: frame.minX - 8, y: 0, width: frame.width + 16, height: 1)
+            // Of a cell wider than the screen, the place that is being written.
+            if side.width > view.bounds.width - view.contentInset.left - view.contentInset.right, let end = cell.selectedTextRange?.end {
+                let caret = cell.caretRect(for: end)
+                if caret.minX.isFinite { side = CGRect(x: max(0, frame.minX + caret.minX - 24), y: 0, width: 48, height: 1) }
+            }
+            view.scrollRectToVisible(side, animated: false)
+        }
         // Of a cell higher than the screen, the line that is being written.
         var line = CGRect(x: 0, y: 0, width: 1, height: frame.height)
         if frame.height > 160, let end = cell.selectedTextRange?.end { line = cell.caretRect(for: end) }
@@ -1000,6 +1021,14 @@ final class PageTables: NSObject, UITextViewDelegate {
         send?(edit)
     }
 
+    /// What a cell says right now, also while it is written.
+    private func said(_ id: String, _ rid: String?, _ row: Int, _ col: Int) -> String {
+        guard let sheet = doc.tables[id] else { return "" }
+        let now = rid.flatMap { rid in sheet.rows.firstIndex { $0.id == rid } } ?? row
+        if let at, at.id == id, at.row == now, at.col == col { return cell.said }
+        return sheet.plain(now, col)
+    }
+
     private func links(_ id: String, _ row: Int, _ col: Int) -> [(title: String, link: String)] {
         var found: [(title: String, link: String)] = []
         for run in doc.tables[id]?.runs(row, col) ?? [] { if let link = run.link { found.append((title: run.t, link: link)) } }
@@ -1037,8 +1066,9 @@ final class PageTables: NSObject, UITextViewDelegate {
     private func options(_ id: String, _ row: Int, _ col: Int) -> UIMenu? {
         guard let sheet = doc.tables[id], sheet.rows.indices.contains(row) else { return nil }
         var read = links(id, row, col).map { hit in UIAction(title: "Open “\(hit.title)”", image: Sign.image("link")) { [weak self] _ in self?.open?(hit.link) } }
-        let words = sheet.plain(row, col)
-        if !words.isEmpty { read.append(UIAction(title: "Copy", image: Sign.image("doc.on.doc")) { _ in UIPasteboard.general.string = words }) }
+        let rid = sheet.rows[row].id
+        // Read when it is chosen: the menu may be older than the last letters.
+        if !said(id, rid, row, col).isEmpty { read.append(UIAction(title: "Copy", image: Sign.image("doc.on.doc")) { [weak self] _ in if let self { UIPasteboard.general.string = self.said(id, rid, row, col) } }) }
         guard field.isEditable else { return read.isEmpty ? nil : UIMenu(children: read) }
         let place = Self.spot(sheet, row, col)
         let act = { [weak self] (title: String, symbol: String?, what: String, look: UIMenuElement.Attributes, on: Bool) -> UIAction in
