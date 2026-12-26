@@ -22,6 +22,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     /// The properties of a row, between title and text.
     private var fields: (UIView & UIContentView)?
     private var allFields = false
+    /// Long values that can only be read, shown to their end.
+    private var unfolded: Set<String> = []
     /// Below the text: what belongs to a row, and the pages that lead here.
     private var links: (UIView & UIContentView)?
     private var linksHeight: CGFloat = 0
@@ -127,7 +129,11 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             screen.header.fonts()
             screen.tables.restyle()
             screen.apply(all: true)
+            // The views of SwiftUI learn of another text size after this call: measured now, they would still say the old
+            // height and lie over each other. `placed` gives them the size itself, and the next turn looks once more.
+            screen.describe()
             screen.fit()
+            DispatchQueue.main.async { [weak screen] in screen?.fit() }
         }
         describe()
         apply(all: true)
@@ -177,7 +183,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     private func show(_ rows: [RowModel], _ title: String?, _ row: RowParts) {
         let above = row.fields.flatMap { $0.fields.isEmpty && $0.failed == nil ? nil : $0 }
-        fields = placed(fields, above.map { FieldsView(model: $0, all: allFields, subtasks: row.subtasks?.rows.isEmpty == false, host: self) })
+        fields = placed(fields, above.map { FieldsView(model: $0, all: allFields, unfolded: unfolded, subtasks: row.subtasks?.rows.isEmpty == false, host: self) })
         let below = PageBelow(row: row, links: title == nil ? [] : rows, title: title ?? "", host: self) { [weak self] in if let self { self.store.tap(.page, $0, seat: self.doc.id) } }
         links = placed(links, below.empty ? nil : below)
     }
@@ -188,7 +194,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             old?.removeFromSuperview()
             return nil
         }
-        let look = UIHostingConfiguration { content.environment(\.seat, doc.id) }.margins(.all, 0)
+        let type = DynamicTypeSize(traitCollection.preferredContentSizeCategory) ?? .large
+        let look = UIHostingConfiguration { content.environment(\.seat, doc.id).environment(\.dynamicTypeSize, type) }.margins(.all, 0)
         if let old { old.configuration = look; return old }
         let made = look.makeContentView()
         made.backgroundColor = .clear
@@ -198,6 +205,12 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     func showAllFields() {
         allFields = true
+        Haptics.shared.play(.soft)
+        describe()
+    }
+
+    func unfold(_ field: PropertyModel) {
+        if unfolded.remove(field.id) == nil { unfolded.insert(field.id) }
         Haptics.shared.play(.soft)
         describe()
     }

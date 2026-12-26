@@ -13,6 +13,8 @@ struct PropertyModel: Decodable, Equatable, Identifiable {
     let unit: String?
     let on: Bool?; let choices: [ChoiceModel]?; let many: Bool?; let date: Day?; let link: String?; let pages: [Linked]?
     let pills: [Pill]?; let state: String?
+    /// It has a list of its own below the text: the sub-tasks.
+    let listed: Bool?
 
     /// A box without its tick is an answer too: taken away it would be gone right after the tap.
     var empty: Bool { text.isEmpty && on == nil && pills == nil }
@@ -56,6 +58,7 @@ protocol RowPartsHost: AnyObject {
     func follow(_ url: URL)
     func open(page: String)
     func showAllFields()
+    func unfold(_ field: PropertyModel)
     func retryFields()
     func tap(_ part: ScreenStore.Part, _ row: RowModel)
     func act(_ action: RowModel.Action, _ row: RowModel, _ part: ScreenStore.Part)
@@ -76,13 +79,15 @@ struct FieldsView: View {
     let model: FieldsModel
     /// Empty ones stay away while there are many.
     let all: Bool
+    /// Long values shown to their end.
+    var unfolded: Set<String> = []
     /// Their own list stands below the text.
     var subtasks = false
     weak var host: RowPartsHost?
     @Environment(\.dynamicTypeSize) private var type
 
     private static let few = 8
-    private var fields: [PropertyModel] { subtasks ? model.fields.filter { $0.label != "Sub-tasks" } : model.fields }
+    private var fields: [PropertyModel] { subtasks ? model.fields.filter { $0.listed != true } : model.fields }
     private var shown: [PropertyModel] { all || fields.count <= Self.few ? fields : fields.enumerated().filter { !$1.empty || $0 < 4 }.map(\.element) }
 
     var body: some View {
@@ -119,12 +124,21 @@ struct FieldsView: View {
             Button { host?.toggle(field) } label: { row(field) }.buttonStyle(PressStyle()).modifier(Named(field: field)).accessibilityAddTraits(field.on == true ? .isSelected : [])
         case nil:
             if let url = field.address { Button { host?.follow(url) } label: { row(field) }.buttonStyle(PressStyle()).modifier(Named(field: field)) }
+            else if let pages = field.pages, pages.count > 1 {
+                Menu { away(field) } label: { row(field) }.tint(.primary).modifier(Named(field: field))
+            }
             else if let page = field.pages?.first { Button { host?.open(page: page.id) } label: { row(field) }.buttonStyle(PressStyle()).modifier(Named(field: field)) }
+            else if Self.isLong(field) { Button { host?.unfold(field) } label: { row(field) }.buttonStyle(PressStyle()).modifier(Named(field: field)) }
             else { row(field).modifier(Named(field: field)) }
         default:
             Button { host?.change(field) } label: { row(field) }.buttonStyle(PressStyle()).modifier(Named(field: field))
                 .contextMenu { if field.address != nil || field.pages != nil { away(field) } }
         }
+    }
+
+    /// It may not fit into the lines it gets, and there is no sheet that shows all of it.
+    private static func isLong(_ field: PropertyModel) -> Bool {
+        field.on == nil && field.pills == nil && field.state == nil && (field.text.count > 40 || field.text.contains("\n"))
     }
 
     /// Where a value leads: its address, or the pages it links.
@@ -143,7 +157,7 @@ struct FieldsView: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 // A drawn sign has no baseline and would stand on the line: its middle belongs to that of the small letters.
                 Image(sign: field.symbol, 17).font(.footnote).frame(width: 20).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
-                Text(field.label).lineLimit(1)
+                Text(field.label).lineLimit(large ? nil : 2).multilineTextAlignment(.leading)
             }
             .font(.subheadline).foregroundStyle(Palette.quiet)
             .frame(width: large ? nil : 132, alignment: .leading)
@@ -163,7 +177,7 @@ struct FieldsView: View {
         } else if let state = field.state {
             HStack(spacing: 6) { GroupMark(state: state); Text(field.text) }.foregroundStyle(.primary)
         } else {
-            Text(field.text).foregroundStyle(.primary).multilineTextAlignment(.leading).lineLimit(4)
+            Text(field.text).foregroundStyle(.primary).multilineTextAlignment(.leading).lineLimit(unfolded.contains(field.id) ? nil : 4)
         }
     }
 
@@ -619,6 +633,14 @@ struct DateSheet: View {
     var body: some View {
         NavigationStack {
             List {
+                // The calendar always marks a day, and choosing that one is no change to it.
+                if !has {
+                    Section {
+                        Button { change($start).wrappedValue = .now } label: { Label("Today", sign: "star").frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+                            .tint(.primary).accessibilityIdentifier("date-today")
+                    } header: { SectionTitle(title: "No date yet") }
+                        .listRowBackground(Palette.card)
+                }
                 Section {
                     DatePicker(field.label, selection: change($start), displayedComponents: .date).datePickerStyle(.graphical).tint(Palette.accent)
                 }
