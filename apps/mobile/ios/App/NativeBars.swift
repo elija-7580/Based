@@ -205,6 +205,20 @@ private final class SearchPlace: UIView {
     override var intrinsicContentSize: CGSize { CGSize(width: UIView.layoutFittingExpandedSize.width, height: 44) }
 }
 
+private final class BarTitle: UILabel {
+    init() {
+        super.init(frame: .zero)
+        font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 17, weight: .semibold), maximumPointSize: 22)
+        adjustsFontForContentSizeCategory = true
+        textAlignment = .center
+        lineBreakMode = .byTruncatingTail
+        accessibilityTraits = .header
+        setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+    }
+
+    required init?(coder: NSCoder) { nil }
+}
+
 private final class SearchField: UISearchTextField {
     /// Outside of a search bar iOS calls this a plain text field.
     override var accessibilityTraits: UIAccessibilityTraits {
@@ -228,6 +242,8 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private let row = BottomRow()
     private let field = SearchField()
     private lazy var place = SearchPlace(field)
+    /// The title as a view of its own: after the wide search, iOS 26 sets a plain title beside the way back, not in the middle.
+    private let name = BarTitle()
     private var state: BarsState?
     private var pinned: NSKeyValueObservation?
     private var ground: NSLayoutConstraint?
@@ -460,7 +476,6 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         item.largeTitleDisplayMode = .never
         if state.screen == "search" {
             guard item.titleView !== place else { return }
-            item.title = nil
             place.isHidden = false
             item.titleView = place
             item.leftBarButtonItem = nil
@@ -473,12 +488,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         }
         let root = state.root == true, searched = item.titleView === place
         if root { showCapsules() }
-        let turned = searched || root != (item.titleView === capsules)
-        if turned { item.titleView = root ? capsules : nil }
+        let head: UIView = root ? capsules : name, turned = searched || item.titleView !== head
+        if turned { item.titleView = head }
         // iOS may keep the view it was given and show it again beside a later title.
         if searched { place.isHidden = true }
         let title = !root && (state.screen == nil ? state.showsTitle : stage.scrolled || ScreenStage.isChat(state.screen) || state.screen == "graph" || ScreenStage.isBoard(state.screen)) ? store.heading(state.screen) ?? state.title : ""
-        if item.title != title { item.title = title }
+        if name.text != title { name.text = title; name.sizeToFit() }
         if old == nil || turned || old?.back != state.back || old?.root != state.root { item.leftBarButtonItem = root ? nil : way(state.back) }
         if old == nil || turned || old?.actions != state.actions || old?.screen != state.screen {
             // What makes something new stands below, except beside a conversation, which has no row.

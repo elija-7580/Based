@@ -1847,6 +1847,9 @@ final class BasedUITests: XCTestCase {
         pause(1.5)
         photo("A0-board")
         XCTAssertEqual(objects.count, 7, "Not every object of the board is there")
+        let title = app.navigationBars.staticTexts["Studio sketch"].firstMatch
+        XCTAssertTrue(title.exists, "The bar doesn't name the board")
+        XCTAssertLessThan(abs(title.frame.midX - app.frame.midX), 60, "After the search the title no longer stands in the middle")
 
         press(app.buttons["board-tool-pen"].firstMatch, "the pen")
         photo("A1-board-pen")
