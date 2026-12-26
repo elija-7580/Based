@@ -105,7 +105,13 @@ test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt
 
     // A sieht, wo B schreibt (und umgekehrt).
     await expect(editorA.locator(".bx2-peer")).toHaveCount(1, { timeout: 10_000 });
-    await expect(editorA.locator(".bx2-peer-name")).toBeVisible();
+    // Name an der Schreibmarke und oben auf der Seite; nach 3 s ohne Bewegung bleibt nur der Strich, ein Klick oben zeigt ihn wieder.
+    const nameB = editorA.locator(".bx2-peer-name"), here = a.getByTestId("page-presence");
+    const device = browserName === "webkit" ? /^Safari on / : /^Chrome on /;
+    await expect(nameB).toHaveText(device);
+    await expect(nameB).toHaveCSS("opacity", "0", { timeout: 10_000 });
+    await here.getByRole("button", { name: device }).click();
+    await expect(nameB).toHaveCSS("opacity", "1");
     if (browserName === "chromium") {
       for (const theme of ["light", "dark"] as const) {
         await a.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
@@ -125,6 +131,11 @@ test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt
     await expect(fieldA).toHaveText(">> !Hallo von A und B <<", { timeout: 10_000 });
 
     await expect.poll(() => pulled(serverURL, ">> !Hallo von A und B <<"), { timeout: 20_000 }).toBe(true);
+
+    // B geht: niemand steht mehr oben, keine Schreibmarke bleibt zurück.
+    await b.close();
+    await expect(here).toHaveCount(0, { timeout: 10_000 });
+    await expect(editorA.locator(".bx2-peer")).toHaveCount(0);
   } finally {
     proc.kill();
     rmSync(dir, { recursive: true, force: true });

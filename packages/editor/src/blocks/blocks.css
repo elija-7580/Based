@@ -625,7 +625,10 @@ pre.bx2-file-preview { font-family: var(--font-mono); font-size: var(--type-data
   font-size: var(--type-meta-size);
   line-height: var(--type-meta-leading);
   white-space: nowrap;
+  opacity: 0;
+  transition: opacity var(--duration-fast) var(--ease-out);
 }
+.bx2-peer[data-named] .bx2-peer-name { opacity: 1; }
 
 /* E6: Callout-Icon, Code-Sprache, Farben im Blockmenü */
 .bx2-callout-icon { position: relative; }
