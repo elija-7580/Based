@@ -129,9 +129,10 @@ export interface NativeParts {
   /** Freigabe einer Nachricht im Eingang, als Blatt. */
   request: NativeApproval;
   ask: {
+    /** Welcher Auftrag in welchem Stand dasteht. Ein Knopf bringt es zurück: Ein „Go ahead“ für den vorigen gilt nicht dem nächsten. */ key: string;
     title: string; placeholder: string; ideas: NativeRow[]; about?: { title: string; on: boolean }; suggest: NativeRow[];
-    /** Wechselt `rev`, übernimmt das Feld diesen Text. */
-    draft: { text: string; rev: number }; status?: { state: CircleState; text: string }; steps: NativeRow[]; lines: string[]; answer: NativeBlock[]; buttons: NativeButton[]; sources: NativeRow[];
+    /** Wechselt `rev`, übernimmt das Feld diesen Text. `over`: was es dafür ersetzt; steht dort anderes, ist es neuer (nativeDraft.ts). */
+    draft: { text: string; rev: number; over?: string[] }; status?: { state: CircleState; text: string }; steps: NativeRow[]; lines: string[]; answer: NativeBlock[]; buttons: NativeButton[]; sources: NativeRow[];
     notice?: { text: string; button?: string }; error?: string; writable: boolean; sending: boolean; working: boolean;
   };
   search: { sections: NativeSection[]; chips: { id: string; label: string; on: boolean }[]; status?: string; empty?: { title: string; text: string }; retry?: true };
@@ -192,7 +193,7 @@ export interface NativeParts {
     page: string; title: string; loading?: true; empty?: NativeEmpty; error?: string; /** Über dem Verlauf, was sonst nirgends steht (Herkunft eines Gesprächs aus Claude Code). */ detail?: string;
     notes: NativeNote[]; queue: { id: string; text: string }[]; approval?: NativeApproval; /** Führt zu einer Nachricht, wenn `rev` wechselt. */ focus?: { at: string; rev: number };
     /** Fehlt es, lässt sich hier nur lesen. */
-    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; /** Logo des Anbieters vor dem Modell. */ logo?: string; running?: true; send: boolean; write: boolean };
+    field?: { placeholder: string; /** Gehört zu diesem Chat: Wechselt er oder `rev`, übernimmt das Feld den Text. */ draft: { id: string; text: string; rev: number; over?: string[] }; suggest: NativeRow[]; chips: NativeChoice[]; menu: NativeChoice[]; model?: string; /** Logo des Anbieters vor dem Modell. */ logo?: string; running?: true; send: boolean; write: boolean };
   };
   /** Was unter Antworten dieses Gesprächs auf ein Ja wartet oder beantwortet ist. */
   asked: { page: string; chat: string; turns: NativeAsked[] };

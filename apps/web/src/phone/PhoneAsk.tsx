@@ -73,9 +73,10 @@ function usePhoneAsk({ client, taskID, page, create, onClose, onNavigate }: Phon
     return { ...view, input: questionOnly(view.input), asked: t.data.input };
   }, [asked, snap]);
   const writable = state.ready && state.status.state !== "readonly";
-  const act = (f: () => Promise<unknown> | unknown) => {
+  /** Sagt, ob es gelang. */
+  const act = (f: () => Promise<unknown> | unknown): Promise<boolean> => {
     setError(undefined);
-    void Promise.resolve().then(f).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+    return Promise.resolve().then(f).then(() => true, (e: unknown) => { setError(e instanceof Error ? e.message : String(e)); return false; });
   };
   const [skills, setSkills] = useState<SkillRecord[]>([]);
   useEffect(() => {
@@ -135,6 +136,9 @@ export function PhoneAsk(props: PhoneAskProps) {
   </BasedDialog>;
 }
 
+/** Zählt jeden Stand eines Auftrags, der im Blatt stand, auch über mehrere Blätter. */
+let states = 0;
+
 const PHASE: Readonly<Record<string, CircleState>> = { received: "open", understanding: "running", executing: "running", handedOff: "running", question: "needs", proposal: "needs", done: "done", answered: "done", undone: "stopped", fallback: "failed" };
 
 /** Dasselbe Blatt aus SwiftUI (apps/mobile/ios/App/Screens/AskSheet.swift): Feld, Vorschläge für „/“ und „@“, Antwort. */
@@ -143,22 +147,28 @@ export function NativeAsk(props: PhoneAskProps) {
   const { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, setWithPage, error, save, chat } = usePhoneAsk(props);
   const config = aiConfig(), model = useModel(config);
   useEffect(() => { if (!ui.ready && !config.getState().loaded) void config.load(); }, [config, ui.ready]);
-  const { shown, given, latest, put, type, mentions } = useNativeDraft(client, "phone-ask");
-  const [sending, setSending] = useState(false);
+  const { shown, given, latest, put, type, mentions, stale } = useNativeDraft(client, "phone-ask");
+  const [sending, setSending] = useState(false), onWay = useRef(false);
   const [failed, setFailed] = useState<string>();
   const rows = nativeRows();
   const suggest = mentions(rows)
     ?? composeCommandHits(shown, commands).slice(0, 6).map((c) => rows.row({ id: c.id, title: c.title, lead: symbolLead(c.icon), ...(c.kind ? { detail: c.kind } : {}) }, () => { put(c.insert ?? ""); c.run?.(); }));
   const submit = async (value: string) => {
-    if (!value.trim() || sending || !writable) return;
+    // Sofort gesperrt: Der zweite Tipp kommt, bevor neu gezeichnet ist.
+    if (!value.trim() || onWay.current || !writable) return;
+    onWay.current = true;
     setSending(true);
     setFailed(undefined);
     try { if (await send(value) && value === latest.current) put(""); }
     catch (e) { feel("error"); setFailed(`Not sent. ${e instanceof Error ? e.message : String(e)}`); }
-    finally { setSending(false); }
+    finally { onWay.current = false; setSending(false); }
   };
   const buttons = card ? askButtons(card, projectName) : [];
-  const press: Record<string, () => void> = !card ? {} : {
+  // Ändert sich irgendetwas an dem, was zu lesen war, ist es ein neuer Stand, und ein Tipp auf den alten zählt nicht.
+  const read = card ? JSON.stringify(card) : "", state = useRef({ read: "", key: "" });
+  if (state.current.read !== read) state.current = { read, key: card ? `${card.id}:${++states}` : "" };
+  const key = state.current.key, pressed = useRef("");
+  const press: Record<string, () => unknown> = !card ? {} : {
     file: () => act(() => rt.runner.dismiss(card.id)), confirm: () => act(() => rt.runner.confirm(card.id)), undo: () => act(() => rt.runner.undo(card.id)), retry: () => act(() => rt.runner.retry(card.id)),
     save, chat, budget: () => leave({ name: "settings", page: "agents" }), run: () => { if (card.runID) leave({ name: "agent", id: card.runID }); },
     page: () => { if (card.pageID) leave({ name: "page", id: card.pageID }); }, row: () => { if (card.taskRowID) leave({ name: "page", id: card.taskRowID }); },
@@ -167,7 +177,7 @@ export function NativeAsk(props: PhoneAskProps) {
   const answered = card?.answer !== undefined;
   const missing = !ui.ready && config.getState().loaded && !model.checking && !model.ready;
   useNativePart("ask", {
-    title: card ? card.input : "Ask Based", placeholder: card ? "Ask something else…" : about ? "Ask about this page…" : "Ask Based…", writable, sending, working: !!card && PHASE[card.phase] === "running",
+    key, title: card ? card.input : "Ask Based", placeholder: card ? "Ask something else…" : about ? "Ask about this page…" : "Ask Based…", writable, sending, working: !!card && PHASE[card.phase] === "running",
     ideas: card ? [] : (about ? PAGE_IDEAS : IDEAS).map((s) => rows.row({ id: "idea:" + s.text, title: s.text, lead: symbolLead(s.icon) }, () => submit(s.text))),
     ...(page ? { about: { title: page.title, on: !!about } } : {}), suggest, draft: given,
     ...(card && !answered ? { status: { state: PHASE[card.phase] ?? "open", text: card.head } } : {}),
@@ -181,8 +191,14 @@ export function NativeAsk(props: PhoneAskProps) {
     ...(failed ?? error ? { error: (failed ?? error)! } : {}),
   }, {
     ...rows.on, image: picture, close: onClose, about: () => setWithPage(!about), model: () => leave({ name: "settings", page: "agents" }),
-    type, send: (value: string) => void submit(type(value)),
-    press: (id: string) => { if (id.startsWith("option:") && card) act(() => rt.runner.answer(card.id, id.slice(7))); else press[id]?.(); },
+    type, send: (value: string, rev?: number) => { if (!stale(rev)) void submit(type(value)); },
+    // Je Stand zählt ein Tipp, bis er scheitert: Doppelt getippt legte „Save as page“ sonst zwei Seiten an.
+    press: async (id: string, of: string) => {
+      const run = id.startsWith("option:") ? () => act(() => rt.runner.answer(card!.id, id.slice(7))) : press[id];
+      if (!card || !run || of !== key || pressed.current === key) return;
+      pressed.current = key;
+      if (await run() === false && pressed.current === key) pressed.current = "";
+    },
     link: (href: string) => { const ref = objectFromLink(href), route = ref && routeOfObject(ref); if (route) leave(route); },
   });
   return null;

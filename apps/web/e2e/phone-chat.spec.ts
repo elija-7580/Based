@@ -12,7 +12,7 @@ type Choice = { id: string; label: string; on?: boolean; disabled?: true; choice
 type Note = { id: string; title?: string; lines: string[]; buttons: Choice[] };
 type Step = { id: string; label: string; state: string; target?: string; open?: true; undo?: string; note?: string };
 type Turn = { id: string; kind: string; runs?: { t: string; link?: string }[]; tag?: string; label?: string; pieces?: { id: string; blocks?: { kind: string; text?: string }[]; steps?: Step[]; artifact?: { title: string } }[]; version?: { at: number; count: number; label?: string }; activity?: { label: string; live?: true; open?: boolean }; lines?: string[]; notes?: Note[]; tools?: Choice[] };
-type Chat = { title: string; notes: Note[]; queue: { id: string; text: string }[]; empty?: { title: string }; approval?: { key: string; action: string; title: string; checked: boolean }; field: { draft: { id: string; text: string; rev: number }; suggest: Row[]; menu: Choice[]; model: string; running?: true; send: boolean; placeholder: string } };
+type Chat = { title: string; notes: Note[]; queue: { id: string; text: string }[]; empty?: { title: string }; approval?: { key: string; action: string; title: string; checked: boolean }; field: { draft: { id: string; text: string; rev: number; over?: string[] }; suggest: Row[]; menu: Choice[]; model: string; running?: true; send: boolean; placeholder: string } };
 type List = { page: string; empty?: { title: string; button?: string }; sections: { id: string; title?: string; rows: Row[] }[] };
 
 const chat = (page: Page) => part(page, "chat") as unknown as Promise<Chat | null>;
@@ -137,6 +137,9 @@ test("Fehler, Retry, neue Fassung und Blättern", async ({ page }) => {
   await act(page, "chat", "version", id, version.at - 1);
   await expect.poll(() => words(page)).toBe("Here you go.");
   expect(await ask(page, "chat", "tool", id, "copy")).toEqual({ copy: "Here you go." });
+  // Es gilt die Fassung, die beim Tippen dastand, nicht die, zu der inzwischen geblättert ist.
+  expect(await ask(page, "chat", "tool", id, "copy", version.at)).toEqual({ copy: "Shorter now." });
+  expect(await ask(page, "chat", "tool", id, "copy", 9)).toBeNull();
 });
 
 test("Befehle, Bearbeiten und das Menü am Feld", async ({ page }) => {
@@ -162,6 +165,54 @@ test("Befehle, Bearbeiten und das Menü am Feld", async ({ page }) => {
   await expect.poll(async () => (await chat(page))!.field.menu.find((m) => m.id === "permission")!.choices!.find((c) => c.on)!.id).toBe(other.id);
   await act(page, "chat", "model");
   await expect.poll(async () => (await part(page, "form"))?.title).toBe("Model");
+});
+
+test("Commands lässt stehen, was schon geschrieben ist; ein zweites Send zählt nicht", async ({ page }) => {
+  await newChat(page, [{ text: "Fine." }], 400);
+  const field = async () => (await chat(page))!.field.draft, form = () => part(page, "form") as unknown as Promise<{ id: string; title: string; sections: { items: { id: string; label: string }[] }[] } | null>;
+  const choose = async (label: string) => {
+    await act(page, "chat", "menu", "commands");
+    await expect.poll(async () => (await form())?.title).toBe("Commands");
+    await act(page, "form", "press", (await form())!.sections.flatMap((s) => s.items).find((i) => i.label === label)!.id);
+    await expect.poll(form).toBeNull();
+  };
+  await act(page, "chat", "menu", "commands");
+  await expect.poll(async () => (await field()).text).toBe("/");
+  await act(page, "chat", "type", "best CRM", 8);
+  await choose("/research");
+  await expect.poll(async () => (await field()).text).toBe("/research best CRM");
+  await act(page, "chat", "type", "Hello", 5);
+  const { rev } = await field();
+  await act(page, "chat", "send", "Hello", rev);
+  await act(page, "chat", "send", "Hello", rev);
+  await expect.poll(async () => (await field()).rev).toBeGreaterThan(rev);
+  expect(await field()).toMatchObject({ text: "", over: ["Hello"] });
+  await expect.poll(() => words(page)).toBe("Fine.");
+  expect((await turns(page)).filter((t) => t.kind === "ask")).toHaveLength(1);
+  expect((await chat(page))!.queue).toEqual([]);
+});
+
+test("„Send anyway“ gilt dem Text, nach dem gefragt wurde, nicht dem, der inzwischen dasteht", async ({ page }) => {
+  await page.addInitScript(() => { localStorage.setItem("based.brain", JSON.stringify({ redact: { check: true } })); });
+  await newChat(page, []);
+  await page.evaluate(() => (globalThis as unknown as { __basedBrain: { useEcho(): void } }).__basedBrain.useEcho());
+  const seen = () => page.evaluate(() => (globalThis as unknown as { __basedBrain: { seen: string[] } }).__basedBrain.seen);
+  const check = async () => (await chat(page))!.notes.find((n) => n.id.startsWith("privacy:"))?.id;
+  await act(page, "chat", "send", "Mail anna@example.org");
+  await expect.poll(check).toBeTruthy();
+  const first = await check();
+  await act(page, "chat", "type", "Mail bob@example.org", 20);
+  await act(page, "chat", "button", first, "raw");
+  await expect.poll(check).toBeUndefined();
+  expect((await chat(page))!.field.draft.text).not.toBe("Mail anna@example.org");
+  expect(await seen()).toEqual([]);
+  // Gesendet fragt es neu. Ein später Tipp auf die alte Rückfrage beantwortet die neue nicht.
+  await act(page, "chat", "send", "Mail bob@example.org");
+  await expect.poll(check).toBeTruthy();
+  await act(page, "chat", "button", first, "raw");
+  expect(await seen()).toEqual([]);
+  await act(page, "chat", "button", await check(), "raw");
+  await expect.poll(seen).toEqual(["Mail bob@example.org"]);
 });
 
 test("Ein Menü aus dem vorigen Gespräch gilt nicht im nächsten", async ({ page }) => {

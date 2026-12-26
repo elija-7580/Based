@@ -1,0 +1,82 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { flushSync } from "react-dom";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { NativeParts } from "../mobile/nativeScreens.js";
+import type { StoreClient } from "../worker/client.js";
+
+const runner = vi.hoisted(() => ({ confirm: vi.fn(async (_: string) => {}), dismiss: vi.fn(), undo: vi.fn(), retry: vi.fn(), answer: vi.fn() }));
+const submit = vi.hoisted(() => vi.fn(async (_: string) => ({ id: "t" })));
+const ui = vi.hoisted(() => ({ ready: true }));
+const config = vi.hoisted(() => ({ getState: () => ({ loaded: true }), load: async () => {}, serverModel: () => undefined }));
+vi.mock("../tasks/runtime.js", () => ({ tasksRuntime: () => ({ runner, submit, subscribe: () => () => {}, getState: () => ui }) }));
+vi.mock("../chat/aiConfig.js", () => ({ aiConfig: () => config }));
+vi.mock("../ai/model.js", () => ({ useModel: () => ({ checking: false, ready: true }) }));
+vi.mock("../brain/client.js", () => ({ BrainClient: class { skills = async () => []; } }));
+vi.mock("../components/ObjectPicker.js", async (original) => ({ ...await original<object>(), useObjectHits: () => ({ hits: [] }) }));
+const { NativeAsk } = await import("./PhoneAsk.js");
+
+type Ask = NativeParts["ask"];
+const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): unknown } };
+const say = (name: string, ...values: unknown[]) => shell.basedScreens.act("ask", name, ...values);
+const task = (id: string, text: string) => ({ id, data: { input: "Plan " + id, state: "proposal", source: "composer", plan: { actions: [{ type: "create_task", id: "a1", title: text, reason: "", confidence: 1 }] }, decisions: { a1: "propose" } } });
+let root: Root, sent: Ask | undefined, state: object, tell: () => void;
+const client = { subscribe: (l: () => void) => { tell = l; return () => {}; }, getState: () => state } as unknown as StoreClient;
+const put = (...tasks: object[]) => { state = { ready: true, status: { state: "ready" }, agents: { tasks, runs: [], projects: [] } }; };
+const show = (taskID?: string) => { flushSync(() => root.render(<NativeAsk client={client} taskID={taskID} onClose={() => {}} onNavigate={() => {}} />)); };
+const settle = () => new Promise((r) => setTimeout(r, 0));
+
+beforeEach(() => {
+  sessionStorage.clear();
+  vi.clearAllMocks();
+  shell.basedShell = { screens: true };
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: (m: { part?: string; model?: Ask }) => { if (m.part === "ask") sent = m.model; return Promise.resolve(); } } } };
+  root = createRoot(document.createElement("div"));
+});
+afterEach(() => { flushSync(() => root.unmount()); });
+
+it("„Go ahead“ gilt nur dem Stand, der dastand, und nur einmal", async () => {
+  put(task("t1", "Call Anna"));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("confirm"));
+  const first = sent!.key;
+  // Der Plan ändert sich, der Knopf heißt gleich: Der Tipp auf den alten Stand zählt nicht.
+  put(task("t1", "Pay Anna"));
+  flushSync(() => tell());
+  await vi.waitFor(() => expect(sent!.key).not.toBe(first));
+  await say("press", "confirm", first);
+  await say("press", "confirm");
+  expect(runner.confirm).not.toHaveBeenCalled();
+  const next = sent!.key;
+  void say("press", "confirm", next);
+  void say("press", "confirm", next);
+  await settle();
+  expect(runner.confirm).toHaveBeenCalledExactlyOnceWith("t1");
+});
+
+it("scheitert ein Tipp, zählt der nächste wieder", async () => {
+  put(task("t1", "Call Anna"));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("confirm"));
+  runner.confirm.mockRejectedValueOnce(new Error("Offline"));
+  await say("press", "confirm", sent!.key);
+  await vi.waitFor(() => expect(sent?.error).toBe("Offline"));
+  await say("press", "confirm", sent!.key);
+  expect(runner.confirm).toHaveBeenCalledTimes(2);
+});
+
+it("doppelt getippt geht eine Frage einmal hinaus", async () => {
+  put();
+  show();
+  await vi.waitFor(() => expect(sent?.key).toBe(""));
+  void say("send", "Call Anna", sent!.draft.rev);
+  void say("send", "Call Anna", sent!.draft.rev);
+  await vi.waitFor(() => expect(sent!.draft).toMatchObject({ text: "", rev: 1, over: ["Call Anna"] }));
+  await vi.waitFor(() => expect(sent!.sending).toBe(false));
+  // Auch danach noch: Das Feld der Hülle zeigte beim Tippen noch den gesendeten Text.
+  void say("send", "Call Anna", 0);
+  await settle();
+  expect(submit).toHaveBeenCalledTimes(1);
+});

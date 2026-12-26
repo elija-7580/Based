@@ -66,7 +66,8 @@ struct InboxModel: Decodable, Equatable {
 
 struct AskModel: Decodable, Equatable {
     struct About: Decodable, Equatable { let title: String; let on: Bool }
-    struct Draft: Decodable, Equatable { let text: String; let rev: Int }
+    /// `over`: what the workspace knew to stand in the field when it put this there (`AskSheet.merged`).
+    struct Draft: Decodable, Equatable { let text: String; let rev: Int; let over: [String]? }
     struct Status: Decodable, Equatable { let state: String; let text: String }
     struct Choice: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool? }
     struct Notice: Decodable, Equatable { let text: String; let button: String? }
@@ -75,6 +76,8 @@ struct AskModel: Decodable, Equatable {
         /// A picture: what it is loaded by, and where it lies if that is somewhere else.
         let src: String?; let host: String?
     }
+    /// Which request in which state stands here. A button takes it along, so a tap can never count for the next one.
+    let key: String
     let title: String; let placeholder: String; let ideas: [RowModel]; let about: About?; let suggest: [RowModel]
     let draft: Draft; let status: Status?; let steps: [RowModel]; let lines: [String]; let answer: [Block]
     let buttons: [Choice]; let sources: [RowModel]; let notice: Notice?; let error: String?
