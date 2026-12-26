@@ -109,6 +109,9 @@ struct ListModel: Decodable, Equatable {
     let scopeLabel: String?; let scopeSymbol: String?; let notes: [NoteModel]?
     /// One of these for the layout of its name (ViewChart.swift, ViewMap.swift, ViewForm.swift, ViewDashboard.swift).
     let chart: ChartModel?; let map: PlacesModel?; let form: QuestionsModel?; let dashboard: DashboardModel?
+    /// While it is there, a tap chooses a row, and what can be done with the chosen ones stands below (ListPicks.swift).
+    struct Picks: Decodable, Equatable { let ids: [String]; let title: String; let all: String?; let done: String; let buttons: [RowModel.Action] }
+    let picks: Picks?
 }
 
 /// Days are counted from 1970, as the workspace counts them. A day is no moment: no time zone may move it.

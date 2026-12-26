@@ -5,6 +5,7 @@
 // Absender, Empfänger, Datum und Inhalt. Der Rahmen führt keine Skripte aus und lädt Bilder aus dem Netz nur, wenn sie für
 // alle Nachrichten der Unterhaltung erlaubt sind: die Regel gilt fürs ganze Blatt.
 import { formatAddress, type MailMessage } from "@based/brain/mail";
+import { printSheet } from "../mobile/printSheet.js";
 import { printHTML } from "../shell/print.js";
 import { fileSize, fullTime, prefersHtml, withoutRemoteImages, escapeHTML as esc } from "./body.js";
 import type { MailStore } from "./store.js";
@@ -30,6 +31,7 @@ export async function printConversation(store: MailStore): Promise<void> {
   const allowed = open.messages.every((m) => !m.remoteImages || images.has(m.id) || !!store.sender(m.from.address)?.images);
   const subject = open.subject || "(no subject)";
   try {
-    await printHTML(printDocument(subject, open.messages, allowed), subject, document, "allow-same-origin allow-modals");
+    const sheet = printSheet();
+    if (sheet) await sheet(printDocument(subject, open.messages, allowed), subject); else await printHTML(printDocument(subject, open.messages, allowed), subject, document, "allow-same-origin allow-modals");
   } catch (e) { store.notify(e instanceof Error ? e.message : String(e), "error"); }
 }

@@ -14,6 +14,9 @@ import { OBJECT_ICON, ObjectPicker, useObjectHits, type PickedObject } from "./O
 /** Arten, die „@“ in einem Textfeld anbietet (Kommentar, Mail, Textzelle). */
 export const mentionTypes = [...capabilities].filter(([, cap]) => cap.mention).map(([type]) => type);
 
+/** Was eine Erwähnung in einer Mail bedeutet: Empfänger sehen Titel und Link, mehr nicht. */
+export const MAIL_MENTION_NOTE = "The recipient will see the title and Based link. This does not grant access.";
+
 interface Selection {
   field: HTMLTextAreaElement;
   text: string;
@@ -143,7 +146,7 @@ export function useComposeMention(client: StoreClient | undefined, write: (value
     field.setSelectionRange(cursor ?? selection.start, cursor ?? selection.range[1]);
   };
   const dialog = client && selection && <ObjectPicker client={client} title="Mention" action="Insert" types={mentionTypes}
-    {...(context === "mail" ? { subtitle: "The recipient will see the title and Based link. This does not grant access." } : {})}
+    {...(context === "mail" ? { subtitle: MAIL_MENTION_NOTE } : {})}
     onClose={() => close()}
     onPick={ref => {
       const { field, text, range } = selection;
