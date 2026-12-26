@@ -17,7 +17,7 @@ import { notionColor } from "./clipboard.js";
 import { ENUMS } from "../model/schema.js";
 import { basename, comparePaths, dirname, extname, type ImportFiles, joinPath, normalizePath, stripExtension } from "./files.js";
 import { collapse, decodeEntities, HTMLNode, parseHTML, trimSpaces, trimWS, urlScheme } from "./html.js";
-import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
+import { derivedID, notionIDInFileName, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
 import { decodeCSV } from "./markdown.js";
 import { plainText } from "../richtext.js";
 import { notionPageLink } from "./notion-api/client.js";
@@ -262,6 +262,8 @@ export interface NotionHTMLOptions {
    * aus der API, der Platzhalter sagt nur, wo sie im Inhalt steht.
    */
   shallow?: boolean | undefined;
+  /** Teil des Imports eines ganzen Workspace: Kennungen auch aus Dateinamen mit „#“, „?“ oder fremder UUID im Titel lesen. */
+  wholeWorkspace?: boolean | undefined;
 }
 
 /** BSD-317: Zusatzfelder an Datenbank-Platzhaltern des flachen Lesens (Ordner-ID der Quelle, Titel). */
@@ -273,6 +275,8 @@ export const SHALLOW_HREF_KEY = "hybridHref";
 export class NotionHTMLImporter {
   private readonly warnMissingFiles: boolean;
   private readonly shallow: boolean;
+  /** Kennung aus einem Datei- oder Ordnernamen. */
+  private readonly idInName: (name: string) => string | undefined;
   progress: ((fraction: number) => void) | undefined;
   isCancelled: (() => boolean) | undefined;
 
@@ -307,6 +311,7 @@ export class NotionHTMLImporter {
   constructor(readonly builder: ImportBuilder, readonly files: ImportFiles, opts: NotionHTMLOptions = {}) {
     this.warnMissingFiles = opts.warnMissingFiles === true;
     this.shallow = opts.shallow === true;
+    this.idInName = opts.wholeWorkspace === true ? notionIDInFileName : notionIDInName;
     this.progress = opts.progress;
     this.isCancelled = opts.isCancelled;
     this.earlier = new Set(builder.blocks.map((b) => b.id));
@@ -342,7 +347,7 @@ export class NotionHTMLImporter {
     }
     // Seiten, auf die niemand verlinkt: unter die Seite, der ihr Ordner gehört, sonst oben. Dateien ohne Notion-ID
     // zuletzt – meist Anlagen (hochgeladene .html), die ihre Seite erst beim Lesen als HTML-Block übernimmt.
-    const withID = (f: string) => notionIDInName(basename(f)) !== undefined;
+    const withID = (f: string) => this.idInName(basename(f)) !== undefined;
     this.importLeftovers([...files.filter(withID), ...files.filter((f) => !withID(f))].filter((f) => !this.isIndexFile(f)), undefined);
     this.finish();
   }
@@ -408,14 +413,14 @@ export class NotionHTMLImporter {
   private ownFolder(file: string): string {
     const withID = stripExtension(file);
     if (this.files.isDirectory(withID) && !this.files.isFile(withID)) return withID;
-    if (notionIDInName(basename(withID)) === undefined) return withID;
+    if (this.idInName(basename(withID)) === undefined) return withID;
     const bare = joinPath(dirname(file), cleanTitle(basename(withID)));
     return bare !== withID && this.files.isDirectory(bare) && !this.files.isFile(bare) ? bare : withID;
   }
 
   private registerFile(f: string) {
     if (this.pageFiles.has(f)) return;
-    let id = notionIDInName(basename(f));
+    let id = this.idInName(basename(f));
     if (id === undefined) {
       id = derivedID("html-file", basename(f), basename(dirname(f)));
       // „X/Notes/Plan.html“ und „Y/Notes/Plan.html“: die zweite Datei braucht ihre eigene Kennung.
@@ -443,7 +448,7 @@ export class NotionHTMLImporter {
   private importItem(u: string, parent: string | undefined) {
     if (this.files.isDirectory(u) && !this.files.isFile(u)) {
       // „Tasks <id>/“ ohne „Tasks <id>.html“: meist Zeilen, siehe `importLeftovers`.
-      if (this.orphans && notionIDInName(basename(u)) !== undefined) { this.orphans.push(u); return; }
+      if (this.orphans && this.idInName(basename(u)) !== undefined) { this.orphans.push(u); return; }
       for (const item of this.topLevelItems(u, false)) this.importItem(item, parent);
     } else {
       this.importPage(u, parent);
@@ -556,7 +561,7 @@ export class NotionHTMLImporter {
     if (!isHTMLFile(path)) return undefined;
     const u = this.local(joinPath(ctx.dir, removingPercentEncoding(path) ?? path));
     if (u === ctx.file || !this.files.isFile(u)) return undefined;
-    if (notionIDInName(basename(u)) !== undefined) return undefined;
+    if (this.idInName(basename(u)) !== undefined) return undefined;
     const size = this.files.size(u);
     const text = size === undefined ? undefined : this.files.readText(u);
     if (text === undefined || isPageHTML(text.slice(0, 4000))) return undefined;
@@ -1065,7 +1070,7 @@ export class NotionHTMLImporter {
     const u = this.local(joinPath(ctx.dir, removingPercentEncoding(path) ?? path));
     const known = this.pageFiles.get(u);
     if (known !== undefined) return { id: known, file: u };
-    const id = notionIDInName(basename(u));
+    const id = this.idInName(basename(u));
     if (id !== undefined) return { id, file: this.files.isFile(u) ? u : undefined };
     return undefined;
   }
@@ -1254,7 +1259,7 @@ export class NotionHTMLImporter {
     if (this.shallow) {
       const id = this.append("databaseInline", parent, blockID);
       const folder = this.rowFolder(table, ctx);
-      const source = folder !== undefined ? notionIDInName(basename(folder)) : undefined;
+      const source = folder !== undefined ? this.idInName(basename(folder)) : undefined;
       this.builder.update(id, (b) => {
         const x = b as Record<string, unknown>;
         if (source !== undefined) x[SHALLOW_SOURCE_KEY] = source;
@@ -1297,7 +1302,7 @@ export class NotionHTMLImporter {
     const shown = new Set(ctx.body?.all((n) => n.tag === "table" && n.has("collection-content")).map((t) => this.rowFolder(t, ctx)));
     const free = this.files.list(own).filter((f) => this.files.isDirectory(f) && !this.files.isFile(f) && !shown.has(f) && !this.folderOwner.has(f) && !this.dbBlockByFolder.has(f));
     const named = free.filter((f) => title !== "" && cleanTitle(basename(f)) === title);
-    return free.find((f) => notionIDInName(basename(f)) === blockID) ?? (named.length === 1 ? named[0] : undefined);
+    return free.find((f) => this.idInName(basename(f)) === blockID) ?? (named.length === 1 ? named[0] : undefined);
   }
 
   /** Gehört der Ordner einer anderen ganzseitigen Datenbank oder liegt er im Ordner einer anderen Seite? */
@@ -1313,7 +1318,7 @@ export class NotionHTMLImporter {
    * gleichen Namens den Ordner teilen: dann zählt nur, was dieselben Zeilen zeigt.
    */
   private sourceTable(folder: string, table: HTMLNode, ctx: Ctx): HTMLNode {
-    const id = notionIDInName(basename(folder));
+    const id = this.idInName(basename(folder));
     const rows = (t: HTMLNode) => t.all((n) => n.tag === "td" && n.has("cell-title")).map((td) => td.first((n) => n.tag === "a")?.attr("href"));
     const mine = new Set(rows(table));
     let best = { table, rows: 0, named: false };
@@ -1335,15 +1340,15 @@ export class NotionHTMLImporter {
   /** Zeilenseiten im Ordner einer Datenbank, die ihre Tabelle nicht zeigt (Filter der exportierten Ansicht). */
   private unlistedRows(folder: string, listed: Set<string>, columns: string[], ctx: Ctx): { file: string; doc: HTMLNode }[] {
     if (folder === ctx.dir) return [];
-    const elsewhere = new Set(ctx.body && notionIDInName(basename(folder)) === undefined
+    const elsewhere = new Set(ctx.body && this.idInName(basename(folder)) === undefined
       ? ctx.body.all((n) => n.tag === "td" && n.has("cell-title")).flatMap((td) => { const f = this.rowFile(td, ctx.dir); return f !== undefined ? [f] : []; }) : []);
     const out: { file: string; doc: HTMLNode }[] = [];
     for (const file of this.files.list(folder).filter((f) => this.files.isFile(f) && isHTMLFile(f)).sort(comparePaths)) {
-      if (listed.has(file) || elsewhere.has(file) || this.consumed.has(file) || notionIDInName(basename(file)) === undefined) continue;
+      if (listed.has(file) || elsewhere.has(file) || this.consumed.has(file) || this.idInName(basename(file)) === undefined) continue;
       const doc = this.load(file);
       const props = doc?.first((n) => n.tag === "table" && n.has("properties"));
       if (!doc || !props) continue;
-      if (notionIDInName(basename(folder)) === undefined) {
+      if (this.idInName(basename(folder)) === undefined) {
         const names = new Set(props.all((n) => n.tag === "th").map((th) => th.textContent));
         if (!columns.every((c) => names.has(c))) continue;
       }
@@ -1436,7 +1441,7 @@ export class NotionHTMLImporter {
     this.databaseByBlock.set(blockID, dbID);
     const folder = this.rowFolder(table, ctx) ?? rowsIn;
     this.dbBlockByFolder.set(folder ?? joinPath(ctx.dir, plain(title)), blockID);
-    const notionDB = folder !== undefined ? notionIDInName(basename(folder)) : undefined;
+    const notionDB = folder !== undefined ? this.idInName(basename(folder)) : undefined;
     if (notionDB !== undefined && notionDB !== blockID && !this.dbAliases.has(notionDB)) this.dbAliases.set(notionDB, blockID);
 
     // Kopf
@@ -1470,7 +1475,7 @@ export class NotionHTMLImporter {
       const ahref = page !== undefined ? basename(page.file) : a?.attr("href");
       const trID = tr.attr("id");
       const rid = (trID !== undefined ? notionUUID(trID) : undefined)
-        ?? (ahref !== undefined ? notionIDInName(basename(removingPercentEncoding(ahref) ?? ahref)) : undefined)
+        ?? (ahref !== undefined ? this.idInName(basename(removingPercentEncoding(ahref) ?? ahref)) : undefined)
         ?? derivedID(dbID, "row", String(ri));
       const labelSource = a ?? titleCell;
       const label = labelSource ? labelSource.children.filter((c) => !(c.tag === "span" && c.has("icon")) && c.tag !== "img") : [];

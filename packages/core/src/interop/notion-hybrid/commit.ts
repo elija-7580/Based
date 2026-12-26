@@ -458,7 +458,11 @@ function writeContent(store: WorkspaceStore, tx: Tx, c: HybridPageContent, res: 
   }
 
   // Verknüpfte Datenbanken, deren Ansichten Notion diesmal nicht (vollständig) hergibt: Block und Ansichten bleiben.
-  const usable = (id: string) => (c.linked?.[id] ?? []).filter((v) => store.databases.has(v.databaseID));
+  // Ein Widget ohne sein Dashboard hat keinen Reiter, in dem es stehen könnte.
+  const usable = (id: string) => {
+    const known = (c.linked?.[id] ?? []).filter((v) => store.databases.has(v.databaseID)), ids = new Set(known.map((v) => v.id));
+    return known.filter((v) => v.widgetOf === undefined || ids.has(v.widgetOf));
+  };
   const ownLinkID = (id: string) => derivedID(P, "linked", id);
   /** Platzhalter → Block, der stehen bleibt. */
   const keptLinks = new Map<string, string>();

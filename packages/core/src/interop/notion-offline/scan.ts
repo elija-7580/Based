@@ -7,7 +7,7 @@ import type { JSONValue } from "../../json.js";
 import { ImportBuilder } from "../builder.js";
 import { basename, comparePaths, dirname, extname, joinPath, stripExtension } from "../files.js";
 import { HTMLNode, parseHTML } from "../html.js";
-import { notionIDInName, notionUUID, removingPercentEncoding } from "../importids.js";
+import { notionIDInFileName, notionUUID, removingPercentEncoding } from "../importids.js";
 import { cleanTitle, databasePageTable, importedEmoji, NotionHTMLImporter, svgType } from "../notion-html.js";
 import type { NotionExportIndex } from "../notion-hybrid/export-index.js";
 import { plain, type Run } from "../runs.js";
@@ -56,7 +56,7 @@ export interface ScanOptions { isCancelled?: (() => boolean) | undefined; onProg
 
 export async function scanExport(index: NotionExportIndex, o: ScanOptions = {}): Promise<ExportScan> {
   const files = index.files;
-  const reader = new NotionHTMLImporter(new ImportBuilder({ createdBy: null }), files, { shallow: true });
+  const reader = new NotionHTMLImporter(new ImportBuilder({ createdBy: null }), files, { shallow: true, wholeWorkspace: true });
   const missing = new Set<string>();
   const out: ExportScan = {
     pages: new Map(), tables: [], skipped: [], missingFiles: [],
@@ -99,7 +99,7 @@ export async function scanExport(index: NotionExportIndex, o: ScanOptions = {}):
       const href = a?.attr("href");
       const at = href === undefined || href.includes("://") ? undefined : local(href, file);
       if (at !== undefined) rec.folder ??= dirname(at);
-      const id = notionUUID(tr.attr("id") ?? "") ?? (href === undefined ? undefined : notionIDInName(basename(href)));
+      const id = notionUUID(tr.attr("id") ?? "") ?? (href === undefined ? undefined : notionIDInFileName(basename(href)));
       const label = (a ?? cell).children.filter((c) => !(c.tag === "span" && c.has("icon")) && c.tag !== "img");
       const cells = new Map<string, Cell>();
       tds.forEach((td, i) => { const c = columns[i]; if (i !== ti && c) cells.set(c.name, { node: td, file, type: c.type }); });
@@ -168,7 +168,7 @@ export async function scanExport(index: NotionExportIndex, o: ScanOptions = {}):
   }
   // Seiten ohne Notion-ID im Namen findet der Import nicht wieder. `index.html` ist nur das Inhaltsverzeichnis.
   for (const f of files.walk("")) {
-    if (!/^html?$/i.test(extname(f)) || basename(f).toLowerCase() === "index.html" || notionIDInName(basename(stripExtension(f))) !== undefined) continue;
+    if (!/^html?$/i.test(extname(f)) || basename(f).toLowerCase() === "index.html" || notionIDInFileName(basename(stripExtension(f))) !== undefined) continue;
     const text = files.readText(f);
     index.release();
     if (text !== undefined && NotionHTMLImporter.isNotionHTML(text)) out.skipped.push(`${f} — a page without a Notion ID in its name`);

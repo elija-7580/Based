@@ -369,7 +369,7 @@ export const isExportPart = (path: string) => /-Part-\d+$/i.test(stripExtension(
  * jemand angehängt: es bleibt eine Datei, sonst fehlt der Anhang und sein Inhalt erscheint als fremde Seiten.
  * Notion setzt dem Namen manchmal eine Kennung voran („<hex>_Export-….zip“, „<hex>_ExportBlock-….zip“).
  */
-export const isExportArchive = (rel: string) => !rel.includes("/") || isExportPart(rel) || /^([0-9a-f-]+_)?Export(Block)?-/i.test(basename(rel));
+export const isExportArchive = (rel: string) => !rel.includes("/") || /^([0-9a-f-]+_)?Export(Block)?-[0-9a-f-]{4,}(-Part-\d+)?\.zip$/i.test(basename(rel));
 function nestedPrefix(dest: string): string {
   return isExportPart(dest) ? dirname(dest) : stripExtension(dest);
 }

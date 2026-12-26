@@ -479,6 +479,6 @@ describe("Notion-Import: Links und Zeiten", () => {
 describe("Notion-Export: Namen der inneren Archive", () => {
   it("erkennt auch „<Kennung>_Export-….zip“ und „<Kennung>_ExportBlock-….zip“ in einem Ordner, einen Anhang nicht", () => {
     for (const name of ["abc_Export-1234.zip", "0f3e-12ab_ExportBlock-99aa.zip", "Export-1234.zip", "ExportBlock-99aa-Part-2.zip"]) expect(isExportArchive("Download/" + name)).toBe(true);
-    for (const name of ["archive.zip", "My_Export-1234.zip", "abc_Exports.zip"]) expect(isExportArchive("Home/" + name)).toBe(false);
+    for (const name of ["archive.zip", "My_Export-1234.zip", "abc_Exports.zip", "Export-personal.zip", "backup-Part-1.zip"]) expect(isExportArchive("Home/" + name)).toBe(false);
   });
 });

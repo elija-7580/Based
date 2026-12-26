@@ -232,7 +232,7 @@ export class HybridNotionImport {
     const queue = await this.target.pending();
     const total = Math.max(queue.length, 1);
     const linked = new LinkedDatabases(this.client);
-    let done = 0;
+    let done = 0, stopped = false;
     const zip: HybridPendingPage[] = [];
     const api: HybridPendingPage[] = [];
     for (const p of queue) (p.source === "zip" ? zip : api).push(p);
@@ -268,7 +268,7 @@ export class HybridNotionImport {
       const index = this.index;
       if (index === undefined) return;
       const size = Math.max(1, this.options.zipBatch ?? 40);
-      while (zip.length > 0) {
+      while (zip.length > 0 && !stopped) {
         this.checkCancel();
         const read = take(zip, size).map((p) => readZipPageContent(index, p.id, { assets: this.assets }) ?? ({ pageID: p.id, source: "zip", builder: emptyWire(), failed: "not in the export", warnings: [] } satisfies HybridPageContent));
         // Je Schreibschritt sind das bis zu 40 Seiten: nur wenige zugleich fragen, damit die Drossel sie nicht staut.
@@ -281,7 +281,7 @@ export class HybridNotionImport {
     const apiLane = async () => {
       const n = Math.max(1, this.options.apiConcurrency ?? 3);
       // Auch Seiten, die das ZIP nicht lesen konnte, landen hier – deshalb erst enden, wenn beide Listen leer sind.
-      for (;;) {
+      while (!stopped) {
         if (api.length === 0) { if (zip.length === 0 || this.index === undefined) break; await tick(); continue; }
         this.checkCancel();
         const pages = take(api, n);
@@ -290,7 +290,9 @@ export class HybridNotionImport {
         report(pages[pages.length - 1]!.title);
       }
     };
-    await Promise.all([zipLane(), apiLane()]);
+    // Scheitert eine Spur, hört die andere nach ihrem Schritt auf – erst dann gilt der Lauf als beendet und nichts schreibt mehr nach.
+    const lane = (run: () => Promise<void>) => run().catch((e: unknown) => { stopped = true; throw e; });
+    for (const r of await Promise.allSettled([lane(zipLane), lane(apiLane)])) if (r.status === "rejected") throw r.reason;
     if (api.length > 0) { this.checkCancel(); await apiLaneDrain(api, take, apply, this.client, this.assets, this.options, linked, () => this.checkCancel()); }
     for (const n of linked.notes) if (!s.warnings.includes(n)) s.warnings.push(n);
     report("");

@@ -332,7 +332,7 @@ function planZipOnly(snap: NotionSnapshot, index: NotionExportIndex, metas: Hybr
   if (candidates.size === 0) return undefined;
   const tops = [...candidates].filter((id) => { const o = index.ownerOf(id); return o === undefined || !candidates.has(o); });
   const out = new ImportBuilder({ createdBy: null, now: opts.now });
-  const imp = new NotionHTMLImporter(out, index.files, {});
+  const imp = new NotionHTMLImporter(out, index.files, { wholeWorkspace: true });
   let collector = false;
   for (const id of tops) {
     const file = index.pageFile(id)!;

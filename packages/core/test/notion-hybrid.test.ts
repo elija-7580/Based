@@ -246,6 +246,31 @@ describe("Notion-Hybrid-Import (BSD-317)", () => {
     expect(store.blocks.size).toBe(reference.store.blocks.size);
   });
 
+  it("bricht das Lesen über die API ab, schreibt danach auch der ZIP-Teil nichts mehr nach", async () => {
+    const w = smallWorld();
+    w.pages.get(IDS.OTHER)!.inZip = false;
+    w.broken.add("blocks/");
+    const { store, run } = setup(w);
+    const wait = (ms: number) => new Promise<void>((r) => { setTimeout(r, ms); });
+    const failed = await run("full", { options: { zipBatch: 1, yield: () => wait(5) } }).then(() => undefined, (e: unknown) => e);
+    expect(failed).toBeDefined();
+    const left = hybridPending(store).length;
+    expect(left).toBeGreaterThan(1);
+    await wait(80);
+    expect(hybridPending(store).length).toBe(left);
+  });
+
+  it("Seiten mit „#“, „?“ oder einer UUID im Titel bekommen ihren Inhalt aus dem Export", async () => {
+    const w = smallWorld();
+    const titles = ["C# Guide", "What now?", `Ticket ${uid(7, 7)} notes`];
+    titles.forEach((t, i) => w.page(uid(1, 50 + i), t, { body: [{ t: "p", id: uid(0xb, 50 + i), text: "Text of " + t }] }));
+    const { store, run } = setup(w);
+    const r = await run("full");
+    expect(r.state.deviations).toEqual([]);
+    expect(r.state.done.viaApi).toBe(0);
+    titles.forEach((t, i) => { expect(plain(store.blocks.get(uid(0xb, 50 + i))?.text)).toBe("Text of " + t); });
+  });
+
   it("Fortsetzen ohne ZIP wartet auf das ZIP statt Inhalt zu verlieren; Abbruch mitten in der Struktur beginnt die Struktur neu", async () => {
     const w = smallWorld();
     const { store, run } = setup(w);

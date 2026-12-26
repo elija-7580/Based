@@ -13,7 +13,7 @@ import { parseDate, type DateValue } from "../../query/value.js";
 import { basename, comparePaths, dirname, extname, joinPath, stripExtension } from "../files.js";
 import { HTMLNode } from "../html.js";
 import { ImportBuilder } from "../builder.js";
-import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "../importids.js";
+import { derivedID, notionIDInFileName, notionUUID, removingPercentEncoding } from "../importids.js";
 import { decodeCSV } from "../markdown.js";
 import type { NotionTransport } from "../notion-api/client.js";
 import { at, jarr, jstr } from "../notion-api/crawler.js";
@@ -134,7 +134,7 @@ function relationIDs(c: Cell): { ids: string[]; unlinked: number } {
     const s = cellText(c), found = (removingPercentEncoding(s) ?? s).match(/[0-9a-f]{32}/gi) ?? [];
     return { ids: [...new Set(found.map((x) => notionUUID(x)!))], unlinked: found.length === 0 && s !== "" ? 1 : 0 };
   }
-  const ids = links.map((a) => { const h = a.attr("href")!; return notionIDInName(h.includes("://") ? h : basename(h.split(/[?#]/)[0]!)); });
+  const ids = links.map((a) => { const h = a.attr("href")!; return notionIDInFileName(h.includes("://") ? h : basename(h.split(/[?#]/)[0]!)); });
   return { ids: [...new Set(ids.filter((x): x is string => x !== undefined))], unlinked: ids.filter((x) => x === undefined).length };
 }
 
@@ -183,7 +183,7 @@ class Assembly {
 
   constructor(private readonly index: NotionExportIndex, private readonly scan: ExportScan, private readonly d: NotionDescription) {
     this.findings = d.findings;
-    this.text = new NotionHTMLImporter(new ImportBuilder({ createdBy: null }), index.files, { shallow: true });
+    this.text = new NotionHTMLImporter(new ImportBuilder({ createdBy: null }), index.files, { shallow: true, wholeWorkspace: true });
   }
 
   private readonly alias = (id: string) => this.aliases.get(id) ?? id;
@@ -218,7 +218,7 @@ class Assembly {
   /** Welche der möglichen Quellen die Tabelle zeigt: nach der Kennung ihres Ordners, sonst nach den Spaltennamen. */
   private pick(candidates: string[], t: ScannedTable): string {
     if (candidates.length === 1) return candidates[0]!;
-    const byFolder = t.folder === undefined ? undefined : this.folders.get(t.folder) ?? notionIDInName(basename(t.folder));
+    const byFolder = t.folder === undefined ? undefined : this.folders.get(t.folder) ?? notionIDInFileName(basename(t.folder));
     if (byFolder !== undefined && candidates.includes(byFolder)) return byFolder;
     const score = candidates.map((id) => this.columnsKnown(id, t.columns.map((c) => c.name)));
     const best = Math.max(...score);
@@ -265,7 +265,7 @@ class Assembly {
     const inside = (t: ScannedTable) => !t.inline || (t.folder !== undefined && t.folder.startsWith(this.scan.ownFolder(page(t).file) + "/"));
     const known = (t: ScannedTable) => {
       if (t.folder === undefined) return undefined;
-      const id = notionIDInName(basename(t.folder));
+      const id = notionIDInFileName(basename(t.folder));
       return this.folders.get(t.folder) ?? (id === undefined ? undefined : this.d.sources.has(id) ? id : this.ownedBy(id)[0]);
     };
     for (const t of [...open.filter(inside), ...open.filter((x) => !inside(x))]) {
@@ -305,7 +305,7 @@ class Assembly {
 
   /** Datenbank, von der es im Export nur den Ordner mit den Zeilen gibt. */
   private folderDatabase(folder: string): Source {
-    const id = notionIDInName(basename(folder)) ?? derivedID("notion-folder", folder);
+    const id = notionIDInFileName(basename(folder)) ?? derivedID("notion-folder", folder);
     const title = cleanTitle(basename(folder));
     const own = this.ownedBy(id)[0] ?? (this.d.sources.has(id) ? id : undefined);
     const s = this.source(own ?? derivedID(id, "database"), id, title);
@@ -337,7 +337,7 @@ class Assembly {
 
   private sourceOfPage(ds: string, p: ScannedPage): string {
     const all = this.ownedBy(this.sources.get(ds)!.database);
-    const named = notionIDInName(basename(dirname(p.file)));
+    const named = notionIDInFileName(basename(dirname(p.file)));
     if (all.length < 2 || !p.cells || (named !== undefined && this.d.sources.has(named))) return ds;
     const names = [...p.cells.keys()], score = all.map((id) => this.columnsKnown(id, names)), best = Math.max(...score);
     const hit = all.filter((_, i) => score[i] === best);
@@ -375,7 +375,7 @@ class Assembly {
       const dir = dirname(p.file), up = this.owners.get(dir);
       let ds = this.folders.get(dir);
       if (ds === undefined && dir !== "") {
-        const id = notionIDInName(basename(dir));
+        const id = notionIDInFileName(basename(dir));
         ds = id === undefined ? undefined : this.d.sources.has(id) ? id : this.ownedBy(id)[0];
         if (ds !== undefined) this.source(ds, this.d.sources.get(ds)!.database, "");
       }
@@ -409,7 +409,7 @@ class Assembly {
         return linking[0] ?? up[0];
       }
       // Ordner ohne Kennung ganz oben sind Teamspaces oder die Hülle des Exports.
-      if (notionIDInName(basename(dir)) !== undefined) skipped = true;
+      if (notionIDInFileName(basename(dir)) !== undefined) skipped = true;
     }
     if (skipped) this.findings.add(KIND.parent, plain(p.title));
     return undefined;

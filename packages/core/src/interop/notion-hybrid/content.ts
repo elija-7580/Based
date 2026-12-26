@@ -44,7 +44,7 @@ export function readZipPageContent(index: NotionExportIndex, pageID: string, opt
   const builder = new ImportBuilder({ createdBy: null, now: opts.now });
   const out: HybridPageContent = { pageID, source: "zip", builder: builder.toWire(), warnings: [] };
   try {
-    const imp = new NotionHTMLImporter(builder, index.files, { shallow: true });
+    const imp = new NotionHTMLImporter(builder, index.files, { shallow: true, wholeWorkspace: true });
     const got = imp.importPageShallow(file);
     if (got === undefined) {
       // Unlesbar, oder die Datei sieht nach ganzseitiger Datenbank aus, obwohl die API hier eine Seite kennt. Nie als
