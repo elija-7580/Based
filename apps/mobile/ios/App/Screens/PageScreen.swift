@@ -125,6 +125,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         doc.textChanged = { [weak self] in
             guard let self else { return }
             self.apply()
+            self.tables.caughtUp()
             // The first text is there: from now on it can be written in.
             if !self.field.isEditable, self.doc.model?.readOnly != true { self.describe() }
         }

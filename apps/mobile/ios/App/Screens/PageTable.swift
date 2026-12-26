@@ -626,6 +626,8 @@ final class PageTables: NSObject, UITextViewDelegate {
     private let bar = TableBar()
     private var at: Place?
     private var sent = ""
+    /// The last letters still have to be said again.
+    private var owed = false
     /// The field goes from one cell to another: that ends nothing.
     private var moving = false
     /// Writing goes on there as soon as it is on the screen.
@@ -743,6 +745,14 @@ final class PageTables: NSObject, UITextViewDelegate {
         field.setNeedsLayout()
     }
 
+    /// The text shows what the workspace said.
+    func caughtUp() {
+        guard owed else { return }
+        owed = false
+        // A word that is still being composed says itself when it is done.
+        if cell.markedTextRange == nil { say() }
+    }
+
     /// Measures again. Only another height concerns the text around the table.
     private func refresh(_ id: String) {
         guard let sheet = doc.tables[id], sheet.room > 0 else { return }
@@ -773,10 +783,10 @@ final class PageTables: NSObject, UITextViewDelegate {
         place.rid = sheet.rows[row].id
         place.count = sheet.rows.count
         at = place
-        // The workspace was loaded again and never heard what was typed last.
-        if doc.unheard, doc.settled, cell.markedTextRange == nil, sheet.plain(row, place.col) != cell.said {
+        // The workspace was loaded again and never heard what was typed last. It is told once the text shows its new beginning.
+        if doc.unheard, sheet.plain(row, place.col) != cell.said {
             sent = sheet.plain(row, place.col)
-            say()
+            owed = true
         }
         // What was typed counts until the workspace has all of it.
         if doc.settled, cell.markedTextRange == nil, cell.said == sent, sheet.plain(row, place.col) != sent { fill(place, sheet) }
