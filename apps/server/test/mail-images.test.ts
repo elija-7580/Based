@@ -45,6 +45,12 @@ describe("Bilder einer Mail über den Server", () => {
     // Eine Umleitung von https auf http zählt nicht
     const hop = mailImageLoader(async () => ({ url: "http://n.example/a.png", status: 200, contentType: "image/png", body: PNG }));
     expect(await hop(["https://n.example/a.png"])).toEqual([{ url: "https://n.example/a.png" }]);
+    // Ein unterwegs abgebrochenes Bild zählt nicht und wird nicht gemerkt
+    let half = true;
+    const cut = mailImageLoader(async () => ({ status: 200, contentType: "image/png", body: PNG, ...(half ? { truncated: true } : {}) }));
+    expect(await cut(["https://n.example/a.png"])).toEqual([{ url: "https://n.example/a.png" }]);
+    half = false;
+    expect((await cut(["https://n.example/a.png"]))[0]!.data).toBe(PNG.toString("base64"));
     // Der Standardweg prüft vor jedem Sprung: http wird gar nicht erst angefragt
     await expect(guardedGet("http://n.example/a.png", { httpsOnly: true })).rejects.toThrow(/https/);
     const before = asked.length;

@@ -143,6 +143,8 @@ export function enablePropertyRecords(db: SqlDatabase): void {
     db.exec("CREATE TABLE IF NOT EXISTS property_migration_backup (id TEXT PRIMARY KEY, data BLOB NOT NULL, at REAL NOT NULL)");
     db.run("INSERT OR IGNORE INTO property_migration_backup(id, data, at) SELECT id, data, ? FROM records WHERE kind = 'database'", [Date.now() / 1000]);
     db.exec(`PRAGMA user_version = ${PROPERTY_RECORDS_SCHEMA_VERSION}`);
+    if (backupName) setMeta(db, "propertyRecords.backup", backupName);
+    setMeta(db, "propertyRecords.log", `v${from} → v${PROPERTY_RECORDS_SCHEMA_VERSION} at ${new Date().toISOString()}`);
     db.exec("COMMIT");
   } catch (e) {
     try {
@@ -152,11 +154,12 @@ export function enablePropertyRecords(db: SqlDatabase): void {
     }
     throw new PersistenceError(`enabling property records failed: ${String(e)}`, "migration");
   }
-  if (backupName) setMeta(db, "propertyRecords.backup", backupName);
-  setMeta(db, "propertyRecords.log", `v${from} → v${PROPERTY_RECORDS_SCHEMA_VERSION} at ${new Date().toISOString()}`);
 }
 
-/** Bringt die Datei auf `CURRENT_SCHEMA_VERSION`. Eine neuere Datei wird nicht angefasst (`newerFormat`). */
+/**
+ * Bringt die Datei auf `CURRENT_SCHEMA_VERSION`. Eine neuere Datei wird nicht angefasst (`newerFormat`). Alles in einer
+ * Transaktion: scheitert ein Schritt, ist die Datei wirklich unverändert, wie `openBlockedMessage` es sagt.
+ */
 export function migrate(db: SqlDatabase, migrations: readonly Migration[] = MIGRATIONS): void {
   const from = schemaVersion(db);
   const target = migrations[migrations.length - 1]?.version ?? 0;
@@ -168,22 +171,24 @@ export function migrate(db: SqlDatabase, migrations: readonly Migration[] = MIGR
   if (from >= target) return;
   // Bestehenden Inhalt sichern (eine Datei von vor der Liste hat user_version 0, aber schon Tabellen).
   const backupName = tableExists(db, "records") ? db.backup?.(from) : undefined;
-  for (const m of migrations) {
-    if (m.version <= from) continue;
-    db.exec("BEGIN IMMEDIATE");
-    try {
+  let step = "";
+  db.exec("BEGIN IMMEDIATE");
+  try {
+    for (const m of migrations) {
+      if (m.version <= from) continue;
+      step = `migration ${m.version} (${m.name})`;
       m.apply(db);
       db.exec(`PRAGMA user_version = ${m.version}`);
-      db.exec("COMMIT");
-    } catch (e) {
-      try {
-        db.exec("ROLLBACK");
-      } catch {
-        // schon zurückgerollt
-      }
-      throw new PersistenceError(`migration ${m.version} (${m.name}) failed: ${String(e)}`, "migration");
     }
+    if (backupName) setMeta(db, "migration.backup", backupName);
+    setMeta(db, "migration.log", `v${from} → v${target} at ${new Date().toISOString()}`);
+    db.exec("COMMIT");
+  } catch (e) {
+    try {
+      db.exec("ROLLBACK");
+    } catch {
+      // schon zurückgerollt
+    }
+    throw new PersistenceError(`${step} failed: ${String(e)}`, "migration");
   }
-  if (backupName) setMeta(db, "migration.backup", backupName);
-  setMeta(db, "migration.log", `v${from} → v${target} at ${new Date().toISOString()}`);
 }

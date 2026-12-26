@@ -111,7 +111,7 @@ export function useApprovalDetails(input: unknown, envelope?: MailEnvelope): Det
   return { ...(target?.newcomers ? { newcomers: target.newcomers } : {}), rows: fields.map(([key, value]): DetailRow => {
     const pages = pageTitles(value, known);
     if (pages) return { key, label: fieldName(key, pages), values: pages, pages: askedPages(value, pages) };
-    const label = key.replace(/_/g, " ");
+    const label = key === "ifVersion" ? "version" : key.replace(/_/g, " ");
     if (key === "reply_to" && reply && target) return { key, label, values: [target.line], raw: reply };
     if (key === "text" && target) return { key, label, values: [target.text] };
     return { key, label, values: [typeof value === "string" && value.trim() ? value : JSON.stringify(value, null, 2)] };

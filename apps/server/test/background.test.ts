@@ -82,6 +82,33 @@ describe("Server-owned project planning", () => {
     expect(s.seen).toHaveLength(calls);
   });
 
+  it("stopping waits for the request in progress, starts nothing after it and leaves it to the next start", async () => {
+    const s = fixture(answer);
+    s.enable();
+    const id = s.submit();
+    let entered!: () => void;
+    const asked = new Promise<void>((r) => { entered = r; });
+    // A provider that reports its own error once it is interrupted.
+    const provider: AIProvider = {
+      id: "slow", displayName: "slow", models: ["m"],
+      stream: (_messages, opts) => new Promise((_resolve, reject) => {
+        entered();
+        opts.signal?.addEventListener("abort", () => setTimeout(() => reject(new Error("connection closed")), 30));
+      }),
+    };
+    const db = openNodeDatabase(":memory:");
+    cleanups.push(() => db.close());
+    const scheduler = new Scheduler(s.store, { ledger: new EffectLedger(db), projectModel: new ModelEngine({ provider, model: "m" }) });
+    const round = scheduler.cycle();
+    await asked;
+    await scheduler.stop();
+    const { state, lease } = s.a.task(id).data;
+    expect({ state, lease: lease ?? undefined }).toEqual({ state: "understanding", lease: undefined });
+    const seq = JSON.stringify(s.a.task(id).data);
+    await round;
+    expect(JSON.stringify(s.a.task(id).data)).toBe(seq);
+  });
+
   it("does not adopt old requests, outside projects, personal examples or unrelated projects", async () => {
     const s = fixture(answer);
     const old = s.submit();

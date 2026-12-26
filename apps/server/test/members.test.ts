@@ -11,6 +11,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { silentLogger } from "../src/log.js";
 import { MEMBER_CODE_MS, MEMBER_FAILURE_LIMIT, ownerOnlyRoute } from "../src/members.js";
+import { PasswordWork } from "../src/password-work.js";
 import { TOKEN } from "./helpers.js";
 
 vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
@@ -445,4 +446,29 @@ it("only the owner manages admins; an account an admin could hold in hand names 
 it("an admin gets neither shared secrets nor a shell on the server", () => {
   for (const [method, path] of [["GET", "/contacts/v1/phone"], ["GET", "/github/v1/connection/webhook"], ["POST", "/coding/sessions"], ["GET", "/coding/sessions/:id/files"], ["POST", "/coding/sessions/:id/prompt"], ["GET", "/coding/history"], ["POST", "/coding/claude/login"]] as const) expect(ownerOnlyRoute(method, path), path).toBe(true);
   for (const path of ["/coding/models", "/coding/claude", "/github/v1/connection", "/members/v1"]) expect(ownerOnlyRoute("GET", path), path).toBe(false);
+});
+
+it("a reset code from before a role change no longer works", async () => {
+  const { call, join } = server();
+  const mara = await join("mara@example.org", "admin");
+  await join("lena@example.org", "member");
+  const id = (await call("GET", "/members/v1", TOKEN)).json.members.find((m: { login: string }) => m.login === "lena@example.org").id as string;
+  const { code } = (await call("POST", `/members/v1/accounts/${id}/reset`, mara.token)).json;
+  expect((await call("POST", `/members/v1/accounts/${id}/role`, TOKEN, { role: "admin" })).status).toBe(200);
+  expect((await call("POST", "/members/v1/join", "", { code, password: "a third long passphrase" })).status).toBe(401);
+  expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD })).json.role).toBe("admin");
+});
+
+it.each(["admin", "member"] as const)("checks after the password work that the %s is still signed in", async (role) => {
+  const { app, call, join } = server();
+  const lena = await join("lena@example.org", role);
+  const prepare = vi.spyOn(PasswordWork.prototype, "prepare").mockImplementationOnce(async () => {
+    for (const d of (await call("GET", "/devices", TOKEN)).json.devices as { id: string }[]) await call("DELETE", "/devices/" + d.id, TOKEN);
+    for (const u of app.share.state.users) app.share.dropUserTokens(u.id);
+    return undefined;
+  });
+  try {
+    expect((await call("POST", "/members/v1/me/password", lena.token, { current: MEMBER_PASSWORD, password: "a third long passphrase" })).status).toBe(403);
+  } finally { prepare.mockRestore(); }
+  expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD })).status).toBe(201);
 });

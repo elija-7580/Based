@@ -13,34 +13,9 @@ import { silentLogger } from "../src/log.js";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
 import { createImapSmtpTransport, mergeCriteria } from "../src/mail/imap-transport.js";
 import { MailService } from "../src/mail/service.js";
-import { MailTransportError, type MailCredentials, type MailSession } from "../src/mail/transport.js";
-import { accountInput, connected, makeService, ME, until } from "./mail-helpers.js";
+import { MailTransportError, type MailCredentials } from "../src/mail/transport.js";
+import { accountInput, connected, gate, makeService, ME, until, Watched } from "./mail-helpers.js";
 
-/** Schreibt jeden Schritt jeder Sitzung mit und kann ihn anhalten. */
-class Watched extends FakeMailTransport {
-  readonly calls: { session: number; name: string; args: unknown[] }[] = [];
-  hold: ((name: string, args: unknown[], session: number) => Promise<unknown> | undefined) | undefined;
-  answer: ((name: string, args: unknown[], session: number) => { value: unknown } | undefined) | undefined;
-  private opened = 0;
-  override async connect(creds: MailCredentials): Promise<MailSession> {
-    const session = await super.connect(creds), n = ++this.opened;
-    return new Proxy(session, {
-      get: (target, key) => {
-        const f = Reflect.get(target, key) as unknown;
-        if (typeof f !== "function") return f;
-        if (key === "onClose" || key === "close" || key === "watch") return f.bind(target) as unknown;
-        return async (...args: unknown[]) => {
-          this.calls.push({ session: n, name: String(key), args });
-          await this.hold?.(String(key), args, n);
-          const planned = this.answer?.(String(key), args, n);
-          return planned ? planned.value : (f as (...a: unknown[]) => unknown).apply(target, args);
-        };
-      },
-    });
-  }
-  names(from = 0) { return this.calls.slice(from).map((c) => c.name); }
-}
-const gate = () => { let open!: () => void; const closed = new Promise<void>((r) => { open = r; }); return { closed, open }; };
 const day = (n: number) => Date.UTC(2026, 10, 1) + n * 3_600_000;
 const quiet = { pollMs: 60_000 };
 

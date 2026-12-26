@@ -97,6 +97,15 @@ describe("Docker-Provider (gemockter Prozess – Docker selbst ungeprüft)", () 
     expect(restored.id).toBe("cid-1");
     await expect(m.restore("r1", "nope")).rejects.toThrow("Unknown snapshot");
 
+    // Der neue Container hat dieselben Grenzen und Mounts wie der alte.
+    await m.start("r2", { project: "web", hostWorkspace: "/ws/two", network: false, cpus: 1, memoryMB: 512, readOnlyMounts: [{ host: "/h", container: "/c" }] });
+    const limits = (a: string[]) => a.slice(a.indexOf("--cpus"), a.indexOf("-w"));
+    const created = limits(runner.calls.at(-1)!.args);
+    expect(created).toEqual(expect.arrayContaining(["none", "512m", "/h:/c:ro"]));
+    await m.snapshot("r2", "s");
+    await m.restore("r2", "s");
+    expect(limits(runner.calls.at(-1)!.args)).toEqual(created);
+
     runner.calls = [];
     await m.stop("r1");
     expect(runner.calls[0]!.args).toEqual(["rm", "-f", "cid-1"]);

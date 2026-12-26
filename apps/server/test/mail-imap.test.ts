@@ -4,8 +4,9 @@
 // Der echte Transport (imapflow, nodemailer) gegen Server im selben Prozess: hoodiecrow-imap (IMAP, MIT) und
 // smtp-server (SMTP, MIT-0), beide auf 127.0.0.1 mit dem selbstsignierten Testzertifikat von hoodiecrow. Geprüft wird
 // der ganze Weg durch den Dienst – und dass ohne gültiges Zertifikat oder ohne STARTTLS keine Verbindung zustande kommt.
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { MailEvent } from "@based/brain/mail";
 import { openNodeDatabase } from "@based/sync/node";
@@ -59,6 +60,7 @@ async function smtpServer(opts: { secure: boolean; gmail?: boolean }) {
   const server = new SMTPServer({
     secure: opts.secure, ...credentials, authMethods: opts.gmail ? ["XOAUTH2"] : ["PLAIN", "LOGIN"], disabledCommands: [], logger: false,
     onAuth: (auth, _session, cb) => (auth.username === USER && (opts.gmail ? auth.accessToken === "testtoken" : auth.password === PASS) ? cb(null, { user: USER }) : cb(Object.assign(new Error("Invalid login"), { responseCode: 535 }))),
+    onRcptTo: (to, _session, cb) => (to.address.startsWith("nobody") ? cb(Object.assign(new Error("5.1.1 User unknown"), { responseCode: 550 })) : cb()),
     onData: (stream, session, cb) => {
       const chunks: Buffer[] = [];
       stream.on("data", (c: Buffer) => chunks.push(c));
@@ -161,6 +163,22 @@ describe("IMAP wirklich: Ordner verwalten", () => {
 });
 
 describe("IMAP/SMTP wirklich (TLS von Anfang an)", () => {
+  it("lehnt der Mailserver nur einen von mehreren Empfängern ab, steht er danach beim Auftrag; die anderen bekommen die Mail einmal", async () => {
+    const imap = await imapServer({ secure: true }), smtp = await smtpServer({ secure: true }), dir = mkdtempSync(join(tmpdir(), "based-mail-"));
+    closers.push(async () => rmSync(dir, { recursive: true, force: true }));
+    let now = Date.now();
+    const service = new MailService({ db: openNodeDatabase(":memory:"), keyFile: join(dir, "key"), transport: trusting(), log: silentLogger, pollMs: 60_000, retryMs: 50, now: () => now });
+    service.start();
+    closers.push(() => service.close());
+    const c = creds(imap.port, smtp.port, true);
+    const account = await service.addAccount({ email: EMAIL, user: USER, password: PASS, imap: c.imap, smtp: c.smtp });
+    await service.delivery.enqueue({ id: "11111111-1111-4111-8111-111111111113", timing: { delay: 10, zone: "Europe/Vienna" }, input: { accountId: account.id, to: [{ address: "ann@example.org" }, { address: "nobody@example.org" }], cc: [], bcc: [], subject: "Two", text: "x" } });
+    now += 11_000;
+    await service.delivery.flush();
+    expect(smtp.received.map((m) => m.to)).toEqual([["ann@example.org"]]);
+    expect((await service.delivery.list())[0]).toMatchObject({ state: "sent", reason: expect.stringContaining("refused nobody@example.org") });
+  });
+
   it("Abgleich, Vorschau, Inhalt, Flags, Verschieben, IDLE, Senden mit Kopie, Entwurf", async () => {
     const { service, account, imap, smtp } = await serviceFor(true);
     expect((await service.folders()).map((f) => [f.path, f.role, f.name])).toEqual([
