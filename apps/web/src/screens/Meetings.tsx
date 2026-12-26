@@ -1,5 +1,6 @@
 // BSD-281: Reiter „Meetings“ der Library – alle Meeting-Notizen (Meeting-Blöcke) mit Seite, Datum, Dauer und Zustand,
 // neueste zuerst. Ein Klick öffnet die Seite; „New meeting“ legt wie ⌘N → Meeting notes eine neue an.
+import { dateText } from "@based/core";
 import { useAreaSidebarShown } from "../shell/areaSidebar.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { Button } from "@astryxdesign/core/Button";
@@ -67,7 +68,7 @@ export function Meetings({ client, state, onOpenPage, onSwitch, onNewMeeting }: 
         <List density="compact" hasDividers edge="flush" header={<span className="sr-only">All meeting notes</span>}>
           {shown.map((m) => (
             <ListItem key={m.meetingID} label={m.title} onClick={() => onOpenPage(m.pageID)}
-              description={`${m.pageTitle} · ${new Date(m.atMs).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${m.duration ? ` · ${minutes(m.duration)}` : ""}`}
+              description={`${m.pageTitle} · ${dateText(m.atMs, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}${m.duration ? ` · ${minutes(m.duration)}` : ""}`}
               startContent={<Icon name="mic" size={16} />} endContent={<span className="t-meta">{STATUS[m.status] ?? m.status}</span>} />
           ))}
         </List>

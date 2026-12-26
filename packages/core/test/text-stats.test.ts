@@ -30,6 +30,11 @@ describe("Suchen in der Seite (BSD-206)", () => {
     expect(findInText("👍 note", "note")).toEqual([{ start: 3, end: 7 }]);
     expect(findInText("x".repeat(100), "x", 5)).toHaveLength(5);
     expect(findInText("abc", "")).toEqual([]);
+    // Reines ASCII geht einen kürzeren Weg: dieselben Stellen wie mit einem Akzent dahinter
+    for (const q of ["Seed", "ss", "e", "club s", "zz"]) {
+      const t = "Seeds of the garden club SEED glass, seed press";
+      expect(findInText(t, q)).toEqual(findInText(t + "é", q).filter((m) => m.end <= t.length));
+    }
   });
 });
 

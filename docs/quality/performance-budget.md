@@ -19,6 +19,10 @@ Aufgabe beim Öffnen, Neuladen; einzeln mit `--only database`). `BASED_PERF_CHRO
 Chromium. Die Werte jedes Abends stehen in `perf-history.csv`. Alle Zahlen stammen aus dem Linux-Container
 (Chromium headless); Mac-Werte (WKWebView, Energie, DMG) brauchen einen Mac-Test.
 
+Bedienung (Tippen, Rollen, Datenbank, Bereiche, ⌘K, Chat, Mail, Kalender) misst `ci/perf/interactions.mjs`, Aufruf und
+Gruppen stehen im Kopf der Datei. Vergleichen heißt: beide Builds gleichzeitig auf zwei Ports, dann trifft Last beide
+gleich. Verlässlich ist `cpu` (Thread-Uhr), `wait` schwankt.
+
 ## Zielwerte und Stand (19.11.2026 abends, Beta-Build, main fad6141b; Vortag in Klammern)
 
 | Kennzahl | Ziel | Stand | Wächter |
@@ -42,6 +46,37 @@ Chromium. Die Werte jedes Abends stehen in `perf-history.csv`. Alle Zahlen stamm
 | Fehler in der Konsole auf dem Messweg | 0 | 0 | `measure.mjs` |
 | WebView + Node zusammen nach Start (Mac) | < 150 MB | Mac-Test nötig | – |
 | Energie im Leerlauf (Aktivitätsanzeige) | „0,0“ | Mac-Test nötig | – |
+
+## Bedienung (25.12.2026, vorher main b460db11, nachher mit main 6e8024b8 zusammengeführt)
+
+Beispiel-Workspace mit 5 000 Seiten, einer Seite mit 2 000 Blöcken und Datenbanken mit 10 000 und 100 000 Zeilen, Linux-
+Container. Rechenzeit des Hauptthreads in ms je Eingabe oder Rollschritt, Chromium über `ci/perf/interactions.mjs`:
+
+| Handlung | vorher | nachher |
+| --- | --- | --- |
+| Tippen, 2 000 Blöcke | 37 | 18 |
+| Enter / Löschtaste, 2 000 Blöcke | 501 / 405 | 74 / 65 |
+| Rollen, 2 000 Blöcke | 317 | 44 |
+| Slash-Menü öffnen / ⌘K tippen, 2 000 Blöcke | 432 / 1 060 | 80 / 90 |
+| ⌘F öffnen / tippen, 2 000 Blöcke | 431 / 354 | 113 / 70 |
+| ⌘K öffnen / tippen | 118 / 162 | 55 / 54 |
+| Tabelle mit 10 000 Zeilen: rollen / Pfeiltasten / Zelle speichern | 121 / 62 / 140 | 44 / 16 / 45 |
+| Tabelle mit 100 000 Zeilen: rollen / Pfeiltasten / Zelle speichern | 114 / 68 / 172 | 50 / 21 / 90 |
+| Tippen im Chat mit 200 Nachrichten | 629 | 43 |
+| Mail: Pfeiltasten / Antwort tippen | 113 / 66 | 42 / 15 |
+| Eingang mit 500 Meldungen: J | 400 | 56 |
+| Kalender: Monat öffnen | 407 | 194 |
+
+WebKitGTK (Technik der Mac-App; ms bis zum nächsten Bild): Tippen 64 → 43, Enter 447 → 329, ⌘K öffnen 144 → 38, ⌘K
+tippen 131 → 18, Tabelle rollen 275 → 123. Tippen im Chat mit 200 Nachrichten 89 → 35 (26.12.2026): Jede Taste zeichnete alle
+Antworten neu und ließ das Gespräch neu anordnen.
+
+Nicht schneller: eine Seite mit 2 000 Blöcken öffnen (rund 1 250 ms), eine Datenbank öffnen, Dialoge auf langen Seiten
+(der Browser rechnet beim Sperren des Hintergrunds die ganze Seite neu), Enter in WebKit bleibt spürbar. Die erste
+Änderung in 100 000 Zeilen rechnet mehr als vorher (267 → 354 ms), steht aber früher da (175 → 67 ms).
+
+Der größte Teil kam von einzelnen CSS-Regeln, die bei jeder Eingabe die ganze App neu rechnen ließen. Regeln dazu:
+`docs/design/elements.md`, „Schnelle Selektoren“, Wächter `ci/css-speed.test.mjs`.
 
 ## Datenbanken (Beta-Weg 4, 18.11.2026 abends, von Hand über Playwright + CDP)
 

@@ -25,6 +25,7 @@ import type { SystemListProps } from "./layouts/SystemList.js";
 import { systemDraws, SystemView, type SystemPlace } from "./layouts/SystemViews.js";
 import { useQuery, ViewBody } from "./ViewBody.js";
 import { useScrollEdges } from "./scrollEdges.js";
+import { useControlFocus } from "./controlFocus.js";
 
 /** Was die Hülle eines Peeks (Drawer/Dialog der Shell) braucht. Gerendert wird im DBContext der Datenbank. */
 export interface PeekRenderProps {
@@ -736,13 +737,14 @@ export function DatabaseView(props: DatabaseViewProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [store, props.readOnly]);
+  const controlFocus = useControlFocus();
   if (!ctx) return <div className="dbui-root dbui-empty" style={style} role="status">Database not found.</div>;
   return (
     <DBContext.Provider value={ctx}>
       <ShellSlots.Provider value={slots}>
       <InlineView.Provider value={inline}>
       <TypeToEdit.Provider value={props.typeToEdit !== false}>
-      <div className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view"
+      <div ref={controlFocus} className={"dbui-root" + (props.inline ? " inline" : "") + (props.className ? " " + props.className : "")} style={style} data-testid="database-view"
         onKeyDownCapture={(e) => {
           if (!e.altKey || e.shiftKey || e.ctrlKey || e.metaKey || e.defaultPrevented || isEditable(e.target)) return;
           const target = e.target as HTMLElement;

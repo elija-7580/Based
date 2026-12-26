@@ -33,6 +33,7 @@ import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
+import { installStylesLoading } from "./shell/stylesLoading.js";
 import { StoreClient } from "./worker/client.js";
 
 /** BSD-416: Journal unbestätigter Editor-Änderungen (localStorage; gesperrt → ohne). */
@@ -91,6 +92,7 @@ const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindo
 installSystemUI();
 // BSD-374: Scroll-Gesten bleiben am Bereich, in dem sie begonnen haben (innere Felder fangen sie nicht ab).
 installWheelLatch();
+installStylesLoading();
 // Das Meeting-Fenster (Feedback 18. 11.) bekommt keine eigene Diagnose: es würde die Sitzungs-Marke des Hauptfensters
 // überschreiben, und sein Schließen sähe wie ein Absturz aus.
 if (!isPromptWindow()) {

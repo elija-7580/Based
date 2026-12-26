@@ -5,7 +5,7 @@
 // „allgemein popups reduzieren“, „eher so einzelne Felder“). Zwei Bausteine:
 // - BasedInlineForm: mehrere Angaben, steht im Seitenfluss dort, wo das Ergebnis erscheint. Gleiche Angaben wie BasedDialog.
 // - BasedInlineName: ein Name, direkt in der Zeile oder im Titel. Enter und Verlassen speichern, Escape verwirft.
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useReturnFocus } from "../native/returnFocus.js";
 import { BasedDialog, BasedDialogFooter, BasedField } from "./index.js";
 
@@ -74,6 +74,15 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
     el.addEventListener("keydown", early, true);
     el.addEventListener("keydown", late);
     return () => { el.removeEventListener("input", input); el.removeEventListener("keydown", early, true); el.removeEventListener("keydown", late); };
+  }, []);
+  // Statt `:has(> .astryx-field)` in elements.css: deren Ziel hat keine Klasse, das kostete bei jeder Eingabe der App.
+  useLayoutEffect(() => {
+    const el = root.current!;
+    const mark = () => { el.toggleAttribute("data-fields", [...el.children].some((child) => child.classList.contains("astryx-field"))); };
+    mark();
+    const seen = new MutationObserver(mark);
+    seen.observe(el, { childList: true });
+    return () => seen.disconnect();
   }, []);
   return (
     <section ref={root} role="form" className="based-form" aria-labelledby={heading} aria-busy={busy || undefined} tabIndex={-1} data-testid={testID}>

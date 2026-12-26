@@ -16,7 +16,7 @@ import { CodeBlock } from "@astryxdesign/core/CodeBlock";
 import { Collapsible } from "@astryxdesign/core/Collapsible";
 import { Markdown } from "@astryxdesign/core/Markdown";
 import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, type ChatTurnBuilder, type TranscriptItem, type TurnUsage } from "@based/brain";
-import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useState, type ComponentType, type ReactNode } from "react";
+import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
@@ -97,9 +97,13 @@ export function usageLine(u: TurnUsage): string | undefined {
  * Nachrichtenaktionen nach Odysseus (Copy, Edit, Regenerate, Shorter/Simpler, Fork, Read aloud). Ohne: keine Leiste
  * (z. B. Gespräche aus Claude Code, die nur gelesen werden).
  */
-export interface MessageActions {
+export interface MessageActions extends TurnActions {
   /** Eine Antwort läuft: nichts, was den Verlauf ändert. */
   busy: boolean;
+}
+
+/** Ohne `busy`: das kommt über `BusyContext`, damit am Anfang und Ende einer Antwort nur die Leisten neu zeichnen. */
+interface TurnActions {
   schedule?: (text: string) => void;
   edit: (ordinal: number) => void;
   rewrite: (ordinal: number, kind: RewriteKind) => void;
@@ -108,7 +112,11 @@ export interface MessageActions {
   savePage?: ((ordinal: number) => void) | undefined;
   /** Aus diesem Austausch einen Skill machen (Vorlage für später, nach Odysseus' Skill-Extraktion). */
   saveSkill?: ((ordinal: number) => void) | undefined;
+  /** Die Aktionen von jetzt: ein offenes Menü behält sie, auch wenn inzwischen ein anderer Chat dasteht. */
+  current?: (() => TurnActions | undefined) | undefined;
 }
+
+const BusyContext = createContext(false);
 
 /** Vorlesen über die Sprachausgabe des Systems; ein Satz zur Zeit, ein zweiter Klick hört auf. */
 function useSpeech(text: string): { supported: boolean; speaking: boolean; toggle: () => void } {
@@ -140,34 +148,37 @@ function CopyButton({ text, what }: { text: string; what: string }) {
   );
 }
 
-function UserActions({ text, ordinal, actions }: { text: string; ordinal: number; actions: MessageActions }) {
+function UserActions({ text, ordinal, actions }: { text: string; ordinal: number; actions: TurnActions }) {
+  const busy = useContext(BusyContext);
   return (
     <div className="chat-actions chat-actions-user" role="toolbar" aria-label="Message actions" data-testid="user-actions">
       <CopyButton text={text} what="message" />
       {actions.schedule && <BasedIconButton label="Schedule this message" icon={<Icon name="calendar" size={16} />} onClick={() => actions.schedule?.(text)} />}
-      <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={actions.busy} testID="chat-edit" onClick={() => actions.edit(ordinal)} />
+      <BasedIconButton label="Edit message" tooltip="Edit message (↑ in an empty field edits the last one)" icon={<Icon name="edit" size={16} />} disabled={busy} testID="chat-edit" onClick={() => actions.edit(ordinal)} />
     </div>
   );
 }
 
-function AnswerActions({ text, ordinal, actions, details }: { text: string; details: ReactNode; ordinal: number; actions: MessageActions }) {
+function AnswerActions({ text, ordinal, actions, details }: { text: string; details: ReactNode; ordinal: number; actions: TurnActions }) {
+  const busy = useContext(BusyContext);
   const speech = useSpeech(text);
   const [menuOpen, setMenuOpen] = useState(false);
   const more = (at: HTMLElement) => {
     setMenuOpen(true);
+    const now = actions.current?.() ?? actions;
     showMenu([
-      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: actions.busy || !text, run: () => actions.rewrite(ordinal, "shorter") },
-      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: actions.busy || !text, run: () => actions.rewrite(ordinal, "simpler") },
+      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => actions.rewrite(ordinal, "shorter") },
+      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => actions.rewrite(ordinal, "simpler") },
       ...(actions.savePage || actions.saveSkill ? [{ separator: true as const }] : []),
-      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => actions.savePage?.(ordinal) }] : []),
-      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: actions.busy || !text, run: () => actions.saveSkill?.(ordinal) }] : []),
-      ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: actions.busy, run: () => actions.fork?.(ordinal) }] : []),
+      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => now.savePage?.(ordinal) }] : []),
+      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: busy || !text, run: () => now.saveSkill?.(ordinal) }] : []),
+      ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: busy, run: () => actions.fork?.(ordinal) }] : []),
     ], at, { label: "More actions", onClose: () => setMenuOpen(false) });
   };
   return (
     <div className="chat-actions" role="toolbar" aria-label="Answer actions" data-testid="answer-actions">
       {text ? <CopyButton text={text} what="answer" /> : null}
-      <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={actions.busy} testID="chat-regenerate" onClick={() => actions.rewrite(ordinal, "again")} />
+      <BasedIconButton label="Regenerate" tooltip="Write this answer again" icon={<Icon name="sync" size={16} />} disabled={busy} testID="chat-regenerate" onClick={() => actions.rewrite(ordinal, "again")} />
       {speech.supported && text ? <BasedIconButton label={speech.speaking ? "Stop reading" : "Read aloud"} icon={<Icon name={speech.speaking ? "stop" : "speaker"} size={16} />} pressed={speech.speaking} testID="chat-speak" onClick={speech.toggle} /> : null}
       {details}
       <BasedIconButton label="More actions" icon={<Icon name="more" size={16} />} menu={{ expanded: menuOpen }} testID="chat-more" onClick={more} />
@@ -316,7 +327,8 @@ function MessageAbout({ about }: { about: { key: string; label: string } }) {
   return <a className="t-meta chat-about" href={`#${routeToHash(route)}`} title={about.label} data-testid="message-about">About {about.label}</a>;
 }
 
-function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, onGrow }: { onGrow: (() => void) | undefined; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen. */ requests: readonly string[]; turn: ChatTurnBuilder; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
+const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, onGrow }: { onGrow: () => void; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen, durch Leerzeichen getrennt (als Text, damit `memo` greift). */ requests: string; item: Extract<TranscriptItem, { kind: "assistant" }>; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: TurnActions | undefined }) {
+  const turn = item.turn;
   const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
   const { turnExtras } = useContext(AnswerHooksContext);
   const count = turn.variants.length + 1;
@@ -350,7 +362,7 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
               ? <ArtifactText text={p.text} render={render} />
               : <AnswerMarkdown text={p.text} streaming={p.status === "running"} />}</div> : null;
           })}
-          {client && requests.length ? <ChatRequests client={client} ids={requests} live={active} onShown={last ? onGrow : undefined} /> : null}
+          {client && requests ? <ChatRequests client={client} ids={requests.split(" ")} live={active} onShown={last ? onGrow : undefined} /> : null}
           {!actions && !turn.done && turn.parts.length === 0 ? <span className="t-meta chat-pending" role="status">Based is thinking…</span> : null}
           {turn.notices.map((n, i) => <p key={i} className="t-meta">{n}</p>)}
           {turn.error && turn.stopped ? <p className="t-meta" data-testid="stopped">Stopped.</p> : null}
@@ -368,6 +380,50 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
       </div>
     </ChatMessage>
   );
+});
+
+const UserTurn = memo(function UserTurn({ item, ordinal, about, starting, actions }: { item: Extract<TranscriptItem, { kind: "user" }>; ordinal: number; /** Der Bezug steht nur, wenn er sich gegenüber der Nachricht davor geändert hat. */ about: boolean; starting: boolean; actions: TurnActions | undefined }) {
+  const question = researchQuestion(item.text);
+  return (
+    <ChatMessage sender="user">
+      <div className="chat-user">
+        <ChatMessageBubble variant="ghost">
+          {question !== undefined ? <span className="chat-research-tag t-meta" data-testid="research-tag"><Icon name="research" size={12} /> Deep research</span> : null}
+          <span className="chat-user-text" data-testid="user-message"><MentionText text={question ?? item.text} /></span>
+        </ChatMessageBubble>
+        {item.about && about ? <MessageAbout about={item.about} /> : null}
+        <GithubReview text={item.text} />
+        {actions ? <UserActions text={item.text} ordinal={ordinal} actions={actions} /> : null}
+        {starting && <small className="t-desc chat-pending" role="status">Starting…</small>}
+      </div>
+    </ChatMessage>
+  );
+});
+
+const NO_APPROVALS: readonly PendingApproval[] = [];
+
+/**
+ * Dieselben Rückrufe über alle Zeichnungen hinweg: aufgerufen wird immer der neueste. So bleiben die Nachrichten stehen,
+ * wenn nur eine wächst oder im Eingabefeld getippt wird (vorher zeichnete jede Taste den ganzen Verlauf neu).
+ */
+function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageActions | undefined; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void }) {
+  const now = useRef(p);
+  now.current = p;
+  const calls = useMemo(() => ({ onAnswer: (id: string, ok: boolean) => now.current.onAnswer(id, ok), onRetry: () => now.current.onRetry(), onGrow: () => now.current.onGrow?.(), run: (id: string, token: string) => now.current.undo?.run(id, token) }), []);
+  const { actions: a, undo } = p;
+  const any = !!a, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, saveSkill = !!a?.saveSkill;
+  const actions = useMemo<TurnActions | undefined>(() => any ? {
+    current: () => now.current.actions,
+    edit: (n) => now.current.actions?.edit(n),
+    rewrite: (n, kind) => now.current.actions?.rewrite(n, kind),
+    ...(schedule ? { schedule: (text: string) => now.current.actions?.schedule?.(text) } : {}),
+    ...(fork ? { fork: (n: number) => now.current.actions?.fork?.(n) } : {}),
+    ...(savePage ? { savePage: (n: number) => now.current.actions?.savePage?.(n) } : {}),
+    ...(saveSkill ? { saveSkill: (n: number) => now.current.actions?.saveSkill?.(n) } : {}),
+  } : undefined, [any, schedule, fork, savePage, saveSkill]);
+  const results = undo?.results, session = undo?.session;
+  const steadyUndo = useMemo<ToolUndo | undefined>(() => results && { results, session, run: calls.run }, [results, session, calls]);
+  return { ...calls, actions, undo: steadyUndo };
 }
 
 const none = () => undefined;
@@ -393,10 +449,10 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
   onRetry: () => void;
   empty: ReactNode;
 }) {
+  const steady = useSteady({ actions, undo, onAnswer, onRetry, onGrow });
   const lastPrompt = items.findLast(i => i.kind === "user");
   const lastAssistant = items.findLastIndex((i) => i.kind === "assistant");
   // Nummer der Nutzer-Nachricht vor jedem Eintrag (für Zusätze je Turn).
-  // Der Bezug steht nur, wenn er sich gegenüber der Nachricht davor geändert hat.
   const asked: ({ key: string } | undefined)[] = [];
   items.reduce<{ key: string } | undefined>((about, item) => {
     const now = item.kind === "user" ? item.about : about;
@@ -411,27 +467,19 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
   }, 0);
   const requests = client ? requestsByTurn(items) : [];
   return (
+    <BusyContext.Provider value={actions?.busy ?? false}>
     <StepTitles value={title}>
     <ChatMessageList isStreaming={running} density="compact" emptyState={empty} align="top">
-      {items.map((item, i) =>
-        item.kind === "user" ? (
-          <ChatMessage key={item.id} sender="user">
-            <div className="chat-user">
-              <ChatMessageBubble variant="ghost">
-                {researchQuestion(item.text) !== undefined ? <span className="chat-research-tag t-meta" data-testid="research-tag"><Icon name="research" size={12} /> Deep research</span> : null}
-                <span className="chat-user-text" data-testid="user-message"><MentionText text={researchQuestion(item.text) ?? item.text} /></span>
-              </ChatMessageBubble>
-              {item.about && item.about.key !== asked[i - 1]?.key ? <MessageAbout about={item.about} /> : null}
-              <GithubReview text={item.text} />
-              {actions ? <UserActions text={item.text} ordinal={ordinals[i]!} actions={actions} /> : null}
-              {running && i === items.length - 1 && <small className="t-desc chat-pending" role="status">Starting…</small>}
-            </div>
-          </ChatMessage>
-        ) : (
-          <AssistantTurn key={item.id} active={running && !item.turn.done && i === items.length - 1} reconnecting={reconnecting} interrupted={resumable && !running && !item.turn.done && i === items.length - 1} start={lastPrompt?.at} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} actions={actions} client={client} requests={requests[i] ?? []} onGrow={onGrow} />
-        ),
-      )}
+      {items.map((item, i) => {
+        const end = i === items.length - 1;
+        if (item.kind === "user") return <UserTurn key={item.id} item={item} ordinal={ordinals[i]!} about={item.about?.key !== asked[i - 1]?.key} starting={running && end} actions={steady.actions} />;
+        const active = running && !item.turn.done && end;
+        return <AssistantTurn key={item.id} item={item} active={active} reconnecting={reconnecting && active} interrupted={resumable && !running && !item.turn.done && end} start={active ? lastPrompt?.at : undefined} last={i === lastAssistant && end}
+          approvals={approvals.some((a) => item.turn.parts.some((p) => p.id === a.call.id)) ? approvals : NO_APPROVALS} onAnswer={steady.onAnswer} onRetry={steady.onRetry} ordinal={ordinals[i]!} undo={steady.undo} actions={steady.actions}
+          client={client} requests={requests[i]?.join(" ") ?? ""} onGrow={steady.onGrow} />;
+      })}
     </ChatMessageList>
     </StepTitles>
+    </BusyContext.Provider>
   );
 }

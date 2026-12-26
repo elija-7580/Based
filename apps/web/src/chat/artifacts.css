@@ -36,7 +36,9 @@ html[data-phone] .artifact-panel button {
 }
 /* Apply the existing small composer layout to its actual column in split view. */
 .chat-main:has(+ .artifact-panel) { container: chat-body / inline-size; }
-.chat-main:has(+ .artifact-panel) .composer-input::placeholder { white-space: nowrap; text-overflow: ellipsis; }
+/* Der Platzhalter selbst darf nicht hinter `:has()` stehen: Chromium rechnet sonst bei jeder Taste den ganzen Chat neu. */
+.chat-main:has(+ .artifact-panel) .composer-input { --hint-wrap: nowrap; --hint-cut: ellipsis; }
+.chat-main .composer-input::placeholder { white-space: var(--hint-wrap, inherit); text-overflow: var(--hint-cut, clip); }
 .artifact-panel > header > :first-child { margin-right: auto; }
 .artifact-panel > .artifact-controls { flex-wrap: wrap; gap: var(--space-1); }
 .artifact-controls > :first-child { margin-right: auto; }

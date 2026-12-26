@@ -9,7 +9,7 @@ import { taskCard } from "@based/brain/home";
 import { circleOf } from "@based/ui";
 import { useEffect, useRef, useState } from "react";
 import { formatLabel, splitArtifacts } from "../chat/artifacts.js";
-import { ArtifactDock, useShelf } from "../chat/ArtifactWorkspace.js";
+import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
 import type { projectThread } from "../chat/projectThread.js";
 import { answerBlocks } from "../phone/answerBlocks.js";
 import { AreaActions } from "../shell/AreaActions.js";
@@ -60,7 +60,7 @@ export function NativeProjectChat({ snap, projectID, entries, status, history, c
 }
 
 function Thread({ snap, project, entries, status, history, pick }: { snap: AgentSnapshot; project: AgentSnapshot["projects"][number]; entries: readonly Entry[]; status: string; history: History; pick: () => void }) {
-  const shelf = useShelf(), sent = useRef(new Map<string, string>()), order = useRef("");
+  const shelf = useShelf(), artifact = useShelfOpen(), sent = useRef(new Map<string, string>()), order = useRef("");
   const turns = projectTurns(entries, (id) => snap.projects.find((p) => p.id === id)?.name);
   useEffect(() => {
     const set = turns.filter((t) => { const next = JSON.stringify(t), same = sent.current.get(t.id) === next; sent.current.set(t.id, next); return !same; }), ids = turns.map((t) => t.id);
@@ -89,5 +89,5 @@ function Thread({ snap, project, entries, status, history, pick }: { snap: Agent
     },
     artifact: (turn: string, piece: string) => { const found = splitArtifacts(saidIn(turn))[Number(piece.slice("text:".length))]; if (found && typeof found !== "string") shelf?.open(found, "preview"); },
   });
-  return shelf?.panel ? <ArtifactDock /> : <><div hidden data-native-page={"chat:" + PAGE} data-native-title={project.name} /><AreaActions more={[{ label: "Open project", onSelect: open }, { label: "Choose context…", onSelect: pick }]} /></>;
+  return artifact ? <ArtifactDock /> : <><div hidden data-native-page={"chat:" + PAGE} data-native-title={project.name} /><AreaActions more={[{ label: "Open project", onSelect: open }, { label: "Choose context…", onSelect: pick }]} /></>;
 }

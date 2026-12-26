@@ -593,11 +593,11 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
             <span className="t-meta">{hovered ? "Under the pointer" : "Selected"}</span>
             <h2 className="t-heading gx-name">{shown.icon ? `${shown.icon} ` : ""}{shown.title}</h2>
             <div className="gx-facts t-desc">
-              <span>Type</span><span>{KIND_LABEL[shown.kind]}</span>
-              <span>In</span><span>{sectionName(shown.section)}</span>
-              <span>Links</span><span>{degree.in} in · {degree.out} out</span>
-              {result?.counts.has(shown.id) && <><span>Grouped</span><span>{count(result.counts.get(shown.id)!, "child page")}</span></>}
-              <span>Edited</span><span>{relative(fromSwift(shown.edited))}</span>
+              <span>Type</span><span className="gx-fact">{KIND_LABEL[shown.kind]}</span>
+              <span>In</span><span className="gx-fact">{sectionName(shown.section)}</span>
+              <span>Links</span><span className="gx-fact">{degree.in} in · {degree.out} out</span>
+              {result?.counts.has(shown.id) && <><span>Grouped</span><span className="gx-fact">{count(result.counts.get(shown.id)!, "child page")}</span></>}
+              <span>Edited</span><span className="gx-fact">{relative(fromSwift(shown.edited))}</span>
             </div>
             {!hovered || selected === shown.id ? (
               <div className="gx-actions">

@@ -52,6 +52,11 @@ export function BasedTableCell({ selected, staticTable, ...props }: GridPart & {
   return <div {...props} role={staticTable ? "cell" : "gridcell"} aria-selected={selected} />;
 }
 
+/** Stellvertreter für `BasedIconButton size="sm"` in ruhenden Zeilen: gleich groß, gleicher Name, gleiche Wirkung, ohne Tooltip und dessen Elemente. */
+export function BasedRestingTool({ label, tooltip, icon, onClick, className }: { label: string; tooltip: string; icon: ReactNode; onClick: () => void; className: string }) {
+  return <button type="button" className={className} aria-label={label} aria-description={tooltip} onClick={onClick}>{icon}</button>;
+}
+
 export function BasedDialogFooter({ children }: { children: ReactNode }) {
   return <HStack className="based-dialog-footer" gap={2} wrap="wrap" hAlign="end">{children}</HStack>;
 }
@@ -67,19 +72,22 @@ const firstFocus = (e: ToggleEvent<HTMLDialogElement>) => {
   target?.setAttribute("autofocus", "");
 };
 
-export function BasedDetailOverlay({ open, onOpenChange, title, subtitle, navigation, expand, side, children }: {
+export function BasedDetailOverlay({ open, onOpenChange, title, subtitle, navigation, expand, side, page, children }: {
   open: boolean; onOpenChange: (open: boolean) => void; title: string; subtitle: ReactNode;
   navigation: ReactNode; expand: ReactNode; children: ReactNode;
   side: { width: number; handle: ReactNode } | undefined;
+  /** Die Zeile ist da: die Hülle trägt `data-row-peek`, daran hängen ihre Farben (apps/web, rowPeek.css). */
+  page?: boolean;
 }) {
   const header = { title, subtitle, startContent: navigation, endContent: expand, onOpenChange };
+  const mark = page ? { "data-row-peek": "" } : {};
   const content = <LayoutContent>{side?.handle}{children}</LayoutContent>;
   return side ? (
-    <Drawer isOpen={open} onOpenChange={onOpenChange} label={title + ": page"} hasScrim={false} width={side.width}>
+    <Drawer isOpen={open} onOpenChange={onOpenChange} label={title + ": page"} hasScrim={false} width={side.width} {...mark}>
       <Layout header={<DrawerHeader {...header} />} content={content} />
     </Drawer>
   ) : (
-    <Dialog onBeforeToggle={firstFocus} isOpen={open} onOpenChange={onOpenChange} width="min(60rem, 92vw)" maxHeight="88dvh">
+    <Dialog onBeforeToggle={firstFocus} isOpen={open} onOpenChange={onOpenChange} width="min(60rem, 92vw)" maxHeight="88dvh" {...mark}>
       <Layout header={<DialogHeader {...header} />} content={content} />
     </Dialog>
   );
