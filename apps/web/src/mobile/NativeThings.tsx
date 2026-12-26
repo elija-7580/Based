@@ -55,7 +55,7 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
   const linkDatabase = useCallback((after: string, replace: boolean) => ask({ kind: "database", after, replace, text: "" }), []);
   return { things, linkDatabase, on: {
     thing: (id: string, what: string, value?: string) => things.act(id, what, value),
-    file: (id: string, at: number) => things.file(id, at),
+    file: (id: string, at: number) => things.file(id, at), sounds: () => things.sounds(),
     take: (id: string, name: string, type: string, size: number, at: number, data: string) => things.take(id, name, type, size, at, data),
   } };
 }

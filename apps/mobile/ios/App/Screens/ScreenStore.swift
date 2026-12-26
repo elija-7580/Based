@@ -116,6 +116,8 @@ struct ListModel: Decodable, Equatable {
     /// While it is there, a tap chooses a row, and what can be done with the chosen ones stands below (ListPicks.swift).
     struct Picks: Decodable, Equatable { let ids: [String]; let title: String; let all: String?; let done: String; let buttons: [RowModel.Action] }
     let picks: Picks?
+    /// Which view of which list this is. Goes back with every tap (`EnvironmentValues.seat`).
+    let seat: String?
 }
 
 /// Days are counted from 1970, as the workspace counts them. A day is no moment: no time zone may move it.
@@ -136,12 +138,18 @@ enum DayNumber {
     }
 }
 
+extension EnvironmentValues {
+    /// Which list, form or conversation a view was drawn from, as the workspace named it. Every tap that changes something
+    /// takes it along: on the way it may have become another one.
+    @Entry var seat: String?
+}
+
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
     enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, asked, panel, graph, net, start, board, objects }
     /// A row waiting for its day.
-    struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
+    struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; let seat: String?; var id: String { row.id + action.id } }
 
     private(set) var home: HomeModel?
     private(set) var approval: ApprovalModel?
@@ -186,7 +194,11 @@ final class ScreenStore {
     private(set) var roots: Set<String> = ["home", "inbox"]
     /// Rows swiped or ticked away. The workspace takes a moment to agree, and until then they must not come back.
     private(set) var gone: Set<String> = []
-    @ObservationIgnored var call: (_ part: String, _ name: String, _ values: [Any], _ done: ((Any?) -> Void)?) -> Void = { _, _, _, done in done?(nil) }
+    @ObservationIgnored var bridge: (_ part: String, _ seat: String?, _ name: String, _ values: [Any], _ done: ((Any?) -> Void)?) -> Void = { _, _, _, _, done in done?(nil) }
+
+    /// Asks the workspace. `seat` is what the view that asks was drawn from (`\.seat`): if something else stands there by
+    /// the time this arrives, nothing happens, and the answer is nil, as if it had never arrived.
+    func call(_ part: String, _ name: String, _ values: [Any], seat: String? = nil, _ done: ((Any?) -> Void)? = nil) { bridge(part, seat, name, values, done) }
 
     /// False when the message can't be read, so the workspace learns that this shell is older than it is.
     func take(_ name: String, _ value: Any?) -> Bool {
@@ -213,9 +225,11 @@ final class ScreenStore {
         case .form: form = read(FormModel.self); if form != nil { lastForm = form }; return empty || form != nil
         case .thread: if let next = read(ThreadModel.self) { threads[next.page] = next } else { return empty }
         case .compose:
+            let before = compose?.id
             compose = read(ComposeModel.self)
             if compose != nil { lastCompose = compose }
-            leavesCompose = false
+            // The question whether to keep a message stays while something else about this message changes.
+            if compose?.id != before { leavesCompose = false }
             return empty || compose != nil
         case .chat: if let next = read(ChatModel.self) { chat = next } else { return empty }
         case .turns: if let next = read(TurnsPatch.self) { return turns.take(next) } else { return empty }
@@ -245,12 +259,22 @@ final class ScreenStore {
     }
 
     /// A page that loads again starts from nothing: no sheet may stay that nobody answers.
-    func reset() { approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; gone = [] }
+    /// `anew`: the workspace itself was loaded again and doesn't know what it said before. A question of an agent would stay
+    /// for good then, and the numbers of the graph begin again. Lists and pages stay until they come once more.
+    func reset(anew: Bool = false) {
+        approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; gone = []
+        if anew { asked = [:]; graph = nil; net = nil }
+    }
 
     /// The first start needs no bars and outlives them. Only a page that loads anew ends it.
     func endStart() { start = nil }
     /// Its table is gone from the screen, and with it what was typed there.
     func forgetStart() { if start == nil { startSteps = [:] } }
+    /// Steps that are neither told any more nor on the screen go, and with them what was typed there.
+    func forgetSteps(but shown: String?) {
+        let told = Set(start?.steps.map(\.id) ?? [])
+        for id in Array(startSteps.keys) where id != shown && !told.contains(id) { startSteps[id] = nil }
+    }
 
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }
@@ -266,8 +290,9 @@ final class ScreenStore {
         return made
     }
 
-    /// `screen` is a list, a page or a conversation: "list:…", "page:…", "thread:…", "chat:…".
+    /// `screen` is a list, a page or a conversation: "list:…", "page:…", "thread:…", "chat:…". Or the graph.
     func forget(_ screen: String) {
+        if screen == "graph" { graph = nil; net = nil; return }
         guard let colon = screen.firstIndex(of: ":") else { return }
         let id = String(screen[screen.index(after: colon)...])
         switch screen[..<colon] {
@@ -276,6 +301,8 @@ final class ScreenStore {
             if let link = threads[id]?.links { links[link] = nil }
             threads[id] = nil
         case "chat":
+            // There is one conversation at a time. Meanwhile it may be another one.
+            guard chat?.page == id else { return }
             chat = nil
             turns.clear()
             asked = [:]
@@ -298,17 +325,17 @@ final class ScreenStore {
         return screen.hasPrefix("thread:") ? threads[String(screen.dropFirst(7))]?.title : nil
     }
 
-    func act(_ part: Part, _ name: String, _ values: Any...) { call(part.rawValue, name, values, nil) }
+    func act(_ part: Part, seat: String? = nil, _ name: String, _ values: Any...) { bridge(part.rawValue, seat, name, values, nil) }
 
-    func tap(_ part: Part, _ row: RowModel) {
+    func tap(_ part: Part, _ row: RowModel, seat: String? = nil) {
         Haptics.shared.play(.soft)
-        act(part, "tap", row.id)
+        act(part, seat: seat, "tap", row.id)
     }
 
-    func run(_ action: RowModel.Action, on row: RowModel, in part: Part, choice: String? = nil) {
+    func run(_ action: RowModel.Action, on row: RowModel, in part: Part, choice: String? = nil, seat: String? = nil) {
         if action.day != nil {
             Haptics.shared.play(.soft)
-            dating = Dating(page: page, row: row, action: action)
+            dating = Dating(page: page, row: row, action: action, seat: seat ?? lists[page]?.seat)
             return
         }
         Haptics.shared.play(action.leaves == true ? .medium : .soft)
@@ -316,14 +343,14 @@ final class ScreenStore {
             withAnimation { _ = gone.insert(row.id) }
             Task { try? await Task.sleep(for: .seconds(3)); withAnimation { _ = gone.remove(row.id) } }
         }
-        if let choice { act(part, "action", row.id, action.id, choice) } else { act(part, "action", row.id, action.id) }
+        if let choice { act(part, seat: seat, "action", row.id, action.id, choice) } else { act(part, seat: seat, "action", row.id, action.id) }
     }
 
     /// Takes the last change of a list back. What was swiped away may return at once.
-    func undo() {
+    func undo(seat: String? = nil) {
         Haptics.shared.play(.light)
         withAnimation { gone = [] }
-        act(.list, "note")
+        act(.list, seat: seat, "note")
     }
 
     /// Pulled down. The spinner stays until the workspace has looked, but never longer than a few seconds.

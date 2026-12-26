@@ -12,15 +12,23 @@ struct PlacesModel: Decodable, Equatable {
     struct Picked: Decodable, Equatable { let index: Int; let count: Int; let row: RowModel }
     struct Rest: Decodable, Equatable { let count: Int; let rows: [RowModel]; let more: Bool? }
     let fit: Fit; let pins: [Pin]; let picked: Picked?
+    /// There are pins, though none may be in sight.
+    let placed: Bool?
     /// Rows without coordinates.
     let none: Rest
 }
 
+/// Made anew for every view (`id` in ListScreen), so no map begins where another one stood.
 struct PlaceMap: View {
     let store: ScreenStore
     let model: PlacesModel
     @State private var camera: MapCameraPosition
     @State private var lists = false
+    /// What was chosen among the rows without a place. It waits until their sheet has gone: the workspace may bring one of its own.
+    @State private var next: PlacelessSheet.Next?
+    /// Where the map stands now.
+    @State private var seen: MKCoordinateRegion?
+    @Environment(\.seat) private var seat
 
     init(store: ScreenStore, model: PlacesModel) {
         self.store = store
@@ -30,15 +38,33 @@ struct PlaceMap: View {
 
     var body: some View {
         GeometryReader { room in
-            map.onMapCameraChange(frequency: .onEnd) { tell($0.region, room.size) }
+            map.onMapCameraChange(frequency: .onEnd) { seen = $0.region; tell($0.region, room.size) }
         }
         .overlay(alignment: .topTrailing) { all }
         // The mark of the maker of the map stays readable below it.
         .overlay(alignment: .bottom) { below.padding(.horizontal, 12).padding(.bottom, 32) }
-        .onChange(of: model.fit.rev) {
-            if UIAccessibility.isReduceMotionEnabled { camera = .region(Self.region(model.fit)) } else { withAnimation(.snappy) { camera = .region(Self.region(model.fit)) } }
+        .onChange(of: model.fit.rev) { move(to: Self.region(model.fit)) }
+        .sheet(isPresented: $lists, onDismiss: go) { PlacelessSheet(store: store, rest: model.none, seat: seat, next: $next) }
+    }
+
+    private func move(to region: MKCoordinateRegion) {
+        if UIAccessibility.isReduceMotionEnabled { camera = .region(region) } else { withAnimation(.snappy) { camera = .region(region) } }
+    }
+
+    /// For whoever can't pinch.
+    private func zoom(_ by: Double) {
+        guard let seen else { return }
+        let span = MKCoordinateSpan(latitudeDelta: min(150, max(0.0005, seen.span.latitudeDelta * by)), longitudeDelta: min(340, max(0.0005, seen.span.longitudeDelta * by)))
+        move(to: MKCoordinateRegion(center: seen.center, span: span))
+    }
+
+    private func go() {
+        switch next {
+        case .open(let row): store.tap(.list, row, seat: seat)
+        case .locate(let row, let action): store.run(action, on: row, in: .list, seat: seat)
+        case nil: break
         }
-        .sheet(isPresented: $lists) { PlacelessSheet(store: store, rest: model.none) }
+        next = nil
     }
 
     private var map: some View {
@@ -56,29 +82,33 @@ struct PlaceMap: View {
 
     /// A region the map would refuse ends the app, so the numbers stay inside the world.
     private static func region(_ fit: PlacesModel.Fit) -> MKCoordinateRegion {
-        MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: min(84, max(-84, fit.lat)), longitude: min(180, max(-180, fit.lon))),
+        MKCoordinateRegion(center: CLLocationCoordinate2D(latitude: min(85, max(-85, fit.lat)), longitude: min(180, max(-180, fit.lon))),
                            span: MKCoordinateSpan(latitudeDelta: min(150, max(0.0005, fit.latSpan)), longitudeDelta: min(340, max(0.0005, fit.lonSpan))))
     }
 
     private func tell(_ region: MKCoordinateRegion, _ size: CGSize) {
         guard size.width > 0, size.height > 0 else { return }
-        store.act(.list, "region", region.center.latitude, region.center.longitude, region.span.latitudeDelta, region.span.longitudeDelta, Double(size.width), Double(size.height))
+        store.act(.list, seat: seat, "region", region.center.latitude, region.center.longitude, region.span.latitudeDelta, region.span.longitudeDelta, Double(size.width), Double(size.height))
     }
 
     private func press(_ pin: PlacesModel.Pin) {
         Haptics.shared.play(pin.count == nil ? .soft : .selection)
-        store.act(.list, "pin", pin.id)
+        store.act(.list, seat: seat, "pin", pin.id)
     }
 
     // MARK: On the map
 
     @ViewBuilder private var all: some View {
-        if !model.pins.isEmpty {
-            Button { Haptics.shared.play(.soft); store.act(.list, "all") } label: {
+        if model.placed == true {
+            Button { Haptics.shared.play(.soft); store.act(.list, seat: seat, "all") } label: {
                 Image(sign: "arrow.up.left.and.arrow.down.right").foregroundStyle(Color.primary).frame(width: 44, height: 44).contentShape(Circle())
             }
             .buttonStyle(PressStyle()).modifier(FloatLook()).padding(12)
             .accessibilityLabel("Show all pins").accessibilityIdentifier("map-all")
+            .accessibilityActions {
+                Button("Zoom in") { zoom(0.5) }
+                Button("Zoom out") { zoom(2) }
+            }
         }
     }
 
@@ -102,16 +132,20 @@ struct PlaceMap: View {
             // Only several pages at one place need a line of their own above the page.
             if picked.count > 1 {
                 HStack(spacing: 0) {
-                    tool("chevron.backward", "Previous page here") { store.act(.list, "turn", -1) }.disabled(picked.index == 0)
-                    Text("\(picked.index + 1) / \(picked.count)").font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet)
+                    tool("chevron.backward", "Previous page here") { store.act(.list, seat: seat, "turn", -1) }.disabled(picked.index == 0)
+                    Text("\(picked.index + 1) / \(picked.count)").font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet).lineLimit(1).minimumScaleFactor(0.5)
                         .accessibilityLabel("\(picked.index + 1) of \(picked.count)")
-                    tool("chevron.forward", "Next page here") { store.act(.list, "turn", 1) }.disabled(picked.index + 1 >= picked.count)
+                    tool("chevron.forward", "Next page here") { store.act(.list, seat: seat, "turn", 1) }.disabled(picked.index + 1 >= picked.count)
                     Spacer(minLength: 8)
                     ends
                 }
             }
             HStack(spacing: 0) {
-                Button { store.tap(.list, picked.row) } label: {
+                if picked.row.lead?.check == true {
+                    CheckButton(title: picked.row.title, on: picked.row.lead?.on == true) { store.act(.list, seat: seat, "check", picked.row.id, $0) }
+                        .padding(.leading, 8).id(picked.row.id)
+                }
+                Button { store.tap(.list, picked.row, seat: seat) } label: {
                     HStack(spacing: 8) {
                         RowLine(row: picked.row, lines: 2, showsLead: picked.row.lead?.check != true)
                         Image(sign: "chevron.right", 16).foregroundStyle(Palette.quiet).accessibilityHidden(true)
@@ -127,8 +161,8 @@ struct PlaceMap: View {
     }
 
     @ViewBuilder private var ends: some View {
-        tool("scope", "Center on map") { store.act(.list, "center") }
-        tool("xmark", "Close") { store.act(.list, "close") }
+        tool("scope", "Center on map") { store.act(.list, seat: seat, "center") }
+        tool("xmark", "Close") { store.act(.list, seat: seat, "close") }
     }
 
     private func tool(_ sign: String, _ label: String, _ run: @escaping () -> Void) -> some View {
@@ -166,16 +200,16 @@ private struct PinButton: View {
         }
     }
 
-    private static func short(_ count: Int) -> String { count > 999 ? String(format: "%.1fk", Double(count) / 1000) : String(count) }
+    private static func short(_ count: Int) -> String { count.formatted(.number.notation(.compactName).locale(Locale(identifier: "en_US"))) }
 }
 
 /// The rows the map can't show. Each one opens, and its place can be written down.
 private struct PlacelessSheet: View {
     let store: ScreenStore
     let rest: PlacesModel.Rest
-    /// What the workspace does after the sheet has gone: it may bring a sheet of its own.
-    private enum Next { case open(RowModel), locate(RowModel, RowModel.Action) }
-    @State private var next: Next?
+    let seat: String?
+    enum Next { case open(RowModel), locate(RowModel, RowModel.Action) }
+    @Binding var next: Next?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -184,7 +218,7 @@ private struct PlacelessSheet: View {
                 Section {
                     ForEach(rest.rows) { line($0) }
                     if rest.more == true {
-                        ProgressView().frame(maxWidth: .infinity).id("more-\(rest.rows.count)").onAppear { store.act(.list, "more") }
+                        ProgressView().frame(maxWidth: .infinity).id("more-\(rest.rows.count)").onAppear { store.act(.list, seat: seat, "more") }
                     }
                 }
                 .listRowBackground(Palette.card)
@@ -197,7 +231,6 @@ private struct PlacelessSheet: View {
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .onDisappear(perform: go)
     }
 
     private func line(_ row: RowModel) -> some View {
@@ -211,14 +244,5 @@ private struct PlacelessSheet: View {
             }
         }
         .buttonStyle(.borderless).tint(.primary)
-    }
-
-    private func go() {
-        switch next {
-        case .open(let row): store.tap(.list, row)
-        case .locate(let row, let action): store.run(action, on: row, in: .list)
-        case nil: break
-        }
-        next = nil
     }
 }

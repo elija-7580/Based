@@ -165,3 +165,33 @@ it("a company sign-in started at one address does not open the workspace after t
     expect(view.field("Server address").value).toBe("https://two.example");
   } finally { view.close(); }
 });
+
+it("iPhone-App: derselbe Fehler noch einmal zählt neu, und ein Tipp auf dem vorigen Schritt gilt nicht mehr", async () => {
+  type Sent = { part: string; model: { at: string; steps: { id: string; error?: string; tries?: number }[] } | null };
+  const sent: Sent[] = [];
+  const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { from(part: string, seat: string, name: string, ...values: unknown[]): unknown } };
+  shell.basedShell = { screens: true };
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: async (body: Sent) => { sent.push(body); return true; } } } };
+  vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined }));
+  const begin = vi.fn(), view = mountView(<WorkspaceStart begin={begin} />);
+  const step = () => { const m = sent.at(-1)!.model!; return m.steps.find((s) => s.id === m.at)!; };
+  const act = (seat: string, name: string, ...values: unknown[]) => flushSync(() => { shell.basedScreens.from("start", seat, name, ...values); });
+  try {
+    await vi.waitFor(() => expect(step().id).toBe("question"));
+    act("question", "press", "join");
+    await vi.waitFor(() => expect(step().id).toBe("join"));
+    act("question", "press", "begin");
+    expect(begin).not.toHaveBeenCalled();
+    act("join", "link", "");
+    await vi.waitFor(() => expect(step().tries).toBe(1));
+    act("join", "link", "https://example.org");
+    await vi.waitFor(() => expect(step().tries).toBe(2));
+    expect(step().error).toContain("Copy a single-use pairing link");
+    act("join", "link", null);
+    await vi.waitFor(() => expect(step().error).toBe("Paste the link into the address field."));
+  } finally {
+    view.close();
+    delete shell.basedShell;
+    delete shell.webkit;
+  }
+});

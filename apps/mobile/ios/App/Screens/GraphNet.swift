@@ -22,6 +22,7 @@ struct GraphModel: Decodable, Equatable {
     let selected: Node?; let search: Search?
     /// A higher number asks to show everything again, or to bring one page to the middle.
     let fit: Int; let focus: Focus?; let empty: EmptyModel?
+    let seat: String?
 }
 
 /// Pages, their places and the lines between them. The most connected page comes first: names are given in this order.
@@ -168,7 +169,7 @@ final class GraphPainter: @unchecked Sendable {
     private var widths: [String: CGFloat] = [:]
     private var measured: UIFont?
 
-    func draw(_ shot: GraphShot, done: @escaping (GraphPicture) -> Void) {
+    func draw(_ shot: GraphShot, done: @escaping @MainActor @Sendable (GraphPicture) -> Void) {
         queue.async { [self] in
             let made = paint(shot)
             DispatchQueue.main.async { done(made) }

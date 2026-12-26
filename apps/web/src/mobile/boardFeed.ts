@@ -59,6 +59,8 @@ export class BoardFeed {
     this.flush(true);
   }
   stop() { this.dead = true; }
+  /** Gehört dieses Stück noch dazu? Lehnt die Hülle eines ab, lehnt sie auch alle danach ab: Neu begonnen wird nur einmal. */
+  runs(patch: BoardPatch): boolean { return !this.dead && patch.feed === this.feed; }
   /** Bald: Mehrere Änderungen desselben Augenblicks gehen zusammen. */
   later() {
     if (this.due || !this.feed) return;
@@ -152,6 +154,21 @@ export class BoardHand {
       newID: () => { const id = this.next ?? globalThis.crypto.randomUUID().toLowerCase(); this.next = undefined; return id; },
       onOpenPage: (id) => { this.opened = true; options.onOpenPage(id); }, onOpenFile: (o) => { this.opened = true; options.onOpenFile(o); },
     });
+    this.ctl.subscribe(() => {
+      if (!session.readOnly) this.rescue();
+      // Ohne Leiste käme niemand mehr vom Lasso oder der Hand weg, und ein Tipp wählte nichts.
+      else if (this.ctl.tool !== "select") this.ctl.setTool("select");
+    });
+  }
+
+  /** Das Feld ging zu, ohne dass jemand den Text übernahm (Präsentieren, eine Sperre): Er kommt nach, sobald es geht. */
+  private rescue() {
+    const { draft, ctl, session } = this;
+    if (!draft?.of || ctl.editing) return;
+    this.draft = undefined;
+    if (draft.of.id !== undefined && !session.byID.has(draft.of.id)) return;
+    ctl.editing = draft.of;
+    this.write(draft.text, draft.height);
   }
 
   see(cam: BoardCam) {
@@ -221,6 +238,16 @@ export class BoardHand {
   }
   /** Das Board geht zu, auch mitten im Schreiben: Was dasteht, gilt. */
   leave() { if (this.draft && this.draft.of === this.ctl.editing && !this.session.readOnly) this.write(this.draft.text, this.draft.height); }
+
+  /** VoiceOver meint ein Objekt und keine Stelle: In seiner Mitte kann ein anderes darüber liegen. */
+  pick(id: string): BoardTap {
+    const { ctl } = this;
+    if (ctl.presenting !== undefined || !this.session.byID.has(id)) return "empty";
+    ctl.clearSelection();
+    ctl.selection = new Set([id]);
+    ctl.refresh();
+    return "chosen";
+  }
 
   /** `again`: der zweite Tipp eines Doppeltipps. Ob es einer ist, weiß die Hülle; hier zählt nur die Stelle. */
   tap(x: number, y: number, cam: BoardCam, again: boolean): BoardTap {

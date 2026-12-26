@@ -20,7 +20,7 @@ import { formDescription, formTitle, type FormAnswer, type PlaceAnswer } from ".
 import { rowTitle } from "../logic/rowTitle.js";
 import { storedDate } from "../logic/values.js";
 import { fitBounds, project, type Size, type Viewport } from "../map/geo.js";
-import { clustersIn, openPins, projectRows, regionOf, viewportOf, type Region } from "../map/pins.js";
+import { centerOf, clustersIn, openPins, projectRows, regionOf, viewportOf, type Region } from "../map/pins.js";
 import { mapRows } from "../map/rows.js";
 import { FilterEditor } from "../menus/FilterEditor.js";
 import { SortEditor } from "../menus/SortEditor.js";
@@ -42,7 +42,7 @@ export interface SystemPin { id: string; lat: number; lon: number; title: string
 export type SystemPlaceRow = Pick<SystemRow, "id" | "title" | "icon" | "detail">;
 export interface SystemMap {
   /** Wechselt `rev`, fährt die Karte dorthin. */
-  fit: { region: Region; rev: number }; pins: SystemPin[];
+  fit: { region: Region; rev: number }; pins: SystemPin[]; /** So viele Zeilen haben einen Ort, auch außerhalb des Bilds. */ placed: number;
   /** Was unten auf der Karte steht: die Zeile des Pins, die `index`-te von `count` an dieser Stelle. */
   picked?: { index: number; count: number; row: SystemRow };
   none: { count: number; rows: SystemPlaceRow[]; more: boolean; /** Der Ort lässt sich eintragen. */ add: boolean };
@@ -84,6 +84,8 @@ const WIDGET_CHART = 240;
 /** Bis die Hülle ihre Größe nennt, rechnet die Karte mit der eines kleinen iPhones. */
 const PHONE: Size = { width: 360, height: 480 };
 const nothing = () => undefined;
+/** Zählt jeden Weg einer Karte. Zwei Karten nacheinander dürfen nie dieselbe Zahl nennen, sonst bliebe die Hülle, wo die erste stand; auch nicht nach einem Neuladen. */
+let moves = Date.now();
 
 /** Eine Zeile unter einem Diagramm, an einem Pin oder in einem Widget: der Name und was die Ansicht zuerst zeigt. */
 function brief(engine: QueryEngine, db: Database, view: DatabaseView, row: Block, locked: boolean, date = cardProperties(view, db).find((p) => p.type === "date"), fields = 2): SystemRow {
@@ -140,18 +142,18 @@ function MapScreen(p: SystemViewProps): ReactNode {
   const [editing, setEditing] = useState<Block>();
   const anchor = useRef<HTMLSpanElement>(null);
   // Wie im Browser: Beim Öffnen passen alle Pins ins Bild, danach bleibt der Ausschnitt, auch wenn Zeilen dazukommen.
-  const [first] = useState(() => { const vp = fitBounds(located.map((l) => l.place), PHONE, { singleZoom: 11 }); return { vp, size: PHONE, fit: { region: regionOf(vp, PHONE), rev: 1 } }; });
+  const [first] = useState(() => { const vp = fitBounds(located.map((l) => l.place), PHONE, { singleZoom: 11 }); return { vp, size: PHONE, fit: { region: regionOf(vp, PHONE), rev: ++moves } }; });
   const at = p.place.map ?? first, pins = p.place.pins?.flatMap((id) => byID.get(id) ?? []) ?? [], index = Math.min(p.place.index ?? 0, Math.max(0, pins.length - 1)), shown = pins[index];
-  const go = (vp: Viewport, rest: Partial<SystemPlace> = {}) => p.onPlace({ ...p.place, ...rest, map: { vp, size: at.size, fit: { region: regionOf(vp, at.size), rev: at.fit.rev + 1 } } });
+  const go = (vp: Viewport, rest: Partial<SystemPlace> = {}) => p.onPlace({ ...p.place, ...rest, map: { vp, size: at.size, fit: { region: regionOf(vp, at.size), rev: ++moves } } });
   const groups = useMemo(() => clustersIn(projected, at.vp, at.size), [projected, at]);
   const idOf = (c: (typeof groups)[number]) => (c.items.length === 1 ? "" : "c:") + c.items[0]!.row.id;
   const row = useMemo(() => shown && brief(engine, db, p.view, shown.row, locked, undefined, 4), [engine, db, p.view, shown, locked, version]);
   const { pins: _, index: __, ...rest } = p.place;
   const map: SystemMap | undefined = prop && {
-    fit: at.fit,
+    fit: at.fit, placed: located.length,
     pins: groups.map((c) => {
-      const one = c.items.length === 1 ? c.items[0]! : undefined, lat = c.items.reduce((s, x) => s + x.place.lat, 0) / c.items.length, lon = c.items.reduce((s, x) => s + x.place.lon, 0) / c.items.length;
-      return { id: idOf(c), lat, lon, title: one ? rowTitle(one.row) : `${c.items.length} ${frame.noun[1]} here`, ...(one ? {} : { count: c.items.length }), ...(shown && c.items.some((x) => x.row.id === shown.row.id) ? { on: true as const } : {}) };
+      const one = c.items.length === 1 ? c.items[0]! : undefined;
+      return { id: idOf(c), ...centerOf(c.items), title: one ? rowTitle(one.row) : `${c.items.length} ${frame.noun[1]} here`, ...(one ? {} : { count: c.items.length }), ...(shown && c.items.some((x) => x.row.id === shown.row.id) ? { on: true as const } : {}) };
     }),
     ...(shown && row ? { picked: { index, count: pins.length, row } } : {}),
     none: { count: unlocated.length, rows: unlocated.slice(0, limit).map(({ row, label }) => { const { id, title, icon } = brief(engine, db, p.view, row, locked); return { id, title, ...(icon ? { icon } : {}), ...(label ? { detail: label } : {}) }; }), more: unlocated.length > limit, add: !locked },

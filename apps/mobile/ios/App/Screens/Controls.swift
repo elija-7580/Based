@@ -49,6 +49,7 @@ struct ShowMenu: View {
     let views: [ChoiceModel]
     /// Only the sign, where a name stands beside it already.
     var small = false
+    @Environment(\.seat) private var seat
 
     private var view: ChoiceModel? { views.first { $0.on == true } }
     private var open: ChoiceModel? { tabs.first { $0.id == tab } ?? tabs.first }
@@ -61,12 +62,12 @@ struct ShowMenu: View {
         if tabs.count > 1 || views.count > 1 {
             Menu {
                 if tabs.count > 1 {
-                    Picker("Show", selection: Binding(get: { open?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, "tab", $0) })) {
+                    Picker("Show", selection: Binding(get: { open?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, seat: seat, "tab", $0) })) {
                         ForEach(tabs) { entry($0) }
                     }
                 }
                 if !views.isEmpty {
-                    Picker("View", selection: Binding(get: { view?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, "view", $0) })) {
+                    Picker("View", selection: Binding(get: { view?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, seat: seat, "view", $0) })) {
                         ForEach(views) { entry($0) }
                     }
                 }
@@ -115,18 +116,19 @@ private struct ToolEntry: View {
     let store: ScreenStore
     let part: ScreenStore.Part
     let tool: ChoiceModel
+    @Environment(\.seat) private var seat
 
     var body: some View {
         if let choices = tool.choices, tool.many == true {
             Menu {
                 ForEach(choices) { choice in
-                    Toggle(choice.label, isOn: Binding(get: { choice.on == true }, set: { _ in Haptics.shared.play(.selection); store.act(part, "tool", tool.id, choice.id) }))
+                    Toggle(choice.label, isOn: Binding(get: { choice.on == true }, set: { _ in Haptics.shared.play(.selection); store.act(part, seat: seat, "tool", tool.id, choice.id) }))
                 }
             } label: { Label(tool.label, sign: tool.symbol ?? "circle") }
             .menuActionDismissBehavior(.disabled)
         } else if let choices = tool.choices {
             let chosen = choices.first { $0.on == true }
-            Picker(selection: Binding(get: { chosen?.id ?? "\u{0}" }, set: { Haptics.shared.play(.selection); store.act(part, "tool", tool.id, $0) })) {
+            Picker(selection: Binding(get: { chosen?.id ?? "\u{0}" }, set: { Haptics.shared.play(.selection); store.act(part, seat: seat, "tool", tool.id, $0) })) {
                 ForEach(choices) { Text($0.label).tag($0.id) }
             } label: {
                 Label(tool.label, sign: tool.symbol ?? "circle")
@@ -134,7 +136,7 @@ private struct ToolEntry: View {
             }
             .pickerStyle(.menu)
         } else {
-            Button { Haptics.shared.play(.soft); store.act(part, "tool", tool.id) } label: {
+            Button { Haptics.shared.play(.soft); store.act(part, seat: seat, "tool", tool.id) } label: {
                 Label(tool.label, sign: tool.symbol ?? "circle")
                 if tool.on == true { Text("On") }
             }
@@ -149,6 +151,7 @@ struct ScreenSearch: View {
     let prompt: String
     /// Takes the keyboard as soon as it stands there.
     var starts = true
+    @Environment(\.seat) private var seat
     @State private var words = ""
     @FocusState private var focused: Bool
 
@@ -160,6 +163,6 @@ struct ScreenSearch: View {
         }
         .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
         .onAppear { focused = starts }
-        .onChange(of: words) { store.act(part, "search", words) }
+        .onChange(of: words) { store.act(part, seat: seat, "search", words) }
     }
 }

@@ -10,7 +10,7 @@ import type { nativeRows, NativeAction, NativeHandlers, NativeLead, NativeRow } 
 export type NativeChart = SystemChart & { picked?: { id: string; title: string; rows: NativeRow[] } };
 export interface NativeMap {
   /** Wechselt `rev`, fährt die Karte dorthin; dazwischen gehört sie der Hand. Sie meldet mit `region`, wo sie steht. */
-  fit: { lat: number; lon: number; latSpan: number; lonSpan: number; rev: number }; pins: SystemPin[];
+  fit: { lat: number; lon: number; latSpan: number; lonSpan: number; rev: number }; pins: SystemPin[]; /** Es gibt Zeilen mit Ort, auch wenn gerade keine im Bild ist. */ placed?: true;
   picked?: { index: number; count: number; row: NativeRow };
   /** Zeilen ohne Ort. */
   none: { count: number; rows: NativeRow[]; more?: true };
@@ -36,6 +36,7 @@ function question(q: SystemQuestion): NativeQuestions["questions"][number] {
   const base = { id: q.id, title: q.label, ...(q.required ? { required: true as const } : {}), ...(q.help ? { help: q.help } : {}), ...(q.error ? { error: q.error } : {}) };
   const field = { id: q.id, label: q.label };
   if (q.parts) return { ...base, items: q.parts.map((x): NativeItem => ({ kind: "text", id: `${q.id}\n${x.id}`, label: x.label, value: x.text, placeholder: x.hint ?? x.label, ...(x.hint ? { keys: "number" as const, named: true as const } : {}) })) };
+  if (q.choices && !q.choices.length) return { ...base, items: [{ ...field, label: "", kind: "info", value: `There is nothing to choose from yet. Add options to “${q.label}” in the database first.` }] };
   if (q.choices && (q.type === "multiSelect" || q.choices.length <= ROWS)) return { ...base, options: { choices: q.choices, ...(q.type === "multiSelect" ? { many: true as const } : {}) }, items: [] };
   if (q.choices) return { ...base, items: [{ ...field, kind: "pick", value: q.choices.find((c) => c.on)?.id ?? "", choices: [{ id: "", label: "Choose an option" }, ...q.choices.map(({ id, label }) => ({ id, label }))] }] };
   if (q.type === "checkbox") return { ...base, items: [{ ...field, label: "Yes", kind: "toggle", on: q.on === true }] };
@@ -61,7 +62,7 @@ export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativ
   if (map) return {
     closed: false,
     model: { map: {
-      fit: { ...map.fit.region, rev: map.fit.rev }, pins: map.pins, ...(map.picked ? { picked: { ...map.picked, row: row(map.picked.row) } } : {}),
+      fit: { ...map.fit.region, rev: map.fit.rev }, pins: map.pins, ...(map.placed ? { placed: true as const } : {}), ...(map.picked ? { picked: { ...map.picked, row: row(map.picked.row) } } : {}),
       none: { count: map.none.count, rows: map.none.rows.map((r) => row(r, map.none.add ? [{ id: "locate", label: "Add location", symbol: "mappin.and.ellipse", edge: "trailing", quiet: true, run: () => map.onLocate(r.id) }] : [])), ...(map.none.more ? { more: true as const } : {}) },
     } },
     on: {

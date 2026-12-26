@@ -228,6 +228,8 @@ private struct ThingAudio: View {
     let things: PageThings
     private var player: ThingPlayer { things.player }
     private var mine: Bool { player.id == id }
+    private var label: String { things.parts[id] != nil ? "Loading" : mine && player.playing ? "Pause" : "Play" }
+    private var value: String { things.parts[id].map { $0 > 0 ? "\(thing.title), \(Int($0 * 100)) percent" : thing.title } ?? thing.title }
 
     var body: some View {
         HStack(spacing: ThingRoom.gap) {
@@ -239,7 +241,8 @@ private struct ThingAudio: View {
                 .frame(width: 44, height: 44).background(Palette.raised, in: Circle()).contentShape(Circle())
             }
             .buttonStyle(PressStyle())
-            .accessibilityLabel(mine && player.playing ? "Pause" : "Play").accessibilityValue(thing.title)
+            .disabled(things.parts[id] != nil)
+            .accessibilityLabel(label).accessibilityValue(value)
             VStack(alignment: .leading, spacing: 2) {
                 Text(thing.title).font(.subheadline.weight(.semibold)).lineLimit(ThingRoom.large ? 2 : 1)
                 if mine { scale } else if let detail = thing.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet).lineLimit(1) }
@@ -385,8 +388,9 @@ final class ThingPlayer {
     }
 
     private func watch(_ made: AVPlayer, _ item: AVPlayerItem) {
-        clock = made.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self] time in
-            MainActor.assumeIsolated { self?.tick(time) }
+        clock = made.addPeriodicTimeObserver(forInterval: CMTime(value: 1, timescale: 4), queue: .main) { [weak self, weak made] time in
+            // What was already on its way when the sound changed belongs to the one before.
+            MainActor.assumeIsolated { if let self, self.player === made { self.tick(time) } }
         }
         watches = [
             item.observe(\.status) { [weak self] _, _ in Task { @MainActor [weak self] in self?.check() } },
@@ -395,19 +399,22 @@ final class ThingPlayer {
         ]
         let center = NotificationCenter.default
         notes = [
-            center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.end() }
+            center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self, weak made] _ in
+                MainActor.assumeIsolated { if let self, self.player === made { self.end() } }
             },
             // A recording takes the microphone: what plays now would be on it.
             center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { if AVAudioSession.sharedInstance().category != .playback { self?.pause() } }
+            },
+            center.addObserver(forName: RecordingStatus.live, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.makeWay() }
             }
         ]
     }
 
     private func tick(_ time: CMTime) {
         measure()
-        if !held, time.isNumeric { at = min(time.seconds, max(length, time.seconds)) }
+        if !held, time.isNumeric { at = length > 0 ? min(max(0, time.seconds), length) : max(0, time.seconds) }
     }
 
     private func measure() {
@@ -430,7 +437,18 @@ final class ThingPlayer {
         ThingSound.end()
     }
 
-    func pause() { player?.pause() }
+    /// Paused by hand. What others played may go on meanwhile.
+    func pause() {
+        guard let player else { return }
+        player.pause()
+        ThingSound.end()
+    }
+
+    /// A voice note records: silent at once, and hands off the sound it uses now.
+    private func makeWay() {
+        player?.pause()
+        ThingSound.leave()
+    }
 
     func resume() {
         ThingSound.begin()
@@ -472,15 +490,22 @@ final class ThingPlayer {
 /// Loud also when the phone is set to silent: the tap asked for it. What others play goes on afterwards.
 @MainActor
 private enum ThingSound {
+    /// We took the sound and have not given it back.
+    private static var ours = false
+
     static func begin() {
+        ours = true
         try? AVAudioSession.sharedInstance().setCategory(.playback)
         try? AVAudioSession.sharedInstance().setActive(true)
     }
     static func end() {
+        guard ours else { return }
+        ours = false
         // Somebody records by now: the sound is theirs.
         guard AVAudioSession.sharedInstance().category == .playback else { return }
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
+    static func leave() { ours = false }
 }
 
 // MARK: Files
@@ -499,20 +524,25 @@ enum ThingFiles {
     /// An empty file of that name. Only the last part of a name counts, and never a hidden one.
     static func make(_ name: String, _ type: String) throws -> URL {
         let last = name.components(separatedBy: CharacterSet(charactersIn: "/\\:").union(.controlCharacters)).last { !$0.isEmpty } ?? ""
-        let safe = String(last.drop { $0 == "." }.suffix(120))
-        var url = try folder().appendingPathComponent(safe.isEmpty ? "File" : safe)
+        // A folder takes names of 255 bytes, and an emoji alone may have 25. The end stays: it says what it is.
+        var safe = last.suffix(200)
+        while safe.utf8.count > 200 { safe = safe.dropFirst() }
+        safe = safe.drop { $0 == "." }
+        var url = try folder().appendingPathComponent(safe.isEmpty ? "File" : String(safe))
         // iOS tells by the ending what it is.
         if url.pathExtension.isEmpty, let ending = UTType(mimeType: type)?.preferredFilenameExtension { url.appendPathExtension(ending) }
-        try Data().write(to: url, options: .completeFileProtectionUnlessOpen)
+        do { try Data().write(to: url, options: .completeFileProtectionUnlessOpen) } catch { remove(url); throw error }
         return url
     }
 
-    static func add(_ text: String, to url: URL) throws {
+    /// Says how much it was.
+    static func add(_ text: String, to url: URL) throws -> Int {
         guard let data = Data(base64Encoded: text) else { throw ThingFault(text: "This file could not be read.") }
         let handle = try FileHandle(forWritingTo: url)
         defer { try? handle.close() }
         try handle.seekToEnd()
         try handle.write(contentsOf: data)
+        return data.count
     }
 
     static func read(_ url: URL, at: Int) throws -> (text: String, count: Int) {
@@ -523,13 +553,47 @@ enum ThingFiles {
         return (data.base64EncodedString(), data.count)
     }
 
-    /// iOS takes a picked file away as soon as it was handed over.
-    static func keep(_ url: URL) -> URL? {
+    /// iOS takes a picked file away as soon as it was handed over. `ours`: it is a copy made for us and may be moved, which costs nothing.
+    static func keep(_ url: URL, ours: Bool = false) -> URL? {
+        let files = FileManager.default
         guard let place = try? folder().appendingPathComponent(url.lastPathComponent) else { return nil }
-        do { try FileManager.default.copyItem(at: url, to: place); return place } catch { return nil }
+        if ours, (try? files.moveItem(at: url, to: place)) != nil { return place }
+        do { try files.copyItem(at: url, to: place); return place } catch { remove(place); return nil }
+    }
+
+    /// A picture the workspace painted, on paper, as a file.
+    static func picture(_ text: String, _ name: String, on paper: UIColor) -> URL? {
+        guard let data = Data(base64Encoded: text), let image = UIImage(data: data), let file = try? make(name + ".png", "image/png") else { return nil }
+        let shape = UIGraphicsImageRendererFormat()
+        shape.scale = 1
+        let edge: CGFloat = 60, size = CGSize(width: image.size.width + edge * 2, height: image.size.height + edge * 2)
+        let made = UIGraphicsImageRenderer(size: size, format: shape).pngData { context in
+            paper.setFill()
+            context.fill(CGRect(origin: .zero, size: size))
+            image.draw(at: CGPoint(x: edge, y: edge))
+        }
+        do { try made.write(to: file); return file } catch { remove(file); return nil }
     }
 
     static func remove(_ url: URL) { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+}
+
+/// A file lent to the window that shows it. It goes with the window, however that was closed, and also when it never opened.
+@MainActor
+private final class ThingLoan: NSObject, QLPreviewControllerDataSource {
+    private static var key: UInt8 = 0
+    private let file: URL
+
+    init(_ file: URL, to window: UIViewController) {
+        self.file = file
+        super.init()
+        objc_setAssociatedObject(window, &Self.key, self, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+    }
+
+    deinit { ThingFiles.remove(file) }
+
+    func numberOfPreviewItems(in controller: QLPreviewController) -> Int { 1 }
+    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { file as NSURL }
 }
 
 // MARK: The cards of a page
@@ -542,17 +606,34 @@ final class PageThings: NSObject {
     let player = ThingPlayer()
     /// Files on their way, by block: how much has arrived.
     private(set) var parts: [String: Double] = [:]
-    private struct Held { let thing: PageLine.Thing; let size: CGSize; let type: CGFloat; let view: UIView & UIContentView }
+    /// The text view owns the cards, and they hold us. Held here as well, a page once seen would never go.
+    private struct Held { let thing: PageLine.Thing; let size: CGSize; let type: CGFloat; weak var view: (UIView & UIContentView)? }
     @ObservationIgnored private var cards: [String: Held] = [:]
-    /// The file somebody is looking at.
-    @ObservationIgnored private var shown: URL?
-    /// The block a file is being chosen for.
-    @ObservationIgnored private var picking: (id: String, kind: String)?
+    /// Taps the workspace has not answered yet.
+    @ObservationIgnored private var asked: Set<String> = []
+    /// Which sound and which file was wanted last. A slower one that comes later is no longer meant.
+    @ObservationIgnored private var turns: [String: Int] = [:]
+    /// Windows that wait until another one has closed.
+    private struct Waiting { let window: UIViewController; let stays: Bool; let opened: (() -> Void)? }
+    @ObservationIgnored private var line: [Waiting] = []
+    /// The block a file is being chosen for, by picker.
+    @ObservationIgnored private var picking: [ObjectIdentifier: (id: String, kind: String)] = [:]
 
     init(store: ScreenStore) {
         self.store = store
         super.init()
         player.failed = { [weak self] in self?.say("This can’t be played on this iPhone.") }
+    }
+
+    deinit {
+        let player = player
+        Task { @MainActor in player.stop() }
+    }
+
+    /// Hidden means that another screen lies above.
+    private var visible: Bool {
+        guard let view = screen?.viewIfLoaded else { return false }
+        return view.window != nil && !view.isHidden
     }
 
     // MARK: Place
@@ -578,20 +659,20 @@ final class PageThings: NSObject {
             return true
         }
         for (id, card) in cards where !seen.contains(id) {
-            card.view.removeFromSuperview()
+            card.view?.removeFromSuperview()
             cards[id] = nil
         }
-        field.cards = cards.values.map { $0.view }
+        field.cards = cards.values.compactMap { $0.view }
     }
 
     private func card(_ id: String, _ thing: PageLine.Thing, _ size: CGSize, _ type: CGFloat, _ field: PageField) -> UIView {
-        let old = cards[id]
-        if let old, old.thing == thing, old.size == size, old.type == type { return old.view }
+        let old = cards[id], held = old?.view
+        if let old, let held, old.thing == thing, old.size == size, old.type == type { return held }
         let look = UIHostingConfiguration { ThingView(id: id, thing: thing, things: self, size: size) }.margins(.all, 0)
-        if let old {
-            old.view.configuration = look
-            cards[id] = Held(thing: thing, size: size, type: type, view: old.view)
-            return old.view
+        if let held {
+            held.configuration = look
+            cards[id] = Held(thing: thing, size: size, type: type, view: held)
+            return held
         }
         let made = look.makeContentView()
         made.backgroundColor = .clear
@@ -600,19 +681,26 @@ final class PageThings: NSObject {
         return made
     }
 
-    /// Another screen is open: nothing plays where nobody sees it.
-    func leave() { player.stop() }
+    /// Another screen is open: nothing plays or opens where nobody sees it. Only what was said still waits to be read.
+    func leave() {
+        player.stop()
+        line.removeAll { !$0.stays }
+    }
 
     // MARK: Taps
 
     func act(_ id: String, _ what: String, _ value: String? = nil, stays: Bool = false) {
-        guard let screen, parts[id] == nil else { return }
+        // The same tap again while the first is on its way is no second one.
+        let tap = [id, what, value ?? ""].joined(separator: "\n")
+        guard let screen, parts[id] == nil, !asked.contains(tap) else { return }
         Haptics.shared.play(what == "delete" ? .medium : .soft)
         if what == "tap", player.id == id, player.playing { player.pause(); return }
         if !stays { screen.view.endEditing(true) }
         var values: [Any] = [id, what]
         if let value { values.append(value) }
-        store.call(ScreenStore.Part.page.rawValue, "thing", values) { [weak self] answer in
+        asked.insert(tap)
+        store.call(ScreenStore.Part.page.rawValue, "thing", values, seat: screen.doc.id) { [weak self] answer in
+            self?.asked.remove(tap)
             guard let errand = BarsController.decode(ThingErrand.self, answer) else { Haptics.shared.play(.error); return }
             self?.run(errand, of: id, far: what == "row")
         }
@@ -621,7 +709,7 @@ final class PageThings: NSObject {
     /// A tap on a meeting. Who writes notes while it records keeps the keyboard.
     func talk(_ id: String, _ what: String, _ value: String?) {
         if what == "write" { Haptics.shared.play(.soft); screen?.write(id); return }
-        if what == "start" || what == "play" { player.pause() }
+        if what == "start" || what == "play" { turn("sound"); player.pause() }
         act(id, what, value, stays: ["pause", "resume", "stop", "play", "hush"].contains(what))
     }
 
@@ -629,6 +717,8 @@ final class PageThings: NSObject {
         if let text = errand.say { say(text) }
         if let line = errand.to { reveal(line, always: far) }
         if let address = errand.open, let url = URL(string: address) { screen?.follow(url) }
+        // The answer took its time, and somebody went on.
+        guard visible else { return }
         if let kind = errand.pick { pick(kind, for: id) }
         if let source = errand.image { enlarge(source, errand.name ?? "Picture") }
         if let page = errand.html { present(UINavigationController(rootViewController: ThingPage(html: page, name: errand.name ?? "HTML") { [weak self] in self?.screen?.follow($0) })) }
@@ -639,62 +729,96 @@ final class PageThings: NSObject {
         Haptics.shared.play(.warning)
         let note = UIAlertController(title: text, message: nil, preferredStyle: .alert)
         note.addAction(UIAlertAction(title: "OK", style: .default))
-        present(note)
+        present(note, stays: true)
     }
 
-    /// In the look that was chosen in Settings, not the one of iOS.
-    private func present(_ next: UIViewController, again: Bool = true) {
+    /// In the look that was chosen in Settings, not the one of iOS. While something else is open it waits until that has
+    /// closed. `stays`: worth reading on another screen too.
+    private func present(_ next: UIViewController, stays: Bool = false, opened: (() -> Void)? = nil) {
         guard let screen, screen.view.window != nil else { return }
-        guard screen.presentedViewController == nil else {
-            // What was open is just closing.
-            if again { Task { [weak self] in try? await Task.sleep(for: .milliseconds(700)); self?.present(next, again: false) } }
-            return
-        }
         next.overrideUserInterfaceStyle = screen.view.window?.rootViewController?.overrideUserInterfaceStyle ?? .unspecified
-        screen.present(next, animated: true)
+        line.append(Waiting(window: next, stays: stays, opened: opened))
+        if line.count == 1 { advance() }
+    }
+
+    private func advance() {
+        while let next = line.first {
+            guard let screen, screen.view.window != nil else { line = []; return }
+            if !next.stays, !visible { line.removeFirst(); continue }
+            guard screen.presentedViewController == nil else {
+                // iOS does not say when it closes.
+                Task { [weak self] in try? await Task.sleep(for: .milliseconds(150)); self?.advance() }
+                return
+            }
+            line.removeFirst()
+            screen.present(next.window, animated: true, completion: next.opened)
+        }
     }
 
     // MARK: Show and play
 
+    @discardableResult private func turn(_ lane: String) -> Int {
+        let next = (turns[lane] ?? 0) + 1
+        turns[lane] = next
+        return next
+    }
+
     private func show(_ kind: String, _ address: String?, _ id: String) {
+        let lane = kind == "file" ? "file" : "sound", mine = turn(lane)
         if kind == "audio", player.id == id { player.resume(); return }
         if let address {
             guard let url = URL(string: address) else { say("This address can’t be opened."); return }
-            if kind == "audio" { player.play(id, url, temporary: false) } else { film(url) }
+            if kind == "audio" { player.play(id, url, temporary: false) } else { film(url, temporary: false) }
             return
         }
         Task { [weak self] in
             guard let self else { return }
             do {
-                let file = try await self.fetch(id)
-                // Somebody went on in the meantime.
-                guard let screen = self.screen, screen.view.window != nil, !screen.view.isHidden else { ThingFiles.remove(file); return }
+                let file = try await self.fetch(id, while: { self.visible && self.turns[lane] == mine })
+                var may: Bool? = true
+                // A recording may have begun while it was loading. It must not hear this.
+                if lane == "sound" { may = await self.ask("sounds", []) as? Bool }
+                guard may == true, self.visible, self.turns[lane] == mine else {
+                    ThingFiles.remove(file)
+                    if may == false { self.say("Stop the recording first. Then this plays.") }
+                    return
+                }
                 if kind == "audio" { self.player.play(id, file, temporary: true) }
-                else if kind == "video" { self.film(file); self.hold(file) }
+                else if kind == "video" { self.film(file, temporary: true) }
                 else { self.look(at: file) }
+            } catch is CancellationError {
+                // Somebody went on in the meantime.
             } catch {
                 self.say((error as? ThingFault)?.text ?? "This file could not be opened.")
             }
         }
     }
 
-    /// Piece by piece into a file, so not even a long film has to fit into the memory as one text.
-    private func fetch(_ id: String) async throws -> URL {
+    /// Piece by piece into a file, so not even a long film has to fit into the memory as one text. What is not whole counts as nothing.
+    private func fetch(_ id: String, while wanted: () -> Bool) async throws -> URL {
         parts[id] = 0
         defer { parts[id] = nil }
         var at = 0
         var place: URL?
+        let broken = ThingFault(text: "This file could not be loaded.")
         do {
             while true {
-                guard let said = await ask("file", [id, at]) as? [String: Any] else { throw ThingFault(text: "This file could not be loaded.") }
+                let answer = await ask("file", [id, at])
+                guard wanted() else { throw CancellationError() }
+                guard let said = answer as? [String: Any] else { throw broken }
                 if let text = said["error"] as? String { throw ThingFault(text: text) }
-                guard let name = said["name"] as? String, let data = said["data"] as? String else { throw ThingFault(text: "This file could not be loaded.") }
+                guard let name = said["name"] as? String, let data = said["data"] as? String else { throw broken }
                 let url = try place ?? ThingFiles.make(name, said["type"] as? String ?? "")
                 place = url
-                try await Task.detached(priority: .userInitiated) { try ThingFiles.add(data, to: url) }.value
-                guard let next = (said["next"] as? NSNumber)?.intValue, next > at else { return url }
-                at = next
-                if let size = (said["size"] as? NSNumber)?.doubleValue, size > 0 { parts[id] = Double(at) / size }
+                let count = try await Task.detached(priority: .userInitiated) { try ThingFiles.add(data, to: url) }.value
+                let size = (said["size"] as? NSNumber)?.intValue
+                at += count
+                guard let next = (said["next"] as? NSNumber)?.intValue else {
+                    if let size, size != at { throw broken }
+                    return url
+                }
+                guard count > 0, next == at else { throw broken }
+                if let size, size > 0 { parts[id] = Double(at) / Double(size) }
             }
         } catch {
             if let place { ThingFiles.remove(place) }
@@ -703,57 +827,50 @@ final class PageThings: NSObject {
     }
 
     private func ask(_ name: String, _ values: [Any]) async -> Any? {
-        await withCheckedContinuation { (done: CheckedContinuation<Any?, Never>) in
-            store.call(ScreenStore.Part.page.rawValue, name, values) { done.resume(returning: $0) }
+        guard let page = screen?.doc.id else { return nil }
+        return await withCheckedContinuation { (done: CheckedContinuation<Any?, Never>) in
+            store.call(ScreenStore.Part.page.rawValue, name, values, seat: page) { done.resume(returning: $0) }
         }
     }
 
-    private func film(_ url: URL) {
+    private func film(_ url: URL, temporary: Bool) {
         player.stop()
-        ThingSound.begin()
-        let next = AVPlayerViewController(), made = AVPlayer(url: url)
-        next.player = made
+        let next = AVPlayerViewController()
+        next.player = AVPlayer(url: url)
         next.allowsPictureInPicturePlayback = false
         next.delegate = self
-        present(next)
-        made.play()
+        if temporary { _ = ThingLoan(url, to: next) }
+        // It plays once it can be seen, or nobody could stop it.
+        present(next, opened: { [weak next] in
+            guard let next, next.presentingViewController != nil else { return }
+            ThingSound.begin()
+            next.player?.play()
+        })
     }
 
     private func look(at file: URL) {
-        hold(file)
         let next = QLPreviewController()
-        next.dataSource = self
-        next.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self, weak next] _ in
-            next?.dismiss(animated: true) { self?.hold(nil) }
-        })
+        let loan = ThingLoan(file, to: next)
+        next.dataSource = loan
+        next.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak next] _ in next?.dismiss(animated: true) })
         // By itself iOS 26 shows a picture on black and without a single button. In a bar it keeps them, and the paper.
         let frame = UINavigationController(rootViewController: next)
         frame.modalPresentationStyle = .fullScreen
         present(frame)
     }
 
-    /// Only one file is open at a time. The last one goes.
-    private func hold(_ file: URL?) {
-        if let shown { ThingFiles.remove(shown) }
-        shown = file
-    }
-
     /// A diagram as large as it is, on the paper of the page: its colours are made for that.
     private func enlarge(_ source: String, _ name: String) {
         guard let screen else { return }
         let paper = Palette.paperColor.resolvedColor(with: screen.traitCollection)
-        store.call(ScreenStore.Part.page.rawValue, "image", [source]) { [weak self] value in
-            guard let text = value as? String, let data = Data(base64Encoded: text), let image = UIImage(data: data), let file = try? ThingFiles.make(name + ".png", "image/png") else { self?.say("This picture could not be opened."); return }
-            let shape = UIGraphicsImageRendererFormat()
-            shape.scale = 1
-            let edge: CGFloat = 60, size = CGSize(width: image.size.width + edge * 2, height: image.size.height + edge * 2)
-            let made = UIGraphicsImageRenderer(size: size, format: shape).pngData { context in
-                paper.setFill()
-                context.fill(CGRect(origin: .zero, size: size))
-                image.draw(at: CGPoint(x: edge, y: edge))
+        Task { [weak self] in
+            let text = await self?.ask("image", [source]) as? String
+            let file = await Task.detached(priority: .userInitiated) { text.flatMap { ThingFiles.picture($0, name, on: paper) } }.value
+            guard let self, self.visible else {
+                if let file { ThingFiles.remove(file) }
+                return
             }
-            try? made.write(to: file)
-            self?.look(at: file)
+            if let file { self.look(at: file) } else { self.say("This picture could not be opened.") }
         }
     }
 
@@ -785,12 +902,11 @@ final class PageThings: NSObject {
     // MARK: Choose
 
     private func pick(_ kind: String, for id: String) {
-        picking = (id, kind)
-        guard kind == "image" || kind == "video" else { files(kind); return }
+        guard kind == "image" || kind == "video" else { files(kind, for: id); return }
         let ask = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
-        ask.addAction(UIAlertAction(title: "Photo Library", style: .default) { [weak self] _ in self?.photos(kind) })
-        ask.addAction(UIAlertAction(title: "Choose File", style: .default) { [weak self] _ in self?.files(kind) })
-        ask.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.picking = nil })
+        ask.addAction(UIAlertAction(title: "Photo Library", style: .default) { [weak self] _ in self?.photos(kind, for: id) })
+        ask.addAction(UIAlertAction(title: "Choose File", style: .default) { [weak self] _ in self?.files(kind, for: id) })
+        ask.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         // Where there is room it hangs at its card.
         let card = cards[id]?.view ?? screen?.view
         ask.popoverPresentationController?.sourceView = card
@@ -798,20 +914,22 @@ final class PageThings: NSObject {
         present(ask)
     }
 
-    private func photos(_ kind: String) {
+    private func photos(_ kind: String, for id: String) {
         var setup = PHPickerConfiguration()
         setup.filter = kind == "video" ? .videos : .images
         // Every device has to be able to show it, not only an iPhone.
         setup.preferredAssetRepresentationMode = .compatible
         let next = PHPickerViewController(configuration: setup)
         next.delegate = self
+        picking[ObjectIdentifier(next)] = (id, kind)
         present(next)
     }
 
-    private func files(_ kind: String) {
+    private func files(_ kind: String, for id: String) {
         let type: UTType = switch kind { case "image": .image; case "video": .movie; case "audio": .audio; case "pdf": .pdf; default: .item }
         let next = UIDocumentPickerViewController(forOpeningContentTypes: [type], asCopy: true)
         next.delegate = self
+        picking[ObjectIdentifier(next)] = (id, kind)
         present(next)
     }
 
@@ -822,8 +940,9 @@ final class PageThings: NSObject {
             defer { ThingFiles.remove(file) }
             guard let self else { return }
             do {
-                let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                let name = file.lastPathComponent, type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
+                let name = file.lastPathComponent
+                guard let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw ThingFault(text: "“\(name)” could not be read.") }
+                let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
                 try self.answered(await self.ask("take", [id, name, type, size, 0, ""]), name)
                 var at = 0
                 while at < size {
@@ -849,18 +968,12 @@ final class PageThings: NSObject {
     }
 }
 
-extension PageThings: QLPreviewControllerDataSource {
-    func numberOfPreviewItems(in controller: QLPreviewController) -> Int { shown == nil ? 0 : 1 }
-    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { (shown ?? FileManager.default.temporaryDirectory) as NSURL }
-}
-
 extension PageThings: @preconcurrency AVPlayerViewControllerDelegate {
     func playerViewController(_ playerViewController: AVPlayerViewController, willEndFullScreenPresentationWithAnimationCoordinator coordinator: any UIViewControllerTransitionCoordinator) {
-        coordinator.animate(alongsideTransition: nil) { [weak self, weak playerViewController] context in
+        coordinator.animate(alongsideTransition: nil) { [weak playerViewController] context in
             guard !context.isCancelled else { return }
             playerViewController?.player?.pause()
             playerViewController?.player = nil
-            self?.hold(nil)
             ThingSound.end()
         }
     }
@@ -869,29 +982,28 @@ extension PageThings: @preconcurrency AVPlayerViewControllerDelegate {
 extension PageThings: PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
     func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
         picker.dismiss(animated: true)
-        let wanted = picking
-        picking = nil
-        guard let wanted, let photo = results.first?.itemProvider else { return }
+        guard let wanted = picking.removeValue(forKey: ObjectIdentifier(picker)), let photo = results.first?.itemProvider else { return }
         let id = wanted.id, type: UTType = wanted.kind == "video" ? .movie : .image
         // From iCloud this takes a while.
         parts[id] = 0
         _ = photo.loadFileRepresentation(forTypeIdentifier: type.identifier) { [weak self] url, _ in
             let file = url.flatMap { ThingFiles.keep($0) }
             Task { @MainActor [weak self] in
-                self?.parts[id] = nil
-                if let file { self?.send(file, to: id) } else { self?.say("This photo could not be loaded.") }
+                guard let self else {
+                    if let file { ThingFiles.remove(file) }
+                    return
+                }
+                self.parts[id] = nil
+                if let file { self.send(file, to: id) } else { self.say("This photo could not be loaded.") }
             }
         }
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
-        let wanted = picking
-        picking = nil
-        guard let wanted, let url = urls.first else { return }
-        guard let file = ThingFiles.keep(url) else { say("This file could not be read."); return }
-        try? FileManager.default.removeItem(at: url)
+        guard let wanted = picking.removeValue(forKey: ObjectIdentifier(controller)), let url = urls.first else { return }
+        guard let file = ThingFiles.keep(url, ours: true) else { say("This file could not be read."); return }
         send(file, to: wanted.id)
     }
 
-    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { picking = nil }
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) { picking[ObjectIdentifier(controller)] = nil }
 }

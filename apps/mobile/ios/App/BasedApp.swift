@@ -76,7 +76,11 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     private let status = UIStackView()
     /// The table of the first start, from the first frame until the first question stands on it.
     private var table: UIView?
+    /// The figure above the status. While the table lies here, it has one of its own.
+    private var figure: UIView?
     private var opening: Task<Void, Never>?
+    /// Counts the pages that began to load. The table is only taken away for the one it was meant for.
+    private var loads = 0
 
     /// Tables are light in the dark too.
     override var preferredStatusBarStyle: UIStatusBarStyle { table != nil || bars.isStarting ? .darkContent : .default }
@@ -127,6 +131,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         view.addSubview(status)
         // On the table the figure is there already, and its paper is light.
         figure.isHidden = tone != nil
+        self.figure = figure
         status.overrideUserInterfaceStyle = tone == nil ? .unspecified : .light
         NSLayoutConstraint.activate([
             status.centerYAnchor.constraint(equalTo: view.centerYAnchor),
@@ -157,12 +162,17 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
     private func settle() {
         defer { setNeedsStatusBarAppearanceUpdate() }
         guard let table else { return }
-        if bars.isStarting { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.clear() } }
+        if bars.isStarting { clear(in: 0.25) }
         else if bars.isPlaced { clear() } else {
             // Bars without a place yet: the tour is still being read, and its table lies here.
             view.bringSubviewToFront(table)
             view.bringSubviewToFront(status)
         }
+    }
+
+    private func clear(in time: TimeInterval) {
+        let load = loads
+        DispatchQueue.main.asyncAfter(deadline: .now() + time) { [weak self] in if self?.loads == load { self?.clear() } }
     }
 
     private func clear() {
@@ -174,6 +184,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
             child.removeFromParent()
         }
         status.overrideUserInterfaceStyle = .unspecified
+        figure?.isHidden = false
         status.isHidden = !browser.isHidden
         setNeedsStatusBarAppearanceUpdate()
     }
@@ -238,6 +249,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
 
     private func failed() {
         opening?.cancel()
+        loads += 1
         inbox.enabled = false
         bars.enabled = false
         bars.remove()
@@ -254,7 +266,10 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         view.bringSubviewToFront(status)
     }
 
-    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) { bars.pageReset() }
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        loads += 1
+        bars.pageReset()
+    }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         inbox.pageReset()
@@ -262,7 +277,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         browser.isHidden = false
         status.isHidden = true
         // Whatever comes, comes soon. On a device where the workspace draws its start itself nothing would ever say so.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.clear() }
+        clear(in: 2)
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
@@ -331,9 +346,25 @@ extension BasedViewController: WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
-        // A sheet of SwiftUI may be open, and only the topmost one can show another.
-        var top: UIViewController = self
-        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+        Task { [weak self] in
+            guard let top = await self?.free() else { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()); return }
+            Self.share(url, over: top)
+        }
+    }
+
+    /// Who can show something now. A sheet of SwiftUI may be open, and only the topmost one can show another. While one is
+    /// still closing iOS refuses the next without a word, so this waits a moment for it.
+    private func free() async -> UIViewController? {
+        for _ in 0..<30 {
+            var top: UIViewController = self
+            while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
+            if top.presentedViewController == nil, !top.isBeingPresented, top.viewIfLoaded?.window != nil { return top }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        return nil
+    }
+
+    private static func share(_ url: URL, over top: UIViewController) {
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         sheet.popoverPresentationController?.sourceView = top.view
         sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
@@ -350,6 +381,6 @@ extension BasedViewController: WKDownloadDelegate {
         guard (error as NSError).code != NSURLErrorCancelled else { return }
         let alert = UIAlertController(title: "Couldn’t export the file", message: "Check the available storage and try again.", preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "OK", style: .default))
-        present(alert, animated: true)
+        Task { [weak self] in await self?.free()?.present(alert, animated: true) }
     }
 }

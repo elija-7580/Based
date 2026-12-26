@@ -3,7 +3,7 @@
 //
 // Whiteboard-Seite in der iPhone-App (BoardScreen.swift, BoardField.swift). Hier steht, was die Leisten zeigen: dieselben
 // Werkzeuge, Farben und Befehle wie in BoardView.tsx. Was auf der Fläche liegt, schickt boardFeed.ts daneben her.
-import { boardPagesWithoutCard, insertBoardPageCards, isShape, type WorkspaceStore } from "@based/core";
+import { boardPagesWithoutCard, insertBoardPageCards, isShape, pageFormat, type WorkspaceStore } from "@based/core";
 import {
   BOARD_TOOLS, boardCameras, boardInks, BoardPdfCache, BoardSession, BoardTextCache, boardTaskAt, COLOR_NAMES, FILL_COLORS, HIGHLIGHT_WIDTHS, highlightPalette, isEditTool, LINE_SHAPES, loadPresets,
   namedTheme, PDF_SOURCE, PEN_COLORS, PEN_WIDTHS, PRESETS_MAX, readBoardFiles, readBoardTheme, ROW_LABEL, samePreset, saveBoardFile, shellFonts, STROKE_COLORS, storePresets, watchAppearance, WIDTH_NAMES,
@@ -24,7 +24,7 @@ export interface NativeBoardModel {
   /** Zeichenwerkzeug: Farben, Stärken (Welt-px), gemerkte Stifte. */
   pen?: { color: string; ink: string; width: number; colors: NativeInk[]; widths: { id: number; label: string; size: number }[]; saved: { id: number; label: string; ink: string; width: number; marker?: true; on?: true }[]; saves?: true; snap?: boolean };
   /** Auswahl: Farbreihen und was sich mit ihr tun lässt. */
-  chosen?: { title: string; rows: { id: string; label: string; colors: NativeInk[] }[]; actions: NativeAction[] };
+  chosen?: { /** Wechselt mit der Auswahl und kommt mit jedem Befehl für sie zurück. */ key: number; title: string; rows: { id: string; label: string; colors: NativeInk[] }[]; actions: NativeAction[] };
   undo?: true; redo?: true; /** So viele Folien (Frames) gibt es. */ slides?: number; present?: { at: number; of: number; title: string };
   edit?: ReturnType<typeof editOf>; /** Wechselt `rev`, fährt die Hülle dorthin. */ look?: { x: number; y: number; zoom: number; rev: number };
   /** Dateien, die gerade in den Speicher gehen. */ busy?: number;
@@ -97,6 +97,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
   const [busy, setBusy] = useState(0);
   const feed = useRef<BoardFeed | undefined>(undefined), pdf = useRef<BoardPdfCache | undefined>(undefined);
   const edits = useRef<{ of: typeof ctl.editing; key: number }>({ of: undefined, key: 0 });
+  const picks = useRef<{ of: typeof ctl.selection; key: number }>({ of: ctl.selection, key: 1 });
   /** Die Kamera, die die Hülle hat. Steht der Controller woanders, soll sie dorthin fahren. */
   const seen = useRef<string>(undefined), look = useRef<NativeBoardModel["look"]>(undefined);
   const taking = useRef<{ name: string; type: string; size: number; at: number; parts: Uint8Array<ArrayBuffer>[] }>(undefined);
@@ -114,7 +115,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       page: pageID, theme: () => { if (!theme) read(); return theme!; }, inks: () => { if (!raw) read(); return { colors: hexes(boardInks(raw!)), dark: raw!.dark }; },
       words: { text: texts.get, title: (id) => nameOf(id) },
       // Die Hülle hat den Anschluss verloren (neu geladen, weggeräumt): noch einmal von vorn. Kennt sie Boards gar nicht, zeigt es das Web.
-      send: (patch: BoardPatch) => sendPart("objects", patch, () => { if (!alive || feed.current !== made) return; if (++failed > 2) web(); else if (patch.first) window.setTimeout(() => alive && made.start(), 200); else made.start(); }),
+      send: (patch: BoardPatch) => sendPart("objects", patch, () => { if (!alive || feed.current !== made || !made.runs(patch)) return; if (++failed > 2) web(); else if (patch.first) window.setTimeout(() => alive && made.start(), 200); else made.start(); }),
     });
     feed.current = made;
     pdf.current = new BoardPdfCache(files, () => undefined);
@@ -139,6 +140,9 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
   useEffect(() => { feed.current?.later(); }, [titles]);
 
   if (edits.current.of !== ctl.editing) edits.current = { of: ctl.editing, key: edits.current.key + 1 };
+  if (picks.current.of !== ctl.selection) picks.current = { of: ctl.selection, key: picks.current.key + 1 };
+  /** Gilt ein Befehl noch der Auswahl, zu der er dastand? */
+  const meant = (key?: number) => key === undefined || (key === picks.current.key && picks.current.of === ctl.selection);
   const edit = editOf(ctl, edits.current.key), locked = session.readOnly, size = ctl.selection.size;
   const drawing = ctl.tool === "pen" || ctl.tool === "highlighter", now = presetOf(ctl), marker = ctl.tool === "highlighter";
   const slides = ctl.slides(), files = assets();
@@ -175,7 +179,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       ...(presets.length < PRESETS_MAX && !presets.some((s) => samePreset(s, now)) ? { saves: true as const } : {}), ...(marker ? {} : { snap: ctl.snapShapes }),
     } } : {}),
     ...(size && !ctl.editing && ctl.presenting === undefined && (ctl.tool === "select" || locked) ? { chosen: {
-      title: size === 1 ? "1 object" : `${size} objects`,
+      key: picks.current.key, title: size === 1 ? "1 object" : `${size} objects`,
       rows: locked ? [] : ctl.colorRows().map((row) => ({ id: row, label: ROW_LABEL[row], colors: colorsOf(row).map((c) => ({ id: c, label: COLOR_NAMES[c] ?? c, ink: inkOf(row, c), ...(ctl.selectionColor(row) === c ? { on: true as const } : {}) })) })),
       actions: actions.map(({ run: _, ...a }) => a),
     } } : {}),
@@ -190,19 +194,28 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       if (ctl.presenting === undefined) seen.current = at();
     },
     fit: () => { ctl.fit(); ctl.refresh(); },
-    stroke: (s: BoardStroke) => { if (s.page !== pageID) return null; const saved = hand.stroke(s); feed.current?.flush(); return saved; },
+    // `null`: jetzt nicht (es lässt sich gerade nichts speichern), die Hülle behält ihn und fragt wieder. `undone`: Er lag da und wurde zurückgenommen.
+    stroke: (s: BoardStroke) => {
+      if (s.page !== pageID) return null;
+      const saved = hand.stroke(s);
+      feed.current?.flush();
+      if (!saved) return session.readOnly && !pageFormat(store, pageID).locked ? null : false;
+      return session.byID.has(s.id) || "undone";
+    },
     shape: (points: number[]) => hand.shape(points),
     touch: (phase: string, points: number[], cam: BoardCam, grab: boolean) => { if (phase === "down") seen.current = `${cam[0]},${cam[1]},${cam[2]}`; hand.touch(phase, points, cam, grab); feed.current?.flush(); return true; },
     tap: (x: number, y: number, cam: BoardCam, again: boolean) => { if (ctl.presenting === undefined) seen.current = `${cam[0]},${cam[1]},${cam[2]}`; const did = hand.tap(x, y, cam, again); feed.current?.flush(); return did; },
+    pick: (id: string) => { const did = hand.pick(id); feed.current?.flush(); return did; },
     tool: (id: string) => { const tool = BOARD_TOOLS.find((t) => t.id === id)?.id; if (tool && !(locked && isEditTool(tool))) ctl.setTool(tool); },
     ink: (patch: { color?: string; width?: number }) => ctl.setInkStyle(patch),
     saved: (id: number) => { const s = presets[id]; if (!s) return; if (samePreset(s, presetOf(ctl))) save(presets.filter((q) => !samePreset(q, s))); else ctl.useInk(s); },
     save: () => { const s = presetOf(ctl); if (presets.length < PRESETS_MAX && !presets.some((q) => samePreset(q, s))) save([...presets, s]); },
     snap: () => { ctl.snapShapes = !ctl.snapShapes; ctl.refresh(); },
-    color: (row: ColorRow, c: string) => { ctl.setColor(row, c); },
-    action: (id: string, choice?: string) => { actions.find((a) => a.id === id)?.run(choice); },
-    clear: () => ctl.clearSelection(), all: () => ctl.selectAll(), undo: () => ctl.undo(), redo: () => ctl.redo(),
-    present: (on: boolean) => ctl.present(on ? 0 : undefined),
+    color: (row: ColorRow, c: string, key?: number) => { if (meant(key)) ctl.setColor(row, c); },
+    action: (id: string, choice?: string, key?: number) => { if (!meant(key)) return; hand.leave(); actions.find((a) => a.id === id)?.run(choice || undefined); },
+    // Was im Textfeld steht, gilt, bevor etwas anderes geschieht.
+    clear: () => ctl.clearSelection(), all: () => ctl.selectAll(), undo: () => { hand.leave(); ctl.undo(); }, redo: () => { hand.leave(); ctl.redo(); },
+    present: (on: boolean) => { hand.leave(); ctl.present(on ? 0 : undefined); },
     // Ein Feld, das es nicht mehr gibt, hat auch keinen Text mehr abzugeben.
     write: (key: number, text: string, height: number, next: boolean) => {
       if (key !== edits.current.key || !ctl.editing) return false;

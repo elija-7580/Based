@@ -49,6 +49,8 @@ final class PageDoc {
     /// Lines that changed since the text view took over the last state.
     private(set) var changed: Range<Int>?
     private var seq = 0
+    /// Counted before the workspace began anew. It never answers those, and the numbers after them stay new to it.
+    private var past = 0
     /// What stands in the tables of the page, by block.
     private(set) var tables: [String: TableSheet] = [:]
     var tablesChanged: ((_ ids: [String], _ next: PageCell?) -> Void)?
@@ -62,7 +64,9 @@ final class PageDoc {
     init(id: String) { self.id = id }
 
     /// Everything we sent is in what the workspace says now.
-    var settled: Bool { ack >= seq }
+    var settled: Bool { ack >= seq || seq == past }
+    /// The number of our last edit.
+    var last: Int { seq }
 
     func take(_ next: PageModel) {
         guard next != model else { return }
@@ -79,11 +83,12 @@ final class PageDoc {
     /// False when it doesn't fit to what is here. Then nothing has changed, and the workspace begins anew.
     func take(_ patch: PagePatch) -> Bool {
         let first = patch.first == true
-        guard first || patch.feed == feed, patch.at >= 0, patch.gone >= 0, patch.at + patch.gone <= (first ? 0 : lines.count) else { return false }
+        let count = first ? 0 : lines.count
+        guard first || patch.feed == feed, patch.at >= 0, patch.gone >= 0, patch.at <= count, patch.gone <= count - patch.at else { return false }
         guard (patch.tables ?? []).allSatisfy({ TableSheet.fits($0, on: tables[$0.id]?.rows.count ?? 0) }) else { return false }
         if patch.first == true {
             feed = patch.feed
-            seq = 0
+            past = seq
             lines = []
             suggest = []
             changed = nil
@@ -107,8 +112,10 @@ final class PageDoc {
             tables[table.id] = sheet
             _ = sheet.take(table)
         }
+        var touched = (patch.tables ?? []).map(\.id)
+        for (id, sheet) in tables where sheet.heard(ack) && !touched.contains(id) { touched.append(id) }
         // Before the text: it asks the tables for their height.
-        if !tables.isEmpty { tablesChanged?((patch.tables ?? []).map(\.id), patch.cell) }
+        if !tables.isEmpty { tablesChanged?(touched, patch.cell) }
         textChanged?()
         return true
     }

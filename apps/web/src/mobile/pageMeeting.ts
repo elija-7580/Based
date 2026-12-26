@@ -53,6 +53,8 @@ export class PageMeetings implements cmd.FlatMeetings {
   private slices = new Map<string, { key: unknown[]; rows: Map<string, Slice> }>();
   private off: (() => void) | undefined;
   private seen = "";
+  /** Zwischen dem Tipp und der ersten Sekunde: Das Mikrofon ist gefragt, aufgenommen wird noch nicht. */
+  starting = false;
 
   constructor(private readonly host: PageMeetingsHost) {}
 
@@ -268,7 +270,7 @@ export class PageMeetings implements cmd.FlatMeetings {
       }
       case "play": case "row": {
         if (!tape || !this.playable(id)) return {};
-        if (this.recording()) return { say: "Stop the recording first. Then this plays." };
+        if (this.recording() || this.starting) return { say: "Stop the recording first. Then this plays." };
         const at = parseFloat(value ?? "0");
         crumb("meeting play");
         tape.play(store, id, Number.isFinite(at) ? at : 0);
@@ -293,10 +295,11 @@ export class PageMeetings implements cmd.FlatMeetings {
     if (!tape) return {};
     switch (what) {
       case "start":
-        if (this.recording() || !tape.canRecord()) return {};
+        if (this.recording() || this.starting || !tape.canRecord()) return {};
         crumb("meeting start");
         this.chosen.set(id, "notes");
-        await tape.start(store, id, { systemAudio: tape.systemAudioByDefault?.() === true });
+        this.starting = true;
+        try { await tape.start(store, id, { systemAudio: tape.systemAudioByDefault?.() === true }); } finally { this.starting = false; }
         return {};
       case "transcribe": crumb("meeting transcribe now"); void tape.transcribeNow?.(store, id); return {};
       case "summarize": if (!this.now?.summarizing.includes(id)) { crumb("meeting summarize"); void tape.summarize(store, id); } return {};

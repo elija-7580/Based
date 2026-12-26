@@ -24,6 +24,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private var net: GraphNet?
     /// A new net does not take the place of the one under the finger.
     private var waiting: GraphNet?
+    private var drains = false
     private var world = CGRect(x: 0, y: 0, width: 1, height: 1)
     private var pickedID: String?
     private var marks: GraphModel.Marks?
@@ -45,6 +46,8 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private var covered: CGFloat = 0
     private var held = CGSize.zero
     private var moves = false
+    /// The card grew while the graph was on its way: look again whether it lies on its page.
+    private var keeps = false
     private var quiet = false
     private var flight: Flight?
     private var clock: CADisplayLink?
@@ -100,9 +103,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         }
         let uncovers = covered != self.covered
         self.covered = covered
-        if next !== net, next !== waiting {
-            if scroll.isTracking || scroll.isZooming { waiting = next } else { take(next) }
-        }
+        if next === net { waiting = nil } else if scroll.isTracking || scroll.isZooming { waiting = next; drain() } else { take(next) }
         if model.fit > fitted { fitted = model.fit; begin(fit: true) }
         if asked != self.asked { self.asked = asked; begin(fit: true) }
         if let focus = model.focus, focus.rev > beat { beat = focus.rev; goal = focus.id }
@@ -145,7 +146,8 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     /// The card must not lie on the page it speaks about.
     private func keep() {
-        guard let net, let pickedID, let node = net.places[pickedID], bounds.width > 0, flight == nil, !scroll.isTracking else { return }
+        guard flight == nil else { keeps = true; return }
+        guard let net, let pickedID, let node = net.places[pickedID], bounds.width > 0, !scroll.isTracking else { return }
         let now = view, at = now.place(net.points[node])
         let free = CGRect(x: 36, y: 36, width: max(1, bounds.width - 72), height: max(1, bounds.height - covered - 100))
         let x = min(max(at.x, free.minX), free.maxX), y = min(max(at.y, free.minY), free.maxY)
@@ -248,8 +250,10 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         let time: Double = min(1, max(0, (CACurrentMediaTime() - flight.begin) / 0.38))
         let ease = CGFloat(1 - pow(1 - time, 3))
         if time >= 1 {
+            let again = keeps
             halt()
             jump(to: flight.to)
+            if again { keep() }
             return
         }
         let from = flight.from, to = flight.to, centre = CGPoint(x: bounds.midX, y: bounds.midY)
@@ -267,6 +271,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         clock = nil
         flight = nil
         moves = false
+        keeps = false
     }
 
     // MARK: Picture
@@ -275,7 +280,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     /// Moves what is there, and asks for the next picture when this one no longer fits.
     private func sync() {
-        guard bounds.width > 0 else { return }
+        guard bounds.width > 0, bounds.height > 0 else { return }
         let now = view
         if let shown {
             let frame = Self.rect(of: shown.shot, in: now)
@@ -312,9 +317,11 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func paint(_ now: GraphView) {
         guard !painting, let net, window != nil else { return }
         painting = true
-        let marks: [Int]? = self.marks.map { $0.rev == net.rev ? $0.at : [] }
+        // What was found in another net says nothing about this one: nothing steps back until both fit.
+        let marks: [Int]? = self.marks.flatMap { $0.rev == net.rev ? $0.at : nil }
         // On the way a little coarser: that is not seen, and the next picture comes twice as fast.
-        let area = bounds.insetBy(dx: -bounds.width * 0.3, dy: -bounds.height * 0.22), picked = pickedID.flatMap { net.places[$0] }
+        // Always wider than the edge `needs` asks for, or a low field would be painted again and again.
+        let area = bounds.insetBy(dx: -max(40, bounds.width * 0.3), dy: -max(40, bounds.height * 0.22)), picked = pickedID.flatMap { net.places[$0] }
         let shot = GraphShot(net: net, view: now, area: area, still: moves ? nil : bounds, scale: moves ? min(2, scale) : scale, look: look, picked: picked, marks: marks, ink: colours)
         painter.draw(shot) { [weak self] picture in self?.take(picture) }
     }
@@ -322,7 +329,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func take(_ picture: GraphPicture) {
         painting = false
         let turns = shown.map { $0.shot.look != picture.shot.look || $0.shot.net !== picture.shot.net } ?? true
-        if turns {
+        if turns, !UIAccessibility.isReduceMotionEnabled {
             let fade = CATransition()
             fade.type = .fade
             fade.duration = 0.18
@@ -335,7 +342,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     }
 
     private func name(_ picture: GraphPicture) {
-        let net = picture.shot.net
+        let net = picture.shot.net, still = UIAccessibility.isReduceMotionEnabled
         var next: [String: Name] = [:]
         for tag in picture.tags {
             let id = net.ids[tag.node]
@@ -348,13 +355,15 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
                 label.lineBreakMode = .byTruncatingTail
                 label.layer.cornerRadius = 5
                 dress(label, tag)
-                label.alpha = 0
                 names.addSubview(label)
                 next[id] = Name(label: label, tag: tag)
+                if still { continue }
+                label.alpha = 0
                 UIView.animate(withDuration: 0.12, delay: 0, options: .allowUserInteraction) { label.alpha = 1 }
             }
         }
         for name in labels.values {
+            if still { name.label.removeFromSuperview(); continue }
             UIView.animate(withDuration: 0.12, delay: 0, options: .allowUserInteraction) { name.label.alpha = 0 } completion: { _ in name.label.removeFromSuperview() }
         }
         labels = next
@@ -382,6 +391,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         halt()
         fits = false
         goal = nil
+        last = nil
         moves = true
     }
 
@@ -392,17 +402,36 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     /// The hand is gone: the fine picture, and a net that came in the meantime. A moment later, because within the call
     /// the scroll view still says that it is being moved.
     private func rest() {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.flight == nil, !self.scroll.isTracking, !self.scroll.isDecelerating else { return }
-            self.moves = false
-            if let waiting = self.waiting { self.take(waiting) }
-            self.sync()
+        DispatchQueue.main.async { [weak self] in self?.calm() }
+    }
+
+    private func calm() {
+        guard flight == nil, !scroll.isTracking, !scroll.isDecelerating else { return }
+        moves = false
+        if let waiting {
+            take(waiting)
+            // Asked for while only this net held it.
+            if !reach() { keep() }
+        }
+        sync()
+    }
+
+    /// A finger that only lay on the graph leaves without a word from the scroll view, so the net that waits looks itself.
+    private func drain() {
+        guard waiting != nil, !drains else { return }
+        drains = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
+            guard let self else { return }
+            self.drains = false
+            self.calm()
+            self.drain()
         }
     }
 
     /// The page at a point. A finger is wide: in the crowd the nearest one counts, and a name belongs to its page.
-    private func page(at point: CGPoint) -> Int? {
-        guard let net else { return nil }
+    /// It is looked for in the picture: a new net counts only once it can be seen.
+    private func page(at point: CGPoint) -> String? {
+        guard let net = shown?.shot.net ?? self.net else { return nil }
         let now = view, grow = now.dots
         var best: Int?, nearest = CGFloat.greatestFiniteMagnitude
         for node in net.points.indices {
@@ -411,9 +440,9 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             let away = (x * x + y * y).squareRoot() - net.sizes[node] * grow
             if away < nearest { nearest = away; best = node }
         }
-        if nearest < 10 { return best }
-        if let shown, shown.shot.net === net, let name = labels.values.first(where: { $0.label.frame.insetBy(dx: -4, dy: -6).contains(point) }) { return name.tag.node }
-        return nearest < 24 ? best : nil
+        if nearest < 10, let best { return net.ids[best] }
+        if let name = labels.first(where: { $0.value.label.frame.insetBy(dx: -4, dy: -6).contains(point) }) { return name.key }
+        return nearest < 24 ? best.map { net.ids[$0] } : nil
     }
 
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
@@ -422,9 +451,9 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         if let last, now - last.time < 0.45, hypot(last.at.x - point.x, last.at.y - point.y) < 30 {
             self.last = nil
             choose(last.id)
-        } else if let net, let node = page(at: point) {
-            last = (net.ids[node], point, now)
-            choose(net.ids[node])
+        } else if let id = page(at: point) {
+            last = (id, point, now)
+            choose(id)
         } else {
             last = nil
             guard pickedID != nil else { return }
@@ -464,8 +493,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     // MARK: Hold
 
     func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
-        guard let net, let node = page(at: interaction.location(in: self)) else { return nil }
-        let id = net.ids[node]
+        guard let id = page(at: interaction.location(in: self)) else { return nil }
         return UIContextMenuConfiguration(identifier: id as NSString, previewProvider: nil) { [weak self] _ in
             UIMenu(children: [UIDeferredMenuElement.uncached { done in
                 guard let self else { done([]); return }
@@ -520,7 +548,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             if let spots { return spots }
             guard let net else { return nil }
             var nodes: [Int] = Array(net.ids.indices.prefix(Self.spoken))
-            if let picked = pickedID.flatMap({ net.places[$0] }) { nodes = [picked] + net.near[picked].sorted().prefix(Self.spoken) }
+            if let picked = pickedID.flatMap({ net.places[$0] }) { nodes = [picked] + net.near[picked].sorted().prefix(Self.spoken - 1) }
             else if let marks, marks.rev == net.rev { nodes = Array(marks.at.sorted().prefix(Self.spoken)).filter { net.ids.indices.contains($0) } }
             let made = nodes.map { GraphSpot(self, net, $0, chosen: net.ids[$0] == pickedID) }
             spots = made

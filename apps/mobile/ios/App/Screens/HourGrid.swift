@@ -312,8 +312,8 @@ private struct WholeRow: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if row.lead?.check == true, !narrow, let done = row.actions?.first(where: { $0.leaves == true }) {
-                CheckButton(title: row.title) { _ in store.run(done, on: row, in: .calendar) }.padding(.leading, 4)
+            if row.lead?.check == true, !narrow, row.actions?.contains(where: { $0.leaves == true }) == true {
+                CheckButton(title: row.title) { store.act(.calendar, "check", row.id, $0) }.padding(.leading, 4)
             }
             Button { store.tap(.calendar, row) } label: {
                 HStack(spacing: 6) {

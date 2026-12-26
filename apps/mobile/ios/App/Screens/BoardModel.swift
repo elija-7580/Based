@@ -18,7 +18,8 @@ struct BoardModel: Decodable, Equatable {
         let color: String; let ink: String; let width: Int; let colors: [Ink]; let widths: [Width]; let saved: [Saved]; let saves: Bool?; let snap: Bool?
     }
     struct Row: Decodable, Equatable, Identifiable { let id: String; let label: String; let colors: [Ink] }
-    struct Chosen: Decodable, Equatable { let title: String; let rows: [Row]; let actions: [RowModel.Action] }
+    /// Another `key`: something else is chosen.
+    struct Chosen: Decodable, Equatable { let key: Int; let title: String; let rows: [Row]; let actions: [RowModel.Action] }
     struct Slide: Decodable, Equatable { let at: Int; let of: Int; let title: String }
     /// The text being written. `at` is x, y, width and height on the board, all sizes are those at zoom 1.
     struct Edit: Decodable, Equatable {
@@ -94,7 +95,7 @@ final class BoardItem: @unchecked Sendable {
 }
 
 /// A stroke of this phone, until the workspace has laid it on the board under the same id.
-struct BoardStroke {
+struct BoardStroke: Codable {
     let id: String
     let tool: String
     let color: String
@@ -107,25 +108,86 @@ struct BoardStroke {
     /// On the board: x, y and pressure, one after the other.
     var points: [Double] = []
     var held = false
+    /// When it was drawn. Strokes that waited for the next start come in this order.
+    var time = Date().timeIntervalSince1970
 
     var path: CGPath { Self.smooth(points) }
 
-    /// Through the middles between the points, as the workspace draws a line.
     static func smooth(_ points: [Double]) -> CGPath {
-        let made = CGMutablePath(), count = points.count / 3
-        guard count > 0 else { return made }
-        func at(_ index: Int) -> CGPoint { CGPoint(x: points[index * 3], y: points[index * 3 + 1]) }
-        made.move(to: at(0))
-        // A dot: a line of no length has round ends.
-        guard count > 1 else { made.addLine(to: at(0)); return made }
-        var index = 1
-        while index < count - 1 {
-            let here = at(index), next = at(index + 1)
-            made.addQuadCurve(to: CGPoint(x: (here.x + next.x) / 2, y: (here.y + next.y) / 2), control: here)
-            index += 1
+        var course = BoardCourse()
+        for index in stride(from: 0, to: points.count - 2, by: 3) { course.add(CGPoint(x: points[index], y: points[index + 1])) }
+        return course.path
+    }
+}
+
+/// A line while it grows, through the middles between its points, as the workspace draws it. What lies behind the last
+/// point never changes any more, so a long line costs no more with every new one.
+struct BoardCourse {
+    private let body = CGMutablePath()
+    private var count = 0
+    private var last = CGPoint.zero
+
+    mutating func add(_ point: CGPoint) {
+        if count == 0 { body.move(to: point) } else if count > 1 {
+            body.addQuadCurve(to: CGPoint(x: (last.x + point.x) / 2, y: (last.y + point.y) / 2), control: last)
         }
-        made.addLine(to: at(count - 1))
+        count += 1
+        last = point
+    }
+
+    /// One point alone is a dot: a line of no length has round ends.
+    var path: CGPath {
+        guard count > 0, let made = body.mutableCopy() else { return CGMutablePath() }
+        made.addLine(to: last)
         return made
+    }
+}
+
+/// Strokes the workspace has not taken over yet, a file for each, so that they outlive the app. It knows a stroke by its
+/// id: one that is handed over twice lies there once.
+enum BoardOutbox {
+    private static let queue = DispatchQueue(label: "based.board.outbox", qos: .userInitiated)
+
+    /// The id of a page becomes a path, so only letters, digits and dashes may stand in it.
+    private static func place(of page: String) -> URL? {
+        let plain = page.utf8.allSatisfy { (byte: UInt8) -> Bool in
+            switch byte {
+            case 45, 48 ... 57, 65 ... 90, 97 ... 122: return true
+            default: return false
+            }
+        }
+        guard plain, !page.isEmpty, let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
+        return root.appendingPathComponent("BoardStrokes", isDirectory: true).appendingPathComponent(page, isDirectory: true)
+    }
+
+    static func keep(_ stroke: BoardStroke, on page: String) {
+        guard let folder = place(of: page) else { return }
+        queue.async {
+            guard let data = try? JSONEncoder().encode(stroke) else { return }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? data.write(to: folder.appendingPathComponent(stroke.id).appendingPathExtension("json"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
+    }
+
+    static func drop(_ id: String, on page: String, after time: Double) {
+        guard let folder = place(of: page) else { return }
+        queue.asyncAfter(deadline: .now() + time) {
+            let files = FileManager.default
+            try? files.removeItem(at: folder.appendingPathComponent(id).appendingPathExtension("json"))
+            if let left = try? files.contentsOfDirectory(atPath: folder.path), left.isEmpty { try? files.removeItem(at: folder) }
+        }
+    }
+
+    static func strokes(on page: String) -> [BoardStroke] {
+        guard let folder = place(of: page) else { return [] }
+        return queue.sync { () -> [BoardStroke] in
+            let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+            let read: [BoardStroke] = files.compactMap { (file: URL) -> BoardStroke? in
+                guard file.pathExtension == "json", let data = try? Data(contentsOf: file) else { return nil }
+                return try? JSONDecoder().decode(BoardStroke.self, from: data)
+            }
+            return read.sorted { $0.time < $1.time }
+        }
     }
 }
 
@@ -144,9 +206,8 @@ final class BoardDoc {
     private(set) var dark = false
 
     @ObservationIgnored private(set) var background = "dots"
-    /// From the lowest to the topmost. `sorted` runs ahead of it while pieces are still coming.
+    /// From the lowest to the topmost (`below`).
     @ObservationIgnored private(set) var list: [BoardItem] = []
-    @ObservationIgnored private var sorted: [BoardItem] = []
     /// What lies over the objects, in places of the board.
     @ObservationIgnored private(set) var over = Over()
     @ObservationIgnored private(set) var strokes: [BoardStroke] = []
@@ -156,9 +217,19 @@ final class BoardDoc {
     @ObservationIgnored private var items: [String: BoardItem] = [:]
     @ObservationIgnored private var feed = ""
     @ObservationIgnored private var rev = 0
-    /// Waits for the last piece: a board with half of its objects must not look like all of it.
-    @ObservationIgnored private var spoilt: Change?
+    @ObservationIgnored private var coming: Coming?
     @ObservationIgnored private var asked: [String: Int] = [:]
+
+    /// Pieces wait here for the last one: a board with half of its objects must not look like all of it.
+    private struct Coming {
+        let first: Bool
+        var set: [BoardItem] = []
+        var gone: [String] = []
+        var inks: [String: UIColor]?
+        var dark = false
+        var background: String?
+        var over: Over?
+    }
 
     struct Over {
         struct Link { let from: CGRect; let to: CGPoint; let target: CGRect? }
@@ -168,7 +239,10 @@ final class BoardDoc {
         var link: Link?
     }
 
-    init(id: String) { self.id = id }
+    init(id: String) {
+        self.id = id
+        strokes = BoardOutbox.strokes(on: id)
+    }
 
     func take(_ next: BoardModel) { if next != model { model = next } }
 
@@ -178,64 +252,102 @@ final class BoardDoc {
         let first = patch["first"] as? Bool == true
         guard first || feed == self.feed && rev == self.rev + 1 else { return false }
         // Read before anything changes: a piece counts as a whole or not at all.
+        let fresh = first || coming?.first == true
         var read: [BoardItem] = []
         for value in set {
-            guard let item = BoardItem(value, old: first ? nil : (value["id"] as? String).flatMap { items[$0] }) else { return false }
+            guard let item = BoardItem(value, old: fresh ? nil : (value["id"] as? String).flatMap { items[$0] }) else { return false }
             read.append(item)
         }
         self.feed = feed
         self.rev = rev
+        var next = Coming(first: first)
+        if !first, let held = coming { next = held }
+        coming = nil
+        next.set += read
+        next.gone += gone
         if first {
-            items = [:]
-            spoilt = .all
-            if let named = patch["inks"] as? [String: String] { inks = named.compactMapValues(Self.color) }
-            dark = patch["dark"] as? Bool == true
+            next.inks = (patch["inks"] as? [String: String])?.compactMapValues(Self.color)
+            next.dark = patch["dark"] as? Bool == true
         }
-        if let ground = patch["background"] as? String, ground != background { background = ground; spoilt = .all }
-        var sorts = false
-        var placed: [String: BoardItem] = [:]
-        for id in gone {
-            guard let old = items.removeValue(forKey: id) else { continue }
-            spoil(old.reach)
-            sorts = true
-        }
-        for item in read {
-            let old = items[item.id]
-            items[item.id] = item
-            placed[item.id] = item
-            if !first { spoil(item.reach) }
-            if let old { spoil(old.reach) }
-            if old == nil || old?.z != item.z { sorts = true }
-        }
-        if sorts || first { sorted = items.values.sorted { $0.z == $1.z ? $0.id < $1.id : $0.z < $1.z } } else if !placed.isEmpty { sorted = sorted.map { placed[$0.id] ?? $0 } }
-        if let over = patch["over"] as? [String: Any] { self.over = Self.over(over) }
-        for stroke in strokes where placed[stroke.id] != nil { drop(stroke.id) }
-        guard patch["more"] as? Bool != true else { return true }
-        list = sorted
-        if !whole { whole = true }
-        let change = spoilt
-        spoilt = nil
-        changed?(change)
-        if first { began?() }
+        if let ground = patch["background"] as? String { next.background = ground }
+        if let over = patch["over"] as? [String: Any] { next.over = Self.over(over) }
+        if patch["more"] as? Bool == true { coming = next } else { lay(next) }
         return true
     }
 
-    private func spoil(_ rect: CGRect) {
-        switch spoilt {
-        case .some(.all): break
-        case .some(.part(let old)): spoilt = .part(old.union(rect))
-        case .none: spoilt = .part(rect)
+    /// All pieces are there: objects, colours and what lies over them change in one step.
+    private func lay(_ next: Coming) {
+        var spoilt: Change?
+        func spoil(_ rect: CGRect) {
+            switch spoilt {
+            case .some(.all): break
+            case .some(.part(let old)): spoilt = .part(old.union(rect))
+            case .none: spoilt = .part(rect)
+            }
         }
+        if next.first {
+            spoilt = .all
+            if let named = next.inks { inks = named }
+            dark = next.dark
+            items = [:]
+            for item in next.set { items[item.id] = item }
+            list = items.values.sorted(by: Self.below)
+        } else {
+            // A few find their place by themselves, for many it is quicker to sort once.
+            let sorts = next.gone.count + next.set.filter { items[$0.id]?.z != $0.z }.count > 64
+            for id in next.gone {
+                guard let old = items.removeValue(forKey: id) else { continue }
+                spoil(old.reach)
+                if !sorts { list.remove(at: place(of: old)) }
+            }
+            for item in next.set {
+                let old = items.updateValue(item, forKey: item.id)
+                spoil(item.reach)
+                if let old { spoil(old.reach) }
+                if sorts { continue }
+                if let old, old.z == item.z { list[place(of: old)] = item } else {
+                    if let old { list.remove(at: place(of: old)) }
+                    list.insert(item, at: place(of: item))
+                }
+            }
+            if sorts { list = items.values.sorted(by: Self.below) }
+        }
+        if let ground = next.background, ground != background { background = ground; spoilt = .all }
+        if let over = next.over { self.over = over }
+        if !strokes.isEmpty {
+            let came = Set(next.set.map(\.id))
+            for stroke in strokes where came.contains(stroke.id) { drop(stroke.id) }
+        }
+        if !whole { whole = true }
+        changed?(spoilt)
+        if next.first { began?() }
+    }
+
+    nonisolated private static func below(_ a: BoardItem, _ b: BoardItem) -> Bool { a.z == b.z ? a.id < b.id : a.z < b.z }
+
+    /// Where it lies in the list, or belongs.
+    private func place(of item: BoardItem) -> Int {
+        var low = 0, high = list.count
+        while low < high {
+            let middle = (low + high) / 2
+            if Self.below(list[middle], item) { low = middle + 1 } else { high = middle }
+        }
+        return low
     }
 
     // MARK: Strokes
 
     /// Stays here until the object with its id has come, or the workspace has refused it.
-    func keep(_ stroke: BoardStroke) { strokes.append(stroke) }
+    func keep(_ stroke: BoardStroke) {
+        strokes.append(stroke)
+        BoardOutbox.keep(stroke, on: id)
+    }
 
-    func drop(_ id: String) {
-        strokes.removeAll { $0.id == id }
-        asked[id] = nil
+    /// `refused`: it won't lie on the board. Otherwise its file stays a moment longer, until the workspace has saved it.
+    func drop(_ stroke: String, refused: Bool = false) {
+        strokes.removeAll { $0.id == stroke }
+        asked[stroke] = nil
+        BoardOutbox.drop(stroke, on: id, after: refused ? 0 : 2)
     }
 
     /// Counts how often a stroke was handed over, so that an old answer changes nothing.

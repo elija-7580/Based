@@ -30,7 +30,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [{ error, tries }, setProblem] = useState({ error: "", tries: 0 });
+  const setError = (text: string) => setProblem((p) => ({ error: text, tries: p.tries + (text ? 1 : 0) }));
   const pairing = usePairing();
   const ticket = token.startsWith("bdp_");
   // Based-Konto (21.12.2026): hat der Server eines, ist die Anmeldung mit E-Mail und Passwort der erste Weg; das
@@ -175,7 +176,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const opened: NativeStartStep = {
     id: "join", tone: "sun", figure: "plug", title: OPEN_TITLE, lead, ...(waiting || company.waiting ? {} : { back: "question" }), foot,
     fields: fields.map(({ set: _, ...field }) => field), tools: tools.map(({ run: _, ...t }) => t), ...(scannable && !waiting ? { link: true as const } : {}),
-    ...(company.code ? { status: company.code.text } : {}), ...(pairing.code ? { code: { value: pairing.code, text: PAIRING_CODE_TEXT } } : {}), ...(problem ? { error: problem } : {}), ...(waiting ? { busy: true as const } : {}),
+    ...(company.code ? { status: company.code.text } : {}), ...(pairing.code ? { code: { value: pairing.code, text: PAIRING_CODE_TEXT } } : {}), ...(problem ? { error: problem, tries } : {}), ...(waiting ? { busy: true as const } : {}),
     buttons: pairing.code ? [{ id: "cancel", label: "Cancel pairing" }] : [
       ...(company.waiting && !company.code?.field ? [] : [{ id: "send", label: company.waiting ? "Continue" : submitLabel, primary: true as const, ...(canSend || waiting ? {} : { disabled: true as const }) }]),
       ...(company.waiting ? [{ id: "leave", label: "Cancel", quiet: true as const }] : []),
@@ -187,7 +188,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     go: (to: string) => { if (to === "question" && !waiting) leave(); },
     set: (id: string, value: string) => { fields.find((f) => f.id === id)?.set(value); },
     submit: send,
-    link: (text: string) => { if (!read(text)) setError("Copy a single-use pairing link from your other device first."); },
+    // `null`: iOS hat gefragt und durfte die Zwischenablage nicht hergeben.
+    link: (text: string | null) => { if (text === null) setError("Paste the link into the address field."); else if (!read(text)) setError("Copy a single-use pairing link from your other device first."); },
     scan: (text: string) => read(text),
     press: (id: string) => {
       const run = { begin, join: () => setJoin(true), send, cancel: pairing.cancel, leave }[id];

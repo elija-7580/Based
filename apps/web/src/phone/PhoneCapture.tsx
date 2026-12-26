@@ -306,6 +306,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     if (panel === "text" && (text.trim() || picked)) void save(picked ? { ...note, file: picked } : note);
   };
   const close = () => {
+    // A file still on its way belongs to the note that closes here, not to the next one.
+    pieces.drop();
     draft.current = undefined;
     show(undefined);
   };

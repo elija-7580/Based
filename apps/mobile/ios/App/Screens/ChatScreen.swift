@@ -157,8 +157,8 @@ struct ChatScreen: View {
             }
             .onChange(of: store.turns.beat) { if atEnd { toEnd(reader, animated: false) } }
             .onChange(of: store.chat?.approval?.key) { _, key in if key != nil { toEnd(reader, animated: true) } }
-            // Requests arrive after the words. Unfolding them must not move what is being read.
-            .onChange(of: store.asked.count) { old, now in if now > old, atEnd { toEnd(reader, animated: true) } }
+            // Requests arrive after the words, also in an answer that has some. Unfolding them must not move what is being read.
+            .onChange(of: requests) { old, now in if now > old, atEnd { toEnd(reader, animated: true) } }
             .onChange(of: store.chat?.focus, initial: true) { _, focus in
                 guard let focus else { return }
                 Task { try? await Task.sleep(for: .milliseconds(250)); withAnimation(.snappy) { reader.scrollTo(focus.at, anchor: .top) } }
@@ -178,6 +178,8 @@ struct ChatScreen: View {
         })
         .onDisappear { speaker.stop() }
     }
+
+    private var requests: Int { store.asked.values.reduce(0) { $0 + 1 + ($1.waits ?? 0) } }
 
     private func toEnd(_ reader: ScrollViewProxy, animated: Bool) {
         if animated { withAnimation(.snappy) { reader.scrollTo(Self.end, anchor: .bottom) } } else { reader.scrollTo(Self.end, anchor: .bottom) }

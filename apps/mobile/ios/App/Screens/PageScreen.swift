@@ -95,14 +95,14 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         field.addSubview(hint)
         view.addSubview(field)
 
-        header.renamed = { [weak self] in self?.store.act(.page, "title", $0) }
+        header.renamed = { [weak self] in if let self { self.store.act(.page, seat: self.doc.id, "title", $0) } }
         header.left = { [weak self] rest in
             guard let self else { return }
             self.field.becomeFirstResponder()
             self.field.selectedRange = NSRange(location: 0, length: 0)
             self.edit(["op": "start", "text": rest])
         }
-        header.iconPicked = { [weak self] in self?.store.act(.page, "icon", $0) }
+        header.iconPicked = { [weak self] in if let self { self.store.act(.page, seat: self.doc.id, "icon", $0) } }
         header.resized = { [weak self] in self?.fit() }
         bar.tapped = { [weak self] in self?.use($0) }
         bar.colored = { [weak self] in self?.color($0) }
@@ -154,7 +154,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         header.show(model, store: store)
         field.isEditable = writes
         let hints = model.notes ?? []
-        let above: PageNotes? = hints.isEmpty ? nil : PageNotes(notes: hints, press: { [weak self] note, button in self?.store.act(.page, "note", note, button) })
+        let above: PageNotes? = hints.isEmpty ? nil : PageNotes(notes: hints, press: { [weak self] note, button in if let self { self.store.act(.page, seat: self.doc.id, "note", note, button) } })
         notes = placed(notes, above)
         show(model.links, model.linksTitle, doc.row)
         if let focus = model.focus, focus.rev != focused, view.window != nil {
@@ -171,7 +171,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private func show(_ rows: [RowModel], _ title: String?, _ row: RowParts) {
         let above = row.fields.flatMap { $0.fields.isEmpty && $0.failed == nil ? nil : $0 }
         fields = placed(fields, above.map { FieldsView(model: $0, all: allFields, subtasks: row.subtasks?.rows.isEmpty == false, host: self) })
-        let below = PageBelow(row: row, links: title == nil ? [] : rows, title: title ?? "", host: self) { [weak self] in self?.store.tap(.page, $0) }
+        let below = PageBelow(row: row, links: title == nil ? [] : rows, title: title ?? "", host: self) { [weak self] in if let self { self.store.tap(.page, $0, seat: self.doc.id) } }
         links = placed(links, below.empty ? nil : below)
     }
 
@@ -181,7 +181,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             old?.removeFromSuperview()
             return nil
         }
-        let look = UIHostingConfiguration { content }.margins(.all, 0)
+        let look = UIHostingConfiguration { content.environment(\.seat, doc.id) }.margins(.all, 0)
         if let old { old.configuration = look; return old }
         let made = look.makeContentView()
         made.backgroundColor = .clear
@@ -302,7 +302,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         // The workspace takes nothing from a page that is only for reading, and the text would wait for its answer forever.
         guard !doc.feed.isEmpty, field.isEditable else { return }
         sent = field.selectedRange
-        store.act(.page, "edit", doc.feed, shown, doc.next(), edit)
+        store.act(.page, seat: doc.id, "edit", doc.feed, shown, doc.next(), edit)
         laidOut()
     }
 
@@ -385,7 +385,10 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         laidOut()
         if let id = doc.begin {
             doc.begin = nil
-            DispatchQueue.main.async { [weak self] in self?.things.act(id, "tap") }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.view.window != nil, self.doc.lines.contains(where: { $0.id == id }) else { return }
+                self.things.act(id, "tap")
+            }
         }
     }
 
@@ -587,12 +590,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard at.length > 0 else { return }
         flush()
         let plain = (field.textStorage.string as NSString).substring(with: at).replacingOccurrences(of: "\u{2028}", with: "\n").replacingOccurrences(of: "\u{FFFC}", with: "")
-        store.call("page", "copy", [at.location, at.upperBound, shown]) { [weak self] value in
+        store.call("page", "copy", [at.location, at.upperBound, shown], seat: doc.id) { [weak self] value in
             let copy = value as? [String: Any]
             var item: [String: Any] = ["public.utf8-plain-text": copy?["text"] as? String ?? plain]
             if let based = copy?["based"] as? String { item[Self.blocks] = Data(based.utf8) }
             UIPasteboard.general.items = [item]
-            guard cut, let self, self.field.isEditable else { return }
+            // Typed or moved on since: something else stands there now. It stays, and is only copied.
+            guard cut, let self, self.field.isEditable, self.field.selectedRange == at else { return }
             self.edit(["op": "text", "from": at.location, "to": at.upperBound, "insert": ""])
         }
     }
@@ -652,7 +656,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         case .fold(let id):
             Haptics.shared.play(.soft)
             // Who only reads unfolds for themselves. The page does not change, so this is no edit.
-            if field.isEditable { edit(["op": "fold", "id": id]) } else { store.act(.page, "fold", id) }
+            if field.isEditable { edit(["op": "fold", "id": id]) } else { store.act(.page, seat: doc.id, "fold", id) }
         case .open(let link):
             Haptics.shared.play(.soft)
             lead(to: link)
@@ -662,7 +666,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     private func lead(to link: String) {
         view.endEditing(true)
-        if link.hasPrefix("based:") { store.act(.page, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
+        if link.hasPrefix("based:") { store.act(.page, seat: doc.id, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
     }
 
     // MARK: Drawing

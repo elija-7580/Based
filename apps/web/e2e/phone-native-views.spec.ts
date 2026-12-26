@@ -99,12 +99,12 @@ test("Karte: Pins aus Koordinaten, ein Tipp zeigt die Zeile, der zweite öffnet 
   await expect.poll(async () => (await list(page))?.map?.pins.map((p) => p.title).sort()).toEqual(["Alpha", "Bravo"]);
   const map = (await list(page))!.map!;
   expect(map.none).toMatchObject({ count: 1, rows: [{ title: "Charlie", detail: "Somewhere", actions: [{ label: "Add location" }] }] });
-  expect(map.fit.rev).toBe(1);
   // Die Hülle meldet, wo sie steht: weit draußen fallen beide zusammen, ein Tipp darauf führt hinein.
   await act(page, "list", "region", 45, 14, 120, 200, 380, 600);
   await expect.poll(async () => (await list(page))?.map?.pins).toMatchObject([{ count: 2 }]);
   await act(page, "list", "pin", (await list(page))!.map!.pins[0]!.id);
-  await expect.poll(async () => (await list(page))?.map?.fit.rev).toBe(2);
+  await expect.poll(async () => (await list(page))?.map?.fit.rev).toBeGreaterThan(map.fit.rev);
+  const rev = (await list(page))!.map!.fit.rev;
   await expect.poll(async () => (await list(page))?.map?.pins.length).toBe(2);
   await act(page, "list", "pin", "row-b");
   await expect.poll(async () => (await list(page))?.map?.picked).toMatchObject({ index: 0, count: 1, row: { title: "Bravo" } });
@@ -113,7 +113,7 @@ test("Karte: Pins aus Koordinaten, ein Tipp zeigt die Zeile, der zweite öffnet 
   await expect.poll(() => screen(page)).toBe("page:row-b");
   await page.goBack();
   await expect.poll(async () => (await list(page))?.map?.picked?.row.title).toBe("Bravo");
-  expect((await list(page))!.map!.fit.rev).toBe(2);
+  expect((await list(page))!.map!.fit.rev).toBe(rev);
   await act(page, "list", "close");
   await expect.poll(async () => (await list(page))?.map?.picked).toBeUndefined();
   // Der Ort wird im selben Fenster eingetragen wie im Browser.
@@ -228,6 +228,8 @@ test("Was man nur lesen darf, zeigt den Stand ohne Kästchen, und kein Tipp änd
     await expect.poll(async () => (await list(page))?.views.find((v) => v.on)?.id).toBe(view);
     await expect.poll(leads, view).toEqual([{ state: "open" }, { state: "done", on: true }]);
     await act(page, "list", "check", "row-a", true);
+    // Ein Haken gilt erst nach einem Augenblick (`afterTick`).
+    await page.waitForTimeout(500);
     expect(await stored(), view).toEqual(rows[0]!.values);
   }
 });

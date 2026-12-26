@@ -153,8 +153,10 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
     tool: (id: string) => { if (id === "select") { store.clearPicks(); setPicking(here); } else if (id === "unread") store.select({ unreadOnly: !sel.unreadOnly }); else if (id === "scheduled") onScheduled(); else if (id === "reviews") onReviews(); else items.find((i) => i.label === id)?.onSelect?.(); },
     pick: (id: string) => { if (chosen) store.togglePick(id); }, pickAll: () => store.pickLoaded(), pickDone: picksDone,
     // Danach ist die Auswahl erledigt, wie in Apple Mail.
-    picked: (id: string, choice?: string) => {
+    picked: (id: string, choice?: string, read?: readonly string[]) => {
       if (!chosen?.length) return;
+      // `read`: was in der Hülle gewählt zu sehen war. Hat sich die Auswahl seither geändert, gilt der Tipp nicht.
+      if (read && (read.length !== chosen.length || chosen.some((t) => !read.includes(t.id)))) return;
       if (id === "archive") acts.archive(); else if (id === "read") acts.unread(); else if (id === "flag") acts.flag(); else if (id === "trash") acts.trash();
       else { const to = places.find((x) => x.id === choice); if (!to) return; void store.moveMany(chosen.map((t) => t.id), to.id, (n) => "Moved " + n + " to " + to.label); }
       picksDone();

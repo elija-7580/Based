@@ -96,8 +96,11 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     }),
     link: (typed: string) => linkFrom(typed) ?? null,
     at: (typed: string) => { setBefore(typed); },
-    /** Was statt der letzten `gone` Zeichen im Text steht. */
-    mention: (id: string) => { const hit = hits.find((h) => `${h.type}:${h.id}` === id); return hit && at !== undefined ? { gone: before.length - at, text: insertMention(before, [at, before.length], hit).text.slice(at) } : null; },
+    /** Was statt der letzten `gone` Zeichen im Text steht. `typed`: die Zeile bis zur Einfügemarke beim Tipp, denn `before` hinkt ihr nach. */
+    mention: (id: string, typed = before) => {
+      const hit = hits.find((h) => `${h.type}:${h.id}` === id), from = client && d && d.html === undefined ? mentionAt(typed, typed.length) : undefined;
+      return hit && from !== undefined ? { gone: typed.length - from, text: insertMention(typed, [from, typed.length], hit).text.slice(from) } : null;
+    },
     /** Eine Marke dazu oder weg. `false`: Das ist keine Adresse, der Text bleibt im Feld stehen. */
     person: (line: Line, text: string, on: boolean) => {
       const bad = on ? invalidAddresses(text) : [];
@@ -108,9 +111,12 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     attach: (name: string, type: string, data: string) => {
       const next = [...store.getState().drafts[draftKey]?.files ?? [], new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type })], issue = attachmentProblem(next);
       flushSync(() => { setProblem(issue && issue + " No new files were added."); if (!issue) form?.set({ files: next }); });
+      return true;
     },
     detach: (id: string) => { setProblem(undefined); form?.set({ files: files.filter((_, i) => String(i) !== id) }); },
     send: () => { setProblem(undefined); form?.send(); }, save: () => form?.save(),
+    /** Schließt, wenn dabei nichts verloren geht. `false`: Es steht etwas darin, das Blatt fragt erst. Was es selbst weiß, ist dafür zu alt: Der letzte Buchstabe kommt mit demselben Tipp. */
+    leave: () => { if (draftHasText(store.getState().drafts[draftKey])) return false; store.closeComposer(true); return true; },
     /** Verwerfen, oder schließen und den Text auf diesem Gerät behalten. */
     close: (discard: boolean) => store.closeComposer(discard),
   });

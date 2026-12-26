@@ -10,6 +10,8 @@ struct PairScanner: View {
     let found: (_ text: String, _ taken: @escaping (Bool) -> Void) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var allowed: Bool?
+    /// The camera didn't start.
+    @State private var broken = false
 
     /// The simulator has none.
     static var hasCamera: Bool { AVCaptureDevice.default(for: .video) != nil }
@@ -29,15 +31,18 @@ struct PairScanner: View {
     }
 
     @ViewBuilder private var content: some View {
-        if allowed == true {
+        if broken {
+            notice("The camera didn’t start. Try again, or paste the pairing link instead.", button: "Try again") { broken = false }
+        } else if allowed == true {
             VStack(spacing: 16) {
-                PairCamera { text in
-                    found(text) { taken in
-                        guard taken else { return }
+                PairCamera(found: { text, taken in
+                    found(text) { good in
+                        taken(good)
+                        guard good else { return }
                         Haptics.shared.play(.success)
                         dismiss()
                     }
-                }
+                }, failed: { broken = true })
                 .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .accessibilityLabel("Camera")
                 Text("Point the camera at the code on your other device.")
@@ -45,25 +50,27 @@ struct PairScanner: View {
             }
             .padding(20)
         } else if allowed == false {
-            VStack(spacing: 16) {
-                Text("Based can’t use the camera. Allow it in Settings, or paste the pairing link instead.")
-                    .multilineTextAlignment(.center)
-                Button("Open Settings") {
-                    Haptics.shared.play(.soft)
-                    if let settings = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(settings) }
-                }
-                .buttonStyle(SoftStyle())
+            notice("Based can’t use the camera. Allow it in Settings, or paste the pairing link instead.", button: "Open Settings") {
+                if let settings = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(settings) }
             }
-            .padding(20)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             Color.clear
         }
     }
+
+    private func notice(_ text: String, button: String, press: @escaping () -> Void) -> some View {
+        VStack(spacing: 16) {
+            Text(text).multilineTextAlignment(.center)
+            Button(button) { Haptics.shared.play(.soft); press() }.buttonStyle(SoftStyle())
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
 }
 
 private struct PairCamera: UIViewRepresentable {
-    let found: (String) -> Void
+    let found: (_ text: String, _ taken: @escaping (Bool) -> Void) -> Void
+    let failed: () -> Void
 
     func makeCoordinator() -> PairReader { PairReader() }
 
@@ -73,7 +80,12 @@ private struct PairCamera: UIViewRepresentable {
         picture.film.videoGravity = .resizeAspectFill
         picture.film.session = context.coordinator.session
         context.coordinator.found = found
-        context.coordinator.start()
+        let failed = self.failed
+        context.coordinator.start { [weak picture] runs in
+            guard runs else { failed(); return }
+            // Only now there is a picture to turn.
+            picture?.setNeedsLayout()
+        }
         return picture
     }
 
@@ -103,22 +115,32 @@ private final class PairPicture: UIView {
 /// The session runs beside the main thread: starting it takes a moment.
 private final class PairReader: NSObject, AVCaptureMetadataOutputObjectsDelegate {
     let session = AVCaptureSession()
-    var found: ((String) -> Void)?
+    var found: ((_ text: String, _ taken: @escaping (Bool) -> Void) -> Void)?
     private let work = DispatchQueue(label: "based.pairing.camera")
     private var last = ""
+    private var read = Date.distantPast
+    /// The workspace is being asked about a code, or has taken one. No other counts then.
+    private var asks = false
 
-    func start() {
+    /// `done` comes on the main thread and says whether the camera runs.
+    func start(_ done: @escaping (Bool) -> Void) {
         let session = self.session
         let output = AVCaptureMetadataOutput()
         output.setMetadataObjectsDelegate(self, queue: .main)
         work.async {
-            guard let camera = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: camera) else { return }
+            guard let camera = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: camera) else {
+                DispatchQueue.main.async { done(false) }
+                return
+            }
             session.beginConfiguration()
             if session.canAddInput(input) { session.addInput(input) }
             if session.canAddOutput(output) { session.addOutput(output) }
-            if output.availableMetadataObjectTypes.contains(.qr) { output.metadataObjectTypes = [.qr] }
+            let reads = output.availableMetadataObjectTypes.contains(.qr)
+            if reads { output.metadataObjectTypes = [.qr] }
             session.commitConfiguration()
-            session.startRunning()
+            if reads { session.startRunning() }
+            let runs = reads && session.isRunning
+            DispatchQueue.main.async { done(runs) }
         }
     }
 
@@ -129,8 +151,12 @@ private final class PairReader: NSObject, AVCaptureMetadataOutputObjectsDelegate
     }
 
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
-        guard let code = objects.compactMap({ $0 as? AVMetadataMachineReadableCodeObject }).first, let text = code.stringValue, text != last else { return }
+        guard !asks, let found, let code = objects.compactMap({ $0 as? AVMetadataMachineReadableCodeObject }).first, let text = code.stringValue else { return }
+        // The same code stands in the picture many times a second. After a moment it may be asked about again.
+        guard text != last || Date.now.timeIntervalSince(read) > 2 else { return }
         last = text
-        found?(text)
+        read = .now
+        asks = true
+        found(text) { [weak self] taken in self?.asks = taken }
     }
 }

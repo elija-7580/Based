@@ -24,7 +24,7 @@ export type NativeItem = Base & (
   | { kind: "find"; value: string }
   /** Mehrere kurze Antworten nebeneinander, jede an oder aus. */
   | { kind: "chips"; choices: NativeChoice[] }
-  /** Empfänger: jede Adresse eine Marke. `set` meldet eine dazu (an) oder weg (aus); `false` heißt: Das ist keine Adresse, der Text bleibt stehen. */
+  /** Empfänger: jede Adresse eine Marke. `set` meldet eine dazu (an) oder weg (aus); zurück kommt `true`, sonst bleibt der Text stehen (`false`: Das ist keine Adresse). */
   | { kind: "people"; people: NativeChoice[] }
   /** Tag („2026-12-25“), mit `time` auch die Uhrzeit („14:30“). `none`: Der Tag darf fehlen, so heißt das dann. */
   | { kind: "date"; value: string; time?: string; min?: string; none?: string }

@@ -95,13 +95,14 @@ struct LeadView: View {
     }
 }
 
-/// Ticks a task off. It fills at once, the row leaves when the hand is gone.
+/// Ticks a task off. It fills and says so at once; the workspace lets it stand for a moment before the row leaves (`afterTick`).
 struct CheckButton: View {
     let title: String
     var on = false
     let done: (Bool) -> Void
     /// What the hand said, until the workspace says the same.
     @State private var said: Bool?
+    @State private var wait: Task<Void, Never>?
     private var ticked: Bool { said ?? on }
     var body: some View {
         Button {
@@ -109,11 +110,11 @@ struct CheckButton: View {
             let next = !on
             withAnimation(.snappy) { said = next }
             Haptics.shared.play(next ? .medium : .light)
-            Task {
-                try? await Task.sleep(for: .milliseconds(350))
-                done(next)
-                try? await Task.sleep(for: .seconds(2))
-                said = nil
+            done(next)
+            wait?.cancel()
+            wait = Task {
+                try? await Task.sleep(for: .milliseconds(2400))
+                if !Task.isCancelled { said = nil }
             }
         } label: {
             StateMark(state: ticked ? "done" : "open", size: 23)
@@ -191,18 +192,19 @@ struct ListRow: View {
     let row: RowModel
     var lines = 1
     var letter = false
+    @Environment(\.seat) private var seat
 
     var body: some View {
         Group {
             if row.lead?.check == true {
                 HStack(spacing: 4) {
                     CheckButton(title: row.title, on: row.lead?.on == true) { on in
-                        if part == .list { store.act(part, "check", row.id, on) } else if let action = row.actions?.first(where: { $0.leaves == true }) { store.run(action, on: row, in: part) }
+                        store.act(part, seat: seat, "check", row.id, on)
                     }
-                    Button { store.tap(part, row) } label: { RowLine(row: row, lines: lines, showsLead: false) }.buttonStyle(.borderless)
+                    Button { store.tap(part, row, seat: seat) } label: { RowLine(row: row, lines: lines, showsLead: false) }.buttonStyle(.borderless)
                 }
             } else {
-                Button { store.tap(part, row) } label: { if letter { LetterLine(row: row) } else { RowLine(row: row, lines: lines) } }
+                Button { store.tap(part, row, seat: seat) } label: { if letter { LetterLine(row: row) } else { RowLine(row: row, lines: lines) } }
             }
         }
         .tint(.primary)
@@ -214,7 +216,7 @@ struct ListRow: View {
 
     @ViewBuilder private func buttons(on edge: String) -> some View {
         ForEach((row.actions ?? []).filter { $0.edge == edge }) { action in
-            Button { store.run(action, on: row, in: part) } label: { Label(action.label, sign: action.symbol ?? "circle") }
+            Button { store.run(action, on: row, in: part, seat: seat) } label: { Label(action.label, sign: action.symbol ?? "circle") }
                 .tint(action.danger == true ? Palette.danger : edge == "leading" || action.quiet == true ? Palette.swipeQuiet : Palette.action)
         }
     }
@@ -224,6 +226,7 @@ struct HoldMenu: ViewModifier {
     let store: ScreenStore
     let part: ScreenStore.Part
     let row: RowModel
+    @Environment(\.seat) private var seat
     func body(content: Content) -> some View {
         if let actions = row.actions, !actions.isEmpty {
             content.contextMenu {
@@ -231,13 +234,13 @@ struct HoldMenu: ViewModifier {
                     if let choices = action.choices {
                         Menu {
                             ForEach(choices) { choice in
-                                Button { store.run(action, on: row, in: part, choice: choice.id) } label: {
+                                Button { store.run(action, on: row, in: part, choice: choice.id, seat: seat) } label: {
                                     if choice.on == true { Label(choice.label, sign: "checkmark") } else if let symbol = choice.symbol { Label(choice.label, sign: symbol) } else { Text(choice.label) }
                                 }
                             }
                         } label: { Label(action.label, sign: action.symbol ?? "circle") }
                     } else {
-                        Button(role: action.danger == true ? .destructive : nil) { store.run(action, on: row, in: part) } label: { Label(action.label, sign: action.symbol ?? "circle") }
+                        Button(role: action.danger == true ? .destructive : nil) { store.run(action, on: row, in: part, seat: seat) } label: { Label(action.label, sign: action.symbol ?? "circle") }
                     }
                 }
             }
