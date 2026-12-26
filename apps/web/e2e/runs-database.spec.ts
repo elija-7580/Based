@@ -93,6 +93,10 @@ for (const theme of ["light", "dark"] as const) {
       const head = db.locator(".dbui-board-head").filter({ has: page.getByText(label, { exact: true }) });
       await expect(head.locator(".status-circle")).toHaveAttribute("data-state", state);
     }
+    const board = db.getByTestId("board");
+    await expect(board.locator(".dbui-board-col")).toHaveCount(5);
+    await expect.poll(() => board.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+    await expect(db.getByRole("region", { name: "Hidden groups" })).toBeVisible();
     await expect(db).toContainText("Clean up the wiki and archive outdated pages");
     await expect(db).toContainText("Wants to move a page to the Trash");
     await expect(db).toContainText("The mail account is not connected.");
