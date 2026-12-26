@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import qrcode from "qrcode-generator";
 
 const TOKEN = "e2e-add-device-token-0123456789abcdef";
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 const shots = process.env.BASED_SCREENSHOTS === "1";
 let server: ChildProcess, dir: string, serverURL: string;
 const open: BrowserContext[] = [];

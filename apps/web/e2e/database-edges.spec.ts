@@ -37,7 +37,7 @@ async function shots(page: Page, name: string) {
     await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
     await expect(page.locator(".dbui-table").first()).toBeVisible();
     await page.waitForTimeout(500);
-    await page.screenshot({ path: `../../docs/design/screens/web-db-edges-${name}-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-db-edges-${name}-${theme}.png` });
   }
   await page.evaluate(() => localStorage.removeItem("based.appearance"));
 }

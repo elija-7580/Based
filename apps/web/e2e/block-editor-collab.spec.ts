@@ -117,7 +117,7 @@ test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt
       for (const theme of ["light", "dark"] as const) {
         await a.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
         await a.mouse.move(0, 0);
-        await a.screenshot({ path: `../../docs/design/screens/web-block-editor-presence-1280x800-${theme}.png` });
+        await a.screenshot({ path: `test-results/screens/web-block-editor-presence-1280x800-${theme}.png` });
       }
       await a.evaluate(() => { document.documentElement.dataset.theme = "light"; });
     }
@@ -152,7 +152,7 @@ async function signedInAs(page: Page, login: string) {
 
 test("Echtzeit: andere stehen mit Namen da, das eigene zweite Gerät mit seinem Gerätenamen", async ({ browser, baseURL, browserName }) => {
   test.setTimeout(150_000);
-  const port = 20_000 + webPort + 3500 + 5 * test.info().parallelIndex + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 6600 + (browserName === "webkit" ? 100 : 0);
   const serverURL = `http://127.0.0.1:${port}`;
   const { proc, dir } = await startServer(port);
   try {
@@ -204,12 +204,12 @@ test("Echtzeit: andere stehen mit Namen da, das eigene zweite Gerät mit seinem 
       await expect(a.locator(".bx2-peer[data-named] .bx2-peer-name", { hasText: "Grace Hopper" })).toBeVisible();
       await a.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
       await a.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
-      await a.screenshot({ path: `../../docs/design/screens/live-presence-${theme}-${width}.png` });
+      await a.screenshot({ path: `test-results/screens/live-presence-${theme}-${width}.png` });
       if (width !== 1280) continue;
       // Nach 3 s Ruhe: Strich und Punkt statt Namen
       await expect(a.locator(".bx2-peer[data-named]")).toHaveCount(0, { timeout: 10_000 });
       await a.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
-      await a.screenshot({ path: `../../docs/design/screens/live-presence-quiet-${theme}-${width}.png` });
+      await a.screenshot({ path: `test-results/screens/live-presence-quiet-${theme}-${width}.png` });
     }
   } finally {
     proc.kill();

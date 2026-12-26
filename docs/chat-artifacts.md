@@ -68,4 +68,4 @@ Fremden Code vor dem Start prüfen und keine Zugangsdaten eingeben. Der Rahmen b
 
 - `pnpm --filter @based/web exec vitest run src/chat/artifacts.test.ts src/chat/conversation.test.ts`
 - `pnpm --filter @based/web exec playwright test chat-artifacts --trace off`
-- Mit `BASED_SCREENSHOTS=1` im Chromium-Lauf entstehen die Ansichten unter `docs/design/screens/web-chat-artifact-*.png`.
+- Mit `BASED_SCREENSHOTS=1` im Chromium-Lauf entstehen die Ansichten unter `apps/web/test-results/screens/web-chat-artifact-*.png`.

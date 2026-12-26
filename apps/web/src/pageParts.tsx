@@ -14,6 +14,7 @@ import type { StoreClient } from "./worker/client.js";
 
 export { ShellDatabaseView } from "./databaseSlot.js";
 export { ShellPageEditor } from "./editorView.js";
+export { RunBody } from "./team/RunRowSlot.js";
 
 /** Unter einer Aufgabe: zuerst die Unteraufgaben, dann GitHub (nur bei einem gespiegelten Issue), Verbundenes (jede Zeile), dann Kommentare und Verlauf. */
 export function TaskRowExtras(p: RowActivityProps) { return <><RunRow {...p} /><TaskSubtasks {...p} /><TaskGithub {...p} /><RowConnected {...p} /><TaskActivity {...p} /></>; }

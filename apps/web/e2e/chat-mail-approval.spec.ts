@@ -54,7 +54,7 @@ for (const theme of ["light", "dark"]) for (const [width, height] of [[1280, 820
     await expect(allow(page)).toBeInViewport({ ratio: 1 });
     const card = panel(page).getByTestId("tool-card");
     expect(await card.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-    if (shots) await page.screenshot({ path: `../../docs/design/screens/web-chat-mail-approval-${theme}-${width}.png` });
+    if (shots) await page.screenshot({ path: `test-results/screens/web-chat-mail-approval-${theme}-${width}.png` });
     expect(await sent(page)).toEqual([]);
     await allow(page).click();
     await expect.poll(async () => (await sent(page))[0]?.to.map((x) => x.address)).toEqual(["lena@northwind.example", "kim@outside.example"]);
@@ -93,7 +93,7 @@ test("ohne geprüfte Empfänger wartet Allow, auch per Taste; Deny geht", async 
   await expect(panel(page).getByRole("alert")).toContainText("Could not check who gets this mail");
   await expect(allow(page)).toBeDisabled();
   await expect(approval(page).getByRole("button", { name: /^Deny/ })).toBeEnabled();
-  if (shots) await page.screenshot({ path: "../../docs/design/screens/web-chat-mail-approval-unchecked-light-1280.png" });
+  if (shots) await page.screenshot({ path: "test-results/screens/web-chat-mail-approval-unchecked-light-1280.png" });
   await panel(page).getByLabel("Ask Based").evaluate((el) => (el as HTMLElement).blur());
   await page.keyboard.press("y");
   expect(await sent(page)).toEqual([]);

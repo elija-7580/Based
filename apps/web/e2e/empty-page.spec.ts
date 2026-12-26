@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Elija 22.11.2026 (Vergleich App ↔ Website, Runde 2): eine leere Seite sagt, wie man anfängt, und der Kopf einer
 // geöffneten Zeile nennt nur leise, wo man ist. Fotos mit BASED_SCREENSHOTS=1 (Chromium):
-// docs/design/screens/web-empty-page-<theme>-<größe>.png und web-row-peek-empty-<theme>-<größe>.png.
+// test-results/screens/web-empty-page-<theme>-<größe>.png und web-row-peek-empty-<theme>-<größe>.png.
 
 const SHOTS = process.env.BASED_SCREENSHOTS === "1";
 const HINT = "Write something, or press / for commands";
@@ -39,7 +39,7 @@ for (const theme of ["light", "dark"]) {
       expect(h.text).toContain(HINT);
       expect(h.size).toBeGreaterThanOrEqual(14);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-      if (SHOTS && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-empty-page-${theme}-${size.width}.png` });
+      if (SHOTS && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-empty-page-${theme}-${size.width}.png` });
     }
     // Klick auf den Hinweis: erste Zeile, Fokus darin, Hinweis weg
     await editor.getByTestId("block-editor-tail").click();
@@ -69,7 +69,7 @@ for (const theme of ["light", "dark"]) {
       expect((await hint(page, "dialog:has(.row-peek-body)")).text).toContain(HINT);
       if (SHOTS && browserName === "chromium") {
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-row-peek-empty-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-row-peek-empty-${theme}-${size.width}.png` });
       }
     }
   });
@@ -94,7 +94,7 @@ test("Seite: Pfad mit Abschnitt, Slash-Menü beginnt mit Text", async ({ page, b
   await page.keyboard.type("/");
   const menu = page.getByTestId("slash-menu");
   await expect(menu.getByRole("option").first()).toHaveAccessibleName(/^Text/);
-  if (SHOTS && browserName === "chromium") await page.screenshot({ path: "../../docs/design/screens/web-page-path-slash-light-1280.png" });
+  if (SHOTS && browserName === "chromium") await page.screenshot({ path: "test-results/screens/web-page-path-slash-light-1280.png" });
   if (await menu.getByRole("option", { name: /Ask AI/ }).count()) {
     await page.keyboard.type("ai");
     await expect(menu.getByRole("option").first()).toHaveAccessibleName(/Ask AI/);

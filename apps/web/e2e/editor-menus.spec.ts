@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 // Editor-Menüs mit eigenen Based-Icons (Slash, @, Turn into): keine Emojis oder Textzeichen als Icon, Icon-Kachel als
-// Fläche ohne Haarlinie, Menü im Aussehen des Seitenmenüs (BSD-407 Teil 6.1). Bilder nach docs/design/screens/.
+// Fläche ohne Haarlinie, Menü im Aussehen des Seitenmenüs (BSD-407 Teil 6.1). Bilder nach test-results/screens/.
 
 test.beforeEach(async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("based.newEditor", "true"));
@@ -30,7 +30,7 @@ async function useTheme(page: Page, theme: Theme) {
 async function shot(page: Page, name: string, size: string, theme: Theme) {
   if (test.info().project.name !== "chromium") return;
   await page.waitForTimeout(250); // Einblenden des Menüs abwarten
-  await page.screenshot({ path: `../../docs/design/screens/web-editor-${name}-${size}-${theme}.png` });
+  await page.screenshot({ path: `test-results/screens/web-editor-${name}-${size}-${theme}.png` });
 }
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];

@@ -8,7 +8,7 @@
 // Kein Code übernommen. Rein, ohne DOM.
 import { approvalText } from "@based/brain/home";
 import { askedPage } from "../home/ApprovalDetails.js";
-import { resultLine, retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
+import { resultLine, retryText, retryWaits, runActivity, needsUser, openToolRequests, agentName, runActorName, MAIN_AGENT_ID, toMs, type AgentSnapshot, type Rec, type RunData, type RunStatus } from "@based/brain";
 import { elapsed, mainActivity } from "./model.js";
 
 export type BoardColumnID = "needsYou" | "working" | "done" | "failed";
@@ -94,7 +94,7 @@ function card(r: Rec<RunData>, snap: AgentSnapshot, nowMs: number, unread: Reado
     runID: r.id, attempt: d.retryCount ?? 0,
     retryBlocked: (d.status !== "failed" && d.status !== "cancelled") || !runActivity(r, d.taskID ? snap.tasks.find(t => t.id === d.taskID)?.data : undefined, nowMs,
       undefined, !d.planID || snap.plans?.some(p => p.id === d.planID && p.data.status === "started") === true).retry,
-    title, agentID, agent: agentName(agentID, snap.agents ?? []), status: d.status, kind: d.kind,
+    title, agentID, agent: runActorName(d, (id) => agentName(id, snap.agents ?? [])), status: d.status, kind: d.kind,
     state, preview: same(preview, title) ? "" : preview, origin, costEUR: d.costEUR ?? 0, at: ended ?? started, unread: [...(unread.get(r.id) ?? []), ...(d.taskID ? unread.get(`task:${d.taskID}`) ?? [] : [])],
   };
 }

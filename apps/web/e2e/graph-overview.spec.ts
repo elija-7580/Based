@@ -43,7 +43,7 @@ test("Large graph keeps the controls clear, groups leaves and reveals search hit
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       if (browserName === "chromium" && process.env.BASED_SCREENSHOTS === "1") {
         await page.mouse.move(0, 0);
-        await page.screenshot({ path: `../../docs/design/screens/web-graph-overview-${theme}-${width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-graph-overview-${theme}-${width}.png` });
       }
     }
   }

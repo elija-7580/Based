@@ -10,7 +10,7 @@ import { TEAMSPACE_ICONS } from "../../components/TeamspaceDialog.js";
 import { Text } from "@astryxdesign/core/Text";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { BasedDialog, BasedButton, BasedConfirm, BasedField, BasedPopover, BasedSwitcher } from "@based/ui/astryx";
-import { useEffect, useId, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import type { Appearance } from "../../appearance.js";
 import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
@@ -22,7 +22,7 @@ import { connectSync } from "../../shell/serverChange.js";
 import { liveTextOn } from "../../worker/protocol.js";
 import { anyDirtyDraft } from "../../shell/draftGuard.js";
 import { validateSyncForm } from "../../shell/settings.js";
-import { inspectWorkspace, joinTarget } from "../../shell/join.js";
+import { askableAddress, inspectWorkspace, joinTarget } from "../../shell/join.js";
 import { PairingCode, ScanPairing, useInvitation, usePairing } from "../Pairing.js";
 import { LocalSyncAction, SyncAgentActions } from "../../desktop/SyncActions.js";
 import { localServer } from "../../desktop/localServer.js";
@@ -60,6 +60,7 @@ import { TranscriptionSetup } from "../../meeting/TranscriptionSetup.js";
 import { registerSettingsSection, type SettingsSectionProps } from "./registry.js";
 import { AI_OPTION, aiSetting } from "../../shell/ai.js";
 import { updateLayout, useLayoutOptions, workViews, type LayoutOptions } from "../../shell/layoutOptions.js";
+import { resetSidebar } from "../../shell/resetSidebar.js";
 import { NAV, cleanNavPrefs, hideNav, navAvailable, shownLayout, showNav, type NavID } from "../../shell/sidebarNav.js";
 
 type ChoiceKey = "font" | "style" | "marker" | "density";
@@ -130,6 +131,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   const ownLocal = own.status === "running" && !!saved && own.url === saved.url;
   const [url, setURL] = useState(saved?.url ?? "");
   const [token, setToken] = useState("");
+  // Von Hand ins Token-Feld geschrieben: das Feld bleibt dann stehen, auch wenn es ein Kopplungs-Ticket („bdp_…“) ist.
+  const [byHand, setByHand] = useState(false);
   const connected = !!saved;
   // Echtzeit-Text schaltet die Seite „Advanced“; eine neue Verbindung übernimmt, was dort gewählt wurde.
   const liveText = saved?.collab === undefined ? {} : { collab: saved.collab };
@@ -159,7 +162,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   // verschwand das Token-Feld eine halbe Sekunde nach der Adresse unter den Fingern, wenn der Server ein Konto hat.
   const typedToken = token.trim() !== "";
   useEffect(() => {
-    if (connected || ticket || chosen || saving || typedToken || !/^https?:\/\/[^/\s]+\.[^/\s]+/.test(url.trim())) return;
+    if (connected || ticket || chosen || saving || typedToken || !askableAddress(url)) return;
     let live = true;
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setByAccount(true); }), 400);
     return () => { live = false; clearTimeout(timer); };
@@ -172,7 +175,10 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     // Während der Anmeldung hat ein anderes Fenster verbunden: dabei bleibt es.
     if (syncConfig.get()) return setError("This device is already connected. Nothing changed.");
     // Ein Mitglied sieht nur Freigegebenes: das öffnet getrennt von dem Arbeitsbereich, der auf diesem Gerät liegt.
-    if (isMemberSession(device)) return void openAsMember(device);
+    if (isMemberSession(device)) {
+      setSaving(true);
+      return void openAsMember(device).catch(() => setError("Could not open the shared pages. Check device storage and sign in again.")).finally(() => setSaving(false));
+    }
     setToken(device.token);
     setURL(device.url);
     void apply({ ...device, ...liveText });
@@ -199,6 +205,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setError("error" in invitation ? invitation.error : undefined);
     setURL("config" in invitation ? invitation.config.url : "");
     setToken("config" in invitation ? invitation.config.token : "");
+    setByHand(false);
   });
   const changeAddress = (input: string) => {
     const pair = parsePairingLink(input);
@@ -206,8 +213,20 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     const next = pair?.url ?? (invalid ? "" : input);
     if (pair || sameAddress(next) !== sameAddress(url)) forgetCredentials();
     setToken(pair?.token ?? "");
+    setByHand(false);
     setURL(next);
     setError(invalid ? "Invalid link. Create a fresh link on your other device." : undefined);
+  };
+  const stillFree = async () => { if (await syncConfig.load()) throw new Error("Another tab connected this workspace. Reload to review its server."); };
+  /** Anderer Weg zum Anmelden: was für den vorigen eingegeben wurde, steht im neuen nicht mehr da und geht nicht mit. */
+  const chooseWay = (way: "token" | "account" | "recover") => {
+    forgetCredentials();
+    setToken("");
+    setByHand(false);
+    setByAccount(way !== "token");
+    setRecover(way === "recover");
+    setChosen(true);
+    setError(undefined);
   };
   const apply = async (input: ReturnType<typeof syncConfig.get> | "local") => {
     if (saving) return;
@@ -231,12 +250,14 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
         const target = joinTarget(value);
         value = { ...value, ...target };
         if (isInvitation(target.token)) {
+          // Ein Ticket gilt einmal: vor dem Einlösen nachsehen, ob schon ein anderer Tab verbunden hat.
+          await stillFree();
           const device = await pairing.redeem(target);
           value = { ...value, ...device };
           setToken(device.token);
         }
         if (value.token.startsWith("bdo_")) await inspectWorkspace(value);
-        if (await syncConfig.load()) throw new Error("Another tab connected this workspace. Reload to review its server.");
+        await stillFree();
       }
       checking = false;
       if (value) {
@@ -335,7 +356,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             {second.field({ disabled: saving })}
           </> : null}
           {company.error ? <p role="alert" className="dialog-error">{company.error}</p> : null}
-          {!signingIn && !ticket && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={setToken} hint="The short code under Add device on your other device works too." /> : null}
+          {!signingIn && (!ticket || byHand) && url.trim() && !connected ? <BasedField label="Token" type="password" autoComplete="off" value={token} disabled={saving} onChange={(v) => { setToken(v); setByHand(true); }} hint="The short code under Add device on your other device works too." /> : null}
           <HStack gap={2} wrap="wrap" vAlign="center">
             {connected ? (
               <>
@@ -351,8 +372,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
                   try { server = joinTarget({ url, token: "account" }).url; } catch (e) { return setError(e instanceof Error ? e.message : "Check the server address."); }
                   company.start(server, () => startCompanySignIn(server));
                 }} /> : null}
-                {signingIn && url.trim() ? <BasedButton label={recover ? "Back to sign in" : "Forgot password?"} variant="ghost" type="button" disabled={saving} onClick={() => { setRecover(!recover); setPassword(""); setError(undefined); }} /> : null}
-                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a code or token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => { setByAccount(!signingIn); setChosen(true); setRecover(false); setError(undefined); }} /> : null}
+                {signingIn && url.trim() ? <BasedButton label={recover ? "Back to sign in" : "Forgot password?"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(recover ? "account" : "recover")} /> : null}
+                {!ticket && url.trim() ? <BasedButton label={signingIn ? "Use a code or token" : "Sign in with email"} variant="ghost" type="button" disabled={saving} onClick={() => chooseWay(signingIn ? "token" : "account")} /> : null}
                 {ticket ? <BasedButton label="Discard link" variant="ghost" type="button" disabled={saving} onClick={() => changeAddress("")} /> : null}
               </> : null
             )}
@@ -476,10 +497,12 @@ const count = (n: number, one: string) => `${n} ${n === 1 ? one : one + "s"}`;
 // Zeile (Icon als Knopf mit Auswahl im Popover statt einer Reihe aus 13 Emojis), Inhalt, Papierkorb. Ausgeführt wird
 // seit 25.12.2026 nur noch an einer Stelle: „Import & export“ darunter auf derselben Seite.
 function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
-  const [confirm, setConfirm] = useState(false);
+  // Die Frage gilt für genau diese Seiten (wie im Papierkorb selbst); was währenddessen dazukommt, bleibt liegen.
+  const [confirm, setConfirm] = useState<string[]>();
   const nodes = Object.values(state.outline?.nodes ?? {});
   const trash = state.outline?.trash.length ?? 0;
   const icon = state.outline?.workspaceIcon;
+  const setIcon = (next?: string) => void client.command({ op: "setWorkspaceIcon", ...(next ? { icon: next } : {}) }).catch(() => client.showNotice("Couldn’t change the icon. Try again."));
   return (
     <VStack gap={0}>
       <Group>
@@ -488,13 +511,14 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
             <BasedPopover label="Workspace icon" width={264} align="end"
               trigger={<BasedButton label={icon ?? "Add icon"} variant="secondary" ariaLabel={icon ? `Workspace icon ${icon}, change` : "Add a workspace icon"} />}>
               <HStack gap={1} wrap="wrap" role="group" aria-label="Workspace icon" data-testid="workspace-icon">
-                <ToggleButton label="No icon" isPressed={!icon} onPressedChange={() => void client.command({ op: "setWorkspaceIcon" })}>–</ToggleButton>
+                <ToggleButton label="No icon" isPressed={!icon} onPressedChange={() => setIcon()}>–</ToggleButton>
                 {TEAMSPACE_ICONS.map((e) => (
-                  <ToggleButton key={e} label={`Icon ${e}`} isPressed={icon === e} onPressedChange={() => void client.command({ op: "setWorkspaceIcon", icon: e })}>{e}</ToggleButton>
+                  <ToggleButton key={e} label={`Icon ${e}`} isPressed={icon === e} onPressedChange={() => setIcon(e)}>{e}</ToggleButton>
                 ))}
               </HStack>
             </BasedPopover>
-            <WorkspaceName name={state.outline?.workspaceName ?? ""} onRename={(name) => void client.command({ op: "renameWorkspace", name })} />
+            <WorkspaceName name={state.outline?.workspaceName ?? ""} onRename={(name) => client.command({ op: "renameWorkspace", name })}
+              onLost={(name) => client.showNotice(`Couldn’t rename the workspace to “${name}”. Try again.`)} />
           </HStack>
         </Row>
       </Group>
@@ -507,27 +531,50 @@ function WorkspaceSection({ client, state, navigate }: SettingsSectionProps) {
         <Row label="Trash" hint={trash ? `${count(trash, "page")} waiting in the Trash` : "The Trash is empty"}>
           <HStack gap={2}>
             <BasedButton label="Open Trash" variant="ghost" onClick={() => navigate({ name: "trash" })} />
-            {mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={trash === 0} onClick={() => setConfirm(true)} /> : null}
+            {mayDeleteForever() ? <BasedButton label="Empty Trash…" variant="danger" disabled={trash === 0} onClick={() => setConfirm((state.outline?.trash ?? []).map((t) => t.id))} /> : null}
           </HStack>
         </Row>
       </Group>
-      <BasedConfirm open={confirm} onClose={() => setConfirm(false)} title="Empty the Trash?" description={`${count(trash, "page")} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { await client.command({ op: "emptyTrash" }); }} />
+      <BasedConfirm open={!!confirm} onClose={() => setConfirm(undefined)} title="Empty the Trash?" description={`${count(confirm?.length ?? 0, "page")} will be deleted for good. This can't be undone.`} actionLabel="Empty Trash" onConfirm={async () => { if (confirm) await client.command({ op: "emptyTrash", ids: confirm }); }} />
     </VStack>
   );
 }
 
-/** BSD-205: Workspace-Name, gespeichert beim Verlassen des Feldes oder mit Enter. */
-function WorkspaceName({ name, onRename }: { name: string; onRename: (name: string) => void }) {
+/** BSD-205: Workspace-Name, gespeichert beim Verlassen des Feldes oder mit Enter. `onLost`: das scheiterte erst, als das Feld nicht mehr da war. */
+function WorkspaceName({ name, onRename, onLost }: { name: string; onRename: (name: string) => Promise<unknown>; onLost: (name: string) => void }) {
   const [value, setValue] = useState(name);
   const [prev, setPrev] = useState(name);
+  const [sent, setSent] = useState<{ text: string; saved: boolean }>();
+  const [failed, setFailed] = useState(false);
+  const latest = useRef({ name, value });
+  latest.current = { name, value };
+  const here = useRef(true);
+  useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  // Ein neuer Name von einem anderen Gerät ersetzt nur, was hier niemand gerade ändert. Bis der eigene gespeichert ist,
+  // bleibt er stehen: Scheitert das Speichern, steht er noch zum Wiederholen da.
   if (prev !== name) {
     setPrev(name);
-    setValue(name);
+    if (value === prev || (value === sent?.text && (sent.saved || name === value.trim()))) setValue(name);
   }
-  const commit = () => { if (value.trim() && value.trim() !== name) onRename(value); else setValue(name); };
+  const commit = () => {
+    setFailed(false);
+    if (!value.trim() || value.trim() === name) return setValue(name);
+    const mine = { text: value, saved: false };
+    setSent(mine);
+    void onRename(value).then(() => {
+      setSent((s) => (s === mine ? { ...mine, saved: true } : s));
+      // Unterwegs kam ein anderer Name: Jetzt gilt, was der Arbeitsbereich sagt.
+      if (latest.current.value === value && latest.current.name !== name) setValue(latest.current.name);
+    }, () => {
+      if (!here.current) return onLost(value.trim());
+      // Gescheitert: der getippte Name bleibt stehen, Enter versucht es noch einmal.
+      setSent((s) => (s === mine ? undefined : s));
+      setFailed(true);
+    });
+  };
   return (
     <span data-testid="workspace-name" onBlur={commit}>
-      <BasedField label="Workspace name" labelHidden value={value} onChange={setValue} placeholder="Workspace" onEnter={commit} />
+      <BasedField label="Workspace name" labelHidden value={value} onChange={(v) => { setValue(v); setFailed(false); }} placeholder="Workspace" onEnter={commit} {...(failed ? { error: "Couldn’t save the name. Press Enter to try again." } : {})} />
     </span>
   );
 }
@@ -874,7 +921,7 @@ function AreasSection({ appearance }: SettingsSectionProps) {
           labelPosition="start" labelSpacing="spread" width="100%" />
       ))}
       {custom ? <Row label="Reset" hint="Back to the areas and sizes Based starts with.">
-        <BasedButton label="Reset sidebar" onClick={() => { sidebarNavPrefs.set({ pinned: [], hidden: [] }); updateLayout({ create: true, actions: "regular", railLabels: false }); }} />
+        <BasedButton label="Reset sidebar" onClick={resetSidebar} />
       </Row> : null}
     </Group>
   );

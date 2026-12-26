@@ -56,7 +56,7 @@ for (const theme of ["light", "dark"]) for (const [width, height] of [[1280, 820
     await expect(preview).toContainText("kim@outside.example did not get the quoted mail");
     await expect(preview.getByTestId("approval-details")).toContainText("page 3 looks good to me.");
     await expect(allow(preview)).toBeEnabled();
-    if (shots) await page.screenshot({ path: `../../docs/design/screens/web-home-mail-approval-${theme}-${width}.png` });
+    if (shots) await page.screenshot({ path: `test-results/screens/web-home-mail-approval-${theme}-${width}.png` });
     expect(await sent(page)).toEqual([]);
     await allow(preview).click();
     await expect.poll(() => sent(page)).toEqual([["lena@northwind.example", "kim@outside.example"]]);
@@ -101,7 +101,7 @@ test("Squad-Bild: Allow wartet auf die Empfänger", async ({ page }) => {
   await cut(page, false);
   await expect(allow(card)).toBeEnabled({ timeout: 10_000 });
   await expect(card).toContainText("kim@outside.example did not get the quoted mail");
-  if (shots) await page.screenshot({ path: "../../docs/design/screens/web-squad-mail-approval-light-1280.png" });
+  if (shots) await page.screenshot({ path: "test-results/screens/web-squad-mail-approval-light-1280.png" });
 });
 
 test("Eingang: „Allow once“ wartet auf die Empfänger", async ({ page }) => {
@@ -115,5 +115,5 @@ test("Eingang: „Allow once“ wartet auf die Empfänger", async ({ page }) => 
   await cut(page, false);
   await expect(allow(dialog)).toBeEnabled({ timeout: 10_000 });
   await expect(dialog).toContainText("kim@outside.example did not get the quoted mail");
-  if (shots) await page.screenshot({ path: "../../docs/design/screens/web-inbox-mail-approval-light-1280.png" });
+  if (shots) await page.screenshot({ path: "test-results/screens/web-inbox-mail-approval-light-1280.png" });
 });

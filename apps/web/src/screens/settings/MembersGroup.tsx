@@ -11,6 +11,7 @@ import { codeMessage, inviteMember, listMembers, removeMember, resetMemberPasswo
 import { removeMemberTwoFactor } from "../../shell/twoFactor.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import { Lines, Note, Row, Snippet } from "./parts.js";
+import { CopyFailed } from "./SignInSecurity.js";
 
 const message = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -48,7 +49,7 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
   const [formError, setFormError] = useState("");
   const [ask, setAsk] = useState<Ask>();
   const [code, setCode] = useState<{ text: string; kind: "invite" | "reset"; login: string }>();
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<boolean>();
 
   const latest = useRef(server);
   latest.current = server;
@@ -64,7 +65,7 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
   }, [server.url, server.token]);
   useEffect(() => { void load(); }, [load]);
 
-  const showCode = (text: string, kind: "invite" | "reset", to: string) => { setCopied(false); setCode({ text, kind, login: to }); };
+  const showCode = (text: string, kind: "invite" | "reset", to: string) => { setCopied(undefined); setCode({ text, kind, login: to }); };
   const invite = async () => {
     if (busy) return;
     setBusy(true);
@@ -100,14 +101,14 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
     title: ask.role === "admin" ? `Make ${ask.member.name} an admin?` : `Make ${ask.member.name} a member?`,
     description: (ask.role === "admin"
       ? "Admins see and change everything in this workspace, including mail and agents, and manage members. Through agents they can also run commands on your server, so choose only people you trust with it."
-      : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.name} is signed out on all devices and signs in again. Links and invitations they created stop working.${check}`,
+      : "Members see only the pages you share with them. Pages shared before are not restored automatically.") + ` ${ask.member.login} is signed out on all devices and signs in again. Links and invitations they created stop working.${check}`,
     action: ask.role === "admin" ? "Make admin" : "Make member", danger: false,
   } : ask?.kind === "remove" ? {
     title: `Remove ${ask.member.name}?`, description: `${ask.member.login} loses access on all devices${ask.member.role === "member" ? ", and pages shared with them are no longer shared" : ""}. Links and invitations they created stop working. Pages and changes they made stay.${check}`, action: "Remove", danger: true,
   } : ask?.kind === "reset" ? {
-    title: `Reset the password of ${ask.member.name}?`, description: "You get a code to pass on. With it they choose a new password. Their current password works until then.", action: "Create code", danger: false,
+    title: `Reset the password of ${ask.member.name}?`, description: `You get a code to pass on to ${ask.member.login}. With it they choose a new password. Their current password works until then.`, action: "Create code", danger: false,
   } : ask?.kind === "two-factor" ? {
-    title: `Turn off two-step sign-in for ${ask.member.name}?`, description: "Do this only if they lost their phone and their recovery codes, and you are sure it is them. After that their password alone is enough, until they turn it on again.", action: "Turn off", danger: true,
+    title: `Turn off two-step sign-in for ${ask.member.name}?`, description: `Do this only if ${ask.member.login} lost their phone and their recovery codes, and you are sure it is them. After that their password alone is enough, until they turn it on again.`, action: "Turn off", danger: true,
   } : ask?.kind === "withdraw" ? {
     title: "Withdraw this code?", description: `The code for ${ask.invite.login} stops working.`, action: "Withdraw", danger: true,
   } : undefined;
@@ -162,6 +163,7 @@ export function MembersGroup({ server, self }: MembersGroupProps) {
           <BasedButton label="Done" variant="primary" onClick={() => setCode(undefined)} />
         </>}>
         <Snippet testID="members-code-text">{codeMessage(server.url, code.login, code.text, code.kind)}</Snippet>
+        {copied === false ? <CopyFailed what="message" /> : null}
       </BasedDialog>
     ) : null}
 

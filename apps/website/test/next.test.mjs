@@ -16,6 +16,7 @@ import { act } from "../src/next/demo/act.mjs";
 import { MINIS } from "../src/next/demo/minis.mjs";
 import { SCREENS, app, asked } from "../src/next/demo/views.mjs";
 import { world } from "../src/next/demo/world.mjs";
+import { AREAS } from "../src/next/lib/areas.mjs";
 import { MARK } from "../src/next/lib/brand.mjs";
 import { FACTS } from "../src/next/lib/facts.mjs";
 import { NAMES, art } from "../src/next/lib/ink.mjs";
@@ -101,14 +102,16 @@ test("The folder the server hands out is what the sources build", () => {
 
 test("Visits are counted only after a yes, and the privacy policy describes this site", () => {
   const code = readFileSync(new URL("../src/next/client/visits.mjs", import.meta.url), "utf8");
-  const visit = (stored) => {
+  const visit = (stored, screen = {}) => {
     const store = new Map(stored ? [["based-analytics-consent", stored]] : []), clicks = {}, scripts = [], node = (k) => ({ hidden: true, addEventListener: (_, f) => { clicks[k] = f; }, focus() {}, closest: () => ({}), querySelector: (q) => node(q) }), slip = node("slip");
-    const M = { window: {}, location: { origin: "https://basednotes.app", pathname: "/download/", search: "?i=secret" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, document: { head: { append: (s) => scripts.push(s.src) }, createElement: () => ({}), querySelector: (q) => (q === "[data-visits]" ? slip : node(q)) } };
+    const M = { matchMedia: () => ({ matches: Boolean(screen.phone) }), scrollY: 0, innerHeight: 660, addEventListener: (_, f) => { clicks.scroll = f; }, removeEventListener: () => {}, window: {}, location: { origin: "https://basednotes.app", pathname: "/download/", search: "?i=secret" }, localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) }, document: { head: { append: (s) => scripts.push(s.src) }, createElement: () => ({}), querySelector: (q) => (q === "[data-visits]" ? slip : node(q)) } };
     new vm.Script(`${code.replace(/^export /gm, "")}\nstart();`).runInNewContext(M);
     return { M, slip, clicks, scripts, store };
   };
   const first = visit(); assert.equal(first.slip.hidden, false); assert.deepEqual(first.scripts, []);
   first.clicks["[data-yes]"](); assert.deepEqual(first.scripts, ["/matomo.js"]); assert.equal(first.slip.hidden, true); assert.ok(!JSON.stringify(first.M.window).includes("secret"), "an invitation link must not reach the statistics");
+  const phone = visit(undefined, { phone: true }); assert.equal(phone.slip.hidden, true, "on a phone the question must not cover the app on the first screen");
+  phone.M.scrollY = 700; phone.clicks.scroll(); assert.equal(phone.slip.hidden, false);
   const no = visit(); no.clicks["[data-no]"](); assert.deepEqual(no.scripts, []); assert.equal(no.store.get("based-analytics-consent"), "declined");
   assert.deepEqual([visit("declined").scripts, visit("declined").slip.hidden, visit("accepted").scripts], [[], true, ["/matomo.js"]]);
   each((p) => /<aside class="vis[^>]* hidden>/.test(p.html) && p.html.includes("data-visits-again") ? null : "no way to change the answer");
@@ -166,9 +169,44 @@ test("What the site says about approvals is true in the code", () => {
   for (const tool of ["mail_send", "calendar_invite", "github_comment"]) assert.ok(must.includes(`"${tool}"`), `${tool} can run without a question, so the contract on the home page is wrong`);
 });
 
+test("The areas on the home page are the ones in the sidebar of the app, and each tab opens its own sheet", () => {
+  const nav = readFileSync(new URL("../../web/src/shell/sidebarNav.ts", import.meta.url), "utf8"), css = readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8");
+  assert.deepEqual(AREAS.map(([, name]) => name).sort(), attrs(nav, /name: "([^"]+)", home: "top"/g).sort());
+  for (const [id] of AREAS) {
+    // The whole window of the app and the whole phone screen: another shape would be squeezed or cut, and the notes would point elsewhere.
+    for (const [name, ...size] of [[id, 2320, 1364], [`${id}-1160`, 1160, 682], [`${id}-phone`, 780, 1360]]) {
+      const webp = readFileSync(new URL(`../src/next/shots/area-${name}.webp`, import.meta.url));
+      assert.deepEqual([webp.toString("latin1", 12, 16), webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff], ["VP8 ", ...size], `area-${name}.webp`);
+    }
+    assert.ok(css.includes(`.folder:has([value=${id}]:checked) [data-area=${id}]`), `the tab ${id} opens nothing`);
+  }
+});
+
+test("On a phone the app is shown at phone width, and nothing is hidden for good", () => {
+  const size = (f) => { const b = readFileSync(join(OUT, f)); return `${b.readUInt16LE(26) & 0x3fff} ${b.readUInt16LE(28) & 0x3fff}`; }; let seen = 0;
+  each((p) => attrs(p.html, /<figure class="shot"([\s\S]*?)<img/g).map((f) => {
+    if (f.startsWith(" data-wide")) return null;
+    // Whole screens, 860 wide. A piece of a wide window is cut off on the right.
+    const narrow = [...f.matchAll(/<source media="\(max-width: 640px\)[^"]*" srcset="([^"]+)" width="(\d+)" height="(\d+)">/g)]; seen += narrow.length;
+    return narrow.length === 2 && narrow.every(([, file, w, h]) => w === "860" && size(file) === `${w} ${h}`) ? null : `no picture for phones: ${f.slice(0, 120)}`;
+  }));
+  assert.ok(seen > 20);
+  // Footer and contract are folded by the script on a phone. The pages carry them open, for search engines and without a script.
+  each((p) => attrs(p.html, /<details([^>]*data-fold[^>]*)>/g).every((d) => d.includes(" open")) && (p.html.match(/data-fold/g) ?? []).length >= 6 ? null : "a list starts folded");
+  // iOS zooms into a page when a field has smaller letters.
+  assert.match(readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8"), /\.win input, \.win textarea, \.quick > input \{ font-size: 16px; \}/);
+});
+
+test("The home page says what the app is and shows it before anything else", () => {
+  const main = html("/").slice(html("/").indexOf("<main")), at = (x) => { const i = main.indexOf(x); assert.ok(i > 0, x); return i; };
+  assert.match(text(/<p class="lead">([\s\S]*?)<\/p>/.exec(main)[1]), /^Based Notes replaces the apps/);
+  const order = ["<h1", "data-waitlist", "data-demo=", "It replaces seven apps", "Give work to an agent", 'class="folder"', "What is different here", "data-contract", "Who it is for", "Free for you."].map(at);
+  assert.deepEqual(order, order.toSorted((x, y) => x - y));
+});
+
 test("The pen never replaces the printed words", () => {
   const h1 = (path) => text(/<h1[^>]*>([\s\S]*?)<\/h1>/.exec(pages.find((p) => p.path === path).html)[1]).replace(/ (?=[.,])/g, "");
-  assert.equal(h1("/"), "Your software has you running errands.");
+  assert.equal(h1("/"), "Mail, calendar, tasks and notes in one app.");
   assert.equal(h1("/self-hosting/"), "Your office is on someone else's computer.");
   each((p) => attrs(p.html, /<i class="hand" data-pen="[^"]+"([^>]*)>/g).map((x) => x.includes('aria-hidden="true"') ? null : "a correction is read out twice"));
 });

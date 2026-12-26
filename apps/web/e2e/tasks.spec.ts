@@ -184,6 +184,6 @@ for (const theme of ["light", "dark"] as const) {
     await expect(card(page, "flights to Lisbon").getByTestId("task-state")).toHaveText("Understanding");
     await page.mouse.move(0, 0);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-tasks-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-tasks-${theme}.png` });
   });
 }
