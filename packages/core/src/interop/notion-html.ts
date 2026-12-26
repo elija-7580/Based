@@ -16,7 +16,7 @@ import { type AssetRef, type ImportBuilder, looksLikeLocalFile, makeBlock } from
 import { notionColor } from "./clipboard.js";
 import { ENUMS } from "../model/schema.js";
 import { basename, comparePaths, dirname, extname, type ImportFiles, joinPath, normalizePath, stripExtension } from "./files.js";
-import { collapse, decodeEntities, HTMLNode, parseHTML, trimSpaces, trimWS } from "./html.js";
+import { collapse, decodeEntities, HTMLNode, parseHTML, trimSpaces, trimWS, urlScheme } from "./html.js";
 import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
 import { decodeCSV } from "./markdown.js";
 import { plainText } from "../richtext.js";
@@ -77,6 +77,8 @@ function urlHost(href: string): string | undefined {
 function urlPath(href: string): string | undefined {
   try { return new URL(href).pathname; } catch { return undefined; }
 }
+/** Adresse, auf die ein Link zeigen kann (kein Skript, keine eingebetteten Daten). */
+const isAddress = (href: string) => !["javascript", "vbscript", "data"].includes(urlScheme(href) ?? "");
 /** Endung eines Links ohne Query/Fragment (Swift `URL(string:)?.pathExtension ?? NSString.pathExtension`). */
 function linkExtension(href: string): string {
   if (/\s/.test(href)) return extname(href).toLowerCase();
@@ -100,7 +102,8 @@ function base64Decode(s: string): Uint8Array | undefined {
 
 const caseInsensitiveEqual = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "accent" }) === 0 && a.toLowerCase() === b.toLowerCase();
 const propertyNamed = (db: { properties: PropertySchema[] }, name: string) => db.properties.find((p) => caseInsensitiveEqual(p.name, name));
-const optionNamed = (p: PropertySchema, name: string) => p.options?.find((o) => caseInsensitiveEqual(o.name, name));
+/** Option genau so geschrieben, sonst ohne Groß und Klein („Lab“ und „lab“ sind in Notion zwei Optionen). */
+const optionNamed = (p: PropertySchema, name: string) => p.options?.find((o) => o.name === name) ?? p.options?.find((o) => caseInsensitiveEqual(o.name, name));
 
 const enumValue = <T>(kind: string, v: T): PropertyValue => ({ [kind]: { _0: v } }) as PropertyValue;
 
@@ -116,6 +119,10 @@ interface Ctx {
   notion: boolean;
   /** Prüfung Pass 37: HTML-Export von Based (Überschriften eine Ebene tiefer, Klassen color-*, todo, equation). */
   based?: boolean;
+  /** Bisher gelesene Spalten eines Based-Exports. */
+  columns?: number;
+  /** Inhalt der Seite, in dem nach weiteren Tabellen derselben Datenbank gesucht wird. */
+  body?: HTMLNode | undefined;
   /** BSD-260 Teil 11: Klassen-Regeln aus `<style>` (Google Docs: `.c3{font-weight:700}`), nur allgemeines HTML. */
   classCSS?: Map<string, Map<string, string>>;
   /** `<style>` der Datei (allgemeines HTML): kommt mit in HTML-Blöcke aus dem Rückfall, sonst fehlt ihr Layout. */
@@ -217,6 +224,7 @@ function withoutTitleLine(nodes: HTMLNode[], title: string): HTMLNode[] {
 const MEDIA_TAGS = new Set(["img", "video", "audio", "iframe", "table", "object", "embed", "svg", "picture"]);
 
 const SKIP_TAGS = new Set(["style", "script", "meta", "link", "title", "head", "noscript", "template"]);
+const VIDEO_HOSTS = ["youtube.com", "youtu.be", "vimeo.com", "loom.com"];
 const VIDEO_EXT = new Set(["mp4", "mov", "m4v", "webm", "avi", "mkv"]);
 const AUDIO_EXT = new Set(["mp3", "m4a", "wav", "ogg", "aac", "flac"]);
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "heic", "svg", "bmp", "tiff"]);
@@ -487,9 +495,12 @@ export class NotionHTMLImporter {
   /** Ganze HTML-Datei mit Skripten als einziger HTML-Block der Seite; `false`, wenn sie nativ gelesen werden soll. */
   private htmlDocumentBlock(file: string, pageID: string): boolean {
     const size = this.files.size(file);
-    if (size === undefined || size > HTML_BLOCK_MAX_CHARS) return false;
-    const text = this.files.readText(file);
+    const text = size === undefined ? undefined : this.files.readText(file);
     if (text === undefined || !hasRunnableScript(text)) return false;
+    if (size! > HTML_BLOCK_MAX_CHARS) {
+      this.builder.warnings.push(`${basename(file)} is too large to keep as an interactive HTML block: only its text was imported`);
+      return false;
+    }
     this.append("code", "b:" + pageID, derivedID(pageID, "html-document"), textRuns(text), { language: "html", codeView: "preview" });
     return true;
   }
@@ -507,11 +518,11 @@ export class NotionHTMLImporter {
     if (u === ctx.file || !this.files.isFile(u)) return undefined;
     if (notionIDInName(basename(u)) !== undefined) return undefined;
     const size = this.files.size(u);
-    if (size === undefined || size > HTML_BLOCK_MAX_CHARS) return undefined;
-    const text = this.files.readText(u);
+    const text = size === undefined ? undefined : this.files.readText(u);
     if (text === undefined || isPageHTML(text.slice(0, 4000))) return undefined;
     this.consumed.add(u);
-    return text;
+    // Zu groß für einen HTML-Block: bleibt als Datei erhalten.
+    return size! > HTML_BLOCK_MAX_CHARS ? undefined : text;
   }
 
   /** Unterseiten im Ordner der Seite, die der Inhalt nicht verlinkt hat (am Ende angehängt). */
@@ -608,7 +619,7 @@ export class NotionHTMLImporter {
         continue;
       }
       flush();
-      if (n.tag === "div" && n.has("indented")) {
+      if (n.tag === "div" && (n.has("indented") || (ctx.based === true && n.has("indent")))) {
         const b = last !== undefined ? this.builder.block(last) : undefined;
         if (b && supportsChildren(b.type) && b.type !== "page" && b.type !== "databasePage") this.convert(n.children, "b:" + last, ctx);
         else this.convert(n.children, parent, ctx);
@@ -714,7 +725,7 @@ export class NotionHTMLImporter {
   }
 
   private div(n: HTMLNode, parent: string, ctx: Ctx): string | undefined {
-    if (n.has("column-list")) return this.columns(n, parent, ctx);
+    if (n.has("column-list") || (ctx.based && n.has("columns"))) return this.columns(n, parent, ctx);
     if (n.has("collection-content")) {
       const t = n.first((x) => x.has("collection-title"));
       const title = t ? trimRuns(this.richText(t.children, ctx)) : [];
@@ -764,16 +775,16 @@ export class NotionHTMLImporter {
         const d = li.first((x) => x.tag === "details");
         if (d) { last = this.toggle(d, id, col, parent, ctx); return; }
       }
-      const checkbox = li.first((x) => x.has("checkbox"));
+      const checkbox = ownCheckbox(li);
       const basedTodo = ctx.based === true && cls.includes("todo");
       const type = cls.includes("to-do-list") || checkbox || basedTodo ? "todo" : n.tag === "ol" || cls.includes("numbered-list") ? "numberedList" : "bulletedList";
       const p: BlockProps = { color: col };
       if (type === "todo") p.checked = basedTodo ? li.has("checked") : (checkbox?.has("checkbox-on") ?? false);
       let inlineNodes: HTMLNode[] = [], blockNodes: HTMLNode[] = [];
-      for (const c of li.children) {
+      // Der Text einer Aufgabe steht in einem `<span>`, eingerückte Blöcke darin oder daneben.
+      for (const c of li.children.flatMap((x) => (x.tag === "span" && x.classList.some((k) => k.startsWith("to-do-children")) ? x.children : [x]))) {
         if (c.has("checkbox")) continue;
         if (basedTodo && c.tag === "input") continue;
-        if (c.tag === "span" && c.classList.some((x) => x.startsWith("to-do-children"))) { inlineNodes.push(...c.children); continue; }
         if (blockNodes.length === 0 && INLINE_TAGS.has(c.tag)) inlineNodes.push(c);
         else if (!SKIP_TAGS.has(c.tag)) blockNodes.push(c);
       }
@@ -794,9 +805,10 @@ export class NotionHTMLImporter {
     let type = "toggle";
     let titleNodes = summary?.children ?? [];
     if (summary) {
-      const h = summary.elements.find((e) => ["h1", "h2", "h3", "h4"].includes(e.tag));
+      const h = summary.elements.find((e) => ["h1", "h2", "h3", "h4", ...(ctx.based ? ["h5"] : [])].includes(e.tag));
       if (h) {
-        type = h.tag === "h1" ? "heading1" : h.tag === "h2" ? "heading2" : h.tag === "h3" ? "heading3" : "heading4";
+        // Based-Export: eine Ebene tiefer, wie in `emit`.
+        type = "heading" + Math.max(1, Number(h.tag.slice(1)) - (ctx.based ? 1 : 0));
         titleNodes = h.children;
       } else {
         const size = summary.style("font-size");
@@ -868,7 +880,10 @@ export class NotionHTMLImporter {
     if (f) {
       const html = this.htmlAttachment(f.attr("src") ?? "", ctx);
       if (html !== undefined) return this.htmlBlock(html, cap, id, parent);
-      const p: BlockProps = { url: f.attr("src") };
+      // Eine Datei aus dem Export hat keine Adresse, die sich einbetten ließe.
+      const src = f.attr("src");
+      if (src !== undefined && !src.startsWith("data:") && this.media(src, ctx)?.asset) return this.mediaBlock(undefined, src, cap, id, parent, ctx);
+      const p: BlockProps = { url: src };
       if (cap) p.caption = toRichText(cap);
       return this.append("embed", parent, id, [], p);
     }
@@ -903,7 +918,7 @@ export class NotionHTMLImporter {
 
   private code(pre: HTMLNode, id: string, caption: Run[] | undefined, parent: string): string {
     const codeNode = pre.first((x) => x.tag === "code") ?? pre;
-    let lang = codeNode.classList.find((c) => c.startsWith("language-"))?.slice(9) ?? "plain text";
+    let lang = codeNode.classList.find((c) => c.startsWith("language-"))?.slice(9) ?? (pre.has("mermaid") ? "mermaid" : "plain text");
     lang = lang.replaceAll("_", " ").toLowerCase();
     if (lang === "shell") lang = "bash";
     if (lang === "plain" || lang === "") lang = "plain text";
@@ -980,7 +995,7 @@ export class NotionHTMLImporter {
       else if (ext === "pdf") type = "pdf";
       else if (m.asset === undefined) {
         const host = urlHost(href) ?? "";
-        if (host.includes("youtube.com") || host.includes("youtu.be") || host.includes("vimeo.com") || host.includes("loom.com")) type = "video";
+        if (VIDEO_HOSTS.some((h) => host === h || host.endsWith("." + h))) type = "video";
         else if (m.url?.startsWith("http")) type = "embed";
       }
     }
@@ -1021,7 +1036,7 @@ export class NotionHTMLImporter {
       // Keine Seite: Link als Text behalten.
       const rt = trimRuns(this.richText(anchor.children, ctx));
       const text = isEmptyRuns(rt) ? textRuns(href) : rt;
-      return this.append("text", parent, id, applyMarks(text, (m) => { m.link = href; }));
+      return this.append("text", parent, id, applyMarks(text, (m) => { if (isAddress(href)) m.link = href; }));
     }
     if (target.file !== undefined && !this.consumed.has(target.file)) {
       const ownFolder = this.ownFolder(ctx.file);
@@ -1051,12 +1066,14 @@ export class NotionHTMLImporter {
   private columns(n: HTMLNode, parent: string, ctx: Ctx): string | undefined {
     const cols = n.elements.filter((e) => e.has("column"));
     if (cols.length === 0) { this.convert(n.children, parent, ctx); return undefined; }
-    const id = this.append("columnList", parent, this.blockID(n, ctx));
+    // Based-Export: Spalten tragen keine ID und zählen nicht mit, sonst bekämen die Blöcke danach andere IDs als bisher.
+    const own = (x: HTMLNode) => (ctx.based ? derivedID(ctx.pageID, "column", String((ctx.columns = (ctx.columns ?? 0) + 1))) : this.blockID(x, ctx));
+    const id = this.append("columnList", parent, own(n));
     for (const c of cols) {
       const p: BlockProps = {};
       const w = c.style("width");
       if (w !== undefined) p.ratio = columnRatio(w);
-      const cid = this.append("column", "b:" + id, this.blockID(c, ctx), [], p);
+      const cid = this.append("column", "b:" + id, own(c), [], p);
       this.convert(c.children, "b:" + cid, ctx);
     }
     return id;
@@ -1175,7 +1192,7 @@ export class NotionHTMLImporter {
               return;
             }
             m.link = address ?? "based://page/" + target.id;
-          } else if (href.startsWith("#")) {
+          } else if (href.startsWith("#") || !isAddress(href)) {
             break;
           } else {
             m.link = ctx.notion ? href : unwrapRedirect(href);
@@ -1549,19 +1566,24 @@ export class NotionHTMLImporter {
       case "date": { const d = parseDate(stripAt(text)); return d ? enumValue("date", d) : undefined; }
       case "person": { const ps = people(node); return ps.length === 0 ? undefined : enumValue("person", ps); }
       case "files": {
-        let files: { name: string; asset?: AssetRef; url?: string }[] = [];
-        for (const a of node.all((n) => n.tag === "a")) {
-          const href = a.attr("href");
-          if (href === undefined) continue;
+        const files: { name: string; asset?: AssetRef; url?: string }[] = [];
+        const file = (href: string, label: string) => {
           const m = this.media(href, ctx);
-          if (!m) continue;
-          const name = a.textContent === "" ? basename(removingPercentEncoding(href) ?? href) : a.textContent;
-          const f: { name: string; asset?: AssetRef; url?: string } = { name };
+          if (!m) return;
+          const f: { name: string; asset?: AssetRef; url?: string } = { name: label !== "" ? label : href.startsWith("data:") ? "image" : basename(removingPercentEncoding(href) ?? href) };
           if (m.asset) f.asset = m.asset;
           if (m.url !== undefined) f.url = m.url;
           files.push(f);
-        }
-        if (files.length === 0 && text !== "") files = text.split(",").filter((s) => s.length > 0).map((s) => ({ name: trimSpaces(s) }));
+        };
+        // Links, Bilder ohne Link und bloße Namen, in ihrer Reihenfolge.
+        const walk = (n: HTMLNode) => {
+          const href = n.tag === "a" ? n.attr("href") : n.tag === "img" ? n.attr("src") : undefined;
+          if (href !== undefined) file(href, n.tag === "img" ? n.attr("alt") ?? "" : n.textContent);
+          else if (n.isText) files.push(...n.text.split(",").map(trimWS).filter((s) => s !== "").map((name) => ({ name })));
+          else n.children.forEach(walk);
+        };
+        if (node.first((n) => (n.tag === "a" && n.attr("href") !== undefined) || (n.tag === "img" && n.attr("src") !== undefined))) node.children.forEach(walk);
+        else files.push(...text.split(",").filter((s) => s.length > 0).map((s) => ({ name: trimSpaces(s) })));
         return files.length === 0 ? undefined : enumValue("files", files);
       }
       case "checkbox": {
@@ -1712,6 +1734,16 @@ export function supportsChildren(type: string): boolean {
     "syncedBlock", "meeting", "meetingSection", "heading1", "heading2", "heading3", "heading4"].includes(type);
 }
 
+/** Kästchen des Listenpunkts selbst, nicht das einer Aufgabe oder Datenbank darunter. */
+function ownCheckbox(li: HTMLNode): HTMLNode | undefined {
+  for (const c of li.children) {
+    if (c.has("checkbox")) return c;
+    const f = c.tag === "p" || INLINE_TAGS.has(c.tag) ? ownCheckbox(c) : undefined;
+    if (f) return f;
+  }
+  return undefined;
+}
+
 function split(nodes: HTMLNode[]): { inline: HTMLNode[]; blocks: HTMLNode[] } {
   const inline: HTMLNode[] = [], blocks: HTMLNode[] = [];
   for (const c of nodes) {
@@ -1850,7 +1882,7 @@ export function guessType(cells: HTMLNode[]): string {
   if (nonEmpty.every((c) => c.first((n) => n.has("url-value")) !== undefined)) return "url";
   if (nonEmpty.every((c) => c.first((n) => n.has("email-value")) !== undefined)) return "email";
   if (nonEmpty.every((c) => c.first((n) => n.has("phone-value")) !== undefined)) return "phone";
-  if (nonEmpty.every((c) => c.first((n) => n.tag === "a" && (n.attr("href") ?? "").toLowerCase().includes(".html")) !== undefined)) return "relation";
+  if (nonEmpty.every((c) => c.first((n) => n.tag === "a" && !(n.attr("href") ?? "").includes("://") && (n.attr("href") ?? "").toLowerCase().includes(".html")) !== undefined)) return "relation";
   if (nonEmpty.every((c) => parseNotionNumber(c.textContent) !== undefined && c.elements.every((e) => e.tag === "span" || e.tag === "br"))) return "number";
   return "text";
 }
