@@ -72,9 +72,9 @@ function step() {
     const p = pick(trashedPages(store));
     if (!p) return;
     // Vorher aufschreiben: Der Prozess kann zwischen Löschen und Zeile sterben.
-    // Jede Seite nur einmal: Zwei Geräte können Seiten ineinander geschoben haben, bis `breakCycles` den Kreis löst.
+    // Ein Set, weil zwei Geräte Seiten ineinander schieben können: Bis `breakCycles` läuft, enthält jede die andere.
     const gone = new Set([p.id]);
-    for (const id of gone) for (const child of store.children("b:" + id)) gone.add(child);
+    for (const id of gone) for (const c of store.children("b:" + id)) gone.add(c);
     journal({ op: "delete", ids: [...gone] });
     deleteForever(store, [p.id]);
   }

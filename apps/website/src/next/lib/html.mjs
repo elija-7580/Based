@@ -63,8 +63,9 @@ const header = () => `<header class="top"><div class="wrap top-in">
 /** Asks once whether the visit may be counted (client/visits.mjs). Without JavaScript there is nothing to count and nothing to ask. */
 const visits = `<aside class="vis sheet" data-visits aria-label="Privacy settings" hidden><p>May I count your visit? Anonymous, on my own server, no cookies. <a href="/privacy/#analytics">Details</a></p><div><button class="btn" type="button" data-yes>Allow</button><button class="btn" type="button" data-no>No thanks</button></div></aside>`;
 
-/** At the end of the page the mark is the first letter of the name, and it is already leaving. */
-const footer = () => `<footer class="foot"><div class="wrap"><div class="foot-c">${FOOT.map(([h, l]) => `<section><h2>${h}</h2><ul>${l.map((x) => `<li${x[0] === SPONSORS ? ' id="support"' : ""}>${link(x)}</li>${x[0] === "/privacy/" ? `<li hidden><button type="button" data-visits-again>Privacy settings</button></li>` : ""}`).join("")}</ul></section>`).join("")}</div>
+/** The lists are open; on a phone client/site.mjs folds them ([data-fold]).
+    At the end of the page the mark is the first letter of the name, and it is already leaving. */
+const footer = () => `<footer class="foot"><div class="wrap"><div class="foot-c">${FOOT.map(([h, l]) => `<details open data-fold><summary><h2>${h}</h2></summary><ul>${l.map((x) => `<li${x[0] === SPONSORS ? ' id="support"' : ""}>${link(x)}</li>${x[0] === "/privacy/" ? `<li hidden><button type="button" data-visits-again>Privacy settings</button></li>` : ""}`).join("")}</ul></details>`).join("")}</div>
 <div class="foot-b"><p>${NAME.full} is made in Vienna by Elija Friedrich-Ulrich. Open source under the AGPL-3.0. Product names on this site belong to their owners; Based is not affiliated with any of them.</p><p><a href="mailto:hello@basednotes.app">hello@basednotes.app</a></p></div><a class="foot-l" href="/">${MARK}<span class="sr">${NAME.full}, home</span><span aria-hidden="true">${NAME.full.slice(1)}</span></a></div></footer>`;
 
 /** Waitlist form. `blue`: the one blue button of a page. */
@@ -75,14 +76,18 @@ const end = (h = "Sign here.") => `<section class="end"><div class="wrap"><h2>${
 
 /** Areas with a column of their own next to the sidebar. A crop starts after both. */
 const COLUMN = new Set(["agents", "runs", "squads", "tasks", "tasks-board", "tasks-gantt", "graph", "mail", "calendar", "call", "person", "project"]);
+/** Height of the pictures from the app at phone width (860 wide, whole screens). On a phone they take the place of the
+    window, because a piece of a wide window is cut off on the right. Without one the picture is left out there. */
+const PHONE = { agents: 1499, calendar: 1664, call: 1244, database: 1500, graph: 928, home: 1499, mail: 1499, person: 1310, project: 1529, search: 1500, squads: 1439 };
 /** App picture (sample data), light and dark, two sizes. `crop`: part of the window, readable in a narrow column. */
 export function shot(name, alt, { crop, y = 0, eager, sizes, cap } = {}) {
   const [x, w] = COLUMN.has(name) ? [-34.1, 151.7] : [-18.8, 178];
   const set = (t) => `/shots/${name}-${t}-1360.webp 1360w, /shots/${name}-${t}.webp 2720w`;
   const sz = sizes ?? (crop ? "(max-width: 960px) 160vw, 1160px" : "(max-width: 1240px) 94vw, 1160px");
-  return `<figure><picture class="window${crop ? " crop" : ""}"${crop ? ` style="--x:${x}%;--y:${y}%;--w:${w}%"` : ""}><source media="(prefers-color-scheme: dark)" srcset="${set("dark")}" sizes="${sz}"><img src="/shots/${name}-light-1360.webp" srcset="${set("light")}" sizes="${sz}" width="1360" height="850" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async"></picture>${cap ? `<figcaption class="cap">${cap}</figcaption>` : ""}</figure>`;
+  const small = PHONE[name], ph = small ? `<source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="/shots/${name}-phone-dark.webp" width="860" height="${small}"><source media="(max-width: 640px)" srcset="/shots/${name}-phone-light.webp" width="860" height="${small}">` : "";
+  return `<figure class="shot"${small ? "" : " data-wide"}><picture class="window${crop ? " crop" : ""}"${crop ? ` style="--x:${x}%;--y:${y}%;--w:${w}%"` : ""}>${ph}<source media="(prefers-color-scheme: dark)" srcset="${set("dark")}" sizes="${sz}"><img src="/shots/${name}-light-1360.webp" srcset="${set("light")}" sizes="${sz}" width="1360" height="850" alt="${esc(alt)}"${eager ? ' fetchpriority="high"' : ' loading="lazy"'} decoding="async"></picture>${cap ? `<figcaption class="cap">${cap}</figcaption>` : ""}</figure>`;
 }
-export const phone = (name, alt) => `<picture class="window phone"><source media="(prefers-color-scheme: dark)" srcset="/shots/phone-${name}-dark.webp"><img src="/shots/phone-${name}-light.webp" width="780" height="1688" alt="${esc(alt)}" loading="lazy" decoding="async"></picture>`;
+export const phone = (name, alt, label) => `<picture class="window phone" data-label="${label}"><source media="(prefers-color-scheme: dark)" srcset="/shots/phone-${name}-dark.webp"><img src="/shots/phone-${name}-light.webp" width="780" height="1520" alt="${esc(alt)}" loading="lazy" decoding="async"></picture>`;
 
 let uid = 0;
 /** The usable copy of the app. The first state is drawn here, client/demo.mjs takes over from it. */

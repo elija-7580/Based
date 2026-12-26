@@ -32,7 +32,7 @@ export type Route =
   | { name: "customers"; view?: string }
   /** Codex-Review F14: `kind: "company"` gibt Firmen eine eigene Adresse (`#company-<id>`), Personen bleiben `#customer-<id>`. */
   | { name: "customer"; id: string; kind?: "company"; tab?: CustomerTab }
-  | { name: "connections"; setup?: "welcome" | "guided" }
+  | { name: "connections"; setup?: "welcome" | "guided" | `notion/${string}` }
   | { name: "mail"; thread?: string; at?: string }
   /** Eingang (11.12.2026): Vorschläge („For you“) und Benachrichtigungen. */
   | { name: "foryou"; at?: string }
@@ -85,7 +85,7 @@ export function routeToHash(r: Route): string {
     case "call": return "call-" + enc(r.id) + (r.view ? "/" + r.view : "");
     case "customers": return r.view ? "customers-" + enc(r.view) : "customers";
     case "customer": return (r.kind === "company" ? "company-" : "customer-") + enc(r.id) + (r.tab ? "/" + r.tab : "");
-    case "connections": return r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
+    case "connections": return r.setup?.startsWith("notion/") ? r.setup : r.setup === "welcome" ? "connections/welcome" : r.setup ? "connections/setup" : "connections";
     case "mail": return r.thread ? "mail/" + enc(r.thread) : withPlace("mail", r.at);
     case "foryou": return withPlace("foryou", r.at);
     case "notifications": return r.request ? "notifications/" + enc(r.request) : withPlace("notifications", r.at);
@@ -99,6 +99,7 @@ export function routeToHash(r: Route): string {
 
 export function routeFromHash(hash: string): Route {
   const h = hash.replace(/^#\/?/, "");
+  if (/^notion\/(?:[a-f0-9-]{36}|browse)$/.test(h)) return { name:"connections", setup: h as `notion/${string}` };
   const place = PLACE.exec(h);
   if (place) return { name: place[1] as "tasks" | "mail" | "foryou" | "notifications", at: dec(place[2]!) };
   const projectChat = /^chat-project\/([^/]+)$/.exec(h);

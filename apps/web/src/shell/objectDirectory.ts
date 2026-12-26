@@ -26,7 +26,7 @@ export interface ObjectSource {
   /** Alle Dinge dieser Art (für kleine Mengen); die Verzeichnis-Suche filtert nach Titel und Angabe. */
   list?: () => Promise<ObjectEntry[]>;
   /** Für große Mengen (Mail): selbst suchen; ab zwei Zeichen. */
-  search?: (query: string) => Promise<ObjectEntry[]>;
+  search?: (query: string, signal?: AbortSignal) => Promise<ObjectEntry[]>;
 }
 
 const sources = new Map<string, ObjectSource>();
@@ -58,6 +58,10 @@ const titles = new Map<string, ObjectMentionRef>();
 function remember(type: string, e: ObjectEntry): ObjectMentionRef {
   const ref: ObjectMentionRef = { link: objectLink({ type, id: e.id }), title: e.title, noun: objectNoun(type), group: GROUP[type] ?? objectNoun(type), ...(e.detail ? { detail: e.detail } : {}) };
   const before = titles.get(ref.link);
+  if (type === "notion") {
+    const old = [...titles.keys()].filter(k=>k.startsWith("based://notion/"));
+    if (old.length >= 32) titles.delete(old[0]!);
+  }
   titles.set(ref.link, ref);
   if (before && before.title !== ref.title) changed = true;
   return ref;
@@ -106,6 +110,12 @@ function refresh(type: string) {
   const source = sources.get(type);
   if (!stale.delete(type) || !source) return;
   void listOf(source).catch(() => undefined);
+}
+
+export function forgetNotionTitles() {
+  for (const key of titles.keys()) if (key.startsWith("based://notion/")) titles.delete(key);
+  changed = true;
+  notify();
 }
 
 const WORD_BREAK = /[\s\-_.@]/;
@@ -225,7 +235,7 @@ export function objectDirectory(open: (link: string) => void, since = 0): Worksp
         if (searched) pending++;
         const read = async () => {
           try {
-            const entries = searched ? await readDeadline(s.search!(raw.toLowerCase()))
+            const entries = searched ? await readDeadline(s.search!(raw.toLowerCase(), signal))
               : await listOf(s, ["person", "company", "file", "folder"].includes(s.type) ? since : 0);
             return signal?.aborted ? [] : rank(entries, s.type, q, searched);
           } catch {
