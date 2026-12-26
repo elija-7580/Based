@@ -38,3 +38,8 @@ it("spielt genau die Aufnahme, die läuft, als „Pause“", () => {
   expect(items({ panel: "queue", queue, playing: { id: "a", playing: false, failed: true } }).find((i) => i.id === "failed:a")?.label).toBe("Can’t play this file here. Try again when it’s available.");
   expect(form({ panel: "queue", queue }).title).toBe("Waiting for filing");
 });
+
+it("warnt, solange das Angefangene nicht auf dem Gerät liegt", () => {
+  expect(ids({ text: "Milk" })).not.toContain("unkept");
+  expect(items({ text: "Milk", unkept: true }).find((i) => i.id === "unkept")).toMatchObject({ kind: "words", tone: "danger" });
+});

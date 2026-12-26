@@ -118,10 +118,12 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const [unsent] = useState(() => noteDraft(native));
   const [note, setNote] = useState(() => restoredDraft(unsent.read()));
   const { text } = note;
+  const [unkept, setUnkept] = useState({ text: false, file: false });
+  const keepText = (value: string) => { const lost = !unsent.write(value); setUnkept((now) => (now.text === lost ? now : { ...now, text: lost })); };
   const edit = (value: string) => {
     const next = textDraft(value);
     setNote(next);
-    unsent.write(value ? JSON.stringify(next) : "");
+    keepText(value ? JSON.stringify(next) : "");
   };
   const [picked, setPicked] = useState<File>();
   const player = useNotePlayer(client ?? undefined);
@@ -138,8 +140,9 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     // Another file is another note: a retry must not land in the page of the first.
     const next = textDraft(text);
     setNote(next);
-    unsent.write(text ? JSON.stringify(next) : "");
-    if (file) await keepFile(file); else await dropFile();
+    keepText(text ? JSON.stringify(next) : "");
+    const lost = file ? !await keepFile(file) : (await dropFile(), false);
+    setUnkept((now) => (now.file === lost ? now : { ...now, file: lost }));
   };
   const [error, setError] = useState("");
   const recording = useRef<Recording | undefined>(undefined);
@@ -192,7 +195,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
         throw new Error("Inbox hasn’t confirmed the note yet.");
       }
       const { file: _, ...typed } = item;
-      if (item.text || chosen) { unsent.acknowledge(JSON.stringify(typed)); setNote(textDraft("")); }
+      if (item.text || chosen) { unsent.acknowledge(JSON.stringify(typed)); setNote(textDraft("")); setUnkept({ text: false, file: false }); }
       if (chosen) { setPicked(undefined); await dropFile(); }
       else if (item.file) await forgetVoice(item).catch(() => {});
       show("saved");
@@ -353,7 +356,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   };
   const spoken = !!draft.current?.file && draft.current.file !== picked;
   useNativeForm(native && client && panel ? noteForm({
-    panel, text, file: picked, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
+    panel, text, file: picked, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
     queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,
   }) : undefined, {
     set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,

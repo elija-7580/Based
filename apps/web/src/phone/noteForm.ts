@@ -11,7 +11,7 @@ import { filing } from "./filing.js";
 type Items = NativeForm["sections"][number]["items"];
 export interface NoteView {
   panel: "text" | "saving" | "discard" | "retry" | "error" | "saved" | "queue";
-  text: string; file: File | undefined; /** Gerade läuft schon eine Aufnahme. */ busyVoice: boolean;
+  text: string; file: File | undefined; /** Text oder Datei passen nicht mehr auf das Gerät und enden mit der App. */ unkept?: boolean; /** Gerade läuft schon eine Aufnahme. */ busyVoice: boolean;
   /** Gespeichert wird eine Aufnahme, keine getippte Notiz. */ voice: boolean;
   persistent: boolean; temporary: boolean; error: string; queueTitle: string; truncated: boolean;
   /** Die eben gespeicherte Notiz, sobald sie in der Inbox steht. */ saved: NotificationData | undefined; /** Was sich im Blatt „gespeichert“ anhören lässt. */ sound: boolean;
@@ -40,6 +40,7 @@ export function noteForm(v: NoteView): NativeForm {
       id: "quick-note", title: v.persistent ? "Quick note" : "Temporary note", close: "Close", save: { label: "Save", ...(v.text.trim() || v.file ? {} : { disabled: true as const }) }, ...(v.panel === "saving" ? { busy: true as const } : {}),
       sections: [
         { id: "note", items: [{ kind: "text", id: "text", label: "Note", placeholder: "Write a note…", value: v.text, long: true, focus: true }] },
+        ...(v.unkept ? [{ id: "unkept", items: [{ kind: "words" as const, id: "unkept", label: "This draft couldn’t be stored on this device. Save it before you close the app.", tone: "danger" as const }] }] : []),
         { id: "more", items: [
           ...(v.file ? [{ kind: "info" as const, id: "file", label: v.file.name, value: formatBytes(v.file.size), symbol: "paperclip" }, { kind: "button" as const, id: "remove", label: "Remove file", symbol: "trash" }]
             : [{ kind: "attach" as const, id: "attach", label: "Add a photo or file", symbol: "paperclip" }]),
