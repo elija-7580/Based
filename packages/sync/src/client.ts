@@ -24,6 +24,7 @@ import {
   WorkspaceStore,
   ZERO_STAMP,
 } from "@based/core";
+import { RequestLimits, withDeadline } from "./deadline.js";
 import type { BlockBase, ChangeEntry, SqlitePersistence } from "./persistence.js";
 
 export const PUSHED_KEY = "sync.v2.pushed";
@@ -176,6 +177,8 @@ export interface SyncClientOptions {
   baseURL: string;
   token: string;
   fetch?: typeof fetch;
+  /** Zeitgrenze einer Anfrage (Standard `REQUEST_LIMIT_MS`); beim Warten auf Neues kommt sie zur Wartezeit dazu. */
+  requestLimitMs?: number;
   /** Records/Löschungen pro Anfrage. */
   pageSize?: number;
   /** ADR 0017 A2: Zielgröße einer Pull-Seite in Bytes, wenn der Server danach begrenzen kann (Standard 2 MiB). */
@@ -415,6 +418,8 @@ export const PULL_PAGE_MAX = 5000;
 export const PUSH_PAGE_MAX = 2000;
 export const PUSH_PAGE_CHARS = 1024 * 1024;
 const GZIP_MIN_CHARS = 1024;
+/** Der Server antwortet auf `wait` nach der vereinbarten Zeit; so viel länger wartet das Gerät höchstens. */
+const WAIT_SLACK_MS = 20_000;
 
 export interface SyncCapabilities { pullLimit: number; pullBytes: number | undefined; pushLimit: number; gzip: boolean; seen: boolean }
 
@@ -468,6 +473,7 @@ export class SyncClient {
   clockSkew: number | undefined;
   private readonly deviceClock: () => number;
   private readonly fetcher: typeof fetch;
+  private readonly limits: RequestLimits;
   private syncing: Promise<void> | undefined;
   /** Die Sitzung (`epoch`), zu der `syncing` gehört. */
   private syncingEpoch = 0;
@@ -504,6 +510,7 @@ export class SyncClient {
     this.baseURL = opts.baseURL.replace(/\/+$/, "");
     this.pageSize = opts.pageSize ?? 500;
     this.fetcher = opts.fetch ?? ((...a) => fetch(...a));
+    this.limits = new RequestLimits(opts.requestLimitMs);
     this.deviceClock = store.clock.wallClock;
   }
 
@@ -532,7 +539,7 @@ export class SyncClient {
    * `epoch`: die Sitzung, zu der die Anfrage gehört. Ist sie beim Eintreffen der Antwort beendet (`stop()`,
    * Serverwechsel), wirft die Anfrage `SyncStoppedError`, bevor Uhr, Store oder Cursor etwas davon sehen.
    */
-  private async request<T>(method: "GET" | "POST", path: string, body?: unknown, signal?: AbortSignal, gzip = false, epoch = this.epoch): Promise<T> {
+  private async request<T>(method: "GET" | "POST", path: string, body?: unknown, signal?: AbortSignal, gzip = false, epoch = this.epoch, waitMs?: number): Promise<T> {
     const alive = () => {
       if (epoch !== this.epoch) throw new SyncStoppedError();
     };
@@ -552,26 +559,29 @@ export class SyncClient {
         init.body = packed;
       } else init.body = text;
     }
-    if (signal) init.signal = signal;
     alive();
-    const sentAt = this.deviceClock();
-    let res: Response;
+    const name = path.split("?")[0] ?? path;
+    const answer = async (signal: AbortSignal): Promise<T> => {
+      const sentAt = this.deviceClock();
+      const res = await this.fetcher(`${this.baseURL}/${path}`, { ...init, signal });
+      alive();
+      signal.throwIfAborted(); // zu spät: Die Runde ist schon als gescheitert weitergezogen
+      this.noteServerDate(res.headers.get("date"), sentAt, this.deviceClock());
+      if (!res.ok) {
+        const text = await res.text().catch(() => "");
+        alive();
+        throw new SyncHTTPError(res.status, name, text);
+      }
+      return (await res.json()) as T;
+    };
     try {
-      res = await this.fetcher(`${this.baseURL}/${path}`, init);
+      const parsed = await (waitMs === undefined ? this.limits.run(name, signal, answer) : withDeadline(waitMs + (this.opts.requestLimitMs ?? WAIT_SLACK_MS), signal, answer));
+      alive();
+      return parsed;
     } catch (e) {
       alive(); // abgebrochen, weil die Sitzung endete: kein Netzfehler
       throw e;
     }
-    alive();
-    this.noteServerDate(res.headers.get("date"), sentAt, this.deviceClock());
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      alive();
-      throw new SyncHTTPError(res.status, path.split("?")[0] ?? path, text);
-    }
-    const parsed = (await res.json()) as T;
-    alive();
-    return parsed;
   }
 
   // MARK: Runden
@@ -1678,7 +1688,7 @@ export class SyncClient {
         }
         const pulled = this.persistence.metaInt(PULLED_KEY);
         const started = Date.now();
-        const r = await this.request<{ seq: number }>("GET", `sync/v2/wait?after=${pulled}&timeout=${timeoutSeconds}`, undefined, this.waitAbort.signal, false, epoch);
+        const r = await this.request<{ seq: number }>("GET", `sync/v2/wait?after=${pulled}&timeout=${timeoutSeconds}`, undefined, this.waitAbort.signal, false, epoch, timeoutSeconds * 1000);
         // Meist meldet sich hier der eigene Push: die laufende Runde holt ihn schon ab, noch eine wäre umsonst.
         if (r.seq > this.persistence.metaInt(PULLED_KEY) && this.syncing) {
           await this.syncing;
