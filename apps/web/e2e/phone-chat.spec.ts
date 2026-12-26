@@ -97,7 +97,8 @@ test("Freigabe: ein Schritt wartet, Allow führt ihn aus, Undo nimmt ihn zurück
   await expect.poll(async () => (await chat(page))?.approval?.action).toBe("wants to create page");
   const { key, title } = (await chat(page))!.approval!;
   expect(title).toBe("Trip plan");
-  expect((await answer(page))!.pieces![0]!.steps![0]).toMatchObject({ label: "Create page", state: "needs", target: "Trip plan" });
+  // Der Verlauf geht höchstens alle 80 ms hinaus, die Freigabe sofort: Der Schritt kann etwas später kommen.
+  await expect.poll(async () => (await answer(page))?.pieces?.[0]?.steps?.[0]).toMatchObject({ label: "Create page", state: "needs", target: "Trip plan" });
   // Ein Tipp, der etwas anderes gelesen hat, zählt nicht.
   await act(page, "chat", "answer", "other|x", true, false);
   expect((await chat(page))!.approval).toBeDefined();
