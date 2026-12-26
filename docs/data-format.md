@@ -347,3 +347,7 @@ Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine
 eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein
 Feld ändert seine Bedeutung, kein Versionswechsel, keine Migration.
+
+### Benannte Abo-Konten · 26.12.2026
+
+Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.

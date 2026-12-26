@@ -14,7 +14,7 @@ import { error, type Router } from "./router.js";
 // one-time code. Never return raw CLI output, account details or a URL from a server.
 function deviceGrant(path: string, host: CodingHost, abort: AbortSignal, done: (success: boolean) => void) {
   return new Promise<string>((resolve, reject) => {
-    const child = spawn(path, ["app-server"], {
+    const child = spawn(host.guard?.command ?? path, [...(host.guard ? [...host.guard.args, path] : []), "app-server"], {
       env: childEnvironment(host.env, { agentId: "codex", extra: { HOME: host.home } }),
       cwd: host.home, stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     });
@@ -77,9 +77,13 @@ function deviceGrant(path: string, host: CodingHost, abort: AbortSignal, done: (
 }
 
 export function registerChatGPTLogin(router: Router, coding: CodingSessions, host: CodingHost) {
+  router.add("POST", "/coding/chatgpt/login", chatgptLoginHandler(coding, host), { access: "owner", bodyLimit: 512 });
+}
+
+export function chatgptLoginHandler(coding: CodingSessions, host: CodingHost): import("./router.js").Route["handler"] {
   let active: { ticket: string; controller: AbortController; state: "waiting" | "complete" | "failed" } | undefined;
   const headers = { "Cache-Control": "no-store" };
-  router.add("POST", "/coding/chatgpt/login", async ({ body, caller, signal }) => {
+  return async ({ body, caller, signal }) => {
     if (caller?.kind !== "owner") return error("Owner access required", 403);
     let action, ticket;
     try { ({ action, ticket } = JSON.parse(body.toString("utf8"))); } catch { return error("Invalid request", 400); }
@@ -108,5 +112,5 @@ export function registerChatGPTLogin(router: Router, coding: CodingSessions, hos
     } finally {
       signal.removeEventListener("abort", cancel);
     }
-  }, { access: "owner", bodyLimit: 512 });
+  };
 }

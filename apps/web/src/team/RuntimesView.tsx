@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Agents → Runtimes: wo Agenten laufen können, ob es bereit ist, welche Agenten es nutzen, Läufe der letzten sieben Tage.
+import { AccountList } from "../coding/Accounts.js";
 import { BasedButton } from "@based/ui/astryx";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
@@ -32,9 +33,9 @@ function PlanUsageBars({ usage, now }: { usage: PlanUsage; now: number }) {
 }
 
 export function RuntimesView({ rows, now, onSetup, usage = [] }: { rows: readonly RuntimeRow[]; now: number; onSetup: () => void; /** Abo-Verbrauch vom Server. */ usage?: readonly PlanUsage[] }) {
-  if (!rows.length) return <p className="t-desc" data-testid="team-runtimes-empty">No runtime yet. Add an API key, Ollama or your Claude or ChatGPT plan in Settings → AI.</p>;
+  if (!rows.length) return <><AccountList /><p className="t-desc" data-testid="team-runtimes-empty">No runtime yet. Add an API key, Ollama or your Claude or ChatGPT plan in Settings → AI.</p></>;
   return (
-    <ul className="group" aria-label="Runtimes" data-testid="team-runtimes">
+    <><AccountList /><ul className="group" aria-label="Runtimes" data-testid="team-runtimes">
       {rows.map((r) => (
         <li key={r.kind} className="row" aria-label={r.name} data-state={r.state}>
           <span className="tile team-avatar"><ModelLogo model={r.kind} size={20} fallback={<Icon name="settings" />} /><span className={r.state === "ready" ? "dot synced-dot" : "dot"} aria-hidden="true" /></span>
@@ -52,6 +53,6 @@ export function RuntimesView({ rows, now, onSetup, usage = [] }: { rows: readonl
           {r.state === "ready" ? null : <BasedButton label="Set up" variant="ghost" ariaLabel={`Set up ${r.name}`} onClick={onSetup} />}
         </li>
       ))}
-    </ul>
+    </ul></>
   );
 }

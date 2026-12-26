@@ -12,6 +12,7 @@ import { CliChecks } from "./cli-checks.js";
 /** Rechner, auf dem die Agenten laufen: Home (CLI-Verlauf, Logins), Umgebung, freigegebene Variablen je Agent. */
 export interface CodingHost {
   home: string;
+  guard?: { command: string; args: string[] };
   env: Readonly<Record<string, string | undefined>>;
   approvedEnv: Readonly<Record<string, readonly string[]>>;
 }
