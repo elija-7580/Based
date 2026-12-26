@@ -270,7 +270,12 @@ class BasedUITest {
         check(find("Undo") != null, "No way back after ticking off")
         photo("06c-task-done")
         row("Undo")
-        check(find("Complete Order the paper samples") != null, "Undo did nothing")
+        val again = find("Complete Order the paper samples")
+        check(again != null, "Undo did nothing")
+        // Whoever leaves at once has ticked it all the same.
+        again?.visibleCenter?.let { device.click(it.x, it.y); device.pressBack(); pause(1.0) }
+        tab("tasks")
+        check(find("Pick a cover for January") != null && find("Complete Order the paper samples", 1) == null, "A tick is lost when one leaves at once")
         hold(find("Pick a cover for January"), "the task")
         check(find("Priority") != null, "The menu of the row has no Priority")
         photo("06e-task-menu")
@@ -527,6 +532,8 @@ class BasedUITest {
         type("Lift")
         press("table-more", "Table options")
         photo("85c-table-options")
+        // Above the keyboard the menu is short, and this stands at its end.
+        if (find("Header column", 1) == null) drag(at(0.5, 0.54), at(0.5, 0.36), 40)
         row("Header column")
         press("table-close", "Hide keyboard")
         check(gone(id("table-field"), 5), "The cell is still being written")
@@ -800,6 +807,8 @@ class BasedUITest {
         photo("66b-wrong-address")
         repeat(6) { device.pressDelete() }
         check(find("Lena Hoffmann") != null, "Deleting the word took the address before it")
+        type("mia@example.com,jonas@example.com,")
+        check(find("mia@example.com") != null && find("jonas@example.com") != null, "Two addresses typed in one go are not both there")
         press("compose-subject", "Subject")
         type("Room list")
         press("compose-text", "the text")
@@ -910,6 +919,7 @@ class BasedUITest {
         check(wait(id("thing-image")) != null, "The picture does not open large")
         photo("71g-chat-picture")
         press("thing-close", "Close")
+        for (i in 0..2) { if (seen(id("chat-activity")) != null) break; down() }
         press("chat-activity", "the steps")
         photo("71b-chat-steps")
         down()

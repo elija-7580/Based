@@ -57,6 +57,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -118,7 +120,7 @@ fun StageView(shell: Shell) = Themed(shell) {
                     val done = shell.travel.value
                     val aside = if (slide.whole) 1f else 0.3f
                     translationX = size.width * if (name == slide.to) { if (deeper) 1 - done else -(1 - done) * aside } else { if (deeper) -done * aside else done }
-                }.background(palette.ground)) {
+                }.then(if (name == slide?.from) Untouched else Modifier).background(palette.ground)) {
                     holder.SaveableStateProvider(name) { Screen(shell, name) }
                     TopFade(room.top, if (name.startsWith("page:")) palette.paper else palette.ground)
                 }
@@ -126,6 +128,9 @@ fun StageView(shell: Shell) = Themed(shell) {
         }
     }
 }
+
+/** The screen on its way out: the workspace is already on the next one, and a tap here would land there. */
+private val Untouched = Modifier.pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
 
 @Composable
 private fun Screen(shell: Shell, name: String) {

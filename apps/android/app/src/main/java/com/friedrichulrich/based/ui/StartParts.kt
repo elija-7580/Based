@@ -245,12 +245,12 @@ fun StartField(shell: Shell, field: StartModel.Field, spot: FocusRequester, last
     val draft = remember { Draft(field.value) }
     val told = remember { Told() }
     LaunchedEffect(field.value) { if (told.isNews(field.value, draft.text)) draft.put(field.value) }
-    /** Whether the field is covered while the hand is in it: as it was when it was touched. A short code is typed in the open and
-     *  may turn into a token on the way. It is covered once the hand has left. */
+    /** Whether the field was covered when it was touched. It stays so, and its keyboard with it: one that changes under the hand drops letters. */
     var held by remember { mutableStateOf<Boolean?>(null) }
     val on = field.disabled != true
-    val secret = (if (on) held else null) ?: (field.keys == "secret")
-    val keys = when { secret -> KeyboardType.Password; field.keys == "url" -> KeyboardType.Uri; field.keys == "email" -> KeyboardType.Email; field.keys == "code" -> KeyboardType.Ascii; else -> KeyboardType.Text }
+    // A short code is typed in the open. Once it turns out to be a token it is covered at once, as in the browser.
+    val secret = field.keys == "secret" || on && held == true
+    val keys = when { (if (on) held else null) ?: secret -> KeyboardType.Password; field.keys == "url" -> KeyboardType.Uri; field.keys == "email" -> KeyboardType.Email; field.keys == "code" || field.keys == "secret" -> KeyboardType.Ascii; else -> KeyboardType.Text }
     val soft = StartInk.soft
     Column(Modifier.alpha(if (on) 1f else 0.6f), Arrangement.spacedBy(6.dp)) {
         Words(field.label, Modifier.clearAndSetSemantics {}, Type.sub.medium(), palette.ink)
