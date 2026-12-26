@@ -278,19 +278,23 @@ h1 .pen, h2 .pen, .num-n .pen { stroke-width: 1.1; } p .pen-strike, td .pen-stri
 .st-w2 { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 550; white-space: nowrap; }
 
 /* Die Mappe: sieben Reiter in den Farben der Bereiche, darunter ein Blatt. Ohne Skript, nur Auswahlfelder und :has().
-   Das App-Bild steht in echter Größe und wird abgeschnitten, nie verkleinert. Am Handy fehlt Platz für die Notizen. */
+   Das App-Bild zeigt immer das ganze Fenster, nichts ist abgeschnitten. Unter 960 px wäre es zu klein zum Lesen, dort
+   steht die App in Handybreite. Die Zeichnung steht auf der Oberkante des Fensters. */
 .tab, .leaf { --muted: color-mix(in srgb, var(--ink) 74%, var(--desk)); --line: color-mix(in srgb, var(--ink) 18%, var(--desk)); --ring: color-mix(in srgb, var(--ink) 45%, var(--desk)); color: var(--ink); }
 .folder { margin-inline: -28px; } .tabs { display: flex; gap: 6px; min-width: 0; margin: 0; padding: 0 22px; border: 0; }
 .tab { position: relative; flex: 1 1 0; display: grid; place-items: center; height: 46px; margin-top: 8px; border-radius: var(--r-lg) var(--r-lg) 0 0; background: color-mix(in srgb, var(--desk) 78%, var(--deep)); font-size: 16px; font-weight: 550; cursor: pointer; } .tab input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .tab:hover { height: 50px; margin-top: 4px; } .tab:has(:checked) { height: 54px; margin-top: 0; background: var(--desk); font-weight: 700; z-index: 1; } .tab:has(:focus-visible) { outline: 2px solid var(--you); outline-offset: 2px; }
-.leaves { display: grid; } .leaf { grid-area: 1 / 1; visibility: hidden; display: grid; grid-template-columns: minmax(0, 1fr) 808px; gap: 36px; height: 560px; padding: 28px 28px 28px 36px; border-radius: var(--r-xl); background: var(--desk); }
+.leaves { display: grid; } .leaf { grid-area: 1 / 1; visibility: hidden; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; padding: 22px 28px 28px; border-radius: var(--r-xl); background: var(--desk); }
 .folder:has([value=home]:checked) [data-area=home], .folder:has([value=inbox]:checked) [data-area=inbox], .folder:has([value=tasks]:checked) [data-area=tasks], .folder:has([value=calendar]:checked) [data-area=calendar], .folder:has([value=mail]:checked) [data-area=mail], .folder:has([value=agents]:checked) [data-area=agents], .folder:has([value=library]:checked) [data-area=library] { visibility: visible; }
-.leaf-t { display: flex; flex-direction: column; align-items: flex-start; padding-top: 14px; } .leaf-t h3 { font: 400 clamp(21px, 2.15vw, 28px)/1.14 var(--display); letter-spacing: -.016em; } .leaf-t p { margin-top: 14px; font-size: 18px; color: var(--ink-2); } .leaf-t > a { margin-top: 18px; font-weight: 550; } .leaf-t .ink { --u: .92px; margin: auto 0 -28px; }
-.leaf-p { position: relative; min-width: 0; height: 504px; border-radius: var(--r-lg); overflow: hidden; background: #fff; box-shadow: 0 0 0 .5px rgba(0,0,0,.16), 0 10px 30px rgba(0,0,0,.1); } .leaf-p img { display: block; max-width: none; }
-.marks { position: absolute; inset: 0; pointer-events: none; } .marks .hand { position: absolute; font-size: 25px; line-height: 1.1; white-space: nowrap; } .marks svg { position: absolute; inset: 0; width: 808px; height: 504px; fill: none; stroke: var(--pen); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
-@media (max-width: 1260px) { .folder { margin-inline: 0; } .tabs { padding: 0 14px; } .leaf { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 460px; gap: 24px; height: auto; padding: 28px 24px 24px; } .leaf-t { max-width: 620px; padding: 0; } .leaf-t .ink { display: none; } .leaf-p { height: 460px; } }
-@media (max-width: 960px) { .tabs { margin-inline: -24px; padding: 0 24px; overflow-x: auto; scrollbar-width: none; } .tab { flex: 0 0 auto; padding: 0 16px; } }
-@media (max-width: 620px) { .tabs { margin-inline: -16px; padding: 0 16px; } .leaf { padding: 24px 16px 16px; } .marks { display: none; } }
+.leaf-t { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) auto; gap: 0 40px; padding: 0 8px; } .leaf-t h3 { padding-top: 10px; font: 400 clamp(23px, 2.5vw, 32px)/1.12 var(--display); letter-spacing: -.016em; } .leaf-t > div { padding: 12px 0 24px; } .leaf-t p { font-size: 18px; color: var(--ink-2); } .leaf-t a { display: inline-block; margin-top: 10px; font-weight: 550; } .leaf-t .ink { --u: .74px; align-self: end; }
+.leaf-p { position: relative; border-radius: var(--r-lg); box-shadow: 0 0 0 .5px rgba(0,0,0,.16), 0 10px 30px rgba(0,0,0,.1); } .leaf-p img { display: block; width: 100%; height: auto; border-radius: inherit; } .leaf-p picture { border-radius: inherit; }
+.marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: var(--pen); stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; } .marks text { font: 400 29px var(--hand); fill: var(--pen); stroke-width: .75; }
+@media (max-width: 1260px) { .folder { margin-inline: 0; } .tabs { padding: 0 14px; } .leaf { padding: 20px 24px 24px; } .leaf-t { gap: 0 24px; } }
+@media (max-width: 960px) {
+  .tabs { margin-inline: -24px; padding: 0 24px; overflow-x: auto; scrollbar-width: none; } .tab { flex: 0 0 auto; padding: 0 16px; }
+  .leaf { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto; gap: 24px; } .leaf-t { display: flex; flex-direction: column; align-items: flex-start; padding: 0; } .leaf-t .ink { --u: .92px; margin: auto 0 -24px; } .leaf-p { align-self: start; border-radius: 24px; } .marks { display: none; }
+}
+@media (max-width: 620px) { .tabs { margin-inline: -16px; padding: 0 16px; } .leaf { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 0; padding: 12px 16px 16px; } .leaf-t .ink { display: none; } .leaf-p { width: 100%; max-width: 390px; justify-self: center; } }
 
 /* Der Vertrag */
 .con-w { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 40px 64px; align-items: start; padding: 96px 0 112px; } .con-i { position: sticky; top: 108px; } .con-i .ink { --u: 1.35px; margin-top: 40px; } .con-i h2 { font-size: clamp(27px, 3.35vw, 43px); line-height: 1.08; } .con-i > p { margin-top: 18px; font-size: 18px; color: var(--ink-2); }

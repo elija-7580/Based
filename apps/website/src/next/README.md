@@ -49,7 +49,7 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 | `lib/pen.mjs` | der blaue Stift: durchstreichen, unterstreichen, einkreisen, verbessern. Das gedruckte Wort bleibt im Text stehen |
 | `lib/pairs.mjs` | Gegenüberstellungen, siehe unten |
 | `lib/keys.mjs` | Jede Taste, die die Website nennt, mit der Kennung aus `apps/web/src/shell/keymap.ts`. `next.test.mjs` vergleicht beides: ändert sich eine Taste in der App, wird der Test rot |
-| `lib/areas.mjs` | Mappe mit Reitern auf der Startseite: die Bereiche heißen wie in der Seitenleiste der App (ein Test vergleicht), Bilder `shots/area-<id>.webp` in echter Größe, 808 × 504, nur hell |
+| `lib/areas.mjs` | Mappe mit Reitern auf der Startseite: die Bereiche heißen wie in der Seitenleiste der App (ein Test vergleicht), Bilder nur hell und immer das ganze Fenster: `shots/area-<id>.webp` (dazu `-1160`), unter 960 px `-phone` |
 | `lib/paper.mjs`, `client/paper.mjs` | Laufzettel mit Brief, Arbeitsvertrag, Rechnung, Liste zum Durchstreichen. Eine Unterschrift bleibt im Speicher der Seite und wird nirgends gesichert |
 | `demo/` | die bedienbare kleine App: `world` (Beispieldaten), `views` (Zustand zu HTML), `act` (Zustand ändern), `scenes` und `minis` (kleine Beispiele neben einem Absatz) |
 | `client/` | im Browser: `morph` (Dinge wandern von ihrem alten an ihren neuen Platz), `demo`, `site` |

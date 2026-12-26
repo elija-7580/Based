@@ -171,9 +171,11 @@ test("The areas on the home page are the ones in the sidebar of the app, and eac
   const nav = readFileSync(new URL("../../web/src/shell/sidebarNav.ts", import.meta.url), "utf8"), css = readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8");
   assert.deepEqual(AREAS.map(([, name]) => name).sort(), attrs(nav, /name: "([^"]+)", home: "top"/g).sort());
   for (const [id] of AREAS) {
-    // The notes lie on coordinates of the picture, so a picture of another size would be squeezed under them.
-    const webp = readFileSync(new URL(`../src/next/shots/area-${id}.webp`, import.meta.url)), size = [webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff];
-    assert.deepEqual([webp.toString("latin1", 12, 16), ...size], ["VP8 ", 1616, 1008], `area-${id}.webp`);
+    // The whole window of the app and the whole phone screen: another shape would be squeezed or cut, and the notes would point elsewhere.
+    for (const [name, ...size] of [[id, 2320, 1364], [`${id}-1160`, 1160, 682], [`${id}-phone`, 780, 1360]]) {
+      const webp = readFileSync(new URL(`../src/next/shots/area-${name}.webp`, import.meta.url));
+      assert.deepEqual([webp.toString("latin1", 12, 16), webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff], ["VP8 ", ...size], `area-${name}.webp`);
+    }
     assert.ok(css.includes(`.folder:has([value=${id}]:checked) [data-area=${id}]`), `the tab ${id} opens nothing`);
   }
 });
