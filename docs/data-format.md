@@ -278,8 +278,11 @@ Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/
 - Der Fingerabdruck des Datenbank-Blocks rechnet mit `importViews.ids` statt mit der gemischten `viewIDs`. Ältere Apps rechnen
   mit der gemischten Liste, halten einen Block mit eigenen Ansichten also wie bisher für geändert.
 - Ältere Apps lassen die Felder stehen. Importiert eine ältere App erneut, gilt dort das alte Verhalten (Eigenes geht verloren).
-- `importedSchema` enthält auch Namen von Spalten, die jemand in Based inzwischen gelöscht hat. Beim Teilen geht der Record der
-  Datenbank vollständig mit.
+- `importedSchema` enthält auch Namen von Spalten, die jemand in Based inzwischen gelöscht hat. Gäste
+  bekommen es deshalb nicht: Der Server nimmt es zusammen mit den übrigen Merkfeldern des Imports (`IMPORT_MARK_KEYS` in
+  `packages/core/src/interop/import-marks.ts`) aus Pull, Snapshot und Push-Antwort heraus. Ändert ein Gast den Record, setzt der
+  Server seine eigenen Merkfelder wieder ein. `importPending` geht weiter mit, danach sperrt die Oberfläche die Seite. Was ein
+  Gerät schon früher bekam, bleibt dort, bis sich der Record wieder ändert.
 
 ### Hybridimport · `notionEdited` kann fehlen
 

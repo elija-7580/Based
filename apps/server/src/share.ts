@@ -10,7 +10,7 @@
 // Records und gehen nie an Geräte. Geheimnisse (Link-Geheimnisse, Geräte-Tokens) liegen nur als SHA-256 vor.
 // Prüfung = ReBAC-Tupel (Subjekt, Rolle, Seite), den Seitenbaum hinauf ausgewertet.
 import { createHash, randomBytes } from "node:crypto";
-import { isPageLike, isTrashed, keyOf, parseKey, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
+import { isPageLike, isTrashed, keyOf, parseKey, withImportMarksOf, withoutImportMarks, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
 import { asText, type SqlitePersistence } from "@based/sync";
 import { SharedAssets } from "./share-assets.js";
 import { OLDEST_SEQ_KEY, type DecodedPush, type PullPage, type PushReply, type SyncService, type WireDeletion } from "./sync.js";
@@ -782,7 +782,8 @@ export class ShareService {
 
   /** Alles, was der Principal sieht, plus Change-Log-Position (erstes Laden). */
   snapshot(p: SharePrincipal, sync: SyncService): PullPage {
-    return { records: this.store.allRecords().filter((r) => this.canRead(p, r)), deletions: [], next: sync.seq, more: false };
+    const records = this.store.allRecords().filter((r) => this.canRead(p, r));
+    return { records: p.kind === "owner" ? records : records.map(withoutImportMarks), deletions: [], next: sync.seq, more: false };
   }
 
   /** Records, die mit einem Block den sichtbaren Bereich verlassen: Inhalt, Unterseiten, Datenbanken, Zeilen, Ansichten. */
@@ -807,7 +808,8 @@ export class ShareService {
 
   /**
    * Das Change-Log, wie der Principal es sieht. Geänderte Records, die er nicht (mehr) lesen darf, kommen als
-   * ungestempelte Löschung; eine Seite, die den geteilten Bereich verlässt, nimmt ihren Inhalt mit.
+   * ungestempelte Löschung; eine Seite, die den geteilten Bereich verlässt, nimmt ihren Inhalt mit. Merkfelder des
+   * Imports bleiben auf dem Server (core `import-marks.ts`): sie nennen auch gelöschte Spalten.
    */
   pull(p: SharePrincipal, sync: SyncService, after: number, limit: number, maxBytes?: number): PullPage {
     const page = sync.pull(after, limit, maxBytes);
@@ -824,7 +826,7 @@ export class ShareService {
     };
     for (const r of page.records) {
       if (this.canRead(p, r)) {
-        records.push(r);
+        records.push(withoutImportMarks(r));
         continue;
       }
       if (r.kind === "workspace") continue; // Gäste haben keinen Workspace-Record
@@ -841,7 +843,7 @@ export class ShareService {
         for (const k of this.subtreeKeys(id)) {
           if (have.has(k)) continue;
           const r = this.store.record(k);
-          if (r && this.canRead(p, r)) { records.push(r); have.add(k); }
+          if (r && this.canRead(p, r)) { records.push(withoutImportMarks(r)); have.add(k); }
         }
       }
     }
@@ -882,7 +884,7 @@ export class ShareService {
       // ohne `trashedAt` Fremdes zurück, zöge es heraus oder machte es mit einem neuen `trashedAt` zu „seinem“.
       const into = r.kind === "block" ? this.chainOfParent(r.data.parent, pending) : this.chainOf(r, pending);
       const hidden = (existing !== undefined && !this.canRead(p, existing)) || this.trashOf(p, into) === "foreign";
-      if (!hidden && canEdit(destination) && canEdit(current)) allowed.push(r);
+      if (!hidden && canEdit(destination) && canEdit(current)) allowed.push(existing ? withImportMarksOf(r, existing) : r); // Merkfelder des Imports sieht er nicht, also behält sie der Server
       else rejected.push(key);
     }
     const deletions: RecordKeyString[] = [];
@@ -926,7 +928,7 @@ export class ShareService {
       const r = this.store.record(k);
       if (r && this.canRead(p, r)) reply.newer.push(r);
     }
-    return { ...reply, rejected };
+    return { ...reply, newer: reply.newer.map(withoutImportMarks), rejected };
   }
 
   /**

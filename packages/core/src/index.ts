@@ -202,6 +202,7 @@ export type { NotionTransport, NotionResponse, NotionImportOptions as NotionAPII
 export { ASSET_URL_SCHEME, assetIDsInStore, migrateAssetURLBlocks, remapAssetRefs, remapStoreAssets } from "./interop/asset-ids.js";
 export * from "./interop/notion-hybrid/index.js";
 // Abgleich eines alten Notion-Imports mit einem neuen (liest nur, führt nichts aus).
+export { IMPORT_MARK_KEYS, withImportMarksOf, withoutImportMarks } from "./interop/import-marks.js";
 export { planReimport } from "./interop/reimport-plan/index.js";
 export type { ChangeItem, PlanAction, PlanEntry, PlanInput, PlanMatch, PlanWarning, PlanWorkspace, ReimportPlan } from "./interop/reimport-plan/index.js";
 export { graphemes, firstGrapheme, graphemeCount } from "./graphemes.js";
