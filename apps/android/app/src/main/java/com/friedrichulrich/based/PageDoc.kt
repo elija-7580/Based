@@ -28,8 +28,12 @@ class PageDoc(val id: String) {
     var github by mutableStateOf<GithubModel?>(null)
     var talk by mutableStateOf<TalkModel?>(null)
     var suggest by mutableStateOf<List<PageSuggestion>>(emptyList()); private set
-    /** A comment that was written and not sent. */
-    var draft = ""
+    /** What was written into a sheet of this page and not sent, by what it is for. Whoever wipes the sheet away finds it there again. */
+    val drafts = HashMap<String, String>()
+    /** `start` stood there before anybody wrote. */
+    fun keep(what: String, text: String, start: String = "") { if (text.isBlank() || text == start) drafts.remove(what) else drafts[what] = text }
+    /** Sub-tasks that could not be added, each with the reason. They come back into the field one after the other. */
+    val refused = ArrayDeque<Pair<String, String>>()
     var allFields by mutableStateOf(false)
     /** The last wish for the caret that was granted, and the last search. They outlive the screen. */
     var focused = 0.0

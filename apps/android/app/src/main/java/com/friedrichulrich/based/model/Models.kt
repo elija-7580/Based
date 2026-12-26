@@ -170,6 +170,8 @@ object TickReader : KSerializer<Tick> {
         @SerialName("table") Table, @SerialName("chart") Chart, @SerialName("map") Map, @SerialName("form") Form, @SerialName("dashboard") Dashboard,
     }
     @Serializable data class Create(val label: String, val rev: Int)
+    /** Can a new row go into this group, or without one above all of them? */
+    fun takes(group: String?) = create != null && (group == null || sections.any { it.id == group } || lanes.orEmpty().any { lane -> lane.sections.any { it.id == group } })
 }
 
 /** The calendar (apps/web/src/mobile/NativeCalendar.tsx). Times are minutes of the day. */

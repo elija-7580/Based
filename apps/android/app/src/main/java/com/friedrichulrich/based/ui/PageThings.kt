@@ -220,6 +220,7 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
         var done = false
         try {
             var at = 0
+            var first: Pair<String, Int?>? = null
             while (true) {
                 val said = store.ask(Part.page, "file", id, at) as? JsonObject ?: throw Fault(UNLOADED)
                 said["error"].text?.let { throw Fault(it) }
@@ -227,12 +228,16 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
                 val data = said["data"].text
                 if (name == null || data == null) throw Fault(UNLOADED)
                 val type = said["type"].text.orEmpty()
+                // Another file took its place on the way: the rest would not belong to what is here.
+                val whole = name to said["size"].int
+                if (whole != (first ?: whole)) throw Fault(UNLOADED)
+                first = whole
                 val file = place ?: withContext(Dispatchers.IO) { MainActivity.keep(shell.context, named(name, type), ByteArray(0)) }.also { place = it }
                 withContext(Dispatchers.IO) { java.io.FileOutputStream(file, true).use { it.write(Base64.decode(data, Base64.DEFAULT)) } }
                 val next = said["next"].int
                 if (next == null || next <= at) { done = true; return file to type }
                 at = next
-                val size = said["size"].int ?: 0
+                val size = whole.second ?: 0
                 if (size > 0) parts[id] = at.toDouble() / size
             }
         } finally {

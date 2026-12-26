@@ -274,48 +274,69 @@ fun RowSheet(shell: Shell, doc: PageDoc, asked: Asked, close: () -> Unit) {
         is Asked.Find -> FieldFind(shell, asked.field, close)
         is Asked.Days -> FieldDays(shell, doc, asked.field, close)
         is Asked.Words -> asked.field.let { field ->
-            WriteSheet(shell, field.label, about, "Save", field.source.orEmpty(), field.unit.orEmpty(), "Empty", field.keys, long = field.edit == "text", close = close) { text ->
-                if (store.ask(Part.fields, "text", field.id, text).text == "true") null else if (field.keys == "number") "Enter a number" else "Couldn’t save this."
+            val old = field.source.orEmpty()
+            // With the value it began from: once that is another one, the draft belongs to nothing any more.
+            val name = "field\n" + field.id + "\n" + old
+            WriteSheet(shell, field.label, about, "Save", doc.drafts[name] ?: old, field.unit.orEmpty(), "Empty", field.keys, long = field.edit == "text", kept = { doc.keep(name, it, old) }, drop = { doc.drafts.remove(name); close() }, close = close) { text ->
+                if (store.ask(Part.fields, "text", field.id, text).text == "true") { doc.drafts.remove(name); null } else if (field.keys == "number") "Enter a number" else "Couldn’t save this."
             }
         }
         // Return on an empty line ends it, as in a list.
-        Asked.Subtask -> WriteSheet(shell, "New sub-task", "", "Add", hint = "Name", many = true, close = close) { text -> if (text.isBlank() || store.ask(Part.subtasks, "add", text).text == "true") null else "Couldn’t add this. It stays here." }
-        Asked.Comment -> WriteSheet(shell, "Comment", about, "Send", doc.draft, hint = "@Main agent to ask an agent", long = true, kept = { doc.draft = it }, close = close) { text ->
-            if (text.isBlank()) "Write something first." else if (store.ask(Part.talk, "post", text).text == "true") { if (doc.draft == text) doc.draft = ""; null } else "Couldn’t send this. It stays here."
+        Asked.Subtask -> WriteSheet(shell, "New sub-task", "", "Add", doc.drafts["subtask"].orEmpty(), hint = "Name", many = true, back = doc.refused, kept = { doc.keep("subtask", it) }, close = close) { text -> if (text.isBlank() || store.ask(Part.subtasks, "add", text).text == "true") null else "Couldn’t add this. It stays here." }
+        Asked.Comment -> WriteSheet(shell, "Comment", about, "Send", doc.drafts["comment"].orEmpty(), hint = "@Main agent to ask an agent", long = true, kept = { doc.keep("comment", it) }, close = close) { text ->
+            if (text.isBlank()) "Write something first." else if (store.ask(Part.talk, "post", text).text == "true") { if (doc.drafts["comment"] == text) doc.drafts.remove("comment"); null } else "Couldn’t send this. It stays here."
         }
-        is Asked.Edit -> WriteSheet(shell, "Edit comment", "", "Save", asked.post.source.orEmpty(), long = true, close = close) { text -> if (text.isBlank()) "A comment can’t be empty." else if (store.ask(Part.talk, "edit", asked.post.id, text).text == "true") null else "Couldn’t save this. It stays here." }
+        is Asked.Edit -> {
+            val old = asked.post.source.orEmpty()
+            val name = "edit\n" + asked.post.id + "\n" + old
+            WriteSheet(shell, "Edit comment", "", "Save", doc.drafts[name] ?: old, long = true, kept = { doc.keep(name, it, old) }, drop = { doc.drafts.remove(name); close() }, close = close) { text ->
+                if (text.isBlank()) "A comment can’t be empty." else if (store.ask(Part.talk, "edit", asked.post.id, text).text == "true") { doc.drafts.remove(name); null } else "Couldn’t save this. It stays here."
+            }
+        }
         is Asked.Remove -> AlertDialog(close, { TextButton("Delete", color = palette.danger, style = Type.body.semi()) { shell.haptics.play(Haptics.Kind.Medium); store.act(Part.talk, "remove", asked.post.id); close() } }, dismissButton = { TextButton("Cancel", act = close) },
             title = { Words("Delete this comment?", style = Type.strong) }, text = { Words("Runs it started and their answers stay.", color = palette.quiet) }, containerColor = palette.panel)
     }
 }
 
-/** Something written into a sheet: a value, a comment, sub-tasks one after the other. `send` answers why it could not be taken. */
+/** Something written into a sheet: a value, a comment, sub-tasks one after the other. `send` answers why it could not be taken.
+ *  `drop`: closed with the cross, a change is given up; wiped away, it is kept. `back`: could not be taken while the next one was
+ *  already being written, each comes back by itself once the field is free. */
 @Composable
 private fun WriteSheet(
     shell: Shell, title: String, about: String, button: String, start: String = "", unit: String = "", hint: String = "", keys: String? = null, long: Boolean = false, many: Boolean = false,
-    kept: (String) -> Unit = {}, close: () -> Unit, send: suspend (String) -> String?,
+    back: ArrayDeque<Pair<String, String>> = ArrayDeque(), kept: (String) -> Unit, close: () -> Unit, drop: () -> Unit = close, send: suspend (String) -> String?,
 ) {
     var value by remember { mutableStateOf(TextFieldValue(start, TextRange(start.length))) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
-    /** Could not be taken while the next one was already being written: each comes back by itself once the field is free. */
-    val back = remember { ArrayDeque<Pair<String, String>>() }
+    /** How many of several are on their way, and whether the sheet goes once all of them have arrived. */
+    val open = remember { intArrayOf(0) }
+    var ends by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
     // What is on its way arrives even if the sheet is closed before the answer.
     val here = remember { booleanArrayOf(true) }
     DisposableEffect(Unit) { onDispose { here[0] = false } }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    fun next() { back.removeFirstOrNull()?.let { (words, why) -> value = TextFieldValue(words, TextRange(words.length)); error = why } }
+    fun next() { back.removeFirstOrNull()?.let { (words, why) -> value = TextFieldValue(words, TextRange(words.length)); kept(words); error = why } }
+    LaunchedEffect(Unit) { if (many && value.text.isEmpty()) next(); focus.requestFocus() }
     fun go() {
         val sent = value.text
         if (many && sent.isBlank() && back.isNotEmpty()) { next(); return }
+        if (many && sent.isBlank() && open[0] > 0) { ends = true; return }
         if (many && sent.isNotBlank()) {
             // The field is free at once, so what is typed while the last one is on its way stays whole.
             value = TextFieldValue("")
+            kept("")
             error = null
             shell.haptics.play(Haptics.Kind.Soft)
             next()
-            shell.scope.launch { send(sent)?.let { why -> shell.haptics.play(Haptics.Kind.Error); back.addLast(sent to why); if (value.text.isEmpty()) next() else error = why } }
+            open[0]++
+            shell.scope.launch {
+                val why = send(sent)
+                open[0]--
+                // The sheet is gone: it waits for the next one.
+                if (why != null) { ends = false; shell.haptics.play(Haptics.Kind.Error); back.addLast(sent to why); if (here[0]) { if (value.text.isEmpty()) next() else error = why } }
+                else if (ends && open[0] == 0 && here[0]) { shell.haptics.play(Haptics.Kind.Success); close() }
+            }
             return
         }
         if (busy) return
@@ -327,9 +348,9 @@ private fun WriteSheet(
         }
     }
     val quiet = palette.quiet
-    Sheeted(title, about, close, { TextButton(button, color = palette.accent, style = Type.body.semi(), enabled = !busy) { go() } }) {
+    Sheeted(title, about, close, { TextButton(button, color = palette.accent, style = Type.body.semi(), enabled = !busy && !ends) { go() } }, drop) {
         Row(Modifier.padding(horizontal = 20.dp).padding(top = 10.dp, bottom = if (long) 24.dp else 16.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            BasicTextField(value, { next -> if (next.text != value.text) { error = null; kept(next.text) }; value = next }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = if (unit.isEmpty()) title else "$title in $unit"; testTag = "row-write" },
+            BasicTextField(value, { next -> if (next.text != value.text) { error = null; ends = false; kept(next.text) }; value = next }, Modifier.weight(1f).focusRequester(focus).semantics { contentDescription = if (unit.isEmpty()) title else "$title in $unit"; testTag = "row-write" },
                 // What goes out now is what the answer is about: nothing more is written into it until then.
                 readOnly = busy, singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1, textStyle = Type.strong.copy(color = palette.text, fontWeight = null), cursorBrush = SolidColor(palette.accent),
                 keyboardOptions = KeyboardOptions(if (keys == null) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, keys == null, when (keys) { "number" -> KeyboardType.Decimal; "url" -> KeyboardType.Uri; "email" -> KeyboardType.Email; "phone" -> KeyboardType.Phone; else -> KeyboardType.Text }, if (long) ImeAction.Default else ImeAction.Done),
@@ -342,8 +363,8 @@ private fun WriteSheet(
 
 /** A sheet with its button at the top, and under its name the page it belongs to. */
 @Composable
-private fun Sheeted(title: String, about: String, close: () -> Unit, button: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) = Bare(close) {
-    SheetHead(title, button, close)
+private fun Sheeted(title: String, about: String, close: () -> Unit, button: @Composable () -> Unit, drop: () -> Unit = close, content: @Composable ColumnScope.() -> Unit) = Bare(close) {
+    SheetHead(title, button, drop)
     if (about.isNotEmpty()) Words(about, Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp), Type.foot, palette.quiet, 1)
     content()
 }
@@ -353,19 +374,24 @@ private fun Sheeted(title: String, about: String, close: () -> Unit, button: @Co
 private fun FieldFind(shell: Shell, field: PropertyModel, close: () -> Unit) {
     val store = shell.store
     var words by remember { mutableStateOf("") }
-    var found by remember { mutableStateOf<FoundModel?>(null) }
+    /** What was found, and for which words. Null: the search failed. */
+    var found by remember { mutableStateOf<Pair<String, FoundModel?>?>(null) }
     /** Grows with each choice: the ticks are asked for again. */
     var turn by remember { mutableIntStateOf(0) }
-    LaunchedEffect(words, turn) { read<FoundModel>(store.ask(Part.fields, "find", field.id, words.trim()))?.let { found = it } }
+    LaunchedEffect(words, turn) { val asked = words.trim(); found = asked to read<FoundModel>(store.ask(Part.fields, "find", field.id, asked)) }
+    // Until the answer to these words is there, the last one stays in sight, but nobody can choose from it.
+    val fresh = found?.first == words.trim()
+    val now = found?.second
     fun after() { if (field.many == true) turn++ else close() }
     Sheeted(field.label, "", close, { TextButton("Done", style = Type.body.semi(), act = close) }) {
         SearchLine(words, "Search", Modifier.padding(horizontal = Margin).padding(bottom = 10.dp)) { words = it }
         LazyColumn(Modifier.heightIn(min = 320.dp).fillMaxWidth(), contentPadding = PaddingValues(horizontal = Margin + 4.dp)) {
-            items(found?.choices.orEmpty().distinctBy { it.id }, { it.id }) { choice ->
-                Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.fields, "pick", field.id, choice.id); after() }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Words(choice.label.ifEmpty { "Untitled" }, Modifier.weight(1f)); if (choice.on == true) SignView("checkmark", color = palette.accent) }
+            items(now?.choices.orEmpty().distinctBy { it.id }, { it.id }) { choice ->
+                Row(Modifier.fillMaxWidth().press(fresh) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.fields, "pick", field.id, choice.id); after() }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Words(choice.label.ifEmpty { "Untitled" }, Modifier.weight(1f)); if (choice.on == true) SignView("checkmark", color = palette.accent) }
             }
-            found?.add?.let { name -> item("\nadd") { Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Soft); store.act(Part.fields, "add", field.id, name); words = ""; after() }.heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SignView("plus", color = palette.quiet); Words("Add “$name”") } } }
-            found?.let { if (it.choices.isEmpty() && it.add == null) item("\nnone") { Words(it.hint ?: "Nothing found", Modifier.padding(vertical = 24.dp), color = palette.quiet) } }
+            now?.add?.let { name -> item("\nadd") { Row(Modifier.fillMaxWidth().press(fresh) { shell.haptics.play(Haptics.Kind.Soft); store.act(Part.fields, "add", field.id, name); words = ""; after() }.heightIn(min = 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) { SignView("plus", color = palette.quiet); Words("Add “$name”") } } }
+            if (found != null && now == null) item("\nfailed") { Row(verticalAlignment = Alignment.CenterVertically) { Words("Couldn’t search.", color = palette.quiet); TextButton("Try again", style = Type.body.semi()) { turn++ } } }
+            now?.let { if (it.choices.isEmpty() && it.add == null) item("\nnone") { Words(it.hint ?: "Nothing found", Modifier.padding(vertical = 24.dp), color = palette.quiet) } }
         }
     }
 }

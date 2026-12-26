@@ -43,6 +43,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -121,8 +122,12 @@ fun ListScreen(shell: Shell, page: String) {
     LaunchedEffect(list?.searching) { if (list?.searching == true) searched = true else if (searched) { searched = false; searches = false } }
 
     val write = { group: String -> store.haptics.play(Haptics.Kind.Soft); entry = group }
-    val add = { title: String, group: String -> store.haptics.play(Haptics.Kind.Light); store.act(Part.list, "add", title, if (group == TOP) list?.sections?.firstOrNull { it.title != null }?.id ?: "" else group, group == TOP) }
-    val field = @Composable { create: ListModel.Create, group: String, modifier: Modifier -> EntryField(create.label, modifier, { add(it, group) }) { if (entry == group) entry = null } }
+    val field = @Composable { create: ListModel.Create, group: String, modifier: Modifier -> EntryField(create.label, modifier, { if (group == TOP) store.nextRow(page) else "" }, { store.addRow(page, it, group, group == TOP) }) { if (entry == group) entry = null } }
+    // What could not be added stands in the field again as soon as this list takes something.
+    val waits = store.unsent[page] != null && store.listAt == page && list?.create != null
+    LaunchedEffect(waits, entry) { if (waits && entry == null) entry = TOP }
+    // A group that is gone has no field any more. Without this the list would go on believing in it.
+    LaunchedEffect(list, entry) { entry?.let { group -> if (list != null && !list.takes(group.takeIf { it != TOP })) entry = null } }
     val top = @Composable { now: ListModel ->
         Column {
             if (!root) ScreenTitle(now.title, now.detail, now.icon)
@@ -236,17 +241,19 @@ internal fun NewLine(label: String, act: () -> Unit) =
 
 /** Return keeps the field open for the next one; empty, it closes it. Whoever taps elsewhere has not thrown away what was written. */
 @Composable
-private fun EntryField(label: String, modifier: Modifier, add: (String) -> Unit, close: () -> Unit) {
+private fun EntryField(label: String, modifier: Modifier, next: () -> String, add: (String) -> Unit, close: () -> Unit) {
     var text by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     var seen by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { focus.requestFocus() }
-    fun keep() { if (text.isNotBlank()) add(text.trim()) }
+    LaunchedEffect(Unit) { if (text.isEmpty()) text = next(); focus.requestFocus() }
+    fun keep() { val title = text.trim(); text = ""; if (title.isNotEmpty()) add(title) }
+    // Another group, another view, another screen: a field can also go without losing the keyboard first.
+    DisposableEffect(Unit) { onDispose { keep() } }
     Row(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
         Box(Modifier.size(28.dp), Alignment.Center) { StateDisc("open", 21.dp) }
         BasicTextField(text, { text = it }, Modifier.weight(1f).semantics { testTag = "list-entry" }.focusRequester(focus).onFocusChanged { if (it.isFocused) seen = true else if (seen) { keep(); close() } }, singleLine = true,
             textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions { if (text.isBlank()) { seen = false; close() } else { keep(); text = "" } }, decorationBox = { field -> Box { if (text.isEmpty()) Words(label, color = palette.quiet, lines = 1); field() } })
+            keyboardActions = KeyboardActions { if (text.isBlank()) { seen = false; close() } else { keep(); text = next() } }, decorationBox = { field -> Box { if (text.isEmpty()) Words(label, color = palette.quiet, lines = 1); field() } })
     }
 }
 

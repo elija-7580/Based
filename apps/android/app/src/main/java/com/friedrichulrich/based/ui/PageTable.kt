@@ -115,6 +115,10 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     var value by mutableStateOf(TextFieldValue()); private set
     /** Writing goes on there as soon as it is on the screen, but not much later: that must not call the keyboard. */
     var want by mutableStateOf<Pair<PageCell, Long>?>(null); private set
+    /** A command asked where writing goes on, and nobody has gone elsewhere since. */
+    private var waits = false
+    /** The table whose rows are just changing their places, and whether one of them goes. Without names a row there can't be told from its neighbour until the answer. */
+    private var moving: Pair<String, Boolean>? = null
     /** Gives the keyboard back. */
     var release: () -> Unit = {}
     private var sent = ""
@@ -131,10 +135,13 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
 
     private fun changed(ids: List<String>, next: PageCell?) {
         if (doc.settled) open.clear()
-        if (next != null) want = next to System.currentTimeMillis() + 2000
+        // Without a cell it is a table just put into the text: its first cell takes over while somebody still writes there.
+        if (next != null && (waits || at == null && field.writing)) want = next to System.currentTimeMillis() + 2000
+        if (doc.settled) { waits = false; moving = null }
         val spot = at ?: return
         if (doc.lines.none { it.id == spot.id }) { drop(); return }
-        if (spot.id in ids) follow(spot)
+        // With the last answer also a table it doesn't name: what an earlier one said about it was not taken over yet.
+        if (spot.id in ids || doc.settled) follow(spot)
     }
 
     /** The cell being written may stand elsewhere now, be gone, or say something else (Undo, another device). */
@@ -149,7 +156,7 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         if (doc.settled && value.text == sent && sheet.plain(row, old.col) != sent) fill(sheet, row, old.col)
     }
 
-    private fun drop() { sent = value.text; at = null; release() }
+    private fun drop() { sent = value.text; at = null; waits = false; release() }
 
     // Writing in a cell
 
@@ -160,8 +167,10 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
 
     fun begin(id: String, row: Int, col: Int, letter: Int? = null) {
         val sheet = doc.tables[id] ?: return
-        if (field.readOnly || !sheet.has(row, col)) return
+        if (field.readOnly || !sheet.has(row, col) || moving?.first == id && sheet.rows[row].id == null) return
         say()
+        waits = false
+        want = null
         at = sheet.spot(row, col)
         fill(sheet, row, col)
         if (letter != null) value = value.copy(selection = TextRange(letter.coerceIn(0, value.text.length)))
@@ -172,7 +181,9 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         val (cell, until) = want ?: return
         if (cell.id != id) return
         want = null
-        if (System.currentTimeMillis() < until && !field.readOnly && doc.tables[id]?.has(cell.row, cell.col) == true) begin(id, cell.row, cell.col)
+        // Tapped twice, "Add row" still has a second answer to come.
+        val more = waits
+        if (System.currentTimeMillis() < until && !field.readOnly && doc.tables[id]?.has(cell.row, cell.col) == true) { begin(id, cell.row, cell.col); waits = more }
         // The cell before may be gone, and only this one kept the keyboard.
         else at?.let { if (doc.tables[it.id]?.find(it) == null) drop() }
     }
@@ -199,15 +210,17 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     }
 
     /** Nobody writes in a cell any more. */
-    fun end() { say(); at = null; release() }
+    fun end() { say(); at = null; waits = false; want = null; release() }
 
     /** The field has left its cell. */
-    fun left(id: String) { if (at?.id == id) { say(); at = null } }
+    fun left(id: String) { if (at?.id == id) { say(); at = null; waits = false } }
 
     private fun say() {
         val spot = at ?: return
         if (value.text == sent) return
         sent = value.text
+        // Its row is on its way out, and the next one would get these words.
+        if (spot.rid == null && moving == spot.id to true) return
         open[name(spot)] = sent
         send(spot, "op" to "cell", "text" to sent)
     }
@@ -240,6 +253,7 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
     private fun leave(spot: TableSpot) {
         say()
         at = null
+        waits = false
         field.enter()
         field.behind(spot.id)?.let { field.setSelection(it) }
         send(spot, "op" to "table", "do" to "leave")
@@ -249,7 +263,9 @@ class PageTables(private val shell: Shell, private val doc: PageDoc, private val
         val writes = at?.id == spot.id
         if (writes) say()
         if (writes && what == "delete") { at = null; release() }
+        if (writes && what != "delete") waits = true
         if (writes && what != "delete") send(spot, "op" to "table", "do" to what, "write" to true, *more) else send(spot, "op" to "table", "do" to what, *more)
+        if (spot.rid == null && (what == "row" || what == "deleteRow")) moving = spot.id to (what == "deleteRow")
     }
 
     /** The colours that can lie behind a cell, its row or its column. `now` has the check. */
