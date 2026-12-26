@@ -55,7 +55,7 @@ curl https://based.example.com/health</code></pre>
 <ul>
 <li><code>based</code>: the server. It runs as a normal user, with a read-only file system apart from its data folder.</li>
 <li><code>caddy</code>: HTTPS in front of it, if you use your own domain. Certificates renew on their own. With Tailscale, <code>tailscale serve</code> does this job.</li>
-<li><code>backup</code>: a copy of your data once a day. See <a href="/docs/backups/">Backups and updates</a>.</li>
+<li><code>backup</code>: a copy of your data once a day. Mail, calendar and contact accounts are only in it if you set <code>BASED_BACKUP_AGE_RECIPIENT</code>, a public age key, in <code>.env</code>. See <a href="/docs/backups/">Backups and updates</a>.</li>
 </ul>
 <p>Your workspace is in the Docker volume <code>deploy_based-data</code>.</p>
 
