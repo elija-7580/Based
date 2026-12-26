@@ -55,7 +55,7 @@ export async function targets(page: Page, scope: string): Promise<Target[]> {
  * weiter; „es tut sich nichts“ gilt erst nach der vollen Viertelsekunde.
  */
 export async function probe(page: Page, scope: string, t: Target, still = 60): Promise<"ok" | "dead" | "missing"> {
-  const found = await page.evaluate(([scope, sel, t]) => {
+  const mark = () => page.evaluate(([scope, sel, t]) => {
     document.querySelector("[data-crawl-target]")?.removeAttribute("data-crawl-target");
     const root = document.querySelector(scope);
     if (!root) return false;
@@ -79,13 +79,16 @@ export async function probe(page: Page, scope: string, t: Target, still = 60): P
     }
     return false;
   }, [scope, CLICKABLE, t] as const);
-  if (!found) return "missing";
+  if (!await mark()) return "missing";
   const target = page.locator("[data-crawl-target]");
   // Den Zeiger hinbewegen wie eine Hand: Knöpfe einer Tabellenzeile nehmen Klicks erst an, wenn er über der Zeile steht.
   // `hover` allein wartet darauf vergeblich und verschiebt dabei die Liste.
   const box = await target.boundingBox().catch(() => null);
   if (box) await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, { steps: 4 });
   await target.hover({ timeout: 500 }).catch(() => undefined);
+  // Zeilenwerkzeuge tauschen den ruhenden Knopf gegen den eigentlichen, sobald der Zeiger darauf liegt (RowTools.tsx):
+  // geklickt wird der, der jetzt an der Stelle steht und genauso heißt.
+  if (await target.count() === 0) await mark();
   // Die App rendert weiter, während Playwright auf einen stabilen Treffer wartet.
   // Nach dem Lernfenster bis zum Zeigerdruck weder neue Störquellen noch Treffer zählen.
   const observation = await page.evaluateHandle(() => {

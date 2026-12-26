@@ -52,9 +52,10 @@
 .call-details dt { color: var(--muted); user-select: none; }
 .call-details dd { margin: 0; overflow-wrap: anywhere; }
 .call-line > button:last-of-type { grid-column: 3; }
-.call-line > strong + button:not(:last-of-type) { color: var(--muted); transition: opacity var(--duration-fast) var(--ease-out); }
+.call-line > button:not(:last-of-type) { color: var(--muted); transition: opacity var(--duration-fast) var(--ease-out); }
 @media (hover: hover) {
-  .call-line:not(:first-child, :hover, :focus-within, [data-active]) > strong + button:not(:last-of-type) { opacity: 0; }
+  .call-line:not(:first-child, [data-active]) > button:not(:last-of-type) { opacity: 0; }
+  .call-line:hover > button:not(:last-of-type), .call-line:focus-within > button:not(:last-of-type) { opacity: 1; }
 }
 .call-quote { display: grid; gap: var(--space-1); margin: 0; padding: var(--space-3); background: var(--surface-raised); border-radius: var(--radius-lg); overflow-wrap: anywhere; }
 .call-quote p, .call-result { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; }

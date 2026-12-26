@@ -21,8 +21,8 @@
 .gx-side .based-picker button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gx-name { margin: 0; overflow-wrap: anywhere; }
 .gx-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); overflow-wrap: anywhere; gap: var(--space-1) var(--space-3); }
-.gx-facts > span:nth-child(odd) { color: var(--muted); }
-.gx-facts > span:nth-child(even) { color: var(--ink); }
+.gx-facts > span { color: var(--muted); }
+.gx-facts > .gx-fact { color: var(--ink); }
 .gx-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 .gx-focus { display: flex; flex-direction: column; gap: var(--space-2); align-items: flex-start; background: var(--surface-raised); border-radius: var(--radius-lg); padding: var(--space-3); }
 .gx-results { list-style: none; margin: 0; padding: var(--space-1); display: flex; flex-direction: column; gap: 1px; background: var(--surface-raised); border-radius: var(--radius-lg); }

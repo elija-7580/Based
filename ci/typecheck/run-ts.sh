@@ -29,7 +29,7 @@ pnpm install --frozen-lockfile
 pnpm -r typecheck
 pnpm lint
 # BSD-348: Design-Wächter (kein neues <button>, kein direkter Astryx-Import, keine festen px; Bestand darf nur schrumpfen)
-node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/e2e-shard.test.mjs
+node --test ci/design-guard.test.mjs ci/language-guard.test.mjs ci/ci-template.test.mjs ci/deps-audit.test.mjs ci/update-scripts.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs
 node ci/design-guard.mjs --base origin/main
 # Die Pakete laufen parallel. Auf kleinen Maschinen konkurrieren sonst mehrere volle Worker-Pools.
 export VITEST_MAX_WORKERS="${VITEST_MAX_WORKERS:-2}"

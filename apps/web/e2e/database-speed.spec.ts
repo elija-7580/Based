@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { pickView } from "./pick-view.js";
 
 async function openTable(page: Page, count = 120) {
@@ -241,4 +241,41 @@ test("Aktive Ansicht bleibt beim Verkleinern sichtbar", async ({ page }) => {
   await key("Home");
   await expect(page.getByRole("grid")).toBeVisible();
   await expect(page.getByLabel("Pages in view")).toHaveText("120");
+});
+
+test("Zeilenwerkzeuge: einfach, bis Zeiger oder Tabulator sie erreichen; Name, Maße und Aussehen bleiben", async ({ page }) => {
+  const { grid, scroll } = await openTable(page);
+  const row = (n: number) => grid.locator(".dbui-vrow[data-row-id]", { has: page.getByRole("button", { name: `Delete Row ${n}`, exact: true, includeHidden: true }) });
+  const buttons = (r: Locator) => r.locator(".dbui-row-tools-in button");
+  const facts = (r: Locator) => buttons(r).evaluateAll(els => els.map(el => { const b = el.getBoundingClientRect(); return [el.getAttribute("aria-label"), ...[b.x, b.y, b.width, b.height].map(Math.round)]; }));
+  const rest = grid.locator(".dbui-tool-rest"), rows = grid.locator(".dbui-vrow[data-row-id]");
+  const allRest = async () => await rest.count() === 2 * await rows.count();
+  // Zeile überfahren, Pfeiltasten, Rollen: kein Knopf wird getauscht.
+  await row(5).hover();
+  await expect(row(5)).toHaveAttribute("data-hot", "");
+  expect(await allRest()).toBe(true);
+  await page.mouse.move(2, 2);
+  await grid.focus();
+  for (let i = 0; i < 4; i++) await page.keyboard.press("ArrowDown");
+  const active = grid.locator(".dbui-vrow[data-active]"), tools = active.locator(".dbui-row-tools-in");
+  await expect(tools).toHaveCSS("opacity", "1");
+  expect(await allRest()).toBe(true);
+  // Auf dem Werkzeug: der eigentliche Knopf an derselben Stelle, mit Tooltip.
+  const before = await facts(active), shot = await tools.screenshot();
+  await buttons(active).last().hover();
+  await expect(active.locator(".dbui-tool-rest")).toHaveCount(0);
+  await expect(page.getByRole("tooltip").filter({ hasText: "Delete" })).toBeVisible();
+  expect(await facts(active)).toEqual(before);
+  await page.mouse.move(2, 2);
+  await expect.poll(async () => shot.equals(await tools.screenshot())).toBe(true);
+  // Tastatur: derselbe Knopf der eigentlichen Werkzeuge hat danach den Fokus.
+  await scroll.evaluate(el => { el.scrollTop = 1500; });
+  await expect(row(50).locator(".dbui-tool-rest")).toHaveCount(2);
+  await row(50).locator(".dbui-tool-rest").last().focus();
+  await expect(row(50).locator(".dbui-tool-rest")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Delete Row 50", exact: true })).toBeFocused();
+  // Ein Klick wirkt beim ersten Mal.
+  await row(48).hover();
+  await buttons(row(48)).last().click();
+  await expect(page.getByLabel("Pages in view")).toHaveText("119");
 });

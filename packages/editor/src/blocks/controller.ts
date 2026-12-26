@@ -241,8 +241,11 @@ export class EditorController {
     this.selected = [];
     this.changed();
   }
+  private selectedIn: { list: readonly string[]; set: ReadonlySet<string> } | undefined;
   isSelected(id: string) {
-    return this.selected.includes(id);
+    // Jede Blockzeile fragt bei jeder Änderung der Auswahl: nicht je Zeile die ganze Liste durchsuchen (⌘A)
+    if (this.selectedIn?.list !== this.selected) this.selectedIn = { list: this.selected, set: new Set(this.selected) };
+    return this.selectedIn.set.has(id);
   }
 
   /** Blockauswahl von `anchor` bis `head` (sichtbare Reihenfolge). */

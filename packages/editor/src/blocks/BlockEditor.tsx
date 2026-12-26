@@ -25,6 +25,8 @@ import { fetchBookmarkPreview } from "../ui/linkPreview.js";
 import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer, BasedMenuOption } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
 import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
+import { blockSubs } from "./blockSubs.js";
+import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
 import { EditorController, scrollParent, type Caret } from "./controller.js";
 import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, objectMenuIcon, offsetOf, renderRich, selectionIn, type MentionInfo } from "./dom.js";
@@ -58,15 +60,16 @@ const EditorCtx = createContext<Ctx | null>(null);
  * je Taste in Chromium, 300 Blöcke in WebKit p50 83 ms).
  */
 const useCtx = () => useContext(EditorCtx)!;
-/** Wechselt bei jedem Zeichnen, das von der Hülle kommt (ihre props sind dann ein neues Objekt). */
-const HostRenderCtx = createContext<unknown>(null);
+/** Meldet jedes Zeichnen, das von der Hülle kommt (ihre props sind dann ein neues Objekt), siehe `useLiveCtx`. */
+const HostRenderCtx = createContext(new HostRenders());
 /**
  * Wie `useCtx`, zeichnet aber wie bisher bei jedem Zeichnen der Hülle neu (die Seite zeichnet bei jeder Änderung am
  * Store und am Seitenverzeichnis). Für alle übrigen Bausteine: Sie lesen beim Zeichnen auch Dinge, die sie nicht
  * abonniert haben (Titel verlinkter Seiten, Dateien, Tabellenzeilen …), und es gibt sie nur vereinzelt je Seite.
  */
 const useLiveCtx = () => {
-  useContext(HostRenderCtx);
+  const host = useContext(HostRenderCtx);
+  useSyncExternalStore(host.subscribe, host.get);
   return useContext(EditorCtx)!;
 };
 
@@ -92,19 +95,24 @@ function storeSubscribe(store: WorkspaceStore) {
   }
   return s;
 }
-const useBlock = (store: WorkspaceStore, id: string) => useSyncExternalStore(storeSubscribe(store), () => store.blocks.get(id));
+const useSelf = (store: WorkspaceStore, id: string) => useCallback((fn: () => void) => blockSubs(store).onBlock(id, fn), [store, id]);
+const useKidList = (store: WorkspaceStore, id: string) => useCallback((fn: () => void) => blockSubs(store).onKids(id, fn), [store, id]);
+const useBlock = (store: WorkspaceStore, id: string) => useSyncExternalStore(useSelf(store, id), () => store.blocks.get(id));
 const useKids = (store: WorkspaceStore, id: string): string[] => {
-  const key = useSyncExternalStore(storeSubscribe(store), () =>
+  const key = useSyncExternalStore(useKidList(store, id), () =>
     store.children("b:" + id).filter((k) => store.blocks.get(k)?.trashedAt === undefined).join("\n"));
   return useMemo(() => (key ? key.split("\n") : []), [key]);
 };
 /** Hat der Block sichtbare Kinder? Eigenes Abo: ein neues Kind ändert den Block selbst nicht. */
-const useHasKids = (store: WorkspaceStore, id: string): boolean => useSyncExternalStore(storeSubscribe(store), () => {
+const useHasKids = (store: WorkspaceStore, id: string): boolean => useSyncExternalStore(useCallback((fn: () => void) => {
+  const subs = blockSubs(store), a = subs.onBlock(id, fn), b = subs.onKids(id, fn);
+  return () => { a(); b(); };
+}, [store, id]), () => {
   const b = store.blocks.get(id);
   return b !== undefined && cmd.visibleChildren(store, b).length > 0;
 });
 /** Welche Kinder nummerierte Listen sind (als Text): wechselt ein Nachbar den Typ, zählt die Liste neu. */
-const useNumbering = (store: WorkspaceStore, parent: string): string => useSyncExternalStore(storeSubscribe(store), () => {
+const useNumbering = (store: WorkspaceStore, parent: string): string => useSyncExternalStore(useKidList(store, parent), () => {
   let key = "";
   for (const k of store.children("b:" + parent)) {
     const b = store.blocks.get(k);
@@ -1611,8 +1619,8 @@ export function BlockEditor(props: PageEditorProps) {
   const onTailClick = () => focusEndOf(pageID);
   // Elija 22.11.2026: eine leere Seite sagt, wie man anfängt (der Hinweis steht in der Fläche unter dem Titel).
   // (nicht useHasKids: die Seite selbst zählt als „undurchsichtig“ und hätte danach nie Kinder)
-  const pageKids = useKids(store, pageID);
-  const empty = useBlock(store, pageID) !== undefined && pageKids.length === 0;
+  const hasBlocks = useSyncExternalStore(useKidList(store, pageID), () => store.children("b:" + pageID).some((k) => store.blocks.get(k)?.trashedAt === undefined));
+  const empty = useBlock(store, pageID) !== undefined && !hasBlocks;
 
   // BSD-344: Luft unter der letzten Zeile wie Notion – aber nur, wenn der Inhalt schon den größten Teil des Fensters
   // füllt (kurze Seiten rollen sonst ohne Grund). Gemessen wird die Oberkante der Fläche unter dem letzten Block; die
@@ -1636,6 +1644,10 @@ export function BlockEditor(props: PageEditorProps) {
     return () => ro.disconnect();
   }, []);
   const stableProps = useStableProps(props);
+  // Als Abo und nicht als Wert im Kontext: Wechselt ein Kontextwert, geht React bei jeder Taste durch jeden Block der
+  // Seite, um Leser zu suchen (2 000 Blöcke: ~4 ms), auch wenn es keinen gibt.
+  const hostRenders = useMemo(() => new HostRenders(), []);
+  useLayoutEffect(() => hostRenders.drawn(props), [hostRenders, props]);
   const ctx = useMemo<Ctx>(() => ({ ctrl, store, props: stableProps, editable, notify, places }), [ctrl, store, stableProps, editable, notify, places]);
   // ADR 0016 (E7): Echtzeit-Text und Präsenz über /collab (Dokument `text:<seite>`)
   const presence = useRealtime(store, pageID, props.collab, ctrl, props.presenceName);
@@ -1643,7 +1655,7 @@ export function BlockEditor(props: PageEditorProps) {
 
   return (
     <EditorCtx.Provider value={ctx}>
-    <HostRenderCtx.Provider value={props}>
+    <HostRenderCtx.Provider value={hostRenders}>
       <div ref={rootRef} className={"bx2-editor" + (props.className ? " " + props.className : "")} data-testid="block-editor" data-root={pageID} data-theme={props.theme} data-collab={presence ? "" : undefined} data-long={long ? "" : undefined} data-empty={empty && editable ? "" : undefined}
         tabIndex={-1} onKeyDown={onKeyDown} onPointerDown={onPointerDown} writingsuggestions="false">
         <BlockList parent={pageID} depth={0} />
