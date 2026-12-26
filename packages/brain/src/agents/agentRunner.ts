@@ -31,7 +31,7 @@ import type { NewRun, RunPatch } from "./store.js";
 const isMemories = (a: Pick<RunApproval, "callID" | "name">) => a.name === "remember" && a.callID.startsWith(MEMORIES_CALL);
 
 /** Werkzeuge, die fremden Text in den Lauf holen, und Abrufe im Web, die danach eine Freigabe brauchen. */
-const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue", "calendar_events", "calendar_find", "computer_read"]);
+const FOREIGN_READS = new Set(["mail_read", "mail_list", "github_issue", "calendar_events", "calendar_find", "computer_read", "cloud_drive_read_text"]);
 /** Auch Dateien aus Google Drive (Werkzeugnamen von Googles MCP-Server) können von anderen stammen. */
 const readsForeign = (name: string) => FOREIGN_READS.has(name) || /^mcp__.+__(?:read_file_content|download_file_content)$/.test(name);
 /** Anlässe, deren Titel schon fremder Text ist: der Lauf fragt von Anfang an. */

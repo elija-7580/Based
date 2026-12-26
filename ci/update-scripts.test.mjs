@@ -402,6 +402,31 @@ test("Update: nach einer Unterbrechung laufen Quelle und Image von vorher wieder
   }
 });
 
+test("Update: ein neues backup.sh kommt an, und der Sicherungsdienst startet damit neu", (t) => {
+  const run = (dir, started) => bash(
+    `log() { echo "$*"; }\ndc() { if [ "$1" = ps ]; then echo id; else echo "dc $*"; fi; }\ndocker() { date -u -d "@$STARTED" +%FT%T.123456789Z; }\n${fn("deploy/update-server.sh", "adopt_scripts")}\nadopt_scripts "$DIR/src.old" "$DIR/src"`,
+    { DIR: dir, STARTED: String(Math.floor(Date.now() / 1000) + started) },
+  );
+  const at = (mine) => {
+    const dir = serverDir(t);
+    put(dir, { "src.old/deploy/backup.sh": "alt", "src.old/deploy/restore.sh": "gleich", "src/deploy/backup.sh": "neu", "src/deploy/restore.sh": "gleich", "backup.sh": mine, "restore.sh": "gleich" });
+    return dir;
+  };
+  const text = (dir) => readFileSync(join(dir, "backup.sh"), "utf8");
+
+  const plain = at("alt");
+  assert.match(run(plain, -60), /backup\.sh übernommen[\s\S]*dc restart backup/);
+  assert.equal(text(plain), "neu");
+  // Der Dienst läuft schon mit dem neuen Skript: kein weiterer Neustart.
+  assert.equal(run(plain, 60), "");
+  // Von Hand kopiert, aber nie neu gestartet.
+  assert.match(run(at("neu"), -60), /^dc restart backup/);
+  // Eine eigene Fassung bleibt.
+  const own = at("eigen");
+  assert.match(run(own, 60), /ist angepasst und bleibt/);
+  assert.equal(text(own), "eigen");
+});
+
 test("Update: der Vermerk liegt, solange die neue Quelle ungeprüft an ihrem Platz ist", () => {
   const update = fn("deploy/update-server.sh", "cmd_update");
   const order = ['recover_interrupted', '> "$DIR/.update-running"', 'mv "$DIR/src" "$DIR/src.old-$old"', 'build_and_start "$repo"', 'rm -f "$DIR/.update-running"\n\n'].map((s) => update.indexOf(s));

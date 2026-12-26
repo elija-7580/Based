@@ -128,8 +128,17 @@ there until **Manage → Use on all my devices**.
 - Google tools that come with Gmail are shared on their own, since that sign-in is on the server already.
 - **What a run on the server can use**, with an API key and with a Claude or ChatGPT plan alike: shared connections,
   `calendar_events` from shared calendar links, GitHub and the connected folders of the server. Company rules, project
-  limits and "Let agents use it" apply to each. Only in the open app: kDrive, sign-ins kept on one device, and MCP
-  servers started as a local program.
+  limits and "Let agents use it" apply to each. Only in the open app: sign-ins kept on one device, and MCP servers
+  started as a local program.
+- **Infomaniak kDrive** can live on the server too (a server whose list has the field `kdrive`). The server checks the
+  sign-in, seals the application password and talks only to that one drive over WebDAV. In **Drive → Infomaniak kDrive**,
+  "Chat read access" lets chats list and read. "Let agents use it" lets agents list, read, create text files and change
+  existing ones. Every create and change waits for approval in every mode, there is no tool to delete or move. An
+  approval counts for that drive and that version of the file: if the file changed since, nothing is saved. A file
+  that kDrive returns without a strong ETag cannot be changed, only read. The switches are checked again right before each write. Agents and
+  projects with their own list of connections need `kdrive` in it. In a paired-only device the switches are locked.
+  An existing sign-in stays on its device until "Use on all my devices" is chosen there. Code: `kdrive.ts`,
+  `kdrive-tools.ts`.
 - Row text: "all devices" or "this device only". Without such a server nothing changes and the row says nothing.
 - "Remove" takes the sign-in away everywhere. A sign-in whose connection is gone from the workspace is dropped after a
   week.
