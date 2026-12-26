@@ -11,7 +11,6 @@
 export {
   addStarterTemplate,
   blockCommands,
-  buildPageGraph,
   captureTextParts,
   createBoardPage,
   createMeeting,
@@ -22,11 +21,12 @@ export {
   insertBoardPageCards,
   linkUnlinkedMention,
   meetingTitleFor,
+  pageGraphSteps,
   previewRowMatch,
   voiceNotePlace,
   voiceNoteTitleFor,
 } from "@based/core";
-export { datedPages, datedSources, doneValue, dueItems, openTasks, OpenTodoIndex } from "@based/brain/home";
+export { datedPages, datedSources, doneValue, dueItems, heldTodos, openTasks } from "@based/brain/home";
 export { checkTodo, createTask, domain, localModels, todoToTask } from "@based/brain";
 export { changeWorkspaceEvent, changeWorkspaceEvents } from "@based/brain/calendar";
 export { AgentHost } from "./agents.js";

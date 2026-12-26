@@ -1,7 +1,8 @@
 // Import schreiben und Exporte bauen – im Store-Worker (der Store liegt dort). Die Vorbereitung eines Imports läuft
 // vorher im Import-Worker (importer.ts); hier landen nur noch Records.
 import {
-  archiveAssetRefs,
+  archiveAssetRefSteps,
+  archivePackageSteps,
   exportAssetRefs,
   exportPageHTML,
   exportDocx,
@@ -10,12 +11,13 @@ import {
   exportWorkspaceHTML,
   planWorkspaceExport,
   printPageHTML,
+  runAtOnce,
   topLevelPages,
   writeArchive,
-  writeArchivePackage,
   writeExportZip,
   type AssetRef,
   type HTMLExportResult,
+  type Work,
   type WorkspaceStore,
 } from "@based/core";
 import { loadAssets, type AssetStore } from "./assets.js";
@@ -116,23 +118,33 @@ export async function printPage(store: WorkspaceStore, pageID: string, assets?: 
   return { html: r.html, title: r.title, missing: r.failures.length };
 }
 
-/** Ganzer Workspace: ZIP mit Markdown oder HTML (und `assets/`) oder ein verlustfreies Based-Archiv. */
-export async function exportWorkspace(store: WorkspaceStore, format: WorkspaceExportFormat, assets?: AssetStore, choice: HTMLExportChoice = {}): Promise<ExportFile> {
+/** Führt eine lange Arbeit aus: am Stück oder, im Worker, in Zeitscheiben neben den Anfragen der Oberfläche. */
+export type RunWork = <T>(work: Work<T>) => Promise<T>;
+
+/**
+ * Ganzer Workspace: ZIP mit Markdown oder HTML (und `assets/`) oder ein verlustfreies Based-Archiv. Das Archiv entsteht
+ * mit `run` in Stücken und zeigt den Stand, zu dem die Liste der Records entstand.
+ */
+export async function exportWorkspace(store: WorkspaceStore, format: WorkspaceExportFormat, assets?: AssetStore, choice: HTMLExportChoice = {}, run: RunWork = (work) => Promise.resolve(runAtOnce(work))): Promise<ExportFile> {
   if (format === "pre-update") {
-    const refs = archiveAssetRefs(store.allRecords());
+    await run(store.loadSteps());
+    const refs = await run(archiveAssetRefSteps(store.exportRecords()));
     const known = refs.reduce((n, r) => n + (r.size ?? 0), 0);
     const recordsOnly = (): ExportFile => ({ name: "pre-update.based.jsonl", mime: "application/x-ndjson", data: enc.encode(writeArchive(store)), summary: `Archived ${store.exportRecords().length} records (files stay in the app's storage).` });
     if (known > PRE_UPDATE_MAX_ASSET_BYTES) return recordsOnly();
     try {
-      return await exportWorkspace(store, "archive", assets, choice);
+      return await exportWorkspace(store, "archive", assets, choice, run);
     } catch {
       return recordsOnly();
     }
   }
   if (format === "archive") {
-    const files = await loadAssets(assets, archiveAssetRefs(store.allRecords()));
-    const r = writeArchivePackage(store, (ref) => files.get(ref.id));
-    const base = (store.workspace.name.trim() || "Workspace").replace(/[\\/:*?"<>|]/g, "-");
+    await run(store.loadSteps());
+    const records = store.exportRecords(), workspaceName = store.workspace.name;
+    const refs = await run(archiveAssetRefSteps(records));
+    const files = await loadAssets(assets, refs);
+    const r = await run(archivePackageSteps(records, workspaceName, refs, (ref) => files.get(ref.id)));
+    const base = (workspaceName.trim() || "Workspace").replace(/[\\/:*?"<>|]/g, "-");
     const missingAttachments = r.missing.length;
     const warning = missingAttachments ? "Incomplete archive. " + missingNote(missingAttachments) + " Keep the original workspace until you recover the missing files." : "";
     return {

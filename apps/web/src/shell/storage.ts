@@ -100,7 +100,7 @@ export const syncConfig = {
     return write;
   },
   set: (c: SyncConfig | undefined) => {
-    const value: SyncConfig | undefined = c?.url ? { url: c.url, token: c.token, ...(c.collab ? { collab: true } : {}) } : undefined;
+    const value: SyncConfig | undefined = c?.url ? { url: c.url, token: c.token, ...(c.collab === undefined ? {} : { collab: c.collab }) } : undefined;
     syncCache = value;
     syncWrite = syncWrite.then(async () => { await secretStore().setSync(value); noteSync(value); syncUnread = false; }).catch(() => undefined);
   },
