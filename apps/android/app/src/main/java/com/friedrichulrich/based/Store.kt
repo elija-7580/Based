@@ -249,6 +249,9 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             dating = Dating(row, action)
             return
         }
+        // A tick may still wait to be told. If it took the row, nothing else may happen to it: ticked and swiped at once is one of the two.
+        ticks.flush()
+        if (row.id in gone) return
         haptics.play(if (action.leaves == true) Haptics.Kind.Medium else Haptics.Kind.Soft)
         if (action.leaves == true) {
             val away = Away(part)

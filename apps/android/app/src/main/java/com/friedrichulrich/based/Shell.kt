@@ -183,6 +183,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
         val under = now.to
         if (!goes) { travel.animateTo(0f, tween(180)); slide = null; return }
         travel.animateTo(1f, tween(200))
+        // Another screen has come meanwhile: "back" would now be its own.
+        if (slide !== now || screen != now.from) { if (slide === now) slide = null; return }
         pulled = true
         back()
         // The workspace may have stayed ("Save or discard?"): the screen comes back.

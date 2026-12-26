@@ -66,6 +66,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 
@@ -321,7 +322,11 @@ class MainActivity : ComponentActivity() {
     private fun bars(body: JsonObject, reply: (Any?, String?) -> Unit) {
         when (body["op"].text) {
             "bars" -> {
-                val next = read<BarsState>(body["state"])?.takeIf { it.tabs.isNotEmpty() }
+                val given = body["state"]
+                val state = read<BarsState>(given)
+                // Not to be read is not the same as none: the workspace tries again, and what stands stays.
+                if (state == null && given != null && given !is JsonNull) { reply(null, "Unreadable bars."); return }
+                val next = state?.takeIf { it.tabs.isNotEmpty() }
                 val look = listOf(shell.look, shell.bars?.plain, shell.starts)
                 shell.show(next)
                 if (look != listOf(shell.look, shell.bars?.plain, shell.starts)) paint()
@@ -420,7 +425,7 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.store.reset(); shell.endStart(); RecordingService.report(this@MainActivity, "ended", 0); shell.changed() }
+        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.show(null); shell.endStart(); RecordingService.report(this@MainActivity, "ended", 0); shell.changed() }
         override fun onPageFinished(view: WebView, url: String) { shell.ready = true; settle() }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) fail() }
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) fail() }
