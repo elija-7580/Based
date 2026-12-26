@@ -228,3 +228,28 @@ test("Neuer Ordner über das Menü der Liste", async ({ page }) => {
   // Die Attrappe ist ein älterer Server ohne eigene Ordner: Der Grund steht am Feld, das Blatt bleibt offen.
   await expect.poll(async () => (await part(page, "form"))?.["error"]).toContain("Update your Based server");
 });
+
+test("Ein Mail-Link schreibt mit allem, was er vorgibt", async ({ page }) => {
+  await openMail(page);
+  await openThread(page, "t-numbers");
+  await act(page, "thread", "write", "mailto:qa@example.org?subject=Rechnung%20f%C3%BCr%20Mai&body=Hallo&cc=b@x.example");
+  await expect.poll(async () => (await compose(page))?.title).toBe("New message");
+  await expect.poll(() => compose(page)).toMatchObject({ to: [{ id: "qa@example.org" }], cc: [{ id: "b@x.example" }], copies: true, subject: "Rechnung für Mai", text: "Hallo" });
+});
+
+test("Eine Datei, die zu spät kommt, geht nicht über einer anderen Unterhaltung auf", async ({ page }) => {
+  await openMail(page);
+  await openThread(page, "t-numbers");
+  const late = page.evaluate(() => {
+    const w = window as unknown as Shell & { __based: { mailDownload: unknown }; give?: () => void };
+    w.__based.mailDownload = () => new Promise((done) => { w.give = () => done(new Blob(["x"])); });
+    const at = (w.parts["thread"] as unknown as { messages: { id: string; files?: { id: string }[] }[] }).messages.find((m) => m.files?.length)!;
+    return Promise.resolve(w.basedScreens!.act("thread", "file", at.id, at.files![0]!.id, true));
+  });
+  await page.waitForFunction(() => !!(window as unknown as { give?: unknown }).give);
+  await page.evaluate(() => { location.hash = "mail"; });
+  await act(page, "list", "tap", "t-contract");
+  await expect.poll(async () => (await thread(page))?.["page"]).toBe("t-contract");
+  await page.evaluate(() => (window as unknown as { give: () => void }).give());
+  expect(await late).toEqual({ left: true });
+});

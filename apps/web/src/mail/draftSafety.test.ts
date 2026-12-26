@@ -404,3 +404,22 @@ it("weicht ein Entwurf einem anderen, kommen beide zusammen auf das Gerät oder 
   await store.init();
   expect(store.unfinished("t1", "reply")).toBe(true);
 });
+
+it("behält den letzten Buchstaben, wenn die App in den Hintergrund geht, ohne auf die Tipp-Pause zu warten", async () => {
+  const page = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal("document", page);
+  await start();
+  store.compose("new");
+  store.updateDraft(NEW_DRAFT, { text: "Hal" });
+  await store.flushDrafts();
+  store.updateDraft(NEW_DRAFT, { text: "Hallo" });
+  page.hidden = true;
+  page.dispatchEvent(new Event("visibilitychange"));
+  expect(rows.get(JSON.stringify([A, NEW_DRAFT]))?.draft.text).toBe("Hallo");
+});
+
+it("gibt einer neuen Mail mit, was ein Mail-Link vorgibt", async () => {
+  await start();
+  await store.writeTo([], { subject: "Test", cc: "b@x.example", text: "Hi" });
+  expect(store.getState().drafts[NEW_DRAFT]).toMatchObject({ to: "", subject: "Test", cc: "b@x.example", showCc: true, text: "Hi" });
+});

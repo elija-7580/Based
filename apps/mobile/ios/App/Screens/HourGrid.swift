@@ -25,6 +25,8 @@ struct HourGrid: View {
         /// Minutes between the start of the event and the finger.
         let grip: Int
         var landed = false
+        /// One hold and no other, however alike two of them are.
+        let mark = UUID()
     }
 
     /// Where an event stands in its column. Drawing and holding both ask here: what is seen is what is held.
@@ -63,14 +65,23 @@ struct HourGrid: View {
         }
         .background(Palette.card)
         .onChange(of: shown) { _, new in
-            guard let new, new != model.day, told.last != new else { return }
+            // Compared with the last wish, not with what the workspace has answered so far: back again is a wish too.
+            guard let new, new != told.last ?? model.day else { return }
             Haptics.shared.play(.selection)
             told.append(new)
             store.act(.calendar, "day", new)
-            Task { try? await Task.sleep(for: .seconds(3)); told.removeAll { $0 == new } }
+            Task {
+                try? await Task.sleep(for: .seconds(3))
+                told.removeAll { $0 == new }
+                // Two wishes answered as one leave no answer to the last. Then what the workspace shows counts.
+                if told.isEmpty, let day = store.calendar?.day, day != shown { withAnimation(.snappy) { shown = day } }
+            }
         }
         .onChange(of: model.day) { _, new in
-            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1) } else if told.isEmpty, new != shown { withAnimation(.snappy) { shown = new } }
+            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1); return }
+            // Chosen elsewhere, in the week above for one: that is newer than what is still on its way from here.
+            told = []
+            if new != shown { withAnimation(.snappy) { shown = new } }
         }
         .onChange(of: model.days) { if held?.landed == true { held = nil } }
     }
@@ -111,15 +122,24 @@ struct HourGrid: View {
                         .buttonStyle(PressStyle()).accessibilityLabel(all ? "Show less" : "Show all \(most)")
                     } else { Color.clear.frame(width: Self.gutter, height: 1) }
                 }
-                ForEach(lists, id: \.day) { list in
-                    VStack(spacing: 0) {
-                        ForEach(all ? list.rows : Array(list.rows.prefix(2))) { WholeRow(store: store, row: $0, narrow: count > 1) }
-                        if !all, list.rows.count > 2 { Text("\(list.rows.count - 2) more").font(.caption).foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6) }
-                    }
-                    .padding(.trailing, count > 1 ? 2 : 12).frame(maxWidth: .infinity, alignment: .top)
-                }
+                if all, most > 4 {
+                    // The hours keep their room, however much stands above them. Half a line in sight says that it goes on.
+                    ScrollView(.vertical) { wholeDays(lists) }.frame(height: (count > 1 ? 30 : 44) * 4.5)
+                } else { wholeDays(lists) }
             }
             .padding(.vertical, 6)
+        }
+    }
+
+    private func wholeDays(_ lists: [(day: Int, rows: [RowModel])]) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            ForEach(lists, id: \.day) { list in
+                VStack(spacing: 0) {
+                    ForEach(all ? list.rows : Array(list.rows.prefix(2))) { WholeRow(store: store, row: $0, narrow: count > 1) }
+                    if !all, list.rows.count > 2 { Text("\(list.rows.count - 2) more").font(.caption).foregroundStyle(Palette.quiet).frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 6) }
+                }
+                .padding(.trailing, count > 1 ? 2 : 12).frame(maxWidth: .infinity, alignment: .top)
+            }
         }
     }
 
@@ -174,7 +194,8 @@ struct HourGrid: View {
             held = Held(row: hit, day: at.day, minute: spot[0], length: spot[1] - spot[0], grip: at.minute - spot[0])
         } else {
             guard model.create == true else { return false }
-            held = Held(row: nil, day: at.day, minute: max(0, min(at.minute / 30 * 30, 23 * 60)), length: 60, grip: 30)
+            let start = max(0, min(at.minute / 30 * 30, 23 * 60))
+            held = Held(row: nil, day: at.day, minute: start, length: 60, grip: at.minute - start)
         }
         Haptics.shared.play(.medium)
         return true
@@ -204,7 +225,7 @@ struct HourGrid: View {
         Haptics.shared.play(.light)
         // It stays where it was let go until the workspace has moved it, but never for long.
         held?.landed = true
-        Task { try? await Task.sleep(for: .seconds(2)); if held?.landed == true { withAnimation(.snappy) { held = nil } } }
+        Task { try? await Task.sleep(for: .seconds(2)); if let held, held.landed, held.mark == now.mark { withAnimation(.snappy) { self.held = nil } } }
     }
 }
 
@@ -229,6 +250,8 @@ private struct DayColumn: View {
                         Button { store.tap(.calendar, row) } label: { EventBlock(row: row, height: place.height, narrow: narrow || spot[3] > 1, slim: place.width < 44) }
                             .buttonStyle(PressStyle())
                             .frame(width: place.width, height: place.height)
+                            // What can't be dragged says on holding what else can be done with it.
+                            .modifier(StillMenu(store: store, row: row))
                             .opacity(held?.row?.id == row.id ? 0.35 : 1)
                             .offset(x: place.minX, y: place.minY)
                     }
@@ -269,17 +292,29 @@ private struct DayColumn: View {
         .allowsHitTesting(false).accessibilityHidden(true)
     }
 
+    /// Past midnight it says so, as the form does that opens next.
+    private static func end(_ minute: Int) -> String { minute > 1440 ? DayName.clock(minute - 1440) + " next day" : DayName.clock(minute) }
+
     private func ghost(_ held: HourGrid.Held) -> some View {
         let ink = Color(uiColor: Palette.inks[held.row?.tint ?? "blue"] ?? Palette.quietColor)
         return VStack(alignment: .leading, spacing: 2) {
             Text(held.row?.title ?? "New event").font(.footnote.weight(.semibold)).lineLimit(1)
-            Text("\(DayName.clock(held.minute)) – \(DayName.clock(min(held.minute + held.length, 1440)))").font(.caption).monospacedDigit().lineLimit(1)
+            Text("\(DayName.clock(held.minute)) – \(Self.end(held.minute + held.length))").font(.caption).monospacedDigit().lineLimit(1)
         }
         .foregroundStyle(.white).padding(.horizontal, 8).padding(.vertical, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(ink, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .shadow(color: .black.opacity(0.18), radius: 10, y: 4)
         .allowsHitTesting(false).accessibilityHidden(true)
+    }
+}
+
+/// The menu of an event that stays where it is. One that moves is taken by the hold itself.
+private struct StillMenu: ViewModifier {
+    let store: ScreenStore
+    let row: RowModel
+    @ViewBuilder func body(content: Content) -> some View {
+        if row.moves == true { content } else { content.modifier(HoldMenu(store: store, part: .calendar, row: row)) }
     }
 }
 
@@ -314,6 +349,7 @@ private struct EventBlock: View {
         .foregroundStyle(.primary)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([row.title, row.end.map { $0 + (row.until.map { " to " + $0 } ?? "") }, row.detail].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityValue(row.free == true ? "Free" : "")
         .accessibilityAddTraits(.isButton)
     }
 }
@@ -339,7 +375,7 @@ private struct WholeRow: View {
                 .background(Color(uiColor: row.tint.flatMap { Palette.grounds[$0] } ?? Palette.wellColor), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 .frame(minHeight: narrow ? 30 : 44).contentShape(Rectangle())
             }
-            .buttonStyle(PressStyle())
+            .buttonStyle(PressStyle()).accessibilityValue(row.free == true ? "Free" : "")
         }
         .modifier(HoldMenu(store: store, part: .calendar, row: row))
     }

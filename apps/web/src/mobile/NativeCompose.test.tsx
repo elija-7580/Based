@@ -178,3 +178,22 @@ it("bestätigt den Text nur, wenn der Entwurf ihn übernommen hat", async () => 
   expect(t.draft()?.text).toBe("Three");
   expect(shown!.body!.rev).toBe(1);
 });
+
+it("zählt gewählte Originalanhänge zu den 15 MiB", async () => {
+  const t = await mount(), mib = 1 << 20;
+  const original = { id: "m1", files: [{ id: "f1", filename: "plan.pdf", contentType: "application/pdf", size: 8 * mib, inline: false }] };
+  flushSync(() => t.store.updateDraft(NEW_DRAFT, { original, included: ["f1"], files: [new File([new Uint8Array(2 * mib)], "a.bin")] }));
+  expect(shown!.weight).toBe("10 of 15 MiB");
+  void t.say("set", "original", "f1", false);
+  expect(shown!.weight).toBe("2 of 15 MiB");
+  flushSync(() => t.store.updateDraft(NEW_DRAFT, { original: { ...original, files: [{ ...original.files[0]!, size: 15 * mib }] }, included: ["f1"], files: [] }));
+  expect(shown!.weight).toBe("15 of 15 MiB");
+  expect(file(t, "b.txt")).toBe("Attachments must total 15 MiB or less.");
+});
+
+it("nennt gleichnamige Aufgaben mit ihrer Herkunft", async () => {
+  const task = (taskID: string, source: string) => ({ taskID, title: "Follow up", personID: "p", callID: "c", source });
+  const t = await mount({ agents: async () => [task("1", "Sales"), task("2", "Purchasing")] } as unknown as StoreClient);
+  void t.say("person", "to", "a@x.example", true);
+  await vi.waitFor(() => expect(shown!.after?.choices.map((c) => c.label)).toEqual(["Leave tasks open", "Complete Follow up · Sales", "Complete Follow up · Purchasing"]));
+});

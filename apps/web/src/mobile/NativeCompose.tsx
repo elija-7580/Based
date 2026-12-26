@@ -57,6 +57,9 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
   const live = useRef(form);
   live.current = form;
   const d = form?.d, files = d?.files ?? [];
+  // Die 15 MiB gelten für alles, was hinausgeht: auch für die gewählten Anhänge der weitergeleiteten Mail.
+  // Gezählt in derselben Einheit wie die Grenze, sonst stünde bei genau 15 MiB „16 MB“ da.
+  const kept = d?.original?.files.filter((f) => d.included?.includes(f.id)) ?? [];
   // Was das Blatt gerade zeigt. Weicht der Entwurf davon ab, hat ihn jemand anderes geändert, dann übernimmt das Blatt ihn.
   const [held, setHeld] = useState(() => ({ html: d?.html, text: d?.text, quoted: splitDraftText(d?.text ?? "").quoted, rev: 0 }));
   if (d && (held.html !== d.html || held.text !== d.text)) setHeld({ html: d.html, text: d.text, quoted: splitDraftText(d.text).quoted, rev: held.rev + 1 });
@@ -68,7 +71,8 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
   // Wie im Browser gibt es „@“ nur im Text ohne Formatierung.
   const at = client && d && d.html === undefined ? mentionAt(before, before.length) : undefined;
   const problems = { ...form?.problems, ...wrong };
-  const after = form?.choices.length ? { value: form.selected?.taskID ?? "none", choices: [{ id: "none", label: "Leave tasks open" }, ...form.choices.map((t) => ({ id: t.taskID, label: "Complete " + t.title, detail: t.source }))],
+  // Zwei Aufgaben können gleich heißen, deshalb steht die Herkunft im Namen: So nennen sie Auswahl, Bestätigung und VoiceOver.
+  const after = form?.choices.length ? { value: form.selected?.taskID ?? "none", choices: [{ id: "none", label: "Leave tasks open" }, ...form.choices.map((t) => ({ id: t.taskID, label: `Complete ${t.title} · ${t.source}` }))],
     ...(form.selected ? { note: form.choice.mode === "now" ? "Updates last contact after sending." : "Choose Send now to complete the task." } : {}) } : undefined;
   const error = form?.deliveryError || (form?.s.sendError ? form.s.sendError + " Your message is still here." : undefined);
   const begun = LINES.some((line) => begunAddress(open[line] ?? ""));
@@ -92,7 +96,7 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     ...(form.s.accounts.length > 1 || !form.account ? { from: { value: d.accountId, choices: form.s.accounts.map((a) => ({ id: a.id, label: a.email })) } } : {}),
     to: recipientChoices(d.to), cc: recipientChoices(d.cc), bcc: recipientChoices(d.bcc), copies: d.showCc, subject: d.subject, text: own, body: { lines, rev: held.rev }, ...(quoted ? { quoted } : {}),
     ...(at !== undefined && hits.length ? { suggest: { note: MAIL_MENTION_NOTE, rows: hits.map((h) => ({ id: `${h.type}:${h.id}`, title: h.title, detail: h.type === "run" ? "Agent run" : objectNoun(h.type), lead: symbolLead(OBJECT_ICON[h.type] ?? "link") })) } } : {}),
-    files: files.map((f) => ({ id: fileID(f), name: f.name, size: fileSize(f.size), symbol: fileSymbol(f.name, f.type) })), ...(files.length ? { weight: fileSize(files.reduce((n, f) => n + f.size, 0)) + " of 15 MiB" } : {}),
+    files: files.map((f) => ({ id: fileID(f), name: f.name, size: fileSize(f.size), symbol: fileSymbol(f.name, f.type) })), ...(files.length + kept.length ? { weight: Math.ceil([...files, ...kept].reduce((n, f) => n + f.size, 0) / (1 << 20) * 10) / 10 + " of 15 MiB" } : {}),
     ...(d.original ? { originals: { title: d.savedAs ? "Attachments saved with this draft" : "Original attachments", choices: d.original.files.map((f) => ({ id: f.id, label: f.filename, detail: fileSize(f.size), on: !!d.included?.includes(f.id) })) } } : {}),
     ...(hasSignature(form.signature) ? { signature: { on: form.signing, text: form.signature?.text ?? "" } } : {}),
     ...(form.options.some(({ id }) => id !== "signature") ? { signatures: { value: form.slot, choices: SIGNATURE_CONTEXTS.filter(({ id }) => id === "signature" || hasSignature(form.account?.[id])).map((o) => ({ id: o.id, label: o.id === "signature" && !form.account?.signature ? "No default" : o.label })) } } : {}),
@@ -154,7 +158,7 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
       if (data === null) said = "One mail takes up to 15 MiB.";
       else {
         const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type }), next = [...store.getState().drafts[draftKey]?.files ?? [], file];
-        said = attachmentProblem(next) ?? true;
+        said = attachmentProblem([...next, ...kept.map((f) => ({ name: f.filename, size: f.size }))]) ?? true;
         if (said === true) flushSync(() => form?.set({ files: next }));
         if (said === true && !store.getState().drafts[draftKey]?.files?.includes(file)) said = "Try again.";
       }

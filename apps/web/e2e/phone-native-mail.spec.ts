@@ -121,8 +121,14 @@ test("Konto ändern und entfernen", async ({ page }) => {
   expect((await calls(page, "updateAccount")).at(-1)).toMatchObject(["work", { senderName: "Ann B. Lee" }]);
   await act(page, "list", "tool", "Account settings");
   await title(page).toBe("Edit Work");
+  // Misslingt das Entfernen, bleibt das Blatt und sagt, warum.
+  await page.evaluate(() => { (window as unknown as { __mailFake: MailFakeControl }).__mailFake.fail["removeAccount"] = { message: "The server is busy." }; });
   await act(page, "form", "press", "remove");
-  await expect.poll(async () => (await calls(page, "removeAccount")).length).toBe(1);
+  await expect.poll(async () => (await form(page))?.error).toBe("The server is busy.");
+  expect((await form(page))!.title).toContain("Edit");
+  await page.evaluate(() => { delete (window as unknown as { __mailFake: MailFakeControl }).__mailFake.fail["removeAccount"]; });
+  await act(page, "form", "press", "remove");
+  await expect.poll(async () => (await calls(page, "removeAccount")).length).toBe(2);
   await expect.poll(() => form(page)).toBeNull();
 });
 
@@ -208,9 +214,26 @@ test("Eine Signatur mit Logo bleibt HTML, die Vorschau kommt ohne Skript", async
   const doc = await ask<string>(page, "form", "document", "preview:signature");
   expect(doc).toContain("data:image/png");
   expect(doc).not.toContain("alert(1)");
+  // Wechselt das Aussehen, lädt auch die Vorschau neu.
+  const light = (await item(page, "preview:signature"))!.rev;
+  await page.evaluate(() => { const d = document.documentElement.dataset; d["theme"] = d["theme"] === "dark" ? "light" : "dark"; });
+  await expect.poll(async () => (await item(page, "preview:signature"))?.rev).not.toBe(light);
 });
 
 // MARK: Schreiben
+
+test("Endet die App mitten im Schreiben, öffnet sich die Mail beim nächsten Mal, wie sie war", async ({ page, context }) => {
+  await openMail(page);
+  await write(page);
+  await act(page, "compose", "body", [line("text", { t: "Hallo " }, { t: "Eva", m: "b" }), line("bullet", { t: "eins" })]);
+  await ask(page, "compose", "attach", "a.txt", "text/plain", Buffer.from("abc").toString("base64"));
+  // Die Pause, nach der gesichert wird. Danach kommt nichts mehr: Diese Seite erfährt nie, dass sie endet.
+  await page.waitForTimeout(600);
+  const next = await context.newPage();
+  await openMail(next);
+  await expect.poll(async () => (await compose(next))?.title).toBe("New message");
+  expect(await compose(next)).toMatchObject({ subject: "Hello", to: [{ id: "eva@praxis.example" }], files: [{ name: "a.txt" }], body: { lines: [{ kind: "text", runs: [{ t: "Hallo " }, { t: "Eva", m: "b" }] }, { kind: "bullet", runs: [{ t: "eins" }] }] } });
+});
 
 test("Formatiert schreiben: Es geht genau das HTML hinaus, das man sieht", async ({ page }) => {
   await openMail(page, { accounts: 1 });

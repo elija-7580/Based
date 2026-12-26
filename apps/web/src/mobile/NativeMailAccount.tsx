@@ -99,7 +99,11 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
     {f.signIn ? <NativeGoogleMail accountID={account?.id} email={f.valid ? email.trim() : undefined} target={f.target} onBack={() => f.setSignIn(false)} onDone={done} /> : null}
     {account ? <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${account.name}?`} actionLabel="Remove account"
       description="This deletes scheduled messages and local copies for this account. Mail at your provider stays intact."
-      onConfirm={async () => { await store.removeAccount(account.id).catch((e: unknown) => store.notify(e instanceof Error ? e.message : String(e), "error")); close(); }} /> : null}
+      onConfirm={async () => {
+        // Misslingt es, gibt es das Konto noch: Das Blatt bleibt und sagt, warum.
+        try { await store.removeAccount(account.id); } catch (e) { f.setErrors({ form: e instanceof Error ? e.message : String(e) }); return; }
+        close();
+      }} /> : null}
   </>;
 }
 
@@ -127,7 +131,7 @@ function NativeGoogleMail({ onBack, ...props }: Parameters<typeof useGoogleMailF
           { kind: "text" as const, id: "client-id", label: "Web client ID", keys: "url" as const, value: f.clientID, ...problem(f.problem) },
           secretField({ id: "client-secret", label: "Client secret" }),
         ] },
-        { id: "setup", note: "Let an AI that can use your browser do the setup. You sign in and paste the secret yourself.", items: [
+        { id: "setup", note: "Open Google Cloud, create the web client with the redirect URI and paste its ID and secret above. The setup prompt lets an AI on your computer guide you instead.", items: [
           { kind: "info" as const, id: "open:client", label: "Open in browser", value: "Google Cloud", link: true as const },
           ...(contacts ? [{ kind: "info" as const, id: "open:contacts", label: "Open in browser", value: "People API", link: true as const }] : []),
           ...(calendar ? [{ kind: "info" as const, id: "open:calendar", label: "Open in browser", value: "CalDAV API", link: true as const }] : []),
