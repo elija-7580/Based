@@ -77,10 +77,12 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
     observer.observe(host);
     return () => observer.disconnect();
   }, [selected]);
+  const shown = list.groups.filter((g) => !elsewhere?.has(g.id));
+  const isSelected = (key: string) => key === selected || !!picked?.has(key);
   return (
-    <div ref={ref} className="home-list" role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-multiselectable={onPick ? true : undefined} aria-label="Needs your attention" data-testid="home-list"
+    <div ref={ref} className="home-list" data-has-selected={shown.some((g) => g.items.some((it) => isSelected(it.key))) ? "" : undefined} role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-multiselectable={onPick ? true : undefined} aria-label="Needs your attention" data-testid="home-list"
       onScroll={track} onFocus={track} aria-activedescendant={active ? rowID(active) : undefined}>
-      {list.groups.filter((g) => !elsewhere?.has(g.id)).map((g) => (
+      {shown.map((g) => (
         <div key={g.id} role="group" aria-labelledby={`home-group-${g.id}`} className="home-group" data-testid="home-group" data-group={g.id}>
           <div id={`home-group-${g.id}`} role="presentation" className="home-group-label t-meta">
             <span>{g.label}</span>
@@ -95,7 +97,7 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
             const fresh = it.kind === "finished" && since !== undefined && it.atMs > since;
             const detail = failed && it.context !== "Failed" ? ["Failed", it.context].filter(Boolean).join(" · ") : it.context;
             return (
-              <BasedListRow key={it.key} id={rowID(it.key)} option selected={it.key === selected || !!picked?.has(it.key)} className="home-row" testID={mail ? "home-review-replies" : more ? "home-more" : "home-row"} title={it.title}
+              <BasedListRow key={it.key} id={rowID(it.key)} option selected={isSelected(it.key)} className="home-row" testID={mail ? "home-review-replies" : more ? "home-more" : "home-row"} title={it.title}
                 {...(mail ? { tabIndex: -1 as const } : {})}
                 icon={it.kind === "due" ? <StatusCircle state="open" size={16} /> : <Icon name={mail ? "mail" : failed ? "stop" : more && it.expanded ? "up" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
                 description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}

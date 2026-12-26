@@ -17,7 +17,9 @@ export function atMinutes(day:number, minute:number) {
   return new Date(d.getFullYear(),d.getMonth(),d.getDate(),0,minute).getTime();
 }
 export const minutes = (ms:number) => { const d = new Date(ms); return d.getHours()*60+d.getMinutes(); };
-export const clock = (ms:number) => new Date(ms).toLocaleTimeString("en-GB", { hour:"2-digit", minute:"2-digit" });
+const two = (n:number) => String(n).padStart(2,"0");
+/** „09:05“. Von Hand statt `toLocaleTimeString`: das baut je Aufruf einen Formatierer, und jeder Termin braucht mehrere. */
+export const clock = (ms:number) => { const d = new Date(ms); return two(d.getHours())+":"+two(d.getMinutes()); };
 export function shiftMonth(day:number, n:number) {
   const d = new Date(day);
   const max = new Date(d.getFullYear(),d.getMonth()+n+1,0).getDate();

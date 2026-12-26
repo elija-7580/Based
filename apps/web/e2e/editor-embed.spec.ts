@@ -34,7 +34,11 @@ const player = (error: boolean) => `<script>addEventListener("message", (e) => {
 async function embed(page: Page, link: string) {
   await page.goto("/");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  const before = page.url();
   await page.keyboard.press("ControlOrMeta+Alt+n");
+  // Beim zweiten Mal steht hier noch kurz die Seite von vorhin: erst weiter, wenn die neue da ist.
+  await expect(page).not.toHaveURL(before);
+  await expect(blockEditor(page)).toHaveAttribute("data-root", new URL(page.url()).hash.replace("#page-", ""));
   await expectEditable(page);
   await focusEditorEnd(page);
   await page.keyboard.type("/embed");

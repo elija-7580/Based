@@ -3,6 +3,7 @@
 //
 // Bereich „Meetings“ (bis 25.12.2026 „Calls“; Elija 11.12.2026, Aufbau nach Vorbild Macro): was Liste und Seite einer Aufnahme zeigen – rein,
 // ohne DOM. Gruppen nach Datum, Dauer, Zeitspanne, Filter und die Texte für „Ask Based“ und den Titelvorschlag.
+import { dateText } from "@based/core";
 import type { CallListItem, CallSearchHit } from "../worker/calls.js";
 
 /** Zwei Listen, keine dritte über beide: „Meetings“ und „Calls“ waren dieselben Aufnahmen (Elija 25.12.2026: „einen Eintrag“). */
@@ -108,9 +109,9 @@ export const countLabel = (n: number, f: CallFilter) => {
 /** Wohin eine Liste führt. */
 export const listRoute = (f: CallFilter): { name: "meetings" } | { name: "calls"; voice: true } => (f === "voice" ? { name: "calls", voice: true } : { name: "meetings" });
 
-const time = (d: Date) => d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+const time = (d: Date) => dateText(d, { hour: "2-digit", minute: "2-digit" });
 // Aus Teilen gebaut: die Schreibweise mit Komma hängt sonst von der ICU-Fassung des Geräts ab.
-const date = (d: Date) => `${d.toLocaleDateString("en-GB", { weekday: "short" })}, ${d.getDate()} ${d.toLocaleDateString("en-GB", { month: "short" })}`;
+const date = (d: Date) => `${dateText(d, { weekday: "short" })}, ${d.getDate()} ${dateText(d, { month: "short" })}`;
 
 /** „Tue, 4 Mar, 10:00 – 10:45“; endet sie an einem anderen Tag, steht dort auch das Datum. */
 export function rangeLabel(startMs: number, endMs: number | undefined): string {
@@ -121,13 +122,13 @@ export function rangeLabel(startMs: number, endMs: number | undefined): string {
   return `${date(a)}, ${time(a)} – ${sameDay ? time(b) : `${date(b)}, ${time(b)}`}`;
 }
 
-export const dateTimeLabel = (ms: number) => { const d = new Date(ms); return `${d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}, ${time(d)}`; };
+export const dateTimeLabel = (ms: number) => { const d = new Date(ms); return `${dateText(d, { day: "numeric", month: "short", year: "numeric" })}, ${time(d)}`; };
 
 /** Uhrzeit in der Zeile; ältere Gruppen zeigen den Tag. */
 export function rowTime(atMs: number, bucket: Bucket): string {
   const d = new Date(atMs);
   if (bucket === "Today" || bucket === "Yesterday") return time(d);
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(bucket === "Older" ? { year: "numeric" } : {}) });
+  return dateText(d, { day: "numeric", month: "short", ...(bucket === "Older" ? { year: "numeric" } : {}) });
 }
 
 /** Trägt die Aufnahme noch den Titel, den Based beim Anlegen vergibt („Meeting notes — …“, „Voice note — …“)? */

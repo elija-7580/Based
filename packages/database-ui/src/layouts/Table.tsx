@@ -17,11 +17,13 @@ import { CellView } from "../cells/CellView.js";
 import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
-import { columnWidth, fillWidths, flatten, hasStoredWidths, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
+import { columnWidth, fillWidths, flatten, hasStoredWidths, lazyIndex, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
+import { useItemKeys } from "./itemKeys.js";
+import { RowTools } from "./RowTools.js";
 import { GestureNote, GroupHeader, groupProperty, type NoteAction, NoRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
 
 // Zeile in Bedienhöhe `md` (32 px, 14.12.2026: dichter, wie Notion/Linear); vorher 36.
@@ -112,8 +114,10 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       {onTool && (
         <div className="dbui-row-tools" role="gridcell" aria-label="Row tools">
           <span className="dbui-row-tools-in" onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-            <BasedIconButton size="sm" label={`Duplicate ${rowTitle(row)}`} tooltip={range ? "Duplicate" : `Duplicate (${visibleKeys("Mod+D")})`} icon={<Icon name="copy" size={14} />} onClick={() => onTool(row, "duplicate")} />
-            <BasedIconButton size="sm" label={`Delete ${rowTitle(row)}`} tooltip={`Delete (${visibleKeys("Mod+Backspace")})`} icon={<Icon name="trash" size={14} />} onClick={() => onTool(row, "delete")} />
+            <RowTools tools={[
+              { label: `Duplicate ${rowTitle(row)}`, tooltip: range ? "Duplicate" : `Duplicate (${visibleKeys("Mod+D")})`, icon: "copy", run: () => onTool(row, "duplicate") },
+              { label: `Delete ${rowTitle(row)}`, tooltip: `Delete (${visibleKeys("Mod+Backspace")})`, icon: "trash", run: () => onTool(row, "delete") },
+            ]} />
           </span>
         </div>
       )}
@@ -277,14 +281,19 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const grid = gridRef.current;
     const view = grid?.ownerDocument.defaultView;
     if (!grid || !view) return;
-    const onScroll = () => {
+    // Erst im Bild danach messen, einmal für alle Rollereignisse: dann stehen die neuen Zeilen schon, und die Messung
+    // rechnet das Layout nicht zwischen zwei Änderungen ein weiteres Mal (25.12.2026).
+    let frame = 0;
+    const measure = () => {
+      frame = 0;
       const h = hot.current;
       if (!h.row) return;
       const under = grid.ownerDocument.elementFromPoint(h.x, h.y);
       setHot(under && grid.contains(under) ? under.closest<HTMLElement>(".dbui-vrow") : null);
     };
+    const onScroll = () => { if (hot.current.row && !frame) frame = view.requestAnimationFrame(measure); };
     view.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => { view.removeEventListener("scroll", onScroll, { capture: true }); setHot(null); };
+    return () => { view.cancelAnimationFrame(frame); view.removeEventListener("scroll", onScroll, { capture: true }); setHot(null); };
   }, [setHot]);
   const history = useContext(TableHistoryContext);
   const [visit] = useState(() => history?.restore);
@@ -363,12 +372,18 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   useEffect(() => {
     const el = scrollRef.current;
     if (!el) return;
-    const update = () => setView_((v) => (Math.abs(v.left - el.scrollLeft) < 40 && v.width === el.clientWidth ? v : { left: el.scrollLeft, width: el.clientWidth }));
+    let width = el.clientWidth;
+    const update = () => {
+      const left = el.scrollLeft;
+      setView_((v) => (Math.abs(v.left - left) < 40 && v.width === width ? v : { left, width }));
+    };
     update();
-    el.addEventListener("scroll", update, { passive: true });
-    const ro = new ResizeObserver(update);
+    // `capture`: vor dem Virtualisierer lesen. Der tauscht beim Rollen die Zeilen aus, danach kostete jedes Lesen ein
+    // ganzes Layout. Die Breite ändert sich beim Rollen nicht, sie kommt vom ResizeObserver.
+    el.addEventListener("scroll", update, { passive: true, capture: true });
+    const ro = new ResizeObserver(() => { width = el.clientWidth; update(); });
     ro.observe(el);
-    return () => { el.removeEventListener("scroll", update); ro.disconnect(); };
+    return () => { el.removeEventListener("scroll", update, { capture: true }); ro.disconnect(); };
   }, []);
   const overscanPx = 400;
   let from = 0;
@@ -379,12 +394,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const freeze = !touchOnly() && widths.length > 1 && room - widths[0]! >= MIN_COLUMN_WIDTH * 2;
   // BSD-255: inline in einer Seite nur die ersten Zeilen, „Load more“ holt die nächsten (kein eigener Scroller).
   const inline = useContext(InlineView);
-  const edges = useScrollEdges(scrollRef);
+  const edges = useScrollEdges(scrollRef, 1, !!inline);
   const typeToEdit = useContext(TypeToEdit);
   const [limit, setLimit] = useState(inline?.pageSize ?? Infinity);
   // Aufgaben nach Status: „New“ steht einmal, bei dem Stand, mit dem eine Aufgabe beginnt. Die anderen Köpfe haben ihr „+“.
   const start = status && (status.statusGroups?.[0]?.optionIDs[0] ?? status.options?.[0]?.id);
-  const all = useMemo(() => flatten(result, { collapsed, newRow: locked || appRows ? false : start ? { in: start } : true }), [result, collapsed, locked, appRows, start]);
+  const flat = useRef<FlatItem[]>([]);
+  const all = useMemo(() => (flat.current = flatten(result, { collapsed, newRow: locked || appRows ? false : start ? { in: start } : true }, flat.current)), [result, collapsed, locked, appRows, start]);
   const { items, hidden } = useMemo(() => (inline ? limitRows(all, limit) : { items: all, hidden: 0 }), [all, inline, limit]);
 
   // Nur fortsetzen, wenn die nächste Zeile tatsächlich am sichtbaren Ende landet.
@@ -409,12 +425,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (appending && indices.at(-1) !== range.count - 1) indices.push(range.count - 1);
     return indices;
   }, [appending]);
+  const getItemKey = useItemKeys(items);
   const virtualizer = useVirtualizer({
     rangeExtractor,
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) => (items[i]?.kind === "group" ? GROUP_HEIGHT : rowHeight),
-    getItemKey: (i) => items[i]?.key ?? i,
+    getItemKey,
     overscan: 8,
     initialOffset: visit?.top ?? 0,
     paddingStart: rowHeight,
@@ -444,7 +461,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     entry.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [appending, entering, result.rows.length]);
 
-  const rowIndex = useCallback((rowID: string) => items.findIndex((it) => it.kind === "row" && it.row.id === rowID), [items]);
+  // `getItemKey` wechselt genau dann, wenn andere Zeilen da sind oder anders stehen.
+  const indexOfItem = useMemo(() => lazyIndex(items, (it) => (it.kind === "row" ? it.row.id : undefined)), [getItemKey]);
+  const rowIndex = useCallback((rowID: string) => indexOfItem(rowID), [indexOfItem]);
 
   const cellEl = (rowID: string, col: number) => gridRef.current?.querySelector<HTMLElement>(`[data-cell="${CSS.escape(rowID)}:${col}"]`) ?? null;
 
@@ -590,7 +609,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   };
 
   /** Zeilen-IDs in Anzeigereihenfolge (ohne Gruppenköpfe und „+ New“) – Grundlage für Bereiche. */
-  const visibleOrder = useMemo(() => items.flatMap((it) => (it.kind === "row" ? [it.row.id] : [])), [items]);
+  const visibleOrder = useMemo(() => { const ids: string[] = []; for (const it of items) if (it.kind === "row") ids.push(it.row.id); return ids; }, [getItemKey]);
+  const indexInOrder = useMemo(() => lazyIndex(visibleOrder, (id) => id), [visibleOrder]);
 
   /** Nächste Zelle für Tab/⇧Tab: am Rand weiter in die nächste/vorige Zeile; `null` am Ende des Rasters. */
   const tabFrom = (cell: Active, dir: 1 | -1): { cell: Active; index: number } | null => {
@@ -949,7 +969,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const rect = isMulti(range) ? rangeRect(range, visibleOrder) : undefined;
   const rangeOf = (rowID: string) => {
     if (!rect) return "";
-    const k = visibleOrder.indexOf(rowID);
+    const k = indexInOrder(rowID);
     return k >= rect.r0 && k <= rect.r1 ? `${rect.c0}:${rect.c1}` : "";
   };
 

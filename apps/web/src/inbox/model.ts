@@ -4,6 +4,7 @@
 // Bereiche „Notifications“ und „For you“: was die Oberfläche rechnet – rein, ohne DOM. Die Liste mit Datums-Gruppen,
 // wohin eine Zeile führt, welche Taste was tut, und die Auswahl nach „erledigt“. Die Daten selbst kommen aus
 // @based/brain (inbox/).
+import { dateText } from "@based/core";
 import { dateBucket, type InboxCategory, type InboxRow, type NotificationTarget, type SuggestionAbout, type SuggestionData } from "@based/brain";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
@@ -172,7 +173,7 @@ export function inboxCountLabel(total: number, unread: number): string {
 
 /** „Thursday 11 December“, wenn nichts wartet mit dem Zusatz dahinter. */
 export function forYouDateLine(nowMs: number, waiting: number): string {
-  const date = new Date(nowMs).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" });
+  const date = dateText(nowMs, { weekday: "long", day: "numeric", month: "long" });
   return waiting === 0 ? `${date} · Nothing needs you right now` : date;
 }
 

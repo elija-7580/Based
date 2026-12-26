@@ -10,6 +10,8 @@ import { overflows, overlaps } from "./layout-checks.js";
 
 async function fresh(page: Page) {
   await page.goto("/");
+  // Erst fertig laden: WebKit meldet beim Neuladen abgebrochene Nachladungen als Seitenfehler.
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");

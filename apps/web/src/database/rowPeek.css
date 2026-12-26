@@ -2,11 +2,11 @@
 /* Die Hülle (Astryx Drawer/Dialog) auf Based-Flächen: Seite deckend, schwebend mit shadow-float. */
 dialog:has(.row-peek-body) { background: var(--bg); color: var(--ink); box-shadow: var(--shadow-float); }
 /* Inhaltsfläche der Hülle malt sonst die Fläche des neutralen Astryx-Themes (hell auch im Dunkelmodus). */
-dialog:has(.row-peek-body) > div { background: transparent; }
+dialog[data-row-peek] > div { background: transparent; }
 .row-peek-body { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-2) var(--space-5) var(--space-8); min-width: 0; color: var(--ink); }
 .row-peek-title { margin: 0; color: var(--ink); }
 /* Elija 22.11.2026: der Kopf nennt nur leise, wo man ist (Datenbank, „1 of 4“) – die Überschrift ist der Titel der Zeile. */
-dialog:has(.row-peek-body) h2 { color: var(--muted); font-size: var(--type-label-size); line-height: var(--type-label-leading); font-weight: var(--type-label-weight); letter-spacing: 0; }
+dialog[data-row-peek] h2 { color: var(--muted); font-size: var(--type-label-size); line-height: var(--type-label-leading); font-weight: var(--type-label-weight); letter-spacing: 0; }
 .row-peek-nav { display: inline-flex; gap: var(--space-1); }
 .row-peek-position { font-size: var(--type-meta-size); line-height: var(--type-meta-leading); font-variant-numeric: tabular-nums; color: var(--muted); }
 .row-peek-content { min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--line); }

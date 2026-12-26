@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { LOCAL_CALENDAR, type CalendarEvent } from "@based/brain/calendar";
-import { tooTight, between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentStop, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
+import { clock, tooTight, between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, nudgeEvent, nudgeView, titleFor, firstVisibleMinute, adjacentStop, matchesEvent, eventKey, atMinutes, changeTime, dayEntries, nextDay, place, range, shift, shiftedEnd, weekDates } from "./planner.js";
 
 const d = new Date(2028,1,29).getTime();
 it("zeigt die Woche nur, wo jeder Tag lesbar bleibt", () => {
@@ -120,4 +120,12 @@ it("puts short events side by side when the hours are small",()=>{
   const list=[event(540,550),event(570,600)];
   expect(place(list,d).map(p=>p.columns)).toEqual([1,1]);
   expect(place(list,d,48).map(p=>p.columns)).toEqual([2,2]);
+});
+it("writes the time like the locale does, without a formatter per call",()=>{
+  const locale=vi.spyOn(Date.prototype,"toLocaleTimeString");
+  const times=[[0,0],[9,5],[12,0],[23,59]].map(([h,m])=>new Date(2026,11,25,h,m).getTime());
+  expect(times.map(clock)).toEqual(["00:00","09:05","12:00","23:59"]);
+  expect(locale).not.toHaveBeenCalled();
+  locale.mockRestore();
+  expect(times.map(clock)).toEqual(times.map(t=>new Date(t).toLocaleTimeString("en-GB",{hour:"2-digit",minute:"2-digit"})));
 });

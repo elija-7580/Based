@@ -120,7 +120,7 @@ html[data-phone-short]:has(.bx2-slash) {
   --writing-rail: 0rem;
 }
 html[data-phone-short]:has(.bx2-slash) .phone-writing { border: 0; }
-html[data-phone-short]:has(.bx2-slash) .phone-writing > * { display: none; }
+html[data-phone-short]:has(.bx2-slash) .phone-writing > :where(.phone-writing-row, .phone-writing-close) { display: none; }
 
 /* When the header returns, Chromium otherwise adds its height to scrollTop,
    even with an active text selection and the keyboard already closed. */

@@ -14,7 +14,7 @@ import type { BrainChat } from "../brain/runtime.js";
 import { activityOf, blocksOf, shownSteps, STEP_STATE, versionLabel } from "../chat/answerView.js";
 import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
-import { ArtifactDock, useShelf } from "../chat/ArtifactWorkspace.js";
+import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
 import { usageLine, type MessageActions } from "../chat/ChatMessages.js";
 import type { ChatRowActions } from "../chat/ChatView.js";
 import { speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
@@ -350,7 +350,7 @@ export interface NativeConversationProps {
 }
 
 export function NativeConversation(p: NativeConversationProps) {
-  const { s, controller, config, brain, client } = p, shelf = useShelf();
+  const { s, controller, config, brain, client } = p, shelf = useShelf(), artifact = useShelfOpen();
   const field = useNativeDraft(client, p.draftKey), rows = nativeRows();
   const [picking, setPicking] = useState(false), [pending, setPending] = useState<ModelRow>(), [focus, setFocus] = useState<{ at: string; rev: number }>();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set()), extras = useRef<HTMLSpanElement>(null);
@@ -438,10 +438,10 @@ export function NativeConversation(p: NativeConversationProps) {
   });
   return <>
     {/* Ein offenes Artefakt zeigt weiter das Web: Es läuft in seinem eigenen, abgeschirmten Rahmen. */}
-    {shelf?.panel ? <ArtifactDock /> : <div hidden data-native-page={"chat:" + PAGE} data-native-title={p.title} />}
-    {p.fromList && !shelf?.panel ? <span data-native-back=""><BasedButton label="Back to chats" onClick={p.onChats} /></span> : null}
-    {shelf?.panel || !p.onNew ? null : <AreaActions main={{ label: "New chat", onClick: p.onNew }} />}
-    {shelf?.panel ? null : <AreaActions more={[...(p.fromList ? [] : [{ label: "All chats", onSelect: p.onChats }, {}]), ...(shelf?.items.length ? [{ label: "Artifacts…", onSelect: () => setShelfOpen(true) }, {}] : []), ...p.more]} />}
+    {artifact ? <ArtifactDock /> : <div hidden data-native-page={"chat:" + PAGE} data-native-title={p.title} />}
+    {p.fromList && !artifact ? <span data-native-back=""><BasedButton label="Back to chats" onClick={p.onChats} /></span> : null}
+    {artifact || !p.onNew ? null : <AreaActions main={{ label: "New chat", onClick: p.onNew }} />}
+    {artifact ? null : <AreaActions more={[...(p.fromList ? [] : [{ label: "All chats", onSelect: p.onChats }, {}]), ...(shelf?.items.length ? [{ label: "Artifacts…", onSelect: () => setShelfOpen(true) }, {}] : []), ...p.more]} />}
     {/* Was Text ins Feld legt (Bearbeiten, Artefakt überarbeiten, Befehle), schreibt wie überall in das Feld mit dieser Kennung. */}
     <textarea id={p.inputID} hidden aria-hidden="true" tabIndex={-1} value={field.text} onChange={(e) => field.put(e.currentTarget.value)} />
     <span ref={extras}>{p.extras}</span>

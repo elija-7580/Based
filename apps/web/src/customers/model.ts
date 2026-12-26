@@ -3,6 +3,7 @@
 //
 // Bereich Customers (Elija 11.12.2026): was die Listen zeigen – rein, ohne DOM. Suchen, filtern, sortieren, Zeiten
 // und welche Aufnahmen zu einer Firma oder Person gehören.
+import { dateText } from "@based/core";
 import type { CallListItem } from "../worker/calls.js";
 import type { CompanyItem, PersonItem } from "../worker/customers.js";
 import { normalizeDomain, normalizeEmail } from "./domains.js";
@@ -101,10 +102,10 @@ export function relativeTime(ms: number | undefined, now: number): string {
 export function dateLabel(ms: number, now: number): string {
   const date = new Date(ms);
   const sameYear = date.getFullYear() === new Date(now).getFullYear();
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
+  return dateText(date, { day: "numeric", month: "short", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-export const fullDate = (ms: number): string => new Date(ms).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+export const fullDate = (ms: number): string => dateText(ms, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 /** Betrag ohne Währung (die Pipeline legt keine fest): 12500 → „12,500“. */
 export const amount = (n: number): string => n.toLocaleString("en-US", { maximumFractionDigits: 2 });

@@ -3,7 +3,7 @@
 // ist danach weg), geht der Fokus an das zuletzt fokussierte Element außerhalb von Menüs – meist der Menüknopf.
 // Zurückgegeben wird nur, wenn der Fokus beim Schließen „verloren“ ist (body, nichts, entfernt); wer selbst woanders
 // hin fokussiert (z. B. eine neue Seite), gewinnt.
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 
 /** Menüs, Listen und Dialoge sind „Überlagerungen“: dorthin wird nie zurückgegeben (sie sind beim Schließen weg). */
 const inMenu = (el: Element) => !!el.closest("[role=menu], [role=listbox], [role=menuitem], .nf-layer, .menu, .menu-item, [role=dialog], [role=alertdialog], dialog");
@@ -134,6 +134,11 @@ export function useReturnCaret(open: boolean): void {
 
 /** Merkt sich den Fokus beim Einhängen und gibt ihn beim Aushängen zurück. */
 export function useReturnFocus(): void {
+  const giveBack = useRef<() => void>(undefined);
+  // Zurückgeben, sobald das Element weg ist, nicht erst mit den nachgelagerten Effekten: auf einem beschäftigten Gerät
+  // kommt sonst erst ein Bild, und die Auffangstelle der Hülle (arrowNav.ts) setzt den Fokus auf eine Nachbarzeile
+  // (WebKit: nach „New folder“ in Drive sprang j auf die zweite Datei statt auf die erste Zeile).
+  useLayoutEffect(() => () => { giveBack.current?.(); giveBack.current = undefined; }, []);
   useEffect(() => {
     const doc = globalThis.document;
     if (!doc) return;
@@ -141,7 +146,7 @@ export function useReturnFocus(): void {
     const active = doc.activeElement instanceof HTMLElement && doc.activeElement !== doc.body ? doc.activeElement : null;
     const before = active && !inMenu(active) ? active : lastOutsideMenu;
     const caret = withPlace(caretIn(doc) ?? (lastCaret?.el === before ? lastCaret : undefined));
-    return () => afterClose(doc, caret, () => {
+    giveBack.current = () => afterClose(doc, caret, () => {
       // erst nach dem Aushängen prüfen (der Dialog ist dann aus dem DOM)
       const target = before?.isConnected ? before : null;
       if (!target) return;

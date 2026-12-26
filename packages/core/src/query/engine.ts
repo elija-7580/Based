@@ -3,7 +3,7 @@
 // fixtures/queries/queries.utc.json und values.utc.json (BSD-173).
 import { buildRowMatcher, rowMatch, type RowMatcher } from "./row-match.js";
 import { personLabel } from "../model/people.js";
-import { resolveDate } from "../model/calendar-day.js";
+import { calendarDayStart, resolveDate } from "../model/calendar-day.js";
 import type { Block, Database, DatabaseView, PropertySchema, PropertyValue, RichText } from "../model/records.js";
 import type { WorkspaceStore } from "../store/store.js";
 import { Formula, FormulaError, type FormulaEnvironment } from "./formula.js";
@@ -19,10 +19,10 @@ export const TITLE_PROPERTY_ID = "title";
  * Beginn des letzten Tages eines Datums bzw. Zeitraums (lokaler Kalender). Mit Uhrzeit gehört ein Ende genau um
  * 00:00 noch zum Vortag (wie `rowSpan` in calendar.ts); ein Ende vor dem Beginn zählt nicht.
  */
-export function lastDayStart(d: DateValue): number {
+export function lastDayStart(d: DateValue, dayStartOf: (at: number) => number = startOfDay): number {
   const end = d.end !== undefined && d.end > d.start ? d.end : d.start;
-  const day = startOfDay(end);
-  return d.includeTime && end > d.start && end === day && day > startOfDay(d.start) ? addCalendar(day, "day", -1) : day;
+  const day = dayStartOf(end);
+  return d.includeTime && end > d.start && end === day && day > dayStartOf(d.start) ? addCalendar(day, "day", -1) : day;
 }
 
 export interface RowGroup {
@@ -43,6 +43,15 @@ export interface QueryResult {
 type FilterItemWire = Record<string, unknown>;
 type FilterGroupWire = { combinator: string; items: FilterItemWire[] };
 type FilterConditionWire = { id: string; propertyID: string; op: string; value?: unknown };
+
+type SortRule = { propertyID: string; ascending: boolean };
+type SortProps = (readonly [SortRule, PropertySchema])[];
+
+/** Werte, die allein aus der Zeile und dem Feld kommen (nichts aus anderen Zeilen, keine Namen, kein „jetzt“). */
+const OWN_VALUE_TYPES = new Set(["title", "text", "number", "select", "status", "multiSelect", "date", "checkbox", "url", "email", "phone",
+  "place", "files", "uniqueID", "createdTime", "lastEditedTime"]);
+/** So viele benachbarte geänderte Zeilen ordnet `resorted` einzeln ein; darüber wird ganz sortiert. */
+const MAX_RESORT = 64;
 
 const KNOWN_FILTER_OPS = new Set(["equals", "notEquals", "contains", "notContains", "startsWith", "endsWith", "isEmpty", "isNotEmpty",
   "greater", "less", "greaterOrEqual", "lessOrEqual", "before", "after", "onOrBefore", "onOrAfter", "within"]);
@@ -107,7 +116,12 @@ export const liveRelationTargets = (store: WorkspaceStore, ids: string[]) => ids
 
 /** Sichtbare Zeilen einer Datenbank (ohne Papierkorb). */
 export function rowsOf(store: WorkspaceStore, databaseID: string): Block[] {
-  return store.children("d:" + databaseID).map((id) => store.blocks.get(id)!).filter((b) => b && b.trashedAt === undefined);
+  const out: Block[] = [];
+  for (const id of store.children("d:" + databaseID)) {
+    const b = store.blocks.get(id);
+    if (b && b.trashedAt === undefined) out.push(b);
+  }
+  return out;
 }
 
 export function databaseOfRow(store: WorkspaceStore, id: string): Database | undefined {
@@ -191,6 +205,32 @@ export class QueryEngine {
    */
   private results = new Map<string, { view: DatabaseView; revision: number; now: number; weekStart: number; result: QueryResult }>();
 
+  /**
+   * Letzte Sortierung (25.12.2026): Eine geänderte Zelle ordnet nur ihre Zeile neu ein, statt 100 000 Zeilen neu zu
+   * sortieren. `rows` ist die Reihenfolge vor dem Sortieren (sie entscheidet bei gleichen Werten), `order` das Ergebnis.
+   */
+  private lastSort: { key: string; db: Database; rows: Block[]; order: Block[] } | undefined;
+  /** Tagesbeginn je Zeitpunkt (Datumsfilter und -gruppen fragen für viele Zeilen dieselben Tage). */
+  private dayStarts = new Map<number, number>();
+  private readonly dayStart = (at: number): number => {
+    let day = this.dayStarts.get(at);
+    if (day === undefined) {
+      if (this.dayStarts.size > 5000) this.dayStarts.clear();
+      this.dayStarts.set(at, day = startOfDay(at));
+    }
+    return day;
+  };
+
+  /** Mitternacht je gespeichertem Kalendertag, ebenso. */
+  private calendarDays = new Map<string | undefined, number | undefined>();
+  private readonly calendarDay = (day: string | undefined): number | undefined => {
+    if (!this.calendarDays.has(day)) {
+      if (this.calendarDays.size > 5000) this.calendarDays.clear();
+      this.calendarDays.set(day, calendarDayStart(day));
+    }
+    return this.calendarDays.get(day);
+  };
+
   constructor(readonly store: WorkspaceStore, opts: QueryEngineOptions = {}) {
     this.now = opts.now ?? fromJSDate(new Date());
     this.weekStart = opts.weekStart ?? 1;
@@ -207,6 +247,8 @@ export class QueryEngine {
     this.matchers.clear();
     this.results.clear();
     this.cellErrors.clear();
+    this.dayStarts.clear();
+    this.calendarDays.clear();
     this.now = now;
   }
 
@@ -302,6 +344,11 @@ export class QueryEngine {
         if (c && c[0] === "relation" && Array.isArray(c[1])) v = list(liveRelationTargets(this.store, c[1] as string[]).filter((id) => this.readable(id)).map((id) => ({ t: "page", v: id })));
         else if (!c && p.relation?.rowMatch) v = list(this.matchedPages(row, p, db).map(id => ({ t: "page", v: id })));
         else v = QueryEngine.valueOf(row.values?.[p.id], p);
+        break;
+      }
+      case "date": {
+        const c = enumCase(row.values?.[p.id]);
+        v = c?.[0] === "date" ? date(resolveDate(c[1] as DateValue, this.calendarDay)) : QueryEngine.valueOf(row.values?.[p.id], p);
         break;
       }
       default: v = QueryEngine.valueOf(row.values?.[p.id], p);
@@ -483,6 +530,9 @@ export class QueryEngine {
   private compute(view: DatabaseView, search?: string | null): QueryResult {
     const db = this.store.databases.get(view.databaseID);
     if (!db) return { rows: [] };
+    // Je Abfrage neu: Die Tage hängen an der Zeitzone des Geräts, und die kann wechseln.
+    this.dayStarts.clear();
+    this.calendarDays.clear();
     let rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true && this.readable(r.id));
     const filter = view.filter as unknown as FilterGroupWire | undefined;
     if (filter && filter.items.length > 0) {
@@ -497,7 +547,7 @@ export class QueryEngine {
     }
     const q = search?.replace(/^[ \t]+|[ \t]+$/g, "");
     if (q) rows = rows.filter((r) => this.matchesSearch(r, q, db));
-    rows = this.sorted(rows, view.sorts ?? [], db);
+    rows = this.sortedLikeBefore(view.id + "\u0001" + (q ?? ""), rows, view.sorts ?? [], db);
     const result: QueryResult = { rows };
     const g = view.groupBy;
     const gp = g ? propertyById(db, g.propertyID) ?? (g.propertyID === titleProperty(db).id ? titleProperty(db) : undefined) : undefined;
@@ -590,7 +640,12 @@ export class QueryEngine {
         const want = fv[0] === "bool" ? (fv[1] as boolean) : fv[0] === "text" ? fv[1] === "true" : true;
         return row => truthy(this.value(row, p, db)) === (c.op === "notEquals" ? !want : want);
       }
-      default: return row => this.compare(this.value(row, p, db), c.op, fv);
+      default: {
+        // Die Grenzen eines Datumsfilters gelten für alle Zeilen: einmal rechnen, nicht je Zeile.
+        let bounds: [number, number] | null | undefined;
+        const range = () => (bounds === undefined ? (bounds = this.dateBounds(fv) ?? null) : bounds);
+        return row => this.compare(this.value(row, p, db), c.op, fv, range);
+      }
     }
   }
 
@@ -600,15 +655,15 @@ export class QueryEngine {
     return new Set();
   }
 
-  private compare(v: Value, op: string, fv: [string, unknown]): boolean {
+  private compare(v: Value, op: string, fv: [string, unknown], range: () => [number, number] | null): boolean {
     switch (v.t) {
       case "date": {
-        const bounds = this.dateBounds(fv);
+        const bounds = range();
         if (!bounds) return true;
         const [lo, hi] = bounds;
         // Zeitraum (start + end): Das Ende zählt mit. Verglichen wird tageweise im lokalen Kalender; ohne Ende
         // sind erster und letzter Tag gleich (dann wie in Swift, das nur `start` kennt).
-        const first = startOfDay(v.v.start), last = lastDayStart(v.v);
+        const first = this.dayStart(v.v.start), last = lastDayStart(v.v, this.dayStart);
         const overlaps = first < hi && last >= lo;
         switch (op) {
           case "equals": case "within": return overlaps;
@@ -688,25 +743,70 @@ export class QueryEngine {
 
   // MARK: Sortierung
 
-  sorted(rows: Block[], sorts: { propertyID: string; ascending: boolean }[], db: Database): Block[] {
-    if (sorts.length === 0) return rows;
-    const props = sorts.flatMap((s) => {
+  private sortProps(sorts: readonly SortRule[], db: Database): SortProps {
+    return sorts.flatMap((s) => {
       const p = propertyById(db, s.propertyID) ?? (s.propertyID === TITLE_PROPERTY_ID ? titleProperty(db) : undefined);
       return p ? [[s, p] as const] : [];
     });
-    const keyed = rows.map((r, i) => ({ i, r, keys: props.map(([, p]) => this.sortKey(r, p, db)) }));
-    keyed.sort((a, b) => {
-      for (let k = 0; k < props.length; k++) {
-        const x = a.keys[k]!, y = b.keys[k]!;
-        const ex = isEmptyValue(x), ey = isEmptyValue(y);
-        if (ex !== ey) return ex ? 1 : -1; // leere zuletzt
-        if (ex) continue;
-        const c = compareValues(x, y);
-        if (c !== 0) return props[k]![0].ascending ? c : -c;
+  }
+
+  sorted(rows: Block[], sorts: SortRule[], db: Database): Block[] {
+    if (sorts.length === 0) return rows;
+    const columns = this.sortProps(sorts, db).map(([s, p]) => sortColumn(rows.map((r) => this.sortKey(r, p, db)), s.ascending));
+    const order = rows.map((_, i) => i);
+    order.sort((a, b) => {
+      for (const compare of columns) {
+        const c = compare(a, b);
+        if (c !== 0) return c;
       }
-      return a.i - b.i;
+      return a - b;
     });
-    return keyed.map((k) => k.r);
+    return order.map((i) => rows[i]!);
+  }
+
+  /** `sorted`, aber auf der letzten Sortierung derselben Ansicht aufbauend, wenn sich nur wenige Zeilen geändert haben. */
+  private sortedLikeBefore(view: string, rows: Block[], sorts: SortRule[], db: Database): Block[] {
+    if (sorts.length === 0) return rows;
+    const props = this.sortProps(sorts, db);
+    if (!props.every(([, p]) => OWN_VALUE_TYPES.has(p.type))) return this.sorted(rows, sorts, db);
+    // Die Zeitzone gehört dazu: Datumswerte hängen am Kalender des Geräts.
+    const key = view + "\u0001" + JSON.stringify(sorts) + new Date().getTimezoneOffset();
+    const last = this.lastSort;
+    const order = (last?.key === key && last.db === db ? this.resorted(last.rows, last.order, rows, props, db) : undefined) ?? this.sorted(rows, sorts, db);
+    this.lastSort = { key, db, rows, order };
+    return order;
+  }
+
+  /** Neue Reihenfolge aus der alten: geänderte, neue und entfernte Zeilen einzeln; `undefined`, wenn es zu viele sind. */
+  private resorted(before: Block[], order: Block[], rows: Block[], props: SortProps, db: Database): Block[] | undefined {
+    const short = Math.min(before.length, rows.length);
+    let from = 0;
+    while (from < short && before[from] === rows[from]) from++;
+    let tail = 0;
+    while (tail < short - from && before[before.length - 1 - tail] === rows[rows.length - 1 - tail]) tail++;
+    if (Math.max(before.length, rows.length) - from - tail > MAX_RESORT) return undefined;
+    const gone = new Set(before.slice(from, before.length - tail));
+    const fresh = rows.slice(from, rows.length - tail);
+    if (!gone.size && !fresh.length) return order;
+    const out = gone.size ? order.filter((r) => !gone.has(r)) : order.slice();
+    const keysOf = (r: Block) => props.map(([, p]) => this.sortKey(r, p, db));
+    // Bei gleichen Werten zählt die Stelle in `rows`. Für ein, zwei Zeilen ist Suchen billiger als ein Verzeichnis aller Zeilen.
+    const places = fresh.length > 2 ? new Map(rows.map((r, i) => [r, i])) : undefined;
+    const placeOf = (r: Block) => (places ? places.get(r)! : rows.indexOf(r));
+    fresh.forEach((row, k) => {
+      const keys = keysOf(row), at = from + k;
+      let lo = 0, hi = out.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1, other = out[mid]!;
+        const otherKeys = keysOf(other);
+        let c = 0;
+        for (let i = 0; i < props.length && c === 0; i++) c = compareSortKeys(otherKeys[i]!, keys[i]!, props[i]![0].ascending);
+        if (c < 0 || (c === 0 && placeOf(other) < at)) lo = mid + 1;
+        else hi = mid;
+      }
+      out.splice(lo, 0, row);
+    });
+    return out;
   }
 
   /** Selects nach Options-Reihenfolge, wie in Notion. */
@@ -763,10 +863,16 @@ export class QueryEngine {
         break;
       case "date": case "createdTime": case "lastEditedTime": {
         const keys: [string, string, number][] = [];
+        const known = new Map<number, [string, string, number]>();
+        const bucketOf = (day: number) => {
+          let b = known.get(day);
+          if (!b) known.set(day, b = this.dateBucket(day, rule.dateGrouping ?? "relative"));
+          return b;
+        };
         for (const r of rows) {
           const v = this.value(r, p, db);
           if (v.t !== "date") { add("", r); continue; }
-          const [k, title, sortDate] = this.dateBucket(v.v.start, rule.dateGrouping ?? "relative");
+          const [k, title, sortDate] = bucketOf(this.dayStart(v.v.start));
           if (!seen.has(k)) { seen.add(k); keys.push([k, title, sortDate]); }
           add(k, r);
         }
@@ -807,8 +913,8 @@ export class QueryEngine {
     return out;
   }
 
-  private dateBucket(d: number, g: string): [string, string, number] {
-    const day = startOfDay(d);
+  /** Gruppe eines Tages (`day` = Tagesbeginn). */
+  private dateBucket(day: number, g: string): [string, string, number] {
     const today = startOfDay(this.now);
     const isoDay = (x: number) => formatICU(x, "yyyy-MM-dd");
     const monthStart = (x: number) => { const j = toJSDate(x); return fromJSDate(new Date(j.getFullYear(), j.getMonth(), 1)); };
@@ -820,8 +926,8 @@ export class QueryEngine {
         const start = addCalendar(day, "day", -back);
         return ["w" + isoDay(start), "Week of " + formatICU(start, "MMMM d, yyyy"), start];
       }
-      case "month": { const s = monthStart(d); return ["m" + isoDay(s), formatICU(s, "MMMM yyyy"), s]; }
-      case "year": { const y = toJSDate(d).getFullYear(); return ["y" + y, String(y), fromJSDate(new Date(y, 0, 1))]; }
+      case "month": { const s = monthStart(day); return ["m" + isoDay(s), formatICU(s, "MMMM yyyy"), s]; }
+      case "year": { const y = toJSDate(day).getFullYear(); return ["y" + y, String(y), fromJSDate(new Date(y, 0, 1))]; }
       default: {
         const diff = Math.round((toJSDate(day).getTime() - toJSDate(today).getTime()) / 86_400_000);
         if (diff === 0) return ["r0", "Today", today];
@@ -831,11 +937,44 @@ export class QueryEngine {
         if (diff >= -7 && diff <= -2) return ["r-7", "Last 7 days", addCalendar(today, "day", -7)];
         if (diff >= 8 && diff <= 30) return ["r30", "Next 30 days", addCalendar(today, "day", 8)];
         if (diff >= -30 && diff <= -8) return ["r-30", "Last 30 days", addCalendar(today, "day", -30)];
-        const s = monthStart(d);
+        const s = monthStart(day);
         return ["m" + isoDay(s), formatICU(s, "MMMM yyyy"), s];
       }
     }
   }
+}
+
+/** Ein Sortierschlüssel gegen einen anderen; leere stehen immer am Ende. */
+function compareSortKeys(x: Value, y: Value, ascending: boolean): number {
+  const ex = isEmptyValue(x), ey = isEmptyValue(y);
+  if (ex || ey) return ex === ey ? 0 : ex ? 1 : -1;
+  const c = compareValues(x, y);
+  return ascending ? c : -c;
+}
+
+/** Vergleich zweier Zeilen (Index) in einer Spalte. Zahlen, Kästchen und Daten liegen flach, Texte einmal ausgeschrieben. */
+function sortColumn(keys: Value[], ascending: boolean): (a: number, b: number) => number {
+  const sign = ascending ? 1 : -1;
+  const kinds = new Set<string>();
+  for (const k of keys) if (!isEmptyValue(k)) kinds.add(k.t);
+  const kind = kinds.size === 1 ? [...kinds][0]! : undefined;
+  if (kind === "number" || kind === "date" || kind === "bool") {
+    const flat = keys.map((k) => (k.t === "number" ? k.v : k.t === "date" ? k.v.start : k.t === "bool" ? Number(k.v) : undefined));
+    return (a, b) => {
+      const x = flat[a], y = flat[b];
+      if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
+      return x < y ? -sign : x > y ? sign : 0;
+    };
+  }
+  if (kind === "string") {
+    const text = keys.map((k) => (isEmptyValue(k) ? undefined : describe(k)));
+    return (a, b) => {
+      const x = text[a], y = text[b];
+      if (x === undefined || y === undefined) return x === y ? 0 : x === undefined ? 1 : -1;
+      return sign * localizedStandardCompare(x, y);
+    };
+  }
+  return (a, b) => compareSortKeys(keys[a]!, keys[b]!, ascending);
 }
 
 function rawStrings(fv: [string, unknown]): Set<string> {
