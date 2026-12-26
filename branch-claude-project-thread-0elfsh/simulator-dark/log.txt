@@ -1,300 +1,300 @@
 
-Testing started
-Command line invocation:
-    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building "-only-testing:BasedUITests/BasedUITests/testPanel" -project Based.xcodeproj -scheme BasedUITests -destination id=29CDA624-5C0E-4A27-95B6-DCFF3C6ED410 -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_tgmath-BI8A16S3PQL4TDU0R9903OCFS.pcm
 
-Build settings from command line:
-    CODE_SIGN_IDENTITY = -
-    CODE_SIGNING_REQUIRED = NO
-    COMPILER_INDEX_STORE_ENABLE = NO
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdint-61KR3V1T8Q2SAKE74NNPH5FXF.pcm
 
---- xcodebuild: WARNING: Using the first of multiple matching destinations:
-{ platform:iOS Simulator, arch:arm64, id:29CDA624-5C0E-4A27-95B6-DCFF3C6ED410, OS:26.5, name:Based UI }
-{ platform:iOS Simulator, arch:x86_64, id:29CDA624-5C0E-4A27-95B6-DCFF3C6ED410, OS:26.5, name:Based UI }
-2026-12-26 16:22:12.544453+0000 BasedUITests-Runner[22661:67581] [Default] Running tests...
-    t =      nans Interface orientation changed to Portrait
-Test Suite 'Selected tests' started at 2026-12-26 16:22:14.461.
-Test Suite 'BasedUITests.xctest' started at 2026-12-26 16:22:14.462.
-Test Suite 'BasedUITests' started at 2026-12-26 16:22:14.462.
-Test Case '-[BasedUITests.BasedUITests testPanel]' started.
-    t =     0.00s Start Test at 2026-12-26 16:22:14.463
-    t =     0.73s Set Up
-    t =     0.74s Open com.friedrich-ulrich.based.next
-    t =     0.74s     Launch com.friedrich-ulrich.based.next
-2026-12-26 16:22:15.711 xcodebuild[21054:63419] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
-2026-12-26 16:22:15.712 xcodebuild[21054:63419] [MT] IDELaunchParametersSnapshot: no debugger version
-objc[22661]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x1062ec310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x106320398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
-    t =     6.67s         Setting up automation session
-    t =    10.80s         Wait for com.friedrich-ulrich.based.next to idle
-    t =    16.02s Waiting 120.0s for "Examples ready" Image to exist
-    t =    17.07s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    17.08s         Checking existence of `"Examples ready" Image`
-    t =    18.30s         Capturing element debug description
-    t =    19.07s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    19.07s         Checking existence of `"Examples ready" Image`
-    t =    19.32s         Capturing element debug description
-    t =    20.07s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    20.07s         Checking existence of `"Examples ready" Image`
-    t =    23.18s         Capturing element debug description
-    t =    24.18s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    24.21s         Checking existence of `"Examples ready" Image`
-    t =    27.63s         Capturing element debug description
-    t =    28.49s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    28.50s         Checking existence of `"Examples ready" Image`
-    t =    31.04s Waiting 8.0s for "tab-home" Button to exist
-    t =    32.05s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
-    t =    32.05s         Checking existence of `"tab-home" Button`
-    t =    34.10s Checking existence of `"native-places" Button`
-    t =    34.19s Waiting 8.0s for "native-places" Button to exist
-    t =    35.24s     Checking `Expect predicate `existsNoRetry == 1` for object "native-places" Button`
-    t =    35.25s         Checking existence of `"native-places" Button`
-    t =    35.34s Tap "native-places" Button
-    t =    35.34s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    35.35s     Find the "native-places" Button
-    t =    35.42s     Check for interrupting elements affecting "native-places" Button
-    t =    35.58s     Synthesize event
-    t =    35.92s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    37.66s Waiting 8.0s for "Agents" Button to exist
-    t =    38.71s     Checking `Expect predicate `existsNoRetry == 1` for object "Agents" Button`
-    t =    38.71s         Checking existence of `"Agents" Button`
-    t =    38.94s Tap "Agents" Button
-    t =    38.94s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    38.95s     Find the "Agents" Button
-    t =    39.11s     Check for interrupting elements affecting "Agents" Button
-    t =    39.25s     Synthesize event
-    t =    39.57s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    43.26s Waiting 12.0s for Any (First Match) to exist
-    t =    44.30s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
-    t =    44.30s         Checking existence of `Any (First Match)`
-    t =    47.59s Swipe up Target Application 'com.friedrich-ulrich.based.next'
-    t =    47.59s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    47.76s     Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =    47.91s     Check for interrupting elements affecting "Based" Application
-    t =    48.09s     Synthesize event
-    t =    48.61s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    50.71s Checking existence of `"native-places" Button`
-    t =    51.00s Checking existence of `"tab-home" Button`
-    t =    51.24s Waiting 8.0s for "native-back" Button to exist
-    t =    52.30s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =    52.30s         Checking existence of `"native-back" Button`
-    t =    52.34s Tap "native-back" Button
-    t =    52.34s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    52.34s     Find the "native-back" Button
-    t =    52.38s     Check for interrupting elements affecting "native-back" Button
-    t =    52.49s     Synthesize event
-    t =    52.90s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    54.99s Checking existence of `"tab-home" Button`
-    t =    55.04s Checking existence of `"tab-home" Button`
-    t =    55.11s Checking existence of `"tab-home" Button`
-    t =    55.16s Checking existence of `"tab-home" Button`
-    t =    55.32s Waiting 8.0s for "tab-home" Button to exist
-    t =    56.37s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
-    t =    56.37s         Checking existence of `"tab-home" Button`
-    t =    56.45s Tap "tab-home" Button
-    t =    56.45s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    56.46s     Find the "tab-home" Button
-    t =    56.60s     Check for interrupting elements affecting "tab-home" Button
-    t =    56.77s     Synthesize event
-    t =    57.11s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    58.37s Waiting 8.0s for "native-places" Button to exist
-    t =    59.40s     Checking `Expect predicate `existsNoRetry == 1` for object "native-places" Button`
-    t =    59.40s         Checking existence of `"native-places" Button`
-    t =    59.53s Tap "native-places" Button
-    t =    59.54s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    59.54s     Find the "native-places" Button
-    t =    59.64s     Check for interrupting elements affecting "native-places" Button
-    t =    59.78s     Synthesize event
-    t =    60.13s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    62.80s Waiting 8.0s for "Projects" Button to exist
-    t =    63.88s     Checking `Expect predicate `existsNoRetry == 1` for object "Projects" Button`
-    t =    63.89s         Checking existence of `"Projects" Button`
-    t =    64.19s Tap "Projects" Button
-    t =    64.19s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    64.19s     Find the "Projects" Button
-    t =    64.40s     Check for interrupting elements affecting "Projects" Button
-    t =    64.67s     Synthesize event
-    t =    65.12s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    71.59s Waiting 12.0s for Any (First Match) to exist
-    t =    72.64s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
-    t =    72.64s         Checking existence of `Any (First Match)`
-    t =    73.96s Swipe up Target Application 'com.friedrich-ulrich.based.next'
-    t =    73.96s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    73.96s     Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =    74.11s     Check for interrupting elements affecting "Based" Application
-    t =    74.26s     Synthesize event
-    t =    74.84s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    76.57s Checking existence of `"native-places" Button`
-    t =    77.09s Checking existence of `"tab-home" Button`
-    t =    77.61s Waiting 8.0s for "native-back" Button to exist
-    t =    78.65s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =    78.65s         Checking existence of `"native-back" Button`
-    t =    78.69s Tap "native-back" Button
-    t =    78.69s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    78.70s     Find the "native-back" Button
-    t =    78.72s     Check for interrupting elements affecting "native-back" Button
-    t =    78.88s     Synthesize event
-    t =    79.30s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    81.59s Checking existence of `"tab-home" Button`
-    t =    81.64s Checking existence of `"tab-home" Button`
-    t =    81.79s Checking existence of `"tab-home" Button`
-    t =    81.91s Checking existence of `"tab-home" Button`
-    t =    82.01s Waiting 8.0s for "tab-home" Button to exist
-    t =    83.06s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
-    t =    83.06s         Checking existence of `"tab-home" Button`
-    t =    83.13s Tap "tab-home" Button
-    t =    83.13s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    83.13s     Find the "tab-home" Button
-    t =    83.18s     Check for interrupting elements affecting "tab-home" Button
-    t =    83.31s     Synthesize event
-    t =    83.63s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    84.89s Waiting 8.0s for "native-places" Button to exist
-    t =    85.92s     Checking `Expect predicate `existsNoRetry == 1` for object "native-places" Button`
-    t =    85.92s         Checking existence of `"native-places" Button`
-    t =    86.00s Tap "native-places" Button
-    t =    86.00s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    86.00s     Find the "native-places" Button
-    t =    86.05s     Check for interrupting elements affecting "native-places" Button
-    t =    86.12s     Synthesize event
-    t =    86.45s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    89.14s Waiting 8.0s for "Connections" Button to exist
-    t =    90.17s     Checking `Expect predicate `existsNoRetry == 1` for object "Connections" Button`
-    t =    90.17s         Checking existence of `"Connections" Button`
-    t =    90.36s Tap "Connections" Button
-    t =    90.36s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    90.37s     Find the "Connections" Button
-    t =    90.61s     Check for interrupting elements affecting "Connections" Button
-    t =    90.82s     Synthesize event
-    t =    91.17s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    94.63s Waiting 12.0s for Any (First Match) to exist
-    t =    95.63s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
-    t =    95.64s         Checking existence of `Any (First Match)`
-    t =    97.03s Swipe up Target Application 'com.friedrich-ulrich.based.next'
-    t =    97.03s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    97.04s     Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =    97.62s     Check for interrupting elements affecting "Based" Application
-    t =    97.70s     Synthesize event
-    t =    98.20s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   101.71s Checking existence of `"native-places" Button`
-    t =   102.74s Checking existence of `"tab-home" Button`
-    t =   103.13s Waiting 8.0s for "native-back" Button to exist
-    t =   104.17s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   104.18s         Checking existence of `"native-back" Button`
-    t =   104.23s Tap "native-back" Button
-    t =   104.23s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   104.24s     Find the "native-back" Button
-    t =   104.26s     Check for interrupting elements affecting "native-back" Button
-    t =   104.39s     Synthesize event
-    t =   104.72s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   106.76s Checking existence of `"tab-home" Button`
-    t =   106.88s Checking existence of `"tab-home" Button`
-    t =   106.98s Checking existence of `"tab-home" Button`
-    t =   107.10s Checking existence of `"tab-home" Button`
-    t =   107.18s Waiting 8.0s for "tab-home" Button to exist
-    t =   108.20s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
-    t =   108.20s         Checking existence of `"tab-home" Button`
-    t =   108.30s Tap "tab-home" Button
-    t =   108.30s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   108.31s     Find the "tab-home" Button
-    t =   108.46s     Check for interrupting elements affecting "tab-home" Button
-    t =   108.62s     Synthesize event
-    t =   108.93s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   110.19s Waiting 8.0s for "native-places" Button to exist
-    t =   111.25s     Checking `Expect predicate `existsNoRetry == 1` for object "native-places" Button`
-    t =   111.25s         Checking existence of `"native-places" Button`
-    t =   111.36s Tap "native-places" Button
-    t =   111.36s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   111.36s     Find the "native-places" Button
-    t =   111.46s     Check for interrupting elements affecting "native-places" Button
-    t =   111.65s     Synthesize event
-    t =   112.03s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   114.75s Waiting 8.0s for "People" Button to exist
-    t =   115.78s     Checking `Expect predicate `existsNoRetry == 1` for object "People" Button`
-    t =   115.79s         Checking existence of `"People" Button`
-    t =   115.89s Tap "People" Button
-    t =   115.89s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   115.89s     Find the "People" Button
-    t =   115.99s     Check for interrupting elements affecting "People" Button
-    t =   116.10s     Synthesize event
-    t =   116.42s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   119.23s Waiting 12.0s for Any (First Match) to exist
-    t =   120.28s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
-    t =   120.28s         Checking existence of `Any (First Match)`
-    t =   121.72s Swipe up Target Application 'com.friedrich-ulrich.based.next'
-    t =   121.72s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   121.72s     Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =   121.83s     Check for interrupting elements affecting "Based" Application
-    t =   121.91s     Synthesize event
-    t =   122.46s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   124.08s Checking existence of `"native-places" Button`
-    t =   124.52s Checking existence of `"tab-home" Button`
-    t =   124.70s Waiting 8.0s for "native-back" Button to exist
-    t =   125.72s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   125.72s         Checking existence of `"native-back" Button`
-    t =   125.74s Tap "native-back" Button
-    t =   125.75s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   125.75s     Find the "native-back" Button
-    t =   125.77s     Check for interrupting elements affecting "native-back" Button
-    t =   125.84s     Synthesize event
-    t =   126.15s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   128.18s Checking existence of `"tab-home" Button`
-    t =   128.24s Checking existence of `"tab-home" Button`
-    t =   128.30s Checking existence of `"tab-home" Button`
-    t =   128.35s Checking existence of `"tab-home" Button`
-    t =   128.43s Waiting 8.0s for "tab-home" Button to exist
-    t =   129.44s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
-    t =   129.44s         Checking existence of `"tab-home" Button`
-    t =   129.49s Tap "tab-home" Button
-    t =   129.49s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   129.49s     Find the "tab-home" Button
-    t =   129.53s     Check for interrupting elements affecting "tab-home" Button
-    t =   129.61s     Synthesize event
-    t =   129.94s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   131.20s Waiting 8.0s for "native-places" Button to exist
-    t =   132.24s     Checking `Expect predicate `existsNoRetry == 1` for object "native-places" Button`
-    t =   132.24s         Checking existence of `"native-places" Button`
-    t =   132.31s Tap "native-places" Button
-    t =   132.31s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   132.31s     Find the "native-places" Button
-    t =   132.36s     Check for interrupting elements affecting "native-places" Button
-    t =   132.44s     Synthesize event
-    t =   132.89s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   135.22s Waiting 8.0s for "Settings" Button to exist
-    t =   136.26s     Checking `Expect predicate `existsNoRetry == 1` for object "Settings" Button`
-    t =   136.26s         Checking existence of `"Settings" Button`
-    t =   136.39s Tap "Settings" Button
-    t =   136.39s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   136.39s     Find the "Settings" Button
-    t =   136.57s     Check for interrupting elements affecting "Settings" Button
-    t =   136.69s     Synthesize event
-    t =   137.09s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   140.25s Waiting 12.0s for Any (First Match) to exist
-    t =   141.26s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
-    t =   141.26s         Checking existence of `Any (First Match)`
-    t =   142.55s Swipe up Target Application 'com.friedrich-ulrich.based.next'
-    t =   142.55s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   142.56s     Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =   142.68s     Check for interrupting elements affecting "Based" Application
-    t =   142.78s     Synthesize event
-    t =   143.29s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   145.38s Swipe down Target Application 'com.friedrich-ulrich.based.next'
-    t =   145.38s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   145.46s     Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =   145.54s     Check for interrupting elements affecting "Based" Application
-    t =   145.62s     Synthesize event
-    t =   146.03s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   146.69s Waiting 4.0s for Button (First Match) to exist
-    t =   147.70s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
-    t =   147.70s         Checking existence of `Button (First Match)`
-    t =   148.32s Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =   148.42s Checking existence of `Button (First Match)`
-    t =   148.93s Find the Button (First Match)
-    t =   149.61s Waiting 8.0s for "Appearance" Button to exist
-    t =   150.66s     Checking `Expect predicate `existsNoRetry == 1` for object "Appearance" Button`
-    t =   150.71s         Checking existence of `"Appearance" Button`
-    t =   151.16s Tap "Appearance" Button
-    t =   151.16s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   151.17s     Find the "Appearance" Button
-    t =   151.45s     Check for interrupting elements affecting "Appearance" Button
-    t =   151.54s     Synthesize event
-    t =   152.22s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   154.55s Waiting 8.0s for "native-back" Button to exist
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_tgmath-EWM4Q333AD84CMF8KTJ9G7L61.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/sys_types-B62N2P12T93632YH4KK3E6T1E.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/sys_types-9W85EUOXWYCK16RG1N56LJHVJ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdatomic-AETYKKB7N8DB9NRO9OKUPMZEJ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_DarwinFoundation3-4E08YXDOVU3Z0L3G0QCN10YBZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_tgmath-9ANNG1GLC3FB29ASRA7LKROLV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/sys_types-EHQGYG0H97TU0T7ITY3N1ARY1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ExtensionFoundation-EEO0BOQ0FG9SUKAU5Y8S0D2EV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdint-ADLZ8OGODP58SRO64DTV8ZNDB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdint-56GJT3AEXI6ES3QFDS6J1FOTI.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_inttypes-ALLWDSN3VIIVT1FEPZ9X7NGX6.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_intrinsics-39CHKMQK8HZ9QRODOBKNQE36W.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdatomic-93VP1R1M0YHY4NQCVQ9U69ZNS.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Darwin-5BRWCMFSJJ7GZSTBPMWUFHQMY.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_DarwinFoundation3-20HRJKSSI2YHNAC2QWRLQXG6D.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_stdatomic-RKU2NVK7QUIADT0M0UTTNMHF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_inttypes-BG28856CP5O26EA5RKAP70E15.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_DarwinFoundation3-9K9C7SD6BXCNEN5OT9YZVEO9A.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Darwin-DCFYWC56Y35A9B75CT54YUZ74.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_inttypes-2JQX8FS347LP91X9WZV7HHRLF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_intrinsics-64PA9S6AQGJEZVN0SH7ADL3V6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_intrinsics-CBRL2PI3BORTWNV01Z31IMQB2.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/simd-B9LFMUNNH9PFQE0750C8DIGNX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/MachO-90B38DFER9PWHMQYW98WTENJ7.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/simd-CLJ37DDF0B7SET5DRKMHKSWTO.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/MachO-2IKAOSN3VG53Z83F6AIK2EQED.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/simd-1S0UX2J4NSHNEEJ4LWSF9XCXQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_Builtin_limits-DYPXJTEOFXXKMNLIN52LSXIHO.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Spatial-CGXW0CVLL39D3ZKO1ZCSERBYL.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Darwin-85P0ODI29KXVOIM4G4M3B3ITU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Spatial-D3L0PLAO4YKIASEFEH9HX0V3F.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Spatial-6FH8GIYTPV27R41O9A6PX2UWG.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ObjectiveC-SS5DKRLDQJ5I49FS3SOVS23Q.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ObjectiveC-4ZTOHS8KSNS2LM7QJ7U7CZDQP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/MachO-7FP6OOFP1OKPNEWMWVQIZB94B.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ObjectiveC-A01C608U90306IUNJB8KWFGFA.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os_object-B70RJT7NWO1XF94H3L130E4.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os_object-8ALM9MZGJUFVK0IGFDK8MMB8A.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os_object-F12Q0SG50RWIOX78EQKU5WEA5.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os_workgroup-1DHONRI09FCHRZI5Y5TWPGA3T.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os_workgroup-5L82M41AN1T2T0IXY467OTVOI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os_workgroup-DZ7T2DMKLQ40AF5WDEJ0VVHPK.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Dispatch-8OWKJDUWFRB4UXFNOD21JKOTH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Dispatch-4SI5KJ8REFX1SHH2DXKFI4MRU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Dispatch-5AXW5F7JJ3TDI94LM8KJUENX6.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/XPC-7KALZMK2HGVD64H3T47PCTDKD.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreFoundation-CPW0H1UG56O1HVESUE1GAWH75.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreFoundation-3WHD8O862XYMAIWMHAUOK3CEM.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/dnssd-B3VJ61XVVTXOBBJJ2SZNGF25V.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/XPC-C86277QR9ITEDPWKLBFYC9K2H.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/dnssd-9BPJL6K6XYJ9AHOQ5BKJUQKOU.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreGraphics-8YH71QD31080N705CW1DEEADS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreFoundation-6IN1RI07R3JE3I0E7XQZJGZ1I.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os-58CJFM290JP4APVABFFCWNY19.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os-5XDH8LFNXLSTD9E23ECKC96WK.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreText-9VMVML7P7MCYBXZ908ONFBW94.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreGraphics-5PYZ2DMKXG1ASNB6MJJSWUBOE.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreVideo-AK55QVP6LZRKOBXOUUA003TG6.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/XPC-C7ZXM7OLGPKGSTPPJ7C8O9RNQ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/dnssd-BTS5NA2AKE5A8J5JULPU17VMK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Security-1KUDYSNECAMJ0GONOD4B3LE88.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreText-EBB8AN88SP3ZAR2UBOD4YYH4T.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/ImageIO-7YJIMZQ20Q57XBOTTN0ID1EVC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/os-EN640QUJJP59CH6COBBM0FUHO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreGraphics-5YS5I22XNGZXHR8KO51T1YZ8L.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Foundation-7MKZBV3K03VC9TLDTMYMRWD5E.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Security-3FN8YN2FMBIQDS77KBEMC5CXQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CFNetwork-ALAXHPKOQKQEU51MEIR8P33Q.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Security-4V1KZS1BSE0OA1EFCRCSSWI13.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreVideo-4NKJ70HNBFLMC2GW8XUH5H94Y.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Foundation-91BNMLDH6GSKPIYX9F5KC23LX.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Foundation-59ERQT5UNJVAT7VSUN33OH8U1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreText-5W3D4Z3RAY54O11STMURLP4HP.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/RelevanceKit-8XB35HIGOVVFOAEL98YE91G33.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/QuartzCore-AAEOETN52R2XK8SAYGLYQKCU8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/IOSurface-3IC4KDV80J0C6VA3N0Z7R7XRC.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_LocationEssentials-1AJEHSLJYEQFQB3VF2CEI2DN4.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/SceneKit-DC1D4J6EJXF7IXXUQQZ8B5MNK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/OSLog-ALRR1NIQOT09XF13N9V1G28TG.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreLocation-AP4CZWXMK82RLMUHIIHVECEEA.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/AppIntents-FU8ENK6CKA33QRMQE9XMI0KU.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/WidgetKit-63XIX58ZCCWHW1100XUQ66TQO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Symbols-CFM0WIQO20CV3HLRO488TL6I0.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Symbols-16JKXZIU7JW69ZQ2UXH1ZXV9R.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreData-DH5UHXIFFOPDUYLF0I3SUAJYV.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreData-32MXNWA9IM0EK2FLZY7LRKHV5.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Symbols-CPDPKZEQL3VEJTVY0KXKQOOM4.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/OSLog-A92GA645947MOZGZ1OD0BKJRF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UniformTypeIdentifiers-3CJGH8I9QEV2ND8GYX3V7A5BR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Metal-9GDTAA1M05DUA1XL2MR79HBZD.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/WidgetKit-355R4YD9X2Q0QMKUS4NJ87280.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UniformTypeIdentifiers-A7ZJOZD46RV7TNC363FYMPCMP.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreTransferable-EFASOWWDJ32JORERF51E8W27F.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/OSLog-2N9OA67E3O7H3H0X1Y9OHB10P.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/OpenGLES-S6M0G6XIDKS7B4VGOCM3J2U9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreSpotlight-1TS11WPURPAFE2E868QR9Y0DF.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Accessibility-EBA5TL3CDXYV7PC8TPTNE0VQO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/SwiftUICore-9INBNXUG4ZQCH7FR3K7TNTVLE.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreVideo-2TKVBA3MFYSZXHIX79RQFEEWS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Network-DFO9WZCD2E09E1EQZ8AGDV2B0.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/DataDetection-A35TK73IY4SS69Q90JUNBDWCZ.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/RelevanceKit-8HYB03P5BETEF6BNGT5CQQL21.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/DataDetection-7SBNEPR35PQQD3GV32M3576ZJ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreImage-1MROP7H9XYJH19CZVLYB20R4E.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/QuartzCore-LH8I7EX0RIQGBGRZHKVIQDEA.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_LocationEssentials-1Z1ZWMXJVETLUZQIH3G73F7CR.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UserNotifications-7BMDWZM43ACCJPA85PG07ZF2Y.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UIUtilities-3LCGSKFEXP25395B1HWK26ZRB.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/AppIntents-4LDGJZZD6OWHT54GYWX1GADTI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/FileProvider-3H54O6JGTYZHNBVRRUQ9OSFNX.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/WidgetKit-C0WDJ9GMYLL5CTFS1WEDF6VY2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UIKit-9VL8JYDAX5BCBOQSKCL6SAO7S.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Network-F5IF5HMIMDOA3TO5VNTIHR9Q3.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/RelevanceKit-4T80CEI7OP8PZR9YSFSCR9H9Y.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UserNotifications-6O74SIKKZ8ACIVBXUOQGV0IK9.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Network-1AQM9IPX1765FUPIDYJ3E3I0I.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UserNotifications-5APLS2VOF9NNG1OYOSJ33I52Z.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UniformTypeIdentifiers-6L432MBSKSRDFCYXYSDMGGRN1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreTransferable-760YSRZXXO9RAJN6OEPL0E56E.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Intents-DQR4TDIC6Z5HJLLJC8BYNMDNY.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/_LocationEssentials-2Q7L4XFL68WJVTL6NNTJQE9EG.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/QuartzCore-9KFABQ6K44BTHO3YMYRK3PJ5X.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreLocation-D9BHUOCG5R3K3H8J13RCRXZB0.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/SwiftUICore-5GKDLGB9EQP3KXBG9YX85XG1C.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Intents-8CXYQ2O6BL3RLJL3FP97F43XH.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/DataDetection-1FJ9BH2CUPWALX8A6DA91Z597.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/SwiftUICore-C6TIGH13XHL52OARDY1HS9NVI.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreTransferable-7L9VF0IH1AF9FLUFJKTU6SPOZ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/SceneKit-CTSLQUV0IOHEPD0MUQ53199A2.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/AppIntents-BK0J4SP0OZ76GF1F1RZRPMS1.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/HomeKit-DT71IAGALR8VRDH3DTTJCKU40.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreLocation-CVOK5LS60L75MYP1EANH0PPXO.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Accessibility-4YX0UNQVP9G2VBQ10CE5WPCIK.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/CoreData-8727TG4KFGQBSDAN9T3H7BSMS.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Intents-EWNV5519PWN0SCGOE3MBVPEA9.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/MapKit-EC4HC2B1RZ3KJXJNXYCVJ3EVY.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UIUtilities-C6WS0MYJJ0UJG8RE376MJJKRQ.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UIUtilities-3JPHVFXY6BZYX7M7UB3MG2BFR.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UIKit-64YJJKAF2IRTYEKI36WMFLYG8.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/UIKit-11CE7RUGWLVCGNLB5NA5254XV.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/WatchKit-72UITBSGO9OUHCSO4PU1D9Y45.pcm
+
+SwiftExplicitDependencyGeneratePcm x86_64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/Accessibility-DSD9JFE5ZD92D8MKJQ7F9SC6F.pcm
+
+SwiftExplicitDependencyGeneratePcm arm64 /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/ModuleCache.noindex/SwiftUI-1JPIZ8Q18LHQUJYPBOULP10IN.pcm
+
+SwiftEmitModule normal arm64 Emitting\ module\ for\ BasedWatchComplication (in target 'BasedWatchComplication' from project 'Based')
+SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/watch/Complication/BasedWatchComplication.swift (in target 'BasedWatchComplication' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
+
+SwiftCompile normal arm64 Compiling\ BasedWatchComplication.swift /Users/runner/work/Based/Based/apps/watch/Complication/BasedWatchComplication.swift (in target 'BasedWatchComplication' from project 'Based')
+SwiftCompile normal arm64 /Users/runner/work/Based/Based/apps/watch/Complication/BasedWatchComplication.swift (in target 'BasedWatchComplication' from project 'Based')
+    cd /Users/runner/work/Based/Based/apps/mobile/ios
+    
