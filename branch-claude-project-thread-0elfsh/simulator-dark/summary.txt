@@ -1,0 +1,5 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (72.962 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPanel]' started.
