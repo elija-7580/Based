@@ -211,3 +211,71 @@ for (const theme of ["light", "dark"] as const) {
     await mac.close(); await phone.close();
   });
 }
+
+const openKDrive = async (page: Page) => { await page.evaluate(() => { location.hash = "#drive-cloud-kdrive"; }); await expect(page.getByTestId("drive-screen")).toBeVisible(); };
+const fillKDrive = async (page: Page) => {
+  await page.getByLabel("kDrive ID").fill("123456");
+  await page.getByLabel("Infomaniak email").fill("me@example.org");
+  await page.getByLabel("Application password").fill("app-secret");
+};
+const entry = (page: Page, name: string) => page.getByTestId("cloud-entry").filter({ hasText: name });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (${theme})`, async ({ browser, baseURL, browserName }) => {
+    test.setTimeout(120_000);
+    const mac = await device(browser, baseURL!, theme);
+    await openKDrive(mac.page);
+    await fillKDrive(mac.page);
+    await expect(mac.page.getByRole("checkbox", { name: "Use on all my devices" })).toBeChecked();
+    await shots(mac.page, "kdrive-anmelden", theme, browserName);
+    await mac.page.getByLabel("Application password").fill("wrong");
+    await mac.page.getByRole("button", { name: "Connect kDrive" }).click();
+    await expect(mac.page.getByRole("alert").filter({ hasText: "did not accept the sign-in" })).toBeVisible();
+    await mac.page.getByLabel("Application password").fill("app-secret");
+    await mac.page.getByRole("button", { name: "Connect kDrive" }).click();
+    await expect(entry(mac.page, "Offers")).toBeVisible();
+    const agents = mac.page.getByRole("button", { name: "Let agents use it" });
+    await expect(agents).toHaveAttribute("aria-pressed", "false");
+    await expect(mac.page.getByText("Only you can browse this drive in Based.", { exact: false })).toBeVisible();
+    await agents.click();
+    await expect(agents).toHaveAttribute("aria-pressed", "true");
+    await expect(mac.page.getByText("They ask you before they create or change one, and cannot delete any.", { exact: false })).toBeVisible();
+    await shots(mac.page, "kdrive-agenten", theme, browserName);
+
+    const phone = await device(browser, baseURL!, theme);
+    await openKDrive(phone.page);
+    await entry(phone.page, "Offers").click();
+    await expect(entry(phone.page, "Berlin.md")).toBeVisible();
+    expect(phone.received.length).toBeGreaterThan(0);
+    expect(phone.received.join("\n")).not.toContain("app-secret");
+
+    await mac.page.getByRole("button", { name: "Disconnect", exact: true }).click();
+    const ask_ = mac.page.getByRole("alertdialog").or(mac.page.getByRole("dialog"));
+    await expect(ask_).toContainText("on all your devices");
+    await shots(mac.page, "kdrive-trennen", theme, browserName);
+    await ask_.getByRole("button", { name: "Disconnect" }).click();
+    await expect(mac.page.getByRole("button", { name: "Connect kDrive" })).toBeVisible();
+    await phone.page.reload();
+    await expect(phone.page.getByRole("button", { name: "Connect kDrive" })).toBeVisible();
+    await mac.close(); await phone.close();
+  });
+}
+
+test("kDrive nur an diesem Gerät zieht erst auf Klick zum Server um", async ({ browser, baseURL }) => {
+  test.setTimeout(90_000);
+  const mac = await device(browser, baseURL!);
+  const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*, Authorization, Depth, Content-Type", "Access-Control-Allow-Methods": "PROPFIND, GET, PUT" };
+  await mac.page.route("https://123456.connect.kdrive.infomaniak.com/**", (r) => r.request().method() === "OPTIONS" ? r.fulfill({ status: 204, headers: cors })
+    : r.fulfill({ status: 207, headers: cors, contentType: "application/xml", body: '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/Local.txt</d:href></d:response></d:multistatus>' }));
+  await openKDrive(mac.page);
+  await fillKDrive(mac.page);
+  await mac.page.getByText("Use on all my devices").click();
+  await mac.page.getByRole("button", { name: "Connect kDrive" }).click();
+  await expect(entry(mac.page, "Local.txt")).toBeVisible();
+  await expect(mac.page.getByRole("button", { name: "Let agents use it" })).toHaveCount(0);
+  expect(await ask({})).toEqual([]);
+  await mac.page.getByRole("button", { name: "Use on all my devices" }).click();
+  await expect(entry(mac.page, "Offers")).toBeVisible();
+  await expect(mac.page.getByRole("button", { name: "Let agents use it" })).toHaveAttribute("aria-pressed", "false");
+  await mac.close();
+});

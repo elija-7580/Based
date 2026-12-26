@@ -228,6 +228,8 @@ export function externalRequestTitle(name: string, args: unknown): string {
     const to = shortList(["to", "recipient", "recipients", "channel"].flatMap((k) => names(a[k])));
     return `${app.replaceAll("_", " ").replace(/^./, (c) => c.toUpperCase())}: ${tool.replace(/[_-]+/g, " ")}${to ? ` to ${to}` : ""}`;
   }
+  if (name === "cloud_drive_create_text") return `Create “${str(a.name)}” in kDrive`;
+  if (name === "cloud_drive_edit_text") return `Change “${str(a.id).split("/").at(-1)}” in kDrive`;
   if (name === "mail_draft") return `Save email draft${str(a.subject) ? ` “${str(a.subject)}”` : ""}`;
   if (name === "calendar_invite") return `Send calendar invitations${names(a.guests).length ? ` to ${shortList(names(a.guests))}` : ""}${str(a.title) ? `: “${str(a.title)}”` : ""}${str(a.when) ? `, ${str(a.when)}` : ""}`;
   if (name === "calendar_delete_event") return `Delete calendar event${str(a.title) ? ` “${str(a.title)}”${str(a.when) ? `, ${str(a.when)}` : ""}` : str(a.id) ? ` ${str(a.id)}` : ""}${names(a.guests).length ? `, with ${names(a.guests).length === 1 ? "1 guest" : `${names(a.guests).length} guests`}` : ""}`;
