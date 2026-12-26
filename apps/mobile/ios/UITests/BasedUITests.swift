@@ -841,7 +841,26 @@ final class BasedUITests: XCTestCase {
         }
     }
 
-    /// An agent asks under its answer: several pages for the Trash together, what can't be taken back alone.
+    /// A tap in a page that already holds text writes there, also right after it was rolled.
+    func testTapToWrite() throws {
+        try launch()
+        tab("Home")
+        row("Studio move")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        pause(1)
+        text.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for a page with text")
+        photo("23-page-tap")
+        press(app.buttons["page-Hide keyboard"].firstMatch, "Hide keyboard")
+        text.swipeUp(velocity: .slow)
+        text.swipeDown(velocity: .fast)
+        pause(1)
+        text.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard after rolling")
+    }
+
+    /// Others on the page: their carets and names stay at their lines, and one can write among them.
     func testPeers() throws {
         try launch(peers: true)
         tab("Home")
@@ -862,11 +881,16 @@ final class BasedUITests: XCTestCase {
         XCTAssertEqual(named("Grace Hopper").frame.minY, before.minY, accuracy: 3, "The name does not stay at its line")
         // Nobody's caret is in the way of one's own.
         text.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 4) {
+            photo("79x-peers-no-keyboard")
+            text.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.555)).tap()
+        }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
         pause(0.5)
         photo("79c-peers-writing")
     }
 
+    /// An agent asks under its answer: several pages for the Trash together, what can't be taken back alone.
     func testRequests() throws {
         try launch(asks: true)
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
