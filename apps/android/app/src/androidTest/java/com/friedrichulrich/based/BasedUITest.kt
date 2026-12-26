@@ -760,6 +760,8 @@ class BasedUITest {
         type(" with Ana")
         photo("52b-event-writing")
         press("form-save", "Save")
+        // The form shows the new title too, until it has been saved.
+        check(gone(id("form-title"), 12), "The form stays open")
         check(find("Layout review with Ana", 10) != null || hour("Layout review with Ana") != null, "The new title did not arrive")
         photo("53-changed")
         drag(at(0.85, 0.6), at(0.15, 0.6), 10)
