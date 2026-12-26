@@ -157,16 +157,32 @@ check_env() {
     [ "$v" = BASED_DOMAIN ] && continue   # gehört zum mitgelieferten Caddy, nicht zum Dienst
     grep -q "^$v=." "$DIR/.env" || die "die neue Version braucht $v in $DIR/.env"
   done
-  # Diese Skripte liegen neben der Compose-Datei, nicht im Image: ein Update tauscht sie nicht aus.
-  for v in backup.sh restore.sh; do
-    if [ -f "$DIR/$v" ] && ! cmp -s "$DIR/$v" "$DIR/src.new/deploy/$v"; then
-      log "Hinweis: deploy/$v hat sich geändert – nach $DIR/$v übernehmen$([ $v = restore.sh ] || echo ', dann docker compose restart backup')"
-    fi
-  done
   for v in $(sed -n '/^  based:/,/^  [a-z]/p' "$tpl" | grep -oE '^ +[A-Z][A-Z0-9_]+:' | tr -d ' :' | sort -u); do
     grep -qE "^ +$v:" "$DIR/docker-compose.yml" \
       || log "Hinweis: neue Einstellung $v in deploy/docker-compose.yml – bei Bedarf in $DIR/docker-compose.yml übernehmen"
   done
+}
+
+# backup.sh und restore.sh liegen neben der Compose-Datei, nicht im Image. Wer sie nicht selbst geändert hat, bekommt die
+# aus Quelle $2 (bisher $1). Der Backup-Dienst liest sein Skript nur beim Start: hat es sich seither geändert, auch von
+# Hand, startet er neu. Scheitert hier etwas, bleibt das Update gültig.
+adopt_scripts() {
+  local from=$1 to=$2 f cid started
+  for f in backup.sh restore.sh; do
+    [ -f "$DIR/$f" ] && [ -f "$to/deploy/$f" ] && ! cmp -s "$DIR/$f" "$to/deploy/$f" || continue
+    if cmp -s "$DIR/$f" "$from/deploy/$f"; then
+      # Als neue Datei: eine laufende Shell liest ihr altes Skript dann unverändert zu Ende.
+      { cp "$to/deploy/$f" "$DIR/.$f.new" && chmod --reference="$DIR/$f" "$DIR/.$f.new" && mv -f "$DIR/.$f.new" "$DIR/$f"; } \
+        && log "$f übernommen" || log "Hinweis: $f nicht übernommen – von Hand aus $to/deploy/$f kopieren"
+    else
+      log "Hinweis: $DIR/$f ist angepasst und bleibt – Änderungen aus $to/deploy/$f von Hand übernehmen"
+    fi
+  done
+  cid=$(dc ps -q backup 2>/dev/null | head -n1) || cid=""
+  [ -n "$cid" ] && [ -f "$DIR/backup.sh" ] || return 0
+  started=$(date -d "$(docker inspect -f '{{.State.StartedAt}}' "$cid")" +%s) || started=0
+  [ "$(stat -c %Z "$DIR/backup.sh")" -ge "$started" ] || return 0
+  dc restart backup && log "Sicherungsdienst neu gestartet (neues backup.sh)" || log "Hinweis: Sicherungsdienst von Hand neu starten: docker compose restart backup"
 }
 
 # Ein Update brach ab, nachdem die alte Quelle schon beiseitelag (Verbindung weg, Neustart des Rechners): src/ nennt dann
@@ -355,6 +371,8 @@ cmd_update() {
   build_and_start "$repo" "$old"
   rm -f "$DIR/.update-running"
 
+  adopt_scripts "$DIR/src.old-$old" "$DIR/src"
+
   docker tag "$repo:before-update" "$repo:prev"
   docker rmi "$repo:before-update" >/dev/null
   docker rmi "$repo:undo" >/dev/null 2>&1 || true
@@ -387,6 +405,7 @@ cmd_rollback() {
   restore_previous "$repo" "$old"
   # Vorwärts geht es danach wieder mit „rollback“: der verlassene Stand wird zum neuen „vorherigen“.
   mv "$DIR/src.failed" "$DIR/src.old-$cur"
+  adopt_scripts "$DIR/src.old-$cur" "$DIR/src"
   if ! docker tag "$repo:undo" "$repo:prev" 2>/dev/null; then
     docker rmi "$repo:prev" >/dev/null 2>&1 || true
     log "kein vorwärts-Image mehr (Platz), nächster Wechsel baut aus der Quelle"
