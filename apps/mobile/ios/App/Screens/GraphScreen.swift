@@ -233,12 +233,12 @@ struct GraphScreen: View {
     }
 
     private func found(_ search: GraphModel.Search) -> some View {
-        ViewThatFits(in: .vertical) {
-            rows(search)
-            ScrollView { rows(search) }
-        }
+        ScrollView { rows(search) }
+        .scrollBounceBehavior(.basedOnSize)
         // Four and a half rows: half a one says that there are more, and all of them stand above the keyboard.
+        // Fewer make it as low as they are.
         .frame(maxHeight: 248)
+        .fixedSize(horizontal: false, vertical: true)
         .clipShape(Self.shape)
         .background { Self.shape.fill(Palette.panel).shadow(color: scheme == .dark ? .clear : Palette.quiet.opacity(0.3), radius: 10, y: 2) }
         .overlay(Self.shape.strokeBorder(Palette.raised, lineWidth: 1))
@@ -257,6 +257,7 @@ struct GraphScreen: View {
                     .buttonStyle(PressStyle()).accessibilityIdentifier("graph-found")
             }
         }
+        .padding(.bottom, search.rows.isEmpty ? 0 : 8)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

@@ -716,7 +716,11 @@ final class PageTables: NSObject, UITextViewDelegate {
     func textViewDidEndEditing(_ view: UITextView) {
         guard !moving else { return }
         finish()
-        cell.removeFromSuperview()
+        // Taken away while it still gives up the keyboard, iOS would hand that to the page around it.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.at == nil, !self.cell.isFirstResponder else { return }
+            self.cell.removeFromSuperview()
+        }
     }
 
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
@@ -753,7 +757,9 @@ final class PageTables: NSObject, UITextViewDelegate {
         case "undo":
             say()
             send?(["op": "undo"])
-        case "close": cell.resignFirstResponder()
+        case "close":
+            cell.resignFirstResponder()
+            field.endEditing(true)
         default: break
         }
     }
@@ -789,7 +795,7 @@ final class PageTables: NSObject, UITextViewDelegate {
         let words = sheet.plain(row, col)
         if !words.isEmpty { read.append(UIAction(title: "Copy", image: Sign.image("doc.on.doc")) { _ in UIPasteboard.general.string = words }) }
         guard field.isEditable else { return read.isEmpty ? nil : UIMenu(children: read) }
-        let act = { (title: String, symbol: String?, what: String, look: UIMenuElement.Attributes, on: Bool) -> UIAction in
+        let act = { [weak self] (title: String, symbol: String?, what: String, look: UIMenuElement.Attributes, on: Bool) -> UIAction in
             UIAction(title: title, image: symbol.flatMap { Sign.image($0) }, attributes: look, state: on ? .on : .off) { [weak self] _ in
                 Haptics.shared.play(look.contains(.destructive) ? .medium : .soft)
                 self?.run(what, id, row, col)

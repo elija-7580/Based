@@ -209,14 +209,20 @@ struct TableGrid<Tail: View>: View {
     }
 
     private func sum(_ column: ColumnModel?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            if let foot = column?.foot {
-                Text(foot.label).foregroundStyle(Palette.quiet)
-                Text(foot.text).fontWeight(.medium).foregroundStyle(Color.primary).monospacedDigit().layoutPriority(1)
-            }
+        // In a narrow column the value stands below its name.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) { total(column) }
+            VStack(alignment: column?.end == true ? .trailing : .leading, spacing: 0) { total(column) }
         }
         .font(.footnote).lineLimit(1)
         .accessibilityElement(children: .combine)
         .accessibilityHidden(column?.foot == nil)
+    }
+
+    @ViewBuilder private func total(_ column: ColumnModel?) -> some View {
+        if let foot = column?.foot {
+            Text(foot.label).foregroundStyle(Palette.quiet)
+            Text(foot.text).fontWeight(.medium).foregroundStyle(Color.primary).monospacedDigit()
+        }
     }
 }

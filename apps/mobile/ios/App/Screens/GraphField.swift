@@ -304,6 +304,8 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         let shot = shown.shot
         if shot.look != look || shot.net !== net || abs(now.k / shot.view.k - 1) > 0.001 { return true }
         if !moves, shot.scale < scale { return true }
+        // The names were set for another place, and may stand across the edge now.
+        if !moves, shot.still != bounds || abs(now.x - shot.view.x) > 0.5 || abs(now.y - shot.view.y) > 0.5 { return true }
         return !Self.rect(of: shot, in: now).insetBy(dx: 24, dy: 24).contains(bounds)
     }
 
@@ -313,7 +315,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         let marks: [Int]? = self.marks.map { $0.rev == net.rev ? $0.at : [] }
         // On the way a little coarser: that is not seen, and the next picture comes twice as fast.
         let area = bounds.insetBy(dx: -bounds.width * 0.3, dy: -bounds.height * 0.22), picked = pickedID.flatMap { net.places[$0] }
-        let shot = GraphShot(net: net, view: now, area: area, scale: moves ? min(2, scale) : scale, look: look, picked: picked, marks: marks, ink: colours)
+        let shot = GraphShot(net: net, view: now, area: area, still: moves ? nil : bounds, scale: moves ? min(2, scale) : scale, look: look, picked: picked, marks: marks, ink: colours)
         painter.draw(shot) { [weak self] picture in self?.take(picture) }
     }
 
