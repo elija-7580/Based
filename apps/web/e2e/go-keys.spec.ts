@@ -216,7 +216,7 @@ for (const theme of ["light", "dark"] as const) {
     await jump("k", "coding");
     await expect(rail(page).getByRole("button", { name: /^(Agents|Coding)$/ })).toHaveAttribute("aria-current", "page");
   });
-  test(`Contacts remains a two-tap destination · ${theme}`, async ({ browser, baseURL }) => {
+  test(`People remains a two-tap destination · ${theme}`, async ({ browser, baseURL }) => {
     const page = await browser.newPage({ baseURL, isMobile: true, hasTouch: true });
     try {
       await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
@@ -225,7 +225,7 @@ for (const theme of ["light", "dark"] as const) {
         await page.goto("/#library");
         await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
         await page.getByTestId("phone-search").tap();
-        const people = page.getByTestId("qf-command").filter({ hasText: "Contacts" });
+        const people = page.getByTestId("qf-command").filter({ hasText: "People" });
         await expect(people).toBeVisible();
         // Wait for the opening scale transition, then hit the target at its full size.
         await expect.poll(async () => (await people.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);

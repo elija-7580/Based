@@ -127,7 +127,8 @@ was schwebt. Schatten nur für das, was wirklich darüber liegt; Flächen haben 
 nicht durch Farbe oder Versalien. Lose Sätze ohne Aufgabe („1 agent is working …“) entfallen.
 
 **15 · Einstieg.** Beim ersten Start und in der Tour steht der Titel auf einem farbigen Tisch mit einer Figur der Website
-(`Desk`, Tokens `desk-*`). So groß nur dort; klein auch in leeren Bereichen. Regeln in `README.md`, „Einstieg“ und „Figuren in
+(`Desk`, Tokens `desk-*`). Vorlagen sind kleine Tische (`.welcome-template`), die Wege davor Zeilen mit Pfeil
+(`.welcome-choice`). So groß nur dort; klein auch in leeren Bereichen. Regeln in `README.md`, „Einstieg“ und „Figuren in
 leeren Bereichen“.
 
 **16 · Von rechts nach links (26. 12. 2026).** Beginnt eine Zeile im Editor mit einem arabischen oder hebräischen
@@ -333,7 +334,7 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
    sie zum ersten Mal liest, und „Show all“ zeigt den Text, wie er hinausgeht. Befehle und Pfade behalten ihre Zeilen.
 5. **Fragen** (`phone/PhoneAsk.tsx`). Ein Blatt von unten über dem Schirm, auf dem man gerade ist; mit offener Tastatur
    sitzt es direkt darauf. Drei Vorschläge und das Feld. Danach ist die Frage der Titel des Blatts, darunter die Antwort,
-   die Quellen als Zeilen zum Antippen (`answerSources`), „Save as page“ und „Continue in chat“. Fehlt ein Modell,
+   die Quellen als Zeilen zum Antippen (`answerSources`), „Save as page“ und „Open in Chat“. Fehlt ein Modell,
    sagt es schon das Feld auf Home („No model yet“). Auf einer Seite fragt das Blatt zu dieser Seite.
 6. **Nachschauen.** „Jump back in“ zeigt zuletzt Geöffnetes als Karten zum Schieben (`BasedJumpCard`, Vorbild Notion, ohne leeres Titelbild).
    Search zeigt Recent, darunter alle Orte als Zeilen (`phone/places.ts`, `phone/navigation.ts`), Zeichen ohne Kachel. Es
@@ -452,6 +453,7 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
 
 - Mit Bausteinen aus `@based/ui/astryx` bauen, mit echten Rollen und Namen. Was so nicht zu lesen ist (Zeichenfläche, Graph,
   Tabelle), lässt den ganzen Bereich im Web.
+- `data-native-first`: Was auf jemanden wartet, rückt am iPhone an den Anfang der Fläche („Needs you“ in Agents).
 - `data-native-skip`: gehört nur ins Web (Wegzeile, Hinweis auf Tasten). `data-native-web`: Der Bereich bleibt im Web.
 - Ein Dialog, der noch sucht oder lädt, ist schon das Blatt. Die Leisten dahinter dürfen beim Öffnen nicht zucken.
 - Geprüft: `e2e/phone-panel.spec.ts`, `e2e/phone-row.spec.ts`.
@@ -474,7 +476,7 @@ formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in de
 | Home, Inbox, Suche | `List` in Gruppen (`insetGrouped`) auf `--phone-ground`, Gruppen auf `--phone-card` |
 | Titel | am Anfang eines Ortes in der Kapsel, eine Ebene tiefer im Inhalt; unter den Kopf gerollt steht er klein in der Mitte |
 | Home | der Tag als leise Zeile, was auf dich wartet, zuletzt Geöffnetes als Karten zum Schieben, Heute, die Orte als Kacheln zu zweit |
-| Agenten in „Chats“ | runde Gesichter (56 pt, `desk-*`) in einer Reihe zum Schieben; ein Ring in `button` heißt: arbeitet gerade |
+| Agenten in „Chats“ | unter der Überschrift „Agents“ runde Gesichter (56 pt, `desk-*`) in einer Reihe zum Schieben; ein Ring in `button` heißt: arbeitet gerade |
 | Zustand | `StateDisc`: ein Kreis, der sich füllt; für Aufgabe, Lauf und Schritt derselbe |
 | Zeile wischen, halten | `swipeActions`, `contextMenu`. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
 | Nach unten ziehen | aktualisiert (im Browser öffnet es die Suche; dafür gibt es hier den eigenen Tab) |
@@ -482,19 +484,26 @@ formatierte Entwürfe in Mail, der erste Start mit seiner Tour und Seiten, in de
 | „Ask Based…“, Anfrage in der Inbox | Blatt (`UISheetPresentationController`), halb oder ganz; eine Antwort öffnet es ganz |
 | Suche | `UISearchTextField` im Kopf an Stelle der Kapseln, daneben „Cancel“; Ergebnisse als `List` |
 | Tasks, Liste einer Datenbank | `List` in Gruppen; Gruppenkopf klappt auf und zu. Links die Ansicht als Kapsel (`Menu`), rechts Suche und „View options“ (Filter, Sort, Group …) |
-| Abhaken | Kreis, 44 pt; die Zeile bleibt durchgestrichen stehen, „Completed · Undo“ sechs Sekunden über der Leiste |
+| Abhaken | Kreis, 44 pt; die Zeile bleibt durchgestrichen stehen, „Completed · Undo“ sechs Sekunden über der Leiste, so breit wie sein Text, auf derselben Fläche wie die schwebenden Knöpfe |
+| Wischen an einer offenen Freigabe | „Hide“ in Grau, nie der blaue Haken: Beiseitelegen entscheidet nichts. Der Hinweis sagt, wo sie weiter wartet |
+| Blaue Wörter und gewählter Tag | `accent` (nachts heller); `button` nur als Fläche hinter weißer Schrift |
+| Kästchen einer Eigenschaft | 26 pt, Radius 8, gefüllt mit `button`; die ganze Zeile schaltet |
+| Kurzer Wert (Zahl, Link, Telefon) | niedriges Blatt; im Kopf steht unter dem Namen des Feldes, wozu er gehört, neben der Zahl ihre Währung |
+| Suche in einer Liste | Lupe vor Zeilen (`text.magnifyingglass`) neben dem Titel; die Lupe allein steht unten und sucht überall |
+| Freigabe bei sehr großer Schrift | Über „Deny“ und „Allow“ steht noch einmal, worum es geht; der Kopf der Karte ist dann weggerollt |
+| Freigabe im Gespräch | Die Karte ersetzt ihren Schritt; geöffnet zeigt die Antwort weiter alle Schritte |
 | Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |
 | Status, Priority, Repeat | Untermenüs im `contextMenu` der Zeile |
 | Board | Spalten nebeneinander auf `phone-panel-well` (Radius 20), rund 82 % breit, die nächste schaut herein; Karten auf `phone-card` (Radius 14), Titel zweizeilig. Karte halten und ziehen: andere Spalte oder andere Stelle; halten ohne Ziehen: ihr Menü. „+“ im Kopf der Spalte legt dort an |
 | Galerie | Karten zu zweit nebeneinander (Card size „Large“: eine), Radius 14; oben Bild, Textanfang, Zeichen oder Farbe wie im Web eingestellt. Halten und Ziehen wie am Board |
 | Kalender | Der Monat von iOS (`UICalendarView`) mit höchstens drei Punkten je Tag, darunter die Zeilen des gewählten Tages, darunter zugeklappt „No date“. „Today“ steht nur da, wenn ein anderer Tag gewählt ist. Die Suche geht über alle Tage. iOS drückt seinen Monat nicht zusammen: Er behält seine Höhe, und nach der Wahl eines Tages rollt die Liste zu dessen Zeilen |
-| Zeitleiste | Zeilen 60 pt: Name und Zeitraum bleiben links stehen, der Balken (14 pt, `button`) läuft darunter mit den Tagen. Der Strich für heute und die Monatslinien gehen hinter den Namen durch. Eine Woche heißt nach ihrem ersten Tag, die Zahl steht dort; blau ist sie nur, wenn sie heute meint. Zoom unter „View options“, „Today“ schwebt unten rechts. Verschoben wird über das Datum im Menü der Zeile |
+| Zeitleiste | Zeilen 60 pt: Name und Zeitraum bleiben links stehen, der Balken (14 pt, `button`) läuft darunter mit den Tagen. Der Strich für heute und die Monatslinien gehen hinter den Namen durch. Eine Woche heißt nach ihrem ersten Tag, die Zahl steht dort; blau ist sie nur, wenn sie heute meint. Zoom unter „View options“, „Today“ schwebt unten rechts. Liegt ein Balken außerhalb, zeigt ein leiser Pfeil am Rand der Zeile, wohin man schiebt. Verschoben wird über das Datum im Menü der Zeile |
 | Neue Zeile | Feld in der Liste (Knopf im Kopf: ganz oben; „New“ unter der Gruppe: dort). Return legt an und lässt das Feld offen, leer schließt es. Nichts Leeres bleibt zurück |
 | Umsortieren | Zeile halten und ziehen (`onMove`), solange die Ansicht nicht sortiert ist |
 | Von Home in eine Liste | schiebt sich herein; Wischen vom linken Rand führt zurück, Home liegt darunter |
 | Seite | Ein Textfeld (`UITextView`, TextKit 2) für die ganze Seite auf `phone-paper`: Auswahl über Absätze, Diktat, Lupe und Autokorrektur wie überall. Jeder Block ist ein Absatz; Punkte, Zahlen, Kreise, Kästen und Bilder zeichnet `PageInk.swift` daneben |
 | Titel, Zeichen, Cover | rollen mit der Seite. Ohne Zeichen steht „Add icon“ nur da, während der Titel geschrieben wird; ein Tipp öffnet die Emoji-Tastatur |
-| Über der Tastatur | schwebende Leiste aus Glas (vor iOS 26 ein Streifen), rollt seitlich: Insert, Turn into, To-do, Zeichenformat, Link, Color, Einrücken, Verschieben, Mention, Undo, More; rechts fest „Hide keyboard“. Was an der Schreibmarke gilt, liegt auf `phone-panel-well` |
+| Über der Tastatur | schwebende Leiste aus Glas (vor iOS 26 ein Streifen), rollt seitlich: Insert, Turn into, To-do, Zeichenformat, Link, Color, Einrücken, Verschieben, Mention, Undo, More; rechts fest „Hide keyboard“, davor läuft die Reihe weich aus: dahinter kommt noch etwas. Was an der Schreibmarke gilt, liegt auf `phone-panel-well` |
 | „Turn into“ | an Stelle der Tastatur und so hoch wie sie, kein Menü: Die Zeile bleibt im Blick. Alle Arten in zwei Spalten (bei sehr großer Schrift einer), Zeilen 48 pt, Haken an der jetzigen. Nach der Wahl, einem Tipp in den Text oder noch einmal auf den Knopf ist die Tastatur zurück |
 | „/“ und „@“ | Liste über der Leiste auf `phone-panel`, Radius 16, Rand `phone-panel-raised`, hell mit Schatten (das Papier darunter ist genauso weiß). Zeilen 48 pt, höchstens viereinhalb sichtbar; sie filtert beim Tippen |
 | Backlinks | Zeilen unter dem Text |
@@ -678,7 +687,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Aktivitätskalender** | `.team-heat` (Agents → Analytics) | 26 Wochen als Spalten ab Montag, Zellen `space-3` mit `radius-xs`; leer `surface-raised`, vier Stufen `ink` (25/50/75/100 %), gemessen am stärksten Tag. Als Bild beschriftet, Tag und Anzahl im Tooltip. Nicht anklickbar |
 | **Freigabe** | `BasedApproval` (`packages/ui/src/astryx/approval.tsx`; Chat, Lauf-Seite, Aufträge) | Keine eigene Fläche. Kreis `needs`, ein Satz „X wants to …“, dann von links nach rechts Deny (`secondary`, D), Always allow (`secondary`, Shift+Y, wo es eine Regel gibt) und Allow (`primary`, Y, ganz rechts; A heißt überall „zuweisen“; überall dieselben Wörter: „Allow“, „Always allow“, „Deny“, auch auf Home und im Squad-Bild). Nur die älteste offene Freigabe auf dem Bildschirm trägt die Tasten und nimmt sie an; in Eingabefeldern, Menüs und Dialogen gelten sie nicht. Nach einer Antwort per Taste gilt eine Sekunde lang keine weitere, damit ein doppeltes Y nicht die nächste Freigabe trifft. Solange `checked` falsch ist (eine Mail, deren Empfänger noch geprüft werden), sind Allow und Always allow gesperrt und werden erst 500 ms nach der Prüfung frei; Deny geht immer. Das gilt überall, wo Allow steht (`ApprovalRequest`: Home, Tasks, Lauf-Seite; dazu Chat, Squad-Bild und „Allow once“ im Eingang). Die Zeile unter „Needs you“ zeigt keine Empfänger, dort steht für eine Mail „Review“ statt Deny und Allow. Mit `action` steht statt Deny und Allow ein anderer Knopf, dann ohne Tasten. Nach der Antwort steht ein Beleg („Allowed“, `muted`), solange der Aufrufer die Freigabe zeigt. In einer Tool-Karte liegt sie flach (ohne eigene Fläche). Home behält seine Vorschau-Knöpfe mit denselben Tasten |
 | **Abo-Verbrauch** | `.team-usage` (Agents → Runtimes, Zeilen „Claude plan“ und „ChatGPT“), `.team-usage-warning` (oben im Bereich Agents; seit 12. 12. 2026, Vorbild Orca) | Je Fenster eine Zeile: Name in `meta` („5 hours“, „Week“, „Week (Fable)“), Balken wie **Rangbalken** (Spur `surface-soft`, Balken `ink`), Wert und Rücksetzung in `meta` („84 % · resets 14:00“); ab 80 % Balken und Wert in `danger`. Als Bild beschriftet („5 hours: 84 % used, resets 14:00“). Ohne Werte der Satz des Servers in `meta`. Ab 80 % steht oben im Bereich eine `team-note` mit Punkt in `danger`, dem Satz („Claude plan: 84 % of the 5-hour limit used · resets 14:00“) und „See usage“ (`ghost`, öffnet Runtimes) |
-| **Läufe als Datenbank** | `RunsDatabase` (`apps/web/src/team/RunsDatabase.tsx`, Agents → Runs, Taste 7, seit 24. 12. 2026; ersetzt das eigene Lauf-Board vom 11. 12.) | Die Läufe der Agenten sind eine gewöhnliche Datenbank „Runs“ (`ensureWorkspaceRuns`, `props.tracker: "runs"`): jeder Lauf eine Zeile und Seite, das Ergebnis ist der Seiteninhalt. Der Reiter zeigt sie über `slots.DatabaseView` wie jede Datenbank, ohne eigene Bausteine: Ansicht „Board“ nach Status (Queued · Needs you · Working · Done · Failed · Stopped, leere Spalten ausgeblendet, Karte mit Titel, Agent, Summary) und Tabelle „All runs“. Suche, Filter, Sortierung, Gruppierung und Tasten kommen aus `packages/database-ui`. Auf der Zeilenseite steht unter dem Inhalt der Abschnitt „Run“ (`RunRow`, siehe „Ergebnis eines Laufs“). Liegt die Datenbank im Papierkorb: `BasedEmpty` mit „Restore“ |
+| **Läufe als Datenbank** | `RunsDatabase` (`apps/web/src/team/RunsDatabase.tsx`, Agents → Runs, Taste 7, seit 24. 12. 2026; ersetzt das eigene Lauf-Board vom 11. 12.) | Die Läufe der Agenten sind eine gewöhnliche Datenbank „Runs“ (`ensureWorkspaceRuns`, `props.tracker: "runs"`): jeder Lauf eine Zeile und Seite, das Ergebnis ist der Seiteninhalt. Der Reiter zeigt sie über `slots.DatabaseView` wie jede Datenbank, ohne eigene Bausteine: Ansicht „Board“ nach Status (Queued · Needs you · Working · Done · Failed · Stopped, leere Spalten ausgeblendet, Karte mit Titel, Agent, Summary) und Tabelle „All runs“. Suche, Filter, Sortierung, Gruppierung und Tasten kommen aus `packages/database-ui`. Zeilen legt nur ein Lauf an, und seine Felder (Status, Agent, Started …) lassen sich nicht von Hand setzen: kein „New“, kein „Duplicate“, kein Ziehen zwischen den Spalten (`logic/appRows.ts`, seit 26. 12. 2026); eigene Felder, Name und Ansichten bleiben frei. Auf der Zeilenseite steht unter dem Inhalt der Abschnitt „Run“ (`RunRow`, siehe „Ergebnis eines Laufs“). Liegt die Datenbank im Papierkorb: `BasedEmpty` mit „Restore“ |
 | **Issues-Board** | `IssuesBoard` (`apps/web/src/tasks/IssuesBoard.tsx`, Tasks → GitHub issues, seit 22. 12. 2026; Aufbau nach Multicas Board, eigener Code) | Dieselben Spalten und Karten wie das Lauf-Board, fünf nebeneinander: New · Needs you · Working · Review · Closed (Closed die neuesten 30); unter der Mindestbreite rollt das Board seitlich, nie die Seite. Karte: `#Nummer` (`meta`; ab zwei Repositories mit Namen), Titel zwei Zeilen, Ergebnis oder Fehler zwei Zeilen, Fuß nur, was die Spalte nicht schon sagt („for 12 min“, „Failed 6 min ago“), Agent als Bild rechts. Eine Zeile darüber: Suche, Repository (ab zwei), rechts für die gewählte Karte „Assign“ (A, Menü) und „Open on GitHub“ (O). Enter öffnet das Seitenblatt mit ganzem Ergebnis, „Open run“ und dem Schließen auf GitHub. Der Eintrag in der Leiste steht nur da, wenn es Issues gibt |
 | **Datumszelle** | `DateEditor` (`packages/database-ui/src/cells/CellEditor.tsx`) mit `DateCalendar` (`@based/ui/native`, seit 22. 12. 2026) | Das Monatsblatt steht fest im Popover unter dem Feld, kein zweites Aufklappen. Der Fokus bleibt im Feld: tippen, ↑/↓ Woche, ⌥←/→ Tag, Bild↑/↓ Monat, Enter nimmt den Tag und schließt. Mit Endtag setzt der Kalender das Feld, in dem man zuletzt war. Wochenbeginn aus Settings → Language & region, auch in allen anderen Based-Kalendern |
 | **Nachfrage am Lauf** | `.agent-follow-up` (Lauf-Seite `apps/web/src/home/AgentDetail.tsx`, unter dem Ergebnis, seit 11. 12. 2026; Vorbild Orca) | Nur bei beendeten Läufen von Agenten und Routinen: Abschnitt mit Überschrift „Follow up“, ein Satz in `description` (fertig: „Give the agent a next step …“, gescheitert: „Tell the agent what to do differently …“), `BasedTextArea` „Next step“ (3 Zeilen) und „Send follow-up“ (`primary`, ⌘↵). Legt einen neuen Lauf desselben Agenten bzw. Squads an (`parentID` = dieser Lauf, Auftrag mit früherer Aufgabe und Ergebnis) und öffnet ihn. „Retry“ im Kopf gilt für jeden gescheiterten oder gestoppten Lauf, den der Runner startet. Seit 12. 12.: Tastenleiste `agent-keys` unter den Knöpfen (A / D Freigabe, R Retry, ⇧⌫ Stop, F Nachfrage, Esc zurück); Brotkrumen und Esc führen auf Agents → Runs (`#team-runs`), bei Läufen aus Home nach Home. Jeder Reiter im Bereich Agents steht in der Adresse (`#team-<reiter>`) und ist ein eigener Schritt für Zurück (seit 25. 12. 2026) |
@@ -723,7 +732,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 | **Menü** | `BasedMenu` | Fläche `surface-card`, Radius `radius-xl`, `shadow-menu`, Innenabstand `space-1`. Zeile: Höhe `md`, Radius `radius-md`, optional Icon-Kachel 24 (Icon 16), Text `ui`, rechts Häkchen, Tastenkappe oder Pfeil. Wählt die Liste eine Farbe (Flagge einer Mail), trägt das gefüllte Icon sie (`tone`, nur Tokens) und der Name steht daneben. Mit Beschreibung: zweizeilig, 44 px. Gruppenüberschrift `meta`. Aktive Zeile `surface-raised`, gewählter Eintrag mit Häkchen. Breiten 240 oder 320 px, höchstens 10 Zeilen hoch, dann rollen. Suchfeld ab 9 Einträgen, oben, als Feld (siehe oben). Jede Liste, aus der man wählt, ist dieses Menü: Slash, @, Blockmenü, „Turn into“, Sprache im Code-Block, Filter, Sortierung, Spaltenmenü, Kontextmenü, `<select>` |
 | **Seiten-Zeichen** | `PageTile` / `.page-tile` (Seitenleiste, Pfad über der Seite samt Menü, „Recent“ auf Home) | Seite oder Datenbank ohne eigenes Icon: Strichzeichen 16 in `muted`, ohne Fläche (seit 22. 12. 2026; vorher getönte Kachel). Ein eigenes Icon (Emoji, Phosphor) ersetzt es |
 | **Popover** | `BasedPopover` | Fläche und Schatten wie das Menü, Innenabstand `space-3`. Für kleine Formulare am Auslöser (Link, Farbe, Datum) |
-| **Formular an der Stelle** | `BasedInlineForm` (`packages/ui/src/astryx/inline.tsx`, seit 22. 12. 2026) | Steht im Seitenfluss, wo das Ergebnis erscheint: anstelle der Liste, unter dem Kopf eines Objekts oder in der Spalte daneben. Titel `t-section`, ab 34rem Breite Beschriftung links und Feld rechts, sonst übereinander. Haarlinie über den Aktionen, primäre ganz rechts. Kein Kasten, keine Abdunklung. Höchstbreite 46rem. Escape schließt, ⌘↵ speichert, der Fokus geht ins erste Feld und danach zurück. Einzeltasten des Bereichs ruhen darin |
+| **Formular an der Stelle** | `BasedInlineForm` (`packages/ui/src/astryx/inline.tsx`, seit 22. 12. 2026) | Steht im Seitenfluss, wo das Ergebnis erscheint: anstelle der Liste, unter dem Kopf eines Objekts oder in der Spalte daneben. Titel `t-section`, ab 34rem Breite Beschriftung links und Feld rechts, sonst übereinander. Haarlinie über den Aktionen, primäre ganz rechts. Kein Kasten, keine Abdunklung. Höchstbreite 46rem. Escape schließt; steht Getipptes in einem Feld, sagt das erste „Not saved yet. Press Esc again to discard.“ über den Aktionen und erst das zweite verwirft (`guard`, seit 26. 12. 2026; Cancel verwirft sofort). ⌘↵ speichert, der Fokus geht ins erste Feld und danach zurück. Einzeltasten des Bereichs ruhen darin |
 | **Name an der Stelle** | `BasedInlineName` (`packages/ui/src/astryx/inline.tsx`, seit 22. 12. 2026) | Ein Feld genau dort, wo der Name steht (Zeile oder Titel). Der alte Name ist markiert, bei Dateien ohne Endung. Enter und Verlassen speichern, Escape verwirft. Ein Fehler steht am Feld |
 | **Dialog** | `BasedDialog`, `BasedConfirm` | Fläche `surface-card`, Radius `radius-xl`, Breite 480 px (Formular 640), Titel `heading`, Aktionen rechts unten, primäre ganz rechts. Abdunklung dahinter. `required` (seit 22. 12. 2026): für Inhalte, die es nur einmal gibt (Recovery-Codes) – schließt nur über die eigenen Knöpfe, kein ×, kein Esc, kein Klick daneben |
 | **Seitenblatt** | `BasedSheet` (neu; Zeile öffnen, Verlauf, Teilen) | rechte Kante, Breite 480 px, Fläche `bg`, `shadow-float`, schließt mit Escape |
@@ -1018,17 +1027,36 @@ Im schmalen Panel stehen Modell und Denkstufe in einer eigenen Zeile über den �
 Was ein Agent in einer Antwort tut, steht als Liste aus Zeilen, nicht als Karten (`StepRow` in `chat/ChatMessages.tsx`, Namen und
 Zusammenfassen in `chat/steps.ts`). Eine Zeile ist `md` hoch und einzeilig: `StatusCircle` für den Stand, der Name in Klartext
 („Read mail“, „Run command“, nie der Werkzeugname oder „execute“), dahinter gedämpft das Ziel, das am Ende kürzt und ganz im
-Hinweis steht. Gleiche lesende Schritte hintereinander sind eine Zeile mit „3 times“; derselbe Schritt, der am selben Ziel
-mehrmals scheitert, ebenso. Schreibende Schritte bleiben einzeln, weil jeder sein „Undo“ hat. Gescheitert zeigt der rote Kreis
-und das Wort „Failed“. Einzelheiten (Eingabe, Ausgabe, Fehlertext) klappen am Pfeil rechts auf; lange Befehle rollen dort in
-ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
+Hinweis steht. Ruft ein Agent ein Werkzeug über `run_tool` auf, heißt der Schritt wie das Werkzeug dahinter. Gleiche lesende
+Schritte hintereinander sind eine Zeile mit „3 times“; Befehle ebenso, auch mit gescheiterten darunter („1 didn’t work“), und
+derselbe Schritt, der am selben Ziel mehrmals scheitert. Bei einem Befehl ist das Ziel sein Zweck, wenn der Agent ihn nennt;
+wartet er auf ein Ja, steht immer der Befehl selbst da. Schreibende Schritte bleiben einzeln, weil jeder sein „Undo“ hat. Ein
+gescheiterter Zwischenschritt bleibt ruhig (Kreis `stopped`, „Didn’t work“ in `muted`), weil der Agent es meist anders versucht;
+rot ist nur eine Antwort, die ganz scheitert. Einzelheiten (Befehl, Ausgabe, Fehlertext) klappen am Pfeil rechts auf, ohne
+Codezaun; lange Befehle rollen dort in ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
 Ist die Antwort fertig, fasst „N steps“ die erledigten lesenden Schritte zusammen.
 Hat ein Schritt eine Seite, Zeile oder Datenbank angelegt, steht an seiner Zeile „Open“ vor „Undo“. Der Fehlertext eines
-Schritts zeigt höchstens drei Zeilen, der Rest klappt auf. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
+Based-Werkzeugs zeigt eine gedämpfte Zeile, der Rest klappt auf; die Ausgabe eines Befehls steht nur aufgeklappt da. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
 Angabe des Agenten im Wortlaut. Eine Mail zeigt vor Allow Konto, Empfänger, Betreff und Text (`ApprovalDetails`), darüber
 „New here“, wenn jemand die zitierte Mail nicht hatte; Allow ist erst frei, wenn die Empfänger geprüft sind (`checked`),
-und eine halbe Sekunde danach. HTML und SVG in einer Antwort erscheinen als Standbild (ohne Skripte, `ArtifactThumb`), ein
-Klick öffnet die Vorschau.
+und eine halbe Sekunde danach. HTML in einer Antwort erscheint als verkleinertes Standbild ohne eigene
+Bildlaufleiste (`ArtifactThumb`), ein Klick öffnet die Vorschau. Zeichnet ein Skript mit, steht zuerst nur die Zeile mit „Show“ da,
+weil Skripte erst in der geöffneten Vorschau laufen; danach zeigt der Chat das Bild, das dort zu sehen war (`chat/stills.ts`).
+
+### Rückfragen im Chat (26.12.2026)
+
+Fragt ein Agent am Server um Erlaubnis (`tools/requests.ts`), steht der Schritt als „Asked for approval“ da, mehrere als eine
+Zeile. Beantwortet wird unter der Antwort (`ChatRequests` in `chat/ChatRequests.tsx`), sobald sie fertig ist; vorher steht dort nur,
+wie viele es sind. Jede Rückfrage ist eine `BasedApproval` mit ihren Einzelheiten. Nur mehrere Seiten für den Papierkorb, der sich
+zurücknehmen lässt, stehen zusammen: Frage, eine Zeile je Seite mit `BasedCheck`, Titel, Ort und „Open“, darunter „Deny all 9“ und
+„Allow all 9“. Ohne Haken bleibt eine Rückfrage offen, die Knöpfe nennen dann die Zahl („Allow 8“). Sie haben keine Tasten, damit ein
+Y nicht viele Seiten trifft. **Ein Klick gilt nur dem, was gerade zu sehen und angehakt ist:** Ab sieben Seiten steht statt der
+Antworten zuerst „Show all 9 to decide“; ändern sich die offenen Rückfragen, nimmt eine Sekunde lang nichts eine Antwort an (Doppelklick);
+ein Haken verfällt, wenn sich seine Rückfrage ändert; Y und D gelten nur einer Freigabe, deren Knöpfe im Bild sind. Wer fragt, steht
+immer da, bei Einzelnem auch, was das Erlauben auslöst. Endgültig löschen, senden und teilen gibt es nur einzeln. Titel und Ziel kommen aus dem Record, nie aus
+dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`revision`). Danach steht je Ergebnis eine Zeile
+(„Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.
+Der Verlauf rollt über die ganze Breite der Fläche; die Bildlaufleiste liegt an ihrem Rand, nicht mitten im Fenster.
 
 ### Unterbrochen und gescheitert (24.12.2026)
 

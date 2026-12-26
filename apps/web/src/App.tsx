@@ -771,7 +771,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       <ReportProblemDialog onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
       <PageUndo client={client} onOpenPage={openPage} />
       <CopyNote />
-      {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
+      {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage}
+        onImported={welcome ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); } : undefined} /> : null}
       {filingOpen && !isGuest() ? <IdeaFilingHost client={client} /> : null}
       {pick ? <QuickFind client={client} titles={state.titles} outline={state.outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
       {quickFind ? <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}

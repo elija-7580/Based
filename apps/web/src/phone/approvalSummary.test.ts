@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { expect, it } from "vitest";
-import { approvalSummary } from "./approvalSummary.js";
+import { approvalSummary, newPageSummary, readablePreview } from "./approvalSummary.js";
 
 it("shows every recipient, the subject and the start of the mail", () => {
   expect(approvalSummary({ to: ["a@example.invalid", { email: "b@example.invalid" }], bcc: "c@example.invalid", subject: "January", body: " Hello \nthere", account_id: "x1" })).toEqual({
@@ -44,4 +44,23 @@ it("shows only what a mail really carries, the quoted mail and its new readers i
 it("keeps the lines of a command and names the zone of a time that brings its own", () => {
   expect(approvalSummary({ command: "npm test\nrm -rf build" }).fields).toEqual([{ label: "Command", value: "npm test\nrm -rf build" }]);
   expect(approvalSummary({ start: "2027-01-14T10:00+05:00" }).fields[0]!.value).toMatch(/2027, \d\d:\d\d \S+$/);
+});
+
+it("says what a dry run would change in words", () => {
+  expect(readablePreview([
+    "+ page: “Trip plan”", "+ text: “Boxes” — on “Trip plan”", "+ divider — on “Trip plan”", "− page: “Old” (to trash)", "− text: “Gone” — on “Launch”",
+    "~ text: “a” → “b” — on “Launch”", "~ moved text: “c” — on “Launch”", "~ text: “d” (properties) — on “Launch”", "… 3 more block changes",
+  ].join("\n")).split("\n")).toEqual([
+    "New page “Trip plan”", "Adds “Boxes” on “Trip plan”", "Adds a divider on “Trip plan”", "Moves the page “Old” to the Trash", "Deletes “Gone” on “Launch”",
+    "Changes “a” to “b” on “Launch”", "Moves “c” on “Launch”", "Changes how “d” looks or is filed on “Launch”", "… 3 more block changes",
+  ]);
+});
+
+it("says where a new page goes and what it holds", () => {
+  const titleOf = (id: string) => ({ p1: "Launch plan" } as Record<string, string>)[id];
+  expect(newPageSummary({ title: "Packing list", markdown: "Boxes\n", parent: "p1" }, titleOf)).toEqual({ fields: [{ label: "In", value: "Launch plan" }], body: "Boxes" });
+  expect(newPageSummary({ title: "Packing list" }, titleOf)).toEqual({ fields: [{ label: "In", value: "Private" }] });
+  expect(newPageSummary({ after: "p1" }, titleOf)!.fields).toEqual([{ label: "Place", value: "Next to Launch plan" }]);
+  expect(newPageSummary({ parent: "gone" }, titleOf)!.fields[0]!.value).toBe("a page that can’t be found");
+  expect(newPageSummary({ template: "tasks" }, titleOf)).toBeUndefined();
 });

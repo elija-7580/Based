@@ -2,9 +2,10 @@
 import { cardKeys } from "../cardKeys.js";
 import { memo, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { defaultRangeExtractor, useVirtualizer } from "@tanstack/react-virtual";
-import { completionOf, dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
+import { dbops, deleteRows, isCompleted, isTaskTracker, plainText, propertyOf, setCompleted, sortByHand, valueCase, type Completion, type DateValue, type Block, type DatabaseView, type PropertySchema, type QueryResult } from "@based/core";
 import { CellView, Check } from "../cells/CellView.js";
-import { CellEditor, isEditable } from "../cells/CellEditor.js";
+import { CellEditor } from "../cells/CellEditor.js";
+import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { InlineView, PhoneRows, TypeToEdit, useDB } from "../context.js";
 import { dueLabel } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
@@ -49,7 +50,7 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
   groupID: string | null; drag: DragRow; drop: string | undefined; onEdit: EditProp | undefined;
   onTool: ((row: Block, tool: RowTool) => void) | undefined;
 }) {
-  const { db, onOpenPage } = useDB();
+  const { store, db, onOpenPage } = useDB();
   const title = propertyOf(db, "title") ?? db.properties.find((p) => p.type === "title")!;
   const done = task ? isCompleted(row, task.completion) : false;
   const status = task ? valueCase(row.values?.[task.completion.property.id])?.[1] : undefined;
@@ -74,7 +75,7 @@ const ListRow = memo(function ListRow({ row, props, agent, icons, onMenu, groupI
       <button type="button" className="dbui-list-title" aria-description={picked ? "Selected" : undefined} onClick={() => onOpenPage?.(row.id)}>{icons && (!task || emojiOf(row)) && <RowIcon row={row} />}<CellView row={row} prop={title} /></button>
       {due && <span className="dbui-list-due" data-tone={done ? undefined : due.tone} title={task!.due!.name}>{due.text}</span>}
       {fields.length > 0 && <span className="dbui-list-props">
-        {fields.map((p) => onEdit && isEditable(p.type) ? (
+        {fields.map((p) => onEdit && p.type !== "checkbox" && canEdit(store, db, p) ? (
           // Ein Klick oder Enter auf ein Feld öffnet dessen Editor, ohne die Seite zu öffnen.
           <span key={p.id} className="dbui-list-prop editable" data-type={p.type} title={`Edit ${p.name}`} role="button" tabIndex={0} aria-label={`Edit ${p.name}`} data-prop-id={p.id}
             onClick={(e) => { e.stopPropagation(); onEdit(row, p, e.currentTarget); }}
@@ -171,7 +172,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   const stacked = useContext(PhoneRows);
   const { store, db, engine, locked, scope, isAgentEdit, onOpenPage } = useDB();
   const props = useMemo(() => cardProperties(view, db), [view, db]);
-  const { items, toggle } = useGroups(result, locked);
+  const { items, toggle } = useGroups(result, locked || hasAppRows(store, db));
   const { menu, setMenu, onMenu } = useMenus();
   const addRow = useAddRow(view);
   const gp = groupProperty(db, view);
@@ -179,7 +180,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
   const wrap = useRef<HTMLDivElement>(null);
   const [note, setNote] = useState<NoteAction | null>(null);
   const undo = (text: string): NoteAction => ({ text, label: "Undo", run: () => store.undo() });
-  const drag = useRowDrag({ store, view, group: gp, locked, axis: "y", touch: stacked, onSorted: (rowID, drop) => {
+  const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "y", touch: stacked, onSorted: (rowID, drop) => {
     // Die Sortierung der Ansicht bestimmt den Platz. Statt still zurückzuspringen, sagt die Liste das und bietet den Wechsel an.
     const by = view.sorts!.map((s) => propertyOf(db, s.propertyID)?.name).filter(Boolean).join(" and ");
     setNote({ text: by ? `Sorted by ${by}` : "This view is sorted", label: "Sort by hand", run: () => {
@@ -190,7 +191,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
       sortByHand(store, view.id, order);
     } });
   } });
-  const completion = useMemo(() => (stacked ? completionOf(db) : undefined), [stacked, db]);
+  const completion = useMemo(() => (stacked ? checkable(store, db) : undefined), [stacked, store, db]);
   const [editing, setEditing] = useState<{ rowID: string; propID: string; anchor: Anchor } | null>(null);
   const onEdit = useMemo<EditProp | undefined>(() => (locked ? undefined : (row, prop, el) => setEditing({ rowID: row.id, propID: prop.id, anchor: el })), [locked]);
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
@@ -212,7 +213,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     if (!row) return undefined;
     if (locked) return {};
     const done = completion ? isCompleted(row, completion) : false;
-    const day = props.find((p) => p.type === "date");
+    const day = props.find((p) => p.type === "date" && canEdit(store, db, p));
     return {
       left: completion
         ? { label: done ? "Reopen" : "Complete", tone: done ? "plain" : "done", leaves: !!view.filter?.items.length || !!view.groupBy, run: () => complete.current(row, !done, false) }
@@ -248,7 +249,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     if (returnFocus) requestAnimationFrame(() => [...(wrap.current?.querySelectorAll<HTMLElement>(".dbui-list-title") ?? [])].at(-1)?.focus());
   };
   tool.current = (row, t) => {
-    if (t === "duplicate") { dbops.duplicateRows(store, [row.id]); return; }
+    if (t === "duplicate") { if (hasAppRows(store, db)) return; dbops.duplicateRows(store, [row.id]); return; }
     const order = result.rows.map((r) => r.id);
     const k = order.indexOf(row.id);
     const next = order[k + 1] ?? order[k - 1];
@@ -264,7 +265,7 @@ export function ListLayout({ view, result, search }: { view: DatabaseView; resul
     pick.clear();
     if (n) setNote(undo(completedNote(n)));
   };
-  const pick = useRowPick(order, !locked && !stacked, completionOf(db) ? markDone : undefined);
+  const pick = useRowPick(order, !locked && !stacked, checkable(store, db) ? markDone : undefined);
   return (
     <div className="dbui-list-wrap" ref={wrap} {...pick.props} data-row-entry-start={startEntry ? "" : undefined}>
       {pick.ids.length ? <SelectionBar ids={pick.ids} onClear={pick.clear} onDeleted={setDeleted} onDone={markDone} /> : null}
@@ -315,7 +316,7 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
     return () => ro.disconnect();
   }, []);
   const columns = galleryColumns(width, view.cardSize);
-  const { items, toggle } = useGroups(result, locked, columns);
+  const { items, toggle } = useGroups(result, locked || hasAppRows(store, db), columns);
   const { menu, setMenu, onMenu } = useMenus();
   const [editing, setEditing] = useState<{ rowID: string; anchor: Anchor } | null>(null);
   const addRow = useAddRow(view);
@@ -323,8 +324,8 @@ export function GalleryLayout({ view, result, search }: { view: DatabaseView; re
   const menuRow = menu ? store.blocks.get(menu.rowID) : undefined;
   const editRow = editing ? store.blocks.get(editing.rowID) : undefined;
   const title = db.properties.find((p) => p.type === "title") ?? { id: "title", name: "Name", type: "title" };
-  const drag = useRowDrag({ store, view, group: gp, locked, axis: "x", touch: phone });
-  useRowGestures(outer, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked ? {}
+  const drag = useRowDrag({ store, view, group: gp, locked: locked || !!gp && isAppProperty(store, db, gp.id), axis: "x", touch: phone });
+  useRowGestures(outer, phone ? { row: ".dbui-card[data-row-id]", ghost: "dbui-root", free: true, at: (el) => (locked || gp && isAppProperty(store, db, gp.id) ? {}
     : { lift: () => drag.lift(el.dataset.rowId!, el.dataset.groupId ?? null, outer.current) }) } : undefined);
   return (
     <div className="dbui-gallery-wrap" ref={outer} onKeyDown={cardKeys}>

@@ -16,6 +16,7 @@ import { useDismissed } from "../home/hooks.js";
 import { ago } from "../home/WorkStage.js";
 import { routeIcon } from "../components/TabBar.js";
 import { nativeRows, nativeScreens, nativeTone, pageLead, symbolLead, useNativePart, type NativeRow, type NativeSection } from "../mobile/nativeScreens.js";
+import { plainLine } from "../shell/format.js";
 import type { Route } from "../shell/router.js";
 import { openPhoneAsk, questionOnly } from "./phoneEvents.js";
 import { PHONE_CREATE } from "./phoneNew.js";
@@ -58,8 +59,6 @@ export function answers(snap: AgentSnapshot | undefined, now: number, dismissed:
 /** Eine Angabe nur, wenn es sie gibt. */
 const given = <K extends string>(key: K, value: string | undefined) => (value ? { [key]: value } : {}) as Partial<Record<K, string>>;
 
-const plain = (markdown: string) => markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();
-
 // The keyboard can reach a card that is cut off at the edge: bring it in whole. A tap moves nothing.
 const showFocused = (e: { target: Element }) => {
   if (e.target.matches(":focus-visible")) e.target.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -93,7 +92,7 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
     // Was gerade läuft und was fertig ist, gehört zusammen: beides hat man einem Agenten gesagt.
     ...section("answers", running.length ? "With your agents" : "Answers", [
       ...running.slice(0, 3).map((it) => rows.row({ id: it.key, title: questionOnly(it.title), detail: agentName(it), end: homeItemTime(it, now), lead: { state: "running" } }, () => onItem(it))),
-      ...answered.map((a) => rows.row({ id: "answer:" + a.id, title: questionOnly(a.card.input), detail: plain(a.card.answer!), lead: symbolLead("chat"), ...given("end", seen(a.at)) }, () => openPhoneAsk(a.id))),
+      ...answered.map((a) => rows.row({ id: "answer:" + a.id, title: questionOnly(a.card.input), detail: plainLine(a.card.answer!), lead: symbolLead("chat"), ...given("end", seen(a.at)) }, () => openPhoneAsk(a.id))),
     ]),
     ...section("today", "Today", [
       ...today.slice(0, 4).map((it) => rows.row({ id: it.key, title: it.title, ...given("end", when(it)), ...(it.group === "overdue" ? { tone: "danger" as const } : {}),
@@ -119,7 +118,7 @@ export function PhoneStart({ name, pages, snap, items, now, ai, approvals, onOpe
       {pages.slice(0, 6).map((p) => <BasedJumpCard key={p.id} icon={p.tile} title={p.title} end={seen(p.at)} onClick={() => onOpenPage(p.id)} />)}
       {onStart ? <BasedJumpCard icon={<Icon name="edit" size={20} />} title="Start writing" onClick={onStart} /> : null}</div></section> : null}
     {answered.length ? <section data-testid="phone-answers"><h2>Answers</h2><div className="phone-group">{answered.map((a) =>
-      <BasedPhoneRow key={a.id} lead={<Icon name="chat" size={20} />} title={questionOnly(a.card.input)} detail={plain(a.card.answer!)}
+      <BasedPhoneRow key={a.id} lead={<Icon name="chat" size={20} />} title={questionOnly(a.card.input)} detail={plainLine(a.card.answer!)}
         end={seen(a.at)} onClick={() => openPhoneAsk(a.id)} />)}</div></section> : null}
     {running.length ? <section data-testid="phone-running"><h2>Running</h2><div className="phone-group">{running.slice(0, 3).map((it) =>
       <BasedPhoneRow key={it.key} lead={<StatusCircle state="running" size={24} />} title={questionOnly(it.title)} detail={agentName(it)} end={homeItemTime(it, now)} onClick={() => onItem(it)} />)}</div></section> : null}

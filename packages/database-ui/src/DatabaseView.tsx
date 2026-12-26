@@ -8,6 +8,7 @@ import {
   addRow, addRowOnDay, addTemplate, addView, calendarDateProperty, calendarEndProperty, dbops, plainText, today, setDatabaseTitle, viewsForBlock,
   type Block, type DatabaseView as View, type WorkspaceStore, type FilterGroup,
 } from "@based/core";
+import { hasAppRows } from "./logic/appRows.js";
 import { DBContext, INLINE_PAGE_SIZE, ClearSearch, RowNoun, TypeToEdit, InlineView, PhoneRows, ShellSlots, useDatabaseContext, useDB, type Assignable, type DatabaseSource, type FileHost, type FormRenderProps, type MentionHost, type RelationSource, type RowActions } from "./context.js";
 import { countConditions, describeCondition, topConditions } from "./logic/filters.js";
 import { openModeOf, parsePeek, peekPosition, peekShortcut, restorePeek, rowOrder, serializePeek, type OpenMode, type PeekState } from "./logic/peek.js";
@@ -344,7 +345,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
   const showsRows = view.type !== "dashboard";
   const isForm = view.type === "form";
   useImperativeHandle(createRowRef, () => () => {
-    if (locked || !showsRows || isForm) return false;
+    if (locked || !showsRows || isForm || hasAppRows(store, db)) return false;
     setSearch("");
     setSearching(false);
     onNew();
@@ -381,7 +382,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
             onBlur={() => { if (!search) setSearching(false); }} onKeyDown={(e) => { if (e.key === "Escape") { setSearch(""); setSearching(false); } }} />
         : <button type="button" className="dbui-icon-btn" aria-label="Search" {...toolKey("L", "Search")} onClick={() => setSearching(true)}><Icon name="search" size={14} /></button>)}
       <button type="button" className="dbui-icon-btn" aria-label="View settings" onClick={(e) => setSettings(e.currentTarget)}><Icon name="settings" size={14} /></button>
-      {!locked && showsRows && !isForm && (
+      {!locked && showsRows && !isForm && !hasAppRows(store, db) && (
         <span className="dbui-split">
           <button type="button" className="dbui-chip primary" {...toolKey("N", "New")} onClick={() => onNew()}>New</button>
           <button type="button" className="dbui-chip primary dbui-split-more" aria-label="New page templates" aria-haspopup="menu" onClick={(e) => setTemplates(e.currentTarget)}><Icon name="chevronDown" size={14} /></button>

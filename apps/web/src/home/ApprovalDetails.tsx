@@ -51,15 +51,15 @@ const fieldName = (key: string, pages: readonly string[] | undefined) =>
   pages && (key === "id" || key === "ids") ? (pages.length === 1 ? "page" : `${pages.length} pages`) : key.replace(/_/g, " ").replace(/ ids?$/, "");
 
 export interface DetailRow { key: string; label: string; values: string[]; /** Kennung, die `values` in Worten sagt. */ raw?: string; /** Seiten hinter `values`, mit ihrem Platz und dem, was in ihnen liegt. */ pages?: AskedPage[] }
-interface AskedPage { id: string; title: string; path: string; inside: number }
+interface AskedPage { id: string; title: string; /** Fehlt, wenn der Platz hier nicht bekannt ist (Zeile einer Datenbank, Papierkorb). */ path?: string; inside: number }
 
 /** Wo die Seiten liegen und wie viele darunter hängen: „Trash“ nimmt sie alle mit. */
-function askedPages(value: unknown, titles: readonly string[]): AskedPage[] {
+export function askedPages(value: unknown, titles: readonly string[]): AskedPage[] {
   const state = editorClient()?.getState(), outline = state?.outline;
   const count = (id: string, depth = 0): number => (depth > 50 ? 0 : (outline?.children[id] ?? []).reduce((n, c) => n + 1 + count(c, depth + 1), 0));
   return (Array.isArray(value) ? value : [value]).map((id: string, i) => ({
     id, title: titles[i] ?? id, inside: count(id),
-    path: outline ? ancestorsInOutline(outline, id).map((p) => state?.titles.get(p)?.trim() || "Untitled").join(" / ") : "",
+    ...(outline?.nodes[id] ? { path: ancestorsInOutline(outline, id).map((p) => state?.titles.get(p)?.trim() || "Untitled").join(" / ") } : {}),
   }));
 }
 
@@ -137,7 +137,7 @@ export function ApprovalDetails({ input, envelope, mail }: { input: unknown; env
       <dt className="t-meta">{r.label}</dt>
       {r.pages ? r.pages.map((p) => <dd key={p.id} className="t-ui" data-testid="approval-page">
         <BasedObjectLink href={`#page-${p.id}`} label={p.title} />
-        <span className="t-desc approval-where">{[p.path ? `In ${p.path}` : "Top level", p.inside ? `${p.inside} ${p.inside === 1 ? "page" : "pages"} inside` : ""].filter(Boolean).join(" · ")}</span>
+        <span className="t-desc approval-where">{[p.path ? `In ${p.path}` : p.path === "" ? "Top level" : "", p.inside ? `${p.inside} ${p.inside === 1 ? "page" : "pages"} inside` : ""].filter(Boolean).join(" · ")}</span>
         {excerpt ? <span className="t-desc approval-excerpt">{excerpt}</span> : null}
       </dd>) : r.values.map((value, i) => <dd key={i} className="t-ui" title={r.raw}>{value}</dd>)}
     </div>)}

@@ -6,10 +6,11 @@
 // schickt sie an die Hülle (`renderSystemList`, apps/web/src/mobile/NativeList.tsx).
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  addMonths, addRowOnDay, cellText, completionOf, deleteRows, duplicateRow, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToGroup, pv, setCompleted, setTaskRepeat, setValue,
+  addMonths, addRowOnDay, cellText, deleteRows, duplicateRow, formatDateShort, formatDay, formatValue, isCompleted, moveRow, moveRowToGroup, pv, setCompleted, setTaskRepeat, setValue,
   spanLabel, startOfMonth, TASK_REPEATS, TIMELINE_SCALES, timelineRange, timelineTicks, updateView, valueCase, values, ymdOf,
   type Block, type Database, type DatabaseView, type DateValue, type PropertySchema, type QueryEngine, type QueryResult, type RowSpan, type TaskRepeat, type TimelineScale,
 } from "@based/core";
+import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import type { CircleState } from "@based/ui";
 import { RowNoun, ShellSlots, useDB } from "../context.js";
 import { circleOfOption } from "../ui.js";
@@ -127,6 +128,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const noun = useContext(RowNoun) ?? ["page", "pages"];
   const result = useQuery(view, search);
   const addRow = useAddRow(view);
+  const appRows = hasAppRows(store, db);
   // Wer sucht, will alle Treffer sehen und nicht die eines Tages.
   const layout: SystemListProps["layout"] = view.type === "board" || view.type === "gallery" || view.type === "timeline" ? view.type as "board" | "gallery" | "timeline" : view.type === "calendar" && !search ? "calendar" : "list";
   const dated = layout === "calendar" || layout === "timeline";
@@ -149,7 +151,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const undoable = (text: string) => setNote({ text, label: "Undo", run: () => { store.undo(); setNote(undefined); } });
 
   const props = useMemo(() => cardProperties(view, db), [view, db]);
-  const completion = useMemo(() => completionOf(db), [db]);
+  const completion = useMemo(() => checkable(store, db), [store, db]);
   const group = groupProperty(db, view);
   const date = dated ? spans.dateProp : props.find((p) => p.type === "date");
   const filtered = !!scoped(view, scope).filter?.items.length || !!view.groupBy;
@@ -171,7 +173,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     const span = dated ? spans.byID.get(row.id) : undefined, cover = layout === "gallery" ? cardCover(store, db, view, row) : undefined;
     const icon = row.props?.icon, emoji = typeof icon === "string" ? icon : icon?.emoji;
     const can = rowCommands(store, db, row, locked);
-    const dates = locked ? [] : db.properties.filter((p) => p.type === "date").sort((a, b) => Number(b.id === date?.id) - Number(a.id === date?.id)).slice(0, 2);
+    const dates = locked ? [] : db.properties.filter((p) => p.type === "date" && canEdit(store, db, p)).sort((a, b) => Number(b.id === date?.id) - Number(a.id === date?.id)).slice(0, 2);
     const commands: SystemCommand[] = locked ? [] : [
       ...(completion ? [{ id: "check", label: done ? "Reopen" : "Complete", edge: "trailing" as const, ...(filtered ? { leaves: true as const } : {}), run: () => check(row.id, !done, false) }] : []),
       ...dates.map((p, i): SystemCommand => {
@@ -189,7 +191,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     // Was jedes Objekt kann (verknüpfen, Link kopieren …), steht gesammelt: Das Menü bleibt kurz, „Delete“ in Sicht.
     if (shared.length > 2) commands.push({ id: "more", label: "More", choices: shared.map((a, i) => ({ id: String(i), label: a.label, on: false })), run: (i) => shared[Number(i)]?.run() });
     else commands.push(...shared.map((a, i): SystemCommand => ({ id: "shared:" + i, label: a.label, run: a.run })));
-    if (!locked) commands.push({ id: "duplicate", label: "Duplicate", run: () => { duplicateRow(store, row.id); } },
+    if (!locked) commands.push(...(appRows ? [] : [{ id: "duplicate", label: "Duplicate", run: () => { duplicateRow(store, row.id); } }]),
       { id: "delete", label: "Delete", danger: true, leaves: true, ...(completion ? {} : { edge: "trailing" as const }), run: () => { deleteRows(store, [row.id]); undoable("Deleted"); } });
     return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when && completion ? { due: dueLabel(when, date) } : {}), ...(span ? spanned(span) : {}),
       ...(cover && Object.values(cover)[0] ? { cover: cover as NonNullable<SystemRow["cover"]> } : {}), ...(done === undefined ? {} : { done }), commands };
@@ -249,7 +251,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     tools: layout === "timeline" ? [{ id: "scale", label: "Zoom", icon: "timeline", on: false, choices: TIMELINE_SCALES.map((s) => ({ id: s, label: SCALE_LABELS[s], on: s === scale })), run: rescale }, ...tools] : tools,
     ...(layout === "calendar" ? { month: { day, today, weekStart, marks, onDay: setPicked, onMonth: setMonth } } : {}), ...(axis ? { axis } : {}),
     ...(layout === "gallery" ? { cards: view.cardSize === "small" || view.cardSize === "large" ? view.cardSize : "medium" } : {}),
-    more, locked, note, entry, count: result.rows.length, searching: search !== "",
+    more, locked: locked || appRows, note, entry, count: result.rows.length, searching: search !== "",
     sortable: !locked && !dated && !view.sorts?.length && !search,
     onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => check(id, done, true),
     onToggle: (id) => setClosed((s) => { const next = new Set(s); if (!next.delete(id)) next.add(id); return next; }),
@@ -266,7 +268,9 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     },
     onMove: (rowID, to, groupID) => {
       const from = result.groups?.find((g) => g.rows.some((r) => r.id === rowID))?.id;
-      if (group && groupID !== null && from !== undefined && from !== groupID) moveRowToGroup(store, rowID, group.id, from, groupID, view.sorts?.length ? undefined : to);
+      const across = group && groupID !== null && from !== undefined && from !== groupID;
+      if (across && isAppProperty(store, db, group.id)) return;
+      if (across) moveRowToGroup(store, rowID, group.id, from, groupID, view.sorts?.length ? undefined : to);
       else if (to && !view.sorts?.length) moveRow(store, rowID, to);
     },
     onMore: () => setLimit((n) => n + PAGE),

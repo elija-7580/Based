@@ -4,6 +4,7 @@
 // Quellen des Objekt-Verzeichnisses (Etappe 3, 12.12.2026): je Art eine, aus den Daten, die die Bereiche schon
 // lesen (Worker-Abfragen, Mail-Server). Seiten und Aufgaben-Zeilen sucht das Seitenverzeichnis, darum fehlen sie hier.
 import { aiEnabled } from "./ai.js";
+import { plainLine } from "./format.js";
 import type { CallListItem } from "../worker/calls.js";
 import type { StoreClient } from "../worker/client.js";
 import type { CustomersOverview } from "../worker/customers.js";
@@ -64,7 +65,9 @@ export function registerBuiltinObjectSources(client: StoreClient): () => void {
       type: "run",
       // Ohne Suchwort die neuesten Läufe aus dem Schnappschuss; mit Suchwort die ganze Geschichte (F15)
       list: async () => (await agents()).runs.map((r) => ({ id: r.id, title: r.data.title || r.name, detail: day(r.updatedAt) })),
-      search: async (q) => (await client.agents<Array<{ id: string; title: string; updatedAt: number }>>({ op: "searchRuns", q, limit: 8 })).map((r) => ({ id: r.id, title: r.title, detail: day(r.updatedAt) })),
+      search: async (q) => (await client.agents<Array<{ id: string; title: string; updatedAt: number; result?: string }>>({ op: "searchRuns", q, limit: 8 }))
+        // Zeile und Lauf heißen oft gleich: Beim Lauf steht, was herauskam (Astra, 25.12.2026).
+        .map((r) => ({ id: r.id, title: r.title, detail: [r.result && plainLine(r.result), day(r.updatedAt)].filter(Boolean).join(" · ") })),
     }),
     registerObjectSource({
       type: "event",

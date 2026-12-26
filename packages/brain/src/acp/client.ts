@@ -17,7 +17,7 @@ export type AcpUpdate =
   | { type: "agentThought"; text: string }
   | { type: "userText"; text: string }
   | { type: "toolCall"; id: string; title: string; kind: string; status: string; input: JSONValue; diffs: AcpDiff[] }
-  | { type: "toolCallUpdate"; id: string; status: string | undefined; title: string | undefined; output: string | undefined; diffs: AcpDiff[] }
+  | { type: "toolCallUpdate"; id: string; status: string | undefined; title: string | undefined; output: string | undefined; diffs: AcpDiff[]; /** Eingabe, die erst nach dem Beginn kommt (Claude Code), mit gekürzten Texten. */ rawInput?: JSONValue }
   | { type: "plan"; entries: { content: string; status: string; priority: string }[] }
   | { type: "usage"; inputTokens: number; outputTokens: number; costUSD: number | undefined }
   | { type: "notice"; text: string }
@@ -117,6 +117,16 @@ function textOf(content: JSONValue | undefined): string | undefined {
   return parts.length > 0 ? parts.join("\n") : undefined;
 }
 
+const BRIEF_MAX = 300;
+/** Zum Lesen am Schritt, nicht zum Ausführen: lange Texte (ganze Seiten, Dateien) stünden sonst doppelt im Verlauf. */
+function brief(v: JSONValue, depth = 0): JSONValue {
+  if (typeof v === "string") return v.length > BRIEF_MAX ? v.slice(0, BRIEF_MAX) + "…" : v;
+  if (v === null || typeof v !== "object") return v;
+  if (depth > 4) return null;
+  if (Array.isArray(v)) return v.slice(0, 20).map((x) => brief(x, depth + 1));
+  return Object.fromEntries(Object.entries(v).slice(0, 40).map(([k, x]) => [k, brief(x, depth + 1)]));
+}
+
 /** `session/update` → `AcpUpdate` (reine Funktion; unbekannte Arten als `other`). */
 export function parseSessionUpdate(params: JSONValue | undefined): AcpUpdate | undefined {
   const u = obj(obj(params)?.update);
@@ -135,7 +145,7 @@ export function parseSessionUpdate(params: JSONValue | undefined): AcpUpdate | u
       return { type: "toolCall", id: s(u.toolCallId) ?? "", title: s(u.title) ?? "tool", kind: s(u.kind) ?? "other", status: s(u.status) ?? "pending", input, diffs: diffsOf(u.content) };
     }
     case "tool_call_update":
-      return { type: "toolCallUpdate", id: s(u.toolCallId) ?? "", status: s(u.status), title: s(u.title), output: textOf(u.content), diffs: diffsOf(u.content) };
+      return { type: "toolCallUpdate", id: s(u.toolCallId) ?? "", status: s(u.status), title: s(u.title), output: textOf(u.content), diffs: diffsOf(u.content), ...(obj(u.rawInput) && Object.keys(obj(u.rawInput)!).length ? { rawInput: brief(u.rawInput!) } : {}) };
     case "plan":
       return {
         type: "plan",

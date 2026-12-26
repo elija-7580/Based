@@ -15,14 +15,17 @@ const heir = (s: Seats) => (s.leaderID === MAIN_AGENT_ID ? s.memberIDs[0] : MAIN
 export const seated = (s: Seats, id: string) => s.leaderID === id || s.memberIDs.includes(id);
 export const isFull = (s: Seats) => s.memberIDs.length >= SQUAD_MEMBERS_MAX;
 
-/** Der neue Stand; dasselbe Objekt, wenn der Zug nichts ändert. `index` zählt in der Reihe vor dem Zug. */
-export function moveSeat(s: Seats, id: string, to: SeatTarget): Seats {
+/**
+ * Der neue Stand; dasselbe Objekt, wenn der Zug nichts ändert. `index` zählt in der Reihe vor dem Zug.
+ * `standIn`: im neuen Squad sitzt der Hauptagent nur als Platzhalter auf der Leitung und tritt ab, sobald sie jemand übernimmt.
+ */
+export function moveSeat(s: Seats, id: string, to: SeatTarget, standIn = false): Seats {
   const from = s.memberIDs.indexOf(id);
   if (to.at === "lead") {
     if (s.leaderID === id) return s;
     const rest = without(s.memberIDs, id);
-    // Der Hauptagent leitet nur, solange niemand anderes da ist: er tritt ab, statt als Mitglied zu bleiben.
-    if (s.leaderID === MAIN_AGENT_ID) return { leaderID: id, memberIDs: rest };
+    // Wer die Leitung abgibt, bleibt Mitglied, auch der Hauptagent (Astra, 26.12.2026, Befund 15).
+    if (standIn && s.leaderID === MAIN_AGENT_ID) return { leaderID: id, memberIDs: rest };
     if (from < 0 && isFull(s)) return s;
     rest.splice(Math.max(0, from), 0, s.leaderID);
     return { leaderID: id, memberIDs: rest };

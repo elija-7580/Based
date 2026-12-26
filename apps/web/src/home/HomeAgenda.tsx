@@ -29,10 +29,12 @@ export function HomeAgenda({ lastMeeting, client, state, onNavigate, day, onDay,
   return <section className="home-agenda" aria-label="Agenda" data-testid="home-agenda">
     <header className="home-agenda-head">
       <h2 className="t-heading">Agenda</h2>
-      {day !== undefined ? <BasedButton label="All days" variant="ghost" onClick={() => onDay(undefined)} /> : null}
+      {/* Ein gewählter Tag tauscht die Wege hinaus gegen den Weg zurück: nebeneinander passen sie nicht in die Spalte. */}
       <nav aria-label="Agenda shortcuts">
-        {commandVisible("calendar") ? <BasedButton label="Calendar" variant="ghost" onClick={() => onNavigate({ name: "calendar" })} /> : null}
-        {commandVisible("calls") ? <BasedButton label="Meetings" variant="ghost" onClick={() => onNavigate({ name: "meetings" })} /> : null}
+        {day !== undefined ? <BasedButton label="All days" variant="ghost" onClick={() => onDay(undefined)} /> : <>
+          {commandVisible("calendar") ? <BasedButton label="Calendar" variant="ghost" onClick={() => onNavigate({ name: "calendar" })} /> : null}
+          {commandVisible("calls") ? <BasedButton label="Meetings" variant="ghost" onClick={() => onNavigate({ name: "meetings" })} /> : null}
+        </>}
       </nav>
     </header>
     <ol className="agenda-strip" aria-label="Next seven days">

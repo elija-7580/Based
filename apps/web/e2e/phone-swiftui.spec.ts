@@ -104,7 +104,7 @@ test("der Eingang: wischen erledigt, eine Anfrage kommt als Blatt", async ({ pag
   await expect.poll(async () => (await bars(page))?.screen).toBe("inbox");
   await expect.poll(async () => (await rowsOf(page, "inbox")).length).toBeGreaterThanOrEqual(2);
   const rows = await rowsOf(page, "inbox"), asked = rows.find((r) => r.title.includes("editorial email"))!, done = rows.find((r) => r.title.includes("January issue"))!;
-  expect(done.actions!.map((a) => [a.label, a.edge])).toEqual([["Done", "trailing"], ["Open", "leading"]]);
+  expect(done.actions!.map((a) => [a.label, a.edge])).toEqual([["Hide", "trailing"], ["Open", "leading"]]);
   await act(page, "inbox", "action", done.id, "done");
   await expect.poll(async () => (await rowsOf(page, "inbox")).some((r) => r.id === done.id)).toBe(false);
   await act(page, "inbox", "tap", asked.id);
@@ -140,7 +140,7 @@ test("Fragen: Erwähnung aus der Hülle, gesendet mit Link, Antwort in Stücken"
   await act(page, "home", "tap", (await rowsOf(page, "home", "answers"))[0]!.id);
   await expect.poll(async () => ((await part(page, "ask"))?.["answer"] as { kind: string }[] | undefined)?.map((b) => b.kind)).toEqual(["text", "item"]);
   const ask = (await part(page, "ask"))!;
-  expect((ask["buttons"] as { label: string }[]).map((b) => b.label)).toEqual(["Save as page", "Continue in chat", "Put away"]);
+  expect((ask["buttons"] as { label: string }[]).map((b) => b.label)).toEqual(["Save as page", "Open in Chat", "Remove from Home"]);
   await expect.poll(async () => ((await part(page, "ask"))?.["sources"] as Row[]).map((r) => r.title)).toEqual(["Launch plan"]);
   await act(page, "ask", "link", "based://page/" + id);
   await expect.poll(async () => (await part(page, "page"))?.title).toBe("Launch plan");

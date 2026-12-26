@@ -191,11 +191,13 @@ stored("8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen
   await expect.poll(async () => (await row.boundingBox())!.width).toBeLessThanOrEqual(46 * 16);
 });
 
-test("11, 12: Woche zeigt sieben Tage, Runs rollt im schmalen Fenster nur nach unten", async ({ page }) => {
+test("11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten", async ({ page }) => {
   await open(page, "light");
   await page.setViewportSize({ width: 900, height: 600 });
   await go(page, "calendar");
-  await expect(page.locator(".cal-day")).toHaveCount(7);
+  // Seit 26.12.2026 (Astra, Befund 44 der Mac-App): schmal stehen drei lesbare Tage da statt sieben mit je einem Buchstaben.
+  await expect(page.locator(".cal-day")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Next 3 days" })).toBeVisible();
   await expect(page.locator(".cal-day").last()).toBeInViewport({ ratio: 1 });
   // Wochentag und Tag stehen ganz da; den Monat nennt die Überschrift.
   expect(await page.locator(".cal-day button, .cal-day button *").evaluateAll((els) => els.filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== "visible").length)).toBe(0);
