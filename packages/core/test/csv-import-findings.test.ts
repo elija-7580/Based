@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Befunde der zweiten Durchsicht am „Markdown & CSV“-Weg; die Nummer steht im Titel. Alle Daten sind erfunden.
+import { statusGroups } from "../src/interop/notion-html.js";
 import { describe, expect, it } from "vitest";
 import { ImportFiles, importNotionItems, MemoryPersistence, WorkspaceStore } from "../src/index.js";
 
@@ -54,5 +55,14 @@ describe("CSV-Durchsicht", () => {
     ];
     expect(load(files("4"), [""]).dbs).toHaveLength(1);
     expect(load(files("9"), [""]).dbs).toHaveLength(2);
+  });
+});
+
+describe("HTML-Export: Statusgruppen", () => {
+  it("„Not done“ und „Incomplete“ gelten nicht als erledigt, eine grüne Option schon", () => {
+    const opts = [["Done", "gray"], ["Not done", "red"], ["Incomplete", "gray"], ["Doing", "gray"], ["Not started", "gray"], ["Ja", "green"]]
+      .map(([name, color]) => ({ id: name!, name: name!, color: color! }));
+    const by = Object.fromEntries(statusGroups(opts as never, "s").map((g) => [g.name, g.optionIDs]));
+    expect(by).toEqual({ "To-do": ["Not done", "Incomplete", "Not started"], "In progress": ["Doing"], Complete: ["Done", "Ja"] });
   });
 });

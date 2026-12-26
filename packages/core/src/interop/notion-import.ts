@@ -17,7 +17,7 @@ import { graphemes, trimSpaces } from "./html.js";
 import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "./importids.js";
 import { decodeCSV, MarkdownImporter, unguardCSVFormula, type MarkdownBlock } from "./markdown.js";
 import { decodeTextBytes, parseDelimited, sniffDelimiter } from "./file-preview.js";
-import { cleanTitle, NotionHTMLImporter, parseNotionNumber } from "./notion-html.js";
+import { STATUS_NEGATED, cleanTitle, NotionHTMLImporter, parseNotionNumber } from "./notion-html.js";
 import { toRichText } from "./runs.js";
 import { extractZip, ImportCancelled, isExportPart, isZip, type ZipLimits } from "./zip.js";
 import { markdownFileName } from "./markdown-export.js";
@@ -1140,8 +1140,6 @@ export function parseRelationCell(raw: string): { title: string; path?: string }
 const STATUS_DONE = ["done", "complete", "completed", "erledigt", "fertig", "closed", "shipped", "abgeschlossen"];
 const STATUS_DOING = ["progress", "doing", "arbeit", "review", "active", "started"];
 
-/** „Not done“, „Incomplete“, „Nicht erledigt“: enthalten ein Wort für erledigt und meinen das Gegenteil. */
-const STATUS_NEGATED = /(^|[^\p{L}])(not|never|nicht)([^\p{L}]|$)|incomplete|unvollst|unerledigt|unfertig/u;
 
 /** Notizen im Markdown-Import. */
 const NOTE_EXT = new Set(["md", "markdown", "txt"]);

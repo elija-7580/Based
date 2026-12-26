@@ -1798,12 +1798,15 @@ export function optionValues(node: HTMLNode): [string, string][] {
   }).filter(([l]) => l !== "");
 }
 
-function statusGroups(opts: NonNullable<PropertySchema["options"]>, salt: string): NonNullable<PropertySchema["statusGroups"]> {
+/** „Not done“, „Incomplete“, „Nicht erledigt“: enthalten ein Wort für erledigt und meinen das Gegenteil. */
+export const STATUS_NEGATED = /(^|[^\p{L}])(not|never|nicht)([^\p{L}]|$)|incomplete|unvollst|unerledigt|unfertig/u;
+export function statusGroups(opts: NonNullable<PropertySchema["options"]>, salt: string): NonNullable<PropertySchema["statusGroups"]> {
   const todo: string[] = [], doing: string[] = [], done: string[] = [];
   for (const o of opts) {
     const n = o.name.toLowerCase();
-    if (o.color === "green" || ["done", "complete", "completed", "erledigt", "fertig", "closed", "shipped", "abgeschlossen"].some((k) => n.includes(k))) done.push(o.id);
-    else if (o.color === "blue" || ["progress", "doing", "arbeit", "review", "active", "started"].some((k) => n.includes(k) && !n.includes("not started"))) doing.push(o.id);
+    const negated = STATUS_NEGATED.test(n);
+    if (o.color === "green" || (!negated && ["done", "complete", "completed", "erledigt", "fertig", "closed", "shipped", "abgeschlossen"].some((k) => n.includes(k)))) done.push(o.id);
+    else if (o.color === "blue" || (!negated && ["progress", "doing", "arbeit", "review", "active", "started"].some((k) => n.includes(k)))) doing.push(o.id);
     else todo.push(o.id);
   }
   return [
