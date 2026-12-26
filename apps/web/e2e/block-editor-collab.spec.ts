@@ -141,3 +141,72 @@ test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+/** Das Konto am Server, wie dieses Gerät es sieht: nur der Name zählt hier. */
+async function signedInAs(page: Page, login: string) {
+  const headers = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "*" };
+  await page.route(/\/account\/v1$/, (r) => r.request().method() === "OPTIONS" ? r.continue() : r.fulfill({ json: { configured: true, login }, headers }));
+  await page.route(/\/members\/v1\/me$/, (r) => r.request().method() === "OPTIONS" ? r.continue() : r.fulfill({ status: 404, json: {}, headers }));
+}
+
+test("Echtzeit: andere stehen mit Namen da, das eigene zweite Gerät mit seinem Gerätenamen", async ({ browser, baseURL, browserName }) => {
+  test.setTimeout(150_000);
+  const port = 20_000 + webPort + 3500 + 5 * test.info().parallelIndex + (browserName === "webkit" ? 100 : 0);
+  const serverURL = `http://127.0.0.1:${port}`;
+  const { proc, dir } = await startServer(port);
+  try {
+    const pages: Page[] = [];
+    for (const login of ["ada@example.com", "grace.hopper@example.com", "ada@example.com"]) {
+      const page = await deviceOn(browser, baseURL!);
+      await signedInAs(page, login);
+      pages.push(page);
+    }
+    const [a, grace, mine] = pages as [Page, Page, Page];
+    await connect(a, serverURL);
+    await a.locator(".tree-header", { hasText: "Private" }).hover();
+    await a.getByRole("button", { name: "New page in Private" }).click();
+    await a.getByLabel("Page title").fill("Garden party");
+    await a.getByLabel("Page title").press("Enter");
+    await a.keyboard.type("Everyone brings one dish and a folding chair.");
+    await a.keyboard.press("Enter");
+    await a.keyboard.type("Music starts at seven, lanterns go up before that.");
+    await a.keyboard.press("Enter");
+    await a.keyboard.type("If it rains we move to the barn.");
+    await expect.poll(() => pulled(serverURL, "to the barn."), { timeout: 20_000 }).toBe(true);
+    await a.reload();
+    for (const page of [grace, mine]) {
+      await connect(page, serverURL);
+      await page.getByRole("treeitem", { name: "Garden party" }).click();
+    }
+    for (const page of pages) await expect(page.getByTestId("block-editor")).toHaveAttribute("data-collab", "", { timeout: 20_000 });
+
+    const device = browserName === "webkit" ? /^Safari on / : /^Chrome on /;
+    const here = a.getByTestId("page-presence"), at = (page: Page, text: string) => page.getByTestId("block-editor").locator("[data-block-id]", { hasText: text }).last();
+    await at(mine, "Music").click();
+    await mine.keyboard.press("End");
+    await at(grace, "Everyone").click();
+    await grace.keyboard.press("Home");
+    await grace.keyboard.press("Shift+End");
+    await expect(here.getByRole("button", { name: "Grace Hopper: show where they are" })).toBeVisible();
+    await expect(here.getByRole("button", { name: device })).toBeVisible();
+    await expect(here.getByRole("button")).toHaveCount(2);
+    // Grace sieht Ada einmal je Gerät, mit Namen
+    await expect(grace.getByTestId("page-presence").locator(":scope > *")).toHaveCount(2);
+    await expect(grace.getByTestId("page-presence").locator(":scope > *").first()).toHaveAccessibleName(/^Ada/);
+
+    if (browserName === "chromium") for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) for (const theme of ["light", "dark"] as const) {
+      await a.setViewportSize({ width, height });
+      await a.emulateMedia({ colorScheme: theme });
+      await here.getByRole("button", { name: device }).click();
+      await here.getByRole("button", { name: /^Grace/ }).click();
+      await a.mouse.move(width / 2, height - 20);
+      await expect(a.locator(".bx2-peer[data-named] .bx2-peer-name", { hasText: "Grace Hopper" })).toBeVisible();
+      await a.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+      await a.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
+      await a.screenshot({ path: `../../docs/design/screens/live-presence-${theme}-${width}.png` });
+    }
+  } finally {
+    proc.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

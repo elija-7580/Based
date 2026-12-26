@@ -285,7 +285,7 @@ export function AstryxKit() {
           <BasedJumpCard tone="sky" title="Reading list" end="2 h" icon={<Icon name="database" size={20} />} onClick={() => undefined} />
         </div>
         <BasedFaces names={["Writer", "Researcher"]} />
-        <BasedPresence peers={[{ id: "1", name: "Ada", color: 3, show: () => undefined }, { id: "2", name: "iPhone", color: 1, show: () => undefined }, { id: "3", name: "Mac", color: 2 }, { id: "4", name: "Grace", color: 4 }, { id: "5", name: "Linus", color: 0 }]} />
+        <BasedPresence peers={[{ id: "1", name: "Mira", color: 3, show: () => undefined }, { id: "2", name: "iPhone", color: 1, show: () => undefined }, { id: "3", name: "Mac", color: 2 }, { id: "4", name: "Noor", color: 4 }, { id: "5", name: "Jonas", color: 0 }]} />
         {/* Nur am Telefon: dort gibt es Leiste, Freigabekarte und Karten (elements.md, „Telefon“). */}
         {phone ? <>
           <Heading level={2}>Phone</Heading>
