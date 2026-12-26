@@ -19,6 +19,7 @@ import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js
 import { appIdentity, checkForUpdates, isMobileShell, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
+import { liveTextOn } from "../../worker/protocol.js";
 import { anyDirtyDraft } from "../../shell/draftGuard.js";
 import { validateSyncForm } from "../../shell/settings.js";
 import { askableAddress, inspectWorkspace, joinTarget } from "../../shell/join.js";
@@ -133,8 +134,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   // Von Hand ins Token-Feld geschrieben: das Feld bleibt dann stehen, auch wenn es ein Kopplungs-Ticket („bdp_…“) ist.
   const [byHand, setByHand] = useState(false);
   const connected = !!saved;
-  // Echtzeit-Text schaltet die Seite „Advanced“; eine neue Verbindung übernimmt, was gespeichert ist.
-  const collab = saved?.collab === true;
+  // Echtzeit-Text schaltet die Seite „Advanced“; eine neue Verbindung übernimmt, was dort gewählt wurde.
+  const liveText = saved?.collab === undefined ? {} : { collab: saved.collab };
   useEffect(() => {
     if (saved) setURL(saved.url);
     setToken("");
@@ -180,7 +181,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     }
     setToken(device.token);
     setURL(device.url);
-    void apply(collab ? { ...device, collab: true } : device);
+    void apply({ ...device, ...liveText });
   };
   const company = useCompanySignIn((device) => { if (device) signedIn(device); });
   // Passwort, Wiederherstellungs-Code, zweiter Faktor und eine offene Firmen-Anmeldung gelten dem Server, für den sie
@@ -243,7 +244,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
           setError("Local server unavailable. Check its status below and try again.");
           return;
         }
-        value = collab ? { ...config, collab: true } : config;
+        value = { ...config, ...liveText };
       }
       if (checking && value) {
         const target = joinTarget(value);
@@ -307,8 +308,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     setError(undefined);
     setURL(r.config.url);
     setToken(r.config.token);
-    const config = collab ? { ...r.config, collab: true } : r.config;
-    void apply(config);
+    void apply({ ...r.config, ...liveText });
   };
   // ADR 0017 A3: im Browser sagen, ob der Speicher vor dem Aufräumen des Browsers geschützt ist (nicht in der Mac-App).
   const keepState = useSyncExternalStore(browserKeep.subscribe, browserKeep.get);
@@ -420,8 +420,8 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
   const status = state.status;
   const saved = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const connected = !!saved;
-  const [collab, setCollab] = useState(saved?.collab === true);
-  useEffect(() => { setCollab(saved?.collab === true); }, [saved]);
+  const [collab, setCollab] = useState(liveTextOn(saved));
+  useEffect(() => { setCollab(liveTextOn(saved)); }, [saved]);
   const [saving, setSaving] = useState(false);
   const [fastStart, setFastStart] = useState(lazyStoreSetting.get());
   const [convert, setConvert] = useState(false);
@@ -440,19 +440,19 @@ function SyncAdvancedSection({ client, state }: SettingsSectionProps) {
       location.reload();
     } finally { setConverting(false); }
   };
-  // BSD-220: Echtzeit-Text (Beta). Gilt für Seiten, die danach geöffnet werden.
+  // BSD-220: Echtzeit-Text. Gilt für Seiten, die danach geöffnet werden.
   const changeCollab = (on: boolean) => {
     const cur = syncConfig.get();
     if (!cur || saving) return;
     setCollab(on);
     setSaving(true);
-    void connectSync(client, { url: cur.url, token: cur.token, ...(on ? { collab: true } : {}) })
-      .catch(() => setCollab(syncConfig.get()?.collab === true))
+    void connectSync(client, { url: cur.url, token: cur.token, collab: on })
+      .catch(() => setCollab(liveTextOn(syncConfig.get())))
       .finally(() => setSaving(false));
   };
   return (
     <Group>
-      {featureVisible("realtimeText") ? <Switch label="Real-time text (beta)" description={connected ? "Merge simultaneous edits to a paragraph across devices. Applies to pages you open next." : "Merges simultaneous edits to a paragraph across devices. Connect a server first."}
+      {featureVisible("realtimeText") ? <Switch label="Real-time text" description={connected ? "Show typing from your other devices as it happens. Applies to pages you open next." : "Shows typing from your other devices as it happens. Connect a server first."}
         value={connected && collab} isDisabled={saving || !connected} onChange={changeCollab} labelPosition="start" labelSpacing="spread" width="100%" /> : null}
       <Row label="Database columns" hint={status.propertyRecords
         ? "Devices can edit different columns simultaneously. Older versions of Based can’t open this workspace."
@@ -550,6 +550,8 @@ function WorkspaceName({ name, onRename, onLost }: { name: string; onRename: (na
   latest.current = { name, value };
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  /** Der zuletzt abgeschickte Name, solange er unterwegs ist. */
+  const sending = useRef<{ text: string }>(undefined);
   // Ein neuer Name von einem anderen Gerät ersetzt nur, was hier niemand gerade ändert. Bis der eigene gespeichert ist,
   // bleibt er stehen: Scheitert das Speichern, steht er noch zum Wiederholen da.
   if (prev !== name) {
@@ -559,13 +561,20 @@ function WorkspaceName({ name, onRename, onLost }: { name: string; onRename: (na
   const commit = () => {
     setFailed(false);
     if (!value.trim() || value.trim() === name) return setValue(name);
+    // Enter und gleich darauf das Verlassen des Feldes: Der Name ist schon unterwegs.
+    if (sending.current?.text === value) return;
     const mine = { text: value, saved: false };
+    sending.current = mine;
     setSent(mine);
     void onRename(value).then(() => {
+      if (sending.current === mine) sending.current = undefined;
       setSent((s) => (s === mine ? { ...mine, saved: true } : s));
       // Unterwegs kam ein anderer Name: Jetzt gilt, was der Arbeitsbereich sagt.
       if (latest.current.value === value && latest.current.name !== name) setValue(latest.current.name);
     }, () => {
+      // Inzwischen ging ein neuerer Name hinaus: Nur der zählt.
+      if (sending.current !== mine) return;
+      sending.current = undefined;
       if (!here.current) return onLost(value.trim());
       // Gescheitert: der getippte Name bleibt stehen, Enter versucht es noch einmal.
       setSent((s) => (s === mine ? undefined : s));

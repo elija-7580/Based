@@ -15,6 +15,22 @@ const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "test-token-0123456789";
 const script = fileURLToPath(new URL("../../server/test/acceptance-server.ts", import.meta.url));
 
+/** Der Schalter in jedem Fenster, hell und dunkel (docs/quality/checklist.md). */
+async function photograph(page: Page, state: "on" | "off") {
+  await page.goto("/#prefs-sync-advanced");
+  await expect(page.getByRole("switch", { name: /Real-time text/ })).toBeChecked({ checked: state === "on" });
+  for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) for (const theme of ["light", "dark"] as const) {
+    await page.setViewportSize({ width, height });
+    await page.emulateMedia({ colorScheme: theme });
+    // Erst nach dem Farbwechsel fotografieren: Übergänge beginnen im nächsten Bild
+    await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+    await page.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
+    await page.screenshot({ path: `../../docs/design/screens/live-text-${state}-${theme}-${width}.png` });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1280, height: 800 });
+}
+
 /** Ein Netz je Gerät: `cut` trennt alles und nimmt nichts Neues an. */
 async function network(target: number) {
   const open = new Set<Socket>();
@@ -41,7 +57,8 @@ const freePort = () => new Promise<number>((done) => {
   const s: Server = createServer().listen(0, "127.0.0.1", () => { const { port } = s.address() as AddressInfo; s.close(() => done(port)); });
 });
 
-test("Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt", async ({ browserName, playwright, baseURL }) => {
+// Ohne Wahl ist Echtzeit-Text an (Elijá, 26.12.2026); ausgeschaltet darf genauso wenig verloren gehen.
+for (const [mode, choice] of [["Voreinstellung", {}], ["Echtzeit-Text aus", { collab: false }]] as const) test(`Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt (${mode})`, async ({ browserName, playwright, baseURL }) => {
   test.setTimeout(150_000);
   const root = mkdtempSync(join(tmpdir(), "based-same-line-"));
   const port = await freePort();
@@ -56,7 +73,7 @@ test("Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt", asyn
       const type: BrowserType = playwright[browserName];
       const ctx = await type.launchPersistentContext(join(root, name), { baseURL: baseURL!, viewport: { width: 1280, height: 820 }, ...(browserName === "chromium" && process.env.BASED_CHROMIUM ? { executablePath: process.env.BASED_CHROMIUM } : {}) });
       contexts.push(ctx);
-      await ctx.addInitScript(([url, token]) => { localStorage.setItem("based.sync", JSON.stringify({ url, token })); }, [net.url, TOKEN]);
+      await ctx.addInitScript((config) => { localStorage.setItem("based.sync", JSON.stringify(config)); }, { url: net.url, token: TOKEN, ...choice });
       const page = ctx.pages()[0] ?? await ctx.newPage();
       await page.goto("/#home");
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30_000 });
@@ -87,6 +104,23 @@ test("Zwei Geräte ändern dieselbe Zeile, eines ohne Netz: beides bleibt", asyn
       await b.page.goto(`/#page-${id}`);
       await expect(line(b.page)).toHaveText("milk", { timeout: 2000 });
     }).toPass({ timeout: 40_000 });
+
+    await photograph(a.page, mode === "Voreinstellung" ? "on" : "off");
+    await a.page.goto(`/#page-${id}`);
+    if (mode === "Voreinstellung") await test.step("Echtzeit-Text ist an, ohne dass ihn jemand eingeschaltet hat", async () => {
+      // A hat die Seite geöffnet, bevor der Server sie kannte: live wird sie beim nächsten Öffnen.
+      await a.page.goto("/#home");
+      await a.page.goto(`/#page-${id}`);
+      for (const { page } of [a, b]) await expect(page.getByTestId("block-editor")).toHaveAttribute("data-collab", "", { timeout: 20_000 });
+    });
+    else for (const { page } of [a, b]) {
+      // Der Schalter zeigt „aus“, und die Seite läuft ohne Echtzeit-Text
+      await page.goto("/#prefs-sync-advanced");
+      await expect(page.getByRole("switch", { name: /Real-time text/ })).not.toBeChecked();
+      await page.goto(`/#page-${id}`);
+      await expect(line(page)).toHaveText("milk");
+      await expect(page.getByTestId("block-editor")).not.toHaveAttribute("data-collab");
+    }
 
     await test.step("Seite bleibt offen", async () => {
       a.net.cut();

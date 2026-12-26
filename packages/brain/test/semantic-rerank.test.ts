@@ -24,6 +24,29 @@ function fakeEmbedder(id = "fake") {
   return e;
 }
 
+describe("Verwandte Seiten in Stücken", () => {
+  it("eine Seite, die sich in einer Pause ändert, steht nur einmal in der Liste; eine gelöschte nicht mehr", () => {
+    const index = new LocalSemanticIndex();
+    const text = (i: number) => chunkTexts([`Reise nach Wien mit dem Zug ${i}`]);
+    for (let i = 0; i < 2000; i++) index.setPage(`p${i}`, "Reise", text(i));
+    const work = index.relatedSteps("p0", 5000, 0);
+    let pauses = 0;
+    for (;;) {
+      const r = work.next();
+      if (r.done) {
+        const ids = r.value.map((h) => h.pageID);
+        expect(pauses).toBeGreaterThan(1);
+        expect(new Set(ids).size).toBe(ids.length);
+        expect([ids.includes("p1"), ids.includes("p1999"), ids.length]).toEqual([true, false, 1998]);
+        return;
+      }
+      pauses += 1;
+      index.setPage("p1", "Reise", text(-pauses));
+      index.removePage("p1999");
+    }
+  });
+});
+
 describe("Neuordnen nach Bedeutung (BSD-231 Teil 3b)", () => {
   it("bester Abschnitt je Seite, Anfrage als query, Abschnitte als passage; Cache spart die zweite Runde", async () => {
     const e = fakeEmbedder();

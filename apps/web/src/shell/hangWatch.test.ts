@@ -71,6 +71,24 @@ describe("Watchdog-Worker im Leerlauf (BSD-655)", () => {
     expect(types()).toEqual(["resume", "pong", "pong", "pause"]);
   });
 
+  it("Drosselung einer sichtbaren Seite (Takte im Sekundenraster) ist kein Hänger, ein einzelner langer Takt schon", async () => {
+    const { ACTIVE_MS, hangMonitor } = await import("./hangs.js");
+    const late = (ms: number) => { skew += ms - 50; vi.advanceTimersByTime(50); };
+    const count = () => hangMonitor.all.length;
+    win.dispatchEvent(new Event("keydown"));
+    const before = count();
+    for (let i = 0; i < 10; i++) late(50);
+    late(485); late(1000); late(1000); // am Mac: alle 30 s erst 435, dann 950 ms
+    expect(count()).toBe(before);
+    late(50);
+    late(1000); late(50);
+    expect(count()).toBe(before + 1);
+    expect(hangMonitor.all.at(-1)).toMatchObject({ ms: 950, source: "main" });
+    late(3000);
+    expect(hangMonitor.all.at(-1)).toMatchObject({ ms: 2950 });
+    vi.advanceTimersByTime(ACTIVE_MS + 200);
+  });
+
   it("verborgen: pause; sichtbar und vorn: resume über wake", () => {
     posted.length = 0;
     win.document.visibilityState = "hidden";

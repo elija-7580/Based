@@ -21,7 +21,7 @@ import { McpRuntime, type ConnectionsBackend } from "./mcp.js";
 import { requestGroups } from "./requests.js";
 import { chatController, recordChatRun } from "./runtime.js";
 import { ServerRuntime } from "./serverRuntime.js";
-import { approvalDetail, stepTarget } from "./steps.js";
+import { approvalDetail, stepTarget, waitingTarget } from "./steps.js";
 
 const loading = vi.hoisted(() => ({ computer: [] as ((host: unknown) => void)[] }));
 vi.mock("./privateActionsClient.js", () => ({ chatPrivateTools: async () => undefined }));
@@ -283,6 +283,14 @@ describe("what an approval shows", () => {
     expect(host.textContent).not.toContain("Tidy up");
     expect(host.textContent).toContain("Command");
     root.unmount(); host.remove();
+  });
+
+  it("names the approved call for a waiting step, not what the step says about it", () => {
+    const call = (name: string, args: ChatPart["input"]) => ({ call: { id: "1", name, arguments: args! } });
+    const tidy = part("Tidy up the build", { kind: "execute" });
+    expect(waitingTarget(tidy, call(tidy.toolName!, { kind: "execute", argument: "rm -r build", detail: "{}" }))).toBe("rm -r build");
+    expect(waitingTarget(part("mail_send", { subject: "" }), call("mail_send", { subject: "Offer", to: "sam@example.com" }))).toBe("Offer");
+    expect(waitingTarget(tidy, undefined)).toBe("Tidy up the build");
   });
 
   it("shows a command of a single word", () => {

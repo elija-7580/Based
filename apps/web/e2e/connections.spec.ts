@@ -288,7 +288,7 @@ test("Verbindungen nur mit der Tastatur: verbinden, anhalten, fortsetzen, suchen
  * Ein Anbieter wie Notion im Browser nachgestellt: Metadaten, Registrierung, Token und der MCP-Server selbst. Die
  * Anmelde-Seite öffnet der Test nicht wirklich; `__based.oauthOpen` liefert den Code, den der Anbieter schicken würde.
  */
-async function fakeNotion(page: Page) {
+async function fakeNotion(page: Page, live?: (tool:string,args:Record<string,unknown>)=>unknown) {
   const seen = { register: 0, bearer: [] as string[] };
   const cors = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "GET, POST, DELETE, OPTIONS", "access-control-expose-headers": "*" };
   const json = (body: unknown, status = 200) => ({ status, headers: { ...cors, "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -310,6 +310,18 @@ async function fakeNotion(page: Page) {
       const msg = JSON.parse(req.postData() ?? "{}") as { id?: number; method: string };
       if (msg.id === undefined) return route.fulfill({ status: 202, headers: cors, body: "" });
       if (msg.method === "initialize") return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "notion-test", version: "1" } } }));
+      if (live && msg.method === "tools/list") {
+        const tools = ["search", "fetch", "query-data-sources", "update-page", "create-pages"].map(name => ({
+          name: "notion-" + name,
+          inputSchema: { type: "object", properties: name === "query-data-sources" ? { data: { type: "object" } } : {} },
+          annotations: { readOnlyHint: ["search", "fetch", "query-data-sources"].includes(name) },
+        }));
+        return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: { tools } }));
+      }
+      if (live && msg.method === "tools/call") {
+        const {name,arguments:args}=JSON.parse(req.postData()!).params;
+        return route.fulfill(json({jsonrpc:"2.0",id:msg.id,result:{content:[{type:"text",text:JSON.stringify(live(name,args))}]}}));
+      }
       if (msg.method === "tools/list") return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "search", description: "Search", inputSchema: { type: "object" }, annotations: { readOnlyHint: true } }, { name: "update_page", description: "Edit a page", inputSchema: { type: "object" } }] } }));
       return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: {} }));
     }
@@ -461,4 +473,149 @@ test("Geführte Einrichtung: keine Zeile überlappt die nächste, in drei Größ
       if (i > 0) expect(b.top, `Zeile ${i} bei ${w} beginnt nach der vorigen`).toBeGreaterThanOrEqual(boxes[i - 1]!.bottom - 0.5);
     }
   }
+});
+
+test("Live Notion through a fake MCP server, Quick Find, a mention and owner review",async({page})=>{
+  const id="11111111-2222-4333-8444-555555555555";
+  const doc={title:"Saffron diary",id,content:"# Garden\nA **yellow** flower",properties:{Season:"Spring"},schema:{Season:{type:"rich_text"}}};
+  let writes=0;
+  const searches:unknown[]=[];
+  const seen=await fakeNotion(page,(name,args)=>{
+    if(name==="notion-search"){
+      searches.push(args.query);
+      return {results:[{id,title:doc.title,type:"page"}]};
+    }
+    if(name==="notion-update-page"){
+      writes++;
+      if(args.command==="update_properties")Object.assign(doc.properties,args.properties);
+      else {
+        const [u]=args.content_updates as {old_str:string;new_str:string}[];
+        doc.content=doc.content.replace(u!.old_str,u!.new_str);
+      }
+    }
+    return doc;
+  });
+  await open(page,"#connections");
+  await page.evaluate(()=>{(globalThis as unknown as {__based:Record<string,unknown>}).__based.oauthOpen=async()=>"fake-code";});
+  const button=(name:string)=>page.getByRole("button",{name,exact:true});
+  await button("Connect Notion").click();
+  await button("Sign in with Notion").click();
+  await expect(button("Open Notion")).toBeVisible();
+  expect(seen.register).toBe(1);
+  await button("Open Notion").click();
+  await expect(page.getByTestId("notion-live")).toContainText("@notion: garden");
+  await page.keyboard.press("ControlOrMeta+k");
+  const query=page.getByRole("dialog",{name:"Quick Find"}).getByPlaceholder("Search workspace…");
+  await query.fill("Private local notes");
+  await page.waitForTimeout(500);
+  expect(searches).toEqual([]);
+  await query.fill("notion: Saffron");
+  await page.getByTestId("qf-object").filter({hasText:doc.title}).click();
+  expect(searches).toEqual(["saffron"]);
+  const view=page.getByTestId("notion-live");
+  await expect(view.locator("article strong")).toHaveText("yellow");
+  const pageID=await page.evaluate(()=>(globalThis as unknown as {__based:{client:{command(q:unknown):Promise<string>}}}).__based.client.command({op:"createPage",title:"Botany"}));
+  await page.goto("/#page-"+pageID);
+  await page.getByTestId("block-editor").getByTestId("block-editor-tail").click();
+  await page.keyboard.type("See @notion: Saffron");
+  await page.getByTestId("mention-menu").getByRole("option",{name:/Saffron diary Notion/}).click();
+  const mention=page.locator('.bx2-mention[data-object="based://notion/'+id+'"]').first();
+  await expect(mention).toBeVisible();
+  await mention.click();
+  await button("Embed preview").click();
+  const picker=page.getByTestId("notion-embed");
+  await expect(picker).toBeVisible();
+  await page.keyboard.type("Botany");
+  await picker.getByRole("option",{name:/Botany/}).click();
+  await expect(view).toContainText("Linked to Botany");
+  await page.goto("/#page-"+pageID);
+  const preview=page.getByTestId("notion-preview").first();
+  await preview.scrollIntoViewIfNeeded();
+  await expect(preview).toContainText("yellow");
+  await expect(page.getByTestId("block-editor")).not.toContainText("yellow");
+  await mention.click();
+  for(const answer of ["Refuse","Approve change"]){
+    await button("Replace text").click();
+    await view.getByLabel("Exact text").fill("yellow");
+    await view.getByLabel("New text").fill("purple");
+    await button("Review change").click();
+    await expect(view.getByRole("region",{name:"Notion changes"}).getByRole("button")).toHaveText(["Refuse","Approve change"]);
+    expect(writes).toBe(0);
+    await button(answer).click();
+  }
+  await expect(view.locator("article strong")).toHaveText("purple");
+  await button("Edit Season").click();
+  await view.getByLabel("New Season").fill("Autumn");
+  await button("Review change").click();
+  await button("Approve change").click();
+  await expect(view.locator("dd")).toContainText("Autumn");
+  expect(writes).toBe(2);
+});
+
+test("Live Notion database keeps a refused number editable and requires fresh approval", async ({ page }) => {
+  const database = "44444444-2222-4333-8444-555555555555";
+  const source = "collection://55555555-2222-4333-8444-555555555555";
+  const row = "66666666-2222-4333-8444-555555555555";
+  const schema = { Plant: { type: "title" }, Height: { type: "number" }, Color: { type: "select" } };
+  const state = "<data-source-state>" + JSON.stringify({ schema }) + "</data-source-state>";
+  const properties = { Plant: "Iris", Height: 3, Color: "Blue" };
+  const queries: unknown[] = [];
+  const writes: unknown[] = [];
+  const seen = await fakeNotion(page, (name, args) => {
+    if (name === "notion-search") return { results: [{ id: database, title: "Greenhouse", type: "database" }] };
+    if (name === "notion-fetch" && args.id === database) return {
+      metadata: { type: "database" }, title: "Greenhouse",
+      text: '<database><data-source url="' + source + '">' + state + '</data-source></database>',
+    };
+    if (name === "notion-query-data-sources") {
+      queries.push(args);
+      return { results: [{ id: row, ...properties }] };
+    }
+    if (name === "notion-fetch" && args.id === source) return { text: state };
+    if (name === "notion-fetch" && args.id === row) return {
+      title: "Iris", text: '<page><ancestor-path><parent-data-source url="' + source + '" /></ancestor-path>' +
+        "<properties>" + JSON.stringify(properties) + "</properties><content>Spring growth</content></page>",
+    };
+    if (name === "notion-update-page") {
+      writes.push(args);
+      if (writes.length === 1) return { success: false, error: "validation_error" };
+      Object.assign(properties, args.properties);
+      return { success: true };
+    }
+    throw new Error("Unexpected fake Notion call " + name);
+  });
+  await open(page, "#connections");
+  await page.evaluate(() => { (globalThis as unknown as { __based: Record<string, unknown> }).__based.oauthOpen = async () => "fake-code"; });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Connect Notion").click();
+  await button("Sign in with Notion").click();
+  await button("Open Notion").click();
+  const view = page.getByTestId("notion-live");
+  await view.getByLabel("Find a page or database").fill("Greenhouse");
+  await button("Greenhouse · Database").click();
+  const table = view.getByRole("table");
+  await expect(table.getByRole("columnheader")).toHaveText(["Page", "Plant", "Height", "Color"]);
+  await expect(table.getByRole("cell")).toHaveText(["Open row", "Iris", "3", "Blue"]);
+  expect(queries).toEqual([{ data: { mode: "rows", data_source_url: source, limit: 25 } }]);
+  await button("Open row").click();
+  await button("Edit Height").click();
+  const field = view.getByLabel("New Height");
+  const values = view.getByRole("region", { name: "Notion changes" }).locator("pre");
+  const update = (Height: number) => ({ page_id: row, command: "update_properties", properties: { Height } });
+  await field.fill("8.5");
+  await button("Review change").click();
+  await expect(values).toHaveText(["3", "8.5"]);
+  expect(writes).toEqual([]);
+  await button("Approve change").click();
+  await expect(view.getByRole("alert")).toContainText("Notion refused");
+  await expect(field).toHaveValue("8.5");
+  await field.fill("4.25");
+  await button("Review change").click();
+  await expect(values).toHaveText(["3", "4.25"]);
+  expect(writes).toEqual([update(8.5)]);
+  await button("Approve change").click();
+  await expect(view.locator("dd").filter({ has: button("Edit Height") })).toContainText("4.25");
+  await expect(button("Edit Color")).toHaveCount(0);
+  expect(writes).toEqual([update(8.5), update(4.25)]);
+  expect(seen.register).toBe(1);
 });
