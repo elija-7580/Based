@@ -154,20 +154,20 @@ function dateValueOf(engine: QueryEngine, db: Database, row: Block, p: PropertyS
  * eintägiger Zeitraum am Ende-Tag. Sonst fehlte im Gantt des Bereichs „Tasks“ jede Aufgabe, die nur ein „Due“ hat –
  * also fast jede (Abnahme 22.12.2026).
  */
-export function rowSpan(engine: QueryEngine, db: Database, row: Block, dateProp: PropertySchema, endProp?: PropertySchema): RowSpan | undefined {
+export function rowSpan(engine: QueryEngine, db: Database, row: Block, dateProp: PropertySchema, endProp?: PropertySchema, dayAt: (at: number) => number = dayOf): RowSpan | undefined {
   const d = dateValueOf(engine, db, row, dateProp);
   const e = endProp && endProp.id !== dateProp.id ? dateValueOf(engine, db, row, endProp) : undefined;
   if (!d || !Number.isFinite(d.start)) {
     if (!e || !Number.isFinite(e.start)) return undefined;
-    const at = e.end ?? e.start, day = dayOf(at);
+    const at = e.end ?? e.start, day = dayAt(at);
     return { row, start: day, end: day, startAt: at, endAt: at, includeTime: e.includeTime };
   }
   let endAt = d.end ?? d.start;
   let includeTime = d.includeTime;
   if (e) { endAt = e.end ?? e.start; includeTime ||= e.includeTime; }
   if (!(endAt >= d.start)) endAt = d.start;
-  const start = dayOf(d.start);
-  let end = dayOf(endAt);
+  const start = dayAt(d.start);
+  let end = endAt === d.start ? start : dayAt(endAt);
   if (includeTime && endAt > d.start && end > start && endAt === dayStart(end)) end -= 1;
   return { row, start, end, startAt: d.start, endAt, includeTime };
 }
@@ -175,8 +175,15 @@ export function rowSpan(engine: QueryEngine, db: Database, row: Block, dateProp:
 /** Zeiträume aller Zeilen in Ergebnis-Reihenfolge, dazu die Zeilen ohne Datum. */
 export function rowSpans(engine: QueryEngine, db: Database, rows: readonly Block[], dateProp: PropertySchema, endProp?: PropertySchema): { dated: RowSpan[]; undated: Block[] } {
   const dated: RowSpan[] = [], undated: Block[] = [];
+  // Viele Zeilen, wenige Tage: jeden Zeitpunkt nur einmal in einen Kalendertag umrechnen.
+  const days = new Map<number, number>();
+  const dayAt = (at: number) => {
+    let day = days.get(at);
+    if (day === undefined) days.set(at, day = dayOf(at));
+    return day;
+  };
   for (const r of rows) {
-    const s = rowSpan(engine, db, r, dateProp, endProp);
+    const s = rowSpan(engine, db, r, dateProp, endProp, dayAt);
     if (s) dated.push(s);
     else undated.push(r);
   }
@@ -301,15 +308,20 @@ export function layoutLanes(spans: readonly RowSpan[], first: number, days: numb
     else used[l]!.fill(1, from, to + 1);
   };
   let laneCount = 0;
+  // Oberste Spur, die an diesem Tag noch frei sein kann: darüber ist alles belegt und muss nicht noch einmal geprüft
+  // werden (sonst wächst der Aufwand mit dem Quadrat der Einträge eines Tages).
+  const open = new Array<number>(days).fill(0);
   const placements: LanePlacement[] = [];
   const perDay = new Array<number>(days).fill(0), hiddenPerDay = new Array<number>(days).fill(0);
   for (const x of items) {
     let lane = 0;
+    for (let d = x.from; d <= x.to; d++) lane = Math.max(lane, open[d]!);
     while (lane < laneCount && !free(lane, x.from, x.to)) lane++;
     if (lane === laneCount) { laneCount++; masks.push(0); if (!small) used.push(new Uint8Array(days)); }
     take(lane, x.from, x.to);
     placements.push({ span: x.s, lane, from: x.from, to: x.to, continuesBefore: x.s.start < first, continuesAfter: x.s.end > last });
     for (let d = x.from; d <= x.to; d++) {
+      while (open[d]! < laneCount && !free(open[d]!, d, d)) open[d]!++;
       perDay[d]!++;
       if (lane >= maxLanes) hiddenPerDay[d]!++;
     }

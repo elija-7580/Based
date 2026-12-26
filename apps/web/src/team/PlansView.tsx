@@ -202,7 +202,7 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const focus = cursor ?? graphStart(cols);
   return (
     <section className="plans" aria-label="Plans" data-testid="team-plans">
-      <ul className="plan-list" role="listbox" aria-label="Plans" ref={list} {...keys.props} data-testid="team-plan-list">
+      <ul className="plan-list" data-has-selected={rows[keys.index] ? "" : undefined} role="listbox" aria-label="Plans" ref={list} {...keys.props} data-testid="team-plan-list">
         {rows.map((r, i) => (
           <li key={r.id} className="plan-row" role="option" aria-selected={i === keys.index} data-status={r.status} onClick={() => { setIndex(i); list.current?.focus(); }}>
             <StatusCircle state={circleOf(r.status)} />

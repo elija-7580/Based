@@ -23,14 +23,21 @@ function chunk<T>(xs: T[], n: number): T[][] {
   return out;
 }
 
-/** Flache Liste für einen Virtualisierer: Gruppenköpfe, Zeilen (oder Kartenreihen), „+ New“. */
-export function flatten(result: QueryResult, opts: FlattenOptions = {}): FlatItem[] {
+/**
+ * Flache Liste für einen Virtualisierer: Gruppenköpfe, Zeilen (oder Kartenreihen), „+ New“. `before`: die vorige Liste.
+ * Was an seiner Stelle gleich geblieben ist, wird übernommen – nach einer geänderten Zelle ist das fast alles.
+ */
+export function flatten(result: QueryResult, opts: FlattenOptions = {}, before: readonly FlatItem[] = []): FlatItem[] {
   const out: FlatItem[] = [];
   const only = typeof opts.newRow === "object" ? opts.newRow.in : undefined;
   const push = (rows: Block[], groupID: string | null) => {
     if (opts.columns && opts.columns > 0) {
       chunk(rows, opts.columns).forEach((rs, i) => out.push({ kind: "cards", key: `c:${groupID ?? ""}:${i}`, rows: rs, groupID }));
-    } else for (const r of rows) out.push({ kind: "row", key: (groupID === null ? "r:" : `r:${groupID}:`) + r.id, row: r, groupID });
+    } else for (const r of rows) {
+      const old = before[out.length];
+      if (old?.kind === "row" && old.groupID === groupID && old.row.id === r.id) out.push(old.row === r ? old : { ...old, row: r });
+      else out.push({ kind: "row", key: (groupID === null ? "r:" : `r:${groupID}:`) + r.id, row: r, groupID });
+    }
     if (opts.newRow === true || (only !== undefined && only === groupID)) out.push({ kind: "new", key: `n:${groupID ?? ""}`, groupID });
   };
   if (!result.groups) {
@@ -102,6 +109,25 @@ export function taskWidths(widths: readonly number[], available: number, min: nu
 /** Hat die Ansicht für eine ihrer Spalten eine gespeicherte Breite? */
 export function hasStoredWidths(view: DatabaseView): boolean {
   return view.properties?.some((p) => p.width !== undefined && p.width > 0) ?? false;
+}
+
+/** Dieselben Elemente an denselben Stellen (Inhalt der Zeilen darf anders sein)? */
+export const sameKeys = (a: readonly FlatItem[], b: readonly FlatItem[]): boolean =>
+  a === b || (a.length === b.length && a.every((it, i) => it === b[i] || it.key === b[i]!.key));
+
+/** Stelle eines Schlüssels in einer langen Liste (die erste, -1 = fehlt). Die Zuordnung entsteht erst bei der ersten Frage. */
+export function lazyIndex<T>(list: readonly T[], keyOf: (item: T) => string | undefined): (key: string) => number {
+  let at: Map<string, number> | undefined;
+  return (key) => {
+    if (!at) {
+      at = new Map();
+      for (let i = 0; i < list.length; i++) {
+        const k = keyOf(list[i]!);
+        if (k !== undefined && !at.has(k)) at.set(k, i);
+      }
+    }
+    return at.get(key) ?? -1;
+  };
 }
 
 /** Index des nächsten Elements der Art `row` in Richtung `dir` (für Pfeiltasten), oder -1. */

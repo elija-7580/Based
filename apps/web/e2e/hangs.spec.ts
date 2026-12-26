@@ -277,6 +277,28 @@ test("Leerlauf: kein Zeitgeber, kein Takt – nach einer Eingabe misst die Kette
   await expect.poll(async () => (await hangs(page)).some((h) => h.source === "main" && h.ms >= 250), { timeout: 5000 }).toBe(true);
 });
 
+test("Ein Stylesheet lädt, während ein Tooltip offen ist: die App bleibt bedienbar (WebKit drehte sich dort endlos)", async ({ page }) => {
+  await ready(page, "home");
+  const button = page.getByRole("button", { name: "Create", exact: true }).first();
+  await button.hover();
+  await expect(page.locator("[popover]:popover-open").first()).toBeVisible();
+  // Wie beim ersten Öffnen mehrerer Bereiche: je ein `<link>`, kurz nacheinander
+  const loaded = await page.evaluate(async () => {
+    let done = 0;
+    for (let i = 0; i < 25; i++) {
+      const link = Object.assign(document.createElement("link"), { rel: "stylesheet", href: URL.createObjectURL(new Blob([`.none-${i} { color: red; }`], { type: "text/css" })) });
+      link.addEventListener("load", () => { done++; });
+      document.head.append(link);
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    return done;
+  });
+  expect(loaded).toBeGreaterThan(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-styles-loading", "");
+  await page.mouse.move(640, 500);
+  await expect(page.locator("[popover]:popover-open")).toHaveCount(0);
+});
+
 test("Checkliste: Abschnitt Hangs in drei Größen, hell und dunkel – im Fenster, ohne waagrechtes Rollen", async ({ page, browserName }) => {
   for (const theme of ["light", "dark"] as const) {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);

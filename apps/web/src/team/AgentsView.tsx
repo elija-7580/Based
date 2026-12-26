@@ -201,7 +201,7 @@ export function AgentsView(p: Props) {
             <BasedEmpty figure={<EmptyDesk area="agents" />} title={agent ? `${agent.name} has no tasks yet` : "No tasks yet"} description="Assign a task and follow its steps here."
               {...(readOnly ? {} : { action: { label: "Assign task", onClick: assign } })} />
           ) : <>
-            <div className="agents-cols t-meta" aria-hidden="true"><span>Task</span>{agent ? null : <span>Agent</span>}<span>When</span></div>
+            <div className="agents-cols t-meta" aria-hidden="true"><span>Task</span>{agent ? null : <span className="agents-cols-agent">Agent</span>}<span>When</span></div>
             <div ref={list} className="agents-groups" role="group" aria-label="Tasks by status" tabIndex={0} data-list-keys="" data-arrow-nav="off" data-testid="team-work" data-one={agent ? "" : undefined}>
               {groups.map((g) => (
                 <section key={g.id} aria-label={g.label} data-native-first={g.id === "needsYou" && g.total && !agent ? "" : undefined}>

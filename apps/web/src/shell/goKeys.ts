@@ -48,24 +48,31 @@ export function goKeyStep(state: GoState, key: string, visible: (id: JumpTarget)
 /** Nimmt das Ziel Text auf, oder hat dort etwas eigene Tasten (Menü, Dialog, Raster, Editor)? Dann schweigt die Hülle. */
 export function ownsPlainKeys(t: EventTarget | null): boolean {
   if (!(t instanceof HTMLElement)) return false;
+  // Zuerst das Ziel, dann erst das ganze Dokument: `modalOpen` geht jedes Element durch, bei einer langen Seite mehrere
+  // Millisekunden – und das lief beim Schreiben für jeden Buchstaben mehrmals.
   // Ein natives <dialog> trägt kein role-Attribut: ohne diese Prüfung hielten N, R, E, A … hinter ihm jeden Bereich in Gang.
-  if (t.closest("dialog") || modalOpen(t.ownerDocument)) return true;
+  return targetOwnsKeys(t) || modalOpen(t.ownerDocument);
+}
+function targetOwnsKeys(t: HTMLElement): boolean {
+  if (t.closest("dialog")) return true;
   if (t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement) return true;
   if (t instanceof HTMLInputElement) return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type);
   // In Tasks schreiben Buchstaben nicht in die Zellen (`typeToEdit` aus): c, /, ?, g, s und W gelten auch auf der Tabelle.
-  if (t.matches("[role=grid]:not([data-editing])") && t.closest("[data-letters=free]")) return ownsPlainKeys(t.parentElement);
+  if (t.matches("[role=grid]:not([data-editing])") && t.closest("[data-letters=free]")) return !!t.parentElement && targetOwnsKeys(t.parentElement);
   // Eine Bereichsliste (data-list-keys) ist kein Menü und kein Zellenraster: dort gelten g, c, / und s weiter.
   // Vom Ziel aus prüfen, nicht per querySelector: geschlossene Astryx-Menüs stehen mit role=menu im DOM.
   return !!t.closest("[role=textbox], [role=searchbox], [role=menu], [role=listbox]:not([data-list-keys]), [role=dialog], [role=grid]:not([data-list-keys]), [role=application], [data-testid=block-editor], [data-plain-keys=off]");
 }
 
+/** Astryx blendet einen geschlossenen Dialog sofort aus und ruft `close()` erst im Effekt danach: so lange zählt er nicht. */
+const shown = (el: Element) => typeof el.checkVisibility !== "function" || el.checkVisibility();
 /**
  * Steht ein modaler Dialog offen? Native <dialog> tragen kein role-Attribut; dann gehören alle Tasten ihm, auch wenn
  * der Fokus nur auf seiner Überschrift steht. Sonst öffnete „c“ hinter dem Dialog Create und „g e“ wechselte den Bereich.
  */
-export function modalOpen(doc: Pick<Document, "querySelector">): boolean {
+export function modalOpen(doc: Pick<Document, "querySelectorAll">): boolean {
   const modal = globalThis.CSS?.supports?.("selector(:modal)") ? "dialog:modal" : "dialog[open]";
-  return !!doc.querySelector(modal + ", [role=dialog][aria-modal=true]");
+  return [...doc.querySelectorAll(modal + ", [role=dialog][aria-modal=true]")].some(shown);
 }
 
 /** So lange nach der ersten Taste erscheint die Anzeige der Folgetasten: wer die Taste kennt, sieht sie nie. */
@@ -98,7 +105,7 @@ export function installGoKeys(win: Window, run: (a: GoAction) => void, visible: 
       && !ownsPlainKeys(e.target.parentElement);
     // Retargeted keyboard events can report a custom element instead of its inner input.
     const origin = e.composedPath()[0] ?? e.target;
-    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || modalOpen(win.document) || (!idleGridJump && (ownsPlainKeys(origin) || (origin !== e.target && ownsPlainKeys(e.target))))) { state = {}; show(undefined); return; }
+    if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.isComposing || (!idleGridJump && (ownsPlainKeys(origin) || (origin !== e.target && ownsPlainKeys(e.target)))) || modalOpen(win.document)) { state = {}; show(undefined); return; }
     if (e.key === "Shift" || (e.repeat && e.key.toLowerCase() === "g")) return;
     const r = goKeyStep(state, e.key.toLowerCase(), visible);
     state = r.state;

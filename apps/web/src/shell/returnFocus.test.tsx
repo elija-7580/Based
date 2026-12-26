@@ -40,3 +40,21 @@ test("nach dem Schließen kommt der Fokus zurück, aber nicht mehr, wenn er inzw
     expect(document.activeElement).toBe(document.body);
   } finally { root.unmount(); opener.remove(); host.remove(); row.remove(); }
 });
+
+test("der Fokus ist zurück, sobald das Feld weg ist, nicht erst mit den nachgelagerten Effekten (Drive in WebKit)", async () => {
+  const opener = document.createElement("button");
+  const host = document.createElement("div");
+  document.body.append(opener, host);
+  const root = createRoot(host);
+  try {
+    opener.focus();
+    flushSync(() => root.render(<Form />));
+    await vi.waitFor(() => expect(document.activeElement?.tagName).toBe("INPUT"), { interval: 5 });
+    // Wie nach dem Speichern: ohne flushSync, die Effekte laufen in einer eigenen Aufgabe danach.
+    const seen = new Promise<Element | null>((resolve) => {
+      new MutationObserver((_, o) => { o.disconnect(); void Promise.resolve().then(() => resolve(document.activeElement)); }).observe(host, { childList: true });
+    });
+    root.render(null);
+    expect(await seen).toBe(opener);
+  } finally { root.unmount(); opener.remove(); host.remove(); }
+});
