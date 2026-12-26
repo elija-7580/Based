@@ -1003,6 +1003,9 @@ Die Pille zeigt die aktive Wahl und ihre Kostenquelle. Im Menü bleibt der Fokus
 Escape schließt und gibt den Fokus zurück. Das Häkchen und die ausgewählte Fläche bleiben bis zur Übernahme stehen.
 Der Stern oder Alt+Eingabe sortiert die Wahl unter Favorites ein, ohne sie zu aktivieren. Ein Abschnitt enthält jeden Eintrag höchstens einmal.
 Die Gruppe über der Liste benennt den Geltungsbereich. In der Chat-Eingabe öffnet Mod+Shift+M das Menü.
+Vor jedem Modell, Abo und jeder KI-App steht das Logo des Anbieters (`ModelLogo`, `ModelName` aus `connections/ConnectionIcon.tsx`, 16 px,
+in Kacheln 20 px), auch am Knopf der Auswahl (`icon`). Es ersetzt nie den Namen; ohne bekanntes Logo bleibt das allgemeine Symbol.
+
 In der Modellwahl ist jeder Abschnitt ein Anbieter, in fester Reihenfolge (Abos, dann Anbieter mit Schlüssel, dann lokale
 und eigene Server); Favoriten stehen darüber. Anbieter ohne Zugang stehen am Ende unter „Not connected“ mit dem Schritt,
 der fehlt („Add an API key…“), und führen zu den Einstellungen. Eine Liste, die erst auf Wunsch geholt wird (Modelle

@@ -50,12 +50,27 @@ import SwiftUI
         return nil
     }
 
-    static func isOwn(_ name: String) -> Bool { own(name) != nil }
+    /// "logo.openai": the logo of a provider, in its own colour whatever the place.
+    private static func logo(_ name: String) -> LogoPaths.Logo? { name.hasPrefix("logo.") ? LogoPaths.all[String(name.dropFirst(5))] : nil }
+
+    static func isOwn(_ name: String) -> Bool { own(name) != nil || logo(name) != nil }
 
     /// Takes on the colour of its place, like a symbol of iOS.
     static func image(_ name: String, _ size: CGFloat = 22) -> UIImage? {
         let key = "\(name) \(size)"
         if let image = held[key] { return image }
+        if let logo = logo(name) {
+            let made = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { renderer in
+                let context = renderer.cgContext
+                // A little air, so a full surface is no heavier than the lines beside it.
+                context.translateBy(x: size / 12, y: size / 12)
+                context.scaleBy(x: size / 24 * 5 / 6, y: size / 24 * 5 / 6)
+                context.addPath(Strokes.path(logo.path))
+                context.fillPath(using: logo.evenOdd ? .evenOdd : .winding)
+            }.withTintColor(logo.color.map { UIColor(red: CGFloat($0 >> 16 & 0xFF) / 255, green: CGFloat($0 >> 8 & 0xFF) / 255, blue: CGFloat($0 & 0xFF) / 255, alpha: 1) } ?? .label, renderingMode: .alwaysOriginal)
+            held[key] = made
+            return made
+        }
         guard let own = own(name) else {
             return UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: size * 0.8, weight: .medium))
         }

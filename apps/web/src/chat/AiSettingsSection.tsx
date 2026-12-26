@@ -14,6 +14,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { aiConfig, PROVIDERS, type AiConfig, type ProviderKind } from "./aiConfig.js";
 import "./chat.css";
 import { Group, Row } from "../screens/settings/parts.js";
+import { Icon } from "../icons.js";
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { BasedButton, BasedPicker } from "@based/ui/astryx";
 
 export const PERMISSIONS: { mode: PermissionMode; name: string; short: string; desc: string }[] = [
@@ -27,10 +29,10 @@ export type QuickProvider = "chatgpt" | "claude" | "openrouter" | "ollama";
 
 export function QuickModelSetup({ onChoose }: { onChoose: (kind: QuickProvider) => void }) {
   return <div className="ai-actions" role="group" aria-label="Quick setup">
-    <BasedButton label="ChatGPT" onClick={() => onChoose("chatgpt")} />
-    <BasedButton label="Claude subscription" onClick={() => onChoose("claude")} />
-    <BasedButton label="OpenRouter" onClick={() => onChoose("openrouter")} />
-    <BasedButton label="Ollama" onClick={() => onChoose("ollama")} />
+    <BasedButton label="ChatGPT" icon={<ModelLogo model="chatgpt" />} onClick={() => onChoose("chatgpt")} />
+    <BasedButton label="Claude subscription" icon={<ModelLogo model="claude" />} onClick={() => onChoose("claude")} />
+    <BasedButton label="OpenRouter" icon={<ModelLogo model="openrouter" />} onClick={() => onChoose("openrouter")} />
+    <BasedButton label="Ollama" icon={<ModelLogo model="ollama" />} onClick={() => onChoose("ollama")} />
   </div>;
 }
 
@@ -46,7 +48,7 @@ export function AiSettingsSection({ config = aiConfig(), compact = false, initia
   const usable = active || config.models().some((m) => m.usable);
   const picker = <BasedPicker label={selected ? "Provider" : "API keys and other providers"} value={selected ?? ""} onChange={(v) => setKind(v as ProviderKind)} testID="ai-provider"
     options={PROVIDERS.map((x) => ({ id: x.kind, label: x.kind === "claude" ? "Claude subscription" : x.name,
-      ...(x.needsKey ? { description: "API key" } : {}) }))} />;
+      icon: <ModelLogo model={x.kind} fallback={<Icon name="model" size={16} />} />, ...(x.needsKey ? { description: "API key" } : {}) }))} />;
   const provider = selected === "claude" || selected === "chatgpt" ? <>
     {config.codingClient() && <p className="t-desc">{config.executionLocation()}{connected(selected) && " · Connected"}</p>}
     {selected === "claude" ? <ClaudePlanPanel config={config} on={state.settings.providers.claude.models.length > 0} /> :

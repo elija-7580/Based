@@ -199,12 +199,16 @@ export async function downloadModelFile(file: localModels.LocalModelFile, dest: 
   const hash = createHash("sha256");
   if (have > 0) for await (const chunk of createReadStream(part)) hash.update(chunk as Buffer);
   const out = createWriteStream(part, { flags: have > 0 ? "a" : "w" });
+  // Platte voll o. Ä.: der Fehler gehört zu diesem Download, nicht zum ganzen Server.
+  let broken: Error | undefined;
+  out.on("error", (e) => { broken ??= e; });
   let got = have;
   try {
     const reader = res.body?.getReader();
     if (!reader) throw new Error(`${file.path}: empty response`);
     for (;;) {
       o.signal?.throwIfAborted();
+      if (broken) { await reader.cancel().catch(() => undefined); throw broken; }
       const { done, value } = await reader.read();
       if (done) break;
       got += value.length;
@@ -214,8 +218,9 @@ export async function downloadModelFile(file: localModels.LocalModelFile, dest: 
       o.onProgress?.(got);
     }
   } finally {
-    await new Promise<void>((resolve) => out.end(() => resolve()));
+    await new Promise<void>((resolve) => { if (out.closed) resolve(); else { out.once("close", resolve); out.end(); } });
   }
+  if (broken) throw broken;
   if (got !== file.size) throw new Error(`${file.path}: size ${got}, expected ${file.size}`);
   if (hash.digest("hex") !== file.sha256) { rmSync(part, { force: true }); throw new Error(`${file.path}: checksum mismatch`); }
   renameSync(part, dest);

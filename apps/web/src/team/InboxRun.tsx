@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useState, useSyncExternalStore } from "react";
 import { BasedButton } from "@based/ui/astryx";
+import { ModelName } from "../connections/ConnectionIcon.js";
 import type { StoreClient } from "../worker/client.js";
 import { reviewRun } from "./runReview.js";
 
@@ -12,10 +13,10 @@ export function InboxRun({ client, notificationID, writable }: { client: StoreCl
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(false);
   if (!info || info.status !== "failed") return null;
-  const facts = [info.model, info.trigger === "subagent" ? "" : info.trigger, info.reason !== entry?.body && info.reason, info.blocked].filter(Boolean).join(" · ");
+  const facts = [info.trigger === "subagent" ? "" : info.trigger, info.reason !== entry?.body && info.reason, info.blocked].filter(Boolean).join(" · ");
   // Steht in der Zeile der Knöpfe: „Retry run“, „Open run“ und „Mark done“ nebeneinander, was sonst zu sagen ist darüber.
   return <>
-    {facts && <p className="t-desc">{facts}</p>}
+    {(info.model || facts) && <p className="t-desc">{info.model ? <ModelName model={info.model} /> : null}{info.model && facts ? " · " : ""}{facts}</p>}
     {error && <p role="alert">Could not retry. Open the run to check its current status.</p>}
     {writable && info.retry && <BasedButton label="Retry run" busy={busy} onClick={() => {
       if (busy) return;
