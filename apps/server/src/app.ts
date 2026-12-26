@@ -27,6 +27,7 @@ import { sharedCalendarTools } from "./shared-calendar-tools.js";
 import { registerOAuthRoutes } from "./oauth-routes.js";
 import { mcpChallenge, McpGrants, registerMcpOAuth, requestOrigin } from "./mcp-oauth.js";
 import { mailToolHost, type MailApi } from "@based/brain/mail";
+import { pdfTextNode } from "./drive-tools.js";
 import { noteMailContacts } from "@based/brain/crm";
 import { AgentBrain, AgentStore, combineToolHosts, isToolRequest, getRecord, RUN_TYPE, type RunData, runApprovedHostRequests } from "@based/brain";
 import { registerPrivateActions } from "./private-actions.js";
@@ -336,7 +337,7 @@ export function createApp(opts: AppOptions): App {
   let requestTimer: ReturnType<typeof setTimeout> | undefined;
   // Mail und Kalender für MCP-Clients (docs/mcp.md „Email and calendar“); Senden/Einladen/Löschen nach „Allow“ im Eingang.
   // `mcpExtra` führt zugestimmte Rückfragen aus; die Liste für einen Client zeigt nur, was verbunden ist (`mcpTools`).
-  const mailTools = opts.mail === false ? undefined : mailToolHost(mail);
+  const mailTools = opts.mail === false ? undefined : mailToolHost(mail, { pdf: pdfTextNode });
   const calendarTools = opts.caldav === false ? undefined : caldav.tools;
   const hostTools: ToolHost[] = [...(mailTools ? [mailTools] : []), ...(calendarTools ? [calendarTools] : []), bookingTools];
   const mcpExtra = hostTools.length ? combineToolHosts(...hostTools) : undefined;
