@@ -425,7 +425,7 @@ struct ListScreen: View {
     /// `field` is the group the field stands in, or `top` above all of them. Not where its row goes: that depends on the list.
     func entryField(_ create: ListModel.Create, at field: String) -> some View {
         // Another group may have the field by the time this one has lost the keyboard.
-        let words = Binding(get: { entry == field ? draft : "" }, set: { if entry == field { draft = $0 } })
+        let words = Binding<String>(get: { entry == field ? draft : "" }, set: { if entry == field { draft = $0 } })
         return HStack(spacing: 12) {
             Image(systemName: "circle.dashed").font(.title3).foregroundStyle(Palette.quiet).frame(width: 28, height: 28).accessibilityHidden(true)
             EntryField(hint: create.label, text: words, id: "list-entry", opens: returned == nil, calls: calls, entered: { if entry == field { add($0) } }, left: { if entry == field { close() } })
