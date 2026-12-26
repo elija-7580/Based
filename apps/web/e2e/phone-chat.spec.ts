@@ -204,6 +204,19 @@ test("Umbenennen, Anheften, Suchen und Löschen", async ({ page }) => {
   await expect(page.locator(".based-toast")).toBeVisible();
 });
 
+test("Bilder: eigene kommen über die Hülle, fremde erst auf Wunsch und nie von selbst", async ({ page }) => {
+  const asked: string[] = [];
+  await page.route("https://*.pictures.example/**", (route) => { asked.push(route.request().url()); return route.abort(); });
+  await newChat(page, [{ text: "The rooms:\n\n![Floor plan](data:image/png;base64,iVBORw0KGgo=)\n\n![Van](https://www.pictures.example/van.png) is booked." }]);
+  await act(page, "chat", "send", "Show me the rooms");
+  await expect.poll(async () => (await answer(page))?.pieces?.flatMap((p) => p.blocks ?? [])).toEqual([
+    { kind: "text", text: "The rooms:" }, { kind: "image", src: "data:image/png;base64,iVBORw0KGgo=", text: "Floor plan" },
+    { kind: "image", src: "https://www.pictures.example/van.png", text: "Van", host: "pictures.example" }, { kind: "text", text: "is booked." }]);
+  // Über das Web lädt die Hülle nur Dateien des Workspace.
+  expect(await ask(page, "chat", "image", "https://www.pictures.example/van.png")).toBeNull();
+  expect(asked).toEqual([]);
+});
+
 test("Artefakt: eine Karte im Gespräch, offen zeigt es das Web, danach steht das Gespräch wieder da", async ({ page }) => {
   await newChat(page, [{ text: "Here it is.\n\n```html\n<!doctype html><title>Budget</title><p>Hi</p>\n```" }]);
   await act(page, "chat", "send", "/artifact a budget");
