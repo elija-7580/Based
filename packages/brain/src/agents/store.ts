@@ -19,6 +19,8 @@ import { assignTargets, executePlan, fileAsNote, planStepRunID, undoChanges } fr
 import { delegationReturn, RETRY_STEPS, sameReturn } from "./delegation.js";
 import { reviewedReturn } from "./goalReview.js";
 import type { PlannerExample } from "./planner.js";
+import { deleteTrashedProject, moveProjectToTrash, projectContents, restoreTrashedProject, trashedProjects, trashLines, unfinishedRuns, type ProjectContents, type TrashedProject } from "./projectTrash.js";
+import { trashedByPlan } from "./plan.js";
 import {
   AGENT_TYPE, DEVICE_TYPE, isAgentDeviceID, onAgentDevice, type AgentDeviceData, defaultMainAgent, isRunFinished, isServerOwner, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
   type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
@@ -59,6 +61,8 @@ export interface AgentSnapshot {
   plans?: Rec<AgentPlanData>[];
   /** Regeln des Besitzers für alle Agenten (companyPolicy.ts); fehlt ohne gesetzte Regeln und bei älteren Ständen. */
   company?: CompanyPolicyData;
+  /** Projekte im Papierkorb (26.12.2026), zuletzt gelöschtes zuerst; fehlt ohne solche und bei älteren Ständen. */
+  trashedProjects?: TrashedProject[];
   /** Eingang (11.12.2026, inbox/store.ts): offene und zuletzt erledigte Benachrichtigungen, Vorschläge für „For you“, Einstellungen. Setzt der Host dazu. */
   notifications?: Rec<NotificationData>[];
   suggestions?: Rec<SuggestionData>[];
@@ -191,6 +195,8 @@ export type RoutineTargetInput = { pageID: string } | { newPage: string };
 
 export interface PlanningContext {
   projects: { id: string; name: string; goal?: string; permissions?: string; budgetEUR?: number; spentEUR?: number }[];
+  /** Pausierte und fertige Projekte: der Planer darf sie ändern und löschen, aber nichts Neues hineinlegen. */
+  inactive?: { id: string; name: string; permissions?: string }[];
   examples: PlannerExample[];
   main: AgentData;
   spentEUR: number;
@@ -367,6 +373,18 @@ export class AgentStore {
     if (t.data.githubIssue && event.type === "planned" && event.next === "executing"
       && event.plan.actions.some((a) => a.type !== "answer" && a.type !== "ask")) {
       event = { ...event, next: "proposal", proposal: ["Review the actions suggested for this GitHub issue."] };
+    }
+    // Die Rückfrage vor dem Löschen sagt, was mit Aufgaben, Seiten und Läufen geschieht. Die Zahlen kennt nur der Store.
+    if (event.type === "planned" && event.next === "proposal") {
+      const { decisions, plan } = event;
+      const gone = trashedByPlan(plan).filter((a) => decisions[a.id] !== "deny" && getRecord(this.store, PROJECT_TYPE, a.projectID));
+      if (gone.length) {
+        const alone = plan.actions.length === 1;
+        event = { ...event, proposal: [...(alone ? [] : event.proposal ?? []), ...gone.flatMap((a) => {
+          const c = projectContents(this.store, a.projectID, id);
+          return gone.length > 1 ? trashLines(c).map((l) => `${c.name}: ${l}`) : trashLines(c);
+        })] };
+      }
     }
     if (t.data.question?.actionID === "github-triage" && event.type === "answer"
       && !t.data.question.options.includes(event.option)) throw new Error("Review the updated GitHub issue.");
@@ -565,6 +583,7 @@ export class AgentStore {
     return {
       projects: this.projects().filter((p) => p.data.status === "active").map((p) => ({ id: p.id, name: p.name, ...(p.data.goal ? { goal: p.data.goal } : {}), ...(p.data.permissions ? { permissions: p.data.permissions } : {}),
         ...(p.data.budgetEUR !== undefined ? { budgetEUR: p.data.budgetEUR, spentEUR: projectSpentThisMonth(runs, p.id, now) } : {}) })),
+      inactive: this.projects().filter((p) => p.data.status !== "active").map((p) => ({ id: p.id, name: p.name, ...(p.data.permissions ? { permissions: p.data.permissions } : {}) })),
       examples: (main as { examples?: PlannerExample[] }).examples ?? [],
       main,
       spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, now),
@@ -1180,6 +1199,41 @@ export class AgentStore {
     }, patch.name), { undoable: false });
   }
 
+  /** Was am Projekt hängt und was beim Löschen damit geschieht, für die Rückfrage. */
+  projectTrashPreview(id: string): ProjectContents & { lines: string[] } {
+    const c = projectContents(this.store, id);
+    return { ...c, lines: trashLines(c) };
+  }
+
+  /**
+   * Läufe und Pläne des Projekts anhalten. Eigener Schritt ohne Undo: ein abgebrochener Lauf lässt sich nicht
+   * weiterführen, „Undo“ darf ihn deshalb nicht wieder als laufend zeigen.
+   */
+  stopProjectWork(id: string): void {
+    for (const p of this.plans()) if (p.data.projectID === id && p.data.status === "started") this.cancelPlan(p.id);
+    for (const r of unfinishedRuns(this.store, id)) this.updateRun(r.id, { status: "cancelled", result: RUN_PROJECT_TRASHED, lease: null, approval: null });
+  }
+
+  /** Projekt in den Papierkorb (projectTrash.ts). `except`: die Anfrage, die es gerade ausführt. */
+  trashProject(id: string, except?: string): void {
+    if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
+    this.stopProjectWork(id);
+    moveProjectToTrash(this.store, id, except);
+  }
+
+  trashedProjects(): TrashedProject[] {
+    return trashedProjects(this.store);
+  }
+
+  restoreProject(id: string): TrashedProject {
+    return restoreTrashedProject(this.store, id);
+  }
+
+  /** Endgültig: Projekt, seine Seite und die Anfragen, die mit ihm in den Papierkorb gingen. */
+  deleteProjectForever(id: string): void {
+    deleteTrashedProject(this.store, id);
+  }
+
   /**
    * Kontext-Paket eines Laufs (Agenten-Graph): die Seiten des Projekts (`contextPages`) und die des Plan-Knotens
    * (`contextPack`, nur Seiten-IDs, die es gibt) als Markdown, gekürzt. Leer, wenn nichts festgelegt ist.
@@ -1589,12 +1643,14 @@ export class AgentStore {
       data.state === "delegated" || data.state === "question" ? [data.runID, ...(data.delegatedRunIDs ?? [])] : [],
     ));
     const company = companyPolicyRecord(this.store);
+    const gone = this.trashedProjects();
     const visible = runs.filter((r, i) => i < TASK_LIMIT || r.data.status === "needsYou" || linked.has(r.id));
-    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}) };
+    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}) };
   }
 }
 
 const RUN_AGENT_GONE = "Skipped: the agent of this task was removed.";
+const RUN_PROJECT_TRASHED = "Stopped: the project was moved to the Trash.";
 const ROUTINE_AGENT_GONE = "Skipped: the agent of this routine was removed.";
 const ROUTINE_PAUSED = "Skipped: the routine was paused before this run started.";
 const ROUTINE_DELETED = "Skipped: the routine was deleted before this run started.";

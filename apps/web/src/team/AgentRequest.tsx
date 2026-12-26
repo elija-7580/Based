@@ -37,7 +37,7 @@ export function AgentRequest({ snap, task, runner, readOnly, onSettings }: {
     <div className="agent-request" data-testid="agent-request">
       <p>{card.input}</p>
       {card.plan.map((step) => <div key={step.id}>
-        {step.label}{step.blocked ? " · blocked" : step.applied ? " · done" : step.needsOK ? " · needs OK" : ""}
+        {step.label}{step.blocked ? " · blocked" : step.applied ? " · done" : step.needsOK && !card.danger ? " · needs OK" : ""}
         {step.graph ? <PlanGraphSteps waves={step.graph} /> : null}
       </div>)}
       {proposal ? card.reasons.map((reason, i) => <p key={i} className="t-desc">{reason}</p>) : null}
@@ -46,10 +46,10 @@ export function AgentRequest({ snap, task, runner, readOnly, onSettings }: {
       {readOnly ? <p className="t-desc">Read-only workspace</p> : null}
       {error ? <p role="alert">{error}</p> : null}
       <div className="agent-request-actions">
-        {!readOnly && proposal && card.canConfirm ? <BasedButton label="Go ahead" variant="primary" disabled={busy} onClick={() => void decide(() => runner.confirm(task.id))} /> : null}
+        {!readOnly && proposal && card.canConfirm ? <BasedButton label={card.confirmLabel} variant={card.danger ? "danger" : "primary"} disabled={busy} onClick={() => void decide(() => runner.confirm(task.id))} /> : null}
         {!readOnly && question ? question.options.filter((o) => o !== "File as note").map((o) => <BasedButton key={o} label={o} disabled={busy} onClick={() => void decide(() => runner.answer(task.id, o))} />) : null}
         {card.waiting === "no model set up" || (proposal && card.aboutBudget) ? <BasedButton label="AI settings" onClick={onSettings} /> : null}
-        {!readOnly && (proposal || question) ? <BasedButton label="File as note" variant="ghost" disabled={busy} onClick={() => void decide(() => runner.dismiss(task.id))} /> : null}
+        {!readOnly && (proposal || question) ? <BasedButton label={card.dismissLabel} variant="ghost" disabled={busy} onClick={() => void decide(() => runner.dismiss(task.id))} /> : null}
       </div>
     </div>
   );
