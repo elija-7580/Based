@@ -238,6 +238,12 @@ const C = [
   },
 ];
 
+/** Where each product lives, for the structured data. */
+const SITE_OF = {
+  notion: "https://www.notion.com/", macro: "https://macro.com/", linear: "https://linear.app/", multica: "https://github.com/multica-ai/multica", plane: "https://plane.so/", appflowy: "https://appflowy.com/",
+  anytype: "https://anytype.io/", obsidian: "https://obsidian.md/", superhuman: "https://superhuman.com/", busycal: "https://www.busymac.com/busycal/", things: "https://culturedcode.com/things/",
+};
+
 /** The part of the demo that shows what the comparison is about. */
 const TRY = {
   notion: ["database", "", "Switch the views. The rows stay the same."], macro: ["home", "", "Allow a request, open Mail, turn a mail into a task."], linear: ["tasks", "list", "Complete a task, or switch to the board and drag one."],
@@ -258,7 +264,7 @@ export const compare = [
     next: [["/inspirations/", "Inspirations", "What I learned from whom."], ["/import/", "Import", "How to bring your data."], ["/pricing/", "Pricing", "What the tools cost together."]],
   },
   ...C.map((c) => ({
-    path: `/compare/${c.id}/`, name: c.name, crumbs: [["/compare/", "Compare"]], date: c.date ?? D, article: true, title: c.title, description: c.description,
+    path: `/compare/${c.id}/`, name: c.name, crumbs: [["/compare/", "Compare"]], date: c.date ?? D, article: true, about: { name: c.name, url: SITE_OF[c.id] }, title: c.title, description: c.description,
     body: open(c.h1, c.lead) +
       sec("Side by side", `Facts about ${c.name} are from its own pages, checked on ${CHECKED}. Prices without tax.`, table(["", c.name, "Based"], c.rows, { cls: "vs" }), { cls: "flush" }) +
       sec("Which one fits", "", `<div class="verdict"><div><h3>Take ${c.name} if</h3>${list(c.them)}</div><div data-yes><h3>Take Based if</h3>${list(c.us)}</div></div><p class="cap">${OURS.maturity}</p>`) + tryIt(c) +
