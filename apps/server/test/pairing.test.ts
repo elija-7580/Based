@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+
+// Neues Gerät verbinden: kurzer Code zum Tippen, Name vom Gerät, Zahl antippen, und was mit einem mitgelesenen Code passiert.
+import { EventEmitter } from "node:events";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { Readable } from "node:stream";
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { createApp } from "../src/app.js";
+import { silentLogger } from "../src/log.js";
+import { TOKEN } from "./helpers.js";
+
+let now: number;
+let app: ReturnType<typeof createApp>;
+beforeEach(() => {
+  now = 1_000_000;
+  app = createApp({ nowMillis: () => now, token: TOKEN, log: silentLogger, compactEvery: false, db: ":memory:" });
+});
+afterEach(() => app.close());
+
+async function call(path: string, data: unknown, token = "", method = "POST") {
+  const req = Object.assign(Readable.from([Buffer.from(JSON.stringify(data ?? {}))]), { method, url: path, headers: { authorization: "Bearer " + token } });
+  let status = 0, body = "";
+  const res = Object.assign(new EventEmitter(), { setHeader() {}, writeHead(code: number) { status = code; }, end(value: Buffer) { body = value?.toString() ?? ""; } });
+  await app.router.handle(req as unknown as IncomingMessage, res as unknown as ServerResponse);
+  return { status, json: body ? JSON.parse(body) : undefined };
+}
+const start = async () => (await call("/pairing/start", { name: "New device" }, TOKEN)).json as { ticket: string; code: string };
+const progress = async (ticket: string) => (await call("/pairing/status", { ticket }, TOKEN)).json;
+const devices = async () => ((await call("/devices", undefined, TOKEN, "GET")).json.devices as { name: string }[]).map((d) => d.name);
+
+it("pairs a device without a camera by its short code and names it after itself", async () => {
+  const { ticket, code } = await start();
+  expect(code).toMatch(/^[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}$/);
+  const typed = " " + code.toLowerCase().replace("-", " ");
+  const claim = await call("/pairing/claim", { code: typed, name: "Mac app\u202e\n" });
+  expect(claim.status).toBe(200);
+  const state = await progress(ticket);
+  expect(state).toMatchObject({ state: "claimed", name: "Mac app" });
+  expect(state.choices).toHaveLength(3);
+  expect(state.choices).toContain(claim.json.code);
+  expect(new Set(state.choices.map((c: string) => c.slice(0, 2))).size).toBe(3);
+  // Dieselbe Reihenfolge bei jeder Abfrage, sonst springen die Knöpfe unter dem Finger.
+  expect((await progress(ticket)).choices).toEqual(state.choices);
+  expect((await call("/pairing/redeem", { receipt: claim.json.receipt })).status).toBe(202);
+  expect((await call("/pairing/approve", { ticket, code: claim.json.code, picked: true }, TOKEN)).status).toBe(200);
+  expect((await call("/pairing/redeem", { receipt: claim.json.receipt })).json.token).toMatch(/^bdo_/);
+  expect(await devices()).toEqual(["Mac app"]);
+  expect((await call("/pairing/claim", { code })).status).toBe(410);
+});
+
+it("a wrong number ends the pairing, so nobody gets in by guessing again", async () => {
+  const { ticket } = await start();
+  const claim = (await call("/pairing/claim", { ticket })).json;
+  const { choices } = await progress(ticket);
+  const wrong = choices.find((c: string) => c !== claim.code);
+  expect((await call("/pairing/approve", { ticket, code: wrong, picked: true }, TOKEN)).status).toBe(409);
+  expect((await call("/pairing/approve", { ticket, code: claim.code, picked: true }, TOKEN)).status).toBe(410);
+  expect((await call("/pairing/redeem", { receipt: claim.receipt })).status).toBe(410);
+  expect(await devices()).toEqual([]);
+});
+
+it.each([false, true])("a photographed code used by a second device lets neither in (already approved: %s)", async (approved) => {
+  const { ticket, code } = await start();
+  const first = (await call("/pairing/claim", { ticket })).json;
+  if (approved) await call("/pairing/approve", { ticket, code: first.code, picked: true }, TOKEN);
+  expect((await call("/pairing/claim", { code })).status).toBe(410);
+  expect(await progress(ticket)).toEqual({ state: "reused" });
+  expect((await call("/pairing/redeem", { receipt: first.receipt })).status).toBe(410);
+  expect(await devices()).toEqual([]);
+});
+
+it("an old code is worthless, and a new one replaces it", async () => {
+  const old = await start();
+  const fresh = await start();
+  expect((await call("/pairing/claim", { code: old.code })).status).toBe(410);
+  expect((await call("/pairing/claim", { ticket: old.ticket })).status).toBe(410);
+  now += 120_001;
+  expect((await call("/pairing/claim", { code: fresh.code })).status).toBe(410);
+});
+
+it("guessing short codes runs into the lock", async () => {
+  await start();
+  const statuses = [];
+  for (let i = 0; i < 12; i++) statuses.push((await call("/pairing/claim", { code: "AAAA-AA" + String(i + 20) })).status);
+  expect(statuses.slice(0, 10).every((s) => s === 410)).toBe(true);
+  expect(statuses.at(-1)).toBe(429);
+});

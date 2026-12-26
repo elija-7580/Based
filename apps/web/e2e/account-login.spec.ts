@@ -193,7 +193,7 @@ test("Startbildschirm dunkel: Anmeldung und Wiederherstellung passen in alle dre
     await expect(page.getByLabel("Recovery code")).toBeVisible();
     await shots(page, "start-recover", browserName, ["dark"]);
     // Zurück zum Token-Weg: der bisherige Weg bleibt erreichbar.
-    await page.getByRole("button", { name: "Use a device token" }).click();
+    await page.getByRole("button", { name: "Use a code" }).click();
     await expect(page.getByLabel("Device token")).toBeVisible();
     await shots(page, "start-token", browserName, ["dark"]);
   } finally { await context.close(); rmSync(dir, { recursive: true, force: true }); }

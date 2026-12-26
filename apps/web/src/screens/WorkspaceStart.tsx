@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
-import { parsePairingLink } from "../shell/pairing.js";
+import { isInvitation, parsePairingLink } from "../shell/pairing.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
 import { assertEmptyDevice, inspectWorkspace, joinTarget } from "../shell/join.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn } from "../shell/account.js";
@@ -96,7 +96,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         await enter(mode === "invite" ? await joinWithCode(server, code, password, undefined, second.value) : mode === "recover" ? await recoverAccount(server, login, code, password, undefined, second.value) : await signIn(server, login, password, undefined, second.value));
       } else {
         let target = { url, token };
-        if (ticket) {
+        if (isInvitation(token)) {
           target = await pairing.redeem(target);
           // Keep the issued token in this screen if the network drops or storage fails. A retry must not redeem twice.
           setToken(target.token);
@@ -124,11 +124,12 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
             : mode === "account" ? "Sign in with the account on your Based server."
             : mode === "recover" ? "Use one of the recovery codes you saved when you created the account. Each code works once."
             : mode === "invite" ? "Enter the code you got from the person who manages this workspace, and choose your password. The code works once."
-            : "Open Sync & server on your other device and choose Pair a device. Paste the link here or enter your server and device token."
-          : "Start with an empty workspace stored on this device, or pair with your existing Based server to sync across devices."}</p>
+            : "On a device that already has your workspace, open Settings, Sync & server, and choose Add device. Scan the code it shows, or type its address and short code here."
+          : "Start with an empty workspace stored on this device, or connect to the workspace on your other devices."}</p>
       </header>
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
-        <BasedField label="Server address or pairing link" autoFocus={!ticket} autoComplete="off" disabled={waiting} value={url} onChange={changeAddress} />
+        {ticket || company.waiting || mode === "invite" || mode === "recover" ? null : <ScanPairing disabled={waiting} onLink={changeAddress} />}
+        <BasedField label="Server address or pairing link" autoFocus={!ticket && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={changeAddress} />
         {ticket ? null : company.waiting ? company.panel() : byAccount ? <>
           {mode === "invite" ? <BasedField label="Invite or reset code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="bdi_…" />
             : <BasedField label="Email" type="email" inputMode="email" autoComplete="username" disabled={waiting} value={login} onChange={setLogin} />}
@@ -142,11 +143,10 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
               <BasedButton label="Forgot password?" type="button" variant="ghost" disabled={waiting} onClick={() => choose("recover")} />
               <BasedButton label="Have a code?" type="button" variant="ghost" disabled={waiting} onClick={() => { setCode(""); choose("invite"); }} />
             </> : <BasedButton label="Back to sign in" type="button" variant="ghost" disabled={waiting} onClick={() => { setCode(""); choose("account"); }} />}
-            <BasedButton label="Use a device token" type="button" variant="ghost" disabled={waiting} onClick={() => choose("token")} />
+            <BasedButton label="Use a code" type="button" variant="ghost" disabled={waiting} onClick={() => choose("token")} />
           </div>
         </> : <>
-          <ScanPairing disabled={waiting} onLink={changeAddress} />
-          <BasedField label="Device token" type="password" autoComplete="off" disabled={waiting} value={token} onChange={setToken} />
+          <BasedField label="Code or device token" placeholder="XXXX-XXXX" type={token.startsWith("bd") || token.length > 9 ? "password" : "text"} autoComplete="off" disabled={waiting} value={token} onChange={setToken} />
           <div className="tour-actions">
             <BasedButton label="Sign in with email" type="button" variant="ghost" disabled={waiting} onClick={() => choose("account")} />
           </div>
@@ -161,7 +161,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         <BasedButton label="Start on this device" variant="primary" onClick={begin} />
         <BasedButton label="Open an existing workspace" onClick={() => setJoin(true)} />
       </div>}
-      <p className="t-desc">{join ? byAccount ? "Signing in gives this device its own key. You can sign it out later in Sync & server on any signed-in device." : "A device token gives this device access to the workspace. You can revoke it later from the main device." : "You can connect mail, calendars and models later in Connections."}</p>
+      <p className="t-desc">{join ? byAccount ? "Signing in gives this device its own key. You can sign it out later in Sync & server on any signed-in device." : "This device gets its own key. You can revoke it later under Devices on your other device." : "You can connect mail, calendars and models later in Connections."}</p>
     </div>
     <Figure name={join ? "plug" : "run"} />
   </main>;

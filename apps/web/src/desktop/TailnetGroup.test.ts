@@ -3,7 +3,8 @@
 //
 // Geräteliste und Kopplung (Abnahme L1/J5): die reinen Regeln hinter „Devices“ und dem Hinweis am Kopplungs-Link.
 import { expect, test } from "vitest";
-import { deviceLine, loopbackAddress, orderDevices } from "./TailnetGroup.js";
+import { loopbackAddress } from "./AddDevice.js";
+import { deviceLine, orderDevices } from "./TailnetGroup.js";
 
 const ago = (at: number) => `${at} ago`;
 
