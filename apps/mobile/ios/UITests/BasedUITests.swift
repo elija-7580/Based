@@ -1321,9 +1321,17 @@ final class BasedUITests: XCTestCase {
         press(address, "the address")
         address.typeText("https://sync.example.invalid\n")
         pause(0.8)
-        app.textFields["start-field-token"].firstMatch.typeText("bdo_test")
+        let token = app.textFields["start-field-token"].firstMatch
+        token.typeText("bdo_test")
+        // A token is secret from its first letters on. The field stays open under the finger and closes once it is left.
+        XCTAssertTrue(token.exists, "The field was swapped while it is written in")
+        XCTAssertEqual(token.value as? String, "bdo_test", "What was typed is gone")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard went while typing")
         XCTAssertTrue(app.buttons["start-send"].firstMatch.isHittable, "The button lies below the keyboard")
         photo("91b-start-join-keyboard")
+        press(address, "the address")
+        XCTAssertTrue(app.secureTextFields["start-field-token"].firstMatch.waitForExistence(timeout: 5), "The token stays in the open")
+        photo("91d-start-join-covered")
         press(app.buttons["start-account"].firstMatch, "Sign in with email")
         XCTAssertTrue(app.textFields["start-field-email"].firstMatch.waitForExistence(timeout: 5), "No field for the email")
         photo("91c-start-account")
