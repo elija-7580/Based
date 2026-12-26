@@ -343,6 +343,12 @@ export interface MailReminderEvent { type: "mail.reminder"; accountId: string; t
 /** Antwort des Long-Polls: `seq` steigt bei jeder Änderung (Konten, Ordner, Nachrichten); `events` seit `after`. */
 export interface MailChanges { seq: number; events: MailEvent[]; reminders?: MailReminderEvent[] | undefined }
 
+/**
+ * Antwort auf ein Verschieben: verlangte Kennung → neue Kennung. Nur, was der Mailserver selbst genannt hat (COPYUID);
+ * was hier fehlt, ist trotzdem verschoben. Ältere Server nennen nichts.
+ */
+export interface MailMoved { moved?: Readonly<Record<string, string>> | undefined }
+
 /** Fehler der Schnittstelle mit einer Meldung, die man dem Menschen zeigen kann. */
 export class MailError extends Error {
   constructor(message: string, readonly status = 500, readonly field?: "email" | "user" | "password" | "imap" | "smtp" | undefined) {
@@ -378,7 +384,7 @@ export interface MailMarkChange { remind?: { at: number; kind: MailReminderKind 
  *   POST   /mail/v1/messages/flags      {ids, unread?, flagged?, flagColor?} → {ok: true}  (`flagColor` setzt die Flagge mit)
  *   POST   /mail/v1/messages/:id/invite {answer?, eventId?} → {invite}  (`eventId: null` löst den Termin)
  *   POST   /mail/v1/messages/:id/redirect {to} → {ok: true}  (die Mail unverändert weiterreichen)
- *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true}           (`to`: Rolle oder IMAP-Pfad)
+ *   POST   /mail/v1/messages/move       {ids, to}    → {ok: true, moved?}   (`to`: Rolle oder IMAP-Pfad; `moved`: alte → neue Kennung, soweit bekannt)
  *   POST   /mail/v1/images                {urls}       → {images}             (Bilder einer Mail über den Server; ohne `data` = nicht geladen)
  *   POST   /mail/v1/messages/:id/unsubscribe          → {unsubscribe}        (bittet die Liste; 409, wenn es nur eine Seite gibt)
  *   POST   /mail/v1/threads/marks       {ids, remind?, muted?} → {ok: true}  (`remind`: {at, kind} oder null)
@@ -422,7 +428,7 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   attachment?(messageId: string, attachmentId: string): Promise<{ filename: string; contentType: string; bytes: Uint8Array }>;
   setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined; flagColor?: MailFlagColor | undefined }): Promise<void>;
   /** `to`: Rolle („archive“, „trash“, „inbox“ …) oder IMAP-Pfad. */
-  move(ids: readonly string[], to: string): Promise<void>;
+  move(ids: readonly string[], to: string): Promise<MailMoved | void>;
   /** Erinnern (`remind: null` hebt auf) und stumm schalten. Kennungen von Unterhaltungen. Fehlt bei älteren Servern, wie die drei darunter. */
   mark?(threadIds: readonly string[], change: MailMarkChange): Promise<void>;
   senders?(): Promise<MailSender[]>;

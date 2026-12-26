@@ -328,7 +328,7 @@ export function registerMailRoutes(router: Router, mail: MailService, contacts?:
   router.add("POST", "/mail/v1/messages/move", async ({ body }) => {
     const input = read(moveInput, body);
     if (!input.ok) return input.reply;
-    try { await mail.move(input.value.ids, input.value.to); return json({ ok: true }); } catch (e) { return failed(e); }
+    try { return json({ ok: true, ...await mail.move(input.value.ids, input.value.to) }); } catch (e) { return failed(e); }
   });
   // Separate paths make an old server fail closed instead of silently dropping unknown attachments.
   for (const mode of ["send", "drafts"] as const) {

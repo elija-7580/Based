@@ -417,17 +417,18 @@ class LocalServer {
   }
 
   /** BSD-274: Backups des lokalen Servers. */
-  private async call<T>(method: "GET" | "POST", route: string): Promise<T> {
+  private async call<T>(method: "GET" | "POST", route: string, body?: object): Promise<T> {
     if (!this.state.url) throw new Error("The local server isn't running.");
-    const r = await fetch(`${this.state.url}${route}`, { method, headers: { Authorization: `Bearer ${await this.token()}` } });
+    const r = await fetch(`${this.state.url}${route}`, { method, headers: { Authorization: `Bearer ${await this.token()}`, ...(body ? { "Content-Type": "application/json" } : {}) }, ...(body ? { body: JSON.stringify(body) } : {}) });
     const v = (await r.json().catch(() => ({}))) as T & { error?: string };
     if (!r.ok) throw new Error(v.error ?? `The local server answered ${r.status}.`);
     return v;
   }
   backups() { return this.call<{ dir: string; reachable?: boolean; last?: { at: number; name: string }; error?: string; snapshots: { name: string; at: number }[] }>("GET", "/backups"); }
   backupNow() { return this.call<{ snapshot: { name: string; at: number } | null }>("POST", "/backups"); }
-  backupPreview(name: string) { return this.call<{ pages: { added: number; changed: number; removed: number }; damaged?: { readable: number; expected: number; skipped: number } }>("GET", `/backups/${encodeURIComponent(name)}/preview`); }
-  backupRestore(name: string) { return this.call<{ before?: string; pages: { added: number; changed: number; removed: number }; missing?: string[] }>("POST", `/backups/${encodeURIComponent(name)}/restore`); }
+  /** `id` nennt der Server seit 26.12.2026: `backupRestore` spielt damit nur genau diese Sicherung ein. */
+  backupPreview(name: string) { return this.call<{ id?: string; pages: { added: number; changed: number; removed: number }; damaged?: { readable: number; expected: number; skipped: number } }>("GET", `/backups/${encodeURIComponent(name)}/preview`); }
+  backupRestore(name: string, id?: string) { return this.call<{ before?: string; pages: { added: number; changed: number; removed: number }; missing?: string[] }>("POST", `/backups/${encodeURIComponent(name)}/restore`, id ? { id } : undefined); }
 
   /** Wirft, wenn der Server das Gerät nicht entfernt hat. Ein unbekanntes Gerät (404) ist schon weg. */
   async removeDevice(id: string): Promise<void> {

@@ -7,7 +7,15 @@
 import { call } from "../shell/account.js";
 import type { MailDraft } from "./store.js";
 
-export interface KeptDraft { draft: MailDraft; /** Das Schreibfeld war offen. */ open: boolean }
+/** Ein Sendeauftrag ohne bekanntes Ende: seine Kennung und der Stand des Entwurfs, für den sie gilt. */
+export interface SendOrder { id: string; content: string }
+export interface KeptDraft {
+  draft: MailDraft;
+  /** Das Schreibfeld war offen. */
+  open: boolean;
+  /** Steht hier, bevor etwas hinausgeht: nach dem Neuladen fragt derselbe Entwurf nach demselben Auftrag, statt noch einmal hinauszugehen. */
+  order?: SendOrder | undefined;
+}
 export interface DraftKeeper {
   load(server: string): Promise<Record<string, KeptDraft>>;
   /** `undefined` löscht; `files` nur angeben, wenn sich die Anhänge geändert haben. */
@@ -20,7 +28,7 @@ export interface DraftChange { key: string; kept: KeptDraft | undefined; files?:
 /** Dieses Gerät behält gerade gar nichts (privater Modus, gesperrter Speicher): Entwürfe gelten nur für die Sitzung. */
 export class DraftsSessionOnly extends Error {}
 
-type Row = { id: string; server: string; key: string; draft: MailDraft; open: boolean };
+type Row = { id: string; server: string; key: string; draft: MailDraft; open: boolean; order?: SendOrder };
 const rowID = (server: string, key: string) => JSON.stringify([server, key]);
 
 /** Gesperrter Speicher meldet sich schon beim Öffnen; alles andere (kein Platz, Fehler beim Schreiben) kann wieder gehen. */
@@ -63,7 +71,7 @@ const putAll = (server: string, changes: readonly DraftChange[]) => run("readwri
       files.delete(id);
     } else {
       const { files: _, ...draft } = kept.draft;
-      drafts.put({ id, server, key, draft, open: kept.open } satisfies Row);
+      drafts.put({ id, server, key, draft, open: kept.open, ...(kept.order ? { order: kept.order } : {}) } satisfies Row);
       if (attached?.length) files.put({ id, files: [...attached] });
       else if (attached) files.delete(id);
     }
@@ -79,7 +87,7 @@ export const deviceDrafts = (): DraftKeeper | undefined => typeof indexedDB === 
       const attached = new Map(kept.result.map((f) => [f.id, f.files]));
       return Object.fromEntries(rows.result.filter((r) => r.server === server).map((r) => {
         const own = attached.get(r.id);
-        return [r.key, { open: r.open, draft: own?.length ? { ...r.draft, files: own } : r.draft }];
+        return [r.key, { open: r.open, draft: own?.length ? { ...r.draft, files: own } : r.draft, ...(r.order ? { order: r.order } : {}) }];
       }));
     };
   }),
