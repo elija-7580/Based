@@ -25,8 +25,11 @@ export interface Marker {
   createdAt: string;
   /** Export-Dateien dieses Laufs (Pfad und Größe): das Fortsetzen braucht dieselben. */
   zips: { path: string; size: number }[];
+  /** Lauf ohne Token: die Beschreibung der Datenbanken, mit der er begann. Fehlt beim Import über die API. */
+  describe?: { path: string; size: number; sha256: string };
 }
-export const newMarker = (zips: Marker["zips"]): Marker => ({ format: FORMAT, version: 1, createdAt: new Date().toISOString(), zips });
+export const newMarker = (zips: Marker["zips"], describe?: Marker["describe"]): Marker =>
+  ({ format: FORMAT, version: 1, createdAt: new Date().toISOString(), zips, ...(describe ? { describe } : {}) });
 
 export interface SafetyContext { home?: string; env?: Record<string, string | undefined> }
 

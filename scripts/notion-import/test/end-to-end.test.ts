@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { IDS } from "../../../packages/core/test/fixtures/hybrid-world.js";
+import { describedLab } from "./described-lab.js";
 import { TOKEN, richWorld, startFakeNotion } from "./fake-notion.js";
 
 const BIN = fileURLToPath(new URL("../bin/", import.meta.url));
@@ -48,6 +49,36 @@ it("import.mjs: prüfen, anhalten mit ⌃C, fortsetzen; die Ausgabe nennt weder 
     expect(statSync(out).mode & 0o077).toBe(0);
   } finally { fake.close(); }
 }, 120_000);
+
+it("import.mjs ohne Token: Datenbanken auflisten, Beschreibung prüfen, importieren", async () => {
+  const lab = describedLab();
+  const zip = join(root, "Export.zip"), text = join(root, "databases.jsonl"), out = join(root, "test-import");
+  writeFileSync(zip, lab.zip);
+  writeFileSync(text, lab.text);
+  // Eine Adresse, die nicht antwortet: jede Anfrage fiele auf.
+  const env = { BASED_NOTION_TEST_API: "http://127.0.0.1:9/v1", BASED_NOTION_TEST_TOKEN: "", HOME: root };
+  const list = await run("import", ["--list-databases", zip], env);
+  expect(list).toMatchObject({ code: 0, output: expect.stringContaining(lab.ids.milestones) });
+  expect((await run("import", ["--check-describe", text], env)).code).toBe(0);
+  expect((await run("import", ["--check-describe", text, zip], env)).code).toBe(1);
+  expect((await run("import", ["--out", out, "--describe", text, zip, "--check"], env))).toMatchObject({ code: 0, output: expect.stringContaining("Ready.") });
+  const done = await run("import", ["--out", out, "--describe", text, zip], env);
+  expect(done).toMatchObject({ code: 0, output: expect.stringContaining("Done: 5 pages, 7 databases, 20 rows, 0 pages still waiting") });
+  expect((await run("import", ["--out", out, "--resume"], env)).code).toBe(0);
+  for (const t of lab.titles) expect(list.output + done.output).not.toContain(t);
+}, 120_000);
+
+it.runIf(process.env.BASED_NOTION_VIEW === "1")("view.mjs: der Import ohne Token im Browser", async () => {
+  const lab = describedLab();
+  const zip = join(root, "Export.zip"), text = join(root, "databases.jsonl"), out = join(root, "test-import");
+  writeFileSync(zip, lab.zip);
+  writeFileSync(text, lab.text);
+  expect((await run("import", ["--out", out, "--describe", text, zip], { HOME: root, BASED_NOTION_TEST_TOKEN: "" })).code).toBe(0);
+  const { hq, notes, projects, tasks, alpha, emptyRow } = lab.ids;
+  const r = await run("view", ["--out", out, hq, notes, projects, tasks, alpha, emptyRow, ...(process.env.BASED_WEB_DIST ? ["--web-dist", process.env.BASED_WEB_DIST] : [])]);
+  if (process.env.BASED_NOTION_VIEW_OUT) cpSync(out, process.env.BASED_NOTION_VIEW_OUT + "-describe", { recursive: true });
+  expect(r).toMatchObject({ code: 0, output: expect.stringContaining("Screenshot 6 of 6.") });
+}, 300_000);
 
 it.runIf(process.env.BASED_NOTION_VIEW === "1")("view.mjs: Bildschirmfotos aus dem getrennten Profil", async () => {
   const fake = await startFakeNotion(richWorld);

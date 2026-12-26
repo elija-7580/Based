@@ -68,6 +68,8 @@ export interface HybridStructureOptions {
    * jeder Zeitzone eher als „nach dem Export geändert“ (dann kommt sie über die API) als fälschlich als aktuell.
    */
   exportSkewHours?: number | undefined;
+  /** `false`: Seiten, die nur im Export stehen, nicht dazuholen – die Quelle hat den Export schon ganz gelesen. */
+  exportOnly?: boolean | undefined;
   assets?: AssetSink | undefined;
   /** Heruntergeladene Dateien auslagern, statt sie bis zum Schreiben im Speicher zu halten (`NotionImportOptions.spill`). */
   spill?: ((data: Uint8Array) => LazyAsset) | undefined;
@@ -305,7 +307,7 @@ export function planHybridStructure(snap: NotionSnapshot, index: NotionExportInd
   }
 
   let zipOnly: ImportBuilder | undefined;
-  if (!delta && index !== undefined) {
+  if (!delta && index !== undefined && opts.exportOnly !== false) {
     zipOnly = planZipOnly(snap, index, metas, deviations, opts);
     stats.onlyInZip = deviations.filter((d) => d.kind === "onlyInZip").length;
   }

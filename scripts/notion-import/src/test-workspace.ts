@@ -42,19 +42,19 @@ function lock(dir: string): () => void {
 }
 
 /** Neuer Ordner (mit den Export-Dateien) oder ein vorhandener Test-Import. */
-export function openTestWorkspace(out: string, zips: Marker["zips"] | undefined, ctx?: SafetyContext): TestWorkspace {
+export function openTestWorkspace(out: string, zips: Marker["zips"] | undefined, ctx?: SafetyContext, describe?: Marker["describe"]): TestWorkspace {
   const checked = checkOutput(out, zips === undefined, ctx);
   const dir = checked.dir;
   if (zips !== undefined) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     chmodSync(dir, 0o700); // private Inhalte, nur für diesen Nutzer
-    writeJSON(join(dir, MARKER), newMarker(zips));
+    writeJSON(join(dir, MARKER), newMarker(zips, describe));
   }
   const release = lock(dir);
   const at = (n: string) => join(dir, n);
   const paths = { db: at("workspace.sqlite"), assets: at("assets"), parts: at("parts"), state: at("import-state.json"), report: at("report.txt"), inventory: at("inventory.json") };
   mkdirSync(paths.assets, { recursive: true, mode: 0o700 });
-  return { dir, marker: checked.marker ?? newMarker(zips ?? []), paths, release };
+  return { dir, marker: checked.marker ?? newMarker(zips ?? [], describe), paths, release };
 }
 
 export function openStore(ws: TestWorkspace): { store: WorkspaceStore; close(): void } {

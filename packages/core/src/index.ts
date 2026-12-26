@@ -280,3 +280,6 @@ export { OBJECT_TYPES, objectLink, pageIDOfLink, parseObjectLink } from "./model
 export type { KnownObjectType, ObjectLinkRef } from "./model/objectLink.js";
 export { insertMention, mentionParts, mentionPlain, mentionRefs, mentionSource, mentionValue, readMentions, startsMention } from "./model/mentionText.js";
 export type { MentionPart } from "./model/mentionText.js";
+// Notion-Import ohne Token: HTML-Export und eine Beschreibung der Datenbanken.
+export { OFFLINE_FINDING, notionExportDatabases, offlineNotionSource, type OfflineNotionSource, type OfflineStats } from "./interop/notion-offline/source.js";
+export { FINDING as DESCRIPTION_FINDING, OfflineFindings, inspectNotionDescription, parseNotionDescription, type NotionDescription } from "./interop/notion-offline/description.js";

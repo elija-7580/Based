@@ -451,23 +451,8 @@ export class NotionHTMLImporter {
     this.titles.set(id, plain(title));
 
     // Ganzseitige Datenbank: Kopf, dann die Tabelle.
-    const looseTable = article.elements.find((e) => e.tag === "table" && e.has("collection-content"))
-      ?? article.elements.find((e) => e.tag === "div" && e.has("collection-content"))?.first((n) => n.tag === "table" && n.has("collection-content"));
-    let bodyOnly: HTMLNode | undefined;
-    let bodyID: string | undefined;
-    if (bodyNode) {
-      const els = bodyNode.elements.filter((e) => !SKIP_TAGS.has(e.tag));
-      const only = els[0];
-      if (els.length === 1 && only && only.has("collection-content")) {
-        bodyOnly = only.tag === "table" ? only : only.first((n) => n.tag === "table" && n.has("collection-content"));
-        bodyID = notionUUID(only.attr("id") ?? "");
-      }
-    }
-    const table = looseTable ?? bodyOnly;
-    // BSD-317: trägt die Tabelle eine andere ID als die Seite, ist sie deren einziger Block (eine eingebettete oder
-    // verknüpfte Datenbank), nicht die Seite selbst.
-    const embedded = this.shallow && looseTable === undefined && bodyID !== undefined && bodyID !== id;
-    if (table && !embedded && (looseTable === undefined ? true : (bodyNode?.elements.length ?? 0) === 0)) {
+    const { table, page: isDatabase, embedded } = databasePageTable(article, id);
+    if (table && isDatabase && !(this.shallow && embedded)) {
       if (this.shallow) return undefined;
       const descNode = header?.first((n) => n.has("page-description"));
       const desc = descNode ? this.richText(descNode.children, ctx) : undefined;
@@ -1102,6 +1087,9 @@ export class NotionHTMLImporter {
 
   // MARK: Text
 
+  /** Text einer Zelle oder Überschrift, ohne die Seite zu importieren (Import ohne Token). */
+  cellText(nodes: HTMLNode[], file: string, pageID: string): Run[] { return trimRuns(this.richText(nodes, newCtx(dirname(file), file, pageID))); }
+
   richText(nodes: HTMLNode[], ctx: Ctx): Run[] {
     const runs: Run[] = [];
     const add = (s: string, m: Marks) => {
@@ -1695,6 +1683,29 @@ export class NotionHTMLImporter {
 
 // MARK: Statische Hilfen (Swift `NotionHTMLImporter.…`)
 
+/**
+ * Die Tabelle einer ganzseitigen Datenbank. `page`: die Datei ist (nach ihrem Aufbau) eine Datenbank. `embedded`
+ * (BSD-317): die Tabelle trägt eine andere ID als die Seite – sie ist deren einziger Block (eine eingebettete oder
+ * verknüpfte Datenbank), nicht die Seite selbst.
+ */
+export function databasePageTable(article: HTMLNode, id: string): { table: HTMLNode | undefined; page: boolean; embedded: boolean } {
+  const bodyNode = article.first((n) => n.has("page-body"));
+  const looseTable = article.elements.find((e) => e.tag === "table" && e.has("collection-content"))
+    ?? article.elements.find((e) => e.tag === "div" && e.has("collection-content"))?.first((n) => n.tag === "table" && n.has("collection-content"));
+  let bodyOnly: HTMLNode | undefined;
+  let bodyID: string | undefined;
+  if (bodyNode) {
+    const els = bodyNode.elements.filter((e) => !SKIP_TAGS.has(e.tag));
+    const only = els[0];
+    if (els.length === 1 && only && only.has("collection-content")) {
+      bodyOnly = only.tag === "table" ? only : only.first((n) => n.tag === "table" && n.has("collection-content"));
+      bodyID = notionUUID(only.attr("id") ?? "");
+    }
+  }
+  const table = looseTable ?? bodyOnly;
+  return { table, page: table !== undefined && (looseTable === undefined || (bodyNode?.elements.length ?? 0) === 0), embedded: looseTable === undefined && bodyID !== undefined && bodyID !== id };
+}
+
 /** Swift `BlockType.supportsChildren`. */
 export function supportsChildren(type: string): boolean {
   return ["text", "bulletedList", "numberedList", "todo", "toggle", "quote", "callout", "page", "column", "columnList", "table",
@@ -1767,7 +1778,7 @@ function userName(node: HTMLNode): string {
   return trimWS(collapse(s));
 }
 
-function people(node: HTMLNode): string[] {
+export function people(node: HTMLNode): string[] {
   const users = node.all((n) => n.has("user")).map((n) => stripAt(userName(n))).filter((s) => s !== "");
   if (users.length > 0) return users;
   const t = node.textContent;
@@ -1775,7 +1786,7 @@ function people(node: HTMLNode): string[] {
 }
 
 /** (Name, Farbe) der Auswahl-Chips einer Zelle. */
-function optionValues(node: HTMLNode): [string, string][] {
+export function optionValues(node: HTMLNode): [string, string][] {
   const chips = node.all((n) => n.has("selected-value") || n.has("status-value"));
   if (chips.length === 0) {
     const t = node.textContent;
@@ -1802,7 +1813,7 @@ function statusGroups(opts: NonNullable<PropertySchema["options"]>, salt: string
   ];
 }
 
-function numberFormat(values: string[]): string | undefined {
+export function numberFormat(values: string[]): string | undefined {
   const v = values.map(trimSpaces).filter((s) => s !== "");
   if (v.length === 0) return undefined;
   const pairs: [string, string][] = [["$", "dollar"], ["€", "euro"], ["£", "pound"], ["¥", "yen"], ["₹", "rupee"], ["₩", "won"], ["R$", "real"], ["₽", "ruble"], ["₺", "lira"], ["CHF", "franc"]];
@@ -1823,7 +1834,7 @@ export function parseNotionNumber(raw: string): number | undefined {
   return pct ? d / 100 : d;
 }
 
-function guessType(cells: HTMLNode[]): string {
+export function guessType(cells: HTMLNode[]): string {
   const hasCheckbox = (c: HTMLNode) => c.first((n) => n.has("checkbox")) !== undefined;
   const nonEmpty = cells.filter((c) => c.textContent !== "" || hasCheckbox(c));
   if (nonEmpty.length === 0) return "text";

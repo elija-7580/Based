@@ -90,6 +90,8 @@ export interface HybridImportOptions {
   apiConcurrency?: number | undefined;
   exportedAt?: number | undefined;
   exportSkewHours?: number | undefined;
+  /** Siehe `HybridStructureOptions.exportOnly`. */
+  exportOnly?: boolean | undefined;
   zipName?: string | undefined;
   /** Uhr für Zeitmarken (Tests). */
   clock?: (() => Date) | undefined;
@@ -196,7 +198,7 @@ export class HybridNotionImport {
     s.nextWatermark = new Date(this.now().getTime() - WATERMARK_OVERLAP_MS).toISOString();
     this.onProgress?.({ phase: "structure", fraction: 0, message: delta ? "Checking Notion for changes…" : "Reading the workspace structure from Notion…", done: 0, total: 0 });
     const structure = await crawlHybridStructure(this.client, this.index, {
-      downloadFiles: this.options.downloadFiles, exportedAt: s.exportedAt, exportSkewHours: this.options.exportSkewHours, assets: this.assets, spill: this.options.spill,
+      downloadFiles: this.options.downloadFiles, exportedAt: s.exportedAt, exportSkewHours: this.options.exportSkewHours, exportOnly: this.options.exportOnly, assets: this.assets, spill: this.options.spill,
       ...(delta && s.watermark !== undefined ? { editedSince: s.watermark } : {}),
       onProgress: (done, total, message) => this.onProgress?.({ phase: "structure", fraction: Math.min(0.95, done / Math.max(total, 1)), message, done: 0, total: 0 }),
     });

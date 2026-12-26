@@ -135,6 +135,55 @@ node scripts/notion-import/bin/view.mjs --out ~/Notion-Test --open              
   Adresse gespeichert sind, bleiben dort leer. Ab 350 MB Records kommt nur der Inhalt der genannten Seiten mit.
   Dateien: für Bildschirmfotos die der genannten Seiten, mit `--open` alle, bis 600 MB voll sind.
 
+### Ohne Notion-Token: HTML-Export und eine Beschreibung (`--describe`)
+
+Lässt sich kein Token anlegen, ersetzt eine Datei die API. Der Export liefert Seiten, Zeilen, Werte, Dateien und die
+Relationen als Links; die Beschreibung liefert, was ihm fehlt: Schemas, Optionsfarben, Relationsziele und Ansichten. Dieser
+Weg liest kein Token und stellt keine Anfrage. Code: `packages/core/src/interop/notion-offline/`. Er beantwortet die Fragen
+des Hybrid-Imports aus Export und Beschreibung in der Form der API; Mapper, Fortsetzen und Schreiben sind dieselben.
+
+```sh
+node scripts/notion-import/bin/import.mjs --list-databases ~/Downloads/Export-….zip > ids.txt        # was zu beschreiben ist
+node scripts/notion-import/bin/import.mjs --check-describe datenbanken.jsonl ~/Downloads/Export-….zip # taugt die Datei, was fehlt
+caffeinate -is node --max-old-space-size=8192 scripts/notion-import/bin/import.mjs --out ~/Notion-Test --describe datenbanken.jsonl ~/Downloads/Export-….zip
+caffeinate -is node --max-old-space-size=8192 scripts/notion-import/bin/import.mjs --out ~/Notion-Test --resume
+```
+
+Je Datenbank-Container eine Zeile JSON, abgeschrieben aus dem, was Notions MCP-Server nennt:
+
+```json
+{"kind":"database","id":"<Container>","title":"…","inline":true,"dataSources":[{"url":"collection://<Quelle>","databaseUrl":"https://app.notion.com/p/<Datenbank, der sie gehört>","state":{"name":"…","schema":{}}}],"views":[{"url":"view://<Ansicht>","dataSourceUrl":"collection://<Quelle>","name":"…","type":"table"}]}
+```
+
+Nennt `databaseUrl` einen anderen Container als `id`, ist die Zeile eine verknüpfte Datenbank. Die Datei enthält private
+Namen und gehört nicht ins Repo.
+
+- **Gemeldet statt geraten.** Unbekannte Schlüssel, Bedingungen und Ansichtseinstellungen, fehlende Zeilen der
+  Beschreibung, fehlende Dateien, unlesbare Werte: alles steht einzeln in `report.txt`, auf der Konsole nur Zahlen und
+  Kennungen. Eine kaputte Zeile lehnt den Lauf ab, bevor etwas entsteht. Eine Datenbank ohne Zeile in der Beschreibung
+  kommt trotzdem, mit Typen aus dem Export und einer schlichten Tabelle.
+- **Zeilen.** Eine Zeile ohne eigene Datei bleibt eine Zeile mit den Werten aus der Tabelle. Eine Zeile, die nur in der
+  CSV-Datei steht, wird angelegt, wenn die Zahlen genau aufgehen. Vorlagenseiten bleiben weg.
+- **Relationen** führen auf die Zeilen. Zwei Spalten gelten als Gegenrichtungen, wenn `propertyUrl` es sagt oder die Werte
+  sich genau spiegeln; sonst bleiben sie getrennt und stehen im Bericht.
+- **Fortsetzen** braucht dieselbe Beschreibung. Ein Ordner bleibt bei dem Weg, auf dem er begann.
+
+Unterschiede zum Import mit Token:
+
+- Seiten, Zeilen, Datenbanken, Datenquellen und Ansichten tragen Notions Kennungen, wie mit Token. Spalten nur, wenn die
+  Beschreibung ihre `propertyUrl` nennt; sonst entsteht die Kennung aus dem Namen, und die der Optionen immer. Ein späterer
+  Lauf mit Token ersetzt Spalten und Werte und verdoppelt nichts. Zeilen, die inzwischen in Based geändert wurden, behalten
+  aber ihre alten Spaltenkennungen: erst mit Token neu einlesen, dann bearbeiten.
+- Ohne Notion-Kennung sind nur Zeilen aus der CSV-Datei, Datenbanken, die der Export nur als Ordner ohne ID zeigt, die Quelle
+  einer nicht beschriebenen Datenbank und Platzhalter-Ansichten. Ein Lauf mit Token legte solche Zeilen und Datenbanken
+  noch einmal an; `report.txt` nennt sie.
+- Formeln und Rollups sind feste Werte (Zahl, Datum, Haken oder Text).
+- Erstell- und Bearbeitungszeiten gibt es nur, wo die Datenbank eine Spalte dafür hat; sonst steht dort der Import.
+- Zahlen sind so genau, wie Notion sie anzeigt. Uhrzeiten gelten in der Zeitzone des Rechners, der importiert.
+- Diagramme mit mehreren Reihen kommen mit einer; Zahlenformat und Glättung des Diagramms fallen weg (im Bericht).
+- Board, Kalender, Zeitleiste und Galerie: welche Schlüssel Notion dafür nennt, ist noch nicht beobachtet. `groupBy` wird
+  wie bei Diagrammen gelesen und als unbestätigt gemeldet, alles andere als unbekannter Schlüssel.
+
 ## Bekannte Grenzen
 
 - Ändert sich eine Seite in Notion, setzt der nächste Lauf ihren Inhalt neu ein. Die Ansichten verknüpfter Datenbanken
