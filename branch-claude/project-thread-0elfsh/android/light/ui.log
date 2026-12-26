@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798323274623.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798327251491.json
 
-BUILD SUCCESSFUL in 22s
+BUILD SUCCESSFUL in 17s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -93,100 +93,13 @@ Night mode: no
 == firstStart (light)
 == start (light)
 == walk (light)
-FAILED: walk (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in walk(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-A tick is lost when one leaves at once
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 176.585
-There was 1 failure:
-1) walk(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-A tick is lost when one leaves at once
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == views (light)
 == lanes (light)
 == drawnViews (light)
-FAILED: drawnViews (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in drawnViews(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-Missing: a pin
-The pin does not show its row
-Missing: Close
-Missing: No location
-The row without a place is not listed
-Missing: the view
-Missing: Sign up
-Missing: Name
-Missing: Submit
-A missing answer is not named
-Missing: Email
-Missing: Submit
-The response was not sent
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 211.11
-There was 1 failure:
-1) drawnViews(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-Missing: a pin
-The pin does not show its row
-Missing: Close
-Missing: No location
-The row without a place is not listed
-Missing: the view
-Missing: Sign up
-Missing: Name
-Missing: Submit
-A missing answer is not named
-Missing: Email
-Missing: Submit
-The response was not sent
-	at org.junit.Assert.fail(Assert.java:89)
 == page (light)
 == things (light)
 == row (light)
 == calendar (light)
-FAILED: calendar (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in calendar(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-The next day did not come
-Missing: Today
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 125.389
-There was 1 failure:
-1) calendar(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-The next day did not come
-Missing: Today
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == mail (light)
 == mailWriting (light)
 == requests (light)
