@@ -227,7 +227,9 @@ export interface OtherAccounts { owns(device: string): boolean; has(login: strin
 
 export function registerAccount(router: Router, account: OwnerAccount, devices: OwnerDevices, work: PasswordWork, now: () => number = Date.now, apps?: { removeAll(): number; forget(device: string): void }, others?: OtherAccounts, audit?: AuditLog,
   /** Zweiter Faktor nach dem Passwort (two-factor.ts); ohne: wie vor dem 24.12.2026. */
-  second: SecondFactorCheck = () => undefined) {
+  second: SecondFactorCheck = () => undefined,
+  /** Das Konto des Besitzers ist gelöscht: was andere Dateien dazu wissen (zweiter Faktor, Firmen-Login), geht mit. */
+  onDeleted?: () => void) {
   // Das Konto des Besitzers selbst (Passwort, Codes, Haupt-Token) verwaltet nur er, kein Admin.
   const manage = canManage(account);
   type Attempt = { ok: true } | { ok: false; retryAfter?: number };
@@ -404,6 +406,23 @@ export function registerAccount(router: Router, account: OwnerAccount, devices: 
       return codes;
     });
     return noStore({ recoveryCodes, ...(batch ? { batch } : {}) }, 201);
+  }, small);
+
+  // Konto löschen (App-Store-Regel 5.1.1(v): in der App, nicht nur per Mail). Wie `--account-reset`: Seiten, Mitglieder
+  // und gekoppelte Geräte bleiben, Konto, Codes, Anmeldungen und verbundene Apps gehen; das Haupt-Token gilt wieder überall.
+  router.add("POST", "/account/v1/delete", async ({ req, caller, body }) => {
+    const refused = await withPassword(req, caller, parse(body), "/account/v1/delete");
+    if (refused) return refused;
+    const signedOut = atomically(audit, () => {
+      audit?.add("account_deleted", { target: { kind: "account", id: "owner", label: account.state().login } });
+      const ended = account.sessions().length;
+      apps?.removeAll();
+      account.reset(devices);
+      onDeleted?.();
+      return ended;
+    });
+    router.config.log.info("account deleted", { signedOut });
+    return noStore({ ok: true, signedOut });
   }, small);
 
   // Haupt-Token von außen ab- oder anschalten. Abschalten nur von einem angemeldeten Gerät aus: wer noch mit dem

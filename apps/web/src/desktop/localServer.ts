@@ -23,7 +23,7 @@ import { secretVault } from "../shell/storage.js";
  * BSD-455: Based Beta läuft neben Based Next – Port, Discovery-Datei, Backup- und iCloud-Ordner sowie der Befehl
  * hängen am Kanal (packages/core desktop-channel.ts). App-Daten und Token-Ablage trennt die eigene Bundle-ID.
  */
-export const DESKTOP_CHANNEL: DesktopChannel = CHANNEL === "beta" ? "beta" : DESKTOP_PREVIEW ? "preview" : "next";
+export const DESKTOP_CHANNEL: DesktopChannel = CHANNEL !== "dev" ? CHANNEL : DESKTOP_PREVIEW ? "preview" : "next";
 export const PLACES = desktopPlaces(DESKTOP_CHANNEL);
 export const LOCAL_SERVER_PORT = PLACES.port;
 export const MIN_NODE_MAJOR = 22;

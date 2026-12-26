@@ -472,3 +472,23 @@ it.each(["admin", "member"] as const)("checks after the password work that the %
   } finally { prepare.mockRestore(); }
   expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD })).status).toBe(201);
 });
+
+it.each(["admin", "member"] as const)("lets the %s delete their own account with the password", async (role) => {
+  const { app, call, join } = server();
+  const lena = await join("lena@example.org", role);
+  const other = await join("mia@example.org", role);
+  const second = (await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD })).json.token as string;
+  expect((await call("POST", "/members/v1/me/delete", TOKEN, { current: MEMBER_PASSWORD })).status).toBe(403);
+  // Die eigene Adresse reicht nur, wo es kein Passwort gibt.
+  expect((await call("POST", "/members/v1/me/delete", lena.token, { confirm: "lena@example.org" })).status).toBe(400);
+  expect((await call("POST", "/members/v1/me/delete", lena.token, { current: "wrong password 1" })).status).toBe(401);
+  expect((await call("POST", "/members/v1/me/delete", lena.token, { current: MEMBER_PASSWORD })).status).toBe(200);
+  for (const token of [lena.token, second]) expect((await call("GET", "/members/v1/me", token)).status).toBe(401);
+  expect((await call("POST", "/account/v1/login", "", { login: "lena@example.org", password: MEMBER_PASSWORD })).status).toBe(401);
+  expect((await call("GET", "/members/v1/me", other.token)).json).toMatchObject({ login: "mia@example.org" });
+  expect((await call("GET", "/members/v1", TOKEN)).json.members.map((m: { login: string }) => m.login)).toEqual(["mia@example.org"]);
+  expect(app.share.state.users).toHaveLength(role === "member" ? 1 : 0);
+  expect((await call("GET", "/audit/v1", TOKEN)).json.entries.find((e: { action: string }) => e.action === "member_deleted_account")).toMatchObject({ actor: { label: "lena@example.org" }, detail: { role } });
+  // Die Adresse ist wieder frei.
+  expect((await join("lena@example.org", role)).token).toBeTruthy();
+});

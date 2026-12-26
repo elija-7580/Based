@@ -45,13 +45,25 @@ RUN pnpm install --frozen-lockfile --filter @based/server... \
 RUN cd apps/server && node scripts/bundle.mjs && install -d -o node -g node dist/cache \
  && setpriv --reuid=node --regid=node --clear-groups node scripts/bundle.mjs --warm \
  && chown -R root:root dist/cache && chmod -R a+rX dist/cache
-COPY deploy/agents.json deploy/entrypoint.sh /app/deploy/
+COPY deploy/agents.json deploy/entrypoint.sh deploy/clis.sh /app/deploy/
+COPY LICENSE /app/LICENSE
+RUN ln -s /app/deploy/clis.sh /usr/local/bin/based-clis
+# Versionen für alle (deploy/build-image.sh). Beim eigenen Bau leer: dann sagt BASED_BUILD aus .env, was läuft.
+ARG BASED_VERSION=""
+ARG BASED_REVISION=""
+LABEL org.opencontainers.image.title="based-server" \
+      org.opencontainers.image.source="https://github.com/elija-7580/Based" \
+      org.opencontainers.image.licenses="AGPL-3.0-or-later" \
+      org.opencontainers.image.version="$BASED_VERSION" \
+      org.opencontainers.image.revision="$BASED_REVISION"
 USER node
 VOLUME /data
 # HOME liegt im Volume: dort legen die CLIs ihre Anmeldung ab, sie übersteht Neustart und neues Image.
 ENV BASED_DB=/data/based.sqlite BASED_PORT=8787 BASED_HOST=0.0.0.0 \
     HOME=/data/home BASED_CODING_ROOTS=/data/agents BASED_CODING_AGENTS=/app/deploy/agents.json \
-    DISABLE_AUTOUPDATER=1
+    DISABLE_AUTOUPDATER=1 BASED_BUILD=${BASED_VERSION:-unknown}
+# Agenten-CLIs, die jemand selbst dazuholt (clis.sh). Zuletzt im PATH: Programme des Images gehen immer vor.
+ENV PATH=$PATH:/data/clis/bin
 EXPOSE 8787
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.BASED_PORT||8787)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

@@ -24,7 +24,7 @@ export function CrashReportPrompt() {
   const lines = report.log.length;
   return (
     <BasedDialog open onClose={close} width={520} title={report.kind === "hang" ? "Based hung and was closed" : report.kind === "crash" ? "Based didn’t close normally" : "Based froze last time"}
-      subtitle="Prepare a report for the beta? It holds no pages, titles or text."
+      subtitle="Prepare a report for us? It holds no pages, titles or text."
       actions={<>
         <BasedButton label={status === "copied" || status.startsWith("saved:") ? "Done" : "Not now"} variant="ghost" onClick={close} />
         <BasedButton label={status === "copied" ? "Copied" : status === "copy-failed" ? "Couldn’t copy – try again" : "Copy report"} onClick={() => void copy()} />

@@ -73,7 +73,7 @@ jobs:
         timeout-minutes: 10
         run: |
           set -o pipefail
-          { pnpm -r --no-sort --workspace-concurrency=4 typecheck && pnpm lint && node --test ci/ci-template.test.mjs ci/e2e-shard.test.mjs; } 2>&1 | tee static.log
+          { pnpm -r --no-sort --workspace-concurrency=4 typecheck && pnpm lint && node --test ci/ci-template.test.mjs ci/e2e-shard.test.mjs ci/release.test.mjs; } 2>&1 | tee static.log
       - name: Log sichern
         if: always()
         run: mkdir -p out && { echo "--- typen und lint"; grep -E "error|not ok|^# (pass|fail)" static.log | head -n 100; } > out/ts-static.txt || true
