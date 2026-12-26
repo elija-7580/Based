@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import {
   HybridNotionImport, ImportBuilder, MemoryHybridState, MemoryPersistence, NotionClient, NotionWorkspaceImport, QueryEngine, WorkspaceStore, addView, commitImport,
-  commitHybridStructure, emptySnapshot, hybridStructureToWire, mapNotionSnapshot, openNotionExport, planHybridStructure, storeHybridTarget, titleOf, updateView,
+  chartPoints, commitHybridStructure, convertNotionFormula, emptySnapshot, hybridStructureToWire, mapNotionSnapshot, openNotionExport, planHybridStructure, storeHybridTarget, titleOf, updateView,
 } from "../src/index.js";
 import type { Block, DatabaseView, HybridMode, JSONValue, NotionSnapshot, NotionTransport } from "../src/index.js";
 import { IDS, smallWorld, uid, type World } from "./fixtures/hybrid-world.js";
@@ -562,5 +562,125 @@ describe("Notion-Zuordnung: verknüpfte Datenbanken", () => {
     const r = await run("full", (p) => (p === "views/" + uid(0x98, 2) ? 502 : undefined));
     expect(viewsOf(store, LINKED).map((v) => v.name)).toEqual(["A"]);
     expect(r.state.warnings.join("\n")).toMatch(/couldn't return all views of database/);
+  });
+});
+
+describe("Notion-Zuordnung: Formeln und feste Werte", () => {
+  const num = (id: string, n: number): JSONValue => ({ id, type: "number", number: n });
+  const formula = (id: string, expression: string): JSONValue => ({ id, type: "formula", formula: { expression } });
+  const result = (id: string, r: J, kind = "formula"): JSONValue => ({ id, type: kind, [kind]: r });
+  const at = (x: ReturnType<typeof imported>, id: string, name: string) => x.store.blocks.get(id)!.values?.[x.prop(name).id];
+
+  it("Klammern, Anführungszeichen und Rückstriche in Spaltennamen und Texten machen eine Formel nicht zum festen Wert", () => {
+    const names = new Map([["a", "Price (USD)"], ["b", 'C:\\ "x"\\']]);
+    const ref = (id: string) => `{{notion:block_property:${id}:x}}`;
+    expect(convertNotionFormula('prop("Price (USD)") * 2', names)).toBe('prop("Price (USD)") * 2');
+    expect(convertNotionFormula(`${ref("a")} + " net (approx)"`, names)).toBe('prop("Price (USD)") + " net (approx)"');
+    expect(convertNotionFormula(`prop("Price (USD)") + unknownThing(1)`, names)).toBeUndefined();
+    const x = imported(snapshot({ [names.get("a")!]: { id: "a", type: "number", number: {} }, [names.get("b")!]: { id: "b", type: "number", number: {} }, F: formula("f", `${ref("a")} + ${ref("b")}`) },
+      [row(DS, uid(4, 1), "A", { [names.get("a")!]: num("a", 2), [names.get("b")!]: num("b", 3) })]));
+    expect(new QueryEngine(x.store).valueById(uid(4, 1), x.prop("F").id)).toEqual({ t: "number", v: 5 });
+  });
+  it("nennt eine Formel eine Spalte, die fehlt oder hier nur Text ist, bleibt der Wert aus Notion", () => {
+    const x = imported(snapshot({
+      Rel: { id: "rl", type: "relation", relation: { data_source_id: uid(3, 99) } }, Roll: { id: "ro", type: "rollup", rollup: { relation_property_id: "rl", rollup_property_id: "zz", function: "show_original" } }, Price: { id: "pr", type: "number", number: {} },
+      Gone: formula("f1", 'prop("Deleted") + 1'), Linked: formula("f2", 'length(prop("Rel"))'), Rolled: formula("f3", 'length(prop("Roll"))'), Fine: formula("f4", 'prop("price") + 1'),
+    }, [row(DS, uid(4, 1), "A", { Price: num("pr", 1), Gone: result("f1", { type: "number", number: 7 }), Linked: result("f2", { type: "number", number: 3 }), Rolled: result("f3", { type: "number", number: 4 }), Fine: result("f4", { type: "number", number: 2 }) })]));
+    expect(["Gone", "Linked", "Rolled", "Fine"].map((n) => x.prop(n).type)).toEqual(["number", "number", "number", "formula"]);
+    expect(["Gone", "Linked", "Rolled"].map((n) => at(x, uid(4, 1), n))).toEqual([7, 3, 4].map((n) => ({ number: { _0: n } })));
+    expect(x.prop("Gone").description).toContain('prop("Deleted") + 1');
+  });
+  it("ergibt eine Formel mal eine Zahl, mal Text, ist die Spalte Text, in jeder Reihenfolge; ein leeres Ergebnis bleibt leer", () => {
+    const go = (...r: J[]) => imported(snapshot({ F: formula("f", "unknownThing(1)") }, r.map((v, i) => row(DS, uid(4, 1 + i), "r" + i, { F: result("f", v) }))));
+    const n: J = { type: "number", number: 5 }, t: J = { type: "string", string: "late" }, none: J = { type: "string", string: "" };
+    for (const rows of [[n, t], [t, n]]) {
+      const x = go(...rows);
+      expect(x.prop("F").type).toBe("text");
+      expect(rows.map((_, i) => at(x, uid(4, 1 + i), "F"))).toEqual(rows.map((v) => ({ text: { _0: v === n ? "5" : "late" } })));
+    }
+    expect(go(none, n).prop("F").type).toBe("number");
+    const b = go({ type: "boolean", boolean: false }, { type: "boolean", boolean: null });
+    expect(b.prop("F").type).toBe("checkbox");
+    expect([at(b, uid(4, 1), "F"), at(b, uid(4, 2), "F")]).toEqual([{ checkbox: { _0: false } }, undefined]);
+  });
+  it("ein Rollup mit festen Werten behält Dateien, Personen und Orte; was Notion nicht oder gekürzt nennt, steht im Bericht", () => {
+    const roll = (r: J) => ({ Roll: result("ro", r, "rollup") });
+    const array: JSONValue[] = [{ type: "files", files: [{ name: "plan.pdf", type: "external", external: { url: "https://example.com/plan.pdf" } }] }, { type: "created_by", created_by: { object: "user", id: uid(7, 1), name: "Kim" } }, { type: "place", place: { name: "Vienna", lat: 48.2, lon: 16.4 } }];
+    const many = Array.from({ length: 25 }, (_, i): JSONValue => ({ type: "number", number: i }));
+    const x = imported(snapshot({ Roll: { id: "ro", type: "rollup", rollup: { function: "show_original" } } }, [
+      row(DS, uid(4, 1), "A", roll({ type: "array", array })), row(DS, uid(4, 2), "B", roll({ type: "unsupported", unsupported: {} })), row(DS, uid(4, 3), "C", roll({ type: "array", array: [] })), row(DS, uid(4, 4), "D", roll({ type: "array", array: many }))]));
+    expect(at(x, uid(4, 1), "Roll")).toEqual({ text: { _0: "plan.pdf, Kim, Vienna" } });
+    expect(x.notes).toMatch(/“S” \/ Roll \(2\): Notion didn't return the complete result/);
+  });
+  it("Statusgruppen ohne Kennung bekommen bei jedem Import dieselbe", () => {
+    const go = () => imported(snapshot({ State: { id: "st", type: "status", status: { options: [{ id: "o", name: "Open" }], groups: [{ name: "To-do", option_ids: ["o"] }] } } }, [])).prop("State").statusGroups;
+    expect(go()).toMatchObject([{ name: "To-do", optionIDs: ["o"] }]);
+    expect(go()).toEqual(go());
+  });
+});
+
+describe("Notion-Zuordnung: Ansichten sagen, was in Based anders ist", () => {
+  const status = { id: "st", type: "status", status: { options: [{ id: "d", name: "Done" }, { id: "o", name: "Open" }, { id: "w", name: "Doing" }], groups: [{ id: "g1", name: "To-do", option_ids: ["o"] }, { id: "g2", name: "In progress", option_ids: ["w"] }, { id: "g3", name: "Complete", option_ids: ["d"] }] } };
+  const props = { State: status, Cost: { id: "co", type: "number", number: {} }, Due: { id: "du", type: "date", date: {} } };
+  const rows = [10, 25].map((n, i) => row(DS, uid(4, 1 + i), "r" + n, { Cost: { id: "co", type: "number", number: n }, State: { id: "st", type: "status", status: { id: "o", name: "Open" } } }));
+  const go = (o: J) => {
+    const x = imported(snapshot(props, rows, [view(20, "F", DS, o)])), v = [...x.store.views.values()].find((y) => y.name === "F")!;
+    return { x, v, points: () => chartPoints(new QueryEngine(x.store), new QueryEngine(x.store).run(v).rows, x.db, v.chart!).map((p) => p.value) };
+  };
+  const table = (o: J): J => ({ configuration: { type: "table", ...o } });
+
+  it("Sortierung, Gruppen und Kalender nach einer Spalte, die es nicht gibt", () => {
+    const s = go({ sorts: [{ property: "gone", direction: "ascending" }, { property: "co", direction: "descending" }, { timestamp: "opened_time", direction: "ascending" }] });
+    expect(s.v.sorts).toEqual([{ propertyID: s.x.prop("Cost").id, ascending: false }]);
+    expect(s.x.notes).toMatch(/View “F”: the property for a sort isn't in the database/);
+    expect(s.x.db.properties.some((p) => p.type === "lastEditedTime")).toBe(false);
+    expect(go(table({ group_by: { type: "relation", property_id: "gone" } })).x.notes).toMatch(/property for its groups/);
+    expect(go({ type: "calendar", configuration: { type: "calendar", date_property_id: "gone" } }).x.notes).toMatch(/property for its dates/);
+    expect(go({ sorts: [{ property: "co", direction: "descending" }] }).x.notes).not.toMatch(/View “F”/);
+  });
+  it("nach Statusgruppen gruppiert: die Optionen folgen den Gruppen; Bereiche und umgekehrte Datumsgruppen stehen im Bericht", () => {
+    const s = go({ type: "board", configuration: { type: "board", group_by: { type: "status", property_id: "st", group_by: "group", sort: { type: "manual" } } } });
+    expect(s.v.groupBy!.groupOrder).toEqual(["", "o", "w", "d"]);
+    expect(s.x.notes).toMatch(/grouped by the groups of “State”/);
+    expect(go(table({ group_by: { type: "number", property_id: "co", range_start: 0, range_end: 100, range_size: 10 } })).x.notes).toMatch(/“Cost” is grouped into ranges/);
+    expect(go(table({ group_by: { type: "date", property_id: "du", group_by: "month", sort: { type: "descending" } } })).x.notes).toMatch(/descending order/);
+    expect(go(table({ group_by: { type: "status", property_id: "st", group_by: "option" } })).x.notes).not.toMatch(/View “F”/);
+  });
+  it("Diagramme: eine Zählung mit Spalte zählt alle Zeilen, rohe Werte bleiben, unbekannte Berechnungen stehen im Bericht", () => {
+    const chart = (o: J) => go({ type: "chart", configuration: { type: "chart", chart_type: "column", ...o } });
+    const x_axis = { property_id: "st" };
+    expect(chart({ x_axis, y_axis: { aggregator: "count", property_id: "title" } }).points()).toEqual([2]);
+    const unique = chart({ x_axis, y_axis: { aggregator: "unique", property_id: "st" }, stack_by: { property_id: "st" }, sort: "y_ascending" });
+    expect(unique.points()).toEqual([2]);
+    expect(unique.x.notes).toMatch(/shows “unique” in Notion.*\n.*split into series.*\n.*other way round/);
+    expect(chart({ x_axis_property_id: "title", y_axis_property_id: "co" }).points()).toEqual([10, 25]);
+    expect(chart({ x_axis, y_axis: { aggregator: "sum", property_id: "gone" } }).x.notes).toMatch(/property for its values/);
+    const sum = chart({ x_axis, y_axis: { aggregator: "sum", property_id: "co" } });
+    expect(sum.points()).toEqual([35]);
+    expect(sum.x.notes).not.toMatch(/View “F”/);
+  });
+  it("unbekannte Ansichtsart und ein Filter nur für Unteraufgaben", () => {
+    const odd = go({ type: "whiteboard" });
+    expect(odd.v.type).toBe("table");
+    expect(odd.x.notes).toMatch(/“F” is a whiteboard view in Notion/);
+    const filter = { property: "co", number: { greater_than: 12 } };
+    expect(go({ filter, ...table({ subtasks: { property_id: "rl", filter_scope: "parents" } }) }).x.notes).toMatch(/only applies to parent items/);
+    expect(go({ filter, ...table({ subtasks: { property_id: "rl", filter_scope: "parents_and_subitems" } }) }).x.notes).not.toMatch(/only applies/);
+  });
+  it("„oder“ bleibt „oder“, auch neben einem leeren „and“; ein unbekannter Zeitstempel fällt weg", () => {
+    const cost = (n: number) => ({ property: "co", number: { equals: n } });
+    const s = go({ filter: { and: null, or: [cost(10), cost(25)] } });
+    expect(new QueryEngine(s.x.store).run(s.v).rows).toHaveLength(2);
+    const t = go({ filter: { timestamp: "opened_time", opened_time: { before: "2020-01-01" } } });
+    expect(new QueryEngine(t.x.store).run(t.v).rows).toHaveLength(2);
+    expect(t.x.notes).toMatch(/View “F”: 1 filter condition/);
+  });
+  it("verknüpfte Ansicht, die ein Rollup nach einer Person filtert: der Name wird geholt, der Filter bleibt", async () => {
+    const KIM = uid(7, 1);
+    const w = withLinked([view(1, "Kim", IDS.TASKS_DS, { filter: { property: "ro", rollup: { any: { people: { contains: KIM } } } } })]);
+    w.databases.get(IDS.TASKS)!.properties.Roll = { id: "ro", type: "rollup", rollup: { relation_property_id: "ow", rollup_property_id: "zz", function: "show_original" } };
+    const { store, run } = setup(w);
+    await run("full", (p) => (p === "users" ? { object: "list", results: [{ object: "user", id: KIM, name: "Kim" }], has_more: false, next_cursor: null } : undefined));
+    expect(viewsOf(store, LINKED)[0]!.filter!.items).toMatchObject([{ condition: { _0: { op: "contains", value: { text: { _0: "Kim" } } } } }]);
   });
 });

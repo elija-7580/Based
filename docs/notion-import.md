@@ -74,6 +74,13 @@ Seiten über die API.
   nennt ihn der Bericht.
 - Zeigt eine Relation auf eine nicht geteilte Datenbank, ist sie Text. Filter darauf fallen auch in verknüpften Ansichten weg
   und stehen im Bericht.
+- Eine Formel rechnet Based nur selbst, wenn es alle Spalten gibt, die sie nennt, und keine davon hier bloß Text ist (Relation auf
+  etwas nicht Geteiltes, Rollup mit Textwerten). Sonst bleiben die Werte aus Notion. Ergeben sie mal eine Zahl, mal Text, ist die
+  Spalte Text. Nennt Notion ein Ergebnis nicht oder nur die ersten 25 Einträge, stehen Spalte und Anzahl im Bericht.
+- Was eine Ansicht in Based anders zeigt, steht mit ihrem Namen im Bericht: Sortierung, Gruppen, Datum, Ort oder Diagrammwert nach
+  einer Spalte, die es nicht gibt; Gruppen nach Statusgruppe, Wertebereich oder absteigendem Datum; Diagramme mit mehreren Reihen,
+  umgekehrter Sortierung oder einer Berechnung, die Based nicht kennt (dann zählt es Zeilen); ein Filter, der in Notion nur für
+  übergeordnete Einträge oder nur für Unteraufgaben gilt. In Based gilt er für alle Zeilen, die Ansicht zeigt dann eher weniger.
 - Eine geteilte Zeile, deren Datenbank nicht geteilt ist, kommt als eigene Seite an. War die Datenbank früher lesbar, bleiben
   Zeile und Werte in Based stehen.
 - Filtert oder sortiert eine verknüpfte Ansicht nach Erstell- oder Bearbeitungszeit und die Quelle hat dafür keine Spalte,

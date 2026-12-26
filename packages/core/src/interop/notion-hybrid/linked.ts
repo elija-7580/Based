@@ -150,7 +150,7 @@ export class LinkedDatabases {
     })));
     const out = new Map(await this.users);
     for (const w of wanted) {
-      if (out.has(w.user)) continue;
+      if (out.has(w.user) || w.rows === false) continue;
       const name = await this.nameFromRows(w);
       if (name !== undefined) out.set(w.user, name);
     }
@@ -200,7 +200,7 @@ export class LinkedDatabases {
 
 const isServerError = (e: unknown) => e instanceof NotionAPIError && e.kind === "http" && e.status >= 500;
 
-interface PersonFilter { property: string; key: string; user: string }
+interface PersonFilter { property: string; key: string; user: string; /** `false`: steht nicht in einer Personenspalte der Zeile. */ rows?: boolean }
 
 /** Alle Nutzer-IDs, nach denen ein Filter fragt, mit Eigenschaft und Art. */
 function personFilters(f: JSONValue | undefined): PersonFilter[] {
@@ -208,6 +208,9 @@ function personFilters(f: JSONValue | undefined): PersonFilter[] {
   if (Array.isArray(items)) return items.flatMap(personFilters);
   const property = jstr(at(f, "property"));
   if (property === undefined) return [];
+  // Rollup über Personen: der Name kommt aus der Nutzerliste; nach dem Rollup selbst lässt sich so nicht fragen.
+  const rollup = Object.values(jobj(at(f, "rollup")) ?? {}).flatMap((x) => personFilters({ ...jobj(x), property }));
+  if (rollup.length > 0) return rollup.map((x) => ({ ...x, rows: false }));
   return PERSON_KEYS.flatMap((key) => Object.values(jobj(at(f, key)) ?? {}).flatMap((v) => (Array.isArray(v) ? v : [v])).flatMap((v) => {
     const user = typeof v === "string" ? notionUUID(v) : undefined;
     return user === undefined ? [] : [{ property, key, user }];

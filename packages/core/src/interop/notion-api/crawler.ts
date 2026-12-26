@@ -122,7 +122,7 @@ export function addWidgets(views: readonly JSONValue[], all: ReadonlyMap<string,
 }
 
 /** So viele Personen oder Erwähnungen nennt ein Seitenobjekt höchstens; ab da kann etwas fehlen, ohne dass Notion es sagt. */
-const INLINE_LIMIT = 25;
+export const INLINE_LIMIT = 25;
 function mayBeCut(v: JSONValue): boolean {
   if (at(v, "has_more") === true) return true;
   const type = jstr(at(v, "type"));
