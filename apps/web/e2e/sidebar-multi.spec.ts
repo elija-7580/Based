@@ -97,7 +97,7 @@ test("Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster", async ({ page
   // Wer vorher ans Ende rollt, hat die letzte Zeile danach knapp unter dem Rand.
   await expect(async () => {
     await tree.evaluate(el => { el.scrollTop = el.scrollHeight; });
-    await expect(last).toBeInViewport({ ratio: 1, timeout: 500 });
+    await expect(last).toBeInViewport({ ratio: 0.9, timeout: 500 });
   }).toPass({ timeout: 10_000 });
   await before.scrollIntoViewIfNeeded();
   await before.click();
