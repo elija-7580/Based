@@ -73,6 +73,7 @@ import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.model.Press
 import com.friedrichulrich.based.model.StartModel
+import com.friedrichulrich.based.model.Told
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
@@ -242,11 +243,8 @@ fun StartPill(shell: Shell, label: String, id: String, enabled: Boolean = true, 
 @Composable
 fun StartField(shell: Shell, field: StartModel.Field, spot: FocusRequester, last: Boolean, focused: (Boolean) -> Unit, done: () -> Unit) {
     val draft = remember { Draft(field.value) }
-    val told = remember { ArrayList<String>() }
-    LaunchedEffect(field.value) {
-        val at = told.lastIndexOf(field.value)
-        if (at >= 0) told.subList(0, at + 1).clear() else if (field.value != draft.text) { told.clear(); draft.put(field.value) }
-    }
+    val told = remember { Told() }
+    LaunchedEffect(field.value) { if (told.isNews(field.value, draft.text)) draft.put(field.value) }
     /** Whether the field is covered while the hand is in it: as it was when it was touched. A short code is typed in the open and
      *  may turn into a token on the way. It is covered once the hand has left. */
     var held by remember { mutableStateOf<Boolean?>(null) }

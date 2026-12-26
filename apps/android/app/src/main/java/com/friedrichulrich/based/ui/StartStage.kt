@@ -108,8 +108,8 @@ private class Stage(val store: Store, val scope: CoroutineScope) {
     private fun follow() { store.start?.let { model -> go(model.at, model.steps.map { it.id }) } }
 
     fun clear() { moving?.cancel(); at = null; slide = null; ahead = null; pulling = false; landing = false }
-    /** Something else came over a finger that was pulling. */
-    fun drop() { if (pulling && !landing) { pulling = false; slide = null } }
+    /** Something else came over a finger that was pulling. The workspace may have gone on under it. */
+    fun drop() { if (pulling && !landing) { pulling = false; slide = null; follow() } }
 
     // The finger
 
