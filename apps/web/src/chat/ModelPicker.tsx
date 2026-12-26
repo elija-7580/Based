@@ -86,7 +86,9 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
     if (fixed) fixed.onChange(ref, chosen.account);
     else config.setModel(ref, chosen.account);
   };
-  const named = account && chosen ? selected?.label ?? (chosen.kind === "chatgpt" ? "ChatGPT" : "Claude") + " · " + (parsePlanModel(chosen.model).model ?? "Default") : undefined;
+  // Wie modelText: „Default“ steht nur in der Liste, am Knopf reicht der Anbieter.
+  const brand = chosen?.kind === "chatgpt" ? "ChatGPT" : "Claude", picked = chosen && parsePlanModel(chosen.model).model;
+  const named = account && chosen ? picked ? selected?.label ?? brand + " · " + picked : brand : undefined;
   const unavailable = account && chosen && !selected && config.planModels(chosen.kind, account);
   const title = named ? named + (unavailable ? " · Unavailable" : short ? "" : " · Subscription")
     : short && selected ? shortTitle(config, selected, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Server default" : "")

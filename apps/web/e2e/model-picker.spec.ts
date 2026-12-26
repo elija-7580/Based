@@ -301,5 +301,5 @@ for (const theme of ["light", "dark"]) test("One task can use a different accoun
   })).toBe(account);
   await page.goto("/#chat");
   await expect(page.getByRole("button", { name: "Account: Personal" })).toBeVisible();
-  await expect(page.getByTestId("chat-model")).toContainText("ChatGPT · Default");
+  await expect(page.getByTestId("chat-model")).toContainText("ChatGPT · Subscription");
 });
