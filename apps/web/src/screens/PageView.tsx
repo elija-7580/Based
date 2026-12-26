@@ -13,7 +13,6 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
-import { githubTaskOfRow } from "@based/brain";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -351,9 +350,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Was es nur im Editor des Webs gibt (einen Knopf einrichten), öffnet diese eine Seite dort, bis man sie verlässt.
   const [plain, setPlain] = useState<string>();
   useEffect(() => () => setPlain(undefined), [pageID]);
-  // Ohne diese Teile (Android) bleiben im Web: Papierkorb, Sperre, Gast, Import, wiederhergestellt, und Zeilen mit GitHub-Issue (tasks/TaskGithub.tsx).
-  const drawable = nativeScreens("pages") || (!trashed && !guest && !format.locked && !pendingImport && !restored && !(parentID && githubTaskOfRow((state.agents?.tasks ?? []).filter((t) => t.data.githubIssue), pageID)));
-  const native = nativeScreens() && drawable && !!store && !!page && phone && !assigning && !job && !talkRequest && plain !== pageID && pageDrawnNatively(store, page, readOnly);
+  const native = nativeScreens() && !!store && !!page && phone && !assigning && !job && !talkRequest && plain !== pageID && pageDrawnNatively(store, page, readOnly);
   // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
   const standing = (): PageStanding => {
     const now = store?.blocks.get(pageID);
@@ -373,7 +370,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     else if (deed === "dismiss") setRestored(undefined);
   };
   // Ein gesperrtes Board zeigt iOS auch, dort lässt es sich nur ansehen. Was nur das Web zeigen kann, meldet NativeBoard selbst.
-  const nativeBoard = nativeScreens("board") && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !assigning && !job && !restored && !talkRequest && plain !== pageID;
+  const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !assigning && !job && !restored && !talkRequest && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;

@@ -16,7 +16,7 @@ import { pushOpenLinks } from "../shell/openLinks.js";
 import type { StoreClient } from "../worker/client.js";
 import { coverSource, iconSource, look } from "./nativePaint.js";
 import { picture } from "./nativePicture.js";
-import { nativeRows, nativeScreens, pageLead, sendPart, symbolLead, useNativePart, type NativeLead, type NativeNote } from "./nativeScreens.js";
+import { nativeRows, pageLead, sendPart, symbolLead, useNativePart, type NativeLead, type NativeNote } from "./nativeScreens.js";
 import { useNativeThings } from "./NativeThings.js";
 import { nativePageFits, PageText, type PageEdit } from "./pageText.js";
 
@@ -34,7 +34,7 @@ const sourceOf = (value: { asset?: { id: string }; url?: string } | undefined) =
 
 /** Steht diese Seite ganz in iOS? Was dort noch fehlt (pageThings.ts, `NEEDS_WEB`), zeichnet das Web. */
 export function pageDrawnNatively(store: WorkspaceStore, page: Block, readOnly = false): boolean {
-  return page.type === "page" && !isBoardPage(page) && nativePageFits(store, page.id, readOnly, nativeScreens("pages"));
+  return page.type === "page" && !isBoardPage(page) && nativePageFits(store, page.id, readOnly);
 }
 
 export function NativePage({ client, store, page, title, detail, readOnly, notes, onNote, find, onOpenPage, onWeb }: {
@@ -49,8 +49,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
   });
   const openMade = useEffectEvent((id: string) => onOpenPage(id));
   const text = useRef<PageText | undefined>(undefined);
-  const cards = nativeScreens("pages"), made = useNativeThings({ client, store, pageID, readOnly, later: () => text.current?.later(), open: onOpenPage, web: onWeb });
-  const things = cards ? made.things : undefined, linkDatabase = cards ? made.linkDatabase : undefined;
+  const { things, linkDatabase, on: thingActs } = useNativeThings({ client, store, pageID, readOnly, later: () => text.current?.later(), open: onOpenPage, web: onWeb });
   useEffect(() => {
     const pages = pageDirectory(), objects = objectSearch(), hidden = hiddenBlockTypes();
     const lead = (id: string): NativeLead => { const ref = pages?.get(id); return pageLead(ref?.icon, ref?.kind === "database" || store.blocks.get(id)?.type === "databasePage"); };
@@ -59,7 +58,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
       store, pageID, send: (patch) => sendPart("text", patch, () => { if (!patch.first && text.current === made) made.again(); }),
       page: (id) => ({ title: pages?.get(id)?.title ?? "", lead: lead(id) }),
       // Formeln im Text und „Ask AI“ brauchen eigene Fenster; die gibt es in iOS noch nicht.
-      slash: slashItemsFor(false, hidden).filter((i) => !i.inline && (cards || !i.linkDatabase)), ...(things ? { things } : {}), ...(linkDatabase ? { linkDatabase } : {}),
+      slash: slashItemsFor(false, hidden).filter((i) => !i.inline), things, linkDatabase,
       slashLead: (item) => ({ symbol: SLASH[item.icon] ?? "plus" }),
       mentions: (query) => findMentions(store, pageID, query, { pages, objects, mayCreate: true }),
       mentionLead: (item) => (item.kind === "page" ? pageLead(item.ref.icon, item.ref.kind === "database") : item.kind === "date" ? symbolLead("calendar") : item.kind === "new" ? symbolLead("plus") : symbolLead((item.ref.icon ?? "link") as IconName)),
@@ -106,7 +105,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
     ...(showLinks && links.length ? { linksTitle: `${links.length} ${links.length === 1 ? "backlink" : "backlinks"}` } : {}),
     ...(focus && !readOnly ? { focus } : {}), ...(find ? { find } : {}), ...(notes.length ? { notes } : {}),
   }, {
-    ...rows.on, ...made.on,
+    ...rows.on, ...thingActs,
     edit: (feed: string, rev: number, seq: number, edit: PageEdit) => { if (readOnly) text.current?.refuse(feed, seq); else text.current?.edit(feed, rev, seq, edit); },
     fold: (id: string) => { if (readOnly) text.current?.peek(id); }, note: onNote,
     copy: (from: number, to: number, rev?: number) => text.current?.copy(from, to, rev),

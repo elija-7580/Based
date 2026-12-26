@@ -453,10 +453,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
 
   // In der iPhone-App zeichnet iOS Liste, Unterhaltung, Schreiben, Konto und Signatur. Entwürfe mit Bildern oder fremdem HTML stehen weiter hier.
   const phone = useIsPhone(), shell = phone && nativeScreens();
-  // Ohne formatierten Text und Kontofelder (Android) stehen auch Konto, Signatur, gespeicherte Suche und jeder Entwurf mit Formatierung hier.
-  const rich = nativeScreens("mail"), draft = s.composing ? s.drafts[s.composing] : undefined;
-  const webDraft = useWebDraft(shell && rich ? s.composing : undefined, draft);
-  const native = shell && (rich ? !webDraft : !s.accountDialog && s.signatureDialog === undefined && !s.savedForm && draft?.html === undefined);
+  const webDraft = useWebDraft(shell ? s.composing : undefined, s.composing ? s.drafts[s.composing] : undefined);
+  const native = shell && !webDraft;
   const sheets = !native ? null : <>
     {s.composing ? <NativeCompose key={s.composing + ":" + (s.drafts[s.composing]?.uid ?? "")} draftKey={s.composing} store={store} client={client} /> : null}
     {s.accountDialog ? <NativeMailAccount dialog={s.accountDialog} accounts={s.accounts} store={store} /> : null}

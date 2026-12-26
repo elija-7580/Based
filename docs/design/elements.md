@@ -595,8 +595,12 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Zeilen und Karten verschiebt das Menü der Zeile.
 - Seiten mit Text sind ein einziges Textfeld von Android (`PageField.kt`). Regeln und Befehle bleiben im Web, das Feld meldet nur, was sich geändert hat. Die Leiste steht über der Tastatur, „Turn into“ und „Color“ an ihrer Stelle.
 - Der Platz unter Leisten kommt aus der Hülle (`--safe-top` und so weiter in `styles.css`), nie direkt aus `env()`.
-- Was die iPhone-App seit PR 446 zusätzlich zeichnet, zeigt hier vorerst das Web: Seiten mit Tabellen, Dateien und Formeln, Papierkorb und gesperrte Seiten, Whiteboards, Graph, die übrigen Darstellungen von Datenbanken, Mailkonten und formatierte Entwürfe und der erste Start. `bridge.js` nennt es als `lacks`, im Web fragt `nativeScreens("…")` danach. Zeichnet Compose eines davon, fällt sein Name dort weg.
-- Geprüft: `apps/android/app/src/androidTest`, `apps/web/e2e/phone-android.spec.ts`. Farben: `Look.kt`, geprüft gegen `tokens.json`.
+- Karten auf Seiten: Dateien und PDFs öffnet die App, die Android dafür hat, Bilder ein eigener Betrachter. Was man mit Tabellen tun kann, steht an der Stelle der Tastatur statt in einem Menü.
+- Die Karte einer Datenbank zeichnet Based selbst aus den Umrissen der Länder (`land.txt`, ohne Straßen). Kein Kartendienst sieht den Ausschnitt.
+- Whiteboards und Graph haben am Rand keinen Gummizug. Im Graph hält man eine Seite und zieht sie weiter, um sie beiseite zu legen; das gilt, solange der Graph offen ist.
+- Den QR-Code zum Verbinden liest das Web, der erste Start tritt so lange beiseite.
+- Anmeldungen bei Google und anderen öffnen den Browser. Sobald man zurück ist, fragt Based nach, ob es geklappt hat.
+- Geprüft: `apps/android/app/src/androidTest`; was das Web beschreibt, prüfen dieselben Specs wie fürs iPhone. Farben: `Look.kt`, geprüft gegen `tokens.json`.
 
 #### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)
 

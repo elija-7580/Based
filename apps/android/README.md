@@ -11,7 +11,7 @@ iPhone-App (`apps/mobile/ios/App/Screens`). Daten und Regeln bleiben im Web: Die
 | `assets/bridge.js`, `Bridge.kt` | Der einzige Weg zwischen Web und App, nur für die mitgelieferte Seite. Das Web sieht dieselben Anschlüsse wie am iPhone |
 | `Host.kt` | Liefert die Dateien aus der App unter `http://127.0.0.1:54781` aus. Dort hört niemand zu, die App antwortet selbst |
 | `Store.kt`, `model/` | Was das Web mit `useNativePart` beschreibt. Unbekannte Angaben werden überlesen |
-| `ui/` | Die Schirme. Farben in `Look.kt`, geprüft gegen `tokens.json`. Zeichen und Figuren erzeugt `node apps/mobile/ios/signs.mjs` |
+| `ui/` | Die Schirme. Farben in `Look.kt`, geprüft gegen `tokens.json`. Zeichen, Figuren und den ersten Start (`StartPaths.kt`) erzeugt `node apps/mobile/ios/signs.mjs` |
 | `PageDoc.kt`, `ui/Page….kt` | Seiten mit Text: ein Textfeld, das nur Änderungen meldet und annimmt, dazu Leiste, Suche und Eigenschaften |
 | `CaptureQueue.kt`, `ShareActivity.kt` | „Teilen“ aus anderen Apps |
 | `RecordingService.kt` | Hinweis mit „Stop“ während einer Aufnahme |
@@ -23,8 +23,8 @@ Was gezeichnet wird und wie es sich verhält, steht in `docs/design/elements.md`
 - Zeilen und Karten verschiebt man über das Menü der Zeile, nicht durch Ziehen.
 - Die Zurück-Geste von Android ersetzt das Wischen vom linken Rand.
 - Kein Widget und keine Uhr-App.
-
-- Was Compose noch nicht zeichnet, steht als `lacks` in `bridge.js` und bleibt im Web (`nativeScreens("…")` in `nativeScreens.ts`). Ein neuer Schirm der iPhone-App braucht dort einen Namen, bis es ihn hier gibt.
+- Die Karte einer Datenbank kommt aus `assets/land.txt`. Ändert sich `land.ts` im Web, erzeugt `node apps/android/land.mjs` sie neu.
+- Den QR-Code zum Verbinden liest das Web (`bridge.js` drückt dessen Knopf „Scan QR code“).
 - Ein Tipp auf einen Schirm in Compose gilt der WebView nicht als Geste. Links, Dateiauswahl und Kopieren übernimmt
   deshalb die App (`bridge.js`). Anmeldungen, die an `127.0.0.1` zurückkommen müssten, gehen nur am Computer.
 

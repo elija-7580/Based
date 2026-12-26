@@ -53,17 +53,14 @@ const BULLETS = ["•", "◦", "▪"], ROMAN = ["i", "ii", "iii", "iv", "v", "vi
 /** Wie im Browser: 1, a, i im Wechsel der Tiefe. */
 const numberMark = (n: number, depth: number) => (depth % 3 === 1 ? String.fromCharCode(97 + ((n - 1) % 26)) : depth % 3 === 2 ? ROMAN[(n - 1) % 10]! : String(n)) + ".";
 
-/** Beschreibt `thing()` diesen Block selbst, ohne Karte? */
-const plainThing = (b: Block) => b.type === "divider" || b.type === "page" || b.type === "databasePage" || b.type === "linkToPage" || (b.type === "bookmark" && !!b.props?.url) || !!imageOf(b);
 const imageOf = (b: Block) => (b.type !== "image" ? undefined : b.props?.asset ? ASSET_URL_PREFIX + b.props.asset.id : typeof b.props?.url === "string" && b.props.url ? b.props.url : undefined);
 
 /**
  * Kann iOS diese Seite ganz zeichnen? Sonst bleibt sie im Web, samt allem, was man dort damit tun kann. Wer nur liest
- * (`still`), klappt auf, ohne dass die Seite davon erfährt: Dann zählt auch, was gerade zugeklappt ist. Ohne `cards`
- * kennt die Hülle nur Text, Trenner, Seiten, Lesezeichen und Bilder (Android).
+ * (`still`), klappt auf, ohne dass die Seite davon erfährt: Dann zählt auch, was gerade zugeklappt ist.
  */
-export function nativePageFits(store: WorkspaceStore, pageID: string, still = false, cards = true): boolean {
-  return cmd.flatPage(store, pageID, undefined, still ? () => true : undefined).every(({ block: b }) => (cards ? !!TEXT[b.type] || thingFits(b) : cmd.isFlatText(b) ? !!TEXT[b.type] : plainThing(b)));
+export function nativePageFits(store: WorkspaceStore, pageID: string, still = false): boolean {
+  return cmd.flatPage(store, pageID, undefined, still ? () => true : undefined).every(({ block: b }) => !!TEXT[b.type] || thingFits(b));
 }
 
 export function nativeRuns(text: RichText | undefined): NativeRun[] {

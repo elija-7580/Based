@@ -54,7 +54,7 @@ export const nativePen = (text: PenText) => ({ name: penName(text), label: text 
 /** Der erste Start als Schirm der Hülle; `true`, solange sie ihn zeichnet. Versteht sie ihn nicht, bleibt der des Webs stehen. */
 export function useNativeStart(model: NativeStart, on: NativeHandlers): boolean {
   const phone = useIsPhone(), [failed, setFailed] = useState(false);
-  const drawn = phone && !failed && nativeScreens("start");
+  const drawn = phone && !failed && nativeScreens();
   useNativePart("start", drawn ? model : undefined, on, () => setFailed(true));
   // Liegt einmal ein Fenster des Webs darüber, soll dahinter nicht die alte Fassung stehen, nur ihr Tisch (welcome.css).
   useLayoutEffect(() => {

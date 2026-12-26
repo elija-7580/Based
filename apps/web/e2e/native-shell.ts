@@ -31,12 +31,12 @@ export const kept = test.extend<{ context: BrowserContext; page: Page }>({
   page: async ({ context }, use) => use(context.pages()[0] ?? await context.newPage()),
 });
 
-/** Nur der Mitschreiber. Der erste Start kommt vor dem Workspace und wartet nicht auf ihn. `lacks`: was diese Hülle nicht zeichnet (Android). */
-export async function installShell(page: Page, lacks?: readonly string[]) {
-  await page.addInitScript((missing) => {
+/** Nur der Mitschreiber. Der erste Start kommt vor dem Workspace und wartet nicht auf ihn. */
+export async function installShell(page: Page) {
+  await page.addInitScript(() => {
     const shell = window as unknown as Shell;
     shell.parts = {};
-    shell.basedShell = { screens: true, ...(missing ? { lacks: missing } : {}) };
+    shell.basedShell = { screens: true };
     shell.webkit = { messageHandlers: { basedBars: { postMessage: async (m: { op: string; state?: Shell["bars"]; part?: string; model?: Part | null }) => {
       if (m.op === "bars" && m.state) { shell.bars = m.state; shell.hid ||= m.state.covered; }
       if (m.op === "part" && m.part === "text") {
@@ -63,11 +63,11 @@ export async function installShell(page: Page, lacks?: readonly string[]) {
       } else if (m.op === "part") shell.parts[m.part!] = m.model ?? null;
       return m.op === "menu" ? -1 : true;
     } } } };
-  }, lacks);
+  });
 }
 
-export async function openShell(page: Page, lacks?: readonly string[]) {
-  await installShell(page, lacks);
+export async function openShell(page: Page) {
+  await installShell(page);
   await page.goto("/#home");
   await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30000 });
 }

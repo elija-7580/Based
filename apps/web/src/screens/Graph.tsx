@@ -117,7 +117,7 @@ export function Graph({ client, state, onOpenPage, onSwitch }: Props) {
     : { graph, counts: new Map<string, number>(), isolated: 0 }, [graph, plan, reveal, full]);
   const [settled, setSettled] = useState(false);
   // iPhone-App: SwiftUI zeichnet (mobile/NativeGraph.tsx). Diese Datei bleibt dieselbe Quelle für Auswahl, Filter und Plätze.
-  const native = nativeScreens("graph");
+  const native = nativeScreens();
   const [sent, setSent] = useState<SentNet | undefined>();
   const lastNet = useRef("");
   const [arranging, setArranging] = useState<number | undefined>();

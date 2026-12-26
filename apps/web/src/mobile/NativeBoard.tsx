@@ -162,7 +162,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
 
   useNativePart("board", {
     page: pageID, title, count: session.objects.length, tool: ctl.tool, ...(locked ? { readOnly: true as const } : {}),
-    ...(session.objects.length === 0 && !ctl.editing ? { empty: { title: "Nothing on this board yet", text: locked ? "This board is read only." : "Draw with a finger or a Pencil, or add a sticky note." } } : {}),
+    ...(session.objects.length === 0 && !ctl.editing ? { empty: { title: "Nothing on this board yet", text: locked ? "This board is read only." : "Draw with a finger or a pen, or add a sticky note." } } : {}),
     ...(locked ? {} : {
       tools: BOARD_TOOLS.map((t) => ({ id: t.id, label: t.label, symbol: SYMBOLS[t.id], kind: KINDS[t.id], ...(t.group ? { group: true as const } : {}) })),
       adds: [{ id: "page" as const, label: "Page", symbol: "doc.badge.plus" }, ...(files ? [{ id: "file" as const, label: "Image or file", symbol: "photo" }] : [])],

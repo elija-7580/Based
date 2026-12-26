@@ -57,8 +57,7 @@
     basedBars: { postMessage: (body) => ask("bars", body) },
     basedCapture: { postMessage: (body) => ask("capture", body) },
   } } });
-  // What only the iPhone draws so far (NewerScreen in apps/web/src/mobile/nativeScreens.ts). The workspace shows it itself here.
-  window.basedShell = { screens: true, lacks: [] };
+  window.basedShell = { screens: true };
   // A web view has no downloads. What the workspace saves as a file goes to the share sheet.
   const save = (link) => {
     if (!link?.hasAttribute("download") || !link.href.startsWith("blob:")) return false;

@@ -109,8 +109,6 @@ export interface DatabaseViewProps {
   renderForm?: ((p: FormRenderProps) => ReactNode) | undefined;
   /** iPhone-App: Listen dieser Datenbank zeichnet das System (nur ganze Seiten am Telefon). */
   renderSystemList?: ((p: SystemListProps) => ReactNode) | undefined;
-  /** Android: Tabelle, Bahnen, Diagramm, Karte, Formular und Dashboard zeichnet weiter das Web. */
-  systemListsOnly?: boolean | undefined;
   /** Zeilen als Side/Center Peek öffnen (je Ansicht „Open pages in“); ohne das öffnet alles über `onOpenPage`. */
   peek?: PeekOptions | undefined;
   /** Wie die Einträge heißen, Einzahl und Mehrzahl („task“, „tasks“); Standard „page“, „pages“. */
@@ -643,7 +641,7 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
   const inner = useMemo(() => (peekOptions || outerOpen ? { ...ctx, onOpenPage: openRow } : ctx), [ctx, peekOptions, outerOpen, openRow]);
   const onOpenPage = inner.onOpenPage;
   // Handy: Tabelle als Liste, außer man hat sie dort ausdrücklich als Tabelle gewählt.
-  const { renderSystemList, systemListsOnly } = useContext(ShellSlots);
+  const { renderSystemList } = useContext(ShellSlots);
   const [entry, setEntry] = useState(0);
   const head = useRef<HTMLDivElement>(null);
   const [asTable, setAsTable] = useState<{ id: string; on: boolean }>();
@@ -665,8 +663,7 @@ function Inner({ startView, historyEntry, createRowRef, blockID, viewID, onViewC
   const peekView = peek ? views.find((v) => v.id === peek.viewID) ?? active : undefined;
   const showTable = (on: boolean) => { phoneTable.set(active.id, on); setAsTable({ id: active.id, on }); };
   const timed = (shown.type === "calendar" || shown.type === "timeline") && !!calendarDateProperty(db, shown);
-  const known = !systemListsOnly || timed || shown.type === "list" || shown.type === "gallery" || (shown.type === "board" && !shown.swimlanePropertyID);
-  const system = !!phone && !inline && known && (["list", "gallery", "board", "table"].includes(shown.type) || timed || systemDraws(shown.type) && setup !== active.id) && !!renderSystemList;
+  const system = !!phone && !inline && (["list", "gallery", "board", "table"].includes(shown.type) || timed || systemDraws(shown.type) && setup !== active.id) && !!renderSystemList;
   const press = (selector: string) => () => head.current?.querySelector<HTMLElement>(selector)?.click();
   const onNew = (template?: string) => {
     // Die Hülle hat ihr eigenes Feld für den Namen; eine Vorlage öffnet sich wie überall.
@@ -737,7 +734,7 @@ export function DatabaseView(props: DatabaseViewProps) {
   const ctx = useDatabaseContext(store, databaseID, { readOnly: props.readOnly, onOpenPage: props.onOpenPage, isAgentEdit: props.isAgentEdit, weekStart: props.weekStart, rowActions: props.rowActions, scope: props.scope });
   const style = { height: props.height ?? (props.inline ? "auto" : "100%") };
   const inline = useMemo(() => (props.inline ? { pageSize: INLINE_PAGE_SIZE } : null), [props.inline]);
-  const slots = useMemo(() => ({ renderForm: props.renderForm, renderSystemList: props.renderSystemList, systemListsOnly: props.systemListsOnly, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions }), [props.renderForm, props.renderSystemList, props.systemListsOnly, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions]);
+  const slots = useMemo(() => ({ renderForm: props.renderForm, renderSystemList: props.renderSystemList, files: props.files, ai: props.ai, databases: props.databases, people: props.people, assignees: props.assignees, relations: props.relations, mentions: props.mentions }), [props.renderForm, props.renderSystemList, props.files, props.ai, props.databases, props.people, props.assignees, props.relations, props.mentions]);
   // BSD-293: ⌘Z/⇧⌘Z (⌘Y) für Änderungen in der Datenbank, solange der Fokus nicht in einem Textfeld oder Editor liegt.
   // Mehrere Datenbanken im Fenster (geteilte Ansicht: jede mit eigenem Store): genau eine nimmt die Taste (logic/undoOwner.ts).
   const root = useRef<HTMLDivElement>(null);
