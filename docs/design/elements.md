@@ -533,7 +533,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Backlinks | Zeilen unter dem Text |
 | Tabelle in einer Seite | liegt über ihrem Platz im Text, Radius 8, Linien 1 pt in `separator`, Zellen mindestens 44 pt hoch, 12 pt Rand, Schrift `subheadline`. Spalten so breit wie ihre Wörter (88 bis 240 pt, wächst mit der Schrift), eingestellte Breiten gelten; ist Platz übrig, teilen sie ihn. Breiter als der Schirm rollt sie in sich zur Seite. Kopfzeile und Kopfspalte halbfett auf `phone-panel-well` |
 | In eine Zelle schreiben | ein Tipp setzt die Schreibmarke in die Zelle (Rand 2 pt `accent`). Return geht eine Zeile tiefer, unter der letzten geht der Text weiter. Leiste über der Tastatur: vorige, nächste Zelle, Zeile, Spalte, Undo, Optionen, „Hide keyboard“. „Nächste“ in der letzten Zelle legt eine Zeile an |
-| Menü der Tabelle | Zelle halten oder „Table options“: Zeile, Spalte dazu, Header row, Header column, Zeile, Spalte oder Tabelle löschen |
+| Menü der Tabelle | Zelle halten oder „Table options“: Zeile, Spalte dazu, Color (Whole row, Whole column, dann die Farben mit ihrer Tinte als Rand), Header row, Header column, Zeile, Spalte oder Tabelle löschen. Menüs über der Tastatur behalten ihre Reihenfolge (`preferredMenuElementOrder = .fixed`), iOS drehte sie sonst um |
 | Spalten | am Telefon untereinander, von links nach rechts, ohne eigenes Zeichen. Text verlässt seine Spalte nicht durch Löschen am Rand |
 | Karte im Text | Blöcke ohne eigenen Text liegen über dem Platz, den der Text freihält (`PageThings.swift`): Grund `phone-panel-well`, Radius 12, Zeichen 28, Name `subheadline` halbfett, zweite Zeile `footnote` leise, mindestens 48 hoch. Was sie sagt und was ein Tipp tut, steht in `pageThings.ts`. Leer ist sie eine leise Zeile „Add an image“, ein Tipp wählt aus oder öffnet das Blatt |
 | Ton in der Zeile | runder Knopf 44, darunter Regler und Restzeit, sobald er spielt. Es spielt immer nur einer |
@@ -550,7 +550,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Termin öffnen | Blatt auf halber Höhe zum Lesen (Zeit, Ort, Gäste, „Join …“ als einzige blaue Schaltfläche); „Edit“ oben rechts macht daraus das Formular über die ganze Höhe |
 | Mail, Liste | drei Zeilen: Name (ungelesen halbfett, davor ein Punkt 9 pt in `button`) mit Zeichen und Uhrzeit, Betreff, Anfang der Mail. Tage teilen nur, sie zählen und klappen nicht. Postfächer sind die Ansichten, das Konto wählt der Knopf neben dem Titel. Wischen links Archive, rechts Read/Unread |
 | Hinweis mit Knöpfen | Text in 15 pt, darunter Kapseln (34 pt hoch, 44 pt Tippfläche) auf `phone-panel-raised`, höchstens eine in `button`. In der Liste eine eigene Gruppe, in einer Nachricht eine Fläche `phone-panel-well`, Radius 14 |
-| Unterhaltung | Jede Nachricht eine Karte (`phone-card`, Radius 20), ältere zugeklappt auf Name und Anfang. Antworten schwebt unten: „Reply“ mit Wort, der Rest als Zeichen, 50 pt. Zitate hinter „…“. Eine Mail mit eigenem Aussehen steht in voller Höhe in der Karte, bringt sie Farben mit, auf Weiß; Skripte sind aus, Links gehen nach draußen und zeigen gehalten ihr Ziel. Dateien öffnet iOS (Quick Look) |
+| Unterhaltung | Jede Nachricht eine Karte (`phone-card`, Radius 20), ältere zugeklappt auf Name und Anfang. Antworten schwebt unten: „Reply“ mit Wort, der Rest als Zeichen, 50 pt. Zitate hinter „…“. Eine Mail mit eigenem Aussehen steht in voller Höhe in der Karte, bringt sie Farben mit, auf Weiß; Skripte sind aus, Links gehen nach draußen und zeigen gehalten ihr Ziel. Dateien öffnet iOS (Quick Look), wie Bilder im Chat immer über `LargeFile` mit Kreuz oben links: Allein zeigt iOS 26 ein Bild ohne einen einzigen Knopf |
 | Mail schreiben | Blatt über die ganze Höhe: Empfänger als Kapseln (Löschen im leeren Feld nimmt die letzte), Vorschläge als Zeilen darunter, Betreff, Text. Über der Tastatur Anhang, Zeitpunkt, Signatur, Aufgabe danach. Mit Text fragt Schließen „Save draft“, „Discard“, „Keep writing“ |
 | Formatleiste Mail | `MailTools`, Zeichen 40 × 36 in 44 × 48 pt, an auf `phone-panel-well`; im Schreibblatt über „Format“, in der Signatur direkt über dem Feld |
 | Mehrfachauswahl | „Select“ im Menü der Liste; Kreis vorn, unten Titel, „Select loaded“ und „Done“, darunter die Aktionen. „Compose“ ist solange weg |
@@ -568,7 +568,12 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
   `apps/web/src/mobile/pageText.ts` macht daraus dieselben Befehle wie im Browser („- “ wird ein Punkt, Return teilt) und schickt
   nur zurück, was sich dadurch geändert hat. Das Feld übernimmt das erst, wenn alles eigene Getippte darin ist. Neue
   Blockarten: `pageThings.ts` und `PageThings.swift`; was keine Seite unlesbar machen darf, bekommt eine neutrale Karte.
-- Eine Tabelle geht neben dem Text zur Hülle (`pageTable.ts` → `PageTable.swift`), und nur die geänderten Zeilen.
+- Eine Tabelle geht neben dem Text zur Hülle (`pageTable.ts` → `PageTable.swift`), und nur die geänderten Zeilen. „Color“ im Menü einer
+  Zelle legt eine der neun Hintergrundfarben hinter die Zelle, „Whole row“ und „Whole column“ dahinter hinter die ganze Reihe;
+  „Default“ nimmt sie weg. Der Browser zeigt dieselben Farben.
+- **Bilder in einer Antwort** (`AnswerPicture`, in Chat, Fragen und Kommentaren): eigene Dateien und eingebettete stehen da, höchstens
+  360 pt hoch, nie größer als sie sind, Radius 14; ein Tipp zeigt sie groß. Ein Bild von einer fremden Adresse lädt nie ungefragt: eine
+  Karte auf `phone-panel-well` mit Zeichen, Name, Host und „Load“. In Überschriften und Tabellen steht nur der Name.
 - Was der Nachbau nicht bearbeiten kann (Schreibfeld mit fremdem HTML), trägt `data-native-web` und bleibt im Web.
 - Eine Freigabe meldet den Schlüssel dessen, was gelesen wurde. Ist im Web inzwischen die nächste dran, geschieht nichts.
 - SwiftUI liegt **hinter** dem Web, das dort durchsichtig ist (`data-native-page`). Blätter, Hinweise mit „Undo“ und
@@ -1173,3 +1178,6 @@ Im schmalen Panel steht die Erlaubnis als kurzes Wort neben dem Schild („Ask f
 Nachricht steht „About Mail “Betreff”“, wenn etwas Bestimmtes offen war und es sich gegenüber der Nachricht davor geändert hat;
 der Klick führt dorthin. „Jump to latest“ ist ein runder Symbol-Knopf am rechten Rand der Lesespalte; eine eigene neue Nachricht
 holt den Verlauf von selbst ans Ende. Der Verbrauch in Tokens steht im Menü „More“, nicht am Feld.
+
+Am Telefon gibt es kein Chat-Panel: Was es am Rechner öffnet („Open in Chat“, „Ask Based“ bei einem Kunden), führt dort in den
+Bereich Chat. Über einem Schirm aus SwiftUI bekommt das Web keinen Finger; was dort läge, ließe sich nicht schließen.
