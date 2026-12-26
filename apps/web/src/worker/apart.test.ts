@@ -124,6 +124,19 @@ it("vom Server zurückgegeben und neu vorgemerkt: gilt noch nicht als gesendet",
   expect(text()).toBe("one two three");
 });
 
+// 26.12.2026, Dauertest: Der Agent schrieb, das ging hinaus, danach führte der Abgleich weiteres Tippen zusammen.
+it("längst beim Server und danach noch einmal zusammengeführt: Die Änderung kommt kein zweites Mal", () => {
+  observe();
+  type("one twoX");
+  pushed = 1;
+  store.transact("Merge", (tx) => tx.update("x", (b) => { b.text = "one twoYX three"; }), { undoable: false });
+  derive("one twoYX three four");
+  expect(offered).toHaveLength(1);
+  expect(apart.take(offered)).toEqual([]);
+  vi.advanceTimersByTime(6000);
+  expect(text()).toBe("one twoYX three four");
+});
+
 it("scheitert das Speichern, wird es wiederholt", () => {
   observe();
   type("one two three");
