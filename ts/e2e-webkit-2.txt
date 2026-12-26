@@ -1,13 +1,37 @@
-failure 6a48237ac06f68bbfb6f4b3d89867cf1760753df
-  ✓  410 [webkit] › e2e/team.spec.ts:311:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.7s)
-{"t":"2026-12-26T00:15:10.506Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  411 [webkit] › e2e/verbindungen-abnahme.spec.ts:244:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.6s)
+success 27e38a95cf01bd66f13b0d4bc285ca0694d3167a
+  ✓  391 [webkit] › e2e/polish.spec.ts:1478:1 › Tasks: the switcher stays on a phone screen (2.6s)
+  ✓  389 [webkit] › e2e/squad-builder.spec.ts:88:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (8.1s)
+  ✓  393 [webkit] › e2e/squad-builder.spec.ts:129:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (3.8s)
+  ✓  394 [webkit] › e2e/squad-builder.spec.ts:146:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (3.7s)
+  ✓  392 [webkit] › e2e/polish.spec.ts:1491:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (8.7s)
+  ✓  396 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (10.3s)
+  ✓  395 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (15.5s)
+  ✓  398 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (4.8s)
+  ✓  397 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (10.9s)
+  ✓  399 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.4s)
+  -  401 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
+  -  402 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
+  ✓  403 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (6.0s)
+  ✓  400 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (11.6s)
+  ✓  404 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.5s)
+(node:37426) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  405 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (10.9s)
+{"t":"2026-12-26T01:00:21.548Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mail/v1/wait","attempts":1}
+  ✓  407 [webkit] › e2e/team.spec.ts:274:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.5s)
+{"t":"2026-12-26T01:00:22.786Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  406 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (15.8s)
+  ✓  408 [webkit] › e2e/team.spec.ts:274:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (8.8s)
+  ✓  409 [webkit] › e2e/verbindungen-abnahme.spec.ts:179:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (10.7s)
+  ✓  410 [webkit] › e2e/team.spec.ts:311:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (3.5s)
   ✓  412 [webkit] › e2e/team.spec.ts:325:1 › Team: Agent mit festen Skills und Verbindungen (3.3s)
-  ✓  414 [webkit] › e2e/team.spec.ts:338:1 › Team: Runtimes zeigt, wo Agenten laufen können (3.0s)
-  ✓  413 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.4s)
-  ✓  415 [webkit] › e2e/team.spec.ts:350:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.8s)
+{"t":"2026-12-26T01:00:38.871Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  411 [webkit] › e2e/verbindungen-abnahme.spec.ts:244:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.0s)
+  ✓  413 [webkit] › e2e/team.spec.ts:338:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.6s)
+  ✓  415 [webkit] › e2e/team.spec.ts:350:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (3.5s)
+  ✓  414 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.3s)
   ✓  416 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.7s)
-  ✓  417 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.6s)
+  ✓  417 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.5s)
 
 
   1) [webkit] › e2e/phone-chat.spec.ts:153:1 › Umbenennen, Anheften, Suchen und Löschen ────────────
@@ -31,31 +55,7 @@ failure 6a48237ac06f68bbfb6f4b3d89867cf1760753df
 
     Error Context: test-results/phone-chat-Umbenennen-Anheften-Suchen-und-Löschen-webkit/error-context.md
 
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
-
-    Error: expect(received).toBe(expected) // Object.is equality
-
-    Expected: "pinned"
-    Received: undefined
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      171 |   await back(page);
-      172 |   // Zurück steht wieder die ganze Liste, die Suche ist vorbei.
-    > 173 |   await expect.poll(async () => (await list(page))?.sections[0]?.id).toBe("pinned");
-          |                                                                      ^
-      174 |   await act(page, "list", "action", (await rows(page))[0]!.id, "delete");
-      175 |   await expect.poll(async () => (await list(page))!.empty?.title).toBe("No chats yet");
-      176 |   await expect(page.locator(".based-toast")).toBeVisible();
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-chat.spec.ts:173:70
-
-    Error Context: test-results/phone-chat-Umbenennen-Anheften-Suchen-und-Löschen-webkit-retry1/error-context.md
-
-  1 failed
+  1 flaky
     [webkit] › e2e/phone-chat.spec.ts:153:1 › Umbenennen, Anheften, Suchen und Löschen ─────────────
   45 skipped
-  370 passed (21.1m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/polish\.spec\.ts$ /e2e/block-editor\.spec\.ts$ /e2e/phone-capture\.spec\.ts$ /e2e/kit-states\.spec\.ts$ /e2e/phone-lookup\.spec\.ts$ /e2e/team\.spec\.ts$ /e2e/editor-notion\.spec\.ts$ /e2e/marktplatz-abnahme\.spec\.ts$ /e2e/report\.spec\.ts$ /e2e/meeting\.spec\.ts$ /e2e/go-keys\.spec\.ts$ /e2e/home-start\.spec\.ts$ /e2e/fields-and-lists\.spec\.ts$ /e2e/idea-window\.spec\.ts$ /e2e/keyboard-everywhere\.spec\.ts$ /e2e/bulk-tasks\.spec\.ts$ /e2e/area-keys\.spec\.ts$ /e2e/members\.spec\.ts$ /e2e/provider-login\.spec\.ts$ /e2e/phone-today\.spec\.ts$ /e2e/chat-restart\.spec\.ts$ /e2e/phone-rows\.spec\.ts$ /e2e/squad-builder\.spec\.ts$ /e2e/graph-overview\.spec\.ts$ /e2e/chat-focus\.spec\.ts$ /e2e/image-block\.spec\.ts$ /e2e/ai-switch\.spec\.ts$ /e2e/chat-project\.spec\.ts$ /e2e/figures\.spec\.ts$ /e2e/phone-chat\.spec\.ts$ /e2e/phone-voice-server\.spec\.ts$ /e2e/tasks\.spec\.ts$ /e2e/verbindungen-abnahme\.spec\.ts$ /e2e/back-and-sidebar\.spec\.ts$ /e2e/editor-ai\.spec\.ts$ /e2e/graph-drag\.spec\.ts$ /e2e/mail-real\.spec\.ts$ /e2e/phone-gestures\.spec\.ts$ /e2e/accounts\.spec\.ts$ /e2e/calendar-editor\.spec\.ts$ /e2e/property-records\.spec\.ts$ /e2e/assignment-routing\.spec\.ts$ /e2e/runs-database\.spec\.ts$ /e2e/crm-native\.spec\.ts$ /e2e/agent-activity\.spec\.ts$ /e2e/chatgpt\.spec\.ts$ /e2e/people-database\.spec\.ts$ /e2e/database-edges\.spec\.ts$ /e2e/mail-followup\.spec\.ts$ /e2e/quick-commands\.spec\.ts$ /e2e/permissions\.spec\.ts$ /e2e/block-link\.spec\.ts$ /e2e/objects\.spec\.ts$ /e2e/appearance-baked\.spec\.ts$ /e2e/unlinked\.spec\.ts$ /e2e/anywhere\.spec\.ts$ /e2e/editor-embed\.spec\.ts$ /e2e/settings-billing\.spec\.ts$ /e2e/web-app\.spec\.ts$
+  370 passed (20.5m)

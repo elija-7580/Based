@@ -1,61 +1,61 @@
-success 6a48237ac06f68bbfb6f4b3d89867cf1760753df
-  ✓  412 [chromium] › e2e/theme.spec.ts:120:3 › Seitentitel und aktive Navigation in Tinte: Theme light bei System dark (2.7s)
-  ✓  408 [chromium] › e2e/tasks-area.spec.ts:66:3 › Tasks: Tracker mit fünf Ansichten, Agent übernimmt eine Aufgabe (dark) (10.5s)
-  ✓  413 [chromium] › e2e/theme.spec.ts:135:1 › Theme „System“ folgt dem Betriebssystem (2.8s)
-  ✓  411 [chromium] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 390 (8.6s)
-  ✓  414 [chromium] › e2e/tasks-area.spec.ts:147:1 › Tasks nur mit der Tastatur: anlegen, wandern, öffnen, abschließen, Ansicht wechseln (4.7s)
-  ✓  415 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil default) (4.9s)
-  ✓  417 [chromium] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (light) (3.8s)
-  ✓  418 [chromium] › e2e/theme.spec.ts:154:3 › beim Laden gehen keine Requests an fremde Hosts (Stil bold) (4.5s)
-  ✓  419 [chromium] › e2e/tasks-area.spec.ts:192:3 › Tasks: eigene Leiste mit Orten, Ansichten nur als Reiter (dark) (3.8s)
-  ✓  416 [chromium] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 430 (9.5s)
-  ✓  420 [chromium] › e2e/theme.spec.ts:193:1 › erster Start auf dunklem System: dunkel schon vor dem App-Skript; gespeichertes „light“ bleibt (4.6s)
-  ✓  422 [chromium] › e2e/tailnet.spec.ts:220:1 › Sync opens the local workspace and its matching AI app setup without copying credentials (4.2s)
-  ✓  423 [chromium] › e2e/tailnet.spec.ts:239:1 › Pasting a pairing link accepts only invitations and still requires review (2.3s)
-  ✓  421 [chromium] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (light) (7.2s)
-(node:17911) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  425 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (5.3s)
-  ✓  426 [chromium] › e2e/tasks-area.spec.ts:221:3 › Tasks: Abhängigkeit im Gantt als Pfeil, zu früher Beginn fällt auf (dark) (7.2s)
-  ✓  427 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (5.1s)
-  ✓  428 [chromium] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (light) (5.3s)
-  ✓  429 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.8s)
-  ✓  430 [chromium] › e2e/tasks-area.spec.ts:304:3 › Tasks: Projekt in der Leiste filtert alle Ansichten (dark) (4.9s)
-  ✓  431 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.8s)
-  ✓  432 [chromium] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (light) (5.3s)
-(node:18407) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  434 [chromium] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (5.3s)
-  ✓  435 [chromium] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (2.5s)
-  ✓  433 [chromium] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (12.9s)
-  ✓  436 [chromium] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.4s)
-(node:18528) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-(node:18570) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  438 [chromium] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (5.9s)
-  ✓  439 [chromium] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (2.9s)
-  ✓  437 [chromium] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (11.7s)
-  ✓  440 [chromium] › e2e/tasks-area.spec.ts:493:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (3.8s)
-  ✓  442 [chromium] › e2e/tasks-area.spec.ts:516:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (4.3s)
-(node:18729) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  441 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (10.6s)
-  ✓  443 [chromium] › e2e/tasks-area.spec.ts:541:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (5.6s)
-  ✓  444 [chromium] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (7.9s)
-  ✓  424 [chromium] › e2e/two-devices.spec.ts:136:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.1m)
-  ✓  445 [chromium] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (6.8s)
-  ✓  446 [chromium] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (6.1s)
-  ✓  447 [chromium] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.3s)
-  ✓  448 [chromium] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (6.7s)
-  ✓  449 [chromium] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (6.0s)
-  ✓  450 [chromium] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (5.5s)
-  ✓  451 [chromium] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (6.5s)
-  ✓  452 [chromium] › e2e/screen-review.spec.ts:194:1 › 11, 12: Woche zeigt sieben Tage, Runs rollt im schmalen Fenster nur nach unten (6.1s)
-  ✓  453 [chromium] › e2e/screen-review.spec.ts:210:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (5.7s)
-  ✓  454 [chromium] › e2e/screen-review.spec.ts:224:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (6.4s)
-  ✓  455 [chromium] › e2e/screen-review.spec.ts:248:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (6.3s)
-  ✓  456 [chromium] › e2e/screen-review.spec.ts:260:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (5.0s)
+failure 27e38a95cf01bd66f13b0d4bc285ca0694d3167a
 
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('form', { name: 'Comments' }).getByText('No longer in the text')
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('form', { name: 'Comments' }).getByText('No longer in the text') with timeout 5000ms
+      - waiting for getByRole('form', { name: 'Comments' }).getByText('No longer in the text')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      151 |   await page.keyboard.press("Backspace");
+      152 |   await expect(mark).toHaveCount(1);
+    > 153 |   await expect(dialog.getByText("No longer in the text")).toHaveCount(1);
+          |                                                           ^
+      154 |   await dialog.getByRole("button", { name: "Resolve", exact: true }).last().click();
+      155 |   await expect(dialog.getByTestId("page-comment")).toHaveCount(1);
+      156 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/page-comments.spec.ts:153:59
+
+    Error Context: test-results/page-comments-Markierten-T-4ba6b--Sprung-zurück-Wortlaut-weg-chromium/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByRole('form', { name: 'Comments' }).getByText('No longer in the text')
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByRole('form', { name: 'Comments' }).getByText('No longer in the text') with timeout 5000ms
+      - waiting for getByRole('form', { name: 'Comments' }).getByText('No longer in the text')
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      151 |   await page.keyboard.press("Backspace");
+      152 |   await expect(mark).toHaveCount(1);
+    > 153 |   await expect(dialog.getByText("No longer in the text")).toHaveCount(1);
+          |                                                           ^
+      154 |   await dialog.getByRole("button", { name: "Resolve", exact: true }).last().click();
+      155 |   await expect(dialog.getByTestId("page-comment")).toHaveCount(1);
+      156 | });
+        at /home/runner/work/Based/Based/apps/web/e2e/page-comments.spec.ts:153:59
+
+    Error Context: test-results/page-comments-Markierten-T-4ba6b--Sprung-zurück-Wortlaut-weg-chromium-retry1/error-context.md
+
+  1 failed
+    [chromium] › e2e/page-comments.spec.ts:88:1 › Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung zurück, Wortlaut weg 
   5 skipped
-  451 passed (16.3m)
+  450 passed (15.1m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --workers=3 --grep-invert @perf /e2e/mail\.spec\.ts$ /e2e/settings\.spec\.ts$ /e2e/home\.spec\.ts$ /e2e/shared-accounts\.spec\.ts$ /e2e/tasks-area\.spec\.ts$ /e2e/database-entry\.spec\.ts$ /e2e/overflow\.spec\.ts$ /e2e/phone-lookup\.spec\.ts$ /e2e/screen-review\.spec\.ts$ /e2e/mail-marks\.spec\.ts$ /e2e/two-devices\.spec\.ts$ /e2e/report\.spec\.ts$ /e2e/find\.spec\.ts$ /e2e/screen-keys\.spec\.ts$ /e2e/customers\.spec\.ts$ /e2e/phone-voice-server\.spec\.ts$ /e2e/native-free\.spec\.ts$ /e2e/create-anything\.spec\.ts$ /e2e/editor-menus\.spec\.ts$ /e2e/tailnet\.spec\.ts$ /e2e/home-select\.spec\.ts$ /e2e/google-kalender\.spec\.ts$ /e2e/shell-parity\.spec\.ts$ /e2e/theme\.spec\.ts$ /e2e/based-field\.spec\.ts$ /e2e/area-work\.spec\.ts$ /e2e/chat-restart\.spec\.ts$ /e2e/shortcut-toggle\.spec\.ts$ /e2e/calendar-busycal\.spec\.ts$ /e2e/marquee\.spec\.ts$ /e2e/sharing\.spec\.ts$ /e2e/page-work\.spec\.ts$ /e2e/feedback-1111\.spec\.ts$ /e2e/settings-rows\.spec\.ts$ /e2e/chat-project\.spec\.ts$ /e2e/figures\.spec\.ts$ /e2e/page-comments\.spec\.ts$ /e2e/phone-page\.spec\.ts$ /e2e/scale-perf\.spec\.ts$ /e2e/claude-plan\.spec\.ts$ /e2e/abnahme-datenbanken\.spec\.ts$ /e2e/database-click\.spec\.ts$ /e2e/work-pieces\.spec\.ts$ /e2e/assign-task\.spec\.ts$ /e2e/mail-invite\.spec\.ts$ /e2e/run-memories\.spec\.ts$ /e2e/sidebar-multi\.spec\.ts$ /e2e/block-editor-collab\.spec\.ts$ /e2e/graph-drag\.spec\.ts$ /e2e/notion-exit\.spec\.ts$ /e2e/agent-memory\.spec\.ts$ /e2e/editor-leak\.spec\.ts$ /e2e/calendar-editor\.spec\.ts$ /e2e/mail-followup\.spec\.ts$ /e2e/block-link\.spec\.ts$ /e2e/image-block\.spec\.ts$ /e2e/quick-commands\.spec\.ts$ /e2e/chatgpt\.spec\.ts$ /e2e/objects\.spec\.ts$ /e2e/sweep-findings\.spec\.ts$ /e2e/graph-overview\.spec\.ts$ /e2e/activity-log\.spec\.ts$ /e2e/database-edges\.spec\.ts$ /e2e/github-issues\.spec\.ts$ /e2e/run-follow-up\.spec\.ts$ /e2e/appearance-baked\.spec\.ts$ /e2e/keyboard\.spec\.ts$ /e2e/old-webkit-esc\.spec\.ts$ /e2e/graph-layout\.spec\.ts$ /e2e/plan-usage\.spec\.ts$ /e2e/startup-perf\.spec\.ts$ /e2e/paper-brief\.spec\.ts$ /e2e/editor-embed\.spec\.ts$ /e2e/plan-steps\.spec\.ts$

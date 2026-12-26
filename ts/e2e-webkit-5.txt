@@ -1,61 +1,61 @@
-success 6a48237ac06f68bbfb6f4b3d89867cf1760753df
-  ✓  331 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (4.3s)
-  ✓  333 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (4.7s)
-  ✓  332 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (10.2s)
-  ✓  334 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (5.1s)
-  ✓  336 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (5.1s)
-  ✓  335 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (9.3s)
-(node:32135) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  338 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (5.4s)
-{"t":"2026-12-26T00:13:25.198Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/two-factor/v1/start","attempts":1}
-  ✓  339 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (9.9s)
-  -  340 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  341 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  342 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  343 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  344 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  345 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  346 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  347 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  348 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  349 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  350 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  351 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  352 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  353 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  354 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  355 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  356 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  357 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  358 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  359 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  360 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  361 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  362 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  363 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  364 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  365 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  366 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  367 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  368 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  369 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  370 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  371 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  372 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  373 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  374 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  375 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  376 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  377 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  378 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  379 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  380 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  337 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (19.9s)
-{"t":"2026-12-26T00:14:36.721Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  381 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.8s)
-  ✓  382 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.9s)
-  ✓  383 [webkit] › e2e/two-factor-company.spec.ts:273:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (394ms)
+success 27e38a95cf01bd66f13b0d4bc285ca0694d3167a
+  -  375 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  376 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  377 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  378 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  379 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  380 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  381 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  382 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  383 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+  ✓  341 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (19.5s)
+{"t":"2026-12-26T01:13:36.933Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
+  ✓  384 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.9s)
+  ✓  385 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.1s)
+  ✓  386 [webkit] › e2e/two-factor-company.spec.ts:273:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (408ms)
 
+
+  1) [webkit] › e2e/based-field.spec.ts:104:1 › Chat breiter ziehen: bleibt neben Home, behält den Griff und geht wieder zurück 
+
+    Error: expect(received).toBeLessThanOrEqual(expected)
+
+    Expected: <= 737
+    Received:    993
+
+      120 |   const main = (await page.locator("main.main").boundingBox())!, wide = (await dock.boundingBox())!;
+      121 |   expect(main.width).toBeGreaterThanOrEqual(479);
+    > 122 |   expect(main.x + main.width).toBeLessThanOrEqual(wide.x + 1);
+          |                               ^
+      123 |   // In der einen Spalte rollt die Agenda hinter dem Feld durch, ihre stehenden Überschriften liegen nicht darüber
+      124 |   const field = (await page.locator(".home-dock .composer-field").boundingBox())!;
+      125 |   for (let y = field.y + 4; y < field.y + field.height; y += 8)
+        at /home/runner/work/Based/Based/apps/web/e2e/based-field.spec.ts:122:31
+
+    Error Context: test-results/based-field-Chat-breiter-z-1ac77-riff-und-geht-wieder-zurück-webkit/error-context.md
+
+  2) [webkit] › e2e/drive.spec.ts:413:1 › Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papierkorb, Dateiansicht 
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "Papers"
+    Received: "notes.txt"
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      425 |   await expect(page.getByTestId("drive-name")).toHaveCount(0);
+      426 |   await page.keyboard.press("j");
+    > 427 |   await expect.poll(focused).toBe("Papers");
+          |                              ^
+      428 |   await page.keyboard.press("ArrowDown");
+      429 |   await expect.poll(focused).toBe("logo.png");
+      430 |
+        at /home/runner/work/Based/Based/apps/web/e2e/drive.spec.ts:427:30
+
+    Error Context: test-results/drive-Drive-alles-ohne-Mau-639c0-che-Papierkorb-Dateiansicht-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/based-field.spec.ts:104:1 › Chat breiter ziehen: bleibt neben Home, behält den Griff und geht wieder zurück 
+    [webkit] › e2e/drive.spec.ts:413:1 › Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papierkorb, Dateiansicht 
   45 skipped
-  338 passed (18.6m)
+  337 passed (19.4m)
