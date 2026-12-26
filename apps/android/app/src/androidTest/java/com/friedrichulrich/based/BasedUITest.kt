@@ -940,6 +940,63 @@ class BasedUITest {
         photo("98-graph-opened")
         press("native-back", "back")
         check(wait(id("graph-field"), 10) != null, "Back does not lead to the graph")
+    @Test fun board() {
+        launch()
+        search("Studio sketch")
+        val field = wait(id("board-field"), 15)?.visibleBounds
+        check(field != null && wait(id("board-tool-pen")) != null, "The board is not drawn by Compose")
+        if (field == null) return
+        fun at(x: Double, y: Double) = Point(field.left + (field.width() * x).toInt(), field.top + (field.height() * y).toInt())
+        fun counts(count: Int) = until(5) { fresh(); if (device.findObjects(id("board-object")).size == count) true else null } == true
+        fun note() = wait(id("board-object").descContains("Van at 8"), 5)
+        check(counts(7), "Not every object of the board is there")
+        photo("A0-board")
+
+        press("board-tool-pen", "the pen")
+        photo("A1-board-pen")
+        press("board-ink-red", "Red")
+        drag(at(0.2, 0.1), at(0.75, 0.16))
+        check(counts(8), "The stroke did not reach the board")
+        photo("A2-board-stroke")
+        press("board-undo", "Undo")
+        check(counts(7), "Undo left the stroke")
+        press("board-redo", "Redo")
+        check(counts(8), "Redo did not bring it back")
+        seen(id("board-field"))?.pinchOpen(0.5f)
+        pause(1.0)
+        photo("A3-board-close")
+        check(counts(8), "Two fingers drew something")
+        press("board-fit", "Fit")
+
+        press("board-tool-select", "Select")
+        tap(note(), "the note")
+        check(wait(id("board-selection")) != null, "A tap does not choose")
+        photo("A4-board-chosen")
+        press("board-fill-blue", "Blue")
+        val before = note()?.visibleCenter
+        if (before != null) {
+            drag(before, at(0.5, 0.45), 40)
+            pause(0.8)
+            check((note()?.visibleCenter?.y ?: 0) > before.y + 20, "The note did not follow the finger")
+        } else miss("The note has no name")
+        photo("A5-board-moved")
+        // On a narrow screen it stands in the menu.
+        if (seen(id("board-do-text")) != null) press("board-do-text", "Edit text") else { press("board-actions", "the menu"); row("Edit text") }
+        check(wait(id("board_writer")) != null, "No field for the text")
+        type(" today")
+        photo("A6-board-writing")
+        press("board-done", "Done")
+        check(wait(By.descContains("Mia today")) != null, "The text was lost")
+        photo("A7-board-written")
+
+        press("board-more", "Board options")
+        row("Present frames")
+        check(wait(id("board-present-end")) != null, "No way out of the slides")
+        pause(1.0)
+        photo("A8-board-present")
+        press("board-present-end", "Stop presenting")
+        press("native-back", "back")
+        check(gone(id("board-field")), "Back does not lead away from the board")
     }
 
     /** Large text, and lying on its side: the places stay in reach. */

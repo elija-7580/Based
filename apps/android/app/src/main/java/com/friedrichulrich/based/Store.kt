@@ -12,6 +12,7 @@ import com.friedrichulrich.based.model.ApprovalModel
 import com.friedrichulrich.based.model.AskModel
 import com.friedrichulrich.based.model.AskedModel
 import com.friedrichulrich.based.model.AskedPart
+import com.friedrichulrich.based.model.BoardModel
 import com.friedrichulrich.based.model.CalendarModel
 import com.friedrichulrich.based.model.ChatModel
 import com.friedrichulrich.based.model.ComposeModel
@@ -48,11 +49,13 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
 
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
 enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, github, talk }
 enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk, graph, net }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk, board, objects }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable
@@ -120,6 +123,9 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     /** Pages with text, also before their first words have arrived. */
     private val docs = HashMap<String, PageDoc>()
     fun doc(page: String): PageDoc = docs.getOrPut(page) { PageDoc(page) }
+    /** Whiteboards, by page. Their surface asks them itself, only the bars belong to Compose. */
+    private val boards = HashMap<String, BoardDoc>()
+    fun board(page: String): BoardDoc = boards.getOrPut(page) { BoardDoc(page) }
     var dating by mutableStateOf<Dating?>(null)
     /** Screens at the start of a place. Its capsule says the name already, so they begin with their content. */
     var roots by mutableStateOf(setOf("home", "inbox")); private set
@@ -152,6 +158,9 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.talk -> (read<TalkModel>(value) ?: return empty).let { doc(it.page).talk = it }
             Part.graph -> graph = read(value) ?: return empty
             Part.net -> net = GraphNet.read(value) ?: return empty
+            Part.board -> (read<BoardModel>(value) ?: return empty).let { board(it.page).model = it }
+            // By hand: a stroke has thousands of numbers, and none of them needs a type of its own.
+            Part.objects -> return (value as? JsonObject)?.let { patch -> patch["page"].text?.let { board(it).take(patch) } } ?: empty
             Part.form -> { form = read(value); return empty || form != null }
             Part.compose -> { compose = read(value); return empty || compose != null }
             Part.approval -> { approval = read(value); return empty || approval != null }
@@ -173,6 +182,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             "chat" -> { chat = null; turns.clear(); asked = emptyMap() }
             "panel" -> panels.remove(id)
             "list" -> lists.remove(id)
+            // A stroke nobody has answered yet waits here for its board.
+            "board" -> if (boards[id]?.strokes?.isEmpty() == true) boards.remove(id)
             "page" -> { docs.remove(id); links.remove(id) }
         }
     }
