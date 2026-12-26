@@ -719,10 +719,15 @@ class BasedUITest {
         launch()
         search("Calendar")
         fun show(name: String) { press("calendar-view", "the view"); row(name); pause(1.0) }
+        // The day opens at the hour it is. Whatever lies outside of it is looked for above, then below.
+        fun hour(words: String): UiObject2? {
+            for (step in 0..11) { find(words, 1)?.let { return it }; if (step < 4) drag(at(0.5, 0.5), at(0.5, 0.78)) else drag(at(0.5, 0.78), at(0.5, 0.5)) }
+            return find(words, 1)
+        }
         check(wait(id("calendar-view"), 15) != null, "The calendar is not drawn by Compose")
         show("Day")
         photo("50-day")
-        row("Layout review")
+        tap(hour("Layout review"), "Layout review")
         check(find("Bring the printed pages") != null, "The event does not show its notes")
         photo("51-event")
         press("form-save", "Edit")
@@ -733,10 +738,10 @@ class BasedUITest {
         type(" with Ana")
         photo("52b-event-writing")
         press("form-save", "Save")
-        check(find("Layout review with Ana", 10) != null, "The new title did not arrive")
+        check(find("Layout review with Ana", 10) != null || hour("Layout review with Ana") != null, "The new title did not arrive")
         photo("53-changed")
         drag(at(0.85, 0.6), at(0.15, 0.6), 10)
-        check(find("Site visit") != null, "The next day did not come")
+        check(hour("Site visit") != null, "The next day did not come")
         photo("54-tomorrow")
         press("calendar-today", "Today")
         create()
