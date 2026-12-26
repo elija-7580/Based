@@ -80,7 +80,7 @@ test("Inline-Tabelle: keine eigene Bildlaufleiste, Load more, Werkzeuge beim Üb
       if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== theme) await page.keyboard.press("ControlOrMeta+Shift+l");
       await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-db-inline-table-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-db-inline-table-${theme}.png` });
     }
     await page.keyboard.press("ControlOrMeta+Shift+l");
   }
@@ -121,7 +121,7 @@ for (const type of ["list", "gallery", "board"] as const) {
         if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== theme) await page.keyboard.press("ControlOrMeta+Shift+l");
         await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
         await page.waitForTimeout(400);
-        await page.screenshot({ path: `../../docs/design/screens/web-db-inline-${type}-${theme}.png` });
+        await page.screenshot({ path: `test-results/screens/web-db-inline-${type}-${theme}.png` });
       }
       await page.keyboard.press("ControlOrMeta+Shift+l");
     }
@@ -157,7 +157,7 @@ test("Inline-Liste: Titel ausblenden, keine Tabellenlinien", async ({ page, brow
       if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== theme) await page.keyboard.press("ControlOrMeta+Shift+l");
       await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-db-inline-list-untitled-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-db-inline-list-untitled-${theme}.png` });
     }
     await page.keyboard.press("ControlOrMeta+Shift+l");
   }

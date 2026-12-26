@@ -5,7 +5,7 @@ import { openMoreArea } from "./more-areas.js";
 
 // Elija 11.12.2026 (Aufbau wie Macro): jeder Bereich kann neben der Icon-Leiste seine eigene Leiste zeigen
 // (shell/areaSidebar.tsx). Calendar hat eine; Bereiche ohne eigene zeigen den Seitenbaum. In der geteilten Ansicht
-// gilt die Leiste der aktiven Hälfte. Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-area-sidebar-<theme>-<breite>.png.
+// gilt die Leiste der aktiven Hälfte. Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-area-sidebar-<theme>-<breite>.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
@@ -56,7 +56,7 @@ test("Calendar zeigt seine eigene Spalte neben der Leiste, der Seitenbaum bleibt
         await page.emulateMedia({ colorScheme: theme });
         await ready(page, "#calendar");
         if (size.width >= 1120) await expect(area).toBeVisible();
-        await page.screenshot({ path: `../../docs/design/screens/web-area-sidebar-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-area-sidebar-${theme}-${size.width}.png` });
       }
     }
   }

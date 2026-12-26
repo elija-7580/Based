@@ -49,7 +49,7 @@ for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
         expect(btn!.x).toBeGreaterThan(hint!.x + hint!.width / 2);
       }
       const suffix = w === 1280 ? "" : `-${w}`;
-      await page.screenshot({ path: `../../docs/design/screens/web-settings-billing${suffix}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-settings-billing${suffix}-${theme}.png` });
     });
   }
 }

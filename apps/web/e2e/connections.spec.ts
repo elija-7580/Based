@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Zuständen connected / paused / not connected. Kalender verbinden und der Weg bis zur Startseite stehen in
 // calendar.spec.ts, ein MCP-Server bis in den Chat in mcp.spec.ts; hier: die Liste als Ganzes, die Suche, ein
 // KI-Anbieter, lange Namen, die drei Fenstergrößen in hell und dunkel.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-connections-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-connections-<zustand>-<theme>-<breite>.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 const LONG = "Team calendar with a very long name that has to be cut off at the edge of the row instead of pushing the buttons out";
@@ -25,7 +25,7 @@ async function shoot(page: Page, browserName: string, name: string) {
   if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
   await page.mouse.move(0, 0);
   await page.waitForTimeout(400); // Einblendung (180 ms) abwarten
-  await page.screenshot({ path: `../../docs/design/screens/web-connections-${name}.png` });
+  await page.screenshot({ path: `test-results/screens/web-connections-${name}.png` });
 }
 
 async function addCalendar(page: Page, offer: string, url: string) {

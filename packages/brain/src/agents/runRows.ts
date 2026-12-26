@@ -13,7 +13,7 @@
 import {
   addRow, derivedID, ensureRunTaskProperty, ensureWorkspaceRuns, MarkdownImporter, parseKey, pv, RUN_ROW_PROPERTIES as P,
   runRowSourceOption, runRowStatusOption, sortKeys, WORKSPACE_RUNS_BLOCK_ID, WORKSPACE_RUNS_DATABASE_ID, WORKSPACE_TASKS_DATABASE_ID,
-  type Block, type PropertyValue, type RunRowSource, type StoreChange, type WorkspaceStore,
+  isTrashed, plainText, type Block, type PropertyValue, type RunRowSource, type StoreChange, type WorkspaceStore,
 } from "@based/core";
 import { putMarkdownBlocks } from "../tools/base.js";
 import { ChatStore } from "../transcript.js";
@@ -21,6 +21,7 @@ import { approvalText } from "./approvalText.js";
 import type { StoredChatEvent } from "../events.js";
 import { isRunFinished, MAIN_AGENT_ID, RUN_TYPE, type Rec, type RunData } from "./records.js";
 import { resultLine } from "./resultLine.js";
+import { lacksResult, onlyAnnounces, runPages, type RunPage } from "./runOutcome.js";
 import type { AgentStore } from "./store.js";
 
 const RESULT_MAX = 20_000;
@@ -100,6 +101,30 @@ export function linkObjects(store: WorkspaceStore, text: string): string {
       const page = kind === "page" ? pageOf(id) : undefined;
       return `[${kind === "page" ? "Open page" : "Open"}](${page ? `based://page/${page.id}` : url})`;
     });
+}
+
+/** `runPages`, nur was es noch gibt und nicht im Papierkorb liegt, mit der Kennung und dem Titel aus dem Store. */
+function livePages(store: WorkspaceStore, events: readonly StoredChatEvent[]): RunPage[] {
+  return runPages(events).flatMap((p) => {
+    const b = store.blocks.get(p.pageID) ?? store.blocks.get(p.pageID.toLowerCase()) ?? store.blocks.get(p.pageID.toUpperCase());
+    return b?.type === "page" && !isTrashed(store, b.id) ? [{ ...p, pageID: b.id, label: plainText(b.text) || p.label }] : [];
+  });
+}
+
+export interface RunWritten {
+  pages: { pageID: string; label: string; created: boolean }[];
+  /** Die Seite des Laufs sagt selbst nichts (leer, nur der Link oder nur eine Ankündigung): die angelegte Seite steht für sie. */
+  pageOnly: boolean;
+}
+
+/** Was ein Lauf geschrieben hat, für seine Seite und die Vorschauen. Gilt auch für Läufe von früher (aus dem Transkript). */
+export function runWritten(store: WorkspaceStore, run: Rec<RunData>): RunWritten {
+  let events: StoredChatEvent[] = [];
+  if (typeof run.data.chatID === "string") try { events = new ChatStore(store).load(run.data.chatID); } catch { /* ohne Transkript nichts */ }
+  const pages = livePages(store, events).map((p) => ({ pageID: p.pageID, label: p.label, created: p.created === true }));
+  const body = store.children("b:" + runRowID(run.id)).flatMap((id) => store.blocks.get(id) ?? []).filter((b) => b.trashedAt === undefined);
+  const link = body.every((b) => !plainText(b.text).trim() || (Array.isArray(b.text) && b.text.every((r) => typeof r === "object" && (r.mention !== undefined || !r.t?.trim()))));
+  return { pages, pageOnly: pages.some((p) => p.created) && (link || (body.length <= 2 && onlyAnnounces(body.map((b) => plainText(b.text)).join("\n").trim()))) };
 }
 
 export class RunRows {
@@ -240,11 +265,18 @@ export class RunRows {
     // erste Zeile löscht, bekommt es bei der nächsten Änderung am Lauf nicht noch einmal angehängt.
     if (store.blocks.get(rowID)?.props?.runResult === attempt || store.blocks.has(first)) return false;
     // Die ganze Antwort aus dem Transkript (am Lauf steht sie gekürzt).
-    let full = "";
+    let full = "", page: RunPage | undefined;
     if (typeof d.chatID === "string") {
-      try { full = runAnswer(new ChatStore(store).load(d.chatID), short); } catch { full = ""; }
+      try {
+        const events = new ChatStore(store).load(d.chatID);
+        full = runAnswer(events, short);
+        page = livePages(store, events).find((p) => p.created);
+      } catch { full = ""; }
     }
-    const text = linkObjects(store, (full || short).slice(0, RESULT_MAX));
+    // Die angelegte Seite ist das Ergebnis: hier steht der Weg dorthin, nicht die Ankündigung und keine zweite Fassung.
+    const excerpt = !!page?.text && page.text.trim().startsWith(short.slice(0, 100));
+    const text = page && (excerpt || lacksResult(full || short)) ? `[Open page](based://page/${page.pageID})`
+      : linkObjects(store, (full || short).slice(0, RESULT_MAX));
     const items = new MarkdownImporter({
       resolveLink: (target) => {
         const id = target.startsWith("based://page/") ? target.slice("based://page/".length) : undefined;

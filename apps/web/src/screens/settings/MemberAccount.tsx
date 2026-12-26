@@ -7,10 +7,10 @@ import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedMe
 import { useEffect, useRef, useState } from "react";
 import { useSecondFactor } from "../../components/SecondFactor.js";
 import { passwordHint } from "../../shell/account.js";
-import { changeOwnPassword, memberSelf, signOutMember } from "../../shell/members.js";
+import { changeOwnPassword, isMemberSession, memberSelf, signOutMember } from "../../shell/members.js";
 import type { SyncConfig } from "../../worker/protocol.js";
 import { DeleteAccount } from "./DeleteAccount.js";
-import { sessionKey, useSignInSecurity } from "./SignInSecurity.js";
+import { sessionKey, SignOutFailed, useSignInSecurity } from "./SignInSecurity.js";
 
 /** Zeigt nichts, solange nicht feststeht, dass hier ein Konto angemeldet ist (Gäste über einen Link haben keines). */
 export function MemberAccount({ server, onSignedOut }: { server: SyncConfig; onSignedOut: () => void }) {
@@ -22,19 +22,22 @@ export function MemberAccount({ server, onSignedOut }: { server: SyncConfig; onS
 }
 
 function Account({ server, onSignedOut }: { server: SyncConfig; onSignedOut: () => void }) {
-  const [login, setLogin] = useState<string>();
+  const [me, setMe] = useState<{ login?: string | undefined }>();
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     let live = true;
-    void memberSelf(server).then((me) => { if (live) setLogin(me?.login); });
+    void memberSelf(server).then((found) => { if (live) setMe({ login: found?.login }); });
     return () => { live = false; };
-  }, [server.url, server.token]);
-  return login ? <Menu server={server} login={login} onSignedOut={onSignedOut} /> : null;
+  }, [server.url, server.token, tries]);
+  if (me?.login) return <Menu server={server} login={me.login} onSignedOut={onSignedOut} />;
+  // Ein Mitglied, dessen Name gerade nicht zu erfahren ist (Server nicht erreichbar): abmelden geht trotzdem.
+  return me && isMemberSession(server) ? <Menu server={server} onSignedOut={onSignedOut} onReload={() => setTries((n) => n + 1)} /> : null;
 }
 
-function Menu({ server, login, onSignedOut }: { server: SyncConfig; login: string; onSignedOut: () => void }) {
+function Menu({ server, login, onSignedOut, onReload }: { server: SyncConfig; login?: string; onSignedOut: () => void; onReload?: () => void }) {
   const security = useSignInSecurity(server);
   const second = useSecondFactor();
-  const [step, setStep] = useState<"password" | "signout">();
+  const [step, setStep] = useState<"password" | "signout" | "still-in">();
   const [current, setCurrent] = useState("");
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
@@ -52,16 +55,28 @@ function Menu({ server, login, onSignedOut }: { server: SyncConfig; login: strin
     setError("");
     try { await changeOwnPassword(server, current, password, others, second.value); setStep(undefined); } catch (e) { setError(second.explain(e, "Could not change the password.")); } finally { setBusy(false); }
   };
+  const signOut = () => {
+    setBusy(true);
+    setError("");
+    void signOutMember(server).then(onSignedOut, (e: unknown) => {
+      setBusy(false);
+      setError(e instanceof Error ? e.message : "Could not sign out.");
+      setStep("still-in");
+    });
+  };
   return <span data-testid="member-account">
-    <BasedMenu label={login} variant="ghost" align="start" items={[
-      ...(security.company?.only ? [] : [{ label: "Change password…", onSelect: () => open("password") }]),
-      ...security.items,
+    <BasedMenu label={login ?? "Your account"} variant="ghost" align="start" items={[
+      ...(onReload ? [{ label: "Reload account", description: "Could not be loaded", onSelect: onReload }] : [
+        ...(security.company?.only ? [] : [{ label: "Change password…", onSelect: () => open("password") }]),
+        ...security.items,
+      ]),
       {},
       { label: "Sign out", danger: true, onSelect: () => open("signout") },
-      { label: "Delete account…", danger: true, onSelect: () => setDeleting(true) },
+      // Ohne geladenes Konto fehlt die Adresse, mit der die Person bestätigt.
+      ...(login ? [{ label: "Delete account…", danger: true, onSelect: () => setDeleting(true) }] : []),
     ]} />
     {security.dialogs}
-    {deleting ? <DeleteAccount server={server} login={login} role="member" companyOnly={security.company?.only === true} onClose={() => setDeleting(false)} onDeleted={onSignedOut} /> : null}
+    {deleting && login ? <DeleteAccount server={server} login={login} role="member" companyOnly={security.company?.only === true} onClose={() => setDeleting(false)} onDeleted={onSignedOut} /> : null}
     {step === "password" ? (
       <BasedDialog open form busy={busy} onClose={close} onSubmit={() => void save()} title="Change password" testID="account-dialog"
         actions={<>
@@ -78,6 +93,7 @@ function Menu({ server, login, onSignedOut }: { server: SyncConfig; login: strin
     ) : null}
     <BasedConfirm open={step === "signout"} title="Sign out on this device?" actionLabel="Sign out" busy={busy}
       description="You can sign in again any time." onClose={close}
-      onConfirm={() => { setBusy(true); void signOutMember(server).catch(() => undefined).then(onSignedOut); }} />
+      onConfirm={signOut} />
+    {step === "still-in" ? <SignOutFailed error={error} onClose={close} onRetry={() => { setStep(undefined); signOut(); }} /> : null}
   </span>;
 }

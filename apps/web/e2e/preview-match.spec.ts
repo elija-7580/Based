@@ -25,7 +25,7 @@ async function shoot(page: Page, name: string, browserName: string) {
     for (const size of SIZES) {
       await page.setViewportSize(size);
       await page.waitForTimeout(250);
-      await page.screenshot({ path: `../../docs/design/screens/v13-full-${name}-${theme}-${size.width}.png` });
+      await page.screenshot({ path: `test-results/screens/v13-full-${name}-${theme}-${size.width}.png` });
     }
   }
   await page.emulateMedia({ colorScheme: "light" });

@@ -82,11 +82,11 @@ test("Seite anlegen, umbenennen, in den Papierkorb, wiederherstellen, endgültig
   if (browserName === "chromium") {
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: "../../docs/design/screens/trash-delete-forever-ask-light.png" });
+    await page.screenshot({ path: "test-results/screens/trash-delete-forever-ask-light.png" });
     await page.keyboard.press("ControlOrMeta+Shift+l");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.waitForTimeout(400);
-    await page.screenshot({ path: "../../docs/design/screens/trash-delete-forever-ask-dark.png" });
+    await page.screenshot({ path: "test-results/screens/trash-delete-forever-ask-dark.png" });
     await page.keyboard.press("ControlOrMeta+Shift+l");
   }
   await trashRow.getByRole("button", { name: "Delete “Project plan” forever" }).click();

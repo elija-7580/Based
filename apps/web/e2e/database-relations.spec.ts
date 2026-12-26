@@ -3,7 +3,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 const shots = process.env.BASED_SCREENSHOTS === "1";
 
 // Relationen zwischen zwei Datenbanken auf verschiedenen Seiten. Die Datenbank-Ansicht arbeitet auf der Replik der
