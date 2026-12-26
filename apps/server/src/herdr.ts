@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import {worktreeDirectory} from "./worktree-directory.js";
 import {stripVTControlCharacters} from "node:util";
 import {createConnection} from "node:net";
-import {existsSync,lstatSync,mkdirSync,realpathSync,unlinkSync,writeFileSync} from "node:fs";
+import {existsSync,lstatSync,realpathSync,unlinkSync,writeFileSync} from "node:fs";
 import {randomUUID} from "node:crypto";
 import {join} from "node:path";
 import {cliRefusal,CodingError,pathWithin,type CodingSessions} from "@based/brain";
 import {z} from "zod";
-import type {RuntimeAccounts} from "./runtime-accounts.js";
+import {ensureRuntimeDir, type RuntimeAccounts} from "./runtime-accounts.js";
 import {error,json,type Router} from "./router.js";
 
 const target=z.object({pane:z.string().max(120),terminal:z.string().max(120)});
@@ -83,11 +84,7 @@ export class Herdr {
     const req=request.parse(raw);
     if(req.action==="enable"){
       if(req.value&&!this.enabled){
-        const dir=this.profiles.root;
-        if(this.coding.roots.some(r=>pathWithin(r,dir)))throw new CodingError("Choose a private server folder.",409);
-        mkdirSync(dir,{recursive:true,mode:0o700});
-        const s=lstatSync(dir);
-        if(!s.isDirectory()||s.uid!==process.getuid?.()||s.mode&0o077)throw new CodingError("Check folder permissions.",409);
+        ensureRuntimeDir(this.coding, this.profiles.root);
         writeFileSync(this.flag,"1",{flag:"wx",mode:0o600});
       }else if(!req.value && this.enabled)unlinkSync(this.flag);
       return {enabled:this.enabled};
@@ -101,13 +98,11 @@ export class Herdr {
       if(!cwd || !this.coding.agents().some(a=>a.id===req.kind))throw new CodingError("Choose an enabled program and allowed folder.",403);
       if(this.profiles.list().some(a=>!a.original || a.provider===req.kind&&a.disconnected))throw new CodingError("This launch requires the original server login without isolated profiles.",409);
       const label="based-"+randomUUID().slice(0,12);
-      if(req.worktree){
-        const parent=join(cwd,".based-worktrees");
-        mkdirSync(parent,{recursive:true,mode:0o700});
-        if(!lstatSync(parent).isDirectory() || realpathSync(parent)!==parent)throw new CodingError("Choose a local worktree directory.",409);
-      }
+      // For a non-checkout, let Herdr resolve the workspace instead of writing to a containing repository.
+      const parent=req.worktree && existsSync(join(cwd,".git")) ? await worktreeDirectory(cwd) : undefined;
+      this.requireAllowed();
       const workspace=await call(this.socket,req.worktree?"worktree.create":"workspace.create",
-        {cwd,label,focus:false,...(req.worktree && {branch:label,path:join(cwd,".based-worktrees",label),trust_repository:false})});
+        {cwd,label,focus:false,...(req.worktree && {branch:label,...(parent && {path:join(parent,label)}),trust_repository:false})});
       const pane=z.object({pane_id:z.string(),cwd:z.string()}).parse(workspace.root_pane);
       if(!this.allowed(pane.cwd))throw new CodingError("Herdr created a pane outside allowed folders.",403);
       this.requireAllowed();
@@ -139,7 +134,7 @@ export function registerHerdr(router:Router,coding:CodingSessions,profiles:Runti
   const api=new Herdr(coding,profiles);
   for(const method of ["GET","POST"] as const)router.add(method,"/coding/herdr",async({body,caller})=>{
     if(caller?.kind!=="owner")return error("Owner access required",403);
-    try{return json(method==="GET"?{enabled:api.enabled}:await api.act(JSON.parse(body.toString())));}
+    try{return json(method==="GET"?{enabled:api.enabled,projectFolder:profiles.host.projectFolder}:await api.act(JSON.parse(body.toString())));}
     catch(e){return e instanceof CodingError?error(e.message,e.status):error("Check your selection and the Herdr version.",409);}
   },{bodyLimit:20000});
 }

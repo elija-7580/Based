@@ -254,3 +254,43 @@ test("Named subscription keeps the model readable across reload and explicit ret
   expect((await saved()).account).toBeUndefined();
   expect((await saved()).model).toBe("chatgpt/auto");
 });
+
+for (const theme of ["light", "dark"]) test("One task can use a different account without changing chat · " + theme, async ({ page, browserName }) => {
+  const account = "11111111-2222-4333-8444-555555555555";
+  await page.addInitScript(t => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
+  await page.route("https://home.example/coding/accounts", route => route.fulfill({ json: { accounts: [
+    { id: "codex", name: "Personal", provider: "codex", original: true },
+    { id: account, name: "Work", provider: "codex" },
+  ] } }));
+  await page.route("https://home.example/coding/accounts/*/models", route => route.fulfill({ json: PLAN_MODELS.codex }));
+  await subscriptions(page, true);
+  await page.goto("/#team");
+  await page.getByTestId("team-agents").getByRole("button", { name: /^Main agent/ }).click();
+  await page.getByRole("button", { name: /^Assign a task to Main agent/ }).click();
+  const form = page.getByTestId("team-assignment");
+  await form.getByRole("textbox", { name: /^Task/ }).fill("Check the greenhouse notes");
+  const picker = form.getByTestId("assignment-model");
+  await picker.getByRole("button", { name: /^Task model:/ }).click();
+  await picker.getByRole("option", { name: /^ChatGPT · GPT A\b/ }).first().click();
+  await form.getByRole("button", { name: "Account: Personal" }).click();
+  await page.getByRole("menuitem", { name: "Work", exact: true }).click();
+  await expect(form.getByRole("button", { name: "Account: Work" })).toBeVisible();
+  for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => form.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    await expect(form.getByRole("textbox", { name: /^Task/ })).toHaveValue("Check the greenhouse notes");
+    if (browserName === "chromium" && process.env.BASED_SCREENSHOTS === "1") {
+      await page.waitForTimeout(300);
+      await page.screenshot({ path: "test-results/screens/task-account-" + theme + "-" + width + ".png" });
+    }
+  }
+  await page.evaluate(() => (globalThis as unknown as { __basedTasks: { useAgentScript: (s: unknown[], ms: number) => void } }).__basedTasks.useAgentScript([{ text: "Checked." }], 100));
+  await form.getByRole("button", { name: /^Assign task/ }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const client = (globalThis as unknown as { __based: { client: { agents(action: unknown): Promise<{ data: { account?: string } }[]> } } }).__based.client;
+    return (await client.agents({ op: "runs" }))[0]?.data.account;
+  })).toBe(account);
+  await page.goto("/#chat");
+  await expect(page.getByRole("button", { name: "Account: Personal" })).toBeVisible();
+  await expect(page.getByTestId("chat-model")).toContainText("ChatGPT · Default");
+});

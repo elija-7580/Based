@@ -4,6 +4,7 @@
 import { describe, expect, it } from "vitest";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
 import { AiConfig } from "./aiConfig.js";
+import { accountRows } from "./ModelPicker.js";
 import { currentChoice, modelChoices, modelText } from "./modelChoices.js";
 
 const SERVER = "http://127.0.0.1:1";
@@ -143,6 +144,55 @@ describe("Modelle der Abos in der Auswahl", () => {
     config.serverChanged();
     expect(config.planModels("chatgpt")?.models.length).toBe(3);
     expect(config.taskModel("chatgpt/gpt-a@high")?.ref).toBe("chatgpt/gpt-a@high");
+  });
+});
+
+
+describe("Named subscription choices", () => {
+  const account = "11111111-2222-4333-8444-555555555555";
+  const other = "77777777-2222-4333-8444-555555555555";
+  const ref = "chatgpt/auto";
+  const work = { ...LIST, current: "work", models: [
+    { ...LIST.models[0]!, id: "work", name: "Work model" },
+    { ...LIST.models[1]!, id: "second", name: "Second model" },
+  ] };
+
+  it("only offers the chosen account's models and keeps its ID through model and thinking changes", async () => {
+    const { config, local } = setup();
+    config.setModel(ref, account);
+    const chatRows = () => accountRows(config, modelChoices(config), config.activeModel());
+    expect(chatRows().map(r => r.label)).toEqual(["ChatGPT · Default"]);
+    expect(config.thinking(config.activeModel())).toBeUndefined();
+    await config.loadAccountModels(ref, account, async (target, path) => {
+      expect(target.url).toBe(SERVER);
+      expect(path).toBe("accounts/" + account + "/models");
+      return work;
+    });
+    expect(chatRows().map(r => r.label)).toEqual(["ChatGPT · Default", "ChatGPT · Work model", "ChatGPT · Second model"]);
+    expect(config.thinking(config.activeModel())?.standard?.name).toBe("Medium");
+    const first = config.keepThinking("chatgpt/work", ref);
+    const medium = config.withThinking(first, "medium");
+    expect(medium).toBe("chatgpt/work@medium");
+    expect(config.keepThinking("chatgpt/second", medium, account)).toBe("chatgpt/second@medium");
+    expect(config.keepThinking("chatgpt/second", config.withThinking(first, "high"), account)).toBe("chatgpt/second");
+    expect(config.keepThinking("claude/auto", medium)).toBe("claude/auto");
+    expect(config.planModels("chatgpt")?.current).toBe("gpt-a");
+    expect(local.get("based.ai.planModels")).not.toContain("work");
+    const draft = config.taskModel("chatgpt/auto", other);
+    expect(accountRows(config, modelChoices(config), draft).map(r => r.label)).toEqual(["ChatGPT · Default"]);
+    expect(config.activeModel()).toMatchObject({ ref, account });
+  });
+
+  it("drops a late reply after switching servers and never replaces an unavailable account", async () => {
+    let token = "first";
+    const config = new AiConfig({ storage: undefined, server: () => ({ url: SERVER, token }) });
+    config.setProvider("chatgpt", { models: ["auto"] });
+    config.setModel(ref, account);
+    const request = config.loadAccountModels(ref, account, async () => work);
+    token = "second";
+    await request;
+    expect(config.planModels("chatgpt", account)).toBeUndefined();
+    expect(config.activeModel()).toMatchObject({ ref, account });
   });
 });
 

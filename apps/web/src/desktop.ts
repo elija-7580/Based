@@ -23,6 +23,9 @@ export function isTauri(g: object = globalThis): boolean {
   return "__TAURI_INTERNALS__" in g && !isMobileShell(g);
 }
 
+/** Hat das Fenster eine Adresszeile? Die Mac-App und eine installierte Web-App nicht. */
+export const hasAddressBar = (): boolean => !("__TAURI_INTERNALS__" in globalThis) && !globalThis.matchMedia?.("(display-mode: standalone)").matches;
+
 /**
  * Läuft die Seite in der Handy-Hülle (apps/mobile)? Dort gibt es weder Menü noch Updater noch den lokalen Server der
  * Mac-App – die Oberfläche verhält sich wie im Browser (`isTauri` ist dort falsch), der Speicher ist derselbe (OPFS).

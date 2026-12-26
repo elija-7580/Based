@@ -12,7 +12,7 @@ import { error, type Router } from "./router.js";
 
 // Codex owns the device grant and credentials. Only the initiating window gets the
 // one-time code. Never return raw CLI output, account details or a URL from a server.
-function deviceGrant(path: string, host: CodingHost, abort: AbortSignal, done: (success: boolean) => void) {
+function deviceGrant(path: string, host: CodingHost, abort: AbortSignal, renew: boolean, done: (success: boolean) => void) {
   return new Promise<string>((resolve, reject) => {
     const child = spawn(host.guard?.command ?? path, [...(host.guard ? [...host.guard.args, path] : []), "app-server"], {
       env: childEnvironment(host.env, { agentId: "codex", extra: { HOME: host.home } }),
@@ -55,7 +55,7 @@ function deviceGrant(path: string, host: CodingHost, abort: AbortSignal, done: (
             send("initialized");
             send("account/read", { refreshToken: false }, 2);
           } else if (next === 2) {
-            if (result.account !== null) return cancel();
+            if (result.account !== null && !(renew && result.account?.type === "chatgpt")) return cancel();
             send("account/login/start", { type: "chatgptDeviceCode" }, 3);
           } else {
             if (result.type !== "chatgptDeviceCode" || typeof result.loginId !== "string" || !result.loginId) return cancel();
@@ -80,7 +80,8 @@ export function registerChatGPTLogin(router: Router, coding: CodingSessions, hos
   router.add("POST", "/coding/chatgpt/login", chatgptLoginHandler(coding, host), { access: "owner", bodyLimit: 512 });
 }
 
-export function chatgptLoginHandler(coding: CodingSessions, host: CodingHost): import("./router.js").Route["handler"] {
+/** Only the owner account route supplies a scoped grant for an explicit sign-in, including a renewal. */
+export function chatgptLoginHandler(coding: CodingSessions, host: CodingHost, renewal?: { finished: (ok: boolean) => void }): import("./router.js").Route["handler"] {
   let active: { ticket: string; controller: AbortController; state: "waiting" | "complete" | "failed" } | undefined;
   const headers = { "Cache-Control": "no-store" };
   return async ({ body, caller, signal }) => {
@@ -93,9 +94,9 @@ export function chatgptLoginHandler(coding: CodingSessions, host: CodingHost): i
       return { status: 200, headers, json: { state: active.state } };
     }
     if (action !== "start") return error("Invalid request", 400);
-    const status = await chatgptStatusOf(coding, host);
+    const status = renewal ? undefined : await chatgptStatusOf(coding, host);
     const path = await which("codex", host.env);
-    if (!path || status.login !== "none" || !status.cwd || !coding.agents().some(a => a.id === "codex"))
+    if (!path || (status && status.login !== "none") || !coding.roots[0] || !coding.agents().some(a => a.id === "codex"))
       return error("Check your Codex setup before signing in", 409);
     if (active?.state === "waiting") return error("Sign-in already in progress", 409);
     if (signal.aborted) return;
@@ -104,7 +105,12 @@ export function chatgptLoginHandler(coding: CodingSessions, host: CodingHost): i
     const cancel = () => entry.controller.abort();
     signal.addEventListener("abort", cancel, { once: true });
     try {
-      const code = await deviceGrant(path, host, entry.controller.signal, ok => { entry.state = ok ? "complete" : "failed"; CliChecks.of(host).forget(); if (ok) coding.forgetLogin("codex"); });
+      const code = await deviceGrant(path, host, entry.controller.signal, !!renewal, ok => {
+        entry.state = ok ? "complete" : "failed";
+        CliChecks.of(host).forget();
+        if (ok) coding.forgetLogin("codex");
+        renewal?.finished(ok);
+      });
       return { status: 200, headers, json: { code, ticket: entry.ticket } };
     } catch {
       entry.state = "failed";

@@ -126,6 +126,8 @@ interface Waiter { resolve: () => void }
 
 class Session {
   readonly events: StoredChatEvent[] = [];
+  // Legacy HTTP clients stop reading a turn at the first result and expect only new events.
+  inherited: StoredChatEvent[] = [];
   state: CodingSessionState = "starting";
   error: string | undefined;
   engine: AcpEngine | undefined;
@@ -203,14 +205,14 @@ export class CodingSessions {
   }
 
   /** Sitzung anlegen und Agenten starten. `handoffFrom`: Verlauf dieser Sitzung geht an den neuen Agenten. */
-  async create(input: { recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
+  async create(input: { carryTranscript?: boolean; recovery?: StoredChatEvent[]; account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
     // Eine ausdrückliche Wahl (Modell oder Stufe) setzt die Sitzung selbst; der Override gilt nur für die alte Form.
-    const base = found ? companyAgent(withCodexEffort(found, input.model || input.thinking ? undefined : input.effort)) : undefined;
+    const base = found ? withCodexEffort(found, input.model || input.thinking ? undefined : input.effort) : undefined;
     if (!base) throw new CodingError(`unknown or disabled agent: ${input.agentId}`, 400);
     if (input.account && !this.profile) throw new CodingError("Account selection is unavailable.", 409);
-    const agent = this.profile?.(base, input.account) ?? base;
+    const agent = companyAgent(this.profile?.(base, input.account) ?? base);
     const refused = cliRefusal(agent);
     if (refused) throw new CodingError(refused, 403);
     if (!input.cwd.startsWith("/")) throw new CodingError("cwd must be an absolute path", 400);
@@ -221,7 +223,11 @@ export class CodingSessions {
     const from = input.handoffFrom !== undefined ? this.sessions.get(input.handoffFrom) : undefined;
     if (input.handoffFrom !== undefined && !from) throw new CodingError("handoff session not found", 404);
     if (from && (from.state === "running" || from.state === "starting" || input.resume || from.chat || input.purpose==="chat" || from.cwd!==cwd)) throw new CodingError("Wait until this session is idle and use its current folder.",409);
-    if(from?.state==="idle" && from.agent.id===input.agentId && (from.account??from.agent.id)===(input.account??input.agentId)) return this.view(from);
+    // A POST is always a new session. Only an in-process continuation without an
+    // explicit transfer or new settings can keep an idle native subscription.
+    if (input.carryTranscript === undefined && from?.state === "idle" && from.agent.id === input.agentId &&
+        (input.agentId === "codex" || input.agentId === "claude") && !from.account && !input.account &&
+        !input.mode && !input.model && !input.thinking && !input.effort && !from.limit) return this.view(from);
     const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? from?.mode ?? "askEdits";
     const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id, input.account);
     this.release();
@@ -234,8 +240,10 @@ export class CodingSessions {
       if (companyPolicyKey() !== rules) throw new Error("The rules for all agents changed while this session was starting. Start it again.");
     };
     s.chat=input.purpose==="chat";
-    if (from || input.recovery) {
-      for(const event of from?.events ?? input.recovery ?? []) s.events.push(event);
+    if (from && input.carryTranscript === false) {
+      s.inherited = [...from.inherited, ...from.events];
+    } else if (from || input.recovery) {
+      for (const event of from ? [...from.inherited, ...from.events] : input.recovery ?? []) s.events.push(event);
       s.events.push({type:"notice",text:"Started a new "+agent.name+" session with the Based transcript."});
     }
     try {
@@ -395,7 +403,7 @@ export class CodingSessions {
     if (!cwd) throw new CodingError("no folder for agent sessions", 409);
     const refused = cliRefusal(agent);
     if (refused) throw new CodingError(refused, 403);
-    const proc = await this.o.connect(this.profile?.(agent, account) ?? agent, cwd, [cwd], () => Permissions.from(this.o.rules?.() ?? "", "ask"));
+    const proc = await this.o.connect(companyAgent(this.profile?.(agent, account) ?? agent), cwd, [cwd], () => Permissions.from(this.o.rules?.() ?? "", "ask"));
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const read = async (): Promise<PlanModels> => {
@@ -464,7 +472,7 @@ export class CodingSessions {
     if (s.state === "running") throw new CodingError("a turn is already running", 409);
     if (s.state !== "idle" || !s.engine) throw new CodingError(`session is ${s.state}`, 409);
     const engine = s.engine;
-    const history = historyFromEvents(s.events);
+    const history = historyFromEvents(s.inherited.length ? [...s.inherited, ...s.events] : s.events);
     s.limit=undefined;
     const ctl = new AbortController();
     const round = this.round, closedAll = () => this.round !== round;

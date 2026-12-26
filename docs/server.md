@@ -135,7 +135,7 @@ Client-Code wiederverwendet. Eingehende Pushes werden als *remote* geloggt; `pul
 `<db>.assets/<ersten 2 Hex>/<sha256>`, angefangene Uploads in `partial/`, Vormerkungen der GC in
 `unreferenced.json` (`--assets <dir>` / `BASED_ASSETS_DIR`, Grenze `--max-asset-mb` / `BASED_MAX_ASSET_MB`,
 Standard 100). Was ein Gast mit Bearbeiten-Rechten insgesamt hochlädt, begrenzt `--guest-storage-mb` /
-`BASED_GUEST_STORAGE_MB` (je Gast oder Link, Standard 0 = unbegrenzt; `docs/sharing.md`). Die SQLite-Datei bleibt unverändert (gleiches Format wie Swift). Der Router kennt dafür Pfadmuster
+`BASED_GUEST_STORAGE_MB` (Standard 5120 je Gast oder Link, 0 = unbegrenzt; `docs/sharing.md`). Die SQLite-Datei bleibt unverändert (gleiches Format wie Swift). Der Router kennt dafür Pfadmuster
 (`/sync/v2/asset/:hash`), `PUT` und `HEAD`; Auth und Body-Grenze (8 MiB je Stück) wie bei jeder Route, ins Log kommt
 das Muster statt des Pfads. Aufräumen (`App.collectAssets`) läuft mit der Tombstone-GC. Backups müssen den
 Assets-Ordner mitnehmen. `test/assets.test.ts`.
@@ -290,9 +290,8 @@ Zustand für die Oberfläche: `GET /agents/v1/providers` (Owner) → `{ executes
 
 Abo-Verbrauch (12.12.2026, Vorbild Orca): `GET /agents/v1/usage` (Owner) → `{ usage: [{ id: "claude" | "chatgpt",
 name, state: "ok" | "signedOut" | "expired" | "error", plan?, note?, windows: [{ label, usedPercent, resetsAt? }] }] }`.
-Der Server liest die Anmeldung der CLIs (`~/.claude/.credentials.json`, `$CODEX_HOME/auth.json` bzw. `~/.codex`) und
-fragt `api.anthropic.com/api/oauth/usage` bzw. `chatgpt.com/backend-api/wham/usage`; Ergebnis 2 Minuten gehalten.
-Abgelaufene Tokens erneuert er nicht (das macht die CLI beim nächsten Lauf); nach außen gehen nur Prozente und Zeiten.
+Der Server fragt die beiden ursprünglichen Konten über Claude Code und Codex ab und hält das Ergebnis zwei Minuten.
+Je nach Programm fehlen Verbrauch oder Zeitpunkt der Rücksetzung. Die Kontenliste zeigt den letzten manuellen Abruf je Konto.
 Die App warnt in Agents ab 80 % und zeigt die Balken unter Agents → Runtimes (`apps/server/src/plan-usage.ts`,
 `apps/web/src/team/planUsage.ts`).
 
@@ -680,6 +679,9 @@ Bedienung: Settings → Agents → „Rules for everyone“.
   ändert ihn ein Gerät, verwirft der Server das und schickt seine Fassung zurück. Unter verbundenen Servern gilt die neuere.
 - **Wo sie gelten:** Chat, Aufträge, Hintergrund-Läufe, Routinen, MCP, Mail-Sortierung, Ideen-Ablage und Abo-Agenten.
   Eine Änderung gilt sofort, auch für laufende Agenten; offene Sitzungen von Claude Code und Codex enden dabei.
+- **Persönliche Regeln in Läufen:** es gelten die des Hauptagenten, dazu die des eigenen Agenten und des Projekts, für das
+  ein Lauf arbeitet; auch wenn er über ein Abo läuft und seine Werkzeuge über `/mcp?run=` holt (`RunRules` in
+  `apps/server/src/shared-tools.ts`).
 - **Zustimmung verfällt:** Wird etwas gesperrt, während eine Frage offen ist, läuft es auch nach „Allow“ nicht.
 - **Muster** sehen alle Angaben eines Aufrufs (Titel, Adresse, Befehl, jede genannte Seite). Lassen sich Seitenpfade nicht
   ermitteln, gelten einschränkende Pfad-Regeln als getroffen.
@@ -748,20 +750,21 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
 
 ## Coding-Agenten (BSD-223)
 
-Aus, solange der Server ohne `--coding-root <ordner>` (wiederholbar; oder `BASED_CODING_ROOTS=/a:/b`) startet.
+Der lokale Server der Mac-App legt beim ersten Start `~/Based Projects` als [privaten Projektordner](#personal-subscriptions-and-switching) an.
+Beim eigenständigen Server aktivierst du Coding mit `--coding-root <ordner>` (wiederholbar) oder `BASED_CODING_ROOTS=/a:/b`.
 Sitzungen laufen nur in diesen Ordnern; der Agent darf über `fs/*` nur im Sitzungsordner lesen und schreiben
 (Symlinks aufgelöst). Agenten: Standardliste aus `@based/brain` (`DEFAULT_AGENTS`: Claude Code, Codex, Gemini CLI,
 OpenCode), gestartet mit gefilterter Umgebung (Allowlist, BSD-33; `BASED_*` und Geheimnis-Namen nie). Für einen
 Agenten freigegebene Variablen: `BASED_CODING_ENV="claude=ANTHROPIC_API_KEY,gemini=GEMINI_API_KEY"`. Token auf der
 Kommandozeile eines Agenten werden abgelehnt. Eigene oder geänderte Agenten: `--coding-agents agents.json`
 (bzw. `BASED_CODING_AGENTS`), eine Liste wie `[{"id":"mine","name":"Mein Agent","command":"my-acp","args":["--acp"]},
-{"id":"gemini","enabled":false}]` – gleiche `id` ändert einen Standard-Agenten. Im Web-Client: Seitenleiste → Coding
+{"id":"gemini","enabled":false}]` – gleiche `id` ändert einen Standard-Agenten. Im Web-Client unter „Erweitert“ → Coding
 (`#coding`). Alle Routen nur mit Owner-Token:
 
 | Route | Zweck |
 |---|---|
 | `GET /coding/agents` | eingeschaltete Agenten |
-| `GET/POST /coding/sessions` | Sitzungen; anlegen mit `{agent, cwd, mode?, resume?, handoffFrom?, model?, thinking?}` (`handoffFrom` = Agentenwechsel, das Transkript der alten Sitzung geht mit; `model`/`thinking` = Wahl aus `GET /coding/models`) |
+| `GET/POST /coding/sessions` | Neue Sitzung mit `{agent, cwd, account?, mode?, resume?, handoffFrom?, carryTranscript?, model?, thinking?}`. Eine Übergabe mit `handoffFrom` startet eine neue Sitzung mit dem bisherigen Kontext. Mit `carryTranscript: true` zeigt auch die neue Sitzung den bisherigen Verlauf an. Die Auswahl für `model` und `thinking` liefert `GET /coding/models`. |
 | `GET /coding/models?agent=<id>[&refresh=1]` | Modelle und Denkstufen, die die angemeldete CLI anbietet: `{agent, models: [{id, name, description?, efforts?: [{id, name}], effort?}], current, at}`. Der Server startet dafür eine kurze Sitzung ohne Prompt und merkt sich das Ergebnis 30 Minuten; meldet die CLI keine Auswahl, ist die Liste leer |
 | `GET /coding/sessions/:id/events?since=N&wait=ms` | ChatEvents ab N, Long-Poll bis 25 s |
 | `POST /coding/sessions/:id/prompt` `{prompt}` | Turn starten (202; läuft schon einer: 409) |
@@ -890,6 +893,10 @@ Papierkorb. Frühere Laufprotokolle bleiben erhalten.
 
 Use only your own login in the provider's official program on a private single-owner host. [OpenAI's terms](https://openai.com/policies/terms-of-use/) prohibit sharing credentials, making an account available to others and circumventing usage restrictions. [Anthropic's consumer terms](https://www.anthropic.com/legal/consumer-terms) also restrict account sharing. Its [Claude Code guidance](https://code.claude.com/docs/en/legal-and-compliance) reserves consumer OAuth for supported first-party use. For programmatic integrations use the supported API or a commercial arrangement. Check that the provider permits your particular adapter and workflow before connecting it. An account picker does not grant permission to resell access or evade a limit.
 
-Use Agents → Runtimes for sign-in and plan reports. Account names are private to the server. Select an account next to the model. The same idle Coding session keeps its process. Switching programs or isolated accounts starts a new session and sends its transcript on the next prompt. Review what the destination may see. There is no automatic rotation. A provider may omit usage or a reset time.
+On Mac, the local server creates `~/Based Projects` for the current user with mode 700. Coding and Herdr suggest this folder automatically. You can enter a project subfolder. If the name is taken by a file, a link or a directory without private ownership and permissions, Based tries `~/Based Projects (Local)`. It leaves existing files and permissions intact. If neither folder works, the local server starts with Coding disabled.
 
-A Coding failure with an explicit future reset offers one scheduled continuation on that account. Stop cancels it. The server stores this specific transcript in a private resume.json inside .based-agent-accounts until cancellation or dispatch. A restart recreates the session with permission checks. The job is claimed before dispatch. If the machine fails during dispatch, check the result manually. An unknown time never schedules a guessed retry.
+Existing explicit settings take precedence. To change the Mac default, you can optionally set `BASED_CODING_ROOT="/Users/example/Projects"` in the private `.based-server.env` next to the local database (owned by the server user, mode 600) and restart. For the standalone server use `--coding-root /path/to/projects`. Keep projects separate from `~/.based-agent-accounts` so Based can save account settings, programs, scheduled continuations and the Herdr switch. Additional accounts require macOS sandbox-exec or Linux bubblewrap.
+
+Use Agents → Runtimes for sign-in and plan reports. Account names are private to the server. Select an account next to the model. A new prompt in the current session keeps its process. An explicit handoff starts a new session even when the program and account stay the same. The next prompt includes the previous transcript. Review what the destination may see. There is no automatic rotation. A provider may omit usage or a reset time.
+
+A Coding failure with an explicit future reset offers one scheduled continuation on that account. If the start fails, choose **Try again** or **Stop**. The server stores this specific transcript in a private resume.json inside .based-agent-accounts until cancellation or dispatch. A restart recreates the session with permission checks. The job is claimed before dispatch. If the machine fails during dispatch, check the result manually. An unknown time never schedules a guessed retry.

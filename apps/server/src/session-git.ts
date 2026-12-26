@@ -1,26 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import {execFile} from "node:child_process";
-import {promisify} from "node:util";
+import {git, worktreeDirectory} from "./worktree-directory.js";
 import {randomUUID} from "node:crypto";
-import {lstat,mkdir,mkdtemp,realpath,rm} from "node:fs/promises";
+import {mkdtemp,realpath,rm} from "node:fs/promises";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {cliRefusal,CodingError,pathWithin,type CodingSessions} from "@based/brain";
 import {error,json,type Router} from "./router.js";
 
 type Tree={cwd:string;root:string;branch:string;base:string};
-const run=promisify(execFile);
 const conflict=(message:string)=>new CodingError(message,409);
-
-async function git(cwd:string,args:string[],extra:Record<string,string>={}){
-  const flags=["-c","core.hooksPath=/dev/null","-c","core.fsmonitor=false","-c","core.untrackedCache=false","-c","submodule.recurse=false","-c","gc.auto=0"];
-  try{
-    const {stdout}=await run("git",[...flags,...args],{cwd,timeout:30000,maxBuffer:16*1024*1024,
-      env:{PATH:process.env.PATH,LANG:"C",GIT_CONFIG_GLOBAL:"/dev/null",GIT_CONFIG_NOSYSTEM:"1",GIT_TERMINAL_PROMPT:"0",GIT_OPTIONAL_LOCKS:"0",...extra}});
-    return stdout;
-  }catch{throw conflict("Git could not finish. Check the repository, locks and change size. No forced cleanup was attempted.");}
-}
 
 /** Only trees registered by this server process may be removed. No branch deletion, force or implicit cleanup. */
 export class SessionGit{
@@ -35,12 +24,9 @@ export class SessionGit{
   }
   async prepare(input:string):Promise<Tree>{
     const root=await this.allowed(input);
-    if((await git(root,["rev-parse","--show-toplevel"])).trim()!==root)throw conflict("Select the project root for a separate worktree.");
     const base=(await git(root,["rev-parse","--verify","HEAD^{commit}"])).trim();
     const id=randomUUID(),branch="based/"+id;
-    const parent=join(root,".based-worktrees");
-    await mkdir(parent,{recursive:true,mode:0o700});
-    if(!(await lstat(parent)).isDirectory()||await realpath(parent)!==parent)throw conflict("Use a local worktree directory.");
+    const parent=await worktreeDirectory(root);
     const cwd=join(parent,id);
     await git(root,["worktree","add","--no-track","-b",branch,cwd,base]);
     const tree={root,base,cwd,branch};

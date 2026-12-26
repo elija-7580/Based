@@ -24,17 +24,30 @@ export async function runtimeRequest<T>(target: Target, path: string, data?: unk
   return result;
 }
 
-export function useAccounts(target: Target | undefined, revision = 0) {
-  const [accounts, set] = useState<Account[]>([]);
+interface AccountSettings { accounts: Account[]; projectFolder?: string; projectFolderLabel?: string }
+
+export function useAccountSettings(target: Target | undefined, revision = 0) {
+  const [settings, set] = useState<AccountSettings>({ accounts: [] });
   useEffect(() => {
     let live = true;
-    set([]);
-    if (target) void runtimeRequest<{accounts: Account[]}>(target, "accounts").then(r => {
-      if (live && Array.isArray(r.accounts)) set(r.accounts);
+    set({ accounts: [] });
+    if (target) void runtimeRequest<AccountSettings>(target, "accounts").then(({ accounts, projectFolder, projectFolderLabel }) => {
+      if (live && Array.isArray(accounts)) set({
+        accounts,
+        ...(typeof projectFolder === "string" && projectFolder.startsWith("/") && {
+          projectFolder,
+          ...(typeof projectFolderLabel === "string" && projectFolderLabel.startsWith("~/") &&
+            projectFolder.endsWith(projectFolderLabel.slice(1)) && { projectFolderLabel }),
+        }),
+      });
     }).catch(() => {});
     return () => { live = false; };
   }, [target?.url, target?.token, revision]);
-  return accounts;
+  return settings;
+}
+
+export function useAccounts(target: Target | undefined, revision = 0) {
+  return useAccountSettings(target, revision).accounts;
 }
 
 function AccountRow({ target, row, change, local }: { target: Target; row: Account; local: boolean; change: (action: string, id: string, name?: string) => void }) {
@@ -62,7 +75,7 @@ function AccountRow({ target, row, change, local }: { target: Target; row: Accou
         <BasedButton label="Save name" onClick={()=>change("rename",row.id,rename)} />
       </section> : <section className="ai-actions">
         {!row.disconnected && <BasedButton label="Check plan" busy={busy} onClick={check} />}
-        {!row.disconnected && <BasedButton label={login ? "Back" : "Sign in"} variant="ghost" onClick={()=>setLogin(!login)} />}
+        {!row.disconnected && <BasedButton label={login ? "Back" : report?.state === "ready" ? "Sign in again" : "Sign in"} variant="ghost" onClick={()=>setLogin(!login)} />}
         <BasedButton label="Rename" variant="ghost" onClick={()=>setRename(row.name)} />
         <BasedButton label={row.disconnected ? "Reconnect" : "Disconnect"} variant="ghost" onClick={()=>change(row.disconnected ? "connect" : "disconnect",row.id)} />
       </section>}
@@ -99,6 +112,6 @@ export function AccountList() {
       <BasedButton label="Cancel" variant="ghost" onClick={()=>setProvider("")} />
       <BasedButton label="Save account" busy={saving} disabled={!name.trim()} onClick={()=>change("add",provider,name)} />
     </section>}
-    <ul className="group">{accounts.map(row=><AccountRow key={row.id} target={connection} row={row} local={connection.source==="local"} change={change} />)}</ul>
+    <ul className="group lines runtime-list">{accounts.map(row=><AccountRow key={row.id} target={connection} row={row} local={connection.source==="local"} change={change} />)}</ul>
   </section>;
 }

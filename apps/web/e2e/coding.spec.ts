@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-coding-token-0123456789";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 const FAKE = fileURLToPath(new URL("../../../packages/brain/test/fixtures/fake-acp-agent.mjs", import.meta.url));
 
 let server: ChildProcess;
@@ -117,6 +117,9 @@ test("Sitzung starten, Prompt, Freigabe aus der Inbox → Datei geändert", asyn
   if (browserName === "chromium") await page.screenshot({ path: join(screens, "web-coding-light.png") });
   await ask.getByRole("button", { name: "Allow" }).click();
   await expect(page.getByTestId("coding-console").getByText("edited")).toBeVisible({ timeout: 15_000 });
+  const step = page.getByTestId("coding-console").getByTestId("tool-card").filter({ hasText: root + "/a.txt" });
+  await expect(step).toHaveCount(1);
+  expect((await step.innerText()).split(root + "/a.txt")).toHaveLength(2);
   await expect(page.getByTestId("coding-inbox")).toHaveCount(0);
   expect(readFileSync(join(root, "a.txt"), "utf8")).toBe("new\n");
 
@@ -294,6 +297,11 @@ test("BSD-313: / zeigt die Befehle, @ sucht Dateien im Ordner, ⇧Tab wechselt d
         expect(menu.x + menu.width).toBeLessThanOrEqual(w);
         expect(menu.y + menu.height).toBeLessThanOrEqual(field.y + 1);
         await expect(page.getByTestId("coding-agent-mode")).toBeInViewport();
+        await expect(page.getByTestId("coding-send")).toBeInViewport({ ratio: 1 });
+        const status = page.getByTestId("coding-sessions").locator('[aria-current="true"] .connected-label');
+        await expect(status).toHaveText("Ready");
+        expect(await status.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        expect(await page.getByTestId("coding-screen").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await page.screenshot({ path: join(screens, `web-coding-files-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
       }
       await page.setViewportSize({ width: 1280, height: 820 });
@@ -353,6 +361,11 @@ test("BSD-314: Terminal-Reiter – echo im Arbeitsordner, Farben hell/dunkel, Gr
         // Beide im selben Moment messen: ab 1120 px kommt die Spalte des Bereichs einen Takt später dazu und macht die Fläche schmaler
         await expect.poll(() => term.evaluate((el) => el.querySelector(".xterm-screen")!.getBoundingClientRect().width / el.getBoundingClientRect().width)).toBeGreaterThan(0.85);
         await expect(page.getByTestId("coding-agent-mode")).toBeInViewport();
+        await expect(page.getByTestId("coding-send")).toBeInViewport({ ratio: 1 });
+        const status = page.getByTestId("coding-sessions").locator('[aria-current="true"] .connected-label');
+        await expect(status).toHaveText("Ready");
+        expect(await status.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+        expect(await page.getByTestId("coding-screen").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
         await page.screenshot({ path: join(screens, `web-coding-terminal-${theme}${w === 1280 ? "" : `-${w}`}.png`) });
       }
       await page.setViewportSize({ width: 1280, height: 820 });

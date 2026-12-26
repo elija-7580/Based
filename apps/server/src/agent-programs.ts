@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { randomUUID } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { CodingError, pathWithin, secretInArguments, type AgentDefinition, type CodingSessions } from "@based/brain";
+import { ensureRuntimeDir } from "./runtime-accounts.js";
+import { CodingError, secretInArguments, type AgentDefinition, type CodingSessions } from "@based/brain";
 import { which } from "@based/brain/acp-node";
 import { registry } from "./agent-registry.js";
 import { createLogger } from "./log.js";
@@ -75,10 +76,7 @@ export class AgentPrograms {
       if(this.coding.agents().some(p=>p.command===item.command))throw new CodingError("Already enabled.",409);
       next=[...this.rows,{...item,id:"program-"+randomUUID()}];
     }
-    if(this.coding.roots.some(dir=>pathWithin(dir,this.root)))throw new CodingError("Choose a private server folder outside the workspace.",409);
-    mkdirSync(this.root,{mode:0o700,recursive:true});
-    const st=lstatSync(this.root);
-    if(!st.isDirectory() || st.uid!==process.getuid?.() || st.mode&0o077)throw new CodingError("Check private folder permissions.",409);
+    ensureRuntimeDir(this.coding, this.root);
     const tmp=join(this.root,randomUUID());
     writeFileSync(tmp,JSON.stringify(next),{flag:"wx",mode:0o600});
     renameSync(tmp,this.file);

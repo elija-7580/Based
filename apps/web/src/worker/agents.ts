@@ -9,7 +9,7 @@ import { pendingReviews, requestStates } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
-  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
+  cleanScope, type AgentWriteScope, PAGE_COMMENT_TYPE, changePageComment, changeTaskComment, commentOwner, type CommentAnchor, type CommentChange, pageDiscussion, postPageComment, triggerOf, scheduleActivity, isServerOwner, withSavedBy, saveQuickCapture, type QuickCapture, addConnection, addTaskComment, delegateTask, taskAssignees, unassignTask, undoAssign, type AssignBack, domain, taskActivity, readWorkflow, saveWorkflow, type WorkflowStep, taskSubtasks, addSubtask, AGENT_RECORD_TYPES, addCompanyPolicySource, companyPolicyRecord, AgentStore, TaskRowAgents, RunRows, runOfRow, runRowID, runWritten, INBOX_RECORD_TYPES, InboxStore, RoutineWatcher, answerToolRequest, CONNECTION_TYPE, listConnections, removeConnection, updateConnection,
   type ConnectionPatch, type NewConnection, type InboxCategory, type InboxSyncExtra, type AgentData, type AgentInput, type Assignee, type SquadInput, type TeamInput, type PlanInput, type AgentSnapshot, type NewRun, type PlannerExample, type ProjectStatus, type RunPatch, type RoutineTrigger, type RoutineTargetInput, type RunCause, type TaskEvent } from "@based/brain";
 
 /** Löschen und Verwandtes, das ⌘Z zurückholt. */
@@ -53,7 +53,7 @@ export type AgentAction =
   | { op: "unassignTask"; rowID: string }
   /** ⌘Z nach „Assign“: nur zurück, was diese Zuweisung geändert hat. */
   | { op: "undoAssign"; rowID: string; back: AssignBack }
-  | { op: "delegate"; deviceID?: string; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
+  | ({ op: "delegate" } & Parameters<typeof delegateTask>[2])
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
   | { op: "assignIssue"; id: string; to: Assignee }
   | { op: "searchTasks"; q: string; limit?: number }
@@ -74,6 +74,7 @@ export type AgentAction =
    */
   | { op: "answerRequest"; id: string; ok: boolean }
   | { op: "main" }
+  | { op: "agents" }
   /** Regeln des Besitzers für alle Agenten (brain agents/companyPolicy.ts); `null`: keine. */
   | { op: "company" }
   | { op: "saveMain"; expectedScope?: AgentWriteScope | null; patch: Partial<AgentData> & { rules?: string; mode?: AgentData["permissions"]["mode"] }; clear?: (keyof AgentData)[] }
@@ -99,6 +100,7 @@ export type AgentAction =
   /** Lauf hinter einer Zeile der Datenbank „Runs“ und umgekehrt. */
   | { op: "runOfRow"; rowID: string }
   | { op: "rowOfRun"; id: string }
+  | { op: "runWritten"; id: string }
   /** Plans im Bereich Agents (11.12.2026): aus einer Vorlage anlegen, Name/Ziel/Budget ändern, löschen. */
   | { op: "createPlanFromTemplate"; templateID: string; input: { name: string; goal: string; projectID?: string; budgetEUR?: number } }
   | { op: "updatePlan"; id: string; patch: Partial<PlanInput> }
@@ -320,7 +322,7 @@ export class AgentHost {
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
       case "run": return s.run(a.id);
-      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "delegate": return this.checked(() => delegateTask(this.store, s, a));
       case "taskAssignees": return taskAssignees(this.store, a.rowID);
       case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));
       case "undoAssign": return this.checked(() => undoAssign(this.store, a.rowID, a.back));
@@ -365,6 +367,7 @@ export class AgentHost {
       case "resolveRequest": return this.tools().then((t) => this.checked(() => t.resolveRequest(a.id, a.ok)));
       case "answerRequest": return this.checked(() => answerToolRequest(this.store, a.id, a.ok));
       case "main": return s.main();
+      case "agents": return s.agents();
       case "company": return companyPolicyRecord(this.store) ?? null;
       case "saveMain": return this.checked(() => s.saveMain((d) => {
         if (a.expectedScope !== undefined && JSON.stringify(d.writeScope ?? null) !== JSON.stringify(a.expectedScope))
@@ -428,6 +431,7 @@ export class AgentHost {
         const row = this.store.blocks.get(runRowID(a.id));
         return row && row.trashedAt === undefined && runOfRow(row) === a.id ? row.id : undefined;
       }
+      case "runWritten": { const run = s.run(a.id); return run ? runWritten(this.store, run) : undefined; }
       case "createPlanFromTemplate": return this.checked(() => s.createPlanFromTemplate(a.templateID, a.input));
       case "updatePlan": return this.checked(() => s.updatePlan(a.id, a.patch));
       case "projects": return s.projects();

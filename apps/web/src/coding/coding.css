@@ -1,23 +1,43 @@
 /* BSD-223: Coding-Agenten (#coding). Nur Tokens. */
-.coding { padding: var(--space-6); width: 100%; box-sizing: border-box; }
-.coding-split { width: 100%; }
-.coding-side { flex: 0 0 calc(var(--sidebar-width) + var(--space-5)); min-width: 0; }
-.coding-main { flex: 1 1 auto; min-width: 0; }
-.coding-console { min-height: calc(var(--space-8) * 3); height: min(48vh, calc(100vh - var(--space-8) * 8)); max-height: 60vh; overflow: auto; border-radius: var(--radius-md); border: 1px solid var(--line); }
+.coding { padding: var(--space-3) var(--space-5); flex: 1 0 auto; width: 100%; box-sizing: border-box; }
+.coding-split { display: flex; flex: 1 0 auto; align-items: stretch; gap: var(--space-4); min-width: 0; width: 100%; }
+.coding-stack { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.coding-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
+.coding-decision { justify-content: flex-end; }
+.coding-folder { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.coding-side .coding-session-list .connected-label { flex-shrink: 0; }
+.coding .coding-session-list .backlink { min-height: var(--control-md); }
+.coding-actions .coding-mono { flex: 1 1 12ch; min-width: 0; }
+.coding .backlink { width: 100%; margin-inline: 0; }
+.coding .group li[aria-current="true"] .backlink, .coding-menu [aria-selected="true"] { background: var(--accent-soft); }
+.coding-side .group { list-style: none; padding: 0; }
+@media (min-width: 761px) {
+  .coding-side .coding-session-list { flex: 1 1 0; height: 0; min-height: calc(var(--control-md) * 2); overflow-y: auto; }
+}
+.coding-main .coding-composer { flex-wrap: nowrap; align-items: flex-end; }
+.coding-side { flex: 0 0 clamp(14rem, 34%, 18rem); padding-inline-end: var(--space-4); border-inline-end: 1px solid var(--line); min-width: 0; }
+.coding-main { flex: 1 1 0; min-width: 0; }
+.coding-console, .coding-terminal { min-height: calc(var(--space-8) * 2); height: 0; flex: 1 1 0; border-top: 1px solid var(--line); }
+.coding-console { overflow: auto; }
 .coding-mono { font-family: var(--font-mono); overflow-wrap: anywhere; }
-.coding-ask { box-shadow: 0 0 0 1.5px var(--ink); }
+.coding-ask { overflow-wrap: anywhere; padding-block: var(--space-3); border-block: 1px solid var(--line); }
+.coding-ask .coding-mono { white-space: pre-wrap; }
 @media (max-width: 760px) {
   .coding-split { flex-direction: column; }
-  .coding-side { flex-basis: auto; width: 100%; }
+  .coding-side { flex-basis: auto; width: 100%; border: 0; padding: 0; }
+  .coding-main .coding-console, .coding-main .coding-terminal { height: 42vh; flex-basis: auto; }
+  .coding-main { flex-basis: auto; width: 100%; }
+  .coding-side .group { max-height: 25vh; overflow-y: auto; }
   /* BSD-315: Freigaben auf dem Handy mit großen Knöpfen (Tippziel ≥ 44 px) */
   .coding-ask button { min-height: calc(var(--space-7) + var(--space-1)); }
 }
-.coding-composer > :first-child { flex: 1 1 auto; min-width: 0; }
+.coding-composer > :first-child { flex: 1 1 0; min-width: 0; }
+.coding-composer > button { flex-shrink: 0; }
 /* BSD-313: Slash-/Datei-Menü über der Eingabe */
 .coding-composer-wrap { position: relative; }
-.coding-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-1)); max-height: calc(var(--space-8) * 5); overflow: auto; z-index: 5; box-shadow: var(--shadow-float); }
+.coding-menu { padding: var(--space-1); background: var(--bg); border: 1px solid var(--line); border-radius: var(--radius-md); position: absolute; left: 0; right: 0; bottom: calc(100% + var(--space-1)); max-height: calc(var(--space-8) * 5); overflow: auto; z-index: 5; box-shadow: var(--shadow-float); }
 /* BSD-314: Terminal (xterm.js) – gleiche Fläche wie die Konsole */
-.coding-terminal { min-height: calc(var(--space-8) * 3); height: min(48vh, calc(100vh - var(--space-8) * 8)); border-radius: var(--radius-md); border: 1px solid var(--line); background: var(--surface-raised); padding: var(--space-2); box-sizing: border-box; overflow: hidden; }
+.coding-terminal { background: var(--bg); padding: var(--space-2); box-sizing: border-box; overflow: hidden; }
 .coding-changes { padding: var(--space-3); box-sizing: border-box; overflow-wrap: anywhere; }
 .coding-changes pre { white-space: pre-wrap; font-family: var(--font-mono); }
 .coding-changes [data-sign="+"] { color: var(--block-green-text); }

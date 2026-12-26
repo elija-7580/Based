@@ -3,9 +3,10 @@
 
 // Seiten-Repliken des StoreClient (client.ts). Eigene Datei: sie bringt den WorkspaceStore samt Schema mit, den der
 // Start nicht braucht; der Client lädt sie mit der ersten Seite.
-import { recordKey, WorkspaceStore, type Persistence, type RecordKeyString, type WireRecord } from "@based/core";
+import { recordKey, WorkspaceStore, type Persistence, type RecordKeyString, type RichText, type WireRecord } from "@based/core";
 import type { StoreClient } from "./client.js";
-import type { PageRecords, Request } from "./protocol.js";
+import { APART_TAKE_MS, type ApartEdit, type PageRecords, type Request } from "./protocol.js";
+import { withEdit } from "./apart.js";
 
 /** Speicher der Replik: lädt die Records der Seite, schreibt nichts (der Worker speichert). */
 class ReplicaPersistence implements Persistence {
@@ -67,8 +68,13 @@ export class PageReplica {
       for (const r of upserts) this.baseline.set(recordKey(r), r);
       for (const key of deletions) this.baseline.delete(key);
       const req: Request = { type: "applyLocal", pageID: this.pageID, upserts, deletions };
+      if (this.applying) req.apart = this.applying;
       if (expected.length && c.origin !== "derived") req.expected = expected;
       if (c.origin === "derived") req.derived = true;
+      if (c.origin !== "derived" && this.store.liveText.size > 0) {
+        const live = upserts.flatMap((r) => (r.kind === "block" && [...this.store.liveText].some((writes) => writes(r.data.id)) ? [r.data.id] : []));
+        if (live.length > 0) req.live = live;
+      }
       this.client.request(req).then(
         () => {
           this.lastError = undefined;
@@ -88,8 +94,41 @@ export class PageReplica {
     });
   }
 
+  private closed = false;
+  /** Gerade läuft die Übernahme dieser Änderungen aus dem Worker. */
+  private applying: number[] | undefined;
+
+  /** Was ein Agent im Worker an einem Text geändert hat, den dieses Fenster über Echtzeit-Text schreibt. */
+  async takeApart(offered: readonly { key: number; id: string }[]) {
+    const mine = offered.filter((e) => [...this.store.liveText].some((writes) => writes(e.id))).map((e) => e.key);
+    if (mine.length === 0) return;
+    const asked = Date.now();
+    const edits = await this.client.request<ApartEdit[]>({ type: "apartTake", keys: mine }).catch(() => []);
+    // Inzwischen geschlossen: Der Worker bietet sie einem anderen Fenster an oder schreibt sie selbst.
+    // Ebenso, wenn dieses Fenster so lange eingefroren war, dass sie schon weitergegeben sind.
+    if (edits.length === 0 || this.closed || Date.now() - asked > APART_TAKE_MS - 1000) return;
+    // In der Zwischenzeit gelöscht, verschoben oder getrennt: Was dieses Fenster nicht mehr schreibt, bestätigt es nicht
+    const still = edits.filter((e) => this.store.blocks.has(e.id) && [...this.store.liveText].some((writes) => writes(e.id)));
+    if (still.length === 0) return;
+    const texts = new Map<string, RichText | undefined>();
+    for (const e of still) {
+      const text = texts.has(e.id) ? texts.get(e.id) : this.store.blocks.get(e.id)?.text;
+      texts.set(e.id, withEdit(e, text));
+    }
+    const before = this.store.revision;
+    this.applying = still.map((e) => e.key);
+    try {
+      this.store.transact("Edit", (tx) => {
+        for (const [id, text] of texts) tx.update(id, (b) => { if (text === undefined) delete b.text; else b.text = text; });
+      }, { undoable: false });
+    } finally {
+      this.applying = undefined;
+    }
+    if (this.store.revision === before) await this.client.request({ type: "apartDone", keys: still.map((e) => e.key) }).catch(() => undefined);
+  }
+
   /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */
-  receive(upserts: WireRecord[], deletions: RecordKeyString[]) {
+  receive(upserts: WireRecord[], deletions: RecordKeyString[], corrected?: readonly RecordKeyString[]) {
     const take = upserts.filter((r) => {
       const key = recordKey(r);
       if (!this.inflight.has(key)) return true;
@@ -99,7 +138,7 @@ export class PageReplica {
     const del = deletions.filter((k) => !this.inflight.has(k));
     for (const r of take) this.baseline.set(recordKey(r), r);
     for (const key of del) this.baseline.delete(key);
-    if (take.length || del.length) this.store.applyRemote(take, del);
+    if (take.length || del.length) this.store.applyRemote(take, del, undefined, corrected && new Set(corrected));
   }
 
   /** Vollständiger Stand der Seite (nach einem Wechsel des Store-Tabs): übernehmen, Fehlendes entfernen. */
@@ -121,6 +160,7 @@ export class PageReplica {
     // Schließen seine gesammelten Änderungen (DocSession.close → flush). Ohne Aufschub gingen die verloren.
     setTimeout(() => {
       if (this.refs > 0) return;
+      this.closed = true;
       this.unobserve();
       this.client._release(this);
     }, 0);

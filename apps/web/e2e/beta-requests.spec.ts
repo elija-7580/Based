@@ -20,7 +20,7 @@ test.skip(!BETA, "nur mit BASED_CHANNEL=beta (Beta-Build)");
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-beta-requests-token-0123456789";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 let server: ChildProcess;
 let dataDir: string;
 let serverURL: string;

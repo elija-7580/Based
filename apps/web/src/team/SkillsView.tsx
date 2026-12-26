@@ -22,29 +22,53 @@ export function SkillsView({ client: store, state, readOnly, onNavigate }: { cli
   const [failed, setFailed] = useState(false);
   const [note, setNote] = useState("");
   const file = useRef<HTMLInputElement>(null);
+  // Nur die jüngste Abfrage zählt: eine alte Antwort nähme sonst einen Import oder einen Schalter wieder zurück
+  const asked = useRef(0);
   const load = useCallback(async () => {
+    const mine = ++asked.current;
     try {
       const { exists } = await client.status();
-      setSkills(exists ? await client.skills() : []);
+      const next = exists ? await client.skills() : [];
+      if (mine !== asked.current) return;
+      setSkills(next);
       setFailed(false);
-    } catch { setFailed(true); }
+    } catch { if (mine === asked.current) setFailed(true); }
   }, [client]);
+  const [importing, setImporting] = useState(false);
+  const [changing, setChanging] = useState<ReadonlySet<string>>(new Set());
+  const locked = useRef(readOnly);
+  locked.current = readOnly;
   useEffect(() => { void load(); }, [load, state.outline]);
 
-  const pick = () => file.current?.click();
+  const pick = () => { if (!importing) file.current?.click(); };
   const importFiles = async (files: FileList | null) => {
-    if (!files?.length) return;
+    // Der Dateidialog kann offen stehen, während der Workspace nur noch lesbar wird
+    if (!files?.length || importing || locked.current) return;
+    setImporting(true);
+    setNote("");
     try {
-      const r = await client.importSkills(await Promise.all([...files].map(async (f) => ({ name: f.name, bytes: await f.arrayBuffer() }))));
-      setNote([r.imported.length ? `Imported ${r.imported.map((i) => i.name).join(", ")}.` : "", ...r.errors].filter(Boolean).join(" "));
+      const ready: { name: string; bytes: ArrayBuffer }[] = [], unread: string[] = [];
+      for (const f of [...files]) {
+        try { ready.push({ name: f.name, bytes: await f.arrayBuffer() }); }
+        catch { unread.push(`Could not read ${f.name}.`); }
+      }
+      const r = ready.length ? await client.importSkills(ready) : { imported: [], errors: [] };
+      setNote([r.imported.length ? `Imported ${r.imported.map((i) => i.name).join(", ")}.` : "", ...unread, ...r.errors].filter(Boolean).join(" "));
     } catch (e) { setNote(e instanceof Error ? e.message : "Could not import the skill."); }
+    finally { setImporting(false); }
     await load();
   };
   const toggle = async (s: SkillRecord) => {
     const set = (enabled: boolean) => setSkills((all) => all?.map((x) => (x.id === s.id ? { ...x, enabled } : x)));
+    const failure = `Could not change “${s.name}”.`;
+    if (changing.has(s.id)) return;
+    setChanging((all) => new Set(all).add(s.id));
+    asked.current++;
     set(!s.enabled);
-    try { await client.setSkillEnabled(s.id, !s.enabled); setNote(""); }
-    catch { set(s.enabled); setNote(`Could not change “${s.name}”.`); }
+    try { await client.setSkillEnabled(s.id, !s.enabled); setNote((n) => (n === failure ? "" : n)); }
+    catch { set(s.enabled); setNote(failure); }
+    finally { setChanging((all) => new Set([...all].filter((id) => id !== s.id))); }
+    void load();
   };
 
   return <>
@@ -55,8 +79,8 @@ export function SkillsView({ client: store, state, readOnly, onNavigate }: { cli
     {failed ? <LoadProblem what="skills" retry={() => void load()} />
       : !skills ? <p className="t-desc" role="status">Loading skills…</p>
       : !skills.length ? (
-        <BasedEmpty testID="team-skills-empty" figure={<EmptyDesk area="skills" />} title="No skills yet" description="A skill teaches agents how to do one thing your way. Import a SKILL.md, or type /skill in a chat to save what worked there."
-          action={readOnly ? undefined : { label: "Import skill", keys: "N", onClick: pick }} />
+        <BasedEmpty testID="team-skills-empty" figure={<EmptyDesk area="skills" />} title="No skills yet" description={readOnly ? "A skill teaches agents how to do one thing your way. Skills added to this workspace show up here." : "A skill teaches agents how to do one thing your way. Import a SKILL.md, or type /skill in a chat to save what worked there."}
+          action={readOnly ? undefined : { label: "Import skill", onClick: pick }} />
       ) : (
         <ul className="team-rows" aria-label="Skills" data-testid="team-skills">
           {skills.map((s) => (
@@ -65,7 +89,7 @@ export function SkillsView({ client: store, state, readOnly, onNavigate }: { cli
               {...(s.enabled ? {} : { state: "Off" })}
               actions={<>
                 <BasedButton label="Open" variant="ghost" ariaLabel={`Open ${s.name}`} onClick={() => onNavigate({ name: "page", id: s.id })} />
-                {readOnly ? null : <BasedButton label={s.enabled ? "Turn off" : "Turn on"} variant="ghost" ariaLabel={`${s.enabled ? "Turn off" : "Turn on"} ${s.name}`} onClick={() => void toggle(s)} />}
+                {readOnly ? null : <BasedButton label={s.enabled ? "Turn off" : "Turn on"} variant="ghost" disabled={changing.has(s.id)} ariaLabel={`${s.enabled ? "Turn off" : "Turn on"} ${s.name}`} onClick={() => void toggle(s)} />}
               </>} />
           ))}
         </ul>

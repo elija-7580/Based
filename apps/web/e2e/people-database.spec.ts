@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Etappe 4b (entschieden von Elijá am 13.12.2026): eigene Personen-Datenbank verknüpfen. Customers → Import and
 // export → „Your people database…“: Datenbank wählen, Zuordnung ist vorgeschlagen; danach stehen ihre Zeilen unter
 // People und haben eine Personenseite mit „From <Datenbank>“. Fotos (BASED_SCREENSHOTS=1, Chromium):
-// docs/design/screens/web-people-database-<zustand>-<theme>-<breite>.png.
+// test-results/screens/web-people-database-<zustand>-<theme>-<breite>.png.
 
 type Client = { chatTool: (name: string, input: unknown) => Promise<{ text: string; isError: boolean }> };
 const tool = async (page: Page, name: string, input: unknown) => {
@@ -21,7 +21,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-people-database-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-people-database-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }

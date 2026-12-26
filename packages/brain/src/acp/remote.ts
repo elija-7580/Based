@@ -66,7 +66,7 @@ export class CodingClient {
     await this.request("DELETE","/coding/sessions/"+encodeURIComponent(id)+"/changes");
   }
   create(input: { worktree?:boolean; account?: string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
-    return this.request("POST", input.worktree?"/coding/worktrees":"/coding/sessions", input);
+    return this.request("POST", input.worktree?"/coding/worktrees":"/coding/sessions", input.handoffFrom ? { ...input, carryTranscript: true } : input);
   }
 
   /** Modelle und Denkstufen, die ein Abo-Agent („codex“, „claude“) mit der Anmeldung dort anbietet. */

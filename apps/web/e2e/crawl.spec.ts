@@ -152,7 +152,7 @@ test("Fotos: Home, Chat, Diagnose", async ({ page, browserName }) => {
         await page.setViewportSize({ width: w, height: h });
         await page.mouse.move(w - 10, h - 10);
         await page.waitForTimeout(400);
-        await page.screenshot({ path: `../../docs/design/screens/web-crawl-${name}-${theme}${suffix}.png` });
+        await page.screenshot({ path: `test-results/screens/web-crawl-${name}-${theme}${suffix}.png` });
       }
     }
   }

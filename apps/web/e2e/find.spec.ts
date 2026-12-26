@@ -261,7 +261,7 @@ for (const theme of ["light", "dark"] as const) {
       const qf = page.getByRole("dialog", { name: "Quick Find" });
       const input = qf.getByRole("combobox", { name: "Search pages" });
       const shots = process.env.BASED_SCREENSHOTS && browserName === "chromium";
-      const shot = async (name: string) => { if (shots) await page.screenshot({ path: `../../docs/design/screens/web-quick-find-${name}-${theme}-${w}x${h}.png` }); };
+      const shot = async (name: string) => { if (shots) await page.screenshot({ path: `test-results/screens/web-quick-find-${name}-${theme}-${w}x${h}.png` }); };
       const inside = async () => {
         const box = (await qf.boundingBox())!;
         expect(box.x).toBeGreaterThanOrEqual(0);
@@ -293,7 +293,7 @@ for (const theme of ["light", "dark"] as const) {
 
 // Elija 22.11.2026 (Vergleich App ↔ Website, Runde 2): das leere Suchfeld zeigt keine Filterzeile – sie erscheint mit
 // dem ersten Zeichen und bleibt, solange ein Filter gesetzt ist. Fotos mit BASED_SCREENSHOTS=1 (Chromium):
-// docs/design/screens/web-find-empty-<theme>-<breite>.png.
+// test-results/screens/web-find-empty-<theme>-<breite>.png.
 for (const theme of ["light", "dark"] as const) {
   test(`Quick Find: Filterzeile erst beim Tippen (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
@@ -308,7 +308,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.setViewportSize(size);
       await expect(filterRow).toHaveCount(0);
       if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.waitForTimeout(400); // Einblenden abgeschlossen
-      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-find-empty-${theme}-${size.width}.png` });
+      if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-find-empty-${theme}-${size.width}.png` });
     }
     await input.fill("w");
     await expect(filterRow).toBeVisible();

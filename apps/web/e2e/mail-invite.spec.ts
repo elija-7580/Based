@@ -5,7 +5,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { installMailFake, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
 
 // Termineinladungen in Mails (22.12.2026): zusagen, in den Based-Kalender, ändern, absagen. Den Server dazu prüft
-// apps/server/test/mail-invite.test.ts. Fotos (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-mail-invite-*.png.
+// apps/server/test/mail-invite.test.ts. Fotos (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-mail-invite-*.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }] as const;
 
@@ -84,7 +84,7 @@ test("Mail: Einladung in allen Größen, hell und dunkel", async ({ page }, info
     const shot = async (what: string, width: number) => {
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
       await page.mouse.move(0, 0);
-      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-invite-${what}-${theme}-${width}.png`, animations: "disabled" });
+      if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-mail-invite-${what}-${theme}-${width}.png`, animations: "disabled" });
     };
     await row(page, "Invitation: Kick-off").click();
     await expect(page.getByTestId("mail-invite-state")).toBeVisible();

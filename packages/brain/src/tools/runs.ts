@@ -2,7 +2,7 @@
 // `based inbox` gegen den TS-Server funktionieren. Nur lesen; das Format folgt dem, was die CLI erwartet
 // (`runSnapshot`: erste Zeile „- [Status] …“, Abschnitte „Result:“, „Sub-runs:“; „Sandbox: …“ falls vorhanden).
 import { companyVerdictIn } from "../agents/companyPolicy.js";
-import { TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
+import { FOREIGN_RUN, startsForeign, TASK_TYPE, type TaskData, causeOf, AgentStore, COMMENT_ASSIGNEE, WORKFLOW_ASSIGNEE, taskOutputID, getRecord, listRecords, mustAsk, PROJECT_TYPE, RUN_TYPE, toMs, type ProjectData, type ProjectStatus, type RunData, type RunStatus } from "../agents/index.js";
 import { titleOf, type WorkspaceStore } from "@based/core";
 import { PAGE_URI, ToolError } from "./base.js";
 import { projectTasks } from "../domain/projects.js";
@@ -79,6 +79,7 @@ export function getRunText(store: WorkspaceStore, id: string): string {
   if (d.projectID) out.push(`Project: ${d.projectID}`);
   if (d.chatID) out.push(`Chat: ${d.chatID}`);
   if (typeof d.sandbox === "string" && d.sandbox !== "") out.push(`Sandbox: ${d.sandbox}`);
+  if (startsForeign(d)) out.push(FOREIGN_RUN);
   if (d.instructions) out.push("", "Instructions:", d.instructions);
   if (d.result) out.push("", "Result:", d.result);
   const subs = listRecords<RunData>(store, RUN_TYPE).filter((x) => x.data.parentID === id).sort((a, b) => a.data.startedAt - b.data.startedAt);

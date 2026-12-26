@@ -124,6 +124,11 @@ export interface RunData {
    * Stand, Ergebnis und Kosten meldet der Agent mit `update_run`.
    */
   external?: boolean;
+  /**
+   * Der Lauf hat Text gelesen, den andere geschrieben haben, oder wurde von so einem Lauf angelegt (foreignReads.ts).
+   * Steht am Record, damit es Neustarts übersteht und an weitergegebene Läufe mitgeht.
+   */
+  foreign?: boolean;
   captureIdea?: { receiptID: string; sourceID: string; pageID?: string };
   [key: string]: unknown;
 }

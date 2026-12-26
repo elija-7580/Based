@@ -18,6 +18,16 @@ export interface CodingUIState {
 const EMPTY: CodingUIState = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], error: undefined, loading: true };
 const LONG_POLL_MS = 20_000;
 
+// The transcript already renders the target from ACP input. Keep the original event for handoff.
+function displayEvent(event: StoredChatEvent): StoredChatEvent {
+  if (event.type !== "toolUse" || typeof event.name !== "string") return event;
+  const input = event.input;
+  if (!input || typeof input !== "object" || !("path" in input) || typeof input.path !== "string") return event;
+  const verb = event.name.split(" ", 1)[0];
+  return input.path && (verb === "Read" || verb === "Edit" || verb === "Write") && event.name === verb + " " + input.path
+    ? { ...event, name: verb } : event;
+}
+
 export class CodingModel {
   readonly client: CodingClient;
   private state: CodingUIState = EMPTY;
@@ -209,7 +219,7 @@ export class CodingModel {
         }
         if (r.events.length > 0) {
           const events = [...this.state.events, ...r.events];
-          this.set({ events, items: foldTranscript(events).items });
+          this.set({ events, items: foldTranscript(events.map(displayEvent)).items });
         }
         else if (r.state !== "running" && r.state !== "starting") await new Promise((res) => setTimeout(res, this.retryMs));
         const cur = this.state.sessions.find((s) => s.id === id);

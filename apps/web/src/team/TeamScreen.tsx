@@ -185,7 +185,7 @@ export function TeamScreen({ client, state, onNavigate, planID, tabID, itemID }:
         </div> : null}
         {usageWarn.length ? (
           <p className="t-desc team-note team-usage-warning" data-testid="team-usage-warning">
-            <StatusCircle state="failed" />
+            <StatusCircle state="needs" />
             <span>{usageWarn.map((w) => warningText(w, now)).join(" · ")}</span>
             {tab === "runtimes" ? null : <BasedButton label="See usage" variant="ghost" onClick={() => setTab("runtimes")} />}
           </p>

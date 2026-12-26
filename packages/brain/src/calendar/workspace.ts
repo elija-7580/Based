@@ -14,11 +14,13 @@ export const MAX_REMIND_MINUTES = 40_320;
 type SavedFields = CalendarEventFields & { day?: string; endDay?: string };
 type EventData = SavedFields & {
   v: 1; revision: string; recurrence?: EventRecurrence;
+  /** Written by someone else (a booking, an imported calendar file). Set once when the event is created. */
+  outside?: true;
   /** Keys are ORIGINAL calendar dates in the series' zone. A null exception skips that date. */
   exceptions?: Record<string, SavedFields | null>;
 };
 type Scope = { ref: string; scope?: "occurrence" | "series" };
-export type EventChange = { kind: "create"; fields: Fields }
+export type EventChange = { kind: "create"; fields: Fields; outside?: true }
   | ({ kind: "update"; fields: Fields } & Scope) | ({ kind: "delete" } & Scope);
 
 const DAY = 86_400_000;
@@ -81,6 +83,9 @@ function occurs(rule: EventRecurrence, first: number, day: number) {
   return rule.frequency === "monthly" ? months % n === 0 : months % (12 * n) === 0;
 }
 
+/** Bookings from before the mark (26. 12. 2026) are recognised by their title: „… · Name (address)“. */
+const fromOutside = (e: EventData) => e.outside === true || / · .+ \([^\s()]+@[^\s()]+\)$/.test(e.title);
+
 /** Only expose display fields, never the full set of private exceptions in a calendar result. */
 function project(e: SavedFields, viewer: string): CalendarEventFields {
   const date = e.allDay && !!e.day && !!e.endDay;
@@ -98,7 +103,8 @@ function project(e: SavedFields, viewer: string): CalendarEventFields {
 function instance(id: string, data: EventData, viewer: string, day?: number): CalendarEvent | undefined {
   const seriesID = "workspace:" + id;
   const fields = project(data, viewer);
-  const base = { ...fields, calendar: LOCAL_CALENDAR.name, calendarID: LOCAL_CALENDAR.id, id: seriesID, ref: seriesID + ":" + data.revision };
+  const outside = fromOutside(data) ? { outside: true as const } : {};
+  const base = { ...fields, ...outside, calendar: LOCAL_CALENDAR.name, calendarID: LOCAL_CALENDAR.id, id: seriesID, ref: seriesID + ":" + data.revision };
   if (!data.recurrence) return day === undefined ? base : undefined;
   const first = firstWall(data);
   if (day === undefined || !occurs(data.recurrence, first, day)) return;
@@ -111,7 +117,7 @@ function instance(id: string, data: EventData, viewer: string, day?: number): Ca
     : originalStartMs + data.endMs - data.startMs;
   const current = replacement ? project(replacement, viewer) : { ...fields, startMs: originalStartMs, endMs };
   return {
-    ...current, id: base.id + "@" + date, ref: base.ref + ":" + date,
+    ...current, ...outside, id: base.id + "@" + date, ref: base.ref + ":" + date,
     calendar: LOCAL_CALENDAR.name, calendarID: LOCAL_CALENDAR.id, recurrence: data.recurrence, seriesID,
     originalStartMs, seriesStartMs: fields.startMs, seriesEndMs: fields.endMs, seriesFields: fields,
   };
@@ -281,7 +287,7 @@ export function changeWorkspaceEvent(store: WorkspaceStore, change: EventChange)
   const revision = makeRecordID();
   if (change.kind === "create") {
     const fields = normalized(store, change.fields);
-    const data: EventData = { ...fields, v: 1, revision, ...(change.fields.recurrence ? { recurrence: structuredClone(change.fields.recurrence) } : {}) };
+    const data: EventData = { ...fields, v: 1, revision, ...(change.outside ? { outside: true as const } : {}), ...(change.fields.recurrence ? { recurrence: structuredClone(change.fields.recurrence) } : {}) };
     validateSeries(data);
     const id = makeRecordID();
     store.transact("Create event", (tx) => putRecord(store, tx, WORKSPACE_EVENT, id, data.title, data));
@@ -352,7 +358,7 @@ export function importAppointments(store: WorkspaceStore, fields: Fields[]) {
     for (const entry of fields) {
       const k = key(entry);
       if (seen.has(k)) continue;
-      changeWorkspaceEvent(store, { kind: "create", fields: entry });
+      changeWorkspaceEvent(store, { kind: "create", fields: entry, outside: true });
       seen.add(k);
       added++;
     }

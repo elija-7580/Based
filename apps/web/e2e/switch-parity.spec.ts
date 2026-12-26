@@ -145,7 +145,7 @@ test("Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Ne
   await expect.poll(async () => Math.round((await again.boundingBox())!.width)).toBe(after);
 });
 
-// Bildschirmfotos für docs/design/screens (nur mit BASED_SCREENSHOTS=1, Chromium), 1280 × 820 hell und dunkel.
+// Bildschirmfotos für test-results/screens (nur mit BASED_SCREENSHOTS=1, Chromium), 1280 × 820 hell und dunkel.
 test("Bildschirmfotos: Kopfzeile mit AI-Knopf, Writing-Einstellungen, Bildansicht", async ({ page, browserName }) => {
   test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium");
   // über die echte Einstellung (wie ⇧⌘L), damit auch die Astryx-Flächen umschalten; `prepare` läuft nach jedem Laden
@@ -157,7 +157,7 @@ test("Bildschirmfotos: Kopfzeile mit AI-Knopf, Writing-Einstellungen, Bildansich
       await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
       await prepare();
       await page.waitForTimeout(600);
-      await page.screenshot({ path: `../../docs/design/screens/web-${name}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-${name}-${theme}.png` });
     }
   };
   const id = (await command(page, { op: "createPage", title: "Roadmap" })) as string;

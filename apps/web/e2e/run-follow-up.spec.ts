@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Lauf-Ansicht (11.12.2026, Vorbild Orca): einem beendeten Lauf eine Nachfrage geben (neuer Lauf desselben Agenten mit
 // früherer Aufgabe und Ergebnis) und einen gescheiterten Lauf mit „Retry“ neu einreihen.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-run-follow-up-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-run-follow-up-<theme>-<breite>.png.
 
 async function seed(page: Page, status: string, result: string) {
   return page.evaluate(async ([s, res]) => {
@@ -46,7 +46,7 @@ for (const theme of ["light", "dark"] as const) {
       for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
         await page.setViewportSize(size);
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-run-follow-up-${theme}-${size.width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-run-follow-up-${theme}-${size.width}.png` });
       }
       await page.setViewportSize({ width: 1280, height: 820 });
     }

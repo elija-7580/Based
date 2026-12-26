@@ -1,20 +1,8 @@
 // BSD-223 Teil 4: Coding-Agenten (#coding) – Sitzungen mit Konsole (Transkript wie im Chat, Modus, Stopp,
 // Agentenwechsel), Freigabe-Inbox oben (jedes Gerät mit derselben Server-Verbindung sieht sie), CLI-Verlauf
 // (Claude Code, Codex) mit Fortsetzen und Setup-Doctor. Alles läuft auf dem based-server (`--coding-root`).
-import { Icon } from "../icons.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { guarded } from "../shell/ViewBoundary.js";
-import { Banner } from "@astryxdesign/core/Banner";
-import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { CodeBlock } from "@astryxdesign/core/CodeBlock";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Selector } from "@astryxdesign/core/Selector";
-import { StatusDot } from "@astryxdesign/core/StatusDot";
-import { Text } from "@astryxdesign/core/Text";
-import { TextInput } from "@astryxdesign/core/TextInput";
 import { cliResumeCommand, cliSessionsByProject, codingErrorMessage, foldTranscript, type AgentStatus, type CliSession, type DoctorTool, type InboxItem, type TranscriptItem } from "@based/brain";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
@@ -25,13 +13,13 @@ const TerminalView = lazy(() => import("./TerminalView.js").then((m) => ({ defau
 import { codingModelFor, useCodingConnection } from "./connection.js";
 import type { CodingModel } from "./model.js";
 import "./coding.css";
-import { useAccounts, runtimeRequest } from "./Accounts.js";
+import { useAccounts, useAccountSettings, runtimeRequest } from "./Accounts.js";
 import { Changes } from "./Changes.js";
-import { BasedButton, BasedCheck, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
+import { StatusCircle,circleOf } from "@based/ui";
+import { BasedEmpty,BasedLinkRow,BasedListRow,BasedField,BasedButton, BasedCheck, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 
 type Pane = "sessions" | "history" | "setup";
 
-const STATE_DOT = { starting: "accent", idle: "success", running: "accent", failed: "error", closed: "neutral" } as const;
 const noop = () => {};
 
 export const CodingScreen = guarded("CodingScreen", CodingScreenContent);
@@ -43,18 +31,17 @@ function CodingScreenContent() {
   const desktop = local.status !== "unavailable";
   const problem = local.error ?? (local.node && !local.node.ok ? local.node.message : undefined);
   return (
-    <VStack className="coding" gap={4}>
-      <Text as="h1" type="large" weight="bold">Coding agents</Text>
-      {pending ? <Text type="supporting" role="status">Starting the local server…</Text> : desktop ? (
+    <div className="coding coding-stack">
+      {pending ? <span className="t-desc" role="status">Starting the local server…</span> : desktop ? (
         <>
-          <EmptyState title="Turn on the local server" description="Coding agents (Claude Code, Codex …) and your CLI conversations run through a small Based server on this Mac. It only listens on this computer and needs Node.js 22 or newer."
-            actions={<Button variant="primary" label="Turn on" onClick={() => void turnOnLocal()} data-testid="coding-local-on" />} />
-          {problem ? <Banner status="error" title="Local server" description={problem} /> : null}
+          <BasedEmpty title="Turn on the local server" description="Coding agents (Claude Code, Codex …) and your CLI conversations run through a small Based server on this Mac. It only listens on this computer and needs Node.js 22 or newer."
+            action={{label:"Turn on",onClick:()=>void turnOnLocal()}} testID="coding-local-on" />
+          {problem ? <p role="alert"><strong>Local server</strong> {problem}</p> : null}
         </>
       ) : (
-        <EmptyState title="Connect a based-server" description="Coding agents (Claude Code, Codex, Gemini CLI …) run on your based-server. Connect one in Settings → Sync & server and start it with --coding-root <folder>." />
+        <BasedEmpty title="Connect a based-server" description="Coding agents (Claude Code, Codex, Gemini CLI …) run on your based-server. Connect one in Settings → Sync & server and start it with --coding-root <folder>." />
       )}
-    </VStack>
+    </div>
   );
 }
 
@@ -64,16 +51,15 @@ function CodingBody({ model }: { model: CodingModel }) {
   useEffect(() => { void model.start(); }, [model]);
 
   return (
-    <VStack className="coding" gap={4} data-testid="coding-screen">
-      <HStack hAlign="between" vAlign="center" wrap="wrap" gap={2}>
-        <Text as="h1" type="large" weight="bold">Coding agents</Text>
+    <div className="coding coding-stack" data-testid="coding-screen">
+      <div className="coding-actions">
         <BasedSwitcher label="View" value={pane} onChange={(v) => setPane(v as Pane)}
           items={[{ id: "sessions", label: "Sessions" }, { id: "history", label: "CLI history" }, { id: "setup", label: "Setup" }]} />
-      </HStack>
-      {s.error ? <Banner status="error" title="Coding agents" description={s.error} /> : null}
+      </div>
+      {s.error ? <p role="alert"><strong>Coding agents</strong> {s.error}</p> : null}
       {s.inbox.length > 0 ? <Inbox items={s.inbox} onAnswer={(id, opt) => model.answer(id, opt)} /> : null}
       {pane === "sessions" ? <Sessions model={model} /> : pane === "history" ? <History model={model} onOpened={() => setPane("sessions")} /> : <Setup model={model} />}
-    </VStack>
+    </div>
   );
 }
 
@@ -90,9 +76,9 @@ type Answer = (id: string, optionId: string | undefined) => Promise<void>;
 
 function Inbox({ items, onAnswer }: { items: readonly InboxItem[]; onAnswer: Answer }) {
   return (
-    <VStack gap={2} data-testid="coding-inbox">
+    <div className="coding-stack" data-testid="coding-inbox">
       {items.map((it) => <Ask key={it.id} it={it} onAnswer={onAnswer} />)}
-    </VStack>
+    </div>
   );
 }
 
@@ -119,20 +105,63 @@ function Ask({ it, onAnswer }: { it: InboxItem; onAnswer: Answer }) {
     setBusy(true);
     void onAnswer(it.id, optionId).finally(() => { sent.current = false; setBusy(false); });
   };
+  const argument = it.argument?.trim();
+  const title = argument && it.title.trimEnd().endsWith(" " + argument)
+    ? it.title.trimEnd().slice(0, -argument.length).trimEnd() : it.title;
   return (
-    <Card padding={3} className="coding-ask" data-testid="coding-permission">
-      <VStack gap={2}>
-        <Text weight="semibold">{it.agent} wants to: {it.title}</Text>
-        {it.argument && it.title.trim() !== it.argument.trim() ? <Text type="supporting" className="coding-mono">{it.argument}</Text> : null}
-        <HStack gap={2} wrap="wrap">
-          {it.options.map((o) => (
-            <Button key={o.optionId} size={size} variant={o.kind === "allow_once" ? "primary" : "secondary"} isDisabled={busy} onClick={() => answer(o.optionId)} label={optionLabel(o)} />
+    <section className="coding-ask" data-testid="coding-permission">
+      <div className="coding-stack">
+        <strong>{it.agent} wants to: {title}</strong>
+        {it.argument ? <span className="t-desc coding-mono">{it.argument}</span> : null}
+        <div className="coding-actions coding-decision">
+          <BasedButton size={size} variant="ghost" disabled={busy} onClick={() => answer(undefined)} label="Cancel" />
+          {[...it.options].sort((a,b) => Number(a.kind === "allow_once") - Number(b.kind === "allow_once")).map((o) => (
+            <BasedButton key={o.optionId} size={size} variant={o.kind === "allow_once" ? "primary" : "secondary"} disabled={busy} onClick={() => answer(o.optionId)} label={optionLabel(o)} />
           ))}
-          <Button size={size} variant="ghost" isDisabled={busy} onClick={() => answer(undefined)} label="Cancel" />
-        </HStack>
-      </VStack>
-    </Card>
+        </div>
+      </div>
+    </section>
   );
+}
+
+interface ScheduledReset { id: string; agentId: string; at: number; failed?: boolean }
+
+function ScheduledRuns({ model, revision }: { model: CodingModel; revision: number }) {
+  const [runs, setRuns] = useState<ScheduledReset[]>([]);
+  const pending = useRef(new Set<string>());
+  const [error, setError] = useState("");
+  useEffect(() => {
+    if (!model.client?.opts) return;
+    let live = true;
+    const load = () => {
+      void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets").then(result => {
+        if (!live || !Array.isArray(result)) return;
+        const remaining = new Set(result.map(run => run.id));
+        if ([...pending.current].some(id => !remaining.has(id))) void model.refreshSessions();
+        pending.current = remaining;
+        setRuns(result);
+      }).catch(() => {});
+    };
+    load();
+    const timer = setInterval(load, 30000);
+    return () => { live = false; clearInterval(timer); };
+  }, [model, revision]);
+  if (!runs.length) return null;
+  return <section aria-label="Scheduled sessions" className="coding-stack">
+    <strong>Scheduled sessions</strong>
+    {runs.map(run => <div key={run.id} className="coding-actions">
+      <span>{run.agentId} · {run.failed ? "Could not resume" : "Waiting for a reset"} · {new Date(run.at).toLocaleString()}</span>
+      {run.failed && <BasedButton label="Try again" onClick={() => {
+        void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + run.id, { action: "retry" })
+          .then(setRuns, () => setError("Could not resume this session. Check the connection."));
+      }} />}
+      <BasedButton label="Stop" onClick={() => {
+        void runtimeRequest<ScheduledReset[]>(model.client.opts, "resets/" + run.id, { action: "stop" })
+          .then(setRuns, () => setError("Could not stop the scheduled session. Check the connection."));
+      }} />
+    </div>)}
+    {error && <p role="alert">{error}</p>}
+  </section>;
 }
 
 function Sessions({ model }: { model: CodingModel }) {
@@ -141,80 +170,94 @@ function Sessions({ model }: { model: CodingModel }) {
   // BSD-314: Transkript oder echtes Terminal im Arbeitsordner der Sitzung
   const [view, setView] = useState<"transcript" | "terminal" | "changes">("transcript");
   const running = current?.state === "running";
+  const [revision, setRevision] = useState(0);
   return (
-    <HStack gap={4} vAlign="start" className="coding-split">
-      <VStack gap={3} className="coding-side">
+    <div className="coding-split">
+      <div className="coding-side coding-stack">
         <NewSession model={model} />
-        <List aria-label="Sessions" data-testid="coding-sessions">
+        <ScheduledRuns model={model} revision={revision} />
+        <ul className="group lines coding-session-list" aria-label="Sessions" data-testid="coding-sessions">
           {s.sessions.map((x) => (
-            <ListItem key={x.id} label={`${x.agentName} · ${x.cwd.split("/").pop() || x.cwd}`} description={x.error ?? x.state}
-              startContent={<StatusDot variant={STATE_DOT[x.state]} label={x.state} />} isSelected={x.id === s.selected} onClick={() => model.select(x.id)} />
+            <li key={x.id} aria-current={x.id===s.selected?"true":undefined}>
+              <BasedLinkRow label={x.agentName+" · "+(x.cwd.split("/").pop()||x.cwd)} meta={x.limit ? "Limit reached" : x.state === "idle" ? "Ready" : x.state[0]!.toUpperCase()+x.state.slice(1)}
+                icon={<StatusCircle state={x.limit?"needs":x.state==="closed"?"stopped":circleOf(x.state)}/>} onClick={()=>model.select(x.id)}/>
+            </li>
           ))}
-        </List>
-      </VStack>
-      <VStack gap={3} className="coding-main">
+        </ul>
+      </div>
+      <div className="coding-main coding-stack">
         {!current ? (
-          <EmptyState title="No session open" description="Start a new session, or continue a conversation from the CLI history." isCompact />
+          <BasedEmpty title="No session open" description="Start a new session, or continue a conversation from the CLI history." />
         ) : (
           <>
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <Text weight="semibold">{current.agentName}</Text>
-              <Text type="supporting" className="coding-mono">{current.cwd}</Text>
-              <Selector label="Permissions" isLabelHidden value={current.mode} width="auto"
-                options={PERMISSIONS.map((p) => ({ value: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
-              <SwitchAgent key={current.id} model={model} from={current.id} cwd={current.cwd} />
-              <Button variant="ghost" onClick={() => void model.close(current.id)} isDisabled={current.state === "closed"} label="End session" />
-            </HStack>
+            <div className="coding-actions">
+              <strong>{current.agentName}</strong>
+              <span className="t-desc coding-mono coding-folder" title={current.cwd}>{current.cwd}</span>
+              <BasedPicker label="Permissions" value={current.mode}
+                options={PERMISSIONS.map((p) => ({ id: p.mode, label: p.name }))} onChange={(v) => v && void model.setMode(v)} />
+              <SwitchAgent onUpdate={() => setRevision(n => n + 1)} key={current.id} model={model} from={current.id} cwd={current.cwd} />
+              <BasedButton variant="ghost" onClick={() => void model.close(current.id)} disabled={current.state === "closed"} label="End session" />
+            </div>
             <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal" | "changes")}
               items={[{ id: "transcript", label: "Transcript" }, { id: "terminal", label: "Terminal" },{ id:"changes",label:"Changes" }]} />
-            {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <Suspense fallback={<Text type="supporting">Loading terminal…</Text>}><TerminalView model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
+            {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <Suspense fallback={<span className="t-desc">Loading terminal…</span>}><TerminalView model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
             <Composer key={current.id} model={model} session={current} />
           </>
         )}
-      </VStack>
-    </HStack>
+      </div>
+    </div>
   );
 }
 
 function Console({ items, running }: { items: readonly TranscriptItem[]; running: boolean }) {
   return (
-    <VStack className="coding-console" data-testid="coding-console">
+    <div className="coding-console coding-stack" data-testid="coding-console">
       <ChatMessages items={items} running={running} approvals={[]} onAnswer={noop} onRetry={noop}
-        empty={<EmptyState title="Say what to do" description="The agent works in this folder. File edits and commands ask first, unless the permission mode allows them." isCompact />} />
-    </VStack>
+        empty={<BasedEmpty title="Say what to do" description="The agent works in this folder. File edits and commands ask first, unless the permission mode allows them." />} />
+    </div>
   );
 }
 
 function NewSession({ model }: { model: CodingModel }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
   const [agent, setAgent] = useState<string>();
-  const [cwd, setCwd] = useState("");
+  const settings = useAccountSettings(model.client?.opts);
+  const [editedFolder, setCwd] = useState<string>();
+  const { projectFolder, projectFolderLabel } = settings;
+  const folder = editedFolder ?? projectFolderLabel ?? projectFolder ?? "";
+  const path = folder.trim();
+  // Expand only the suggested path and its children. The server still checks the absolute path.
+  const cwd = projectFolder && projectFolderLabel && (path === projectFolderLabel || path.startsWith(projectFolderLabel + "/"))
+    ? projectFolder + path.slice(projectFolderLabel.length) : path;
   const [busy, setBusy] = useState(false);
   const chosen = agent ?? s.agents[0]?.id;
   const [worktree,isolate]=useState(false);
   const [account,setAccount]=useState<string>();
-  const accounts=useAccounts(model.client?.opts).filter(a=>a.provider===chosen&&!a.disconnected);
-  const selected=accounts.find(a=>a.id===account);
+  const profiles = settings.accounts.filter(a => a.provider === chosen);
+  const accounts = profiles.filter(a => !a.disconnected);
+  const selected = accounts.find(a => account ? a.id === account : a.original);
+  const needsAccount = profiles.length > 0 && !selected;
   const start = async () => {
-    if (!chosen || !cwd.trim()) return;
+    if (busy || needsAccount || !chosen || !cwd) return;
     setBusy(true);
-    await model.create({ agent: chosen, cwd: cwd.trim(), ...(worktree&&{worktree}), ...(selected && !selected.original && {account:selected.id}) });
+    await model.create({ agent: chosen, cwd, ...(worktree&&{worktree}), ...(selected && !selected.original && {account:selected.id}) });
     setBusy(false);
   };
   return (
-    <Card padding={3}>
-      <VStack gap={2}>
-        <Selector label="Agent" value={chosen ?? ""} width="100%" options={s.agents.map((a) => ({ value: a.id, label: a.name, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))} onChange={(v) => v && setAgent(v)} />
-        {accounts.some(a=>!a.original)?<BasedPicker label="Account" value={selected?.id??chosen??""} options={accounts.map(a=>({id:a.id,label:a.name}))} onChange={setAccount}/>:null}
-        <TextInput label="Folder on the server" placeholder="/home/me/code/project" value={cwd} onChange={setCwd} onEnter={() => void start()} />
+    <section aria-label="New session">
+      <div className="coding-stack">
+        <BasedPicker label="Agent" value={chosen ?? ""} options={s.agents.map((a) => ({ id:a.id,label:a.name }))} onChange={(v) => { if (v) { setAgent(v); setAccount(undefined); } }} />
+        {accounts.some(a=>!a.original)?<BasedPicker label="Account" value={selected?.id ?? ""} emptyLabel="Choose an account" options={accounts.map(a=>({id:a.id,label:a.name}))} onChange={setAccount}/>:null}
+        {needsAccount && !accounts.length && <span className="t-desc">Reconnect an account in Agents → Runtimes.</span>}
+        <BasedField label="Folder on the server" placeholder="/home/me/code/project" value={folder} onChange={setCwd} onEnter={() => void start()} />
         <BasedCheck label="Use a separate Git worktree" checked={worktree} onChange={isolate}/>
-        <Button variant="primary" onClick={() => void start()} isDisabled={busy || !chosen || !cwd.trim()} data-testid="coding-start" label={busy ? "Starting…" : "Start session"} />
-      </VStack>
-    </Card>
+        <BasedButton variant="secondary" onClick={() => void start()} disabled={busy || needsAccount || !chosen || !cwd} testID="coding-start" label={busy ? "Starting…" : "Start session"} />
+      </div>
+    </section>
   );
 }
 
-function SwitchAgent({ model, from, cwd }: { model: CodingModel; from: string; cwd: string }) {
+function SwitchAgent({ model, from, cwd, onUpdate }: { model: CodingModel; from: string; cwd: string; onUpdate: () => void }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
   const accounts=useAccounts(model.client?.opts);
   const session=s.sessions.find(x=>x.id===from);
@@ -231,15 +274,16 @@ function SwitchAgent({ model, from, cwd }: { model: CodingModel; from: string; c
     wait(true);
     try{
       const next=await model.create({agent:row?.provider??id,...(row && !row.original && {account:id}),cwd,handoffFrom:from});
+      if (session.limit && next?.state === "idle") onUpdate();
       if(session.limit && next?.state==="idle")await model.client.prompt(next.id,"Continue the previous request. Check the current work first, and do not repeat completed actions.");
-    }finally{wait(false);}
+    }catch {setNote("Could not continue. Check the session and try again.");}finally{wait(false);}
   };
   const reset=session.limit?.reset;
   return <>
     {busy?<span role="status">Switching…</span>:<BasedPicker label="Switch agent" emptyLabel="Switch agent…" value="" options={options} onChange={id=>void switchTo(id)}/>}
     {session.limit?<section role="status"><p>{session.limit.message}</p>
-      {reset && reset>Date.now()?<BasedButton label={"Resume at "+new Date(reset).toLocaleString()} onClick={()=>void runtimeRequest(model.client.opts,"resets/"+from,{action:"schedule"}).then(()=>setNote("Scheduled for this account."),e=>setNote(String(e)))}/>:<p>The program did not give a future reset time.</p>}
-      <BasedButton label="Stop" onClick={()=>void runtimeRequest(model.client.opts,"resets/"+from,{action:"stop"}).then(()=>setNote("Stopped. Nothing will run."),e=>setNote(String(e)))}/>
+      {reset && reset>Date.now()?<BasedButton label={"Resume at "+new Date(reset).toLocaleString()} onClick={()=>void runtimeRequest(model.client.opts,"resets/"+from,{action:"schedule"}).then(()=>{ onUpdate(); setNote("Scheduled for this account."); },e=>setNote(String(e)))}/>:<p>The program did not give a future reset time.</p>}
+      <BasedButton label="Stop" onClick={()=>void runtimeRequest(model.client.opts,"resets/"+from,{action:"stop"}).then(()=>{ onUpdate(); setNote("Stopped. Nothing will run."); },e=>setNote(String(e)))}/>
       {note}</section>:null}
   </>;
 }
@@ -263,41 +307,41 @@ function History({ model, onOpened }: { model: CodingModel; onOpened: () => void
     const created = await model.create({ agent: agent.id, cwd: x.cwd, resume: x.id });
     if (created) onOpened();
   };
-  if (error) return <Banner status="error" title="CLI history" description={error} />;
-  if (!list) return <Text type="supporting">Loading…</Text>;
-  if (list.length === 0) return <EmptyState title="No CLI conversations" description="Conversations from Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) on the server appear here." isCompact />;
+  if (error) return <p role="alert"><strong>CLI history</strong> {error}</p>;
+  if (!list) return <span className="t-desc">Loading…</span>;
+  if (list.length === 0) return <BasedEmpty title="No CLI conversations" description="Conversations from Claude Code (~/.claude/projects) and Codex (~/.codex/sessions) on the server appear here." />;
   return (
-    <HStack gap={4} vAlign="start" className="coding-split">
-      <VStack gap={3} className="coding-side" data-testid="coding-history">
+    <div className="coding-split">
+      <div className="coding-side coding-stack" data-testid="coding-history">
         {groups.map((g) => (
-          <VStack key={g.cwd} gap={1}>
-            <Text type="supporting" weight="semibold">{g.project}</Text>
-            <List aria-label={g.project}>
+          <div className="coding-stack" key={g.cwd}>
+            <strong>{g.project}</strong>
+            <ul className="group lines" aria-label={g.project}>
               {g.sessions.map((x) => (
-                <ListItem key={`${x.tool}-${x.id}`} label={x.title} startContent={<ModelLogo model={x.tool} />} description={`${x.tool === "codex" ? "Codex" : "Claude Code"} · ${new Date(x.updatedAt).toLocaleString()}`}
-                  isSelected={open?.session.id === x.id} onClick={() => void show(x)} />
+                <li key={x.tool+x.id} aria-current={open?.session.id===x.id?"true":undefined}>
+                  <BasedLinkRow label={x.title} icon={<ModelLogo model={x.tool}/>} snippet={(x.tool==="codex"?"Codex":"Claude Code")+" · "+new Date(x.updatedAt).toLocaleString()} onClick={()=>void show(x)}/>
+                </li>
               ))}
-            </List>
-          </VStack>
+            </ul>
+          </div>
         ))}
-      </VStack>
-      <VStack gap={3} className="coding-main">
+      </div>
+      <div className="coding-main coding-stack">
         {open ? (
           <>
-            <HStack gap={2} vAlign="center" wrap="wrap">
-              <Text weight="semibold">{open.session.title}</Text>
-              <Button variant="primary" onClick={() => void resume(open.session)} label="Continue in Based" />
-            </HStack>
-            <CodeBlock code={cliResumeCommand(open.session)} language="bash" hasLanguageLabel={false} />
+            <div className="coding-actions">
+              <strong>{open.session.title}</strong>
+              <BasedButton variant="primary" onClick={() => void resume(open.session)} label="Continue in Based" />
+            </div>
+            <code className="coding-mono">{cliResumeCommand(open.session)}</code>
             <Console items={open.items} running={false} />
           </>
-        ) : <EmptyState title="Pick a conversation" description="Read it here, continue it in Based, or copy the command to resume it in a terminal." isCompact />}
-      </VStack>
-    </HStack>
+        ) : <BasedEmpty title="Pick a conversation" description="Read it here, continue it in Based, or copy the command to resume it in a terminal." />}
+      </div>
+    </div>
   );
 }
 
-const READY_DOT: Record<AgentStatus["state"], "success" | "warning" | "error" | "neutral"> = { ready: "success", needsLogin: "warning", missing: "error", unknown: "neutral" };
 
 function Setup({ model }: { model: CodingModel }) {
   const [doc, setDoc] = useState<{ tools: DoctorTool[]; agents: AgentStatus[] }>();
@@ -312,37 +356,37 @@ function Setup({ model }: { model: CodingModel }) {
       setTests((t) => ({ ...t, [id]: r.message }));
     } catch (e) { setTests((t) => ({ ...t, [id]: codingErrorMessage(e) })); }
   };
-  if (error) return <Banner status="error" title="Setup" description={error} />;
-  if (!doc) return <Text type="supporting">Checking the server…</Text>;
+  if (error) return <p role="alert"><strong>Setup</strong> {error}</p>;
+  if (!doc) return <span className="t-desc">Checking the server…</span>;
   return (
-    <VStack gap={4} data-testid="coding-setup">
-      <VStack gap={2}>
-        <HStack hAlign="between" vAlign="center">
-          <Text weight="semibold">Agents</Text>
-          <Button variant="ghost" onClick={load} label="Check again" />
-        </HStack>
-        <List aria-label="Agents">
+    <div className="coding-stack" data-testid="coding-setup">
+      <div className="coding-stack">
+        <div className="coding-actions">
+          <strong>Agents</strong>
+          <BasedButton variant="ghost" onClick={load} label="Check again" />
+        </div>
+        <ul className="group lines" aria-label="Agents">
           {doc.agents.map((a) => (
-            <ListItem key={a.id} label={a.name} description={tests[a.id] ?? a.summary} startContent={<StatusDot variant={READY_DOT[a.state]} label={a.state} />}
-              endContent={<Button variant="secondary" onClick={() => void test(a.id)} label="Test" />} />
+            <BasedListRow as="li" lines={2} key={a.id} title={a.name} description={tests[a.id] ?? a.summary} icon={<StatusCircle state={a.state==="ready"?"done":a.state==="needsLogin"?"needs":"open"}/>}
+              actionsShown="always" actions={<BasedButton variant="secondary" onClick={() => void test(a.id)} label="Test" />} />
           ))}
-        </List>
+        </ul>
         {doc.agents.filter((a) => a.fix).map((a) => (
-          <VStack key={a.id} gap={1}>
-            <Text type="supporting">To fix {a.name}, run on the server:</Text>
-            <CodeBlock code={a.fix!} language="bash" hasLanguageLabel={false} />
-          </VStack>
+          <div className="coding-stack" key={a.id}>
+            <span className="t-desc">To fix {a.name}, run on the server:</span>
+            <code className="coding-mono">{a.fix!}</code>
+          </div>
         ))}
-      </VStack>
-      <VStack gap={2}>
-        <Text weight="semibold">Tools on the server</Text>
-        <List aria-label="Tools">
+      </div>
+      <div className="coding-stack">
+        <strong>Tools on the server</strong>
+        <ul className="group lines" aria-label="Tools">
           {doc.tools.map((t) => (
-            <ListItem key={t.id} label={t.name} description={t.path ? `${t.version ?? ""} ${t.path}`.trim() : `Not found – ${t.install}`}
-              startContent={<StatusDot variant={t.path ? "success" : t.required ? "error" : "neutral"} label={t.path ? "found" : "missing"} />} />
+            <BasedListRow as="li" lines={2} key={t.id} title={t.name} description={t.path ? `${t.version ?? ""} ${t.path}`.trim() : `Not found – ${t.install}`}
+              icon={<StatusCircle state={t.path?"done":t.required?"needs":"open"}/>} />
           ))}
-        </List>
-      </VStack>
-    </VStack>
+        </ul>
+      </div>
+    </div>
   );
 }

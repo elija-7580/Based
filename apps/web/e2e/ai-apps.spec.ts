@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-ai-apps-token-0123456789";
 const serverDir = fileURLToPath(new URL("../../server", import.meta.url));
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 let server: ChildProcess;
 let dataDir: string;
 let serverURL: string;
@@ -175,6 +175,7 @@ test("BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar", as
   const d = page.getByTestId("ai-apps-dialog");
   await d.getByTestId("ai-apps-target").getByRole("radio", { name: "Server" }).click();
   await d.getByTestId("ai-apps-tokens").getByRole("button", { name: "Revoke Claude Code" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Revoke" }).click();
   await expect(d.getByTestId("ai-apps-tokens").getByText("Claude Code", { exact: true })).toHaveCount(0);
   expect((await mcp(token!)).status).toBe(401);
 });

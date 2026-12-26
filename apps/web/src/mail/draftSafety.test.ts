@@ -145,6 +145,40 @@ it("wechselt den Absender nie von selbst: ohne sein Konto bleibt der Entwurf ste
   expect(out(A).map((c) => (c.body as MailSendInput).accountId)).toEqual(["home"]);
 });
 
+it("zwei Konten am selben Server sehen die Entwürfe des anderen nicht; ein neues Token ändert nichts (7)", async () => {
+  await start();
+  store.compose("new");
+  store.updateDraft(NEW_DRAFT, { text: "From the owner" });
+  servers[A]!.me = { role: "admin", login: "Admin@me.example" };
+  await connect(A, "admin-token");
+  await store.init(); await settled();
+  expect(store.getState().accounts).toHaveLength(2);
+  expect(store.getState().drafts).toEqual({});
+  store.compose("new");
+  store.updateDraft(NEW_DRAFT, { text: "From the admin" });
+  servers[A]!.me = { role: "owner", login: "o@me.example" };
+  await connect(A, "owner-token-2");
+  await store.init(); await settled();
+  expect(Object.values(store.getState().drafts).map((d) => d.text)).toEqual(["From the owner"]);
+});
+
+it("Entwürfe eines Admins von vor der Trennung ziehen einmal mit um", async () => {
+  rows.set(JSON.stringify([A, NEW_DRAFT]), { draft: written(), open: false });
+  servers[A]!.me = { role: "admin", login: "admin@me.example" };
+  await start();
+  expect(draft(NEW_DRAFT).text).toBe("Kept text");
+  expect([...rows.keys()].map((k) => (JSON.parse(k) as string[])[0])).toEqual([A + "\nadmin@me.example"]);
+});
+
+it("der Besitzer behält seine Entwürfe auch, wenn der Vermerk dazu nicht zu speichern ist", async () => {
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("Quota"); }, removeItem: () => undefined });
+  await start();
+  store.compose("new");
+  store.updateDraft(NEW_DRAFT, { text: "Still kept" });
+  await store.flushDrafts();
+  expect([...rows.values()].map((r) => r.draft.text)).toEqual(["Still kept"]);
+});
+
 it("Serverwechsel während des Sendens: weg ist auch der Text, der nicht auf das Gerät kam, und ein anderer bleibt", async () => {
   await start();
   await store.open("t1");

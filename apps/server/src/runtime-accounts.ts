@@ -21,6 +21,18 @@ function privateDir(dir: string) {
 }
 function canonical(path: string) { return existsSync(path) ? realpathSync(path) : resolve(path); }
 
+/** All four local stores share the same private directory, separate from every Coding project. */
+export function ensureRuntimeDir(coding: CodingSessions, root: string) {
+  const accountDir = canonical(root);
+  for (const dir of coding.roots) {
+    const project = canonical(dir);
+    if (pathWithin(project, accountDir) || pathWithin(accountDir, project)) {
+      throw new CodingError("Choose a separate project folder for Coding. On Mac, remove the BASED_CODING_ROOT override and restart to use the private default. For a standalone server, check --coding-root.", 409);
+    }
+  }
+  privateDir(root);
+}
+
 /** Never put credentials or the account directory into a workspace record. */
 export class RuntimeAccounts {
   readonly root: string;
@@ -72,6 +84,11 @@ export class RuntimeAccounts {
       return disconnected();
     }
   }
+  cli(a: RuntimeAccount): CodingHost {
+    if (a.disconnected) throw new CodingError("Reconnect this account first.", 409);
+    const host = this.target(a);
+    return !this.detachedHomes && this.rows.every(r => r.original) ? host : { ...host, guard: this.isolation(a) };
+  }
   list() { return this.rows.map(a => ({ ...a })); }
   account(id: string) {
     const row = this.rows.find(a => a.id === id);
@@ -80,8 +97,7 @@ export class RuntimeAccounts {
   }
   private save(rows: RuntimeAccount[]) {
     if (this.readOnly) throw new CodingError("Check accounts.json and restart before changing accounts.", 409);
-    if (this.coding.roots.some(r => pathWithin(canonical(r), this.root))) throw new CodingError("Choose a coding folder outside the private account directory.", 409);
-    privateDir(this.root);
+    ensureRuntimeDir(this.coding, this.root);
     const tmp = join(this.root, randomUUID());
     writeFileSync(tmp, JSON.stringify({ v: 1, accounts: rows }), { flag: "wx", mode: 0o600 });
     renameSync(tmp, this.file);
@@ -111,7 +127,7 @@ export class RuntimeAccounts {
   }
   target(a: RuntimeAccount): CodingHost {
     if (a.original) return this.host;
-    privateDir(this.root);
+    ensureRuntimeDir(this.coding, this.root);
     const home = privateDir(join(this.root, a.id));
     const key = a.provider === "codex" ? "CODEX_HOME" : "CLAUDE_CONFIG_DIR";
     const dir = privateDir(join(home, "." + a.provider));
@@ -145,7 +161,7 @@ export class RuntimeAccounts {
     if (!this.detachedHomes && this.rows.every(r => r.original)) return agent;
     const target = a ? this.target(a) : this.host;
     const guard = this.isolation(a);
-    const env = childEnvironment(target.env, { agentId: agent.id, approved: target.approvedEnv[agent.id] ?? [], extra: a && !a.original ? Object.fromEntries(Object.entries(agent.env).filter(([key]) => key === 'INITIAL_AGENT_MODE' || key === 'CODEX_CONFIG' && !this.host.env.CODEX_CONFIG)) : agent.env });
+    const env = childEnvironment(target.env, { agentId: agent.id, approved: target.approvedEnv[agent.id] ?? [], extra: a && !a.original ? {} : agent.env });
     return { ...agent, ...guard, args: [...guard.args, agent.command, ...agent.args], env, isolated: true };
   }
 }

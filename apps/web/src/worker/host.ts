@@ -57,6 +57,7 @@ import {
   type StoreChange,
   type WireRecord,
   mergeBlockEdit,
+  mergeConcurrentBlock,
   WorkspaceStore,
   assetIDsInStore,
   type HybridContentResult,
@@ -92,7 +93,8 @@ import type { DriveHost } from "./drive.js";
 import type { BrainHost } from "./brain.js";
 import type { OpenTodoIndex } from "@based/brain/home";
 import type { domain, localModels } from "@based/brain";
-import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
+import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, liveTextOn, type MeetingListItem, type StoreInfo } from "./protocol.js";
+import { ApartText, sameText, withEdit } from "./apart.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
 export interface OpenedWorkspace {
@@ -192,6 +194,8 @@ interface RelatedSet {
   sources: RelationSources;
 }
 
+/** So lange nach einer Änderung vom Sync kann ein Fenster noch auf dem Stand davor weiterschreiben. */
+const SYNC_JUST_NOW_MS = 10_000;
 /** So lange wartet eine Seite beim Öffnen auf die Auskunft, ob der Server wieder da ist. */
 const PENDING_CHECK_MS = 2_000;
 
@@ -215,7 +219,7 @@ export class StoreHost {
   private readonly stepScope = Math.random().toString(36).slice(2);
   private flushQueued = false;
   private openPages = new Map<string, Set<RecordKeyString>>();
-  private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString> }>();
+  private pageDelta = new Map<string, { upserts: Map<RecordKeyString, WireRecord>; deletions: Set<RecordKeyString>; corrected?: Set<RecordKeyString> }>();
   /** Volltextindex für Quick Find: einmal gebaut, danach inkrementell (geänderte Records vor der nächsten Suche). */
   private index: SearchIndex | undefined;
   /** Solange der Index noch entsteht: der Rest des Aufbaus. */
@@ -427,6 +431,12 @@ export class StoreHost {
           break;
         }
         case "ydocLoad": reply(this.ydocs.get(msg.rootID) ?? null); break;
+        case "apartTake": reply(this.apart?.take(msg.keys) ?? []); break;
+        case "apartDone": this.apart?.done(msg.keys); reply(true); break;
+        case "liveTextSent":
+          this.ws?.persistence.sentLive(msg.texts, msg.confirmed);
+          reply(true);
+          break;
         case "liveTextWaiting":
           if (msg.waiting) this.liveTextTabs.add(msg.tab);
           else this.liveTextTabs.delete(msg.tab);
@@ -513,6 +523,13 @@ export class StoreHost {
 
   /** Tabs mit getrenntem Echtzeit-Text (packages/editor/src/yjs/collab.ts, `settle`). */
   private readonly liveTextTabs = new Set<string>();
+  private liveTextUsed = false;
+  /** Blöcke, die der Sync eben geändert hat, mit dem Zeitpunkt: Ein Fenster kann das noch nicht gesehen haben. */
+  private readonly fromSync = new Map<string, number>();
+  /** Textänderungen dieses Workers (Agenten, Rückgängig), solange ein Fenster denselben Text aus dem Y.Doc ableitet. */
+  private apart: ApartText | undefined;
+  /** Während `applyLocal`: Blöcke, deren Text das Fenster selbst über Yjs schickt. */
+  private fromLiveText: ReadonlySet<string> = new Set();
   private liveTextSettled: (() => void) | undefined;
 
   /** Vor dem Push: jeder Tab gleicht seinen Echtzeit-Text zuerst ab oder verwirft ihn. */
@@ -576,6 +593,17 @@ export class StoreHost {
       if (partial && !store.isReadOnly) this.ws.persistence.setMeta(ASSET_URL_MIGRATED, "1");
     }
     store.observe((c) => this.onChange(c));
+    const apart = (this.apart = new ApartText(store, {
+      seqOf: (id) => this.ws?.persistence.change(`block:${id}` as RecordKeyString)?.seq ?? 0,
+      pushed: () => this.ws?.persistence.metaInt(PUSHED_KEY) ?? 0,
+    }, (edits) => this.opts.post({ type: "apartEdits", edits }), (id) => [...this.openPages.values()].some((keys) => keys.has(`block:${id}` as RecordKeyString))));
+    store.observe((c) => {
+      if (this.liveTextUsed) apart.note(c, this.fromLiveText);
+      if ((c.origin !== "remote" && c.name !== "Merge") || c.keys.length > 200) return;
+      const now = Date.now();
+      for (const [id, at] of this.fromSync) if (now - at > SYNC_JUST_NOW_MS) this.fromSync.delete(id);
+      for (const key of c.keys) if (key.startsWith("block:")) this.fromSync.set(key.slice(6), now);
+    });
     this.assets = new AssetSync(this.ws.assets ?? new MemoryAssetBlobStore(), this.ws.persistence, {
       ...(this.opts.fetch ? { fetch: this.opts.fetch } : {}),
       ...(this.opts.assetTiming ?? {}),
@@ -1111,7 +1139,7 @@ export class StoreHost {
     for (const pageID of this.syncedDirty) this.refreshSyncedDeps(pageID);
     this.syncedDirty.clear();
     for (const [pageID, d] of this.pageDelta) {
-      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions] });
+      if (d.upserts.size || d.deletions.size) this.opts.post({ type: "pageChanges", pageID, upserts: [...d.upserts.values()], deletions: [...d.deletions], ...(d.corrected ? { corrected: [...d.corrected] } : {}) });
     }
     this.pageDelta.clear();
     const chats = this.chatHost?.takeList();
@@ -1496,7 +1524,7 @@ export class StoreHost {
     return { found: true, records };
   }
 
-  private notePageChange(pageID: string, key: RecordKeyString) {
+  private notePageChange(pageID: string, key: RecordKeyString, corrected = false) {
     const keys = this.openPages.get(pageID)!;
     let d = this.pageDelta.get(pageID);
     if (!d) this.pageDelta.set(pageID, (d = { upserts: new Map(), deletions: new Set() }));
@@ -1510,6 +1538,7 @@ export class StoreHost {
       d.upserts.delete(key);
       d.deletions.add(key);
     }
+    if (corrected) (d.corrected ??= new Set()).add(key);
   }
 
   /** Records einer Seite für die Replik im Hauptthread; danach kommen Änderungen als `pageChanges`. */
@@ -1668,9 +1697,71 @@ export class StoreHost {
    */
   private held: Extract<RequestMessage, { type: "applyLocal" }>[] = [];
 
+  /**
+   * Nur der Text widerspricht sich, weil gerade etwas von einem anderen Gerät kam oder das Fenster über Yjs schreibt:
+   * Dann bleibt beides stehen. Haben zwei Fenster hier dieselbe Stelle ersetzt, entscheidet weiter ein Mensch.
+   */
+  private mergeSameSpot(before: WireRecord, ours: WireRecord, now: WireRecord, live: readonly string[] = []): WireRecord | undefined {
+    if (ours.kind !== "block" || now.kind !== "block") return undefined;
+    if (!live.includes(ours.data.id) && Date.now() - (this.fromSync.get(ours.data.id) ?? 0) > SYNC_JUST_NOW_MS) return undefined;
+    const { text: _, ...rest } = ours.data;
+    const others = { kind: "block", data: now.data.text === undefined ? rest : { ...rest, text: now.data.text } } as WireRecord;
+    return mergeBlockEdit(before, others, now) && mergeConcurrentBlock(before, ours, now);
+  }
+
+  /**
+   * Ein Fenster hat Änderungen aus diesem Worker in seinen Text übernommen (apart.ts). Stehen sie hier noch, gehören sie
+   * zum gemeinsamen Ausgangsstand, sonst zählten sie beim Zusammenführen doppelt.
+   */
+  private takenOver(msg: Extract<RequestMessage, { type: "applyLocal" }>): Extract<RequestMessage, { type: "applyLocal" }> {
+    const edits = msg.apart ? this.apart?.get(msg.apart) ?? [] : [];
+    if (edits.length === 0 || !msg.expected) return msg;
+    return { ...msg, expected: msg.expected.map((r): WireRecord => {
+      if (r.kind !== "block") return r;
+      let text = r.data.text;
+      const now = this.store.blocks.get(r.data.id)?.text;
+      for (const e of edits) if (e.id === r.data.id && sameText(withEdit(e, now), now)) text = withEdit(e, text);
+      const { text: _, ...rest } = r.data;
+      return { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
+    }) };
+  }
+
   /** `false`: nicht gespeichert, weil die Datei kein Schreiben annimmt. Der Store ist dann unverändert. */
   private edit(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
-    if (this.store.isReadOnly) return false;
+    if (this.store.isReadOnly || !this.write(msg)) return false;
+    if (msg.apart) this.apart?.done(msg.apart);
+    return true;
+  }
+
+  /**
+   * Aus dem Y.Doc abgeleitet ist nur der Text. Alles andere kann der Worker inzwischen geändert haben (ein Agent hakt ab
+   * oder löscht), ohne dass das Fenster es schon weiß.
+   */
+  private onlyText(pageID: string, upserts: readonly WireRecord[]): WireRecord[] {
+    const rest = (r: WireRecord) => ({ kind: r.kind, data: { ...r.data, text: undefined, updatedAt: undefined, updatedBy: undefined } }) as unknown as WireRecord;
+    const inside = (b: Block | undefined) => {
+      for (let n = 0; b && n < 400; n++, b = this.store.blocks.get(b.parent.slice(2))) if (b.parent === `b:${pageID}`) return true;
+      return false;
+    };
+    return upserts.flatMap((r): WireRecord[] => {
+      const now = this.store.record(recordKey(r));
+      if (r.kind !== "block") return [r];
+      if (now?.kind !== "block" || !inside(now.data)) {
+        // Gelöscht oder auf eine andere Seite gezogen: Das Fenster hat es wegen seiner eigenen offenen Änderung überhört.
+        // Den Text schreibt dann das Dokument der anderen Seite. Die Fassung des Fensters ist jünger, gilt aber nicht.
+        if (this.openPages.has(pageID)) this.notePageChange(pageID, recordKey(r), true);
+        this.scheduleFlush();
+        return [];
+      }
+      if (WorkspaceStore.sameContent(rest(now), rest(r))) return [r];
+      if (r.data.stamp) this.store.clock.observe(r.data.stamp);
+      const { text: _, ...data } = now.data;
+      return [{ kind: "block", data: { ...data, ...(r.data.text === undefined ? {} : { text: r.data.text }), stamp: this.store.clock.now() } }];
+    });
+  }
+
+  private write(msg: Extract<RequestMessage, { type: "applyLocal" }>): boolean {
+    msg = this.takenOver(msg);
     // Validate the entire edit before committing any of its records.
     const merged = new Map<RecordKeyString, WireRecord>();
     const conflict = msg.expected?.some(before => {
@@ -1678,7 +1769,7 @@ export class StoreHost {
       if (WorkspaceStore.sameContent(now, before)) return false;
       // Ein anderes Fenster (oder der Sync) war schneller: beide Änderungen behalten, wo sie sich nicht überschneiden
       const ours = msg.upserts.find(r => recordKey(r) === key);
-      const both = now && ours ? mergeBlockEdit(before, ours, now) : undefined;
+      const both = now && ours ? mergeBlockEdit(before, ours, now) ?? this.mergeSameSpot(before, ours, now, msg.live) : undefined;
       if (both) merged.set(key, both);
       return !both;
     });
@@ -1694,10 +1785,11 @@ export class StoreHost {
         const both = merged.get(recordKey(r));
         return both ? { ...both, data: { ...both.data, stamp: this.store.clock.now() } } as WireRecord : r;
       });
-      this.applyLocal(upserts, msg.deletions, msg.derived === true);
+      this.applyLocal(upserts, msg.deletions, msg.derived === true, msg.live);
       return !this.store.isReadOnly;
     }
-    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true);
+    this.applyLocal(msg.lww ? this.newerOnly(msg.upserts) : msg.derived ? this.onlyText(msg.pageID, msg.upserts) : msg.upserts, msg.lww ? [] : msg.deletions, msg.derived === true, msg.live);
+    if (msg.derived) this.apart?.overwritten(msg.upserts.map((r) => r.data.id));
     return !this.store.isReadOnly;
   }
 
@@ -1734,13 +1826,18 @@ export class StoreHost {
     });
   }
 
-  applyLocal(upserts: WireRecord[], deletions: RecordKeyString[], derived = false) {
+  applyLocal(upserts: WireRecord[], deletions: RecordKeyString[], derived = false, live: readonly string[] = []) {
     const store = this.store;
     for (const r of upserts) if (r.data.stamp) store.clock.observe(r.data.stamp as never);
-    store.transact("Edit", (tx) => {
-      for (const r of upserts) tx.put(r);
-      for (const k of deletions) tx.remove(k);
-    }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
+    this.fromLiveText = new Set(live);
+    try {
+      store.transact("Edit", (tx) => {
+        for (const r of upserts) tx.put(r);
+        for (const k of deletions) tx.remove(k);
+      }, derived ? { undoable: false, keepStamps: true, derived: true } : { undoable: false, keepStamps: true });
+    } finally {
+      this.fromLiveText = new Set();
+    }
     // Aufgaben-Tracker: hat der Mensch einer Aufgabe einen Agenten gegeben, wird daraus ein Lauf (agents/taskRows.ts).
     if (!derived) this.whenFeatures(() => this.agents.noteEdited(upserts.flatMap((r) => (r.kind === "block" ? [r.data.id] : []))));
   }
@@ -2057,7 +2154,7 @@ export class StoreHost {
     const ws = this.ws;
     if (!ws) return;
     // BSD-220: ohne Echtzeit-Text gehen abgeleitete Text-Änderungen (nur über /collab gemeldet) doch per Push raus.
-    if (!cfg?.url || !cfg.collab) {
+    if (!liveTextOn(cfg)) {
       try {
         ws.persistence.promoteDerived();
       } catch {
@@ -2077,6 +2174,7 @@ export class StoreHost {
     }
     this.syncState = "syncing";
     this.syncDetail = undefined;
+    this.liveTextUsed = liveTextOn(cfg);
     const sync = new SyncClient(ws.store, ws.persistence, {
       baseURL: cfg.url,
       token: cfg.token,
@@ -2281,6 +2379,7 @@ export class StoreHost {
 
   stop() {
     this.stopped = true;
+    this.apart?.close();
     clearTimeout(this.prepareTimer);
     for (const ready of this.preparedWaiters.splice(0)) ready();
     this.outlineLane.stop();

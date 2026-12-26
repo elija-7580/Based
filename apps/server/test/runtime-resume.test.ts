@@ -5,7 +5,7 @@ import { readFileSync, readdirSync, mkdirSync, mkdtempSync, realpathSync, rmSync
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
-import { CodingSessions, DEFAULT_AGENTS, planSessionChoice } from "@based/brain";
+import { CodingError, CodingSessions, DEFAULT_AGENTS, planSessionChoice } from "@based/brain";
 import { spawnAgent } from "@based/brain/acp-node";
 import { ResetQueue } from "../src/runtime-resume.js";
 import { get, post, startApp } from "./helpers.js";
@@ -35,12 +35,18 @@ test("fake ACP handover and one explicitly scheduled restart",async()=>{
     const history=await run(a.id,"Keep my opening line");
     const b=await first.create({agentId:"codex",cwd,handoffFrom:a.id});
     const middle=await run(b.id,"Keep my second line");
+    expect((await first.create({agentId:"codex",cwd,handoffFrom:b.id})).id).toBe(b.id);
     expect(middle.slice(0,history.length)).toEqual(history);
     const c=await first.create({agentId:"claude",account:id,cwd,handoffFrom:b.id});
     const at=Date.now()+60000;
     const final=await run(c.id,"fake-limit:"+new Date(at).toISOString());
     expect(final.slice(0,middle.length)).toEqual(middle);
     expect(first.get(c.id)?.limit?.reset).toBe(at);
+    const continued=await first.create({agentId:"codex",cwd,handoffFrom:c.id});
+    const recovered=await run(continued.id,"Please continue");
+    expect(recovered.slice(0,final.length)).toEqual(final);
+    expect(continued.agentId).toBe("codex");
+    expect(first.get(continued.id)?.limit).toBeUndefined();
     await queue.schedule(c.id);
     queue.stop(c.id);
     expect(queue.list()).toEqual([]);
@@ -188,4 +194,94 @@ test("the owner sees a failed launch and can retry it once without exposing the 
     await expect.poll(() => prompt.mock.calls.length).toBe(1);
     expect((await get(url)).body).toEqual([]);
   } finally { await app.close(); cleanup(); }
+});
+
+test.each(["success", "failed", "refused", "stopped"])("a due reset waits for the manual handoff (%s)", async outcome => {
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+  const { root, make, session, cleanup } = waiting(["one"]);
+  const { coding, create, prompt, close } = make();
+  const queue = new ResetQueue(coding, root);
+  try {
+    let finish!: () => void;
+    const starting = new Promise<void>(resolve => { finish = resolve; });
+    const handoff = queue.handoff("one", async () => {
+      await starting;
+      if (outcome === "refused") throw new CodingError("Refused", 403);
+      return { ...session, id: "manual", state: outcome === "failed" ? "failed" : "idle" };
+    });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(create).not.toHaveBeenCalled();
+    expect(queue.list()).toHaveLength(1);
+    expect(() => queue.prompt("one", "Continue")).toThrow("already continuing");
+    if (outcome === "stopped") queue.stop("one");
+    finish();
+    if (outcome === "refused" || outcome === "stopped") {
+      await expect(handoff).rejects.toThrow(outcome === "refused" ? "Refused" : "stopped");
+    } else {
+      const view = await handoff;
+      if (view.state === "idle") queue.prompt(view.id, "Continue");
+    }
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(queue.list()).toEqual([]);
+    if (outcome === "stopped") {
+      expect(close).toHaveBeenCalledWith("manual");
+      expect(prompt).not.toHaveBeenCalled();
+    } else {
+      expect(prompt).toHaveBeenCalledOnce();
+      expect(prompt.mock.calls[0]?.[0]).toBe(outcome === "success" ? "manual" : "new");
+    }
+  } finally { queue.dispose(); vi.useRealTimers(); cleanup(); }
+});
+
+test("an already starting reset rejects both competing manual paths before launch", async () => {
+  const { root, make, session, cleanup } = waiting(["one"], 60_000);
+  const { coding, create, prompt } = make();
+  const queue = new ResetQueue(coding, root);
+  try {
+    const running = queue.run(Date.now() + 120_000);
+    const launch = vi.fn(async () => session);
+    const handoff = queue.handoff("one", launch);
+    expect(() => queue.prompt("one", "Continue")).toThrow("already continuing");
+    await expect(handoff).rejects.toMatchObject({ status: 409 });
+    await running;
+    expect(launch).not.toHaveBeenCalled();
+    expect(create).toHaveBeenCalledOnce();
+    expect(prompt).toHaveBeenCalledOnce();
+    expect(queue.list()).toEqual([]);
+  } finally { queue.dispose(); cleanup(); }
+});
+
+test("a rejected manual prompt keeps the original reset reservation", () => {
+  const { root, make, cleanup } = waiting(["one"]);
+  const { coding, prompt } = make();
+  const queue = new ResetQueue(coding, root);
+  try {
+    const before = queue.list();
+    prompt.mockImplementationOnce(() => { throw new CodingError("Not idle", 409); });
+    expect(() => queue.prompt("one", "Continue")).toThrow("Not idle");
+    expect(queue.list()).toEqual(before);
+    queue.prompt("one", "Continue");
+    expect(queue.list()).toEqual([]);
+  } finally { queue.dispose(); cleanup(); }
+});
+
+test("a restarted reservation asks the same account for its reported model and thinking level", async () => {
+  const { make, root, session, cleanup } = waiting([]);
+  const first = make(), next = make();
+  const choice = { account: "11111111-2222-4333-8444-555555555555", model: "test-model", thinking: "medium" };
+  const at = Date.now() + 60_000;
+  vi.spyOn(first.coding, "events").mockResolvedValue({
+    events: [], next: 0, state: "idle", session: { ...session, ...choice, limit: { message: "Usage limit", reset: at } },
+  });
+  const queue = new ResetQueue(first.coding, root);
+  try {
+    await queue.schedule(session.id);
+    queue.dispose();
+    const restarted = new ResetQueue(next.coding, root);
+    try {
+      await restarted.run(at);
+      expect(next.create).toHaveBeenCalledWith(expect.objectContaining({ ...choice, mode: "askEdits" }));
+      expect(next.prompt).toHaveBeenCalledOnce();
+    } finally { restarted.dispose(); }
+  } finally { queue.dispose(); cleanup(); }
 });

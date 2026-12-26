@@ -8,7 +8,7 @@ import { pickView } from "./pick-view.js";
 // Datenbank-Ansichten in der Shell: Zeile als Peek (Side/Center/Full, Blättern, Esc, Neuladen), Formular,
 // Karte (offline), Datumsfilter auf Zeiträumen; dazu Screenshots (hell/dunkel) und 5.000 Zeilen.
 
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = "test-results/screens/";
 const SWIFT_EPOCH_MS = 978_307_200_000;
 /** Lokale Wandzeit im Browser → Swift-Sekunden (wie die App rechnet). */
 const swift = (page: Page, y: number, m: number, d: number, h = 0, min = 0) =>

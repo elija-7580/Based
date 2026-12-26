@@ -1,0 +1,519 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Senden, Zustellung und Konten: was hinausgeht, geht einmal hinaus und mit allem, was angekreuzt ist; Entwürfe und
+// Hinweise bleiben, bis sie erledigt sind; und was an einem Server begann, ändert nichts an einem anderen. Gegen eine
+// Attrappe der HTTP-Schnittstelle, damit der Wechsel des Servers echt ist.
+import { parseAddressList, type DeliveryEntry, type MailAccount, type MailAttachment, type MailMessage, type MailSendInput } from "@based/brain/mail";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { undoNext } from "../shell/pageUndo.js";
+import { memoryKV, SecretStore } from "../shell/secrets.js";
+import { syncConfig } from "../shell/storage.js";
+import type { DraftKeeper, KeptDraft } from "./draftKeeper.js";
+import { MailStore, NEW_DRAFT, type MailDraft } from "./store.js";
+
+const local = vi.hoisted(() => ({ status: "unavailable", url: "https://local.test", listeners: new Set<() => void>() }));
+vi.mock("../desktop/localServer.js", async (load) => ({ ...await load<typeof import("../desktop/localServer.js")>(), localServer: () => ({
+  getState: () => ({ status: local.status }), subscribe: (fn: () => void) => { local.listeners.add(fn); return () => local.listeners.delete(fn); },
+  syncConfig: async () => (local.status === "running" ? { url: local.url, token: "l" } : undefined),
+}) }));
+
+const A = "https://a.test", B = "https://b.test";
+const box = (id: string, attention = 0): MailAccount => ({ id, name: id, email: `${id}@me.example`, user: id, imap: { host: "i", port: 993, secure: true }, smtp: { host: "s", port: 465, secure: true }, state: "connected", unread: 0, delivery: { pending: 0, attention } });
+const msg = (id: string, from: string, date: number, patch: Partial<MailMessage> = {}): MailMessage => ({
+  id, accountId: "work", folder: "INBOX", threadId: "t1", from: { address: `${from}@x.example` }, to: [{ address: "work@me.example" }], cc: [], bcc: [], replyTo: [],
+  subject: "Plan", snippet: "", date, unread: false, flagged: false, answered: false, hasAttachments: false, text: "Hello", remoteImages: false, attachments: [], ...patch,
+});
+const pdf = (id: string): MailAttachment => ({ id, filename: `${id}.pdf`, contentType: "application/pdf", size: 1, inline: false });
+const entry = (patch: Partial<DeliveryEntry> = {}): DeliveryEntry => ({ id: "d1", accountId: "work", zone: "UTC", at: Date.now() + 10_000, recipients: 1, first: "anna@x.example", subject: "Hi", files: 0, state: "queued", ...patch });
+
+type Answer = (body: unknown) => unknown;
+interface FakeServer { accounts: MailAccount[]; messages: MailMessage[]; calls: { at: string; body: unknown }[]; answers: Record<string, Answer> }
+class Refused { constructor(readonly status: number, readonly error: string) {} }
+let servers: Record<string, FakeServer>;
+let rows: Map<string, KeptDraft>;
+let drafts: DraftKeeper;
+let store: MailStore;
+
+beforeEach(() => {
+  const kv = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (k: string) => kv.get(k) ?? null, setItem: (k: string, v: string) => { kv.set(k, v); }, removeItem: (k: string) => { kv.delete(k); } });
+  local.status = "unavailable";
+  local.listeners.clear();
+  servers = Object.fromEntries([A, B, local.url].map((url) => [url, { accounts: [box("work"), box("home")], messages: [msg("alice", "alice", 1000), msg("bob", "bob", 2000)], calls: [], answers: {} }]));
+  rows = new Map();
+  const at = (scope: string, key: string) => JSON.stringify([scope, key]);
+  drafts = {
+    load: async (scope) => Object.fromEntries([...rows].map(([k, v]) => [JSON.parse(k) as [string, string], structuredClone(v)] as const).filter(([k]) => k[0] === scope).map(([k, v]) => [k[1], v])),
+    put: async (scope, key, kept) => { if (kept) rows.set(at(scope, key), structuredClone(kept)); else rows.delete(at(scope, key)); },
+  };
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit = {}) => {
+    const u = new URL(url), s = servers[u.origin]!, path = u.pathname.replace("/mail/v1/", ""), at = `${init.method ?? "GET"} ${path}`;
+    const body = typeof init.body === "string" ? JSON.parse(init.body) as unknown : undefined;
+    if (init.method && init.method !== "GET") s.calls.push({ at, body });
+    const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { "Content-Type": "application/json" } });
+    if (path.includes("/attachments/")) return new Response("x");
+    const last = s.messages.at(-1)!;
+    const summary = { id: "t1", accountId: last.accountId, subject: "Plan", participants: [], snippet: "", date: last.date, count: s.messages.length, unread: false, flagged: false, hasAttachments: false, messageIds: s.messages.map((m) => m.id) };
+    const own = s.answers[at];
+    if (own) { const v = await own(body); return v instanceof Refused ? json({ error: v.error }, v.status) : json(v); }
+    return json(path === "accounts" ? { accounts: s.accounts } : path === "folders" ? { folders: [{ accountId: "work", path: "Drafts", name: "Drafts", role: "drafts", unread: 0, total: 1 }] }
+      : path === "threads" ? { threads: s.accounts.some((a) => a.id === last.accountId) ? [summary] : [], more: false } : path === "threads/t1" ? { thread: { ...summary, messages: s.messages } }
+      : at === "POST delivery" ? entry({ id: (body as { id: string }).id }) : path === "delivery" ? { entries: [] } : path === "senders" ? { senders: [] } : path === "searches" ? { searches: [] } : {});
+  });
+});
+afterEach(() => { store?.dispose(); syncConfig.set(undefined); vi.unstubAllGlobals(); });
+
+const settled = () => new Promise((r) => setTimeout(r, 20));
+const connect = async (url: string) => { await syncConfig.save({ url, token: "t" }); };
+const move = async (url: string) => { await connect(url); await store.init(); await settled(); };
+async function start(url: string | null = A) {
+  syncConfig._use(new SecretStore(memoryKV()));
+  if (url) await connect(url);
+  store = new MailStore({ drafts });
+  await store.init();
+  await settled();
+}
+/** Hält die Antwort auf diesen Aufruf zurück, bis der Test sie freigibt. */
+function hold(url: string, at: string, answer: Answer = () => ({})) {
+  let release = () => {};
+  const wait = new Promise<void>((r) => { release = r; });
+  servers[url]!.answers[at] = async (body) => { await wait; return answer(body); };
+  return async () => { release(); await settled(); };
+}
+const draft = (key = NEW_DRAFT) => store.getState().drafts[key]!;
+const inputOf = (d: MailDraft): MailSendInput => ({ accountId: d.accountId, to: parseAddressList(d.to), cc: parseAddressList(d.cc), bcc: parseAddressList(d.bcc), subject: d.subject, text: d.text, replyTo: d.replyTo });
+const sent = (url: string, at: string) => servers[url]!.calls.filter((c) => c.at === at).map((c) => c.body);
+const write = (patch: Partial<MailDraft> = {}) => { store.compose("new"); store.updateDraft(NEW_DRAFT, { to: "anna@x.example", subject: "Hi", text: "Hello", ...patch }); };
+const timing = { delay: 10, zone: "UTC" } as const;
+const plan = (key = NEW_DRAFT) => store.schedule(key, inputOf(draft(key)), timing);
+
+it("a saved draft continues the message it answers, and never one of another open conversation (25, 26)", async () => {
+  await start();
+  const saved = msg("saved", "work", 3000, { from: { address: "work@me.example" }, folder: "Drafts", to: [{ address: "alice@x.example" }] });
+  servers[A]!.messages.push(saved);
+  await store.open("t1");
+  store.reviewCopy(saved);
+  expect(draft()).toMatchObject({ savedAs: "saved", replyTo: "alice" });
+  store.closeComposer(true);
+  store.reviewCopy({ ...saved, id: "elsewhere", threadId: "t2" });
+  expect(draft().savedAs).toBe("elsewhere");
+  expect(draft().replyTo).toBeUndefined();
+});
+
+it("a chosen original attachment that is not there stops the message (28)", async () => {
+  await start();
+  servers[A]!.messages[1] = msg("bob", "bob", 2000, { hasAttachments: true, attachments: [pdf("one"), pdf("two")] });
+  await store.open("t1");
+  store.compose("forward");
+  store.updateDraft("t1", { to: "kim@x.example", included: ["one", "gone"] });
+  expect(await store.send("t1", inputOf(draft("t1")))).toBe(false);
+  expect(store.getState().sendError).toMatch(/attachment is missing/);
+  store.updateDraft("t1", { included: ["one", "two"] });
+  expect(await store.send("t1", inputOf(draft("t1")))).toBe(true);
+  expect(servers[A]!.calls.filter((c) => /send$/.test(c.at)).map((c) => (c.body as MailSendInput).attachments?.map((f) => f.filename))).toEqual([["one.pdf", "two.pdf"]]);
+});
+
+it("an uncertain delivery keeps the draft and says so (31)", async () => {
+  await start();
+  servers[A]!.answers["POST delivery"] = () => entry({ state: "uncertain", reason: "Check Sent first." });
+  write();
+  const before = draft();
+  expect(await plan()).toBe(false);
+  expect(draft()).toBe(before);
+  expect(store.getState()).toMatchObject({ sending: false, composing: NEW_DRAFT, sendError: "Check Sent first." });
+  // Unverändert noch einmal: derselbe Auftrag, kein zweiter.
+  await plan();
+  const ids = sent(A, "POST delivery").map((b) => (b as { id: string }).id);
+  expect(ids[1]).toBe(ids[0]);
+});
+
+it("a delivery without an answer keeps its operation when the draft comes back from the device (33)", async () => {
+  await start();
+  servers[A]!.answers["POST delivery"] = () => new Refused(502, "No answer.");
+  write();
+  expect(await plan()).toBe(false);
+  await move(B);
+  await move(A);
+  delete servers[A]!.answers["POST delivery"];
+  expect(await plan()).toBe(true);
+  write({ text: "Another" });
+  expect(await plan()).toBe(true);
+  const ids = sent(A, "POST delivery").map((b) => (b as { id: string }).id);
+  expect(ids).toHaveLength(3);
+  expect(ids[1]).toBe(ids[0]);
+  expect(ids[2]).not.toBe(ids[0]);
+});
+
+it("Retry pressed twice sends again once (34)", async () => {
+  await start();
+  const release = hold(A, "POST delivery/d1/retry", () => entry());
+  const both = [store.retryDelivery("d1"), store.retryDelivery("d1")];
+  await release();
+  await Promise.all(both);
+  expect(sent(A, "POST delivery/d1/retry")).toHaveLength(1);
+  expect(store.getState().toast?.text).toBe("Sending again");
+});
+
+it("Redirect needs a recipient, goes out once at a time and names the address (35, 36)", async () => {
+  await start();
+  const kim = [{ name: "Kim Lee", address: "kim@x.example" }];
+  const redirects = () => sent(A, "POST messages/bob/redirect");
+  expect(await store.redirect("bob", [])).toBe(false);
+  expect(redirects()).toEqual([]);
+  const release = hold(A, "POST messages/bob/redirect");
+  const first = store.redirect("bob", kim);
+  expect(await store.redirect("bob", kim)).toBe(false);
+  await release();
+  expect(await first).toBe(true);
+  expect(redirects()).toHaveLength(1);
+  expect(store.getState().toast?.text).toContain("kim@x.example");
+  expect(await store.redirect("bob", kim)).toBe(true);
+});
+
+it("while one message goes out, another can be written, but not sent at the same time (37, 38)", async () => {
+  await start();
+  await store.open("t1");
+  write();
+  const release = hold(A, "POST send");
+  const going = store.send(NEW_DRAFT, inputOf(draft()));
+  store.updateDraft(NEW_DRAFT, { text: "Too late" });
+  store.closeComposer(true);
+  expect(draft().text).toBe("Hello");
+  store.compose("reply");
+  store.updateDraft("t1", { text: "Typed" });
+  expect(draft("t1").text).toBe("Typed");
+  expect(await store.send("t1", inputOf(draft("t1")))).toBe(false);
+  expect(store.getState().sendError).toMatch(/still being sent/);
+  await release();
+  expect(await going).toBe(true);
+  expect(Object.keys(store.getState().drafts)).toEqual(["t1"]);
+  expect(store.getState()).toMatchObject({ composing: "t1", sending: false });
+  expect(await store.send("t1", inputOf(draft("t1")))).toBe(true);
+});
+
+it("Undo of a discarded draft keeps it although another message was started (40)", async () => {
+  await start();
+  write({ text: "First" });
+  store.closeComposer(true);
+  write({ text: "Second" });
+  await undoNext(async (step) => { await (step.undo as () => Promise<unknown>)(); return true; });
+  expect(draft().text).toBe("Second");
+  expect(await store.send(NEW_DRAFT, inputOf(draft()))).toBe(true);
+  store.compose("new");
+  expect(draft().text).toBe("First");
+});
+
+it("connecting again while the kept drafts load still brings them back (41)", async () => {
+  rows.set(JSON.stringify([A, NEW_DRAFT]), { draft: { uid: "u", mode: "new", accountId: "work", to: "", cc: "", bcc: "", showCc: false, subject: "", text: "Kept", initial: "" }, open: false });
+  let loaded = () => {};
+  const waiting = new Promise<void>((r) => { loaded = r; }), load = drafts.load;
+  drafts.load = async (scope) => { await waiting; return load(scope); };
+  syncConfig._use(new SecretStore(memoryKV()));
+  await connect(A);
+  store = new MailStore({ drafts });
+  void store.init();
+  await settled();
+  const again = store.init(true);
+  loaded();
+  await again;
+  expect(draft().text).toBe("Kept");
+});
+
+it("drafts that could not be read are never overwritten, and are read later (42)", async () => {
+  const key = JSON.stringify([A, NEW_DRAFT]), load = drafts.load;
+  rows.set(key, { draft: { uid: "u", mode: "new", accountId: "work", to: "", cc: "", bcc: "", showCc: false, subject: "", text: "Kept", initial: "" }, open: false });
+  drafts.load = async () => { throw new Error("Not readable"); };
+  await start();
+  write({ text: "Typed" });
+  await store.flushDrafts();
+  expect(rows.get(key)?.draft.text).toBe("Kept");
+  drafts.load = load;
+  await store.refresh();
+  await settled();
+  expect(Object.values(store.getState().drafts).map((d) => d.text).sort()).toEqual(["Kept", "Typed"]);
+});
+
+it("a message that was not sent is shown right after the start (43)", async () => {
+  servers[A]!.accounts = [box("work", 1)];
+  servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ state: "failed" })] });
+  await start();
+  expect(store.getState().deliveryIssues).toHaveLength(1);
+});
+
+it("a late answer does not bring back a delivery notice that is settled (44)", async () => {
+  servers[A]!.accounts = [box("work", 1)];
+  const release = hold(A, "GET delivery", () => ({ entries: [entry({ state: "failed" })] }));
+  await start();
+  void store.refresh();
+  await settled();
+  servers[A]!.accounts = [box("work")];
+  await store.refresh();
+  await release();
+  expect(store.getState().deliveryIssues).toBeUndefined();
+});
+
+it("a late answer about the accounts does not replace a newer one (44)", async () => {
+  await start();
+  servers[A]!.answers["GET delivery"] = () => ({ entries: [entry({ state: "failed" })] });
+  const late = hold(A, "GET accounts", () => ({ accounts: [box("work", 1)] })), older = store.refresh();
+  servers[A]!.answers["GET accounts"] = () => ({ accounts: [box("work")] });
+  await store.refresh();
+  await late();
+  await older;
+  await settled();
+  expect(store.getState().accounts[0]?.delivery?.attention).toBe(0);
+  expect(store.getState().deliveryIssues).toBeUndefined();
+});
+
+it("Edit says when the earlier message could not be dismissed (45)", async () => {
+  await start();
+  servers[A]!.answers["GET delivery/d1/copy"] = () => ({ accountId: "work", to: [{ address: "anna@x.example" }], subject: "Hi", text: "Again" });
+  servers[A]!.answers["POST delivery/d1/dismiss"] = () => new Refused(409, "This message is not waiting for you.");
+  await store.editDelivery("d1");
+  expect(draft().text).toBe("Again");
+  expect(store.getState().toast).toMatchObject({ kind: "error", text: expect.stringMatching(/not be dismissed.*Check Scheduled/) });
+});
+
+it("removing an account closes its conversation under All inboxes and keeps the started text (65)", async () => {
+  await start();
+  await store.open("t1");
+  store.compose("reply");
+  store.updateDraft("t1", { text: "Typed" });
+  servers[A]!.accounts = [box("home")];
+  await store.removeAccount("work");
+  expect(store.getState()).toMatchObject({ openId: undefined, open: undefined, composing: undefined, threads: [] });
+  expect(draft("t1").text).toBe("Typed");
+  expect(await store.send("t1", inputOf(draft("t1")))).toBe(false);
+  expect(sent(A, "POST send")).toEqual([]);
+});
+
+it.each(["add", "update", "remove"] as const)("%s an account: the answer of the previous server changes nothing at the new one (66)", async (what) => {
+  await start();
+  const release = hold(A, { add: "POST accounts", update: "PATCH accounts/work", remove: "DELETE accounts/work" }[what], () => ({ account: { ...box("work"), name: "From A" } }));
+  const going = what === "add" ? store.addAccount({} as never) : what === "update" ? store.updateAccount("work", {}) : store.removeAccount("work");
+  await move(B);
+  const seen = new Set<string>();
+  store.subscribe(() => { seen.add(store.getState().accounts.map((a) => a.name).join()); });
+  await release();
+  await going;
+  store.notify("Checked");
+  // Auch nicht für einen Augenblick, bis das nächste Auffrischen es richtet.
+  expect([...seen]).toEqual(["work,home"]);
+});
+
+it("a setting for several accounts stops when the server changes (67)", async () => {
+  await start();
+  const release = hold(A, "PATCH accounts/work", () => ({ account: box("work") }));
+  const going = store.suggestFollowUps(["work", "home"], false);
+  await move(B);
+  await release();
+  await going;
+  expect(servers[A]!.calls.map((c) => c.at)).toEqual(["PATCH accounts/work"]);
+  expect(servers[B]!.calls).toEqual([]);
+  expect(store.getState().toast).toBeUndefined();
+});
+
+it("disconnecting from the server leaves none of its mail, drafts or access behind (68)", async () => {
+  await start();
+  await store.open("t1");
+  write();
+  await syncConfig.save(undefined);
+  await settled();
+  expect(store.getState()).toMatchObject({ availability: "no-server", accounts: [], folders: [], threads: [], open: undefined, drafts: {}, composing: undefined });
+  expect([store.serverURL(), store.tools(), await store.mailApi()]).toEqual([undefined, undefined, undefined]);
+});
+
+it("address suggestions of the previous server are not offered at the new one (69)", async () => {
+  await start();
+  const release = hold(A, "GET correspondents", () => ({ people: [{ address: "kim@x.example" }] }));
+  const asked = store.correspondents("kim");
+  await move(B);
+  await release();
+  expect(await asked).toEqual([]);
+});
+
+it("an assignment names the chosen conversation (71)", async () => {
+  await start();
+  const input = { to: { kind: "agent", id: "x" }, text: "Do it", accountID: "home", threadID: "t9" } as unknown as Parameters<MailStore["assignThread"]>[2];
+  await store.assignThread("work", "t1", input);
+  expect(sent(A, "POST delegate")).toEqual([{ accountID: "work", threadID: "t1", to: { kind: "agent", id: "x" }, text: "Do it" }]);
+});
+
+it("a change of the formatting replaces the restored version (96)", async () => {
+  await start();
+  servers[A]!.answers["GET delivery/d1/copy"] = () => ({ accountId: "work", to: [{ address: "anna@x.example" }], subject: "Hi", text: "Again", html: "<b>Again</b>" });
+  await store.restoreDelivery("d1");
+  expect(draft().restoredHTML).toBe("<b>Again</b>");
+  store.updateDraft(NEW_DRAFT, { html: "<i>Again</i>" });
+  store.updateDraft(NEW_DRAFT, { html: undefined });
+  expect(draft().restoredHTML).toBeUndefined();
+});
+
+it("a cancelled message holds its own attachments, not those of the draft in Trash (98)", async () => {
+  await start();
+  const saved = msg("saved", "work", 3000, { from: { address: "work@me.example" }, folder: "Drafts", to: [{ address: "alice@x.example" }], hasAttachments: true, attachments: [pdf("one")] });
+  store.reviewCopy(saved);
+  let payload: MailSendInput | undefined;
+  servers[A]!.answers["POST delivery"] = (b) => { payload = (b as { input: MailSendInput }).input; return entry({ id: (b as { id: string }).id }); };
+  expect(await plan()).toBe(true);
+  const id = (sent(A, "POST delivery")[0] as { id: string }).id;
+  servers[A]!.answers[`GET delivery/${id}/copy`] = () => payload;
+  await store.undo();
+  expect(store.getState().composing).toBe(NEW_DRAFT);
+  expect(draft().files?.map((f) => f.name)).toEqual(["one.pdf"]);
+  expect([draft().original, draft().included, draft().savedAs]).toEqual([undefined, undefined, undefined]);
+});
+
+it("a cancelled message keeps its attachments although the server does not hand out a copy", async () => {
+  await start();
+  store.reviewCopy(msg("saved", "work", 3000, { from: { address: "work@me.example" }, folder: "Drafts", to: [{ address: "alice@x.example" }], hasAttachments: true, attachments: [pdf("one")] }));
+  expect(await plan()).toBe(true);
+  const id = (sent(A, "POST delivery")[0] as { id: string }).id;
+  servers[A]!.answers[`GET delivery/${id}/copy`] = () => new Refused(502, "No answer.");
+  await store.undo();
+  expect(await draft().files![0]!.text()).toBe("x");
+  expect([draft().original, draft().included, draft().savedAs]).toEqual([undefined, undefined, undefined]);
+});
+
+it("a cancelled message stays a draft although another one is being written, also after a restart", async () => {
+  await start();
+  write({ text: "First" });
+  expect(await plan()).toBe(true);
+  write({ text: "Second" });
+  await store.undo();
+  expect(draft().text).toBe("Second");
+  expect(store.getState().toast?.text).toBe("Sending cancelled. The draft opens again after the current message.");
+  store.dispose();
+  await start();
+  expect(Object.values(store.getState().drafts).map((d) => d.text).sort()).toEqual(["First", "Second"]);
+  store.compose("new");
+  expect(await store.send(NEW_DRAFT, inputOf(draft()))).toBe(true);
+  store.compose("new");
+  expect(draft().text).toBe("First");
+});
+
+it("a cancelled reply waits in its conversation when something else is open", async () => {
+  await start();
+  await store.open("t1");
+  store.compose("reply");
+  store.updateDraft("t1", { text: "Yes" });
+  expect(await plan("t1")).toBe(true);
+  store.close();
+  write();
+  await store.undo();
+  expect(store.getState().composing).toBe(NEW_DRAFT);
+  expect(store.getState().toast?.text).toBe("Sending cancelled. The draft waits in its conversation.");
+  store.closeComposer();
+  await store.open("t1");
+  expect(store.getState().composing).toBe("t1");
+  expect(draft("t1")).toMatchObject({ mode: "reply", text: "Yes", replyTo: "bob" });
+});
+
+it("a late answer about an earlier version leaves the operation of the newer one alone", async () => {
+  await start();
+  const release = hold(A, "POST delivery", (b) => entry({ id: (b as { id: string }).id }));
+  write();
+  const first = plan();
+  await move(B);
+  await move(A);
+  servers[A]!.answers["POST delivery"] = () => new Refused(502, "No answer.");
+  store.updateDraft(NEW_DRAFT, { text: "Edited" });
+  expect(await plan()).toBe(false);
+  await release();
+  await first;
+  await plan();
+  const ids = sent(A, "POST delivery").map((b) => (b as { id: string }).id);
+  expect(ids).toHaveLength(3);
+  expect(ids[2]).toBe(ids[1]);
+});
+
+it("Edit and Retry of the same message never run at the same time", async () => {
+  await start();
+  servers[A]!.answers["GET delivery/d1/copy"] = () => ({ accountId: "work", to: [{ address: "anna@x.example" }], subject: "Hi", text: "Again" });
+  const dismissed = hold(A, "POST delivery/d1/dismiss"), editing = store.editDelivery("d1");
+  await settled();
+  await store.retryDelivery("d1");
+  await dismissed();
+  await editing;
+  expect(sent(A, "POST delivery/d1/retry")).toEqual([]);
+  expect(draft().text).toBe("Again");
+  store.closeComposer(true);
+  const retried = hold(A, "POST delivery/d1/retry"), retrying = store.retryDelivery("d1");
+  await store.editDelivery("d1");
+  expect(draft()).toBeUndefined();
+  await retried();
+  await retrying;
+});
+
+it("an answer from before an account was changed or removed does not bring back the old state", async () => {
+  await start();
+  const seen = new Set<string>();
+  servers[A]!.answers["PATCH accounts/work"] = () => ({ account: { ...box("work"), name: "Office" } });
+  const change = hold(A, "GET accounts", () => ({ accounts: [box("work"), box("home")] })), first = store.refresh();
+  await store.updateAccount("work", { name: "Office" });
+  store.subscribe(() => { seen.add(store.getState().accounts.map((a) => a.name).join()); });
+  await change();
+  await first;
+  store.notify("Checked");
+  expect([...seen]).toEqual(["Office,home"]);
+  const removal = hold(A, "GET accounts", () => ({ accounts: [box("work"), box("home")] })), second = store.refresh();
+  servers[A]!.accounts = [box("home")];
+  delete servers[A]!.answers["GET accounts"];
+  await store.removeAccount("work");
+  seen.clear();
+  await removal();
+  await second;
+  store.notify("Checked");
+  expect([...seen]).toEqual(["home"]);
+});
+
+it("a conversation still loading from a link does not open once its account is removed", async () => {
+  await start();
+  const late = hold(A, "GET threads/t9", () => ({ thread: { id: "t9", accountId: "work", subject: "Late", participants: [], snippet: "", date: 1, count: 1, unread: false, flagged: false, hasAttachments: false, messageIds: ["m9"], messages: [msg("m9", "kim", 1, { threadId: "t9" })] } }));
+  const opening = store.open("t9");
+  await settled();
+  servers[A]!.accounts = [box("home")];
+  servers[A]!.answers["GET threads/t9"] = () => new Refused(404, "This conversation does not exist.");
+  await store.removeAccount("work");
+  await late();
+  await opening;
+  expect(store.getState().open).toBeUndefined();
+});
+
+it("a new server never inherits a loading list (101)", async () => {
+  await start();
+  const release = hold(A, "GET threads", () => ({ threads: [], more: false }));
+  store.select({ view: "archive" });
+  expect(store.getState().listLoading).toBe(true);
+  servers[B]!.accounts = [];
+  await move(B);
+  expect(store.getState().listLoading).toBe(false);
+  await release();
+});
+
+it("Retry of a connection works again after the same server connected anew (101)", async () => {
+  await start();
+  const synced = hold(A, "POST accounts/work/sync"), going = store.retryAccount("work");
+  await store.init(true);
+  await synced();
+  await going;
+  expect(store.getState().retrying).toBeUndefined();
+});
+
+it("when the local server stops, Mail offers to start it, and what was typed is back afterwards (102)", async () => {
+  const turn = async (status: string) => { local.status = status; for (const fn of [...local.listeners]) fn(); await settled(); };
+  local.status = "running";
+  await start(null);
+  expect(store.getState().availability).toBe("ready");
+  write();
+  await turn("off");
+  expect(store.getState()).toMatchObject({ availability: "no-server", localOff: true });
+  await turn("running");
+  expect(store.getState().availability).toBe("ready");
+  expect(draft().text).toBe("Hello");
+  // Mit einem eigenen Server ist der lokale nicht gefragt.
+  await move(A);
+  await turn("off");
+  expect(store.getState().availability).toBe("ready");
+});

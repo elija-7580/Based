@@ -41,9 +41,9 @@ export function Programs(){
     {msg?<p role="status">{msg}</p>:null}
     {data?<><p>Only add programs you trust on the server. Enabling one makes it available in Coding. Copy setup connects an MCP client to the local Based CLI. The based command must be on its PATH. For other client formats use based mcp as the command.</p>
       <BasedField label="Find a program" value={query} onChange={filter}/>
-      <ul className="group">{data.available.filter(p=>(p.name+" "+p.command).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(b.installed)-Number(a.installed)).map(p=>row(p,false))}</ul>
+      <ul className="group lines">{data.available.filter(p=>(p.name+" "+p.command).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(b.installed)-Number(a.installed)).map(p=>row(p,false))}</ul>
       <h3>Custom ACP programs</h3>
-      <ul className="group">{data.added.map(p=>row(p,true))}</ul>
+      <ul className="group lines">{data.added.map(p=>row(p,true))}</ul>
       <BasedField label="Program name" value={name} onChange={rename}/>
       <BasedField label="Installed command and arguments" placeholder="my-agent --acp" value={command} onChange={configure}/>
       <BasedButton label="Add program" disabled={busy||!name.trim()||!command.trim()} onClick={()=>{const [exe,...args]=command.trim().split(/\s+/);void load("add",{name,command:exe,args});}}/>

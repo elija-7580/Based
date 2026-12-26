@@ -107,12 +107,12 @@ for (const theme of ["light", "dark"] as const) {
       await expect(page.getByLabel("Page title")).toHaveValue("Welcome to Based");
       await page.mouse.move(0, 0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.screenshot({ path: `../../docs/design/screens/web-ai-off-home-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-ai-off-home-${w}x${h}-${theme}.png` });
       await page.goto("/#prefs-agents");
       await expect(page.getByTestId("settings-section-ai-switch")).toBeVisible();
       await page.mouse.move(0, 0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      await page.screenshot({ path: `../../docs/design/screens/web-ai-off-settings-${w}x${h}-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-ai-off-settings-${w}x${h}-${theme}.png` });
     }
   });
 }
@@ -150,14 +150,14 @@ test("ohne AI: Rechtsklick auf die Home-Seite ohne „Use Today as Home“, ande
   await expect(menu.getByRole("menuitem", { name: "Set as Home" })).toHaveCount(0);
   await expect(menu.getByRole("menuitem", { name: "Remove as Home" })).toBeVisible();
   if (browserName === "chromium") {
-    await page.screenshot({ path: "../../docs/design/screens/home-page-menu-no-ai-light.png" });
+    await page.screenshot({ path: "test-results/screens/home-page-menu-no-ai-light.png" });
     await page.keyboard.press("Escape");
     await page.keyboard.press("ControlOrMeta+Shift+l");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.waitForTimeout(400);
     await page.getByRole("treeitem", { name: "Welcome to Based" }).click({ button: "right" });
     await expect(menu).toBeVisible();
-    await page.screenshot({ path: "../../docs/design/screens/home-page-menu-no-ai-dark.png" });
+    await page.screenshot({ path: "test-results/screens/home-page-menu-no-ai-dark.png" });
     await page.keyboard.press("Escape");
     await expect(menu).toBeHidden();
     await page.keyboard.press("ControlOrMeta+Shift+l");
@@ -197,11 +197,11 @@ test("ohne AI: Home bleibt leer nach „Remove as Home“ und nach Löschen der 
   await nav(page).getByRole("button", { name: "Home" }).click();
   await expect(plain).toBeVisible();
   if (browserName === "chromium") {
-    await page.screenshot({ path: "../../docs/design/screens/home-plain-light.png" });
+    await page.screenshot({ path: "test-results/screens/home-plain-light.png" });
     await page.keyboard.press("ControlOrMeta+Shift+l");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     await page.waitForTimeout(400);
-    await page.screenshot({ path: "../../docs/design/screens/home-plain-dark.png" });
+    await page.screenshot({ path: "test-results/screens/home-plain-dark.png" });
     await page.keyboard.press("ControlOrMeta+Shift+l");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   }
