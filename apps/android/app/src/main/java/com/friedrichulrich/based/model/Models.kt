@@ -53,6 +53,8 @@ inline fun <reified T> read(value: JsonElement?): T? =
     val spot: List<Int>? = null, val moves: Boolean? = null,
     /** A conversation: how its last message begins, and small signs beside the time. */
     val preview: String? = null, val marks: List<String>? = null,
+    /** Its address on GitHub. */
+    val link: String? = null,
 )
 
 @Serializable data class Section(
@@ -184,6 +186,8 @@ object TickReader : KSerializer<Tick> {
 @Serializable data class PageModel(
     val page: String, val title: String, val icon: String? = null, val iconImage: String? = null, val detail: String? = null, val cover: String? = null,
     val readOnly: Boolean? = null, val links: List<RowModel>, val linksTitle: String? = null, val focus: Focus? = null, val find: Int? = null,
+    /** Why the page can only be read, and the way out. */
+    val notes: List<Note>? = null,
 ) {
     @Serializable data class Focus(val at: String, val rev: Double)
 }
@@ -194,7 +198,7 @@ object TickReader : KSerializer<Tick> {
     val color: String? = null, val box: String? = null, val boxColor: String? = null, val thing: Thing? = null,
 ) {
     @Serializable data class Run(val t: String, val m: String? = null, val color: String? = null, val link: String? = null, val atom: Boolean? = null)
-    @Serializable data class Thing(val title: String, val detail: String? = null, val lead: Lead? = null, val image: String? = null, val divider: Boolean? = null, val link: String? = null)
+    @Serializable data class Thing(val title: String, val detail: String? = null, val lead: Lead? = null, val image: String? = null, val divider: Boolean? = null, val link: String? = null, val table: Boolean? = null, val card: ThingCard? = null)
     val text: String get() = if (thing != null) "\uFFFC" else runs.orEmpty().joinToString("") { it.t }
 }
 @Serializable data class PageSuggestion(val id: String, val title: String, val detail: String? = null, val lead: Lead? = null)
@@ -202,7 +206,9 @@ object TickReader : KSerializer<Tick> {
 /** From line `at` on, `gone` lines go and `lines` come. `ack` is the last edit of ours it contains. */
 @Serializable data class PagePatch(
     val page: String, val feed: String, val rev: Int, val ack: Int, val first: Boolean? = null, val at: Int, val gone: Int,
-    val lines: List<PageLine>, val caret: Caret? = null, val suggest: List<PageSuggestion>? = null,
+    val lines: List<PageLine>, val caret: Caret? = null, val suggest: List<PageSuggestion>? = null, val begin: String? = null,
+    /** Tables that changed, and the cell where writing goes on. */
+    val tables: List<PageTablePatch>? = null, val cell: PageCell? = null,
 ) {
     @Serializable data class Caret(val from: Int, val to: Int)
 }

@@ -51,8 +51,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /** So much goes through the bridge at once. */
-private const val PIECE = 3 shl 20
-private class Fault(message: String) : Exception(message)
+internal const val PIECE = 3 shl 20
+internal class Fault(message: String) : Exception(message)
 
 /** A photo from the library, one just taken, or a file, for a form (apps/web/src/mobile/nativeForm.ts, `attach`). It goes to
  *  the workspace piece by piece. How large it may be and what becomes of it is decided there. */
@@ -150,12 +150,12 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
 }
 
 /** What a file is called and how large it is, 0 when its app doesn't say. */
-private fun facts(context: Context, uri: Uri): Pair<String, Long> = runCatching {
+internal fun facts(context: Context, uri: Uri): Pair<String, Long> = runCatching {
     context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) Routes.fileName(it.getString(0) ?: "File") to it.getLong(1) else null }
 }.getOrNull() ?: ("File" to 0L)
 
 /** Fills the piece as far as there is something, because a stream may give less at once. */
-private fun InputStream.fill(piece: ByteArray): Int {
+internal fun InputStream.fill(piece: ByteArray): Int {
     var count = 0
     while (count < piece.size) { val more = read(piece, count, piece.size - count); if (more < 0) break; count += more }
     return count

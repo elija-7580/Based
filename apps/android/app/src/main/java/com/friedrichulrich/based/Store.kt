@@ -18,6 +18,7 @@ import com.friedrichulrich.based.model.ComposeModel
 import com.friedrichulrich.based.model.ConnectedModel
 import com.friedrichulrich.based.model.FieldsModel
 import com.friedrichulrich.based.model.FormModel
+import com.friedrichulrich.based.model.GithubModel
 import com.friedrichulrich.based.model.HomeModel
 import com.friedrichulrich.based.model.InboxModel
 import com.friedrichulrich.based.model.ListModel
@@ -47,7 +48,7 @@ import kotlinx.serialization.json.JsonNull
 
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, github, talk }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable
@@ -140,6 +141,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.fields -> (read<FieldsModel>(value) ?: return empty).let { doc(it.page).fields = it }
             Part.run -> (read<RunLinkModel>(value) ?: return empty).let { doc(it.page).run = it }
             Part.subtasks -> (read<SubtasksModel>(value) ?: return empty).let { doc(it.page).subtasks = it }
+            Part.github -> (read<GithubModel>(value) ?: return empty).let { doc(it.page).github = it }
             Part.talk -> (read<TalkModel>(value) ?: return empty).let { doc(it.page).talk = it }
             Part.form -> { form = read(value); return empty || form != null }
             Part.compose -> { compose = read(value); return empty || compose != null }

@@ -109,6 +109,10 @@ const ANDROID = {
   "underline": "=underline", "strikethrough": "=strike",
   "increase.indent": "=indent", "decrease.indent": "=outdent", "arrow.uturn.forward": "M20 12a8 8 0 1 1-2.3-5.6M20 4.5v4h-4",
   "keyboard.chevron.compact.down": "M3 4h18v11H3zM7 8h.01M12 8h.01M17 8h.01M8 11.500h8M9.500 18.500l2.500 2.500 2.500-2.500", "sparkles": "M11 4l1.800 5.200L18 11l-5.200 1.800L11 18l-1.800-5.200L4 11l5.200-1.800zM19 16v5M16.500 18.500h5",
+  // Was zwischen dem Text einer Seite steht: Dateien, Ton, Film, eingebettete Seiten.
+  "doc": PAGE, "film": BOX + "M8 5v14M16 5v14M4 9.500h4M4 14.500h4M16 9.500h4M16 14.500h4", "globe": RING + "M3 12h18M12 3c2.500 2.500 3.500 5.500 3.500 9s-1 6.500-3.500 9c-2.500-2.500-3.500-5.500-3.500-9s1-6.500 3.500-9z",
+  "pause": "M8.500 6v12M15.500 6v12", "play": "M8 5.500l10.500 6.500L8 18.500z", "play.rectangle": BOX + "M10.500 9.500l4 2.500-4 2.500z", "square.dashed": "M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4M4 11v2M20 11v2M11 4h2M11 20h2",
+  "waveform": "M4 10v4M8 7v10M12 4v16M16 8v8M20 10v4",
   "number": "M9 4L7 20M17 4l-2 16M4.500 9h16M3.500 15h16", "tag": "M4 4h8l8.500 8.500-8 8L4 12zM8 8h.01", "function": "M15 5.500c-.5-1-1.200-1.500-2.200-1.500C9.500 4 10 9 9.500 13s-1 7-4 7M6.500 10h7M15 13l5 6M20 13l-5 6",
 };
 

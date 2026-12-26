@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.friedrichulrich.based.model.FieldsModel
+import com.friedrichulrich.based.model.GithubModel
+import com.friedrichulrich.based.model.PageCell
 import com.friedrichulrich.based.model.PageLine
 import com.friedrichulrich.based.model.PageModel
 import com.friedrichulrich.based.model.PagePatch
@@ -23,6 +25,7 @@ class PageDoc(val id: String) {
     var fields by mutableStateOf<FieldsModel?>(null)
     var run by mutableStateOf<RunLinkModel?>(null)
     var subtasks by mutableStateOf<SubtasksModel?>(null)
+    var github by mutableStateOf<GithubModel?>(null)
     var talk by mutableStateOf<TalkModel?>(null)
     var suggest by mutableStateOf<List<PageSuggestion>>(emptyList()); private set
     /** A comment that was written and not sent. */
@@ -40,6 +43,15 @@ class PageDoc(val id: String) {
     /** Lines that changed since the field took over the last state: from, and to without it. */
     var changed: IntRange? = null; private set
     var textChanged: (() -> Unit)? = null
+    /** A block that was just made and asks for something: its file, its address. */
+    var begin: String? = null
+    /** What stands in the tables of the page, by block. */
+    val tables = HashMap<String, TableSheet>()
+    var tablesChanged: ((ids: List<String>, next: PageCell?) -> Unit)? = null
+    /** How high the cards and tables were when they were last seen, by block. The text keeps that much room for them. */
+    val heights = HashMap<String, Int>()
+    /** The width and the text size those hold for. */
+    var measured = ""
     private var seq = 0
 
     /** Everything we sent is in what the workspace says now. */
@@ -54,11 +66,14 @@ class PageDoc(val id: String) {
             changed = null
         }
         if (patch.feed != feed || patch.at < 0 || patch.gone < 0 || patch.at + patch.gone > lines.size) return false
+        val sheets = patch.tables.orEmpty()
+        if (!sheets.all { TableSheet.fits(it, tables[it.id]?.rows?.size ?: 0) }) return false
         lines = lines.subList(0, patch.at) + patch.lines + lines.subList(patch.at + patch.gone, lines.size)
         rev = patch.rev
         ack = patch.ack
         caret = patch.caret
         patch.suggest?.let { suggest = it }
+        patch.begin?.let { begin = it }
         val to = patch.at + patch.lines.size
         val old = changed
         changed = when {
@@ -71,6 +86,8 @@ class PageDoc(val id: String) {
                 minOf(old.first, patch.at) until maxOf(end, to)
             }
         }
+        sheets.forEach { tables.getOrPut(it.id) { TableSheet(it.id) }.take(it) }
+        if (tables.isNotEmpty()) tablesChanged?.invoke(sheets.map { it.id }, patch.cell)
         textChanged?.invoke()
         return true
     }

@@ -111,9 +111,10 @@ class RunSpan(val look: BlockLook, val marks: String, val color: String, val lin
     }
 }
 
-/** Keeps the room for a block without words and draws it. */
-class ThingSpan(val thing: PageLine.Thing, val look: BlockLook, private val ink: PageInk, private val room: () -> Int, private val picture: (String) -> Bitmap?) : ReplacementSpan() {
-    init { if (Build.VERSION.SDK_INT >= 29) contentDescription = listOfNotNull(thing.title, thing.detail).joinToString(", ") }
+/** Keeps the room for a block without words and draws it. A card or a table lies over its room as a view of its own (PageThings.kt), `high` says how much that needs. */
+class ThingSpan(val thing: PageLine.Thing, val look: BlockLook, private val ink: PageInk, private val room: () -> Int, private val high: (String) -> Int?, private val picture: (String) -> Bitmap?) : ReplacementSpan() {
+    private val over = thing.card != null || thing.table == true
+    init { if (Build.VERSION.SDK_INT >= 29 && !over) contentDescription = listOfNotNull(thing.title, thing.detail).joinToString(", ") }
     private val width: Float get() = max(ink.dp(40), room() - ink.dp(look.indent) - 1)
 
     /** A picture in a column of this width. Small ones stay small, as in the browser. */
@@ -122,7 +123,8 @@ class ThingSpan(val thing: PageLine.Thing, val look: BlockLook, private val ink:
         val by = minOf(ink.dp(1), width / image.width, ink.dp(520) / image.height)
         return image.width * by to image.height * by
     }
-    private val height: Float get() = when {
+    val height: Float get() = when {
+        over -> high(look.id)?.toFloat() ?: ink.dp(64)
         thing.divider == true -> ink.dp(20)
         thing.image != null -> size(picture(thing.image)).second + if (thing.detail == null) 0f else ink.sp(26f)
         thing.lead != null && thing.detail == null -> max(ink.dp(40), ink.sp(30f))
@@ -135,6 +137,7 @@ class ThingSpan(val thing: PageLine.Thing, val look: BlockLook, private val ink:
     }
 
     override fun draw(canvas: Canvas, text: CharSequence?, start: Int, end: Int, x: Float, top: Int, y: Int, bottom: Int, paint: Paint) {
+        if (over) return
         val area = RectF(x, y - height, x + width, y.toFloat())
         val brush = Paint(Paint.ANTI_ALIAS_FLAG)
         when {
