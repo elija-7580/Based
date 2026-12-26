@@ -31,19 +31,20 @@ export function noteDraft(lasting: boolean) {
 }
 
 const files = indexedDBKV("based-phone-file-v1");
-interface Slot { bytes: ArrayBuffer; name: string; type: string }
+/** `mark`: dieselbe Marke wie am Entwurf. So bekommt eine andere Notiz die Datei nicht. Ältere Einträge haben keine. */
+interface Slot { bytes: ArrayBuffer; name: string; type: string; mark?: string }
 // Nacheinander: Ein Löschen darf die Datei nicht überholen, die davor noch geschrieben wird.
 let last: Promise<unknown> = Promise.resolve();
 const next = <T>(run: () => Promise<T>): Promise<T> => { const done = last.then(run, run); last = done.catch(() => undefined); return done; };
 
 /** `false`: Die Datei liegt nur im Arbeitsspeicher. */
-export const keepFile = (file: File): Promise<boolean> => next(async () => {
+export const keepFile = (file: File, mark?: string): Promise<boolean> => next(async () => {
   const device = key();
   if (!device) return false;
-  try { await files.set(device, { bytes: await file.arrayBuffer(), name: file.name, type: file.type } satisfies Slot); return true; } catch { return false; }
+  try { await files.set(device, { bytes: await file.arrayBuffer(), name: file.name, type: file.type, ...(mark ? { mark } : {}) } satisfies Slot); return true; } catch { return false; }
 });
-export const keptFile = (): Promise<File | undefined> => next(async () => {
+export const keptFile = (): Promise<{ file: File; mark: string | undefined } | undefined> => next(async () => {
   const device = key(), slot = device ? await files.get(device).catch(() => undefined) as Slot | undefined : undefined;
-  return slot?.bytes ? new File([slot.bytes], slot.name, { type: slot.type }) : undefined;
+  return slot?.bytes ? { file: new File([slot.bytes], slot.name, { type: slot.type }), mark: slot.mark } : undefined;
 });
 export const dropFile = (): Promise<void> => next(async () => { const device = key(); if (device) await files.delete(device).catch(() => undefined); });

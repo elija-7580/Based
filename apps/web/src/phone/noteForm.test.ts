@@ -14,6 +14,7 @@ it("lässt erst speichern, wenn etwas da ist: Text oder Datei", () => {
   expect(form({ text: "Milk" }).save).toEqual({ label: "Save" });
   const file = new File(["x"], "a.txt");
   expect(form({ file }).save).toEqual({ label: "Save" });
+  expect(form({ text: "Milk", fetching: true }).save, "die Datei dieser Notiz kommt noch").toEqual({ label: "Save", disabled: true });
   expect(ids({ file })).toEqual(["text", "file", "remove", "record"]);
   expect(items({ busyVoice: true }).find((i) => i.id === "record")).toMatchObject({ disabled: true });
 });

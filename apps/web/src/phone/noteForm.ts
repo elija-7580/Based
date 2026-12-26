@@ -11,7 +11,7 @@ import { filing } from "./filing.js";
 type Items = NativeForm["sections"][number]["items"];
 export interface NoteView {
   panel: "text" | "saving" | "discard" | "retry" | "error" | "saved" | "queue";
-  text: string; file: File | undefined; /** Gerade läuft schon eine Aufnahme. */ busyVoice: boolean;
+  text: string; file: File | undefined; /** Die Datei dieser Notiz wird noch vom Gerät geholt; bis dahin lässt sie sich nicht sichern. */ fetching?: boolean; /** Gerade läuft schon eine Aufnahme. */ busyVoice: boolean;
   /** Gespeichert wird eine Aufnahme, keine getippte Notiz. */ voice: boolean;
   persistent: boolean; temporary: boolean; error: string; queueTitle: string; truncated: boolean;
   /** Die eben gespeicherte Notiz, sobald sie in der Inbox steht. */ saved: NotificationData | undefined; /** Was sich im Blatt „gespeichert“ anhören lässt. */ sound: boolean;
@@ -37,7 +37,7 @@ export function noteForm(v: NoteView): NativeForm {
   const alarm: NativeForm["sections"] = v.temporary && v.panel !== "text" ? [{ id: "temporary", items: [{ kind: "words", id: "temporary", label: "Temporary storage. Notes may disappear on reload.", tone: "danger" }] }] : [];
   if (v.panel === "text" || (v.panel === "saving" && !v.voice)) {
     return {
-      id: "quick-note", title: v.persistent ? "Quick note" : "Temporary note", close: "Close", save: { label: "Save", ...(v.text.trim() || v.file ? {} : { disabled: true as const }) }, ...(v.panel === "saving" ? { busy: true as const } : {}),
+      id: "quick-note", title: v.persistent ? "Quick note" : "Temporary note", close: "Close", save: { label: "Save", ...((v.text.trim() || v.file) && !v.fetching ? {} : { disabled: true as const }) }, ...(v.panel === "saving" ? { busy: true as const } : {}),
       sections: [
         { id: "note", items: [{ kind: "text", id: "text", label: "Note", placeholder: "Write a note…", value: v.text, long: true, focus: true }] },
         { id: "more", items: [
