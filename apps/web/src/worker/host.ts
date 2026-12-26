@@ -264,7 +264,7 @@ export class StoreHost {
    * WebKit merkt sich einen gescheiterten Import allerdings bis zum Neuladen, darum rät die Meldung unten dazu.
    */
   loadFeatures(): Promise<Features> {
-    return (this.featuresLoad ??= import("./features.js").then((f) => {
+    return (this.featuresLoad ??= this.importFeatures().then((f) => {
       this.features = f;
       const missed = this.missed.splice(0);
       for (const note of missed) note();
@@ -275,6 +275,24 @@ export class StoreHost {
       this.featuresLoad = undefined;
       throw e;
     }));
+  }
+
+  /**
+   * Vor einem Fehlschlag kurz warten und selbst noch einmal versuchen: WebKit bricht beim Neuladen alles ab, was noch lädt,
+   * und wartende Anfragen meldeten der gehenden Seite Fehler, obwohl nichts fehlt. Einen Aussetzer im Netz überbrückt es
+   * auch. Die Pausen gelten je Worker nur einmal: Ohne Netz soll danach nicht jede Eingabe auf sie warten.
+   */
+  private featurePauses = [250, 1000];
+  private async importFeatures(): Promise<Features> {
+    for (;;) {
+      try {
+        return await import("./features.js");
+      } catch (e) {
+        const pause = this.featurePauses.shift();
+        if (pause === undefined || this.stopped) throw e;
+        await new Promise((r) => setTimeout(r, pause));
+      }
+    }
   }
 
   private get f(): Features {
