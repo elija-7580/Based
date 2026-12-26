@@ -19,6 +19,7 @@ import com.friedrichulrich.based.model.ComposeModel
 import com.friedrichulrich.based.model.ConnectedModel
 import com.friedrichulrich.based.model.FieldsModel
 import com.friedrichulrich.based.model.FormModel
+import com.friedrichulrich.based.model.FrameModel
 import com.friedrichulrich.based.model.GithubModel
 import com.friedrichulrich.based.model.GraphModel
 import com.friedrichulrich.based.model.GraphNet
@@ -54,7 +55,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, github, talk, graph, net, board, objects, start }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, github, talk, graph, net, board, objects, frame, start }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable
@@ -129,6 +130,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     var graph by mutableStateOf<GraphModel?>(null); private set
     var net by mutableStateOf<GraphNet?>(null); private set
     val turns = Turns()
+    /** Where the page of an open artifact lies. */
+    var frame: FrameModel? = null; private set
     /** What agents asked for in their answers, by answer. */
     var asked by mutableStateOf<Map<String, AskedModel>>(emptyMap()); private set
     /** Conversations by id, and what they are linked to by the id under which that arrives. */
@@ -207,6 +210,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.waiting -> { waiting = read(value); return empty || waiting != null }
             Part.request -> { request = read(value); return empty || request != null }
             Part.ask -> { ask = read(value); return empty || ask != null }
+            Part.frame -> { frame = read(value); return empty || frame != null }
             Part.start -> {
                 val next = read<StartModel>(value)?.takeIf { model -> model.steps.any { it.id == model.at } }
                 next?.steps?.forEach { startSteps[it.id] = it }
@@ -218,7 +222,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     }
 
     /** A page that loads again starts from nothing: no sheet may stay that nobody answers. */
-    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; dating = null; asked = emptyMap(); gone = emptyMap(); listAt = null; unsent.clear() }
+    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; frame = null; dating = null; asked = emptyMap(); gone = emptyMap(); listAt = null; unsent.clear() }
 
     /** The first start needs no bars and outlives them. Only a page that loads anew ends it. */
     fun endStart() { start = null }

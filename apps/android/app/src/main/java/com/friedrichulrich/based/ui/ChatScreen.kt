@@ -120,7 +120,7 @@ fun ChatScreen(shell: Shell, name: String) {
     LaunchedEffect(turns.chat) { follows = true; speaker.stop() }
     LaunchedEffect(turns.beat, turns.chat) { if (follows) toEnd(false) }
     LaunchedEffect(model?.approval?.key) { if (model?.approval != null) toEnd(true) }
-    LaunchedEffect(store.asked.size) { if (follows && store.asked.isNotEmpty()) toEnd(true) }
+    LaunchedEffect(store.asked.values.sumOf { 1 + (it.waits ?: 0) }) { if (follows && store.asked.isNotEmpty()) toEnd(true) }
     LaunchedEffect(model?.focus) {
         val focus = model?.focus ?: return@LaunchedEffect
         delay(250)
@@ -368,16 +368,17 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
     var from by remember { mutableStateOf(field.draft) }
     val focus = remember { FocusRequester() }
     val manager = LocalFocusManager.current
+    val typed = { text: String, cursor: Int -> store.act(Part.chat, "type", text, cursor) }
     // Also with the same number: back from another screen the workspace counts from the start again.
     LaunchedEffect(field.draft) {
         val next = field.draft
         if (next == from) return@LaunchedEffect
         // Put in while one is writing ("Edit message", a command): the hand goes on from there.
         if (from.id == next.id && from.rev != next.rev && next.text.isNotEmpty()) runCatching { focus.requestFocus() }
+        val same = from.id == next.id
         from = next
-        draft.put(next.text)
+        if (same) draft.follow(next.text, typed = typed) else draft.put(next.text)
     }
-    val typed = { text: String, cursor: Int -> store.act(Part.chat, "type", text, cursor) }
     Column(Modifier.background(palette.ground).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
         if (field.suggest.isNotEmpty()) Column(Modifier.heightIn(max = 260.dp).card().verticalScroll(rememberScrollState()).semantics { testTag = "chat-suggestions" }) {
             field.suggest.forEach { row -> RowLine(row, Modifier.press { store.tap(Part.chat, row) }.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp)) }
@@ -407,7 +408,7 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
                     Box(Modifier.size(36.dp).background(palette.text, CircleShape), Alignment.Center) { SignView("stop.fill", size = 17.dp, color = palette.ground) }
                 } else Box(Modifier.semantics { testTag = "chat-send" }) {
                     SendButton(!draft.empty && field.send && field.write, label = if (field.running == true) "Queue message" else "Send") {
-                        store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "send", draft.text); manager.clearFocus(); sent()
+                        if (draft.send()) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.chat, "send", draft.text); manager.clearFocus(); sent() }
                     }
                 }
             }
