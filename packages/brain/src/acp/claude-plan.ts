@@ -36,7 +36,7 @@ export function claudePlanStatus(input: { agentEnabled: boolean; path: string | 
   if (!input.npx) return { ...base, ready: false, summary: "Node.js (npx) is needed to start Claude Code for Based.", fix: undefined };
   if (!input.cwd) return { ...base, ready: false, summary: "Claude Code is logged in, but the server has no folder for agents. Start based-server with --coding-root <folder>.", fix: undefined };
   // `claude --version` sagt „2.1.0 (Claude Code)“: Der Name steht schon da.
-  const version = input.version?.replace(/\s*\(.*\)$/, "");
+  const version = input.version?.replace(/\s*\(Claude Code\)$/i, "");
   return { ...base, ready: true, summary: `Logged in through Claude Code${version ? ` (${version})` : ""}.`, fix: undefined };
 }
 

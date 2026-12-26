@@ -49,6 +49,16 @@ describe("describeChart", () => {
     const { marks } = describeChart(data("pie", [point("a", Number.MAX_VALUE), point("b", Number.MAX_VALUE)]));
     expect(Number.isFinite(marks.reduce((sum, m) => sum + m.value, 0) * 1.3)).toBe(true);
   });
+  it("sehr große Werte behalten ihr Verhältnis", () => {
+    const [a, b] = describeChart(data("bar", [point("a", 1e300), point("b", 1e301)])).marks;
+    expect(b!.value / a!.value).toBeCloseTo(10, 6);
+    expect(describeChart(data("bar", [point("a", 3)])).marks[0]!.value).toBe(3);
+  });
+  it("ein Wert, der keine Zahl ist, nimmt den anderen nicht die Summe", () => {
+    const d = describeChart(data("donut", [point("a", NaN), point("b", 5)]));
+    expect(d).toMatchObject({ total: "5", marks: [{ value: 0 }, { value: 5 }] });
+    expect(d.note).toBeUndefined();
+  });
   it("ein Kreis ohne Wert über null nennt seine wahre Summe und sagt, warum er leer ist", () => {
     const d = describeChart(data("donut", [point("a", 0), point("b", -3)]));
     expect(d.total).toBe("0");
