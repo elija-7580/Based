@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798279211348.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798281465317.json
 
-BUILD SUCCESSFUL in 23s
+BUILD SUCCESSFUL in 16s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -90,40 +90,79 @@ Performing Streamed Install
 Success
 Night mode: no
 == firstStart (light)
+== start (light)
 == walk (light)
 == views (light)
+== lanes (light)
+== drawnViews (light)
 == page (light)
-== row (light)
-== calendar (light)
-== mail (light)
-FAILED: mail (light)
+== things (light)
+FAILED: things (light)
 
 com.friedrichulrich.based.BasedUITest:
-Error in mail(com.friedrichulrich.based.BasedUITest):
+Error in things(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-Missing: the options of the list
-Missing: Select
-Nothing can be chosen
-Missing: mail 1
-Missing: mail 2
-The choice does not count
-Missing: Mark read
+No new row
+Missing: Cancel
+Missing: Cancel
+Missing: the title
+Missing: Cancel
+Missing: back
+Missing: the search
+Missing: Weekly sync
+Missing: the empty notes
+No keyboard for the notes
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 150.833
+Time: 252.855
 There was 1 failure:
-1) mail(com.friedrichulrich.based.BasedUITest)
+1) things(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
-Missing: the options of the list
-Missing: Select
-Nothing can be chosen
-Missing: mail 1
-Missing: mail 2
-The choice does not count
-Missing: Mark read
+No new row
+Missing: Cancel
+Missing: Cancel
+Missing: the title
+Missing: Cancel
+Missing: back
+Missing: the search
+Missing: Weekly sync
+Missing: the empty notes
+No keyboard for the notes
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== row (light)
+== calendar (light)
+== mail (light)
+== mailWriting (light)
+FAILED: mailWriting (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in mailWriting(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Bold is not on
+Missing: Link
+No question for the address
+Missing: Done
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 97.946
+There was 1 failure:
+1) mailWriting(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Bold is not on
+Missing: Link
+No question for the address
+Missing: Done
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
@@ -131,28 +170,47 @@ Missing: Mark read
 FAILURES!!!
 Tests run: 1,  Failures: 1
 == requests (light)
-FAILED: requests (light)
+== chat (light)
+== panel (light)
+== note (light)
+FAILED: note (light)
 
 com.friedrichulrich.based.BasedUITest:
-Error in requests(com.friedrichulrich.based.BasedUITest):
+Error in note(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-A request is still open
+Missing: the file
+The file did not arrive
+Missing: Close
+Missing: the microphone
+Missing: Type an idea
+No sheet for the note
+The note was lost
+Missing: Save
+The note was not saved
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 63.394
+Time: 143.677
 There was 1 failure:
-1) requests(com.friedrichulrich.based.BasedUITest)
+1) note(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
-A request is still open
+Missing: the file
+The file did not arrive
+Missing: Close
+Missing: the microphone
+Missing: Type an idea
+No sheet for the note
+The note was lost
+Missing: Save
+The note was not saved
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 FAILURES!!!
 Tests run: 1,  Failures: 1
-== chat (light)
-== panel (light)
+== graph (light)
+== board (light)
 == looks (light)
