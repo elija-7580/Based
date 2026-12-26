@@ -46,7 +46,7 @@ export class CodingClient {
     if (signal) init.signal = signal;
     const res = await this.fetcher(this.base + path, init);
     const data = (await res.json().catch(() => undefined)) as { error?: string } | undefined;
-    if (!res.ok && !(res.status === 502 && path === "/coding/sessions")) throw new CodingAPIError(res.status, data?.error ?? "");
+    if (!res.ok && !(res.status === 502 && (path === "/coding/sessions" || path === "/coding/worktrees"))) throw new CodingAPIError(res.status, data?.error ?? "");
     return data as T;
   }
 
@@ -59,8 +59,14 @@ export class CodingClient {
   }
 
   /** Neue Sitzung; schlägt der Start fehl, kommt die Sitzung mit `state: "failed"` und `error` zurück. */
-  create(input: { account?: string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
-    return this.request("POST", "/coding/sessions", input);
+  changes(id:string):Promise<{branch?:string;base:string;diff:string}> {
+    return this.request("GET","/coding/sessions/"+encodeURIComponent(id)+"/changes");
+  }
+  async removeWorktree(id:string) {
+    await this.request("DELETE","/coding/sessions/"+encodeURIComponent(id)+"/changes");
+  }
+  create(input: { worktree?:boolean; account?: string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string; effort?: ComputeLevel; model?: string; thinking?: string; purpose?: "chat" | "coding"; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
+    return this.request("POST", input.worktree?"/coding/worktrees":"/coding/sessions", input);
   }
 
   /** Modelle und Denkstufen, die ein Abo-Agent („codex“, „claude“) mit der Anmeldung dort anbietet. */

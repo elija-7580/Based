@@ -97,7 +97,7 @@ export class CodingModel {
     if (id) void this.runEvents(id);
   }
 
-  async create(input: { account?:string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string }): Promise<CodingSessionView | undefined> {
+  async create(input: { worktree?:boolean; account?:string; agent: string; cwd: string; mode?: string; resume?: string; handoffFrom?: string }): Promise<CodingSessionView | undefined> {
     const s = await this.guard(() => this.client.create(input));
     if (!s) return undefined;
     await this.refreshSessions();

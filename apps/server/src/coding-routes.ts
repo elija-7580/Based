@@ -6,6 +6,7 @@ import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, readCliT
 import { stat } from "node:fs/promises";
 import type { CliSession } from "@based/brain";
 import type { Logger } from "./log.js";
+import { registerSessionGit } from "./session-git.js";
 import { registerHerdr } from "./herdr.js";
 import { registerPrograms } from "./agent-programs.js";
 import { ResetQueue } from "./runtime-resume.js";
@@ -63,6 +64,7 @@ function waitParam(url: URL, max: number): number {
 
 export function registerCodingRoutes(router: Router, coding: CodingSessions, log: Logger, longPollMs = CODING_LONG_POLL_MS, host?: CodingHost) {
   const profiles=host && registerAccounts(router,coding,host);
+  registerSessionGit(router,coding);
   if(profiles)registerHerdr(router,coding,profiles);
   if(profiles && host)registerPrograms(router,coding,host,profiles.root);
   const resets=profiles && new ResetQueue(coding, profiles.root, message => log.warning(message));

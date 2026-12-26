@@ -26,7 +26,8 @@ import { codingModelFor, useCodingConnection } from "./connection.js";
 import type { CodingModel } from "./model.js";
 import "./coding.css";
 import { useAccounts, runtimeRequest } from "./Accounts.js";
-import { BasedButton, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
+import { Changes } from "./Changes.js";
+import { BasedButton, BasedCheck, BasedPicker, BasedSwitcher } from "@based/ui/astryx";
 
 type Pane = "sessions" | "history" | "setup";
 
@@ -138,7 +139,7 @@ function Sessions({ model }: { model: CodingModel }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
   const current = s.sessions.find((x) => x.id === s.selected);
   // BSD-314: Transkript oder echtes Terminal im Arbeitsordner der Sitzung
-  const [view, setView] = useState<"transcript" | "terminal">("transcript");
+  const [view, setView] = useState<"transcript" | "terminal" | "changes">("transcript");
   const running = current?.state === "running";
   return (
     <HStack gap={4} vAlign="start" className="coding-split">
@@ -164,9 +165,9 @@ function Sessions({ model }: { model: CodingModel }) {
               <SwitchAgent key={current.id} model={model} from={current.id} cwd={current.cwd} />
               <Button variant="ghost" onClick={() => void model.close(current.id)} isDisabled={current.state === "closed"} label="End session" />
             </HStack>
-            <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal")}
-              items={[{ id: "transcript", label: "Transcript" }, { id: "terminal", label: "Terminal" }]} />
-            {view === "terminal" ? <Suspense fallback={<Text type="supporting">Loading terminal…</Text>}><TerminalView model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
+            <BasedSwitcher label="Console view" value={view} onChange={(v) => setView(v as "transcript" | "terminal" | "changes")}
+              items={[{ id: "transcript", label: "Transcript" }, { id: "terminal", label: "Terminal" },{ id:"changes",label:"Changes" }]} />
+            {view==="changes" ? <Changes key={current.id} session={current} model={model}/> : view === "terminal" ? <Suspense fallback={<Text type="supporting">Loading terminal…</Text>}><TerminalView model={model} sessionId={current.id} /></Suspense> : <Console items={s.items} running={running} />}
             <Composer key={current.id} model={model} session={current} />
           </>
         )}
@@ -190,13 +191,14 @@ function NewSession({ model }: { model: CodingModel }) {
   const [cwd, setCwd] = useState("");
   const [busy, setBusy] = useState(false);
   const chosen = agent ?? s.agents[0]?.id;
+  const [worktree,isolate]=useState(false);
   const [account,setAccount]=useState<string>();
-  const accounts=useAccounts(model.client.opts).filter(a=>a.provider===chosen&&!a.disconnected);
+  const accounts=useAccounts(model.client?.opts).filter(a=>a.provider===chosen&&!a.disconnected);
   const selected=accounts.find(a=>a.id===account);
   const start = async () => {
     if (!chosen || !cwd.trim()) return;
     setBusy(true);
-    await model.create({ agent: chosen, cwd: cwd.trim(), ...(selected && !selected.original && {account:selected.id}) });
+    await model.create({ agent: chosen, cwd: cwd.trim(), ...(worktree&&{worktree}), ...(selected && !selected.original && {account:selected.id}) });
     setBusy(false);
   };
   return (
@@ -205,6 +207,7 @@ function NewSession({ model }: { model: CodingModel }) {
         <Selector label="Agent" value={chosen ?? ""} width="100%" options={s.agents.map((a) => ({ value: a.id, label: a.name, icon: <ModelLogo model={a.id} fallback={<Icon name="terminal" size={16} />} /> }))} onChange={(v) => v && setAgent(v)} />
         {accounts.some(a=>!a.original)?<BasedPicker label="Account" value={selected?.id??chosen??""} options={accounts.map(a=>({id:a.id,label:a.name}))} onChange={setAccount}/>:null}
         <TextInput label="Folder on the server" placeholder="/home/me/code/project" value={cwd} onChange={setCwd} onEnter={() => void start()} />
+        <BasedCheck label="Use a separate Git worktree" checked={worktree} onChange={isolate}/>
         <Button variant="primary" onClick={() => void start()} isDisabled={busy || !chosen || !cwd.trim()} data-testid="coding-start" label={busy ? "Starting…" : "Start session"} />
       </VStack>
     </Card>
@@ -213,7 +216,7 @@ function NewSession({ model }: { model: CodingModel }) {
 
 function SwitchAgent({ model, from, cwd }: { model: CodingModel; from: string; cwd: string }) {
   const s = useSyncExternalStore(model.subscribe, model.getState);
-  const accounts=useAccounts(model.client.opts);
+  const accounts=useAccounts(model.client?.opts);
   const session=s.sessions.find(x=>x.id===from);
   const [note,setNote]=useState("");
   const [busy,wait]=useState(false);

@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -407,4 +407,30 @@ test("BSD-315: #coding auf dem Handy (390 × 844)", async ({ page, browserName }
   }
   await allow.click();
   await expect(page.getByTestId("coding-inbox")).toHaveCount(0);
+});
+
+test("owner can start a separate Git worktree, review its diff and remove only when clean",async({request})=>{
+  const dir=mkdtempSync(join(root,"repo-"));
+  function git(...args:string[]){
+    execFileSync("git",["-c","user.name=Test","-c","user.email=test@example.invalid","-c","core.hooksPath=/dev/null",...args],{cwd:dir});
+  }
+  git("init","-q");
+  writeFileSync(join(dir,"text"),"before\n");
+  git("add","text");git("commit","-qm","fixture");
+  const headers={Authorization:"Bearer "+TOKEN};
+  const url=serverURL+"/coding/worktrees";
+  expect((await request.post(url,{data:{agent:"fake",cwd:dir}})).ok()).toBe(false);
+  const started=await request.post(url,{headers,data:{agent:"fake",cwd:dir}});
+  expect(started.status()).toBe(201);
+  const session=await started.json();
+  const api=serverURL+"/coding/sessions/"+session.id;
+  expect(session.cwd).not.toBe(dir);
+  writeFileSync(join(session.cwd,"text"),"after\n");
+  expect(readFileSync(join(dir,"text"),"utf8")).toBe("before\n");
+  expect((await (await request.get(api+"/changes",{headers})).json()).diff).toContain("+after");
+  expect((await request.delete(api+"/changes",{headers})).status()).toBe(409);
+  expect((await request.delete(api,{headers})).ok()).toBe(true);
+  expect((await request.delete(api+"/changes",{headers})).status()).toBe(409);
+  writeFileSync(join(session.cwd,"text"),"before\n");
+  expect((await request.delete(api+"/changes",{headers})).ok()).toBe(true);
 });
