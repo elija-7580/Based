@@ -59,7 +59,7 @@ const relayBody = z.object({ message: z.unknown(), session: short.optional(), ve
 async function pass(reply: Response, limit: number, res: ServerResponse, signal: AbortSignal): Promise<undefined> {
   // Status und Kopfzeilen der Gegenseite stehen in einer ersten Zeile, der Rest ist ihr Körper: so bleiben ihre
   // Fehler von denen dieses Servers unterscheidbar, und ein Browser braucht keine weiteren CORS-Freigaben.
-  const head = { status: reply.status, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
+  const head = { status: reply.status, retryAfter: reply.headers.get("retry-after") ?? undefined, type: reply.headers.get("content-type") ?? undefined, session: reply.headers.get("mcp-session-id") ?? undefined };
   res.writeHead(200, { "Content-Type": "application/octet-stream", "Cache-Control": "no-store" });
   res.write(JSON.stringify(head) + "\n");
   let size = 0;
@@ -75,7 +75,7 @@ async function pass(reply: Response, limit: number, res: ServerResponse, signal:
   return undefined;
 }
 
-export function registerSharedAccounts(router: Router, shared: SharedAccounts, store: WorkspaceStore, manage: (caller: Caller<unknown> | undefined) => boolean) {
+export function registerSharedAccounts(router: Router, shared: SharedAccounts, store: WorkspaceStore, manage: (caller: Caller<unknown> | undefined) => boolean, owner: (caller: Caller<unknown> | undefined) => boolean) {
   const guarded = (f: () => RouteResult | Promise<RouteResult>) => async (): Promise<RouteResult> => {
     try { return await f(); }
     catch (e) {
@@ -93,28 +93,37 @@ export function registerSharedAccounts(router: Router, shared: SharedAccounts, s
     return r.data;
   };
   const denied = () => error("Sign in to your Based account on this device to share connections.", 403);
+  const notion = (url: string) => URL.canParse(url) && new URL(url).hostname === "mcp.notion.com";
+  const isNotion = (id: string) => shared.connections().some(c => c.id === id && notion(c.url));
   const removed = (ok: boolean) => (ok ? json({ ok: true }) : error("Nothing to remove.", 404));
 
   router.add("GET", "/connections/v1", ({ caller }) => {
     shared.prune(new Set(listConnections(store).map((c) => c.id)));
     // `drive`: dieser Server kann Google Drive führen (Dateiansicht und Einstellung für KI).
     // `kdrive`: `null` heißt, dieser Server kann es, es liegt aber keine Anmeldung da.
-    return json({ kdrive: shared.kDrive() ?? null, drive: true, manage: manage(caller), connections: shared.connections(), models: shared.models(), calendars: shared.calendars() });
+    return json({ kdrive: shared.kDrive() ?? null, drive: true, manage: manage(caller), connections: shared.connections().filter(row => owner(caller) || !notion(row.url)), models: shared.models(), calendars: shared.calendars() });
   });
 
   router.add("PUT", "/connections/v1/mcp/:id", ({ caller, params, body }) => guarded(() => {
     if (!manage(caller)) return denied();
     if (!ID.test(params.id!)) return error("Check the connection.", 400);
     const { url: address, ...grant } = parse(connectionBody, body);
+    if ((notion(address) || isNotion(params.id!)) && !owner(caller)) return denied();
     return json(shared.putConnection(params.id!, address, grant as Parameters<SharedAccounts["putConnection"]>[2], parse(accessField, body).access));
   })());
   router.add("PUT", "/connections/v1/mcp/:id/access", ({ caller, params, body }) => guarded(() =>
     (manage(caller) ? json(shared.setDriveAccess(params.id!, parse(accessBody, body).access)) : denied()))());
-  router.add("DELETE", "/connections/v1/mcp/:id", ({ params }) => removed(shared.removeConnection(params.id!)));
+  router.add("DELETE", "/connections/v1/mcp/:id", ({ params, caller }) => isNotion(params.id!) && !owner(caller) ? denied() : removed(shared.removeConnection(params.id!)));
 
-  router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res }) => guarded(async () => {
+  router.add("POST","/connections/v1/mcp/:id/proposals",({params,body,caller})=>guarded(()=>{
+    if (!owner(caller) || !isNotion(params.id!)) return denied();
+    const {key}=parse(z.object({key:z.string().uuid().optional()}),body);
+    return json(shared.notionProposals(params.id!,key));
+  })(),{bodyLimit:1024});
+  router.add("POST", "/connections/v1/mcp/:id/relay", ({ params, body, signal, res, caller }) => guarded(async () => {
     const row = shared.connections().find((c) => c.id === params.id);
     if (!row) return error("This connection is not on the server.", 404);
+    if (notion(row.url) && !owner(caller)) return denied();
     const { message, session, version } = parse(relayBody, body);
     let reply: Response;
     try {

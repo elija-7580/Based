@@ -15,12 +15,12 @@ import type { BootWait } from "./bootSteps.js";
 export interface SyncConfig {
   url: string;
   token: string;
-  /** BSD-220: Echtzeit-Text (Beta) – Seitentext über `/collab` (Yjs) abgleichen. Standard aus. */
+  /** BSD-220: Echtzeit-Text – Seitentext über `/collab` (Yjs) abgleichen. Fehlt = an (seit 26.12.2026), `false` = ausgeschaltet. */
   collab?: boolean;
 }
 
-/** Echtzeit-Text ist nur an, wenn ihn jemand eingeschaltet hat. */
-export const liveTextOn = (c: SyncConfig | undefined): boolean => !!c?.url && c.collab === true;
+/** Echtzeit-Text ist an, solange ihn niemand ausgeschaltet hat (Elijá, 26.12.2026). */
+export const liveTextOn = (c: SyncConfig | undefined): boolean => !!c?.url && c.collab !== false;
 
 /** Zustand des Speichers und des Syncs, wie ihn die Seitenleiste zeigt. */
 export type SyncState =

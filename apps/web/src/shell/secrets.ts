@@ -33,7 +33,7 @@ interface Sealed {
   url: string;
   iv: Uint8Array<ArrayBuffer>;
   data: ArrayBuffer;
-  /** BSD-220: Echtzeit-Text (kein Geheimnis, deshalb im Klartext; ältere Einträge haben es nicht = aus). */
+  /** BSD-220: Echtzeit-Text (kein Geheimnis, deshalb im Klartext; fehlt = an, siehe `liveTextOn`). */
   collab?: boolean;
 }
 
@@ -82,7 +82,7 @@ export class SecretStore {
     const sealed = (await this.kv.get(SYNC)) as Sealed | undefined;
     if (!sealed?.url) return undefined;
     const key = await this.key(false);
-    const extra = sealed.collab ? { collab: true } : {};
+    const extra = sealed.collab === undefined ? {} : { collab: sealed.collab };
     if (!key) return { url: sealed.url, token: "", ...extra };
     try {
       const plain = await this.subtle.decrypt(cipher(sealed.iv, sealed.v, SYNC, sealed.url), key, sealed.data);
@@ -102,7 +102,7 @@ export class SecretStore {
     const iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
     const data = await this.subtle.encrypt(cipher(iv, 2, SYNC, c.url), key, new TextEncoder().encode(c.token));
     const sealed: Sealed = { v: 2, url: c.url, iv, data };
-    if (c.collab) sealed.collab = true;
+    if (c.collab !== undefined) sealed.collab = c.collab;
     await this.kv.set(SYNC, sealed);
   }
 
@@ -154,7 +154,7 @@ export class SecretStore {
     } catch {
       legacy = undefined;
     }
-    if (legacy?.url && !(await this.kv.get(SYNC))) await this.setSync({ url: legacy.url, token: legacy.token ?? "" });
+    if (legacy?.url && !(await this.kv.get(SYNC))) await this.setSync({ url: legacy.url, token: legacy.token ?? "", ...(legacy.collab === undefined ? {} : { collab: legacy.collab }) });
     storage?.removeItem(LEGACY_SYNC_KEY);
   }
 }

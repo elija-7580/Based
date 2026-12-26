@@ -383,7 +383,8 @@ export class ChatController {
   private keepPlan(slot: Slot) {
     if (!slot.chatID) return;
     if (slot.plan && !slot.gone) this.plans.set(slot.chatID, { plan: slot.plan, events: this.stored.get(slot.chatID), asked: lastAsked(slot.events) });
-    else this.plans.delete(slot.chatID);
+    // Verlassen, bevor der Verlauf da war: Ob der Plan noch gilt, entscheidet das nächste Öffnen.
+    else if (slot.gone || this.stored.has(slot.chatID)) this.plans.delete(slot.chatID);
   }
 
   /** Nacheinander in den Store: Jeder Schreiber sieht den Stand, den der vorige hinterlassen hat. */
@@ -1451,11 +1452,14 @@ export class ChatController {
   }
 }
 
-/** Fügt Nachrichten zu Teilen von höchstens `max` Zeichen zusammen; eine längere wird geteilt. */
+/** Fügt Nachrichten („Person: …“) zu Teilen von höchstens `max` Zeichen zusammen; eine längere wird geteilt, und jedes Stück nennt, wer spricht. */
 function inParts(messages: readonly string[], max: number): string[] {
   const parts: string[] = [];
-  for (const m of messages) for (let i = 0; i < m.length; i += max) {
-    const piece = m.slice(i, i + max), last = parts.at(-1);
+  for (const m of messages) for (let rest = m; rest;) {
+    // Nie mitten in einem Zeichen aus zwei Hälften (Emoji) teilen: Anbieter lehnen halbe ab.
+    const cut = rest.length > max && /[\uD800-\uDBFF]/.test(rest[max - 1]!) ? max - 1 : max;
+    const piece = rest.slice(0, cut), last = parts.at(-1);
+    rest = rest.length > cut ? `${m.slice(0, m.indexOf(":"))} (continued): ${rest.slice(cut)}` : "";
     if (last !== undefined && last.length + piece.length + 2 <= max) parts[parts.length - 1] = `${last}\n\n${piece}`;
     else parts.push(piece);
   }

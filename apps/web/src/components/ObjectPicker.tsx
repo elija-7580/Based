@@ -61,7 +61,7 @@ export function useObjectHits(client: StoreClient, q: string, types?: readonly s
   const [hits, setHits] = useState<PickedObject[]>([]);
   const { failed, setFailed, retry, attempt } = useRetry();
   const [loading, setLoading] = useState(true);
-  const allowed = (t: string) => (types ? types.includes(t) : t !== "mail");
+  const allowed = (t: string) => (types ? types.includes(t) : t !== "mail" && t !== "notion");
   const excludeKey = exclude.join(",");
   const typesKey = types?.join(",") ?? "";
   const seq = useRef(0);
@@ -77,7 +77,7 @@ export function useObjectHits(client: StoreClient, q: string, types?: readonly s
       const dir = objectSearch();
       const objects = dir ? dir.search(query, (type) => { if (allowed(type)) unavailable(); }).then((refs) => refs.flatMap((r): PickedObject[] => {
         const ref = parseObjectLink(r.link);
-        return ref && allowed(ref.type) ? [{ id: ref.id, type: ref.type, title: r.title }] : [];
+        return ref && allowed(ref.type) ? [{ id: ref.type === "notion" ? "notion:" + ref.id : ref.id, type: ref.type, title: r.title }] : [];
       })) : Promise.resolve([]);
       void Promise.all([pages.catch(unavailable), objects.catch(unavailable)]).then(([p, o]) => {
         if (n !== seq.current) return;

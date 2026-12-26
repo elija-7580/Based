@@ -9,6 +9,9 @@ import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { ToolResult } from "../engine.js";
 
+import { clearNotion, inheritNotionQueue, NOTION_ENDPOINT, notionRetryAfter } from "./notion-live.js";
+const notionTransports = new WeakMap<Transport,{ retry?: (s:string|null)=>void }>();
+
 export const CLIENT_INFO = { name: "Based", version: "0.3.0" } as const;
 
 export interface McpTool {
@@ -38,11 +41,20 @@ export function httpTransport(url: string, opts: HttpTransportOptions = {}): Tra
     const name = opts.headerName?.trim() || "Authorization";
     headers[name] = name.toLowerCase() === "authorization" ? `Bearer ${opts.token}` : opts.token;
   }
-  return new StreamableHTTPClientTransport(new URL(url), {
+  const meta: {retry?: (s:string|null)=>void} = {};
+  const notion = new URL(url).hostname === new URL(NOTION_ENDPOINT).hostname;
+  const wrapped: typeof fetch = async (input,init) => {
+    const reply = await (opts.fetch ?? fetch)(input,init);
+    if (reply.status === 429) meta.retry?.(reply.headers.get("retry-after"));
+    return reply;
+  };
+  const transport = new StreamableHTTPClientTransport(new URL(url), {
     requestInit: { headers },
-    ...(opts.fetch ? { fetch: opts.fetch } : {}),
+    ...(notion ? {fetch:wrapped} : opts.fetch ? { fetch: opts.fetch } : {}),
     ...(opts.authProvider ? { authProvider: opts.authProvider } : {}),
   });
+  if (notion) { notionTransports.set(transport,meta); inheritNotionQueue(transport,opts.fetch); }
+  return transport;
 }
 
 export interface McpClientOptions {
@@ -80,6 +92,7 @@ function message(e: unknown): string {
 
 export class McpConnection {
   status: McpStatus = "idle";
+  notion = false;
   lastError: string | undefined;
   tools: McpTool[] = [];
   serverName: string | undefined;
@@ -100,7 +113,12 @@ export class McpConnection {
     this.lastError = undefined;
     const client = new Client(CLIENT_INFO, { capabilities: {} });
     try {
-      await client.connect(this.transport(), { timeout: this.opts.timeoutMs ?? 60_000 });
+      const transport = this.transport();
+      const meta = notionTransports.get(transport);
+      this.notion = !!meta;
+      if(meta)inheritNotionQueue(this,transport);
+      if (meta) meta.retry = value => notionRetryAfter(this,value);
+      await client.connect(transport, { timeout: this.opts.timeoutMs ?? 60_000 });
       this.client = client;
       this.serverName = client.getServerVersion()?.name;
       await this.refreshTools();
@@ -154,6 +172,7 @@ export class McpConnection {
   }
 
   async close() {
+    clearNotion(this);
     const c = this.client;
     this.client = undefined;
     this.status = "closed";

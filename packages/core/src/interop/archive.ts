@@ -5,12 +5,13 @@
 //   `assets/<asset-id>/<name>` (gespeichert, nicht komprimiert).
 // Import mit Herkunft „import“: Stempel bleiben, kein Undo, wird aber wie eine lokale Änderung an den Sync gemeldet.
 import type { ByteSource } from "./files.js";
+import { runAtOnce, sortSteps, type Work } from "../backup/steps.js";
 import { canonicalEqual, canonicalStringify } from "../json.js";
 import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { Block, BlockProps, Database, Workspace, WireRecord } from "../model/records.js";
 import { safeParseRecord } from "../model/records.js";
 import { keyOf, recordKey, type RecordKeyString, type WorkspaceStore } from "../store/store.js";
-import { DEFAULT_ZIP_LIMITS, isZip, readZipEntries, writeZip, ZipError, zipEntryData, type ZipLimits, type ZipWriteEntry } from "./zip.js";
+import { DEFAULT_ZIP_LIMITS, isZip, readZipEntries, storedZipSteps, ZipError, zipEntryData, type ZipLimits } from "./zip.js";
 
 type AssetRef = NonNullable<BlockProps["asset"]>;
 
@@ -73,7 +74,13 @@ export function writeArchive(store: WorkspaceStore, exportedAt?: Date): string {
 }
 
 /** Jede Datei, auf die die Records zeigen (`"asset": {"id", "name"}`, auch in `{"_0": …}`), eindeutig nach ID. */
-export function archiveAssetRefs(records: WireRecord[]): AssetRef[] {
+export const archiveAssetRefs = (records: readonly WireRecord[]): AssetRef[] => runAtOnce(archiveAssetRefSteps(records));
+
+/** So viele Records kommen in ein Stück (rund 1 ms). */
+const ARCHIVE_BATCH = 100;
+
+/** Wie `archiveAssetRefs`, in Stücken. */
+export function* archiveAssetRefSteps(records: readonly WireRecord[]): Work<AssetRef[]> {
   const seen = new Set<string>();
   const out: AssetRef[] = [];
   const ref = (v: unknown): AssetRef | undefined => {
@@ -95,7 +102,10 @@ export function archiveAssetRefs(records: WireRecord[]): AssetRef[] {
       if (r) { if (!seen.has(r.id)) { seen.add(r.id); out.push(r); } } else walk(x);
     }
   };
-  for (const r of records) walk(r.data);
+  for (const [i, r] of records.entries()) {
+    walk(r.data);
+    if (i % ARCHIVE_BATCH === ARCHIVE_BATCH - 1) yield;
+  }
   return out;
 }
 
@@ -113,21 +123,38 @@ export function assetRefForEntry(path: string): AssetRef | undefined {
 
 /** `.based.zip` (v2): Records und alle Dateien, die `readAsset` liefert; fehlende werden gemeldet. */
 export function writeArchivePackage(store: WorkspaceStore, readAsset: (ref: AssetRef) => Uint8Array | undefined, exportedAt?: Date):
-  { zip: Uint8Array; records: number; assets: number; bytes: number; missing: AssetRef[] } {
-  // BSD-30: Archive bleiben in der Austauschform (Datenbank mit Property-Liste), egal wie der Store speichert.
+  ArchivePackage {
   const records = store.exportRecords();
-  const refs = archiveAssetRefs(records);
-  const text = encodeArchive(records, store.workspace.name, ARCHIVE_VERSION, refs.length, exportedAt);
-  const entries: ZipWriteEntry[] = [{ path: PACKAGE_RECORDS, data: enc.encode(text), compress: false }];
+  return runAtOnce(archivePackageSteps(records, store.workspace.name, archiveAssetRefs(records), readAsset, exportedAt));
+}
+
+export interface ArchivePackage { zip: Uint8Array; records: number; assets: number; bytes: number; missing: AssetRef[] }
+
+/**
+ * Wie `writeArchivePackage`, in Stücken und aus fertigen Records (`store.exportRecords()`; BSD-30: Archive bleiben in der
+ * Austauschform, egal wie der Store speichert). Der Store ändert einen Record nie an Ort und Stelle, sondern ersetzt ihn:
+ * Das Archiv zeigt deshalb genau den Stand, zu dem die Liste entstand, auch wenn daneben weitergeschrieben wird.
+ */
+export function* archivePackageSteps(records: readonly WireRecord[], workspaceName: string, refs: readonly AssetRef[], readAsset: (ref: AssetRef) => Uint8Array | undefined, exportedAt = new Date()): Work<ArchivePackage> {
+  const sorted = yield* sortSteps(records, compareArchiveRecords);
+  // Gleich als Bytes: der Text eines großen Workspaces wäre ein einziger String von über 100 MB.
+  const text: Uint8Array[] = [enc.encode(archiveHeaderLine(sorted.length, workspaceName, ARCHIVE_VERSION, refs.length, exportedAt))];
+  for (let i = 0; i < sorted.length; i += ARCHIVE_BATCH) {
+    let part = "";
+    for (const r of sorted.slice(i, i + ARCHIVE_BATCH)) part += archiveRecordLine(r);
+    text.push(enc.encode(part));
+    yield;
+  }
+  const entries: { path: string; data: readonly Uint8Array[] }[] = [{ path: PACKAGE_RECORDS, data: text }];
   const missing: AssetRef[] = [];
   let bytes = 0;
   for (const ref of refs) {
     const data = readAsset(ref);
     if (!data) { missing.push(ref); continue; }
-    entries.push({ path: archiveEntryPath(ref), data, compress: false });
+    entries.push({ path: archiveEntryPath(ref), data: [data] });
     bytes += data.length;
   }
-  return { zip: writeZip(entries, exportedAt), records: records.length, assets: refs.length - missing.length, bytes, missing };
+  return { zip: yield* storedZipSteps(entries, exportedAt), records: records.length, assets: refs.length - missing.length, bytes, missing };
 }
 
 /** Ein Archiv (v1 Text oder v2 ZIP) erkennen. */

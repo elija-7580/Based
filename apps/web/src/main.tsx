@@ -32,6 +32,7 @@ import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
+import { installSyncWake } from "./shell/syncWake.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
 import { preloadAfterReady } from "./shell/startParts.js";
 import { installStylesLoading } from "./shell/stylesLoading.js";
@@ -162,7 +163,8 @@ if (handleOAuthReturn()) {
       }
       // Sync-Einstellungen des Gastes nur im Speicher – nie die des Besitzers überschreiben.
       syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });
-      syncConfig.set({ url: config.server, token: config.secret });
+      // Echtzeit-Text gibt es nur für Geräte des Besitzers, der Server weist Gäste dort ab: gar nicht erst anklopfen.
+      syncConfig.set({ url: config.server, token: config.secret, collab: false });
       document.title = "Shared · Based";
       start({ id, config, me, start: guestStartPage(config, me) });
     });
@@ -323,6 +325,7 @@ function start(guest: GuestBoot | undefined) {
       client.showNotice("This link no longer works. The owner turned it off, or it was removed.");
     },
   });
+  installSyncWake(window, () => client.syncNow());
   client.onSlowRequest = noteStoreRequest;
   client.onBusy = noteStoreBusy;
   client.onWorkerMessage = armHangWatch;
