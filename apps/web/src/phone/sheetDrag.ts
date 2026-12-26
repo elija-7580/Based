@@ -14,6 +14,8 @@ export const letsGo = (distance: number, size: number, speed: number) => distanc
 export function installSheetDrag(doc: Document = document): () => void {
   let drag: { sheet: HTMLDialogElement; side: boolean; x: number; y: number; id: number; on: boolean; far: number; last: { far: number; time: number }; speed: number } | undefined;
   const leaving = new WeakSet<Element>();
+  /** Das Blatt, dessen „Close“ gerade von hier gedrückt wird. */
+  let ours: Element | undefined;
   const place = (sheet: HTMLElement, side: boolean, far: number) => { sheet.style.translate = side ? `${far}px 0` : `0 ${far}px`; };
 
   function glide(sheet: HTMLElement, side: boolean, from: number, to: number) {
@@ -26,20 +28,22 @@ export function installSheetDrag(doc: Document = document): () => void {
     const far = side ? innerWidth : innerHeight - sheet.getBoundingClientRect().top + from;
     leaving.add(sheet);
     await glide(sheet, side, from, far);
-    closer(sheet)?.click();
+    ours = sheet;
+    try { closer(sheet)?.click(); } finally { ours = undefined; }
     // Bleibt es offen, wartet eine Rückfrage: Das Blatt kommt zurück.
     setTimeout(() => { leaving.delete(sheet); if (sheet.isConnected && sheet.open) void glide(sheet, side, far, 0); else sheet.style.translate = ""; }, 200);
   }
 
   function begin(e: TouchEvent) {
-    drag = undefined;
+    // Ein zweiter Finger beendet den Zug: Das Blatt geht zurück, statt verschoben stehen zu bleiben.
+    cancel();
     const p = e.touches[0], hit = e.target;
     if (!p || e.touches.length !== 1 || !(hit instanceof Element)) return;
     const sheet = hit.closest<HTMLDialogElement>("dialog[open]");
     if (!sheet || leaving.has(sheet) || !closer(sheet)) return;
     const side = sideways(sheet);
     if (side ? p.clientX > 20 : hit.closest("input, textarea, select, [contenteditable=true], [role=slider], [draggable=true]")) return;
-    if (!side) for (let n: Element | null = hit; n && n !== sheet; n = n.parentElement) if (n.scrollTop > 0) return;
+    if (!side) for (let n: Element | null = hit; n; n = n === sheet ? null : n.parentElement) if (n.scrollTop > 0) return;
     drag = { sheet, side, x: p.clientX, y: p.clientY, id: p.identifier, on: false, far: 0, last: { far: 0, time: e.timeStamp }, speed: 0 };
   }
   function move(e: TouchEvent) {
@@ -71,8 +75,12 @@ export function installSheetDrag(doc: Document = document): () => void {
   // Auch der Knopf „Close“ lässt das Blatt dorthin fahren, woher es kam.
   function close(e: MouseEvent) {
     const button = e.target instanceof Element ? e.target.closest("button[aria-label=Close]") : null;
+    // Ein zweiter Tipp, während das Blatt schon geht, schlösse es ein zweites Mal und überginge eine Rückfrage.
+    const goes = button?.closest("dialog[open]");
+    if (goes && goes === ours) return;
+    if (goes && leaving.has(goes) && button === closer(goes)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     const sheet = button?.closest<HTMLDialogElement>("dialog[open]:is([data-testid=phone-ask-sheet], [data-testid=phone-note], :has(.row-peek-body))");
-    if (!sheet || button !== closer(sheet) || leaving.has(sheet) || reducedMotion()) return;
+    if (!sheet || button !== closer(sheet) || reducedMotion()) return;
     e.preventDefault();
     e.stopImmediatePropagation();
     void dismiss(sheet, sideways(sheet), 0);
@@ -83,6 +91,7 @@ export function installSheetDrag(doc: Document = document): () => void {
   doc.addEventListener("touchcancel", cancel, true);
   doc.addEventListener("click", close, true);
   return () => {
+    cancel();
     doc.removeEventListener("touchstart", begin, true);
     doc.removeEventListener("touchmove", move, true);
     doc.removeEventListener("touchend", end, true);
