@@ -45,11 +45,19 @@ data class BlockLook(
         /** How far a ground reaches into the margin of the page. Android knows no margin at the right end of one paragraph. */
         const val OVER = 8
 
-        fun of(lines: List<PageLine>, at: Int): BlockLook {
+        /** Where the ground of this line begins. `before`: the same of the line above, or -1. A long ground is looked through only once. */
+        fun top(lines: List<PageLine>, at: Int, before: Int = -1): Int {
+            val box = lines[at].box ?: return at
+            if (at == 0 || lines[at - 1].box != box) return at
+            if (before in 0 until at) return before
+            var first = at - 1
+            while (first > 0 && lines[first - 1].box == box) first--
+            return first
+        }
+
+        fun of(lines: List<PageLine>, at: Int, first: Int = top(lines, at)): BlockLook {
             val line = lines[at]
             val box = line.box
-            var first = at
-            if (box != null) while (first > 0 && lines[first - 1].box == box) first--
             return BlockLook(line.id, line.kind, line.depth, line.mark, line.on == true, line.folds == true, line.color, box != null, line.boxColor, lines[first].depth.takeIf { box != null } ?: 0,
                 box != null && first == at, box != null && lines.getOrNull(at + 1)?.box != box, line.thing)
         }
@@ -114,7 +122,7 @@ class RunSpan(val look: BlockLook, val marks: String, val color: String, val lin
 /** Keeps the room for a block without words and draws it. A card or a table lies over its room as a view of its own (PageThings.kt), `high` says how much that needs. */
 class ThingSpan(val thing: PageLine.Thing, val look: BlockLook, private val ink: PageInk, private val room: () -> Int, private val high: (String) -> Int?, private val picture: (String) -> Bitmap?) : ReplacementSpan() {
     private val over = thing.card != null || thing.table == true
-    init { if (Build.VERSION.SDK_INT >= 29 && !over) contentDescription = listOfNotNull(thing.title, thing.detail).joinToString(", ") }
+    init { if (Build.VERSION.SDK_INT >= 30 && !over) contentDescription = listOfNotNull(thing.title, thing.detail).joinToString(", ") }
     private val width: Float get() = max(ink.dp(40), room() - ink.dp(look.indent) - 1)
 
     /** A picture in a column of this width. Small ones stay small, as in the browser. */

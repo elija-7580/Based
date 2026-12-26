@@ -354,7 +354,7 @@ export class PageText {
       let at = range.from === range.to ? undefined : cmd.editFlat(store, pageID, { ...range, insert: "" }, this.host.things?.meetings);
       if (!at) {
         const line = this.flat().find((l) => range.from >= l.start && range.from <= l.start + l.length);
-        at = line && cmd.isTextBlock(line.block) ? { blockId: line.id, offset: range.from - line.start } : cmd.insertBlock(store, line ? cmd.flatBeside(store, line, range.from > line.start || (line.block.type !== "meeting" && !cmd.isMeetingPart(line.block)), this.host.things?.meetings) : { inside: pageID }, "text");
+        at = line && cmd.isFlatText(line.block) ? { blockId: line.id, offset: range.from - line.start } : cmd.insertBlock(store, line ? cmd.flatBeside(store, line, range.from > line.start || (line.block.type !== "meeting" && !cmd.isMeetingPart(line.block)), this.host.things?.meetings) : { inside: pageID }, "text");
       }
       if (at && "selected" in at) {
         const { blockId } = at, line = this.flat().find((l) => l.id === blockId);
@@ -374,7 +374,8 @@ export class PageText {
     if (rev !== undefined) this.adopt(rev, page); else if (!this.shown) this.shadow = page;
     const map = this.map(page), a = map(from), b = map(to);
     const all = this.flat(), lines = all.filter((l) => l.start < b && l.start + l.length > a || l.start >= a && l.start + l.length <= b);
-    const whole = lines.length > 1 || (lines.length === 1 && !cmd.isTextBlock(lines[0]!.block));
+    // Ein Diagramm oder HTML ist Code, steht hier aber als ein Zeichen: Auch das geht nur ganz.
+    const whole = lines.length > 1 || (lines.length === 1 && !cmd.isFlatText(lines[0]!.block));
     if (!whole) return { text: page.slice(a, b).replaceAll(cmd.FLAT_BREAK, "\n") };
     const ids = cmd.flatRoots(store, all, [...cmd.flatDoomed(store, all, new Set(lines.map((l) => l.id)), this.host.things?.meetings)]);
     return { text: blocksToMarkdown(store, ids), based: JSON.stringify(cmd.copyBlocks(store, ids)) };
