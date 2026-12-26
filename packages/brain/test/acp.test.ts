@@ -158,6 +158,16 @@ describe("Sitzung als ChatEngine", () => {
     expect(b.parts.map((p) => p.kind === "text" ? p.text : p.toolName)).toEqual(["I check the inbox.", "based: mail_list", "Task created."]);
   });
 
+  it("Eingabe, die erst nach dem Beginn eines Schritts kommt, landet an ihm, lange Texte gekürzt", async () => {
+    const a = await start();
+    const engine = new AcpEngine({ agent: fakeAgent, connect: async () => a.client, cwd: "/w", inbox: new PermissionInbox() });
+    const b = new ChatTurnBuilder();
+    for (const e of await collect(engine, "late input")) b.apply(e);
+    const steps = b.parts.filter((p) => p.kind === "tool");
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toMatchObject({ status: "done", output: "ok", input: { kind: "other", rawInput: { name: "trash_page", args: { id: "p1", note: "x".repeat(300) + "…" } } } });
+  });
+
   it("Modus setzen meldet den neuen Modus", async () => {
     const a = await start();
     const engine = new AcpEngine({ agent: fakeAgent, connect: async () => a.client, cwd: "/w", inbox: new PermissionInbox() });

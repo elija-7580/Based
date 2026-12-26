@@ -1020,17 +1020,36 @@ Im schmalen Panel stehen Modell und Denkstufe in einer eigenen Zeile über den �
 Was ein Agent in einer Antwort tut, steht als Liste aus Zeilen, nicht als Karten (`StepRow` in `chat/ChatMessages.tsx`, Namen und
 Zusammenfassen in `chat/steps.ts`). Eine Zeile ist `md` hoch und einzeilig: `StatusCircle` für den Stand, der Name in Klartext
 („Read mail“, „Run command“, nie der Werkzeugname oder „execute“), dahinter gedämpft das Ziel, das am Ende kürzt und ganz im
-Hinweis steht. Gleiche lesende Schritte hintereinander sind eine Zeile mit „3 times“; derselbe Schritt, der am selben Ziel
-mehrmals scheitert, ebenso. Schreibende Schritte bleiben einzeln, weil jeder sein „Undo“ hat. Gescheitert zeigt der rote Kreis
-und das Wort „Failed“. Einzelheiten (Eingabe, Ausgabe, Fehlertext) klappen am Pfeil rechts auf; lange Befehle rollen dort in
-ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
+Hinweis steht. Ruft ein Agent ein Werkzeug über `run_tool` auf, heißt der Schritt wie das Werkzeug dahinter. Gleiche lesende
+Schritte hintereinander sind eine Zeile mit „3 times“; Befehle ebenso, auch mit gescheiterten darunter („1 didn’t work“), und
+derselbe Schritt, der am selben Ziel mehrmals scheitert. Bei einem Befehl ist das Ziel sein Zweck, wenn der Agent ihn nennt;
+wartet er auf ein Ja, steht immer der Befehl selbst da. Schreibende Schritte bleiben einzeln, weil jeder sein „Undo“ hat. Ein
+gescheiterter Zwischenschritt bleibt ruhig (Kreis `stopped`, „Didn’t work“ in `muted`), weil der Agent es meist anders versucht;
+rot ist nur eine Antwort, die ganz scheitert. Einzelheiten (Befehl, Ausgabe, Fehlertext) klappen am Pfeil rechts auf, ohne
+Codezaun; lange Befehle rollen dort in ihrem Block, die Zeile selbst wird nie breiter als der Chat. Eine Freigabe liegt flach an ihrer Zeile (`BasedApproval`).
 Ist die Antwort fertig, fasst „N steps“ die erledigten lesenden Schritte zusammen.
 Hat ein Schritt eine Seite, Zeile oder Datenbank angelegt, steht an seiner Zeile „Open“ vor „Undo“. Der Fehlertext eines
-Schritts zeigt höchstens drei Zeilen, der Rest klappt auf. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
+Based-Werkzeugs zeigt eine gedämpfte Zeile, der Rest klappt auf; die Ausgabe eines Befehls steht nur aufgeklappt da. Hat eine Freigabe keine Vorschau, steht dort der Befehl oder die
 Angabe des Agenten im Wortlaut. Eine Mail zeigt vor Allow Konto, Empfänger, Betreff und Text (`ApprovalDetails`), darüber
 „New here“, wenn jemand die zitierte Mail nicht hatte; Allow ist erst frei, wenn die Empfänger geprüft sind (`checked`),
-und eine halbe Sekunde danach. HTML und SVG in einer Antwort erscheinen als Standbild (ohne Skripte, `ArtifactThumb`), ein
-Klick öffnet die Vorschau.
+und eine halbe Sekunde danach. HTML in einer Antwort erscheint als verkleinertes Standbild ohne eigene
+Bildlaufleiste (`ArtifactThumb`), ein Klick öffnet die Vorschau. Zeichnet ein Skript mit, steht zuerst nur die Zeile mit „Show“ da,
+weil Skripte erst in der geöffneten Vorschau laufen; danach zeigt der Chat das Bild, das dort zu sehen war (`chat/stills.ts`).
+
+### Rückfragen im Chat (26.12.2026)
+
+Fragt ein Agent am Server um Erlaubnis (`tools/requests.ts`), steht der Schritt als „Asked for approval“ da, mehrere als eine
+Zeile. Beantwortet wird unter der Antwort (`ChatRequests` in `chat/ChatRequests.tsx`), sobald sie fertig ist; vorher steht dort nur,
+wie viele es sind. Jede Rückfrage ist eine `BasedApproval` mit ihren Einzelheiten. Nur mehrere Seiten für den Papierkorb, der sich
+zurücknehmen lässt, stehen zusammen: Frage, eine Zeile je Seite mit `BasedCheck`, Titel, Ort und „Open“, darunter „Deny all 9“ und
+„Allow all 9“. Ohne Haken bleibt eine Rückfrage offen, die Knöpfe nennen dann die Zahl („Allow 8“). Sie haben keine Tasten, damit ein
+Y nicht viele Seiten trifft. **Ein Klick gilt nur dem, was gerade zu sehen und angehakt ist:** Ab sieben Seiten steht statt der
+Antworten zuerst „Show all 9 to decide“; ändern sich die offenen Rückfragen, nimmt eine Sekunde lang nichts eine Antwort an (Doppelklick);
+ein Haken verfällt, wenn sich seine Rückfrage ändert; Y und D gelten nur einer Freigabe, deren Knöpfe im Bild sind. Wer fragt, steht
+immer da, bei Einzelnem auch, was das Erlauben auslöst. Endgültig löschen, senden und teilen gibt es nur einzeln. Titel und Ziel kommen aus dem Record, nie aus
+dem Text des Agenten, und die Antwort gilt nur der Fassung, die zu sehen war (`revision`). Danach steht je Ergebnis eine Zeile
+(„Allowed“, „Denied“, „Didn’t work“). Dieselbe Rückfrage steht nur unter der letzten Antwort, die sie nennt.
+Der Verlauf rollt über die ganze Breite der Fläche; die Bildlaufleiste liegt an ihrem Rand, nicht mitten im Fenster.
 
 ### Unterbrochen und gescheitert (24.12.2026)
 
