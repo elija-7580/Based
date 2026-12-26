@@ -5,6 +5,7 @@ package com.friedrichulrich.based
 import android.content.Intent
 import android.graphics.Point
 import android.graphics.Rect
+import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -14,12 +15,13 @@ import androidx.test.uiautomator.BySelector
 import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
-import androidx.test.uiautomator.Until
 import java.io.ByteArrayOutputStream
 import java.util.regex.Pattern
 import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestName
 import org.junit.runner.RunWith
 
 /**
@@ -33,6 +35,7 @@ class BasedUITest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val look = InstrumentationRegistry.getArguments().getString("look") ?: "light"
     private val misses = mutableListOf<String>()
+    @get:Rule val test = TestName()
 
     private fun launch(seed: Boolean = true, mail: Boolean = false) {
         context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
@@ -51,7 +54,7 @@ class BasedUITest {
     private fun photo(name: String) { device.executeShellCommand("screencap -p /data/local/tmp/photos/$look-$name.png") }
     private fun miss(what: String) {
         Log.e("BasedUITest", what)
-        photo("miss-${misses.size + 1}")
+        photo("miss-${test.methodName}-${misses.size + 1}")
         misses += what
     }
     private fun check(fine: Boolean, what: String) { if (!fine) miss(what) }
@@ -59,17 +62,27 @@ class BasedUITest {
     // Tags of Compose arrive as plain ids, without the name of the app in front.
     private fun id(name: String): BySelector = By.res(Pattern.compile("(.*:id/)?" + Pattern.quote(name)))
     private fun ids(start: String): BySelector = By.res(Pattern.compile("(.*:id/)?" + Pattern.quote(start) + ".+"))
-    private fun wait(what: BySelector, seconds: Int = 8): UiObject2? = device.wait(Until.findObject(what), seconds * 1000L)
-    private fun gone(what: BySelector, seconds: Int = 8): Boolean = device.wait(Until.gone(what), seconds * 1000L) == true
+    /**
+     * What is on the screen now. Android keeps what a screen of Compose said for a while and doesn't always notice that it is
+     * another one: then the test looked for the places of Home while it still read the title of the agents.
+     */
+    private fun seen(what: BySelector): UiObject2? { fresh(); return device.findObject(what) }
+    private fun fresh() { if (Build.VERSION.SDK_INT >= 34) InstrumentationRegistry.getInstrumentation().uiAutomation.clearCache() }
+    private fun <T : Any> until(seconds: Int, look: () -> T?): T? {
+        val end = SystemClock.uptimeMillis() + seconds * 1000
+        while (true) {
+            look()?.let { return it }
+            if (SystemClock.uptimeMillis() > end) return null
+            pause(0.25)
+        }
+    }
+    private fun wait(what: BySelector, seconds: Int = 8): UiObject2? = until(seconds) { seen(what) }
+    private fun gone(what: BySelector, seconds: Int = 8): Boolean = until(seconds) { if (seen(what) == null) true else null } == true
 
     /** First what is called so, then what mentions it. */
     private fun find(words: String, seconds: Int = 6): UiObject2? {
-        val end = SystemClock.uptimeMillis() + seconds * 1000
-        do {
-            for (way in listOf(By.text(words), By.desc(words), By.textStartsWith(words), By.descStartsWith(words), By.textContains(words), By.descContains(words))) device.findObject(way)?.let { return it }
-            pause(0.3)
-        } while (SystemClock.uptimeMillis() < end)
-        return null
+        val ways = listOf(By.text(words), By.desc(words), By.textStartsWith(words), By.descStartsWith(words), By.textContains(words), By.descContains(words))
+        return until(seconds) { fresh(); ways.firstNotNullOfOrNull(device::findObject) }
     }
     private fun tap(it: UiObject2?, what: String): Boolean {
         val at = try { it?.visibleCenter } catch (_: StaleObjectException) { null }
@@ -85,7 +98,7 @@ class BasedUITest {
         return find(words, 1)
     }
     private fun tab(name: String) {
-        repeat(5) { if (device.findObject(id("tab-$name")) == null) press("native-back", "back") }
+        repeat(5) { if (seen(id("tab-$name")) == null) press("native-back", "back") }
         press("tab-$name", "capsule $name")
     }
     private fun create() = press("native-create", "the button for something new")
@@ -96,13 +109,14 @@ class BasedUITest {
         // The field says the same words and stands above what it found.
         val field = wait(id("search-field"))?.visibleBounds?.bottom ?: 0
         var hit: UiObject2? = null
-        for (i in 0..20) { hit = device.findObjects(By.textStartsWith(name)).firstOrNull { runCatching { it.visibleCenter.y > field }.getOrDefault(false) }; if (hit != null) break; pause(0.3) }
+        for (i in 0..20) { fresh(); hit = device.findObjects(By.textStartsWith(name)).firstOrNull { runCatching { it.visibleCenter.y > field }.getOrDefault(false) }; if (hit != null) break; pause(0.3) }
         tap(hit, name)
     }
 
     private fun drag(from: Point, to: Point, steps: Int = 25) { device.swipe(from.x, from.y, to.x, to.y, steps); pause(0.8) }
     private fun at(x: Double, y: Double) = Point((device.displayWidth * x).toInt(), (device.displayHeight * y).toInt())
-    private fun up() = drag(at(0.5, 0.7), at(0.5, 0.35), 40)
+    /** With the keyboard open a swipe further down would write a word. */
+    private fun up() = if (keyboard()) drag(at(0.5, 0.5), at(0.5, 0.2), 40) else drag(at(0.5, 0.7), at(0.5, 0.35), 40)
     private fun down() = drag(at(0.5, 0.35), at(0.5, 0.75), 12)
     private fun hold(what: UiObject2?, name: String) {
         val at = what?.visibleCenter ?: return miss("Missing: $name")
@@ -136,12 +150,13 @@ class BasedUITest {
         val begin = wait(By.text("Start on this device"), 90)
         pause(1.5)
         photo("00-start")
-        check(device.findObject(id("native-create")) == null, "There are bars before the workspace exists")
+        check(seen(id("native-create")) == null, "There are bars before the workspace exists")
         tap(begin, "Start on this device")
         for (step in 1..6) {
             val next = wait(By.textStartsWith("Continue").enabled(true)) ?: break
             photo("00-tour-$step")
-            tap(next, "Continue")
+            runCatching { next.visibleCenter }.getOrNull()?.let { device.click(it.x, it.y) }
+            pause(1.5)
         }
         photo("00-tour-end")
     }
@@ -153,7 +168,7 @@ class BasedUITest {
         up()
         photo("02-home-scrolled")
         press("tab-home")
-        check(device.findObject(id("home-date")) != null, "The capsule did not lead to the top")
+        check(seen(id("home-date")) != null, "The capsule did not lead to the top")
         press("native-places")
         check(find("Settings") != null, "The other places are missing")
         photo("02b-places")
@@ -182,7 +197,7 @@ class BasedUITest {
         check(wait(id("list-entry")) != null, "No field for a new task")
         type("Order the paper samples\n")
         photo("06b-task-entry")
-        check(device.findObject(id("list-entry")) != null, "Return closed the field")
+        check(seen(id("list-entry")) != null, "Return closed the field")
         type("Pick a cover for January\n\n")
         check(gone(id("list-entry")), "An empty Return did not close the field")
         check(find("Pick a cover for January") != null, "The second task is missing")
@@ -262,7 +277,7 @@ class BasedUITest {
     }
 
     /** What the text of a page says, its lines apart by "|". */
-    private fun said() = runCatching { device.findObject(id("page_text"))?.text }.getOrNull().orEmpty().replace("\n", "|")
+    private fun said() = runCatching { seen(id("page_text"))?.text }.getOrNull().orEmpty().replace("\n", "|")
     private fun says(words: String) { for (i in 0..20) { if (said() == words) return; pause(0.25) }; miss("The page says “${said()}” instead of “$words”") }
 
     @Test fun page() {
@@ -299,6 +314,8 @@ class BasedUITest {
         photo("21f-page-turn")
         row("Quote")
         photo("21h-page-turned")
+        // The bar slides. Colour stands behind its edge.
+        seen(id("page-bar"))?.visibleBounds?.let { drag(Point(it.left + it.width() * 3 / 5, it.centerY()), Point(it.left + 40, it.centerY())) }
         press("page-Color", "Color")
         photo("21i-page-color")
         press("page-Color", "Color")
@@ -332,7 +349,7 @@ class BasedUITest {
         photo("30d-row-price")
         row("Close")
         press("field-Offers", "Offers")
-        row("Search or create")
+        check(find("Storage") != null, "The offers are missing")
         photo("30e-row-find")
         row("Done")
         up()
@@ -346,12 +363,12 @@ class BasedUITest {
         row("Plan the moving day")
         check(wait(id("page_text"), 15) != null, "The task is not a page of Android")
         photo("31-task")
-        repeat(4) { if (device.findObject(id("row-add-subtask")) == null) up() }
+        repeat(4) { if (seen(id("row-add-subtask")) == null) up() }
         press("row-add-subtask", "Add a sub-task")
         type("Label the boxes\nWrap the glasses\n")
         row("Close")
         for (name in listOf("Label the boxes", "Wrap the glasses")) check(find(name) != null, "The sub-task “$name” is missing")
-        repeat(4) { if (device.findObject(id("row-comment")) == null) up() }
+        repeat(4) { if (seen(id("row-comment")) == null) up() }
         press("row-comment", "Write a comment")
         type("The van comes at nine.")
         photo("31b-task-comment")
@@ -471,14 +488,14 @@ class BasedUITest {
         photo("71b-chat-steps")
         down()
         photo("71c-chat-top")
-        if (device.findObject(id("chat-latest")) != null) press("chat-latest")
+        if (seen(id("chat-latest")) != null) press("chat-latest")
         press("chat-menu", "the menu of the field")
         photo("71e-chat-menu")
         row("Commands")
         check(wait(id("chat-suggestions")) != null, "No commands to choose")
         photo("71f-chat-commands")
         press("native-back", "back")
-        if (device.findObject(id("chat-field")) != null) press("native-back", "back")
+        if (seen(id("chat-field")) != null) press("native-back", "back")
         create()
         check(wait(id("chat-field"), 10) != null, "No field in a new chat")
         photo("72-new-chat")
@@ -506,7 +523,7 @@ class BasedUITest {
     @Test fun panel() {
         launch()
         fun open(name: String) {
-            if (device.findObject(id("native-places")) == null) tab("home")
+            if (seen(id("native-places")) == null) tab("home")
             press("native-places", "the sign of the workspace")
             row(name)
         }
@@ -538,14 +555,14 @@ class BasedUITest {
             device.executeShellCommand("settings put system font_scale 1.6")
             pause(3.0)
             photo("90-home-large-text")
-            check(device.findObject(id("tab-chat")) != null, "Large text pushes the last place out of the bar")
+            check(seen(id("tab-chat")) != null, "Large text pushes the last place out of the bar")
             device.executeShellCommand("settings put system font_scale 1.0")
             device.setOrientationLeft()
             pause(3.0)
             photo("91-home-landscape")
-            check(device.findObject(id("tab-chat")) != null && device.findObject(id("native-create")) != null, "A bar is missing in landscape")
+            check(seen(id("tab-chat")) != null && seen(id("native-create")) != null, "A bar is missing in landscape")
             val whole = Rect(0, 0, device.displayWidth, device.displayHeight)
-            check(device.findObject(id("native-create"))?.visibleBounds?.let(whole::contains) == true, "The bottom row is cut off in landscape")
+            check(seen(id("native-create"))?.visibleBounds?.let(whole::contains) == true, "The bottom row is cut off in landscape")
         } finally {
             device.executeShellCommand("settings put system font_scale 1.0")
             device.setOrientationNatural()

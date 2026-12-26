@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -173,6 +174,8 @@ fun PageBelow(shell: Shell, doc: PageDoc, model: PageModel?, modifier: Modifier,
     val links = model?.links.orEmpty()
     CompositionLocalProvider(LocalOpen provides follow) {
         Column(modifier.fillMaxWidth(), Arrangement.spacedBy(28.dp)) {
+            // The same air to the text above as between the parts, the gap itself counts once.
+            Spacer(Modifier.height(0.dp))
             doc.run?.let { Rows(shell, listOf(it.row), Part.run) }
             doc.subtasks?.let { Subtasks(shell, it) { ask(Asked.Subtask) } }
             connected?.let { Connected(shell, it) }

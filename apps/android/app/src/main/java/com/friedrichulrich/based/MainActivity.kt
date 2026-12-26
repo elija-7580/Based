@@ -195,13 +195,13 @@ class MainActivity : ComponentActivity() {
 
     private fun night() = shell.look ?: (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
 
-    /** The clock and the gesture bar take the ink that fits the look, also one chosen in Settings. */
+    /** The clock and the gesture bar take the ink that fits the look, also one chosen in Settings. The start is light at the top in any look. */
     private fun paint() {
         val dark = night()
         val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(style, style)
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        WindowCompat.getInsetsController(window, root).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+        WindowCompat.getInsetsController(window, root).apply { isAppearanceLightStatusBars = !dark || shell.bars?.plain == true; isAppearanceLightNavigationBars = !dark }
     }
 
     // The workspace
@@ -300,9 +300,9 @@ class MainActivity : ComponentActivity() {
         when (body["op"].text) {
             "bars" -> {
                 val next = read<BarsState>(body["state"])?.takeIf { it.tabs.isNotEmpty() }
-                val look = shell.look
+                val look = shell.look to shell.bars?.plain
                 shell.show(next)
-                if (look != shell.look) paint()
+                if (look != shell.look to shell.bars?.plain) paint()
                 if (next?.gives != true) root.findFocus()?.takeIf { it !== browser && next?.screen == null }?.clearFocus()
                 settle()
                 reply(true, null)

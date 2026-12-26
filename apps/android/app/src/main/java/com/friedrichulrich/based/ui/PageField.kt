@@ -297,7 +297,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         super.onSelectionChanged(start, end)
         if (!ready || applying || pending != null) return
         // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
-        if (start == end && start == length() && start > 0 && (start == 1 || text[start - 2] == '\n')) { setSelection(start - 1); return }
+        if (start == end && start == length() && start > 0 && text[start - 1] == '\n' && (start == 1 || text[start - 2] == '\n')) { setSelection(start - 1); return }
         marks = null
         if (doc.suggest.isNotEmpty() && (start to end) != sent) edit("op" to "close")
         settle()
