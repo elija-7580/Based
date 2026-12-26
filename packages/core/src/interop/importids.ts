@@ -60,6 +60,22 @@ export function notionIDInName(name: string): string | undefined {
     const m = DASHED.exec(s.slice(i, i + 36));
     if (m) return notionUUID(m[0]);
   }
+  return compactID(s);
+}
+
+/**
+ * Wie `notionIDInName`, dazu Titel mit „#“, „?“ oder einer eigenen UUID („C# Guide <ID>.html“): im Dateinamen gehören sie
+ * zum Titel, die Kennung steht nach einem Leerzeichen am Ende. Nur für den Import des ganzen Workspace: der einfache
+ * HTML- und CSV-Import hat solche Seiten schon unter anderen Kennungen angelegt, die bleiben müssen (BSD-569).
+ */
+export function notionIDInFileName(name: string): string | undefined {
+  const s = /[?#]/.test(name) ? name : removingPercentEncoding(name) ?? name;
+  const file = s.includes("://") ? undefined : /\s([0-9a-f]{32})(?:_[^/]*)?(?:\.[a-z0-9]+)?$/i.exec(s);
+  return (file ? notionUUID(file[1]!) : undefined) ?? notionIDInName(name);
+}
+
+/** Die letzte ID ohne Striche: genau 32 Hexziffern am Stück. */
+function compactID(s: string): string | undefined {
   const chars = [...s.toLowerCase()];
   let found: string | undefined;
   let i = 0;

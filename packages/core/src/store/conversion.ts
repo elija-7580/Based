@@ -70,6 +70,52 @@ export interface ConversionPlan {
   values: Map<string, PropertyValue | null>;
 }
 
+/**
+ * Ein Wert der Property `old`, umgewandelt in den Typ `type` (`null` = entfällt). Fehlende Optionen kommen in `options`
+ * dazu; ihre IDs stehen in `added`.
+ */
+export function convertValue(store: WorkspaceStore, v: PropertyValue, old: PropertySchema, type: string, options: NonNullable<PropertySchema["options"]>,
+                             id: (name: string) => string): { value: PropertyValue | null; added: string[] } {
+  const added: string[] = [];
+  let names = optionNames(v, old);
+  let text = plainString(v, old);
+  const c = caseOf(v);
+  if (c?.[0] === "relation") {
+    const titles = (c[1] as string[]).filter((x) => store.blocks.has(x)).map((x) => titleOf(store, x));
+    names = titles;
+    text = titles.join(", ");
+  }
+  let nv: PropertyValue | null = null;
+  switch (type) {
+    case "text": nv = text ? make("text", text) : null; break;
+    case "number": { const n = parseSwiftDouble(text.replaceAll(",", "")); nv = n === undefined ? null : make("number", n); break; }
+    case "checkbox": nv = make("checkbox", CHECKBOX_TRUE.has(text.toLowerCase())); break;
+    case "url": case "email": case "phone": case "place": nv = text ? make(type, text) : null; break;
+    case "date": { const d = parseDate(text); nv = d ? make("date", d) : null; break; }
+    case "select": case "multiSelect": case "status": {
+      const ids: string[] = [];
+      for (const name of names) {
+        if (!name) continue;
+        const o = options.find((x) => x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+        if (o) {
+          if (!ids.includes(o.id)) ids.push(o.id);
+        } else {
+          const n = { id: id(name), name, color: TEXT_COLORS[(options.length + 1) % TEXT_COLORS.length]! };
+          options.push(n);
+          ids.push(n.id);
+          added.push(n.id);
+        }
+      }
+      if (type === "multiSelect") nv = ids.length ? make("multiSelect", ids) : null;
+      else nv = ids.length ? make(type, ids[0]) : null;
+      break;
+    }
+    case "person": case "files": case "relation": nv = c?.[0] === type ? v : null; break;
+    default: nv = null;
+  }
+  return { value: nv, added };
+}
+
 /** Neues Schema und umgewandelte Werte für einen Typwechsel (schreibt nichts). */
 export function propertyConversion(store: WorkspaceStore, databaseID: string, propertyID: string, type: string, id: () => string = newID): ConversionPlan | undefined {
   const db = store.databases.get(databaseID);
@@ -103,43 +149,9 @@ export function propertyConversion(store: WorkspaceStore, databaseID: string, pr
     const r = store.blocks.get(rid);
     const v = r?.values?.[propertyID];
     if (!r || v === undefined) continue;
-    let names = optionNames(v, old);
-    let text = plainString(v, old);
-    const c = caseOf(v);
-    if (c?.[0] === "relation") {
-      const titles = (c[1] as string[]).filter((x) => store.blocks.has(x)).map((x) => titleOf(store, x));
-      names = titles;
-      text = titles.join(", ");
-    }
-    let nv: PropertyValue | null = null;
-    switch (type) {
-      case "text": nv = text ? make("text", text) : null; break;
-      case "number": { const n = parseSwiftDouble(text.replaceAll(",", "")); nv = n === undefined ? null : make("number", n); break; }
-      case "checkbox": nv = make("checkbox", CHECKBOX_TRUE.has(text.toLowerCase())); break;
-      case "url": case "email": case "phone": case "place": nv = text ? make(type, text) : null; break;
-      case "date": { const d = parseDate(text); nv = d ? make("date", d) : null; break; }
-      case "select": case "multiSelect": case "status": {
-        const ids: string[] = [];
-        for (const name of names) {
-          if (!name) continue;
-          const o = options.find((x) => x.name.toLocaleLowerCase() === name.toLocaleLowerCase());
-          if (o) {
-            if (!ids.includes(o.id)) ids.push(o.id);
-          } else {
-            const n = { id: id(), name, color: TEXT_COLORS[(options.length + 1) % TEXT_COLORS.length]! };
-            options.push(n);
-            ids.push(n.id);
-            newOptionIDs.push(n.id);
-          }
-        }
-        if (type === "multiSelect") nv = ids.length ? make("multiSelect", ids) : null;
-        else nv = ids.length ? make(type, ids[0]) : null;
-        break;
-      }
-      case "person": case "files": case "relation": nv = c?.[0] === type ? v : null; break;
-      default: nv = null;
-    }
-    converted.set(r.id, nv);
+    const { value, added } = convertValue(store, v, old, type, options, id);
+    newOptionIDs.push(...added);
+    converted.set(r.id, value);
   }
   if (type === "select" || type === "multiSelect") {
     schema.options = options;
