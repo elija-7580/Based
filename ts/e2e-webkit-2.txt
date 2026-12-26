@@ -1,61 +1,61 @@
-success 92dbc4285cd7cecf3c1ce560bb91e70c8b91d1ec
-  ✓  407 [webkit] › e2e/team.spec.ts:311:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.6s)
-  ✓  408 [webkit] › e2e/team.spec.ts:325:1 › Team: Agent mit festen Skills und Verbindungen (2.1s)
-  ✓  409 [webkit] › e2e/team.spec.ts:338:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.5s)
-  ✓  410 [webkit] › e2e/team.spec.ts:350:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.2s)
-  ✓  411 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.2s)
-  ✓  412 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.1s)
-
-
-  1) [webkit] › e2e/marktplatz-abnahme.spec.ts:321:3 › gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV › Kalenderkonto, Mailkonto und ein eigener MCP-Server: Fehler als Sätze, danach klar, wo es wirkt 
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: getByTestId('connections-message')
-    Expected substring: "The server did not accept the token."
-    Timeout: 5000ms
-    Error: element(s) not found
-
-    Call log:
-      - Expect "toContainText" getByTestId('connections-message') with timeout 5000ms
-      - waiting for getByTestId('connections-message')
-
-
-      383 |     await d.getByRole("button", { name: "Connect", exact: true }).click();
-      384 |     await expect(d).toHaveCount(0, { timeout: 30_000 });
-    > 385 |     await expect(toast(page)).toContainText("The server did not accept the token.");
-          |                               ^
-      386 |     await expect(toast(page)).not.toContainText("It now works in");
-      387 |     const tool = page.getByTestId("connection").and(page.getByRole("listitem", { name: "Based itself", exact: true }));
-      388 |     await expect(tool).toHaveAttribute("data-state", "reconnect");
-        at /home/runner/work/Based/Based/apps/web/e2e/marktplatz-abnahme.spec.ts:385:31
-
-    Error Context: test-results/marktplatz-abnahme-gegen-d-ff976-tze-danach-klar-wo-es-wirkt-webkit/error-context.md
-
-    Error Context: test-results/marktplatz-abnahme-gegen-d-ff976-tze-danach-klar-wo-es-wirkt-webkit/error-context.md
-
-  2) [webkit] › e2e/polish.spec.ts:1491:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts 
-
-    Error: notifications
-
-    expect(received).toBeLessThanOrEqual(expected)
-
-    Expected: <= 1
-    Received:    1424
-
-      1511 |     if (await more.count()) {
-      1512 |       const right = await more.evaluate((el) => el.getBoundingClientRect().right);
-    > 1513 |       expect(await bar.locator("button").evaluateAll((all) => Math.max(...all.map((b) => b.getBoundingClientRect().right))), hash).toBeLessThanOrEqual(right + 1);
-           |                                                                                                                                    ^
-      1514 |     }
-      1515 |   }
-      1516 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/polish.spec.ts:1513:132
-
-    Error Context: test-results/polish-Ordnung-der-Knöpfe--29f74-pf-mit-N-„More“-ganz-rechts-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/marktplatz-abnahme.spec.ts:321:3 › gegen den echten Server mit nachgestelltem IMAP, SMTP und CalDAV › Kalenderkonto, Mailkonto und ein eigener MCP-Server: Fehler als Sätze, danach klar, wo es wirkt 
-    [webkit] › e2e/polish.spec.ts:1491:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts 
-  36 skipped
-  372 passed (19.1m)
+cancelled 75cab1b18b082c4d311560a0b10f8a8ec2deb6fc
+  ✓  123 [webkit] › e2e/editor-notion.spec.ts:347:1 › Codeblock: Sprache wählen mit Suche (wie im alten Editor) (5.4s)
+  ✓  124 [webkit] › e2e/figures.spec.ts:11:49 › Leere Bereiche: eine Figur auf ihrem Tisch, nie am Kopf klebend (dark) (8.6s)
+  ✓  126 [webkit] › e2e/figures.spec.ts:34:1 › Suche ohne Treffer zeigt keine Figur (3.5s)
+  ✓  125 [webkit] › e2e/editor-notion.spec.ts:359:1 › Formatleiste: kompaktes Feld, ganz im Fenster (7.3s)
+  ✓  127 [webkit] › e2e/github-issues.spec.ts:51:1 › GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seitenblatt (6.7s)
+  ✓  128 [webkit] › e2e/editor-notion.spec.ts:376:1 › Formatleiste: Blocktyp „Text“ mit Turn into, gedrückte Knöpfe, Inline-Code und Gleichung (8.1s)
+  ✓  129 [webkit] › e2e/github-issues.spec.ts:114:1 › Ohne GitHub-Issues steht kein leerer Ort in der Leiste (1.5s)
+  -  130 [webkit] › e2e/editor-notion.spec.ts:428:1 › Fotos: Codeblock-Leiste
+  -  132 [webkit] › e2e/editor-notion.spec.ts:440:1 › Fotos: @-Menü, Datums-Wähler, Button-Einrichtung, Ask AI
+  -  133 [webkit] › e2e/editor-notion.spec.ts:477:1 › Fotos: Formatleiste und Farbe
+  ✓  131 [webkit] › e2e/github-issues.spec.ts:122:1 › Zuweisen trifft das gewählte Issue, auch wenn das Seitenblatt verspätet schließt (6.9s)
+  ✓  134 [webkit] › e2e/go-keys.spec.ts:21:1 › g + Buchstabe springt in jeden Bereich; c öffnet Create, / die Suche @smoke (5.3s)
+  ✓  136 [webkit] › e2e/go-keys.spec.ts:53:1 › in Titel und Text einer Seite bleiben die Buchstaben Text (4.2s)
+  ✓  137 [webkit] › e2e/go-keys.spec.ts:65:1 › geteilte Ansicht ohne Maus: ⌥Enter öffnet daneben, s s wechselt die Hälfte, s c löst auf (4.0s)
+  ✓  135 [webkit] › e2e/graph-drag.spec.ts:24:1 › Knoten ziehen: Umgebung folgt, der Rest bleibt stehen, der Knoten bleibt liegen (9.8s)
+  ✓  138 [webkit] › e2e/go-keys.spec.ts:91:1 › ⌥Enter gilt nur für sich: die Tasten danach öffnen nicht mehr daneben, auch wenn die App gerade beschäftigt ist (3.9s)
+  ✓  140 [webkit] › e2e/go-keys.spec.ts:108:1 › Übersicht aller Kürzel nennt die Sprünge, die geteilte Ansicht und die Listen-Tasten (4.8s)
+  ✓  139 [webkit] › e2e/graph-drag.spec.ts:88:1 › Umbenennen während des Ziehens: der gezogene Knoten bleibt unter dem Zeiger, weit Entferntes steht (9.2s)
+  ✓  141 [webkit] › e2e/go-keys.spec.ts:116:1 › Nach g erscheinen die Folgetasten, wenn man zögert; die zweite Taste schließt die Anzeige (4.0s)
+  ✓  142 [webkit] › e2e/graph-overview.spec.ts:7:1 › Large graph keeps the controls clear, groups leaves and reveals search hits (12.9s)
+  ✓  143 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · light (12.4s)
+  ✓  145 [webkit] › e2e/go-keys.spec.ts:219:3 › People remains a two-tap destination · light (5.7s)
+  ✓  144 [webkit] › e2e/home-start.spec.ts:37:1 › Home: die Anfrage steht als eigener Abschnitt über den Projekten, nicht als dritter Reiter (9.5s)
+  ✓  147 [webkit] › e2e/home-start.spec.ts:69:1 › Zeitachse auf Home zeigt Projekte, keine einzelnen Anfragen ohne Projekt (5.3s)
+  ✓  146 [webkit] › e2e/go-keys.spec.ts:149:3 › Area jump, search and sidebar lead to the same People list · dark (13.8s)
+  ✓  149 [webkit] › e2e/go-keys.spec.ts:219:3 › People remains a two-tap destination · dark (5.0s)
+  ✓  150 [webkit] › e2e/go-keys.spec.ts:242:1 › the Library link remains usable in a narrow People header without a page overflow menu (3.5s)
+  ✓  148 [webkit] › e2e/home-start.spec.ts:88:1 › Home wählen im Menü oben rechts: auf der Seite und in der Übersicht (17.2s)
+  ✓  151 [webkit] › e2e/go-keys.spec.ts:262:1 › the title cannot take input before the page replica is ready (3.5s)
+  ✓  152 [webkit] › e2e/home-start.spec.ts:129:1 › ohne AI: die automatisch besetzte Home-Seite überschreibt die gewählte nicht (4.8s)
+(node:17703) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  154 [webkit] › e2e/home-start.spec.ts:150:1 › Zeitachse blättert wochenweise und findet mit „Today“ zurück (10.2s)
+(node:17975) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  153 [webkit] › e2e/idea-window.spec.ts:36:42 › Offline-Ideen überstehen den Neustart mit einer Ablage pro Original · Bestätigung (20.6s)
+  ✓  155 [webkit] › e2e/home-start.spec.ts:177:1 › Overview mit „Jump back in“: keine Bildlaufleiste, Schnellstart-Knöpfe nur im leeren Workspace (8.5s)
+(node:18233) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  157 [webkit] › e2e/image-block.spec.ts:130:1 › Importiertes Notion-Bild erscheint mit Caption und Breite (8.3s)
+(node:18622) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  158 [webkit] › e2e/image-block.spec.ts:156:1 › Bild aus der Zwischenablage: Caption, Mitte, Größe, Vollbild; nach Neuladen und offline bleibt alles (9.5s)
+  ✓  156 [webkit] › e2e/idea-window.spec.ts:36:42 › Offline-Ideen überstehen den Neustart mit einer Ablage pro Original · Abbruch (19.2s)
+  ✓  160 [webkit] › e2e/keyboard-everywhere.spec.ts:43:1 › Seitenleiste: ⇧⌘E hinein, Pfeile durch alles, ←/→ im Baum, Enter öffnet, Esc zurück in die Seite @smoke (5.5s)
+  ✓  159 [webkit] › e2e/image-block.spec.ts:236:1 › Bilddatei ablegen; Ausrichtung rechts und zurück nach links; Ersetzen und Herunterladen (6.8s)
+  ✓  161 [webkit] › e2e/keyboard-everywhere.spec.ts:121:1 › ⇧F10 öffnet das Menü am fokussierten Eintrag; nach Esc holt die nächste Pfeiltaste den Fokus zurück (2.9s)
+  -  162 [webkit] › e2e/image-block.spec.ts:272:1 › Bildschirmfotos: Bild-Block mit Leiste und Vollbild
+  ✓  163 [webkit] › e2e/keyboard-everywhere.spec.ts:134:1 › Einstellungen: Pfeile in der Liste links, → in den Inhalt, ← zurück (3.4s)
+  ✓  164 [webkit] › e2e/keyboard.spec.ts:13:1 › F6 / ⇧F6: Seitenleiste → Kopfzeile → Seite @smoke (4.6s)
+  ✓  166 [webkit] › e2e/keyboard.spec.ts:28:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen (6.1s)
+  ✓  165 [webkit] › e2e/keyboard-everywhere.spec.ts:155:1 › Übersicht aller Kürzel: ⇧⌘/ öffnet, Suche filtert, Esc schließt; auch über ⌘K @smoke (9.8s)
+  ✓  167 [webkit] › e2e/kit-states.spec.ts:190:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Knöpfe (light) (9.1s)
+  ✓  168 [webkit] › e2e/keyboard-everywhere.spec.ts:183:1 › ⌘ halten zeigt die Tasten der Stelle: überall, Seitenleiste, Text, Blöcke, Datenbank (9.5s)
+  ✓  170 [webkit] › e2e/keyboard-everywhere.spec.ts:208:1 › Editor: ⌘/ öffnet das Blockmenü, Pfeile und Enter wählen (3.9s)
+  ✓  169 [webkit] › e2e/kit-states.spec.ts:190:3 › Zustands-Galerie: Farben der Zustände sind Tokens – Felder, Tabs, Pillen (light) (9.7s)
+  ✓  171 [webkit] › e2e/keyboard-everywhere.spec.ts:225:1 › Mac-Menü: ein Befehl aus dem Register läuft über dieselbe Taste (based:command) (5.3s)
+  ✓  173 [webkit] › e2e/keyboard-everywhere.spec.ts:245:1 › Graph: ⌘ halten auf der Fläche zeigt die Graph-Tasten (4.6s)
+(node:19878) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)

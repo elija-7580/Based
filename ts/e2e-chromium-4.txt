@@ -1,61 +1,61 @@
-success 92dbc4285cd7cecf3c1ce560bb91e70c8b91d1ec
-{"t":"2026-12-26T07:50:04.938Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  515 [chromium] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.8s)
-  ✓  509 [chromium] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (11.9s)
-  ✓  516 [chromium] › e2e/polish.spec.ts:1466:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.5s)
-  ✓  519 [chromium] › e2e/polish.spec.ts:1478:1 › Tasks: the switcher stays on a phone screen (1.4s)
-  ✓  517 [chromium] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (3.1s)
-  ✓  521 [chromium] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (2.8s)
-  ✓  520 [chromium] › e2e/polish.spec.ts:1491:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (4.4s)
-  ✓  518 [chromium] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (7.0s)
-  ✓  522 [chromium] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.1s)
-{"t":"2026-12-26T07:50:14.381Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  524 [chromium] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (1.8s)
-  ✓  523 [chromium] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (2.7s)
-  ✓  526 [chromium] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (983ms)
-  ✓  525 [chromium] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.5s)
-  ✓  527 [chromium] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.5s)
-  ✓  528 [chromium] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (1.9s)
-  ✓  529 [chromium] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (1.7s)
-  ✓  530 [chromium] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (1.2s)
-
-
-  1) [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) 
-
-    TypeError: Invalid URL
-
-      166 |   await login.getByRole("button", { name: "Sign in with OpenRouter" }).click();
-      167 |   const [href] = await opened(page);
-    > 168 |   const url = new URL(href!);
-          |               ^
-      169 |   expect(url.origin + url.pathname).toBe("https://openrouter.ai/auth");
-      170 |   expect(url.searchParams.get("code_challenge_method")).toBe("S256");
-      171 |   expect(url.searchParams.has("callback_url")).toBe(false);
-        at /home/runner/work/Based/Based/apps/web/e2e/provider-login.spec.ts:168:15
-
-    Error Context: test-results/provider-login-OpenRouter--dbb2c-att-API-Key-kopieren-light--chromium/error-context.md
-
-    Error Context: test-results/provider-login-OpenRouter--dbb2c-att-API-Key-kopieren-light--chromium/error-context.md
-
-  2) [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (dark) 
-
-    TypeError: Invalid URL
-
-      166 |   await login.getByRole("button", { name: "Sign in with OpenRouter" }).click();
-      167 |   const [href] = await opened(page);
-    > 168 |   const url = new URL(href!);
-          |               ^
-      169 |   expect(url.origin + url.pathname).toBe("https://openrouter.ai/auth");
-      170 |   expect(url.searchParams.get("code_challenge_method")).toBe("S256");
-      171 |   expect(url.searchParams.has("callback_url")).toBe(false);
-        at /home/runner/work/Based/Based/apps/web/e2e/provider-login.spec.ts:168:15
-
-    Error Context: test-results/provider-login-OpenRouter--b07ca-tatt-API-Key-kopieren-dark--chromium/error-context.md
-
-    Error Context: test-results/provider-login-OpenRouter--b07ca-tatt-API-Key-kopieren-dark--chromium/error-context.md
-
-  2 flaky
-    [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) 
-    [chromium] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (dark) 
-  7 skipped
-  519 passed (10.1m)
+cancelled 75cab1b18b082c4d311560a0b10f8a8ec2deb6fc
+  ✓  411 [chromium] › e2e/select-all.spec.ts:45:1 › im Text bleibt es wie bisher: erst der Block, dann alle Blöcke (2.1s)
+  ✓  412 [chromium] › e2e/polish.spec.ts:513:1 › Datei-Block: Vorschau für Text und CSV (3.4s)
+  ✓  413 [chromium] › e2e/select-all.spec.ts:54:1 › ohne Seite (Home, Einstellungen) markiert ⌘A nichts; Felder behalten ihr ⌘A (2.1s)
+  ✓  410 [chromium] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 932 × 430 · light (6.0s)
+  ✓  415 [chromium] › e2e/select-all.spec.ts:71:1 › im Dialog markiert ⌘A weder den Dialog noch die Seite dahinter (1.3s)
+  ✓  414 [chromium] › e2e/polish.spec.ts:558:1 › Slash-Menü: Gruppenköpfe kommen je einmal vor, auch beim Filtern (3.2s)
+  ✓  417 [chromium] › e2e/select-all.spec.ts:84:1 › Kopfzeile, Metazeile und Backlinks lassen sich nicht markieren (Ziehen, Doppelklick) (2.6s)
+  ✓  416 [chromium] › e2e/phone-capture.spec.ts:59:5 › Inbox offline · 932 × 430 · dark (6.4s)
+  ✓  420 [chromium] › e2e/phone-capture.spec.ts:240:1 › Ungesicherte Aufnahme einer früheren Version kommt nach dem Update zurück (2.3s)
+  ✓  419 [chromium] › e2e/semantic-search.spec.ts:18:1 › BSD-580: Search by meaning – ohne Server Hinweis, dann aus, Download, Index, bereit, entfernen (5.8s)
+  ✓  418 [chromium] › e2e/polish.spec.ts:591:1 › Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenster (8.4s)
+  ✓  421 [chromium] › e2e/server-runs.spec.ts:64:1 › Server führt aus: die App lässt wartende Läufe liegen, die Einstellungen sagen es (2.8s)
+  ✓  423 [chromium] › e2e/polish.spec.ts:647:1 › Font „Based“: Komma und Punkt im Fließtext ohne Lücke, Zeiten behalten Tabellenziffern (950ms)
+  ✓  422 [chromium] › e2e/settings-search.spec.ts:19:1 › Font schaltet die Schrift der App, Style nur Größe und Gewicht – und beides wieder zurück (3.1s)
+  ✓  426 [chromium] › e2e/settings-search.spec.ts:44:1 › alter Stand „Bold“ ohne Schrift-Wahl behält seine Schrift; alter Link #prefs-my-settings öffnet Appearance (1.1s)
+  ✓  424 [chromium] › e2e/server-runs.spec.ts:74:1 › Server führt nicht aus: die App führt den Lauf selbst aus (2.5s)
+  ✓  425 [chromium] › e2e/polish.spec.ts:677:1 › Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabelle, Zahlen fluchten (2.9s)
+  ✓  427 [chromium] › e2e/settings-search.spec.ts:52:1 › Suche: findet einzelne Einstellungen, verzeiht Tippfehler, Tastatur öffnet den Treffer und rollt zum Abschnitt (2.4s)
+  ✓  428 [chromium] › e2e/server-runs.spec.ts:81:1 › Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht synchronisierten Workspace (3.3s)
+  ✓  430 [chromium] › e2e/settings-search.spec.ts:98:1 › ⌘K findet auch Einstellungen und nennt ihre Seite (1.4s)
+  ✓  429 [chromium] › e2e/polish.spec.ts:764:1 › Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-567) (4.4s)
+  ✓  432 [chromium] › e2e/settings-search.spec.ts:107:1 › eine Seite mit nur einem gleichnamigen Abschnitt nennt ihren Namen einmal (1.6s)
+  -  434 [chromium] › e2e/settings-search.spec.ts:119:3 › Bildschirmfotos: Suche in den Einstellungen (light)
+  -  435 [chromium] › e2e/settings-search.spec.ts:119:3 › Bildschirmfotos: Suche in den Einstellungen (dark)
+  ✓  431 [chromium] › e2e/shell-layout.spec.ts:14:1 › Dokument scrollt nie, die Kopfzeile bleibt beim Scrollen der Seite stehen (2.2s)
+  ✓  437 [chromium] › e2e/shell-layout.spec.ts:33:1 › Seitenleiste: Breite ziehen (gemerkt), ⌘\ blendet aus und ein (3.2s)
+  ✓  433 [chromium] › e2e/polish.spec.ts:799:1 › Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900 × 600 und 1280 × 820 (BSD-599) (5.2s)
+  ✓  436 [chromium] › e2e/shell.spec.ts:34:1 › Seite anlegen, umbenennen, in den Papierkorb, wiederherstellen, endgültig löschen @smoke (5.4s)
+  ✓  438 [chromium] › e2e/shell-layout.spec.ts:63:1 › „/Database – Inline“ legt eine echte Datenbank an; Datenbankseiten nutzen die volle Breite (2.8s)
+  ✓  439 [chromium] › e2e/polish.spec.ts:853:1 › Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort nutzbar (2.5s)
+  ✓  441 [chromium] › e2e/shell-layout.spec.ts:83:1 › Fokusrahmen per Tastatur neutral (Token focus-ring, nicht Marker – BSD-367) (1.2s)
+  ✓  440 [chromium] › e2e/shell.spec.ts:97:1 › Vor und zurück; Favoriten; Ziehen sortiert um @smoke (3.2s)
+  ✓  442 [chromium] › e2e/polish.spec.ts:881:1 › Hauptaktion trägt ihr Tastenkürzel: „Assign task“ mit N, N öffnet dasselbe Formular (1.6s)
+  ✓  443 [chromium] › e2e/shell-layout.spec.ts:99:1 › Letzten Tab schließen (⌘W) führt zur selbst gewählten Startseite (2.8s)
+  ✓  444 [chromium] › e2e/shell.spec.ts:117:1 › Drop ohne vorheriges dragover auf dieselbe Zeile: Zone aus der Drop-Position (2.1s)
+  ✓  446 [chromium] › e2e/shell-layout.spec.ts:119:1 › Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.) (2.6s)
+  ✓  445 [chromium] › e2e/polish.spec.ts:892:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (4.0s)
+  ✓  447 [chromium] › e2e/shell.spec.ts:131:1 › Klick mit leichtem Zittern öffnet die Seite und die Suche (3.1s)
+  ✓  448 [chromium] › e2e/shortcuts.spec.ts:13:1 › ⌘N öffnet „New…“: tippen filtert, Enter legt eine Datenbank an; ⌥⌘N neue Seite (2.2s)
+  ✓  449 [chromium] › e2e/polish.spec.ts:910:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (2.6s)
+  ✓  452 [chromium] › e2e/polish.spec.ts:928:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (1.9s)
+  ✓  451 [chromium] › e2e/shortcuts.spec.ts:39:1 › ⌘N und Ziffer: 1 legt eine Seite an, 3 Meeting notes, 4 eine Datenbank; beim Tippen filtern Ziffern (BSD-256) (2.5s)
+  ✓  450 [chromium] › e2e/shell.spec.ts:219:1 › Neuladen behält Daten (OPFS) @smoke (4.6s)
+  ✓  453 [chromium] › e2e/polish.spec.ts:945:1 › Notifications: Einstellungen mit Namen statt Sinnbild (in „More“) (1.7s)
+  ✓  454 [chromium] › e2e/shortcuts.spec.ts:68:1 › ⌘P sucht, ⇧⌘L schaltet hell/dunkel, ⌘1/⌘9 wählen Tabs (2.5s)
+  ✓  456 [chromium] › e2e/polish.spec.ts:954:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (1.7s)
+  ✓  455 [chromium] › e2e/shell.spec.ts:247:1 › Sync-Server in den Einstellungen: Status in der Seitenleiste (3.5s)
+  ✓  457 [chromium] › e2e/shortcuts.spec.ts:91:1 › Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen (2.2s)
+  ✓  458 [chromium] › e2e/polish.spec.ts:976:1 › Agents: Aufgabe direkt mit Enter zuweisen, Shift+Enter für eine neue Zeile (1.9s)
+  ✓  460 [chromium] › e2e/shortcuts.spec.ts:125:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (2.0s)
+  ✓  461 [chromium] › e2e/polish.spec.ts:990:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (1.8s)
+  ✓  459 [chromium] › e2e/shell.spec.ts:263:1 › Verschieben und Umbenennen in der Seitenleiste: Undo am Hinweis und mit ⌘Z (3.9s)
+  ✓  463 [chromium] › e2e/polish.spec.ts:1005:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (1.9s)
+  ✓  464 [chromium] › e2e/shell.spec.ts:297:1 › Hinweis mit langem Titel: „Undo“ bleibt ganz lesbar, auch schmal (2.7s)
+  ✓  462 [chromium] › e2e/shortcuts.spec.ts:145:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (4.9s)
+  ✓  465 [chromium] › e2e/polish.spec.ts:1020:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (2.8s)
+  ✓  468 [chromium] › e2e/polish.spec.ts:1045:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (2.2s)
+  ✓  467 [chromium] › e2e/shortcuts.spec.ts:193:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (2.6s)
+  ✓  470 [chromium] › e2e/shortcuts.spec.ts:223:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (2.0s)
+  ✓  469 [chromium] › e2e/polish.spec.ts:1073:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (2.8s)
