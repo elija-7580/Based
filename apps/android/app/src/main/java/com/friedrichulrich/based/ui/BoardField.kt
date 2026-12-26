@@ -99,6 +99,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     private var shown: BoardPicture? = null
     private var stale: Bitmap? = null
     private var painting = false
+    /** As fine as there was memory for the last time. Asked for more again and again, it would never come to rest. */
+    private var afford = 3.0
     private var pictures: Map<String, Bitmap> = emptyMap()
     private var sources: Set<String> = emptySet()
     private val loading = HashMap<String, Long>()
@@ -254,10 +256,13 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
         super.onSizeChanged(w, h, oldw, oldh)
         if (w == 0 || h == 0) return
         halt()
+        afford = 3.0
         if (oldw == 0 || oldh == 0) {
             jump(sight)
             val look = model?.look
             if (look != null && look.rev != looked) go(look) else if (looked == 0) greet() else report()
+            // A text was open before there was room for it.
+            if (writer == null) model?.edit?.let(::write)
         } else {
             // The middle stays the middle.
             val before = sight.source(BoardPoint(oldw / density / 2.0, oldh / density / 2.0))
@@ -342,7 +347,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     private val finest: Double get() {
         val w = wide * (1 + ASIDE * 2)
         val h = high * (1 + ABOVE * 2)
-        return minOf(density.toDouble().coerceIn(1.0, 3.0), sqrt(14_000_000 / max(1.0, w * h)), 4000 / max(1.0, max(w, h)))
+        return min(afford, minOf(density.toDouble().coerceIn(1.0, 3.0), sqrt(14_000_000 / max(1.0, w * h)), 4000 / max(1.0, max(w, h))))
     }
 
     /** Moves what is there, and asks for the next picture when this one no longer fits. */
@@ -357,7 +362,12 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
 
     private fun placeOf(shot: BoardShot) = sight.place(shot.sight.source(shot.area))
     private fun near(shot: BoardShot) = abs(sight.k / shot.sight.k - 1) < 0.001
-    private fun fits(shot: BoardShot) = near(shot) && placeOf(shot).grown(-24.0).holds(whole)
+    /** With a little to spare, but on a low field never more than half of what a new picture has around it. */
+    private fun fits(shot: BoardShot): Boolean {
+        val x = min(24.0, wide * ASIDE / 2)
+        val y = min(24.0, high * ABOVE / 2)
+        return near(shot) && placeOf(shot).holds(BoardRect(-x, -y, wide + x * 2, high + y * 2))
+    }
 
     private fun needs(): Boolean {
         if (!doc.whole || looked == 0 && !blind) return false
@@ -388,6 +398,7 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
                 catch (_: OutOfMemoryError) { runCatching { BoardPainter(BoardShot(shot.items, shot.sight, shot.area, shot.scale / 2, shot.look, shot.inks, shot.dark, shot.background, shot.ground, shot.pictures)).paint(null, null) }.getOrNull() }
             }
             painting = false
+            if (made != null && made.shot.scale < shot.scale) afford = made.shot.scale
             if (made != null && !closed) take(made, part != null)
         }
     }
@@ -683,7 +694,8 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
                 if (now.tool != "select" || !doc.over.handles || frame == null) return false
                 val inside = frame.holds(point)
                 val room = if (inside) min(22.0, min(frame.w, frame.h) / 5) else 22.0
-                val near = boardHandles(frame).minBy { it.far(point) }
+                // Those that are drawn, and they are drawn around it with a distance of 2.
+                val near = boardHandles(frame, min(frame.w, frame.h) >= 32).minBy { it.far(point) }
                 drag = if (near.far(point) <= room) Drag(near, near.x - point.x, near.y - point.y, grab = false, begun = false)
                 else if (inside) Drag(point, 0.0, 0.0, grab = true, begun = false) else return false
                 return true
@@ -845,7 +857,11 @@ class BoardField(context: Context, private val store: Store, private val doc: Bo
     private fun say(phase: String, points: List<BoardPoint>, grab: Boolean = false) {
         points.lastOrNull()?.let { lastPoint = it }
         val flat = points.flatMap { listOf(boardShort(it.x), boardShort(it.y)) }
-        if (phase == "cancel") words.clear()
+        if (phase == "cancel") {
+            // Only what belongs to this drag: the end of the one before may still wait for its turn.
+            while (words.lastOrNull()?.phase == "move") words.removeLast()
+            if (words.lastOrNull()?.phase == "down") { words.removeLast(); return }
+        }
         val end = words.lastOrNull()
         if (phase == "move" && end?.phase == "move") end.points += flat else words.addLast(Word(phase, flat.toMutableList(), sight, grab))
         speak()

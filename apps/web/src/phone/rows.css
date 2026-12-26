@@ -38,7 +38,7 @@ html[data-phone] :is(.astryx-button, .based-jump, .based-ask, .based-phone-check
 .shell[data-phone] .dbui-list-row[data-stacked][data-drop="after"] { box-shadow: inset 0 calc(-1 * var(--marker-width)) 0 var(--ink); }
 
 /* Hinweis nach einer Geste: schwebt über der Leiste, verschiebt die Liste nicht. */
-.shell[data-phone] .dbui-note { position: fixed; z-index: 5; inset-inline: var(--space-4); inset-block-end: calc(var(--phone-hit) * 2 + var(--safe-bottom)); flex-wrap: nowrap; justify-content: space-between; min-height: var(--phone-hit); margin: 0; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); box-shadow: var(--shadow-panel); }
+.shell[data-phone] .dbui-note { position: fixed; z-index: 5; right: max(var(--space-4), var(--safe-right)); left: max(var(--space-4), var(--safe-left)); inset-block-end: calc(var(--phone-hit) * 2 + var(--safe-bottom)); flex-wrap: nowrap; justify-content: space-between; min-height: var(--phone-hit); margin: 0; padding: var(--space-1) var(--space-2) var(--space-1) var(--space-4); border-radius: var(--radius-pill); background: var(--ink); color: var(--bg); box-shadow: var(--shadow-panel); }
 .shell[data-phone] .dbui-note > .dbui-data { min-width: 0; color: inherit; font-size: var(--type-ui-size); font-weight: var(--type-label-weight); }
 .shell[data-phone] .dbui-note .astryx-button { min-height: var(--phone-hit); color: inherit; font-weight: var(--type-heading-weight); }
 

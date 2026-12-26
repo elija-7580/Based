@@ -9,6 +9,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.text.Editable
+import android.text.InputFilter
 import android.text.InputType
 import android.text.Layout
 import android.text.StaticLayout
@@ -72,13 +73,14 @@ class BoardWriter(context: Context, val edit: BoardModel.Edit, private val k: Do
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) = Unit
             override fun afterTextChanged(s: Editable) {
                 if (closed) return
-                val at = if (edit.single == true) s.indexOf('\n') else -1
-                // Return of a keyboard that knows no "Done". Taking it out leads here once more.
-                if (at >= 0) { s.delete(at, at + 1); done(false); return }
+                // Return of a keyboard that knows no "Done", or a text with many of them. All at once: each change leads here once more.
+                if (edit.single == true && '\n' in s) { s.replace(0, s.length, s.toString().replace("\n", "")); done(false); return }
                 fit()
                 typed()
             }
         })
+        // Handed over, it waits for the answer. A letter typed now would be seen and then lost.
+        filters = arrayOf(InputFilter { _, _, _, old, from, to -> if (handed) old.subSequence(from, to) else null })
         setOnEditorActionListener { _, action, _ -> if (edit.single == true && action == EditorInfo.IME_ACTION_DONE) { done(false); true } else false }
     }
 

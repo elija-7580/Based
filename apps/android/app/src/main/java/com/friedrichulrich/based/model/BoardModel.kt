@@ -99,11 +99,11 @@ data class BoardSight(val x: Double, val y: Double, val k: Double) {
     }
 }
 
-/** Corners first. A small selection has only those, or they would lie on each other. */
-fun boardHandles(frame: BoardRect): List<BoardPoint> {
+/** Corners first. A small selection has only those, or they would lie on each other: `sides` says whether it has the others. */
+fun boardHandles(frame: BoardRect, sides: Boolean = min(frame.w, frame.h) >= 36): List<BoardPoint> {
     val middle = frame.middle
     val corners = listOf(BoardPoint(frame.x, frame.y), BoardPoint(frame.right, frame.y), BoardPoint(frame.right, frame.bottom), BoardPoint(frame.x, frame.bottom))
-    if (min(frame.w, frame.h) < 36) return corners
+    if (!sides) return corners
     return corners + listOf(BoardPoint(middle.x, frame.y), BoardPoint(frame.right, middle.y), BoardPoint(middle.x, frame.bottom), BoardPoint(frame.x, middle.y))
 }
 

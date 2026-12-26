@@ -67,6 +67,8 @@ class BoardTest {
         assertEquals(50.0, near.y, 1e-9)
         assertEquals(8, boardHandles(BoardRect(0.0, 0.0, 80.0, 80.0)).size)
         assertEquals(4, boardHandles(BoardRect(0.0, 0.0, 80.0, 20.0)).size)
+        assertEquals("Drawn with a distance of 2, a frame of 34 has all of them", 8, boardHandles(BoardRect(0.0, 0.0, 34.0, 100.0).grown(2.0)).size)
+        assertEquals(BoardPoint(34.0, 50.0), boardHandles(BoardRect(0.0, 0.0, 34.0, 100.0), true)[5])
         assertNull(BoardRect(0.0, 0.0, 10.0, 10.0).cut(BoardRect(10.0, 0.0, 5.0, 5.0)))
     }
 
@@ -99,6 +101,22 @@ class BoardTest {
         assertFalse("A piece was missing", doc.take(patch(4)))
         assertFalse("An object nobody can read", doc.take(patch(3, """{"id":"c"}""")))
         assertTrue("A refused piece changed something", doc.take(patch(3)))
+    }
+
+    @Test fun aBoardThatBeginsAnewInPiecesSaysSoOnce() {
+        val doc = BoardDoc("p")
+        var begun = 0
+        doc.began = { begun++ }
+        assertTrue(doc.take(patch(1, item("a", "a1"), ""","first":true""")))
+        assertEquals(1, begun)
+        assertTrue(doc.take(patch(1, item("b", "a1"), ""","first":true,"more":true""")))
+        assertEquals("Half a board", listOf("a"), doc.list.map { it.id })
+        assertEquals(1, begun)
+        assertTrue(doc.take(patch(2)))
+        assertEquals(listOf("b"), doc.list.map { it.id })
+        assertEquals(2, begun)
+        assertTrue(doc.take(patch(3)))
+        assertEquals(2, begun)
     }
 
     @Test fun aBeginningPutsThemInOrderAndTakesStrokesOver() {

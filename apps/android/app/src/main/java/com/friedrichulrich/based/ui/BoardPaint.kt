@@ -312,8 +312,11 @@ class BoardPainter(private val shot: BoardShot) {
             }
             // Smaller letters are no longer read.
             is BoardDrawing.Step.Text -> if (step.size * zoom >= 5) {
-                step.paint.color = ink(step.ink)
-                pen.drawText(step.words, step.x, step.y, step.paint)
+                // The field before this one may still be painting the same words in its own colours.
+                synchronized(step.paint) {
+                    step.paint.color = ink(step.ink)
+                    pen.drawText(step.words, step.x, step.y, step.paint)
+                }
             }
             is BoardDrawing.Step.Pen -> {
                 fill.color = ink(step.ink)

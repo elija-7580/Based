@@ -23,21 +23,29 @@ gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
 [ "${1:-}" != build ] || exit 0
 adb install -r -g app/build/outputs/apk/debug/app-debug.apk
 adb install -r -g app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+# Auch am eigenen Gerät: Danach gilt wieder, was dort eingestellt war.
+night=$(adb shell cmd uimode night | sed -n 's/^Night mode: *\([a-z]*\).*/\1/p' || true)
+trap '[ -z "$night" ] || adb shell cmd uimode night "$night" >/dev/null || true' EXIT
+source=app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt
+tests=${BASED_TESTS:-$(sed -n 's/^ *@Test fun \([a-zA-Z0-9_]*\)().*/\1/p' "$source")}
+# Steht ein Test anders da, liefe er sonst still nicht mit.
+if [ -z "${BASED_TESTS:-}" ] && [ "$(wc -w <<<"$tests")" != "$(grep -c '^ *@Test' "$source")" ]; then echo "Not every test in $source was found"; exit 1; fi
 adb shell "rm -rf /data/local/tmp/photos; mkdir -p /data/local/tmp/photos"
 status=0
 for look in ${BASED_LOOKS:-light dark}; do
   adb shell cmd uimode night "$([ "$look" = dark ] && echo yes || echo no)"
-  for test in ${BASED_TESTS:-$(sed -n 's/^ *@Test fun \([a-zA-Z]*\)().*/\1/p' app/src/androidTest/java/com/friedrichulrich/based/BasedUITest.kt)}; do
+  for test in $tests; do
     # Jeder Test beginnt mit einer leeren App.
     adb shell pm clear "$app" >/dev/null
     adb logcat -c || true
     echo "== $test ($look)"
     result=$(adb shell am instrument -w -e look "$look" -e class "com.friedrichulrich.based.BasedUITest#$test" "$app.test/androidx.test.runner.AndroidJUnitRunner" || true)
-    if ! grep -q "^OK (" <<<"$result"; then
+    # „OK (0 tests)“ heißt: Einen Test dieses Namens gibt es nicht.
+    if ! grep -q "^OK ([1-9]" <<<"$result"; then
       echo "FAILED: $test ($look)"; head -40 <<<"$result"; status=1
       adb logcat -d -v time > "$photos/$look-$test.log" || true
     fi
   done
 done
-adb pull -q /data/local/tmp/photos/. "$photos" || true
+adb pull -q /data/local/tmp/photos/. "$photos" || echo "The pictures could not be fetched"
 exit "$status"

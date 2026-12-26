@@ -143,6 +143,8 @@ class BoardDoc(val id: String) {
     private var rev = 0
     /** Waits for the last piece: a board with half of its objects must not look like all of it. */
     private var spoilt: Change? = null
+    /** A new beginning is on its way, and is told once it is whole. */
+    private var begins = false
     private val asked = HashMap<String, Int>()
 
     /** One piece of the board. False when one before it is missing: the workspace then begins anew. */
@@ -162,6 +164,7 @@ class BoardDoc(val id: String) {
         rev = count
         if (first) {
             items.clear()
+            begins = true
             spoilt = Change.All
             (patch["inks"] as? JsonObject)?.let { named -> inks = buildMap { for ((name, ink) in named) ink.text?.let(::boardColor)?.let { put(name, it) } } }
             dark = patch["dark"].yes
@@ -191,7 +194,7 @@ class BoardDoc(val id: String) {
         val change = spoilt
         spoilt = null
         changed?.invoke(change)
-        if (first) began?.invoke()
+        if (begins) { begins = false; began?.invoke() }
         return true
     }
 
