@@ -4,6 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { act, edit, installShell, part, text } from "./native-shell.js";
 
 // ADR 0016 (E7): Echtzeit-Text im neuen Block-Editor. Zwei Browser-Kontexte („Geräte“) am TS-based-server mit
 // „Real-time text“ und dem neuen Editor: Text erscheint live auf dem anderen Gerät (Dokument `text:<seite>`,
@@ -210,6 +211,58 @@ test("Echtzeit: andere stehen mit Namen da, das eigene zweite Gerät mit seinem 
       await a.waitForFunction(() => document.getAnimations().every((x) => x.playState !== "running"));
       await a.screenshot({ path: `../../docs/design/screens/live-presence-quiet-${theme}-${width}.png` });
     }
+  } finally {
+    proc.kill();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Echtzeit: die iPhone-App bekommt die Schreibmarken der anderen und zeigt ihnen ihre", async ({ browser, baseURL, browserName }) => {
+  test.setTimeout(150_000);
+  const port = 20_000 + webPort + 3700 + 5 * test.info().parallelIndex + (browserName === "webkit" ? 100 : 0);
+  const serverURL = `http://127.0.0.1:${port}`;
+  const { proc, dir } = await startServer(port);
+  try {
+    const mac = await deviceOn(browser, baseURL!);
+    await signedInAs(mac, "grace.hopper@example.com");
+    await connect(mac, serverURL);
+    await mac.locator(".tree-header", { hasText: "Private" }).hover();
+    await mac.getByRole("button", { name: "New page in Private" }).click();
+    await mac.getByLabel("Page title").fill("Garden party");
+    await mac.getByLabel("Page title").press("Enter");
+    await mac.keyboard.type("Everyone brings one dish.");
+    await expect.poll(() => pulled(serverURL, "one dish."), { timeout: 20_000 }).toBe(true);
+    await mac.reload();
+    const field = mac.getByTestId("block-editor").locator("[data-block-id]", { hasText: "Everyone" }).last();
+    const id = new URL(mac.url()).hash.slice("#page-".length);
+
+    const phone = await (await browser.newContext({ baseURL: baseURL!, viewport: { width: 402, height: 874 }, hasTouch: true })).newPage();
+    await signedInAs(phone, "ada@example.com");
+    await installShell(phone);
+    await phone.addInitScript(([url, token]) => { localStorage.setItem("based.sync", JSON.stringify({ url, token })); }, [serverURL, TOKEN]);
+    await phone.goto("/#home");
+    await expect(phone.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30_000 });
+    await phone.evaluate((page) => { location.hash = "page-" + page; }, id);
+    const line = async () => (await text(phone))?.lines[0];
+    await expect.poll(async () => (await line())?.runs?.[0]?.t, { timeout: 30_000 }).toBe("Everyone brings one dish.");
+    const block = (await line())!.id;
+
+    // Am Mac geschrieben: Name, Farbe und Stelle kommen in der Hülle an
+    await field.click();
+    await mac.keyboard.press("Home");
+    await mac.keyboard.press("Shift+End");
+    const peers = async () => (await part(phone, "peers"))?.["peers"];
+    await expect.poll(peers, { timeout: 20_000 }).toEqual([{ id: expect.any(String), name: "Grace Hopper", tone: expect.stringMatching(/^(sky|sun|mint|peach|lilac)$/), block, from: 0, to: 25 }]);
+
+    // Die Schreibmarke des iPhones steht am Mac, und beide schreiben weiter
+    await act(phone, "peers", "caret", block, 8, 8);
+    await expect(mac.locator(".bx2-peer")).toHaveAttribute("data-peer", "Ada");
+    await edit(phone, { op: "text", from: 0, to: 0, insert: "Hi! " });
+    await expect(field).toHaveText("Hi! Everyone brings one dish.", { timeout: 10_000 });
+    await act(phone, "peers", "caret", null, 0, 0);
+    await expect(mac.locator(".bx2-peer")).toHaveCount(0);
+    await mac.close();
+    await expect.poll(peers, { timeout: 10_000 }).toEqual([]);
   } finally {
     proc.kill();
     rmSync(dir, { recursive: true, force: true });

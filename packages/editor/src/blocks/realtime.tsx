@@ -154,7 +154,20 @@ export function useRealtime(store: WorkspaceStore, pageID: string, collab: Colla
 
 const NOWHERE = { root: null, shiftCaret: () => undefined };
 /** Dasselbe ohne gezeichneten Editor (iPhone-App): Der Text der Seite läuft mit, die Schreibmarke führt iOS. */
-export const useLiveText = (store: WorkspaceStore, pageID: string, collab: CollabSource | undefined): void => void useRealtime(store, pageID, collab, NOWHERE, undefined);
+export const useLiveText = (store: WorkspaceStore, pageID: string, collab: CollabSource | undefined, me: PresenceMe | undefined): PresenceChannel | undefined => useRealtime(store, pageID, collab, NOWHERE, me);
+
+/** Schreibmarke eines anderen, für Hüllen, die sie selbst zeichnen. Stellen zählen in UTF-16 im Text des Blocks. */
+export interface PeerCaret { id: string; name: string; tone: PeerTone; block: string; from: number; to: number }
+/** Die Schreibmarken der anderen auf dieser Seite. Was ein anderes Gerät schickt, wird hier geprüft. */
+export function peerCarets(presence: PresenceChannel, me: PresenceMe | undefined): PeerCaret[] {
+  const states = presence.getStates(), tones = peerTones(states);
+  const whole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
+  return [...states].flatMap(([client, raw]) => {
+    const st = raw as PeerState, c = st.cursor;
+    if (client === presence.clientID || typeof st.node !== "string" || typeof c?.block !== "string" || !whole(c.from) || !whole(c.to)) return [];
+    return [{ id: String(client), name: String(peerName(st, me)), tone: tones.get(st.node)!, block: c.block, from: c.from, to: Math.max(c.from, c.to) }];
+  });
+}
 
 /** Wer die Seite sonst noch offen hat: je Gerät einmal, wer gerade schreibt zuerst. */
 export function usePeers(presence: PresenceChannel | undefined, me: PresenceMe | undefined, show: (client: number, block: string) => void, onPeers: ((peers: PagePeer[]) => void) | undefined) {

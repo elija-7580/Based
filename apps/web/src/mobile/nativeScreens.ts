@@ -8,7 +8,7 @@
 // Regeln: docs/design/elements.md, „In SwiftUI“.
 import { PAGE_TONES, pageTone } from "../home/pageTone.js";
 import { useEffect, useEffectEvent, useMemo } from "react";
-import { isEmojiIcon } from "@based/editor";
+import { isEmojiIcon, type PeerCaret } from "@based/editor";
 import type { SystemCell, SystemColumn, SystemField, SystemListProps } from "@based/database-ui";
 import type { MailLine } from "./mailText.js";
 import type { NativeForm } from "./nativeForm.js";
@@ -157,6 +157,8 @@ export interface NativeParts {
     focus?: { at: "title" | "end"; rev: number }; /** Wechselt es, öffnet sich die Suche von iOS in der Seite. */ find?: number;
     /** Zwischen Titel und Text: Papierkorb, Sperre, Import, geteilt. Ein Knopf meldet `note`. */ notes?: NativeNote[];
   };
+  /** Schreibmarken der anderen auf dieser Seite, nur solange sie live ist (NativePage.tsx). Die Hülle meldet die eigene mit `caret`. */
+  peers: { page: string; peers: PeerCaret[] };
   /** Datenbankzeile als Seite (NativeFields.tsx): Eigenschaften über dem Text, darunter Unteraufgaben, Verbundenes und Verlauf. */
   fields: { page: string; fields: NativeProperty[]; /** Die Datenbank war nicht zu laden; `retry` versucht es noch einmal. */ failed?: string };
   /** Zeile der Datenbank „Runs“: der Weg zum Lauf. */

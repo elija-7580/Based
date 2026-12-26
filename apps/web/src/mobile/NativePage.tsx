@@ -4,7 +4,7 @@
 // Eine Seite mit Text in der iPhone-App: Titel, Zeichen und Backlinks als Teil `page`, der Text darunter über PageText.
 // Gezeichnet in apps/mobile/ios/App/Screens (PageScreen.swift, PageTextView.swift).
 import { isBoardPage, pageCover, setPageIcon, type Block, type WorkspaceStore } from "@based/core";
-import { ASSET_URL_PREFIX, isEmojiIcon, findMentions, slashItemsFor, useLiveText, watchAppearance, type SlashItem } from "@based/editor";
+import { ASSET_URL_PREFIX, isEmojiIcon, findMentions, peerCarets, slashItemsFor, useLiveText, watchAppearance, type PeerCaret, type SlashItem } from "@based/editor";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBacklinks } from "../components/Backlinks.js";
 import { objectSearch, pageDirectory } from "../editorSlot.js";
@@ -13,6 +13,7 @@ import type { IconName } from "../icons.js";
 import { hiddenBlockTypes } from "../shell/beta.js";
 import { stopTypedAhead, takeFreshPage } from "../shell/freshPage.js";
 import { pushOpenLinks } from "../shell/openLinks.js";
+import { usePresenceMe } from "../shell/presenceMe.js";
 import type { StoreClient } from "../worker/client.js";
 import { coverSource, iconSource, look } from "./nativePaint.js";
 import { picture } from "./nativePicture.js";
@@ -41,7 +42,20 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
   client: StoreClient; store: WorkspaceStore; page: Block; title: string; detail?: string | undefined; readOnly: boolean; /** Papierkorb, Sperre, Import … (pageNotes.ts). */ notes: NativeNote[]; onNote: (note: string, button: string) => void; /** ⌘F und „Find in page“ zählen hoch. */ find?: number | undefined; onOpenPage: (id: string) => void; /** Diese Seite im Editor des Webs öffnen. */ onWeb: () => void;
 }) {
   const pageID = page.id;
-  useLiveText(store, pageID, usePageCollab(pageID));
+  const collab = usePageCollab(pageID), me = usePresenceMe(!!collab);
+  const presence = useLiveText(store, pageID, collab, me);
+  // Wo die anderen gerade schreiben. Die Hülle zeichnet es über den Text und meldet dafür die eigene Schreibmarke.
+  const [peers, setPeers] = useState<PeerCaret[]>([]);
+  useEffect(() => {
+    if (!presence) return;
+    const read = () => setPeers(peerCarets(presence, me));
+    read();
+    presence.on("change", read);
+    return () => { presence.off("change", read); setPeers([]); };
+  }, [presence, me]);
+  useNativePart("peers", presence && { page: pageID, peers }, {
+    caret: (block: string | null, from: number, to: number) => presence?.setLocalStateField("cursor", block ? { block, from, to } : null),
+  });
   const open = useEffectEvent((link: string) => {
     const id = /^based:\/\/page\/([^/?#]+)$/.exec(link)?.[1];
     if (id) onOpenPage(decodeURIComponent(id));

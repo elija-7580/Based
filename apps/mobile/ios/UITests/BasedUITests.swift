@@ -13,12 +13,12 @@ final class BasedUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
 
     /// `mail`: with a mail server that only lives in the app. `asks`: with a conversation in which an agent asks for permission.
-    private func launch(mail: Bool = false, asks: Bool = false, arguments: [String] = []) throws {
+    private func launch(mail: Bool = false, asks: Bool = false, peers: Bool = false, arguments: [String] = []) throws {
         app = XCUIApplication()
         app.launchArguments = arguments
         let seed = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "seed", withExtension: "js"))
         let server = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "mail", withExtension: "js"))
-        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (asks ? "window.basedAsks = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
+        app.launchEnvironment["BASED_UI_TEST_SCRIPT"] = try (asks ? "window.basedAsks = true;\n" : "") + (peers ? "window.basedPeers = true;\n" : "") + (mail ? String(contentsOf: server, encoding: .utf8) + "\n" : "") + String(contentsOf: seed, encoding: .utf8)
         app.launch()
         XCTAssertTrue(app.images["Examples ready"].waitForExistence(timeout: 120), "The examples did not load")
         XCTAssertTrue(app.buttons["tab-home"].waitForExistence(timeout: 8), "No places at the top")
@@ -842,6 +842,31 @@ final class BasedUITests: XCTestCase {
     }
 
     /// An agent asks under its answer: several pages for the Trash together, what can't be taken back alone.
+    func testPeers() throws {
+        try launch(peers: true)
+        tab("Home")
+        row("Studio move")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        let named = { (name: String) in self.app.descendants(matching: .any).matching(NSPredicate(format: "identifier == %@ AND label == %@", "page-peer", "\(name) is here")).firstMatch }
+        XCTAssertTrue(named("Grace Hopper").waitForExistence(timeout: 10), "Nobody else is on the page")
+        XCTAssertTrue(named("Mac").exists)
+        pause(0.5)
+        photo("79-peers")
+        let before = named("Grace Hopper").frame
+        text.swipeUp(velocity: .slow)
+        pause(0.5)
+        photo("79b-peers-rolled")
+        text.swipeDown(velocity: .fast)
+        pause(1)
+        XCTAssertEqual(named("Grace Hopper").frame.minY, before.minY, accuracy: 3, "The name does not stay at its line")
+        // Nobody's caret is in the way of one's own.
+        text.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
+        pause(0.5)
+        photo("79c-peers-writing")
+    }
+
     func testRequests() throws {
         try launch(asks: true)
         let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }

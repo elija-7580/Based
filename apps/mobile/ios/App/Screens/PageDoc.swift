@@ -33,6 +33,10 @@ struct PagePatch: Decodable {
     let tables: [PageTablePatch]?; let cell: PageCell?
 }
 
+/// Where somebody else is writing on this page. Places count in UTF-16 within the text of the block.
+struct PeerModel: Decodable, Equatable { let id: String; let name: String; let tone: String; let block: String; let from: Int; let to: Int }
+struct PeersModel: Decodable, Equatable { let page: String; let peers: [PeerModel] }
+
 /// A page as the workspace last described it. The text itself lives in the text view; this holds what it should become.
 @MainActor
 final class PageDoc {
@@ -56,6 +60,9 @@ final class PageDoc {
     private(set) var row = RowParts()
     /// A comment that was written and not sent.
     var draft = ""
+    /// The carets of others, `nil` while the page is not live.
+    private(set) var peers: [PeerModel]?
+    var peersChanged: (() -> Void)?
     var modelChanged: (() -> Void)?
     var textChanged: (() -> Void)?
 
@@ -68,6 +75,12 @@ final class PageDoc {
         guard next != model else { return }
         model = next
         modelChanged?()
+    }
+
+    func take(peers next: [PeerModel]?) {
+        guard next != peers else { return }
+        peers = next
+        peersChanged?()
     }
 
     func take<Model>(_ part: WritableKeyPath<RowParts, Model?>, _ next: Model) {

@@ -49,6 +49,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         made.relay = { [weak self] id in self?.lay { _, block in block == id } }
         return made
     }()
+    /// Where others are writing (PagePeers.swift).
+    private lazy var peers = PagePeers(field: field, doc: doc) { [weak self] block, from, to in self?.store.act(.peers, "caret", block.map { $0 as Any } ?? NSNull(), from, to) }
     private lazy var press: UITapGestureRecognizer = {
         let made = UITapGestureRecognizer(target: self, action: #selector(pressed))
         made.delegate = self
@@ -114,6 +116,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         doc.modelChanged = { [weak self] in self?.describe() }
         doc.textChanged = { [weak self] in self?.apply() }
         doc.tablesChanged = { [weak self] in self?.tables.changed($0, $1) }
+        doc.peersChanged = { [weak self] in self?.peers.changed() }
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         center.addObserver(self, selector: #selector(keyboard), name: UIResponder.keyboardWillHideNotification, object: nil)
@@ -220,6 +223,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     func laidOut() {
         tables.place()
         things.lay(in: field, any: anyThings)
+        peers.place()
         if let links {
             let place = CGRect(x: margin, y: field.contentSize.height - linksHeight - 32, width: view.bounds.width - margin * 2, height: linksHeight)
             if links.frame != place { links.frame = place }
@@ -248,7 +252,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// Every change of the text passes here with its exact place, autocorrection and dictation included.
     func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
-        guard !applying, mask.contains(.editedCharacters) else { return }
+        guard mask.contains(.editedCharacters) else { return }
+        peers.moved()
+        guard !applying else { return }
         let from = range.location, now = range.upperBound, before = now - delta
         guard var held = pending else { pending = (from, before, now); return }
         held.from = min(held.from, from)
@@ -434,6 +440,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     func textViewDidChangeSelection(_ view: UITextView) {
         tables.mark()
+        peers.tell()
         guard !applying, pending == nil else { return }
         let at = field.selectedRange, text = field.textStorage.string as NSString
         // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
@@ -481,8 +488,11 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         bar.mark(on)
     }
 
+    func textViewDidBeginEditing(_ view: UITextView) { peers.tell() }
+
     func textViewDidEndEditing(_ view: UITextView) {
         flush()
+        peers.tell()
         turning(false)
         if !doc.suggest.isEmpty { edit(["op": "close"]) }
     }
