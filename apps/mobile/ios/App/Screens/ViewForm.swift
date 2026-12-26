@@ -12,7 +12,10 @@ struct QuestionsModel: Decodable, Equatable {
         let options: Options?; let items: [FormModel.Item]
     }
     struct Done: Decodable, Equatable { let title: String; let text: String; let button: String }
-    let title: String; let description: String?; let error: String?; let questions: [Question]
+    let title: String; let description: String?; let error: String?
+    /// How often sending was refused. The errors here belong to that try.
+    let tries: Int?
+    let questions: [Question]
     /// Without it nothing can be sent: the database is locked.
     let submit: String?; let responses: String; let done: Done?
 }
@@ -28,7 +31,9 @@ struct QuestionScreen<Head: View>: View {
     /// The last try never reached the workspace. Everything written is still there.
     @State private var lost = false
     /// The last try was refused, and what is wrong has yet to come into sight.
-    @State private var refused: UUID?
+    @State private var refused: Try?
+    /// `after`: how often sending had been refused before this try.
+    private struct Try: Equatable { let id = UUID(); let after: Int }
     @Environment(\.seat) private var seat
 
     var body: some View {
@@ -147,12 +152,18 @@ struct QuestionScreen<Head: View>: View {
         refused = nil
         Haptics.shared.play(.light)
         focus = nil
+        let before = form.tries ?? 0
         store.call(ScreenStore.Part.list.rawValue, "press", ["submit"], seat: seat) { value in
             // Sent, the thanks take its place and let go of it.
-            guard value as? Bool != true else { return }
+            guard value as? Bool != true else {
+                // Unless they were lost with a workspace that was loaded anew: then the form must not stay locked. It takes
+                // no second answer while the first one still has its thanks.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 5) { sending = false }
+                return
+            }
             sending = false
             Haptics.shared.play(.error)
-            if value as? Bool == false { refused = UUID() } else {
+            if value as? Bool == false { refused = Try(after: before) } else {
                 lost = true
                 UIAccessibility.post(notification: .announcement, argument: Self.missed)
             }
@@ -161,10 +172,12 @@ struct QuestionScreen<Head: View>: View {
 
     /// The first of what is wrong comes into sight. The answer is here before the model that says it, so this looks for a while.
     private func point(_ reader: ScrollViewProxy) async {
-        guard refused != nil else { return }
-        for _ in 0..<40 {
+        guard let refused else { return }
+        // Until then the errors of the try before may still stand here.
+        for _ in 0..<130 {
             try? await Task.sleep(for: .milliseconds(75))
             guard !Task.isCancelled, let form = store.lists[page]?.form else { return }
+            guard (form.tries ?? 0) > refused.after else { continue }
             if let first = form.questions.first(where: { $0.error != nil }) {
                 show("error-" + first.id, "\(first.title): \(first.error ?? "")", reader)
                 return

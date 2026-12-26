@@ -56,7 +56,7 @@ export interface SystemQuestion {
   text?: string; on?: boolean; choices?: SystemChoice[]; /** Ort: seine Felder; ihre Kennung steht in `onSet` hinter der Frage. */ parts?: { id: string; label: string; text: string; hint?: string }[];
 }
 export interface SystemForm {
-  title: string; description?: string; questions: SystemQuestion[]; error?: string; responses: number; submitted: number;
+  title: string; description?: string; questions: SystemQuestion[]; error?: string; responses: number; submitted: number; /** So oft wurde das Absenden abgelehnt. */ refused: number;
   onSet: (id: string, value: string | boolean, on?: boolean) => void; onSubmit: () => boolean; onAgain: () => void;
 }
 export interface SystemWidget { id: string; title: string; type: string; /** Name der anderen Datenbank, aus der es kommt. */ source?: string; count?: number; chart?: SystemChart; rows?: SystemRow[]; /** Statt des Inhalts. */ note?: string; /** Hat eine eigene ganze Ansicht. */ opens: boolean }
@@ -186,10 +186,10 @@ function FormScreen(p: SystemViewProps): ReactNode {
   const { renderSystemList } = useContext(ShellSlots);
   const responses = useQuery(p.view, "").rows.length;
   const frame = useFrame(p, "form", 1);
-  const { questions, answers, errors, submitted, set, submit, dismiss } = useFormFill(store, db, p.view);
+  const { questions, answers, errors, submitted, refused, set, submit, dismiss } = useFormFill(store, db, p.view);
   const description = formDescription(p.view, db);
   const form: SystemForm = {
-    title: formTitle(p.view), ...(description ? { description } : {}), responses, submitted, ...(errors[""] ? { error: errors[""] } : {}),
+    title: formTitle(p.view), ...(description ? { description } : {}), responses, submitted, refused, ...(errors[""] ? { error: errors[""] } : {}),
     questions: questions.map(({ prop, required, description: help }): SystemQuestion => {
       const a = answers[prop.id], error = errors[prop.id], base = { id: prop.id, label: prop.name, type: prop.type, required, ...(help ? { help } : {}), ...(error ? { error } : {}) };
       if (prop.type === "checkbox") return { ...base, on: a === true };
