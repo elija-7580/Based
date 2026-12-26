@@ -69,7 +69,13 @@ if [ -s "$key" ] && [ -d /backup/based.assets.age ]; then
     age -d -i "$key" -o "$to.tmp" "$f" && mv "$to.tmp" "$to" || { rm -f "$to.tmp"; exit 1; }
   done
 elif [ -d /backup/based.assets ]; then
-  cp -Rn /backup/based.assets/. /data/based.assets/
+  cd /backup/based.assets
+  find . -type f ! -name "*.tmp" | while read -r f; do
+    to=/data/based.assets/$f
+    [ -f "$to" ] && continue
+    mkdir -p "$(dirname "$to")"
+    cp "$f" "$to.tmp" && mv "$to.tmp" "$to" || { rm -f "$to.tmp"; exit 1; }
+  done
 fi
 '
 { [ -z "$KEY" ] || cat "$KEY"; } | docker run --rm -i --tmpfs /run/key -v "$data:/data" -v "$backup:/backup:ro" "$IMAGE" /bin/sh -c "$prepare" restore "$DAY" \

@@ -529,7 +529,9 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     let n = 0;
     for (const id of company.stale()) {
       const m = members.get(id);
-      if (m) n += d.signOutMember(m);
+      // Läuft auch beim Start und minütlich: lässt sich gerade nicht speichern, meldet die nächste Runde ab.
+      try { if (m) n += d.signOutMember(m); }
+      catch (e) { router.config.log.warning("company sign-out will retry", { error: e instanceof Error ? e.name : "unknown" }); }
     }
     if (n) router.config.log.info("company sign-ins expired", { signedOut: n });
     return n;
