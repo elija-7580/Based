@@ -371,7 +371,7 @@ private struct FormRich: View {
                 }
         }
         .onAppear { begin() }
-        .onChange(of: item.rev) { pen.renew(item.lines ?? []) }
+        .onChange(of: item.rev) { pen.renew(item.lines ?? [], rev: item.rev ?? 0) }
     }
 
     private func begin() {
@@ -380,7 +380,7 @@ private struct FormRich: View {
         begun = true
         // Only these and not the row: it holds the pen, and neither would ever go.
         let store = self.store, seat = self.seat, part = self.part.rawValue, id = item.id
-        pen.changed = { lines, done in store.call(part, "lines", [id, lines.map(\.plain)], seat: seat) { _ in done() } }
+        pen.changed = { lines, done in store.call(part, "lines", [id, lines.map(\.plain)], seat: seat) { done($0 as? Bool == true ? 0 : nil) } }
         pen.address = { typed, done in store.call(part, "link", [typed], seat: seat) { done($0 as? String) } }
         pen.load(item.lines ?? [])
     }
@@ -701,12 +701,19 @@ private struct FormPeople: View {
     @Environment(\.seat) private var seat
 
     var body: some View {
-        PeopleField(id: item.id, label: item.label, people: item.people ?? [], typed: $typed, focus: focus, find: { words, done in
+        PeopleField(id: item.id, label: item.label, people: item.people ?? [], typed: Binding(get: { typed }, set: tell), focus: focus, find: { words, done in
             store.call(part.rawValue, "find", [item.id, words], seat: seat) { done(BarsController.decode([ChoiceModel].self, $0) ?? []) }
         }, set: { text, on, done in
             // Without an answer it has not arrived: the text stays.
             store.call(part.rawValue, "set", [item.id, text, on], seat: seat) { done($0 as? Bool == true) }
         })
+    }
+
+    /// The workspace knows every letter, so that what is not finished yet is not left out by "Save".
+    private func tell(_ text: String) {
+        guard text != typed else { return }
+        typed = text
+        store.act(part, seat: seat, "typed", item.id, text)
     }
 }
 

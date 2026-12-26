@@ -14,7 +14,7 @@ import { deliveryTime } from "../mail/delivery.js";
 import { flagLabel } from "../mail/flagColors.js";
 import { useInvite } from "../mail/Invite.js";
 import { folderAccount, MAIL_VIEWS, markViews, savedHere, viewCount, viewLabel } from "../mail/MailSidebar.js";
-import { changeRecipients, recipientChoices, suggestRecipients } from "../mail/RecipientField.js";
+import { begunAddress, changeRecipients, recipientChoices, suggestRecipients } from "../mail/RecipientField.js";
 import { remindTimes, replyTimes, whenText, type ReminderChoice } from "../mail/remind.js";
 import type { ComposeMode, MailState, MailStore, MailboxDialog } from "../mail/store.js";
 import { AreaActions } from "../shell/AreaActions.js";
@@ -226,19 +226,27 @@ export function NativeMailbox({ dialog, store }: { dialog: Exclude<MailboxDialog
 /** „Redirect“: Nur die Empfänger fehlen noch. */
 function NativeRedirect({ m, store, client, onClose }: { m: MailMessage; store: MailStore; client: StoreClient | undefined; onClose: () => void }) {
   const [to, setTo] = useState(""), [error, setError] = useState<string>(), [busy, setBusy] = useState(false);
+  /** Angefangenes, das noch keine Marke ist. */
+  const [open, setOpen] = useState(""), begun = begunAddress(open);
+  const refused = (text: string) => { const wrong = invalidAddresses(text); return wrong.length ? "Not an email address: " + wrong.join(", ") : undefined; };
   useNativeForm({
-    id: "redirect", title: "Redirect", half: true, save: { label: "Redirect", ...(to.trim() ? {} : { disabled: true as const }) }, ...(busy ? { busy: true as const } : {}), ...(error ? { error } : {}),
+    id: "redirect", title: "Redirect", half: true, save: { label: "Redirect", ...(to.trim() || begun ? {} : { disabled: true as const }) }, ...(busy ? { busy: true as const } : {}), ...(error ? { error } : {}),
     sections: [{ id: "to", note: `The message goes on unchanged. Replies go to ${m.from.name || m.from.address}.`, items: [{ kind: "people", id: "to", label: "To", people: recipientChoices(to) }] }],
   }, {
     close: onClose, find: (_, words) => suggestRecipients(words, (q) => store.correspondents(q), client),
     set: (_, value, on) => {
-      const wrong = on ? invalidAddresses(String(value)) : [];
-      setError(wrong.length ? "Not an email address: " + wrong.join(", ") : undefined);
-      if (!wrong.length) setTo(changeRecipients(to, String(value), !!on));
-      return !wrong.length;
+      const text = String(value), wrong = on ? refused(text) : undefined;
+      setError(wrong);
+      if (on) setOpen(wrong ? text : "");
+      if (!wrong) setTo(changeRecipients(to, text, !!on));
+      return !wrong;
     },
+    typed: (_, text) => { setOpen(text); setError(undefined); },
     save: async () => {
-      const list = parseAddressList(to);
+      // Angefangenes gehört dazu. Ist es keine Adresse, geht nichts hinaus, auch nicht an die anderen.
+      const wrong = begun ? refused(begun) : undefined;
+      if (wrong) { setError(wrong); return; }
+      const list = parseAddressList(begun ? changeRecipients(to, begun, true) : to);
       if (busy || !list.length) return;
       setBusy(true);
       if (await store.redirect(m.id, list)) onClose(); else setBusy(false);

@@ -9,16 +9,18 @@ struct PeopleField: View {
     let label: String
     let people: [ChoiceModel]
     var problem: String?
-    /// Kept outside: "Send" also takes what was typed and not finished.
+    /// Kept outside, and told to the workspace with every letter: "Send" also takes what was typed and not finished.
     @Binding var typed: String
     let focus: FocusState<String?>.Binding
     let find: (_ words: String, _ done: @escaping ([ChoiceModel]) -> Void) -> Void
     /// One more or one less. `false`: this is no address, the text stays.
     let set: (_ text: String, _ on: Bool, _ done: @escaping (Bool) -> Void) -> Void
-    /// The text that was no address is being changed: what was said about it no longer holds.
-    var calm: () -> Void = {}
     @State private var found: [ChoiceModel] = []
+    /// The words that brought `found`.
+    @State private var sought = ""
     @State private var asked = 0
+    /// Text on its way to becoming a mark. Until the answer it is no second address, neither for Return nor for leaving the field.
+    @State private var adding: String?
 
     /// iOS doesn't tell about the delete key in an empty field. So there is always a sign without width in it, and when
     /// that goes, the last mark goes. Two of them take turns: SwiftUI writes only what differs into the field, the same
@@ -37,9 +39,9 @@ struct PeopleField: View {
                 }
             }
             if let problem { Text(problem).font(.footnote).foregroundStyle(Palette.danger).padding(.bottom, 8) }
-            if focus.wrappedValue == id, !typed.isEmpty { ForEach(found.prefix(5)) { suggestion($0) } }
+            if focus.wrappedValue == id, !typed.isEmpty { ForEach(found.filter(fits).prefix(5)) { suggestion($0) } }
         }
-        .onChange(of: typed) { look(); if problem != nil { calm() } }
+        .onChange(of: typed) { look() }
         .onChange(of: focus.wrappedValue) { old, new in if old == id, new != id { finish() } }
     }
 
@@ -64,21 +66,34 @@ struct PeopleField: View {
         }
         guard text != typed else { return }
         typed = text
-        // A comma ends an address, a space only a complete one: names have spaces too.
-        if let end = text.last, end == "," || end == ";" || end == " " && text.contains("@") && !text.contains("<") { finish(again: true) }
+        if Self.ends(text) { finish(again: true) }
+    }
+
+    /// A comma ends an address, a space only a complete one: names have spaces too.
+    private static func ends(_ text: String) -> Bool {
+        guard let end = text.last else { return false }
+        return end == "," || end == ";" || end == " " && text.contains("@") && !text.contains("<")
     }
 
     private func finish(again: Bool = false) {
+        guard adding == nil else { return }
         let text = typed.trimmingCharacters(in: CharacterSet(charactersIn: " ,;\n\t"))
         guard !text.isEmpty else { typed = ""; return }
         add(text, again: again)
     }
 
     private func add(_ text: String, again: Bool) {
+        guard adding == nil else { return }
         let before = typed
+        adding = before
         set(text, true) { fits in
-            // The answer may come late: what was typed since then stays.
-            if fits { typed = Self.rest(of: typed, after: before); found = []; Haptics.shared.play(.selection) } else { Haptics.shared.play(.error) }
+            adding = nil
+            guard fits else { Haptics.shared.play(.error); return }
+            Haptics.shared.play(.selection)
+            // The answer may come late: what was typed since then stays, and ends like any other text.
+            let rest = Self.rest(of: typed, after: before)
+            typed = rest
+            if rest.isEmpty { found = [] } else if focus.wrappedValue != id || Self.ends(rest) { finish(again: focus.wrappedValue == id) }
         }
         // Return takes the focus for a moment.
         if again { Task { try? await Task.sleep(for: .milliseconds(80)); focus.wrappedValue = id } }
@@ -91,7 +106,16 @@ struct PeopleField: View {
         asked += 1
         let now = asked
         guard !typed.isEmpty else { found = []; return }
-        find(typed) { if now == asked { found = $0 } }
+        let words = typed
+        find(words) { if now == asked { found = $0; sought = words } }
+    }
+
+    /// Until the answer to the new words is there, only those of the old list that suit them stay.
+    private func fits(_ person: ChoiceModel) -> Bool {
+        if sought == typed { return true }
+        let about = [person.label, person.detail ?? "", person.id].joined(separator: " ")
+        let words = typed.split(whereSeparator: \.isWhitespace)
+        return !words.isEmpty && words.allSatisfy { about.localizedStandardContains(String($0)) }
     }
 
     private func chip(_ person: ChoiceModel) -> some View {
@@ -110,7 +134,7 @@ struct PeopleField: View {
     }
 
     private func suggestion(_ person: ChoiceModel) -> some View {
-        Button { add(person.id, again: true) } label: {
+        Button { if fits(person) { add(person.id, again: true) } } label: {
             HStack(spacing: 12) {
                 LetterMark(letter: String(person.label.prefix(1)).uppercased())
                 VStack(alignment: .leading, spacing: 1) {
