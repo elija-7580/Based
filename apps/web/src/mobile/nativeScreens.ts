@@ -185,7 +185,7 @@ export interface NativeParts {
     /** Vorschläge für „@“. */ suggest?: { rows: NativeRow[]; note?: string }; quoted?: string; focus: "to" | "text"; files: NativeMailFile[]; originals?: { title: string; choices: NativeChoice[] }; weight?: string;
     signature?: { on: boolean; text: string }; signatures?: { value: string; choices: NativeChoice[] };
     delivery?: { value: string; choices: NativeChoice[]; day?: string; time?: string; note?: string }; after?: { value: string; choices: NativeChoice[]; note?: string };
-    problems: { to?: string; cc?: string; bcc?: string }; error?: string; busy?: true; dirty?: true; send: string;
+    problems: { to?: string; cc?: string; bcc?: string }; error?: string; busy?: true; dirty?: true; /** Wird gesichert, sobald die Dateien gelesen sind. */ saves?: true; send: string;
   };
   /** Gespräch mit Based (NativeChat.tsx). Der Verlauf selbst kommt als `TurnsPatch`, hier steht, was um ihn herum steht. */
   chat: {

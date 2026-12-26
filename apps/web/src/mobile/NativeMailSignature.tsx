@@ -6,6 +6,7 @@
 // tippt. Gespeichert wird auch dann HTML, wie es das Schreibfeld einer Mail erzeugt. Eine Signatur, die mehr enthält
 // (Logo, Tabelle), steht wie im Browser als HTML da und bleibt, wie sie ist.
 import { SIGNATURE_CONTEXTS, type MailAccount, type SignatureSlot } from "@based/brain/mail";
+import { BasedConfirm } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { richToText } from "../mail/richText.js";
 import { signatureDocument, slotHint, useFrameStyle, useSignatureForm } from "../mail/Signature.js";
@@ -28,10 +29,22 @@ function Form({ account, store }: { account: MailAccount; store: MailStore }) {
   const lines = html.trim() ? mailLines(html) : plainLines(""), way: Way = kind === "plain" ? "plain" : code[slot] ?? !lines ? "html" : "rich";
   const [seen, setSeen] = useState({ html, rev: 0 });
   useEffect(() => { const timer = setTimeout(() => setSeen((now) => (now.html === html ? now : { html, rev: now.rev + 1 })), 400); return () => clearTimeout(timer); }, [html]);
+  // Je Platz die beiden Fassungen, wie sie zuletzt zusammenpassten. Weicht eine davon ab, ist sie die neuere, und der Wechsel geht von ihr aus.
+  const [pair, setPair] = useState<Partial<Record<SignatureSlot, { text: string; html: string }>>>({}), [replacing, setReplacing] = useState<Exclude<Way, "plain">>();
+  const known = pair[slot] ?? { text: account[slot]?.text ?? "", html: account[slot]?.html ?? "" };
+  const turn = (next: Way, made: { text: string; html: string }) => {
+    setPair((now) => ({ ...now, [slot]: made }));
+    if (next !== "plain") setCode((now) => ({ ...now, [slot]: next === "html" }));
+    f.edit({ kind: next === "plain" ? "plain" : "html", ...made });
+  };
+  const fromText = () => (text.trim() ? mailHtml(plainLines(text)) : "");
   const wayTo = (next: Way) => {
-    if (next === "plain") return f.edit({ kind: "plain", ...(!text.trim() && html.trim() ? { text: richToText(html) } : {}) });
-    setCode((now) => ({ ...now, [slot]: next === "html" }));
-    f.edit({ kind: "html", ...(!html.trim() && text.trim() ? { html: mailHtml(plainLines(text)) } : {}) });
+    if (next === "plain") { if (kind !== "plain") turn(next, { html, text: html !== known.html || !text.trim() ? richToText(html) : text }); return; }
+    if (kind !== "plain") { setCode((now) => ({ ...now, [slot]: next === "html" })); return; }
+    const newer = text !== known.text || !html.trim();
+    // Logo, Farben und Links stehen nur in der formatierten Fassung: Nicht ohne Frage ersetzen.
+    if (newer && html.trim() && mailHtml(plainLines(richToText(html))) !== html) setReplacing(next);
+    else turn(next, { text, html: newer ? fromText() : html });
   };
   const field: NativeItem = way === "plain" ? { kind: "text", id: "text:" + slot, label: "Signature", long: true, value: text, placeholder: "Your name\nCompany · example.com" }
     : way === "rich" ? { kind: "rich", id: "rich:" + slot, label: "Signature", lines: lines ?? [], rev: 0, placeholder: "Your name" }
@@ -57,5 +70,7 @@ function Form({ account, store }: { account: MailAccount; store: MailStore }) {
     document: () => signatureDocument(html, frame, true),
     save: f.save, close,
   });
-  return null;
+  return <BasedConfirm open={replacing !== undefined} onClose={() => setReplacing(undefined)} title="Replace the formatted signature?" actionLabel="Replace"
+    description="You changed the plain text. The formatted version still has the previous text, and its formatting, links and images would be lost."
+    onConfirm={() => { if (replacing) turn(replacing, { text, html: fromText() }); }} />;
 }

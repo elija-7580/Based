@@ -27,6 +27,14 @@ struct HourGrid: View {
         var landed = false
     }
 
+    /// Where an event stands in its column. Drawing and holding both ask here: what is seen is what is held.
+    static func place(_ spot: [Int], in width: CGFloat, hour: CGFloat, narrow: Bool) -> CGRect {
+        let share = (width - (narrow ? 2 : 10)) / CGFloat(max(spot[3], 1))
+        return CGRect(x: CGFloat(spot[2]) * share + 1, y: CGFloat(spot[0]) / 60 * hour, width: max(8, share - 2), height: height(spot[0], spot[1], hour: hour))
+    }
+    /// A short event still holds a line of text.
+    static func height(_ from: Int, _ to: Int, hour: CGFloat) -> CGFloat { max(22, CGFloat(to - from) / 60 * hour - 1) }
+
     private static let gutter: CGFloat = 50
     private var hour: CGFloat { 60 * CGFloat(min(max(model.zoom, 0.5), 3)) }
     private var first: Int { shown ?? model.day }
@@ -120,7 +128,7 @@ struct HourGrid: View {
     private var hours: some View {
         VStack(spacing: 0) {
             ForEach(0..<24, id: \.self) { at in
-                Text(at == 0 ? "" : DayName.clock(at * 60)).font(.caption2).monospacedDigit().foregroundStyle(Palette.quiet)
+                Text(at == 0 ? "" : DayName.clock(at * 60)).font(.caption2).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(Palette.quiet)
                     .offset(y: -7).frame(width: Self.gutter, height: hour, alignment: .top).id(at)
             }
         }
@@ -147,20 +155,19 @@ struct HourGrid: View {
 
     // MARK: Holding
 
-    /// Where the finger is: the day, the minute, and how far into the width its events have there.
-    private func place(_ point: CGPoint, _ size: CGSize) -> (day: Int, minute: Int, share: CGFloat)? {
+    /// Where the finger is: the day, the minute, and the point in the column of that day, which is `width` wide.
+    private func place(_ point: CGPoint, _ size: CGSize) -> (day: Int, minute: Int, point: CGPoint, width: CGFloat)? {
         let width = size.width / CGFloat(days.count)
         guard width > 0 else { return nil }
         let at = min(max(Int(point.x / width), 0), days.count - 1)
-        return (days[at], Int(point.y / hour * 60), (point.x - width * CGFloat(at)) / max(1, width - (days.count > 1 ? 2 : 10)))
+        return (days[at], Int(point.y / hour * 60), CGPoint(x: point.x - width * CGFloat(at), y: point.y), width)
     }
 
     private func began(_ point: CGPoint, _ size: CGSize) -> Bool {
         guard let at = place(point, size) else { return false }
         let hit = store.rows(model.on(at.day)?.rows ?? []).last { row in
             guard let spot = row.spot, spot.count == 4 else { return false }
-            let left = CGFloat(spot[2]) / CGFloat(spot[3])
-            return at.minute >= spot[0] && at.minute <= max(spot[1], spot[0] + 24) && at.share >= left && at.share <= left + 1 / CGFloat(spot[3])
+            return Self.place(spot, in: at.width, hour: hour, narrow: count > 1).contains(at.point)
         }
         if let hit {
             guard hit.moves == true, let spot = hit.spot else { return false }
@@ -175,8 +182,10 @@ struct HourGrid: View {
 
     private func moved(_ point: CGPoint, _ size: CGSize) {
         guard var next = held, !next.landed, let at = place(point, size) else { return }
-        let start = Int((Double(at.minute - next.grip) / 15).rounded()) * 15
-        next.minute = min(max(start, 0), 24 * 60 - 15)
+        // An event goes in steps from its own start: 10:07 becomes 10:22, and moved to another day only it stays 10:07.
+        let from = next.row?.spot?.first ?? 0
+        let start = from + Int((Double(at.minute - next.grip - from) / 15).rounded()) * 15
+        next.minute = min(max(start, 0), max(from, 24 * 60 - 15))
         next.day = at.day
         guard next != held else { return }
         Haptics.shared.play(.selection)
@@ -216,15 +225,15 @@ private struct DayColumn: View {
                 if day == model.today { now(line: true) }
                 ForEach(store.rows(model.on(day)?.rows ?? [])) { row in
                     if let spot = row.spot, spot.count == 4 {
-                        let width = (room.size.width - (narrow ? 2 : 10)) / CGFloat(max(spot[3], 1))
-                        Button { store.tap(.calendar, row) } label: { EventBlock(row: row, height: height(spot[0], spot[1]), narrow: narrow || spot[3] > 1, slim: width < 46) }
+                        let place = HourGrid.place(spot, in: room.size.width, hour: hour, narrow: narrow)
+                        Button { store.tap(.calendar, row) } label: { EventBlock(row: row, height: place.height, narrow: narrow || spot[3] > 1, slim: place.width < 44) }
                             .buttonStyle(PressStyle())
-                            .frame(width: max(8, width - 2), height: height(spot[0], spot[1]))
+                            .frame(width: place.width, height: place.height)
                             .opacity(held?.row?.id == row.id ? 0.35 : 1)
-                            .offset(x: CGFloat(spot[2]) * width + 1, y: y(spot[0]))
+                            .offset(x: place.minX, y: place.minY)
                     }
                 }
-                if let held, held.day == day { ghost(held).frame(width: room.size.width - (narrow ? 2 : 10), height: height(held.minute, held.minute + held.length)).offset(x: 1, y: y(held.minute)) }
+                if let held, held.day == day { ghost(held).frame(width: room.size.width - (narrow ? 2 : 10), height: HourGrid.height(held.minute, held.minute + held.length, hour: hour)).offset(x: 1, y: y(held.minute)) }
                 if day == model.today { now(line: false) }
             }
         }
@@ -233,8 +242,6 @@ private struct DayColumn: View {
     }
 
     private func y(_ minute: Int) -> CGFloat { CGFloat(minute) / 60 * hour }
-    /// A short event still holds a line of text.
-    private func height(_ from: Int, _ to: Int) -> CGFloat { max(22, y(to) - y(from) - 1) }
 
     private var ground: some View {
         Canvas { context, size in

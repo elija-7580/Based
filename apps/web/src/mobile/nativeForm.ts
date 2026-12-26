@@ -52,6 +52,7 @@ export interface NativeFormHandlers {
   set?: (id: string, value: string | boolean, on?: boolean) => unknown;
   press?: (id: string) => NativeErrand | Promise<NativeErrand>; /** Ein Tipp auf eine Zeile (`row` mit `tap`). */ tap?: (id: string) => void;
   find?: (id: string, words: string) => NativeChoice[] | Promise<NativeChoice[]>;
+  /** Was in einem Feld `people` steht und noch keine Marke ist, Buchstabe für Buchstabe. „Save“ muss es kennen. */ typed?: (id: string, text: string) => void;
   /** Zeilen eines Felds mit Formatierung. */ lines?: (id: string, lines: MailLine[]) => void; /** Das HTML zu `frame`. */ document?: (id: string) => string | undefined;
   /** Die Hand hat ein Feld verlassen. */ leave?: (id: string) => void;
   /** Ein Stück einer Datei aus einem Feld `attach`; `say`: Das geht nicht, und warum. */
@@ -73,7 +74,9 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
     set: (id: string, value: string | boolean, state?: boolean) => { let said: unknown; flushSync(() => { said = on.set?.(id, value, state); }); return said ?? null; },
     press: async (id: string) => (await on.press?.(id)) ?? null, tap: (id: string) => { on.tap?.(id); },
     find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
-    lines: (id: string, lines: unknown) => { flushSync(() => on.lines?.(id, tidyLines(lines))); }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
+    typed: (id: string, text: string) => { flushSync(() => on.typed?.(id, text)); },
+    // `true`: angekommen. Ohne das behält die Hülle die Zeilen und schickt sie wieder.
+    lines: (id: string, lines: unknown) => { flushSync(() => on.lines?.(id, tidyLines(lines))); return true; }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
     take: async (id: string, name: string, type: string, size: number, at: number, data: string) => (await on.take?.(id, name, type, size, at, data)) ?? null,
     leave: (id: string) => { on.leave?.(id); }, save: () => { void on.save?.(); }, close: () => { on.close(); }, search: (words: string) => { on.search?.(words); },
   });

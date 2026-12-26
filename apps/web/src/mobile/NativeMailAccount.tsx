@@ -6,7 +6,7 @@
 // meldet, was getippt wird, und bekommt den Wert nie zurück.
 import { MAIL_PROVIDERS, type MailAccount } from "@based/brain/mail";
 import { BasedConfirm } from "@based/ui/astryx";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { serverPlace } from "../connections/model.js";
 import { useAccountForm } from "../mail/AccountForm.js";
 import { useGoogleMailForm } from "../mail/GoogleMailForm.js";
@@ -41,7 +41,9 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
   ] satisfies NativeItem[] });
   const own = second && !f.google, link = own ? f.preset?.appPassword : undefined;
   const failed = errors.form ?? f.reconnect;
-  useNativeForm(f.signIn ? undefined : {
+  // Die Signatur liegt über diesem Formular, wie die Anmeldung bei Google: Danach steht hier noch, was geändert war.
+  const signature = useSyncExternalStore(store.subscribe, () => store.getState().signatureDialog);
+  useNativeForm(f.signIn || signature !== undefined ? undefined : {
     // Der zweite Schritt ist ein neues Blatt: Das Passwortfeld bekommt die Tastatur.
     id: account ? "account:" + account.id : "account:" + step, title: account ? "Edit " + account.name : "Add email account", close: "Cancel",
     save: { label: f.action }, ...(busy ? { busy: true as const } : {}), ...(failed ? { error: failed } : {}), ...(!account && email.trim() ? { dirty: true as const } : {}),
@@ -87,7 +89,7 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
     press: (id) => {
       if (id === "google") { f.setPassword(""); f.setSignIn(true); }
       else if (id === "app-password" && link) openOutside(link.url);
-      else if (id === "signature" && account) { close(); store.showSignatureDialog(account.id); }
+      else if (id === "signature" && account) { if (!f.changed) close(); store.showSignatureDialog(account.id); }
       else if (id === "settings") f.setSettingsOpen(!f.settingsOpen);
       else if (id === "remove") setRemoving(true);
     },
