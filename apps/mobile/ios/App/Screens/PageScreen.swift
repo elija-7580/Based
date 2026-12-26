@@ -304,6 +304,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         laidOut()
     }
 
+    /// The notes of a meeting: a line to write on, at their end.
+    func write(_ id: String) {
+        guard field.isEditable else { return }
+        field.becomeFirstResponder()
+        edit(["op": "write", "id": id])
+    }
+
     // MARK: From the workspace into the text
 
     private func apply(all: Bool = false) {

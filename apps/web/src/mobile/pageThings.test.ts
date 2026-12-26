@@ -41,12 +41,13 @@ vi.stubGlobal("FileReader", class {
 beforeEach(() => { drawn.out = undefined; drawn.then = []; });
 
 describe("Blöcke ohne Text", () => {
-  it("lässt keine Seite wegen einer Art fallen, die es nicht kennt; Besprechungen bleiben im Web", () => {
+  it("lässt keine Seite wegen einer Art fallen, die es nicht kennt; ein Transkript ohne Besprechung bleibt im Web", () => {
     const a = open([block("x", "hologram", "a0"), block("c", "breadcrumb", "a1")]);
     expect(nativePageFits(a.store, "P")).toBe(true);
     expect(a.thing("x")).toMatchObject({ title: "Hologram", card: { look: "row", quiet: true } });
     expect(a.thing("x")!.card!.taps).toBeUndefined();
-    expect(nativePageFits(open([block("m", "meeting", "a0")]).store, "P")).toBe(false);
+    expect(nativePageFits(open([block("m", "meeting", "a0"), block("t", "transcript", "a0", { segments: [] }, undefined, "b:m")]).store, "P")).toBe(true);
+    expect(nativePageFits(open([block("t", "transcript", "a0")]).store, "P")).toBe(false);
   });
 
   it("nennt Dateien mit Name und Größe und fragt leere nach ihrem Inhalt", async () => {

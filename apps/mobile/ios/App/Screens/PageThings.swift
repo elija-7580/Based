@@ -11,10 +11,12 @@ import UniformTypeIdentifiers
 
 /// How a block without words looks when it is more than a line (apps/web/src/mobile/pageThings.ts).
 struct ThingCard: Decodable, Equatable {
-    struct Row: Decodable, Equatable, Identifiable { let id: String; let title: String; let detail: String?; let depth: Int?; let lead: RowModel.Lead? }
+    struct Row: Decodable, Equatable, Identifiable { let id: String; let title: String; let detail: String?; let depth: Int?; let lead: RowModel.Lead?; let end: String?; let color: String?; let on: Bool?; let soft: Bool? }
     let look: String; let quiet: Bool?; let taps: Bool?
     let image: String?; let size: [Double]?
     let rows: [Row]?; let more: String?; let menu: [RowModel.Action]?
+    /// A meeting (PageMeeting.swift).
+    let meeting: MeetingModel?
 }
 
 /// What the workspace wants done after a tap.
@@ -50,6 +52,7 @@ enum ThingRoom {
             var all = head(thing, width)
             for entry in card.rows ?? [] { all += row(entry, width, plain: thing.lead == nil) }
             return card.more == nil ? all : all + foothold
+        case "meeting", "meetingFoot", "transcript": return MainActor.assumeIsolated { MeetingRoom.height(thing, width) }
         case "button": return max(44, tall(thing.title, body, width - 40, large ? 2 : 1) + 20)
         default: return flat(thing, width)
         }
@@ -126,6 +129,7 @@ struct ThingView: View {
         case "words": touch(card) { words }.background(Palette.well, in: Self.shape)
         case "list": ThingList(id: id, thing: thing, card: card, things: things, width: size.width)
         case "button": button(card)
+        case "meeting", "meetingFoot", "transcript": MeetingCard(thing: thing) { what, value in things.talk(id, what, value) }
         default: touch(card) { ThingLine(thing: thing, quiet: card.quiet == true, part: things.parts[id]) }.background(Palette.well, in: Self.shape)
         }
     }
@@ -601,17 +605,24 @@ final class PageThings: NSObject {
 
     // MARK: Taps
 
-    func act(_ id: String, _ what: String, _ value: String? = nil) {
+    func act(_ id: String, _ what: String, _ value: String? = nil, stays: Bool = false) {
         guard let screen, parts[id] == nil else { return }
         Haptics.shared.play(what == "delete" ? .medium : .soft)
         if what == "tap", player.id == id, player.playing { player.pause(); return }
-        screen.view.endEditing(true)
+        if !stays { screen.view.endEditing(true) }
         var values: [Any] = [id, what]
         if let value { values.append(value) }
         store.call(ScreenStore.Part.page.rawValue, "thing", values) { [weak self] answer in
             guard let errand = BarsController.decode(ThingErrand.self, answer) else { Haptics.shared.play(.error); return }
             self?.run(errand, of: id, far: what == "row")
         }
+    }
+
+    /// A tap on a meeting. Who writes notes while it records keeps the keyboard.
+    func talk(_ id: String, _ what: String, _ value: String?) {
+        if what == "write" { Haptics.shared.play(.soft); screen?.write(id); return }
+        if what == "start" || what == "play" { player.pause() }
+        act(id, what, value, stays: ["pause", "resume", "stop", "play", "hush"].contains(what))
     }
 
     private func run(_ errand: ThingErrand, of id: String, far: Bool) {

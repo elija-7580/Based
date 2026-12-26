@@ -39,7 +39,7 @@ export { BOARD_TOOLS, BoardController, describeObject, minimapTransform } from "
 export type { BoardScene, BoardTool } from "./whiteboard/controller.js";
 export { BoardSession } from "./whiteboard/session.js";
 
-export { RecordingBlock, RecordingControls } from "./blocks/meeting.js";
+export { liveStatus, MEETING_BREADCRUMBS, RecordingBlock, RecordingControls } from "./blocks/meeting.js";
 export { htmlPreviewDoc, htmlThemeAt } from "./blocks/htmlPreview.js";
 // Chat-Antworten zeichnen Diagramme und vergrößern Bilder mit denselben Teilen wie der Editor.
 export { mermaidErrorText, renderMermaid } from "./blocks/mermaid.js";

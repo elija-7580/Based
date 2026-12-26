@@ -8,14 +8,16 @@ import { htmlPreviewDoc, htmlThemeAt, watchAppearance } from "@based/editor";
 import { systemUI } from "@based/ui/native";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { assetNotice, assets } from "../assetBridge.js";
-import { pageDirectory } from "../editorSlot.js";
+import { meetingHost, pageDirectory } from "../editorSlot.js";
 import { loadTeX, renderTeX } from "../equation.js";
 import type { StoreClient } from "../worker/client.js";
 import { readRecording } from "./nativeBars.js";
+import { isMeetingForm, meetingText, useMeetingForm, type MeetingForm } from "./meetingForm.js";
 import { useNativeForm, type NativeForm } from "./nativeForm.js";
 import { PageThings, type ThingForm } from "./pageThings.js";
 
 type Asked = ThingForm & { text: string };
+type ThingAsked = Exclude<ThingForm, MeetingForm> & { text: string };
 
 /** iOS macht aus geraden Anführungszeichen runde und aus „--“ einen Strich. In Code und Formeln heißt das etwas anderes; standen dort schon welche, bleiben sie. */
 export const straight = (text: string, before: string) => (/[“”„‘’—]/.test(before) ? text : text.replace(/[“”„]/g, '"').replace(/[‘’]/g, "'").replaceAll("—", "--"));
@@ -32,11 +34,12 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
     pageExists: (id) => { const held = store.blocks.get(id); if (held) return held.trashedAt === undefined; const ref = pageDirectory()?.get(id); return !(ref?.missing || ref?.trashed); },
     include: (id) => client.includeDatabase(pageID, id),
     form: (next) => {
+      if (isMeetingForm(next)) { ask({ ...next, text: meetingText(store, next) }); return; }
       const b = "id" in next ? store.blocks.get(next.id) : undefined;
       ask({ ...next, text: next.kind === "equation" ? b?.props?.expression ?? "" : next.kind === "code" ? plainText(b?.text) : next.kind === "link" ? b?.props?.url ?? "" : "" });
     },
     confirm: async (what) => await systemUI()?.confirm(what).catch(() => false) ?? false,
-    recording: () => readRecording() !== undefined,
+    recording: () => readRecording() !== undefined || meetingHost()?.getState().recording === true, meetings: meetingHost,
     asset: async (id) => { const got = await client.assetGet(id); return got.ok ? { bytes: got.bytes } : { error: assetNotice(got.code) }; },
     upload: async (file) => { const files = assets(); if (!files) throw new Error("No place for files"); return files.uploadFile(file); },
     html: (code) => htmlPreviewDoc(code, htmlThemeAt(document.body)),
@@ -44,9 +47,11 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
   useEffect(() => {
     // Formeln und Diagramme sind Bilder in den Farben von eben: Nach dem Wechsel von hell zu dunkel kommen neue.
     const off = watchAppearance(() => host("later"));
+    things.meetings.start();
     return () => { off(); things.stop(); };
   }, [things]);
-  useThingForm(client, store, pageID, readOnly, asked, ask);
+  useThingForm(client, store, pageID, readOnly, asked && !isMeetingForm(asked) ? asked : undefined, ask);
+  useMeetingForm(store, asked && isMeetingForm(asked) ? asked : undefined, (text) => ask((now) => now && { ...now, text }), () => ask(undefined));
   const linkDatabase = useCallback((after: string, replace: boolean) => ask({ kind: "database", after, replace, text: "" }), []);
   return { things, linkDatabase, on: {
     thing: (id: string, what: string, value?: string) => things.act(id, what, value),
@@ -55,7 +60,7 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
   } };
 }
 
-function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string, readOnly: boolean, asked: Asked | undefined, ask: (next: Asked | undefined) => void) {
+function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string, readOnly: boolean, asked: ThingAsked | undefined, ask: (next: ThingAsked | undefined) => void) {
   const [fault, setFault] = useState<string>();
   const [found, setFound] = useState<{ id: string; title: string; path?: string | undefined }[]>([]);
   const words = asked?.kind === "database" ? asked.text : undefined;
@@ -105,7 +110,7 @@ function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string
   });
 }
 
-function describe(asked: Asked, type: string, store: WorkspaceStore, found: readonly { id: string; title: string; path?: string | undefined }[], fault: string | undefined): NativeForm {
+function describe(asked: ThingAsked, type: string, store: WorkspaceStore, found: readonly { id: string; title: string; path?: string | undefined }[], fault: string | undefined): NativeForm {
   const failed = fault ? { error: fault } : {};
   if (asked.kind === "database") {
     return { id: "thing-database", title: "Linked view of database", close: "Cancel", search: { placeholder: "Search databases", value: asked.text },

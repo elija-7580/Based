@@ -1351,7 +1351,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(text.waitForExistence(timeout: 15), "The locked page is not drawn by iOS")
         XCTAssertTrue(any("page-notes").waitForExistence(timeout: 5), "Nothing says that the page is locked")
         pause(1)
-        photo("120-still-locked")
+        photo("125-still-locked")
         text.tap()
         pause(0.8)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "A locked page takes the keyboard")
@@ -1359,7 +1359,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(any("page-notes").waitForNonExistence(timeout: 5), "The note stays after unlocking")
         text.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "The page can't be written after unlocking")
-        photo("120b-still-unlocked")
+        photo("125b-still-unlocked")
 
         bar("native-Page menu")
         press(app.buttons["Move to Trash"].firstMatch, "Move to Trash")
@@ -1379,5 +1379,77 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Restore"].firstMatch, "Restore")
         XCTAssertTrue(any("page-notes").waitForNonExistence(timeout: 8), "The page did not come back")
         photo("121c-still-restored")
+    }
+
+    /// A meeting on its page (notes, summary, transcript, the name of a speaker) and the quick note as a sheet of iOS.
+    /// A simulator may have no microphone: what comes after "Record" is only photographed.
+    func testTalk() throws {
+        try launch()
+        let any = { (id: String) in self.app.descendants(matching: .any)[id].firstMatch }
+        let named = { (words: String) in self.app.buttons.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        tab("Home")
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Printer call"), "Printer call")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "A page with a meeting is not drawn by iOS")
+        XCTAssertTrue(any("meeting-title").waitForExistence(timeout: 8), "The meeting has no head")
+        pause(1)
+        photo("120-meeting")
+        press(app.buttons["Notes"].firstMatch, "Notes")
+        XCTAssertTrue((text.value as? String ?? "").contains("Paper is the open question."), "The notes are not in the text")
+        photo("120b-meeting-notes")
+        press(app.buttons["Transcript"].firstMatch, "Transcript")
+        XCTAssertTrue(named("Good morning").waitForExistence(timeout: 5) || app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Good morning")).firstMatch.exists, "No transcript")
+        photo("120c-meeting-transcript")
+        press(app.buttons["Speaker 2"].firstMatch, "a speaker")
+        let name = any("form-text")
+        XCTAssertTrue(name.waitForExistence(timeout: 8), "No sheet for the name")
+        photo("120d-meeting-speaker")
+        press(app.navigationBars.buttons["Cancel"].firstMatch, "Cancel")
+        press(any("meeting-title"), "the title")
+        XCTAssertTrue(name.waitForExistence(timeout: 8), "No sheet for the title")
+        photo("120e-meeting-title")
+        press(app.navigationBars.buttons["Cancel"].firstMatch, "Cancel")
+        bar("native-back")
+
+        press(scroll(to: "Weekly sync"), "Weekly sync")
+        XCTAssertTrue(any("meeting-start").waitForExistence(timeout: 8), "Nothing starts the meeting")
+        photo("121-meeting-ready")
+        press(any("meeting-write"), "the empty notes")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the notes")
+        text.typeText("Agenda\nBudget")
+        pause(1)
+        XCTAssertTrue((text.value as? String ?? "").contains("Agenda\nBudget"), "The notes were not written")
+        photo("121b-meeting-written")
+        tab("Home")
+
+        let note = any("form-text")
+        let type = {
+            self.app.buttons["native-speak"].firstMatch.press(forDuration: 1)
+            self.press(self.app.buttons["Type an idea"].firstMatch, "Type an idea")
+            XCTAssertTrue(note.waitForExistence(timeout: 8), "No sheet for the note")
+        }
+        type()
+        photo("122-note")
+        note.typeText("Buy lemons")
+        press(any("form-attach"), "Add a photo or file")
+        photo("122b-note-attach")
+        dismissMenu("Files")
+        press(app.navigationBars.buttons["Close"].firstMatch, "Close")
+        XCTAssertTrue(note.waitForNonExistence(timeout: 8), "The sheet stays")
+        type()
+        XCTAssertTrue((note.value as? String ?? "").contains("Buy lemons"), "The note was lost")
+        press(any("form-save"), "Save")
+        XCTAssertTrue(app.staticTexts["Saved on this device"].waitForExistence(timeout: 15), "The note was not saved")
+        photo("122c-note-saved")
+        press(app.navigationBars.buttons["Done"].firstMatch, "Done")
+        type()
+        press(named("Record a voice note"), "Record a voice note")
+        let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons.element(boundBy: 1)
+        if allow.waitForExistence(timeout: 4) { allow.tap() }
+        pause(2.5)
+        photo("123-note-recording")
+        let stop = any("native-recording-action")
+        if stop.exists { press(stop, "Stop"); pause(1.5); photo("123b-note-kept") }
     }
 }

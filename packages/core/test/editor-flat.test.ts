@@ -42,7 +42,7 @@ describe("flache Seite", () => {
 
   it("klappt auf Wunsch auf und zu, ohne die Seite zu ändern", () => {
     const s = make([blk("t", "toggle", "b:P", "a0", { text: "More" }), blk("k", "text", "b:t", "a0", { text: "Inside" }), blk("o", "toggle", "b:P", "a1", { text: "Open", props: { isOpen: true } }), blk("l", "text", "b:o", "a0", { text: "Seen" })]);
-    const as = (open?: (b: Block) => boolean | undefined) => cmd.flatPage(s, "P", open).map((l) => l.id);
+    const as = (open?: (b: Block) => boolean | undefined) => cmd.flatPage(s, "P", undefined, open).map((l) => l.id);
     expect(as()).toEqual(["t", "o", "l"]);
     expect(as((b) => (b.id === "t" ? true : undefined))).toEqual(["t", "k", "o", "l"]);
     expect(as(() => false)).toEqual(["t", "o"]);

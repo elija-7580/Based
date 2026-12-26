@@ -40,6 +40,7 @@ export type PageEdit =
   | { op: "color"; from: number; to: number; color?: string }
   | { op: "indent" | "outdent" | "delete" | "duplicate" | "up" | "down"; from: number; to: number }
   | { op: "check" | "fold"; id: string }
+  | /** In den Notizen dieser Besprechung schreiben. */ { op: "write"; id: string }
   | { op: "paste"; from: number; to: number; text?: string; html?: string; based?: string; plain?: boolean }
   | { op: "start"; text: string } | { op: "end" } | { op: "undo" | "redo" | "close" } | { op: "pick"; id: string }
   | TableEdit;
@@ -59,7 +60,7 @@ const imageOf = (b: Block) => (b.type !== "image" ? undefined : b.props?.asset ?
  * (`still`), klappt auf, ohne dass die Seite davon erfährt: Dann zählt auch, was gerade zugeklappt ist.
  */
 export function nativePageFits(store: WorkspaceStore, pageID: string, still = false): boolean {
-  return cmd.flatPage(store, pageID, still ? () => true : undefined).every(({ block: b }) => !!TEXT[b.type] || thingFits(b));
+  return cmd.flatPage(store, pageID, undefined, still ? () => true : undefined).every(({ block: b }) => !!TEXT[b.type] || thingFits(b));
 }
 
 export function nativeRuns(text: RichText | undefined): NativeRun[] {
@@ -141,6 +142,9 @@ export class PageText {
     queueMicrotask(() => { this.queued = false; if (!this.stopped) this.publish(); });
   }
 
+  /** Die Seite, wie das Feld sie zeigt: von einer Besprechung der Teil, der offen ist. */
+  private flat(): cmd.FlatLine[] { return cmd.flatPage(this.host.store, this.host.pageID, this.host.things?.meetings, this.folds.size ? (b) => this.folds.get(b.id) : undefined); }
+
   private describe(): NativeLine[] {
     const next = new Map<string, Held>();
     const counts: number[] = [], owners: string[] = [];
@@ -218,8 +222,6 @@ export class PageText {
     });
   }
 
-  private flat() { return cmd.flatPage(this.host.store, this.host.pageID, this.folds.size ? (b) => this.folds.get(b.id) : undefined); }
-
   private text(): string { return cmd.flatText(this.flat()); }
 
   /** Stelle im Textfeld → Stelle in der Seite. */
@@ -252,14 +254,15 @@ export class PageText {
     const map = this.map(page);
     let focus: EditorFocus | undefined;
     if (e.op === "text") {
-      focus = cmd.editFlat(store, pageID, { from: map(e.from), to: map(e.to), insert: e.insert, ...(e.forward ? { forward: true } : {}), ...(e.marks === undefined ? {} : { marks: Object.fromEntries([...e.marks].map((k) => [k, true])) }) });
+      focus = cmd.editFlat(store, pageID, { from: map(e.from), to: map(e.to), insert: e.insert, ...(e.forward ? { forward: true } : {}), ...(e.marks === undefined ? {} : { marks: Object.fromEntries([...e.marks].map((k) => [k, true])) }) }, this.host.things?.meetings);
       this.shadow = this.shadow.slice(0, e.from) + e.insert + this.shadow.slice(e.to);
       this.ask(e.insert, focus);
     } else {
       focus = this.command(e, map);
       if (e.op !== "pick") this.asking = undefined;
     }
-    const caret = cmd.flatRange(cmd.flatPage(store, pageID), focus);
+    this.host.things?.meetings.hold(focus?.blockId);
+    const caret = cmd.flatRange(this.flat(), focus);
     this.pin = e.op === "text" && caret && caret.from === caret.to ? { field: e.from + e.insert.length, page: caret.from } : undefined;
     this.publish({ answered: true, ...(caret ? { caret } : {}) });
   }
@@ -294,12 +297,13 @@ export class PageText {
 
   private command(e: Exclude<PageEdit, { op: "text" }>, map: (pos: number) => number): EditorFocus | undefined {
     const { store, pageID } = this.host;
-    const lines = cmd.flatPage(store, pageID);
+    const lines = this.flat(), meetings = this.host.things?.meetings;
     const range = "from" in e ? { from: map(e.from), to: map(e.to) } : { from: 0, to: 0 };
     const hit = "from" in e ? lines.filter((l) => l.start <= range.to && l.start + l.length >= range.from) : [];
     // Reicht die Auswahl nur bis an den Anfang der nächsten Zeile, ist die nicht gemeint.
     if (hit.length > 1 && range.to > range.from && hit.at(-1)!.start === range.to) hit.pop();
-    const ids = hit.map((l) => l.id), offset = hit[0] ? Math.max(0, range.from - hit[0].start) : 0;
+    // Fuß und Transkript einer Besprechung sind keine Blöcke, die man färbt, verschiebt oder löscht.
+    const ids = hit.filter((l) => !cmd.isMeetingPart(l.block)).map((l) => l.id), offset = hit[0] ? Math.max(0, range.from - hit[0].start) : 0;
     /** Dieselbe Auswahl, wo die Blöcke danach stehen. */
     const keep = (): EditorFocus | undefined => {
       const first = hit[0];
@@ -312,7 +316,7 @@ export class PageText {
       case "color": cmd.setBlockProps(store, ids, { color: e.color || undefined }, "Color"); return keep();
       case "indent": cmd.indentBlocks(store, ids, offset); return keep();
       case "outdent": cmd.outdentBlocks(store, ids, offset); return keep();
-      case "delete": return cmd.deleteBlocks(store, ids);
+      case "delete": return cmd.deleteBlocks(store, [...cmd.flatDoomed(store, lines, new Set(hit.map((l) => l.id)), meetings)]);
       case "duplicate": cmd.duplicateBlocks(store, cmd.flatRoots(store, lines, ids)); return keep();
       case "up": case "down": cmd.moveBlocksBy(store, cmd.flatRoots(store, lines, ids), e.op); return keep();
       case "check": { const b = store.blocks.get(e.id); if (b?.type === "todo") cmd.setChecked(store, e.id, b.props?.checked !== true); return undefined; }
@@ -326,13 +330,14 @@ export class PageText {
       case "undo": store.undo(); return undefined;
       case "redo": store.redo(); return undefined;
       case "close": return undefined;
+      case "write": return meetings?.write(e.id);
       case "cell": case "table": { const done = editTable(store, e); this.cell = done.cell; return done.focus; }
       case "pick": return this.pick(e.id);
     }
   }
 
   private top(): EditorFocus | undefined {
-    const first = cmd.flatPage(this.host.store, this.host.pageID)[0];
+    const first = this.flat()[0];
     return first ? { blockId: first.id, offset: 0 } : undefined;
   }
 
@@ -341,12 +346,15 @@ export class PageText {
     let based: unknown;
     try { based = e.based ? JSON.parse(e.based) : undefined; } catch { /* fremder Inhalt unter unserem Namen: dann gilt der Text */ }
     return store.atomic("Paste", () => {
-      let at = range.from === range.to ? undefined : cmd.editFlat(store, pageID, { ...range, insert: "" });
+      let at = range.from === range.to ? undefined : cmd.editFlat(store, pageID, { ...range, insert: "" }, this.host.things?.meetings);
       if (!at) {
-        const line = cmd.flatPage(store, pageID).find((l) => range.from >= l.start && range.from <= l.start + l.length);
-        at = line && cmd.isTextBlock(line.block) ? { blockId: line.id, offset: range.from - line.start } : cmd.insertBlock(store, line ? { after: line.id } : { inside: pageID }, "text");
+        const line = this.flat().find((l) => range.from >= l.start && range.from <= l.start + l.length);
+        at = line && cmd.isTextBlock(line.block) ? { blockId: line.id, offset: range.from - line.start } : cmd.insertBlock(store, line ? cmd.flatBeside(store, line, range.from > line.start || (line.block.type !== "meeting" && !cmd.isMeetingPart(line.block)), this.host.things?.meetings) : { inside: pageID }, "text");
       }
-      if (at && "selected" in at) at = cmd.insertBlock(store, { after: at.blockId }, "text");
+      if (at && "selected" in at) {
+        const { blockId } = at, line = this.flat().find((l) => l.id === blockId);
+        at = cmd.insertBlock(store, line ? cmd.flatBeside(store, line, true, this.host.things?.meetings) : { after: blockId }, "text");
+      }
       if (!at || "selected" in at) return undefined;
       const pos = "offset" in at ? at.offset : at.range.from;
       return cmd.insertContent(store, { blockId: at.blockId, from: pos, to: pos }, { text: e.text, html: e.html, ...(cmd.isBasedClipboard(based) ? { based } : {}), ...(e.plain ? { plainOnly: true } : {}) });
@@ -362,7 +370,7 @@ export class PageText {
     const all = this.flat(), lines = all.filter((l) => l.start < b && l.start + l.length > a || l.start >= a && l.start + l.length <= b);
     const whole = lines.length > 1 || (lines.length === 1 && !cmd.isTextBlock(lines[0]!.block));
     if (!whole) return { text: page.slice(a, b).replaceAll(cmd.FLAT_BREAK, "\n") };
-    const ids = cmd.flatRoots(store, all, lines.map((l) => l.id));
+    const ids = cmd.flatRoots(store, all, [...cmd.flatDoomed(store, all, new Set(lines.map((l) => l.id)), this.host.things?.meetings)]);
     return { text: blocksToMarkdown(store, ids), based: JSON.stringify(cmd.copyBlocks(store, ids)) };
   }
 
@@ -417,7 +425,8 @@ export class PageText {
     if (item.create) {
       const made = item.create(store, now.id, empty);
       if (made && store.blocks.get(made)?.type === "table") this.cell = { id: made, row: 0, col: 0 };
-      return undefined;
+      // Eine Besprechung beginnt in ihrer ersten Notiz.
+      return made && item.caret && cmd.isTextBlock(store.blocks.get(made)) ? { blockId: made, offset: 0 } : undefined;
     }
     if (item.linkDatabase) { this.host.linkDatabase?.(now.id, empty); return undefined; }
     const made = empty ? cmd.convertEmptyBlock(store, now.id, item.type, item.props ?? {}) : cmd.insertBlock(store, { after: now.id }, item.type, item.props ? { props: item.props } : {});
