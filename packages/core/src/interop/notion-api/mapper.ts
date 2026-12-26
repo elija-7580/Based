@@ -9,7 +9,7 @@ import type { FilterCondition, FilterGroup, FilterItem, FilterValue } from "../.
 import { Formula, FUNCTION_NAMES } from "../../query/formula.js";
 import { plainNumber } from "../../query/value.js";
 import { formatDateValue } from "../../store/conversion.js";
-import { DASHBOARD_COLUMNS, evenWidths } from "../../store/database-ops.js";
+import { DASHBOARD_COLUMNS, defaultViewName, evenWidths } from "../../store/database-ops.js";
 import { FIRST_KEY, keyBetween } from "../../sortkeys.js";
 import { ZERO_STAMP } from "../../hlc.js";
 import { ImportBuilder, type AssetRef } from "../builder.js";
@@ -607,16 +607,16 @@ class Mapper {
             }));
           }
           break;
-        case "date": s.type = "date"; break;
+        case "date": { s.type = "date"; const f = jstr(at(cfg, "date_format")); if (f) s.dateFormat = f; break; }
         case "people": s.type = "person"; break;
         case "files": s.type = "files"; break;
         case "checkbox": s.type = "checkbox"; break;
         case "url": s.type = "url"; break;
         case "email": s.type = "email"; break;
         case "phone_number": s.type = "phone"; break;
-        case "created_time": s.type = "createdTime"; break;
+        case "created_time": { s.type = "createdTime"; const f = jstr(at(cfg, "date_format")); if (f) s.dateFormat = f; break; }
         case "created_by": s.type = "createdBy"; break;
-        case "last_edited_time": s.type = "lastEditedTime"; break;
+        case "last_edited_time": { s.type = "lastEditedTime"; const f = jstr(at(cfg, "date_format")); if (f) s.dateFormat = f; break; }
         case "last_edited_by": s.type = "lastEditedBy"; break;
         case "unique_id": { s.type = "uniqueID"; const pre = jstr(at(cfg, "prefix")); if (pre) s.idPrefix = pre; break; }
         case "button": s.type = "button"; break;
@@ -659,10 +659,14 @@ class Mapper {
       if (ntype === "formula") {
         const expr = jstr(at(p, "formula", "expression")) ?? "";
         const f = convertNotionFormula(expr, names);
-        if (f !== undefined) { s.type = "formula"; s.formula = f; this.liveFormula.add(ds + "|" + s.id); }
-        else {
+        if (f !== undefined) { s.type = "formula"; s.formula = f; this.liveFormula.add(ds + "|" + s.id);
+          // Formate und `kept_expression` nennt nur der Import ohne Token (notion-offline), nicht die API.
+          const nf = numberFormat(jstr(at(p, "formula", "number_format"))); if (nf !== undefined) s.numberFormat = nf;
+          const df = jstr(at(p, "formula", "date_format")); if (df) s.dateFormat = df;
+        } else {
+          const shown = expr === "" ? jstr(at(p, "formula", "kept_expression")) ?? "" : expr;
           s.type = this.staticType(ds, pnid, "formula");
-          addDescription(s, `Formula in Notion${expr === "" ? "" : ": " + readableNotionFormula(expr, names)} — imported as values.`);
+          addDescription(s, `Formula in Notion${shown === "" ? "" : ": " + readableNotionFormula(shown, names)} — imported as values.`);
         }
       } else {
         const cfg = at(p, "rollup");
@@ -1000,7 +1004,7 @@ class Mapper {
       type = "table";
     }
     let name = jstr(at(v, "name")) ?? "";
-    if (name === "") name = cap(type);
+    if (name === "") name = defaultViewName(type);
     const now = this.builder.now();
     const view: DatabaseView = { id, databaseID: ds, blockID: container, name, type, sortKey, createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
     const ct = this.time(at(v, "created_time")); if (ct !== undefined) view.createdAt = ct;
@@ -1034,6 +1038,11 @@ class Mapper {
           const sorted = [...s.options].sort((a, b) => localizedStandardCompare(a.name, b.name)).map((o) => o.id);
           rule.groupOrder = ["", ...(dir === "ascending" ? sorted : sorted.reverse())];
         }
+        // Von Hand geordnete und verborgene Gruppen nennt die API nicht, die Beschreibung (notion-offline) schon.
+        const keys = (v: JSONValue | undefined) => jarr(v).flatMap((k) => (typeof k !== "string" ? [] : k === "" || s.options === undefined ? [k] : s.options.filter((o) => o.id === k).map((o) => o.id)));
+        const order = keys(at(g, "group_order")), hidden = keys(at(g, "hidden_groups"));
+        if (order.length > 0) rule.groupOrder = order;
+        if (hidden.length > 0) rule.hiddenGroups = hidden;
         if (["board", "table", "list", "gallery"].includes(type)) view.groupBy = rule;
       }
     }
@@ -1120,7 +1129,7 @@ class Mapper {
     if (x !== undefined && x !== null) {
       const xp = this.propRef(ds, jstr(at(x, "property_id")))?.id; if (xp !== undefined) c.xPropertyID = xp;
       const gb = jstr(at(x, "group_by"));
-      if (gb === "day" || gb === "week" || gb === "year") c.dateBucket = gb;
+      if (gb === "day" || gb === "week" || gb === "quarter" || gb === "year") c.dateBucket = gb;
     } else {
       const xp = this.propRef(ds, jstr(at(cfg, "x_axis_property_id"))); if (xp) c.xPropertyID = xp.id;
     }

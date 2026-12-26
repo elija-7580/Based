@@ -5,6 +5,9 @@
 // MCP-Server zeigt (Schema, Farben, Relationsziele, Ansichten). Hier wird sie gelesen, geprüft und in die Form der
 // öffentlichen API gebracht, damit derselbe Mapper sie übersetzt wie beim Import mit Token. Was unbekannt ist, wird nie
 // gedeutet: es steht mit seinem Pfad im Bericht.
+//
+// Kennungen: `state.schema` nennt keine Spalte bei ihrer eigenen Kennung. Die `propertyUrl` einer Relation meint die
+// Gegenspalte in der Zielquelle. Die eigene steht in der `url` einer Zeile `"kind":"property"` (Einzelabfrage der Spalte).
 import type { JSONValue } from "../../json.js";
 import { derivedID, notionIDInName } from "../importids.js";
 import { at, jarr, jobj, jstr } from "../notion-api/crawler.js";
@@ -28,14 +31,18 @@ export class OfflineFindings {
 export const FINDING = {
   unknownKey: "Keys in the description this importer doesn't know (not carried over)",
   notCarried: "Known settings Based has no place for (not carried over)",
-  unconfirmed: "Keys read by analogy, not confirmed yet",
+  groups: "Group order or hidden groups that couldn't be carried over",
+  columnLine: "Lines about a single column that don't match the schema",
+  columnID: "Column addresses whose ID couldn't be read",
   filter: "Filter conditions that couldn't be carried over (the view may show more rows)",
   viewRef: "Views that name a property the schema doesn't have",
   viewDefault: "View settings that had to be assumed",
 } as const;
 
 export interface DescribedView { id: string; source: string; json: Obj }
-export interface DescribedSource { id: string; /** Container, dem die Quelle gehört. */ database: string; state: Obj }
+/** Eine einzeln abgefragte Spalte: ihre eigene Kennung (Form der API) und ihr Schema mit Formel und Options-Adressen. */
+export interface DescribedColumn { id: string; schema: Obj }
+export interface DescribedSource { id: string; /** Container, dem die Quelle gehört. */ database: string; state: Obj; /** Einzelabfragen nach Spaltenname. */ columns: Map<string, DescribedColumn> }
 export interface DescribedDatabase { id: string; title: string | undefined; inline: boolean | undefined; sources: string[]; views: DescribedView[] }
 
 export interface NotionDescription {
@@ -56,18 +63,55 @@ export function unknownKeys(o: JSONValue | undefined, known: readonly string[], 
   return any;
 }
 
+const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** Abschnitt einer Notion-Adresse → rohe Kennung. Er ist base64url („U3tnYg“ = „S{gb“); eine UUID steht für sich. */
+function rawID(segment: string | undefined): string | undefined {
+  if (segment === undefined) return undefined;
+  if (UUID.test(segment)) return segment.toLowerCase();
+  const b64 = segment.replace(/=+$/, "");
+  if (!/^[\w-]+$/.test(b64)) return undefined;
+  try {
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(b64.replaceAll("-", "+").replaceAll("_", "/")), (c) => c.charCodeAt(0)));
+    // eslint-disable-next-line no-control-regex
+    return text === "" || /[\u0000-\u001f\u007f]/.test(text) ? undefined : text;
+  } catch { return undefined; }
+}
+/** `collectionProperty://<Quelle>/<Spalte>`. Die API nennt Spalten URL-kodiert („S%7Bgb“), so stehen sie auch hier. */
+function columnAddress(v: JSONValue | undefined): { source: string; id: string } | undefined {
+  const m = /^collectionProperty:\/\/([^/]+)\/([^/?#]+)$/.exec(jstr(v) ?? "");
+  const source = m ? notionIDInName(m[1]!) : undefined, id = rawID(m?.[2]);
+  return source === undefined || id === undefined ? undefined : { source, id: encodeURIComponent(id) };
+}
+/** `collectionPropertyOption://<Quelle>/<Spalte>/<Option>`. Optionen nennt die API roh, nicht kodiert. */
+const optionAddress = (v: JSONValue | undefined) => rawID(/^collectionPropertyOption:\/\/[^/]+\/[^/]+\/([^/?#]+)$/.exec(jstr(v) ?? "")?.[1]);
+
 const VIEW_KEYS = ["url", "dataSourceUrl", "name", "type", "icon", "displayProperties", "columnWidths", "simpleFilters", "advancedFilter", "sorts", "chartConfig", "groupBy"];
 
 export function parseNotionDescription(text: string): NotionDescription {
   const out: NotionDescription = { databases: new Map(), sources: new Map(), errors: [], findings: new OfflineFindings() };
   const { errors, findings } = out;
   const without = new Map<string, number>();
+  const columns = new Map<string, Map<string, DescribedColumn>>();
+  const column = (j: JSONValue, n: number) => {
+    unknownKeys(j, ["kind", "dataSourceUrl", "url", "schema"], "property", findings);
+    const ds = describedID(at(j, "dataSourceUrl")), own = columnAddress(at(j, "url"));
+    let schema = at(j, "schema");
+    if (typeof schema === "string") { try { schema = JSON.parse(schema) as JSONValue; } catch { schema = undefined; } }
+    const o = jobj(schema), name = jstr(o?.name);
+    if (own === undefined) { errors.push(`Line ${n}: "url" is not the address of a column (collectionProperty://…)`); return; }
+    if (ds !== undefined && ds !== own.source) { errors.push(`Line ${n}: "url" and "dataSourceUrl" name different data sources`); return; }
+    if (o === undefined || name === undefined) { errors.push(`Line ${n}: "schema" with a "name" is missing`); return; }
+    const of = columns.get(own.source) ?? new Map<string, DescribedColumn>();
+    of.set(name, { id: own.id, schema: o });
+    columns.set(own.source, of);
+  };
   text.replace(/^\uFEFF/, "").split("\n").forEach((line, i) => {
     if (line.trim() === "") return;
     const n = i + 1;
     let j: JSONValue;
     try { j = JSON.parse(line) as JSONValue; } catch { errors.push(`Line ${n}: not valid JSON (cut off?)`); return; }
-    if (jobj(j) === undefined || at(j, "kind") !== "database") { errors.push(`Line ${n}: "kind" must be "database"`); return; }
+    if (at(j, "kind") === "property") { column(j, n); return; }
+    if (jobj(j) === undefined || at(j, "kind") !== "database") { errors.push(`Line ${n}: "kind" must be "database" or "property"`); return; }
     const id = describedID(at(j, "id"));
     if (id === undefined) { errors.push(`Line ${n}: "id" is not a Notion ID`); return; }
     unknownKeys(j, ["kind", "id", "title", "inline", "dataSources", "views"], "line", findings);
@@ -89,7 +133,7 @@ export function parseNotionDescription(text: string): NotionDescription {
       const had = out.sources.get(ds);
       if (had !== undefined && had.database !== owner) errors.push(`Line ${n}: dataSources[${k}] names another owning database than an earlier line`);
       if (had !== undefined && JSON.stringify(had.state) !== JSON.stringify(st)) findings.add("Data sources described differently in several lines (the owning database's line counts)", ds);
-      if (had === undefined || owner === id) out.sources.set(ds, { id: ds, database: owner, state: st });
+      if (had === undefined || owner === id) out.sources.set(ds, { id: ds, database: owner, state: st, columns: new Map() });
     });
     jarr(at(j, "views")).forEach((v, k) => {
       const vid = describedID(at(v, "url")), source = describedID(at(v, "dataSourceUrl")) ?? (db.sources.length === 1 ? db.sources[0] : undefined);
@@ -103,6 +147,10 @@ export function parseNotionDescription(text: string): NotionDescription {
     out.databases.set(id, db);
   });
   for (const [ds, n] of without) if (!out.sources.has(ds)) errors.push(`Line ${n}: a data source has no readable "state.schema"`);
+  for (const [ds, of] of columns) {
+    const s = out.sources.get(ds);
+    if (s) s.columns = of; else findings.add(FINDING.columnLine, `${ds}: no database line has this data source`);
+  }
   for (const d of out.databases.values()) for (const v of d.views) if (!out.sources.has(v.source)) findings.add("Views whose data source has no schema in the description", `${d.id} / view ${v.id}`);
   if (out.databases.size === 0 && errors.length === 0) errors.push("The description is empty");
   return out;
@@ -114,6 +162,8 @@ export function parseNotionDescription(text: string): NotionDescription {
 export interface OfflineProperty {
   /** Kennung in der API: Notions eigene, wo die Beschreibung sie nennt, sonst aus dem Namen. */
   id: string;
+  /** `id` ist sicher Notions eigene. */
+  own?: boolean | undefined;
   name: string;
   /** Typ in der Sprache der API („rich_text“, „multi_select“ …). */
   type: string;
@@ -122,11 +172,18 @@ export interface OfflineProperty {
   /** Relation: Zielquelle und Gegenspalte. */
   target?: string | undefined;
   synced?: { id: string; name: string } | undefined;
-  /** Zahlenformat laut Export. */
+  /** Zahlenformat laut Beschreibung, sonst laut Export. */
   format?: string | undefined;
+  /** Datumsformat in der Schreibweise von Based. */
+  dateFormat?: string | undefined;
+  description?: string | undefined;
+  /** Formel: Ausdruck mit Spaltennamen, die Art ihres Ergebnisses laut Notion, und ob Based sie selbst rechnet. */
+  expression?: string | undefined;
+  declared?: "string" | "number" | "boolean" | "date" | undefined;
+  live?: boolean | undefined;
   /** Formel und Rollup: was aus den Werten im Export wurde. */
   result?: "string" | "number" | "boolean" | "date" | undefined;
-  /** Kennung aus `propertyUrl`, solange offen ist, wessen sie ist. */
+  /** `propertyUrl`: bei einer Relation die Gegenspalte in der Zielquelle, sonst die Spalte selbst. */
   url?: { source: string; id: string } | undefined;
 }
 
@@ -145,43 +202,94 @@ export const squash = (s: string) => s.replace(/\s+/g, " ").trim();
 
 export const offlineOptionID = (ds: string, propertyID: string, name: string) => derivedID(ds, propertyID, name);
 
+/** Rein technische Schlüssel: bekannt, ohne Bedeutung für den Import. */
+const TECHNICAL = ["readOnly", "querySqlColumns", "notAvailableInQuerySql", "codeUrl"];
+const STATE_KEYS = ["name", "url", "icon", "schema", "default_page_template", "page_templates", ...TECHNICAL];
+const RESULT: Record<string, OfflineProperty["declared"]> = { number: "number", text: "string", string: "string", rich_text: "string", checkbox: "boolean", boolean: "boolean", date: "date" };
+/** Formate, die Based für ein Datum kennt (Moment-Schreibweise). */
+const DATE_FORMATS = ["MMM D, YYYY", "MM/DD/YYYY", "DD/MM/YYYY", "YYYY/MM/DD", "YYYY-MM-DD"];
+const DATES = ["date", "created_time", "last_edited_time"];
+
 export function describedProperties(src: DescribedSource, findings: OfflineFindings): OfflineProperty[] {
-  return Object.entries(jobj(src.state.schema) ?? {}).map(([key, p]) => {
+  unknownKeys(src.state, STATE_KEYS, "state", findings);
+  const label = (n: string) => `${sourceName(src) || "Untitled"} / ${n}`;
+  const seen = new Set<string>();
+  const out = Object.entries(jobj(src.state.schema) ?? {}).map(([key, p]) => {
     const raw = jstr(at(p, "type"));
     const type = apiType(raw);
     const name = jstr(at(p, "name")) ?? key;
-    const own = ["name", "type", ...(type === "status" ? ["groups", "defaultOption"] : type === "select" || type === "multi_select" ? ["options"] : []), "propertyUrl", ...(type === "relation" ? ["dataSourceUrl"] : [])];
-    unknownKeys(p, own, `schema[${raw ?? "?"}]`, findings);
-    if (type === undefined) findings.add("Property types this importer doesn't know (values kept as text)", `${sourceName(src) || "Untitled"} / ${name}: ${raw ?? "no type"}`);
-    const out: OfflineProperty = { id: type === "title" ? "title" : "name:" + name, name, type: type ?? "rich_text" };
-    const pm = /^collectionProperty:\/\/([^/]+)\/([^/?#]+)/.exec(jstr(at(p, "propertyUrl")) ?? "");
-    const owner = pm ? notionIDInName(pm[1]!) : undefined;
-    if (pm && owner !== undefined) out.url = { source: owner, id: pm[2]! };
-    if (type === "relation") out.target = describedID(at(p, "dataSourceUrl"));
+    seen.add(name);
+    const line = src.columns.get(name);
+    const known = ["name", "type", "description", "propertyUrl", ...TECHNICAL,
+      ...(type === "status" ? ["groups", "options", "defaultOption"] : type === "select" || type === "multi_select" ? ["options"] : type === "relation" ? ["dataSourceUrl"] : []),
+      ...(type === "formula" ? ["formula", "resultType"] : []), ...(type === "number" || type === "formula" || type === "rollup" ? ["number_format"] : []),
+      ...(DATES.includes(type ?? "") || type === "formula" || type === "rollup" ? ["date_format"] : [])];
+    unknownKeys(p, known, `schema[${raw ?? "?"}]`, findings);
+    if (type === undefined) findings.add("Property types this importer doesn't know (values kept as text)", `${label(name)}: ${raw ?? "no type"}`);
+    const prop: OfflineProperty = { id: type === "title" ? "title" : "name:" + name, name, type: type ?? "rich_text" };
+    let more: Obj | undefined;
+    if (line) {
+      if (type !== "title") { prop.id = line.id; prop.own = true; }
+      const lineType = jstr(line.schema.type);
+      if (apiType(lineType) === type) { more = line.schema; unknownKeys(more, known, `property[${raw ?? "?"}]`, findings); }
+      else findings.add(FINDING.columnLine, `${label(name)}: “${lineType ?? "no type"}” there, “${raw ?? "no type"}” in the schema (only its ID was used)`);
+    }
+    // Die Einzelabfrage weiß mehr; was sie nicht nennt, steht im Schema.
+    const get = (k: string) => at(more, k) ?? at(p, k);
+    const url = get("propertyUrl");
+    if (url !== undefined && url !== null) {
+      prop.url = columnAddress(url);
+      if (prop.url === undefined) findings.add(FINDING.columnID, label(name));
+    }
+    if (type === "relation") prop.target = describedID(get("dataSourceUrl"));
+    const description = jstr(get("description")); if (description) prop.description = description;
+    const format = jstr(get("number_format")); if (format !== undefined && known.includes("number_format")) prop.format = format;
+    const date = jstr(get("date_format"));
+    if (date !== undefined && known.includes("date_format")) {
+      if (DATE_FORMATS.includes(date)) prop.dateFormat = date; else findings.add(FINDING.notCarried, `date format “${date}”`);
+    }
+    if (type === "formula") {
+      const expression = jstr(get("formula")), result = jstr(get("resultType"));
+      if (expression) prop.expression = expression;
+      if (result !== undefined) {
+        prop.declared = Object.hasOwn(RESULT, result) ? RESULT[result] : undefined;
+        if (prop.declared === undefined) findings.add(FINDING.viewDefault, `${label(name)}: unknown formula result “${result}”, taken from the values`);
+      }
+    }
     const option = (o: JSONValue) => {
-      unknownKeys(o, ["name", "color"], `schema[${raw}].option`, findings);
-      return { id: "", name: jstr(at(o, "name")) ?? "", color: jstr(at(o, "color")) ?? "default" };
+      unknownKeys(o, ["name", "color", "url"], `schema[${raw}].option`, findings);
+      return { id: optionAddress(at(o, "url")) ?? "", name: jstr(at(o, "name")) ?? "", color: jstr(at(o, "color")) ?? "default" };
     };
-    if (type === "select" || type === "multi_select") out.options = jarr(at(p, "options")).map(option);
+    // Reihenfolge, Farben und Gruppen aus dem Schema, Kennungen aus der Einzelabfrage.
+    const listed = (o: JSONValue | undefined) => [...jarr(at(o, "options")), ...GROUPS.flatMap(([k]) => jarr(at(o, "groups", k)))].map(option);
+    const withIDs = (list: ReturnType<typeof option>[]) => { const by = new Map(listed(more).map((o) => [o.name, o.id])); return list.map((o) => ({ ...o, id: o.id || by.get(o.name) || "" })); };
+    if (type === "select" || type === "multi_select") {
+      const own = withIDs(jarr(at(p, "options")).map(option));
+      prop.options = [...own, ...listed(more).filter((o) => !own.some((x) => x.name === o.name))];
+    }
     if (type === "status") {
       if (at(p, "defaultOption") !== undefined) findings.add(FINDING.notCarried, "status default option");
-      unknownKeys(at(p, "groups"), GROUPS.map((g) => g[0]), "schema[status].groups", findings);
-      out.options = [];
-      out.groups = GROUPS.map(([k, label, color]) => {
-        const list = jarr(at(p, "groups", k)).map(option);
-        out.options!.push(...list);
+      const groups = at(p, "groups") ?? at(more, "groups");
+      unknownKeys(groups, GROUPS.map((g) => g[0]), "schema[status].groups", findings);
+      prop.options = [];
+      prop.groups = GROUPS.map(([k, groupName, color]) => {
+        const list = withIDs(jarr(at(groups, k)).map(option));
+        prop.options!.push(...list);
         // Vorläufig stehen hier Namen; die Kennungen folgen in `finishIDs`.
-        return { id: k, name: label, color, option_ids: list.map((o) => o.name) };
+        return { id: k, name: groupName, color, option_ids: list.map((o) => o.name) };
       });
     }
-    return out;
+    return prop;
   });
+  for (const n of src.columns.keys()) if (!seen.has(n)) findings.add(FINDING.columnLine, `${label(n)}: no such column in the schema`);
+  return out;
 }
 
-/** Kennungen der Optionen, sobald die der Eigenschaft feststeht. */
+/** Kennungen der Optionen, sobald die der Eigenschaft feststeht: Notions eigene, wo bekannt, sonst aus dem Namen. */
 export function finishIDs(ds: string, p: OfflineProperty) {
-  for (const o of p.options ?? []) o.id = offlineOptionID(ds, p.id, o.name);
-  for (const g of p.groups ?? []) { g.id = derivedID(ds, p.id, "group", g.id); g.option_ids = g.option_ids.map((n) => offlineOptionID(ds, p.id, n)); }
+  for (const o of p.options ?? []) o.id ||= offlineOptionID(ds, p.id, o.name);
+  const id = (name: string) => p.options?.find((o) => o.name === name)?.id ?? offlineOptionID(ds, p.id, name);
+  for (const g of p.groups ?? []) { g.id = derivedID(ds, p.id, "group", g.id); g.option_ids = g.option_ids.map(id); }
 }
 
 export const sourceName = (s: DescribedSource | undefined) => { const n = jstr(at(s?.state, "name")); return n ?? ""; };
@@ -193,11 +301,12 @@ export function propertyJSON(p: OfflineProperty): JSONValue {
       case "select": case "multi_select": return { options: p.options ?? [] };
       case "status": return { options: p.options ?? [], groups: p.groups ?? [] };
       case "relation": return { ...(p.target !== undefined ? { data_source_id: p.target } : {}), ...(p.synced ? { type: "dual_property", dual_property: { synced_property_id: p.synced.id, synced_property_name: p.synced.name } } : { type: "single_property", single_property: {} }) };
-      case "formula": return { expression: "" };
+      case "formula": return { expression: p.live ? p.expression ?? "" : "", ...(!p.live && p.expression !== undefined ? { kept_expression: p.expression } : {}), ...(p.live && p.format !== undefined ? { number_format: p.format } : {}), ...(p.live && p.dateFormat !== undefined ? { date_format: p.dateFormat } : {}) };
+      case "date": case "created_time": case "last_edited_time": return p.dateFormat !== undefined ? { date_format: p.dateFormat } : {};
       default: return {};
     }
   })();
-  return { id: p.id, name: p.name, type: p.type, [p.type]: cfg };
+  return { id: p.id, name: p.name, type: p.type, ...(p.description !== undefined ? { description: p.description } : {}), [p.type]: cfg };
 }
 
 /** Eigenschaft nach Namen; Notion-Exporte fassen Leerraum zusammen, deshalb zählt der Name zur Not auch so. */
@@ -226,6 +335,8 @@ export function describedIcon(v: JSONValue | undefined, findings: OfflineFinding
 export interface ViewContext {
   /** Spalten je Datenquelle. */
   properties: (source: string) => readonly OfflineProperty[];
+  /** Titel einer Zeile, wenn er in ihrer Quelle nur einmal vorkommt: Based führt Gruppen einer Relation unter dem Titel. */
+  pageTitle?: (id: string) => string | undefined;
   findings: OfflineFindings;
 }
 
@@ -237,7 +348,7 @@ export function viewJSON(v: DescribedView, container: string, c: ViewContext): J
   const type = jstr(v.json.type) ?? "table", name = jstr(v.json.name) ?? "";
   const label = `“${name}” (${type})`;
   const path = `view[${type}]`;
-  unknownKeys(v.json, VIEW_KEYS, path, f);
+  unknownKeys(v.json, type === "calendar" ? [...VIEW_KEYS, "calendarBy"] : VIEW_KEYS, path, f);
   if (jstr(v.json.icon) !== undefined) f.add(FINDING.notCarried, "view icon");
   const ref = (n: JSONValue | undefined, where: string) => {
     const p = propertyNamed(props, jstr(n));
@@ -258,14 +369,16 @@ export function viewJSON(v: DescribedView, container: string, c: ViewContext): J
   } else f.add(FINDING.viewDefault, `${label}: no displayProperties, all columns are shown`);
   const group = jobj(v.json.groupBy);
   if (group !== undefined) {
-    f.add(FINDING.unconfirmed, `${path}.groupBy (read like the groupBy of a chart)`);
-    const p = ref(group.property, "groups by");
-    unknownKeys(group, ["property", "propertyType", "groupBy", "sort"], `${path}.groupBy`, f);
-    if (p) cfg.group_by = { property_id: p.id, ...(jstr(group.groupBy) !== undefined ? { group_by: group.groupBy! } : {}), ...(jstr(at(group, "sort", "type")) !== undefined ? { sort: { type: at(group, "sort", "type")! } } : {}) };
+    const by = groups(group, type, label, path, ref(group.property, "groups by"), c);
+    if (by !== undefined) cfg.group_by = by;
   } else if (type === "board") f.add(FINDING.viewDefault, `${label}: the description doesn't say what the board is grouped by`);
   if (type === "calendar" || type === "timeline") {
-    const d = props.find((p) => p.type === "date");
-    f.add(FINDING.viewDefault, `${label}: the description doesn't say which date it uses, ${d ? `“${d.name}” was taken` : "and there is no date column"}`);
+    const by = type === "calendar" && v.json.calendarBy !== undefined ? ref(v.json.calendarBy, "calendar by") : undefined;
+    if (by) cfg.date_property_id = by.id;
+    else {
+      const d = props.find((p) => p.type === "date");
+      f.add(FINDING.viewDefault, `${label}: the description doesn't say which date it uses, ${d ? `“${d.name}” was taken` : "and there is no date column"}`);
+    }
   }
   if (type === "chart") chart(v.json.chartConfig, cfg, label, path, ref, f);
   else if (v.json.chartConfig !== undefined) f.add(FINDING.notCarried, `chartConfig of a ${type} view`);
@@ -289,6 +402,52 @@ export function viewJSON(v: DescribedView, container: string, c: ViewContext): J
   return { object: "view", id: v.id, name, type, data_source_id: v.source, parent: { type: "database_id", database_id: container }, filter: all ?? null, sorts, configuration: cfg };
 }
 
+const DATE_GROUPS = ["relative", "day", "week", "month", "year"];
+
+/** Gruppen einer Ansicht: wonach, in welcher Reihenfolge, welche verborgen sind. `null` ist die Gruppe ohne Wert. */
+function groups(g: Obj, type: string, label: string, path: string, p: OfflineProperty | undefined, c: ViewContext): JSONValue | undefined {
+  const f = c.findings;
+  unknownKeys(g, ["property", "propertyType", "groupBy", "sort", "hideEmptyGroups", "groupOrder", "hiddenGroups"], `${path}.groupBy`, f);
+  unknownKeys(g.sort, ["type"], `${path}.groupBy.sort`, f);
+  if (!["board", "table", "list", "gallery"].includes(type)) { f.add(FINDING.notCarried, `groups of a ${type} view`); return undefined; }
+  if (p === undefined) return undefined;
+  const by = jstr(g.groupBy), sort = jstr(at(g, "sort", "type")), date = DATES.includes(p.type), whole = p.type === "status" && by === "group";
+  // Based gruppiert einen Status immer nach Optionen; deren Reihenfolge folgt dann den Gruppen.
+  if (whole) f.add(FINDING.viewDefault, `${label}: grouped by status group in Notion, here by status`);
+  else if (by !== undefined && !(date ? DATE_GROUPS.includes(by) : by === "option")) f.add(FINDING.viewDefault, `${label}: groups “${p.name}” by “${by}”, ${date ? "relative dates" : "single values"} were taken`);
+  if (sort !== undefined && !["ascending", "descending", "manual"].includes(sort)) f.add(FINDING.groups, `${label}: groups sorted “${sort}”`);
+  /** Schlüssel, unter denen Based die Gruppe führt; `undefined`: nicht bekannt. */
+  const keys = (v: JSONValue): string[] | undefined => {
+    if (v === null) return [""];
+    if (whole) { const k = GROUPS.find(([id, name]) => id === v || name === v); return k === undefined ? undefined : p.groups?.find((x) => x.name === k[1])?.option_ids; }
+    if (p.options !== undefined) { const o = p.options.find((x) => x.name === v); return o && [o.id]; }
+    if (p.type === "checkbox") return v === true || v === "true" ? ["true"] : v === false || v === "false" ? ["false"] : undefined;
+    if (typeof v !== "string") return undefined;
+    if (p.type === "relation") { const id = notionIDInName(v), t = id === undefined ? undefined : c.pageTitle?.(id); return t === undefined ? undefined : [t]; }
+    if (p.type === "people") return notionIDInName(v) === undefined ? [v] : undefined;
+    return ["rich_text", "url", "email", "phone_number"].includes(p.type) ? [v] : undefined;
+  };
+  const list = (v: JSONValue | undefined, what: string) => [...new Set(jarr(v).flatMap((x) => {
+    const k = keys(x);
+    if (k === undefined) f.add(FINDING.groups, `${label}: ${what} “${typeof x === "string" ? x : JSON.stringify(x)}”`);
+    return k ?? [];
+  }))];
+  const out: Obj = { property_id: p.id };
+  if (date && by !== undefined) out.group_by = by;
+  if (g.hideEmptyGroups === true) out.hide_empty_groups = true;
+  if (whole && sort !== "manual" && (sort !== undefined || g.groupOrder === undefined)) {
+    const all = (p.groups ?? []).map((x) => x.option_ids);
+    out.group_order = ["", ...(sort === "descending" ? all.reverse() : all).flat()];
+  } else if (sort === undefined || sort === "manual") {
+    const order = list(g.groupOrder, "position of group");
+    if (order.length > 0) out.group_order = order;
+  } else if (p.options !== undefined) out.sort = { type: sort };
+  else if (sort === "descending") f.add(FINDING.groups, `${label}: groups in descending order`);
+  const hidden = list(g.hiddenGroups, "hidden group");
+  if (hidden.length > 0) out.hidden_groups = hidden;
+  return out;
+}
+
 function chart(j: JSONValue | undefined, cfg: Obj, label: string, path: string, ref: (n: JSONValue | undefined, where: string) => OfflineProperty | undefined, f: OfflineFindings) {
   const p = `${path}.chartConfig`;
   if (jobj(j) === undefined) { f.add(FINDING.viewDefault, `${label}: no chartConfig, a plain column chart was made`); return; }
@@ -299,7 +458,6 @@ function chart(j: JSONValue | undefined, cfg: Obj, label: string, path: string, 
   const format = at(j, "chartFormat");
   const lost = ["numberFormatOverride", "numberPrecisionOverride", "smoothLine"];
   unknownKeys(format, ["colorTheme", "height", ...lost], `${p}.chartFormat`, f);
-  for (const k of lost) if (at(format, k) !== undefined) f.add(FINDING.notCarried, `chart ${k}`);
   if (jstr(at(format, "colorTheme")) !== undefined) cfg.color_theme = at(format, "colorTheme")!;
   if (jstr(at(format, "height")) !== undefined) cfg.height = at(format, "height")!;
   const data = at(j, "dataConfig");
@@ -309,7 +467,7 @@ function chart(j: JSONValue | undefined, cfg: Obj, label: string, path: string, 
   if (jobj(by) !== undefined) {
     unknownKeys(by, ["property", "propertyType", "groupBy", "sort"], `${p}.dataConfig.groupBy`, f);
     const x = ref(at(by, "property"), "chart axis"), bucket = jstr(at(by, "groupBy")), sort = jstr(at(by, "sort", "type"));
-    if (bucket !== undefined && x?.type === "date" && !["day", "week", "month", "year"].includes(bucket)) f.add(FINDING.viewDefault, `${label}: groups dates by “${bucket}”, months were taken`);
+    if (bucket !== undefined && x?.type === "date" && !["day", "week", "month", "quarter", "year"].includes(bucket)) f.add(FINDING.viewDefault, `${label}: groups dates by “${bucket}”, months were taken`);
     if (sort !== undefined && sort !== "ascending") f.add(FINDING.notCarried, `chart axis sorted “${sort}”`);
     if (x) cfg.x_axis = { property_id: x.id, ...(bucket !== undefined ? { group_by: bucket } : {}) };
   }
@@ -320,6 +478,14 @@ function chart(j: JSONValue | undefined, cfg: Obj, label: string, path: string, 
   if (how !== undefined && !["average", "count", "max", "median", "min", "sum"].includes(how)) f.add(FINDING.viewDefault, `${label}: unknown chart calculation “${how}”, rows are counted`);
   const y = on === undefined ? undefined : ref(on, "chart value");
   if (how !== undefined) cfg.y_axis = { aggregator: how, ...(y ? { property_id: y.id } : {}) };
+  // Ein Diagramm in Based hat kein eigenes Zahlenformat: es zeigt das der Spalte. Gleich genügt, sonst steht es im Bericht.
+  const number = jstr(at(format, "numberFormatOverride"));
+  if (number !== undefined && number !== (y === undefined ? "number" : y.format ?? "number")) f.add(FINDING.notCarried, "chart numberFormatOverride");
+  if (at(format, "numberPrecisionOverride") !== undefined) f.add(FINDING.notCarried, "chart numberPrecisionOverride");
+  if (kind === "line" && at(format, "smoothLine") === true) f.add(FINDING.notCarried, "chart smoothLine");
+  const series = jstr(at(agg, "seriesFormat", "displayType"));
+  unknownKeys(at(agg, "seriesFormat"), ["displayType"], `${p}.dataConfig.aggregationConfig.seriesFormat`, f);
+  if (series !== undefined && kind !== undefined && series !== kind) f.add(FINDING.notCarried, `chart series drawn as “${series}” in a ${kind} chart`);
   // Gesehen neben und in `aggregationConfig`; Based zeichnet eine Reihe, die Aufteilung steht im Bericht.
   const stack = at(data, "stackOptions") ?? at(agg, "stackOptions");
   unknownKeys(stack, ["groupBy"], `${p}.dataConfig.stackOptions`, f);
@@ -367,14 +533,14 @@ function filter(j: JSONValue, props: readonly OfflineProperty[], label: string, 
     const got = leaf(jstr(at(inner ?? j, "operator")) ?? "", at(inner ?? j, "value"), undefined, f);
     if (got === undefined) return undefined;
     if (typeof got === "string") return lost(got);
-    // Die Spalte trägt feste Werte aus dem Export: verglichen wird nur, was zu ihrer Art passt. Ein Rollup steht als
+    // Verglichen wird nur, was zur Art des Ergebnisses passt. Ein Rollup steht als
     // Text mit allen Werten da, „ist einer davon“ heißt dort „enthält“.
     if (p.type === "rollup") {
       if (p.result !== "string" || !["string_", "enum_", "status_"].includes(got.family) || !["equals", "contains"].includes(got.op) || typeof got.raw !== "string") return lost("the rollup is kept as text");
       return { property: p.id, rollup: { rich_text: { contains: got.raw } } };
     }
     const fits = { string_: "string", number_: "number", checkbox_: "boolean", date_: "date" }[got.family];
-    if (fits === undefined || fits !== p.result) return lost("the formula is kept as another kind of value");
+    if (fits === undefined || fits !== (p.live ? p.declared ?? p.result : p.result ?? p.declared)) return lost("the formula is kept as another kind of value");
     return { property: p.id, formula: { [{ string: "rich_text", number: "number", boolean: "checkbox", date: "date" }[fits]!]: { [got.op]: got.raw } } };
   }
   const got = leaf(op, at(j, "value"), p, f);
@@ -445,12 +611,18 @@ function leaf(operator: string, value: JSONValue | undefined, p: OfflineProperty
  * Beschreibung ohne Export durchsehen: Schema und Ansichten einmal übersetzen, damit unbekannte Schlüssel und verlorene
  * Bedingungen schon vor dem Import auffallen, und nennen, welche Kennungen noch fehlen.
  */
-export function inspectNotionDescription(d: NotionDescription): { findings: OfflineFindings; views: number; missingSources: string[]; missingDatabases: string[] } {
+export function inspectNotionDescription(d: NotionDescription): { findings: OfflineFindings; views: number; missingSources: string[]; missingDatabases: string[];
+  /** Quellen mit Spalten ohne eigene Zeile: wie viele, und wie viele davon Formeln sind (ohne sie ein fester Wert). */
+  missingColumns: { source: string; columns: number; formulas: number }[] } {
   const props = new Map([...d.sources.values()].map((s) => { const list = describedProperties(s, d.findings); for (const p of list) finishIDs(s.id, p); return [s.id, list] as const; }));
   let views = 0;
   for (const db of d.databases.values()) for (const v of db.views) { views += 1; viewJSON(v, db.id, { properties: (ds) => props.get(ds) ?? [], findings: d.findings }); }
   const wanted = new Set([...props.values()].flatMap((l) => l.flatMap((p) => (p.target !== undefined ? [p.target] : []))));
   for (const db of d.databases.values()) for (const v of db.views) wanted.add(v.source);
-  return { findings: d.findings, views, missingSources: [...wanted].filter((x) => !d.sources.has(x)).sort(),
+  const missingColumns = [...props].flatMap(([source, list]) => {
+    const open = list.filter((p) => p.type !== "title" && !p.own);
+    return open.length === 0 ? [] : [{ source, columns: open.length, formulas: open.filter((p) => p.type === "formula" && p.expression === undefined).length }];
+  }).sort((a, b) => (a.source < b.source ? -1 : 1));
+  return { findings: d.findings, views, missingColumns, missingSources: [...wanted].filter((x) => !d.sources.has(x)).sort(),
     missingDatabases: [...new Set([...d.sources.values()].map((s) => s.database))].filter((x) => !d.databases.has(x)).sort() };
 }

@@ -5,10 +5,11 @@
 // fixtures/notion-real-export.ts; der Vergleich mit dem Weg über das Token läuft an fixtures/hybrid-world.ts.
 import { describe, expect, it } from "vitest";
 import {
-  DESCRIPTION_FINDING, HybridNotionImport, MemoryAssetSink, MemoryHybridState, MemoryPersistence, NotionClient, OFFLINE_FINDING, WorkspaceStore, hybridPending, notionExportDatabases,
+  DESCRIPTION_FINDING, HybridNotionImport, MemoryAssetSink, MemoryHybridState, MemoryPersistence, NotionClient, OFFLINE_FINDING, WorkspaceStore, chartPoints, convertNotionFormula, hybridPending, notionExportDatabases, QueryEngine,
   offlineNotionSource, openNotionExport, parseNotionDescription, plainText, storeHybridTarget, writeZip, type Block, type JSONValue,
 } from "../src/index.js";
-import { dbNamed, describeWorld, dsOf, jsonl, lineFor, rowNamed, schemaOf, view, viewOf, where, type DLine } from "./fixtures/notion-description.js";
+import { notionPropertyID } from "../src/interop/notion-api/mapper.js";
+import { columnLine, columnURL, dbNamed, describeWorld, dsOf, jsonl, lineFor, optionURL, rowNamed, schemaOf, view, viewOf, where, type DLine } from "./fixtures/notion-description.js";
 import { dashed, htmlExport, labWorld, nestedZip, type RWorld } from "./fixtures/notion-real-export.js";
 import { IDS, smallWorld, type World } from "./fixtures/hybrid-world.js";
 
@@ -132,17 +133,43 @@ describe("Relationen", () => {
     expect(found(F.relationPair)).toEqual(["Projects / Lead experiment", "Experiments / Project"]);
   });
 
-  it("propertyUrl: eigene Kennungen werden übernommen, die der Gegenspalte verbindet das Paar", async () => {
-    const own = await lab({ lines: (l, w) => {
-      for (const line of l) for (const name of ["Tasks", "Budget"]) if (line.title === "Projects") schemaOf(line, name).propertyUrl = `collectionProperty://${dsOf(dbNamed(w, "Projects").id)}/${name === "Tasks" ? "ab%3Ac" : "bu%40g"}`;
+  /** `propertyUrl` in `state.schema`: die Gegenspalte in der Zielquelle, ihre Kennung base64url. */
+  const paired = (l: DLine[], w: RWorld, a: [string, string, string], b: [string, string, string]) => {
+    for (const [[db, name], [otherDB, , otherID]] of [[a, b], [b, a]] as const) for (const line of l) if (line.dataSources[0]!.url === "collection://" + dsOf(dbNamed(w, db).id)) schemaOf(line, name).propertyUrl = columnURL(dsOf(dbNamed(w, otherDB).id), otherID);
+  };
+
+  it("propertyUrl nennt die Gegenspalte: beide Seiten bekommen so Notions Kennung, auch ohne übereinstimmende Werte", async () => {
+    const { w, store: s, found } = await lab({ lines: (l, x) => {
+      paired(l, x, ["Projects", "Tasks", "G<q@"], ["Tasks", "Project", "L{oI"]);
+      paired(l, x, ["Tasks", "Parent task", "a%:b"], ["Tasks", "Sub-tasks", "c?=d"]);
+      paired(l, x, ["Projects", "Lead experiment", "le;d"], ["Experiments", "Project", "ex|p"]);
     } });
-    // notionPropertyID: dieselbe Rechnung wie beim Import mit Token.
-    const token = await lab({ lines: (l, w) => {
-      for (const line of l) if (line.title === "Tasks") schemaOf(line, "Project").propertyUrl = `collectionProperty://${dsOf(dbNamed(w, "Projects").id)}/ab%3Ac`;
-    } });
-    const P = dsOf(dbNamed(own.w, "Projects").id), T = dsOf(dbNamed(own.w, "Tasks").id);
-    expect(prop(own.store, P, "Tasks").id).toBe(prop(token.store, P, "Tasks").id);
-    expect(prop(token.store, T, "Project").relation).toEqual({ databaseID: P, syncedPropertyID: prop(token.store, P, "Tasks").id });
+    const [P, T, E] = ["Projects", "Tasks", "Experiments"].map((n) => dsOf(dbNamed(w, n).id)) as [string, string, string];
+    // Dieselbe Rechnung wie mit Token: dort heißt die Spalte URL-kodiert.
+    for (const [ds, name, raw] of [[P, "Tasks", "G<q@"], [T, "Project", "L{oI"], [T, "Parent task", "a%:b"], [T, "Sub-tasks", "c?=d"], [P, "Lead experiment", "le;d"], [E, "Project", "ex|p"]] as const) {
+      expect(prop(s, ds, name).id, name).toBe(notionPropertyID(ds, encodeURIComponent(raw)));
+    }
+    expect(prop(s, P, "Lead experiment").relation).toEqual({ databaseID: E, syncedPropertyID: prop(s, E, "Project").id });
+    expect(prop(s, T, "Parent task").relation).toEqual({ databaseID: T, syncedPropertyID: prop(s, T, "Sub-tasks").id });
+    expect(found(F.relationPair)).toEqual([]);
+  });
+
+  it("mehrere Relationen zwischen denselben Quellen: die eigene Kennung einer Spalte entscheidet, sonst bleibt es offen", async () => {
+    const world = (x: RWorld) => {
+      dbNamed(x, "Projects").props.push({ name: "Archive", type: "relation", target: dbNamed(x, "Milestones").id }, { name: "Next", type: "relation", target: dbNamed(x, "Milestones").id });
+      dbNamed(x, "Milestones").props.push({ name: "Past of", type: "relation", target: dbNamed(x, "Projects").id }, { name: "Next of", type: "relation", target: dbNamed(x, "Projects").id });
+    };
+    const lines = (l: DLine[], x: RWorld) => { paired(l, x, ["Projects", "Archive", "arch"], ["Milestones", "Past of", "past"]); paired(l, x, ["Projects", "Next", "next"], ["Milestones", "Next of", "nxof"]); };
+    const open = await lab({ world, lines });
+    const P = dsOf(dbNamed(open.w, "Projects").id), M = dsOf(dbNamed(open.w, "Milestones").id);
+    expect(prop(open.store, P, "Archive").relation?.syncedPropertyID).toBeUndefined();
+    expect(open.found(F.relationPair)).toEqual(expect.arrayContaining(["Projects / Archive", "Projects / Next", "Milestones / Past of"]));
+    // Eine einzige Einzelabfrage legt das eine Paar fest, und damit das andere.
+    const { store: s, found } = await lab({ world, lines: (l, x) => { lines(l, x); l.push(columnLine(P, "past", { type: "relation", name: "x" }), columnLine(M, "past", { type: "relation", name: "Past of", dataSourceUrl: "collection://" + P })); } });
+    expect(prop(s, P, "Archive").relation).toEqual({ databaseID: M, syncedPropertyID: notionPropertyID(M, "past") });
+    expect(prop(s, M, "Next of").relation).toEqual({ databaseID: P, syncedPropertyID: notionPropertyID(P, "next") });
+    expect(found(F.relationPair)).not.toContain("Projects / Next");
+    expect(found(D.columnLine)).toEqual(["Projects / x: no such column in the schema"]);
   });
 
   it("zu einer Datenbank, die der Export nicht enthält: die Namen bleiben als Text, und es steht im Bericht", async () => {
@@ -199,7 +226,8 @@ describe("Ansichten", () => {
     expect(JSON.stringify(chart.filter)).toContain(prop(s, P, "Tags").options![2]!.id);
     expect(found(D.unknownKey)).toEqual(["view[board].somethingNew"]);
     expect(found(D.notCarried)).toEqual(expect.arrayContaining(["chart numberFormatOverride", "chart “Costs” (chart) split into series by “Tags”"]));
-    expect(found(D.unconfirmed)).toHaveLength(1);
+    // Drei Felder für eine Einstellung ohne Platz in Based: die Glättung der Linie.
+    expect(found(D.notCarried)).toEqual(expect.arrayContaining(["chart smoothLine", "chart numberPrecisionOverride"]));
     expect(found(D.viewDefault).join()).toContain("Plain board");
   });
 
@@ -213,6 +241,180 @@ describe("Ansichten", () => {
     expect(JSON.stringify(s.views.get(viewOf(p.id, 0))!.filter ?? null)).not.toContain(prop(s, P, "Done").id);
     expect(JSON.stringify(s.views.get(viewOf(p.id, 1))!.filter)).toContain(prop(s, P, "Done").id);
     expect(found(D.filter)).toEqual([expect.stringMatching(/enum_sounds_like, unknown operator \(2×\)$/)]);
+  });
+});
+
+describe("Einzelabfragen der Spalten", () => {
+  const AMOUNTS = 'prop("Tasks").map(current.prop("Estimate")).sum() * 2 - prop("Budget")';
+  const inProjects = (w: RWorld) => dsOf(dbNamed(w, "Projects").id);
+  const number = (s: WorkspaceStore, ds: string, row: string, name: string) => new QueryEngine(s).value(s.blocks.get(row)!, prop(s, ds, name), s.databases.get(ds)!);
+
+  it("zwei Relationen aufsummiert, wie Notion den Ausdruck schreibt", () => {
+    const expression = 'prop("Incomes").map(current.prop("Amount")).sum() - prop("Expenses").map(current.prop("Amount")).sum()';
+    expect(convertNotionFormula(expression, new Map())).toBe(expression);
+  });
+
+  it("eine Formel rechnet Based selbst; der Wert aus Notion bleibt daneben stehen", async () => {
+    const { w, store: s, found } = await lab({ lines: (l, x) => l.push(columnLine(inProjects(x), "S{gb", { type: "formula", name: "Score", formula: AMOUNTS, resultType: "number", number_format: "euro", description: "Effort against budget" })) });
+    const P = inProjects(w), alpha = rowNamed(dbNamed(w, "Projects"), "Alpha");
+    expect(prop(s, P, "Score")).toEqual({ id: notionPropertyID(P, "S%7Bgb"), name: "Score", type: "formula", formula: AMOUNTS, numberFormat: "euro", description: "Effort against budget" });
+    // (2.5 + 1 + 0.5) · 2 − 1200
+    expect(number(s, P, alpha, "Score")).toEqual({ t: "number", v: -1192 });
+    expect(value(s, P, alpha, "Score")).toBeUndefined();
+    expect(s.blocks.get(alpha)).toMatchObject({ notionFormulaValues: { [notionPropertyID(P, "S%7Bgb")]: { type: "number", number: 42 } } });
+    expect(found(F.computed)).toEqual(["Projects / Task count (rollup, kept as number)"]);
+    expect(found(F.formula)).toEqual([]);
+  });
+
+  it("style() und die Unterscheidung nach dem Ergebnis: ein Filter auf eine lebende Formel wirkt", async () => {
+    const { w, store: s, found } = await lab({ lines: (l, x) => {
+      const p = dbNamed(x, "Projects");
+      l.push(columnLine(inProjects(x), "S{gb", { type: "formula", name: "Score", formula: 'if(prop("Done"), style("done", "b", "green"), "open")', resultType: "text" }));
+      lineFor(l, p.id).views = [view(p.id, p, 0, { advancedFilter: where("Score", "formula", "string_is", "exact", "done") })];
+    } });
+    const p = dbNamed(w, "Projects"), v = s.views.get(viewOf(p.id))!;
+    expect(prop(s, dsOf(p.id), "Score").type).toBe("formula");
+    expect(found(D.filter)).toEqual([]);
+    expect(new QueryEngine(s).run(v).rows.map((r) => r.id)).toEqual([rowNamed(p, "Gamma")]);
+  });
+
+  it.each([
+    ["eine Funktion, die Based nicht kennt", 'notionOnly(prop("Budget"))', /unknown function or syntax$/],
+    ["eine Spalte, die es nicht gibt", 'prop("Gone") + 1', /“Gone” is missing or only text here$/],
+    ["eine Spalte der verbundenen Seite, die es nicht gibt", 'prop("Tasks").map(current.prop("Gone")).sum()', /“Gone” of a related page/],
+  ])("%s: der Wert bleibt, der Ausdruck steht in der Beschreibung und im Bericht", async (_n, formula, why) => {
+    const { w, store: s, found } = await lab({ lines: (l, x) => l.push(columnLine(inProjects(x), "S{gb", { type: "formula", name: "Score", formula, resultType: "number" })) });
+    const P = inProjects(w);
+    expect(prop(s, P, "Score")).toMatchObject({ type: "number", description: `Formula in Notion: ${formula} — imported as values.` });
+    expect(value(s, P, rowNamed(dbNamed(w, "Projects"), "Alpha"), "Score")).toEqual({ number: { _0: 42 } });
+    expect(found(F.formula)).toEqual([expect.stringMatching(why)]);
+  });
+
+  it("eine Formel über eine Relation, deren Ziel im Export fehlt, bleibt ein fester Wert", async () => {
+    const { w, store: s, found } = await lab({ files: (f) => remove(f, "Experiments "), lines: (l, x) => l.push(columnLine(inProjects(x), "S{gb", { type: "formula", name: "Score", formula: 'prop("Lead experiment").length()', resultType: "number" })) });
+    expect(prop(s, inProjects(w), "Score").type).toBe("number");
+    expect(found(F.formula)).toHaveLength(1);
+  });
+
+  it("Optionen tragen Notions Kennungen, in Werten, Filtern und Statusgruppen; ohne Farbe gilt die Vorgabe", async () => {
+    const uuid = "0f0e0d0c-0000-4000-8000-00000000000a";
+    const { w, store: s } = await lab({ lines: (l, x) => {
+      const P = inProjects(x), option = (prop: string, name: string, id: string) => ({ name, url: optionURL(P, prop, id) });
+      for (const line of l) if (line.title === "Projects") for (const o of schemaOf(line, "Tags").options as Obj[]) if (o.name === "lab") delete o.color;
+      l.push(columnLine(P, "tg@s", { type: "multi_select", name: "Tags", options: [option("tg@s", "lab", "ou@_"), option("tg@s", "urgent", uuid)] }),
+        columnLine(P, "st:1", { type: "status", name: "Status", groups: { to_do: [], in_progress: [option("st:1", "In progress", "pr%g")], complete: [] } }));
+      const p = dbNamed(x, "Projects");
+      lineFor(l, p.id).views = [view(p.id, p, 0, { advancedFilter: where("Status", "status", "status_is", "is_option", "In progress") })];
+    } });
+    const P = inProjects(w), alpha = rowNamed(dbNamed(w, "Projects"), "Alpha"), tags = prop(s, P, "Tags"), status = prop(s, P, "Status");
+    expect(tags.id).toBe(notionPropertyID(P, "tg%40s"));
+    expect(tags.options!.slice(0, 2)).toEqual([{ id: "ou@_", name: "lab", color: "default" }, { id: uuid, name: "urgent", color: "red" }]);
+    expect(value(s, P, alpha, "Tags")).toEqual({ multiSelect: { _0: ["ou@_", uuid] } });
+    expect(value(s, P, alpha, "Status")).toEqual({ status: { _0: "pr%g" } });
+    expect(status.statusGroups!.find((g) => g.name === "In progress")!.optionIDs).toEqual(["pr%g"]);
+    expect(JSON.stringify(s.views.get(viewOf(dbNamed(w, "Projects").id))!.filter)).toContain('"pr%g"');
+  });
+
+  it("ein Rollup kommt als Wert; was an ihm unbekannt ist, steht im Bericht", async () => {
+    const { w, store: s, found } = await lab({ lines: (l, x) => l.push(columnLine(inProjects(x), "ro;l", { type: "rollup", name: "Task count", rollupThing: "x" })) });
+    const P = inProjects(w);
+    expect(prop(s, P, "Task count")).toMatchObject({ id: notionPropertyID(P, "ro%3Bl"), type: "number" });
+    expect(value(s, P, rowNamed(dbNamed(w, "Projects"), "Alpha"), "Task count")).toEqual({ number: { _0: 3 } });
+    expect(found(D.unknownKey)).toEqual(["property[rollup].rollupThing"]);
+  });
+
+  it("technische Schlüssel sind still, Formate und Beschreibung gelten, eine Schaltfläche wird einmal genannt", async () => {
+    const { w, store: s, found, report } = await lab({ lines: (l) => {
+      for (const line of l) if (line.title === "Projects") {
+        const state = line.dataSources[0]!.state as Obj;
+        state.notAvailableInQuerySql = ["Files"];
+        Object.assign(schemaOf(line, "Budget"), { readOnly: true, querySqlColumns: ["Budget"], codeUrl: "x", number_format: "euro", description: "Planned" });
+        Object.assign(schemaOf(line, "Timeline"), { date_format: "DD/MM/YYYY" });
+        (state.schema as Obj)["Start"] = { name: "Start", type: "button" };
+      }
+    } });
+    const P = inProjects(w);
+    expect(found(D.unknownKey)).toEqual([]);
+    expect(prop(s, P, "Budget")).toMatchObject({ numberFormat: "euro", description: "Planned" });
+    expect(prop(s, P, "Timeline").dateFormat).toBe("DD/MM/YYYY");
+    expect(prop(s, P, "Start").type).toBe("button");
+    expect(JSON.stringify(report.state).match(/Button actions ignored/g)).toHaveLength(1);
+  });
+
+  it("kaputte Zeilen werden mit Nummer abgelehnt", () => {
+    const line = (o: Obj) => JSON.stringify({ kind: "property", ...o }), ds = "d5000000-0000-4000-8000-000000000001", other = "d5000000-0000-4000-8000-000000000002";
+    const d = parseNotionDescription([line({ url: "Secret", schema: { name: "Secret" } }), line({ url: columnURL(ds, "abcd"), dataSourceUrl: "collection://" + other, schema: { name: "Secret" } }), line({ url: columnURL(ds, "abcd") })].join("\n"));
+    expect(d.errors).toEqual(["Line 1: \"url\" is not the address of a column (collectionProperty://…)", "Line 2: \"url\" and \"dataSourceUrl\" name different data sources", "Line 3: \"schema\" with a \"name\" is missing"]);
+  });
+});
+
+describe("Gruppen, Kalender und Filter", () => {
+  const one = (name: string, o: (w: RWorld) => Obj, lines?: (l: DLine[], w: RWorld) => void) => lab({ lines: (l, x) => { const d = dbNamed(x, name); lineFor(l, d.id).views = [view(d.id, d, 0, o(x))]; lines?.(l, x); } })
+    .then((r) => { const d = dbNamed(r.w, name), ds = dsOf(d.id); return { ...r, ds, view: r.store.views.get(viewOf(d.id))!, db: r.store.databases.get(ds)! }; });
+  const option = (s: WorkspaceStore, ds: string, p: string, name: string) => prop(s, ds, p).options!.find((o) => o.name === name)!.id;
+
+  it("Reihenfolge, verborgene und leere Gruppen; null ist die Gruppe ohne Wert", async () => {
+    const { store: s, ds, view: v, found } = await one("Projects", () => ({ name: "", type: "board", icon: "icons/inbox_gray",
+      groupBy: { property: "Status", propertyType: "status", groupBy: "option", hideEmptyGroups: true, groupOrder: [null, "Done", "In progress", "Gone"], hiddenGroups: [null, "Not started"], sort: { type: "manual" } } }));
+    expect(v.name).toBe("Board");
+    expect(v.groupBy).toEqual({ propertyID: prop(s, ds, "Status").id, hideEmptyGroups: true, groupOrder: ["", option(s, ds, "Status", "Done"), option(s, ds, "Status", "In progress")], hiddenGroups: ["", option(s, ds, "Status", "Not started")] });
+    expect(found(D.groups)).toEqual(["“” (board): position of group “Gone”"]);
+  });
+
+  it("nach Statusgruppen: Based gruppiert nach Optionen, in der Reihenfolge der Gruppen, verborgene ganz", async () => {
+    const { store: s, ds, view: v, found } = await one("Projects", () => ({ type: "board", groupBy: { property: "Status", propertyType: "status", groupBy: "group", groupOrder: ["Complete", "To-do"], hiddenGroups: ["In progress"], sort: { type: "manual" } } }));
+    expect(v.groupBy).toMatchObject({ groupOrder: [option(s, ds, "Status", "Done"), option(s, ds, "Status", "Not started")], hiddenGroups: [option(s, ds, "Status", "In progress")] });
+    expect(found(D.viewDefault).join()).toContain("grouped by status group in Notion");
+  });
+
+  it("Gruppen einer Relation nennt Notion als Adressen, Based führt sie unter dem Titel – doppelte Titel nicht", async () => {
+    const url = (w: RWorld, t: string) => "https://app.notion.com/p/" + rowNamed(dbNamed(w, "Projects"), t).replaceAll("-", "");
+    const { store: s, db, view: v, found } = await one("Tasks", (w) => ({ type: "table", groupBy: { property: "Project", propertyType: "relation", groupOrder: [url(w, "Beta"), url(w, "Alpha")], hiddenGroups: [url(w, "Delta, with comma: and “quotes”")], sort: { type: "manual" } } }));
+    expect(v.groupBy).toMatchObject({ groupOrder: ["Beta"], hiddenGroups: ["Delta, with comma: and “quotes”"] });
+    expect(found(D.groups)).toHaveLength(1);
+    const e = new QueryEngine(s), p = db.properties.find((x) => x.id === v.groupBy!.propertyID)!;
+    expect(e.group(e.run(v).rows, v.groupBy!, p, db).map((g) => g.title)).toEqual(["Beta", "Alpha"]);
+  });
+
+  it("Kalender nach der genannten Spalte, ohne Vermutung im Bericht", async () => {
+    const { store: s, ds, view: v, found } = await one("Projects", () => ({ type: "calendar", name: "", calendarBy: "Created" }));
+    expect(v).toMatchObject({ type: "calendar", name: "Calendar", datePropertyID: prop(s, ds, "Created").id });
+    expect(found(D.viewDefault)).toEqual([]);
+    expect(found(D.unknownKey)).toEqual([]);
+  });
+
+  it("mehrere Statusgruppen in einem Filter, dazu Chips: alles zusammen mit „und“", async () => {
+    const p = await one("Projects", () => ({
+      advancedFilter: { type: "group", operator: "or", filters: [{ type: "property", property: "Status", propertyType: "status", operator: "status_is", value: [{ type: "is_group", value: "To-do" }, { type: "is_group", value: "In progress" }] }, where("Done", "checkbox", "checkbox_is", "exact", true)] },
+      simpleFilters: [{ id: "c", filter: where("Tags", "multi_select", "enum_contains", "exact", "lab") }],
+    }));
+    const rows = new QueryEngine(p.store).run(p.view).rows.map((r) => plainText(r.text));
+    // Beta hat „lab“ nicht, die übrigen ohne Tags auch nicht.
+    expect(rows.sort()).toEqual(["Alpha", "Delta, with comma: and “quotes”", "Gamma"]);
+    expect(p.found(D.filter)).toEqual([]);
+  });
+
+  it("„heute“ und „in einer Woche“ bleiben relativ und schließen den Grenztag ein", async () => {
+    const day = (iso: string) => (Date.parse(iso) - Date.UTC(2001, 0, 1)) / 1000 + new Date(iso).getTimezoneOffset() * 60 + 12 * 3600;
+    const due = async (value: string, now: string) => {
+      const p = await one("Tasks", () => ({ advancedFilter: where("Due", "date", "date_is_on_or_before", "relative", value) }));
+      expect(JSON.stringify(p.view.filter)).toContain('"relative"');
+      expect(p.found(D.filter)).toEqual([]);
+      return new QueryEngine(p.store, { now: day(now) }).run(p.view).rows.map((r) => plainText(r.text));
+    };
+    // Fällig am 6., 6., 7. Januar und am 1. Februar.
+    expect(await due("today", "2026-01-06T00:00:00Z")).toEqual(["Buy reagents", "Compare suppliers"]);
+    expect(await due("one_week_from_now", "2025-12-30T00:00:00Z")).toEqual(["Buy reagents", "Compare suppliers"]);
+    expect(await due("one_week_from_now", "2025-12-31T00:00:00Z")).toEqual(["Buy reagents", "Compare suppliers", "Place order"]);
+  });
+
+  it("Diagramm: Quartale kommen an, ein Zahlenformat gleich dem der Spalte ist kein Verlust", async () => {
+    const { store: s, db, view: v, found } = await one("Projects", () => ({ type: "chart", chartConfig: { type: "column", chartFormat: { numberFormatOverride: "dollar", smoothLine: false },
+      dataConfig: { type: "groups_reducer", groupBy: { property: "Timeline", propertyType: "date", groupBy: "quarter" }, aggregationConfig: { aggregation: { aggregator: "sum", property: "Budget" }, seriesFormat: { displayType: "column" } } } } }));
+    expect(v.chart).toMatchObject({ kind: "bar", dateBucket: "quarter", aggregate: "sum" });
+    expect(chartPoints(new QueryEngine(s), kids(s, "d:" + db.id), db, v.chart!).map((x) => x.label)).toContain("Q1 2026");
+    expect(found(D.notCarried).filter((x) => x.startsWith("chart"))).toEqual([]);
+    expect(found(D.viewDefault)).toEqual([]);
   });
 });
 
@@ -290,7 +492,7 @@ describe("Beschreibung prüfen", () => {
   it("nennt Zeile und Grund, ohne Inhalt preiszugeben", () => {
     const good = JSON.stringify(describeWorld(labWorld())[0]);
     const d = parseNotionDescription([good.slice(0, -20), "{}", JSON.stringify({ kind: "database", id: "Secret title" }), good].join("\n"));
-    expect(d.errors).toEqual(["Line 1: not valid JSON (cut off?)", "Line 2: \"kind\" must be \"database\"", "Line 3: \"id\" is not a Notion ID"]);
+    expect(d.errors).toEqual(["Line 1: not valid JSON (cut off?)", "Line 2: \"kind\" must be \"database\" or \"property\"", "Line 3: \"id\" is not a Notion ID"]);
     expect(d.databases.size).toBe(1);
     expect(parseNotionDescription("\n").errors).toEqual(["The description is empty"]);
   });
@@ -308,7 +510,7 @@ describe("Gegenüber dem Import mit Token", () => {
     kind: "database", id: d.id, title: d.title, inline: d.inline,
     dataSources: [{ url: "collection://" + d.ds, databaseUrl: "https://app.notion.com/p/" + d.id.replaceAll("-", ""), state: { name: d.title, url: "collection://" + d.ds, schema: Object.fromEntries(Object.entries(d.properties).map(([name, p]) => {
       const q = p as { id: string; type: string; relation?: { data_source_id: string } };
-      return [name, { name, type: q.type, propertyUrl: `collectionProperty://${d.ds}/${q.id}`, ...(q.relation ? { dataSourceUrl: "collection://" + q.relation.data_source_id } : {}) }];
+      return [name, { name, type: q.type, propertyUrl: columnURL(d.ds, decodeURIComponent(q.id)), ...(q.relation ? { dataSourceUrl: "collection://" + q.relation.data_source_id } : {}) }];
     })) } }],
     views: d.views.map((v) => { const x = v as { id: string; name: string; type: string }; return { url: "view://" + x.id, dataSourceUrl: "collection://" + d.ds, name: x.name, type: x.type, displayProperties: ["Name"] }; }),
   })));
@@ -330,6 +532,19 @@ describe("Gegenüber dem Import mit Token", () => {
     expect(shape(offline.store)).toEqual(shape(token.store));
     // Die Relation, die dieser Export nicht nennt, kam mit dem Token dazu.
     expect(value(offline.store, IDS.TASKS_DS, IDS.T1, "Owner")).toEqual({ relation: { _0: [IDS.ADA] } });
+  });
+
+  it("Kennungen aus den Einzelabfragen sind dieselben wie mit Token", async () => {
+    const w = smallWorld();
+    const lines = describeAPI(w).trim().split("\n").map((l) => JSON.parse(l) as DLine);
+    const columns = [...w.databases.values()].flatMap((d) => Object.entries(d.properties).map(([name, p]) => {
+      const q = p as { id: string; type: string; relation?: { data_source_id: string } };
+      return columnLine(d.ds, decodeURIComponent(q.id), { name, type: q.type, ...(q.relation ? { dataSourceUrl: "collection://" + q.relation.data_source_id } : {}) });
+    }));
+    for (const l of lines) for (const d of l.dataSources) for (const c of Object.values((d.state as Obj).schema as Obj)) delete (c as Obj).propertyUrl;
+    const offline = await run(zipOf(w), jsonl([...lines, ...columns])), token = target();
+    await new HybridNotionImport(new NotionClient("secret_x", w.transport(), { requestsPerSecond: 0, sleep: async () => {} }), openNotionExport(zipOf(w)), storeHybridTarget(token.store, token.state), undefined).run("full");
+    expect(shape(offline.store)).toEqual(shape(token.store));
   });
 
   it("ohne propertyUrl tragen Spalten eigene Kennungen; der spätere Lauf mit Token ersetzt sie", async () => {

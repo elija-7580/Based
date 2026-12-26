@@ -17,6 +17,8 @@ import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "
 import { decodeCSV } from "../markdown.js";
 import type { NotionTransport } from "../notion-api/client.js";
 import { at, jarr, jstr } from "../notion-api/crawler.js";
+import { convertNotionFormula } from "../notion-api/mapper.js";
+import { Formula, referencedProperties, type FormulaExpr } from "../../query/formula.js";
 import { cleanTitle, guessType, NotionHTMLImporter, numberFormat, optionValues, parseNotionNumber, people } from "../notion-html.js";
 import type { NotionExportIndex } from "../notion-hybrid/export-index.js";
 import { plain, type Run } from "../runs.js";
@@ -74,6 +76,7 @@ const KIND = {
   option: "Options used in the export but not in the description (added)",
   value: "Values that couldn't be read",
   computed: "Formulas and rollups without an expression (kept as fixed values)",
+  formula: "Formulas Based can't work out here (kept as fixed values)",
   relationTarget: "Relations to a database that isn't in the export (kept as text)",
   relationPair: "Relations that may be two sides of one relation (couldn't be confirmed, kept separate)",
   relationLink: "Relation entries without a link to a page (left out)",
@@ -132,6 +135,13 @@ function relationIDs(c: Cell): { ids: string[]; unlinked: number } {
   }
   const ids = links.map((a) => { const h = a.attr("href")!; return notionIDInName(h.includes("://") ? h : basename(h.split(/[?#]/)[0]!)); });
   return { ids: [...new Set(ids.filter((x): x is string => x !== undefined))], unlinked: ids.filter((x) => x === undefined).length };
+}
+
+/** Spalten anderer Seiten, die ein Ausdruck nennt: `current.prop("…")`. */
+function pageProperties(e: FormulaExpr, out = new Set<string>()): Set<string> {
+  if (e.k === "call" && e.name === "prop" && e.args.length > 1 && e.args[1]!.k === "string") out.add(e.args[1]!.v);
+  for (const x of e.k === "call" ? e.args : e.k === "list" ? e.items : e.k === "unary" ? [e.x] : e.k === "binary" ? [e.a, e.b] : e.k === "ternary" ? [e.c, e.a, e.b] : []) pageProperties(x, out);
+  return out;
 }
 
 class Assembly {
@@ -472,12 +482,11 @@ class Assembly {
         const cells = this.cellsOf(s, p), filled = cells.filter((c) => !isBlank(c));
         if (p.type === "number" || p.type === "formula" || p.type === "rollup") {
           const f = numberFormat(filled.map(cellText));
-          if (f !== undefined) p.format = f === "numberWithCommas" ? "number_with_commas" : f;
+          if (f !== undefined) p.format ??= f === "numberWithCommas" ? "number_with_commas" : f;
         }
         if (p.type === "formula" || p.type === "rollup") {
-          p.result = filled.length === 0 ? "string" : filled.every(hasCheckbox) ? "boolean" : filled.every((c) => NUMBER.test(cellText(c))) ? "number"
+          p.result = filled.length === 0 ? p.declared ?? "string" : filled.every(hasCheckbox) ? "boolean" : filled.every((c) => NUMBER.test(cellText(c))) ? "number"
             : filled.every((c) => c.node.first((n) => n.tag === "time") !== undefined && cellDate(cellText(c)).complete) ? "date" : "string";
-          this.findings.add(KIND.computed, `${label(p.name)} (${p.type}, kept as ${p.result === "string" ? "text" : p.result})`);
         }
         if (p.type === "select" || p.type === "multi_select" || p.type === "status") {
           p.options ??= [];
@@ -502,8 +511,33 @@ class Assembly {
         }
       }
     }
+    this.formulas();
     this.pairRelations();
     for (const s of this.sources.values()) for (const p of s.properties) finishIDs(s.id, p);
+  }
+
+  /** Welche Formeln Based selbst rechnet: der Ausdruck muss sich übersetzen lassen und finden, wovon er spricht. */
+  private formulas() {
+    const everywhere = [...this.sources.values()].flatMap((s) => s.properties);
+    // Based sucht Spalten ohne Groß und Klein.
+    const named = (list: readonly OfflineProperty[], n: string) => list.filter((q) => q.name.toLowerCase() === n.toLowerCase());
+    const usable = (q: OfflineProperty) => (q.type === "relation" ? q.target !== undefined && this.sources.has(q.target) : q.type !== "rollup" || q.result !== "string");
+    const why = (s: Source, expression: string): string | undefined => {
+      const text = convertNotionFormula(expression, new Map());
+      if (text === undefined) return "unknown function or syntax";
+      const e = new Formula(text).expr;
+      for (const n of referencedProperties(e)) if (!named(s.properties, n).some(usable)) return `“${n}” is missing or only text here`;
+      for (const n of pageProperties(e)) if (!named(everywhere, n).some(usable)) return `“${n}” of a related page is missing or only text here`;
+      return undefined;
+    };
+    for (const s of this.sources.values()) for (const p of s.properties) {
+      if (p.type !== "formula" && p.type !== "rollup") continue;
+      const problem = p.expression === undefined ? undefined : why(s, p.expression);
+      p.live = p.expression !== undefined && problem === undefined;
+      if (p.live) continue;
+      const kept = `${s.title || "Untitled"} / ${p.name} (${p.type}, kept as ${p.result === "string" ? "text" : p.result})`;
+      this.findings.add(problem === undefined ? KIND.computed : KIND.formula, problem === undefined ? kept : `${kept}: ${problem}`);
+    }
   }
 
   private option(p: OfflineProperty, name: string) { return p.options?.find((o) => o.name === name) ?? p.options?.find((o) => squash(o.name) === squash(name)); }
@@ -516,43 +550,53 @@ class Assembly {
   }
 
   /**
-   * Gegenrichtungen und Kennungen der Relationen. `propertyUrl` nennt eine Eigenschaft samt ihrer Quelle: zeigt sie auf
-   * die Zielquelle, ist es die Gegenspalte (das Schema sagt es); zeigt sie auf die eigene, ist es die Spalte selbst, und
-   * ob eine andere ihre Gegenrichtung ist, entscheiden die Werte: dieselben Paare, nur umgekehrt.
+   * Gegenrichtungen und Kennungen der Relationen. Die `propertyUrl` einer Relation nennt die Gegenspalte in der
+   * Zielquelle, nicht die Spalte selbst; ihre eigene Kennung steht deshalb bei der Gegenspalte. Gibt es mehrere
+   * Relationen zwischen zwei Quellen, entscheiden bekannte Kennungen, dann die Werte (dieselben Paare, nur umgekehrt),
+   * dann, was übrig bleibt. Was offen bleibt, wird nicht verbunden und steht im Bericht.
    */
   private pairRelations() {
     interface R { s: Source; p: OfflineProperty }
     const all: R[] = [...this.sources.values()].flatMap((s) => s.properties.filter((p) => p.type === "relation" && p.target !== undefined && this.sources.has(p.target)).map((p) => ({ s, p })));
-    const form = ({ s, p }: R) => (p.url === undefined ? undefined : p.target === s.id ? "self" : p.url.source === s.id ? "own" : p.url.source === p.target ? "other" : undefined);
-    const others = all.some((r) => form(r) === "other"), owns = all.some((r) => form(r) === "own");
-    const taken = new Set<string>();
-    const setID = (s: Source, p: OfflineProperty, id: string) => { const k = `${s.id}/${id}`; if (id !== "title" && !taken.has(k)) { taken.add(k); p.id = id; } };
-    // Andere Spalten: eine Adresse in der eigenen Quelle kann nur sie selbst meinen.
-    for (const s of this.sources.values()) for (const p of s.properties) if (p.url?.source === s.id && p.type !== "title" && (p.type !== "relation" || p.target !== s.id || (owns && !others))) setID(s, p, p.url.id);
+    const taken = new Set([...this.sources.values()].flatMap((s) => s.properties.filter((p) => p.own).map((p) => `${s.id}/${p.id}`)));
+    const setID = (s: Source, p: OfflineProperty, id: string) => { const k = `${s.id}/${id}`; if (!p.own && id !== "title" && !taken.has(k)) { taken.add(k); p.id = id; p.own = true; } };
+    // Eine Adresse in der eigenen Quelle kann nur die Spalte selbst meinen – außer die Relation zeigt auf ihre Quelle.
+    for (const s of this.sources.values()) for (const p of s.properties) if (p.url?.source === s.id && p.type !== "title" && (p.type !== "relation" || p.target !== s.id)) setID(s, p, p.url.id);
     const links = new Map<OfflineProperty, Set<string>>();
     for (const { s, p } of all) {
       const set = new Set<string>();
       for (const r of s.rows.values()) for (const [n, c] of r.cells) if (this.byName.get(s.id)?.get(n) === p) for (const id of relationIDs(c).ids) if (this.rowSource.get(id) === p.target) set.add(`${r.id}|${id}`);
       links.set(p, set);
     }
-    const mirrored = (a: OfflineProperty, b: OfflineProperty) => { const x = links.get(a)!, y = links.get(b)!; return x.size > 0 && x.size === y.size && [...x].every((k) => y.has(k.split("|").reverse().join("|"))); };
-    const candidates = (r: R) => all.filter((q) => q.p !== r.p && q.s.id === r.p.target && q.p.target === r.s.id);
-    const join = (a: R, b: R) => { a.p.synced = { id: "", name: b.p.name }; b.p.synced = { id: "", name: a.p.name }; pairs.push([a, b]); };
+    const mirrored = (a: R, b: R) => { const x = links.get(a.p)!, y = links.get(b.p)!; return x.size > 0 && x.size === y.size && [...x].every((k) => y.has(k.split("|").reverse().join("|"))); };
+    /** Kennung der Gegenspalte, wie die Relation sie nennt. */
+    const other = ({ p }: R) => (p.url !== undefined && p.url.source === p.target && !(p.own && p.url.id === p.id) ? p.url.id : undefined);
+    const denies = (a: R, b: R) => { const id = other(a); return id !== undefined && b.p.own === true && b.p.id !== id; };
+    const names = (a: R, b: R) => b.p.own === true && other(a) === b.p.id;
+    const free = (r: R) => (r.p.synced ? [] : all.filter((q) => q.p !== r.p && !q.p.synced && q.s.id === r.p.target && q.p.target === r.s.id && !denies(r, q) && !denies(q, r)));
+    const only = (r: R, test: (a: R, b: R) => boolean) => {
+      const mine = free(r).filter((q) => test(r, q)), hit = mine.length === 1 ? mine[0]! : undefined;
+      return hit && free(hit).filter((q) => test(hit, q)).length === 1 ? hit : undefined;
+    };
+    const rules: ((a: R, b: R) => boolean)[] = [(a, b) => names(a, b) || names(b, a), mirrored, (a, b) => other(a) !== undefined && other(b) !== undefined];
     const pairs: [R, R][] = [];
-    for (const r of all) {
-      if (r.p.synced) continue;
-      const free = candidates(r).filter((q) => !q.p.synced);
-      const declared = form(r) === "other" || (form(r) === "self" && others && !owns);
-      const same = free.filter((q) => mirrored(r.p, q.p));
-      const hit = same.length === 1 ? same[0] : declared && free.length === 1 ? free[0] : undefined;
-      if (hit && (same.length === 1 ? all.filter((q) => !q.p.synced && candidates(hit).includes(q) && mirrored(hit.p, q.p)).length === 1 : candidates(hit).filter((q) => !q.p.synced).length === 1)) {
-        join(r, hit);
-        // Die Adresse nennt die Gegenspalte: so kommt diese zu Notions Kennung.
-        if (declared) setID(hit.s, hit.p, r.p.url!.id);
-        const back = form(hit);
-        if ((back === "other" || (back === "self" && others && !owns)) && hit.p.url) setID(r.s, r.p, hit.p.url.id);
-      } else if (free.length > 0) this.findings.add(KIND.relationPair, `${r.s.title || "Untitled"} / ${r.p.name}`);
-    }
+    const step = (): boolean => {
+      for (const rule of rules) for (const r of all) {
+        const hit = only(r, rule);
+        if (!hit) continue;
+        const [there, here] = [other(r), other(hit)];
+        r.p.synced = { id: "", name: hit.p.name };
+        hit.p.synced = { id: "", name: r.p.name };
+        if (there !== undefined) setID(hit.s, hit.p, there);
+        if (here !== undefined) setID(r.s, r.p, here);
+        pairs.push([r, hit]);
+        return true;
+      }
+      return false;
+    };
+    // Jedes gefundene Paar schließt anderswo etwas aus, deshalb danach von vorn.
+    while (step());
+    for (const r of all) if (free(r).length > 0) this.findings.add(KIND.relationPair, `${r.s.title || "Untitled"} / ${r.p.name}`);
     for (const [a, b] of pairs) { a.p.synced!.id = b.p.id; b.p.synced!.id = a.p.id; }
   }
 
@@ -588,7 +632,7 @@ class Assembly {
         return ids.length === 0 ? undefined : v("relation", ids.map((id) => ({ id })));
       }
       case "formula": case "rollup": {
-        if (p.result === "number") { const n = parseNotionNumber(raw)!; return p.format !== undefined ? v("number", n) : v(p.type, { type: "number", number: n }); }
+        if (p.result === "number") { const n = parseNotionNumber(raw)!; return p.format !== undefined && !p.live ? v("number", n) : v(p.type, { type: "number", number: n }); }
         if (p.result === "boolean") return v(p.type, { type: "boolean", boolean: checked(c) });
         if (p.result === "date") return v(p.type, { type: "date", date: dateJSON(date()!) });
         return v(p.type, { type: "string", string: raw });
@@ -615,6 +659,17 @@ class Assembly {
     return { object: "page", id, icon, cover, parent, properties: { [titleName]: { id: "title", type: "title", title } } };
   }
 
+  /** Titel einer Zeile, solange keine zweite in ihrer Quelle so heißt. */
+  private readonly titles = new Map<string, Map<string, number>>();
+  private uniqueTitle(id: string): string | undefined {
+    const s = this.sources.get(this.rowSource.get(id) ?? ""), title = (r: Row) => plain(r.title) || "Untitled";
+    if (!s) return undefined;
+    let n = this.titles.get(s.id);
+    if (!n) { n = new Map(); for (const r of s.rows.values()) n.set(title(r), (n.get(title(r)) ?? 0) + 1); this.titles.set(s.id, n); }
+    const t = title(s.rows.get(id)!);
+    return n.get(t) === 1 ? t : undefined;
+  }
+
   build(): { api: OfflineAPI; stats: OfflineStats } {
     const rich = (runs: Run[]) => richJSON(runs, this.alias);
     const under = (id: string | undefined): JSONValue => (id === undefined ? { type: "workspace", workspace: true } : { type: "page_id", page_id: id });
@@ -623,9 +678,9 @@ class Assembly {
       if (p.database || this.rowSource.has(p.id) || this.dropped.has(p.id)) continue;
       api.pages.set(p.id, this.pageJSON(p.id, rich(p.title), p.icon, p.cover, under(this.parents.get(p.id))));
     }
-    const schemaJSON = (p: OfflineProperty): JSONValue => (p.format !== undefined && p.result === "number"
+    const schemaJSON = (p: OfflineProperty): JSONValue => (p.format !== undefined && p.result === "number" && !p.live
       // Eine Formel mit „%“ oder „€“ bleibt als Zahl mit ihrem Format lesbar.
-      ? { id: p.id, name: p.name, type: "number", number: { format: p.format }, description: `${p.type === "formula" ? "Formula" : "Rollup"} in Notion — imported as values.` } : propertyJSON(p));
+      ? { id: p.id, name: p.name, type: "number", number: { format: p.format }, description: `${p.description === undefined ? "" : p.description + " "}${p.type === "formula" ? "Formula" : "Rollup"} in Notion${p.expression === undefined ? "" : ": " + p.expression} — imported as values.` } : propertyJSON(p));
     for (const s of this.sources.values()) {
       const line = this.d.sources.get(s.id);
       const titleProperty = s.properties.find((p) => p.type === "title")!;
@@ -654,7 +709,7 @@ class Assembly {
         if (this.sources.has(v.source)) return true;
         this.findings.add("Views left out because their data source isn't in the export", `“${jstr(v.json.name) ?? ""}” of ${c.title || c.id}`);
         return false;
-      }).map((v) => viewJSON(v, c.id, { properties: (ds) => this.sources.get(ds)!.properties, findings: this.findings }));
+      }).map((v) => viewJSON(v, c.id, { properties: (ds) => this.sources.get(ds)!.properties, pageTitle: (id) => this.uniqueTitle(id), findings: this.findings }));
       // Ein Verweis ohne Ansichten zeigt eine schlichte Tabelle, mit derselben Kennung wie der Platzhalter des Hybrid-Wegs.
       if (c.kind === "linked" && views.length === 0 && sources[0] !== undefined) {
         views.push({ object: "view", id: derivedID(c.id, "view"), name: "Table", type: "table", data_source_id: sources[0], parent: { type: "database_id", database_id: c.id }, filter: null, sorts: [], configuration: { type: "table" } });

@@ -100,6 +100,10 @@ describe("Beschreibung sammeln", () => {
     for (const t of lab.titles) expect(missing.out).not.toContain(t);
     expect(await check(lab.text + "{\"kind\":")).toMatchObject({ good: false, out: expect.stringContaining("not valid JSON") });
     expect((await check(lab.text.replace('"type":"chart"', '"type":"chart","newKey":1'))).out).toContain("view[chart].newKey");
+    // Welche Spalten noch einzeln abzufragen sind: nur Kennung und Anzahl.
+    const columns = (await check(lab.text)).out;
+    expect(columns).toMatch(/columns that have no line of their own[^\n]*\n(?:.*\n)*? {2}[0-9a-f-]{36}: \d+ column\(s\), 1 of them formulas/);
+    for (const t of lab.titles) expect(columns).not.toContain(t);
     // Ein Relationsziel ohne eigene Zeile: die Kennung sagt, was noch zu holen ist.
     const partial = lab.lines.filter((l) => l.title === "Lab Journal").map((l) => JSON.stringify(l)).join("\n");
     expect((await check(partial)).out).toMatch(/without a schema here \(1\)/);

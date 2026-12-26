@@ -112,9 +112,9 @@ export async function checkDescribe(path: string, zips: readonly string[], out: 
   list("Problems", d.errors);
   list("Data sources that a relation or view points to, without a schema here", seen.missingSources);
   list("Databases that own a data source here, without a line of their own", seen.missingDatabases);
-  // Diese beiden Arten nennen nur Schlüssel; Einzelheiten der übrigen können Titel enthalten.
-  const keys: readonly string[] = [DESCRIPTION_FINDING.unknownKey, DESCRIPTION_FINDING.unconfirmed];
-  for (const k of seen.findings.kinds) if (keys.includes(k.kind)) list(k.kind, k.details); else out(`${k.kind}: ${k.count}`);
+  list("Data sources with columns that have no line of their own (IDs made from names, formulas as fixed values)", seen.missingColumns.map((x) => `${x.source}: ${x.columns} column(s)${x.formulas > 0 ? `, ${x.formulas} of them formulas` : ""}`));
+  // Diese Art nennt nur Schlüssel; Einzelheiten der übrigen können Titel enthalten.
+  for (const k of seen.findings.kinds) if (k.kind === DESCRIPTION_FINDING.unknownKey) list(k.kind, k.details); else out(`${k.kind}: ${k.count}`);
   let complete = true;
   if (zips.length > 0 && d.errors.length === 0) {
     const { stats } = await withExport(zips, (index) => offlineNotionSource(index, parseNotionDescription(text)));

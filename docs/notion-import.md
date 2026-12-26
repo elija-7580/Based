@@ -164,31 +164,78 @@ Je Datenbank-Container eine Zeile JSON, abgeschrieben aus dem, was Notions MCP-S
 Nennt `databaseUrl` einen anderen Container als `id`, ist die Zeile eine verknüpfte Datenbank. Die Datei enthält private
 Namen und gehört nicht ins Repo.
 
+Dazu je Spalte eine Zeile aus der Einzelabfrage der Eigenschaft, irgendwo in derselben Datei:
+
+```json
+{"kind":"property","dataSourceUrl":"collection://<Quelle>","url":"collectionProperty://<Quelle>/U3tnYg","schema":{"type":"formula","name":"Balance","formula":"prop(\"Incomes\").map(current.prop(\"Amount\")).sum()","resultType":"number","description":""}}
+```
+
+#### Was je Datenbank zu sammeln ist
+
+Für jede Kennung aus `--list-databases`, eigene und verknüpfte:
+
+1. **Datenbank abrufen** (`fetch` mit der Kennung). `id`: die Kennung aus der Liste. `title` und `inline` wie genannt; wer sie
+   nicht kennt, lässt sie weg, dann gilt der Export.
+2. **Jede Datenquelle darin** als Eintrag in `dataSources`: `url` (`collection://…`), `databaseUrl` (die Datenbank, der die Quelle
+   gehört) und `state` ganz und unverändert, mit `name`, `icon`, `schema`, Vorlagen und den technischen Schlüsseln. `page-layout`
+   gehört nicht dazu.
+3. **Jede Ansicht** als Eintrag in `views`: das ganze Objekt unverändert, dazu `url` (`view://…`) und `dataSourceUrl`. Ein leerer Name
+   (`""`) bleibt leer, `null` in Gruppen bleibt `null`, `advancedFilter` und `simpleFilters` beide mitnehmen.
+4. **Jede Spalte außer dem Titel einzeln abfragen**, einmal je Datenquelle, und als `"kind":"property"` ablegen: `url` ist die eigene
+   Kennung der Spalte, `schema` das Objekt ganz und unverändert.
+   - **Formeln zuerst:** nur hier steht der Ausdruck. Ohne diese Zeile bleibt die Formel ein fester Wert.
+   - **Select, Multi-Select, Status:** die `url` jeder Option ist ihre Kennung.
+   - **Alle übrigen:** nur für die eigene Kennung, damit ein späterer Lauf mit Token dieselbe Spalte trifft. Relationen mit
+     Gegenspalte brauchen das nur, wenn zwischen denselben zwei Quellen mehr als eine liegt.
+   - **Rollups** wurden noch nicht beobachtet: die Antwort trotzdem ganz ablegen. Der Wert bleibt, Unbekanntes wird gemeldet.
+5. **Prüfen** mit `--check-describe` und dem Export. Es nennt fehlende Datenbanken und Quellen, je Quelle die Zahl der Spalten ohne
+   eigene Zeile und jeden unbekannten Schlüssel mit seinem Pfad.
+
+Nichts kürzen, umbenennen oder „aufräumen“. Eine Zeile je Datenbank oder Spalte, ohne Umbruch.
+
+#### Wie die Antworten gelesen werden
+
+- **Kennungen.** In `state.schema` meint die `propertyUrl` einer Relation die **Gegenspalte** in der Zielquelle; die eigene Kennung steht
+  deshalb bei der anderen Seite. Andere Spalten nennen dort keine. Der letzte Abschnitt einer solchen Adresse ist base64url der rohen
+  Notion-Kennung (`U3tnYg` = `S{gb`). Die API nennt Spalten URL-kodiert (`S%7Bgb`) und Optionen roh; der Import bringt beides in diese
+  Form, die Kennungen in Based sind dann dieselben wie mit Token.
+- **Formeln** mit Ausdruck rechnet Based selbst, wenn der Übersetzer aus dem Token-Import sie annimmt und alle genannten Spalten da
+  sind. Der Wert aus Notion bleibt zusätzlich in `notionFormulaValues`. Sonst bleibt der exportierte Wert, der Ausdruck steht in der
+  Beschreibung der Spalte und der Grund im Bericht. Ob eine lebende Formel dasselbe ergibt wie in Notion, prüft der Import nicht.
+- **Formate.** `number_format` und `description` gelten; `date_format` nur in einer Schreibweise, die Based kennt (sonst im Bericht).
+- **Gruppen.** Reihenfolge, verborgene und leere Gruppen kommen mit. Nach Statusgruppen (`"groupBy":"group"`) gruppiert Based nicht: es
+  zeigt die Optionen in der Reihenfolge der Gruppen. Gruppen einer Relation führt Based unter dem Titel der Seite; kommt ein Titel in
+  der Quelle doppelt vor, fällt diese Angabe weg (im Bericht), ebenso die Reihenfolge von Datums- und Personengruppen mit Kennung.
+- **Filter.** `advancedFilter` und `simpleFilters` gelten zusammen. Relative Tage bleiben relativ, der Grenztag zählt mit.
+
 - **Gemeldet statt geraten.** Unbekannte Schlüssel, Bedingungen und Ansichtseinstellungen, fehlende Zeilen der
   Beschreibung, fehlende Dateien, unlesbare Werte: alles steht einzeln in `report.txt`, auf der Konsole nur Zahlen und
   Kennungen. Eine kaputte Zeile lehnt den Lauf ab, bevor etwas entsteht. Eine Datenbank ohne Zeile in der Beschreibung
   kommt trotzdem, mit Typen aus dem Export und einer schlichten Tabelle.
 - **Zeilen.** Eine Zeile ohne eigene Datei bleibt eine Zeile mit den Werten aus der Tabelle. Eine Zeile, die nur in der
   CSV-Datei steht, wird angelegt, wenn die Zahlen genau aufgehen. Vorlagenseiten bleiben weg.
-- **Relationen** führen auf die Zeilen. Zwei Spalten gelten als Gegenrichtungen, wenn `propertyUrl` es sagt oder die Werte
-  sich genau spiegeln; sonst bleiben sie getrennt und stehen im Bericht.
+- **Relationen** führen auf die Zeilen. Zwei Spalten gelten als Gegenrichtungen, wenn ihre Kennungen es sagen, die Werte
+  sich genau spiegeln oder nach `propertyUrl` nur ein Paar möglich ist; sonst bleiben sie getrennt und stehen im Bericht.
 - **Fortsetzen** braucht dieselbe Beschreibung. Ein Ordner bleibt bei dem Weg, auf dem er begann.
 
 Unterschiede zum Import mit Token:
 
-- Seiten, Zeilen, Datenbanken, Datenquellen und Ansichten tragen Notions Kennungen, wie mit Token. Spalten nur, wenn die
-  Beschreibung ihre `propertyUrl` nennt; sonst entsteht die Kennung aus dem Namen, und die der Optionen immer. Ein späterer
+- Seiten, Zeilen, Datenbanken, Datenquellen und Ansichten tragen Notions Kennungen, wie mit Token. Spalten und
+  Optionen nur mit einer Zeile aus der Einzelabfrage (Relationen auch über die Gegenspalte); sonst entsteht die Kennung aus dem
+  Namen. Die Kennungen der drei Statusgruppen entstehen immer aus dem Namen. Ein späterer
   Lauf mit Token ersetzt Spalten und Werte und verdoppelt nichts. Zeilen, die inzwischen in Based geändert wurden, behalten
   aber ihre alten Spaltenkennungen: erst mit Token neu einlesen, dann bearbeiten.
 - Ohne Notion-Kennung sind nur Zeilen aus der CSV-Datei, Datenbanken, die der Export nur als Ordner ohne ID zeigt, die Quelle
   einer nicht beschriebenen Datenbank und Platzhalter-Ansichten. Ein Lauf mit Token legte solche Zeilen und Datenbanken
   noch einmal an; `report.txt` nennt sie.
-- Formeln und Rollups sind feste Werte (Zahl, Datum, Haken oder Text).
+- Rollups und Formeln ohne übersetzbaren Ausdruck sind feste Werte (Zahl, Datum, Haken oder Text).
 - Erstell- und Bearbeitungszeiten gibt es nur, wo die Datenbank eine Spalte dafür hat; sonst steht dort der Import.
 - Zahlen sind so genau, wie Notion sie anzeigt. Uhrzeiten gelten in der Zeitzone des Rechners, der importiert.
-- Diagramme mit mehreren Reihen kommen mit einer; Zahlenformat und Glättung des Diagramms fallen weg (im Bericht).
-- Board, Kalender, Zeitleiste und Galerie: welche Schlüssel Notion dafür nennt, ist noch nicht beobachtet. `groupBy` wird
-  wie bei Diagrammen gelesen und als unbestätigt gemeldet, alles andere als unbekannter Schlüssel.
+- Diagramme: Art, Achse (auch nach Quartal), Berechnung, Farbthema und Höhe kommen mit. Für mehrere Reihen, Nachkommastellen,
+  Glättung und ein Zahlenformat, das von dem der Spalte abweicht, hat ein Diagramm in Based keinen Platz (im Bericht).
+- Kalender nehmen die Spalte aus `calendarBy`. Noch nicht beobachtet sind die Schlüssel für Beginn und Ende einer Zeitleiste,
+  Untergruppen, Titelbild und Kartengröße, Zeilenumbruch und feste Spalten: sie stehen als unbekannter Schlüssel im Bericht und
+  werden nicht geraten. Das Symbol einer Ansicht hat in Based keinen Platz.
 
 ## Bekannte Grenzen
 

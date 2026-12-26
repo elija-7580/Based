@@ -64,3 +64,10 @@ export function describeWorld(w: RWorld): DLine[] {
 export const lineFor = (lines: DLine[], id: string) => lines.find((l) => l.id === dashed(id.replaceAll("-", "")))!;
 export const schemaOf = (l: DLine, name: string) => ((l.dataSources[0]!.state as Obj).schema as Obj)[name] as Obj;
 export const jsonl = (lines: readonly JSONValue[]) => lines.map((l) => JSON.stringify(l)).join("\n") + "\n";
+
+/** Notion schreibt Kennungen in seinen Adressen als base64url der rohen Kennung. */
+const segment = (raw: string) => Buffer.from(raw, "utf8").toString("base64url");
+export const columnURL = (ds: string, raw: string) => `collectionProperty://${ds}/${segment(raw)}`;
+export const optionURL = (ds: string, raw: string, option: string) => `collectionPropertyOption://${ds}/${segment(raw)}/${segment(option)}`;
+/** Zeile einer einzeln abgefragten Spalte. */
+export const columnLine = (ds: string, raw: string, schema: Obj) => ({ kind: "property", dataSourceUrl: "collection://" + ds, url: columnURL(ds, raw), schema }) as unknown as DLine;
