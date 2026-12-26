@@ -181,6 +181,38 @@ it("a name on its way survives a rename from another device until it is saved", 
   await vi.waitFor(() => expect(name().value).toBe("Remote 3"));
 });
 
+it("Enter and leaving the field save a name once", async () => {
+  const saving = later<void>(), command = vi.fn(() => saving.promise);
+  const page = open("workspace", "workspace", { command }, named("Old"));
+  const field = page.field("Workspace name")!;
+  field.focus();
+  page.type("Workspace name", "Mine");
+  flushSync(() => field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  expect(command).toHaveBeenCalledTimes(1);
+  flushSync(() => field.blur());
+  expect(command).toHaveBeenCalledTimes(1);
+  // Gescheitert: Derselbe Name lässt sich wieder abschicken.
+  saving.reject(new Error("busy"));
+  await vi.waitFor(() => expect(page.host.textContent).toContain("Couldn’t save the name"));
+  field.focus();
+  flushSync(() => field.blur());
+  expect(command).toHaveBeenCalledTimes(2);
+});
+
+it("an older name that fails late says nothing about the newer one", async () => {
+  const older = later<void>(), newer = later<void>(), waiting = [older, newer];
+  const page = open("workspace", "workspace", { command: () => waiting.shift()!.promise }, named("Old"));
+  const field = page.field("Workspace name")!;
+  for (const text of ["First", "Second"]) { field.focus(); page.type("Workspace name", text); flushSync(() => field.blur()); }
+  newer.resolve();
+  await settle();
+  page.update(named("Second"));
+  older.reject(new Error("busy"));
+  await settle();
+  expect(page.host.textContent).not.toContain("Couldn’t save the name");
+  expect(field.value).toBe("Second");
+});
+
 it("a name that could not be saved after leaving the page is still reported", async () => {
   const saving = later<void>(), showNotice = vi.fn();
   const page = open("workspace", "workspace", { command: () => saving.promise, showNotice }, named("Old"));

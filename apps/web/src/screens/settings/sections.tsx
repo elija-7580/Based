@@ -550,6 +550,8 @@ function WorkspaceName({ name, onRename, onLost }: { name: string; onRename: (na
   latest.current = { name, value };
   const here = useRef(true);
   useEffect(() => { here.current = true; return () => { here.current = false; }; }, []);
+  /** Der zuletzt abgeschickte Name, solange er unterwegs ist. */
+  const sending = useRef<{ text: string }>(undefined);
   // Ein neuer Name von einem anderen Gerät ersetzt nur, was hier niemand gerade ändert. Bis der eigene gespeichert ist,
   // bleibt er stehen: Scheitert das Speichern, steht er noch zum Wiederholen da.
   if (prev !== name) {
@@ -559,13 +561,20 @@ function WorkspaceName({ name, onRename, onLost }: { name: string; onRename: (na
   const commit = () => {
     setFailed(false);
     if (!value.trim() || value.trim() === name) return setValue(name);
+    // Enter und gleich darauf das Verlassen des Feldes: Der Name ist schon unterwegs.
+    if (sending.current?.text === value) return;
     const mine = { text: value, saved: false };
+    sending.current = mine;
     setSent(mine);
     void onRename(value).then(() => {
+      if (sending.current === mine) sending.current = undefined;
       setSent((s) => (s === mine ? { ...mine, saved: true } : s));
       // Unterwegs kam ein anderer Name: Jetzt gilt, was der Arbeitsbereich sagt.
       if (latest.current.value === value && latest.current.name !== name) setValue(latest.current.name);
     }, () => {
+      // Inzwischen ging ein neuerer Name hinaus: Nur der zählt.
+      if (sending.current !== mine) return;
+      sending.current = undefined;
       if (!here.current) return onLost(value.trim());
       // Gescheitert: der getippte Name bleibt stehen, Enter versucht es noch einmal.
       setSent((s) => (s === mine ? undefined : s));

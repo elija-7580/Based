@@ -207,6 +207,31 @@ describe("moving", () => {
     read.open(); move.open(); await done;
   });
 
+  it("a rejected move opens nothing over a search begun meanwhile", async () => {
+    const f = mailbox(five());
+    await ready(f);
+    await store.open("t2");
+    const answer = hold(f.api, "move"), done = store.archive("t2");
+    store.search("t4");
+    answer.fail(new Error("Read-only.")); await done;
+    expect(store.getState()).toMatchObject({ openId: undefined, open: undefined });
+    await vi.waitFor(() => expect(ids()).toEqual(["t4"]));
+  });
+
+  it("a slow move leaves the notice of a later step alone", async () => {
+    const f = mailbox(five());
+    await ready(f);
+    for (const [move, flagged] of [[() => store.archive("t1"), true], [() => store.moveMany(["t2", "t3"], "archive", (n) => `Archived ${n}`), false]] as const) {
+      const answer = hold(f.api, "move"), done = move();
+      await store.setFlaggedMany(["t4", "t5"], flagged);
+      const said = toast();
+      expect(said).toMatch(/2 (conversations|flags)$/);
+      answer.open(); await done;
+      expect(toast()).toBe(said);
+    }
+    expect([f.at("t1"), f.at("t2"), f.at("t3")]).toEqual([["Archive"], ["Archive"], ["Archive"]]);
+  });
+
   it("a conversation only here as a reminder: Undo keeps its time, Redo clears it again", async () => {
     const f = mailbox([...five(), msg("k", "t9", { folder: "Sent" })]), at = Date.now() + 86_400_000;
     f.db.reminders.set("t9", { kind: "later", at, due: true } as MailReminder);
@@ -330,6 +355,53 @@ describe("marking", () => {
     await store.toggleFlag("t1");
     await store.setUnread("t1", true);
     expect(f.db.flags.map((c) => c.ids)).toEqual([["m1", "m1b"], ["m1", "m1b"]]);
+  });
+
+  it("a color reaches a conversation opened by a link that the list does not show, and goes again", async () => {
+    const f = mailbox([msg("k", "t9", { folder: "Archive" }), msg("m1", "t1")]);
+    await ready(f);
+    await store.open("t9");
+    await store.setFlagColor(["t9"], "green");
+    expect(f.db.messages[0]).toMatchObject({ flagged: true, flagColor: "green" });
+    expect(store.getState().open).toMatchObject({ flagged: true, flagColor: "green" });
+    await store.setFlagColor(["t9"], null);
+    expect(f.db.messages[0]!.flagged).toBe(false);
+  });
+
+  it("the open conversation shows a change only at the messages it was made for", async () => {
+    const f = mailbox([msg("m1", "t1"), msg("mine", "t1", { folder: "Sent" })]);
+    await ready(f);
+    await store.open("t1");
+    const shown = () => store.getState().open!.messages.map((m) => [m.id, m.flagged, m.unread]);
+    const answer = hold(f.api, "setFlags"), flagging = store.toggleFlag("t1");
+    expect(shown()).toEqual([["m1", true, false], ["mine", false, false]]);
+    answer.open(); await flagging;
+    await store.setUnread("t1", true);
+    expect(shown()).toEqual([["m1", true, true], ["mine", false, false]]);
+    expect(shown()).toEqual(f.db.messages.map((m) => [m.id, m.flagged, m.unread]));
+    expect(store.getState().open).toMatchObject({ flagged: true, unread: true });
+  });
+
+  it("Undo pressed before the server refused all of them does not claim anything was undone", async () => {
+    const f = mailbox(five());
+    await ready(f);
+    let refuse!: () => void;
+    const wait = new Promise<void>((r) => { refuse = r; });
+    f.api.setFlags = async () => { await wait; throw new Error("Offline."); };
+    const marking = store.setFlaggedMany(["t1", "t2"], true), undoing = undoNext(run);
+    refuse(); await marking; await undoing;
+    expect(toast()).toBe("Could not flag the conversation. Offline.");
+  });
+
+  it("Undo for very many messages asks the server in portions it accepts", async () => {
+    const f = mailbox([1, 2].flatMap((t) => Array.from({ length: 300 }, (_, i) => msg(`m${t}-${i}`, `t${t}`)))), set = f.api.setFlags;
+    await ready(f);
+    f.api.setFlags = async (mail, flags) => { if (mail.length > 500) throw new Error("Invalid request."); await set(mail, flags); };
+    await store.setFlaggedMany(["t1", "t2"], true);
+    expect(f.db.messages.every((m) => m.flagged)).toBe(true);
+    await store.undo();
+    expect(toast()).toBe("Undone");
+    expect(f.db.messages.some((m) => m.flagged)).toBe(false);
   });
 
   it("several at once: names what could not be changed", async () => {
@@ -514,6 +586,17 @@ describe("mailboxes and saved searches", () => {
     await store.undo();
     expect(store.getState().saved?.map((s) => s.id)).toEqual(["s1"]);
     expect(store.getState().selection.view).toBe("archive");
+  });
+
+  it("Undo of a deleted search stays in the inbox of another account", async () => {
+    const f = mailbox(five(), [box("a"), box("b")]);
+    await ready(f);
+    await store.saveSearch({ name: "One", q: "t1" });
+    await store.deleteSearch("s1");
+    store.select({ accountId: "b", view: "inbox" });
+    await store.undo();
+    expect(store.getState().saved?.map((s) => s.id)).toEqual(["s1"]);
+    expect(store.getState().selection).toMatchObject({ accountId: "b", view: "inbox" });
   });
 
   it("says when the server cannot do it, instead of nothing", async () => {

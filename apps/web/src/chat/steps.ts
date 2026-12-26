@@ -5,7 +5,7 @@
 // ganz schlimm aus“). Ein Werkzeug heißt, was es tut („Read mail“), nicht wie es im Protokoll steht
 // („based: mail_list execute“); gleiche Schritte hintereinander stehen einmal mit Anzahl. Rein, ohne DOM.
 import { createdPageID } from "./artifacts.js";
-import { BRAIN_TOOL_LABELS, toolSummary, type ChatPart, type JSONValue } from "@based/brain";
+import { BRAIN_TOOL_LABELS, toolSummary, type ChatPart, type JSONValue, type ToolCall } from "@based/brain";
 
 const LABELS: Record<string, string> = {
   search: "Search", calendar_events: "Read calendar", workspace_calendar_find: "Find events", workspace_calendar_free: "Find free times",
@@ -198,6 +198,14 @@ export function approvalDetail(name: string, input: JSONValue | undefined): stri
   const command = o.kind === "execute" ? [o.argument, rawCommand(input), tool === undefined || tool === name.trim() ? name : undefined] : [o.argument];
   for (const v of [...command, o.detail]) if (typeof v === "string" && v.trim()) return v.trim();
   return undefined;
+}
+
+/** Woran ein Schritt arbeitet, der vielleicht auf ein Ja wartet: Dann gilt der festgelegte Aufruf (bei einer Antwort steht erst dort der Betreff). */
+export function waitingTarget(part: ChatPart, approval: { call: Pick<ToolCall, "name" | "arguments">; preview?: string } | undefined): string {
+  if (!approval) return stepTarget(part);
+  const { name, arguments: input } = approval.call;
+  const command = isCommand(part) && !approval.preview ? approvalDetail(name, input) : undefined;
+  return command ?? stepTarget(basedTool(name) && !acpKind(input) ? { ...part, input } : part);
 }
 
 /** Name der Zeile, wenn der Schritt um Erlaubnis bat statt zu handeln. */
