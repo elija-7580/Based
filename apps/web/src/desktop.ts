@@ -11,6 +11,7 @@ import { autoUpdatePref } from "./shell/storage.js";
 import { closeTabAction } from "./shell/closeTab.js";
 import { askUser, showMessage } from "./shell/prompts.js";
 import type { ClipboardAccess, SpellingAccess } from "@based/ui/native";
+import type { BackgroundThrottlingPolicy } from "@tauri-apps/api/window";
 
 /** BSD-319: Menü Hilfe → „Report a Problem…“ kommt als dieses Fenster-Ereignis an (App.tsx startet den Bericht). */
 export const REPORT_PROBLEM_EVENT = "based:report-problem";
@@ -319,6 +320,8 @@ export async function openPageWindow(hash: string, title: string): Promise<void>
   new WebviewWindow(label, {
     url, title: title || productName(), width: 1000, height: 760, minWidth: 600, minHeight: 400,
     titleBarStyle: "overlay", hiddenTitle: true, trafficLightPosition: new LogicalPosition(18, 22), dragDropEnabled: false,
+    // Schließt sich das Hauptfenster, führt ein Seitenfenster den Abgleich: Auch es darf verdeckt nicht einschlafen.
+    backgroundThrottling: "disabled" as BackgroundThrottlingPolicy,
   });
 }
 

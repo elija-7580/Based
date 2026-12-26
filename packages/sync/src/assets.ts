@@ -4,6 +4,8 @@
 // setzt nach Abbruch beim Stand des Servers fort) und holt fehlende erst, wenn sie gebraucht werden.
 // Protokoll: docs/sync-protocol.md, Abschnitt „Assets“. Logs nennen nie Dateinamen oder Inhalte.
 
+import { limitedFetch } from "./deadline.js";
+
 export const ASSET_HASH = /^[0-9a-f]{64}$/;
 /** Ist die `id` einer AssetRef ein Inhalts-Hash (über den Server übertragbar)? Die Swift-App vergibt UUIDs. */
 export const isAssetHash = (id: string): boolean => ASSET_HASH.test(id);
@@ -118,6 +120,8 @@ export interface AssetServer {
 export interface AssetSyncOptions {
   server?: AssetServer;
   fetch?: typeof fetch;
+  /** Zeitgrenze einer Anfrage (Standard `REQUEST_LIMIT_MS`). */
+  requestLimitMs?: number;
   /** Bytes pro Stück (Upload und Download). */
   chunkSize?: number;
   onStatus?: (status: AssetSyncStatus) => void;
@@ -157,7 +161,7 @@ export class AssetSync {
     private readonly opts: AssetSyncOptions = {},
   ) {
     this.server = opts.server ? { baseURL: opts.server.baseURL.replace(/\/+$/, ""), token: opts.server.token } : undefined;
-    this.fetcher = opts.fetch ?? ((...a) => fetch(...a));
+    this.fetcher = limitedFetch(opts.fetch ?? ((...a) => fetch(...a)), opts.requestLimitMs);
     this.chunkSize = opts.chunkSize ?? DEFAULT_ASSET_CHUNK;
     this.backoff = opts.backoff ?? { minMs: 2_000, maxMs: 300_000 };
     this.retryDelay = this.backoff.minMs;

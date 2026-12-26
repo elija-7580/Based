@@ -32,6 +32,7 @@ import { subscribeNativePairing } from "./mobile/nativePairing.js";
 import { installWebApp } from "./shell/webApp.js";
 import { installBrowserKeep } from "./shell/storagePersist.js";
 import { installSelectAll } from "./shell/selectAll.js";
+import { installSyncWake } from "./shell/syncWake.js";
 import { installWheelLatch } from "./shell/wheelLatch.js";
 import { preloadAfterReady } from "./shell/startParts.js";
 import { installStylesLoading } from "./shell/stylesLoading.js";
@@ -323,6 +324,7 @@ function start(guest: GuestBoot | undefined) {
       client.showNotice("This link no longer works. The owner turned it off, or it was removed.");
     },
   });
+  installSyncWake(window, () => client.syncNow());
   client.onSlowRequest = noteStoreRequest;
   client.onBusy = noteStoreBusy;
   client.onWorkerMessage = armHangWatch;
