@@ -10,7 +10,7 @@ import { crossout } from "../lib/paper.mjs";
 
 export const CHECKED = "24 December 2026";
 const D = "2026-12-24";
-const OURS = { price: PRICE.line, host: "Your own server with Docker. There is no hosted version.", offline: "Every device holds the whole workspace: all rows, views and formulas.", licence: "AGPL-3.0, the whole app.", agents: "Agents on your server that work on mail, tasks, pages and calendar, and ask before they send or delete.", ai: "Your Claude or ChatGPT subscription, an API key or a local model. Based sells no credits.", maturity: "A private beta by one person. Expect rough edges." };
+const OURS = { price: PRICE.line, host: "Your own server with Docker. There is no hosted version.", offline: "Every device holds all pages and databases, with rows, views and formulas. Files are fetched when you open them.", licence: "AGPL-3.0, the whole app.", agents: "Agents on your server that work on mail, tasks, pages and calendar, and ask before they send or delete.", ai: "Your Claude or ChatGPT subscription, an API key or a local model. Based sells no credits.", maturity: "A private beta by one person. Expect rough edges." };
 
 const C = [
   {
@@ -20,7 +20,7 @@ const C = [
     rows: [
       ["Hosting", "Notion's cloud.", OURS.host],
       ["Offline", "Desktop and mobile apps, for pages you mark. Databases bring the first 50 rows of the first view.", OURS.offline],
-      ["Page history", "7 days on Free, 30 on Plus, 90 on Business, longer on Enterprise.", "Kept without an end date."],
+      ["Page history", "7 days on Free, 30 on Plus, 90 on Business, longer on Enterprise.", "No end date. After a day one version per hour is kept, after a week one per day, after 90 days one per week."],
       ["AI", "Included in Business and Enterprise with a monthly credit allowance per seat. More credits cost $10 per 1,000.", OURS.ai],
       ["Export", "HTML, Markdown and CSV. Notion says you can't instantly recreate a workspace from its export.", "Markdown, HTML, PDF, Word, CSV, and a lossless archive that Based reads back."],
       ["Source code", "Closed.", OURS.licence],
@@ -238,6 +238,12 @@ const C = [
   },
 ];
 
+/** Where each product lives, for the structured data. */
+const SITE_OF = {
+  notion: "https://www.notion.com/", macro: "https://macro.com/", linear: "https://linear.app/", multica: "https://github.com/multica-ai/multica", plane: "https://plane.so/", appflowy: "https://appflowy.com/",
+  anytype: "https://anytype.io/", obsidian: "https://obsidian.md/", superhuman: "https://superhuman.com/", busycal: "https://www.busymac.com/busycal/", things: "https://culturedcode.com/things/",
+};
+
 /** The part of the demo that shows what the comparison is about. */
 const TRY = {
   notion: ["database", "", "Switch the views. The rows stay the same."], macro: ["home", "", "Allow a request, open Mail, turn a mail into a task."], linear: ["tasks", "list", "Complete a task, or switch to the board and drag one."],
@@ -258,7 +264,7 @@ export const compare = [
     next: [["/inspirations/", "Inspirations", "What I learned from whom."], ["/import/", "Import", "How to bring your data."], ["/pricing/", "Pricing", "What the tools cost together."]],
   },
   ...C.map((c) => ({
-    path: `/compare/${c.id}/`, name: c.name, crumbs: [["/compare/", "Compare"]], date: c.date ?? D, article: true, title: c.title, description: c.description,
+    path: `/compare/${c.id}/`, name: c.name, crumbs: [["/compare/", "Compare"]], date: c.date ?? D, article: true, about: { name: c.name, url: SITE_OF[c.id] }, title: c.title, description: c.description,
     body: open(c.h1, c.lead) +
       sec("Side by side", `Facts about ${c.name} are from its own pages, checked on ${CHECKED}. Prices without tax.`, table(["", c.name, "Based"], c.rows, { cls: "vs" }), { cls: "flush" }) +
       sec("Which one fits", "", `<div class="verdict"><div><h3>Take ${c.name} if</h3>${list(c.them)}</div><div data-yes><h3>Take Based if</h3>${list(c.us)}</div></div><p class="cap">${OURS.maturity}</p>`) + tryIt(c) +
