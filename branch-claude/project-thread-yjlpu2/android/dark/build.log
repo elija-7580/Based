@@ -1,519 +1,90 @@
 To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.14.3/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
 Daemon will be stopped at the end of the build 
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798307041304.json
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:generateDebugBuildConfig FROM-CACHE
+> Task :app:generateDebugResValues FROM-CACHE
+> Task :app:checkDebugAarMetadata
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources FROM-CACHE
+> Task :app:mergeDebugResources FROM-CACHE
+> Task :app:packageDebugResources FROM-CACHE
+> Task :app:parseDebugLocalResources FROM-CACHE
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug FROM-CACHE
+> Task :app:processDebugMainManifest FROM-CACHE
+> Task :app:processDebugManifest FROM-CACHE
+> Task :app:processDebugManifestForPackage FROM-CACHE
+> Task :app:processDebugResources FROM-CACHE
+> Task :app:compileDebugKotlin FROM-CACHE
+> Task :app:javaPreCompileDebug FROM-CACHE
+> Task :app:compileDebugJavaWithJavac FROM-CACHE
+> Task :app:webIsBuilt
+> Task :app:bundleWeb
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets
+> Task :app:mergeDebugAssets
+> Task :app:desugarDebugFileDependencies
+> Task :app:compressDebugAssets
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
+> Task :app:processDebugJavaRes
+> Task :app:mergeDebugJniLibFolders
+> Task :app:checkDebugDuplicateClasses
+> Task :app:mergeDebugNativeLibs
+> Task :app:mergeLibDexDebug
+> Task :app:mergeDebugJavaResource
 
-FAILURE: Build failed with an exception.
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libandroidx.graphics.path.so. Run with --info option to learn more.
 
-* What went wrong:
-A problem occurred configuring root project 'BasedAndroid'.
-> Could not resolve all artifacts for configuration 'classpath'.
-   > Could not resolve org.jetbrains.kotlin:kotlin-stdlib:2.0.21.
-     Required by:
-         root project :
-      > Could not resolve org.jetbrains.kotlin:kotlin-stdlib:2.0.21.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:kotlin-stdlib:2.0.21.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib/2.0.21/kotlin-stdlib-2.0.21.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.jetbrains.kotlin:kotlin-reflect:2.0.21.
-     Required by:
-         root project :
-      > Could not resolve org.jetbrains.kotlin:kotlin-reflect:2.0.21.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/2.0.21/kotlin-reflect-2.0.21.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/2.0.21/kotlin-reflect-2.0.21.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:kotlin-reflect:2.0.21.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-reflect/2.0.21/kotlin-reflect-2.0.21.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-reflect/2.0.21/kotlin-reflect-2.0.21.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.jetbrains:annotations:13.0.
-     Required by:
-         root project :
-      > Could not resolve org.jetbrains:annotations:13.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains:annotations:13.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/jetbrains/annotations/13.0/annotations-13.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/annotations/13.0/annotations-13.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0.
-     Required by:
-         root project : > org.jetbrains.kotlin.android:org.jetbrains.kotlin.android.gradle.plugin:2.2.0
-      > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.2.0/kotlin-gradle-plugin-2.2.0.pom'.
-            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.2.0/kotlin-gradle-plugin-2.2.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugin:2.2.0.
-         > Could not parse POM https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-gradle-plugin/2.2.0/kotlin-gradle-plugin-2.2.0.pom
-            > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.2.0.
-               > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.2.0.
-                  > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.2.0/kotlin-gradle-plugins-bom-2.2.0.pom'.
-                     > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.2.0/kotlin-gradle-plugins-bom-2.2.0.pom'. Received status code 429 from server: Too Many Requests
-               > Could not resolve org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.2.0.
-                  > Could not get resource 'https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.2.0/kotlin-gradle-plugins-bom-2.2.0.pom'.
-                     > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-gradle-plugins-bom/2.2.0/kotlin-gradle-plugins-bom-2.2.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.2.0.
-     Required by:
-         root project : > org.jetbrains.kotlin.plugin.compose:org.jetbrains.kotlin.plugin.compose.gradle.plugin:2.2.0
-      > Could not resolve org.jetbrains.kotlin:compose-compiler-gradle-plugin:2.2.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.2.0/compose-compiler-gradle-plugin-2.2.0.pom'.
-            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/compose-compiler-gradle-plugin/2.2.0/compose-compiler-gradle-plugin-2.2.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.jetbrains.kotlin:kotlin-serialization:2.2.0.
-     Required by:
-         root project : > org.jetbrains.kotlin.plugin.serialization:org.jetbrains.kotlin.plugin.serialization.gradle.plugin:2.2.0
-      > Could not resolve org.jetbrains.kotlin:kotlin-serialization:2.2.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-serialization/2.2.0/kotlin-serialization-2.2.0.pom'.
-            > Could not HEAD 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-serialization/2.2.0/kotlin-serialization-2.2.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdklib:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.analytics-library:crash:31.11.1
-      > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.apache.httpcomponents:httpmime:4.5.6.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpmime/4.5.6/httpmime-4.5.6.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve commons-io:commons-io:2.16.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > androidx.databinding:databinding-compiler-common:8.11.1
-      > Could not resolve commons-io:commons-io:2.16.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/commons-io/commons-io/2.16.1/commons-io-2.16.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/commons-io/commons-io/2.16.1/commons-io-2.16.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve commons-io:commons-io:2.16.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/commons-io/commons-io/2.16.1/commons-io-2.16.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/commons-io/commons-io/2.16.1/commons-io-2.16.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.ow2.asm:asm:9.7.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.lint:lint-typedef-remover:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:gradle-api:8.11.1
-      > Could not resolve org.ow2.asm:asm:9.7.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.ow2.asm:asm:9.7.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/ow2/asm/asm/9.7.1/asm-9.7.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.ow2.asm:asm-analysis:9.7.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-      > Could not resolve org.ow2.asm:asm-analysis:9.7.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/9.7.1/asm-analysis-9.7.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/9.7.1/asm-analysis-9.7.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.ow2.asm:asm-analysis:9.7.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/ow2/asm/asm-analysis/9.7.1/asm-analysis-9.7.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-analysis/9.7.1/asm-analysis-9.7.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.ow2.asm:asm-commons:9.7.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1
-      > Could not resolve org.ow2.asm:asm-commons:9.7.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/9.7.1/asm-commons-9.7.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/9.7.1/asm-commons-9.7.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.ow2.asm:asm-commons:9.7.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/ow2/asm/asm-commons/9.7.1/asm-commons-9.7.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-commons/9.7.1/asm-commons-9.7.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.ow2.asm:asm-util:9.7.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-      > Could not resolve org.ow2.asm:asm-util:9.7.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-util/9.7.1/asm-util-9.7.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-util/9.7.1/asm-util-9.7.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.ow2.asm:asm-util:9.7.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/ow2/asm/asm-util/9.7.1/asm-util-9.7.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/ow2/asm/asm-util/9.7.1/asm-util-9.7.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.bouncycastle:bcpkix-jdk18on:1.79.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1 > com.android.tools.build:apkzlib:8.11.1
-      > Could not resolve org.bouncycastle:bcpkix-jdk18on:1.79.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcpkix-jdk18on/1.79/bcpkix-jdk18on-1.79.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcpkix-jdk18on/1.79/bcpkix-jdk18on-1.79.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.bouncycastle:bcpkix-jdk18on:1.79.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/bouncycastle/bcpkix-jdk18on/1.79/bcpkix-jdk18on-1.79.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcpkix-jdk18on/1.79/bcpkix-jdk18on-1.79.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.glassfish.jaxb:jaxb-runtime:2.3.2.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdklib:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:repository:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > androidx.databinding:databinding-compiler-common:8.11.1
-      > Could not resolve org.glassfish.jaxb:jaxb-runtime:2.3.2.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.glassfish.jaxb:jaxb-runtime:2.3.2.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/glassfish/jaxb/jaxb-runtime/2.3.2/jaxb-runtime-2.3.2.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve net.sf.jopt-simple:jopt-simple:4.9.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-      > Could not resolve net.sf.jopt-simple:jopt-simple:4.9.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/net/sf/jopt-simple/jopt-simple/4.9/jopt-simple-4.9.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/net/sf/jopt-simple/jopt-simple/4.9/jopt-simple-4.9.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve net.sf.jopt-simple:jopt-simple:4.9.
-         > Could not get resource 'https://plugins.gradle.org/m2/net/sf/jopt-simple/jopt-simple/4.9/jopt-simple-4.9.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/net/sf/jopt-simple/jopt-simple/4.9/jopt-simple-4.9.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.squareup:javapoet:1.10.0.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > androidx.databinding:databinding-compiler-common:8.11.1
-      > Could not resolve com.squareup:javapoet:1.10.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/squareup/javapoet/1.10.0/javapoet-1.10.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/squareup/javapoet/1.10.0/javapoet-1.10.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.squareup:javapoet:1.10.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/squareup/javapoet/1.10.0/javapoet-1.10.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/squareup/javapoet/1.10.0/javapoet-1.10.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.protobuf:protobuf-java:3.25.5.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.ddms:ddmlib:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:aapt2-proto:8.11.1-12782657
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:aaptcompiler:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-device-provider-ddmlib-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-device-provider-gradle-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-device-provider-profile-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-host-additional-test-output-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-host-coverage-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-host-emulator-control-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-host-logcat-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-host-apk-installer-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.analytics-library:shared:31.11.1 > com.android.tools.analytics-library:protos:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1 > com.android.tools.analytics-library:tracker:31.11.1
-      > Could not resolve com.google.protobuf:protobuf-java:3.25.5.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/3.25.5/protobuf-java-3.25.5.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/3.25.5/protobuf-java-3.25.5.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.protobuf:protobuf-java:3.25.5.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/protobuf/protobuf-java/3.25.5/protobuf-java-3.25.5.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java/3.25.5/protobuf-java-3.25.5.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.protobuf:protobuf-java-util:3.25.5.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-      > Could not resolve com.google.protobuf:protobuf-java-util:3.25.5.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java-util/3.25.5/protobuf-java-util-3.25.5.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java-util/3.25.5/protobuf-java-util-3.25.5.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.protobuf:protobuf-java-util:3.25.5.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/protobuf/protobuf-java-util/3.25.5/protobuf-java-util-3.25.5.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/protobuf/protobuf-java-util/3.25.5/protobuf-java-util-3.25.5.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.code.gson:gson:2.11.0.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdklib:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.analytics-library:shared:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > androidx.databinding:databinding-compiler-common:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1 > com.android.tools.build:manifest-merger:31.11.1
-      > Could not resolve com.google.code.gson:gson:2.11.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.code.gson:gson:2.11.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/code/gson/gson/2.11.0/gson-2.11.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/code/gson/gson/2.11.0/gson-2.11.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve io.grpc:grpc-core:1.69.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.11.1
-      > Could not resolve io.grpc:grpc-core:1.69.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-core/1.69.1/grpc-core-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-core/1.69.1/grpc-core-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve io.grpc:grpc-core:1.69.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/io/grpc/grpc-core/1.69.1/grpc-core-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-core/1.69.1/grpc-core-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve io.grpc:grpc-netty:1.69.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.11.1
-      > Could not resolve io.grpc:grpc-netty:1.69.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-netty/1.69.1/grpc-netty-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-netty/1.69.1/grpc-netty-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve io.grpc:grpc-netty:1.69.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/io/grpc/grpc-netty/1.69.1/grpc-netty-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-netty/1.69.1/grpc-netty-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve io.grpc:grpc-protobuf:1.69.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.11.1
-      > Could not resolve io.grpc:grpc-protobuf:1.69.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-protobuf/1.69.1/grpc-protobuf-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-protobuf/1.69.1/grpc-protobuf-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve io.grpc:grpc-protobuf:1.69.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/io/grpc/grpc-protobuf/1.69.1/grpc-protobuf-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-protobuf/1.69.1/grpc-protobuf-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve io.grpc:grpc-stub:1.69.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.11.1
-      > Could not resolve io.grpc:grpc-stub:1.69.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-stub/1.69.1/grpc-stub-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-stub/1.69.1/grpc-stub-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve io.grpc:grpc-stub:1.69.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/io/grpc/grpc-stub/1.69.1/grpc-stub-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-stub/1.69.1/grpc-stub-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve io.grpc:grpc-inprocess:1.69.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.11.1
-      > Could not resolve io.grpc:grpc-inprocess:1.69.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/io/grpc/grpc-inprocess/1.69.1/grpc-inprocess-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-inprocess/1.69.1/grpc-inprocess-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve io.grpc:grpc-inprocess:1.69.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/io/grpc/grpc-inprocess/1.69.1/grpc-inprocess-1.69.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/io/grpc/grpc-inprocess/1.69.1/grpc-inprocess-1.69.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.crypto.tink:tink:1.7.0.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-      > Could not resolve com.google.crypto.tink:tink:1.7.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.crypto.tink:tink:1.7.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/crypto/tink/tink/1.7.0/tink-1.7.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.flatbuffers:flatbuffers-java:1.12.0.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-      > Could not resolve com.google.flatbuffers:flatbuffers-java:1.12.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-java/1.12.0/flatbuffers-java-1.12.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-java/1.12.0/flatbuffers-java-1.12.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.flatbuffers:flatbuffers-java:1.12.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/flatbuffers/flatbuffers-java/1.12.0/flatbuffers-java-1.12.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/flatbuffers/flatbuffers-java/1.12.0/flatbuffers-java-1.12.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.tensorflow:tensorflow-lite-metadata:0.2.0.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1
-      > Could not resolve org.tensorflow:tensorflow-lite-metadata:0.2.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/tensorflow/tensorflow-lite-metadata/0.2.0/tensorflow-lite-metadata-0.2.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/tensorflow/tensorflow-lite-metadata/0.2.0/tensorflow-lite-metadata-0.2.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.tensorflow:tensorflow-lite-metadata:0.2.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/tensorflow/tensorflow-lite-metadata/0.2.0/tensorflow-lite-metadata-0.2.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/tensorflow/tensorflow-lite-metadata/0.2.0/tensorflow-lite-metadata-0.2.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.guava:guava:33.3.1-jre.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:aaptcompiler:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.analytics-library:crash:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.analytics-library:shared:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.lint:lint-typedef-remover:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > androidx.databinding:databinding-compiler-common:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder-test-api:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:gradle-api:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1 > com.android.tools:common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1 > com.android.tools.analytics-library:tracker:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1 > com.android.tools.build:apkzlib:8.11.1
-      > Could not resolve com.google.guava:guava:33.3.1-jre.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/guava/guava/33.3.1-jre/guava-33.3.1-jre.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/guava/guava/33.3.1-jre/guava-33.3.1-jre.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.guava:guava:33.3.1-jre.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/guava/guava/33.3.1-jre/guava-33.3.1-jre.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/guava/guava/33.3.1-jre/guava-33.3.1-jre.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve javax.inject:javax.inject:1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:bundletool:1.18.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1
-      > Could not resolve javax.inject:javax.inject:1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/javax/inject/javax.inject/1/javax.inject-1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/javax/inject/javax.inject/1/javax.inject-1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve javax.inject:javax.inject:1.
-         > Could not get resource 'https://plugins.gradle.org/m2/javax/inject/javax.inject/1/javax.inject-1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/javax/inject/javax.inject/1/javax.inject-1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve net.sf.kxml:kxml2:2.3.0.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.ddms:ddmlib:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.lint:lint-model:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.layoutlib:layoutlib-api:31.11.1
-      > Could not resolve net.sf.kxml:kxml2:2.3.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve net.sf.kxml:kxml2:2.3.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/net/sf/kxml/kxml2/2.3.0/kxml2-2.3.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.apache.commons:commons-compress:1.21.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdklib:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:repository:31.11.1
-      > Could not resolve org.apache.commons:commons-compress:1.21.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.21/commons-compress-1.21.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.21/commons-compress-1.21.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.apache.commons:commons-compress:1.21.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/apache/commons/commons-compress/1.21/commons-compress-1.21.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/commons/commons-compress/1.21/commons-compress-1.21.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.bouncycastle:bcprov-jdk18on:1.79.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1 > com.android.tools.build:apkzlib:8.11.1
-      > Could not resolve org.bouncycastle:bcprov-jdk18on:1.79.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.79/bcprov-jdk18on-1.79.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.79/bcprov-jdk18on-1.79.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.bouncycastle:bcprov-jdk18on:1.79.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/bouncycastle/bcprov-jdk18on/1.79/bcprov-jdk18on-1.79.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/bouncycastle/bcprov-jdk18on/1.79/bcprov-jdk18on-1.79.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.20.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:repository:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.analytics-library:shared:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.lint:lint-model:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > androidx.databinding:databinding-compiler-common:8.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-host-emulator-control-proto:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1 > com.android.tools:common:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1 > com.android.tools.analytics-library:tracker:31.11.1
-      > Could not resolve org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.20.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/2.1.20/kotlin-stdlib-jdk8-2.1.20.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/2.1.20/kotlin-stdlib-jdk8-2.1.20.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.1.20.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/2.1.20/kotlin-stdlib-jdk8-2.1.20.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-stdlib-jdk8/2.1.20/kotlin-stdlib-jdk8-2.1.20.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.apache.httpcomponents:httpcore:4.4.16.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdklib:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.analytics-library:crash:31.11.1
-      > Could not resolve org.apache.httpcomponents:httpcore:4.4.16.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.apache.httpcomponents:httpcore:4.4.16.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpcore/4.4.16/httpcore-4.4.16.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.jimfs:jimfs:1.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:repository:31.11.1
-      > Could not resolve com.google.jimfs:jimfs:1.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/jimfs/jimfs/1.1/jimfs-1.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/jimfs/jimfs/1.1/jimfs-1.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.jimfs:jimfs:1.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/jimfs/jimfs/1.1/jimfs-1.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/jimfs/jimfs/1.1/jimfs-1.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.sun.activation:javax.activation:1.2.0.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:repository:31.11.1
-      > Could not resolve com.sun.activation:javax.activation:1.2.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/sun/activation/javax.activation/1.2.0/javax.activation-1.2.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/sun/activation/javax.activation/1.2.0/javax.activation-1.2.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.sun.activation:javax.activation:1.2.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/sun/activation/javax.activation/1.2.0/javax.activation-1.2.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/sun/activation/javax.activation/1.2.0/javax.activation-1.2.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.apache.httpcomponents:httpclient:4.5.14.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.analytics-library:crash:31.11.1
-      > Could not resolve org.apache.httpcomponents:httpclient:4.5.14.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.apache.httpcomponents:httpclient:4.5.14.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/apache/httpcomponents/httpclient/4.5.14/httpclient-4.5.14.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve net.java.dev.jna:jna-platform:5.6.0.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.analytics-library:shared:31.11.1
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools:sdk-common:31.11.1 > com.android.tools:common:31.11.1
-      > Could not resolve net.java.dev.jna:jna-platform:5.6.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve net.java.dev.jna:jna-platform:5.6.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/net/java/dev/jna/jna-platform/5.6.0/jna-platform-5.6.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.googlecode.juniversalchardet:juniversalchardet:1.0.3.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > androidx.databinding:databinding-compiler-common:8.11.1
-      > Could not resolve com.googlecode.juniversalchardet:juniversalchardet:1.0.3.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.googlecode.juniversalchardet:juniversalchardet:1.0.3.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/googlecode/juniversalchardet/juniversalchardet/1.0.3/juniversalchardet-1.0.3.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve javax.annotation:javax.annotation-api:1.3.2.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.utp:android-test-plugin-result-listener-gradle-proto:31.11.1
-      > Could not resolve javax.annotation:javax.annotation-api:1.3.2.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/javax/annotation/javax.annotation-api/1.3.2/javax.annotation-api-1.3.2.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/javax/annotation/javax.annotation-api/1.3.2/javax.annotation-api-1.3.2.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve javax.annotation:javax.annotation-api:1.3.2.
-         > Could not get resource 'https://plugins.gradle.org/m2/javax/annotation/javax.annotation-api/1.3.2/javax.annotation-api-1.3.2.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/javax/annotation/javax.annotation-api/1.3.2/javax.annotation-api-1.3.2.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.auto.value:auto-value-annotations:1.6.2.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:bundletool:1.18.1
-      > Could not resolve com.google.auto.value:auto-value-annotations:1.6.2.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/auto/value/auto-value-annotations/1.6.2/auto-value-annotations-1.6.2.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/auto/value/auto-value-annotations/1.6.2/auto-value-annotations-1.6.2.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.auto.value:auto-value-annotations:1.6.2.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/auto/value/auto-value-annotations/1.6.2/auto-value-annotations-1.6.2.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/auto/value/auto-value-annotations/1.6.2/auto-value-annotations-1.6.2.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.errorprone:error_prone_annotations:2.3.1.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:bundletool:1.18.1
-      > Could not resolve com.google.errorprone:error_prone_annotations:2.3.1.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.errorprone:error_prone_annotations:2.3.1.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_annotations/2.3.1/error_prone_annotations-2.3.1.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.dagger:dagger:2.28.3.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:bundletool:1.18.1
-      > Could not resolve com.google.dagger:dagger:2.28.3.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/dagger/dagger/2.28.3/dagger-2.28.3.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/dagger/dagger/2.28.3/dagger-2.28.3.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.dagger:dagger:2.28.3.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/dagger/dagger/2.28.3/dagger-2.28.3.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/dagger/dagger/2.28.3/dagger-2.28.3.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.bitbucket.b_c:jose4j:0.9.5.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:bundletool:1.18.1
-      > Could not resolve org.bitbucket.b_c:jose4j:0.9.5.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/bitbucket/b_c/jose4j/0.9.5/jose4j-0.9.5.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/bitbucket/b_c/jose4j/0.9.5/jose4j-0.9.5.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.bitbucket.b_c:jose4j:0.9.5.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/bitbucket/b_c/jose4j/0.9.5/jose4j-0.9.5.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/bitbucket/b_c/jose4j/0.9.5/jose4j-0.9.5.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.slf4j:slf4j-api:1.7.30.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:bundletool:1.18.1
-      > Could not resolve org.slf4j:slf4j-api:1.7.30.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.30/slf4j-api-1.7.30.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.30/slf4j-api-1.7.30.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.slf4j:slf4j-api:1.7.30.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/slf4j/slf4j-api/1.7.30/slf4j-api-1.7.30.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/1.7.30/slf4j-api-1.7.30.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve org.jdom:jdom2:2.0.6.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build.jetifier:jetifier-processor:1.0.0-beta10
-      > Could not resolve org.jdom:jdom2:2.0.6.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/org/jdom/jdom2/2.0.6/jdom2-2.0.6.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jdom/jdom2/2.0.6/jdom2-2.0.6.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve org.jdom:jdom2:2.0.6.
-         > Could not get resource 'https://plugins.gradle.org/m2/org/jdom/jdom2/2.0.6/jdom2-2.0.6.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/org/jdom/jdom2/2.0.6/jdom2-2.0.6.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.squareup:javawriter:2.5.0.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1
-      > Could not resolve com.squareup:javawriter:2.5.0.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/squareup/javawriter/2.5.0/javawriter-2.5.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/squareup/javawriter/2.5.0/javawriter-2.5.0.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.squareup:javawriter:2.5.0.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/squareup/javawriter/2.5.0/javawriter-2.5.0.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/squareup/javawriter/2.5.0/javawriter-2.5.0.pom'. Received status code 429 from server: Too Many Requests
-   > Could not resolve com.google.code.findbugs:jsr305:3.0.2.
-     Required by:
-         root project : > com.android.application:com.android.application.gradle.plugin:8.11.1 > com.android.tools.build:gradle:8.11.1 > com.android.tools.build:builder:8.11.1 > com.android.tools.build:apkzlib:8.11.1
-      > Could not resolve com.google.code.findbugs:jsr305:3.0.2.
-         > Could not get resource 'https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom'. Received status code 429 from server: Too Many Requests
-      > Could not resolve com.google.code.findbugs:jsr305:3.0.2.
-         > Could not get resource 'https://plugins.gradle.org/m2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom'.
-            > Could not GET 'https://repo.maven.apache.org/maven2/com/google/code/findbugs/jsr305/3.0.2/jsr305-3.0.2.pom'. Received status code 429 from server: Too Many Requests
-> There are 28 more failures with identical causes.
+> Task :app:mergeProjectDexDebug
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:processDebugAndroidTestManifest
+> Task :app:generateDebugAndroidTestBuildConfig
+> Task :app:generateDebugAndroidTestResValues FROM-CACHE
+> Task :app:checkDebugAndroidTestAarMetadata
+> Task :app:mapDebugAndroidTestSourceSetPaths
+> Task :app:generateDebugAndroidTestResources
+> Task :app:javaPreCompileDebugAndroidTest FROM-CACHE
+> Task :app:mergeDebugAndroidTestShaders
+> Task :app:compileDebugAndroidTestShaders NO-SOURCE
+> Task :app:generateDebugAndroidTestAssets
+> Task :app:mergeDebugAndroidTestResources
+> Task :app:mergeDebugAndroidTestAssets
+> Task :app:compressDebugAndroidTestAssets
+> Task :app:desugarDebugAndroidTestFileDependencies FROM-CACHE
+> Task :app:checkDebugAndroidTestDuplicateClasses
+> Task :app:mergeDebugAndroidTestJniLibFolders
+> Task :app:processDebugAndroidTestResources
+> Task :app:mergeExtDexDebugAndroidTest
+> Task :app:mergeExtDexDebug
+> Task :app:mergeLibDexDebugAndroidTest FROM-CACHE
+> Task :app:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebugAndroidTest
+> Task :app:writeDebugAndroidTestSigningConfigVersions
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+> Task :app:compileDebugAndroidTestKotlin
+> Task :app:compileDebugAndroidTestJavaWithJavac
+> Task :app:dexBuilderDebugAndroidTest
+> Task :app:mergeDebugAndroidTestGlobalSynthetics FROM-CACHE
+> Task :app:processDebugAndroidTestJavaRes
+> Task :app:mergeDebugAndroidTestJavaResource
+> Task :app:mergeProjectDexDebugAndroidTest
+> Task :app:packageDebugAndroidTest
+> Task :app:createDebugAndroidTestApkListingFileRedirect
+> Task :app:assembleDebugAndroidTest
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798311704209.json
 
-* Try:
-> Run with --stacktrace option to get the stack trace.
-> Run with --info or --debug option to get more log output.
-> Run with --scan to get full insights.
-> Get more help at https://help.gradle.org.
-
-BUILD FAILED in 2m 55s
+BUILD SUCCESSFUL in 1m 24s
+68 actionable tasks: 49 executed, 19 from cache
