@@ -51,9 +51,13 @@ const TEXT: Record<string, NativeLine["kind"]> = {
   text: "text", heading1: "h1", heading2: "h2", heading3: "h3", heading4: "h4", bulletedList: "bullet", numberedList: "number", todo: "todo", toggle: "toggle",
   quote: "quote", callout: "callout", code: "code",
 };
-const BULLETS = ["•", "◦", "▪"], ROMAN = ["i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix", "x"];
+const BULLETS = ["•", "◦", "▪"];
+const ROMAN: readonly [number, string][] = [[1000, "m"], [900, "cm"], [500, "d"], [400, "cd"], [100, "c"], [90, "xc"], [50, "l"], [40, "xl"], [10, "x"], [9, "ix"], [5, "v"], [4, "iv"], [1, "i"]];
+/** a … z, dann aa, ab wie in einer Tabelle. */
+const letters = (n: number): string => (n > 26 ? letters(Math.floor((n - 1) / 26)) : "") + String.fromCharCode(97 + ((n - 1) % 26));
+const roman = (n: number): string => { let rest = n, out = ""; for (const [value, sign] of ROMAN) for (; rest >= value; rest -= value) out += sign; return out; };
 /** Wie im Browser: 1, a, i im Wechsel der Tiefe. */
-const numberMark = (n: number, depth: number) => (depth % 3 === 1 ? String.fromCharCode(97 + ((n - 1) % 26)) : depth % 3 === 2 ? ROMAN[(n - 1) % 10]! : String(n)) + ".";
+const numberMark = (n: number, depth: number) => (depth % 3 === 1 ? letters(n) : depth % 3 === 2 ? roman(n) : String(n)) + ".";
 
 const imageOf = (b: Block) => (b.type !== "image" ? undefined : b.props?.asset ? ASSET_URL_PREFIX + b.props.asset.id : typeof b.props?.url === "string" && b.props.url ? b.props.url : undefined);
 
@@ -124,6 +128,8 @@ export class PageText {
   private rows: PageSuggestion[] = [];
   private queued = false;
   private stopped = false;
+  /** So oft hintereinander kam der Anfang nicht an. */
+  private misses = 0;
   private off: (() => void) | undefined;
 
   private readonly tables: PageTables;
@@ -207,7 +213,8 @@ export class PageText {
     const url = String(b.props?.url ?? ""), meta = b.props?.bookmark as { title?: string } | undefined;
     let place = url;
     try { place = new URL(url).hostname.replace(/^www\./, ""); } catch { /* keine ganze Adresse */ }
-    return { title: meta?.title || caption || place, detail: place, lead: { symbol: "link" }, ...(/^https?:/i.test(url) ? { link: url } : {}) };
+    const title = meta?.title || caption || place;
+    return { title, detail: title === place ? url : place, lead: { symbol: "link" }, ...(/^https?:/i.test(url) ? { link: url } : {}) };
   }
 
   private publish(with_: { first?: boolean; caret?: PagePatch["caret"]; answered?: boolean } = {}): void {
@@ -296,6 +303,12 @@ export class PageText {
     if (feed === this.feed && seq > this.ack) this.again();
   }
 
+  /** Die Hülle hat ein Stück nicht übernommen (`first`: den Anfang). Dann von vorn; bleibt es dabei, hilft auch das nicht mehr. */
+  missed(first: boolean): void {
+    if (!first) { this.misses = 0; this.again(); return; }
+    if (this.misses < 4) setTimeout(() => this.again(), 300 * ++this.misses);
+  }
+
   /** Die ganze Seite noch einmal von vorn. */
   again(): void {
     if (this.stopped) return;
@@ -313,9 +326,8 @@ export class PageText {
     this.later();
   }
 
-  /** Man darf wieder schreiben: Es gilt, was in der Seite steht. */
+  /** Man darf wieder schreiben: Es gilt, was in der Seite steht. Auch die Karten bieten jetzt anderes an. */
   unpeek(): void {
-    if (!this.folds.size) return;
     for (const id of this.folds.keys()) this.held.delete(id);
     this.folds.clear();
     this.later();

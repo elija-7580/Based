@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { blockCommands as cmd, MemoryPersistence, plainText, WorkspaceStore, type Block, type WireRecord } from "@based/core";
 import { slashItemsFor } from "@based/editor";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { nativePageFits, PageText, type NativeLine, type PageEdit, type PagePatch, type PageSuggestion } from "./pageText.js";
 
 const record = (id: string, type: string, parent: string, sk: string, text: string): WireRecord =>
@@ -406,6 +406,47 @@ describe("Seite als Text der iPhone-App", () => {
     field.settle();
     expect(kinds(store, pageID)[0]).toBe("text:XYZLos /to do");
     await Promise.resolve();
+  });
+
+  it("zählt verschachtelte Listen über z und x hinaus weiter", () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence([record("P", "page", "w", "a0", "Page"), record("o", "numberedList", "b:P", "a0", "o"),
+      ...Array.from({ length: 28 }, (_, i) => record("l" + i, "numberedList", "b:o", "a" + String(i).padStart(2, "0") + "a", "")), ...Array.from({ length: 14 }, (_, i) => record("r" + i, "numberedList", "b:l0", "a" + String(i).padStart(2, "0") + "a", ""))]), node: "n", now: () => 1000 });
+    const sent: PagePatch[] = [];
+    new PageText({ store, pageID: "P", send: (p) => void sent.push(p), page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => [], mentionLead: () => ({ symbol: "x" }), open: () => undefined }).start();
+    const mark = (id: string) => sent[0]!.lines.find((l) => l.id === id)!.mark;
+    expect(["l0", "l25", "l26", "l27"].map(mark)).toEqual(["a.", "z.", "aa.", "ab."]);
+    expect(["r3", "r8", "r9", "r10", "r13"].map(mark)).toEqual(["iv.", "ix.", "x.", "xi.", "xiv."]);
+  });
+
+  it("schreibt nach dem Einfügen dahinter weiter, auch vor der Antwort und über eine Auswahl", () => {
+    const a = open(["Z"]);
+    a.field.caret = 0;
+    a.field.edit({ op: "paste", from: 0, to: 0, text: "A" });
+    a.field.put("B", 0);
+    a.field.settle();
+    expect(kinds(a.store, a.pageID)).toEqual(["text:ABZ"]);
+    const b = open(["alt Z"]);
+    b.field.edit({ op: "paste", from: 0, to: 3, text: "A" });
+    b.field.put("B", 0, 3);
+    b.field.settle();
+    expect(kinds(b.store, b.pageID)).toEqual(["text:AB Z"]);
+  });
+
+  it("fordert den Anfang ein paarmal neu an, wenn er nicht ankommt", () => {
+    vi.useFakeTimers();
+    try {
+      const { store, pageID } = pageStore(["Eins"]);
+      const sent: PagePatch[] = [];
+      let takes = 2;
+      const page: PageText = new PageText({ store, pageID, send: (p) => { sent.push(p); if (sent.length <= takes) page.missed(p.first === true); }, page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => [], mentionLead: () => ({ symbol: "x" }), open: () => undefined });
+      page.start();
+      vi.advanceTimersByTime(60_000);
+      expect(sent.map((p) => p.first)).toEqual([true, true, true]);
+      takes = Infinity;
+      page.missed(true);
+      vi.advanceTimersByTime(60_000);
+      expect(sent.length).toBe(5);
+    } finally { vi.useRealTimers(); }
   });
 
   it("hakt nichts ab und klappt nichts zu, was inzwischen auf einer anderen Seite steht", async () => {
