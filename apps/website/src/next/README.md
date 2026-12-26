@@ -11,7 +11,7 @@ in einem Satz und antwortet dann genau auf die Suchfrage der Seite.
 Kugelschreiber hineingeschrieben. Blau heißt: Hier entscheidet ein Mensch. Deshalb höchstens ein Stiftstrich je Seite
 neben der Überschrift. Papiere sind eckig, Bedienelemente rund wie in der App (`docs/design/elements.md`, v13).
 
-- **Farbe:** Jede Abteilung hat eine (`lib/look.mjs`), überall dieselbe: Seitenkopf, Etage im Aufzug, Kachel unter
+- **Farbe:** Jede Abteilung hat eine (`lib/look.mjs`), überall dieselbe: Seitenkopf, Reiter der Mappe, Kachel unter
   „Keep reading“. Grau gibt es nur in der kleinen Kopie der App. Im Dunkelmodus bleiben Papier und Tische hell, dunkel
   werden der Raum dazwischen und die App-Fenster.
 - **Zeichnungen:** Büropapiere mit Beinen, die die Botengänge machen (`lib/ink.mjs`). Eigene Zeichnungen aus dem
@@ -49,7 +49,8 @@ Ohne Abhängigkeiten, ohne fremde Anfragen. Jede Seite ist fertiges HTML und ohn
 | `lib/pen.mjs` | der blaue Stift: durchstreichen, unterstreichen, einkreisen, verbessern. Das gedruckte Wort bleibt im Text stehen |
 | `lib/pairs.mjs` | Gegenüberstellungen, siehe unten |
 | `lib/keys.mjs` | Jede Taste, die die Website nennt, mit der Kennung aus `apps/web/src/shell/keymap.ts`. `next.test.mjs` vergleicht beides: ändert sich eine Taste in der App, wird der Test rot |
-| `lib/paper.mjs`, `client/paper.mjs` | Laufzettel mit Brief, Aufzug, Arbeitsvertrag, Rechnung, Liste zum Durchstreichen. Eine Unterschrift bleibt im Speicher der Seite und wird nirgends gesichert |
+| `lib/areas.mjs` | Mappe mit Reitern auf der Startseite: die Bereiche heißen wie in der Seitenleiste der App (ein Test vergleicht), Bilder `shots/area-<id>.webp` in echter Größe, 808 × 504, nur hell |
+| `lib/paper.mjs`, `client/paper.mjs` | Laufzettel mit Brief, Arbeitsvertrag, Rechnung, Liste zum Durchstreichen. Eine Unterschrift bleibt im Speicher der Seite und wird nirgends gesichert |
 | `demo/` | die bedienbare kleine App: `world` (Beispieldaten), `views` (Zustand zu HTML), `act` (Zustand ändern), `scenes` und `minis` (kleine Beispiele neben einem Absatz) |
 | `client/` | im Browser: `morph` (Dinge wandern von ihrem alten an ihren neuen Platz), `demo`, `site` |
 | `shots/` | Bilder aus der echten App, nur Beispieldaten: `<name>-light.webp`, `-dark.webp`, `-1360.webp`; tauschen = Datei ersetzen |

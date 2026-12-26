@@ -5,7 +5,8 @@
 import { demo, join, sec } from "../lib/html.mjs";
 import { art } from "../lib/ink.mjs";
 import { NAME, PRICE } from "../lib/facts.mjs";
-import { contract, crossout, fineprint, invoice, lift, slip } from "../lib/paper.mjs";
+import { areas } from "../lib/areas.mjs";
+import { contract, crossout, fineprint, invoice, slip } from "../lib/paper.mjs";
 import { fix, ring } from "../lib/pen.mjs";
 import { story, flow, FLOW_SAYS } from "../demo/scenes.mjs";
 
@@ -61,7 +62,7 @@ const FAQ = [
 ];
 
 export const home = {
-  path: "/", name: "Based", date: "2026-12-25",
+  path: "/", name: "Based", date: "2026-12-26",
   title: "Based Notes: open source workspace, agents ask first",
   description: "Mail, calendar, tasks, notes and databases in one open source app on your own server. AI agents run the errands between them and ask before they send.",
   faq: FAQ,
@@ -69,7 +70,7 @@ export const home = {
 <section class="band"><div class="wrap num"><p class="num-n" aria-hidden="true">${ring("1,200")}</p><div><h2><span class="sr">1,200 </span>times a day, an office worker switches windows.</h2><p>Nearly 1,200, to be fair. A study counted it for 137 people at three Fortune 500 companies, and finding their way back in cost them just under four hours a week. The apps are good. Nobody is hired to walk between them, so you do it.</p><p class="cap"><a href="https://www.physicianleaders.org/articles/how-much-time-and-energy-do-we-waste-toggling-between-applications" rel="noopener">Murty, Dadlani and Das, Harvard Business Review, 2022</a></p></div></div></section>
 ${sec("Complaints, and what becomes of them", "", complaints())}
 <section class="band"><div class="wrap"><div class="head"><h2>One office. Go in and touch things.</h2><p>A small copy of the app with made-up data. Allow a request, open Mail, type "Buy milk tomorrow" in the field at the bottom, or drag a card in Tasks.</p></div></div><div class="wide">${demo("home")}</div></section>
-${lift()}
+${areas()}
 ${contract()}
 ${sec("What do you use today? Cross it out.", `Then read where its work goes. Each comparison also says when the other app is the better choice.`, crossout())}
 ${sec("Free for you. Companies pay for help.", PRICE.company, `<div class="inv-w" data-tone="mint">${invoice()}<div><p>${PRICE.app} What you do pay for is your own server, if you want one, and your own model account, if you want agents.</p><a class="more" href="/pricing/">Pricing, and what your apps cost today</a>${art("pockets")}</div></div>`)}

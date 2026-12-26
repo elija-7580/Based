@@ -16,6 +16,7 @@ import { act } from "../src/next/demo/act.mjs";
 import { MINIS } from "../src/next/demo/minis.mjs";
 import { SCREENS, app, asked } from "../src/next/demo/views.mjs";
 import { world } from "../src/next/demo/world.mjs";
+import { AREAS } from "../src/next/lib/areas.mjs";
 import { MARK } from "../src/next/lib/brand.mjs";
 import { FACTS } from "../src/next/lib/facts.mjs";
 import { NAMES, art } from "../src/next/lib/ink.mjs";
@@ -164,6 +165,17 @@ test("Name and price say the same on every page, and nothing is promised that wa
 test("What the site says about approvals is true in the code", () => {
   const code = readFileSync(new URL("../../../packages/brain/src/agents/permissions.ts", import.meta.url), "utf8"), must = /const MUST_ASK[\s\S]*?\]\]\);/.exec(code)[0];
   for (const tool of ["mail_send", "calendar_invite", "github_comment"]) assert.ok(must.includes(`"${tool}"`), `${tool} can run without a question, so the contract on the home page is wrong`);
+});
+
+test("The areas on the home page are the ones in the sidebar of the app, and each tab opens its own sheet", () => {
+  const nav = readFileSync(new URL("../../web/src/shell/sidebarNav.ts", import.meta.url), "utf8"), css = readFileSync(new URL("../src/next/site.css", import.meta.url), "utf8");
+  assert.deepEqual(AREAS.map(([, name]) => name).sort(), attrs(nav, /name: "([^"]+)", home: "top"/g).sort());
+  for (const [id] of AREAS) {
+    // The notes lie on coordinates of the picture, so a picture of another size would be squeezed under them.
+    const webp = readFileSync(new URL(`../src/next/shots/area-${id}.webp`, import.meta.url)), size = [webp.readUInt16LE(26) & 0x3fff, webp.readUInt16LE(28) & 0x3fff];
+    assert.deepEqual([webp.toString("latin1", 12, 16), ...size], ["VP8 ", 1616, 1008], `area-${id}.webp`);
+    assert.ok(css.includes(`.folder:has([value=${id}]:checked) [data-area=${id}]`), `the tab ${id} opens nothing`);
+  }
 });
 
 test("The pen never replaces the printed words", () => {

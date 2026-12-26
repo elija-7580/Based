@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// The papers on the desk: errand slip with its letter, the directory with the lift, the contract, the invoice, the list
-// to cross out. Everything stands complete in the HTML; client/paper.mjs only changes `data-` attributes.
+// The papers on the desk: errand slip with its letter, the contract, the invoice, the list to cross out.
+// Everything stands complete in the HTML; client/paper.mjs only changes `data-` attributes.
 import { PRICE } from "./facts.mjs";
 import { art } from "./ink.mjs";
 import { SCRIBBLE, fix, line, ring } from "./pen.mjs";
@@ -20,26 +20,6 @@ export const slip = () => `<div class="errand" data-errand data-s="0"><div class
 <p class="slip-t"><span>In total</span><span>${fix("7 errands, 33 minutes", "1 signature")}</span></p>
 <div class="slip-b"><button type="button" class="btn big primary" data-errand-do="hand">Hand it over</button><p data-errand-says aria-live="polite">See what is left for you.</p></div></div>
 <div class="sheet letter" role="group" aria-label="Letter that waits for your signature" tabindex="-1" hidden><p class="letter-h"><strong>To Priya Raman</strong><span>Offer Harbour Café.pdf attached</span></p><p>Hi Priya, here is the final offer: menu page and reservations now, the shop later. Would Tuesday at 10:00 work for the timeline?</p>${pad("letter", `<button type="button" class="btn" data-errand-do="deny">Don't send</button>`)}<p class="stamp" aria-hidden="true">Sent</p></div></div>`;
-
-/* ---------- The building ---------- */
-const FLOORS = [
-  ["6", "Reception", "What needs you stands on top, then the day.", "/workspace/", "The whole building", "home", "Based Home with two approvals and the agenda for the day"],
-  ["5", "Agents", "Every run with its steps, sorted by who waits for whom.", "/agents/", "Meet the agents", "runs", "Board with agent runs: needs you, working, done, failed"],
-  ["4", "Mail room", "All accounts in one inbox, run from the keyboard.", "/mail/", "Into the mail room", "mail", "Conversation list and an open mail"],
-  ["3", "Calendar and meetings", "Type an event as a sentence. Keep what was said in the call.", "/calendar/", "See the calendar", "calendar", "Week view with meetings and tasks"],
-  ["2", "Tasks and projects", "Board, list and Gantt, with GitHub issues in between.", "/tasks/", "See the tasks", "tasks-board", "Task board with four columns"],
-  ["1", "Notes and databases", "Pages with blocks, tables with ten views.", "/databases/", "See the databases", "database", "Database as a table with relations"],
-  ["G", "Files and people", "The contract, the client and the project know each other.", "/drive/", "Open the drive", "project", "Project page with its tasks, files and people"],
-  ["B", "Server room", "One process in Docker, on a machine of yours.", "/self-hosting/", "Go down there", null],
-];
-const server = `<div class="cab-s"><pre>$ git clone https://github.com/elija-7580/Based
-$ cd Based/deploy
-$ cp .env.example .env && nano .env
-$ docker compose up -d --build based backup</pre><p>Sync, mail, calendar, agents and the daily backup run here. The machine is yours, and so is the key.</p></div>`;
-const pic = (n, alt) => { const set = (t) => `/shots/${n}-${t}-1360.webp 1360w, /shots/${n}-${t}.webp 2720w`, sz = "(max-width: 960px) 94vw, 740px"; return `<picture><img src="/shots/${n}-light-1360.webp" srcset="${set("light")}" sizes="${sz}" width="1360" height="850" alt="${alt}" loading="lazy" decoding="async"></picture>`; };
-export const lift = () => `<section class="slab"><div class="wrap lift" data-lift><div class="dir"><h2>Directory</h2><p>Nine apps moved into one building. Press a floor.</p>
-<fieldset class="floors"><legend class="sr">Choose a floor</legend>${FLOORS.map(([f, name, , , , , ], i) => `<label class="floor"><input type="radio" name="floor" value="${f}"${i ? "" : " checked"}><b>${f}</b><span>${name}</span></label>`).join("")}</fieldset></div>
-<div class="cab"><p class="reel" aria-hidden="true"><span>${FLOORS.map(([f]) => `<b>${f}</b>`).join("")}</span></p><div class="shaft">${FLOORS.map(([f, name, says, href, go, shot, alt]) => `<div class="fl-r2" data-floor="${f}">${shot ? pic(shot, alt) : server}<div class="fl-t"><h3>${name}</h3><p>${says}</p><a href="${href}">${go}</a></div></div>`).join("")}</div></div></div></section>`;
 
 /* ---------- The contract ---------- */
 const CLAUSES = [
