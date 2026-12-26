@@ -123,6 +123,8 @@ const TASK_REST = [[120, 160], [96, 110], [112, 120], [112, 130]] as const;
 
 /** Breite, solange in der Spalte noch nichts steht: Platz für ihren Namen. Fällig behält seinen Platz. */
 const TASK_EMPTY = [88, 80, 112, 80] as const;
+/** Dasselbe mit schmalen Kopfabständen. „Assignee“ ist das längste Wort und braucht mehr als die beiden anderen. */
+const TASK_EMPTY_COMPACT = [84, 66, 104, 66] as const;
 
 /**
  * Aufgabenliste, solange niemand ihre Breiten geändert hat: der Name bekommt den freien Platz (bis 560), die übrigen
@@ -132,11 +134,11 @@ const TASK_EMPTY = [88, 80, 112, 80] as const;
  * einzigen Wert gibt zuerst nach, ihr Platz gehört dem Namen (Astra, 26.12.2026, Befund 48).
  */
 export function taskWidths(widths: readonly number[], available: number, min: number, empty: readonly boolean[] = [], compactHeaders = false): number[] | undefined {
-  // Mit schmalen Kopfabständen passen auch Assignee und Priority in die Mindestbreite.
   // Nur im engsten Fall bleibt für das Datum die Breite eines kurzen Datums ohne Uhrzeit.
-  const due = Math.min(112, Math.max(84, available - min - 3 * MIN_COLUMN_WIDTH));
+  const [person, priority, date, project] = TASK_EMPTY_COMPACT;
+  const due = Math.min(date, Math.max(84, available - min - person - priority - project));
   const named = TASK_REST.map(([small, wide], i) => {
-    if (compactHeaders && empty.some(Boolean)) return [i === 2 ? due : empty[i] ? MIN_COLUMN_WIDTH : small, wide] as const;
+    if (compactHeaders && empty.some(Boolean)) return [i === 2 ? due : empty[i] ? TASK_EMPTY_COMPACT[i]! : small, wide] as const;
     return [empty[i] ? TASK_EMPTY[i]! : small, wide] as const;
   });
   const rest = widths.length === 6 ? [TASK_STATUS, ...named] : named;

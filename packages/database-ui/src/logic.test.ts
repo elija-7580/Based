@@ -176,7 +176,7 @@ describe("Layout-Logik", () => {
     expect(fitColumns(widths, types, 0, false)).toEqual(widths);
     const grouped = [260, 160, 110, 120, 130];
     for (const available of [492, 499, 500, 501]) {
-      expect(taskWidths(grouped, available, 192, [true, true, false, true], true)).toEqual([192, 72, 72, available - 408, 72]);
+      expect(taskWidths(grouped, available, 192, [true, true, false, true], true)).toEqual([192, 84, 66, available - 408, 66]);
       expect(taskWidths(grouped, available, 192, [false, false, false, false], true)).toEqual([192, 120, 96, 112, 112]);
     }
   });
