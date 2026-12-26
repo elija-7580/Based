@@ -7,6 +7,7 @@ import type { OwnerDevices } from "./devices.js";
 import type { IncomingMessage } from "node:http";
 import { clientAddress } from "./auth-guard.js";
 import { error, tokenEquals, tooMany, type Caller, type Router } from "./router.js";
+import { shortName } from "./names.js";
 
 const json = (value: unknown, status = 200) => ({ status, json: value, headers: { "Cache-Control": "no-store" } });
 const secret = (prefix: string) => prefix + randomBytes(32).toString("base64url");
@@ -44,7 +45,7 @@ export function registerPairing(router: Router, devices: OwnerDevices, now = Dat
     if (!manage(caller)) return error("Main token required", 403);
     const { name } = parse(body);
     if (typeof name !== "string" || !name.trim()) return error("Device name required", 400);
-    pending = { name: name.trim().slice(0, 80), ticket: secret("bdp_"), deadline: now() + 120000, ...(caller?.kind === "owner" && caller.device ? { by: caller.device } : {}), actor: audit?.actor() };
+    pending = { name: shortName(name), ticket: secret("bdp_"), deadline: now() + 120000, ...(caller?.kind === "owner" && caller.device ? { by: caller.device } : {}), actor: audit?.actor() };
     return json({ ticket: pending.ticket, expiresIn: 120 }, 201);
   }, { bodyLimit: 1024 });
   router.add("POST", "/pairing/status", ({ caller, body }) => {
