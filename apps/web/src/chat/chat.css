@@ -351,5 +351,7 @@ html[data-phone] .chat-view :is(.chat-activity, .chat-actions, .chat-latest) but
 .chat-view .composer-bar .pill-icon, .chat-view .composer-bar .pill[aria-expanded="true"] .pill-icon { width: auto; height: auto; background: none; color: inherit; }
 /* „Looking at“ und „Schedule“ stehen in einer Zeile direkt über dem Feld: links, was mitgeht, rechts die Aktion. */
 .chat-contexts { flex-wrap: nowrap; }
+/* Am Telefon passen Projekt, Zeitplan und Modell nicht in eine Zeile. */
+html[data-phone] .project-chat .chat-contexts { flex-wrap: wrap; }
 .chat-contexts > .chat-context ~ .astryx-button, .chat-contexts > .chat-context ~ button { flex: none; }
 .chat-contexts > .chat-context + * { margin-inline-start: auto; }

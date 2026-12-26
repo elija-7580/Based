@@ -36,7 +36,8 @@ export function capsuleNavigation(opts: NavOpts, choice?: string | null) {
   const found = phoneNavigation(opts, choice === "chat" ? undefined : choice);
   const tabs = found.tabs.filter((id): id is Exclude<Area, "search"> => id !== "search");
   if (navAvailable("chat", opts) && !tabs.includes("chat")) tabs.push("chat");
-  return { ...found, tabs, places: found.places.filter((id): id is Exclude<Area, "search"> => id !== "search" && !tabs.some((t) => t === id)) };
+  // Chat steht hier schon fest. Als Wahl für den dritten Platz bewirkte er nichts (Astra, 26.12.2026, F032).
+  return { ...found, tabs, options: found.options.filter((id) => id !== "chat"), places: found.places.filter((id): id is Exclude<Area, "search"> => id !== "search" && !tabs.some((t) => t === id)) };
 }
 
 export function currentArea(route: Route): Area {

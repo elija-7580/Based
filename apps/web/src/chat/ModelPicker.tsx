@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedPicker, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedPicker, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
 import { parsePlanModel, type PlanModels } from "@based/brain";
 import { useAccounts, runtimeRequest } from "../coding/Accounts.js";
+import { appShellPort } from "../desktop.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
 import type { AiConfig, ModelChoice, ProviderKind } from "./aiConfig.js";
@@ -78,7 +80,6 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
   const account = provider ? chosen?.account : undefined;
   const load = (ref: string, id: string) => config.loadAccountModels(ref, id, runtimeRequest<PlanModels>);
   useEffect(() => { if (!account) void config.loadPlanModels(); }, [config, account]);
-  const thinking = config.thinking(chosen);
   const think = (effort: string) => {
     if (!chosen) return;
     const ref = config.withThinking(chosen.ref, effort);
@@ -88,7 +89,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
   const named = account && chosen ? selected?.label ?? (chosen.kind === "chatgpt" ? "ChatGPT" : "Claude") + " · " + (parsePlanModel(chosen.model).model ?? "Default") : undefined;
   const unavailable = account && chosen && !selected && config.planModels(chosen.kind, account);
   const title = named ? named + (unavailable ? " · Unavailable" : short ? "" : " · Subscription")
-    : short && selected ? shortTitle(config, selected, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Default" : "")
+    : short && selected ? shortTitle(config, selected, short === "thinking") : active ? modelText(config, active).title + (value === "server" ? " · Server default" : "")
     : selected ? [selected.label, selected.detail].filter(Boolean).join(" · ")
     : fixed ? fixed.value + " · Unavailable" : fallback ?? "No model";
   const scope = fixed?.scope ?? "From the next reply · All chats on this device";
@@ -102,6 +103,12 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
     if (row.connect) return setup?.open(row.connect);
     if ((row.api || (fixed && row.id === fixed.id && fixed.api)) && (id !== value || (!fixed && config.needsApproval()))) setPending(row);
     else apply(row);
+  };
+  const confirm = () => {
+    if (!pending) return;
+    setPending(undefined);
+    const current = modelChoices(config, fixed, !!setup).find(row => row.id === pending.id);
+    if (current && current.choice?.ref === pending.choice?.ref && current.detail === pending.detail) apply(current);
   };
   return <>
     <BasedQuickPicker {...{ label, scope, title, testID }} value={selected?.id ?? value ?? ""} icon={(active || fixed?.value) && <ModelLogo model={active?.ref ?? fixed?.value} />} disabled={!!disabled}
@@ -117,7 +124,7 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
           detail: row.subscription && row.group !== "Favorites" ? planDetail ?? effort?.description ?? "Automatic" : row.detail,
           keywords: effort ? row.keywords + " · " + effort.search : row.keywords,
           group: row.subscription && row.group !== "Favorites" && config.serverReachable()
-            ? row.group + " · " + (config.executionLocation() === "This Mac" ? "Ready on this Mac" : "Ready on your server")
+            ? row.group + " · " + (config.executionLocation() === "This Mac" ? appShellPort() ? "Ready on your Mac" : "Ready on this Mac" : "Ready on your server")
             : row.choice && !row.subscription && row.group !== "Favorites" && config.isLocal(row.choice) ? row.group + " · Local" : row.group,
           icon: <ModelLogo model={row.connect ?? row.choice?.ref} fallback={<Icon size={16} name={row.id === "server" ? "sync" : row.level ? row.level === "low" ? "fast" : row.level === "high" ? "deep" : "auto"
             : row.connect ? "plus" : !row.choice ? "agent" : row.api ? "link" : "model"} />} />,
@@ -137,17 +144,24 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
         else config.setModel(chosen.ref, next);
         if (next) void load(chosen.ref, next);
       }} /> : null}
-    {thinking && short !== "name" && <BasedPicker label="Thinking" testID={testID + "-thinking"} value={thinking.value} defaultValue=""
-      emptyLabel={"Thinking: " + (thinking.standard?.name ?? "Default")} onChange={think}
-      options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },
-        ...thinking.efforts.map(e => ({ id: e.id, label: e.name, ...(e.description ? { description: e.description } : {}) }))]} />}
-    {pending && <span className="ai-actions" role="group" aria-label="Allow separate charges?">
+    {short !== "name" && <ThinkingPicker config={config} chosen={chosen} testID={testID + "-thinking"} onChange={think} />}
+    {pending && (nativeScreens() ? <BasedConfirm open danger={false} title="Allow separate charges?"
+      description={pending.label + " · " + pending.detail + ". This may incur charges outside your subscription. " + scope + "."}
+      actionLabel="Use this option" onClose={() => setPending(undefined)} onConfirm={confirm} />
+      : <span className="ai-actions" role="group" aria-label="Allow separate charges?">
       <span className="t-desc" role="status">{pending.label} · {pending.detail}. This may incur charges outside your subscription. {scope}.</span>
       <BasedButton label="Cancel" variant="ghost" onClick={()=>setPending(undefined)}/>
-      <BasedButton label="Use this option" onClick={() => {
-        setPending(undefined);
-        const current = modelChoices(config, fixed, !!setup).find(row => row.id === pending.id);
-        if (current && current.choice?.ref === pending.choice?.ref && current.detail === pending.detail) apply(current);
-      }} /></span>}
+      <BasedButton label="Use this option" onClick={confirm} /></span>)}
   </>;
+}
+
+/** Denkstufe des Modells. Ohne `chosen` die des Modells, mit dem der Chat antwortet; hat es keine, steht hier nichts. */
+export function ThinkingPicker({ config, chosen, testID, onChange, plain = false }: { config: AiConfig; chosen: ModelChoice | undefined; testID: string; onChange: (effort: string) => void; /** Der Name steht schon daneben. */ plain?: boolean }) {
+  const thinking = config.thinking(chosen);
+  if (!thinking) return null;
+  const standard = thinking.standard?.name ?? "Default";
+  return <BasedPicker label="Thinking" testID={testID} value={thinking.value} defaultValue=""
+    emptyLabel={plain ? standard : "Thinking: " + standard} onChange={onChange}
+    options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },
+      ...thinking.efforts.map(e => ({ id: e.id, label: e.name, ...(e.description ? { description: e.description } : {}) }))]} />;
 }

@@ -31,7 +31,15 @@ describe("Antwort in Stücken", () => {
       { kind: "text", text: "Here it is:" }, { kind: "image", src: "based-asset:abc", text: "Floor plan" }, { kind: "text", text: "as **asked**." }]);
     expect(answerBlocks("- Before ![Cat](https://www.example.com/a_(1).png \"A cat\")\n- ![](data:image/png;base64,AAAA)")).toEqual([
       { kind: "item", text: "Before", mark: "•", depth: 0 }, { kind: "image", src: "https://www.example.com/a_(1).png", text: "Cat", host: "example.com" }, { kind: "image", src: "data:image/png;base64,AAAA", text: "" }]);
-    expect(answerBlocks("[![Badge](https://b.example/x.svg)](https://ci.example/run) passed")).toEqual([{ kind: "image", src: "https://b.example/x.svg", text: "Badge", host: "b.example" }, { kind: "text", text: "passed" }]);
+    expect(answerBlocks("[![Badge](https://b.example/x.svg)](https://ci.example/run) passed")).toEqual([{ kind: "image", src: "https://b.example/x.svg", text: "Badge", host: "b.example" }, { kind: "text", text: "[Badge](https://ci.example/run)" }, { kind: "text", text: "passed" }]);
+    expect(answerBlocks("[![](https://b.example/x_(1).png)](https://b.example/wiki_(a))")).toEqual([{ kind: "image", src: "https://b.example/x_(1).png", text: "", host: "b.example" }, { kind: "text", text: "[Open link](https://b.example/wiki_(a))" }]);
+  });
+  it("setzt vor einen Punkt mit einem Bild darin nur ein Zeichen", () => {
+    expect(answerBlocks("3. Before ![Cat](based-asset:a) after")).toEqual([
+      { kind: "item", text: "Before", mark: "3.", depth: 0 }, { kind: "image", src: "based-asset:a", text: "Cat" }, { kind: "item", text: "after", mark: "3.", depth: 0, rest: true }]);
+  });
+  it("nimmt einer Überschrift nur die Rauten, die abgesetzt am Ende stehen", () => {
+    expect(answerBlocks("## C#\n## C# ###\n## Plain ##")).toEqual(["C#", "C#", "Plain"].map((text) => ({ kind: "heading", text, level: 2 })));
   });
   it("lässt Bilder in Code, Überschriften und Tabellen Text sein, und andere Adressen auch", () => {
     expect(answerBlocks("Write `![a](https://x.example/a.png)`.")).toEqual([{ kind: "text", text: "Write `![a](https://x.example/a.png)`." }]);
@@ -41,6 +49,7 @@ describe("Antwort in Stücken", () => {
   it("verlinkt nackte Adressen von Based genau einmal", () => {
     expect(answerBlocks("See based://page/a1.")).toEqual([{ kind: "text", text: "See [based://page/a1](based://page/a1)." }]);
     expect(answerBlocks("See [Plan](based://page/a1).")).toEqual([{ kind: "text", text: "See [Plan](based://page/a1)." }]);
+    expect(answerBlocks("Type `open based://page/abc now` or based://page/x")).toEqual([{ kind: "text", text: "Type `open based://page/abc now` or [based://page/x](based://page/x)" }]);
   });
 });
 

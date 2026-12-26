@@ -120,6 +120,23 @@ describe("Besprechung auf einer Seite der App", () => {
     expect(a.tape!.calls).toEqual([]);
   });
 
+  it("lässt nichts klingen, sobald eine Aufnahme gewollt ist, und beginnt sie nur einmal", async () => {
+    const a = open({ meeting: DONE }), tape = a.tape!;
+    let go = () => {};
+    tape.host.start = async () => { tape.calls.push("start"); await new Promise<void>((done) => { go = done; }); };
+    expect(a.things.sounds()).toBe(true);
+    const first = a.act("m", "start");
+    await a.act("m", "start");
+    expect(a.things.sounds()).toBe(false);
+    expect(await a.act("m", "play")).toEqual({ say: "Stop the recording first. Then this plays." });
+    tape.set({ recording: true, meetingID: "m" });
+    go();
+    await first;
+    expect([a.things.sounds(), tape.calls]).toEqual([false, ["start"]]);
+    tape.set({ recording: false });
+    expect(a.things.sounds()).toBe(true);
+  });
+
   it("zeigt das Transkript in Stücken, nach der Zeit, und spielt ab einer Stelle", async () => {
     const a = open({ meeting: DONE, more: TALK });
     expect(a.shape()).toEqual(["Before", "m", "t1", "t2"]);
@@ -166,6 +183,17 @@ describe("Besprechung auf einer Seite der App", () => {
     a.edit({ op: "color", from: 9, to: 12, color: "red" });
     expect(a.shape()).toEqual(["Before", "m", "t1", "t2"]);
     expect(a.store.blocks.get("t1")!.props!.color).toBeUndefined();
+  });
+
+  it("hält nur die eigene Wiedergabe an und sagt beim Löschen, worauf es wartet", async () => {
+    const a = open({ meeting: DONE!, more: TALK });
+    a.tape!.set({ playback: { meetingID: "other", from: 0, position: 1, playing: true } });
+    await a.act("m", "hush");
+    expect(a.tape!.calls).not.toContain("hush");
+    a.tape!.set({ playback: { meetingID: "m", from: 0, position: 1, playing: true }, processing: ["m"] });
+    await a.act("m", "hush");
+    expect(a.tape!.calls).toContain("hush");
+    expect((await a.act("m", "delete"))!.say).toContain("still being transcribed");
   });
 
   it("ist ohne Rechte und ohne Aufnahmegerät nur zu lesen", async () => {

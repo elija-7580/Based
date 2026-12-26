@@ -9,7 +9,7 @@ import type { DiagnosticsEntry, DiagnosticsLevel } from "@based/core";
 import { BasedButton, BasedConfirm, BasedField, BasedSwitcher } from "@based/ui/astryx";
 import { useEffect, useMemo, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { syncText } from "../../shell/syncText.js";
-import { isTauri } from "../../desktop.js";
+import { appShellPort, isTauri } from "../../desktop.js";
 import { copyReportHint, reportSendingHint } from "../../shell/beta.js";
 import { BUILD, recorder } from "../../shell/bugReport.js";
 import { copyText } from "../../shell/copyText.js";
@@ -39,7 +39,7 @@ function reportFacts(state: SettingsSectionProps["state"]) {
     storage: (s.persistent ? "persistent" : "memory") + (s.storageWarnings?.length ? ` (${s.storageWarnings.join(" ")})` : ""),
     clock: s.clockSkew !== undefined ? clockSkewText(s.clockSkew) : undefined,
     device: deviceNode.get() ?? "-",
-    shell: isTauri() ? "desktop" : "web",
+    shell: isTauri() ? "desktop" : appShellPort() ? "ios" : "web",
     pages: Object.keys(state.outline?.nodes ?? {}).length,
     trash: state.outline?.trash.length ?? 0,
   };
@@ -85,7 +85,7 @@ export function OverviewSection({ state }: SettingsSectionProps) {
         <Row label="Sync"><Value>{syncText(s)}</Value></Row>
         <Row label="Storage"><Value testID="diagnostics-storage">{s.persistent ? "Persistent (OPFS)" : "Memory only"}{s.storageWarnings?.length ? ` · ${s.storageWarnings.join(" ")}` : ""}</Value></Row>
         {s.clockSkew !== undefined ? <Row label="Clock"><Value>{clockSkewText(s.clockSkew)}</Value></Row> : null}
-        <Row label="Shell"><Value>{isTauri() ? "Desktop app" : "Web browser"}</Value></Row>
+        <Row label="Shell"><Value>{isTauri() ? "Desktop app" : appShellPort() ? "iPhone app" : "Web browser"}</Value></Row>
         <Row label="Pages"><Value testID="diagnostics-pages">{`${plural(nodes.filter((n) => n.kind === "page").length, "page")} · ${plural(nodes.filter((n) => n.kind === "database").length, "database")}`}</Value></Row>
       </Group>
     </VStack>
@@ -168,7 +168,7 @@ export function ReportsSection(_: SettingsSectionProps) {
       </Row>
       <VStack gap={4} data-testid="diagnostics-reports">
         {reports === undefined ? null : reports.length === 0 ? (
-          <Row label="No reports yet" hint={canReveal ? "Reports are saved in ~/.config/based/reports — agents list them with `based reports`." : "Reports are kept in this browser."} />
+          <Row label="No reports yet" hint={canReveal ? "Reports are saved in ~/.config/based/reports — agents list them with `based reports`." : `Reports are kept ${appShellPort() ? "on this device" : "in this browser"}.`} />
         ) : reports.map((r) => (
           <Row key={r.id} label={r.note || "No description"} hint={`${when(r.createdAt)} · ${plural(r.events, "event")}${r.issues ? ` · ${plural(r.issues, "layout issue")}` : ""}${r.screenshot ? " · screenshot" : ""}`}>
             <HStack gap={2}>

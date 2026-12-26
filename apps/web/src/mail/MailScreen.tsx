@@ -59,6 +59,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { NativeCompose } from "../mobile/NativeCompose.js";
 import { NativeMailAccount } from "../mobile/NativeMailAccount.js";
 import { NativeSignature } from "../mobile/NativeMailSignature.js";
+import { appShellPort } from "../desktop.js";
 import { NativeSavedSearch } from "../mobile/NativeSavedSearch.js";
 import { NativeMailBlank, NativeMailbox, NativeMailList, NativeThread } from "../mobile/NativeMail.js";
 import { useWebDraft } from "../mobile/mailText.js";
@@ -823,7 +824,7 @@ const ThreadList = memo(function ThreadList({ client, s, store, act, compact, ta
     ...(!desktopAlerts.supported() || desktopAlerts.blocked() ? [] : notifying ? [
       { label: "Turn off notifications", description: alertMode === "vip" ? "On for VIPs" : "On for all new mail", onSelect: () => mailAlerts.set("off") },
       alertMode === "vip" ? { label: "Notify me about all new mail", onSelect: () => mailAlerts.set("all") } : { label: "Notify me about VIPs only", onSelect: () => mailAlerts.set("vip") },
-    ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify("Notifications are blocked for Based in this browser.", "error"); }); } }]),
+    ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify(appShellPort() ? "Notifications are blocked for Based. Allow them in Settings." : "Notifications are blocked for Based in this browser.", "error"); }); } }]),
     ...(following.length ? [{ label: suggesting ? "Turn off follow-up suggestions" : "Suggest follow-ups", description: suggesting ? "On for questions without a reply" : "When no one answers a question in 3 days", onSelect: () => void store.suggestFollowUps(following.map((a) => a.id), !suggesting) }] : []),
     ...(store.canFetchImages() ? [s.imageMode === "auto"
       ? { label: "Ask before loading images", description: "Now: images load through your Based server", onSelect: () => store.setImageMode("ask") }

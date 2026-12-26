@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { createRoot, type Root } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { AgentSnapshot } from "@based/brain";
+import type { StoreClient } from "../worker/client.js";
+import type { NativeForm, NativeItem } from "../mobile/nativeForm.js";
+import { NativeSchedule, NativeScheduleWait } from "./ChatSchedule.js";
+
+const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): unknown } };
+let root: Root, sent: NativeForm | null | undefined;
+beforeEach(() => {
+  sent = undefined;
+  shell.basedShell = { screens: true };
+  shell.webkit = { messageHandlers: { basedBars: { postMessage: (m: { part?: string; model?: NativeForm | null }) => { if (m.part === "form") sent = m.model; return Promise.resolve(); } } } };
+  root = createRoot(document.createElement("div"));
+});
+afterEach(() => { root.unmount(); });
+const act = (...values: [string, ...unknown[]]) => flushSync(() => { shell.basedScreens.act("form", ...values); });
+const item = (id: string) => sent!.sections.flatMap((s) => s.items).find((x) => x.id === id) as NativeItem;
+
+const snap = { agents: [], projects: [], main: { model: "openai/gpt-5" } } as unknown as AgentSnapshot;
+const show = (initial: string, agents = vi.fn(), manage = vi.fn()) => {
+  const client = { agents, getState: () => ({ status: { state: "local" } }) } as unknown as StoreClient;
+  flushSync(() => root.render(<NativeSchedule client={client} snap={snap} initial={initial} close={vi.fn()} manage={manage} />));
+  return { agents, manage };
+};
+
+it("angefangen ist, was sich vom Anfang unterscheidet", async () => {
+  show("Summarize this chat");
+  await vi.waitFor(() => expect(sent?.id).toBe("chat-schedule"));
+  expect(sent!.dirty).toBeUndefined();
+  act("set", "prompt", "Summarize this chat today");
+  await vi.waitFor(() => expect(sent!.dirty).toBe(true));
+  act("set", "prompt", "Summarize this chat");
+  await vi.waitFor(() => expect(sent!.dirty).toBeUndefined());
+  act("set", "time", "07:15");
+  await vi.waitFor(() => expect(sent!.dirty).toBe(true));
+});
+
+it("solange gespeichert wird, führt „All routines“ nicht weg", async () => {
+  let done: (x: { id: string }) => void = () => undefined;
+  const { agents, manage } = show("Summarize my day", vi.fn(() => new Promise((ok) => { done = ok as typeof done; })));
+  await vi.waitFor(() => expect(sent?.id).toBe("chat-schedule"));
+  if ((item("charges") as { on?: boolean } | undefined)?.on === false) act("set", "charges", true);
+  await vi.waitFor(() => expect(sent!.save!.disabled).toBeUndefined());
+  act("save");
+  await vi.waitFor(() => expect(sent!.busy).toBe(true));
+  expect(agents).toHaveBeenCalledOnce();
+  expect(item("all").disabled).toBe(true);
+  act("press", "all");
+  expect(manage).not.toHaveBeenCalled();
+  done({ id: "r1" });
+  await vi.waitFor(() => expect(sent?.id).toBe("chat-scheduled"));
+  act("press", "manage");
+  expect(manage).toHaveBeenCalledWith("r1");
+});
+
+it("bis die Agenten da sind, steht ein Blatt da, das sich abbrechen lässt", async () => {
+  const close = vi.fn();
+  flushSync(() => root.render(<NativeScheduleWait close={close} />));
+  await vi.waitFor(() => expect(sent).toMatchObject({ title: "Schedule task", close: "Cancel" }));
+  act("close");
+  expect(close).toHaveBeenCalledOnce();
+});

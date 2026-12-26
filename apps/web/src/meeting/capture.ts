@@ -124,7 +124,7 @@ class BrowserCapture implements AudioCapture {
 /** Startet die Aufnahme (fragt nach dem Mikrofon und ggf. nach dem geteilten Tab/Bildschirm). */
 export async function startBrowserCapture(opts: CaptureOptions): Promise<AudioCapture> {
   const devices = media();
-  if (!devices || !canRecordAudio()) throw new Error("Recording isn't available in this browser.");
+  if (!devices || !canRecordAudio()) throw new Error("Recording isn't available on this device.");
   // Die Uhr gehört der Aufnahme, die erst nach dem Start des Systemtons entsteht; bis dahin zählt 0.
   const clockRef: { seconds?: () => number } = {};
   const mic = await devices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });

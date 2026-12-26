@@ -6,6 +6,8 @@ import { BasedButton, BasedIconButton } from "@based/ui/astryx";
 import { useReturnFocus } from "@based/ui/native";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../icons.js";
+import { NativeHistory } from "../mobile/NativeHistory.js";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useModalFocus } from "../shell/modalFocus.js";
 import type { StoreClient } from "../worker/client.js";
 import type { HistoryList, HistoryRestoreResult } from "../worker/protocol.js";
@@ -129,11 +131,11 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
     else days.push([label, [v]]);
   }
 
-  const restore = async () => {
-    if (busy || asked === undefined || asked !== selected || !ready) return;
+  const restore = async (id = asked) => {
+    if (busy || id === undefined || id !== selected || !ready) return;
     setBusy(true);
     try {
-      onRestored(await client.historyRestore(pageID, asked));
+      onRestored(await client.historyRestore(pageID, id));
     } catch (e) {
       setFailed(e instanceof Error ? e.message : String(e));
       setBusy(false);
@@ -141,9 +143,14 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
     }
   };
 
+  const deltaOf = (v: HistoryVersion) => { const older = versions[versions.indexOf(v) + 1]; return older ? v.wordCount - older.wordCount : 0; };
+  const wordsOf = (v: HistoryVersion) => `${v.wordCount} ${v.wordCount === 1 ? "word" : "words"}`, reasonOf = (v: HistoryVersion) => (v.reason === "opened" ? undefined : REASONS[v.reason]);
   const isLatest = version !== undefined && version.id === versions[0]?.id;
   const title = blocks?.blocks[0];
 
+  if (nativeScreens()) return <NativeHistory loading={!list && !failed} failed={failed} unsaved={list?.error} selected={selected} latest={isLatest} preview={preview} page={title} missing={blocks?.missing.length ?? 0} changed={changed} busy={busy}
+    lines={versions.map((v) => ({ version: v, day: dayLabel(when(v)), time: time(when(v)), detail: [wordsOf(v), ...(deltaOf(v) ? [(deltaOf(v) > 0 ? "+" : "") + deltaOf(v)] : []), ...(reasonOf(v) ? [reasonOf(v)] : [])].join(" · ") }))}
+    onSelect={select} onRestore={(id) => void restore(id)} onClose={onClose} />;
   return (
     <div className="qf-backdrop vh-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div ref={root} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Version history" className="vh" data-testid="version-history">
@@ -179,16 +186,14 @@ export function VersionHistory({ client, pageID, current, onClose, onRestored }:
               <div key={day} role="group" aria-label={day}>
                 <div className="vh-day t-desc">{day}</div>
                 {items.map((v) => {
-                  const i = versions.indexOf(v);
-                  const older = versions[i + 1];
-                  const delta = older ? v.wordCount - older.wordCount : 0;
+                  const delta = deltaOf(v);
                   return (
                     <button key={v.id} type="button" role="option" aria-selected={v.id === selected} className="vh-row" disabled={busy} onClick={() => select(v.id)}>
                       <span className="vh-row-time">{time(when(v))}</span>
                       <span className="t-desc">
-                        {v.wordCount} {v.wordCount === 1 ? "word" : "words"}
+                        {wordsOf(v)}
                         {delta ? <span className={delta > 0 ? "vh-plus" : "vh-minus"}> {delta > 0 ? `+${delta}` : delta}</span> : null}
-                        {REASONS[v.reason] && v.reason !== "opened" ? ` · ${REASONS[v.reason]}` : null}
+                        {reasonOf(v) ? ` · ${reasonOf(v)}` : null}
                       </span>
                     </button>
                   );

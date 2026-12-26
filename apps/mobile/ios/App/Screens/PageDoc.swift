@@ -49,20 +49,29 @@ final class PageDoc {
     /// Lines that changed since the text view took over the last state.
     private(set) var changed: Range<Int>?
     private var seq = 0
+    /// Counted before the workspace began anew. It never answers those, and the numbers after them stay new to it.
+    private var past = 0
+    /// The workspace was loaded again before it had answered everything. What it never heard still stands in the text view.
+    private(set) var unheard = false
     /// What stands in the tables of the page, by block.
     private(set) var tables: [String: TableSheet] = [:]
     var tablesChanged: ((_ ids: [String], _ next: PageCell?) -> Void)?
     /// What stands around the text when the page is a row of a database.
     private(set) var row = RowParts()
-    /// A comment that was written and not sent.
-    var draft = ""
+    /// What was written on the sheets of this page and has not arrived.
+    let written: PageDrafts
     var modelChanged: (() -> Void)?
     var textChanged: (() -> Void)?
 
-    init(id: String) { self.id = id }
+    init(id: String, written: PageDrafts) {
+        self.id = id
+        self.written = written
+    }
 
     /// Everything we sent is in what the workspace says now.
-    var settled: Bool { ack >= seq }
+    var settled: Bool { ack >= seq || seq == past }
+    /// The number of our last edit.
+    var last: Int { seq }
 
     func take(_ next: PageModel) {
         guard next != model else { return }
@@ -79,11 +88,14 @@ final class PageDoc {
     /// False when it doesn't fit to what is here. Then nothing has changed, and the workspace begins anew.
     func take(_ patch: PagePatch) -> Bool {
         let first = patch.first == true
-        guard first || patch.feed == feed, patch.at >= 0, patch.gone >= 0, patch.at + patch.gone <= (first ? 0 : lines.count) else { return false }
+        let count = first ? 0 : lines.count
+        // Each state follows the one before. If one is missing, the lines no longer say what the workspace means.
+        guard first || patch.feed == feed && patch.rev == rev + 1, patch.at >= 0, patch.gone >= 0, patch.at <= count, patch.gone <= count - patch.at else { return false }
         guard (patch.tables ?? []).allSatisfy({ TableSheet.fits($0, on: tables[$0.id]?.rows.count ?? 0) }) else { return false }
         if patch.first == true {
+            if !feed.isEmpty, patch.feed != feed, !settled { unheard = true }
             feed = patch.feed
-            seq = 0
+            past = seq
             lines = []
             suggest = []
             changed = nil
@@ -107,14 +119,16 @@ final class PageDoc {
             tables[table.id] = sheet
             _ = sheet.take(table)
         }
+        var touched = (patch.tables ?? []).map(\.id)
+        for (id, sheet) in tables where sheet.heard(ack) && !touched.contains(id) { touched.append(id) }
         // Before the text: it asks the tables for their height.
-        if !tables.isEmpty { tablesChanged?((patch.tables ?? []).map(\.id), patch.cell) }
+        if !tables.isEmpty { tablesChanged?(touched, patch.cell) }
         textChanged?()
         return true
     }
 
-    /// The text view shows `lines` now.
-    func shown() { changed = nil }
+    /// The text view shows `lines` now. Where the caret goes is said once: drawn again later, it stays where the hand has put it.
+    func shown() { changed = nil; caret = nil; unheard = false }
 
     func next() -> Int { seq += 1; return seq }
 }
@@ -147,31 +161,32 @@ final class PagePictures {
         if !again, let last = missing[source], -last.timeIntervalSinceNow < 30 { return }
         if waiting[source] != nil { waiting[source]?.append(done); return }
         waiting[source] = [done]
-        if source.hasPrefix("https:") || source.hasPrefix("http:"), let url = URL(string: source) {
-            Task { [weak self, session] in
-                let data = try? await session.data(from: url).0
-                await self?.finish(source, data)
-            }
-        } else if source.hasPrefix("data:") {
-            Task { [weak self] in
-                let data = source.firstIndex(of: ",").flatMap { Data(base64Encoded: String(source[source.index(after: $0)...]), options: .ignoreUnknownCharacters) }
-                await self?.finish(source, data)
-            }
-        } else {
-            store.call(part.rawValue, "image", [source]) { [weak self] value in
-                let data = (value as? String).flatMap { Data(base64Encoded: $0) }
-                Task { [weak self] in await self?.finish(source, data) }
-            }
+        Task { [weak self] in
+            let data = await self?.original(source, from: store, part: part)
+            await self?.finish(source, data)
         }
     }
+
+    /// The file itself, as large as it is.
+    func original(_ source: String, from store: ScreenStore, part: ScreenStore.Part = .page) async -> Data? {
+        if source.hasPrefix("https:") || source.hasPrefix("http:"), let url = URL(string: source) { return try? await session.data(from: url).0 }
+        if source.hasPrefix("data:") { return source.firstIndex(of: ",").flatMap { Data(base64Encoded: String(source[source.index(after: $0)...]), options: .ignoreUnknownCharacters) } }
+        let value = await withCheckedContinuation { (done: CheckedContinuation<Any?, Never>) in
+            store.call(part.rawValue, "image", [source]) { done.resume(returning: $0) }
+        }
+        return (value as? String).flatMap { Data(base64Encoded: $0) }
+    }
+
+    /// The longest side of what `load` hands out, in pixels. Whatever is longer was made smaller.
+    nonisolated static let most: CGFloat = 1600
 
     private func finish(_ source: String, _ data: Data?) async {
         // No picture on a phone needs more than the screen is wide, three times over.
         let image = await Task.detached(priority: .userInitiated) { () -> UIImage? in
             guard let data, let full = UIImage(data: data) else { return nil }
             let side = max(full.size.width, full.size.height) * full.scale
-            guard side > 1600 else { return full.preparingForDisplay() }
-            let by = 1600 / side
+            guard side > Self.most else { return full.preparingForDisplay() }
+            let by = Self.most / side
             return full.preparingThumbnail(of: CGSize(width: full.size.width * full.scale * by, height: full.size.height * full.scale * by))
         }.value
         if let image { cache.setObject(image, forKey: source as NSString, cost: Int(image.size.width * image.size.height * image.scale * image.scale * 4)) } else { missing[source] = .now }

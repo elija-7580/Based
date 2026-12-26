@@ -37,6 +37,8 @@ export async function installShell(page: Page) {
     const shell = window as unknown as Shell;
     shell.parts = {};
     shell.basedShell = { screens: true };
+    // Ein WKWebView kennt keine Hinweise des Browsers. Playwrights WebKit schon, dort wäre ein Schalter an, den es am iPhone nicht gibt.
+    Reflect.deleteProperty(window, "Notification");
     shell.webkit = { messageHandlers: { basedBars: { postMessage: async (m: { op: string; state?: Shell["bars"]; part?: string; model?: Part | null }) => {
       if (m.op === "bars" && m.state) { shell.bars = m.state; shell.hid ||= m.state.covered; }
       if (m.op === "part" && m.part === "text") {

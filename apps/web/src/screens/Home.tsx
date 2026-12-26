@@ -85,6 +85,7 @@ import type { ShellState, StoreClient } from "../worker/client.js";
 import { reuse } from "../worker/reuse.js";
 import { BasedButton, BasedEmpty, BasedJumpCard, BasedLinkRow, BasedToast } from "@based/ui/astryx";
 import { openOverlay } from "@based/ui/native";
+import { nativeScreens } from "../mobile/nativeScreens.js";
 import { homeVisit, recentPages, startPage, WELCOME_TITLE } from "../shell/storage.js";
 import { PagePickerDialog } from "../components/MoveDialog.js";
 
@@ -1024,7 +1025,8 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
   };
   const dayColumn = (
     <div className="home-main">
-      {phone && section !== "pages" && !selected && (
+      {phone && section !== "pages" && !selected && (nativeScreens()
+          ? <span data-native-back=""><BasedButton label="Back to Home" onClick={() => { setSection("pages"); setFocusDay(undefined); }} /></span> :
           <BasedSwitcher fill label="Home sections" testID="phone-sections" value={section}
             items={[
               { id: "pages", label: "Home" },
@@ -1134,7 +1136,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
     </div>
   );
   // Termin und Anordnung stehen an der Stelle des Tages, nicht in einem Fenster darüber (Elija 22.12.2026)
-  const beside = !customizing && !event ? null : <aside className="home-main home-beside" aria-label="Details">
+  const beside = !customizing && !event ? null : <aside className="home-main home-beside" aria-label="Details" data-native-dialog="">
     {customizing ? <BasedInlineForm title="Customize this page" onClose={() => customize(false)} testID="overview-customize"
       actions={<BasedButton label="Done" variant="primary" onClick={() => customize(false)} />}>
       <LayoutOptionsPanel />
@@ -1148,7 +1150,7 @@ function HomeContent({ entry, client, state, showDetails, onOpenPage, onNavigate
      <div className="home-inner">
       {headActions}
       {!phone && <div className="home-top">{greet}</div>}
-      {phone && beside ? beside : phone ? <>{dayColumn}{selected || step ? <>{stageArea}{bottom}</> : error ? <p className="t-desc home-error" role="alert">{error}</p> : null}</> : <>{stageArea}{bottom}{beside ?? dayColumn}</>}
+      {phone && beside && !nativeScreens() ? beside : phone ? <>{beside}{dayColumn}{selected || step ? <>{stageArea}{bottom}</> : error ? <p className="t-desc home-error" role="alert">{error}</p> : null}</> : <>{stageArea}{bottom}{beside ?? dayColumn}</>}
      </div>
 
       {phone && captureForm}

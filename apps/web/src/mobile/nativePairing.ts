@@ -14,20 +14,30 @@ function deliver() {
   listener(link);
 }
 
+let asking = false, again = false;
+/** One question at a time: of two answers on their way the older link could arrive last and win. */
+async function receive() {
+  again = true;
+  if (asking) return;
+  asking = true;
+  try {
+    while (again) {
+      again = false;
+      try {
+        const link = await nativePort()?.postMessage({ op: "pair" });
+        if (typeof link !== "string" || !parsePairingLink(link)?.token.startsWith("bdp_")) continue;
+        pending = link;
+        deliver();
+      } catch {
+        // A subsequent foreground event can retry an interrupted WebKit request.
+      }
+    }
+  } finally { asking = false; }
+}
+
 export function subscribeNativePairing(onPair: (link: string) => void): () => void {
-  const port = nativePort();
   listener = onPair;
   deliver();
-  const receive = async () => {
-    try {
-      const link = await port?.postMessage({ op: "pair" });
-      if (typeof link !== "string" || !parsePairingLink(link)?.token.startsWith("bdp_")) return;
-      pending = link;
-      deliver();
-    } catch {
-      // A subsequent foreground event can retry an interrupted WebKit request.
-    }
-  };
   window.addEventListener("based:pair", receive);
   window.addEventListener("pageshow", receive);
   void receive();

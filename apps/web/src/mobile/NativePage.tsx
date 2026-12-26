@@ -3,7 +3,7 @@
 //
 // Eine Seite mit Text in der iPhone-App: Titel, Zeichen und Backlinks als Teil `page`, der Text darunter über PageText.
 // Gezeichnet in apps/mobile/ios/App/Screens (PageScreen.swift, PageTextView.swift).
-import { isBoardPage, pageCover, setPageIcon, type Block, type WorkspaceStore } from "@based/core";
+import { isBoardPage, pageCover, plainText, setPageIcon, type Block, type WorkspaceStore } from "@based/core";
 import { ASSET_URL_PREFIX, isEmojiIcon, findMentions, slashItemsFor, useLiveText, watchAppearance, type SlashItem } from "@based/editor";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useBacklinks } from "../components/Backlinks.js";
@@ -18,6 +18,7 @@ import { coverSource, iconSource, look } from "./nativePaint.js";
 import { picture } from "./nativePicture.js";
 import { nativeRows, pageLead, sendPart, symbolLead, useNativePart, type NativeLead, type NativeNote } from "./nativeScreens.js";
 import { useNativeThings } from "./NativeThings.js";
+import { pageLink } from "./pageLink.js";
 import { nativePageFits, PageText, type PageEdit } from "./pageText.js";
 
 /** Zeichen von iOS zu den Einträgen hinter „/“; die Namen sind die aus slash.ts. */
@@ -38,7 +39,7 @@ export function pageDrawnNatively(store: WorkspaceStore, page: Block, readOnly =
 }
 
 export function NativePage({ client, store, page, title, detail, readOnly, notes, onNote, find, onOpenPage, onWeb }: {
-  client: StoreClient; store: WorkspaceStore; page: Block; title: string; detail?: string | undefined; readOnly: boolean; /** Papierkorb, Sperre, Import … (pageNotes.ts). */ notes: NativeNote[]; onNote: (note: string, button: string) => void; /** ⌘F und „Find in page“ zählen hoch. */ find?: number | undefined; onOpenPage: (id: string) => void; /** Diese Seite im Editor des Webs öffnen. */ onWeb: () => void;
+  client: StoreClient; store: WorkspaceStore; page: Block; title: string; detail?: string | undefined; readOnly: boolean; /** Papierkorb, Sperre, Import … (pageNotes.ts). */ notes: NativeNote[]; onNote: (note: string, button: string) => void; /** ⌘F und „Find in page“ zählen hoch. */ find?: number | undefined; onOpenPage: (id: string) => void; /** Diese Seite im Editor des Webs öffnen, bei den Einstellungen dieses Knopfs. */ onWeb: (blockID: string) => void;
 }) {
   const pageID = page.id;
   useLiveText(store, pageID, usePageCollab(pageID));
@@ -55,7 +56,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
     const lead = (id: string): NativeLead => { const ref = pages?.get(id); return pageLead(ref?.icon, ref?.kind === "database" || store.blocks.get(id)?.type === "databasePage"); };
     const made = new PageText({
       // Passte ein Stück nicht zu dem, was die Hülle hat, ist nichts davon angekommen: noch einmal von vorn.
-      store, pageID, send: (patch) => sendPart("text", patch, () => { if (!patch.first && text.current === made) made.again(); }),
+      store, pageID, send: (patch) => sendPart("text", patch, () => made.missed(patch.first === true)),
       page: (id) => ({ title: pages?.get(id)?.title ?? "", lead: lead(id) }),
       // Formeln im Text und „Ask AI“ brauchen eigene Fenster; die gibt es in iOS noch nicht.
       slash: slashItemsFor(false, hidden).filter((i) => !i.inline), things, linkDatabase,
@@ -69,7 +70,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
     const off = pages?.subscribe(() => made.later());
     return () => { off?.(); made.stop(); if (text.current === made) text.current = undefined; };
   }, [store, pageID, things, linkDatabase]);
-  useEffect(() => { if (!readOnly) text.current?.unpeek(); }, [readOnly]);
+  useEffect(() => { if (readOnly) text.current?.later(); else text.current?.unpeek(); }, [readOnly]);
 
   // Neu angelegt: Die Schreibmarke steht im Titel, wie am Rechner.
   const [focus, setFocus] = useState<{ at: "title" | "end"; rev: number }>();
@@ -79,7 +80,8 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
     setFocus({ at: "title", rev: Date.now() });
   }, [pageID]);
 
-  const saved = title === "Untitled" ? "" : title;
+  // „Untitled“ steht auch für „kein Titel“. Wer eine Seite so nennt, findet das Wort in ihr wieder.
+  const saved = title === "Untitled" && !plainText(page.text).trim() ? "" : title;
   // Der Titel, von dem die Hülle gerade ausgeht: Antworten auf schnelles Tippen kommen später an als die nächste Taste.
   const written = useRef(saved);
   useEffect(() => { written.current = saved; }, [saved]);
@@ -108,8 +110,8 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
     ...rows.on, ...thingActs,
     edit: (feed: string, rev: number, seq: number, edit: PageEdit) => { if (readOnly) text.current?.refuse(feed, seq); else text.current?.edit(feed, rev, seq, edit); },
     fold: (id: string) => { if (readOnly) text.current?.peek(id); }, note: onNote,
-    copy: (from: number, to: number, rev?: number) => text.current?.copy(from, to, rev),
-    title: rename, open, image: picture,
+    copy: (from: number, to: number, rev: number) => text.current?.copy(from, to, rev),
+    title: rename, open, image: picture, link: (typed: string) => pageLink(typed) ?? null,
     icon: (emoji: string) => { if (!readOnly) setPageIcon(store, pageID, emoji || undefined); },
   });
   return <div hidden data-native-page={"page:" + pageID} />;

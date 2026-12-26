@@ -12,6 +12,8 @@ protocol PageFieldHost: AnyObject {
     func pasteIn(plain: Bool)
     func history(_ op: String)
     func laidOut()
+    /// What VoiceOver can do with the circles and chevrons on the screen.
+    func deeds() -> [UIAccessibilityCustomAction]
 }
 
 /// The text of a page. Selection, dictation, autocorrection and the loupe are those of iOS; what has a meaning for the
@@ -35,6 +37,11 @@ final class PageField: UITextView {
     override var inputAccessoryView: UIView? { get { isEditable ? bar : nil } set { bar = newValue } }
     override var undoManager: UndoManager? { isEditable ? history : nil }
 
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { (super.accessibilityCustomActions ?? []) + (host?.deeds() ?? []) }
+        set { super.accessibilityCustomActions = newValue }
+    }
+
     override func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
         if !(gesture is UIPanGestureRecognizer), isTaken(gesture.location(in: self)) { return false }
         return super.gestureRecognizerShouldBegin(gesture)
@@ -45,6 +52,40 @@ final class PageField: UITextView {
         host?.laidOut()
     }
 
+    // MARK: The line that is being written
+
+    /// Where the caret stood when it was last looked at. Nil while nobody writes.
+    private var caret: CGRect?
+    /// Room above and below it. The bar at the top fades what comes close to it, so it takes more.
+    private static let sky: CGFloat = 24, air: CGFloat = 8
+
+    /// iOS counts the room below the text as part of its last line. Links, comments and the list of suggestions make that
+    /// room high, and it would roll the line itself out of sight, under the bar at the top.
+    private func held(_ to: CGPoint) -> CGPoint {
+        guard let caret, isFirstResponder, !isTracking, !isDragging, !isDecelerating else { return to }
+        let most = max(-adjustedContentInset.top, caret.minY - adjustedContentInset.top - Self.sky)
+        // Who has rolled away by hand stays there.
+        guard to.y > most, contentOffset.y <= most else { return to }
+        let least = caret.maxY + Self.air - bounds.height + adjustedContentInset.bottom
+        return CGPoint(x: to.x, y: max(contentOffset.y, min(least, most)))
+    }
+    override var contentOffset: CGPoint { get { super.contentOffset } set { super.contentOffset = held(newValue) } }
+    override func setContentOffset(_ to: CGPoint, animated: Bool) { super.setContentOffset(held(to), animated: animated) }
+
+    /// Looks where the caret is now and rolls no further than it takes to see it. In the next turn: by then iOS has laid
+    /// out what was typed.
+    func follow() { DispatchQueue.main.async { [weak self] in self?.look() } }
+    private func look() {
+        caret = nil
+        guard isFirstResponder, isEditable, selectedRange.length == 0, let end = selectedTextRange?.end else { return }
+        let now = caretRect(for: end)
+        guard now.minY.isFinite, now.height.isFinite, now.height > 0 else { return }
+        caret = now
+        let top = adjustedContentInset.top, least = now.maxY + Self.air - bounds.height + adjustedContentInset.bottom, most = max(-top, now.minY - top - Self.sky)
+        guard !isTracking, !isDragging, !isDecelerating, contentOffset.y > most || contentOffset.y < least else { return }
+        super.setContentOffset(CGPoint(x: contentOffset.x, y: min(most, max(least, contentOffset.y))), animated: true)
+    }
+
     override func deleteBackward() {
         if selectedRange == NSRange(location: 0, length: 0) { host?.backspaceAtStart() } else { super.deleteBackward() }
     }
@@ -52,7 +93,8 @@ final class PageField: UITextView {
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
         case #selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:)): return isEditable && selectedRange.length > 0
-        case #selector(paste(_:)), #selector(pasteAndMatchStyle(_:)): return isEditable && UIPasteboard.general.hasStrings
+        case #selector(pasteAndMatchStyle(_:)): return isEditable && UIPasteboard.general.hasStrings
+        case #selector(paste(_:)): return isEditable && (UIPasteboard.general.hasStrings || UIPasteboard.general.contains(pasteboardTypes: [PageScreen.blocks]))
         default: return super.canPerformAction(action, withSender: sender)
         }
     }
@@ -124,6 +166,8 @@ final class PageHeader: UIView, UITextViewDelegate {
     var renamed: ((String) -> Void)?
     /// Return in the title: what stood behind the caret goes on in the text.
     var left: ((String) -> Void)?
+    /// Whether the text below can take what Return sends there. Until then the title stays whole.
+    var ready: (() -> Bool)?
     var iconPicked: ((String) -> Void)?
     var resized: (() -> Void)?
     let title = UITextView()
@@ -133,6 +177,8 @@ final class PageHeader: UIView, UITextViewDelegate {
     private let icon = UIButton(type: .system)
     private let emoji = EmojiField()
     private var model: PageModel?
+    /// The title written here that the workspace has not confirmed yet.
+    private var said: String?
     /// The part of the cover that lies under the clock and the bar.
     var above: CGFloat = 0 { didSet { if above != oldValue { setNeedsLayout() } } }
     var margin: CGFloat = 20
@@ -177,6 +223,7 @@ final class PageHeader: UIView, UITextViewDelegate {
     func show(_ next: PageModel, store: ScreenStore) {
         let old = model
         model = next
+        if next.title == said { said = nil }
         title.isEditable = next.readOnly != true
         // Who is writing sees what they write; the answers come later than the next key.
         if !title.isFirstResponder, title.text != next.title { title.text = next.title }
@@ -254,26 +301,33 @@ final class PageHeader: UIView, UITextViewDelegate {
     }
     func textViewDidEndEditing(_ view: UITextView) {
         sign()
-        if let model, title.text != model.title, title.text.isEmpty { title.text = model.title }
+        // Somebody else may have renamed the page meanwhile. Who only looked in here sees that now.
+        if let model, title.text != model.title, said == nil || title.text.isEmpty { title.text = model.title }
         resized?()
     }
     func textViewDidChange(_ view: UITextView) {
-        if view.markedTextRange == nil { renamed?(view.text) }
+        if view.markedTextRange == nil { wrote(view.text) }
         resized?()
+    }
+    /// Not "rename": iOS has an action of that name for every view, Swift takes it for this one, and nobody answers it.
+    private func wrote(_ text: String) {
+        said = text
+        renamed?(text)
     }
     func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         guard text.contains("\n") else { return true }
         let whole = view.text as NSString
         if text == "\n" {
+            guard ready?() != false else { return false }
             let rest = whole.substring(from: range.upperBound)
             view.text = whole.substring(to: range.location)
-            renamed?(view.text)
+            wrote(view.text)
             resized?()
             left?(rest)
         } else {
             // Pasted lines become one title.
             view.text = whole.replacingCharacters(in: range, with: text.split(whereSeparator: \.isNewline).joined(separator: " "))
-            renamed?(view.text)
+            wrote(view.text)
             resized?()
         }
         return false
@@ -294,7 +348,7 @@ final class PageBar: UIView {
     private let shade = UIView(), fade = CAGradientLayer()
     private let stack = UIStackView()
     private var shown: [PageSuggestion] = []
-    private static let bar: CGFloat = 48, row: CGFloat = 48
+    private static let bar: CGFloat = 48
 
     private static func glass() -> UIVisualEffect {
         if #available(iOS 26, *) { return UIGlassEffect() }
@@ -420,7 +474,7 @@ final class PageBar: UIView {
         setNeedsLayout()
     }
 
-    private var list: CGFloat { shown.isEmpty ? 0 : min(CGFloat(shown.count), 4.5) * Self.row + 8 }
+    private var list: CGFloat { shown.isEmpty ? 0 : min(min(CGFloat(shown.count), 4.5) * SuggestionList.row, 240) + 8 }
     override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: list + Self.bar + (Self.floats ? 8 : 0)) }
 
     override func layoutSubviews() {
@@ -448,6 +502,8 @@ struct SuggestionList: View {
     let pick: (String) -> Void
     @Environment(\.colorScheme) private var scheme
     private static let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    /// One line with room around it. Large text makes it higher, or the lines would run into each other.
+    @MainActor static var row: CGFloat { max(48, ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight) + 14) }
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
@@ -459,7 +515,7 @@ struct SuggestionList: View {
                             if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1) }
                             Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 12).frame(height: 48).contentShape(Rectangle())
+                        .padding(.horizontal, 12).frame(height: Self.row).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityIdentifier("page-suggestion")
