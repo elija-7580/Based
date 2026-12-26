@@ -1,61 +1,61 @@
-cancelled 75cab1b18b082c4d311560a0b10f8a8ec2deb6fc
-  ✓  107 [webkit] › e2e/compose-mention.spec.ts:84:44 › Mention from mail 1728 › preserves the draft and never sends · light (5.2s)
-  ✓  108 [webkit] › e2e/connected-link.spec.ts:24:3 › Connected: Person mit Projekt verbinden, lösen, rückgängig (dark) (6.4s)
-  ✓  109 [webkit] › e2e/compose-mention.spec.ts:84:44 › Mention from mail 1728 › preserves the draft and never sends · dark (5.5s)
-  ✓  110 [webkit] › e2e/create-anything.spec.ts:23:1 › ⌘N zeigt jede Objektart nach den festen Ziffern 1–4 (4.5s)
-  ✓  111 [webkit] › e2e/compose-mention.spec.ts:84:44 › Mention from mail 390 › preserves the draft and never sends · light (5.8s)
-  ✓  112 [webkit] › e2e/create-anything.spec.ts:50:1 › ⌘N → New task: Tasks öffnet mit einer neuen Zeile zum Tippen (5.0s)
-  ✓  113 [webkit] › e2e/compose-mention.spec.ts:84:44 › Mention from mail 390 › preserves the draft and never sends · dark (5.1s)
-  ✓  114 [webkit] › e2e/create-anything.spec.ts:62:1 › ⌘N → New person / New company: People öffnet mit dem Dialog, auch wenn People schon offen ist (6.1s)
-  ✓  115 [webkit] › e2e/compose-mention.spec.ts:84:44 › Mention from mail 430 › preserves the draft and never sends · light (5.2s)
-  ✓  116 [webkit] › e2e/create-anything.spec.ts:73:1 › ⌘N → Upload a file: Drive öffnet die Dateiauswahl; New event öffnet den Kalender (6.2s)
-  ✓  117 [webkit] › e2e/compose-mention.spec.ts:84:44 › Mention from mail 430 › preserves the draft and never sends · dark (5.1s)
-  ✓  118 [webkit] › e2e/create-anything.spec.ts:85:1 › ⌘K: Art bei jedem Treffer, Personen werden gefunden, → zeigt Aktionen (7.0s)
-  ✓  119 [webkit] › e2e/compose-mention.spec.ts:112:40 › a linked title in a comment opens the page without asking an agent · light (8.5s)
-  ✓  120 [webkit] › e2e/create-anything.spec.ts:118:1 › ⌘K: Seiten-Treffer tragen „Page“ (2.8s)
-  ✓  122 [webkit] › e2e/create-anything.spec.ts:125:1 › New task returns from Requests and creates just one editable row (5.1s)
-  ✓  121 [webkit] › e2e/compose-mention.spec.ts:112:40 › a linked title in a comment opens the page without asking an agent · dark (8.4s)
-  ✓  123 [webkit] › e2e/create-anything.spec.ts:146:3 › Typing right after New idea loses nothing (4.0s)
-  ✓  124 [webkit] › e2e/compose-mention.spec.ts:144:1 › a submitted chat reference opens its target (4.5s)
-  ✓  125 [webkit] › e2e/create-anything.spec.ts:146:3 › Typing right after New company loses nothing (5.3s)
-  ✓  126 [webkit] › e2e/compose-mention.spec.ts:157:1 › the chat field shows a mention as @title, deletes it as a whole and sends the link (5.5s)
-  ✓  127 [webkit] › e2e/create-anything.spec.ts:146:3 › Typing right after New agent loses nothing (4.7s)
-  ✓  129 [webkit] › e2e/create-anything.spec.ts:146:3 › Typing right after New event loses nothing (5.5s)
-  ✓  128 [webkit] › e2e/compose-mention.spec.ts:190:1 › a request can reference all seven kinds through one picker (7.1s)
-  ✓  130 [webkit] › e2e/create-anything.spec.ts:154:1 › Typing right after New task names the task (5.2s)
-  ✓  131 [webkit] › e2e/compose-mention.spec.ts:233:1 › reply mentions only include visible reference text in the fake outgoing message (5.3s)
-  ✓  132 [webkit] › e2e/create-anything.spec.ts:164:1 › Enter saves a new event, and the calendar scrolls to it (4.7s)
-  ✓  134 [webkit] › e2e/create-anything.spec.ts:177:1 › A company page names its place, not a contact (5.9s)
-  ✓  135 [webkit] › e2e/editor-embed.spec.ts:7:1 › Embed: YouTube eingebettet (ohne Cookies, sandbox) (4.9s)
-  ✓  133 [webkit] › e2e/database-views.spec.ts:111:1 › Peek: öffnen, blättern (Buttons und ⌃⇧↑/↓), Esc, Neuladen, Center Peek, Full page @smoke (17.1s)
-  ✓  136 [webkit] › e2e/editor-embed.spec.ts:51:1 › Embed: Fehler des Players wird zum Vorschaubild mit Link (6.2s)
-  ✓  138 [webkit] › e2e/editor-embed.spec.ts:69:1 › Embed: iPhone-App zeigt nie einen fremden Rahmen (3.5s)
-  -  139 [webkit] › e2e/editor-leak.spec.ts:10:1 › 20× Seite wechseln hält keine geschlossenen Editoren im Speicher
-  ✓  137 [webkit] › e2e/database-views.spec.ts:215:1 › Formular: Fragen bearbeiten, ausfüllen, Pflicht/Typ prüfen, absenden → Zeile da (8.1s)
-  ✓  141 [webkit] › e2e/database-views.spec.ts:272:1 › Datumsfilter: Zeitraum, dessen Ende im Fenster liegt, bleibt sichtbar (4.9s)
-  ✓  140 [webkit] › e2e/editor-passthrough.spec.ts:64:1 › Nicht bearbeitbare Blöcke: angezeigt und beim Tippen und Neuladen unverändert (9.4s)
-  ✓  142 [webkit] › e2e/database-views.spec.ts:302:1 › Karte: Pins offline, Auswahl zeigt die Zeilenkarte, „No location“, Ort von Hand eingeben (6.1s)
-  ✓  144 [webkit] › e2e/database-views.spec.ts:381:1 › Karte: kein Land-Band über die ganze Welt (Datumsgrenze) (5.9s)
-  ✓  143 [webkit] › e2e/editor-passthrough.spec.ts:152:1 › Notion-Import: Öffnen und Klicken im Block-Editor ändert keine Records (11.6s)
-  ✓  145 [webkit] › e2e/database-views.spec.ts:512:1 › Files-&-Media-Property: Datei hochladen, nach Neuladen da, öffnet als Blob (BSD-208) (5.1s)
-  ✓  147 [webkit] › e2e/database-views.spec.ts:542:1 › BSD-216: Dashboard – Widgets aus anderer Quelle, verschieben, Breite, Zeilenhöhe, entfernen (9.2s)
-  ✓  148 [webkit] › e2e/database-views.spec.ts:588:1 › BSD-216 Teil 2: Diagramm – Farben und Höhe (5.7s)
-  ✓  146 [webkit] › e2e/editor-polish.spec.ts:56:1 › Editor in Ruhe und in seinen Zuständen (19.3s)
-  ✓  149 [webkit] › e2e/database-views.spec.ts:615:1 › BSD-216 Teil 3: Personen aus einer Liste wählen (schon verwendete Namen) (5.0s)
-  ✓  150 [webkit] › e2e/editor-polish.spec.ts:146:1 › Links und Häkchen im Editor ohne Browser-Blau (4.5s)
-  ✓  151 [webkit] › e2e/database-views.spec.ts:633:1 › BSD-225 Teil 2 / BSD-293: Property per AI ausfüllen (Skript-Engine), ⌘Z/⇧⌘Z in der Datenbank (8.6s)
-  ✓  152 [webkit] › e2e/editor-polish.spec.ts:169:1 › Blockfarben im Dunkelmodus aus den Tokens (6.2s)
-  ✓  154 [webkit] › e2e/editor-polish.spec.ts:199:1 › Slash ohne Treffer: „No results“, Enter macht eine neue Zeile (5.2s)
-  ✓  153 [webkit] › e2e/database-views.spec.ts:676:1 › BSD-238 Teil 3: Pfeiltasten wandern zwischen Kalender-Einträgen und Timeline-Balken (6.8s)
-  ✓  156 [webkit] › e2e/database-views.spec.ts:715:1 › BSD-238: Pfeiltasten wandern zwischen Board-Karten und Listenzeilen, ⇧F10 öffnet das Zeilenmenü (6.5s)
-  ✓  157 [webkit] › e2e/database-views.spec.ts:766:1 › Liste und Galerie: Zeilen ziehen (Stelle, Gruppe), Felder direkt bearbeiten (4.3s)
-  ✓  158 [webkit] › e2e/database-views.spec.ts:824:1 › Liste: Duplizieren und Löschen an der Zeile und per Taste, Undo, Tastenleiste nennt beides (3.5s)
-  ✓  159 [webkit] › e2e/feedback-2011.spec.ts:34:1 › This computer: Server mit Details, Karten für Terminal, Coding-Agenten und Handy (2.9s)
-  ✓  155 [webkit] › e2e/editor-polish.spec.ts:238:1 › Rest-Zustände: alle Blocktypen, Suche in der Seite, Link-Dialog (20.1s)
-  ✓  160 [webkit] › e2e/feedback-2011.spec.ts:70:1 › General: Name und Icon in einer Zeile, Inhalt mit Export, Papierkorb (3.0s)
-  ✓  162 [webkit] › e2e/feedback-2011.spec.ts:83:1 › Diagnostics: Übersicht mit einem Knopf, Details als Umschalter (4.0s)
-  ✓  161 [webkit] › e2e/editor-polish.spec.ts:313:1 › Video und Audio: Based-Leiste statt Browser-Steuerung (6.4s)
-(node:18486) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+success 66948983a04dc61bcd9e484478f04e699fbfcfd1
+  ✓  360 [webkit] › e2e/shared-accounts.spec.ts:64:3 › Werkzeug: am ersten Gerät verbunden, am zweiten sofort da, Token nur am Server (dark) (18.0s)
+  ✓  363 [webkit] › e2e/shell-layout.spec.ts:119:1 › Rad über einer Inline-Datenbank scrollt die Seite weiter (Elija 11.11.) (6.0s)
+(node:33346) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  164 [webkit] › e2e/editor-polish.spec.ts:360:1 › Ziehen: Einfügestrich und Geisterbild mitten im Ziehen (5.3s)
-  ✓  163 [webkit] › e2e/google-kalender.spec.ts:134:1 › eine bestehende Google-Anmeldung bekommt den Kalender mit genau einer erneuten Zustimmung; Termine stehen in Calendar und auf Home (9.6s)
+  ✓  365 [webkit] › e2e/sidebar-scroll.spec.ts:10:1 › @smoke Aufklappen oberhalb der aktiven Seite: Liste bleibt stehen, Zeile bleibt unter der Maus (4.5s)
+  ✓  364 [webkit] › e2e/shared-accounts.spec.ts:109:1 › ohne Häkchen bleibt es am Gerät und lässt sich später freigeben (7.6s)
+(node:33598) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  366 [webkit] › e2e/sidebar-steady.spec.ts:44:1 › Leiste ohne Private: Favorites und Recent, alle Seiten über die Library (7.5s)
+  ✓  368 [webkit] › e2e/sidebar-steady.spec.ts:79:1 › Recent hält seine Plätze: Öffnen ordnet die Liste nicht um (4.8s)
+  ✓  367 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (light) (14.8s)
+(node:33991) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  369 [webkit] › e2e/sidebar-steady.spec.ts:98:1 › Jeder Eintrag bleibt in jedem Bereich an seinem Platz (7.5s)
+  ✓  371 [webkit] › e2e/sidebar-steady.spec.ts:138:1 › Recent zeigt eine neu geöffnete Seite sofort, auch mit langem Verlauf (5.0s)
+  ✓  372 [webkit] › e2e/sidebar-steady.spec.ts:150:1 › Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in die Seite (4.0s)
+  ✓  370 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (14.4s)
+  ✓  373 [webkit] › e2e/sidebar-steady.spec.ts:169:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (4.1s)
+(node:34477) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  375 [webkit] › e2e/sidebar-steady.spec.ts:191:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (5.2s)
+  ✓  376 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1280×820) (6.0s)
+  ✓  374 [webkit] › e2e/shared-accounts.spec.ts:164:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (12.6s)
+(node:34883) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  377 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1728×1000) (5.4s)
+  ✓  379 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (3.6s)
+  ✓  380 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (4.0s)
+  ✓  378 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (14.4s)
+  ✓  381 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.2s)
+(node:35292) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  383 [webkit] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (5.3s)
+  ✓  384 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (5.9s)
+  ✓  382 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (14.9s)
+  ✓  385 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (4.6s)
+(node:35850) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  387 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (7.2s)
+  ✓  386 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (14.9s)
+(node:36227) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  388 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (8.0s)
+  -  390 [webkit] › e2e/switch-parity.spec.ts:149:1 › Bildschirmfotos: Kopfzeile mit AI-Knopf, Writing-Einstellungen, Bildansicht
+  ✓  391 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.8s)
+  -  392 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  -  393 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  394 [webkit] › e2e/phone-native-talk.spec.ts:63:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  395 [webkit] › e2e/phone-native-talk.spec.ts:92:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  396 [webkit] › e2e/phone-native-talk.spec.ts:108:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  397 [webkit] › e2e/phone-native-talk.spec.ts:123:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  398 [webkit] › e2e/phone-native-talk.spec.ts:129:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  399 [webkit] › e2e/phone-native-talk.spec.ts:158:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  ✓  389 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (13.2s)
+(node:36647) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  400 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (4.4s)
+
+  14 skipped
+  386 passed (19.7m)

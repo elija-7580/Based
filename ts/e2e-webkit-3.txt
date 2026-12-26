@@ -1,61 +1,61 @@
-cancelled 75cab1b18b082c4d311560a0b10f8a8ec2deb6fc
-  ✓  146 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · people: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.6s)
-  ✓  145 [webkit] › e2e/meeting-follow-up.spec.ts:32:3 › Meeting task returns to the original passage from a contact (light) (4.7s)
-  ✓  147 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · calls: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.7s)
-  ✓  148 [webkit] › e2e/meeting-follow-up.spec.ts:32:3 › Meeting task returns to the original passage from a contact (dark) (5.3s)
-  ✓  149 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · chat: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.4s)
-  ✓  150 [webkit] › e2e/model-picker.spec.ts:49:1 › Quick picker keeps the draft, confirmation mode and favorites across model changes (5.6s)
-  ✓  151 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · page: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.4s)
-  ✓  152 [webkit] › e2e/model-picker.spec.ts:114:1 › Agent model is a dialog draft and leaves the chat unchanged (2.9s)
-  ✓  153 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · database: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (4.0s)
-  ✓  154 [webkit] › e2e/model-picker.spec.ts:127:1 › Manage models opens the chat settings from the picker (2.3s)
-  ✓  155 [webkit] › e2e/key-hints.spec.ts:169:3 › ⌘ halten · settings: im Ruhezustand keine Kappe am Knopf, beim Halten Tasten, nichts verschiebt sich (3.6s)
-  ✓  157 [webkit] › e2e/key-hints.spec.ts:208:1 › Im Textfeld zeigt langes Halten die Tasten; ⌘A wirkt weiter und blendet sie aus (3.0s)
-  ✓  156 [webkit] › e2e/model-picker.spec.ts:136:1 › Subscription models come from the CLI; model and thinking level are separate choices (6.6s)
-  ✓  159 [webkit] › e2e/model-picker.spec.ts:212:1 › Models are grouped by provider; a connected provider lists all its models, others lead to setup (2.9s)
-  ✓  158 [webkit] › e2e/key-hints.spec.ts:231:1 › Klick und Fensterwechsel blenden die Tasten aus; ein gesperrter Knopf zeigt keine Kappe (4.1s)
-  ✓  161 [webkit] › e2e/page-cover.spec.ts:16:1 › Cover: Farbe, Bild hochladen, verschieben, entfernen (5.7s)
-  ✓  162 [webkit] › e2e/page-cover.spec.ts:93:1 › Bild als Seiten-Icon hochladen (2.4s)
-  ✓  163 [webkit] › e2e/page-cover.spec.ts:101:1 › Cover-Galerie: Verläufe wie in der Swift-App, bleibt nach dem Neuladen (2.6s)
-  ✓  160 [webkit] › e2e/notion-api.spec.ts:53:1 › Notion-API-Import: Token prüfen, importieren mit Fortschritt, Struktur und Ansichten kommen an (11.3s)
-  -  164 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (light)
-  -  166 [webkit] › e2e/page-cover.spec.ts:121:3 › Screenshot Cover-Galerie (dark)
-  ✓  167 [webkit] › e2e/page-work.spec.ts:23:1 › Titel ist im ersten Frame ausgewählt, die erste Zeile nimmt sofort Text an (3.2s)
-  ✓  165 [webkit] › e2e/notion-api.spec.ts:109:1 › Notion-API-Import: Abbrechen beendet den Lauf und schreibt nichts (6.3s)
-  ✓  168 [webkit] › e2e/page-work.spec.ts:51:1 › Slash und Erwähnung folgen der Tastatur beim Verkleinern, Rückverweis mit Taste (3.4s)
-  ✓  170 [webkit] › e2e/page-work.spec.ts:97:1 › Seitenpfad erweitert die Liste am ersten neuen Eintrag und öffnet den Vorfahren direkt (3.5s)
-  ✓  169 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (900 px) (4.9s)
-  ✓  171 [webkit] › e2e/page-work.spec.ts:115:1 › Kommentar direkt erreichbar, laufendes Senden bewahrt den neuen Entwurf (3.6s)
-  ✓  172 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1100 px) (5.3s)
-  ✓  173 [webkit] › e2e/page-work.spec.ts:152:1 › Menü im Kit hat dieselbe Eingabetaste wie der Editor (3.3s)
-  ✓  175 [webkit] › e2e/page-work.spec.ts:162:1 › Bei einem Titelumbruch bleibt die Schreibzeile über oder unter dem Menü (3.5s)
-  ✓  174 [webkit] › e2e/panel-still.spec.ts:30:3 › Inhaltsfläche hat keinen seitlichen Überhang (1280 px) (4.9s)
-  ✓  176 [webkit] › e2e/page-work.spec.ts:182:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile (2.9s)
-  ✓  177 [webkit] › e2e/panel-still.spec.ts:37:1 › schräges Wischen und Code verschieben die Fläche nicht seitlich (5.7s)
-  ✓  178 [webkit] › e2e/page-work.spec.ts:197:1 › Section and current page are actionable, related results open directly and shortcuts wait for Mod (4.8s)
-  ✓  179 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (900 px) (1.7s)
-  ✓  181 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (1.8s)
-  ✓  182 [webkit] › e2e/permissions.spec.ts:40:1 › Pfad-Regel: unter „Privat“ darf der Chat nichts anlegen, daneben schon (3.4s)
-  ✓  180 [webkit] › e2e/peek-resize.spec.ts:29:1 › Side Peek: Breite ziehen, Grenzen, pro Gerät gemerkt, Doppelklick setzt zurück (6.3s)
-  ✓  183 [webkit] › e2e/permissions.spec.ts:67:1 › Plan-Modus: Änderung wird gesammelt, „Run plan“ führt sie aus und kehrt zum Modus davor zurück (4.2s)
-  ✓  184 [webkit] › e2e/peek-resize.spec.ts:68:1 › Esc schließt den Peek: aus dem Titel, nach der Blockauswahl im Editor, mit Fokus in der Tabelle (5.6s)
-  ✓  185 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (3.6s)
-  ✓  186 [webkit] › e2e/peek-resize.spec.ts:102:1 › Side Peek keeps slash commands at the caret and permits slashes in titles (3.9s)
-  ✓  187 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (3.7s)
-  ✓  188 [webkit] › e2e/phone-chat.spec.ts:46:1 › Ohne Gespräch: Liste, neues Gespräch, Frage und Antwort (2.6s)
-  ✓  189 [webkit] › e2e/phone-inbox.spec.ts:25:1 › Inbox on a phone: thumb-high rows and a swipe to the left marks a row done (2.8s)
-  ✓  190 [webkit] › e2e/phone-chat.spec.ts:72:1 › Eine laufende Antwort schickt nur sich selbst; Stop und Warteschlange (2.4s)
-  ✓  192 [webkit] › e2e/phone-chat.spec.ts:94:1 › Freigabe: ein Schritt wartet, Allow führt ihn aus, Undo nimmt ihn zurück (2.2s)
-  ✓  193 [webkit] › e2e/phone-chat.spec.ts:121:1 › Fehler, Retry, neue Fassung und Blättern (2.2s)
-  ✓  194 [webkit] › e2e/phone-chat.spec.ts:136:1 › Befehle, Bearbeiten und das Menü am Feld (2.3s)
-  ✓  191 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (8.3s)
-  ✓  195 [webkit] › e2e/phone-chat.spec.ts:161:1 › Umbenennen, Anheften, Suchen und Löschen (2.7s)
-  ✓  197 [webkit] › e2e/phone-chat.spec.ts:187:1 › Artefakt: eine Karte im Gespräch, offen zeigt es das Web, danach steht das Gespräch wieder da (2.0s)
-  ✓  198 [webkit] › e2e/phone-row.spec.ts:31:1 › Eigenschaften einer Aufgabe: lesen, wählen, Datum mit Uhrzeit, nichts doppelt (2.2s)
-  ✓  199 [webkit] › e2e/phone-row.spec.ts:45:1 › Person suchen, hinzufügen und wieder abwählen (1.6s)
-  ✓  196 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 dark (7.9s)
-  ✓  200 [webkit] › e2e/phone-row.spec.ts:55:1 › Unteraufgabe anlegen und öffnen, Kommentar schreiben, ändern und löschen (2.7s)
-  ✓  202 [webkit] › e2e/phone-row.spec.ts:77:1 › Verbinden öffnet die Auswahl über der Seite (2.4s)
-  ✓  201 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 light (7.8s)
-  ✓  203 [webkit] › e2e/project-one.spec.ts:78:1 › Ein Projekt: Aufgabe mit gleichnamiger Option steht ohne „Connect“ auf der Projektseite und auf Home, Tasks führt zum Projekt (5.1s)
-  ✓  205 [webkit] › e2e/project-one.spec.ts:127:1 › Zwei gleichnamige Projekte: nichts wird zusammengeführt, „Choose…“ verbindet ausdrücklich (3.2s)
+failure 66948983a04dc61bcd9e484478f04e699fbfcfd1
+  ✓  332 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (12.1s)
+  ✓  336 [webkit] › e2e/welcome.spec.ts:507:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (8.0s)
+  ✓  338 [webkit] › e2e/welcome.spec.ts:546:1 › choosing an existing workspace starts no worker before credentials are checked (4.4s)
+  ✓  337 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (13.1s)
+  ✓  339 [webkit] › e2e/welcome.spec.ts:573:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (8.5s)
+  ✓  340 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.3s)
+  -  342 [webkit] › e2e/voice.spec.ts:203:1 › Voice note survives the window closing before Stop
+  ✓  341 [webkit] › e2e/welcome.spec.ts:612:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (6.8s)
+  ✓  344 [webkit] › e2e/welcome.spec.ts:675:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (5.7s)
+  ✓  343 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (9.8s)
+  ✓  346 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (6.0s)
+  ✓  345 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (11.4s)
+  ✓  347 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (3.9s)
+  ✓  348 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.4s)
+  ✓  349 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.6s)
+  ✓  350 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.7s)
+  ✓  351 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (3.2s)
+
+
+  1) [webkit] › e2e/phone-native-canvas.spec.ts:231:1 › Eine ganze Seite auf dem Board kann nur das Web zeigen: Dann zeigt es das ganze Board, auch wenn sie erst dazukommt 
+
+    Error: expect(received).toBeUndefined()
+
+    Received: "home"
+
+      243 |   await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+      244 |   await expect(page.getByTestId("board")).toHaveAttribute("data-objects", "2");
+    > 245 |   expect((await bars(page))?.screen).toBeUndefined();
+          |                                      ^
+      246 | });
+      247 |
+      248 | test("Eine Hülle, die Boards nicht kennt, zeigt das Web", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-native-canvas.spec.ts:245:38
+
+    Error Context: test-results/phone-native-canvas-Eine-g-7ded1-uch-wenn-sie-erst-dazukommt-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBeUndefined()
+
+    Received: "home"
+
+      243 |   await page.evaluate((i) => { location.hash = "page-" + i; }, id);
+      244 |   await expect(page.getByTestId("board")).toHaveAttribute("data-objects", "2");
+    > 245 |   expect((await bars(page))?.screen).toBeUndefined();
+          |                                      ^
+      246 | });
+      247 |
+      248 | test("Eine Hülle, die Boards nicht kennt, zeigt das Web", async ({ page }) => {
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-native-canvas.spec.ts:245:38
+
+    Error Context: test-results/phone-native-canvas-Eine-g-7ded1-uch-wenn-sie-erst-dazukommt-webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/phone-native-canvas.spec.ts:231:1 › Eine ganze Seite auf dem Board kann nur das Web zeigen: Dann zeigt es das ganze Board, auch wenn sie erst dazukommt 
+  19 skipped
+  330 passed (20.5m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/crawl\.spec\.ts$ /e2e/editor-parity\.spec\.ts$ /e2e/key-hints\.spec\.ts$ /e2e/voice\.spec\.ts$ /e2e/welcome\.spec\.ts$ /e2e/tasks-area\.spec\.ts$ /e2e/a11y\.spec\.ts$ /e2e/phone-joining\.spec\.ts$ /e2e/contacts-sales\.spec\.ts$ /e2e/two-devices\.spec\.ts$ /e2e/connected-devices\.spec\.ts$ /e2e/routines\.spec\.ts$ /e2e/customers\.spec\.ts$ /e2e/buchung-abnahme\.spec\.ts$ /e2e/sidebar-nav\.spec\.ts$ /e2e/font-consistency\.spec\.ts$ /e2e/screen-keys\.spec\.ts$ /e2e/model-picker\.spec\.ts$ /e2e/tailnet\.spec\.ts$ /e2e/calendar-busycal-tasks\.spec\.ts$ /e2e/chat-conversation\.spec\.ts$ /e2e/theme\.spec\.ts$ /e2e/workspace-overview\.spec\.ts$ /e2e/page-work\.spec\.ts$ /e2e/clean-text\.spec\.ts$ /e2e/panel-still\.spec\.ts$ /e2e/admin\.spec\.ts$ /e2e/beta-data\.spec\.ts$ /e2e/composer-height\.spec\.ts$ /e2e/editor-leak\.spec\.ts$ /e2e/page-comments\.spec\.ts$ /e2e/phone-native-canvas\.spec\.ts$ /e2e/phone-native-start\.spec\.ts$ /e2e/phone-native-views\.spec\.ts$ /e2e/replay/record-sample\.spec\.ts$ /e2e/scale-perf\.spec\.ts$ /e2e/text-direction\.spec\.ts$ /e2e/sharing\.spec\.ts$ /e2e/crash-report\.spec\.ts$ /e2e/phone-shortcut\.spec\.ts$ /e2e/keyboard-select\.spec\.ts$ /e2e/meeting-follow-up\.spec\.ts$ /e2e/phone-gestures\.spec\.ts$ /e2e/select-all\.spec\.ts$ /e2e/mention-everywhere\.spec\.ts$ /e2e/sidebar-multi\.spec\.ts$ /e2e/home-scrollbar\.spec\.ts$ /e2e/editor-default\.spec\.ts$ /e2e/settings-region\.spec\.ts$ /e2e/agent-activity\.spec\.ts$ /e2e/chat-context\.spec\.ts$ /e2e/motion\.spec\.ts$ /e2e/storage\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/agent-text\.spec\.ts$ /e2e/chat-search\.spec\.ts$ /e2e/replay/replay\.spec\.ts$ /e2e/person-history\.spec\.ts$ /e2e/graph-layout\.spec\.ts$ /e2e/unlinked\.spec\.ts$ /e2e/sidebar-inline-db\.spec\.ts$ /e2e/plan-steps\.spec\.ts$ /e2e/agents-run-preview\.spec\.ts$ /e2e/phone-inbox\.spec\.ts$

@@ -1,61 +1,61 @@
-cancelled 75cab1b18b082c4d311560a0b10f8a8ec2deb6fc
-  ✓  299 [chromium] › e2e/sidebar-nav.spec.ts:91:1 › Rechtsklick: oben anpinnen, ausblenden, wieder zeigen – bleibt nach Neuladen @smoke (3.9s)
-(node:15249) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  301 [chromium] › e2e/sidebar-nav.spec.ts:116:3 › Screenshot Seitenleiste (light) (2.3s)
-  ✓  302 [chromium] › e2e/sidebar-nav.spec.ts:116:3 › Screenshot Seitenleiste (dark) (2.1s)
-  ✓  300 [chromium] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (5.3s)
-  ✓  297 [chromium] › e2e/routines.spec.ts:80:3 › Routinen mit Auslösern: anlegen, prüfen, ändern, Run now, neue Seite löst aus, Zeile ändert sich, entfernen (dark) (16.4s)
-  ✓  305 [chromium] › e2e/routines.spec.ts:232:1 › Routinen per Tastatur: Reiter, Neu, j/k, Enter, Run now, Pause (2.9s)
-  ✓  304 [chromium] › e2e/sidebar-steady.spec.ts:44:1 › Leiste ohne Private: Favorites und Recent, alle Seiten über die Library (5.2s)
-  ✓  306 [chromium] › e2e/routines.spec.ts:290:1 › Routine mit Mail als Auslöser: Absender und Betreff, Hinweis ohne Konto (2.7s)
-  ✓  303 [chromium] › e2e/sidebar-nav.spec.ts:129:3 › Hülle: Leiste und Calendar in drei Größen (light) (8.9s)
-  ✓  307 [chromium] › e2e/sidebar-steady.spec.ts:79:1 › Recent hält seine Plätze: Öffnen ordnet die Liste nicht um (2.9s)
-  ✓  308 [chromium] › e2e/routines.spec.ts:317:1 › Create a routine for completed call transcripts (2.4s)
-  ✓  311 [chromium] › e2e/split.spec.ts:23:1 › ⌥-Klick öffnet daneben; jede Hälfte hat ihren Verlauf; Leisten wirken auf die aktive Hälfte (3.6s)
-  ✓  310 [chromium] › e2e/sidebar-steady.spec.ts:98:1 › Jeder Eintrag bleibt in jedem Bereich an seinem Platz (6.0s)
-  ✓  309 [chromium] › e2e/sidebar-nav.spec.ts:129:3 › Hülle: Leiste und Calendar in drei Größen (dark) (8.9s)
-  ✓  312 [chromium] › e2e/split.spec.ts:77:1 › Rechtsklick → Open in split view; zweites Ziel ersetzt die andere Hälfte; Tab schließen löst auf (3.4s)
-  ✓  313 [chromium] › e2e/sidebar-steady.spec.ts:138:1 › Recent zeigt eine neu geöffnete Seite sofort, auch mit langem Verlauf (2.8s)
-  ✓  316 [chromium] › e2e/sidebar-steady.spec.ts:150:1 › Ein Bereich im Fuß hat dieselbe Spalte: → hinein, ← zurück, Esc in die Seite (2.3s)
-  ✓  315 [chromium] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (light): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (3.8s)
-  ✓  314 [chromium] › e2e/sidebar-nav.spec.ts:168:1 › Einträge ziehen: oben umsortieren, in den Fuß und zurück; bleibt nach Neuladen; Reset (4.7s)
-  ✓  317 [chromium] › e2e/sidebar-steady.spec.ts:169:1 › Ausgeblendet, aber erreichbar: Today ohne Home, For you ohne Inbox, Library bleibt stehen (2.4s)
-  ✓  319 [chromium] › e2e/sidebar-nav.spec.ts:213:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (1280 × 820) (2.3s)
-  ✓  318 [chromium] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (dark): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (3.6s)
-  ✓  320 [chromium] › e2e/sidebar-steady.spec.ts:191:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (2.7s)
-  ✓  321 [chromium] › e2e/sidebar-nav.spec.ts:213:3 › Rechtsklick auf die Fußzeile: Menü bleibt im Fenster (900 × 600) (2.3s)
-  ✓  322 [chromium] › e2e/split.spec.ts:122:1 › Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg (2.3s)
-  ✓  323 [chromium] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1280×820) (3.2s)
-  ✓  325 [chromium] › e2e/split.spec.ts:141:1 › Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte (2.9s)
-  ✓  324 [chromium] › e2e/sidebar-nav.spec.ts:233:1 › A personalized rail still compacts and can be unpinned across reload (5.1s)
-  ✓  326 [chromium] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1728×1000) (3.4s)
-  ✓  327 [chromium] › e2e/split.spec.ts:160:1 › drag Tasks beside Home, resize, close and pair the existing tabs again (3.2s)
-(node:16554) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  330 [chromium] › e2e/split.spec.ts:185:1 › Split view menu opens Tasks next to a page (3.1s)
-  ✓  328 [chromium] › e2e/storage.spec.ts:55:1 › Versionsverlauf übersteht das Neuladen; keine Speicher-Warnung (5.6s)
-  ✓  331 [chromium] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (2.4s)
-  ✓  332 [chromium] › e2e/storage.spec.ts:76:1 › erzwungener Speicher-Fallback von history.sqlite ist sichtbar, nicht nur in der Konsole (2.9s)
-  -  334 [chromium] › e2e/storage.spec.ts:93:1 › Screenshots web-storage-warning-*
-  ✓  333 [chromium] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (3.6s)
-  ✓  335 [chromium] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (3.7s)
-  ✓  337 [chromium] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (3.2s)
-  ✓  329 [chromium] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (15.7s)
-  ✓  339 [chromium] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (1.4s)
-  ✓  336 [chromium] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (10.8s)
-  ✓  340 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (3.0s)
-  ✓  338 [chromium] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (8.2s)
-  ✓  342 [chromium] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (2.7s)
-  ✓  344 [chromium] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (1.6s)
-  ✓  341 [chromium] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (6.2s)
-  ✓  346 [chromium] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.6s)
-  ✓  345 [chromium] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (3.9s)
-  ✓  343 [chromium] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (9.6s)
-  ✓  347 [chromium] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light) (4.5s)
-  ✓  348 [chromium] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.1s)
-  ✓  350 [chromium] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark) (4.4s)
-  ✓  349 [chromium] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (7.2s)
-  ✓  351 [chromium] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (10.7s)
-  ✓  352 [chromium] › e2e/welcome.spec.ts:38:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (8.0s)
-  ✓  353 [chromium] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (6.8s)
+success 66948983a04dc61bcd9e484478f04e699fbfcfd1
+  ✓  445 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (5.4s)
+  ✓  447 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (4.2s)
+  ✓  446 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (6.8s)
+  ✓  449 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.7s)
+  ✓  450 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.9s)
+  ✓  448 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (10.3s)
+  ✓  451 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (5.3s)
+  ✓  452 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.9s)
+  ✓  453 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (7.2s)
+  ✓  455 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (4.3s)
+  ✓  454 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (5.4s)
+  ✓  457 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (5.1s)
+  ✓  456 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (9.0s)
+  ✓  458 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (9.0s)
+  ✓  460 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (5.7s)
+  ✓  461 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.5s)
+  ✓  459 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (10.4s)
+  ✓  462 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (5.4s)
+  ✓  463 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.7s)
+  ✓  464 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (6.3s)
+  ✓  467 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.6s)
+  ✓  466 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (7.9s)
+  ✓  465 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (11.4s)
+  ✓  469 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.5s)
+  ✓  470 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.8s)
+  ✓  471 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (3.9s)
+  ✓  468 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (10.6s)
+  ✓  473 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.7s)
+  ✓  472 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (8.5s)
+
+
+  1) [chromium] › e2e/composer-draft.spec.ts:40:1 › an unsent Home prompt survives reload offline in the same tab 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.fill: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByLabel('Tell Based', { exact: true })
+        - locator resolved to <textarea rows="1" disabled id="home-ask" class="composer-input" placeholder="Ask Based to do something…">name@ 🌍</textarea>
+        - fill("updated offline")
+      - attempting fill action
+        - waiting for element to be visible, enabled and editable
+      - element was detached from the DOM, retrying
+
+
+      46 |   await expect(field).toHaveValue("name@ 🌍");
+      47 |   await page.context().setOffline(true);
+    > 48 |   await field.fill("updated offline");
+         |               ^
+      49 |   await page.context().setOffline(false);
+      50 |   await page.reload();
+      51 |   await expect(field).toHaveValue("updated offline");
+        at /home/runner/work/Based/Based/apps/web/e2e/composer-draft.spec.ts:48:15
+
+    Error Context: test-results/composer-draft-an-unsent-H-e2171-oad-offline-in-the-same-tab-chromium/error-context.md
+
+  1 flaky
+    [chromium] › e2e/composer-draft.spec.ts:40:1 › an unsent Home prompt survives reload offline in the same tab 
+  12 skipped
+  459 passed (13.8m)

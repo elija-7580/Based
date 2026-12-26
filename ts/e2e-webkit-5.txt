@@ -1,61 +1,61 @@
-cancelled 75cab1b18b082c4d311560a0b10f8a8ec2deb6fc
-  ✓  122 [webkit] › e2e/database-edges.spec.ts:66:1 › Inline-Datenbank: Tab und erste Spalte am Seitentext (5.7s)
-  ✓  123 [webkit] › e2e/daily-flows.spec.ts:351:1 › Mehrere Dateien einfügen: jede bekommt ihren Block; neben der Seite abgelegt passiert nichts (3.6s)
-  ✓  124 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 1280 - light (10.8s)
-  ✓  125 [webkit] › e2e/daily-flows.spec.ts:372:1 › Seite duplizieren öffnet die Kopie; beim Export stehen die Knöpfe im Bild (9.0s)
-  ✓  127 [webkit] › e2e/daily-flows.spec.ts:389:1 › Zwei Fenster im selben Absatz: kein Buchstabe geht verloren, auch nicht offline (9.9s)
-  ✓  126 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 1280 - dark (11.4s)
-  ✓  128 [webkit] › e2e/daily-flows.spec.ts:426:1 › A und D beantworten keine Freigabe hinter einem offenen Dialog (7.5s)
-  ✓  129 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 900 - light (9.9s)
-  ✓  130 [webkit] › e2e/daily-flows.spec.ts:444:1 › Home: Pfeile und D gelten sofort nach dem Wechsel hierher (4.2s)
-  ✓  132 [webkit] › e2e/daily-flows.spec.ts:459:1 › Calendar: die Pfeile blättern sofort nach dem Öffnen (4.8s)
-  ✓  131 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 900 - dark (10.8s)
-  ✓  133 [webkit] › e2e/daily-flows.spec.ts:473:1 › Tasks: W gilt auf der Tabelle, E behält auf dem Board den Fokus, die Rückkehr öffnet kein Feld (5.9s)
-  ✓  135 [webkit] › e2e/daily-flows.spec.ts:499:1 › Datenbank: nach dem Zeilenmenü (Shift+F10, Escape) gelten die Tasten der Tabelle wieder (4.2s)
-  ✓  136 [webkit] › e2e/daily-flows.spec.ts:515:1 › Mail: nach Löschen und ⌘Z steht der Fokus wieder auf der Zeile, gehaltenes E räumt nur eine weg (4.8s)
-  ✓  134 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 1728 - light (10.8s)
-  ✓  137 [webkit] › e2e/daily-flows.spec.ts:541:1 › Termin aus Quick Find: der Kalender geht dort auf und öffnet ihn, eine Änderung im Dialog geht zurück (7.2s)
-  ✓  139 [webkit] › e2e/daily-flows.spec.ts:567:1 › „Open task“ schlägt den Auftrag unter Requests auf (3.8s)
-  ✓  138 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 1728 - dark (11.2s)
-  ✓  140 [webkit] › e2e/daily-flows.spec.ts:579:1 › Texttreffer in Quick Find öffnet die Seite an der Stelle, ein Titeltreffer oben (8.7s)
-  ✓  141 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 390 - light (10.0s)
-  ✓  142 [webkit] › e2e/daily-flows.spec.ts:600:1 › Offenes Chat-Panel: beim Bereichswechsel bleibt der Fokus im Bereich, mit ⌘J geöffnet im Eingabefeld (4.6s)
-  ✓  143 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 390 - dark (9.7s)
-  ✓  144 [webkit] › e2e/daily-flows.spec.ts:616:1 › Zurück zu Person, Firma und Aufnahme landet auf dem zuletzt offenen Reiter, auch nach dem Neuladen (10.1s)
-  ✓  146 [webkit] › e2e/daily-flows.spec.ts:640:1 › Doppelklick auf eine Datei öffnet sie, ohne in der Vorschau ein Wort zu markieren (4.5s)
-  ✓  145 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 430 - light (8.1s)
-  ✓  147 [webkit] › e2e/database-look.spec.ts:25:1 › Section mit Inline-Datenbank: Fläche, kein Einzel-Tab, Daten in UI-Schrift (5.3s)
-  ✓  149 [webkit] › e2e/database-look.spec.ts:68:1 › Daten in UI-Schrift, IDs in Monospace (3.8s)
-  ✓  148 [webkit] › e2e/database-entry.spec.ts:21:5 › Serieneingabe ab dem Datenbanktitel, Suche und Neuladen - 430 - dark (9.6s)
-  ✓  150 [webkit] › e2e/database-look.spec.ts:79:1 › Ansichts-Tab: Klick auf den aktiven Tab öffnet das Menü – umbenennen, duplizieren, löschen (5.8s)
-  ✓  151 [webkit] › e2e/database-entry.spec.ts:95:1 › Zeileneingabe lässt Leerzeilen aus, schützt den letzten Titel und übernimmt beim Verlassen nur einmal (5.1s)
-  ✓  153 [webkit] › e2e/database-entry.spec.ts:127:1 › Wegscrollen aus einer langen Tabelle erhält den Entwurf (6.7s)
-  ✓  152 [webkit] › e2e/database-look.spec.ts:120:1 › Tabelle wie auf der Website: Linien, Breite, Kopf, Status, Datum, Ansichts-Pille (7.4s)
-  ✓  154 [webkit] › e2e/database-polish.spec.ts:8:1 › Inline-Tabelle: leere Titel bleiben leer, Zelleneditor ist ein BasedField, kein Rahmen um den Block (6.3s)
-  ✓  155 [webkit] › e2e/database-look.spec.ts:217:1 › Board, Timeline, Kalender, Liste, Galerie: eine Kante, volle Breite, Statusfarben, nichts Leeres (7.3s)
-  ✓  157 [webkit] › e2e/database-look.spec.ts:354:1 › Seitenkopf ruhig: Export und Papierkorb nur im Menü, „Edited“ nur einmal (4.7s)
-  ✓  156 [webkit] › e2e/database-polish.spec.ts:61:1 › Textzelle bearbeiten zeigt genau einen Rahmen (6.1s)
-  ✓  159 [webkit] › e2e/database-polish.spec.ts:91:1 › Lostippen in einer Zelle verliert keine Zeichen, während der Editor öffnet (9.4s)
-  ✓  158 [webkit] › e2e/database-look.spec.ts:387:1 › Ansichts-Einstellungen: kurze Übersicht, Unterseiten mit Zurück, alles im Fenster (11.4s)
-  ✓  160 [webkit] › e2e/database-polish.spec.ts:124:1 › Lostippen in einer Datumszelle verliert keine Zeichen, auch wenn das nächste Bild spät kommt (4.2s)
-  ✓  161 [webkit] › e2e/database-speed.spec.ts:22:1 › Bereich ausfüllen, zurücknehmen und ganze Zeilen markieren (4.1s)
-  ✓  162 [webkit] › e2e/database-polish.spec.ts:164:1 › Doppelklick auf eine Datumszelle: der zweite Klick nimmt dem Feld den Fokus nicht, Getipptes kommt an (4.6s)
-  ✓  163 [webkit] › e2e/database-speed.spec.ts:47:1 › Werkzeuge, Direktzugriff und Auswahl bei 900 (5.0s)
-  ✓  164 [webkit] › e2e/database-polish.spec.ts:196:1 › Filterzeile ohne Umbruch, Datumsauswahl mit einem Fokusrahmen und Based-Feld (6.3s)
-  ✓  165 [webkit] › e2e/database-speed.spec.ts:77:1 › Spalten und Rückweg aus der geöffneten Zeile (7.6s)
-  ✓  167 [webkit] › e2e/database-speed.spec.ts:117:1 › Zurück nach manuellem Scrollen und Herausfiltern der geöffneten Zeile (5.3s)
-webkit 10.000 öffnen, scrollen, ändern (ms) 550 210 634
-  ✓  168 [webkit] › e2e/database-speed.spec.ts:151:1 › 10.000 Zeilen innerhalb der Grenzen von BSD-215 (4.6s)
-  ✓  169 [webkit] › e2e/database-speed.spec.ts:171:1 › 20 Titel mit drei Spalten, Filter, Gruppe und Sichtwechsel (7.7s)
-  ✓  166 [webkit] › e2e/drive.spec.ts:81:3 › Drive: hochladen, Ordner, öffnen, Papierkorb (light) (21.6s)
-  ✓  170 [webkit] › e2e/database-speed.spec.ts:226:1 › Aktive Ansicht bleibt beim Verkleinern sichtbar (5.8s)
-  ✓  172 [webkit] › e2e/database-speed.spec.ts:246:1 › Zeilenwerkzeuge: einfach, bis Zeiger oder Tabulator sie erreichen; Name, Maße und Aussehen bleiben (4.9s)
-  ✓  173 [webkit] › e2e/editor-ai.spec.ts:25:1 › Leertaste auf leerer Zeile: AI schreibt, Insert fügt ein, ⌘Z nimmt es in einem Schritt zurück (3.7s)
-  ✓  174 [webkit] › e2e/editor-ai.spec.ts:43:1 › Auswahl → Ask AI → Make shorter → Replace selection; Discard lässt alles stehen (5.1s)
-  ✓  171 [webkit] › e2e/drive.spec.ts:81:3 › Drive: hochladen, Ordner, öffnen, Papierkorb (dark) (20.6s)
-  ✓  175 [webkit] › e2e/editor-ai.spec.ts:70:1 › /Ask AI im Slash-Menü öffnet das Feld; Escape schließt ohne Änderung (3.5s)
-  ✓  177 [webkit] › e2e/editor-ai.spec.ts:84:1 › Nachschärfen: zweite Anweisung überarbeitet die Antwort, ⌘Enter fügt ein, Kürzel stehen an den Knöpfen (4.3s)
-  ✓  176 [webkit] › e2e/drive.spec.ts:287:1 › Drive: Dateien ablegen, Zeile auf Ordner ziehen, zu große Datei (6.4s)
-  ✓  178 [webkit] › e2e/editor-ai.spec.ts:105:1 › Ohne Auswahl: „Continue writing“ schreibt weiter und fügt unter der Zeile ein (4.8s)
-  ✓  179 [webkit] › e2e/drive.spec.ts:326:1 › Drive: Tastatur in der Liste und ⌘K (5.2s)
-  ✓  181 [webkit] › e2e/drive.spec.ts:357:1 › Drive: eine Datei, die es nicht gibt, und ein Ordner, der weg ist (3.2s)
+success 66948983a04dc61bcd9e484478f04e699fbfcfd1
+  ✓  384 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (7.9s)
+  ✓  386 [webkit] › e2e/shortcuts.spec.ts:284:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.9s)
+  ✓  388 [webkit] › e2e/shortcuts.spec.ts:293:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (4.3s)
+  ✓  387 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (7.5s)
+  ✓  390 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (4.5s)
+  ✓  389 [webkit] › e2e/shortcuts.spec.ts:321:1 › Customize Create reorders by drag, assigns a direct action and resets (6.3s)
+  ✓  391 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (3.0s)
+(node:36014) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  392 [webkit] › e2e/shortcuts.spec.ts:350:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (3.7s)
+  -  394 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  395 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  396 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  397 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  398 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  399 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  400 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  401 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  402 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  403 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  404 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  405 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  406 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  407 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  408 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  409 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  410 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  411 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  412 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  413 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  414 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  415 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  416 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  417 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  418 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  419 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  420 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  421 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  422 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  423 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  424 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  425 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  426 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  427 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  428 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  429 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  430 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  431 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+{"t":"2026-12-26T09:05:15.017Z","level":"warning","category":"server","message":"access denied","client":"device 98713680-0429-4156-a5ee-65405857ef1c","path":"/two-factor/v1/start","attempts":1}
+  ✓  393 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (12.2s)
+{"t":"2026-12-26T09:06:35.445Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  435 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (5.8s)
+  ✓  436 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.3s)
+  ✓  437 [webkit] › e2e/two-factor-company.spec.ts:273:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (298ms)
+
+  54 skipped
+  383 passed (15.7m)
