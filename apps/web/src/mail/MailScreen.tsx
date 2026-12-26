@@ -1081,7 +1081,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   if (native) {
     const continues = (mode: ComposeMode, word: string, other: string) => (store.unfinished(id, mode) ? "Continue " + word : other);
     const menu: BasedMenuItem[] = [
-      ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id), ...(nativeScreens("print") ? { onPrint: () => void printConversation(store) } : {}), onRedirect: undefined }) : [])
+      ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id), onPrint: () => void printConversation(store), onRedirect: undefined }) : [])
         .flatMap((e): BasedMenuItem[] => ("run" in e && e.run ? [{ label: e.label, ...(e.danger ? { danger: true } : {}), onSelect: () => { void e.run!(); } }] : "separator" in e ? [{}] : [])),
       ...(thread && mayAssign ? [{}, { label: "Assign to agent…", onSelect: () => setAssigning(id) }] : []),
     ];

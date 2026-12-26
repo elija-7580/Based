@@ -94,6 +94,11 @@ class MainActivity : ComponentActivity() {
     private val bridge = Bridge(::receive)
     private var browser: BasedWebView? = null
     private var link: String? = null
+    private val paper = PrintSheet(this)
+    /** Told once the person is back from signing in at a service. No password and no code passes through here: the service hands
+     *  the code to the Based server (apps/web/src/mobile/signInSheet.ts). */
+    private var signing: (() -> Unit)? = null
+    private var away = false
     private var safe = floatArrayOf(0f, 0f, 0f, 0f)
     private var keyboard = 0f
     private var told = emptyList<Int>()
@@ -177,8 +182,12 @@ class MainActivity : ComponentActivity() {
         bridge.tell("based:pair")
     }
 
+    override fun onPause() { super.onPause(); away = true }
+
     override fun onResume() {
         super.onResume()
+        if (away) signed()
+        away = false
         // Something may have been shared while the app was behind.
         bridge.tell("based:capture-inbox")
     }
@@ -187,6 +196,7 @@ class MainActivity : ComponentActivity() {
         RecordingService.stop = null
         RecordingService.report(applicationContext, "ended", 0)
         scope.cancel()
+        paper.close()
         browser?.destroy()
         super.onDestroy()
     }
@@ -323,9 +333,20 @@ class MainActivity : ComponentActivity() {
                 shell.confirm?.done?.invoke(false)
                 shell.confirm = Shell.ConfirmAsk(ask) { reply(it, null) }
             }
+            "print" -> body["html"].text?.let { html -> paper.print(html, body["title"].text ?: "") { reply(it, null) } } ?: reply(false, null)
+            // Without an address the workspace is done with the page. The answer to the first call comes once one is back here.
+            "signin" -> {
+                signed()
+                val url = body["url"].text?.toUri()
+                if (url?.scheme?.lowercase() != "https") return reply(true, null)
+                signing = { reply(true, null) }
+                visit(this, url)
+            }
             else -> reply(null, "Unknown request.")
         }
     }
+
+    private fun signed() { signing?.also { signing = null }?.invoke() }
 
     private fun capture(body: JsonObject, reply: (Any?, String?) -> Unit) {
         val id = body["id"].text?.lowercase()
