@@ -85,6 +85,10 @@ export interface PointerInput {
   eraser?: boolean;
   /** Die Ansicht will verschieben (Finger, während der Stift zeichnet). */
   pan?: boolean;
+  /** Der Finger liegt auf der Auswahl: sie wird verschoben, auch wo zwischen ihren Objekten nichts liegt. */
+  grab?: boolean;
+  /** So weit neben einem Objekt trifft ein Finger es noch (Bildschirm-px). */
+  reach?: number;
 }
 export interface KeyInput { key: string; code?: string; shift?: boolean; alt?: boolean; mod?: boolean; repeat?: boolean }
 
@@ -128,6 +132,8 @@ export interface BoardScene {
   editing: string | undefined;
   /** Snap shapes: die Form, zu der der gehaltene Strich beim Loslassen wird (Vorschau). */
   snap: { kind: "line" | "rect" | "oval"; from: Point; to: Point; bounds: Rect } | undefined;
+  /** Schon unter dem Radierer: in `objects` fehlen sie, in `byID` stehen sie bis zum Loslassen. */
+  erasing: ReadonlySet<string> | undefined;
   background: BoardBackground;
   previewScroll: ReadonlyMap<string, number>;
 }
@@ -627,12 +633,12 @@ export class BoardController {
     if (locked) this.select([]);
     return true;
   }
-  /** Seitenkarte ablegen (Auswahl über die Werkzeugleiste). `title`: Stand jetzt, für Suche und Geräte ohne Titel-Liste. */
-  addPage(pageID: string, title: string, at?: Point): string | undefined {
+  /** Seitenkarte ablegen (Auswahl über die Werkzeugleiste). `title`: Stand jetzt, für Suche und Geräte ohne Titel-Liste. `full: false`: als kleine Karte. */
+  addPage(pageID: string, title: string, at?: Point, full = true): string | undefined {
     if (this.readOnly) return undefined;
     const c = at ?? screenToWorld(this.camera, { x: this.viewport.w / 2, y: this.viewport.h / 2 });
-    const id = this.newID();
-    if (!this.session.add([{ id, kind: "page", z: frontZs(this.session.objects, 1)[0]!, x: Math.round(c.x - PAGE_FULL.w / 2), y: Math.round(c.y - PAGE_FULL.h / 2), ...PAGE_FULL, rot: 0, ref: pageID, text: title || "Untitled", style: { full: true } }])) return undefined;
+    const id = this.newID(), size = full ? PAGE_FULL : PAGE_CARD;
+    if (!this.session.add([{ id, kind: "page", z: frontZs(this.session.objects, 1)[0]!, x: Math.round(c.x - size.w / 2), y: Math.round(c.y - size.h / 2), ...size, rot: 0, ref: pageID, text: title || "Untitled", style: { full } }])) return undefined;
     this.tool = "select";
     this.select([id]);
     return id;
@@ -869,7 +875,7 @@ export class BoardController {
       if (o && isShape(o) && !this.readOnly) { this.gesture = { kind: "connect", from: o.id, to: world, target: undefined }; this.changed(); }
       return;
     }
-    const handle = this.handleAt(p);
+    const handle = e.grab ? undefined : this.handleAt(p);
     if (handle) {
       const from = selectionBounds(this.session.objects, this.selection)!;
       const start = new Map<string, Rect>();
@@ -877,8 +883,9 @@ export class BoardController {
       this.gesture = { kind: "resize", world, handle, from, start };
       return;
     }
-    const hit = this.pick(world, 2 / this.camera.zoom);
-    if (hit && !e.shift && !e.alt && this.toggleTaskAt(hit, world)) return;
+    const held = e.grab ? [...this.selection][0] : undefined;
+    const hit = held ?? this.pick(world, 2 / this.camera.zoom) ?? (e.reach ? this.pick(world, e.reach / this.camera.zoom) : undefined);
+    if (hit && !held && !e.shift && !e.alt && this.toggleTaskAt(hit, world)) return;
     this.gesture = { kind: "press", start: p, world, hit, wasSelected: hit !== undefined && this.selection.has(hit), shift: e.shift === true, alt: e.alt === true };
     if (hit && !this.selection.has(hit)) this.select(e.shift ? [...this.selection, hit] : [hit]);
     else if (this.focused) { this.focused = undefined; this.changed(); }
@@ -1247,6 +1254,7 @@ export class BoardController {
       editing: this.editing?.id,
       background: this.session.background,
       previewScroll: this.previewScroll,
+      erasing: erased,
       snap: g?.kind === "ink" && g.snap ? { ...g.snap, from: g.points[0]!, to: g.points[g.points.length - 1]! } : undefined,
     };
     this.sceneCache = { key, scene };

@@ -40,6 +40,7 @@ import { TodoRing } from "../components/TodoRing.js";
 import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
 import { NativeGone } from "../mobile/NativeGone.js";
 import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
+import { NativeBoard } from "../mobile/NativeBoard.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { IMPORTING, noteDeed, pageNotes, restoredText, type PageStanding } from "../mobile/pageNotes.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
@@ -360,6 +361,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     else if (deed === "undo") { setRestored(undefined); void client.command({ op: "undo" }); }
     else if (deed === "dismiss") setRestored(undefined);
   };
+  // Ein gesperrtes Board zeigt iOS auch, dort lässt es sich nur ansehen. Was nur das Web zeigen kann, meldet NativeBoard selbst.
+  const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !assigning && !job && !restored && !talkRequest && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
@@ -374,6 +377,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     body = <GuestGone pageID={pageID} known={goneTitle !== undefined} home={homeThere ? { title: state.titles.get(home) ?? "", open: () => onOpenPage(home) } : undefined} />;
   }
   else if (!page) body = <><p className="t-desc">This page was deleted.</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="This page was deleted" text="The link leads to a page that is no longer in this workspace." /> : null}</>;
+  else if (nativeBoard) body = <NativeBoard key={pageID} store={store} pageID={pageID} title={title || "Untitled"} readOnly={readOnly} titles={state.titles} onOpenPage={(id) => onOpenPage(id)} onWeb={() => setPlain(pageID)} />;
   else if (board) {
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
     // BSD-266: Dateien auf dem Board liegen im selben Dateispeicher wie Bilder im Editor (nur die Adresse im Record).

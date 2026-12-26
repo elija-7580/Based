@@ -208,7 +208,7 @@ export function inkOutline(points: readonly InkPoint[], width: number, sim: bool
 
 // Umriss je Strich einmal rechnen: die Bytes eines Strichs ändern sich nie (ein geänderter Strich hat neue Bytes).
 const outlineCache = new WeakMap<Uint8Array, Map<string, number[]>>();
-function cachedOutline(bytes: Uint8Array, width: number, sim: boolean): number[] {
+export function cachedOutline(bytes: Uint8Array, width: number, sim: boolean): number[] {
   let per = outlineCache.get(bytes);
   if (!per) outlineCache.set(bytes, (per = new Map()));
   const key = `${width}|${sim ? 1 : 0}`;
@@ -273,7 +273,7 @@ export function drawLiveInk(ctx: Ctx, live: LiveInk, theme: BoardTheme, camera: 
 }
 
 /** Füllfarbe eines Objekts in der Fernsicht (ohne Rundung, Rand und Text). */
-function farFill(theme: BoardTheme, o: WBShape): string {
+export function farFill(theme: BoardTheme, o: WBShape): string {
   if (o.kind === "note") return theme.notes[String(o.style?.color ?? "blue")] || theme.raised;
   if (o.kind === "frame") return theme.raised;
   if (o.kind === "file" && o.style?.view === "pdf") return "white";
@@ -346,7 +346,7 @@ function drawTextPreview(ctx: Ctx, theme: BoardTheme, o: WBShape, preview: TextP
   ctx.restore();
 }
 
-function drawShape(ctx: Ctx, theme: BoardTheme, o: WBShape, zoom: number, editing = false, images?: BoardImages, dpr = 1, scroll = 0) {
+export function drawShape(ctx: Ctx, theme: BoardTheme, o: WBShape, zoom: number, editing = false, images?: BoardImages, dpr = 1, scroll = 0) {
   const res = resourcesOf(images);
   // Fernsicht: ein Objekt, das auf dem Bildschirm nur wenige px groß ist, wird ein Rechteck – bei Tausenden
   // sichtbaren Objekten (weit herausgezoomt) kostet sonst jeder Pfad mit Rundung und Rand.
@@ -517,7 +517,7 @@ function drawShape(ctx: Ctx, theme: BoardTheme, o: WBShape, zoom: number, editin
   if (o.rot) ctx.restore();
 }
 
-function drawConnector(ctx: Ctx, theme: BoardTheme, c: WBConnector, byID: ReadonlyMap<string, WBObject>, zoom: number, editing = false) {
+export function drawConnector(ctx: Ctx, theme: BoardTheme, c: WBConnector, byID: ReadonlyMap<string, WBObject>, zoom: number, editing = false) {
   const p = connectorPoints(c, byID);
   if (!p) return;
   const { from, to } = p;

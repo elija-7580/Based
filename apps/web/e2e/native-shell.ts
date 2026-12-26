@@ -33,6 +33,14 @@ export async function installShell(page: Page) {
         const p = m.model as unknown as { page: string; chat: string; order: string[]; set: { id: string }[] }, old = (shell.parts["turns"] as unknown as { all: { id: string }[] } | undefined)?.all ?? [];
         shell.parts["turns"] = { page: p.page, chat: p.chat, all: p.order.map((id) => p.set.find((t) => t.id === id) ?? old.find((t) => t.id === id)!) };
         (shell as unknown as { turnsSent: string[][] }).turnsSent = [...(shell as unknown as { turnsSent?: string[][] }).turnsSent ?? [], p.set.map((t) => t.id)];
+      } else if (m.op === "part" && m.part === "objects") {
+        // Ein Board kommt in Stücken: was neu oder anders ist und was fehlt; ohne `ops` nur verschoben (mobile/boardFeed.ts).
+        const p = m.model as unknown as { first?: true; more?: true; background?: string; over: unknown; gone: string[]; set: { id: string; z: string; ops?: unknown[] }[] }, old = p.first ? undefined : shell.parts["objects"] as unknown as { all: typeof p.set; background: string } | undefined;
+        const all = new Map((old?.all ?? []).map((o) => [o.id, o]));
+        for (const id of p.gone) all.delete(id);
+        for (const o of p.set) all.set(o.id, { ...all.get(o.id), ...o });
+        shell.parts["objects"] = { all: [...all.values()].sort((a, b) => (a.z < b.z ? -1 : 1)), over: p.over, background: p.background ?? old?.background, whole: !p.more } as unknown as Part;
+        (shell as unknown as { objectsSent: string[][] }).objectsSent = [...(shell as unknown as { objectsSent?: string[][] }).objectsSent ?? [], p.set.map((o) => o.id)];
       } else if (m.op === "part") shell.parts[m.part!] = m.model ?? null;
       return m.op === "menu" ? -1 : true;
     } } } };

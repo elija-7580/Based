@@ -15,6 +15,7 @@ import type { NativeForm } from "./nativeForm.js";
 import type { NativeChart, NativeDashboard, NativeMap, NativeQuestions } from "./nativeViews.js";
 import type { PanelView } from "./nativeMirror.js";
 import type { NativeStart } from "./nativeStart.js";
+import type { NativeBoardModel } from "./NativeBoard.js";
 import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
@@ -210,6 +211,8 @@ export interface NativeParts {
   /** Der erste Start und die Tour (nativeStart.ts), über allem anderen. */
   start: NativeStart;
   talk: { page: string; items: NativePost[]; quick: NativeChoice[]; /** Darf man schreiben? */ writable?: true; assign?: true; busy?: true; error?: string; focus?: string };
+  /** Whiteboard-Seite (NativeBoard.tsx). Was auf der Fläche liegt, kommt als `objects` in Stücken (boardFeed.ts). */
+  board: NativeBoardModel;
 }
 /** Eine Eigenschaft: ein SystemField (packages/database-ui) mit Zeichen und Tastatur. */
 export type NativeProperty = Omit<SystemField, "type"> & { symbol: string; keys?: "number" | "url" | "email" | "phone" };
@@ -228,7 +231,7 @@ export const NATIVE_TAP = "based:native-tap";
 
 const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object }>();
 /** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
-export const sendPart = (part: NativePart | "text" | "turns" | "net", model: unknown, failed?: () => void) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => failed?.()); };
+export const sendPart = (part: NativePart | "text" | "turns" | "net" | "objects", model: unknown, failed?: () => void) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => failed?.()); };
 
 function install() {
   const shell = window as Shell;

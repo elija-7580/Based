@@ -467,10 +467,13 @@ Elija, 25. 12. 2026: „Die gesamte iPhone App gehört in Swift ui gebaut“. In
 SwiftUI den ersten Start mit seiner Tour, Home, Inbox, Freigaben, Fragen, Suche, Tasks, Library, den Graph, Datenbanken in
 jeder Ansicht (eine Tabelle steht am Telefon als Liste, auf Wunsch als Tabelle), Seiten mit allem, was in ihnen steht, die
 Zeilen der Datenbanken, Kalender, Mail und Chat, alle übrigen Bereiche und die Dialoge (abgelesen, siehe oben).
-Noch Web: Seiten mit einem Meeting, Whiteboards, Seiten im Papierkorb, gesperrte und geteilte Seiten für Gäste, das
+Dazu Seiten, die man nur lesen darf (Papierkorb, gesperrt, geteilt), Besprechungen, die Schnellnotiz und Whiteboards.
+Noch Web: Whiteboards mit ganzen Seitenkarten (auch jedes Board mit Unterseiten), mit HTML-, Video- oder Audio-Vorschau
+oder mit einem Objekt, das diese Version nicht lesen kann (dann zeichnet das Web das ganze Board, nie einen Teil), das
 Einrichten von Formular, Dashboard und Knopf („Edit form“ unter „View options“; „Done“ oder Zurück führt zurück),
-Mailentwürfe mit Bildern, Tabellen oder fremdem HTML, die Schnellnotiz, der Import aus Notion, Terminal und
-Artefakt-Vorschau. Am iPad bleibt der erste Start Web.
+Mailentwürfe mit Bildern, Tabellen oder fremdem HTML, der Import aus Notion, das Terminal, das laufende Gespräch eines
+Projekts und der Inhalt eines Artefakts in seinem abgeschirmten Rahmen. Am iPad bleibt der erste Start Web.
+Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst ändert sich davon nicht.
 
 | Was | Element von iOS |
 |---|---|
@@ -494,6 +497,14 @@ Artefakt-Vorschau. Am iPad bleibt der erste Start Web.
 | Freigabe bei sehr großer Schrift | Über „Deny“ und „Allow“ steht noch einmal, worum es geht; der Kopf der Karte ist dann weggerollt |
 | Freigabe im Gespräch | Die Karte ersetzt ihren Schritt; geöffnet zeigt die Antwort weiter alle Schritte |
 | Rückfragen eines Agenten im Gespräch | unter seiner Antwort (`RequestCards`), Regeln wie im Web („Rückfragen im Chat“): Beantwortetes je Ergebnis eine Zeile, Seiten für den Papierkorb als eine Karte mit Haken und Knöpfen, die zählen, alles andere je eine Freigabekarte, ab der fünften hinter „Show … more requests“ |
+| Hinweis über einer Seite | `PageNotes`, beschrieben von `mobile/pageNotes.ts`: zwischen Titel und Text, Grund `Palette.well`, Radius 20. Sagt, warum man nur lesen kann (Papierkorb, Sperre, Import, geteilt, wiederhergestellt), und zeigt nur, was man gerade darf. Endgültiges fragt über die Rückfrage von iOS |
+| Leiste um ein Artefakt | `NativeArtifactBar`: Name, Schließen und höchstens zwei Zeichen neben „More“; Versionen und andere Artefakte als Blatt |
+| Leerer Schirm mit Weg weiter | `NativeGone` mit `action`: ein Satz, was fehlt, und genau ein Knopf („Try again“, „Choose context…“, „Open Based“) |
+| Besprechung | `PageMeeting`: Karte auf `Palette.well`, Radius 12, mit Titel (Tipp benennt um), Status mit Punkt und Uhr, Knöpfen als Kapseln (36 pt, Tippfläche 44, höchstens einer blau), Reitern (`TabLine`) und Sprechern als Marken. Notizen und Zusammenfassung sind Text der Seite |
+| Transkript | je Absatz der Name in Sprecherfarbe, die Zeit in `Palette.quiet`, die laufende Stelle auf `Palette.well`; ein Tipp spielt ab dort |
+| Schnelle Notiz | Blatt mit Textfeld, Anhang und „Record a voice note“ (`noteForm.ts`); „Save“ erst mit Text oder Datei, Wegwischen behält den Entwurf |
+| Datei anhängen in einem Blatt | `FormAttach` (Art `attach`): Zeile mit Büroklammer, Menü „Take photo“, „Photos“, „Files“; beim Laden ein Ring, ein Fehler rot darunter |
+| Whiteboard | Zeichenfläche in `UIScrollView` (`BoardField`): das Web liefert die Zeichenschritte je Objekt, iOS malt nur den sichtbaren Teil. Strich, Auswahl, Griffe und Lasso sind `CAShapeLayer`; der Strich steht sofort da, bis der gespeicherte ihn ersetzt. Text in `UITextView` in Schrift und Farbe des Objekts. Werkzeuge in einer Leiste unten, Tasten ab 44 pt |
 | Datum einer Zeile | Blatt mit Today, Tomorrow, Next week, No date und `DatePicker` (graphical); ein Tipp setzt und schließt |
 | Status, Priority, Repeat | Untermenüs im `contextMenu` der Zeile |
 | Board | Spalten nebeneinander auf `phone-panel-well` (Radius 20), rund 82 % breit, die nächste schaut herein; Karten auf `phone-card` (Radius 14), Titel zweizeilig. Karte halten und ziehen: andere Spalte oder andere Stelle; halten ohne Ziehen: ihr Menü. „+“ im Kopf der Spalte legt dort an |

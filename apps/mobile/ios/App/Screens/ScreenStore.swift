@@ -137,7 +137,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, asked, panel, graph, net, start }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, asked, panel, graph, net, start, board, objects }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -172,6 +172,8 @@ final class ScreenStore {
     private(set) var panels: [String: PanelModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
     @ObservationIgnored private var docs: [String: PageDoc] = [:]
+    /// Whiteboards, by page. Their surface asks them itself, only the bars belong to SwiftUI.
+    @ObservationIgnored private var boards: [String: BoardDoc] = [:]
     /// The list the workspace is showing.
     @ObservationIgnored private var page = ""
     /// The first start and its tour, above everything else. The steps stay readable while one slides away.
@@ -222,6 +224,11 @@ final class ScreenStore {
         case .panel: if let next = read(PanelModel.self) { panels[next.page] = next } else { return empty }
         case .graph: if let next = read(GraphModel.self) { graph = next } else { return empty }
         case .net: if let next = GraphNet(value) { net = next } else { return empty }
+        case .board: if let next = read(BoardModel.self) { board(next.page).take(next) } else { return empty }
+        case .objects:
+            // By hand: a stroke has thousands of numbers, and none of them needs a type of its own.
+            guard let patch = value as? [String: Any], let page = patch["page"] as? String else { return empty }
+            return board(page).take(patch)
         case .start:
             let next = read(StartModel.self).flatMap { model in model.steps.contains(where: { $0.id == model.at }) ? model : nil }
             for step in next?.steps ?? [] where startSteps[step.id] != step { startSteps[step.id] = step }
@@ -250,6 +257,13 @@ final class ScreenStore {
         return made
     }
 
+    func board(_ page: String) -> BoardDoc {
+        if let held = boards[page] { return held }
+        let made = BoardDoc(id: page)
+        boards[page] = made
+        return made
+    }
+
     /// `screen` is a list, a page or a conversation: "list:…", "page:…", "thread:…", "chat:…".
     func forget(_ screen: String) {
         guard let colon = screen.firstIndex(of: ":") else { return }
@@ -264,6 +278,8 @@ final class ScreenStore {
             turns.clear()
             asked = [:]
         case "panel": panels[id] = nil
+        // A stroke nobody has answered yet waits here for its board.
+        case "board": if boards[id]?.strokes.isEmpty == true { boards[id] = nil }
         default: lists[id] = nil
         }
     }

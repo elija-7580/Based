@@ -38,6 +38,18 @@ export type { BoardEmbed, BoardViewProps } from "./whiteboard/BoardView.js";
 export { BOARD_TOOLS, BoardController, describeObject, minimapTransform } from "./whiteboard/controller.js";
 export type { BoardScene, BoardTool } from "./whiteboard/controller.js";
 export { BoardSession } from "./whiteboard/session.js";
+// Für die Hülle, die das Board selbst zeichnet (apps/web/src/mobile/NativeBoard.tsx).
+export { FILL_COLORS, isEditTool, PEN_COLORS, PEN_WIDTHS, HIGHLIGHT_WIDTHS, SNAP_HOLD_MS, STROKE_COLORS } from "./whiteboard/controller.js";
+export type { BoardEdit, ColorRow } from "./whiteboard/controller.js";
+export { boardInks, connectorOps, farOf, namedTheme, PDF_SOURCE, shapeOps, shellFonts, type BoardFar, type BoardOp, type BoardWords } from "./whiteboard/ops.js";
+export { readBoardTheme, type BoardTheme } from "./whiteboard/render.js";
+export { boardTaskAt, boardTextHeight } from "./whiteboard/markdown.js";
+export { BoardTextCache } from "./whiteboard/texts.js";
+export { BoardPdfCache } from "./whiteboard/pdf.js";
+export {
+  boardCameras, COLOR_NAMES, EDIT_TYPE, highlightPalette, isEmbed, LINE_SHAPES, loadPresets, PRESETS_MAX, readBoardFiles, ROW_LABEL, samePreset, saveBoardFile, storePresets, WIDTH_NAMES,
+  type InkPreset,
+} from "./whiteboard/surface.js";
 
 export { liveStatus, MEETING_BREADCRUMBS, RecordingBlock, RecordingControls } from "./blocks/meeting.js";
 export { htmlPreviewDoc, htmlThemeAt } from "./blocks/htmlPreview.js";

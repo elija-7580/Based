@@ -75,6 +75,11 @@ const OPTIONS = "M4 7h16M7 12h10M10 17h4";
 const FIND_HERE = "M4 6h16M4 12h5M4 18h5M15.5 10a4.25 4.25 0 1 0 0 8.5 4.25 4.25 0 0 0 0-8.5zM21 20l-2.5-2.5";
 /** Eine Zeile darunter, eine Spalte rechts daneben: die Zelle, in der man steht, und ein Plus an der Seite. */
 const ROW_BELOW = "M4 4h16v7H4zM12 15v6M9 18h6", COLUMN_RIGHT = "M4 4h7v16H4zM15 12h6M18 9v6";
+/** Eine Seite dazu: das Blatt mit einem Plus an der freien Ecke. */
+const PAGE_PLUS = "M12 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5h7l4 4V12M14 3.5V8h4M18 15v6M15 18h6";
+/** Werkzeuge der Whiteboards: Ihre Zeichen stehen beim Editor (packages/editor/src/blocks/icons.tsx). */
+const BOARD = { "cursorarrow": "Select", "hand.draw": "Hand", "pencil.tip": "Pen", "highlighter": "Highlighter", "eraser": "Eraser", "lasso": "Lasso", "character.textbox": "Text", "note": "Note", "square.on.circle": "Shape",
+  "arrow.up.right": "Connector", "rectangle.dashed": "Frame", "arrow.uturn.left": "Undo", "arrow.uturn.right": "Redo" };
 /** Gefüllt, wo man gerade ist: dieselbe Auswahl und derselbe Ausschnitt wie in der Leiste (phone/PhoneBar.tsx). */
 const CUTS = { "house": "homeDoor", "checkmark.circle": "tasksCheck", "calendar": "calendarRule", "envelope": "mailFlap" };
 
@@ -82,7 +87,9 @@ export function signs() {
   const icons = Object.fromEntries([...read("apps/web/src/icons.tsx").matchAll(/^ {2}(\w+): "(M[^"]+)",/gm)].map(([, name, d]) => [name, d]));
   const names = Object.fromEntries([...read("apps/web/src/mobile/systemSymbols.ts").split("const VERB")[0].matchAll(/(\w+): "([a-z0-9.]+)"/g)].reverse().map(([, name, symbol]) => [symbol, name]));
   const all = { ...names, ...MORE };
-  const lines = [...Object.entries(all).filter(([, name]) => icons[name]).map(([symbol, name]) => [symbol, icons[name]]), ["line.3.horizontal.decrease", OPTIONS], ["text.magnifyingglass", FIND_HERE],
+  const drawn = Object.fromEntries([...read("packages/editor/src/blocks/icons.tsx").matchAll(/^ {2}(board\w+|moveDown): "(M[^"]+)",/gm)].map(([, name, d]) => [name, d]));
+  const board = [...Object.entries(BOARD).map(([symbol, name]) => [symbol, drawn["board" + name]]), ["arrow.down", drawn.moveDown], ["doc.badge.plus", PAGE_PLUS]];
+  const lines = [...board, ...Object.entries(all).filter(([, name]) => icons[name]).map(([symbol, name]) => [symbol, icons[name]]), ["line.3.horizontal.decrease", OPTIONS], ["text.magnifyingglass", FIND_HERE],
     ["table.row.below", ROW_BELOW], ["table.column.right", COLUMN_RIGHT]].sort(([a], [b]) => a < b ? -1 : 1);
   return HEAD + `
 /// The signs of Based by the name iOS has for them: 24 by 24, drawn with a round line of 2 (apps/web/src/icons.tsx).
