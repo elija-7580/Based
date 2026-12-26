@@ -15,7 +15,7 @@ import { expectEditable, focusEditorEnd } from "./editor-helpers.js";
 // mit Meeting notes (Elija 17.11.), ohne Ask AI; Meeting-Block ohne Reiter „Summary“; jeweils ohne Überlauf und sich überdeckenden Text, Fotos 1280 × 820 hell/dunkel.
 
 const BETA = process.env.BASED_CHANNEL === "beta";
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = "test-results/screens/";
 
 test.skip(!BETA, "nur mit BASED_CHANNEL=beta (Beta-Build)");
 

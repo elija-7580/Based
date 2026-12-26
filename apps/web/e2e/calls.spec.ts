@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 // Bereich „Calls“ (Elija 11.12.2026): Liste der Aufnahmen nach Datum mit Suche in Titeln und Transkripten, Seite einer
 // Aufnahme mit Zusammenfassung und Transkript, Umbenennen, Löschen mit Undo – mit Testdaten (calls → seed), ohne Netz.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-calls-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-calls-<zustand>-<theme>-<breite>.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 
@@ -28,7 +28,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-calls-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-calls-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize(SIZES[0]!);
 }

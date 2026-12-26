@@ -86,7 +86,7 @@ test("Inline-Datenbanken in Spalten: nichts ragt in die Nachbarspalte, lange Tit
       await expect.poll(() => page.evaluate(() => document.documentElement.dataset.theme)).toBe(theme);
       await row.hover();
       await page.waitForTimeout(400);
-      await page.screenshot({ path: `../../docs/design/screens/web-db-columns-1280x820-${theme}.png` });
+      await page.screenshot({ path: `test-results/screens/web-db-columns-1280x820-${theme}.png` });
     }
   }
 });

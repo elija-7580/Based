@@ -11,7 +11,7 @@ import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
-import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
+import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
@@ -23,7 +23,7 @@ import { EmbeddedPage } from "../components/Embedded.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
 import { startPage } from "../shell/storage.js";
-import { openPageWindow } from "../desktop.js";
+import { hasAddressBar, openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
 import { BoardView, ExportDialog, MoveDialog, VersionHistory } from "../components/viewParts.js";
 import { CoverPicker, PageCoverBand, uploadPageIcon, useImageURL } from "../components/PageCover.js";
@@ -409,12 +409,14 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   } else {
     const Editor = slots.PageEditor;
     const Activity = page?.parent.startsWith("d:") ? slots.RowActivity : undefined;
-    body = (
-      <>
-        {Editor
+    const RunBody = page?.parent === "d:" + WORKSPACE_RUNS_DATABASE_ID ? slots.RunBody : undefined;
+    const text = Editor
           ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock}
             {...(discussed ? { comments: talk?.threads, onOpenComments, ...(talk?.canComment ? { onComment } : {}) } : {})} />
-          : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />}
+          : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />;
+    body = (
+      <>
+        {RunBody ? <RunBody rowID={pageID} readOnly={readOnly} onOpenPage={onOpenPage}>{text}</RunBody> : text}
         {Activity ? <Activity focusPost={focusBlock} key={pageID} rowID={pageID} readOnly={readOnly} /> : null}
       </>
     );
@@ -837,7 +839,7 @@ function pageCommands(actions: PageActions | undefined) {
     // Am Telefon steht „Share“ hier statt im Kopf, und die Seiten rundherum gibt es nur auf Wunsch.
     if (actions.share) commands.push({ label: "Share…", icon: "teamspace", run: actions.share });
     if (actions.tree) commands.push({ label: "Pages around this one", icon: "sidebar", run: actions.tree });
-    commands.push({ label: "Copy link", icon: "link", run: actions.copyLink });
+    commands.push({ label: "Copy link", icon: "link", run: actions.copyLink, ...(hasAddressBar() ? {} : { keys: "Mod+L" }) });
     if (actions.openWindow) commands.push({ label: "Open in new window", icon: "expand", run: actions.openWindow });
     if (!actions.board) commands.push({ label: "Find in page", icon: "search", run: actions.find, keys: "Mod+F" });
     if (actions.assign) commands.push({ label: "Assign to agent…", icon: "agent", run: actions.assign });

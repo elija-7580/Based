@@ -150,6 +150,7 @@ export class SharedAccounts {
     if (grant.auth === "oauth" && !grant.oauth.tokens?.access_token) throw new SharedAccountError("Sign in first.", 400);
     const kept = url === DRIVE_MCP_URL ? access ?? this.data.connections.find((r) => r.id === id && r.url === url)?.access : undefined;
     const row: ConnectionRow = { ...(kept ? { access: kept } : {}), id, url, auth: grant.auth, sealed: this.seal(`mcp:${id}:${url}`, grant), savedAt: this.now(), ...(grant.auth === "google" ? { google: { accountID: grant.accountID, service: grant.service } } : {}) };
+    this.proposals.delete(id);
     this.data.connections = [...this.data.connections.filter((r) => r.id !== id), row];
     this.save();
     return info(row);

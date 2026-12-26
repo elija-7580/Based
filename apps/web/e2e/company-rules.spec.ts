@@ -16,7 +16,7 @@ const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
 const TOKEN = "e2e-company-token-0123456789abcdef";
 const LOGIN = "owner@example.org";
 const PASSWORD = "correct horse battery";
-const screens = fileURLToPath(new URL("../../../docs/design/screens", import.meta.url));
+const screens = fileURLToPath(new URL("../test-results/screens", import.meta.url));
 let server: ChildProcess, clock: ServerClock;
 let dataDir: string;
 let serverURL: string;
@@ -45,7 +45,7 @@ const SIZES = [[1280, 820], [900, 600], [1728, 1000]] as const;
 
 /**
  * Drei Größen, hell und dunkel (docs/quality/checklist.md): nichts ragt waagrecht aus dem Fenster. Mit
- * BASED_SCREENSHOTS=1 schreibt Chromium dazu die Bildschirmfotos nach docs/design/screens.
+ * BASED_SCREENSHOTS=1 schreibt Chromium dazu die Bildschirmfotos nach test-results/screens.
  */
 async function shots(page: Page, name: string, browserName: string, themes: readonly ("light" | "dark")[] = ["light", "dark"]) {
   for (const theme of themes) {

@@ -23,7 +23,7 @@ export function notionLink(raw: string) {
 const uuid = (v: unknown) => notionUUID(str(v)) ?? notionLink(str(v));
 export interface NotionHit { id: string; title: string; icon: string; database: boolean }
 export interface NotionPage extends NotionHit {
-  properties: Data; content: string; source?: string; titleKey?: string;
+  properties: Data; content: string; source?: string; titleKey?: string; editable: string[];
   version: string; loaded: number; unsupported: string[];
 }
 export type NotionChange =
@@ -41,21 +41,24 @@ function hit(o: Data): NotionHit | undefined {
 const tag = (text: string, name: string) => new RegExp("<"+name+"(?:\\s[^>]*)?>([\\s\\S]*?)</"+name+">","i").exec(text)?.[1]?.trim();
 export function parseNotionPage(data: Data, id: string): NotionPage {
   const text = str(data.text);
-  const props = tag(text,"properties");
+  const header = text.split(/<content(?:\s[^>]*)?>/i, 1)[0]!;
+  const props = tag(header,"properties");
   const properties = props ? unpack(props) : record(data.properties);
   const content = tag(text,"content") ?? str(data.content);
-  const source = uuid(data.data_source_id) ?? uuid(/collection:\/\/([a-f0-9-]{32,36})/i.exec(text)?.[1]);
-  const schema = record(unpack(tag(text,"data-source-state") ?? "{}").schema);
+  const source = uuid(data.data_source_id) ?? uuid(/collection:\/\/([a-f0-9-]{32,36})/i.exec(header)?.[1]);
+  const schema = record(unpack(tag(header,"data-source-state") ?? "{}").schema ?? data.schema);
+  const editable = Object.keys(schema).filter(k => ["title","rich_text","number"].includes(str(record(schema[k]).type)));
+  if (!source && !Object.keys(schema).length && typeof properties.title === "string") editable.push("title");
   const titleKey = Object.keys(schema).find(k => record(schema[k]).type === "title") ?? str(data.title_property);
-  const database = data.type === "database" || data.object === "database" || /<database[\s>]/.test(text);
+  const database = data.type === "database" || data.object === "database" || record(data.metadata).type === "database" || /<database[\s>]/.test(header);
   if (!text && !Object.hasOwn(data,"content") && !database && !data.properties) throw new Error("Notion did not return this page. Check its permissions.");
   const unsupported = new Set(Array.from(content.matchAll(/<([a-z][\w-]*)\b[^>]*>/gi), m=>m[1]!));
   if (text && !database && !props && !tag(text,"content")) unsupported.add("Page format");
   const meta = hit({ ...data, id, properties })!;
   const title = meta.title === "Untitled" ? str(properties.Name) || /<page[^>]*title="([^"]+)"/.exec(text)?.[1] || meta.title : meta.title;
   // Fetch adds a wall-clock preamble. Only the actual revision and user data participate.
-  const version = JSON.stringify([data.last_edited_time ?? data.version, title,properties,content,source,tag(text,"data-source-state")]);
-  return { ...meta,title,database,properties,content,version,loaded:Date.now(),unsupported:[...unsupported], ...(source && { source }), ...(titleKey && { titleKey }) };
+  const version = JSON.stringify([data.last_edited_time ?? data.version, title,properties,content,source,schema,editable]);
+  return { ...meta,title,database,properties,content,version,editable,loaded:Date.now(),unsupported:[...unsupported], ...(source && { source }), ...(titleKey && { titleKey }) };
 }
 
 type Client = Pick<McpConnection,"tools" | "call" | "status">;
@@ -141,7 +144,7 @@ export class LiveNotion {
   }
   async search(query: string, signal?: AbortSignal) {
     const direct = notionLink(query);
-    if (direct) return [await this.fetch(direct,signal)];
+    if (direct) return [await this.fetch(direct,signal,false)];
     if (query.trim().length<2) return [];
     const data = await this.invoke("search",{query,query_type:"internal",page_size:8,max_highlight_length:0},signal);
     const list = data.results ?? data.pages;
@@ -150,10 +153,17 @@ export class LiveNotion {
       return h && (!o.type || ["page","database"].includes(str(o.type))) ? [h] : [];
     }).slice(0,8) : [];
   }
-  async fetch(id: string, signal?: AbortSignal) {
+  async fetch(id: string, signal?: AbortSignal, includeSchema = true) {
     const key = notionUUID(id);
     if (!key) throw new Error("Check the Notion address.");
-    return parseNotionPage(await this.invoke("fetch",{id:key},signal),key);
+    const data = await this.invoke("fetch",{id:key},signal);
+    const page = parseNotionPage(data,key);
+    if (!includeSchema || page.database || !page.source || page.editable.length || !Object.keys(page.properties).length) return page;
+    // Only allow existing scalar fields. A new select option would change the schema.
+    const parent = await this.invoke("fetch",{id:"collection://" + page.source},signal).catch(() => undefined);
+    if (!parent || signal?.aborted) return page;
+    const schema = unpack(tag(str(parent.text),"data-source-state") ?? "{}").schema ?? parent.schema;
+    return schema ? parseNotionPage({...data,schema},key) : page;
   }
   async rows(page: NotionPage, cursor?: string, signal?: AbortSignal) {
     if (!page.source) throw new Error("Open in Notion to see this data source.");
@@ -171,12 +181,12 @@ export class LiveNotion {
     let args: JSONValue, name = "update-page";
     if (change.kind==="text") {
       const {before,after} = change;
-      if (!before || !after.trim() || before===after || page.content.split(before).length!==2 || /[<>]/.test(before+after)) throw new Error("Choose one unique passage of plain text and a non-empty replacement.");
+      if (page.database || !before || !after.trim() || before===after || page.content.split(before).length!==2 || /[<>]/.test(before+after)) throw new Error("Choose one unique passage of plain text and a non-empty replacement.");
       args = {page_id:id,command:"update_content",content_updates:[{old_str:before,new_str:after,replace_all_matches:false}],allow_deleting_content:false};
     } else if (change.kind==="property") {
       const { key,value } = change;
       const old = page.properties[key];
-      if (/[<>]/.test(String(value)) || page.database || !Object.hasOwn(page.properties,key) || /^(url|id|constructor|__proto__|prototype|date:|formula:)/i.test(key) ||
+      if (!page.editable.includes(key) || /[<>]/.test(String(value)) || page.database || !Object.hasOwn(page.properties,key) || /^(url|id|constructor|__proto__|prototype|date:|formula:)/i.test(key) ||
         typeof old!==typeof value || old===value || !String(value).trim() || (typeof value==="number" && !Number.isFinite(value))) throw new Error("Choose an existing text or number property and a new value.");
       args = {page_id:id,command:"update_properties",properties:{[key]:value}};
     } else {

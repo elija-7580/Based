@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { notionUUID, objectLink, parseMarkdown, type MdRun } from "@based/core";
 import { NotionConflict, notionDrafts, notionLink, type LiveNotion, type NotionChange, type NotionPage } from "@based/brain/mcp";
 import { BasedField, BasedButton, BasedTextArea } from "@based/ui/astryx";
+import { ObjectPicker } from "../components/ObjectPicker.js";
 import { openExternal } from "../desktop.js";
 import { sharedAccounts } from "../connections/shared.js";
 import { mcpRuntime } from "../chat/mcp.js";
@@ -107,7 +108,7 @@ function Edit({api,page,reload,remote,claim}:{api:LiveNotion;page:NotionPage;rel
     {error?<p role="alert">{error}</p>:null}
     {conflict?<><h3>Current version in Notion</h3><pre>{JSON.stringify(conflict.properties,null,2)}</pre><Document content={conflict.content}/><p>Original version below. Copy your draft before reloading.</p></>:null}
     <dl>{Object.entries(page.properties).map(([key,v])=><div key={key}><dt>{key}</dt><dd>{show(v)}{" "}
-      {!draft && api.has("update-page") && !page.database && (typeof v==="string" || typeof v==="number") && !/^(url|id|date:|formula:)/i.test(key)?
+      {!draft && api.has("update-page") && !page.database && page.editable.includes(key) && (typeof v==="string" || typeof v==="number") && !/^(url|id|date:|formula:)/i.test(key)?
         <BasedButton label={"Edit "+key} variant="ghost" onClick={()=>edit({kind:"property",key,value:v})}/>:null}</dd></div>)}</dl>
   </section>;
 }
@@ -124,6 +125,8 @@ export function NotionView({client,navigate,id}:ConnectionsScreenProps & {id:str
   const [error,fail]=useState("");
   const [identity,identify]=useState("");
   const [copied,copy]=useState(false);
+  const [picking,pick]=useState(false);
+  const [linked,link]=useState("");
   const [remote,proposals]=useState<Proposal[]>([]);
   const conn=rt.getState().connections.find(c=>c.data.catalogID==="notion"&&c.data.enabled);
   const shared=conn && sharedAccounts().find(conn)?.id;
@@ -145,7 +148,7 @@ export function NotionView({client,navigate,id}:ConnectionsScreenProps & {id:str
   },[api]);
   useEffect(()=>{
     const c=new AbortController();
-    showPage(undefined);fail("");found([]);
+    showPage(undefined);fail("");found([]);copy(false);pick(false);link("");
     if(!api)return;
     const run=async()=>{
       try{
@@ -171,6 +174,16 @@ export function NotionView({client,navigate,id}:ConnectionsScreenProps & {id:str
         <><h1>{page.icon} {page.title}</h1>
           <p className="t-desc">Live in Notion · Loaded {new Date(page.loaded).toLocaleString()}</p>
           <div className="notion-actions"><BasedButton label={copied?"Copied":"Copy Based link"} onClick={()=>void navigator.clipboard.writeText(objectLink({type:"notion",id})).then(()=>copy(true),()=>fail("Could not copy link."))}/>
+          <BasedButton label="Embed preview" onClick={()=>pick(true)}/>
+          {picking && <ObjectPicker client={client} types={["page","task","project"]} title="Embed preview in Based" subtitle={page.title}
+            action="Embed" testID="notion-embed" onClose={()=>pick(false)} onPick={async target=>{
+              pick(false);
+              const result = await client.linkObjects(target.id,"notion:"+page.id).catch(()=>undefined);
+              if (!result?.ok) return fail("Could not link that page, task or project.");
+              link(target.title);
+              window.dispatchEvent(new Event("based:relations-changed"));
+            }}/>}
+          {linked && <span role="status">Linked to {linked}</span>}
           {client.getState().outline?.nodes[id] && navigate?<BasedButton label="Open imported Based copy" onClick={()=>navigate({name:"page",id})}/>:null}</div>
           <Edit remote={remote} claim={claim} key={page.loaded} page={page} api={api} reload={()=>refresh(rev+1)}/>
           {page.unsupported.length?<p>Open in Notion to see {page.unsupported.join(", ")}.</p>:null}

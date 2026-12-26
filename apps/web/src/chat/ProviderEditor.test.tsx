@@ -10,7 +10,7 @@ import { KEY_NEEDS_HTTPS } from "./modelCatalog.js";
 
 vi.mock("@based/ui/astryx", async (original) => ({
   ...await original<object>(),
-  BasedButton: ({ label, disabled }: { label: string; disabled?: boolean }) => <button disabled={disabled}>{label}</button>,
+  BasedButton: ({ label, disabled, onClick }: { label: string; disabled?: boolean; onClick?: () => void }) => <button type="button" disabled={disabled} onClick={onClick}>{label}</button>,
   BasedField: ({ label, value, onChange, error }: { label: string; value: string; onChange: (v: string) => void; error?: string }) =>
     <label><input aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />{error}</label>,
 }));
@@ -44,5 +44,26 @@ it("says at the address why a key cannot go there, and blocks loading and saving
   set("API key", "sk-local");
   expect(document.body.textContent).not.toContain(KEY_NEEDS_HTTPS);
   expect(load().disabled).toBe(false);
+  flushSync(() => root.unmount());
+});
+
+it("„Remove key“ fragt, bevor der Schlüssel von diesem Gerät verschwindet", async () => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true; };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false; };
+  const config = new AiConfig({ storage: undefined, secrets: () => new SecretStore(memoryKV()) });
+  await config.setKey("anthropic", "sk-secret");
+  const root = createRoot(document.body.appendChild(document.createElement("main")));
+  flushSync(() => root.render(<ProviderEditor config={config} kind="anthropic" />));
+  const press = (where: ParentNode, label: string) => {
+    const b = [...where.querySelectorAll("button")].find((x) => x.textContent?.trim() === label);
+    if (!b) throw new Error("No button " + label);
+    flushSync(() => b.click());
+  };
+  press(document, "Remove key");
+  await vi.waitFor(() => expect(document.body.textContent).toContain("key?"));
+  expect(config.getState().hasKey.anthropic).toBe(true);
+  const dialog = await vi.waitFor(() => { const d = document.querySelector("[role=alertdialog], dialog, [role=dialog]"); if (!d) throw new Error("No dialog"); return d; });
+  press(dialog, "Remove key");
+  await vi.waitFor(() => expect(config.getState().hasKey.anthropic).toBe(false));
   flushSync(() => root.unmount());
 });

@@ -2590,7 +2590,8 @@ function TableBlock({ block: b }: { block: Block }) {
       <TableCell text={plainText(c)} label={`Row ${i + 1}, column ${j + 1}`} at={`${i}:${j}`}
         onFocus={() => setAt({ i, j, row: m.rows[i]?.id })} onText={(text) => setCell(i, j, text)} onKeyDown={(e) => cellKey(e, i, j)} />
     ) : plainText(c);
-    return m.header && i === 0 ? <th key={j}>{content}</th> : <td key={j}>{content}</td>;
+    const rowID = m.rows[i]?.id, color = cmd.tableCellColor(b.props, rowID ? store.blocks.get(rowID)?.props : undefined, j), look = color ? { className: "bx2-color-" + color } : {};
+    return m.header && i === 0 ? <th key={j} {...look}>{content}</th> : <td key={j} {...look}>{content}</td>;
   };
   return (
     <div className="bx2-embed bx2-table-wrap" data-embed="" contentEditable={false}>
