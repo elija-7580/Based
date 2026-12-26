@@ -7,7 +7,7 @@
 // Zeitpläne: in der App, solange sie offen ist; auf dem Server (BSD-243) mit eigenem Runner, wenn dort ein Modell eingerichtet ist.
 import { companyVerdict } from "./companyPolicy.js";
 import { canonicalEqual } from "@based/core";
-import type { ChatEngine, ToolPolicy } from "../engine.js";
+import type { ChatEngine, ChatRequest, ToolPolicy } from "../engine.js";
 import { runTurn } from "../engine.js";
 import type { StoredChatEvent } from "../events.js";
 import { historyFromEvents } from "../history.js";
@@ -26,6 +26,7 @@ import { MEMORIES_CALL } from "./approvalText.js";
 import { MEMORY_BATCH_MAX } from "../tools/brain-tools.js";
 import { fromMs, onAgentDevice, isRunFinished, isServerOwner, MAIN_AGENT_ID, toMs, type AgentData, type ProjectData, type Rec, type RunApproval, type RunData, type ScheduleData } from "./records.js";
 import type { NewRun, RunPatch } from "./store.js";
+import { FINISH_PROMPT, lacksResult, NO_RESULT, runPages } from "./runOutcome.js";
 
 
 const isMemories = (a: Pick<RunApproval, "callID" | "name">) => a.name === "remember" && a.callID.startsWith(MEMORIES_CALL);
@@ -141,7 +142,7 @@ export interface AgentRunnerOptions {
   };
 }
 
-export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Answer the request directly in the requested format. Use workspace tools only when needed, then report the result and affected pages. Stay within the task.";
+export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Answer the request directly in the requested format. Use workspace tools only when needed, then report the result and affected pages. Stay within the task. The user reads only your last message: make it the complete result, never an announcement of what you are about to do.";
 
 export class AgentRunner {
   private readonly owner: string;
@@ -577,36 +578,53 @@ export class AgentRunner {
       const request = { prompt, system: instructions, ...(history ? { history } : {}) };
       const capture = this.o.replays?.capture(runID, meter.engine, request);
       const active = capture?.engine ?? meter.engine;
-      const turn: ChatEngine = pause ? {
+      let finishing = false;
+      const turn: ChatEngine = {
         label: engine.label,
-        run: (request, signal) => active.run(request, AbortSignal.any([signal, pause.signal])),
-      } : active;
-      for await (const raw of runTurn(turn, request, abort.signal)) {
-        if (expired) return;
-        if (deferred && !abort.signal.aborted && (raw.type === "failed" || raw.type === "result")) break;
-        capture?.push(raw);
-        const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
-        events.push(e);
-        // Im Transkript steht, was wirklich ausgeführt wurde, nicht der abweichende Wortlaut des Modells.
-        if (e.type === "toolResult" && resume && e.id === approvedCallID) {
-          const at = events.findLastIndex((x) => x.type === "toolUse" && x.id === e.id);
-          const use = events[at];
-          if (use?.type === "toolUse") events[at] = { ...use, name: resume.name, input: resume.arguments } as StoredChatEvent;
-        }
-        if (e.type === "toolResult" && claimed?.call === e.id) {
-          this.o.approvalGate?.finish(claimed.id, e.isError ? "uncertain" : "done");
-          claimed = undefined;
-          if (e.isError) {
-            uncertain = true;
-            pause?.abort();
+        // Der zweite Durchgang gehört nicht zur Aufzeichnung des ersten.
+        run: (request, signal) => (finishing ? meter.engine : active).run(request, pause ? AbortSignal.any([signal, pause.signal]) : signal),
+      };
+      // Eine Ankündigung ist kein Ergebnis (26.12.2026: „I've created the page and I'm now summarizing …“, Lauf „Done“).
+      // Hat der Lauf keine Seite angelegt, die für sich spricht, geht er genau einmal weiter.
+      let asked: ChatRequest = request;
+      for (;;) {
+        for await (const raw of runTurn(turn, asked, abort.signal)) {
+          if (expired) return;
+          if (deferred && !abort.signal.aborted && (raw.type === "failed" || raw.type === "result")) break;
+          if (!finishing) capture?.push(raw);
+          const e = STAMPED.has(raw.type) ? ({ ...raw, at: this.now() } as typeof raw) : raw;
+          events.push(e);
+          // Im Transkript steht, was wirklich ausgeführt wurde, nicht der abweichende Wortlaut des Modells.
+          if (e.type === "toolResult" && resume && e.id === approvedCallID) {
+            const at = events.findLastIndex((x) => x.type === "toolUse" && x.id === e.id);
+            const use = events[at];
+            if (use?.type === "toolUse") events[at] = { ...use, name: resume.name, input: resume.arguments } as StoredChatEvent;
           }
+          if (e.type === "toolResult" && claimed?.call === e.id) {
+            this.o.approvalGate?.finish(claimed.id, e.isError ? "uncertain" : "done");
+            claimed = undefined;
+            if (e.isError) {
+              uncertain = true;
+              pause?.abort();
+            }
+          }
+          if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
+            savedAt = this.now();
+            void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
+          }
+          if (e.type === "text") final = final ? final + "\n\n" + e.text : e.text;
+          else if (e.type === "failed" && !e.stopped) failed = e.message;
         }
-        if (e.type === "toolResult" && this.now() - savedAt >= 2000) {
-          savedAt = this.now();
-          void b.chatSave(chat.id, 0, transcript()).catch(() => undefined);
-        }
-        if (e.type === "text") final = final ? final + "\n\n" + e.text : e.text;
-        else if (e.type === "failed" && !e.stopped) failed = e.message;
+        if (finishing || expired || staleApproval || invalidApproval || uncertain || claimed || deferred || failed !== undefined || abort.signal.aborted
+          || memoriesResume || preApproved?.server || meter.state.refusal || plan.steps.length || !lacksResult(final)) break;
+        if (runPages(transcript()).some((p) => p.created)) break;
+        // Kein Text, aber etwas geändert: die Arbeit ist getan, wie bisher.
+        if (!final.trim() && (await this.run(runID))?.data.writeAttempt) break;
+        finishing = true;
+        capture?.finish();
+        asked = { prompt: FINISH_PROMPT, system: instructions, history: historyFromEvents(transcript()) };
+        events.push({ type: "userMessage", text: FINISH_PROMPT, at: this.now(), agentPrompt: true });
+        final = "";
       }
       if (expired || staleApproval) return;
       if (!meter.state.started && meter.state.refusal.includes(BUDGET_BUSY) && !abort.signal.aborted) {
@@ -616,7 +634,7 @@ export class AgentRunner {
         }
         return;
       }
-      if (!deferred && !abort.signal.aborted) capture?.finish();
+      if (!finishing && !deferred && !abort.signal.aborted) capture?.finish();
       if (deferred && !uncertain && !meter.state.refusal && !abort.signal.aborted) {
         // Erst nach dem letzten Ereignis speichern. Keine wartende Engine, kein belegter Slot und keine
         // Schlussmeldung, die die offene Frage beim nächsten Takt oder nach einem Neustart überschreibt.
@@ -634,7 +652,10 @@ export class AgentRunner {
       else if (uncertain || claimed) failed = "The approved action has no confirmed result. Check the outcome before trying again.";
       else if (!failed && preApproved?.server && !abort.signal.aborted && !memoriesResume) failed = "The approved action was not carried out. Review the run before trying again.";
       const planned = plan.steps.length ? `\nPlanned (not run, plan mode): ${plan.steps.map((x) => x.name).join(", ")}` : "";
-      const answer = final.trim();
+      // Ohne Ergebnis, aber mit angelegter Seite: die Seite ist das Ergebnis, ihr Anfang steht in den Listen.
+      const page = lacksResult(final) ? runPages(transcript()).find((p) => p.created) : undefined;
+      if (!failed && !abort.signal.aborted && finishing && !page && lacksResult(final)) failed = NO_RESULT;
+      const answer = (page?.text ?? final).trim();
       const summary = run.data.taskRowID && answer.length > 20_000
         ? answer.slice(0, 19_900) + "\n\nFull response in run chat " + chat.id
         : answer.slice(0, run.data.taskRowID ? 20_000 : 280);

@@ -304,7 +304,8 @@ nichts läuft in einem Chat zum Scrollen auf.
 - **Zeitachse** `BasedWorkBar`: Tage als Spalten, heute mit Linie. Geplantes ist gestrichelt und steht unter und hinter dem,
   worauf es wartet; die Verbindung zeichnet eine Linie.
 - **Geöffnetes** (`home/RequestView.tsx`): großer Titel, Verlauf aus `BasedMoment` (Punkt, Satz, wer, Uhrzeit), darin die
-  Karte `BasedEmbed` mit der Frage, der Freigabe oder dem Ergebnis samt Knöpfen.
+  Karte `BasedEmbed` mit der Frage, der Freigabe oder dem Ergebnis samt Knöpfen. Hat ein Lauf eine Seite angelegt, steht
+  sie selbst in dieser Karte, mit „Open“ im Kopf (`home/RunWritten.tsx`: Lauf-Seite, Home, Agents), nie nur der Satz darüber.
 - **Zeichen** `BasedStepMark` (zeichnet `StatusCircle`, siehe Punkt 3 oben; Projekte `ProgressCircle`). Der Zustand steht immer auch als Wort. Wer arbeitet, zeigt `BasedFaces`.
 
 ### Telefon: Notion und Linear (seit 24. 12. 2026)

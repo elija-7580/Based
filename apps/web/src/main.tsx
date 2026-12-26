@@ -66,7 +66,7 @@ import { iconElement } from "./icons.js";
 import { idleParts, MemberAccount, PageView, PhoneBar, VoiceRecording } from "./components/viewParts.js";
 import { preloadIdle } from "./shell/part.js";
 import { isPhoneLayout } from "./phone/usePhoneLayout.js";
-import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart } from "./slotParts.js";
+import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart, RunBodyPart } from "./slotParts.js";
 import { connectAssets } from "./assetBridge.js";
 import { guardFileDrops } from "./shell/dropGuard.js";
 import { connectEditor, meetingHost } from "./editorSlot.js";
@@ -81,7 +81,7 @@ import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
 capturePairingFragment();
-registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart });
+registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart, RunBody: RunBodyPart });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
 const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindow();
 
