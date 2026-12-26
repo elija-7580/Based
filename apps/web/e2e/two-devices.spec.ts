@@ -54,9 +54,8 @@ const tool = async (page: Page, name: string, input: unknown) => {
  * Mit Echtzeit-Text schreibt jedes Gerät den gemeinsamen Text selbst in seinen Record und schickt ihn nicht (der Server
  * tut es auch). Der Inhalt ist gleich, der Zeitpunkt der Abschrift darf um Millisekunden abweichen.
  */
-let liveText = false;
 const content = (json: string | undefined) => {
-  if (!json || !liveText) return json;
+  if (!json) return json;
   const { stamp: _, updatedAt: __, updatedBy: ___, ...rest } = JSON.parse(json) as Record<string, unknown>;
   return JSON.stringify(rest);
 };
@@ -242,12 +241,10 @@ test("Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielt
     return editor.locator("[data-editable-id]").first();
   };
   await test.step("Sicherung von vorher zurückgespielt: Rückfrage, danach ist alles wieder am Server", async () => {
-    liveText = true;
     // Echtzeit-Text an: Seitentext liegt am Server zusätzlich als eigenes Dokument (server.collab.sqlite)
     for (const p of [a, b]) {
       await p.goto("/#prefs-sync-advanced");
       const live = p.getByRole("switch", { name: /Real-time text/ });
-      await live.click();
       await expect(live).toBeChecked();
     }
     await call(a, "command", { op: "createPage", title: "Live text" });

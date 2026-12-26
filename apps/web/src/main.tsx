@@ -162,7 +162,8 @@ if (handleOAuthReturn()) {
       }
       // Sync-Einstellungen des Gastes nur im Speicher – nie die des Besitzers überschreiben.
       syncConfig._use(new SecretStore(memoryKV()), { noMigrate: true });
-      syncConfig.set({ url: config.server, token: config.secret });
+      // Echtzeit-Text gibt es nur für Geräte des Besitzers, der Server weist Gäste dort ab: gar nicht erst anklopfen.
+      syncConfig.set({ url: config.server, token: config.secret, collab: false });
       document.title = "Shared · Based";
       start({ id, config, me, start: guestStartPage(config, me) });
     });
