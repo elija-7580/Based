@@ -135,7 +135,14 @@ final class AskAccessory: UIView {
         time.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedDigitSystemFont(ofSize: 17, weight: .semibold))
         for label in [status, time] { label.adjustsFontForContentSizeCategory = true }
         time.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        // Between the round buttons there is little room: the words give way, never the button.
+        status.adjustsFontSizeToFitWidth = true
+        status.minimumScaleFactor = 0.75
+        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         end.configuration = .borderless()
+        end.configuration?.titleLineBreakMode = .byTruncatingTail
+        end.configuration?.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 8, bottom: 0, trailing: 10)
+        end.setContentCompressionResistancePriority(.required, for: .horizontal)
         end.accessibilityIdentifier = "native-recording-action"
         end.addAction(UIAction { [weak self] _ in self?.stop?() }, for: .touchUpInside)
         end.setContentHuggingPriority(.required, for: .horizontal)
@@ -143,6 +150,8 @@ final class AskAccessory: UIView {
         live.spacing = 10
         live.alignment = .center
         live.isLayoutMarginsRelativeArrangement = true
+        // The room below the row for the line of iOS is not part of it, or the words would stand too high.
+        live.insetsLayoutMarginsFromSafeArea = false
         live.directionalLayoutMargins = NSDirectionalEdgeInsets(top: 0, leading: 18, bottom: 0, trailing: 6)
         for row in [idle, live] {
             row.translatesAutoresizingMaskIntoConstraints = false
@@ -170,6 +179,7 @@ final class AskAccessory: UIView {
         guard let recording = state.recording else { return }
         status.text = recording.label
         time.text = recording.time
+        time.isHidden = recording.time == nil
         dot.backgroundColor = recording.live ? .systemRed : .tertiaryLabel
         end.isHidden = recording.action == nil
         end.configuration?.title = recording.action
