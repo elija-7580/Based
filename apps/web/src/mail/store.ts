@@ -469,7 +469,7 @@ export class MailStore {
    * abgelehnter Anmeldung sagen sie das selbst; ohne Werkzeuge müsste das Modell raten (25.12.2026).
    */
   tools(): ToolHost | undefined {
-    return this.api && this.state.availability !== "server-too-old" ? mailToolHost(this.api) : undefined;
+    return this.api && this.state.availability !== "server-too-old" ? mailToolHost(this.api, { pdf: async (bytes, from, max) => (await import("../drive/aiTools.js")).pdfText(bytes.slice().buffer as ArrayBuffer, from, max) }) : undefined;
   }
 
   // MARK: Laden

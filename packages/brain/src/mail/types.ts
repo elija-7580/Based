@@ -418,6 +418,8 @@ export interface MailApi extends Partial<import("./review.js").ReplyReviewApi> {
   /** Kennungen von Unterhaltungen in die ihrer Nachrichten auflösen, ohne Inhalte; andere bleiben stehen. Fehlt bei älteren Servern (404). */
   messageIds?(ids: readonly string[]): Promise<{ ids: string[]; threads: number }>;
   message(id: string): Promise<MailMessage>;
+  /** Bytes eines Anhangs, für `mail_read` mit `attachment`. */
+  attachment?(messageId: string, attachmentId: string): Promise<{ filename: string; contentType: string; bytes: Uint8Array }>;
   setFlags(ids: readonly string[], flags: { unread?: boolean | undefined; flagged?: boolean | undefined; flagColor?: MailFlagColor | undefined }): Promise<void>;
   /** `to`: Rolle („archive“, „trash“, „inbox“ …) oder IMAP-Pfad. */
   move(ids: readonly string[], to: string): Promise<void>;
