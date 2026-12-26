@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798278952185.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798282037923.json
 
-BUILD SUCCESSFUL in 25s
+BUILD SUCCESSFUL in 14s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -90,40 +90,101 @@ Performing Streamed Install
 Success
 Night mode: yes
 == firstStart (dark)
+== start (dark)
 == walk (dark)
 == views (dark)
+== lanes (dark)
+== drawnViews (dark)
 == page (dark)
-== row (dark)
-== calendar (dark)
-== mail (dark)
-FAILED: mail (dark)
+== things (dark)
+FAILED: things (dark)
 
 com.friedrichulrich.based.BasedUITest:
-Error in mail(com.friedrichulrich.based.BasedUITest):
+Error in things(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-Missing: the options of the list
-Missing: Select
-Nothing can be chosen
-Missing: mail 1
-Missing: mail 2
-The choice does not count
-Missing: Mark read
+No new row
+Missing: Cancel
+Missing: Cancel
+Missing: the title
+Missing: Cancel
+Missing: back
+Missing: the search
+Missing: Weekly sync
+Missing: the empty notes
+No keyboard for the notes
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 150.769
+Time: 239.14
 There was 1 failure:
-1) mail(com.friedrichulrich.based.BasedUITest)
+1) things(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
-Missing: the options of the list
-Missing: Select
-Nothing can be chosen
-Missing: mail 1
-Missing: mail 2
-The choice does not count
-Missing: Mark read
+No new row
+Missing: Cancel
+Missing: Cancel
+Missing: the title
+Missing: Cancel
+Missing: back
+Missing: the search
+Missing: Weekly sync
+Missing: the empty notes
+No keyboard for the notes
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== row (dark)
+== calendar (dark)
+FAILED: calendar (dark)
+
+com.friedrichulrich.based.BasedUITest:
+Error in calendar(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The next day did not come
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 74.104
+There was 1 failure:
+1) calendar(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The next day did not come
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== mail (dark)
+== mailWriting (dark)
+FAILED: mailWriting (dark)
+
+com.friedrichulrich.based.BasedUITest:
+Error in mailWriting(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Bold is not on
+Missing: Link
+No question for the address
+Missing: Done
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
+
+
+Time: 90.378
+There was 1 failure:
+1) mailWriting(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Bold is not on
+Missing: Link
+No question for the address
+Missing: Done
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
@@ -133,4 +194,4 @@ Tests run: 1,  Failures: 1
 == requests (dark)
 == chat (dark)
 == panel (dark)
-== looks (dark)
+== note (dark)
