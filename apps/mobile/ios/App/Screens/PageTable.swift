@@ -607,7 +607,8 @@ private final class TableBar: UIView {
 @MainActor
 final class PageTables: NSObject, UITextViewDelegate {
     /// A cell, in a table that had so many columns and rows: columns have no name of their own, nor have rows of old tables.
-    private struct Place { let id: String; var row: Int; var col: Int; var rid: String?; let cols: Int; var count: Int }
+    /// Of a row without a name, `was` holds the words of its cells as the workspace has them from us: by them it is found again.
+    private struct Place { let id: String; var row: Int; var col: Int; var rid: String?; let cols: Int; var count: Int; var was: [String]? }
     /// A table on the screen: its look, where it lies in the text container and at which character.
     private struct Hit { let style: BlockStyle; let top: CGFloat; let spot: Int }
 
@@ -629,6 +630,8 @@ final class PageTables: NSObject, UITextViewDelegate {
     private var moving = false
     /// Writing goes on there as soon as it is on the screen.
     private var want: (cell: PageCell, until: Date)?
+    /// Our last edit when the hand went to another cell or out of the table. Where writing goes on after an edit up to there no longer counts.
+    private var left = 0
     /// `want` has its turn as soon as this layout is through.
     private var starting = false
     /// The look of the text changed while a word was being composed.
@@ -694,7 +697,7 @@ final class PageTables: NSObject, UITextViewDelegate {
             self.starting = false
             guard let next = self.want, self.spots[next.cell.id] != nil else { return }
             self.want = nil
-            self.begin(next.cell.id, next.cell.row, next.cell.col)
+            self.begin(next.cell.id, next.cell.row, next.cell.col, hand: false)
         }
     }
 
@@ -729,11 +732,13 @@ final class PageTables: NSObject, UITextViewDelegate {
     // MARK: From the workspace
 
     func changed(_ ids: [String], _ next: PageCell?) {
-        if let next { want = (next, Date().addingTimeInterval(2)) }
+        if let next, doc.ack > left { want = (next, Date().addingTimeInterval(2)) }
         for id in ids {
             if at?.id == id { follow() }
             refresh(id)
         }
+        // While an answer was missing, what the workspace said had to wait. The last one may bring nothing new for this table.
+        if let at, doc.settled, !ids.contains(at.id) { follow(); refresh(at.id) }
         if let at, !doc.lines.contains(where: { $0.id == at.id }) { cell.resignFirstResponder() }
         field.setNeedsLayout()
     }
@@ -771,6 +776,9 @@ final class PageTables: NSObject, UITextViewDelegate {
         // What was typed counts until the workspace has all of it.
         if doc.settled, cell.markedTextRange == nil, cell.said == sent, sheet.plain(row, place.col) != sent { fill(place, sheet) }
         else { dress(place, sheet) }
+        at?.was = Self.words(sheet, row)
+        // Not answered yet, but the workspace has it before it hears the next.
+        if !doc.settled, at?.was?.indices.contains(place.col) == true { at?.was?[place.col] = sent }
         bar.options(options(place.id, row, place.col))
     }
 
@@ -785,11 +793,13 @@ final class PageTables: NSObject, UITextViewDelegate {
         begin(id, row, col, point)
     }
 
-    private func begin(_ id: String, _ row: Int, _ col: Int, _ point: CGPoint? = nil) {
+    /// `hand`: somebody goes there. Otherwise the workspace said so, after an edit of ours.
+    private func begin(_ id: String, _ row: Int, _ col: Int, _ point: CGPoint? = nil, hand: Bool = true) {
         guard field.isEditable, let view = views[id], view.window != nil, let sheet = doc.tables[id], sheet.rows.indices.contains(row), col >= 0, col < sheet.cols else { return }
         want = nil
         moving = true
         finish()
+        if hand { left = doc.last }
         let place = Self.spot(sheet, row, col)
         at = place
         fill(place, sheet)
@@ -867,16 +877,22 @@ final class PageTables: NSObject, UITextViewDelegate {
         guard let at, cell.said != sent else { return }
         sent = cell.said
         send?(Self.about(at, ["op": "cell", "text": sent]))
+        if at.was?.indices.contains(at.col) == true { self.at?.was?[at.col] = sent }
     }
 
     private static func spot(_ sheet: TableSheet, _ row: Int, _ col: Int) -> Place {
-        Place(id: sheet.id, row: row, col: col, rid: sheet.rows.indices.contains(row) ? sheet.rows[row].id : nil, cols: sheet.cols, count: sheet.rows.count)
+        Place(id: sheet.id, row: row, col: col, rid: sheet.rows.indices.contains(row) ? sheet.rows[row].id : nil, cols: sheet.cols, count: sheet.rows.count, was: words(sheet, row))
+    }
+
+    private static func words(_ sheet: TableSheet, _ row: Int) -> [String]? {
+        guard sheet.rows.indices.contains(row), sheet.rows[row].id == nil else { return nil }
+        return (0..<sheet.cols).map { sheet.plain(row, $0) }
     }
 
     /// Says which cell was meant when the hand was there, not which one stands in its place by now.
     private static func about(_ place: Place, _ more: [String: Any]) -> [String: Any] {
         var made: [String: Any] = ["id": place.id, "row": place.row, "col": place.col, "cols": place.cols]
-        if let rid = place.rid { made["rid"] = rid }
+        if let rid = place.rid { made["rid"] = rid } else if let was = place.was { made["was"] = was; made["rows"] = place.count }
         return made.merging(more) { $1 }
     }
 
@@ -893,6 +909,8 @@ final class PageTables: NSObject, UITextViewDelegate {
     func textViewDidEndEditing(_ view: UITextView) {
         guard !moving else { return }
         finish()
+        want = nil
+        left = doc.last
         // Taken away while it still gives up the keyboard, iOS would hand that to the page around it.
         DispatchQueue.main.async { [weak self] in
             guard let self, self.at == nil, !self.cell.isFirstResponder else { return }
@@ -973,8 +991,11 @@ final class PageTables: NSObject, UITextViewDelegate {
         guard place.rid != nil || what == "delete" || doc.tables[place.id]?.rows.count == place.count else { Haptics.shared.play(.warning); return }
         let writes = at?.id == place.id
         if writes { say() }
+        // The menu was made before the last letters of this row.
+        var meant = place
+        if writes, let at, at.row == place.row { meant.was = at.was }
         if what == "delete" { cell.resignFirstResponder() }
-        var edit = Self.about(place, more.merging(["op": "table", "do": what]) { $1 })
+        var edit = Self.about(meant, more.merging(["op": "table", "do": what]) { $1 })
         if writes, what != "delete" { edit["write"] = true }
         send?(edit)
     }
