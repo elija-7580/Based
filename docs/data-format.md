@@ -392,6 +392,8 @@ Der zuletzt geschriebene Versuch steht als neues optionales Feld `props.runResul
 Ergebnis nicht noch einmal angehängt wird. Eine endgültig gelöschte Zeile (Tombstone) entsteht nicht neu, die endgültig
 gelöschte Datenbank erst wieder beim Öffnen des Reiters „Runs“. Zeilen der Datenbank „Runs“ lösen keine Routine aus. Ein älterer Server wüsste
 das nicht: die App legt Zeilen erst an, wenn der verbundene Server `sync.runs` meldet (docs/sync-protocol.md).
+Seit 26.12.2026: hat ein Lauf eine Seite angelegt und sonst nur etwas angekündigt, steht in der Zeile nur die Erwähnung dieser Seite (keine neuen
+Felder; ältere Zeilen bleiben, wie sie sind, und die Oberfläche liest die Seite aus dem Verlauf des Laufs).
 Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine Zeile im Papierkorb wird nicht wieder angelegt,
 eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein

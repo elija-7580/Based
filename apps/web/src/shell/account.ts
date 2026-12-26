@@ -36,6 +36,9 @@ export async function failure(r: Response, fallback: string): Promise<Error> {
   return data?.secondFactor === true ? new SecondFactorNeeded(text) : new Error(text);
 }
 
+/** Der Server kennt diese Auskunft nicht oder gibt sie diesem Gerät nicht: noch einmal fragen ändert nichts. */
+export const unsupported = (r: Response): boolean => [401, 403, 404, 405].includes(r.status);
+
 /** Name dieses Geräts in der Geräteliste. */
 export function thisDeviceName(agent = globalThis.navigator?.userAgent ?? "", native = "__TAURI_INTERNALS__" in globalThis): string {
   const system = /iPhone/.test(agent) ? "iPhone" : /iPad/.test(agent) ? "iPad" : /Android/.test(agent) ? "Android" : /Mac/.test(agent) ? "Mac" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "";
