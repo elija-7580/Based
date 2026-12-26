@@ -4,7 +4,7 @@
 // Der Suchindex entsteht nach dem Start im Hintergrund, in kurzen Stücken: Anfragen kommen dazwischen dran, Änderungen
 // währenddessen gehen nicht verloren, und eine Suche vor dem Ende findet trotzdem alles. Mit „Fast start“ kommt der
 // übrige Inhalt erst dann auf demselben Weg in den Speicher, wenn jemand suchen will.
-import { keysBetween, type Block, type SearchIndex, type WireRecord } from "@based/core";
+import { heldLinks, keysBetween, type Block, type SearchIndex, type WireRecord } from "@based/core";
 import { openWorkspace, SqlitePersistence } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it } from "vitest";
@@ -121,5 +121,84 @@ describe("Vorbereitung im Hintergrund", { timeout: 20_000 }, () => {
     expect(await find(call, "zeppelin")).toEqual(["P2"]);
     expect(await find(call, "topic399x")).toEqual(["P399"]);
     expect(await call({ type: "command", command: { op: "storeInfo" } })).toMatchObject({ partial: false, fullLoads: [] });
+  });
+});
+
+describe("Lange Arbeit neben den Anfragen der Oberfläche", { timeout: 20_000 }, () => {
+  /** Reihenfolge der Antworten: `slow` zuerst gestellt, dann eine kurze Anfrage nach der anderen, bis `slow` fertig ist. */
+  async function between(lazy: boolean, slow: object) {
+    const { host, call } = await setup({ lazy, prepareDelayMs: false });
+    await host.loadFeatures();
+    let done = false, answered = 0;
+    const result = call(slow).finally(() => { done = true; });
+    while (!done) {
+      await new Promise((f) => setImmediate(f)); // jede Nachricht kommt im Worker als eigene Aufgabe an
+      expect(await call({ type: "pageInfo", ids: ["P1"] })).toBeTruthy();
+      if (!done) answered += 1;
+    }
+    return { answered, result: await result };
+  }
+
+  for (const lazy of [false, true]) {
+    it(`Sicherung und Archiv (${lazy ? "Fast start" : "voll geladen"})`, async () => {
+      const { answered, result } = await between(lazy, { type: "exportWorkspace", format: "archive" });
+      expect(result).toMatchObject({ mime: "application/zip", summary: `Archived ${PAGES * (PER + 1) + 1} records.` });
+      expect(answered).toBeGreaterThan(1);
+    });
+  }
+
+  it("die erste Suche hält nichts auf, auch wenn der Index noch fehlt, und findet alles", async () => {
+    for (const lazy of [false, true]) {
+      const { answered, result } = await between(lazy, { type: "search", query: "topic399x" });
+      expect((result as SearchResult).hits.map((h) => h.pageID)).toEqual(["P399"]);
+      expect(answered).toBeGreaterThan(1);
+    }
+    const { result } = await between(false, { type: "findPages", query: "Page 399" });
+    expect((result as { id: string }[]).map((p) => p.id)).toEqual(["P399"]);
+  });
+
+  it("Graph und Backlinks mit Fast start: kein Durchlauf am Stück, und der Inhalt bleibt in der Datei", async () => {
+    const { host, call, store } = await setup({ lazy: true, prepareDelayMs: false });
+    await host.loadFeatures();
+    const order: string[] = [];
+    await Promise.all([
+      call<{ totalNodes: number }>({ type: "graph" }).then((g) => { order.push("graph"); expect(g.totalNodes).toBe(PAGES); }),
+      call({ type: "backlinks", pageID: "P1" }).then((b) => { order.push("backlinks"); expect(b).toEqual([]); }),
+      call({ type: "pageInfo", ids: ["P1"] }).then(() => order.push("pageInfo")),
+    ]);
+    expect(order).toHaveLength(3);
+    expect(store.isPartial).toBe(true);
+  });
+
+  it("Fast start: Verweise sind nach dem Start schon gesucht, ohne den Inhalt zu laden", async () => {
+    const { until, store } = await setup({ lazy: true });
+    await until(() => heldLinks.entries.has(store) && heldLinks.entries.get(store)!.pass === undefined);
+    expect([store.isPartial, store.blocks.loadedSize]).toEqual([true, PAGES]);
+  });
+
+  it("Umbenennen einer Aufnahme behält seinen Platz vor einem Undo, auch wenn der Durchlauf noch läuft", async () => {
+    const { host, call, store } = await setup({ lazy: true, prepareDelayMs: false });
+    await host.loadFeatures();
+    store.transact("t", (tx) => tx.put({ kind: "block", data: { id: "M1", type: "meeting", parent: "b:P1", sk: "zz", text: "Alt", props: { meeting: {} }, createdAt: 0, updatedAt: 0 } } as never));
+    await Promise.all([
+      call({ type: "calls", q: { op: "rename", id: "M1", title: "Neu" } }),
+      call({ type: "history", action: { op: "list", pageID: "P1" } }).catch(() => undefined),
+      call({ type: "command", command: { op: "undo" } }),
+    ]);
+    expect(store.blocks.get("M1")?.text).toBe("Alt");
+  });
+
+  it("Verweise gehen auch, wenn sich die übrigen Teile des Workers nicht laden lassen", async () => {
+    const { host, call } = await setup({ prepareDelayMs: false });
+    Object.assign(host, { features: undefined, loadFeatures: () => Promise.reject(new Error("offline")) });
+    expect(await call({ type: "backlinks", pageID: "P1" })).toEqual([]);
+  });
+
+  it("endet der Worker mittendrin, kommt ein Fehler statt einer halben Sicherung", async () => {
+    const { host, call } = await setup({ prepareDelayMs: false });
+    await host.loadFeatures();
+    const result = call({ type: "exportWorkspace", format: "archive" });
+    host.stop();
+    await expect(result).rejects.toThrow("closed this workspace");
   });
 });

@@ -54,7 +54,7 @@ test("Leeres Board: Titel, Werkzeuge wie im Web, der Hinweis; das Web liegt unsi
   expect(m).toMatchObject({ title: "Sketches", count: 0, tool: "select", empty: { title: "Nothing on this board yet" } });
   expect(m.tools!.map((t) => t.label)).toEqual(["Select", "Hand", "Pen", "Highlighter", "Eraser", "Lasso", "Text", "Sticky note", "Shape", "Connector", "Frame"]);
   expect(m.adds!.map((a) => a.id)).toEqual(["page", "file"]);
-  expect((await bars(page))!.back).toBeTruthy();
+  await expect.poll(async () => (await bars(page))?.back).toBeTruthy();
   // Es läuft nur eine Sitzung: Die Fläche des Webs gibt es hier nicht.
   await expect(page.getByTestId("board")).toHaveCount(0);
   expect(await objects(page)).toMatchObject({ all: [], background: "dots", whole: true });

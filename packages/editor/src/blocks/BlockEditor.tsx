@@ -4,7 +4,7 @@
 // eigenen Schicht: der Griff sitzt an der ersten Zeile, Ziehziele werden beim Start einmal vermessen und danach nur
 // gegen diesen Zwischenspeicher geprüft (höchstens einmal pro Frame), Auswahl ist eine Menge von Block-IDs.
 import { convertCalloutIcon, importedCalloutIcon } from "@based/core";
-import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockCommands as cmd, blocksToMarkdown, containingPage, trashedRoot, unsyncCopy, type SyncedPasteProblem, noteBreadcrumb, textStats, BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, effectiveButtonActions, isKnownButtonAction, runButton, setButton, type ButtonAction, type ButtonEffect, type ButtonPause, dateParts, withDateParts, type DateParts, CODE_LANGUAGES, codeLanguageID, codePreviewKind, codeView, type CodeView, createLinkedView, wikilinkBefore, pageIDOfLink, embedTarget, syncedOriginal, syncedPasteProblem, plainText, previewFile, previewKind, type FilePreview, type Block, type RichText, type BlockDropZone, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
+import { boardEmbedView, setBoardEmbedView, type Camera, isBoardPage, blockCommands as cmd, blocksToMarkdown, containingPage, trashedRoot, unsyncCopy, type SyncedPasteProblem, noteBreadcrumb, textStats, BUTTON_ACTION_KINDS, buttonActionName, buttonLabel, effectiveButtonActions, isKnownButtonAction, runButton, setButton, type ButtonAction, type ButtonEffect, type ButtonPause, dateParts, withDateParts, type DateParts, CODE_LANGUAGES, codeLanguageID, codePreviewKind, codeView, type CodeView, createLinkedView, wikilinkBefore, pageIDOfLink, embedTarget, syncedOriginal, syncedPasteProblem, plainText, previewFile, renamePage, previewKind, type FilePreview, type Block, type RichText, type BlockDropZone, type EditorFocus, type EditorTextRange, type WorkspaceStore } from "@based/core";
 import { mermaidPreview } from "./mermaid.js";
 import { appearanceKey, watchAppearance } from "./hostAppearance.js";
 import { HTML_DOCUMENT_HEIGHT, HTML_PREVIEW_HEIGHT, htmlPreviewDoc, htmlPreviewHeight, htmlThemeAt, hostFontFaces, hostScheme, isHtmlDocument, rememberHeight, rememberedHeight } from "./htmlPreview.js";
@@ -238,12 +238,20 @@ export function BlockEditor(props: PageEditorProps) {
     const root = rootRef.current;
     if (!root) return;
     const on = (e: Event) => {
-      const d = (e as CustomEvent<{ at: "start" | "end"; insert?: boolean; text?: string }>).detail;
+      const d = (e as CustomEvent<{ at: "start" | "end"; insert?: boolean; text?: string; title?: { full: string; before: string }; titled?: boolean }>).detail;
       e.preventDefault();
       const order = ctrl.order();
       if (d.at === "start") {
         if (d.insert && editable) {
-          run(cmd.insertBlock(store, { inside: pageID, at: "start" }, "text", d.text ? { text: d.text } : {}));
+          const insert = () => cmd.insertBlock(store, { inside: pageID, at: "start" }, "text", d.text ? { text: d.text } : {});
+          const t = d.title;
+          if (t && store.blocks.get(pageID)?.type === "page") {
+            // Enter mitten im Titel: Titel und neue Zeile sind ein Schritt. Als zwei Schritte nahm ⌘Z nur die Zeile zurück,
+            // und die Wörter hinter der Schreibmarke waren weg. Das eben Getippte kann hier noch fehlen: erst nachziehen.
+            store.atomic("Rename", () => renamePage(store, pageID, t.full), { undoable: false });
+            run(store.atomic("Split title", () => { renamePage(store, pageID, t.before); return insert(); }));
+            d.titled = true;
+          } else run(insert());
           const f = store.children("b:" + pageID)[0];
           if (f) ctrl.setCaret({ id: f, from: 0, to: 0 });
           return;

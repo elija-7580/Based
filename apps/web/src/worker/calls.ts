@@ -5,7 +5,7 @@
 // Umbenennen, Löschen). Eine Aufnahme ist ein Meeting-Block (packages/core/src/model/meeting.ts) – kein neues
 // Datenformat. Sprachnotizen (Apple Watch, „Record a voice note“) sind Meeting-Blöcke mit dem Titel „Voice note — …“.
 import {
-  appendTranscript, applyMeetingSummary, createMeeting, createPage, derivedID, ensureWorkspaceTasks, isTrashed, meetingNotesText, meetingSummaryTexts, pageHoldsOnly, plainText, setMeetingTitle,
+  appendTranscript, applyMeetingSummary, createMeeting, createPage, derivedID, ensureWorkspaceTasks, isTrashed, meetingBlocks as allMeetingBlocks, meetingNotesText, meetingSummaryTexts, pageHoldsOnly, plainText, setMeetingTitle,
   titleOf, trashPages, updateMeeting, type Block, type TranscriptSegment, type WorkspaceStore,
 } from "@based/core";
 import { domain } from "@based/brain";
@@ -62,12 +62,7 @@ const SNIPPET_BEFORE = 18;
 const SNIPPET_AFTER = 80;
 const VOICE_NOTE = /^voice note\b/i;
 
-function meetingBlocks(store: WorkspaceStore): Block[] {
-  const found: Block[] = [];
-  // Mit Laden nach Bedarf aus der Datei suchen (nach dem Typ), geprüft wird hier.
-  store.scanBlocks(['"meeting"'], (b) => { if (b.type === "meeting") found.push(b); });
-  return found.filter((b) => !isTrashed(store, b.id));
-}
+const meetingBlocks = (store: WorkspaceStore): Block[] => allMeetingBlocks(store).filter((b) => !isTrashed(store, b.id));
 
 /** Sprachnotiz oder Meeting? Ältere Sprachnotizen erkennt nur ihr Titel. */
 const kindOf = (store: WorkspaceStore, b: Block, pageID: string): CallListItem["kind"] =>

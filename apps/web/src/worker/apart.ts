@@ -40,8 +40,13 @@ export class ApartText {
 
   /** Eine Änderung in diesem Worker. `live`: Blöcke, deren Text ein Fenster selbst über Yjs schickt. */
   note(change: StoreChange, live: ReadonlySet<string>) {
-    // Zusammengeführt und neu vorgemerkt: Bis das hinausgeht, ist auch die Änderung darin noch nicht beim Server
-    if (change.name === "Merge") for (const e of this.entries.values()) if (change.keys.includes(`block:${e.id}` as RecordKeyString)) e.seq = this.sync.seqOf(e.id);
+    // Zusammengeführt und neu vorgemerkt: Bis das hinausgeht, ist auch die Änderung darin noch nicht beim Server. Außer
+    // sie war es schon vorher: Lehnt er einen Stand ab, wird erst zusammengeführt und dann der Sendestand gespeichert.
+    if (change.name === "Merge") {
+      this.forgetPushed();
+      const pushed = this.sync.pushed();
+      for (const e of this.entries.values()) if (e.seq > pushed && change.keys.includes(`block:${e.id}` as RecordKeyString)) e.seq = this.sync.seqOf(e.id);
+    }
     if ((change.origin !== "local" && change.origin !== "undo" && change.origin !== "redo") || change.name === "Merge") return;
     const now = Date.now();
     let found: Entry[] = [];

@@ -156,6 +156,26 @@ describe("A plan", () => {
     expect(c.getState().plan).toBeUndefined();
   });
 
+  it("survives leaving its chat before the history was there, and a history that could not be loaded", async () => {
+    const { c, say, backend } = plan();
+    const id = await say("plan it");
+    const load = backend.chatLoad;
+    c.newChat();
+    let release!: () => void;
+    backend.chatLoad = async (x) => { await new Promise<void>((r) => { release = r; }); return load(x); };
+    const early = c.open(id);
+    c.newChat();
+    release();
+    await early;
+    backend.chatLoad = async () => { throw new Error("offline"); };
+    await c.open(id);
+    expect(c.getState().error).toBe("offline");
+    c.newChat();
+    backend.chatLoad = load;
+    await c.open(id);
+    expect(c.getState().plan?.steps).toHaveLength(3);
+  });
+
   it("is not offered again when its answer was replaced elsewhere by one of the same length", async () => {
     const { c, say, host } = plan();
     const id = await say("plan it");
@@ -466,6 +486,25 @@ describe("The history stays complete", () => {
     expect(Math.max(...prompts.map((p) => p.length))).toBeLessThan(61_000);
     expect(prompts[1]).toContain("Earlier summary:\nSummary 1");
     expect(c.getState().events.at(-1)).toMatchObject({ type: "compacted", summary: `Summary ${prompts.length}` });
+  });
+
+  it("a message too long for one part keeps its speaker and its characters", async () => {
+    // Ob das Zeichen genau auf der Grenze liegt, hängt am Namen davor: Eine der beiden Längen trifft sie.
+    for (const lead of ["", "x"]) {
+      const { c, say } = setup([[{ text: "Read it." }]]);
+      await say(lead + "🌱".repeat(40_000));
+      const parts: string[] = [];
+      c.maskedWrite = async () => async (_s, prompt) => { parts.push(prompt.split("Conversation to summarize:\n\n")[1]!); return "Summary"; };
+      await c.compact();
+      expect(parts).toHaveLength(2);
+      for (const p of parts) {
+        expect(p.length).toBeLessThanOrEqual(60_000);
+        expect(p).toMatch(/^Person( \(continued\))?: /);
+        expect(p, "keine halben Zeichen").not.toMatch(/\p{Surrogate}/u);
+      }
+      expect(parts.join("").match(/🌱/gu)).toHaveLength(40_000);
+      expect(parts[1]).toContain("Based: Read it.");
+    }
   });
 
   it("a save that failed stays reported while the answer goes on, and nothing follows an unsaved answer", async () => {
