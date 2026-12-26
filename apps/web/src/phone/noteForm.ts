@@ -34,13 +34,13 @@ export function noteForm(v: NoteView): NativeForm {
     return [page ? { kind: "button", id: "page:" + page, label, symbol: "arrow.up.forward" } : quiet("filing:" + id, label)];
   };
   const audio = (data: NotificationData) => !!data.captureFile?.mime?.startsWith("audio/");
-  const alarm: NativeForm["sections"] = v.temporary && v.panel !== "text" ? [{ id: "temporary", items: [{ kind: "words", id: "temporary", label: "Temporary storage. Notes may disappear on reload.", tone: "danger" }] }] : [];
+  const alarm: NativeForm["sections"] = v.temporary ? [{ id: "temporary", items: [{ kind: "words", id: "temporary", label: "Temporary storage. Notes may disappear on reload.", tone: "danger" }] }] : [];
   if (v.panel === "text" || (v.panel === "saving" && !v.voice)) {
     return {
       id: "quick-note", title: v.persistent ? "Quick note" : "Temporary note", close: "Close", save: { label: "Save", ...((v.text.trim() || v.file) && !v.fetching ? {} : { disabled: true as const }) }, ...(v.panel === "saving" ? { busy: true as const } : {}),
       sections: [
         { id: "note", items: [{ kind: "text", id: "text", label: "Note", placeholder: "Write a note…", value: v.text, long: true, focus: true }] },
-        ...(v.unkept ? [{ id: "unkept", items: [{ kind: "words" as const, id: "unkept", label: "This draft couldn’t be stored on this device. Save it before you close the app.", tone: "danger" as const }] }] : []),
+        ...(v.unkept ? [{ id: "unkept", items: [{ kind: "words" as const, id: "unkept", label: "This draft couldn’t be stored on this device. Save it before you close the app.", tone: "danger" as const }] }] : alarm),
         { id: "more", items: [
           ...(v.file ? [{ kind: "info" as const, id: "file", label: v.file.name, value: formatBytes(v.file.size), symbol: "paperclip" }, { kind: "button" as const, id: "remove", label: "Remove file", symbol: "trash" }]
             : [{ kind: "attach" as const, id: "attach", label: "Add a photo or file", symbol: "paperclip" }]),
@@ -59,7 +59,7 @@ export function noteForm(v: NoteView): NativeForm {
       { id: "choose", items: [{ kind: "button", id: "keep", label: "Keep", symbol: "arrow.uturn.backward" }, { kind: "button", id: "discard:yes", label: "Discard", symbol: "trash", role: "danger" }] }] };
     case "error": return { ...base, id: "quick-note-error", close: "Done", error: v.error, sections: alarm };
     case "saved": return { ...base, id: "quick-note-saved", close: "Done", sections: [...alarm, { id: "saved", items: [
-      { kind: "words", id: "saved", label: "Saved on this device" },
+      { kind: "words", id: "saved", label: v.temporary ? "Saved until Based reloads" : "Saved on this device" },
       ...(v.saved && v.sound && !isGeneratedVoiceTitle(v.saved.title) ? [{ kind: "words" as const, id: "heard", label: v.saved.title }] : []),
       ...(v.saved ? receipt(SAVED, v.saved) : [quiet("filing", "Waiting for filing · Outside the recent Inbox preview")]),
       ...(v.sound || (v.saved && audio(v.saved)) ? player(SAVED) : []),

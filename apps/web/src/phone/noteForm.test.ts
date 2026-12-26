@@ -40,6 +40,12 @@ it("spielt genau die Aufnahme, die läuft, als „Pause“", () => {
   expect(form({ panel: "queue", queue }).title).toBe("Waiting for filing");
 });
 
+it("verspricht nichts Dauerhaftes, wenn der Speicher nur bis zum Neuladen hält", () => {
+  for (const panel of ["text", "saving", "saved"] as const) expect(ids({ panel, temporary: true }), panel).toContain("temporary");
+  expect(items({ panel: "saved", temporary: true }).find((i) => i.id === "saved")?.label).toBe("Saved until Based reloads");
+  expect(items({ panel: "saved" }).find((i) => i.id === "saved")?.label).toBe("Saved on this device");
+});
+
 it("warnt, solange das Angefangene nicht auf dem Gerät liegt", () => {
   expect(ids({ text: "Milk" })).not.toContain("unkept");
   expect(items({ text: "Milk", unkept: true }).find((i) => i.id === "unkept")).toMatchObject({ kind: "words", tone: "danger" });
