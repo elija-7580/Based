@@ -72,10 +72,10 @@ function Mirror({ page, own }: { page: string; own: boolean }) {
 }
 
 /** Dialoge und Auswahlen, die iOS als Blatt zeigen kann. Hinweise, Tipps und was ein eigenes Blatt hat, gehören nicht dazu. */
-const SHEET = "dialog[open], .dialog-backdrop > [role=dialog], [data-native-screen] :is(.dbui-popover, .page-talk .based-form, .page-assignment, [data-native-dialog] .based-form), [popover]:popover-open";
+const SHEET = "dialog[open], .dialog-backdrop > [role=dialog], [data-native-screen] :is(.dbui-popover, .page-talk .based-form, .page-assignment:not(dialog *), [data-native-dialog] .based-form), [popover]:popover-open";
 const NOT_SHEET = "[role=tooltip], .based-toast, .vh-toast, [data-testid=phone-ask-sheet], [data-testid=phone-note], :has(.row-peek-body), :has([data-native-page])";
 /** So heißen die Werkzeuge der Liste, die das Blatt öffnen. */
-const TOOL: Record<string, string> = { Filters: "Filter", Sorts: "Sort", Grouping: "Group" };
+const TOOL: Record<string, string> = { "Assign a task": "Assign to agent", Filters: "Filter", Sorts: "Sort", Grouping: "Group" };
 const LEAVE = /^(cancel|close|done|not now)$/i;
 
 /** Eine Auswahl ohne Überschrift heißt wie der Knopf, der sie öffnete („Planner model: Task default“ → „Planner model“). */

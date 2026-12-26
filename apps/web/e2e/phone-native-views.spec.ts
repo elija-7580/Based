@@ -116,9 +116,9 @@ test("Karte: Pins aus Koordinaten, ein Tipp zeigt die Zeile, der zweite öffnet 
   expect((await list(page))!.map!.fit.rev).toBe(rev);
   await act(page, "list", "close");
   await expect.poll(async () => (await list(page))?.map?.picked).toBeUndefined();
-  // Der Ort wird im selben Fenster eingetragen wie im Browser.
+  // Der Ort wird mit denselben Feldern eingetragen wie im Browser, in einem Blatt von iOS.
   await act(page, "list", "action", "row-c", "locate");
-  await expect(page.getByRole("dialog", { name: /Place/ })).toBeAttached();
+  await expect.poll(async () => (await part(page, "form"))?.title).toMatch(/Place/);
   expect(asked).toEqual([]);
   expect(id).toBeTruthy();
 });
@@ -182,8 +182,9 @@ test("Dashboard: Karten mit Diagramm, Zahl und Zeilen, jede öffnet ihre ganze A
   await expect.poll(() => screen(page)).toBe(`list:${id}/v-bar`);
   await expect.poll(async () => await list(page)).toMatchObject({ page: `${id}/v-bar`, layout: "chart", title: "By status", views: [{ label: "Chart" }] });
   await act(page, "list", "tool", "filter");
-  await expect(page.getByRole("dialog", { name: /Filter/ })).toBeAttached();
-  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Filter");
+  await act(page, "form", "close");
+  await expect.poll(async () => (await part(page, "form")) ?? null).toBeNull();
   await back(page);
   await expect.poll(() => screen(page)).toBe("list:" + id);
 
