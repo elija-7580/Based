@@ -31,11 +31,6 @@ export interface CellEditorProps {
   typeAhead?: { current: string | null } | undefined;
 }
 
-/** Hat der Typ einen Editor (sonst: nur anzeigen bzw. Checkbox direkt umschalten)? */
-export function isEditable(type: string): boolean {
-  return ["title", "text", "number", "url", "email", "phone", "place", "select", "multiSelect", "status", "date", "person", "files", "relation"].includes(type);
-}
-
 export function CellEditor(props: CellEditorProps) {
   switch (props.prop.type) {
     case "title": case "text": case "number": case "url": case "email": case "phone": return <TextEditor {...props} />;

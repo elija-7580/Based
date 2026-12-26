@@ -292,10 +292,10 @@ export class InboxStore {
   }
 
   /** Mehrere auf einmal erledigen: alles Offene, wahlweise in einem Zeitraum, wahlweise nur Ungelesenes oder nur bestimmte Gruppen. */
-  clear(scope: { sinceMs?: number; beforeMs?: number; unreadOnly?: boolean; categories?: readonly InboxCategory[] } = {}): string[] {
+  clear(scope: { sinceMs?: number; beforeMs?: number; unreadOnly?: boolean; categories?: readonly InboxCategory[]; /** Bleiben stehen (offene Freigaben). */ keep?: readonly string[] } = {}): string[] {
     const ids = this.notifications().filter((n) => {
       const at = toMs(n.data.at);
-      return n.data.state !== "done" && (scope.beforeMs === undefined || at <= scope.beforeMs) && (scope.sinceMs === undefined || at >= scope.sinceMs) && (!scope.unreadOnly || n.data.state === "unseen") && (!scope.categories || scope.categories.includes(inboxCategory(n.data.kind)));
+      return n.data.state !== "done" && !scope.keep?.includes(n.id) && (scope.beforeMs === undefined || at <= scope.beforeMs) && (scope.sinceMs === undefined || at >= scope.sinceMs) && (!scope.unreadOnly || n.data.state === "unseen") && (!scope.categories || scope.categories.includes(inboxCategory(n.data.kind)));
     }).map((n) => n.id);
     return this.done(ids);
   }

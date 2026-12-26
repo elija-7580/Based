@@ -3,7 +3,7 @@
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { Drawer, DrawerHeader } from "@astryxdesign/core/Drawer";
 import { HStack, Layout, LayoutContent } from "@astryxdesign/core/Layout";
-import type { ComponentPropsWithRef, ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode, ToggleEvent } from "react";
 import { BasedKeys } from "./keys.js";
 import { BasedButton, type BasedButtonProps } from "./button.js";
 
@@ -61,6 +61,17 @@ export function BasedDialogFooter({ children }: { children: ReactNode }) {
   return <HStack className="based-dialog-footer" gap={2} wrap="wrap" hAlign="end">{children}</HStack>;
 }
 
+/**
+ * Das Ziel des ersten Fokus (`[data-autofocus]`) schon dem Browser nennen, bevor `showModal()` ihn vergibt. Sonst nimmt
+ * er kurz den ersten Knopf der Kopfzeile: Dessen Tooltip ging mitten im Öffnen auf, und WebKit blieb beim Platzieren
+ * (`position-try-fallbacks`) manchmal in einer Endlosschleife, die ganze Seite stand (25.12.2026).
+ */
+const firstFocus = (e: ToggleEvent<HTMLDialogElement>) => {
+  if (e.newState !== "open") return;
+  const target = [...e.currentTarget.querySelectorAll("[data-autofocus]")].find((el) => !el.closest("[hidden], [inert], [aria-hidden=true]"));
+  target?.setAttribute("autofocus", "");
+};
+
 export function BasedDetailOverlay({ open, onOpenChange, title, subtitle, navigation, expand, side, page, children }: {
   open: boolean; onOpenChange: (open: boolean) => void; title: string; subtitle: ReactNode;
   navigation: ReactNode; expand: ReactNode; children: ReactNode;
@@ -76,7 +87,7 @@ export function BasedDetailOverlay({ open, onOpenChange, title, subtitle, naviga
       <Layout header={<DrawerHeader {...header} />} content={content} />
     </Drawer>
   ) : (
-    <Dialog isOpen={open} onOpenChange={onOpenChange} width="min(60rem, 92vw)" maxHeight="88dvh" {...mark}>
+    <Dialog onBeforeToggle={firstFocus} isOpen={open} onOpenChange={onOpenChange} width="min(60rem, 92vw)" maxHeight="88dvh" {...mark}>
       <Layout header={<DialogHeader {...header} />} content={content} />
     </Dialog>
   );

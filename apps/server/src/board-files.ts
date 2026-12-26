@@ -11,6 +11,7 @@ import { isIP, type LookupFunction } from "node:net";
 import { basename } from "node:path";
 import { sniffImageSize, sniffMime, sniffPdfPages, type BoardFileInfo } from "@based/core";
 import { ASSET_CHUNK_LIMIT, type AssetStore } from "./assets.js";
+import { isPrivateAddress } from "./web-research.js";
 
 const HEAD_BYTES = 256 * 1024;
 /** PDFs bis zu dieser Größe werden für die Seitenzahl ganz gelesen; größere werden eine Dateikarte. */
@@ -129,15 +130,8 @@ export function readLocalFile(path: string, max: number): { bytes: Buffer; name:
   return { bytes: readFileSync(path), name: basename(path) };
 }
 
-const PRIVATE_V4 = [/^10\./, /^127\./, /^169\.254\./, /^172\.(1[6-9]|2\d|3[01])\./, /^192\.168\./, /^0\./, /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./, /^(22[4-9]|2[3-5]\d)\./];
-/** Adressen im eigenen Netz (und Sonderadressen) – dorthin holt der Server nie etwas. */
-export function isPrivateAddress(ip: string): boolean {
-  if (isIP(ip) === 4) return PRIVATE_V4.some((r) => r.test(ip));
-  const v6 = ip.toLowerCase();
-  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(v6);
-  if (mapped) return isPrivateAddress(mapped[1]!);
-  return v6 === "::" || v6 === "::1" || /^(fe[89ab]|fc|fd|ff)/.test(v6);
-}
+// Eine Prüfung für alle Abrufe (web-research.ts).
+export { isPrivateAddress };
 
 /** DNS-Auflösung, die nur öffentliche Adressen durchlässt – die Verbindung geht genau an die geprüfte Adresse. */
 const publicLookup: LookupFunction = (host, options, cb) => {
@@ -152,6 +146,7 @@ const publicLookup: LookupFunction = (host, options, cb) => {
 };
 
 const MAX_REDIRECTS = 5;
+const BODY_MS = 10 * 60_000;
 
 /**
  * Eine Datei aus dem Netz holen: http und https, Weiterleitungen (höchstens fünf) werden einzeln geprüft, nie ins
@@ -180,7 +175,11 @@ export async function fetchRemote(url: string, max: number, timeoutMs = 30_000, 
     if (declared > max && !truncate) { res.destroy(); throw new UploadError(`the file is larger than ${Math.round(max / 1048576)} MB`); }
     const chunks: Buffer[] = [];
     let total = 0;
+    // Eine große Datei darf länger brauchen als die Vorschau einer Seite.
+    const until = truncate ? deadline : deadline + BODY_MS;
     for await (const c of res as AsyncIterable<Buffer>) {
+      // `timeout` zählt nur Stille: ein Server, der Byte für Byte schickt, hielte den Abruf sonst beliebig lange offen.
+      if (Date.now() > until) { res.destroy(); throw new UploadError("the download took too long"); }
       total += c.length;
       if (total > max) {
         res.destroy();

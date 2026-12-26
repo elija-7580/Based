@@ -7,7 +7,7 @@ import SwiftUI
 /// area holds (apps/web/src/mobile/nativeMirror.ts), and it is drawn here with the elements of iOS. A tap goes back with
 /// the id of the element it means.
 struct PanelModel: Decodable, Equatable {
-    struct Empty: Decodable, Equatable { let title: String; let text: String; let symbol: String?; let button: String?; let press: String? }
+    struct Empty: Decodable, Equatable { let title: String; let text: String; let symbol: String?; let button: String?; let press: String?; let other: String?; let pressOther: String? }
     let page: String; let title: String; let detail: String?; let loading: Bool?
     let tabs: FormModel.Tabs?; let search: FormModel.Search?; let tools: [FormModel.Item]?
     let sections: [FormModel.Part]; let empty: Empty?
@@ -37,7 +37,8 @@ struct PanelScreen: View {
                 }
                 if let empty = panel.empty {
                     Section {
-                        EmptyScreen(model: EmptyModel(title: empty.title, text: empty.text, symbol: empty.symbol, button: empty.button), symbol: searches ? "magnifyingglass" : "tray", figure: figure) {
+                        EmptyScreen(model: EmptyModel(title: empty.title, text: empty.text, symbol: empty.symbol, button: empty.button), symbol: searches ? "magnifyingglass" : "tray", figure: figure,
+                                    other: second(empty)) {
                             if let press = empty.press { store.act(.panel, "press", press) }
                         }
                     }
@@ -54,6 +55,11 @@ struct PanelScreen: View {
     }
 
     private var writes: String? { store.panels[page]?.sections.lazy.flatMap(\.items).first { $0.focus == true }?.id }
+
+    private func second(_ empty: PanelModel.Empty) -> (label: String, press: () -> Void)? {
+        guard let label = empty.other, let id = empty.pressOther else { return nil }
+        return (label: label, press: { store.act(.panel, "press", id) })
+    }
 
     /// Nothing here yet: who stands there says what belongs here.
     private var figure: (name: String, tone: String) {
@@ -74,7 +80,7 @@ struct PanelScreen: View {
                     Haptics.shared.play(.soft)
                     searches.toggle()
                     if !searches { store.act(.panel, "search", "") }
-                } label: { ControlSymbol(name: searches ? "xmark" : "magnifyingglass") }
+                } label: { ControlSymbol(name: searches ? "xmark" : "text.magnifyingglass") }
                     .accessibilityLabel(searches ? "Close search" : search.placeholder).accessibilityIdentifier("panel-search")
             }
             if let tools = panel.tools, !tools.isEmpty {
@@ -175,7 +181,8 @@ struct FormLine: View {
             RowLine(row: row, lines: 3).fontWeight(.semibold)
         } else {
             HStack(spacing: 8) {
-                RowLine(row: row, lines: 4)
+                // What a connection may read and write stands at the end of its description: never cut short.
+                RowLine(row: row, lines: 12)
                 if let actions = row.actions, let first = actions.first {
                     if actions.count == 1 { single(first) } else { more(actions) }
                 }

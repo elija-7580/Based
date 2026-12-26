@@ -7,6 +7,7 @@
 // Enter öffnet, e erledigt (mit Undo), l/h klappen einen Stapel. Die Daten liegen als Records im Workspace
 // (@based/brain inbox/); gerechnet wird in ./model.ts.
 import { dateText, sameJSON } from "@based/core";
+import { EmptyDesk } from "../screens/Desk.js";
 import { offerUndo } from "../shell/pageUndo.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
@@ -17,7 +18,7 @@ import { CaptureTranscript, IdeaStatus, ideaLabel } from "./CaptureTranscript.js
 import { FileCapture } from "./FileCapture.js";
 import { INBOX_CATEGORIES, type NotificationData, inboxRows, kindLabel, rowSummary, shortAge, unreadCount, type InboxCategory, type InboxRow } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedButton, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty, BasedInlineForm, BasedFaces, BasedIconButton, BasedListRow, BasedNavRow, BasedPicker, BasedSwitcher, BasedToast, BasedToken } from "@based/ui/astryx";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type RefObject } from "react";
 import { StatusCircle } from "@based/ui";
 import { showMenu, useRowGestures } from "@based/ui/native";
@@ -76,7 +77,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   /** In diesem Besuch gelesen: bleibt unter „Unread only“ stehen, bis man den Bereich verlässt. */
   const [held, setHeld] = useState<ReadonlySet<string>>(new Set());
-  const [toast, setToast] = useState<{ text: string; undo: () => void }>();
+  const [toast, setToast] = useState<{ text: string; undo?: () => void }>();
   const [review, setReview] = useState(false);
   const [capture, setCapture] = useState<{ file?: File; text?: string }>();
   const writable = state.status.state !== "readonly";
@@ -189,17 +190,21 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     last.current = back;
     job.then(say, () => { nothing = true; });
   }, [client]);
+  /** Wartet noch auf eine Entscheidung: Beiseitelegen entscheidet nichts, die Freigabe bleibt auf Home stehen. */
+  const waits = useCallback((row: InboxRow) => { const t = row.head.target; return row.head.kind === "needsYou" && t?.type === "run" && !!snap?.runs.some((r) => r.id === t.id && r.data.status === "needsYou"); }, [snap]);
   const done = useCallback((row: InboxRow) => {
+    // Am Schreibtisch bleibt eine offene Freigabe stehen, bis man sie beantwortet (Astra, 26.12.2026, Befund 2).
+    if (!phone && waits(row)) { setToast({ text: "Still waiting for your answer. Allow or deny it first." }); return; }
     setSelected((s) => (s === row.key ? selectionAfterDone(keys, row.key) : s));
-    settle(() => client.agents<string[]>({ op: "inboxDone", ids: row.ids }), () => "Marked as done");
-  }, [client, keys, settle]);
+    settle(() => client.agents<string[]>({ op: "inboxDone", ids: row.ids }), () => waits(row) ? "Hidden here. Still waiting on Home." : "Marked as done");
+  }, [client, keys, phone, settle, waits]);
 
   // Am Telefon: links wischen erledigt, rechts wischen öffnet, langes Drücken zeigt das Menü der Zeile.
   const rowOf = (el: Element | null) => rows.find((r) => r.key === el?.closest<HTMLElement>(".inbox-row")?.dataset.key);
   useRowGestures(rootRef, phone ? { row: ".inbox-row", at: (el) => {
     const row = rowOf(el);
     return row && {
-      left: { label: "Done", tone: "done", leaves: true, run: () => done(row) },
+      left: { ...(waits(row) ? { label: "Hide" } : { label: "Done", tone: "done" as const }), leaves: true, run: () => done(row) },
       right: { label: "Open", run: () => open(row) },
     };
   } } : undefined);
@@ -209,7 +214,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
     e.preventDefault();
     showMenu([
       { label: "Open", icon: "expand", run: () => open(row) },
-      { label: "Mark done", icon: "check", hint: "E", run: () => done(row) },
+      ...(!phone && waits(row) ? [] : [{ label: "Mark done", icon: "check" as const, hint: "E", run: () => done(row) }]),
       { separator: true },
       { label: picked.has(row.key) ? "Deselect" : "Select", icon: "selectAll", hint: "X", run: () => setPicked((p) => { const n = new Set(p); if (n.has(row.key)) n.delete(row.key); else n.add(row.key); return n; }) },
     ], { x: e.clientX, y: e.clientY }, { label: "Notification actions", scrollWith: e.currentTarget });
@@ -225,7 +230,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   const undo = useCallback(() => { last.current?.(); last.current = undefined; }, []);
 
   const clear = (scope: { sinceMs?: number }) => {
-    const filter = { ...scope, ...(unreadOnly ? { unreadOnly: true } : {}), ...(category ? { categories: [category] } : {}) };
+    const filter = { ...scope, ...(unreadOnly ? { unreadOnly: true } : {}), ...(category ? { categories: [category] } : {}), keep: rows.filter(waits).flatMap((r) => r.ids) };
     settle(() => client.agents<string[]>({ op: "inboxClear", scope: filter }), (n) => (n === 1 ? "Cleared 1 notification" : `Cleared ${n} notifications`));
     setSelected(undefined);
   };
@@ -233,10 +238,12 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   // Auswahl nur, was noch in der Liste steht
   useEffect(() => { setPicked((p) => (([...p].some((k) => !keys.includes(k))) ? new Set([...p].filter((k) => keys.includes(k))) : p)); }, [keys]);
   const doneMany = useCallback((pickedKeys: readonly string[]) => {
-    const ids = rows.filter((r) => pickedKeys.includes(r.key)).flatMap((r) => r.ids);
+    const chosen = rows.filter((r) => pickedKeys.includes(r.key)), free = chosen.filter((r) => !waits(r)), left = chosen.length - free.length;
     setPicked(new Set());
-    settle(() => client.agents<string[]>({ op: "inboxDone", ids }), () => (pickedKeys.length === 1 ? "Marked as done" : `Marked ${pickedKeys.length} as done`));
-  }, [client, rows, settle]);
+    const rest = left ? ` ${left} still ${left === 1 ? "waits" : "wait"} for your answer.` : "";
+    if (!free.length) { setToast({ text: "Still waiting for your answer. Allow or deny it first." }); return; }
+    settle(() => client.agents<string[]>({ op: "inboxDone", ids: free.flatMap((r) => r.ids) }), () => (free.length === 1 ? "Marked as done" : `Marked ${free.length} as done`) + (rest && "." + rest));
+  }, [client, rows, settle, waits]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
     const el = e.target as HTMLElement;
@@ -306,7 +313,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
   useNativePart("inbox", !nativeFrame || view === "suggestions" || !snap ? undefined : {
     title: nativeFrame.title, views, view, ...(view === "all" ? { filters: FILTERS.map((f) => ({ id: f.id, label: f.label })), filter } : {}),
     sections: inboxSections(lines, now, captures).map((s) => ({ ...s, rows: s.rows.map(({ of, ...row }) => nativeList.row(row, () => setSelected(row.id), [
-      { id: "done", label: "Done", symbol: "checkmark", edge: "trailing", leaves: true, run: () => done(of) },
+      { id: "done", ...(waits(of) ? { label: "Hide", symbol: "eye.slash", quiet: true as const } : { label: "Done", symbol: "checkmark" }), edge: "trailing", leaves: true, run: () => done(of) },
       { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
     ])) })),
     ...(rows.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
@@ -364,10 +371,8 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
         ) : null}
       {view === "suggestions" ? <SuggestionQueue client={client} state={state} onNavigate={onNavigate} frame={nativeFrame} /> : <div ref={panesRef} className="inbox-panes" onDoubleClick={(e) => { if (fresh.current && e.target === e.currentTarget) open(fresh.current); }}>
         {rows.length === 0 ? (
-          <div className="inbox-empty" data-testid="notifications-empty">
-            <span className="tile"><Icon name="check" /></span>
-            <strong>{snap ? empty.title : "Loading…"}</strong>
-            {snap ? <p className="t-desc">{empty.text}</p> : null}
+          <div className="inbox-empty">
+            {snap ? <BasedEmpty testID="notifications-empty" figure={<EmptyDesk area="inbox" />} title={empty.title} description={empty.text} /> : <p className="t-desc" role="status">Loading…</p>}
           </div>
         ) : (
           <>
@@ -376,7 +381,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
                 <li key={"d:" + line.label} role="presentation" className="inbox-divider t-meta">{line.label}</li>
               ) : (
                 <Row key={line.row.key} act={act} asks={asks(line.row.head)} capture={captures.get(line.row.head.id)?.data} row={line.row} age={shortAge(line.row.atMs, now)}
-                  now={expanded.has(line.row.key) ? now : undefined} selected={line.row.key === selected} picked={picked.has(line.row.key)} />
+                  waits={waits(line.row)} now={expanded.has(line.row.key) ? now : undefined} selected={line.row.key === selected} picked={picked.has(line.row.key)} />
               ))}
             </ul>
             {current && !sheet ? <PaneDivider initial={0.4} label="Resize list and preview" storageKey="based.inbox.share" /> : null}
@@ -396,7 +401,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       </div>}
       {total > 0 && view !== "suggestions" ? <AreaKeys testID="notifications-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open" }, { keys: "E", label: "done" }, { keys: "X", label: "select" }, { keys: ACTION_KEYS.undo, label: "undo" }, { keys: showSuggestions ? "1 – 4" : "1 – 3", label: "switch view" }]} /> : null}
       </div>
-      <BasedToast open={!!toast} onClose={() => setToast(undefined)} action={<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => toast?.undo()} />} testID="notifications-toast">{toast?.text}</BasedToast>
+      <BasedToast open={!!toast} onClose={() => setToast(undefined)} {...(toast?.undo ? { action: <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => toast.undo!()} /> } : {})} testID="notifications-toast">{toast?.text}</BasedToast>
       {review || request ? <ApprovalDialog key={request} client={client} snapshot={snap} request={request} onClose={() => {
         setReview(false);
         if (request) onNavigate({ name: "notifications" });
@@ -419,13 +424,15 @@ interface RowProps {
   now: number | undefined;
   selected: boolean;
   picked: boolean;
+  /** Eine offene Freigabe am Schreibtisch: erst antworten, dann verschwindet sie; kein „Mark done“. */
+  waits: boolean;
 }
 
 /** Jeder neue Stand des Workers bringt lauter neue Objekte: verglichen wird der Inhalt, sonst zeichnete „gelesen“ alle Zeilen neu. */
-const sameRowProps = (a: RowProps, b: RowProps): boolean => a.asks === b.asks && a.age === b.age && a.now === b.now && a.selected === b.selected && a.picked === b.picked
+const sameRowProps = (a: RowProps, b: RowProps): boolean => a.asks === b.asks && a.age === b.age && a.now === b.now && a.selected === b.selected && a.picked === b.picked && a.waits === b.waits
   && (a.row === b.row || sameJSON(a.row, b.row)) && (a.capture === b.capture || sameJSON(a.capture, b.capture));
 
-const Row = memo(function Row({ act, asks, capture, row, age, now, selected, picked }: RowProps) {
+const Row = memo(function Row({ act, asks, capture, row, age, now, selected, picked, waits }: RowProps) {
   const expanded = now !== undefined;
   const h = row.head;
   const more = row.items.length - 1;
@@ -443,7 +450,7 @@ const Row = memo(function Row({ act, asks, capture, row, age, now, selected, pic
           <BasedButton label={expanded ? "Hide" : `+${more}`} variant="ghost" ariaLabel={expanded ? "Hide earlier notifications" : `Show ${more} earlier ${more === 1 ? "notification" : "notifications"}`} onClick={() => act.current.toggle(row)} />
         </span>
       ) : undefined}
-      actions={<BasedIconButton label="Mark done" tooltip="Mark done (E)" icon={<Icon name="check" />} onClick={() => act.current.done(row)} />}
+      actions={waits ? undefined : <BasedIconButton label="Mark done" tooltip="Mark done (E)" icon={<Icon name="check" />} onClick={() => act.current.done(row)} />}
       below={expanded ? row.items.slice(1).map((i) => (
         <span key={i.id} className="inbox-earlier">
           <span className="inbox-line1"><span className="inbox-subject">{i.title}</span><span className="t-meta inbox-time">{shortAge(i.atMs, now)}</span></span>

@@ -55,7 +55,7 @@ export function NativeList({ frame, list }: { frame: NativeListFrame; list: Syst
       ...(r.cover ? { cover: r.cover } : {}), ...(r.span ? { span: r.span } : {}),
     }, () => list.onOpen(r.id), r.commands.map(action))) })),
     ...(list.searching ? { searching: true as const } : {}), ...(list.more ? { more: true as const } : {}), ...(list.sortable ? { sortable: true as const } : {}),
-    ...(list.locked ? {} : { create: { label: `New ${one}`, rev: list.entry } }),
+    ...(list.locked ? {} : { create: { label: list.month && one === "page" ? `Add to ${frame.title}` : `New ${one}`, rev: list.entry } }),
     ...(list.month ? { month: { day: list.month.day, today: list.month.today, weekStart: list.month.weekStart, marks: list.month.marks } } : {}), ...(list.axis ? { axis: list.axis } : {}), ...(list.cards ? { cards: list.cards } : {}),
     ...(note ? { note: { text: note.text, button: note.label } } : {}),
     ...(list.count || list.month ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : `Tap + to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),

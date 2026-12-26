@@ -33,6 +33,7 @@ import { startReport } from "./shell/reportUI.js";
 import { NativeDialogs, NativePanel } from "./mobile/NativePanel.js";
 import { phoneNavigation, phonePlaces } from "./phone/places.js";
 import { phoneShortcut } from "./phone/phonePrefs.js";
+import { PhoneAskSheet } from "./phone/PhoneAskSheet.js";
 import { PhoneBar } from "./phone/PhoneBar.js";
 import { PHONE_CREATE } from "./phone/phoneNew.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
@@ -752,10 +753,11 @@ export function App({ client, history }: { client: StoreClient; history: History
         </div>
       </main>
       {phone && !guest ? (
-        <PhoneBar client={client} writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} titles={state.titles} ai={ai} advanced={appearance.agentDetails}
+        <PhoneBar client={client} writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} ai={ai} advanced={appearance.agentDetails}
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           create={state.status.state === "readonly" ? undefined : commands} />
       ) : null}
+      {!guest ? <PhoneAskSheet client={client} phone={phone} ai={ai} route={route} titles={state.titles} create={state.status.state === "readonly" ? undefined : commands} onNavigate={navigate} /> : null}
       <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} recover={!phone} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? state.notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
@@ -771,7 +773,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       <ReportProblemDialog onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
       <PageUndo client={client} onOpenPage={openPage} />
       <CopyNote />
-      {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage} /> : null}
+      {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage}
+        onImported={welcome ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); } : undefined} /> : null}
       {isGuest() ? null : <IdeaFilingHost client={client} />}
       {pick ? <QuickFind client={client} titles={state.titles} outline={state.outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
       <Shown when={quickFind}>{() => <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}

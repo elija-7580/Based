@@ -5,6 +5,7 @@
 // Aufgaben nicht in einer Liste). Links wählt man den Agenten, in der Mitte stehen seine Aufgaben in Gruppen, rechts
 // die Vorschau: Freigabe, Schritte, Ergebnis und die Knöpfe dazu mit ihrer Taste. Das Eingabefeld ist zu und öffnet
 // sich in der Vorschau. Schmal liegt die Vorschau über den Aufgaben. Gerechnet wird in ./agentWork.ts und ./model.ts.
+import { EmptyDesk } from "../screens/Desk.js";
 import { circleOf, StatusCircle } from "@based/ui";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { isRunFinished, toMs, type AgentSnapshot, type Assignee, type Rec, type RunData } from "@based/brain";
@@ -22,6 +23,7 @@ import { Icon } from "../icons.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { shownIn, useBackStep } from "../shell/backSteps.js";
 import type { Route } from "../shell/router.js";
+import { ModelName } from "../connections/ConnectionIcon.js";
 import type { TasksRuntime, TasksUiState } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { AgentRequest } from "./AgentRequest.js";
@@ -50,6 +52,8 @@ interface Props {
   onAssignDone: () => void;
   /** Die Tasten dieser Ansicht; gedrückt werden sie über useTeamKeys. */
   keys: RefObject<((e: KeyboardEvent) => boolean) | undefined>;
+  /** Welcher Agent links gewählt ist, für „Assign task“ im Kopf der Fläche. */
+  chosen: RefObject<string | undefined>;
   onNavigate: (r: Route) => void;
   onEdit: (id: string) => void;
   onMemory: (id: string) => void;
@@ -105,8 +109,9 @@ export function AgentsView(p: Props) {
   const approving = !composing && !!item?.runID && ui.approvals.some((a) => a.runID === item.runID) && item.kind === "run";
 
   // Verlässt man den Reiter, gehören die Tasten wieder den Zeilen und dem Runs-Board.
-  const ownKeys = p.keys;
-  useEffect(() => () => { ownKeys.current = undefined; }, [ownKeys]);
+  const ownKeys = p.keys, chosen = p.chosen;
+  chosen.current = agent?.id;
+  useEffect(() => () => { ownKeys.current = undefined; chosen.current = undefined; }, [ownKeys, chosen]);
   p.keys.current = (e) => {
     const inside = (el: Element | null) => !!el && document.activeElement instanceof Element && el.contains(document.activeElement);
     const onButton = document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement;
@@ -176,7 +181,7 @@ export function AgentsView(p: Props) {
           <header className="agents-bar" data-testid="team-agent-bar">
             <div className="agents-bar-text">
               <h2 className="t-section">{agent?.name ?? "All agents"}</h2>
-              <p className="t-desc" title={agent?.detail}>{agent ? `${agent.detail}${agent.model ? ` · ${agent.model}` : ""}` : `${all} ${all === 1 ? "task" : "tasks"}`}</p>
+              <p className="t-desc" title={agent?.detail}>{agent ? <>{agent.detail}{agent.model ? <> · <ModelName model={agent.model} /></> : null}</> : `${all} ${all === 1 ? "task" : "tasks"}`}</p>
             </div>
             {agent ? <>
               <Spark a={agent} />
@@ -193,13 +198,13 @@ export function AgentsView(p: Props) {
           </header>
           <div className="agents-note">{composing ? null : <ModelState context="team" ready={ui.ready} testID="team-no-model" onSetup={onNavigate} />}</div>
           {all === 0 ? (
-            <BasedEmpty title={agent ? `${agent.name} has no tasks yet` : "No tasks yet"} description="Assign a task and follow its steps here."
+            <BasedEmpty figure={<EmptyDesk area="agents" />} title={agent ? `${agent.name} has no tasks yet` : "No tasks yet"} description="Assign a task and follow its steps here."
               {...(readOnly ? {} : { action: { label: "Assign task", onClick: assign } })} />
           ) : <>
             <div className="agents-cols t-meta" aria-hidden="true"><span>Task</span>{agent ? null : <span className="agents-cols-agent">Agent</span>}<span>When</span></div>
             <div ref={list} className="agents-groups" role="group" aria-label="Tasks by status" tabIndex={0} data-list-keys="" data-arrow-nav="off" data-testid="team-work" data-one={agent ? "" : undefined}>
               {groups.map((g) => (
-                <section key={g.id} aria-label={g.label}>
+                <section key={g.id} aria-label={g.label} data-native-first={g.id === "needsYou" && g.total && !agent ? "" : undefined}>
                   <BasedGroupHead label={g.label} count={g.total} open={!closed.includes(g.id)} controls={`agents-${g.id}`} tone={g.id === "needsYou" && g.total ? "danger" : "muted"}
                     onToggle={() => setClosed((c) => (c.includes(g.id) ? c.filter((x) => x !== g.id) : [...c, g.id]))} />
                   {closed.includes(g.id) || !g.items.length ? null : (
@@ -288,11 +293,11 @@ function Preview({ client, snap, now, rt, ui, readOnly, item, asking, onAsk, onO
     onAsk(false);
     onRun(run.id);
   });
-  const origin = [r.model, typeof r.squadID === "string" ? snap.squads?.find((q) => q.id === r.squadID)?.name : undefined, d.project?.name].filter(Boolean).join(" · ");
+  const origin = [typeof r.squadID === "string" ? snap.squads?.find((q) => q.id === r.squadID)?.name : undefined, d.project?.name].filter(Boolean).join(" · ");
   const same = r.instructions?.trim() === item.title.trim();
   return <>
     {head}
-    {origin ? <p className="t-desc agents-origin">{origin}</p> : null}
+    {r.model || origin ? <p className="t-desc agents-origin">{r.model ? <ModelName model={r.model} /> : null}{r.model && origin ? " · " : ""}{origin}</p> : null}
     <RunWait run={r} now={now} running={snap.runs.filter((x) => x.data.status === "running" && x.data.kind !== "chat" && x.data.kind !== "main").length} />
     {approvals.length ? approvals.map((a) => <section key={a.callID} aria-label="Needs you" className="agents-approval">
       <RunApproval client={client} snap={snap} run={d.run} approval={a} agents={rt.agents} onNavigate={onNavigate} onError={setError} />

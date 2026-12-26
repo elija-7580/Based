@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-// Element-System v12 (docs/design/elements.md): Titel (14 / 500), Anzahl in `meta` und Hauptaktion stehen in der einen
+// Element-System v12 (docs/design/elements.md): Titel (20 / 650, seit 25. 12. 2026 wie am iPhone), Anzahl in `meta` und Hauptaktion stehen in der einen
 // Kopfzeile der Fläche; darunter Umschalter, Filter, Suchfeld (md).
 // Der große Titel (32) gehört nur eigenen Seiten und Datenbanken.
 
@@ -21,7 +21,7 @@ async function head(page: Page) {
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`Köpfe der App-Screens: Titel 14/500 im Kopf der Fläche, Anzahl daneben (${theme})`, async ({ page, browserName }) => {
+  test(`Köpfe der App-Screens: Titel 20/650 im Kopf der Fläche, Anzahl daneben (${theme})`, async ({ page, browserName }) => {
     await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.goto("/");
@@ -31,7 +31,7 @@ for (const theme of ["light", "dark"] as const) {
       await page.evaluate((h) => { location.hash = h; }, hash);
       await page.waitForTimeout(400);
       const h = await head(page);
-      if (h.size !== "14px" || h.weight !== "500") wrong.push(`${name}: Titel ${h.size}/${h.weight}`);
+      if (h.size !== "20px" || h.weight !== "650") wrong.push(`${name}: Titel ${h.size}/${h.weight}`);
       if (withCount) {
         if (!h.count) wrong.push(`${name}: keine Anzahl`);
         else {

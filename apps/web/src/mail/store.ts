@@ -12,7 +12,7 @@ import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js"
 import { type DeliveryTiming, formatAddress, httpMailApi, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
-import { imageDataUrl, remoteImageUrls } from "./body.js";
+import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
 import { deviceDrafts, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
@@ -56,7 +56,7 @@ export interface MailDraft {
   signature?: boolean | undefined;
   signatureSlot?: import("@based/brain/mail").SignatureSlot | undefined;
 }
-export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number }
+export interface MailToast { id: number; text: string; kind: "info" | "error"; undo?: boolean; undoUntil?: number; /** Wer die Mail bekommt, für den Rückweg vor dem Senden. */ to?: string }
 export type AccountDialog = { mode: "add" } | { mode: "edit"; id: string };
 
 /** Ein Ordner, den man selbst angelegt hat: anlegen in einem Konto, sonst der Ordner, um den es geht. */
@@ -663,6 +663,9 @@ export class MailStore {
 
   /** Suche: die Eingabe steht sofort im Feld, gefragt wird kurz danach. */
   search(q: string) {
+    // Eine andere Suche ist eine andere Liste: Die offene Unterhaltung schließt, sonst antwortet man jemandem, nach dem
+    // man gar nicht gesucht hat (Astra, 26.12.2026, Befund 5). Angefangenes bleibt auf dem Gerät.
+    if (q.trim() && q.trim() !== this.state.selection.q?.trim() && this.state.openId) this.close();
     this.set({ selection: { ...this.state.selection, q } });
     clearTimeout(this.searchTimer);
     this.searchTimer = setTimeout(() => void this.loadList(), 200);
@@ -1324,9 +1327,16 @@ export class MailStore {
   closeComposer(discard = false) {
     const key = this.state.composing;
     if (!key) return;
-    const drafts = { ...this.state.drafts };
-    if (discard || !draftHasText(drafts[key])) delete drafts[key];
+    const drafts = { ...this.state.drafts }, gone = drafts[key];
+    if (discard || !draftHasText(gone)) delete drafts[key];
     this.set({ composing: undefined, drafts, sendError: undefined });
+    if (!discard || !gone || !draftHasText(gone)) return;
+    // Verworfenes kommt mit Undo oder ⌘Z zurück, egal über welchen Weg es ging (Astra, 26.12.2026, Befund 25).
+    this.offer("Draft discarded", async () => {
+      if (draftHasText(this.state.drafts[key])) { this.toast("Finish the current message first.", "info"); return; }
+      this.set({ drafts: { ...this.state.drafts, [key]: gone }, toast: undefined, ...(key === NEW_DRAFT || this.state.openId === key ? { composing: key } : {}) });
+    });
+    this.toast("Draft discarded", "info", true);
   }
 
   private dropDraft(key: string) {
@@ -1419,7 +1429,7 @@ export class MailStore {
       this.offer(delay ? "Send" : "Scheduled send", cancel, { valid: () => Date.now() < until });
       this.set({ toast: { id: ++this.toastSeq, kind: "info", undo: true,
         text: delay ? "Sending shortly · Scheduled" : "Scheduled · " + deliveryDate(entry.at),
-        ...(delay ? { undoUntil: until } : {}),
+        ...(delay ? { undoUntil: until, to: recipientLine([...input.to, ...(input.cc ?? [])], input.bcc ?? [], new Set()) } : {}),
       } });
       return true;
     } catch (e) {
@@ -1670,6 +1680,8 @@ const addressText = (a: readonly { name?: string | undefined; address: string }[
 export function draftHasText(d: MailDraft | undefined): boolean {
   if (!d) return false;
   if (d.files?.length || d.included?.length) return true;
+  // Eine Weiterleitung beginnt ohne Empfänger: Wer schon einen eingetragen hat, hat angefangen.
+  if (d.mode === "forward" && (d.to.trim() || d.cc.trim() || d.bcc.trim())) return true;
   return d.mode === "new" ? !!(d.text.trim() || d.subject.trim() || d.to.trim() || d.cc.trim() || d.bcc.trim()) : d.text.trim() !== d.initial.trim();
 }
 

@@ -175,6 +175,16 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       setTimeout(() => block.classList.remove("bx2-flash"), 1600);
     } : undefined;
   };
+  /** Welche Gespräche gerade im Text stehen. Der Editor zeichnet sie; ändert sich etwas daran, erfahren es die Kommentare. */
+  const placed = useMemo(() => ({
+    get: () => [...article.current?.querySelectorAll<HTMLElement>("[data-comments]") ?? []].map((el) => el.dataset.comments).join("|"),
+    subscribe: (changed: () => void) => {
+      if (!article.current) return () => undefined;
+      const seen = new MutationObserver(changed);
+      seen.observe(article.current, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-comments"] });
+      return () => seen.disconnect();
+    },
+  }), []);
   const jumpTo = (selector: string) => {
     const target = article.current?.querySelector<HTMLElement>(selector);
     if (!target || !target.getClientRects().length) return false;
@@ -445,7 +455,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         {board ? assign : null}
         {page && !trashed ? (
           <>
-            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread }} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread, placed }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>
@@ -998,6 +1008,7 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
     <h1 className="t-title page-title">
       <textarea
         ref={field}
+        dir="auto"
         aria-label="Page title"
         disabled={loading}
         aria-busy={loading || undefined}

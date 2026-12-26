@@ -28,7 +28,7 @@ import { changeEventUndoable, changeEventsUndoable, offerUndo } from "../shell/p
 import { useCreateIntent } from "../shell/createIntent.js";
 import { inCalendar, type CalendarPick } from "./view.js";
 import { availableSlots } from "./availability.js";
-import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentStop, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, when, shiftedEnd, atMinutes, nextDay, range, shift, startOfDay, titleFor, views, type View, type Editor, type Task } from "./planner.js";
+import { between, deltaOf, deltaText, NO_DELTA, nudgeDelta, shiftBy, type Delta, nudgeEvent, nudgeView, movable, remoteTimes, adjacentStop, matchesEvent, clashes, clock, swipeDays, changeTime, eventKey, when, shiftedEnd, atMinutes, nextDay, range, shift, startOfDay, titleFor, tooTight, views, type View, type Editor, type Task } from "./planner.js";
 import { CalendarGrid, MiniMonth } from "./CalendarGrid.js";
 import { QuickEntry } from "./QuickEntryLine.js";
 import type { DatedPage, DatedSource, DueItem } from "@based/brain/home";
@@ -115,10 +115,24 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const first=useSyncExternalStore(weekStartPref.subscribe,weekStartPref.get)??weekStartForLocale();
   const zone=useSyncExternalStore(calendarExtraZone.subscribe,calendarExtraZone.get);
   const [reload,refresh]=useState(0);
-  const daysShown=useSyncExternalStore(calendarDays.subscribe,calendarDays.get);
+  const wantedDays=useSyncExternalStore(calendarDays.subscribe,calendarDays.get);
   const weeksShown=useSyncExternalStore(calendarWeeks.subscribe,calendarWeeks.get);
-  const span=useMemo(()=>({days:daysShown,weeks:weeksShown}),[daysShown,weeksShown]);
   const weekends=useSyncExternalStore(calendarWeekends.subscribe,calendarWeekends.get);
+  // „One week“ in einem schmalen Fenster: sieben Spalten ließen von zwei gleichzeitigen Terminen je einen Buchstaben übrig.
+  // Gemessen am ganzen Bereich, nicht am Raster: ein Termin, der daneben aufgeht, soll die Tage nicht wechseln.
+  const workbench=useRef<HTMLDivElement>(null);
+  const [tight,setTight]=useState(false);
+  useLayoutEffect(()=>{
+    const el=workbench.current;
+    if(!el || phone || native) { setTight(false); return; }
+    const measure=()=>setTight(el.clientWidth>0 && tooTight(el.clientWidth,weekends?7:5,parseFloat(getComputedStyle(document.documentElement).fontSize)||16));
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(el);
+    return ()=>observer.disconnect();
+  },[phone,native,weekends]);
+  const daysShown=wantedDays || (tight?3:0);
+  const span=useMemo(()=>({days:daysShown,weeks:weeksShown}),[daysShown,weeksShown]);
   const work=useSyncExternalStore(calendarWorkHours.subscribe,calendarWorkHours.get);
   const zoom=useSyncExternalStore(calendarZoom.subscribe,calendarZoom.get);
   // Ein Schritt mehr oder weniger: Woche 2 bis 14 Tage (7 = „One week“), Monat 1 bis 12 Wochen (aus „One month“ heraus von 6 an).
@@ -612,8 +626,9 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     window.addEventListener("keydown",on);
     return ()=>window.removeEventListener("keydown",on);
   });
-  // ⌘A hört am document, weil shell/selectAll.ts es am Fenster anhält, wo keine Seite offen ist.
-  useEffect(()=>{
+  // ⌘A hört am document, weil shell/selectAll.ts es am Fenster anhält, wo keine Seite offen ist. useLayoutEffect (auch bei
+  // ⌫): Mit useEffect hörten die Tasten kurz nach dem Zeichnen noch auf die Liste davor, ⌘A gleich nach „Undo“ ging verloren.
+  useLayoutEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
       if(e.key.toLowerCase()!=="a" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || e.defaultPrevented) return;
@@ -636,7 +651,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     return ()=>document.removeEventListener("keydown",on);
   },[paneActive,dialog,panel,view,visible,taskRows,sel,group,readOnly]);
   // App.tsx hält ⌫ am Fenster an (kein Zurück im Verlauf): die Löschtaste hört deshalb am document.
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!paneActive) return;
     const on=(e:KeyboardEvent)=>{
       if((e.key!=="Backspace" && e.key!=="Delete") || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.repeat || e.isComposing || e.defaultPrevented) return;
@@ -723,7 +738,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
           <BasedNavRow label={external === 0 ? "Connect a calendar" : "Manage calendars"} icon={<Icon name={count === 0 ? "plus" : "settings"} size={16} />} onClick={settings} />
         </AreaSection>
       </AreaSidebar>
-    <div className="cal-workbench">
+    <div className="cal-workbench" ref={workbench}>
       {actions}
       <div className="cal-bar">
       <header className="cal-toolbar trash-head">

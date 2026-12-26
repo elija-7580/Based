@@ -18,3 +18,6 @@ export function relative(when: Date, now = new Date()): string {
 }
 
 export const longDate = (d: Date) => dateText(d, { day: "numeric", month: "short", year: "numeric" });
+
+/** Markdown als eine Zeile Text, für die Vorschau in einer Liste. */
+export const plainLine = (markdown: string) => markdown.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").trim();

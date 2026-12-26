@@ -586,7 +586,7 @@ const ResultTitle = memo(function ResultTitle({ text, query, desktop }: { text: 
 
 const isDestination = (id: string) => id === "meetings" || id === "dashboard" || NAV.some(n => n.id === id);
 
-const COMMAND_ICON: Record<string, IconName> = { notifications: "bell", calendar: "calendar", team: "agent", customers: "person", mail: "mail", home: "home", chat: "chat", tasks: "check", coding: "terminal", graph: "graph", meetings: "mic", meeting: "plus", library: "library", trash: "trash", settings: "settings" };
+const COMMAND_ICON: Record<string, IconName> = { notifications: "inbox", calendar: "calendar", team: "agent", customers: "person", mail: "mail", home: "home", chat: "chat", tasks: "check", coding: "terminal", graph: "graph", meetings: "mic", meeting: "plus", library: "library", trash: "trash", settings: "settings" };
 
 const PAGE = 8;
 

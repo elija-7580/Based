@@ -18,7 +18,7 @@ it("keeps the four quick jobs one tap away and offers writing only in writable w
   const onNavigate = vi.fn(), create = vi.fn(), search = vi.fn(), note = vi.fn();
   window.addEventListener(QUICK_NOTE, note);
   const render = (writable: boolean, route: Route = { name: "home" }, ai = true) => flushSync(() => root.render(
-    <PhoneBar history={history} route={route} titles={new Map()} notifications={undefined} writable={writable}
+    <PhoneBar history={history} route={route} notifications={undefined} writable={writable}
       ai={ai} advanced={false} onNavigate={onNavigate} onSearch={search} onHome={vi.fn()} create={writable ? [{ id: "page", title: "New page", icon: "page", run: create }] : undefined} />,
   ));
   const button = (id: string) => document.querySelector<HTMLElement>('[data-testid="phone-' + id + '"]');
@@ -41,7 +41,7 @@ it("keeps the four quick jobs one tap away and offers writing only in writable w
     const plus = () => flushSync(() => { window.dispatchEvent(new CustomEvent(PHONE_CREATE)); });
     plus();
     const entries = [...document.querySelectorAll<HTMLElement>(".nf-menu [role=menuitem]")];
-    expect(entries.map(e => e.textContent)).toEqual(["New page", "Quick note"]);
+    expect(entries.map(e => e.textContent)).toEqual(["New page", "Quick noteGoes to Inbox"]);
     entries[0]!.click();
     expect(create).toHaveBeenCalledTimes(1);
     // Das Feld steht nur auf Home; anderswo bleibt die Konsole eine Zeile. Ohne KI gibt es nichts zu fragen.

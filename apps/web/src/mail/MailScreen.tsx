@@ -10,6 +10,7 @@
 // (j/k, Pfeile, Home/End, Enter, e, Esc) kommen aus shell/listKeys.ts, die eigenen stehen im Register
 // (shell/keymap.ts, Bereich „Mail“). `c` und `/` gehören sonst der Hülle (Create, Suche); in Mail heißen sie „neue
 // Nachricht“ und „Mail durchsuchen“: Mail verbraucht die Taste (preventDefault), dann schweigt die Hülle.
+import { EmptyDesk } from "../screens/Desk.js";
 import { AssignForm, AssignSource, useMayAssign } from "../components/AssignSource.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
@@ -434,7 +435,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
     return () => window.removeEventListener("keydown", onKey, true);
   }, [ready, store, act, focusRow, paneActive]);
 
-  const toast = s.toast?.undoUntil ? <DeliveryToast key={s.toast.id} store={store} until={s.toast.undoUntil} /> : <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
+  const toast = s.toast?.undoUntil ? <DeliveryToast key={s.toast.id} store={store} until={s.toast.undoUntil} to={s.toast.to} /> : <BasedToast key={s.toast?.id ?? 0} open={!!s.toast} onClose={store.dismissToast} testID="mail-toast"
     action={s.toast?.undo ? <BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => void store.undo()} /> : undefined}>{s.toast?.text}</BasedToast>;
   // Neue Nachricht, Konto, Signatur und Ordnername stehen anstelle der Liste, nicht in einem Fenster darüber (Elija 22.12.2026)
   const naming = s.mailboxDialog !== undefined && s.mailboxDialog.mode !== "delete";
@@ -572,7 +573,7 @@ function Blank({ s, store, onNavigate, native }: { s: MailState; store: MailStor
         </AreaSection>
       </AreaSidebar>
       <div className="column mail-setup">
-        <BasedEmpty icon={<Icon name="mail" />} title={title} description={text} action={action} testID="mail-empty" />
+        <BasedEmpty {...(!s.error && s.availability !== "server-too-old" ? { figure: <EmptyDesk area="mail" /> } : { icon: <Icon name="mail" /> })} title={title} description={text} action={action} testID="mail-empty" />
       </div>
     </>
   );
@@ -598,7 +599,7 @@ function AccountDialog({ s, store }: { s: MailState; store: MailStore }) {
   if (!d || (d.mode === "edit" && !account)) return null;
   return (
     <>
-      <BasedInlineForm onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} testID="mail-account-dialog">
+      <BasedInlineForm guard onClose={close} title={account ? `Edit ${account.name}` : "Add email account"} testID="mail-account-dialog">
         <AccountForm key={account?.id ?? "new"} account={account} onDone={(m) => { close(); if (m) store.notify(m); }} onCancel={close}
           {...(account ? { onSignature: () => { close(); store.showSignatureDialog(account.id); } } : {})}
           extraActions={account ? <BasedButton label="Remove account" variant="danger" onClick={() => setRemoving(true)} /> : undefined} />
@@ -625,6 +626,7 @@ function ListEmpty({ s, label }: { s: MailState; label: string }) {
   else if (s.selection.view === "vip") { icon = "star"; text = "Mail from people you add to VIP shows up here."; }
   else if (savedIDOf(s.selection.view)) { icon = "search"; title = "Nothing matches yet"; text = "Mail that matches this search shows up here."; }
   else if (s.selection.view === "flagged") text = "Press L to flag a conversation.";
+  if (icon === "check" && !s.selection.unreadOnly) return <div className="mail-list-empty"><BasedEmpty testID="mail-list-empty" figure={<EmptyDesk area="inbox" />} title={title} {...(text ? { description: text } : {})} /></div>;
   return (
     <div className="mail-list-empty" data-testid="mail-list-empty">
       <span className="tile mail-empty-tile"><Icon name={icon} /></span>
