@@ -296,7 +296,7 @@ private fun ThreadLinks(store: Store, model: ConnectedModel) {
  *  workspace put into the document (mailDocument in apps/web/src/mail/body.ts). `rev` changes with the document. `paper`: the
  *  mail brings its own colours, so it stands on white in the dark too. */
 @Composable
-private fun MailWeb(shell: Shell, message: String, rev: String, paper: Boolean) {
+fun MailWeb(shell: Shell, message: String, rev: String, paper: Boolean, part: Part = Part.thread) {
     var html by remember(message) { mutableStateOf<String?>(null) }
     var failed by remember(message) { mutableStateOf(false) }
     var ready by remember(message) { mutableStateOf(false) }
@@ -304,7 +304,7 @@ private fun MailWeb(shell: Shell, message: String, rev: String, paper: Boolean) 
     var life by remember { mutableIntStateOf(0) }
     var held by remember { mutableStateOf<String?>(null) }
     val follow by rememberUpdatedState(LocalOpen.current)
-    LaunchedEffect(message, rev) { val text = shell.store.ask(Part.thread, "document", message).text; if (text != null) { html = text; failed = false } else if (html == null) failed = true }
+    LaunchedEffect(message, rev) { val text = shell.store.ask(part, "document", message).text; if (text != null) { html = text; failed = false } else if (html == null) failed = true }
     Box(Modifier.fillMaxWidth().background(if (paper) Color.White else Color.Transparent).heightIn(min = 88.dp), Alignment.Center) {
         val text = html
         if (failed) Words("This message can’t be shown.", style = Type.sub, color = palette.quiet) else if (!ready) Ring()

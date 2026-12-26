@@ -91,6 +91,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var haptics: Haptics
     private lateinit var shell: Shell
     private lateinit var root: FrameLayout
+    private lateinit var stage: ComposeView
     private val bridge = Bridge(::receive)
     private var browser: BasedWebView? = null
     private var link: String? = null
@@ -152,8 +153,10 @@ class MainActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
         haptics = Haptics(applicationContext)
         shell = Shell(this, scope, haptics, bridge)
+        shell.changed = { paint(); settle() }
         root = FrameLayout(this)
-        root.addView(ComposeView(this).apply { setContent { StageView(shell) } }, MATCH_PARENT, MATCH_PARENT)
+        stage = ComposeView(this).apply { setContent { StageView(shell) } }
+        root.addView(stage, MATCH_PARENT, MATCH_PARENT)
         root.addView(ComposeView(this).apply { setContent { BarsView(shell, ::open, ::escape) } }, MATCH_PARENT, MATCH_PARENT)
         // Before Android 11 the web view would keep the insets from the bars that lie over it.
         ViewGroupCompat.installCompatInsetsDispatch(root)
@@ -211,7 +214,7 @@ class MainActivity : ComponentActivity() {
         val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(style, style)
         if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
-        WindowCompat.getInsetsController(window, root).apply { isAppearanceLightStatusBars = !dark || shell.bars?.plain == true; isAppearanceLightNavigationBars = !dark }
+        WindowCompat.getInsetsController(window, root).apply { isAppearanceLightStatusBars = !dark || shell.bars?.plain == true || shell.starts; isAppearanceLightNavigationBars = !dark || shell.starts && shell.store.start?.open?.isAllDesk == true }
     }
 
     // The workspace
@@ -272,13 +275,16 @@ class MainActivity : ComponentActivity() {
         val bars = shell.bars
         val typing = keyboard > 0
         val density = resources.displayMetrics.density
-        view.gives = bars?.gives == true
-        view.islands = bars?.islands.orEmpty().map {
+        view.gives = bars?.gives == true || shell.starts
+        view.islands = bars?.islands.orEmpty().takeIf { !shell.starts }.orEmpty().map {
             android.graphics.RectF(((it.x - 4) * density).toFloat(), ((it.y - 4) * density).toFloat(), ((it.x + it.width + 4) * density).toFloat(), ((it.y + it.height + 4) * density).toFloat())
         }
         // TalkBack would find the empty workspace instead of the row below the finger.
         val seen = if (view.gives && view.islands.isEmpty()) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
         if (view.importantForAccessibility != seen) view.importantForAccessibility = seen
+        // Nor the screens below the first start.
+        val lies = if (shell.starts) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (stage.importantForAccessibility != lies) stage.importantForAccessibility = lies
         // A keyboard of one of our own screens is none of its business.
         val lifted = if (typing && !view.gives) (keyboard * density).toInt() else 0
         val room = view.layoutParams as FrameLayout.LayoutParams
@@ -311,16 +317,20 @@ class MainActivity : ComponentActivity() {
         when (body["op"].text) {
             "bars" -> {
                 val next = read<BarsState>(body["state"])?.takeIf { it.tabs.isNotEmpty() }
-                val look = shell.look to shell.bars?.plain
+                val look = listOf(shell.look, shell.bars?.plain, shell.starts)
                 shell.show(next)
-                if (look != shell.look to shell.bars?.plain) paint()
-                if (next?.gives != true) root.findFocus()?.takeIf { it !== browser && next?.screen == null }?.clearFocus()
+                if (look != listOf(shell.look, shell.bars?.plain, shell.starts)) paint()
+                if (next?.gives != true) root.findFocus()?.takeIf { it !== browser && next?.screen == null && !shell.starts }?.clearFocus()
                 settle()
                 reply(true, null)
             }
             // An address of another place, for example "Join" in the calendar.
             "open" -> { body["url"].text?.let { visit(this, it.toUri()) }; reply(true, null) }
-            "part" -> if (shell.store.take(body["part"].text ?: "", body["model"])) reply(true, null) else reply(null, "Unreadable part.")
+            "part" -> {
+                val part = body["part"].text ?: ""
+                if (shell.store.take(part, body["model"])) reply(true, null) else reply(null, "Unreadable part.")
+                if (part == "start") shell.changed()
+            }
             "menu" -> {
                 val items = read<List<MenuItem>>(body["items"])
                 val at = read<BarsState.Rect>(body["at"])
@@ -404,7 +414,7 @@ class MainActivity : ComponentActivity() {
             return true
         }
 
-        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.store.reset() }
+        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.store.reset(); shell.endStart(); shell.changed() }
         override fun onPageFinished(view: WebView, url: String) { shell.ready = true; settle() }
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) fail() }
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) fail() }

@@ -157,18 +157,75 @@ class BasedUITest {
 
     @Test fun firstStart() {
         launch(seed = false)
-        val begin = wait(By.text("Start on this device"), 90)
+        val begin = wait(id("start-begin"), 90)
         pause(1.5)
         photo("00-start")
         check(seen(id("native-create")) == null, "There are bars before the workspace exists")
         tap(begin, "Start on this device")
         for (step in 1..6) {
-            val next = wait(By.textStartsWith("Continue").enabled(true)) ?: break
+            val next = wait(id("start-next")) ?: break
             photo("00-tour-$step")
             runCatching { next.visibleCenter }.getOrNull()?.let { device.click(it.x, it.y) }
             pause(1.5)
         }
         photo("00-tour-end")
+    }
+
+    /** The first start beyond its straight way: a workspace that exists already, the finger in the tour, the choice at its end. */
+    @Test fun start() {
+        launch(seed = false)
+        photo("90-start-launch")
+        check(wait(id("start-begin"), 90) != null, "The first question is not drawn by Compose")
+        pause(2.0)
+        photo("90-start-question")
+
+        press("start-join", "Open an existing workspace")
+        check(wait(id("start-field-url")) != null, "No field for the address")
+        photo("91-start-join")
+        check(seen(id("start-send"))?.isEnabled == false, "Connect without an address")
+        press("start-field-url", "the address")
+        type("https://sync.example.invalid\n")
+        pause(0.8)
+        type("bdo_test")
+        // The field stays open under the finger and is covered once it is left.
+        check(find("bdo_test", 3) != null, "What was typed is gone, or covered while it is written")
+        check(keyboard(), "The keyboard went while typing")
+        check((seen(id("start-send"))?.visibleCenter?.y ?: device.displayHeight) < device.displayHeight * 0.75, "The button lies below the keyboard")
+        photo("91b-start-join-keyboard")
+        press("start-field-url", "the address")
+        check(gone(By.text("bdo_test"), 5), "The token stays in the open")
+        photo("91d-start-join-covered")
+        press("start-field-token", "the token again")
+        check(keyboard(), "The keyboard went with the covered field")
+        photo("91e-start-join-again")
+        if (keyboard()) back()
+        tap(below("Sign in with email"), "Sign in with email")
+        check(wait(id("start-field-email")) != null, "No field for the email")
+        photo("91c-start-account")
+        if (keyboard()) back()
+        back()
+        check(wait(id("start-begin")) != null, "The way back of Android does not lead back")
+        pause(1.0)
+
+        press("start-begin", "Start on this device")
+        check(wait(id("start-next"), 30) != null, "The tour is not drawn by Compose")
+        pause(1.0)
+        photo("92-start-tour")
+        drag(at(0.85, 0.55), at(0.12, 0.55))
+        check(find("Your data stays on this device") != null, "The finger does not lead on")
+        pause(1.0)
+        photo("92b-start-tour-data")
+        press("start-back", "Back")
+        check(gone(id("start-back")), "Back did not lead to the first step")
+        press("start-skip", "Skip")
+        check(wait(id("start-tasks")) != null, "No templates")
+        photo("93-start-choice")
+        up()
+        photo("93b-start-choice-below")
+        press("start-tasks", "the template")
+        check(gone(id("start-tasks"), 15), "The start stays after the choice")
+        pause(1.0)
+        photo("94-start-done")
     }
 
     @Test fun walk() {
@@ -754,6 +811,49 @@ class BasedUITest {
         press("pick-read", "Mark read")
         check(gone(id("pick-title")), "The choice stays after it is done")
         check(wait(id("native-search")) != null, "The row at the bottom stays away")
+    }
+
+    /** What only a formatted mail has, and the account behind a mailbox. */
+    @Test fun mailWriting() {
+        launch(mail = true)
+        search("Mail")
+        check(find("Quarterly numbers are in", 15) != null, "The mails are missing")
+        create()
+        check(wait(id("compose-text")) != null, "No sheet to write in")
+        press("compose-subject", "Subject")
+        type("Packing list")
+        press("compose-text", "the text")
+        press("compose-format", "Format")
+        press("mail-format-bold", "Bold")
+        check(seen(id("mail-format-bold"))?.isSelected == true, "Bold is not on")
+        type("For Friday")
+        press("mail-format-bold", "Bold")
+        type("\n")
+        press("mail-format-bulleted-list", "Bulleted list")
+        type("Two tents\nOne lamp\n\n")
+        check(seen(id("mail-format-bulleted-list"))?.isSelected == false, "Return in an empty point does not end the list")
+        photo("68-format")
+        press("mail-format-link", "Link")
+        check(wait(id("mail-link")) != null, "No question for the address")
+        type("northwind.example")
+        photo("68b-link")
+        row("Done")
+        check(find("northwind.example") != null, "The address is not in the text")
+        type(" is the shop.")
+        photo("68c-written")
+        row("Close")
+        row("Save draft")
+        check(gone(id("compose-text")), "The sheet stays after saving")
+
+        press("list-options", "the options of the list")
+        row("Work settings")
+        check(wait(id("form-password")) != null, "The account is not drawn by Compose")
+        pause(0.6)
+        photo("69b-account")
+        tap(below("Signature"), "Signature")
+        pause(1.0)
+        check(gone(id("form-password")), "No sheet for the signature")
+        photo("69c-signature")
     }
 
     /** An agent asks under its answer: several pages for the Trash together, what can't be taken back alone. */

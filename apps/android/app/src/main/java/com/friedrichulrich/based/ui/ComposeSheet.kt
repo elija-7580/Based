@@ -2,7 +2,9 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based.ui
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.util.Base64
@@ -35,22 +37,31 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.net.toUri
 import com.friedrichulrich.based.Haptics
+import com.friedrichulrich.based.MainActivity
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.model.Choice
 import com.friedrichulrich.based.model.ComposeModel
+import com.friedrichulrich.based.int
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.readAtMost
 import com.friedrichulrich.based.text
@@ -58,6 +69,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
 
 /** The server takes 15 MiB with one mail. Something much larger isn't even read. */
 private const val MOST = 16 shl 20
@@ -69,22 +81,37 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
     val scope = rememberCoroutineScope()
     val manager = LocalFocusManager.current
     val subject = remember(model.id) { Draft(model.subject) }
-    val text = remember(model.id) { Draft(model.text) }
+    val pen = remember(model.id) {
+        MailPen().apply {
+            changed = { store.act(Part.compose, "body", it) }
+            asked = { store.act(Part.compose, "at", it) }
+            address = { store.ask(Part.compose, "link", it).text }
+            load(model.body?.lines.orEmpty(), model.body?.rev ?: 0)
+        }
+    }
+    // The workspace has written the text itself, for example with another signature.
+    LaunchedEffect(model.body?.rev) { model.body?.let { if (it.rev != pen.rev) pen.load(it.lines, it.rev) } }
+    /** The tools for the text take the place of the others. Who opens a formatted mail finds them there. */
+    var formats by remember(model.id) { mutableStateOf(pen.lines.any { line -> line.kind != "text" || line.runs.any { it.m != null || it.link != null } }) }
+    /** Which line has the hand; the text says it itself. */
+    var writes by remember(model.id) { mutableStateOf(false) }
     /** What stands in the lines of people and is no address yet. */
     val typed = remember(model.id) { mutableStateMapOf<String, String>() }
     var quote by remember(model.id) { mutableStateOf(false) }
     var fault by remember(model.id) { mutableStateOf<String?>(null) }
     var reading by remember(model.id) { mutableIntStateOf(0) }
-    val spots = remember(model.id) { listOf("to", "cc", "bcc", "subject", "text").associateWith { FocusRequester() } }
-    fun go(name: String) { runCatching { spots.getValue(name).requestFocus() } }
-    LaunchedEffect(model.id) { delay(350); go(if (model.focus == "to" && model.to.isEmpty()) "to" else "text") }
+    val spots = remember(model.id) { listOf("to", "cc", "bcc", "subject").associateWith { FocusRequester() } }
+    fun go(name: String) { if (name == "text") pen.focus() else runCatching { spots.getValue(name).requestFocus() } }
+    /** The keyboard goes, and with it the hand. */
+    fun rest() { pen.blur(); manager.clearFocus() }
+    LaunchedEffect(model.id) { delay(450); go(if (model.focus == "to" && model.to.isEmpty()) "to" else "text") }
     fun set(name: String, vararg values: Any?) = store.act(Part.compose, "set", name, *values)
     suspend fun person(line: String, address: String, on: Boolean) = store.ask(Part.compose, "person", line, address, on).text != "false"
     /** Whoever types an address and presses "Send" means it. */
     fun send() { scope.launch {
         for ((line, words) in typed.toMap().filter { it.value.isNotBlank() }) if (person(line, words, true)) typed[line] = "" else { store.haptics.play(Haptics.Kind.Error); go(line); return@launch }
         store.haptics.play(Haptics.Kind.Light)
-        manager.clearFocus()
+        rest()
         store.act(Part.compose, "send")
     } }
     fun attach(urls: List<Uri>) {
@@ -101,14 +128,24 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
     }
     val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10), ::attach)
     val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::attach)
+    // The camera may cost the app its place in memory. Where the picture goes is still known then.
+    var shot by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken -> val url = shot; shot = null; if (taken && url != null) attach(listOf(url.toUri())) }
+    fun take() {
+        val url = FileProvider.getUriForFile(shell.context, shell.context.packageName + ".files", MainActivity.keep(shell.context, "Photo.jpg", ByteArray(0)))
+        shot = url.toString()
+        runCatching { camera.launch(url) }.onFailure { shot = null; fault = "No app can take a photo." }
+    }
+    // Based may use the camera for the code that pairs a device. Android then asks for it here as well.
+    val allowed = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { if (it) take() else fault = "Based may not use the camera. Allow it in the settings of Android." }
     val busy = model.busy == true
     // Grey as long as it cannot go out. A tap still says what is missing.
     val ready = model.problems.isEmpty() && ((model.to + model.cc + model.bcc).isNotEmpty() || typed.values.any { '@' in it })
 
     SheetHead(model.title, {
         if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() } else TextButton(model.send, Modifier.semantics { testTag = "compose-send" }, if (ready) palette.accent else palette.quiet, Type.body.semi(), reading == 0) { send() }
-    }) { if (!busy) { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); if (model.dirty == true) setLeaves(true) else store.act(Part.compose, "close", true) } }
-    Column(Modifier.weight(1f).fillMaxWidth().alpha(if (busy) 0.6f else 1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+    }) { if (!busy) { store.haptics.play(Haptics.Kind.Soft); rest(); if (model.dirty == true) setLeaves(true) else store.act(Part.compose, "close", true) } }
+    Column(Modifier.weight(1f).fillMaxWidth().onFocusChanged { writes = it.hasFocus }.alpha(if (busy) 0.6f else 1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         (model.error ?: fault)?.let { Trouble(it, Modifier.padding(vertical = 12.dp).semantics { testTag = "compose-error" }) }
         model.from?.let { from ->
             MenuBox({ from.entries { set("from", it); store.haptics.play(Haptics.Kind.Selection) } }) { open ->
@@ -142,15 +179,27 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
             }
             Line()
         }
-        Field(text, "Write something…", Modifier.padding(vertical = 14.dp).semantics { testTag = "compose-text" }, !busy, Int.MAX_VALUE, 6, spots["text"]) { new, _ -> set("text", new) }
+        MailField(shell, pen, "Message", "compose-text", Modifier.padding(vertical = 14.dp), !busy, hint = "Write something…")
         Attached(shell, model, reading > 0)
         model.signature?.takeIf { it.on }?.let { Words(it.text, Modifier.padding(vertical = 8.dp), Type.sub, palette.quiet) }
         model.quoted?.let { quoted -> QuoteButton(quote) { store.haptics.play(Haptics.Kind.Selection); quote = !quote }; if (quote) Quoted { SelectionContainer { Words(quoted) } } }
         // A tap below the text writes on.
         Box(Modifier.fillMaxWidth().height(160.dp).clickable(remember { MutableInteractionSource() }, null) { go("text") })
     }
+    if (pen.writes && !busy) model.suggest?.let { suggest -> Mentions(suggest) { id ->
+        store.haptics.play(Haptics.Kind.Soft)
+        scope.launch {
+            val answer = store.ask(Part.compose, "mention", id) as? JsonObject ?: return@launch
+            pen.insert(answer["text"].text ?: return@launch, answer["gone"].int ?: 0)
+        }
+    } }
     Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).background(palette.well, RoundedCornerShape(24.dp)).fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        MenuBox({ listOf(Entry("Photos", "photo.on.rectangle") { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, Entry("Files", "folder") { files.launch(arrayOf("*/*")) }) }) { SignButton("paperclip", "Attach", Modifier.semantics { testTag = "compose-attach" }, enabled = !busy, act = it) }
+        SignButton("textformat", "Format", Modifier.semantics { testTag = "compose-format"; selected = formats }, on = formats, enabled = !busy) { store.haptics.play(Haptics.Kind.Selection); formats = !formats; if (formats) pen.focus() }
+        if (formats) MailTools(shell, pen, Modifier.weight(1f), !busy) else {
+        MenuBox({ listOfNotNull(if (shell.context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) Entry("Take photo", "camera") {
+            rest()
+            if (ContextCompat.checkSelfPermission(shell.context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) take() else allowed.launch(Manifest.permission.CAMERA)
+        } else null, Entry("Photos", "photo.on.rectangle") { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, Entry("Files", "folder") { files.launch(arrayOf("*/*")) }) }) { SignButton("paperclip", "Attach", Modifier.semantics { testTag = "compose-attach" }, enabled = !busy, act = it) }
         model.delivery?.let { delivery ->
             // When it goes out, and how long "Undo" stays, are two questions.
             val (undo, whens) = delivery.choices.partition { it.id.toIntOrNull() != null }
@@ -162,14 +211,32 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
                 (model.signatures?.let { kinds -> listOf(Entry(heading = "Which one")) + kinds.entries { store.haptics.play(Haptics.Kind.Selection); set("slot", it) } } ?: emptyList())
         }) { SignButton("signature", "Signature", on = model.signature?.on == true, enabled = !busy, act = it) }
         model.after?.let { after -> MenuBox({ after.entries { store.haptics.play(Haptics.Kind.Selection); set("after", it) } }) { SignButton("checkmark.circle", "After sending", Modifier.semantics { testTag = "compose-after"; stateDescription = after.label }, on = after.value != "none", enabled = !busy, act = it) } }
+        Fill()
+        }
+        if (writes || pen.writes) SignButton("keyboard.chevron.compact.down", "Hide keyboard", enabled = !busy) { store.haptics.play(Haptics.Kind.Soft); rest() }
     }
     if (leaves) AlertDialog({ setLeaves(false) }, {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            MainButton("Save draft", Modifier.fillMaxWidth()) { setLeaves(false); manager.clearFocus(); store.act(Part.compose, "save") }
+            MainButton("Save draft", Modifier.fillMaxWidth()) { setLeaves(false); rest(); store.act(Part.compose, "save") }
             SoftButton("Discard", Modifier.fillMaxWidth(), danger = true) { setLeaves(false); store.haptics.play(Haptics.Kind.Medium); store.act(Part.compose, "close", true) }
             TextButton("Keep writing", Modifier.fillMaxWidth()) { setLeaves(false) }
         }
     }, title = { Words("Keep this message?", style = Type.strong) }, containerColor = palette.panel)
+}
+
+/** What an "@" at the caret may mean. Three of them are seen, the rest rolls. */
+@Composable
+private fun Mentions(suggest: ComposeModel.Suggest, pick: (String) -> Unit) = Column(Modifier.padding(horizontal = 12.dp).padding(top = 8.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(palette.well)) {
+    Column(Modifier.heightIn(max = 48.dp * 3).verticalScroll(rememberScrollState())) {
+        suggest.rows.forEach { row ->
+            Row(Modifier.fillMaxWidth().press { pick(row.id) }.heightIn(min = 48.dp).padding(horizontal = 12.dp).semantics { testTag = "compose-suggestion" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+                LeadView(row.lead)
+                Words(row.title, Modifier.weight(1f, false), lines = 1)
+                row.detail?.let { Words(it, style = Type.sub, color = palette.quiet, lines = 1) }
+            }
+        }
+    }
+    suggest.note?.let { Words(it, Modifier.padding(horizontal = 12.dp, vertical = 6.dp), Type.foot, palette.quiet) }
 }
 
 @Composable

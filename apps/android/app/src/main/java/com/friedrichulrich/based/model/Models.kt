@@ -274,7 +274,7 @@ object TickReader : KSerializer<Tick> {
         val on: Boolean? = null, val choices: List<Choice>? = null, val time: String? = null, val min: String? = null, val none: String? = null,
         val link: Boolean? = null, val role: String? = null, val people: List<Choice>? = null, val row: RowModel? = null, val tap: Boolean? = null,
         val bold: Boolean? = null, val tone: String? = null, val blocks: List<Block>? = null, val items: List<MenuItem>? = null,
-        val points: List<Point>? = null, val named: Boolean? = null,
+        val points: List<Point>? = null, val named: Boolean? = null, val fills: String? = null, val problem: String? = null, val lines: List<MailLine>? = null, val rev: Int? = null,
     )
 }
 
@@ -314,7 +314,10 @@ object TickReader : KSerializer<Tick> {
     val subject: String, val text: String, val quoted: String? = null, val focus: String, val files: List<MailFile>, val originals: Originals? = null,
     val weight: String? = null, val signature: Signature? = null, val signatures: Pick? = null, val delivery: Pick? = null, val after: Pick? = null,
     val problems: Map<String, String>, val error: String? = null, val busy: Boolean? = null, val dirty: Boolean? = null, val send: String,
+    val body: MailBody? = null, val suggest: Suggest? = null,
 ) {
+    /** What an "@" at the caret may mean. */
+    @Serializable data class Suggest(val rows: List<PageSuggestion>, val note: String? = null)
     @Serializable data class Pick(val value: String, val choices: List<Choice>, val day: String? = null, val time: String? = null, val note: String? = null) {
         val label: String get() = choices.firstOrNull { it.id == value }?.label ?: ""
     }

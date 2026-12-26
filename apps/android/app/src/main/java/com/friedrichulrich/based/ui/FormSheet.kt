@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -134,6 +135,11 @@ class Spots {
     private val all = HashMap<String, FocusRequester>()
     fun of(id: String) = all.getOrPut(id) { FocusRequester() }
     fun go(id: String) { runCatching { of(id).requestFocus() } }
+    // What was written stays when its row rolls out of sight. The workspace never sends a password back.
+    private val pens = HashMap<String, MailPen>()
+    fun pen(id: String) = pens.getOrPut(id) { MailPen() }
+    private val secrets = HashMap<String, Draft>()
+    fun secret(id: String) = secrets.getOrPut(id) { Draft() }
 }
 
 /** Every area without a screen of its own: agents, settings, connections, Drive, people. The workspace reads what the area holds
@@ -273,6 +279,8 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
         "menu" -> MenuBox({ item.items.orEmpty().entries { store.haptics.play(Haptics.Kind.Selection); store.act(part, "pick", item.id, it, item.items?.get(it)?.label) } }) { ValueLine(item, item.value ?: "", "chevron.up.chevron.down", enabled, it) }
         "chart" -> FormChart(item)
         "attach" -> FormAttach(shell, part, item, enabled, Inside)
+        "rich" -> FormRich(shell, part, item, spots.pen(item.id), enabled, Inside)
+        "frame" -> FormFrame(shell, part, item)
         else -> if (item.role == "primary") MainButton(item.label, Modifier.fillMaxWidth(), enabled) { press(item) }
             else Row(Inside.press(enabled) { press(item) }.then(tall).padding(vertical = 8.dp).semantics { if (item.on == true) selected = true }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { Name(item, item.role == "danger") }
@@ -300,10 +308,12 @@ private fun ValueLine(item: FormModel.Item, value: String, symbol: String, enabl
 @Composable
 private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spots, enabled: Boolean) {
     val store = shell.store
-    val draft = remember { Draft(item.value ?: "") }
+    val secret = item.keys == "secret"
+    val draft = remember { if (secret) spots.secret(item.id) else Draft(item.value ?: "") }
     val told = remember { ArrayList<String>() }
     val manager = LocalFocusManager.current
     LaunchedEffect(item.value) {
+        if (secret) return@LaunchedEffect
         val new = item.value ?: ""
         val at = told.lastIndexOf(new)
         if (at >= 0) told.subList(0, at + 1).clear() else if (new != draft.text) { told.clear(); draft.put(new) }
@@ -314,8 +324,8 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
     // A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
     val inPlace = part == Part.panel && item.named == true && item.focus == true && !long
     val field = @Composable { modifier: Modifier ->
-        BasicTextField(draft.value, { draft.type(it) { text, _ -> told.add(text); store.act(part, "set", item.id, text) } }, modifier.focusRequester(spots.of(item.id)).onFocusChanged { if (on && !it.isFocused) store.act(part, "leave", item.id); on = it.isFocused }.semantics { contentDescription = item.label; testTag = "form-" + item.id },
-            enabled, textStyle = Type.body.copy(color = palette.text, textAlign = if (inPlace) TextAlign.End else TextAlign.Start), cursorBrush = SolidColor(palette.accent), singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1,
+        BasicTextField(draft.value, { draft.type(it) { text, _ -> told.add(text); store.act(part, "set", item.id, text) } }, modifier.fills(item.fills).focusRequester(spots.of(item.id)).onFocusChanged { if (on && !it.isFocused) store.act(part, "leave", item.id); on = it.isFocused }.semantics { contentDescription = item.label; testTag = "form-" + item.id },
+            enabled, textStyle = (if (long && item.keys == "code") Type.foot.copy(fontFamily = FontFamily.Monospace) else Type.body).copy(color = palette.text, textAlign = if (inPlace) TextAlign.End else TextAlign.Start), cursorBrush = SolidColor(palette.accent), singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1,
             visualTransformation = if (item.keys == "secret") PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(if (item.keys == null) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, item.keys == null, when (item.keys) { "url" -> KeyboardType.Uri; "email" -> KeyboardType.Email; "number" -> KeyboardType.Decimal; "secret" -> KeyboardType.Password; else -> KeyboardType.Text }, if (long) ImeAction.Default else ImeAction.Done),
             // Some fields save with Return, others once the hand leaves them.
@@ -325,7 +335,8 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
     Column(Inside.padding(vertical = if (inPlace) 8.dp else 13.dp), Arrangement.spacedBy(3.dp)) {
         if (inPlace) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Words(item.label, lines = 1); field(Modifier.weight(1f).background(palette.well, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) }
         else { if (item.named == true) Words(item.label, style = Type.foot, color = quiet); field(Modifier.fillMaxWidth()) }
-        if (item.named == true) item.detail?.let { Words(it, style = Type.foot, color = quiet) }
+        if (item.named == true || secret) item.detail?.let { Words(it, style = Type.foot, color = quiet) }
+        item.problem?.let { Words(it, Modifier.semantics { testTag = "form-${item.id}-problem" }, Type.foot, palette.danger) }
     }
 }
 

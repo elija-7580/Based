@@ -13,12 +13,31 @@
     waiting.set(++count, { done, fail });
     post({ id: count, to, body });
   });
+  // The app draws the first start above this page. For the camera it stands aside, and the page shows its own (ScanPairing in
+  // apps/web/src/screens/Pairing.tsx). Answers once the camera is off again: with the reason, where it could not be used.
+  const scan = async (on) => {
+    const root = document.documentElement;
+    const box = () => document.querySelector(".pairing-scan");
+    const camera = () => box()?.querySelector("video");
+    const until = async (done, times) => { while (!done() && times-- > 0) await new Promise((next) => setTimeout(next, 150)); };
+    const press = () => [...box()?.querySelectorAll("button") ?? []].find((button) => /Scan QR code|Close camera/.test(button.textContent))?.click();
+    if (on !== Boolean(camera())) {
+      if (on) root.removeAttribute("data-native-start");
+      press();
+    }
+    if (!on) return true;
+    await until(camera, 10);
+    await until(() => !camera(), Infinity);
+    if (document.querySelector(".content.welcome")) root.setAttribute("data-native-start", "");
+    return box()?.querySelector("[role=alert]")?.textContent ?? "";
+  };
   const run = async ({ target, name, values }) => {
     if (target === "safe") {
       ["top", "right", "bottom", "left"].forEach((side, i) => document.documentElement.style.setProperty("--safe-" + side, values[i] + "px"));
       return true;
     }
     if (target === "screens") return window.basedScreens?.act(...values);
+    if (target === "scan") return scan(values[0]);
     return window.basedBars?.[name]?.(...values);
   };
   port.onmessage = async ({ data }) => {
