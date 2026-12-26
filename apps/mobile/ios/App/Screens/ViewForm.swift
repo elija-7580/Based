@@ -54,8 +54,8 @@ struct QuestionScreen<Head: View>: View {
     @ViewBuilder private var questions: some View {
         Section { intro }
         if let error = form.error { Section { wrong(error).id(Self.whole) } }
-        // Nothing that can't be sent should be written.
-        ForEach(form.questions) { question($0).disabled(form.submit == nil) }
+        // Nothing that can't be sent should be written, nor changed while it is on its way.
+        ForEach(form.questions) { question($0).disabled(form.submit == nil || sending) }
         if lost { Section { wrong(Self.missed) } }
         Section { send } footer: { Text(form.responses).font(.footnote).monospacedDigit().foregroundStyle(Palette.quiet).frame(maxWidth: .infinity) }
     }
@@ -131,7 +131,7 @@ struct QuestionScreen<Head: View>: View {
             Text(form.submit ?? "Submit").font(.body.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 34)
         }
         .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Palette.action)
-        .disabled(form.submit == nil).accessibilityIdentifier("form-submit")
+        .disabled(form.submit == nil || sending).accessibilityIdentifier("form-submit")
         .keyboardShortcut(.return, modifiers: .command)
         .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)).listRowSeparator(.hidden)
     }

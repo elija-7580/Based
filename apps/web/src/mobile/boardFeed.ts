@@ -139,36 +139,80 @@ const known = new Set<string>();
 /** So weit daneben trifft ein Finger noch. */
 const REACH = 12;
 
+type BoardEdit = NonNullable<BoardController["editing"]>;
+/** Text, den noch niemand übernommen hat, mit dem Feld, in dem er stand. */
+export interface BoardDraft { of: BoardEdit; text: string; height: number }
+/** Wo Texte liegen, solange das Board nichts annimmt: Sie überdauern Seite und App. */
+export interface BoardDrafts { read(): BoardDraft[]; write(drafts: BoardDraft[]): void }
+const trimmed = (text: string) => text.replace(/\s+$/, "");
+
 /** Führt aus, was der Finger meint, über dieselben Wege wie Maus und Stift im Browser. */
 export class BoardHand {
   private next: string | undefined;
   private at: number | undefined;
   private lastTap = 0;
   private opened = false;
-  private draft: { of: BoardController["editing"]; text: string; height: number } | undefined;
+  private draft: BoardDraft | undefined;
+  /** Ihr Feld ist zu, ohne dass jemand sie übernahm. */
+  private waiting: BoardDraft[] = [];
+  private readonly drafts: BoardDrafts | undefined;
+  private saving = false;
+  /** Was aus einem Feld wurde: Die Hülle kann noch Buchstaben nachreichen (`rest`). */
+  private readonly written = new WeakMap<BoardEdit, { id: string | undefined; text: string }>();
   readonly ctl: BoardController;
 
-  constructor(readonly session: BoardSession, options: { camera?: Camera | undefined; taskAt: (o: WBShape, world: { x: number; y: number }) => number | undefined; onOpenPage(id: string): void; onOpenFile(o: WBShape): void }) {
+  constructor(readonly session: BoardSession, options: { camera?: Camera | undefined; drafts?: BoardDrafts | undefined; taskAt: (o: WBShape, world: { x: number; y: number }) => number | undefined; onOpenPage(id: string): void; onOpenFile(o: WBShape): void }) {
     this.ctl = new BoardController(session, {
       camera: options.camera, taskAt: options.taskAt, now: () => this.at ?? Date.now(),
       newID: () => { const id = this.next ?? globalThis.crypto.randomUUID().toLowerCase(); this.next = undefined; return id; },
       onOpenPage: (id) => { this.opened = true; options.onOpenPage(id); }, onOpenFile: (o) => { this.opened = true; options.onOpenFile(o); },
     });
+    this.drafts = options.drafts;
+    this.waiting = this.drafts?.read() ?? [];
     this.ctl.subscribe(() => {
-      if (!session.readOnly) this.rescue();
+      this.rescue();
       // Ohne Leiste käme niemand mehr vom Lasso oder der Hand weg, und ein Tipp wählte nichts.
-      else if (this.ctl.tool !== "select") this.ctl.setTool("select");
+      if (session.readOnly && this.ctl.tool !== "select") this.ctl.setTool("select");
     });
+    // Beim letzten Mal war das Board noch gesperrt, als es zuging.
+    this.rescue();
   }
 
   /** Das Feld ging zu, ohne dass jemand den Text übernahm (Präsentieren, eine Sperre): Er kommt nach, sobald es geht. */
   private rescue() {
     const { draft, ctl, session } = this;
-    if (!draft?.of || ctl.editing) return;
-    this.draft = undefined;
-    if (draft.of.id !== undefined && !session.byID.has(draft.of.id)) return;
-    ctl.editing = draft.of;
-    this.write(draft.text, draft.height);
+    if (this.saving) return;
+    if (draft && draft.of !== ctl.editing) { this.draft = undefined; this.wait(draft); }
+    if (session.readOnly || !this.waiting.length) return;
+    const all = this.waiting, open = ctl.editing, chosen = ctl.selection;
+    this.waiting = [];
+    this.saving = true;
+    try {
+      for (const late of all) {
+        const { of, text, height } = late, o = of.id === undefined ? undefined : session.get(of.id);
+        // Ist das Objekt weg, bleibt es weg.
+        if (of.id !== undefined && !o) continue;
+        const now = o && ((isConnector(o) ? o.label : o.text) ?? "");
+        // Steht dort inzwischen etwas anderes, überschreibt es niemand: Der Text kommt daneben.
+        ctl.editing = now === undefined || trimmed(now) === trimmed(of.text) ? of : { id: undefined, kind: "text", rect: { ...of.rect, y: of.rect.y + of.rect.h + 16 }, text: "" };
+        this.commit(of, text, height);
+      }
+      // Was gerade geschrieben wird, bleibt offen.
+      if (open) { ctl.editing = open; ctl.selection = chosen; }
+    } finally { this.saving = false; }
+    this.drafts?.write([]);
+    if (open) ctl.refresh();
+  }
+  private wait(draft: BoardDraft) {
+    if (trimmed(draft.text) === trimmed(draft.of.text)) return;
+    this.waiting = [...this.waiting.filter((d) => d.of !== draft.of), draft];
+    if (this.session.readOnly) this.drafts?.write(this.waiting);
+  }
+  /** Übernimmt, was im offenen Feld stand. */
+  private commit(of: BoardEdit, text: string, height: number, next = false) {
+    const { ctl } = this, e = ctl.editing, id = ctl.commitEdit(text, { height: (e?.kind === "text" ? boardTextHeight(trimmed(text), e.rect.w) : undefined) ?? height, next });
+    const known = this.written.get(of);
+    if (known) Object.assign(known, { id, text }); else this.written.set(of, { id, text });
   }
 
   see(cam: BoardCam) {
@@ -232,12 +276,23 @@ export class BoardHand {
   type(text: string, height: number) { this.draft = this.ctl.editing && { of: this.ctl.editing, text, height }; }
   /** Übernimmt den Text. `next`: gleich der nächste Zettel daneben. */
   write(text: string, height: number, next = false) {
-    const { ctl } = this, e = ctl.editing;
+    const of = this.ctl.editing;
     this.draft = undefined;
-    ctl.commitEdit(text, { height: (e?.kind === "text" ? boardTextHeight(text.replace(/\s+$/, ""), e.rect.w) : undefined) ?? height, next });
+    if (of) this.commit(of, text, height, next);
   }
-  /** Das Board geht zu, auch mitten im Schreiben: Was dasteht, gilt. */
-  leave() { if (this.draft && this.draft.of === this.ctl.editing && !this.session.readOnly) this.write(this.draft.text, this.draft.height); }
+  /** Das Board geht zu, auch mitten im Schreiben: Was dasteht, gilt. Nimmt es nichts an, wartet es auf dem Gerät. */
+  leave() { if (this.draft && this.draft.of === this.ctl.editing && !this.session.readOnly) this.write(this.draft.text, this.draft.height); else this.rescue(); }
+  /** Das Feld in der Hülle ging zu, und darin stand mehr, als hier ankam. */
+  rest(of: BoardEdit, text: string, height: number) {
+    if (of === this.ctl.editing) { this.type(text, height); return; }
+    const done = this.written.get(of);
+    if (done && trimmed(done.text) === trimmed(text)) return;
+    // Ein geleerter Text ging als Objekt weg: Was danach noch kam, wird ein neuer.
+    const now = done ? { ...of, id: of.kind === "text" && !trimmed(done.text) ? undefined : done.id, text: done.text } : of;
+    if (done) this.written.set(now, done);
+    this.wait({ of: now, text, height });
+    this.rescue();
+  }
 
   /** VoiceOver meint ein Objekt und keine Stelle: In seiner Mitte kann ein anderes darüber liegen. */
   pick(id: string): BoardTap {

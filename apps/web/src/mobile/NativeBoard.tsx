@@ -11,8 +11,10 @@ import {
 } from "@based/editor";
 import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { assets } from "../assetBridge.js";
+import { isGuest } from "../shell/guest.js";
 import { pickPage } from "../shell/pagePick.js";
-import { BoardFeed, boardFits, BoardHand, editOf, presetOf, type BoardCam, type BoardPatch, type BoardStroke } from "./boardFeed.js";
+import { deviceNode } from "../shell/storage.js";
+import { BoardFeed, boardFits, BoardHand, editOf, presetOf, type BoardCam, type BoardDraft, type BoardDrafts, type BoardPatch, type BoardStroke } from "./boardFeed.js";
 import { picture } from "./nativePicture.js";
 import { sendPart, useNativePart, type NativeAction, type NativeEmpty } from "./nativeScreens.js";
 
@@ -57,6 +59,16 @@ function hexes(inks: Record<string, string>): Record<string, string> {
   }));
 }
 
+/** Unübernommener Text eines gesperrten Boards, nur auf diesem Gerät: je Kennung des Geräts wie die angefangene Notiz (phone/noteDraft.ts). */
+export function boardDrafts(pageID: string): BoardDrafts | undefined {
+  const device = isGuest() ? undefined : deviceNode.get(), at = `based:unsent-board:${device}:${pageID}`;
+  if (!device) return undefined;
+  return {
+    read: () => { try { const kept: unknown = JSON.parse(localStorage.getItem(at) ?? "[]"); return Array.isArray(kept) ? kept as BoardDraft[] : []; } catch { return []; } },
+    write: (drafts) => { try { if (drafts.length) localStorage.setItem(at, JSON.stringify(drafts)); else localStorage.removeItem(at); } catch { /* Ohne Speicher gilt der Entwurf, solange das Board offen ist. */ } },
+  };
+}
+
 interface Props { store: WorkspaceStore; pageID: string; title: string; readOnly: boolean; titles: ReadonlyMap<string, string>; onOpenPage: (id: string) => void; /** Dieses Board im Web zeigen. */ onWeb: () => void }
 
 /** Eine Sitzung lebt so lange wie ihr Board; mit ihr das Rückgängig. */
@@ -68,7 +80,7 @@ export function NativeBoard(p: Props) {
     const session = new BoardSession(store, pageID);
     session.setLocked(readOnly);
     const made = new BoardHand(session, {
-      camera: boardCameras.get(pageID), taskAt: boardTaskAt, onOpenPage: (id) => openPage(id),
+      camera: boardCameras.get(pageID), drafts: boardDrafts(pageID), taskAt: boardTaskAt, onOpenPage: (id) => openPage(id),
       onOpenFile: (o) => saveBoardFile(o, (ref) => assets()?.resolveFileUrl(ref) ?? Promise.reject(new Error("no file store"))),
     });
     // Fehlende Karten von Unterseiten, wie in BoardView: einmal, ohne eigenen Schritt im Rückgängig.
@@ -97,6 +109,8 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
   const [busy, setBusy] = useState(0);
   const feed = useRef<BoardFeed | undefined>(undefined), pdf = useRef<BoardPdfCache | undefined>(undefined);
   const edits = useRef<{ of: typeof ctl.editing; key: number }>({ of: undefined, key: 0 });
+  /** Felder, die schon zu sind, nach ihrer Nummer: Die Hülle schickt den Rest, den sie noch hatte. */
+  const ended = useRef(new Map<number, NonNullable<typeof ctl.editing>>());
   const picks = useRef<{ of: typeof ctl.selection; key: number }>({ of: ctl.selection, key: 1 });
   /** Die Kamera, die die Hülle hat. Steht der Controller woanders, soll sie dorthin fahren. */
   const seen = useRef<string>(undefined), look = useRef<NativeBoardModel["look"]>(undefined);
@@ -139,6 +153,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
   }, [ctl, session, store, pageID]);
   useEffect(() => { feed.current?.later(); }, [titles]);
 
+  if (edits.current.of !== ctl.editing && edits.current.of) ended.current.set(edits.current.key, edits.current.of);
   if (edits.current.of !== ctl.editing) edits.current = { of: ctl.editing, key: edits.current.key + 1 };
   if (picks.current.of !== ctl.selection) picks.current = { of: ctl.selection, key: picks.current.key + 1 };
   /** Gilt ein Befehl noch der Auswahl, zu der er dastand? */
@@ -188,8 +203,9 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
     ...(edit ? { edit } : {}), ...(look.current ? { look: look.current } : {}), ...(busy ? { busy } : {}),
   }, {
     // Die Hülle sagt, welchen Ausschnitt sie zeigt. Beim ersten Mal zählt nur die Größe: Den Anfang bestimmt der Controller.
-    camera: (cam: BoardCam) => {
-      if (seen.current === undefined) { ctl.setViewport({ w: cam[3], h: cam[4] }); seen.current = ""; ctl.refresh(); return; }
+    // `start`: Die Hülle hat den Anfang noch nicht, auch wenn er schon einmal hinausging.
+    camera: (cam: BoardCam, start?: boolean) => {
+      if (start || seen.current === undefined) { ctl.setViewport({ w: cam[3], h: cam[4] }); seen.current = ""; ctl.refresh(); return; }
       hand.see(cam);
       if (ctl.presenting === undefined) seen.current = at();
     },
@@ -218,12 +234,13 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
     present: (on: boolean) => { hand.leave(); ctl.present(on ? 0 : undefined); },
     // Ein Feld, das es nicht mehr gibt, hat auch keinen Text mehr abzugeben.
     write: (key: number, text: string, height: number, next: boolean) => {
-      if (key !== edits.current.key || !ctl.editing) return false;
+      if (key !== edits.current.key || !ctl.editing || edits.current.of !== ctl.editing) return false;
       hand.write(text, height, next);
       return true;
     },
     // Jeder Tastendruck: Wer mitten im Wort zurückgeht, verliert nichts.
-    draft: (key: number, text: string, height: number) => { if (key === edits.current.key) hand.type(text, height); },
+    draft: (key: number, text: string, height: number) => { if (key === edits.current.key && edits.current.of === ctl.editing) hand.type(text, height); },
+    rest: (key: number, text: string, height: number) => { const of = key === edits.current.key ? edits.current.of : ended.current.get(key); if (of) hand.rest(of, text, height); return !!of; },
     page: () => { if (!locked) void pickPage().then((id) => { if (id && id !== pageID && !session.readOnly) ctl.addPage(id, titles.get(id) ?? "", undefined, false); }); },
     image: async (source: string) => {
       if (!source.startsWith(PDF_SOURCE)) return picture(source);

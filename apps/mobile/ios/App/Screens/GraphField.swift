@@ -51,7 +51,7 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private var quiet = false
     private var flight: Flight?
     private var clock: CADisplayLink?
-    private var last: (id: String, at: CGPoint, time: CFTimeInterval)?
+    private var last: (id: String, at: CGPoint, time: CFTimeInterval, view: GraphView)?
     private lazy var once = UITapGestureRecognizer(target: self, action: #selector(tapped))
     private lazy var twice = UITapGestureRecognizer(target: self, action: #selector(tappedTwice))
     private lazy var apart = UITapGestureRecognizer(target: self, action: #selector(tappedApart))
@@ -296,12 +296,14 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         return CGRect(x: x, y: y, width: shot.area.width * by, height: shot.area.height * by)
     }
 
-    private func put(_ name: Name, _ net: GraphNet, _ now: GraphView) {
+    private func put(_ name: Name, _ net: GraphNet, _ now: GraphView) { name.label.frame = box(name, net, now) }
+
+    private func box(_ name: Name, _ net: GraphNet, _ now: GraphView) -> CGRect {
         let at = now.place(net.points[name.tag.node]), size = name.tag.size, scale = self.scale
         // On whole pixels, or the letters blur.
         let x = ((at.x + name.tag.offset.width - size.width / 2) * scale).rounded() / scale
         let y = ((at.y + name.tag.offset.height - size.height / 2) * scale).rounded() / scale
-        name.label.frame = CGRect(x: x, y: y, width: size.width, height: size.height)
+        return CGRect(x: x, y: y, width: size.width, height: size.height)
     }
 
     private func needs(_ now: GraphView) -> Bool {
@@ -430,9 +432,13 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     /// The page at a point. A finger is wide: in the crowd the nearest one counts, and a name belongs to its page.
     /// It is looked for in the picture: a new net counts only once it can be seen.
-    private func page(at point: CGPoint) -> String? {
+    /// `seen`: how the graph stood when the finger aimed.
+    private func page(at point: CGPoint, in seen: GraphView? = nil) -> String? {
         guard let net = shown?.shot.net ?? self.net else { return nil }
-        let now = view, grow = now.dots
+        let now = seen ?? view, grow = now.dots
+        let names: [String: CGRect] = shown == nil ? [:] : labels.mapValues { box($0, net, now) }
+        // Letters under the finger say what is meant, however close the circle of another page is.
+        if let name = names.first(where: { $0.value.contains(point) }) { return name.key }
         var best: Int?, nearest = CGFloat.greatestFiniteMagnitude
         for node in net.points.indices {
             let at = now.place(net.points[node]), x = at.x - point.x, y = at.y - point.y
@@ -441,18 +447,20 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             if away < nearest { nearest = away; best = node }
         }
         if nearest < 10, let best { return net.ids[best] }
-        if let name = labels.first(where: { $0.value.label.frame.insetBy(dx: -4, dy: -6).contains(point) }) { return name.key }
+        if let name = names.first(where: { $0.value.insetBy(dx: -4, dy: -6).contains(point) }) { return name.key }
         return nearest < 24 ? best.map { net.ids[$0] } : nil
     }
 
     @objc private func tapped(_ gesture: UITapGestureRecognizer) {
         let point = gesture.location(in: self), now = CACurrentMediaTime()
-        // The first tap may have moved the page out from under the finger.
+        // The first tap may have moved the page out from under the finger, so the second one counts where the page stood
+        // then. If another one stood there, that one is meant.
         if let last, now - last.time < 0.45, hypot(last.at.x - point.x, last.at.y - point.y) < 30 {
-            self.last = nil
-            choose(last.id)
+            let hit = page(at: point, in: last.view) ?? last.id
+            if hit == last.id { self.last = nil } else { self.last = (hit, point, now, view) }
+            choose(hit)
         } else if let id = page(at: point) {
-            last = (id, point, now)
+            last = (id, point, now, view)
             choose(id)
         } else {
             last = nil

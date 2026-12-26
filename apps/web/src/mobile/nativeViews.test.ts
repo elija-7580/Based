@@ -14,6 +14,15 @@ const ask = (q: Partial<SystemQuestion> & { type: string }) => {
   return nativeViews({ ...base, form }, nativeRows()).model.form!.questions[0]!;
 };
 
+it("Ein abgeschicktes Formular nimmt keine Antwort mehr an (Astra Pro P6-012)", () => {
+  const onSet = vi.fn(), form = { title: "Survey", questions: [], responses: 1, submitted: 0, onSet, onSubmit: () => true, onAgain: none };
+  const set = (submitted: number) => (nativeViews({ ...base, form: { ...form, submitted } }, nativeRows()).on as { set(id: string, value: string): void }).set("q", "a");
+  set(1);
+  expect(onSet).not.toHaveBeenCalled();
+  set(0);
+  expect(onSet).toHaveBeenCalledExactlyOnceWith("q", "a", undefined);
+});
+
 describe("Ein Haken", () => {
   it("gilt nach einem Augenblick, und zwar der Zeile, die beim Tipp dastand", () => {
     vi.useFakeTimers();

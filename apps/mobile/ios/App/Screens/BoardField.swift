@@ -7,7 +7,7 @@ import UIKit
 /// becomes of it, and of every other touch, the workspace decides (apps/web/src/mobile/boardFeed.ts).
 final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
     private struct Flight { let from: BoardSight; let to: BoardSight; let begin: CFTimeInterval }
-    private struct Tap { let at: CGPoint; let time: CFTimeInterval; var did: String?; var twice = false }
+    private struct Tap { let at: CGPoint; let time: CFTimeInterval; let sight: BoardSight; var did: String?; var twice = false }
     /// `shift` lies between the finger and the handle it has taken.
     private struct Drag { let start: CGPoint; let shift: CGVector; let grab: Bool; var begun: Bool }
     private struct Way { let path: CGPath; var at: BoardSight? }
@@ -160,15 +160,24 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func greet() {
         send()
         guard bounds.width > 0, model != nil, model?.look == nil else { return }
-        tell("camera", [camera(sight)])
         blind = false
+        askPlace()
+    }
+
+    /// Asks where the board begins, until the workspace has said it: before that no finger does anything here.
+    private func askPlace() {
+        // `true`: from the beginning, even if the workspace has said it before. Then that never arrived.
+        if !blind || isSeen { tell("camera", [camera(sight), true]) }
         greeting += 1
         let turn = greeting
         // Without an answer the board is still shown, from its corner.
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             guard let self, self.looked == 0, self.greeting == turn else { return }
-            self.blind = true
-            self.sync()
+            if !self.blind {
+                self.blind = true
+                self.sync()
+            }
+            if self.window != nil { self.askPlace() }
         }
     }
 
@@ -259,7 +268,9 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { halt() } else { sync() }
+        guard window != nil else { halt(); return }
+        sync()
+        if looked == 0, model != nil, bounds.width > 0 { greet() }
     }
 
     // MARK: On its way
@@ -593,6 +604,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             // It is no tap any more, however short it stays.
             once.isEnabled = false
             once.isEnabled = true
+            last = nil
             Haptics.shared.play(.soft)
             say("down", [drag.start], grab: drag.grab)
         }
@@ -820,7 +832,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         // Beside the text it is done.
         if writer != nil { hand(over: false); return }
         guard looked != 0 else { return }
-        if var first = last, now - first.time < 0.35, hypot(first.at.x - point.x, first.at.y - point.y) < 24, model?.present == nil {
+        // Pushed or zoomed in between, something else lies there: that is a first tap again.
+        if var first = last, now - first.time < 0.35, first.sight == sight, hypot(first.at.x - point.x, first.at.y - point.y) < 24, model?.present == nil {
             // The answer to the first tap may still be on its way.
             if first.did == nil {
                 first.twice = true
@@ -831,7 +844,7 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
             }
             return
         }
-        last = Tap(at: point, time: now)
+        last = Tap(at: point, time: now, sight: sight)
         choose(point) { [weak self] did in
             guard let self, var first = self.last, first.time == now else { return }
             first.did = did
@@ -852,6 +865,8 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
 
     /// Twice on an object writes in it, twice beside one comes closer, or shows all of the board.
     private func again(_ first: Tap) {
+        // The answer took a while: by now something else may lie under that place.
+        guard first.sight == sight else { return }
         if first.did == "chosen" { choose(first.at, twice: true); return }
         guard first.did == "empty" else { return }
         let now = sight
@@ -896,6 +911,12 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func write(_ edit: BoardModel.Edit?) {
         if let old = writer {
             writer = nil
+            // It closes without anybody having heard of these words, or they came after the text was handed over.
+            let text = old.text ?? ""
+            if text != old.known {
+                let errand = BoardErrand()
+                tell("rest", [old.edit.key, text, old.high]) { _ in errand.end() }
+            }
             old.put(away: edit != nil)
         }
         spots = nil
@@ -930,13 +951,13 @@ final class BoardField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
     private func hand(over next: Bool) {
         guard let writer, !writer.isHanded else { return }
         writer.isHanded = true
-        let errand = BoardErrand()
-        tell("write", [writer.edit.key, writer.text ?? "", writer.high, next]) { [weak self, weak writer] answer in
+        let errand = BoardErrand(), text = writer.text ?? ""
+        tell("write", [writer.edit.key, text, writer.high, next]) { [weak self, weak writer] answer in
             errand.end()
             guard let self, let writer, self.writer === writer else { return }
             // Nobody answered: what was written stays in the field.
             guard let taken = answer as? Bool else { writer.isHanded = false; return }
-            if !taken { self.write(nil) }
+            if taken { writer.known = text } else { self.write(nil) }
         }
         // While it is handed over nothing can be written in it. Without an answer it opens again.
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self, weak writer] in
@@ -1021,12 +1042,15 @@ final class BoardWriter: UITextView, UITextViewDelegate {
     /// True: the next note right away.
     var done: (BoardWriter, Bool) -> Void = { _, _ in }
     var isHanded = false
+    /// What the workspace has for sure.
+    var known: String
     private let k: CGFloat
     /// UIKit puts the room between lines below each one, the picture half of it above.
     private var lead: CGFloat = 0
 
     init(_ edit: BoardModel.Edit, k: CGFloat, ink: UIColor) {
         self.edit = edit
+        known = edit.text
         self.k = k
         super.init(frame: .zero, textContainer: nil)
         let weight: UIFont.Weight = edit.weight >= 600 ? .semibold : edit.weight >= 500 ? .medium : .regular
