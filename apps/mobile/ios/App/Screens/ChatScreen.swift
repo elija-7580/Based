@@ -25,7 +25,7 @@ struct TurnModel: Decodable, Equatable, Identifiable {
     struct Run: Decodable, Equatable { let t: String; let link: String? }
     struct Step: Decodable, Equatable, Identifiable {
         let id: String; let label: String; let state: String; let target: String?; let count: Int?; let failed: String?
-        let items: [String]?; let output: String?; let open: Bool?; let undo: String?; let note: String?
+        let items: [String]?; let output: String?; let cut: Bool?; let open: Bool?; let undo: String?; let note: String?
     }
     struct Artifact: Decodable, Equatable { let title: String; let detail: String; let symbol: String }
     struct Piece: Decodable, Equatable, Identifiable {
@@ -83,6 +83,8 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     @ObservationIgnored private let voice = AVSpeechSynthesizer()
     @ObservationIgnored private var current: AVSpeechUtterance?
     @ObservationIgnored private var live: NSObjectProtocol?
+    /// The text to read comes from the workspace and takes a moment. If something else was wanted since, it comes too late.
+    @ObservationIgnored private var wish = 0
 
     override init() {
         super.init()
@@ -94,8 +96,12 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     }
     deinit { if let live { NotificationCenter.default.removeObserver(live) } }
 
+    /// What `read` has to bring along.
+    func ask() -> Int { wish += 1; return wish }
+
     /// False: something records, and reading aloud would end it.
-    func read(_ text: String, of id: String) -> Bool {
+    func read(_ text: String, of id: String, wish: Int) -> Bool {
+        guard wish == self.wish else { return true }
         stop()
         guard !RecordingStatus.on else { return false }
         guard !text.isEmpty else { return true }
@@ -112,6 +118,7 @@ final class Speaker: NSObject, AVSpeechSynthesizerDelegate {
     }
 
     func stop(giveBack: Bool = true) {
+        wish += 1
         guard reading != nil else { return }
         current = nil
         reading = nil
@@ -139,6 +146,12 @@ struct ChatScreen: View {
     /// The end of the conversation is on the screen, so new words pull it along.
     @State private var atEnd = true
     @State private var writing = false
+    /// On the way to a message that was searched for. Until it is there, new words don't pull to the end.
+    @State private var leap: Task<Void, Never>?
+    @State private var place = Place()
+
+    /// Where the content begins, read while a finger moves it. Nothing is drawn from it, so nothing observes it.
+    private final class Place { var top: CGFloat = 0 }
 
     private static let end = "end"
     static let card = RoundedRectangle(cornerRadius: 20, style: .continuous)
@@ -159,6 +172,7 @@ struct ChatScreen: View {
                     GeometryReader { room in
                         let near = room.frame(in: .scrollView).maxY - (room.bounds(of: .scrollView)?.height ?? 0) < 60
                         Color.clear.onChange(of: near, initial: true) { _, near in if atEnd != near { atEnd = near } }
+                            .onChange(of: room.frame(in: .scrollView).minY, initial: true) { _, top in place.top = top }
                     }
                 }
             }
@@ -170,17 +184,22 @@ struct ChatScreen: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let field = store.chat?.field { ChatComposer(store: store, field: field, writing: $writing) { atEnd = true; toEnd(reader, animated: true) } }
             }
-            .onChange(of: store.turns.beat) { if atEnd { toEnd(reader, animated: false) } }
+            .onChange(of: store.turns.beat) { if atEnd, leap == nil { toEnd(reader, animated: false) } }
             .onChange(of: store.chat?.approval?.key) { _, key in if key != nil { toEnd(reader, animated: true) } }
             // Requests arrive after the words, also in an answer that has some. Unfolding them must not move what is being read.
             .onChange(of: requests) { old, now in if now > old, atEnd { toEnd(reader, animated: true) } }
             .onChange(of: store.chat?.focus, initial: true) { _, focus in
-                guard let focus else { return }
-                Task { try? await Task.sleep(for: .milliseconds(250)); withAnimation(.snappy) { reader.scrollTo(focus.at, anchor: .top) } }
+                if let focus { go(to: focus.at, reader) }
             }
             .onChange(of: writing) { _, on in
                 // The keyboard takes half the screen: the last words move up with the field.
-                if on, atEnd { Task { try? await Task.sleep(for: .milliseconds(300)); toEnd(reader, animated: true) } }
+                guard on, atEnd else { return }
+                let chat = store.turns.chat, top = place.top
+                Task {
+                    try? await Task.sleep(for: .milliseconds(300))
+                    // Pushed up meanwhile, or another chat: what is being read stays where it is.
+                    if store.turns.chat == chat, place.top < top + 24 { toEnd(reader, animated: true) }
+                }
             }
         }
         .background(Palette.ground.ignoresSafeArea())
@@ -191,7 +210,25 @@ struct ChatScreen: View {
             store.act(.chat, "link", url.absoluteString)
             return .handled
         })
-        .onDisappear { speaker.stop() }
+        .onChange(of: store.turns.chat) { speaker.stop() }
+        .onDisappear { speaker.stop(); leap?.cancel(); leap = nil }
+    }
+
+    /// To a message, as soon as it is there: in a long conversation it arrives after the screen.
+    private func go(to turn: String, _ reader: ScrollViewProxy) {
+        leap?.cancel()
+        leap = Task {
+            for _ in 0..<24 {
+                try? await Task.sleep(for: .milliseconds(250))
+                if Task.isCancelled { return }
+                guard store.turns.all.contains(where: { $0.id == turn }) else { continue }
+                withAnimation(.snappy) { reader.scrollTo(turn, anchor: .top) }
+                // Until it has arrived there, the end is still on the screen.
+                try? await Task.sleep(for: .milliseconds(500))
+                break
+            }
+            if !Task.isCancelled { leap = nil }
+        }
     }
 
     private var requests: Int { store.asked.values.reduce(0) { $0 + 1 + ($1.waits ?? 0) } }
@@ -217,7 +254,7 @@ struct ChatScreen: View {
         else if let empty = model.empty { EmptyScreen(model: empty, symbol: "bubble.left", figure: ("call", "sky")).padding(.top, 48) }
         ForEach(store.turns.all) { TurnView(store: store, turn: $0, speaker: speaker) }
         ForEach(model.queue) { waiting($0) }
-        if let approval = model.approval { ApprovalCard(store: store, part: .chat, model: approval).padding(16).background(Palette.card, in: Self.card) }
+        if let approval = model.approval { ApprovalCard(store: store, part: .chat, model: approval).id(approval.key).padding(16).background(Palette.card, in: Self.card) }
         ForEach(model.notes) { note in
             NoteCard(note: note) { store.act(.chat, "button", note.id, $0.id) }.padding(16).background(Palette.card, in: Self.card)
         }
@@ -228,7 +265,8 @@ struct ChatScreen: View {
     private func waiting(_ item: ChatModel.Waiting) -> some View {
         HStack(spacing: 4) {
             Spacer(minLength: 32)
-            Text(item.text).lineLimit(3).foregroundStyle(Palette.quiet)
+            // Whole, like a message that was sent: "Send now" and "Remove" are about all of it.
+            Text(item.text).fixedSize(horizontal: false, vertical: true).foregroundStyle(Palette.quiet)
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .overlay { RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Palette.raised, lineWidth: 1.5) }
             Menu {
@@ -267,11 +305,12 @@ private struct TurnView: View {
     private func use(_ tool: String) {
         Haptics.shared.play(.soft)
         if tool == "speak", speaker.reading == turn.id { speaker.stop(); return }
+        let wish = tool == "speak" ? speaker.ask() : 0
         // With the version that stands here: the workspace may have turned to another one already.
         store.call(ScreenStore.Part.chat.rawValue, "tool", [turn.id, tool, turn.model.version?.at ?? 0]) { value in
             guard let errand = value as? [String: Any] else { return }
             if let text = errand["copy"] as? String { UIPasteboard.general.string = text; Haptics.shared.play(.success) }
-            if let text = errand["speak"] as? String { if !speaker.read(text, of: turn.id) { Haptics.shared.play(.warning); busy = true } }
+            if let text = errand["speak"] as? String { if !speaker.read(text, of: turn.id, wish: wish) { Haptics.shared.play(.warning); busy = true } }
         }
     }
 }
@@ -285,6 +324,7 @@ private struct ToolButtons: View {
             Button { use(tool.id) } label: {
                 if tool.id == "speak", reading { Label("Stop reading", sign: "stop.circle") } else { Label(tool.label, sign: tool.symbol ?? "circle") }
             }
+            .disabled(tool.disabled == true)
         }
     }
 }
@@ -458,6 +498,7 @@ private struct StepsView: View {
     let turn: String
     let steps: [TurnModel.Step]
     @State private var open: Set<String> = []
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         VStack(spacing: 0) {
@@ -470,7 +511,8 @@ private struct StepsView: View {
                     if let failed = step.failed { Text(failed).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(open.contains(step.id) ? nil : 2).padding(.leading, 34) }
                     if open.contains(step.id) {
                         ForEach(Array((step.items ?? []).enumerated()), id: \.offset) { _, item in Text(item).font(.subheadline).foregroundStyle(Palette.quiet).padding(.leading, 34) }
-                        if let output = step.output { Text(output).font(.footnote.monospaced()).foregroundStyle(Palette.quiet).textSelection(.enabled).lineLimit(40).padding(.leading, 34) }
+                        if let output = step.output { Text(output).font(.footnote.monospaced()).foregroundStyle(Palette.quiet).textSelection(.enabled).padding(.leading, 34) }
+                        if step.cut == true { small("Show all") { store.act(.chat, "whole", turn, step.id) }.padding(.leading, 34) }
                     }
                     if let note = step.note { Text(note).font(.subheadline).foregroundStyle(Palette.quiet).padding(.leading, 34) }
                     if step.open == true || step.undo != nil { buttons(step).padding(.leading, 34) }
@@ -483,7 +525,9 @@ private struct StepsView: View {
         .accessibilityElement(children: .contain).accessibilityIdentifier("chat-steps")
     }
 
-    private func hasMore(_ step: TurnModel.Step) -> Bool { step.output?.isEmpty == false || step.items?.isEmpty == false || (step.failed?.count ?? 0) > 80 }
+    private func hasMore(_ step: TurnModel.Step) -> Bool { step.output?.isEmpty == false || step.items?.isEmpty == false || folds(step.failed ?? "") }
+    /// More than the two lines that stand there anyway.
+    private func folds(_ failed: String) -> Bool { failed.count > (type.isAccessibilitySize ? 24 : 60) || failed.contains("\n") }
 
     private func line(_ step: TurnModel.Step) -> some View {
         HStack(spacing: 10) {
@@ -537,8 +581,8 @@ private struct ChatComposer: View {
                     .padding(.vertical, 8).disabled(!field.write).accessibilityIdentifier("chat-field")
                 HStack(spacing: 4) {
                     if !field.menu.isEmpty { more }
-                    Button { Haptics.shared.play(.soft); text += text.isEmpty || text.last?.isWhitespace == true ? "@" : " @"; focus = true } label: { sign("at") }
-                        .buttonStyle(PressStyle()).accessibilityLabel("Mention")
+                    Button { Haptics.shared.play(.soft); Caret.mention(in: $text, writing: focus); focus = true } label: { sign("at") }
+                        .buttonStyle(PressStyle()).disabled(!field.write).opacity(field.write ? 1 : 0.4).accessibilityLabel("Mention")
                     if let model = field.model {
                         Button { Haptics.shared.play(.soft); focus = false; store.act(.chat, "model") } label: {
                             HStack(spacing: 4) { if let logo = field.logo { Image(sign: logo, 18) }; Text(model).lineLimit(1); Image(systemName: "chevron.down").font(.caption2.weight(.semibold)) }
@@ -562,7 +606,7 @@ private struct ChatComposer: View {
         .onChange(of: text) { old, new in
             let own = new != given
             given = nil
-            if own { store.act(.chat, seat: from?.id, "type", new, AskSheet.cursor(old, new)) }
+            if own { store.act(.chat, seat: from?.id, "type", new, Caret.place(in: new) ?? AskSheet.cursor(old, new)) }
         }
     }
 
@@ -586,7 +630,7 @@ private struct ChatComposer: View {
     }
 
     private func sign(_ symbol: String) -> some View {
-        Image(sign: symbol).font(.body.weight(.medium)).foregroundStyle(.primary).frame(width: 40, height: 44).contentShape(Rectangle())
+        Image(sign: symbol).font(.body.weight(.medium)).foregroundStyle(.primary).frame(width: 44, height: 44).contentShape(Rectangle())
     }
 
     private var more: some View {
@@ -647,17 +691,11 @@ private struct ChatComposer: View {
     }
 
     private var suggestions: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                ForEach(field.suggest) { row in
-                    Button { store.tap(.chat, row) } label: { RowLine(row: row).padding(.horizontal, 14).padding(.vertical, 8).frame(minHeight: 48) }.buttonStyle(PressStyle())
-                    if row.id != field.suggest.last?.id { Divider().padding(.leading, 54).padding(.trailing, 14) }
-                }
-            }
-        }
-        .frame(maxHeight: min(CGFloat(field.suggest.count) * 56, 260))
-        .background(Palette.card, in: ChatScreen.card)
-        .overlay { ChatScreen.card.strokeBorder(Palette.raised, lineWidth: 1) }
-        .accessibilityElement(children: .contain).accessibilityIdentifier("chat-suggestions")
+        SuggestRows(rows: field.suggest) { store.tap(.chat, $0) }
+            .background(Palette.card, in: ChatScreen.card).clipShape(ChatScreen.card)
+            .overlay { ChatScreen.card.strokeBorder(Palette.raised, lineWidth: 1) }
+            .accessibilityElement(children: .contain).accessibilityIdentifier("chat-suggestions")
+            // The field below gets its height first.
+            .layoutPriority(-1)
     }
 }

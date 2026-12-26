@@ -207,6 +207,20 @@ final class BasedUITests: XCTestCase {
         list.swipeUp(velocity: .slow)
         pause(0.8)
         photo("90b-home-large-text-below")
+        // What "@" offers: every row keeps its own height, and the field stays in reach (F047).
+        press(app.buttons["native-ask"].firstMatch, "Ask Based…")
+        let field = app.descendants(matching: .any)["native-ask-field"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "No field to ask")
+        field.typeText("What about @a")
+        let offered = app.descendants(matching: .any)["ask-suggestions"].firstMatch
+        XCTAssertTrue(offered.waitForExistence(timeout: 5), "Nothing to mention")
+        pause(0.8)
+        photo("90c-ask-large-text")
+        let rows = offered.buttons.allElementsBoundByIndex.map(\.frame)
+        for (above, below) in zip(rows, rows.dropFirst()) {
+            XCTAssertLessThanOrEqual(above.maxY, below.minY + 1, "Two rows lie on each other")
+        }
+        XCTAssertTrue(field.isHittable && app.buttons["Send"].firstMatch.isHittable, "The rows push the field away")
         app.terminate()
 
         try launch()

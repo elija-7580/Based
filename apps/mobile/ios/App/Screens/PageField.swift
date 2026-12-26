@@ -298,7 +298,7 @@ final class PageBar: UIView {
     private let shade = UIView(), fade = CAGradientLayer()
     private let stack = UIStackView()
     private var shown: [PageSuggestion] = []
-    private static let bar: CGFloat = 48, row: CGFloat = 48
+    private static let bar: CGFloat = 48
 
     private static func glass() -> UIVisualEffect {
         if #available(iOS 26, *) { return UIGlassEffect() }
@@ -424,7 +424,7 @@ final class PageBar: UIView {
         setNeedsLayout()
     }
 
-    private var list: CGFloat { shown.isEmpty ? 0 : min(CGFloat(shown.count), 4.5) * Self.row + 8 }
+    private var list: CGFloat { shown.isEmpty ? 0 : min(min(CGFloat(shown.count), 4.5) * SuggestionList.row, 240) + 8 }
     override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: list + Self.bar + (Self.floats ? 8 : 0)) }
 
     override func layoutSubviews() {
@@ -452,6 +452,8 @@ struct SuggestionList: View {
     let pick: (String) -> Void
     @Environment(\.colorScheme) private var scheme
     private static let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
+    /// One line with room around it. Large text makes it higher, or the lines would run into each other.
+    @MainActor static var row: CGFloat { max(48, ceil(UIFont.preferredFont(forTextStyle: .body).lineHeight) + 14) }
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
@@ -463,7 +465,7 @@ struct SuggestionList: View {
                             if let detail = row.detail { Text(detail).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1) }
                             Spacer(minLength: 0)
                         }
-                        .padding(.horizontal, 12).frame(height: 48).contentShape(Rectangle())
+                        .padding(.horizontal, 12).frame(height: Self.row).contentShape(Rectangle())
                     }
                     .buttonStyle(PressStyle())
                     .accessibilityIdentifier("page-suggestion")

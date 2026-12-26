@@ -21,6 +21,8 @@ vi.mock("./noteDraft.js", async (original) => ({
   keptFile: async () => { const slot = disk.slot; await disk.wait; return slot; },
   dropFile: async () => { disk.slot = undefined; },
 }));
+const record = vi.hoisted(() => ({ finished: undefined as ((file: File, seconds: number, id: string) => void) | undefined }));
+vi.mock("./voiceNote.js", () => ({ recordNote: async (_: AbortSignal, finished: (file: File, seconds: number, id: string) => void) => { record.finished = finished; return { stop: () => {}, elapsed: () => 1, paused: () => false }; } }));
 const { PhoneCapture } = await import("./PhoneCapture.js");
 
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): Promise<unknown> } };
@@ -114,4 +116,37 @@ it("scheitert das Zwischenlegen, endet das Blatt nicht in „Saving…“", asyn
   expect(sent!.error).toBe("Offline. Only in memory. Download before leaving.");
   await say("press", "retry");
   await vi.waitFor(() => expect(sent?.id).toBe("quick-note-saved"));
+});
+
+it("eine leere Aufnahme sagt es, sobald das offene Blatt zu ist", async () => {
+  await start();
+  await say("press", "record");
+  await vi.waitFor(() => expect(record.finished).toBeDefined());
+  await vi.waitFor(() => expect(sent).toBeUndefined());
+  window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" }));
+  await vi.waitFor(() => expect(sent?.id).toBe("quick-note"));
+  record.finished!(new File([], "voice.m4a"), 0, crypto.randomUUID());
+  await settle();
+  expect(sent?.id).toBe("quick-note");
+  await say("close");
+  await vi.waitFor(() => expect(sent).toMatchObject({ id: "quick-note-error", error: "No audio recorded. Check your microphone." }));
+});
+
+it("bietet zu einer nicht gesicherten Notiz mit Datei auch ihren Text an", async () => {
+  await start();
+  await say("set", "text", "Beleg 17");
+  await attach("a.txt");
+  await vi.waitFor(() => expect(file()).toBe("a.txt"));
+  saveCapture.mockRejectedValueOnce(new Error("Offline."));
+  await say("save");
+  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-retry"));
+  expect(items().map((i) => i.id)).toEqual(expect.arrayContaining(["copy", "copy-text"]));
+  const made: File[] = [], names: string[] = [];
+  Object.assign(URL, { createObjectURL: (f: File) => { made.push(f); return "blob:x"; }, revokeObjectURL: () => {} });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+  await say("press", "copy");
+  await say("press", "copy-text");
+  click.mockRestore();
+  expect(names).toEqual(["a.txt", "Note.txt"]);
+  expect(made[1]!.size).toBe(8);
 });

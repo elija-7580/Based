@@ -5,9 +5,10 @@
 // Tastatur, drei Vorschläge, und nach dem Senden steht die Antwort an derselben Stelle. Der Auftrag gehört dem
 // Hauptagenten: Schließt man das Blatt oder legt das Telefon weg, läuft er weiter, die Antwort steht dann auf Home.
 import { useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { SkillRecord } from "@based/brain";
+import { citationTarget, type SkillRecord } from "@based/brain";
 import { taskCard, type TaskCardView } from "@based/brain/home";
 import { BrainClient } from "../brain/client.js";
+import { jumpToBlock } from "../brain/jump.js";
 import { feel } from "@based/ui/native";
 import { BasedChip, BasedDialog, BasedPhoneRow } from "@based/ui/astryx";
 import { AnswerMarkdown } from "../chat/ChatMessages.js";
@@ -19,10 +20,11 @@ import { continueAnswer, saveAnswer } from "../home/answers.js";
 import { dismissedCards } from "../home/hooks.js";
 import { TaskCard } from "../home/TaskCard.js";
 import { Icon, type IconName } from "../icons.js";
+import { objectNoun } from "../shell/objectDirectory.js";
 import { linkOf, objectFromLink, routeOfObject } from "../shell/objects.js";
 import { useNativeDraft } from "../mobile/nativeDraft.js";
 import { picture } from "../mobile/nativePicture.js";
-import { nativeRows, symbolLead, useNativePart } from "../mobile/nativeScreens.js";
+import { nativeRows, symbolLead, useNativePart, type NativeBlock } from "../mobile/nativeScreens.js";
 import { useModel } from "../ai/model.js";
 import { aiConfig } from "../chat/aiConfig.js";
 import type { CircleState } from "@based/ui";
@@ -96,7 +98,10 @@ function usePhoneAsk({ client, taskID, page, create, onClose, onNavigate }: Phon
   // Kam die Antwort, während das Blatt offen ist, spürt man es, auch ohne hinzusehen.
   const answered = card ? card.answer !== undefined : undefined, before = useRef(answered);
   useEffect(() => { if (before.current === false && answered) feel("light"); before.current = answered; }, [answered]);
-  const sources = card?.answer === undefined ? [] : answerSources(card.answer, card.asked);
+  const sources = card?.answer === undefined ? [] : answerSources(card.answer, card.asked, (ref) => (ref.type === "page" ? state.titles.get(ref.id)?.trim() : undefined) || objectNoun(ref.type));
+  // Wird etwas erst fertig, wenn dieses Blatt schon zu ist, gehört der Schirm längst etwas anderem, vielleicht dem nächsten Blatt.
+  const open = useRef(true);
+  useEffect(() => { open.current = true; return () => { open.current = false; }; }, []);
   const leave = (r: Route) => { onClose(); onNavigate(r); };
   const send = async (text: string) => {
     if (!writable) return false;
@@ -106,9 +111,9 @@ function usePhoneAsk({ client, taskID, page, create, onClose, onNavigate }: Phon
     setAsked(task.id);
     return true;
   };
-  const save = () => act(async () => { const id = card && await saveAnswer(client, card); if (id) leave({ name: "page", id }); });
-  const chat = () => act(async () => { if (card) await continueAnswer(client, card); onClose(); });
-  return { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, withPage, setWithPage, error, save, chat };
+  const save = () => act(async () => { const id = card && await saveAnswer(client, card); if (id && open.current) leave({ name: "page", id }); });
+  const chat = () => act(async () => { if (card) await continueAnswer(client, card, () => open.current); if (open.current) onClose(); });
+  return { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, withPage, setWithPage, error, setError, save, chat };
 }
 
 export function PhoneAsk(props: PhoneAskProps) {
@@ -144,12 +149,11 @@ const PHASE: Readonly<Record<string, CircleState>> = { received: "open", underst
 /** Dasselbe Blatt aus SwiftUI (apps/mobile/ios/App/Screens/AskSheet.swift): Feld, Vorschläge für „/“ und „@“, Antwort. */
 export function NativeAsk(props: PhoneAskProps) {
   const { client, page, onClose } = props;
-  const { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, setWithPage, error, save, chat } = usePhoneAsk(props);
+  const { rt, ui, card, projectName, writable, act, commands, sources, leave, send, about, setWithPage, error, setError, save, chat } = usePhoneAsk(props);
   const config = aiConfig(), model = useModel(config);
   useEffect(() => { if (!ui.ready && !config.getState().loaded) void config.load(); }, [config, ui.ready]);
   const { shown, given, latest, put, type, mentions, stale } = useNativeDraft(client, "phone-ask");
   const [sending, setSending] = useState(false), onWay = useRef(false);
-  const [failed, setFailed] = useState<string>();
   const rows = nativeRows();
   const suggest = mentions(rows)
     ?? composeCommandHits(shown, commands).slice(0, 6).map((c) => rows.row({ id: c.id, title: c.title, lead: symbolLead(c.icon), ...(c.kind ? { detail: c.kind } : {}) }, () => { put(c.insert ?? ""); c.run?.(); }));
@@ -158,9 +162,8 @@ export function NativeAsk(props: PhoneAskProps) {
     if (!value.trim() || onWay.current || !writable) return;
     onWay.current = true;
     setSending(true);
-    setFailed(undefined);
     try { if (await send(value) && value === latest.current) put(""); }
-    catch (e) { feel("error"); setFailed(`Not sent. ${e instanceof Error ? e.message : String(e)}`); }
+    catch (e) { feel("error"); setError(`Not sent. ${e instanceof Error ? e.message : String(e)}`); }
     finally { onWay.current = false; setSending(false); }
   };
   const buttons = card ? askButtons(card, projectName) : [];
@@ -175,6 +178,8 @@ export function NativeAsk(props: PhoneAskProps) {
     project: () => { if (card.projectID) leave({ name: "project", id: card.projectID }); }, dismiss: () => { dismissedCards.add(card.id); onClose(); },
   };
   const answered = card?.answer !== undefined;
+  // Von einer Antwort aus einer Trennlinie bliebe nichts zu zeichnen. Das sagt das Blatt, statt nur Knöpfe zu zeigen.
+  const blocks = answered ? answerBlocks(card.answer!) : [], said: NativeBlock[] = answered && !blocks.length ? [{ kind: "text", text: "This answer is empty." }] : blocks;
   const missing = !ui.ready && config.getState().loaded && !model.checking && !model.ready;
   useNativePart("ask", {
     key, title: card ? card.input : "Ask Based", placeholder: card ? "Ask something else…" : about ? "Ask about this page…" : "Ask Based…", writable, sending, working: !!card && PHASE[card.phase] === "running",
@@ -182,13 +187,13 @@ export function NativeAsk(props: PhoneAskProps) {
     ...(page ? { about: { title: page.title, on: !!about } } : {}), suggest, draft: given,
     ...(card && !answered ? { status: { state: PHASE[card.phase] ?? "open", text: card.head } } : {}),
     steps: !card || answered ? [] : [
-      ...card.plan.map((a) => ({ id: "plan:" + a.id, title: a.label, lead: { state: a.applied ? "done" as const : "open" as const }, ...(a.blocked ? { detail: "Blocked" } : a.needsOK && !a.applied ? { detail: "Needs your OK" } : {}) })),
+      ...card.plan.map((a) => ({ id: "plan:" + a.id, plain: true as const, title: a.label, lead: { state: a.applied ? "done" as const : "open" as const }, ...(a.blocked ? { detail: "Blocked" } : a.needsOK && !a.applied ? { detail: "Needs your OK" } : {}) })),
       ...(card.phase === "question" ? card.reviewSteps ?? [] : []).map((s) => rows.row({ id: "step:" + s.id, title: s.title, detail: s.status, lead: { state: "needs" } }, () => leave({ name: "agent", id: s.id }))),
     ],
-    lines: card ? askLines(card) : [], answer: answered ? answerBlocks(card.answer!) : [], buttons,
+    lines: card ? askLines(card) : [], answer: said, buttons,
     sources: sources.map((s) => rows.row({ id: s.key, title: s.title, lead: symbolLead(SOURCE_ICON[s.type] ?? "page") }, () => leave(s.route))),
     ...(missing ? { notice: config.serverModel() !== undefined ? { text: model.fix ?? "Model unavailable. Check your connection or sign-in." } : { text: "New requests will wait.", button: "Set up a model" } } : {}),
-    ...(failed ?? error ? { error: (failed ?? error)! } : {}),
+    ...(error ? { error } : {}),
   }, {
     ...rows.on, image: picture, close: onClose, about: () => setWithPage(!about), model: () => leave({ name: "settings", page: "agents" }),
     type, send: (value: string, rev?: number) => { if (!stale(rev)) void submit(type(value)); },
@@ -199,7 +204,12 @@ export function NativeAsk(props: PhoneAskProps) {
       pressed.current = key;
       if (await run() === false && pressed.current === key) pressed.current = "";
     },
-    link: (href: string) => { const ref = objectFromLink(href), route = ref && routeOfObject(ref); if (route) leave(route); },
+    link: (href: string) => {
+      const cited = href.startsWith("based-cite:") ? citationTarget(href) : undefined;
+      if (cited) { onClose(); jumpToBlock(cited.pageID, cited.blockID); return; }
+      if (href.startsWith("#")) { onClose(); window.location.hash = href; return; }
+      const ref = objectFromLink(href), route = ref && routeOfObject(ref); if (route) leave(route);
+    },
   });
   return null;
 }
