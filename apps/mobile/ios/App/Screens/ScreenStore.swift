@@ -147,7 +147,7 @@ extension EnvironmentValues {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, asked, panel, graph, net, start, board, objects }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, asked, panel, graph, net, start, board, objects, frame }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; let seat: String?; var id: String { row.id + action.id } }
 
@@ -189,6 +189,8 @@ final class ScreenStore {
     /// The first start and its tour, above everything else. The steps stay readable while one slides away.
     private(set) var start: StartModel?
     private(set) var startSteps: [String: StartModel.Step] = [:]
+    /// The page of the open artifact and its place (ArtifactFrame.swift).
+    @ObservationIgnored private(set) var frame: FrameModel?
     var dating: Dating?
     /// Screens at the start of a place. Its capsule says the name already, so they begin with their content.
     private(set) var roots: Set<String> = ["home", "inbox"]
@@ -250,6 +252,7 @@ final class ScreenStore {
             for step in next?.steps ?? [] where startSteps[step.id] != step { startSteps[step.id] = step }
             start = next
             return empty || next != nil
+        case .frame: frame = read(FrameModel.self); return empty || frame != nil
         case .approval: approval = read(ApprovalModel.self); return empty || approval != nil
         case .waiting: waiting = read(WaitingModel.self); return empty || waiting != nil
         case .request: request = read(ApprovalModel.self); return empty || request != nil
@@ -262,7 +265,7 @@ final class ScreenStore {
     /// `anew`: the workspace itself was loaded again and doesn't know what it said before. A question of an agent would stay
     /// for good then, and the numbers of the graph begin again. Lists and pages stay until they come once more.
     func reset(anew: Bool = false) {
-        approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; gone = []
+        approval = nil; waiting = nil; request = nil; ask = nil; form = nil; compose = nil; dating = nil; frame = nil; gone = []
         if anew { asked = [:]; graph = nil; net = nil }
     }
 

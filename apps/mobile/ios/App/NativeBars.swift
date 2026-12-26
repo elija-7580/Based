@@ -588,6 +588,8 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     private var turns = 0
     /// The workspace shows a sheet of its own. The start steps aside for it.
     private var covered = false
+    /// The search lies below the web view, which is clear there. The page of an artifact would lie above its results.
+    private var searches = false
     /// The bars have a place to go with. During the first start they are there, but empty.
     private(set) var isPlaced = false
     /// The first start is on the screen. It is light, so the clock on it is dark.
@@ -596,6 +598,8 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     var changed: (() -> Void)?
     private let store = ScreenStore()
     private lazy var sheets = ScreenSheets(store: store) { [weak self] in self?.host.map { self!.top($0) } }
+
+    private lazy var artifact = ArtifactFrame(store: store)
 
     override init() {
         super.init()
@@ -614,10 +618,12 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         store.reset(anew: true)
         store.endStart()
         covered = false
+        searches = false
         isPlaced = false
         // Whoever waits for the sign-in is gone with the page.
         SignInWindow.shared.close()
         sheets.update()
+        lay()
         begin()
     }
 
@@ -637,6 +643,8 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
                 host?.overrideUserInterfaceStyle = state.look == "dark" ? .dark : state.look == "light" ? .light : .unspecified
                 install().show(state)
                 covered = state.covered
+                searches = state.screen == "search"
+                lay()
                 isPlaced = state.plain != true
             } else { remove() }
             begin()
@@ -644,6 +652,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         case "part":
             guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
             sheets.update()
+            if part == ScreenStore.Part.frame.rawValue { lay() }
             self.controller?.redrawn()
             if part == ScreenStore.Part.start.rawValue { begin() }
             reply(true, nil)
@@ -728,6 +737,9 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         return made
     }
 
+    /// The page of an open artifact lies in the workspace, at the place kept for it there.
+    private func lay() { artifact.update(in: webView, covered: covered || searches) }
+
     /// Shows the first start above everything that lies there, or lets it go.
     private func begin() {
         defer { changed?() }
@@ -782,11 +794,13 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     /// Without bars (iPad, a shared link, a reload) the workspace fills the screen itself.
     func remove() {
         covered = false
+        searches = false
         isPlaced = false
         guard let made = controller, let host, let webView else { return }
         controller = nil
         store.reset()
         sheets.update()
+        lay()
         webView.gives = false
         webView.translatesAutoresizingMaskIntoConstraints = false
         host.view.addSubview(webView)

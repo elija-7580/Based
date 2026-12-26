@@ -229,7 +229,7 @@ test("Artefakt: eine Karte im Gespräch, offen zeigt es das Web, danach steht da
   const at = (await answer(page))!;
   await act(page, "chat", "artifact", at.id, at.pieces!.at(-1)!.id);
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
-  await expect(page.locator(".artifact-panel iframe")).toBeVisible();
+  await expect(page.getByTestId("artifact-place")).toBeVisible();
   await back(page);
   await expect.poll(async () => (await bars(page))?.screen).toBe("chat:main");
 });

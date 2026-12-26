@@ -1,21 +1,35 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { htmlPreviewDoc, htmlThemeAt } from "@based/editor";
-import { BasedButton, BasedCheck } from "@based/ui/astryx";
+import { BasedButton, BasedEmpty } from "@based/ui/astryx";
+import { ArtifactFrame, type ShownPage } from "../mobile/ArtifactFrame.js";
 import { keepStill, parseStill, stillScript } from "./stills.js";
+import { parseReport, previewProblem, REPORT_SCRIPT, withReport, type PreviewState } from "./previewReport.js";
 import { previewInputs, readArtifact, snapshot, writeArtifact, type Snapshot } from "./artifactStorage.js";
 
+/** Der Gerätespeicher dieser Vorschau, für das Menü daneben. */
+export interface PreviewMemory { on: boolean; toggle: () => void }
 type Props = {
-  source: string; counts: string; data?: string; storageKey?: string; fix?: () => void;
+  source: string; counts: string; data?: string | undefined; storageKey?: string | undefined;
+  /** Bereitet eine Bitte an Based vor, mit diesem Auftrag. */ fix?: ((instruction: string) => void) | undefined;
+  onMemory?: (memory: PreviewMemory | undefined) => void;
+  /** iPhone-App: Die Seite läuft in einer eigenen Ansicht von iOS, der Rahmen im Web ist dort gesperrt. */ native?: boolean;
 };
 
-export function ArtifactPreview({ source, counts, data, storageKey, fix }: Props) {
-  const [failed, setFailed] = useState(false);
+/** Ab wann eine Seite, die noch nicht steht, etwas sagt; und ab wann sie auffällig lange braucht. */
+const WAIT = 300, LONG = 8000;
+
+export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemory, native = false }: Props) {
+  const [state, setState] = useState<PreviewState>({});
   const [initial, setInitial] = useState<Snapshot | null>();
   const [notice, setNotice] = useState("");
+  const [phase, setPhase] = useState<"loading" | "ready" | "stopped">("loading");
+  const [again, setAgain] = useState(0);
+  const [page, setPage] = useState<ShownPage>();
   const frame = useRef<HTMLIFrameElement>(null);
+  const place = useRef<HTMLDivElement>(null);
   /** Hält das Speichern an, solange der Stand gerade gelöscht wird: Ein später Rest käme sonst danach zurück. */
   const erasing = useRef(false);
   const last = useRef<Snapshot | undefined>(undefined);
@@ -35,14 +49,14 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix }: Props
   useLayoutEffect(() => {
     if (initial === undefined) return;
     last.current = initial ?? undefined;
-    const el = frame.current!;
     const ticket = slot && initial ? crypto.randomUUID() : undefined;
     const inputs = previewInputs(data, initial ?? undefined, ticket);
-    // Zahlen und Daten aus dem Workspace gehören zu dieser Vorschau, nicht ins Bild im Chat.
-    const plain = !counts && data === undefined && !initial, load = crypto.randomUUID();
+    // Zahlen und Daten aus dem Workspace gehören zu dieser Vorschau, nicht ins Bild im Chat. Die iPhone-App zeigt dort keines.
+    const plain = !native && !counts && data === undefined && !initial, load = crypto.randomUUID();
     const init = counts ? "<script>window.basedCounts=Object.freeze(" + counts + ")</script>" : "";
     let active = true;
     let writing = false;
+    let empty = false;
     let next: string | undefined;
     // Coalesce rapid events so that a preview cannot build an unbounded write queue.
     const persist = async () => {
@@ -59,35 +73,48 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix }: Props
       } catch { if (active) setNotice("Could not save app state."); }
       finally { writing = false; }
     };
-    const receive = (e: MessageEvent) => {
-      if (e.source !== el.contentWindow || e.origin !== "null") return;
-      if (e.data === "based:artifact-error") setFailed(true);
-      const still = plain && parseStill(e.data, load);
+    const take = (said: unknown) => {
+      if (!active) return;
+      const report = parseReport(said);
+      if (report) setState(now => withReport(now, report));
+      if (report?.kind === "blank") empty = report.on;
+      // Eine leere Seite ist kein Bild: Im Chat bliebe sonst eine weiße Fläche stehen.
+      const still = plain && !empty && parseStill(said, load);
       if (still) keepStill(source, still);
-      if (!ticket || e.data?.ticket !== ticket) return;
-      const state = snapshot(e.data.raw);
-      if (!state) { setNotice("Use valid JSON up to 64 KiB for app state."); return; }
-      last.current = state;
-      next = e.data.raw;
+      const sent = said as { ticket?: unknown; raw?: unknown } | null | undefined;
+      if (!ticket || sent?.ticket !== ticket) return;
+      const value = snapshot(sent.raw);
+      if (!value) { setNotice("Use valid JSON up to 64 KiB for app state."); return; }
+      last.current = value;
+      next = sent.raw as string;
       void persist();
     };
-    setFailed(false);
+    setState({});
+    setPhase("loading");
+    const at = native ? place.current! : frame.current!;
+    const doc = htmlPreviewDoc(REPORT_SCRIPT + (plain ? stillScript(load) : "") + init + inputs + source, htmlThemeAt(at));
+    if (native) {
+      setPage({ id: load, html: doc, take });
+      return () => { active = false; };
+    }
+    const el = frame.current!;
+    const receive = (e: MessageEvent) => { if (e.source === el.contentWindow && e.origin === "null") take(e.data); };
     window.addEventListener("message", receive);
-    // Die Meldung „ResizeObserver loop …“ ist ein Hinweis des Browsers zum Layout, kein Fehler im Skript der Datei.
-    // WebKit schwärzt in diesem Rahmen jede Meldung zu „Script error.“: dort zählt, ob gerade ein ResizeObserver lief.
-    // Wirft dessen Funktion selbst, wird das gemeldet, bevor der Hinweis verschluckt wird.
-    const report = '<script>{let sent=false,sizing=false;const send=()=>{if(sent)return;sent=true;parent.postMessage("based:artifact-error","*")};' +
-      'addEventListener("error",e=>{if(/ResizeObserver loop/.test(e.message||"")||(sizing&&!e.error&&!e.lineno))return;send()});' +
-      'addEventListener("unhandledrejection",send);' +
-      'const RO=window.ResizeObserver;if(RO)window.ResizeObserver=class ResizeObserver extends RO{constructor(run){' +
-      'super(typeof run!=="function"?run:function(...a){sizing=true;setTimeout(()=>{sizing=false},0);' +
-      'try{return run.apply(this,a)}catch(error){send();throw error}})}}}</script>';
-    el.srcdoc = htmlPreviewDoc(report + (plain ? stillScript(load) : "") + init + inputs + source, htmlThemeAt(el));
+    el.srcdoc = doc;
     return () => { active = false; window.removeEventListener("message", receive); };
-  }, [source, counts, initial, data, slot]);
+  }, [source, counts, initial, data, slot, native, again]);
 
-  const place = useRef(slot);
-  useLayoutEffect(() => { place.current = slot; }, [slot]);
+  // Meist steht sie sofort: Erst wer wartet, liest etwas.
+  const [waited, setWaited] = useState<"" | "some" | "long">("");
+  useEffect(() => {
+    setWaited("");
+    if (phase !== "loading") return;
+    const some = setTimeout(() => setWaited("some"), WAIT), long = setTimeout(() => setWaited("long"), LONG);
+    return () => { clearTimeout(some); clearTimeout(long); };
+  }, [phase, page]);
+
+  const spot = useRef(slot);
+  useLayoutEffect(() => { spot.current = slot; }, [slot]);
   /** Der Haken folgt der Ablage: Er wechselt erst, wenn dort geschrieben oder gelöscht ist. */
   const remember = async (value: Snapshot | null) => {
     if (!slot || erasing.current) return;
@@ -96,19 +123,39 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix }: Props
     setNotice("");
     try {
       await writeArtifact(slot, value ? JSON.stringify(value) : undefined);
-      if (place.current !== slot) return;
+      if (spot.current !== slot) return;
       setErased(value || !was || (!Object.keys(was.controls).length && was.value === undefined) ? undefined : was);
       setInitial(value);
-    } catch { if (place.current === slot) setNotice(value ? "Could not enable storage." : "Could not erase saved state."); }
+      if (value) setNotice("Inputs are kept on this device from now on.");
+    } catch { if (spot.current === slot) setNotice(value ? "Could not enable storage." : "Could not erase saved state."); }
     finally { erasing.current = false; }
   };
+  const on = !!initial, offered = !!slot && initial !== undefined;
+  const toggle = useEffectEvent(() => void remember(on ? null : { controls: {} }));
+  const publish = useEffectEvent((memory: PreviewMemory | undefined) => onMemory?.(memory));
+  useLayoutEffect(() => {
+    if (!offered) return;
+    publish({ on, toggle: () => toggle() });
+    return () => publish(undefined);
+  }, [offered, on]);
+
+  const problem = previewProblem(state);
+  const hidden = phase === "stopped" || !!problem?.whole;
+  const retry = () => { setPhase("loading"); setAgain(n => n + 1); };
+  // Über der Seite statt an ihrer Stelle: Zeichnet sie doch noch etwas, ist es da.
+  const cover = phase === "stopped" ? <BasedEmpty testID="artifact-problem" title="This preview stopped working" description="It may need more memory than this device has." action={{ label: "Try again", onClick: retry }} />
+    : problem?.whole ? <BasedEmpty testID="artifact-problem" title={problem.title} description={problem.text}
+      {...(fix ? { action: { label: "Ask to fix", onClick: () => fix(problem.fix) } } : {})} />
+    : phase === "loading" && waited ? <p className="t-desc">{waited === "long" ? "This page is taking unusually long to load." : "Loading preview…"}</p> : null;
   return <>
-    {initial !== undefined && <iframe ref={frame} title="Artifact preview" sandbox="allow-scripts" referrerPolicy="no-referrer" />}
-    {failed && <div role="status" className="t-desc">The preview reported a script error.
-      {fix && <BasedButton variant="ghost" label="Ask to fix" onClick={fix} />}
+    <div className="artifact-stage" aria-busy={phase === "loading" || undefined}>
+      {native ? <ArtifactFrame ref={place} page={phase === "stopped" ? undefined : page} shown={phase === "ready" && !hidden} onReady={() => setPhase("ready")} onStopped={() => setPhase("stopped")} />
+        : initial !== undefined && <iframe ref={frame} title="Artifact preview" sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={() => setPhase("ready")} />}
+      {cover && <div className="artifact-cover" role="status" data-solid={hidden || undefined}>{cover}</div>}
+    </div>
+    {problem && !problem.whole && phase !== "stopped" && <div role="status" className="artifact-note t-desc"><span>{problem.text}</span>
+      {fix && <BasedButton variant="ghost" label="Ask to fix" onClick={() => fix(problem.fix)} />}
     </div>}
-    {slot && initial !== undefined && <BasedCheck label="Remember app state" checked={!!initial} onChange={on => void remember(on ? { controls: {} } : null)}
-      description={initial ? "Turn off to erase local state and restart." : "Restarts and saves inputs on this device. Only enable for trusted apps."} />}
     {erased && !initial && <BasedButton variant="ghost" label="Undo erase" onClick={() => void remember(erased)} />}
     {notice && <span role="status" className="t-desc">{notice}</span>}
   </>;

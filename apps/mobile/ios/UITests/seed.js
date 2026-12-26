@@ -202,6 +202,11 @@
   for (const title of ["Call the printer about the January issue", "Collect three quotes for the new site", "Renew the studio insurance"])
     await c.command({ op: 'linkedTask', title, from: o.p1 });
   for (const id of [o.p2, o.db, o.p3, o.p1]) { location.hash = "page-" + id; await wait(700); }
+  // Zwei gebaute Seiten: eine zeichnet, eine will Code aus dem Netz (testArtifact).
+  { const city = await c.chatCreate("Build me a city"), shut = "</" + "script>", fence = "```";
+    await c.chatSave(city.id, 0, [{ type: "userMessage", text: "Draw my workspace as a city", at: Date.now() - 7200e3 }, { type: "started", model: "claude-opus-5-6" },
+      { type: "text", text: `Here it is.\n\n${fence}html\n<!doctype html><title>Small city</title><style>html,body{margin:0;height:100%}canvas{width:100%;height:60%;display:block}</style><canvas id=c width=780 height=900></canvas><button id=b>Add a house</button><p id=n>5 houses</p><script>let n=5;const x=document.getElementById("c").getContext("2d");const draw=()=>{x.fillStyle="#1f3a5f";x.fillRect(0,0,780,900);for(let i=0;i<n;i++){x.fillStyle=["#f2b84b","#e2725b","#7fb685"][i%3];x.fillRect(40+i*100,900-(200+i*90%400),80,900)}document.getElementById("n").textContent=n+" houses"};document.getElementById("b").onclick=()=>{n++;draw()};draw()${shut}\n${fence}\n\nAnd one with a library:\n\n${fence}html\n<!doctype html><title>Large city</title><div id=city></div><script src="https://cdn.example.com/three.min.js">${shut}<script>new THREE.Scene()${shut}\n${fence}` },
+      { type: "result", text: "", isError: false }]); }
   // Ein Gespräch mit Schritten, Tabelle und Code, und Antworten nach Drehbuch für die nächsten Fragen (testChat).
   { const talk = await c.chatCreate("Moving the studio"), use = (id, name, input, output) => [{ type: "toolUse", id, name, input }, { type: "toolResult", id, output, isError: false }];
     await c.chatSave(talk.id, 0, [
