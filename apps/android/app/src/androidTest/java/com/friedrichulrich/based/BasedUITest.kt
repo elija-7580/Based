@@ -37,8 +37,8 @@ class BasedUITest {
     private val misses = mutableListOf<String>()
     @get:Rule val test = TestName()
 
-    private fun launch(seed: Boolean = true, mail: Boolean = false) {
-        context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    private fun launch(seed: Boolean = true, mail: Boolean = false, asks: Boolean = false) {
+        context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).putExtra("asks", asks).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         if (!seed) return
         // The workspace lies behind the screens and is hidden from the test, so it says in its log that it is filled.
         val end = SystemClock.uptimeMillis() + 180_000
@@ -480,6 +480,44 @@ class BasedUITest {
         photo("66e-keep")
         row("Save draft")
         check(gone(id("compose-text")), "The sheet stays after saving")
+
+        press("list-options", "the options of the list")
+        row("Select")
+        check(wait(id("pick-title")) != null, "Nothing can be chosen")
+        for (at in 0..1) { fresh(); tap(device.findObjects(id("pick-row")).getOrNull(at), "mail ${at + 1}") }
+        check(find("2 selected") != null, "The choice does not count")
+        photo("69-select")
+        press("pick-read", "Mark read")
+        check(gone(id("pick-title")), "The choice stays after it is done")
+        check(wait(id("native-search")) != null, "The row at the bottom stays away")
+    }
+
+    /** An agent asks under its answer: several pages for the Trash together, what can't be taken back alone. */
+    @Test fun requests() {
+        launch(asks = true)
+        tab("chat")
+        row("Clearing out old notes")
+        check(wait(id("chat-requests"), 15) != null, "The requests are not under the answer")
+        photo("74-requests")
+        fun reach(words: String): UiObject2? {
+            repeat(8) { find(words, 1)?.let { found -> if (runCatching { found.visibleCenter.y in (device.displayHeight * 0.15).toInt()..(device.displayHeight * 0.78).toInt() }.getOrDefault(false)) return found }; drag(at(0.5, 0.35), at(0.5, 0.55), 40) }
+            repeat(12) { find(words, 1)?.let { found -> if (runCatching { found.visibleCenter.y in (device.displayHeight * 0.15).toInt()..(device.displayHeight * 0.78).toInt() }.getOrDefault(false)) return found }; drag(at(0.5, 0.55), at(0.5, 0.35), 40) }
+            return find(words, 1)
+        }
+        val all = reach("Show all 8 to decide")
+        check(seen(By.text("Allow all 8")) == null, "Pages out of sight could be allowed")
+        photo("74b-requests-pages")
+        tap(all, "Show all 8 to decide")
+        tap(reach("Garden sketch"), "the tick of one page")
+        val allow = reach("Allow 7")
+        photo("74c-requests-ticks")
+        tap(allow, "Allow 7")
+        check(find("Move 7 pages to the Trash", 20) != null, "No line for what was allowed")
+        photo("74d-requests-allowed")
+        // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
+        repeat(2) { tap(reach("Deny"), "Deny"); pause(1.5) }
+        check(gone(By.text("Deny")), "A request is still open")
+        photo("74e-requests-done")
     }
 
     @Test fun chat() {

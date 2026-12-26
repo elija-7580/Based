@@ -9,7 +9,7 @@ import { nativeScreens, type NewerScreen } from "./nativeScreens.js";
 import { nativePageFits } from "./pageText.js";
 
 /** Alle neueren Schirme; fehlt hier einer, übersetzt es nicht. */
-const NEWER: Record<NewerScreen, true> = { pages: true, board: true, graph: true, views: true, picks: true, mail: true, capture: true, requests: true, start: true, print: true, signin: true };
+const NEWER: Record<NewerScreen, true> = { pages: true, board: true, graph: true, views: true, mail: true, capture: true, start: true, print: true, signin: true };
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown };
 const bridge = () => { shell.webkit = { messageHandlers: { basedBars: { postMessage: () => Promise.resolve(null) } } }; };
 afterEach(() => { delete shell.basedShell; delete shell.webkit; });

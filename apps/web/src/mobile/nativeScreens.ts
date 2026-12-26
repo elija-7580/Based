@@ -222,8 +222,8 @@ export type NativePart = keyof NativeParts;
 export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
 
 /** Was die iPhone-App seit PR 446 zeichnet und die Android-App noch nicht. Dort bleibt dafür das Web (apps/android/README.md). */
-export type NewerScreen = /** Karten, Tabellen und Hinweise auf Seiten, Issues auf GitHub */ "pages" | "board" | "graph" | /** Tabelle, Bahnen, Diagramm, Karte, Formular, Dashboard */ "views" | /** mehrere Zeilen wählen */ "picks"
-  | /** formatierte Entwürfe, Konto, Signatur, gespeicherte Suche */ "mail" | "capture" | /** Rückfragen unter Antworten */ "requests" | "start" | "print" | "signin";
+export type NewerScreen = /** Karten, Tabellen und Hinweise auf Seiten, Issues auf GitHub */ "pages" | "board" | "graph" | /** Tabelle, Bahnen, Diagramm, Karte, Formular, Dashboard */ "views"
+  | /** formatierte Entwürfe, Konto, Signatur, gespeicherte Suche */ "mail" | "capture" | "start" | "print" | "signin";
 type Shell = Window & { basedShell?: { screens?: boolean; lacks?: readonly NewerScreen[] }; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown } };
 
 /** Zeichnet diese Hülle die Schirme selbst, und auch diesen? Steht fest, bevor die Seite lädt. */

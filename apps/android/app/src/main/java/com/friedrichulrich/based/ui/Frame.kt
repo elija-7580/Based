@@ -87,7 +87,7 @@ private val RowHeight = 52.dp
 fun lift(safe: Dp): Dp = maxOf(safe + 4.dp, 14.dp)
 
 /** Whether the row at the bottom is seen. A chat has its own field, a mail its own answers: there is one row, never two. */
-fun hasRow(bars: BarsState?): Boolean = bars != null && !bars.hidden && bars.screen != "search" && (!bars.talks || bars.recording != null)
+fun hasRow(bars: BarsState?): Boolean = bars != null && !bars.hidden && bars.screen != "search" && (bars.picks != true || bars.recording != null) && (!bars.talks || bars.recording != null)
 fun roomBelow(bars: BarsState?, safe: Dp): Dp = if (hasRow(bars)) lift(safe) + RowHeight + 8.dp else safe
 fun roomAbove(bars: BarsState?, safe: Dp): Dp = if (bars == null || bars.hidden) safe else safe + BarHeight
 

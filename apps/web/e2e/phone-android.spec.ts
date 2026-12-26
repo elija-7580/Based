@@ -5,7 +5,7 @@
 // Hier steht, dass dort dann auch wirklich etwas zu sehen und zu bedienen ist, statt einer leeren Fläche hinter der WebView.
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { act, ask, bars, edit, openShell, part, text, type Shell } from "./native-shell.js";
+import { act, bars, edit, openShell, part, text, type Shell } from "./native-shell.js";
 
 const LACKS = JSON.parse(/lacks: (\[[^\]]*\])/.exec(readFileSync(new URL("../../android/app/src/main/assets/bridge.js", import.meta.url), "utf8"))![1]!) as string[];
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
@@ -53,7 +53,7 @@ test("Aufgaben als Liste zeichnet die App, als Tabelle das Web, und der Graph bl
   expect(await part(page, "graph")).toBeFalsy();
 });
 
-test("eine Rückfrage unter einer Antwort steht als Hinweis im Chat und führt in die Inbox", async ({ page }) => {
+test("eine Rückfrage steht unter ihrer Antwort und wird dort entschieden", async ({ page }) => {
   await go(page, "chat");
   await expect.poll(async () => (await part(page, "list"))?.["page"], { timeout: 20000 }).toBe("chats");
   await page.waitForFunction(() => "__basedChat" in globalThis);
@@ -71,8 +71,10 @@ test("eine Rückfrage unter einer Antwort steht als Hinweis im Chat und führt i
     ]], 0);
   });
   await act(page, "chat", "send", "Clean up");
-  await expect.poll(async () => ((await part(page, "chat"))?.["notes"] as { id: string; lines: string[] }[] | undefined)?.find((n) => n.id === "waiting")?.lines).toEqual(["A request needs your approval."]);
-  expect(await part(page, "asked")).toBeFalsy();
-  await ask(page, "chat", "button", "waiting", "open");
-  await expect.poll(() => screen(page)).toBe("inbox");
+  const turns = async () => (await part(page, "asked"))?.["turns"] as { asks: { key: string; title: string; hold?: true }[]; pages?: { rows: unknown[] }; outcomes: { text: string }[] }[] | undefined;
+  await expect.poll(async () => (await turns())?.[0]?.asks.map((a) => a.hold)).toEqual([undefined]);
+  const ask = (await turns())![0]!.asks[0]!;
+  expect(ask.title).toContain("Old notes");
+  await act(page, "asked", "answer", ask.key, false, false);
+  await expect.poll(async () => { const t = (await turns())?.[0]; return [t?.asks.length, t?.outcomes.length]; }).toEqual([0, 1]);
 });

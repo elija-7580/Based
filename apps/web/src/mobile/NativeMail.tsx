@@ -21,7 +21,7 @@ import { AreaActions } from "../shell/AreaActions.js";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { useNativeForm, useNativePicks } from "./nativeForm.js";
-import { nativeRows, nativeScreens, useNativePart, type NativeButton, type NativeChoice, type NativeMailFile, type NativeMessage, type NativeNote } from "./nativeScreens.js";
+import { nativeRows, useNativePart, type NativeButton, type NativeChoice, type NativeMailFile, type NativeMessage, type NativeNote } from "./nativeScreens.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -125,7 +125,7 @@ export function NativeMailList({ s, store, acts, items, notes, scheduled, onNote
     ],
   };
   const tools: NativeChoice[] = [
-    ...(s.threads.length && !s.listLoading && nativeScreens("picks") ? [{ id: "select", label: "Select", symbol: "checkmark.circle" }] : []),
+    ...(s.threads.length && !s.listLoading ? [{ id: "select", label: "Select", symbol: "checkmark.circle" }] : []),
     { id: "unread", label: "Unread only", symbol: "envelope.badge", on: sel.unreadOnly },
     ...(scheduled !== undefined ? [{ id: "scheduled", label: "Scheduled…", symbol: "clock" }] : []), { id: "reviews", label: "Review replies…", symbol: "text.badge.checkmark" }, ...menuTools(items),
   ];

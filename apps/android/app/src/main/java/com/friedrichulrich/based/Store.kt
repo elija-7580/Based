@@ -10,6 +10,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.friedrichulrich.based.model.ApprovalModel
 import com.friedrichulrich.based.model.AskModel
+import com.friedrichulrich.based.model.AskedModel
+import com.friedrichulrich.based.model.AskedPart
 import com.friedrichulrich.based.model.CalendarModel
 import com.friedrichulrich.based.model.ChatModel
 import com.friedrichulrich.based.model.ComposeModel
@@ -45,7 +47,7 @@ import kotlinx.serialization.json.JsonNull
 
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, panel, page, text, fields, run, subtasks, talk }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable
@@ -98,6 +100,8 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     var compose by mutableStateOf<ComposeModel?>(null); private set
     var chat by mutableStateOf<ChatModel?>(null); private set
     val turns = Turns()
+    /** What agents asked for in their answers, by answer. */
+    var asked by mutableStateOf<Map<String, AskedModel>>(emptyMap()); private set
     /** Conversations by id, and what they are linked to by the id under which that arrives. */
     val threads = mutableStateMapOf<String, ThreadModel>()
     val links = mutableStateMapOf<String, ConnectedModel>()
@@ -129,6 +133,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.connected -> (read<ConnectedModel>(value) ?: return empty).let { links[it.page] = it }
             Part.chat -> chat = read(value) ?: return empty
             Part.turns -> return turns.take(read(value) ?: return empty)
+            Part.asked -> { val next = read<AskedPart>(value); asked = next?.turns.orEmpty().associateBy { it.id }; return empty || next != null }
             Part.panel -> (read<PanelModel>(value) ?: return empty).let { panels[it.page] = it }
             Part.page -> (read<PageModel>(value) ?: return empty).let { doc(it.page).model = it }
             Part.text -> return (read<PagePatch>(value) ?: return empty).let { doc(it.page).take(it) }
@@ -147,14 +152,14 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     }
 
     /** A page that loads again starts from nothing: no sheet may stay that nobody answers. */
-    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; dating = null; gone = emptySet() }
+    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; dating = null; asked = emptyMap(); gone = emptySet() }
 
     /** `screen` is a list, a page or a conversation: "list:…", "page:…", "thread:…", "chat:…", "panel:…". */
     fun forget(screen: String) {
         val id = screen.substringAfter(':')
         when (screen.substringBefore(':')) {
             "thread" -> threads.remove(id)?.links?.let(links::remove)
-            "chat" -> { chat = null; turns.clear() }
+            "chat" -> { chat = null; turns.clear(); asked = emptyMap() }
             "panel" -> panels.remove(id)
             "list" -> lists.remove(id)
             "page" -> { docs.remove(id); links.remove(id) }

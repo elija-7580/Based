@@ -71,14 +71,15 @@ fun ApprovalCard(store: Store, part: Part, model: ApprovalModel) {
     // Buttons wait half a second. A request that slips under a finger already on its way is not approved by it.
     var armed by remember(model.key, model.checked) { mutableStateOf(false) }
     LaunchedEffect(model.key, model.checked) { delay(500); armed = true }
-    val may = armed && model.checked && !model.busy
+    val free = armed && !model.busy && model.hold != true
+    val may = free && model.checked
     fun answer(allow: Boolean, always: Boolean = false) = store.act(part, "answer", model.key, allow, always)
     Column(Modifier.semantics { testTag = "native-approval" }, Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             LetterMark(model.who.take(1).uppercase())
             Column(Modifier.weight(1f)) { Words(model.who, style = Type.sub.semi()); Words(model.action, style = Type.sub, color = palette.quiet) }
             if (model.decide && (model.always == true || model.open != null)) MenuBox({
-                listOfNotNull(Entry("Always allow this", "checkmark.circle", enabled = may) { answer(true, true) }.takeIf { model.always == true }, model.open?.let { Entry(it, "arrow.up.forward") { store.act(part, "open") } })
+                listOfNotNull(Entry("Always allow this", "checkmark.circle", enabled = may) { answer(true, true) }.takeIf { model.always == true }, model.open?.let { Entry(it, "arrow.up.forward") { store.act(part, "open", model.key) } })
             }) { SignButton("ellipsis", "More", color = palette.quiet, act = it) }
         }
         SelectionContainer {
@@ -93,9 +94,9 @@ fun ApprovalCard(store: Store, part: Part, model: ApprovalModel) {
         model.note?.takeIf { it.isNotEmpty() }?.let { Words(it, style = Type.sub) }
         model.error?.takeIf { it.isNotEmpty() }?.let { Trouble(it) }
         if (model.decide) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SoftButton("Deny", Modifier.weight(1f), armed && !model.busy) { answer(false) }
+            SoftButton("Deny", Modifier.weight(1f), free) { answer(false) }
             MainButton("Allow", Modifier.weight(1f), may, model.busy) { answer(true) }
-        } else model.open?.let { MainButton(it, Modifier.fillMaxWidth()) { store.haptics.play(Haptics.Kind.Soft); store.act(part, "open") } }
+        } else model.open?.let { MainButton(it, Modifier.fillMaxWidth()) { store.haptics.play(Haptics.Kind.Soft); store.act(part, "open", model.key) } }
     }
 }
 

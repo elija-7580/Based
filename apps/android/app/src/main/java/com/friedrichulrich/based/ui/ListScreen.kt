@@ -42,6 +42,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -140,7 +141,7 @@ fun ListScreen(shell: Shell, page: String) {
                 list.create?.takeIf { entry == TOP }?.let { field(it, TOP, Modifier.padding(horizontal = Margin).padding(bottom = 10.dp).background(palette.card, Tile)) }
                 if (list.empty != null) EmptyScreen(shell, list.empty, if (searches) "magnifyingglass" else "chart.bar.xaxis") { clear() } else list.axis?.let { SpanChart(shell, list, it) }
             }
-            else -> ScreenList(shell, name, Part.list) {
+            else -> CompositionLocalProvider(LocalRoom provides if (list.picks == null) LocalRoom.current else LocalRoom.current.let { Room(it.top, it.bottom + 60.dp) }) { ScreenList(shell, name, Part.list) {
                 item("top") { top(list) }
                 list.notes?.forEach { note ->
                     item("note/" + note.id) { NoteCard(store, note, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).background(palette.card, CardShape).padding(16.dp)) { store.act(Part.list, "button", note.id, it.id) } }
@@ -149,11 +150,14 @@ fun ListScreen(shell: Shell, page: String) {
                 list.create?.takeIf { entry == TOP }?.let { item("entry") { field(it, TOP, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).background(palette.card, CardShape)) } }
                 if (list.empty != null && entry == null) item("empty") { EmptyScreen(shell, list.empty, if (searches) "magnifyingglass" else "checkmark.circle", figure(page)) { clear() } }
                 list.sections.forEachIndexed { index, section ->
-                    if (list.layout == ListModel.Layout.Gallery) cards(shell, list, section) else group(shell, list, section, page == "mail", list.month.takeIf { index == 0 }, entry, write, field)
+                    val picks = list.picks
+                    if (picks != null) picking(store, section, picks, page == "mail")
+                    else if (list.layout == ListModel.Layout.Gallery) cards(shell, list, section) else group(shell, list, section, page == "mail", list.month.takeIf { index == 0 }, entry, write, field)
                 }
                 if (list.more == true) item("more/" + list.sections.sumOf { it.rows.size }) { More(store, Part.list) }
-            }
+            } }
         }
+        list?.picks?.let { PickBar(store, it, Modifier.align(Alignment.BottomCenter)) }
         UndoNote(list?.note) { store.undo() }
     }
 }

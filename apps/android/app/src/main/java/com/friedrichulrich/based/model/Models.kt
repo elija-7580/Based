@@ -82,7 +82,24 @@ inline fun <reified T> read(value: JsonElement?): T? =
     val key: String, val who: String, val action: String, val title: String, val fields: List<Fact>, val body: String? = null,
     val details: List<Fact>, val note: String? = null, val busy: Boolean, val checked: Boolean, val error: String? = null,
     val decide: Boolean, val always: Boolean? = null, val open: String? = null,
+    /** Another decision of the same answer is on its way. */
+    val hold: Boolean? = null,
 )
+
+/** What agents asked for in their answers (apps/web/src/mobile/NativeChatRequests.tsx). */
+@Serializable data class AskedPart(val page: String, val chat: String, val turns: List<AskedModel>)
+@Serializable data class AskedModel(
+    val id: String, val line: String? = null, val outcomes: List<Outcome>, val pages: Pages? = null, val asks: List<ApprovalModel>,
+    val more: String? = null, val error: String? = null,
+) {
+    @Serializable data class Outcome(val id: String, val state: String, val label: String, val text: String, val reason: String? = null)
+    @Serializable data class Page(val id: String, val page: String, val title: String, val detail: String? = null, val on: Boolean)
+    /** `key` names the ticked pages as they stand here. With `all` some are hidden: first show them, then decide. */
+    @Serializable data class Pages(
+        val key: String, val title: String, val text: String, val rows: List<Page>, val all: String? = null, val allow: String, val deny: String,
+        val status: String? = null, val missed: String? = null, val busy: Boolean? = null, val off: Boolean? = null,
+    )
+}
 
 @Serializable data class InboxModel(
     val title: String, val views: List<Choice>, val view: String, val filters: List<Choice>? = null, val filter: String? = null,
@@ -135,8 +152,10 @@ object TickReader : KSerializer<Tick> {
     val views: List<Choice>, val tools: List<Choice>, val sections: List<Section>,
     val searching: Boolean? = null, val more: Boolean? = null, val sortable: Boolean? = null, val create: Create? = null,
     val note: Undo? = null, val empty: Empty? = null, val month: Month? = null, val axis: Axis? = null, val cards: String? = null,
-    val scopeLabel: String? = null, val scopeSymbol: String? = null, val notes: List<Note>? = null,
+    val scopeLabel: String? = null, val scopeSymbol: String? = null, val notes: List<Note>? = null, val picks: Picks? = null,
 ) {
+    /** Several rows are being chosen: a tap chooses, `buttons` say what can be done with them. */
+    @Serializable data class Picks(val ids: List<String>, val title: String, val all: String? = null, val done: String, val buttons: List<RowAction>)
     @Serializable enum class Layout { @SerialName("board") Board, @SerialName("gallery") Gallery, @SerialName("calendar") Calendar, @SerialName("timeline") Timeline }
     @Serializable data class Create(val label: String, val rev: Int)
 }
@@ -329,7 +348,7 @@ object TickReader : KSerializer<Tick> {
     val tabs: List<Tab>, val tab: String, val title: String, val subtitle: String? = null, val showsTitle: Boolean, val back: String? = null,
     val actions: List<Action>, val covered: Boolean, val ask: String? = null, val speak: String? = null, val recording: Recording? = null,
     val look: String, val still: Boolean? = null, val screen: String? = null, val islands: List<Rect>? = null, val plain: Boolean? = null,
-    val workspace: String? = null, val root: Boolean? = null, val creates: Boolean? = null,
+    val workspace: String? = null, val root: Boolean? = null, val creates: Boolean? = null, val picks: Boolean? = null,
 ) {
     @Serializable data class Tab(val id: String, val label: String, val symbol: String, val badge: Int? = null)
     /** `create`: it makes something new and stands at the bottom right. */

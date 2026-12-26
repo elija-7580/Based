@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
-// Rückfragen eines Agenten unter seiner Antwort, in der iPhone-App (im Web: chat/ChatRequests.tsx). Es gelten dieselben
+// Rückfragen eines Agenten unter seiner Antwort, in den Apps (im Web: chat/ChatRequests.tsx). Es gelten dieselben
 // Regeln (chat/useChatRequests.ts): was gefragt ist, kommt aus dem Record, und eine Antwort gilt nur der Fassung, die in
 // der Hülle zu lesen war. Welche das ist, sagt der Schlüssel, den ein Tipp mitbringt (RequestCards.swift).
 import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
@@ -13,7 +13,7 @@ import { askedPages, useApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { approvalSummary } from "../phone/approvalSummary.js";
 import type { StoreClient } from "../worker/client.js";
-import { nativeScreens, useNativePart, type NativeApproval, type NativeAsked } from "./nativeScreens.js";
+import { useNativePart, type NativeApproval, type NativeAsked } from "./nativeScreens.js";
 
 /** So viele einzelne stehen offen da, die übrigen nach einem Tipp. */
 const CARDS = 3;
@@ -42,12 +42,10 @@ function useModels<T>() {
 
 export interface TurnRequests { turn: string; ids: readonly string[]; /** Der Agent arbeitet noch. */ live: boolean }
 
-export function NativeChatRequests({ client, page, chat, turns, onWaiting }: { client: StoreClient; page: string; chat: string; turns: readonly TurnRequests[]; /** Wie viele hier zu entscheiden sind, ohne dass die Hülle sie zeigen kann (Android). */ onWaiting: (count: number) => void }) {
+export function NativeChatRequests({ client, page, chat, turns }: { client: StoreClient; page: string; chat: string; turns: readonly TurnRequests[] }) {
   const [models, put] = useModels<NativeAsked>(), hands = useRef(new Map<string, Hands>());
   const asked = turns.flatMap((t) => models[t.turn] ?? []), of = (turn: string) => hands.current.get(turn);
-  const drawn = nativeScreens("requests"), waiting = drawn ? 0 : asked.reduce((n, a) => n + a.asks.length + (a.pages?.rows.length ?? 0), 0);
-  useEffect(() => { onWaiting(waiting); }, [waiting, onWaiting]);
-  useNativePart("asked", drawn && asked.length ? { page, chat, turns: asked } : undefined, {
+  useNativePart("asked", asked.length ? { page, chat, turns: asked } : undefined, {
     // Der Schlüssel einer Karte beginnt mit ihrer Antwort: „<Antwort>|<Rückfrage>|<Fassung>“.
     answer: (key: string, allow: boolean) => { for (const t of turns) if (key.startsWith(t.turn + "|")) of(t.turn)?.answer(key, allow); },
     open: (key: string) => { for (const t of turns) if (key.startsWith(t.turn + "|")) of(t.turn)?.open(key); },

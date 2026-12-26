@@ -357,7 +357,7 @@ export function NativeConversation(p: NativeConversationProps) {
   const field = useNativeDraft(client, p.draftKey), rows = nativeRows();
   const [picking, setPicking] = useState(false), [pending, setPending] = useState<ModelRow>(), [focus, setFocus] = useState<{ at: string; rev: number }>();
   const [answered, setAnswered] = useState<ReadonlySet<string>>(new Set()), extras = useRef<HTMLSpanElement>(null);
-  const [waiting, setWaiting] = useState(0), [shelfOpen, setShelfOpen] = useState(false), showArtifact = (a: Artifact) => shelf?.open(a, "preview");
+  const [shelfOpen, setShelfOpen] = useState(false), showArtifact = (a: Artifact) => shelf?.open(a, "preview");
   const chat = s.chatID ?? "", mind = useSyncExternalStore(brain?.subscribe ?? quiet, brain?.getState ?? nothing);
   const tell = useEffectEvent(p.onDraft);
   useEffect(() => tell(field.text), [field.text]);
@@ -395,7 +395,6 @@ export function NativeConversation(p: NativeConversationProps) {
   const notes: (NativeNote & { press: Record<string, () => void> })[] = [
     ...(p.loadError ? [{ id: "agents", symbol: "exclamationmark.triangle", lines: ["Agents could not be loaded. Check your connection."], buttons: [], press: {} }] : []),
     ...(p.elsewhere ? [{ id: "elsewhere", symbol: "hand.raised", lines: [`“${p.elsewhere.title || "Another chat"}” needs your approval.`], buttons: [{ id: "open", label: "Open chat" }], press: { open: () => p.onOpen(p.elsewhere!.id) } }] : []),
-    ...(waiting ? [{ id: "waiting", symbol: "hand.raised", lines: [waiting === 1 ? "A request needs your approval." : `${waiting} requests need your approval.`], buttons: [{ id: "open", label: "Open inbox" }], press: { open: () => { window.location.hash = "notifications"; } } }] : []),
     ...(plan ? [{ id: "plan", symbol: "list.bullet.clipboard", title: `Plan ready: ${few(plan.steps.length, "change")}`, lines: plan.steps.map((x, i) => `${i + 1}. ${stepLabel(x.name)}`), buttons: [{ id: "run", label: "Run plan", primary: true as const }, { id: "dismiss", label: "Dismiss", quiet: true as const }], press: { run: () => void controller.runPlan(), dismiss: () => controller.dismissPlan() } }] : []),
     ...(s.compacting ? [{ id: "compacting", lines: ["Summarizing earlier messages…"], buttons: [], press: {} }] : []),
     ...(check ? [{ id: "privacy", symbol: "lock", title: few(check.hits.length, "sensitive detail"), lines: [check.hits.slice(0, 4).map((h) => `${REDACT_KIND_LABELS[h.kind] ?? h.kind} ${mask(h.value)}`).join(", ") + (check.hits.length > 4 ? " …" : "")],
@@ -451,7 +450,7 @@ export function NativeConversation(p: NativeConversationProps) {
     {/* Was Text ins Feld legt (Bearbeiten, Artefakt überarbeiten, Befehle), schreibt wie überall in das Feld mit dieser Kennung. */}
     <textarea id={p.inputID} hidden aria-hidden="true" tabIndex={-1} value={field.text} onChange={(e) => field.put(e.currentTarget.value)} />
     <span ref={extras}>{p.extras}</span>
-    <NativeChatRequests client={client} page={PAGE} chat={chat} turns={wanted} onWaiting={setWaiting} />
+    <NativeChatRequests client={client} page={PAGE} chat={chat} turns={wanted} />
     {pending ? <BasedConfirm open danger={false} title="Allow separate charges?" description={`${pending.label} · ${pending.detail}. This may incur charges outside your subscription. From the next reply, in all chats on this device.`} actionLabel="Use this option"
       onClose={() => setPending(undefined)} onConfirm={() => { const now = modelChoices(config, undefined, true).find((r) => r.id === pending.id); if (now && now.choice?.ref === pending.choice?.ref && now.detail === pending.detail) applyRow(config, now, active?.ref); }} /> : null}
   </>;

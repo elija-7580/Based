@@ -595,7 +595,7 @@ Compose. Aufbau, Maße, Farben, Zeichen und Figuren sind die der iPhone-App. Abw
 - Zeilen und Karten verschiebt das Menü der Zeile.
 - Seiten mit Text sind ein einziges Textfeld von Android (`PageField.kt`). Regeln und Befehle bleiben im Web, das Feld meldet nur, was sich geändert hat. Die Leiste steht über der Tastatur, „Turn into“ und „Color“ an ihrer Stelle.
 - Der Platz unter Leisten kommt aus der Hülle (`--safe-top` und so weiter in `styles.css`), nie direkt aus `env()`.
-- Was die iPhone-App seit PR 446 zusätzlich zeichnet, zeigt hier vorerst das Web: Seiten mit Tabellen, Dateien und Formeln, Papierkorb und gesperrte Seiten, Whiteboards, Graph, die übrigen Darstellungen von Datenbanken, Mehrfachauswahl, Mailkonten und formatierte Entwürfe, Schnellnotiz, Drucken und der erste Start. `bridge.js` nennt es als `lacks`, im Web fragt `nativeScreens("…")` danach. Zeichnet Compose eines davon, fällt sein Name dort weg.
+- Was die iPhone-App seit PR 446 zusätzlich zeichnet, zeigt hier vorerst das Web: Seiten mit Tabellen, Dateien und Formeln, Papierkorb und gesperrte Seiten, Whiteboards, Graph, die übrigen Darstellungen von Datenbanken, Mailkonten und formatierte Entwürfe, Schnellnotiz, Drucken und der erste Start. `bridge.js` nennt es als `lacks`, im Web fragt `nativeScreens("…")` danach. Zeichnet Compose eines davon, fällt sein Name dort weg.
 - Geprüft: `apps/android/app/src/androidTest`, `apps/web/e2e/phone-android.spec.ts`. Farben: `Look.kt`, geprüft gegen `tokens.json`.
 
 #### Gefühl und Bewegung in der iPhone-App (seit 25. 12. 2026)

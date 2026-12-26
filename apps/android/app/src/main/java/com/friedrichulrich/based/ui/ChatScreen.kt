@@ -115,6 +115,7 @@ fun ChatScreen(shell: Shell, name: String) {
     LaunchedEffect(turns.chat) { follows = true; speaker.stop() }
     LaunchedEffect(turns.beat, turns.chat) { if (follows) toEnd(false) }
     LaunchedEffect(model?.approval?.key) { if (model?.approval != null) toEnd(true) }
+    LaunchedEffect(store.asked.size) { if (follows && store.asked.isNotEmpty()) toEnd(true) }
     LaunchedEffect(model?.focus) {
         val focus = model?.focus ?: return@LaunchedEffect
         delay(250)
@@ -286,6 +287,7 @@ private fun Answered(store: Store, model: TurnModel, reading: Boolean, use: (Str
         model.lines.orEmpty().forEach { Words(it, style = Type.foot, color = palette.quiet) }
         model.notes.orEmpty().forEach { note -> NoteCard(store, note, Modifier.card().padding(16.dp)) { store.act(Part.chat, "note", model.id, note.id, it.id) } }
         model.meta?.let { Words(it, style = Type.foot.digits(), color = palette.quiet) }
+        store.asked[model.id]?.let { RequestCards(store, it) }
         if (model.version != null || !model.tools.isNullOrEmpty()) Foot(store, model, reading, use)
     }
 }

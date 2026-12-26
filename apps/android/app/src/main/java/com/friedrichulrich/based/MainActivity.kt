@@ -246,7 +246,8 @@ class MainActivity : ComponentActivity() {
         if (!BuildConfig.DEBUG || intent?.getBooleanExtra("seed", false) != true) return ""
         fun script(name: String) = runCatching { assets.open(name).use { it.readBytes().decodeToString() } }.getOrDefault("")
         val mail = if (intent.getBooleanExtra("mail", false)) script("mail.js") else ""
-        return "\n;window.addEventListener('DOMContentLoaded', () => {$mail\n${script("seed.js")}\n});"
+        val asks = if (intent.getBooleanExtra("asks", false)) "window.basedAsks = true;" else ""
+        return "\n;$asks window.addEventListener('DOMContentLoaded', () => {$mail\n${script("seed.js")}\n});"
     }
 
     private fun fail() {
