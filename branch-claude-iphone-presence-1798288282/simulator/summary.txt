@@ -1,0 +1,28 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (85.762 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPanel]' started.
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (267.974 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testLooks]' started.
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (84.536 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (374.603 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testPage]' started.
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (177.546 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testRow]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:482: error: -[BasedUITests.BasedUITests testRow] : XCTAssertTrue failed - The sub-task “Wrap the glasses” is missing
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:482: error: -[BasedUITests.BasedUITests testRow] : XCTAssertTrue failed - The sub-task “Empty the fridge” is missing
+Test Case '-[BasedUITests.BasedUITests testRow]' failed (213.981 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 14:55:06.552.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 14:55:06.553.
+Test Suite 'Selected tests' failed at 2026-12-26 14:55:06.553.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testViews]' started.
+Test Case '-[BasedUITests.BasedUITests testViews]' passed (138.753 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
