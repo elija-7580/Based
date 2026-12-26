@@ -313,9 +313,11 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
 
     private func remember(_ old: Moment) {
         view?.undoManager?.registerUndo(withTarget: self) { pen in
-            guard let now = pen.moment else { return }
-            pen.remember(now)
-            pen.apply(old.at) { pen.write { $0.setAttributedString(old.text) } }
+            MainActor.assumeIsolated {
+                guard let now = pen.moment else { return }
+                pen.remember(now)
+                pen.apply(old.at) { pen.write { $0.setAttributedString(old.text) } }
+            }
         }
     }
 

@@ -40,8 +40,8 @@ const watchOps = (page: Page) => page.evaluate(() => {
 });
 const ops = (page: Page, op: string) => page.evaluate((o) => (window as unknown as Ops).ops.filter((m) => m.op === o), op);
 
-async function openMail(page: Page, options: Partial<MailFakeOptions> = {}) {
-  await page.addInitScript(installMailFake, { accounts: 2, marks: true, imageProxy: true, ...options } as MailFakeOptions);
+async function openMail(page: Page, options: Partial<MailFakeOptions> | "server" = {}) {
+  if (options !== "server") await page.addInitScript(installMailFake, { accounts: 2, marks: true, imageProxy: true, ...options } as MailFakeOptions);
   await openShell(page);
   await page.evaluate(() => { location.hash = "mail"; });
   await expect.poll(async () => !!(await list(page)), { timeout: 20000 }).toBe(true);
@@ -80,6 +80,8 @@ test("Konto verbinden: Adresse, Passwort, Fehler am Feld, und das Passwort kommt
   expect(await item(page, "password")).toMatchObject({ keys: "secret", fills: "password", value: "" });
   const settings = (await form(page))!.sections.find((s) => s.fold);
   expect(settings).toMatchObject({ open: false, items: [] });
+  // Mit eigenem Namen geht das Konto an den Mailserver allein, ohne den Kalender von Fastmail.
+  await act(page, "form", "set", "name", "Ann Lee");
   await act(page, "form", "set", "password", "wrong");
   await act(page, "form", "save");
   await expect.poll(async () => (await item(page, "password"))?.problem).toBe("The password was rejected. Gmail needs an app password.");
@@ -92,7 +94,7 @@ test("Konto verbinden: Adresse, Passwort, Fehler am Feld, und das Passwort kommt
   await act(page, "form", "save");
   await expect.poll(() => form(page)).toBeNull();
   const added = await calls(page, "addAccount");
-  expect(added.at(-1)![0]).toMatchObject({ email: "ann@fastmail.com", password: "s3cret-word", imap: { host: "imap.fastmail.com" } });
+  expect(added.at(-1)![0]).toMatchObject({ email: "ann@fastmail.com", password: "s3cret-word", senderName: "Ann Lee", imap: { host: "imap.fastmail.com" } });
   await expect.poll(async () => (await rowIDs(page)).length).toBeGreaterThan(3);
 });
 
@@ -119,10 +121,10 @@ test("Mit Google: Die Hülle öffnet das Anmeldeblatt, schließen beendet den Ve
     if (route.request().method() === "OPTIONS") return route.fulfill({ status: 204, headers });
     if (url.endsWith("/gmail/config")) return route.fulfill({ headers, json: { configured: true } });
     if (url.endsWith("/gmail/start")) return route.fulfill({ headers, json: { url: "https://accounts.google.com/o/oauth2/v2/auth?x=1", state: "s1" } });
-    if (url.includes("/oauth/")) return; // Der Code kommt nie.
+    if (url.endsWith("/mail/v1/accounts")) return route.fulfill({ headers, json: { accounts: [] } });
     return route.fulfill({ status: 503, headers, json: {} });
   });
-  await openMail(page, { accounts: 0 });
+  await openMail(page, "server");
   await watchOps(page);
   await expect.poll(async () => (await list(page))?.empty?.button).toBe("Add account");
   await act(page, "list", "clear");
@@ -140,6 +142,24 @@ test("Mit Google: Die Hülle öffnet das Anmeldeblatt, schließen beendet den Ve
   await expect.poll(async () => (await form(page))?.error, { timeout: 12_000 }).toContain("closed before it finished");
   await act(page, "form", "close");
   await title(page).toBe("Add email account");
+});
+
+test("Verbindungen: Auch der allgemeine Nachbau schickt ein Geheimnis nur in eine Richtung", async ({ page }) => {
+  await openShell(page);
+  await page.evaluate(() => { location.hash = "connections"; });
+  const found = async (fits: (i: Item & { row?: { actions?: { id: string }[] } }) => boolean) => {
+    for (const name of ["form", "panel"]) for (const s of ((await part(page, name)) as unknown as Form | null)?.sections ?? []) { const i = s.items.find(fits); if (i) return { name, item: i as Item & { row?: { actions?: { id: string }[] } } }; }
+  };
+  await expect.poll(async () => !!(await found((i) => i.label === "GitHub"))).toBe(true);
+  const github = (await found((i) => i.label === "GitHub"))!.item;
+  await act(page, "panel", "action", github.id, github.row!.actions![0]!.id);
+  await expect.poll(async () => !!(await found((i) => i.keys === "secret"))).toBe(true);
+  const secret = (await found((i) => i.keys === "secret"))!;
+  await act(page, secret.name, "set", secret.item.id, "ghp_s3cret");
+  await expect.poll(() => page.locator("input[type=password]").evaluateAll((all) => all.map((x) => (x as HTMLInputElement).value))).toContain("ghp_s3cret");
+  await page.waitForTimeout(400);
+  expect((await found((i) => i.keys === "secret"))!.item.value).toBe("");
+  expect(await page.evaluate(() => JSON.stringify((window as unknown as Shell).parts))).not.toContain("ghp_s3cret");
 });
 
 // MARK: Signatur
@@ -249,7 +269,9 @@ test("Ein Entwurf mit Bild bleibt dem Web, auch wenn das Bild beim Schreiben ver
   await expect.poll(async () => ((await part(page, "thread"))?.["buttons"] as { id: string }[] | undefined)?.[0]?.id).toBe("review");
   await act(page, "thread", "press", "review");
   const editor = page.getByTestId("mail-composer").locator("[contenteditable]");
-  await expect(editor.locator("img")).toHaveCount(1);
+  await expect(editor.locator("img")).toBeVisible();
+  // Auch der allgemeine Nachbau aus dem Web greift hier nicht: Er könnte den Text nicht bearbeiten.
+  expect((await part(page, "panel")) ?? null).toBeNull();
   expect(await compose(page)).toBeNull();
   await editor.press("ControlOrMeta+a");
   await editor.pressSequentially("Only words");

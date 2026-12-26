@@ -8,7 +8,7 @@ struct PhotoTaker: UIViewControllerRepresentable {
     let taken: (UIImage) -> Void
     @Environment(\.dismiss) private var dismiss
 
-    static var available: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
+    @MainActor static var available: Bool { UIImagePickerController.isSourceTypeAvailable(.camera) }
 
     @MainActor
     final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
