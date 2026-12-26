@@ -54,10 +54,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, github, talk }
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk, graph, net }
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk, board, objects }
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk, start }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, github, talk, graph, net, board, objects, start }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable

@@ -219,8 +219,7 @@ private fun TopBar(shell: Shell, bars: BarsState) {
             }
             else -> {
                 Way(shell, bars.back)
-                val shows = if (bars.screen == null) bars.showsTitle else shell.scrolled || Shell.isChat(bars.screen) || bars.screen == "graph"
-                val shows = if (bars.screen == null) bars.showsTitle else shell.scrolled || Shell.isChat(bars.screen) || Shell.isBoard(bars.screen)
+                val shows = if (bars.screen == null) bars.showsTitle else shell.scrolled || Shell.isChat(bars.screen) || bars.screen == "graph" || Shell.isBoard(bars.screen)
                 Words(if (shows) shell.store.heading(bars.screen) ?: bars.title else "", Modifier.weight(1f).padding(horizontal = 6.dp).semantics { heading() }, Type.body.semi(), lines = 1)
                 Actions(shell, bars)
             }

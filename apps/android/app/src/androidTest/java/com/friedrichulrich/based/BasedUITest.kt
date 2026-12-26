@@ -802,6 +802,8 @@ class BasedUITest {
         row("Save draft")
         check(gone(id("compose-text")), "The sheet stays after saving")
 
+        // The list went on below the sheet. Its options stand beside its title.
+        repeat(2) { down() }
         press("list-options", "the options of the list")
         row("Select")
         check(wait(id("pick-title")) != null, "Nothing can be chosen")
@@ -879,7 +881,8 @@ class BasedUITest {
         check(find("Move 7 pages to the Trash", 20) != null, "No line for what was allowed")
         photo("74d-requests-allowed")
         // The page left open and the one to delete forever, one card each. Nothing may stay for the other tests.
-        repeat(2) { tap(reach("Deny"), "Deny"); pause(1.5) }
+        // A card doesn't take a finger until the workspace has seen the one before.
+        repeat(6) { if (seen(By.text("Deny")) != null) { tap(reach("Deny"), "Deny"); pause(1.5) } }
         check(gone(By.text("Deny")), "A request is still open")
         photo("74e-requests-done")
     }
