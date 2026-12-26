@@ -4,7 +4,7 @@
 // bei einem Widerspruch entscheidet ein Mensch) gibt es hier immer ein Ergebnis: Beim Abgleich ist niemand da, den man
 // fragen könnte. Am Text bleibt, was beide geschrieben haben, auch an derselben Stelle (wie beim Echtzeit-Text); in
 // jedem anderen Feld gilt bei einem Widerspruch wie bisher die spätere Änderung. Rein, ohne Store.
-import { isAtomic, normalize, runsOf, sameMarks, toRichText, type Run } from "../interop/runs.js";
+import { isAtomic, MARK_KEYS, normalize, PLAIN, runsOf, sameMarks, toRichText, type Marks, type Run } from "../interop/runs.js";
 import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { RichText, WireRecord } from "../model/records.js";
 import { canonicalStringify } from "../json.js";
@@ -13,14 +13,21 @@ type Fields = Record<string, unknown>;
 const equal = (a: unknown, b: unknown): boolean =>
   a === b || (typeof a === "object" && typeof b === "object" && a !== null && b !== null && canonicalStringify(a) === canonicalStringify(b));
 
+/** Emoji aus mehreren Zeichen (Hautton, Familie, Flagge): zerlegt stünde nach zwei Änderungen ein halbes da. */
+const JOINED = /\u200d|\ufe0f|\p{Emoji_Modifier}|\p{Regional_Indicator}/u;
+const graphemes = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("en", { granularity: "grapheme" }) : undefined;
+const chars = (t: string) => (graphemes && JOINED.test(t) ? Array.from(graphemes.segment(t), (s) => s.segment) : Array.from(t));
 /** Ein Zeichen; Erwähnungen und Formeln bleiben ganz. */
-const units = (t: RichText | undefined): Run[] => runsOf(t).flatMap((r) => (isAtomic(r) ? [r] : Array.from(r.t, (c) => ({ ...r, t: c }))));
+const units = (t: RichText | undefined): Run[] => runsOf(t).flatMap((r) => (isAtomic(r) ? [r] : chars(r.t).map((c) => ({ ...r, t: c }))));
 /** Gleicher Inhalt, die Formatierung zählt nicht (sie wird eigens zusammengeführt). */
 const sameText = (a: Run, b: Run) => a.t === b.t && a.eq === b.eq && equal(a.mention, b.mention);
 const sameTexts = (a: readonly Run[], b: readonly Run[]) => a.length === b.length && a.every((u, i) => sameText(u, b[i]!));
 const plainOf = (u: readonly Run[]) => u.map((r) => r.t).join("");
+/** Zum Vergleichen: Zwei Erwähnungen mit gleichem Namen können verschiedene Seiten meinen. */
+const contentOf = (u: readonly Run[]) => u.map((r) => (isAtomic(r) ? "\ue000" + canonicalStringify([r.t, r.eq ?? null, r.mention ?? null]) + "\ue001" : r.t)).join("");
 
-const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter(undefined, { granularity: "word" }) : undefined;
+// Feste Sprache: Auf jedem Gerät sollen dieselben Stücke herauskommen
+const segmenter = typeof Intl !== "undefined" && "Segmenter" in Intl ? new Intl.Segmenter("en", { granularity: "word" }) : undefined;
 
 /** Wörter, Leerzeichen, Satzzeichen, Emoji: die Stücke, an denen beide Texte ausgerichtet werden. */
 function words(all: readonly Run[]): Run[][] {
@@ -35,10 +42,12 @@ function words(all: readonly Run[]): Run[][] {
     const text = plainOf(all.slice(i, end));
     const parts = segmenter ? Array.from(segmenter.segment(text), (s) => s.segment) : text.match(/[\p{L}\p{N}\p{M}]+|[^\p{L}\p{N}\p{M}]/gu) ?? [];
     // Chinesische Zeichen einzeln: Wo ein Wort aufhört, hängt dort vom Nachbarn ab, und dann passte nichts mehr zusammen
+    let want = 0, have = 0;
     for (const part of parts.flatMap((p) => p.match(/\p{Script=Han}\p{M}*|[^\p{Script=Han}]+/gu) ?? [p])) {
-      const n = Array.from(part).length;
-      out.push(all.slice(i, i + n));
-      i += n;
+      want += part.length;
+      const from = i;
+      while (i < end && have < want) have += all[i++]!.t.length;
+      if (i > from) out.push(all.slice(from, i));
     }
   }
   return out;
@@ -75,8 +84,8 @@ function anchors(base: readonly Run[][], next: readonly Run[][]): [number, numbe
     ends[lo] = n;
   });
   const out: [number, number][] = [];
-  for (let n = ends.at(-1) ?? -1; n >= 0; n = before[n]!) out.unshift(pairs[n]!);
-  return out;
+  for (let n = ends.at(-1) ?? -1; n >= 0; n = before[n]!) out.push(pairs[n]!);
+  return out.reverse();
 }
 
 /** So viele Unterschiede sucht `fewEdits`, bevor es aufgibt (Speicher wächst mit dem Quadrat). */
@@ -184,8 +193,11 @@ function sharedWords(o: readonly Run[], t: readonly Run[]): Run[][] | undefined 
 
 /** Eine Stelle, die beide geändert haben: zeichenweise, soweit es geht; sonst steht beides da, erst `theirs`. */
 function mergeSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[], deep: boolean): Run[] {
-  if (sameTexts(o, b)) return [...t];
-  if (sameTexts(t, b) || sameTexts(o, t)) return [...o];
+  // Die eine Seite hat das Wort nur formatiert: Das gilt weiter für die Zeichen, die die andere stehen ließ
+  const formatted = (same: readonly Run[], next: readonly Run[]) => deep && same.some((u, i) => !sameMarks(u.m, b[i]!.m)) && keptOf(b, next) && keptOf(next, b);
+  if (sameTexts(o, b)) return formatted(o, t) ? mergePieces(b.map((u) => [u]), o.map((u) => [u]), t.map((u) => [u]), false) : [...t];
+  if (sameTexts(t, b)) return formatted(t, o) ? mergePieces(b.map((u) => [u]), o.map((u) => [u]), t.map((u) => [u]), false) : [...o];
+  if (sameTexts(o, t)) return [...o];
   const splice = (next: readonly Run[]) => {
     let from = 0, end = 0;
     while (from < b.length && from < next.length && sameText(b[from]!, next[from]!)) from++;
@@ -203,11 +215,11 @@ function mergeSpot(b: readonly Run[], o: readonly Run[], t: readonly Run[], deep
   // Beide haben dort fast denselben Text eingefügt: Es ist derselbe, den nur der gemeinsame Stand noch nicht kannte.
   const shared = deep ? sharedWords(x.insert, y.insert) : undefined;
   if (shared) return [...b.slice(0, Math.min(x.from, y.from)), ...mergePieces(shared, words(x.insert), words(y.insert), true), ...b.slice(Math.max(x.to, y.to))];
-  const ours = plainOf(x.insert), theirs = plainOf(y.insert);
+  const ours = contentOf(x.insert), theirs = contentOf(y.insert), head = x.insert[0];
   // Steckt das eine schon im anderen (es hatte die Änderung doch gesehen), steht es nicht zweimal da.
   const both = contains(theirs, ours) ? y.insert
     : contains(ours, theirs) ? x.insert
-      : [...y.insert, ...(WORD.test(theirs.at(-1)!) && WORD.test(ours[0]!) && x.to > x.from ? [{ ...x.insert[0]!, t: " " }] : []), ...x.insert];
+      : [...y.insert, ...(head && x.to > x.from && WORD.test(y.insert.at(-1)?.t.at(-1) ?? "") && WORD.test(head.t[0]!) ? [{ t: " ", m: isAtomic(head) ? PLAIN : head.m }] : []), ...x.insert];
   return [...b.slice(0, Math.min(x.from, y.from)), ...both, ...b.slice(Math.max(x.to, y.to))];
 }
 
@@ -218,6 +230,18 @@ function held(base: readonly Run[][], at: Int32Array): Int32Array {
     const before = i > 0 && j > 0 && at[i - 1] === j - 1, after = i + 1 < at.length && at[i + 1] === j + 1;
     return before || after ? j : -1;
   });
+}
+
+/** Fett hier, kursiv dort: beides. Nur dieselbe Eigenschaft auf beiden Seiten widerspricht sich. */
+function mergeMarks(b: Marks, o: Marks, t: Marks): Marks {
+  if (sameMarks(o, b)) return t;
+  if (sameMarks(t, b)) return o;
+  const out: Record<string, unknown> = {};
+  for (const k of MARK_KEYS) {
+    const v = (o[k] || undefined) === (b[k] || undefined) ? t[k] : o[k];
+    if (v) out[k] = v;
+  }
+  return out as Marks;
 }
 
 function mergePieces(b: readonly Run[][], o: readonly Run[][], t: readonly Run[][], deep: boolean): Run[] {
@@ -231,8 +255,7 @@ function mergePieces(b: readonly Run[][], o: readonly Run[][], t: readonly Run[]
     const oi = inOurs[n]!, ti = inTheirs[n]!;
     if (oi < 0 || ti < 0) continue;
     spot(n, oi, ti);
-    // Text gleich geblieben: die Formatierung nimmt, wer sie geändert hat
-    b[n]!.forEach((u, c) => out.push(sameMarks(o[oi]![c]!.m, u.m) ? t[ti]![c]! : o[oi]![c]!));
+    b[n]!.forEach((u, c) => out.push({ ...o[oi]![c]!, m: mergeMarks(u.m, o[oi]![c]!.m, t[ti]![c]!.m) }));
     i = n + 1;
     j = oi + 1;
     k = ti + 1;
@@ -273,17 +296,24 @@ const isPlainObject = (v: unknown): v is Fields => typeof v === "object" && v !=
 const PLACE = ["parent", "sk"] as const;
 const OWN = new Set(["stamp", "updatedAt", "updatedBy", ...PLACE]);
 
+const own = (x: Fields, key: string): unknown => (Object.hasOwn(x, key) ? x[key] : undefined);
+
 /** `later`: die Seite, deren Wert bei einem Widerspruch gilt. `deep`: Felder, die selbst Feld für Feld gelten. */
 function mergeFields(base: Fields, ours: Fields, theirs: Fields, later: Fields, deep: (key: string) => boolean): Fields {
   const out: Fields = {};
   for (const key of new Set([...Object.keys(theirs), ...Object.keys(ours)])) {
-    const b = base[key], o = ours[key], t = theirs[key];
+    const b = own(base, key), o = own(ours, key), t = own(theirs, key);
     let v: unknown;
     if (equal(o, t) || equal(t, b)) v = o;
     else if (equal(o, b)) v = t;
-    else if (deep(key) && isPlainObject(o) && isPlainObject(t)) v = mergeFields(isPlainObject(b) ? b : {}, o, t, later === ours ? o : t, () => false);
-    else v = later[key];
-    if (v !== undefined) out[key] = v;
+    else if (deep(key) && [o, t].every((x) => x === undefined || isPlainObject(x))) {
+      // Fehlt das Feld auf einer Seite, hat sie den letzten Eintrag darin gelöscht
+      const x = (o ?? {}) as Fields, y = (t ?? {}) as Fields, both = mergeFields(isPlainObject(b) ? b : {}, x, y, later === ours ? x : y, () => false);
+      v = Object.keys(both).length > 0 ? both : undefined;
+    }
+    else v = own(later, key);
+    // Nicht `out[key] =`: Eine Spalte darf auch „__proto__“ heißen
+    if (v !== undefined) Object.defineProperty(out, key, { value: v, writable: true, enumerable: true, configurable: true });
   }
   return out;
 }

@@ -1,6 +1,6 @@
 // BSD-153: Nachrichten-Schnittstelle zwischen UI und Store-Worker – Host und Client über einen Testkanal
 // (strukturiert geklont und asynchron wie bei postMessage), Speicher über node:sqlite statt OPFS.
-import { buildOutline, sectionKey, type WireRecord, type WorkspaceStore } from "@based/core";
+import { buildOutline, createPage, sectionKey, type WireRecord, type WorkspaceStore } from "@based/core";
 import { openWorkspace } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -95,6 +95,19 @@ describe("Store-Worker-Schnittstelle", () => {
     });
     expect(stored.blocks.get(first)).toMatchObject({ checked: true, text: "vom Handy" });
     expect(stored.blocks.has(second)).toBe(false);
+  });
+
+  it("Text aus dem Y.Doc trifft einen Block, der eben auf eine andere Seite kam: Dort bleibt, was geschrieben wurde", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const [id] = page.store.children("b:" + homePageID!) as [string];
+    const stored = (host as unknown as { store: WorkspaceStore }).store;
+    const other = createPage(stored, { title: "Q" });
+    stored.transact("Move", (tx) => tx.update(id, (b) => { b.parent = "b:" + other; b.text = "neu auf Q"; }));
+    page.store.transact("Edit", (tx) => tx.update(id, (b) => { b.text = "alt von P"; }), { undoable: false, derived: true });
+    await vi.waitFor(() => expect(page.store.blocks.get(id)).toMatchObject({ parent: "b:" + other, text: "neu auf Q" }));
+    expect(stored.blocks.get(id)).toMatchObject({ parent: "b:" + other, text: "neu auf Q" });
   });
 
   it("anderes Fenster war im selben Block schneller: beide Texte bleiben, das Fenster schreibt weiter", async () => {

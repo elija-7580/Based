@@ -140,6 +140,22 @@ describe("Echtzeit-Text: Server und zwei Geräte", () => {
     session.close();
   });
 
+  it("ein Toggle zieht um, während in einem Block darin Getipptes wartet: Es steht im Record, die alte Seite schreibt nicht mehr hinein", () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("Q", "page", "w:root", "a1"), blk("g", "toggle", "b:P", "a0", { text: "mehr" }), blk("t", "text", "b:g", "a0", { text: "milk" })]), node: "server", now: () => 1000 });
+    const doc = new Y.Doc(), session = new TextSession(store, "P", { doc, role: "server", debounceMs: 60_000 });
+    const y = doc.getMap<Y.Text>(TEXTS).get("t")!;
+    doc.transact(() => y.insert(4, " tea"), "device");
+    store.transact("Move", (tx) => tx.update("g", (b) => { b.parent = "b:Q"; }));
+    expect(plainText(store.blocks.get("t")?.text)).toBe("milk tea");
+    expect([...doc.getMap(TEXTS).keys()]).toEqual([]);
+    store.transact("Edit", (tx) => tx.update("t", (b) => { b.text = "auf Q"; }));
+    doc.transact(() => { const old = new Y.Text(); doc.getMap<Y.Text>(TEXTS).set("t", old); old.insert(0, "alt"); }, "device");
+    store.transact("Edit", (tx) => tx.update("t", (b) => { b.checked = true; }));
+    session.flush();
+    expect(plainText(store.blocks.get("t")?.text)).toBe("auf Q");
+    session.close();
+  });
+
   it("Speichern scheitert: Das Getippte wird später noch einmal geschrieben", () => {
     const persistence = new MemoryPersistence([blk("P", "page", "w:root", "a0"), blk("t", "text", "b:P", "a0", { text: "milk" })]);
     const { store, doc, session, y, text } = lone(persistence), write = persistence.write.bind(persistence);
