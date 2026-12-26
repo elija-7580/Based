@@ -145,8 +145,10 @@ fun lineAt(place: Int, starts: IntArray): Int {
     return low
 }
 
+private val Port = Regex("^(localhost|[^:/?#@\\s]+\\.[^:/?#@\\s]+):\\d{1,5}(?=[/?#]|$)")
 /** What a hand writes as an address, as a whole one. */
 fun wholeLink(typed: String): String {
     val text = typed.trim()
-    return if (text.isEmpty() || ':' in text) text else if ('@' in text) "mailto:$text" else "https://$text"
+    // "example.org:8443" has a port, no scheme.
+    return if (text.isEmpty() || ':' in text && !Port.containsMatchIn(text)) text else if ('@' in text) "mailto:$text" else "https://$text"
 }

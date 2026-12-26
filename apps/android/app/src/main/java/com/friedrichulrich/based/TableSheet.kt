@@ -21,6 +21,8 @@ class TableSheet(val id: String) {
     /** Widths somebody has set. Without them each column follows its words. */
     var fixed: List<Double>? = null; private set
     private var tints: List<String?> = emptyList()
+    /** Rows without a name still stand where they stood. */
+    private var steady = true
     /** Changes with everything that can be seen. */
     var version by mutableIntStateOf(0); private set
 
@@ -28,7 +30,10 @@ class TableSheet(val id: String) {
     fun take(patch: PageTablePatch): Boolean {
         if (!fits(patch, rows.size)) return false
         val old = if (patch.first == true) emptyList() else rows
+        val before = rows
         rows = old.subList(0, patch.at) + patch.rows + old.subList(patch.at + patch.gone, old.size)
+        // What is written in a cell changes one row. When more say something else, one went and another came in one step.
+        steady = before.isEmpty() || before.size == rows.size && before.indices.count { before[it].cells != rows[it].cells } < 2
         cols = maxOf(1, patch.cols)
         headerRow = patch.headerRow == true
         headerColumn = patch.headerColumn == true
@@ -44,10 +49,10 @@ class TableSheet(val id: String) {
     fun plain(row: Int, col: Int): String = runs(row, col).joinToString("") { it.t }
     fun has(row: Int, col: Int) = row in rows.indices && col in 0 until cols
 
-    /** Where a cell is now, or null when it is gone. Rows of old tables have no name: they only count as long as none came or went. */
+    /** Where a cell is now, or null when it is gone. Rows of old tables have no name: they only count as long as none came or went, also not one for the other. */
     fun find(spot: TableSpot): Int? {
         if (spot.cols != cols) return null
-        val row = if (spot.rid != null) rows.indexOfFirst { it.id == spot.rid } else if (spot.count == rows.size) spot.row else -1
+        val row = if (spot.rid != null) rows.indexOfFirst { it.id == spot.rid } else if (spot.count == rows.size && steady) spot.row else -1
         return row.takeIf { it in rows.indices }
     }
     fun spot(row: Int, col: Int) = TableSpot(id, row, col, rows.getOrNull(row)?.id, cols, rows.size)
