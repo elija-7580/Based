@@ -100,9 +100,12 @@ server's own hosts (`mailToolHost`, `caldav.tools`; `extra` in `createMcpServer`
 rules like every other tool.
 
 Mail and events are foreign text: anyone can send an invitation, and its title lands in the calendar. The tools return
-it inside `<untrusted_email>` or `<untrusted_calendar>`. An agent run that has read mail, events or a GitHub issue, or
-that was started by a mail or an event, asks before every `web_fetch` and `web_search` (`FOREIGN_READS` in
-packages/brain/src/agents/agentRunner.ts), so an instruction hidden there cannot carry content out in an address.
+it inside `<untrusted_email>` or `<untrusted_calendar>`. An agent run that has read text written by others, or that was
+started by a mail or an event, asks before every `web_fetch` and `web_search` and before it creates a routine, so an
+instruction hidden there cannot carry content out in an address. What counts is listed in one place,
+packages/brain/src/agents/foreignReads.ts: mail, connected calendars, GitHub issues, every tool of a connected app, files on
+computers, in the Drive and in cloud drives, call transcripts, browser and desktop tools, and events in Based Calendar that came from a
+booking or an imported file (`outside`). Events the user typed do not count. After reading the web, only a new routine asks.
 
 Every HTTP MCP write to the mail or CalDAV account, including creating drafts, setting flags and moving mail,
 requires approval in Based's inbox. The client gets the request ID.
