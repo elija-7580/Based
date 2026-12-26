@@ -326,8 +326,9 @@ struct StartField: View {
     let done: () -> Void
     @State private var text = ""
     @State private var told: [String] = []
-    /// The field was open before it became secret: a short code is typed in the open, a token is not.
-    @State private var open = false
+    /// Whether the field is covered while the finger is in it: as it was when it was touched. A short code is typed in the
+    /// open and may turn into a token on the way.
+    @State private var held: Bool?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -342,8 +343,8 @@ struct StartField: View {
         }
         .disabled(field.disabled == true)
         .opacity(field.disabled == true ? 0.6 : 1)
-        .onAppear { if told.isEmpty { text = field.value; open = field.keys != "secret" } }
-        .onChange(of: field.keys) { _, new in if new != "secret" { open = true } }
+        .onAppear { if told.isEmpty { text = field.value } }
+        .onChange(of: focus.wrappedValue == field.id, initial: true) { _, inside in held = inside ? field.keys == "secret" : nil }
         .onChange(of: text) { _, new in
             guard new != told.last ?? field.value else { return }
             told.append(new)
@@ -354,8 +355,9 @@ struct StartField: View {
         }
     }
 
-    /// Swapping the field under the finger would take the keyboard and what was typed, so it closes once the finger has left.
-    private var secret: Bool { field.keys == "secret" && !(open && focus.wrappedValue == field.id && field.disabled != true) }
+    /// Swapping the field under the finger would take the keyboard and what was typed, so it closes once the finger has left
+    /// and stays closed when it comes back.
+    private var secret: Bool { field.disabled == true ? field.keys == "secret" : held ?? (field.keys == "secret") }
 
     /// iOS offers to save whatever stands in a secret field when it goes. A device token is no password: while it is sent
     /// or left, the field is empty for iOS and shows the dots as its placeholder.
