@@ -30,7 +30,7 @@ interface Grant { url: string; submit(code: string): boolean }
 // and finishes without a code.
 function signIn(path: string, host: CodingHost, abort: AbortSignal, done: (success: boolean) => void) {
   return new Promise<Grant>((resolve, reject) => {
-    const child = spawn(path, ["auth", "login", "--claudeai"], {
+    const child = spawn(host.guard?.command ?? path, [...(host.guard ? [...host.guard.args, path] : []), "auth", "login", "--claudeai"], {
       env: childEnvironment(host.env, { agentId: "claude", extra: { HOME: host.home } }),
       cwd: host.home, stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     });
@@ -83,9 +83,13 @@ function signIn(path: string, host: CodingHost, abort: AbortSignal, done: (succe
 }
 
 export function registerClaudeLogin(router: Router, coding: CodingSessions, host: CodingHost) {
+  router.add("POST", "/coding/claude/login", claudeLoginHandler(coding, host), { access: "owner", bodyLimit: 2048 });
+}
+
+export function claudeLoginHandler(coding: CodingSessions, host: CodingHost): import("./router.js").Route["handler"] {
   let active: { ticket: string; controller: AbortController; state: State; grant?: Grant } | undefined;
   const headers = { "Cache-Control": "no-store" };
-  router.add("POST", "/coding/claude/login", async ({ body, caller, signal }) => {
+  return async ({ body, caller, signal }) => {
     if (caller?.kind !== "owner") return error("Owner access required", 403);
     let action, ticket, code;
     try { ({ action, ticket, code } = JSON.parse(body.toString("utf8"))); } catch { return error("Invalid request", 400); }
@@ -120,5 +124,5 @@ export function registerClaudeLogin(router: Router, coding: CodingSessions, host
     } finally {
       signal.removeEventListener("abort", cancel);
     }
-  }, { access: "owner", bodyLimit: 2048 });
+  };
 }

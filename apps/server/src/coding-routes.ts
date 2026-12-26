@@ -6,6 +6,7 @@ import { claudeLoggedIn, codexLoginState, listSessionFiles, probeTools, readCliT
 import { stat } from "node:fs/promises";
 import type { CliSession } from "@based/brain";
 import type { Logger } from "./log.js";
+import { registerAccounts } from "./runtime-account-routes.js";
 import { registerChatGPTLogin } from "./chatgpt-login.js";
 import { registerClaudeLogin } from "./claude-login.js";
 import { approvedValues, chatgptStatusOf, claudeStatusOf, type CodingHost } from "./plan-backend.js";
@@ -69,7 +70,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
     if (!agentId || !cwd) return error("agent and cwd are required", 400);
     const effort = isComputeLevel(b.effort) ? b.effort : undefined;
     const purpose = b.purpose === "chat" ? "chat" as const : undefined;
-    const view = await coding.create({ agentId, cwd, mode: str(b.mode), resume: str(b.resume), handoffFrom: str(b.handoffFrom), effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}) });
+    const view = await coding.create({ agentId, cwd, account: str(b.account), mode: str(b.mode), resume: str(b.resume), handoffFrom: str(b.handoffFrom), effort, model: str(b.model), thinking: str(b.thinking), purpose, ...(purpose && b.connections === "chat" ? { connections: "chat" as const } : {}) });
     log.info("coding session", { agent: agentId, state: view.state, handoff: view.handoffFrom !== undefined });
     return json(view, view.state === "failed" ? 502 : 201);
   }));
@@ -149,6 +150,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   }));
 
   if (!host) return;
+  registerAccounts(router, coding, host);
 
   // MARK: CLI-Verlauf (~/.claude/projects, ~/.codex/sessions), nur lesend
   router.add("GET", "/coding/history", async ({ url }) => {
@@ -206,7 +208,7 @@ export function registerCodingRoutes(router: Router, coding: CodingSessions, log
   router.add("POST", "/coding/doctor/:agent/test", async ({ params }) => {
     const agent = coding.agents().find((a) => a.id === params.agent);
     if (!agent) return error("unknown or disabled agent", 404);
-    const r = await testAgent(agent, { cwd: host.home, baseEnv: host.env, approvedEnv: host.approvedEnv[agent.id] ?? [] });
+    const r = await testAgent(coding.profile?.(agent) ?? agent, { cwd: host.home, baseEnv: host.env, approvedEnv: host.approvedEnv[agent.id] ?? [] });
     log.info("coding agent test", { agent: agent.id, ok: r.ok });
     return json(r);
   });

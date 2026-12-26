@@ -28,6 +28,7 @@ export type ChatConnections = "chat" | { run: string };
 export interface CodingSessionView {
   id: string;
   agentId: string;
+  account?: string;
   agentName: string;
   cwd: string;
   state: CodingSessionState;
@@ -135,6 +136,7 @@ class Session {
     public mode: PermissionMode,
     readonly createdAt: number,
     readonly handoffFrom: string | undefined,
+    readonly account?: string,
   ) {}
   wake() {
     const w = this.waiters;
@@ -144,6 +146,7 @@ class Session {
 }
 
 export class CodingSessions {
+  profile?: (agent: AgentDefinition, id?: string) => AgentDefinition;
   readonly inbox: PermissionInbox;
   /** BSD-314: wird mit der ID gerufen, wenn eine Sitzung endet (z. B. ihr Terminal schließen). */
   readonly onClosed = new Set<(id: string) => void>();
@@ -189,12 +192,14 @@ export class CodingSessions {
   }
 
   /** Sitzung anlegen und Agenten starten. `handoffFrom`: Verlauf dieser Sitzung geht an den neuen Agenten. */
-  async create(input: { agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
+  async create(input: { account?: string | undefined; agentId: string; cwd: string; mode?: string | undefined; resume?: string | undefined; handoffFrom?: string | undefined; effort?: ComputeLevel | undefined; model?: string | undefined; thinking?: string | undefined; purpose?: "chat" | "coding" | undefined; connections?: ChatConnections | undefined }): Promise<CodingSessionView> {
     const found = this.agents().find((a) => a.id === input.agentId);
     // BSD-257: Denkstufe (Low/Auto/High) als Codex-Konfig-Override; andere Agenten bleiben gleich.
     // Eine ausdrückliche Wahl (Modell oder Stufe) setzt die Sitzung selbst; der Override gilt nur für die alte Form.
-    const agent = found ? companyAgent(withCodexEffort(found, input.model || input.thinking ? undefined : input.effort)) : undefined;
-    if (!agent) throw new CodingError(`unknown or disabled agent: ${input.agentId}`, 400);
+    const base = found ? companyAgent(withCodexEffort(found, input.model || input.thinking ? undefined : input.effort)) : undefined;
+    if (!base) throw new CodingError(`unknown or disabled agent: ${input.agentId}`, 400);
+    if (input.account && !this.profile) throw new CodingError("Account selection is unavailable.", 409);
+    const agent = this.profile?.(base, input.account) ?? base;
     const refused = cliRefusal(agent);
     if (refused) throw new CodingError(refused, 403);
     if (!input.cwd.startsWith("/")) throw new CodingError("cwd must be an absolute path", 400);
@@ -205,7 +210,7 @@ export class CodingSessions {
     const from = input.handoffFrom !== undefined ? this.sessions.get(input.handoffFrom) : undefined;
     if (input.handoffFrom !== undefined && !from) throw new CodingError("handoff session not found", 404);
     const mode = (input.mode !== undefined ? parseMode(input.mode) : undefined) ?? "askEdits";
-    const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id);
+    const s = new Session(`cs-${this.boot}-${++this.counter}`, agent, cwd, mode, (this.o.now ?? Date.now)(), from?.id, input.account);
     this.release();
     this.sessions.set(s.id, s);
     const permissions = () => this.permissionsFor(s);
@@ -287,7 +292,7 @@ export class CodingSessions {
   /** Nach einer Antwort: dieselbe CLI noch einmal starten und kurz bereithalten. */
   private keepSpare(agent: AgentDefinition, cwd: string): void {
     const ms = this.o.spareMs ?? 0;
-    if (ms <= 0 || !this.o.loginKey) return;
+    if (agent.isolated || ms <= 0 || !this.o.loginKey) return;
     clearTimeout(this.spareSoon);
     const soon = this.spareSoon = setTimeout(() => void (async () => {
       const key = await this.spareKey(agent, cwd);
@@ -307,8 +312,8 @@ export class CodingSessions {
   }
 
   /** Neue Anmeldung einer CLI: ihre Modellliste und eine bereite CLI gelten nicht mehr. */
-  forgetLogin(agentId: string): void {
-    this.modelLists.delete(agentId);
+  forgetLogin(_agentId: string): void {
+    this.modelLists.clear();
     this.dropSpare();
   }
 
@@ -335,7 +340,7 @@ export class CodingSessions {
     };
     if (model) await set("model", model, "model");
     if (thinking) await set("thought_level", thinking, "thinking level");
-    if (model || thinking) this.remember(s.agent.id, client);
+    if (model || thinking) this.remember(s.account ?? s.agent.id, client);
   }
 
   /** Denkstufen des gerade gesetzten Modells in die gelesene Liste übernehmen. */
@@ -352,11 +357,12 @@ export class CodingSessions {
    * ohne Prompt (kostet nichts vom Abo), liest die Auswahl und fragt je Modell die Denkstufen ab; die Wahl gilt nur in
    * dieser Sitzung und endet mit ihr. Das Ergebnis gilt eine halbe Stunde. Meldet der Agent nichts: leere Liste.
    */
-  models(agentId: string, refresh = false): Promise<PlanModels> {
+  models(provider: string, refresh = false, account?: string): Promise<PlanModels> {
+    const agentId = account ?? provider;
     const now = (this.o.now ?? Date.now)();
     const cached = this.modelLists.get(agentId);
     if (cached && !refresh && now - cached.at < (this.o.modelsTtlMs ?? 30 * 60_000)) return cached.list;
-    const list = this.probeModels(agentId, now);
+    const list = this.probeModels(provider, now, account);
     const entry = { at: now, list };
     this.modelLists.set(agentId, entry);
     // Eine gescheiterte oder leere Abfrage nicht behalten: der nächste Aufruf versucht es neu.
@@ -365,12 +371,14 @@ export class CodingSessions {
     return list;
   }
 
-  private async probeModels(agentId: string, at: number): Promise<PlanModels> {
+  private async probeModels(agentId: string, at: number, account?: string): Promise<PlanModels> {
     const agent = this.agents().find((a) => a.id === agentId);
     const cwd = this.o.roots[0];
     if (!agent) throw new CodingError(`unknown or disabled agent: ${agentId}`, 400);
     if (!cwd) throw new CodingError("no folder for agent sessions", 409);
-    const proc = await this.o.connect(agent, cwd, [cwd], () => Permissions.from(this.o.rules?.() ?? "", "ask"));
+    const refused = cliRefusal(agent);
+    if (refused) throw new CodingError(refused, 403);
+    const proc = await this.o.connect(this.profile?.(agent, account) ?? agent, cwd, [cwd], () => Permissions.from(this.o.rules?.() ?? "", "ask"));
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       const read = async (): Promise<PlanModels> => {
@@ -542,6 +550,7 @@ export class CodingSessions {
     return {
       id: s.id,
       agentId: s.agent.id,
+      ...(s.account && { account: s.account }),
       agentName: s.agent.name,
       cwd: s.cwd,
       state: s.state,

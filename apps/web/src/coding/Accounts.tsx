@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { useEffect, useState } from "react";
+import { StatusCircle } from "@based/ui";
+import { BasedButton, BasedField, BasedPicker } from "@based/ui/astryx";
+import type { CodingClient } from "@based/brain";
+import { ChatGPTLogin } from "../chat/ChatGPTLogin.js";
+import { ClaudeLogin } from "../chat/ClaudeLogin.js";
+import { resetText, type UsageWindow } from "../team/planUsage.js";
+import { useCodingConnection } from "./connection.js";
+
+type Target = CodingClient["opts"];
+export type Account = { id: string; name: string; provider: string; disconnected?: boolean; original?: boolean };
+type Report = { state: "ready" | "signedOut" | "unavailable"; plan?: string; windows: UsageWindow[] };
+
+export async function runtimeRequest<T>(target: Target, path: string, data?: unknown): Promise<T> {
+  const response = await (target.fetch ?? fetch)(target.url.replace(/\/+$/, "") + "/coding/" + path, {
+    method: data === undefined ? "GET" : "POST", cache: "no-store", credentials: "omit", redirect: "error",
+    headers: { Authorization: "Bearer " + target.token, ...(data !== undefined ? { "Content-Type": "application/json" } : {}) },
+    ...(data !== undefined && { body: JSON.stringify(data) }),
+  });
+  const result = await response.json();
+  if (!response.ok) throw new Error(result.error || "Check the connection and try again.");
+  return result;
+}
+
+export function useAccounts(target: Target | undefined, revision = 0) {
+  const [accounts, set] = useState<Account[]>([]);
+  useEffect(() => {
+    let live = true;
+    set([]);
+    if (target) void runtimeRequest<{accounts: Account[]}>(target, "accounts").then(r => {
+      if (live && Array.isArray(r.accounts)) set(r.accounts);
+    }).catch(() => {});
+    return () => { live = false; };
+  }, [target?.url, target?.token, revision]);
+  return accounts;
+}
+
+function AccountRow({ target, row, change, local }: { target: Target; row: Account; local: boolean; change: (action: string, id: string, name?: string) => void }) {
+  const [report, setReport] = useState<Report>();
+  const [rename, setRename] = useState<string>();
+  const [login, setLogin] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const check = () => {
+    setBusy(true);
+    void runtimeRequest<Report>(target, "accounts/" + row.id + "/check", {}).then(setReport)
+      .catch(() => setReport({state:"unavailable",windows:[]})).finally(() => setBusy(false));
+  };
+  const Form = row.provider === "codex" ? ChatGPTLogin : ClaudeLogin;
+  const state = row.disconnected ? "Disconnected" : report?.state === "ready" ? "Ready" : report?.state === "signedOut" ? "Sign in" : report ? "Could not reach the program" : "Not checked";
+  return <li className="row">
+    <StatusCircle state={row.disconnected ? "stopped" : report?.state === "ready" ? "done" : "open"} />
+    <section className="grow team-text">
+      <strong>{row.name} · {row.provider === "codex" ? "ChatGPT" : "Claude"}</strong>
+      <p className="t-desc" role="status">{state}{report?.plan && " · " + report.plan}</p>
+      {report?.windows.map(w => <p key={w.label} className="t-desc">{w.label} · {Math.round(100-w.usedPercent)}% left {resetText(w.resetsAt,Date.now())}</p>)}
+      {report?.state === "ready" && !report.windows.length && <p className="t-desc">The program did not report a limit.</p>}
+      {rename !== undefined ? <section className="ai-actions">
+        <BasedField label="Account name" value={rename} onChange={setRename} autoFocus />
+        <BasedButton label="Cancel" variant="ghost" onClick={()=>setRename(undefined)} />
+        <BasedButton label="Save name" onClick={()=>change("rename",row.id,rename)} />
+      </section> : <section className="ai-actions">
+        {!row.disconnected && <BasedButton label="Check plan" busy={busy} onClick={check} />}
+        {!row.disconnected && <BasedButton label={login ? "Back" : "Sign in"} variant="ghost" onClick={()=>setLogin(!login)} />}
+        <BasedButton label="Rename" variant="ghost" onClick={()=>setRename(row.name)} />
+        <BasedButton label={row.disconnected ? "Reconnect" : "Disconnect"} variant="ghost" onClick={()=>change(row.disconnected ? "connect" : "disconnect",row.id)} />
+      </section>}
+      {login && <Form local={local} target={{ ...target, account:row.id }} onReady={()=>{ setLogin(false); check(); }} />}
+    </section>
+  </li>;
+}
+
+export function AccountList() {
+  const { connection } = useCodingConnection();
+  const [rev, setRev] = useState(0);
+  const accounts = useAccounts(connection,rev);
+  const [provider, setProvider] = useState("");
+  const [name, setName] = useState("");
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  if (!connection || !accounts.length) return null;
+  const change = (action: string, id: string, name?: string) => {
+    if (saving) return;
+    setError("");
+    setSaving(true);
+    void runtimeRequest(connection,"accounts",{ action,id,name }).then(()=>{
+      setRev(rev+1); setProvider(""); setName("");
+    }).catch(e=>setError(e.message)).finally(()=>setSaving(false));
+  };
+  return <section aria-label="Subscription accounts">
+    <header className="ai-actions"><h2 className="grow">Your accounts</h2>
+      {!provider && <BasedButton label="Add account" onClick={()=>setProvider(accounts[0]!.provider)} />}</header>
+    <p className="t-desc">Only you can choose these accounts. Disconnecting stops Based from using the account and keeps its history on this computer.</p>
+    {error && <p role="alert">{error}</p>}
+    {provider && <section className="ai-actions">
+      <BasedPicker label="Program" value={provider} onChange={setProvider} options={accounts.filter(a=>a.original).map(a=>({id:a.provider,label:a.provider === "codex" ? "ChatGPT" : "Claude"}))} />
+      <BasedField label="Account name" placeholder="Work" value={name} onChange={setName} autoFocus />
+      <BasedButton label="Cancel" variant="ghost" onClick={()=>setProvider("")} />
+      <BasedButton label="Save account" busy={saving} disabled={!name.trim()} onClick={()=>change("add",provider,name)} />
+    </section>}
+    <ul className="group">{accounts.map(row=><AccountRow key={row.id} target={connection} row={row} local={connection.source==="local"} change={change} />)}</ul>
+  </section>;
+}

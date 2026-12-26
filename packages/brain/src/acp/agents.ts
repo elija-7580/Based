@@ -9,6 +9,7 @@ export interface AgentDefinition {
   /** `claude`, `codex`, `gemini`, `opencode`, `pi`, `cursor` oder eigene ID. */
   id: string;
   name: string;
+  isolated?: boolean;
   command: string;
   args: string[];
   /** Bewusst gesetzte Werte (keine Geheimnisse; die kommen über `passthrough`). */
