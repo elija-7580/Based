@@ -149,6 +149,8 @@ struct ScreenSearch: View {
     let store: ScreenStore
     let part: ScreenStore.Part
     let prompt: String
+    /// Which search field of the workspace this one stands for, where there may be several.
+    var field: String?
     /// Takes the keyboard as soon as it stands there.
     var starts = true
     var typed: (String) -> Void = { _ in }
@@ -164,6 +166,9 @@ struct ScreenSearch: View {
         }
         .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
         .onAppear { focused = starts }
-        .onChange(of: words) { typed(words); store.act(part, seat: seat, "search", words) }
+        .onChange(of: words) {
+            typed(words)
+            if let field { store.act(part, seat: seat, "search", words, field) } else { store.act(part, seat: seat, "search", words) }
+        }
     }
 }

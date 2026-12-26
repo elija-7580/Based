@@ -391,8 +391,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                       {/* K3: was schon besteht, steht am Angebot – niemand meldet sich aus Versehen ein zweites Mal an. */}
                       {has ? <span className="conn-state" data-state={has.broken ? "reconnect" : "connected"} data-testid="offer-state" title={has.detail}>{has.broken ? "Needs attention" : "Connected"}<span className="conn-state-detail"> · {has.detail}</span></span> : null}
                       {/* Umbruch nur zwischen den Angaben, nie mitten in „Sign in with Google“. */}
-                      {/* In der iPhone-App steht hier nur, wofür es gut ist: Mit den Angaben wurde jede Zeile sechs Zeilen hoch. */}
-                      {facts ? <span className="t-meta conn-how" data-testid="connection-how" data-native-skip="">{facts.split(" · ").map((part, i, all) => <span key={part} className="conn-fact">{part}{i < all.length - 1 ? " · " : ""}</span>)}</span> : null}
+                      {/* In der iPhone-App stehen die Angaben erst am geöffneten Angebot, vor der Anmeldung: In der Liste wurde jede Zeile sechs Zeilen hoch. */}
+                      {facts ? <span className="t-meta conn-how" data-testid="connection-how" {...(on ? {} : { "data-native-skip": "" })}>{facts.split(" · ").map((part, i, all) => <span key={part} className="conn-fact">{part}{i < all.length - 1 ? " · " : ""}</span>)}</span> : null}
                       {on ? addForm : null}
                     </li>
                   );

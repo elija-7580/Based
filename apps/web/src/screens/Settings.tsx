@@ -242,7 +242,7 @@ function SettingsContent({ page: pageID, value, onChange, client, state, onNavig
         <LayoutContent padding={narrow ? 4 : 8} label={kit ? "Design kit" : page.title}>
           {kit ? <AstryxKit /> : (
             <VStack key={page.id} gap={6} className="settings-page" data-testid="settings-page" data-page={page.id}>
-              {narrow || parent ? <span className="settings-back"><BasedButton label={backTo.label} variant="ghost" icon={<Icon name="back" size={16} />}
+              {narrow || parent ? <span className="settings-back"><BasedButton label={direct ? "Back" : backTo.label} variant="ghost" icon={<Icon name="back" size={16} />}
                 onClick={() => direct ? onClose() : onNavigate({ name: "settings", ...(backTo.page ? { page: backTo.page } : {}) })} /></span> : null}
               <div ref={header} className="settings-title" tabIndex={-1}>
                 <VStack gap={1}>

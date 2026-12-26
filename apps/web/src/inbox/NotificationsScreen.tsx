@@ -318,7 +318,7 @@ export function NotificationsScreen({ client, state, onNavigate, showSuggestions
       { id: "done", ...(waits(of) ? { label: "Hide", symbol: "eye.slash", quiet: true as const } : { label: "Done", symbol: "checkmark" }), edge: "trailing", leaves: true, run: () => done(of) },
       { id: "open", label: "Open", symbol: "arrow.up.forward", edge: "leading", run: () => open(of) },
     ])) })), ...filed],
-    ...(rows.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
+    ...(rows.length || filed.length ? {} : { empty: { title: empty.title, text: empty.text.replace("Press Q to write one down, or record it on your phone.", "Record one or type it with the microphone below.") } }),
   }, { ...nativeList.on, view: nativeFrame?.onView ?? (() => undefined), filter: setFilter, refresh: nativeFrame?.onRefresh ?? (() => undefined) });
 
   return (

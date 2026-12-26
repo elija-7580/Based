@@ -166,6 +166,29 @@ it("a company sign-in started at one address does not open the workspace after t
   } finally { view.close(); }
 });
 
+it("ein getippter Link fragt nichts nach Zugangsdaten, bis er gelesen ist", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ configured: true })));
+  const view = mountView(<WorkspaceStart begin={vi.fn()} />);
+  const label = "Server address or pairing link", link = "based://pair?url=https%3A%2F%2Fb.example&token=bdp_moc";
+  try {
+    view.press("Open an existing workspace");
+    view.type(label, "https://a.example");
+    await vi.waitFor(() => expect(view.maybeButton("Sign in")).toBeDefined());
+    // Zeichen für Zeichen: Der Link steht als Text da.
+    for (let n = 1; n <= link.length; n++) view.type(label, link.slice(0, n));
+    expect(view.field(label).value).toBe(link);
+    expect(view.maybeField("Password")).toBeNull();
+    expect(view.maybeButton("Sign in")).toBeUndefined();
+    expect(view.maybeButton("Use a code")).toBeUndefined();
+    // Ein Zeichen ersetzt, ein Stück dazu: immer noch derselbe Entwurf.
+    view.type(label, link.replace("b.example", "c.example"));
+    expect(view.field(label).value).toContain("c.example");
+    view.press("Connect");
+    expect(view.field(label).value).toBe("https://c.example");
+    expect(view.host.textContent).toContain("Check the server address.");
+  } finally { view.close(); }
+});
+
 it("iPhone-App: derselbe Fehler noch einmal zählt neu, und ein Tipp auf dem vorigen Schritt gilt nicht mehr", async () => {
   type Sent = { part: string; model: { at: string; steps: { id: string; error?: string; tries?: number }[] } | null };
   const sent: Sent[] = [];

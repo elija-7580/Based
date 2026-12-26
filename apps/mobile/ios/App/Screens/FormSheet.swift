@@ -7,13 +7,14 @@ import UIKit
 /// and what the workspace makes of it comes here again: no field decides anything itself.
 struct FormModel: Decodable, Equatable {
     struct Lead: Decodable, Equatable { let title: String; let lines: [String]; let tint: String? }
-    struct Save: Decodable, Equatable { let label: String; let disabled: Bool? }
+    /// `id` goes back with the tap, so it means the button that stood there and not the one that took its place.
+    struct Save: Decodable, Equatable { let label: String; let disabled: Bool?; let id: String? }
     /// `fold` names the button that opens and closes the section, `count` is what it holds then.
     struct Part: Decodable, Equatable, Identifiable {
         let id: String; let title: String?; let note: String?; let count: String?; let fold: String?; let open: Bool?; let items: [Item]
     }
     struct Point: Decodable, Equatable, Identifiable { let label: String; let value: Double; var id: String { label } }
-    struct Search: Decodable, Equatable { let placeholder: String; let value: String }
+    struct Search: Decodable, Equatable { let placeholder: String; let value: String; let id: String? }
     struct Tabs: Decodable, Equatable { let id: String; let choices: [ChoiceModel] }
     struct Item: Decodable, Equatable, Identifiable {
         let id: String; let kind: String; let label: String; let symbol: String?; let detail: String?; let disabled: Bool?
@@ -24,6 +25,8 @@ struct FormModel: Decodable, Equatable {
         let row: RowModel?; let tap: Bool?; let bold: Bool?; let tone: String?; let blocks: [AskModel.Block]?; let items: [BarsMenuItem]?; let points: [Point]?
         /// The label of a field stands above it, because the placeholder says something else.
         let named: Bool?
+        /// A secret the workspace holds already. It says so and never what it is.
+        let filled: Bool?
         /// What the keychain may offer, and what is wrong with the value.
         let fills: String?; let problem: String?
         /// Text with formatting: its lines, and a number that moves on when the workspace changes them. A `frame` only has the number.
@@ -41,6 +44,7 @@ struct FormSheet: View {
     let store: ScreenStore
     @FocusState private var focus: String?
     @State private var shared: Shared?
+    @State private var parts = false
     private struct Shared: Identifiable { let id = UUID(); let text: String }
 
     var body: some View {
@@ -52,7 +56,7 @@ struct FormSheet: View {
                     if let error = form.error {
                         Section { Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).listRowBackground(Palette.card) }
                     }
-                    if let search = form.search { ScreenSearch(store: store, part: .form, prompt: search.placeholder, starts: false).plainRow() }
+                    if let search = form.search { ScreenSearch(store: store, part: .form, prompt: search.placeholder, field: search.id, starts: false).plainRow() }
                     if let tabs = form.tabs { TabLine(tabs: tabs.choices) { store.act(.form, seat: form.id, "set", tabs.id, $0) }.plainRow() }
                     ForEach(form.sections) { FormSection(store: store, model: $0, focus: $focus, busy: form.busy == true) { press($0, in: form.id) } }
                 }
@@ -89,7 +93,10 @@ struct FormSheet: View {
         if let save = form.save {
             ToolbarItem(placement: .confirmationAction) {
                 if form.busy == true { ProgressView() } else {
-                    Button(Self.short(save.label)) { Haptics.shared.play(.light); rest(); store.act(.form, seat: form.id, "save") }
+                    Button(Self.short(save.label)) {
+                        Haptics.shared.play(.light)
+                        settle { if let id = save.id { store.act(.form, seat: form.id, "save", id) } else { store.act(.form, seat: form.id, "save") } }
+                    }
                         .accessibilityLabel(save.label).fontWeight(.semibold).tint(Palette.accent).disabled(save.disabled == true).accessibilityIdentifier("form-save")
                 }
             }
@@ -126,13 +133,29 @@ struct FormSheet: View {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
+    /// iOS may still correct the last word while the keyboard goes, and SwiftUI tells it with the next drawing. What the
+    /// button does comes after that. Until then the first tap counts, no other.
+    private func settle(_ act: @escaping @MainActor () -> Void) {
+        guard !parts else { return }
+        let writes = focus != nil
+        rest()
+        guard writes else { return act() }
+        parts = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(60))
+            parts = false
+            act()
+        }
+    }
+
     private func press(_ item: FormModel.Item, in seat: String) {
         Haptics.shared.play(item.role == "danger" ? .light : .soft)
-        rest()
-        store.call(ScreenStore.Part.form.rawValue, "press", [item.id], seat: seat) { value in
-            guard let errand = value as? [String: Any] else { return }
-            if let text = errand["copy"] as? String { UIPasteboard.general.string = text; Haptics.shared.play(.success) }
-            if let text = errand["share"] as? String { shared = Shared(text: text) }
+        settle {
+            store.call(ScreenStore.Part.form.rawValue, "press", [item.id], seat: seat) { value in
+                guard let errand = value as? [String: Any] else { return }
+                if let text = errand["copy"] as? String { UIPasteboard.general.string = text; Haptics.shared.play(.success) }
+                if let text = errand["share"] as? String { shared = Shared(text: text) }
+            }
         }
     }
 }
@@ -489,6 +512,7 @@ private struct FormSecret: View {
             field
             if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
         }
+        .takesFocus(focus, item.id)
     }
 
     private func tell(_ new: String) {
@@ -497,23 +521,69 @@ private struct FormSecret: View {
         store.act(part, seat: seat, "set", item.id, new)
     }
 
+    /// What is filled in already shows as dots, as in every other app. The name stays when it stands nowhere else.
+    private var prompt: String {
+        guard item.filled == true else { return item.placeholder ?? item.label }
+        return item.named == true ? "••••••••" : "\(item.label) ••••••••"
+    }
+
     private var field: some View {
-        SecureField(item.placeholder ?? item.label, text: $text)
+        SecureField(prompt, text: $text)
             .focused(focus, equals: item.id)
             .textContentType(contentType(item.fills))
             .textInputAutocapitalization(.never).autocorrectionDisabled().submitLabel(.done)
             .privacySensitive()
             .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
-            .onSubmit { tell(text); store.act(part, seat: seat, "submit", item.id) }
+            .accessibilityHint(item.filled == true && text.isEmpty ? "Filled in already" : "")
+            .onSubmit {
+                let now = Typing.text(focus.wrappedValue == item.id) ?? text
+                if now != text { text = now }
+                tell(now)
+                // Nothing typed is no answer: what is filled in already stays.
+                if now.isEmpty { store.act(part, seat: seat, "submit", item.id) } else { store.act(part, seat: seat, "submit", item.id, now) }
+            }
             .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
             .onChange(of: text) { _, new in tell(new) }
     }
 }
 
-private func straight(_ text: String) -> String {
-    var made = text
-    for (curly, plain) in [("“", "\""), ("”", "\""), ("„", "\""), ("‘", "'"), ("’", "'")] { made = made.replacingOccurrences(of: curly, with: plain) }
-    return made
+private extension View {
+    /// The name above belongs to the field, and one tap is enough even while the list still settles.
+    func takesFocus(_ focus: FocusState<String?>.Binding, _ id: String) -> some View {
+        contentShape(Rectangle())
+            .simultaneousGesture(TapGesture().onEnded { if focus.wrappedValue != id { focus.wrappedValue = id } })
+    }
+}
+
+/// What the field under the hand holds right now. SwiftUI may report Return before its binding has the last letters.
+@MainActor private enum Typing {
+    fileprivate static weak var field: UIResponder?
+
+    /// Nothing when `here` is false: another field has the hand, or none.
+    static func text(_ here: Bool) -> String? {
+        guard here else { return nil }
+        field = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.basedTellField(_:)), to: nil, from: nil, for: nil)
+        return (field as? UITextField)?.text
+    }
+}
+
+private extension UIResponder {
+    @objc func basedTellField(_ sender: Any?) { Typing.field = self }
+}
+
+private let straightQuotes: [Character: String] = ["“": "\"", "”": "\"", "„": "\"", "‘": "'", "’": "'"]
+
+/// A quote the hand has just typed, straight again. Text that was there or pasted keeps its own.
+private func straight(_ new: String, after old: String) -> String {
+    guard new.count == old.count + 1 else { return new }
+    let same = zip(new, old).prefix(while: { $0.0 == $0.1 }).count
+    let at = new.index(new.startIndex, offsetBy: same)
+    guard let plain = straightQuotes[new[at]] else { return new }
+    var without = new
+    without.remove(at: at)
+    guard without == old else { return new }
+    return new.replacingCharacters(in: at...at, with: plain)
 }
 
 /// The hand writes here, the workspace hears every letter. What it says back counts only when it is none of those.
@@ -552,17 +622,18 @@ private struct FormText: View {
                 if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
             }
             .padding(.vertical, 2)
-            .contentShape(Rectangle())
-            // The name above belongs to the field, and one tap is enough even while the list still settles.
-            .simultaneousGesture(TapGesture().onEnded { if focus.wrappedValue != item.id { focus.wrappedValue = item.id } })
-        } else { field }
+            .takesFocus(focus, item.id)
+        } else { field.takesFocus(focus, item.id) }
     }
 
-    private func tell(_ new: String) {
-        let new = item.keys == "code" ? straight(new) : new
-        guard new != told.last ?? item.value ?? "" else { return }
+    /// Tells the workspace and says what it now knows.
+    @discardableResult private func tell(_ typed: String) -> String {
+        let known = told.last ?? item.value ?? ""
+        let new = item.keys == "code" ? straight(typed, after: known) : typed
+        guard new != known else { return new }
         told.append(new)
         store.act(part, seat: seat, "set", item.id, new)
+        return new
     }
 
     private var field: some View {
@@ -578,20 +649,32 @@ private struct FormText: View {
         .textContentType(contentType(item.fills))
         .submitLabel(.done)
         // Some fields save with Return, others once the hand leaves them.
-        // SwiftUI may report Return before the last letters: they are told first, or “20” is saved as “2”.
-        .onSubmit { if item.long != true { tell(text); store.act(part, seat: seat, "submit", item.id) } }
+        // SwiftUI may report Return before the last letters: the value goes along, or “20” is saved as “2”.
+        .onSubmit {
+            guard item.long != true else { return }
+            let now = Typing.text(focus.wrappedValue == item.id) ?? text
+            if now != text { text = now }
+            store.act(part, seat: seat, "submit", item.id, tell(now))
+        }
         .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
         .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
         .onAppear { if told.isEmpty { text = item.value ?? "" } }
-        .onChange(of: text) { _, new in
+        .onChange(of: text) { old, new in
             // In code a curly quote means something else than a straight one.
-            let plain = item.keys == "code" ? straight(new) : new
+            let plain = item.keys == "code" && new != item.value ? straight(new, after: old) : new
             guard plain == new else { text = plain; return }
             tell(new)
         }
         .onChange(of: item.value) { _, new in
             let new = new ?? ""
-            if let at = told.lastIndex(of: new) { told.removeFirst(at + 1) } else if new != text { told = [new]; text = new }
+            // The oldest one: of “2”, “20”, “2” the first answer means the first, and the second is still to come.
+            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1) } else if new != text { told = [new]; text = new }
+        }
+        // Answers may come together as one. Whoever has paused has heard them all: the next value is news again.
+        .task(id: told) {
+            guard !told.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled, item.value ?? "" == text { told = [] }
         }
     }
 }
@@ -655,7 +738,7 @@ struct DayField: View {
 
     var body: some View {
         if let none, value?.isEmpty != false {
-            Button { Haptics.shared.play(.selection); tell(min ?? Self.today) } label: {
+            Button { Haptics.shared.play(.selection); tell((min ?? Self.today) + (time.map { " " + $0 } ?? "")) } label: {
                 LabeledContent(label) { Text(none) }.contentShape(Rectangle())
             }
             .tint(.primary)

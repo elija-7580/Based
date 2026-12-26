@@ -53,7 +53,10 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setMode("account"); }), 400);
     return () => { live = false; clearTimeout(timer); };
   }, [join, ticket, chosen, busy, typedToken, url]);
-  const byAccount = !ticket && mode !== "token";
+  // Ein getippter Link steht noch als Text da: Erst wenn er gelesen ist, steht die Adresse fest, und so lange fragt hier
+  // nichts nach Zugangsdaten (sie gingen beim Lesen wieder verloren).
+  const typed = linkLike(url);
+  const byAccount = !ticket && !typed && mode !== "token";
   // „invite“ (24.12.2026): Einmal-Code eines Mitglieds (Einladung oder Zurücksetzen); die Adresse steckt im Code.
   const companyName = useCompanyLabel(url, join && byAccount && (mode === "account" || mode === "invite"));
   const ready = byAccount ? !second.missing && !!password && (mode === "invite" ? !!code.trim() : !!login.trim() && (mode === "account" || !!code.trim())) : !!token.trim();
@@ -101,10 +104,9 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     await assertEmptyDevice();
     if (!globalThis.indexedDB) throw new Error("Device storage is unavailable.");
   };
-  const typed = linkLike(url);
   const connect = async () => {
     if (busy) return;
-    // Ein getippter Link steht noch als Text da: jetzt lesen, die Adresse zeigen und noch einmal bestätigen lassen.
+    // Den getippten Link jetzt lesen, die Adresse zeigen und noch einmal bestätigen lassen.
     if (typed) return changeAddress(url);
     setBusy(true);
     setError("");
@@ -160,7 +162,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const off = waiting ? { disabled: true as const } : {};
   const fields: (NativeStartField & { set: (value: string) => void })[] = !join ? [] : [
     { id: "url", label: "Server address or pairing link", value: url, keys: "url", ...off, set: typeAddress },
-    ...(ticket ? [] : company.waiting ? (company.code?.field ? [{ id: "company", label: company.code.field.label, value: company.code.field.value, placeholder: company.code.field.placeholder, keys: "code" as const, focus: true as const, ...(company.busy ? off : {}), set: company.code.field.set }] : [])
+    ...(ticket || typed ? [] : company.waiting ? (company.code?.field ? [{ id: "company", label: company.code.field.label, value: company.code.field.value, placeholder: company.code.field.placeholder, keys: "code" as const, focus: true as const, ...(company.busy ? off : {}), set: company.code.field.set }] : [])
       : byAccount ? [
         ...(mode === "invite" ? [] : [{ id: "email", label: "Email", value: login, keys: "email" as const, fill: "username" as const, ...off, set: setLogin }]),
         ...(mode === "account" ? [] : [{ id: "code-" + mode, label: mode === "invite" ? "Invite or reset code" : "Recovery code", value: code, placeholder: mode === "invite" ? "bdi_…" : "xxxx-xxxx-xxxx", keys: "code" as const, ...off, set: setCode }]),
@@ -169,7 +171,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       ] : [{ id: "token", label: CODE_LABEL, value: token, placeholder: "XXXX-XXXX", keys: secretToken ? "secret" as const : "code" as const, ...off, set: setToken }]),
   ];
   const tool = (id: string, label: string, run: () => void, disabled = waiting) => ({ id, label, run, ...(disabled ? { disabled: true as const } : {}) });
-  const tools = !join || ticket || company.waiting || pairing.code ? [] : byAccount ? [
+  const tools = !join || ticket || typed || company.waiting || pairing.code ? [] : byAccount ? [
     ...(companyLabel ? [tool("company", companyLabel, () => withCompany(), waiting || (mode === "invite" && !code.trim()))] : []),
     ...(mode === "account" ? [tool("recover", "Forgot password?", () => choose("recover")), tool("invite", "Have a code?", () => { setCode(""); choose("invite"); })]
       : [tool("account", "Back to sign in", () => { setCode(""); choose("account"); })]),
@@ -213,7 +215,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         {scannable ? <ScanPairing disabled={waiting} onLink={changeAddress} /> : null}
         <BasedField label="Server address or pairing link" autoFocus={!ticket && !native && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={typeAddress} />
-        {ticket ? null : company.waiting ? company.panel() : byAccount ? <>
+        {ticket || typed ? null : company.waiting ? company.panel() : byAccount ? <>
           {mode === "invite" ? <BasedField label="Invite or reset code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="bdi_…" />
             : <BasedField label="Email" type="email" inputMode="email" autoComplete="username" disabled={waiting} value={login} onChange={setLogin} />}
           {mode === "recover" ? <BasedField label="Recovery code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="xxxx-xxxx-xxxx" /> : null}

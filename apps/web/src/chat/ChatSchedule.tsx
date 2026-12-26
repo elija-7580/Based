@@ -25,6 +25,7 @@ function useSchedule({ client, snap, initial, projectID }: Pick<Props, "client" 
   const [prompt, setPrompt] = useState(initial);
   const [timing, setTiming] = useState(() => tomorrow(new Date()));
   const [zone] = useState(() => deviceTimeZone() ?? "UTC");
+  const [first] = useState({ prompt: initial, timing });
   const [agent, setAgent] = useState<string>(MAIN_AGENT_ID);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,6 +71,8 @@ function useSchedule({ client, snap, initial, projectID }: Pick<Props, "client" 
   const where = (server ? "Runs on your server, even when Based is closed." : choice ? "Keep Based open on this device for the run." : "Set up a task model and keep Based open.") + " The agent uses its own permissions.";
   return { prompt, setPrompt: (v: string) => { setPrompt(v); setError(""); }, timing, change, next, agent, pickAgent: (v: string) => { setAgent(v); setError(""); },
     people: agents.length ? [{ id: MAIN_AGENT_ID, label: "Main agent" }, ...agents.map(a => ({ id: a.id, label: a.name }))] : [], runner, where,
+    // Was beim Aufgehen schon dastand (der Text aus dem Gespräch), geht beim Schließen nicht verloren.
+    dirty: prompt.trim() !== first.prompt.trim() || agent !== MAIN_AGENT_ID || approved !== "" || (Object.keys(first.timing) as (keyof Timing)[]).some((k) => timing[k] !== first.timing[k]),
     billed: !!billing, allowed: approved === billing, allow: (ok: boolean) => { approve(ok ? billing : ""); setError(""); }, error, busy, saved, submit,
     ready: !!next.when && !!prompt.trim() && !!selected && (!billing || approved === billing) };
 }
@@ -112,13 +115,18 @@ export function ChatSchedule({ close, manage, ...given }: Props) {
 }
 
 /** Dasselbe als Blatt der iPhone-App: Tag und Uhrzeit wählt man dort mit den Rädern von iOS. */
+/** Bis die Agenten da sind: Ohne das Blatt geschähe auf „Schedule“ sichtbar nichts, und abbrechen ließe es sich auch nicht. */
+export function NativeScheduleWait({ close }: { close: () => void }) {
+  useNativeForm({ id: "chat-schedule-wait", title: "Schedule task", half: true, close: "Cancel", sections: [{ id: "wait", items: [{ kind: "info", id: "wait", label: "Loading routines…" }] }] }, { close });
+  return null;
+}
 export function NativeSchedule({ close, manage, ...given }: Props) {
   const s = useSchedule(given), { timing, saved } = s;
   useNativeForm(saved ? {
     id: "chat-scheduled", title: "Task scheduled", half: true, close: "Done", lead: { title: "Next run", lines: [saved.label, LATER] },
     sections: [{ id: "more", items: [{ kind: "button", id: "manage", label: "Manage schedule" }] }],
   } : {
-    id: "chat-schedule", title: "Schedule task", ...(s.prompt.trim() ? { dirty: true as const } : {}), save: { label: "Schedule", ...(s.ready ? {} : { disabled: true as const }) }, ...(s.busy ? { busy: true as const } : {}), ...(s.error ? { error: s.error } : {}),
+    id: "chat-schedule", title: "Schedule task", ...(s.dirty ? { dirty: true as const } : {}), save: { label: "Schedule", ...(s.ready ? {} : { disabled: true as const }) }, ...(s.busy ? { busy: true as const } : {}), ...(s.error ? { error: s.error } : {}),
     sections: [
       { id: "task", note: "The agent receives the task without chat history.", items: [{ kind: "text", id: "prompt", label: "Task", value: s.prompt, placeholder: "Summarize my meetings for the day", long: true, ...(given.initial ? {} : { focus: true as const }) }] },
       { id: "when", title: "When", note: s.next.error ?? "Next run · " + s.next.label, items: [
@@ -132,10 +140,10 @@ export function NativeSchedule({ close, manage, ...given }: Props) {
         { kind: "info", id: "model", label: s.people.length ? "Model" : "Run by", value: s.runner },
         ...(s.billed ? [{ kind: "toggle" as const, id: "charges", label: "Allow possible API charges for each run", on: s.allowed }] : []),
       ] },
-      { id: "all", items: [{ kind: "button", id: "all", label: "All routines" }] },
+      { id: "all", items: [{ kind: "button", id: "all", label: "All routines", ...(s.busy ? { disabled: true as const } : {}) }] },
     ],
   }, {
-    close, save: s.submit, press: (id) => manage(id === "manage" ? saved?.id : undefined),
+    close, save: s.submit, press: (id) => { if (!s.busy) manage(id === "manage" ? saved?.id : undefined); },
     set: (id, value) => {
       const text = String(value);
       if (id === "prompt") s.setPrompt(text);

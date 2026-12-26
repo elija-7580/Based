@@ -2,7 +2,7 @@
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
 import { EmptyDesk } from "../screens/Desk.js";
-import { ChatSchedule, NativeSchedule } from "./ChatSchedule.js";
+import { ChatSchedule, NativeSchedule, NativeScheduleWait } from "./ChatSchedule.js";
 import { useChatScroll } from "./useChatScroll.js";
 import { isGuest } from "../shell/guest.js";
 import { useModel } from "../ai/model.js";
@@ -516,8 +516,10 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const offline = serverMissing && !modelState.checking && modelState.settings === "sync";
   // In der iPhone-App ist das ein Schirm der Einstellungen, zurück geht es in das Gespräch (Elijá 26.12.2026: Hier stand die Fassung vom Desktop samt Schreibfeld).
   const chatSettings = () => {
-    if (native && history) history.navigate({ name: "settings", page: "agents" });
-    else setPane("settings");
+    const target = { name: "settings", page: "agents" } as const;
+    if (!native) setPane("settings");
+    else if (history) history.navigate(target);
+    else window.location.hash = routeToHash(target);
   };
   const openModelSettings = () => {
     if (offline) {
@@ -637,6 +639,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
           more={[...(info ? [{ label: "Rename…", onSelect: () => setRenaming({ id: info.id, title, at: "title" }) }, { label: info.pinned ? "Unpin" : "Pin to top", onSelect: () => rowActions.pin?.(info) }, { label: "Copy link", onSelect: () => rowActions.copyLink?.(info) }, { label: "Export as Markdown", onSelect: () => rowActions.exportChat?.({ ...info, title }) }, {}] : []), ...moreItems, ...(info ? [{}, { label: "Delete chat", danger: true, onSelect: () => { deleteChat(info.id); if (fromList) setPane("history"); } }] : [])]}
           submit={submitNative} again={submitRequest} onDraft={onDraft} onRetry={() => report(controller.retry())} onOpen={openHit} onSettings={openModelSettings} onSchedule={schedule} onCancelEdit={cancelEdit} onNew={nothingNew ? undefined : startNew} onChats={() => { setFromList(true); setPane("history"); }} fromList={fromList}
           onProject={(projectID) => history?.navigate({ name: "chat", projectID })} jump={jump?.message && jump.id === s.chatID && !s.loading ? jump.message : undefined} onJumped={() => setJump(undefined)} onGithub={(text) => setGithub((g) => ({ text, n: g.n + 1 }))} extras={extras} />}
+      {scheduled !== undefined && !agents && !loadError ? <NativeScheduleWait close={() => setScheduled(undefined)} /> : null}
       {scheduled !== undefined && agents && writable ? <NativeSchedule client={client} snap={agents} initial={scheduled} close={() => setScheduled(undefined)} manage={manageSchedule} /> : null}
       {renaming?.at === "title" ? <NativeChatName title={renaming.title} onSave={saveName} onClose={endRename} /> : null}
       {skillDraft ? <NativeSkill draft={skillDraft} onSave={saveSkill} onClose={() => setSkillDraft(undefined)} /> : null}

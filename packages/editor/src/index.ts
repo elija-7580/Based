@@ -5,7 +5,7 @@ export { EditorController } from "./blocks/controller.js";
 export { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./blocks/slash.js";
 export { findMentions, placeMention, type MentionItem } from "./blocks/mentions.js";
 export { useLiveText } from "./blocks/realtime.js";
-export type { AnchoredThread, TextAnchor } from "./blocks/comments.js";
+export { placeThreads, type AnchoredThread, type TextAnchor } from "./blocks/comments.js";
 export type { MeetingHost, MeetingHostState, MeetingPlayback } from "./ui/meetingHost.js";
 export type { PageEditorProps } from "./ui/props.js";
 export type { DatabaseRenderProps, EquationRenderProps, ObjectDirectory, ObjectMentionRef, PageDirectory, PageRef, Person } from "./ui/env.js";

@@ -84,6 +84,29 @@ const NOT_SHEET = "[role=tooltip], .based-toast, .vh-toast, [data-testid=phone-a
 /** So heißen die Werkzeuge der Liste, die das Blatt öffnen. */
 const TOOL: Record<string, string> = { "Assign a task": "Assign to agent", Filters: "Filter", Sorts: "Sort", Grouping: "Group" };
 const LEAVE = /^(cancel|close|done|not now)$/i;
+/** Womit ein Dialog aufhört, das Beste zuerst: neben einem Knopf zum Speichern „Cancel“, ohne ihn „Done“. */
+const LEAVE_ORDER = { save: [/^(cancel|not now)$/i, /^close$/i, /^done$/i], done: [/^done$/i, /^close$/i, /^(cancel|not now)$/i] };
+const wordOf = (x: Element) => x.getAttribute("aria-label") ?? nameOf(x);
+
+/**
+ * Der Knopf, der diesen Dialog verlässt. Nie der hervorgehobene: „Done“ mit „Cancel“ daneben speichert, und „Cancel“ im
+ * Blatt hätte es ausgelöst (Astra Pro P2-001).
+ */
+function leaverOf(at: Element): HTMLElement | undefined {
+  const all = [...at.querySelectorAll<HTMLElement>("button")].filter((x) => x.getClientRects().length > 0), saves = all.some((x) => x.dataset["variant"] === "primary");
+  const ways = all.filter((x) => x.dataset["variant"] !== "primary");
+  for (const word of LEAVE_ORDER[saves ? "save" : "done"]) { const found = ways.filter((x) => word.test(wordOf(x))).at(-1); if (found) return found; }
+  return undefined;
+}
+
+/** Wie weit vorn ein Dialog liegt: über allem, was der Browser obenauf legt, darunter die eigenen Hintergründe, dann der Schirm. */
+const levelOf = (x: Element) => (x.closest("dialog:modal, [popover]:popover-open") ? 2 : x.closest(".dialog-backdrop") ? 1 : 0);
+/** Der vorderste: der zuletzt geöffnete, nicht der letzte im Dokument. `opened` merkt sich die Reihenfolge (Astra Pro P2-010). */
+function frontOf(shown: HTMLElement[], opened: HTMLElement[]): HTMLElement | undefined {
+  const kept = opened.filter((x) => shown.includes(x));
+  opened.splice(0, opened.length, ...kept, ...shown.filter((x) => !kept.includes(x)));
+  return [...opened].sort((a, b) => levelOf(a) - levelOf(b)).at(-1);
+}
 
 /** Eine Auswahl ohne Überschrift heißt wie der Knopf, der sie öffnete („Planner model: Task default“ → „Planner model“). */
 function openerOf(at: Element): string {
@@ -112,7 +135,7 @@ function readSheet(at: Element, pressed: Pressed): NativeForm | undefined {
     id: idOf(at), title, ...(view.back ? { back: view.back } : {}), ...(items.length <= 6 && !items.some((x) => x.kind === "text" || x.kind === "blocks") ? { half: true as const } : {}), ...(view.detail ? { lead: { title, lines: [view.detail] } } : {}),
     sections: [...sections.filter((s) => s.items.length || s.note || s.fold), ...(main.length > 1 ? [{ id: "main", items: main.slice(0, -1) }] : []),
       ...(view.empty ? [{ id: "empty", items: [{ kind: "words" as const, id: "empty", label: [view.empty.title, view.empty.text].filter(Boolean).join(". "), tone: "quiet" as const }, ...(view.empty.press ? [{ kind: "button" as const, id: view.empty.press, label: view.empty.button! }] : [])] }] : [])],
-    ...(save && "label" in save ? { save: { label: save.label, ...("disabled" in save && save.disabled ? { disabled: true as const } : {}) } } : {}),
+    ...(save && "label" in save ? { save: { id: save.id, label: save.label, ...("disabled" in save && save.disabled ? { disabled: true as const } : {}) } } : {}),
     ...(view.search ? { search: view.search } : {}), ...(view.tabs ? { tabs: view.tabs } : {}),
   };
 }
@@ -125,13 +148,13 @@ export function NativeDialogs() {
 function Sheets() {
   const [form, setForm] = useState<NativeForm>();
   const [pressed] = useState<Pressed>(() => new Map());
-  const open = useRef<HTMLElement>(undefined), stays = useRef(0);
+  const open = useRef<HTMLElement>(undefined), stays = useRef(0), [opened] = useState<HTMLElement[]>(() => []);
   const [look] = useState<{ again?: () => void }>({});
   useLayoutEffect(() => {
     let last = "";
     return follow(document.body, look.again = () => {
       // Ein geöffneter Dialog liegt über den früheren; was in ihm noch aufgeht, über ihm. Die leere Fläche für Meldungen zählt nicht.
-      const at = [...document.querySelectorAll<HTMLElement>(SHEET)].filter((x) => !x.matches(NOT_SHEET) && x.getClientRects().length > 0 && (x instanceof HTMLDialogElement || !!x.textContent?.trim())).at(-1);
+      const at = frontOf([...document.querySelectorAll<HTMLElement>(SHEET)].filter((x) => !x.matches(NOT_SHEET) && x.getClientRects().length > 0 && (x instanceof HTMLDialogElement || !!x.textContent?.trim())), opened);
       const seen = at && readSheet(at, pressed), next = seen && { ...seen, id: seen.id + ":" + stays.current };
       if (open.current && open.current !== at) open.current.removeAttribute("data-native-sheet");
       if (at) at.toggleAttribute("data-native-sheet", !!next);
@@ -139,17 +162,17 @@ function Sheets() {
       const text = JSON.stringify(next) ?? "";
       if (text !== last) { last = text; setForm(next); }
     });
-  }, [look, pressed]);
+  }, [look, opened, pressed]);
   const [on] = useState(() => mirrorHandlers(pressed));
-  const button = (test: (el: HTMLElement) => boolean) => [...open.current?.querySelectorAll<HTMLElement>("button") ?? []].filter((x) => x.getClientRects().length > 0 && test(x)).at(-1);
   useNativePart("form", form, {
     ...on,
-    save: () => { button((x) => x.dataset["variant"] === "primary")?.click(); },
+    // Der Knopf, dessen Name oben stand. Einen anderen gleich hervorgehobenen drückt das Blatt nie.
+    save: (id?: string) => { const said = id ?? form?.save?.id; if (said) on.press(said); },
     close: () => {
-      const at = open.current, leave = button((x) => LEAVE.test(x.getAttribute("aria-label") ?? nameOf(x)));
+      const at = open.current, leave = at && leaverOf(at);
       if (leave) leave.click();
-      else if (at) {
-        at.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+      // Wer Escape selbst abfängt, will noch etwas fragen oder schließt selbst: Dann ist hier nichts mehr zu tun.
+      else if (at?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }))) {
         if (at.matches("[popover]:popover-open")) at.hidePopover();
         else if (at instanceof HTMLDialogElement && at.open && at.dispatchEvent(new Event("cancel", { cancelable: true }))) at.close();
       }
