@@ -52,7 +52,7 @@ final class PageField: UITextView {
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         switch action {
         case #selector(toggleBoldface(_:)), #selector(toggleItalics(_:)), #selector(toggleUnderline(_:)): return isEditable && selectedRange.length > 0
-        case #selector(paste(_:)), #selector(pasteAndMatchStyle(_:)): return isEditable && UIPasteboard.general.hasStrings
+        case #selector(paste(_:)), #selector(pasteAndMatchStyle(_:)): return isEditable && (UIPasteboard.general.hasStrings || UIPasteboard.general.contains(pasteboardTypes: [PageScreen.blocks]))
         default: return super.canPerformAction(action, withSender: sender)
         }
     }

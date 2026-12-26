@@ -75,12 +75,17 @@ struct PeopleField: View {
     }
 
     private func add(_ text: String, again: Bool) {
+        let before = typed
         set(text, true) { fits in
-            if fits { typed = ""; found = []; Haptics.shared.play(.selection) } else { Haptics.shared.play(.error) }
+            // The answer may come late: what was typed since then stays.
+            if fits { typed = Self.rest(of: typed, after: before); found = []; Haptics.shared.play(.selection) } else { Haptics.shared.play(.error) }
         }
         // Return takes the focus for a moment.
         if again { Task { try? await Task.sleep(for: .milliseconds(80)); focus.wrappedValue = id } }
     }
+
+    /// What was typed after the address that has just become a mark.
+    static func rest(of now: String, after before: String) -> String { now.hasPrefix(before) ? String(now.dropFirst(before.count)) : now }
 
     private func look() {
         asked += 1

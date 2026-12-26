@@ -182,6 +182,7 @@ final class ScreenStore {
     private(set) var panels: [String: PanelModel] = [:]
     /// Pages with text, by id. They tell their screen themselves: SwiftUI has no part in what is typed.
     @ObservationIgnored private var docs: [String: PageDoc] = [:]
+    @ObservationIgnored private var drafts: [String: String] = [:]
     /// Whiteboards, by page. Their surface asks them itself, only the bars belong to SwiftUI.
     @ObservationIgnored private var boards: [String: BoardDoc] = [:]
     /// The list the workspace is showing.
@@ -279,6 +280,7 @@ final class ScreenStore {
     func doc(_ page: String) -> PageDoc {
         if let held = docs[page] { return held }
         let made = PageDoc(id: page)
+        made.draft = drafts.removeValue(forKey: page) ?? ""
         docs[page] = made
         return made
     }
@@ -296,7 +298,10 @@ final class ScreenStore {
         guard let colon = screen.firstIndex(of: ":") else { return }
         let id = String(screen[screen.index(after: colon)...])
         switch screen[..<colon] {
-        case "page": docs[id] = nil
+        case "page":
+            // A comment that was never sent waits for the next time this page opens.
+            if let draft = docs[id]?.draft, !draft.isEmpty { drafts[id] = draft }
+            docs[id] = nil
         case "thread":
             if let link = threads[id]?.links { links[link] = nil }
             threads[id] = nil

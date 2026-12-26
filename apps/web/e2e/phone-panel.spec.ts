@@ -286,3 +286,25 @@ test("Modelle: mit Abo steht da, womit der Chat antwortet, und jede Angabe nur e
   expect(JSON.stringify(await part(page, "form"))).not.toContain("2.1.358");
   expect((await items(page, "form")).filter((x) => x.kind === "button").map((x) => x.label)).toEqual(["Check connection"]);
 });
+
+// Astra, 26.12.2026, F005 und F006: „Name and icon“ stand zweimal da, und die App nannte sich „Web app“ und „browser“.
+test("Einstellungen: jede Zeile hat ihre eigene Kennung, und das iPhone ist kein Browser", async ({ page }) => {
+  const seen = async (path: string[]) => {
+    await go(page, "settings");
+    for (const label of path) await act(page, "panel", "tap", (await item(page, label)).id);
+    await expect.poll(async () => (await bars(page))?.screen).not.toBe("panel:settings");
+    await expect.poll(async () => (await items(page)).length).toBeGreaterThan(1);
+    const all = await items(page), ids = all.map((x) => x.id);
+    expect(ids, path.join(" › ")).toEqual([...new Set(ids)]);
+    expect(JSON.stringify(await panel(page)), path.join(" › ")).not.toMatch(/browser|web app|reload|desktop app/i);
+    return all;
+  };
+  const general = (await seen(["General"])).filter((x) => x.label === "Name and icon");
+  expect(general).toHaveLength(1);
+  expect(general[0]).toMatchObject({ kind: "row", row: { detail: "Used for exports and shown to people you share with" } });
+  expect(await item(page, "Workspace name")).toMatchObject({ kind: "text", value: "My Workspace" });
+  await seen(["Sync & server"]);
+  await seen(["Sync & server", "This device"]);
+  expect((await seen(["Notifications"])).find((x) => x.label === "Notifications")).toMatchObject({ kind: "toggle", disabled: true });
+  expect((await seen(["About"])).some((x) => x.label === "Based for iPhone")).toBe(true);
+});

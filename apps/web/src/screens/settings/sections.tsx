@@ -15,8 +15,9 @@ import type { Appearance } from "../../appearance.js";
 import { ExportDialog, ImportDialog } from "../../components/ImportExport.js";
 import { PagePickerDialog } from "../../components/MoveDialog.js";
 import { assetsLabel } from "../../assetBridge.js";
+import { BUILD } from "../../shell/bugReport.js";
 import { connectionRefused, SYNC_LABEL, syncText } from "../../shell/syncText.js";
-import { appIdentity, checkForUpdates, isMobileShell, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
+import { appIdentity, appShellPort, checkForUpdates, isMobileShell, isTauri, openExternal, type AppIdentity } from "../../desktop.js";
 import { GIVE_ONCE_URL, PAID_PLANS_AT_USERS, SPONSOR_URL } from "../../shell/support.js";
 import { connectSync } from "../../shell/serverChange.js";
 import { anyDirtyDraft } from "../../shell/draftGuard.js";
@@ -76,7 +77,7 @@ const CHOICES: Choice[] = [
   { key: "density", label: "Density", options: [{ value: "comfortable", label: "Comfortable" }, { value: "compact", label: "Compact" }] },
 ];
 
-const nativeStorage = () => isTauri() || isMobileShell();
+const nativeStorage = () => isTauri() || isMobileShell() || !!appShellPort();
 const localStorageLabel = () => nativeStorage() ? "Saved on this device" : "Saved in this browser";
 
 function AppearanceSection({ appearance, setAppearance }: SettingsSectionProps) {
@@ -297,7 +298,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
   };
   // ADR 0017 A3: im Browser sagen, ob der Speicher vor dem Aufräumen des Browsers geschützt ist (nicht in der Mac-App).
   const keepState = useSyncExternalStore(browserKeep.subscribe, browserKeep.get);
-  const keep = !isTauri() && status.persistent ? keepRow(keepState, connected) : undefined;
+  const keep = !isTauri() && status.persistent ? keepRow(keepState, connected, nativeStorage()) : undefined;
   const disconnect = () => void apply(undefined);
   // BSD-235: als Gast kein Server-Formular (Adresse/Token sind der geteilte Link; „Disconnect“ beendete den Gast-Modus)
   if (isGuest()) {
@@ -319,7 +320,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       </Row>
       {!saved && !url.trim() ? <LocalSyncAction busy={saving} onConnect={() => void apply("local")} /> : null}
       {status.storageWarnings?.length ? (
-        <Row label="Storage" hint="These parts start empty again after a reload. Close other Based tabs and reload; if it stays, copy the report under Diagnostics.">
+        <Row label="Storage" hint={nativeStorage() ? "These parts start empty again when Based restarts. Close Based and open it again; if it stays, copy the report under Diagnostics." : "These parts start empty again after a reload. Close other Based tabs and reload; if it stays, copy the report under Diagnostics."}>
           <Value testID="sync-storage-warning">{status.storageWarnings.join(" ")}</Value>
         </Row>
       ) : null}
@@ -392,7 +393,7 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
       </> : null}
       {saved && !denied && /^bdo_/.test(saved.token) && account && !account.manage ? <Row label="Add a device"
         hint={account.configured ? "Sign in on this device first. A connected device can use the workspace, but only a signed-in one can let others in." : "Open Settings, Sync & server on the device you set up first."} /> : null}
-      {keep ? <Row label="Browser storage" hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
+      {keep ? <Row label={nativeStorage() ? "Storage on this device" : "Browser storage"} hint={keep.hint}><Value testID="sync-browser-keep">{keep.value}</Value></Row> : null}
     </Group>
   );
 }
@@ -652,7 +653,8 @@ function UpdatesSection() {
   if (!isTauri()) {
     return (
       <Group>
-        <Row label="Web app" hint="Reload to get the latest version." />
+        {appShellPort() ? <Row label="Based for iPhone" hint="New versions come through TestFlight or the App Store."><Value>{BUILD.version || "Development build"}</Value></Row>
+          : <Row label="Web app" hint="Reload to get the latest version." />}
       </Group>
     );
   }

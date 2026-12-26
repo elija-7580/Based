@@ -71,8 +71,12 @@ function Mirror({ page, own }: { page: string; own: boolean }) {
   return <span ref={mark} hidden data-native-mirror="" {...(view ? { "data-native-page": "panel:" + page } : {})} />;
 }
 
-/** Dialoge und Auswahlen, die iOS als Blatt zeigen kann. Hinweise, Tipps und was ein eigenes Blatt hat, gehören nicht dazu. */
-const SHEET = "dialog[open], .dialog-backdrop > [role=dialog], [data-native-screen] :is(.dbui-popover, .page-talk .based-form, .page-assignment:not(dialog *), [data-native-dialog] .based-form), [popover]:popover-open";
+/**
+ * Dialoge und Auswahlen, die iOS als Blatt zeigen kann. Hinweise, Tipps und was ein eigenes Blatt hat, gehören nicht dazu.
+ * Ein Formular, das am Mac den Platz der Liste nimmt, stünde unsichtbar hinter ihr (Astra, 26.12.2026, F011: „Workflow“ in
+ * Tasks). Nur ein abgelesener Bereich zeigt es selbst.
+ */
+const SHEET = "dialog[open], .dialog-backdrop > [role=dialog], [data-native-screen] :is(.dbui-popover, .page-assignment:not(dialog *), [data-native-dialog] .based-form), [data-native-screen]:not([data-native-screen^='panel:']) .based-form, [popover]:popover-open";
 const NOT_SHEET = "[role=tooltip], .based-toast, .vh-toast, [data-testid=phone-ask-sheet], [data-testid=phone-note], :has(.row-peek-body), :has([data-native-page])";
 /** So heißen die Werkzeuge der Liste, die das Blatt öffnen. */
 const TOOL: Record<string, string> = { "Assign a task": "Assign to agent", Filters: "Filter", Sorts: "Sort", Grouping: "Group" };

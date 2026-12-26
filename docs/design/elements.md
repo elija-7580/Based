@@ -459,6 +459,11 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
 - `data-native-first`: Was auf jemanden wartet, rückt am iPhone an den Anfang der Fläche („Needs you“ in Agents).
 - `data-native-skip`: gehört nur ins Web (Wegzeile, Hinweis auf Tasten). `data-native-web`: Der Bereich bleibt im Web.
 - Ein Dialog, der noch sucht oder lädt, ist schon das Blatt. Die Leisten dahinter dürfen beim Öffnen nicht zucken.
+- Auch ein Formular, das im Web zwischen den Zeilen aufgeht, ist über einem Schirm von iOS ein Blatt. Sonst stünde es
+  unsichtbar hinter der Liste (Astra, 26.12.2026, F011).
+- Texte nennen am iPhone weder Browser noch Neuladen, und was es dort nicht gibt (Installieren, Server auf diesem Rechner),
+  steht nicht in den Einstellungen.
+- Tage nebeneinander: am iPhone höchstens fünf, sieben erst ab 700 px Breite.
 - Ein Dialog des Webs darf in der App nie als Fenster erscheinen (Elijá, 26. 12. 2026: „passt das absolut nicht zum Design“).
   Auch Filter, Sort, Group und „View settings“ einer Datenbank (`.dbui-popover`), Kommentare, „Assign to agent“ und was in
   `data-native-dialog` liegt, sind Blätter; der Schirm darunter bleibt stehen, die Leisten auch.

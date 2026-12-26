@@ -107,7 +107,14 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
   let section: PanelSection | undefined;
   const id = (el: Element) => { const key = idOf(el); pressed.set(key, el as HTMLElement); return key; };
   const open = (el: Element, title?: string): PanelSection => { const made: PanelSection = { id: idOf(el), ...(title ? { title } : {}), items: [] }; view.sections.push(made); section = made; return made; };
-  const put = (item: PanelItem | undefined, el: Element) => { if (item) (section ?? open(el)).items.push(item); };
+  // Zwei Sätze aus einer Zeile hatten dieselbe Kennung, und SwiftUI zeigte den ersten zweimal (Astra, 26.12.2026, F005).
+  const used = new Set<string>();
+  const put = (item: PanelItem | undefined, el: Element) => {
+    if (!item) return;
+    if (item.kind === "words") { const key = item.id; for (let n = 2; used.has(item.id); n++) item.id = `${key}/${n}`; }
+    used.add(item.id);
+    (section ?? open(el)).items.push(item);
+  };
   const words = (text: string, el: Element) => {
     const last = section?.items.at(-1);
     // Die Beschriftung eines Schalters steht schon bei ihm.
@@ -175,7 +182,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
   /** Eine Zeile. `false`: Darin steht mehr als eine Zeile, dann wird sie wie eine Fläche gelesen. */
   const line = (el: Element): boolean => {
     const inside = controls(el), inputs = inside.filter((x) => x.matches("input:not([type=file]), select, textarea, [role=radiogroup], [role=tablist], [role=switch]" + (el.matches(".settings-row") ? ", [aria-haspopup=menu], [role=combobox], .based-quick-trigger" : "")));
-    if (inputs.length) {
+    if (inputs.length && !(el.matches(".settings-row") && inside.length > 1 && !el.querySelector("textarea"))) {
       if (inside.length > 1 || el.querySelector("textarea")) return false;
       const [label = "", ...rest] = textsOf(el, new Set(inside));
       const item = control(inputs[0]!, label || undefined, rest.join(" ") || undefined);
@@ -185,7 +192,9 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     if (el.querySelector("pre, table, .bx2-editor, [role=img]:not(span)")) return false;
     // Mehrere Wege in einer Einstellung stehen einzeln darunter, jeder mit seinem Namen.
     if (el.matches(".settings-row") && inside.length > 1) {
-      const [label = "", ...rest] = textsOf(el, new Set(inside)), key = idOf(el);
+      // Der Name eines Feldes steht am Feld selbst, nicht noch einmal in der Erklärung darüber.
+      const named = inside.flatMap((x) => [...((x as HTMLInputElement).labels ?? [])]);
+      const [label = "", ...rest] = textsOf(el, new Set([...inside, ...named])), key = idOf(el);
       if (label) put({ kind: "row", id: key, label, bold: true, row: { id: key, title: label, ...(rest.length ? { detail: rest.join(" ") } : {}) } }, el);
       for (const x of inside) put(control(x), x);
       return true;

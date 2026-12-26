@@ -61,6 +61,7 @@ struct FormSheet: View {
                 .environment(\.seat, form.id)
                 .contentMargins(.top, 8, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
+                .modifier(FirmHead())
                 .navigationTitle(form.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { buttons(form) }
@@ -734,4 +735,11 @@ struct ShareSheet: UIViewControllerRepresentable {
         return UIActivityViewController(activityItems: [link as Any? ?? text], applicationActivities: nil)
     }
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
+}
+
+/// Since iOS 26 what scrolls shines through below a title. Dark buttons under it make the title unreadable halfway.
+private struct FirmHead: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26, *) { content.scrollEdgeEffectStyle(.hard, for: .top) } else { content }
+    }
 }

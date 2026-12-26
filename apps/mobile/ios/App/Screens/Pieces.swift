@@ -334,6 +334,23 @@ struct EmptyScreen: View {
     var press: () -> Void = {}
     private var shown: (name: String, tone: String)? { symbol == "magnifyingglass" || model.symbol?.hasPrefix("exclamationmark") == true ? nil : figure ?? (model.symbol == "person" ? ("crew", "sky") : nil) }
     var body: some View {
+        Group {
+            // While one searches the keyboard takes the lower half: what was not found is said right below the field.
+            if symbol == "magnifyingglass", model.symbol?.hasPrefix("exclamationmark") != true { plain } else { full }
+        }
+        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+    }
+
+    private var plain: some View {
+        VStack(spacing: 6) {
+            Text(model.title).font(.headline)
+            Text(model.text).font(.subheadline).foregroundStyle(Palette.quiet)
+            if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.font(.body.weight(.medium)).buttonStyle(SoftStyle()).padding(.top, 8) }
+        }
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 16)
+    }
+
+    private var full: some View {
         ContentUnavailableView {
             if let shown {
                 VStack(spacing: 20) {
@@ -352,7 +369,6 @@ struct EmptyScreen: View {
                 .buttonStyle(PressStyle())
             }
         }
-            .listRowBackground(Color.clear).listRowSeparator(.hidden)
     }
 }
 

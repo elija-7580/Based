@@ -70,7 +70,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
     ...(list.locked || choose || drawn.closed ? {} : { create: { label: list.month && one === "page" ? `Add to ${frame.title}` : `New ${one}`, rev: list.entry } }),
     ...(list.month ? { month: { day: list.month.day, today: list.month.today, weekStart: list.month.weekStart, marks: list.month.marks } } : {}), ...(list.axis ? { axis: list.axis } : {}), ...(list.cards ? { cards: list.cards } : {}), ...drawn.model,
     ...(note ? { note: { text: note.text, button: note.label } } : {}),
-    ...(list.empty ? { empty: { ...list.empty, ...(list.searching || !VIEW[list.layout] ? {} : { symbol: VIEW[list.layout]! }) } } : list.count || list.month || choose ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : `Tap + to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),
+    ...(list.empty ? { empty: { ...list.empty, ...(list.searching || !VIEW[list.layout] ? {} : { symbol: VIEW[list.layout]! }) } } : list.count || list.month || choose ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : drawn.closed ? "" : `Tap the pencil to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),
   }, {
     ...rows.on,
     view: list.onView, tool: (id: string, value?: string) => list.tools.find((t) => t.id === id)?.run(value ?? ""), search: list.onSearch,

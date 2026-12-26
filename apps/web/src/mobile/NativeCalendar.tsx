@@ -19,8 +19,11 @@ export const dayNumber = (ms: number) => { const d = new Date(ms); return Date.U
 export const dayStart = (n: number) => { const d = new Date(n * 86_400_000); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime(); };
 
 const LIST_DAYS = 28;
-/** So viele Tage stehen am iPhone nebeneinander, wenn die Einstellung nichts anderes sagt; sieben wären zu schmal. */
-export const nativeColumns = (days: number) => (days >= 2 && days <= 7 ? days : 3);
+/**
+ * So viele Tage stehen nebeneinander, wenn die Einstellung nichts anderes sagt. Sieben gehen nur am iPad: Am iPhone blieben
+ * für zwei Termine zur gleichen Zeit je 22 Punkte, und der Titel zerfiel in Buchstaben (Astra, 26.12.2026, F008).
+ */
+export const nativeColumns = (days: number, wide = innerWidth >= 700) => (days >= 2 && days <= 7 ? Math.min(days, wide ? 7 : 5) : 3);
 /** Was geladen wird. Tag und mehrere Tage: drei Wochen, damit der nächste Tag beim Wischen schon da ist. */
 export function nativeRange(day: number, view: View, first: number, month: { from: number; to: number }, pages: number, searching: boolean) {
   if (searching) return { from: nextDay(day, -30), to: nextDay(day, 180) };
@@ -139,7 +142,7 @@ export function NativeCalendarOptions(p: {
         { kind: "toggle", id: "due", label: "Tasks on their due date", detail: "Overdue tasks move to today until they are done.", on: due },
         ...p.sources.map((s) => ({ kind: "toggle" as const, id: "source:" + s.databaseID, label: s.title, detail: "By “" + s.property + "”", on: pages.includes(s.databaseID) }))] },
       { id: "display", title: "Display", items: [
-        { kind: "pick", id: "days", label: "Several days", value: String(nativeColumns(days)), choices: [2, 3, 4, 5, 7].map((n) => ({ id: String(n), label: n + " days" })) },
+        { kind: "pick", id: "days", label: "Several days", value: String(nativeColumns(days)), choices: [2, 3, 4, 5, ...(innerWidth >= 700 ? [7] : [])].map((n) => ({ id: String(n), label: n + " days" })) },
         { kind: "pick", id: "zoom", label: "Height of an hour", value: String(zoom), choices: [...new Set([...ZOOMS, zoom])].sort((a, b) => a - b).map((z) => ({ id: String(z), label: z === 1 ? "Normal" : Math.round(z * 100) + " %" })) },
         { kind: "pick", id: "from", label: "Working day starts", value: work ? String(work.from) : "off", choices: [{ id: "off", label: "Off" }, ...Array.from({ length: 24 }, (_, h) => ({ id: String(h), label: hour(h) }))] },
         ...(work ? [{ kind: "pick" as const, id: "to", label: "Working day ends", value: String(work.to), choices: Array.from({ length: 24 - work.from }, (_, i) => work.from + 1 + i).map((h) => ({ id: String(h), label: hour(h) })) }] : []),

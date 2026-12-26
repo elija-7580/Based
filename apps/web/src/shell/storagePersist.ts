@@ -21,14 +21,12 @@ export async function resolveKeep(storage: StorageLike | undefined, ask: boolean
 }
 
 /** Zeile in Einstellungen → Sync & server. `undefined`: nichts zeigen (noch unbekannt, oder der Browser kennt es nicht). */
-export function keepRow(state: KeepState, hasServer: boolean): { value: string; hint: string } | undefined {
-  if (state === "kept") return { value: "Protected", hint: "This browser keeps your workspace until you delete it yourself." };
+export function keepRow(state: KeepState, hasServer: boolean, app = false): { value: string; hint: string } | undefined {
+  if (state === "kept") return { value: "Protected", hint: `This ${app ? "device" : "browser"} keeps your workspace until you delete it yourself.` };
   if (state !== "notKept") return undefined;
   return {
     value: "Not protected",
-    hint: hasServer
-      ? "Browsers may clear unused data. Your server keeps a copy."
-      : "Browsers may clear unused data. Connect a server or export an archive.",
+    hint: (app ? "The system may clear unused data. " : "Browsers may clear unused data. ") + (hasServer ? "Your server keeps a copy." : "Connect a server or export an archive."),
   };
 }
 

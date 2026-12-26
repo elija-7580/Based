@@ -628,6 +628,17 @@ final class BasedUITests: XCTestCase {
         show("List")
         XCTAssertTrue(scroll(to: "Print deadline").exists, "The list ends too early")
         photo("58-list")
+        // The search from the grid of hours: the whole word arrives in one field, and nothing else takes its place meanwhile.
+        show("Day")
+        press(any("calendar-search"), "the search")
+        let field = app.textFields["calendar-words"].firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 8), "No search field in the calendar")
+        field.typeText("Layout")
+        pause(1.5)
+        photo("59-search")
+        XCTAssertEqual(field.value as? String, "Layout", "The search lost letters")
+        XCTAssertEqual(app.textFields.matching(identifier: "calendar-words").count, 1, "Two search fields")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Layout review")).firstMatch.waitForExistence(timeout: 8), "The search finds nothing")
     }
 
     /// Mail: the list, a swipe, a conversation with files and an invitation, a mail with its own look, answering and writing.

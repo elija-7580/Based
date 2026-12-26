@@ -151,6 +151,7 @@ struct ScreenSearch: View {
     let prompt: String
     /// Takes the keyboard as soon as it stands there.
     var starts = true
+    var typed: (String) -> Void = { _ in }
     @Environment(\.seat) private var seat
     @State private var words = ""
     @FocusState private var focused: Bool
@@ -163,6 +164,6 @@ struct ScreenSearch: View {
         }
         .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
         .onAppear { focused = starts }
-        .onChange(of: words) { store.act(part, seat: seat, "search", words) }
+        .onChange(of: words) { typed(words); store.act(part, seat: seat, "search", words) }
     }
 }

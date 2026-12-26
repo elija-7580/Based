@@ -555,7 +555,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private func link() {
         let at = field.selectedRange
         guard at.length > 0 else { Haptics.shared.play(.warning); return }
-        let old = style()?.run.link ?? ""
+        let old = style()?.run.link ?? "", words = (field.textStorage.string as NSString).substring(with: at)
         let ask = UIAlertController(title: "Link", message: nil, preferredStyle: .alert)
         ask.addTextField { input in
             input.placeholder = "https://"
@@ -568,6 +568,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         let set = { [weak self] (address: String) in
             guard let self else { return }
             self.field.becomeFirstResponder()
+            // The page may have changed while the question stood there. Other words don't get the link.
+            let text = self.field.textStorage.string as NSString
+            guard at.upperBound <= text.length, text.substring(with: at) == words else { Haptics.shared.play(.error); return }
             self.field.selectedRange = at
             self.edit(["op": "format", "from": at.location, "to": at.upperBound, "key": "link", "value": address.isEmpty ? false as Any : address])
         }
@@ -583,7 +586,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     // MARK: Clipboard
 
-    private static let blocks = "application/x-based-blocks"
+    static let blocks = "application/x-based-blocks"
 
     func copyOut(cut: Bool) {
         let at = field.selectedRange
@@ -596,14 +599,16 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             if let based = copy?["based"] as? String { item[Self.blocks] = Data(based.utf8) }
             UIPasteboard.general.items = [item]
             // Typed or moved on since: something else stands there now. It stays, and is only copied.
-            guard cut, let self, self.field.isEditable, self.field.selectedRange == at else { return }
+            guard cut, copy != nil, let self, self.field.isEditable, self.field.selectedRange == at else { return }
             self.edit(["op": "text", "from": at.location, "to": at.upperBound, "insert": ""])
         }
     }
 
     func pasteIn(plain: Bool) {
         let board = UIPasteboard.general, at = field.selectedRange
-        guard let text = board.string else { return }
+        // A picture or a card alone has no words.
+        guard board.hasStrings || board.contains(pasteboardTypes: [Self.blocks]) else { return }
+        let text = board.string ?? ""
         var edit: [String: Any] = ["op": "paste", "from": at.location, "to": at.upperBound, "text": text]
         if plain { edit["plain"] = true } else {
             if let html = board.data(forPasteboardType: "public.html").flatMap({ String(data: $0, encoding: .utf8) }) { edit["html"] = html }

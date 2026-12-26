@@ -154,6 +154,9 @@ test("„Calendars and display“ und „Share availability“ sind Blätter", a
   await expect.poll(async () => (await form(page))?.title).toBe("Calendars and display");
   await act(page, "form", "set", "days", "2");
   await expect.poll(async () => (await cal(page))?.columns).toBe(2);
+  // Sieben sind am iPhone zu schmal (F008): Das Blatt bietet sie nicht an.
+  const days = (await form(page))!.sections.flatMap((s) => s.items).find((i) => i.id === "days")!;
+  expect(days.choices!.map((c) => c.id)).toEqual(["2", "3", "4", "5"]);
   await act(page, "form", "close");
   await more("Share availability…");
   await expect.poll(async () => (await form(page))?.title).toBe("Share availability");

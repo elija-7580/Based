@@ -157,7 +157,7 @@ struct ComposeSheet: View {
             return
         }
         person(next.key, next.value, true) { fits in
-            if fits { typed[next.key] = ""; send(model) } else { Haptics.shared.play(.error); focus = next.key }
+            if fits { typed[next.key] = PeopleField.rest(of: typed[next.key] ?? "", after: next.value); send(model) } else { Haptics.shared.play(.error); focus = next.key }
         }
     }
 

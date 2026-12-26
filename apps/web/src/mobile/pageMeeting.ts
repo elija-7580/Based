@@ -149,7 +149,7 @@ export class PageMeetings implements cmd.FlatMeetings {
     const again = !!error?.startsWith("Transcription failed") && !!tape?.transcribeNow && !still && tracks && !processing && !here;
     const notes: NativeMeetingNote[] = [
       ...(!here && elsewhere ? [{ text: "Another meeting is recording." }] : []),
-      ...(!here && !tape?.canRecord() ? [{ text: tape ? "Recording isn't available in this browser." : "Recording works in the Based app." }] : []),
+      ...(!here && !tape?.canRecord() ? [{ text: tape ? "Recording isn't available on this device." : "Recording works in the Based app." }] : []),
       ...(here && info.consentNotice !== false ? [{ text: `Let everyone know this conversation is being recorded${tape?.hasTranscriber() ? " and transcribed" : ""}.`, tone: "banner" as const }] : []),
       ...(here && s?.warning ? [{ text: s.warning, tone: "banner" as const }] : []),
       ...(waits ? [{ text: `Recording saved · transcript ${tape?.pendingReason?.() ?? "comes later"}`, ...(tape?.transcribeNow && !still ? { action: { id: "transcribe", label: "Transcribe now" } } : {}) }] : []),

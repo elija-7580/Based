@@ -209,3 +209,26 @@ test("Was auf die Ablage wartet, ist eine Zeile der Inbox", async ({ page }) => 
   expect((await bars(page))!).toMatchObject({ screen: "inbox", covered: false });
   await closed(page);
 });
+
+// Astra, 26.12.2026, F011: „Workflow“ schloss nur das Menü, das Formular stand unsichtbar hinter der Liste.
+test("Workflow der Aufgaben ist ein Blatt über der Liste und speichert", async ({ page }) => {
+  await tasks(page);
+  const open = () => page.evaluate(() => {
+    const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /more/i.test(a.label))!.id;
+    const all = s.basedBars!["menu"]!(id) as { label?: string }[];
+    s.basedBars!["pick"]!(id, all.findIndex((i) => i.label === "Workflow"));
+  });
+  await open();
+  await titled(page, "Workflow");
+  expect((await bars(page))!).toMatchObject({ covered: false, screen: "list:tasks" });
+  await act(page, "form", "pick", (await item(page, "Handled by")).id, 1, "Main agent");
+  const words = await item(page, "Instructions");
+  await act(page, "form", "set", words.id, "Sum up the task");
+  await act(page, "form", "save");
+  await expect.poll(async () => (await sheet(page)) ?? null).toBeNull();
+  await expect.poll(() => names(page)).toHaveLength(4);
+  await open();
+  await titled(page, "Workflow");
+  await expect.poll(async () => (await item(page, "Instructions")).value).toBe("Sum up the task");
+  await closed(page);
+});
