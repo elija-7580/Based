@@ -3,8 +3,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { flushSync } from "react-dom";
+import { registerDraft } from "../../shell/draftGuard.js";
 import { capturePairingFragment } from "../../shell/pairing.js";
-import { syncConfig } from "../../shell/storage.js";
+import { propertyRecordsSetting, syncConfig } from "../../shell/storage.js";
 import { later, mount, settle } from "../../shell/testDom.js";
 import type { ShellState, StoreClient } from "../../worker/client.js";
 import type { SyncConfig } from "../../worker/protocol.js";
@@ -218,4 +219,73 @@ it("converting the columns waits for unsaved changes and is off while the worksp
   expect(reload).not.toHaveBeenCalled();
   written.resolve();
   await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+});
+
+it("a sign-in answered late does not replace a newer one at the same server, and its password is gone", async () => {
+  const login = later<Response>();
+  const all = requests((url) => url.endsWith("/account/v1/login") ? login.promise
+    : url.endsWith("/account/v1") ? Response.json({ configured: true, login: "me@a", session: false, manage: true, tokenRemote: true, recoveryCodes: 9 }) : undefined);
+  saved = { url: "https://a.example", token: "main-token-a" };
+  const page = open("sync", "sync-server");
+  await vi.waitFor(() => expect(page.button("Sign in…")).toBeDefined());
+  page.press("Sign in…");
+  page.type("Password", "secret for a 1");
+  page.press("Sign in");
+  await vi.waitFor(() => expect(all.some((r) => r.url.endsWith("/account/v1/login"))).toBe(true));
+  connectTo({ url: "https://a.example", token: "bdo_newer" });
+  await settle();
+  expect(page.field("Password")).toBeUndefined();
+  login.resolve(Response.json({ token: "bdo_late" }, { status: 201 }));
+  await settle();
+  expect(order).toEqual([]);
+  expect(saved?.token).toBe("bdo_newer");
+});
+
+it("signing in on this device still switches to the new key and closes the dialog", async () => {
+  requests((url) => url.endsWith("/account/v1/login") ? Response.json({ token: "bdo_new" }, { status: 201 })
+    : url.endsWith("/account/v1") ? Response.json({ configured: true, login: "me@a", session: saved?.token === "bdo_new", manage: true, tokenRemote: true, recoveryCodes: 9 }) : undefined);
+  saved = { url: "https://a.example", token: "main-token-a" };
+  const page = open("sync", "sync-server");
+  await vi.waitFor(() => expect(page.button("Sign in…")).toBeDefined());
+  page.press("Sign in…");
+  page.type("Password", "secret for a 1");
+  page.press("Sign in");
+  await vi.waitFor(() => expect(saved?.token).toBe("bdo_new"));
+  await vi.waitFor(() => expect(page.text()).toContain("signed in on this device"));
+  expect(page.field("Password")).toBeUndefined();
+});
+
+it("a first sign-in answered after another window connected leaves that connection and its address alone", async () => {
+  const login = later<Response>();
+  const all = requests((url) => accounts(url) ?? (url.endsWith("/account/v1/login") ? login.promise : undefined));
+  const page = await signInForm();
+  page.type("Email", "me@example.org");
+  page.type("Password", "secret for a 1");
+  page.press("Sign in");
+  await vi.waitFor(() => expect(all.some((r) => r.url.endsWith("/account/v1/login"))).toBe(true));
+  connectTo({ url: "https://b.example", token: "main-token-b" });
+  login.resolve(Response.json({ token: "bdo_a" }, { status: 201 }));
+  await settle();
+  expect(order).toEqual([]);
+  expect(page.field("Server URL")!.value).toBe("https://b.example");
+});
+
+it("converting does not reload over a draft that is still open in another view", async () => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload, hash: "", pathname: "/", href: "http://localhost/" });
+  let dirty = true;
+  const off = registerDraft({ label: "notes.txt", dirty: () => dirty, save: async () => true, discard: () => undefined, active: () => false });
+  try {
+    const set = vi.spyOn(propertyRecordsSetting, "set").mockImplementation(() => undefined);
+    const page = open("sync-advanced", "sync-advanced");
+    page.press("Convert…");
+    page.press("Convert and reload");
+    await vi.waitFor(() => expect(page.text()).toContain("isn't saved yet"));
+    expect(reload).not.toHaveBeenCalled();
+    expect(set).not.toHaveBeenCalled();
+    dirty = false;
+    page.press("Convert…");
+    page.press("Convert and reload");
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce());
+  } finally { off(); }
 });

@@ -96,19 +96,73 @@ it("Plan abbrechen: ist der gefragte weg, läuft der andere weiter", async () =>
   expect(agentsOp).not.toHaveBeenCalledWith(expect.objectContaining({ op: "cancelPlan" }));
 });
 
+const twoAgents = { ...snapshot([]), agents: [{ id: "a", name: "Ada", data: { role: "Writer" } }, { id: "b", name: "Ben", data: { role: "Editor" } }] } as unknown as AgentSnapshot;
+const options = () => [...document.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemradio], [role=option]")];
+const chooseRecipient = async (name: string) => {
+  flushSync(() => host.querySelector<HTMLElement>("[data-testid=team-assign-to] button, button[data-testid=team-assign-to]")!.click());
+  await vi.waitFor(() => expect(options().length).toBeGreaterThan(1));
+  flushSync(() => options().find((o) => o.textContent?.includes(name))!.click());
+};
+const write = (el: HTMLTextAreaElement, value: string) => flushSync(() => {
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, value);
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+});
+
+it("Aufgabe zuweisen: Umstellen von Hand und Abschicken löschen keinen anderen angefangenen Text", async () => {
+  const show = (to: "auto" | { agentID: string }) => render(<TaskAssignment client={client} snap={twoAgents} requested={{ to }} onAssigned={() => {}} ready readOnly={false} onNavigate={() => {}} />);
+  const area = () => host.querySelector("textarea")!;
+  show("auto");
+  write(area(), "For anyone");
+  show({ agentID: "a" });
+  await vi.waitFor(() => expect(area().value).toBe(""));
+  write(area(), "Older, for Ada");
+  show({ agentID: "b" });
+  await vi.waitFor(() => expect(area().value).toBe(""));
+  write(area(), "Newer");
+  await chooseRecipient("Ada");
+  expect(area().value).toBe("Newer");
+  show({ agentID: "b" });
+  await vi.waitFor(() => expect(area().value).toBe(""));
+  show({ agentID: "a" });
+  await vi.waitFor(() => expect(area().value).toBe("Newer"));
+  agentsOp.mockResolvedValueOnce({ status: "created", rowID: "row", run: { ...run("x"), data: { ...run("x").data, title: "Newer" } } });
+  press("Assign task");
+  await vi.waitFor(() => expect(agentsOp).toHaveBeenCalledWith(expect.objectContaining({ op: "delegate", text: "Newer" })));
+  await settle();
+  show({ agentID: "a" });
+  await vi.waitFor(() => expect(area().value).toBe("Older, for Ada"));
+  show("auto");
+  await vi.waitFor(() => expect(area().value).toBe("For anyone"));
+});
+
+it("Aufgabe zuweisen: wechselt der Empfänger, während abgeschickt wird, bleibt dessen Text stehen", async () => {
+  const show = (id: string) => render(<TaskAssignment client={client} snap={twoAgents} requested={{ to: { agentID: id } }} onAssigned={() => {}} ready readOnly={false} onNavigate={() => {}} />);
+  const area = () => host.querySelector("textarea")!;
+  show("b");
+  write(area(), "For Ben");
+  show("a");
+  await vi.waitFor(() => expect(area().value).toBe(""));
+  write(area(), "For Ada");
+  let done: (r: unknown) => void = () => undefined;
+  agentsOp.mockReturnValueOnce(new Promise((r) => { done = r; }));
+  press("Assign task");
+  show("b");
+  await vi.waitFor(() => expect(area().value).toBe("For Ben"));
+  done({ status: "created", rowID: "row", run: { ...run("x"), data: { ...run("x").data, title: "For Ada" } } });
+  await settle();
+  expect(area().value).toBe("For Ben");
+  show("a");
+  await vi.waitFor(() => expect(area().value).toBe(""));
+});
+
 it("Aufgabe zuweisen: nach Wahl von Hand gehört der Text dem neuen Empfänger", async () => {
-  const snap = { ...snapshot([]), agents: [{ id: "a", name: "Ada", data: { role: "Writer" } }, { id: "b", name: "Ben", data: { role: "Editor" } }] } as unknown as AgentSnapshot;
+  const snap = twoAgents;
   const show = (requested: { to: { agentID: string } }) => render(<TaskAssignment client={client} snap={snap} requested={requested} onAssigned={() => {}} ready readOnly={false} onNavigate={() => {}} />);
   const area = () => host.querySelector("textarea")!;
   show({ to: { agentID: "a" } });
   await settle();
-  flushSync(() => host.querySelector<HTMLElement>("[data-testid=team-assign-to] button, button[data-testid=team-assign-to]")!.click());
-  await vi.waitFor(() => expect(document.querySelectorAll("[role=menuitem], [role=menuitemradio], [role=option]").length).toBeGreaterThan(1));
-  flushSync(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem], [role=menuitemradio], [role=option]")].find((o) => o.textContent?.includes("Ben"))!.click());
-  flushSync(() => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(area(), "Only for Ben");
-    area().dispatchEvent(new Event("input", { bubbles: true }));
-  });
+  await chooseRecipient("Ben");
+  write(area(), "Only for Ben");
   show({ to: { agentID: "a" } });
   await vi.waitFor(() => expect(area().value).toBe(""));
   show({ to: { agentID: "b" } });

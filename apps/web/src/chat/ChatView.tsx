@@ -52,7 +52,7 @@ import { AnswerHooksContext, AnswerMarkdown, ChatMessages, usageLine, type Answe
 import { RESEARCH_PREFIX, researchQuestion, type ChatController } from "./controller.js";
 import { sameList, sameLists, useSame, useTranscript } from "./transcript.js";
 import { dismissViewContext, restoreViewContext, subscribeViewContext, viewContextState } from "./viewContext.js";
-import { keptDraft, useKeptDraft } from "./keptDraft.js";
+import { keptDraft, keptEdit, useKeptDraft } from "./keptDraft.js";
 import { CompareDialog } from "./CompareDialog.js";
 import { PrivateActions } from "./PrivateActions.js";
 import { ConnectedDevices } from "./ConnectedDevices.js";
@@ -331,7 +331,25 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
   const [draft, setDraft] = useState("");
   /** Was gerade im Feld steht, auch zwischen zwei Zeichnungen. */
   const typed = useRef("");
-  const onDraft = (text: string) => { typed.current = text; setDraft(text); brain?.setDraft(text); };
+  /** Die Nachricht Nummer `n`, wie sie hier gezeichnet ist (`now`: wie sie jetzt im offenen Chat steht). */
+  const askedAt = (n: number, now = false) => {
+    const asked = (now ? controller.getState() : s).events.filter((e) => e.type === "userMessage")[n - 1] as { text: string; at?: number } | undefined;
+    return asked && { text: asked.text, at: asked.at };
+  };
+  /** Gibt es die Nachricht noch, an der der Knopf oder das offene Menü hing? Sonst träfe ihre Nummer eine fremde. */
+  const held = (n: number) => {
+    const was = askedAt(n), is = askedAt(n, true);
+    if (was && is && controller.getState().chatID === s.chatID && was.at === is.at && was.text === is.text) return true;
+    toast.show("This chat has changed since. Nothing was done.");
+    return false;
+  };
+  /** Die Änderung, die gerade gespeichert wird: was im Feld davon abweicht, kam danach. */
+  const sent = useRef<{ chatID: string | undefined; text: string }>(undefined);
+  const onDraft = (text: string) => {
+    typed.current = text; setDraft(text); brain?.setDraft(text);
+    const n = controller.getState().editing, asked = n !== undefined && controller.getState().chatID === s.chatID ? askedAt(n, true) : undefined;
+    if (asked) keptEdit(s.chatID, asked).write(text === asked.text ? "" : text);
+  };
   // Skills als Vorlagen im Slash-Menü: bei jedem Öffnen frisch aus dem Agent Brain.
   const [skillItems, setSkillItems] = useState<ChatCommand[]>([]);
   const slashOpen = slashQuery(draft) !== undefined;
@@ -363,16 +381,18 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     return !!why;
   };
   const startEdit = (ordinal: number) => {
-    if (blocked()) return;
+    if (blocked() || !held(ordinal)) return;
     const text = controller.edit(ordinal);
     if (text === undefined) return;
+    sent.current = undefined;
     if (s.editing === undefined && typed.current.trim()) keptDraft(s.chatID).write(typed.current);
-    fillComposer(inputID, text);
+    fillComposer(inputID, keptEdit(s.chatID, askedAt(ordinal)!).read() || text);
   };
   // Erst leeren, dann beenden: Danach legt `useKeptDraft` den Text von vorher ins Feld, das darf nichts mehr leeren.
-  const cancelEdit = () => { fillComposer(inputID, ""); controller.cancelEdit(); };
+  const cancelEdit = () => { sent.current = undefined; fillComposer(inputID, ""); controller.cancelEdit(); };
   // Was vor dem Bearbeiten im Feld stand, kommt danach zurück.
-  useKeptDraft(s.chatID, inputID, s.editing !== undefined || s.loading, cli ? "cli" : pane);
+  useKeptDraft(s.chatID, inputID, s.editing !== undefined || s.loading, cli ? "cli" : pane,
+    () => sent.current && sent.current.chatID === s.chatID && typed.current !== sent.current.text ? typed.current.trim() : "");
   const report = (p: Promise<unknown>) => void p.catch((e: unknown) => toast.show(e instanceof Error ? e.message : String(e)));
   const deleteChat = (id: string) => report(controller.remove(id).then(({ step, open }) => {
     if (step) chatDeleted(step, open ? () => void controller.open(id) : undefined, async () => (await controller.remove(id)).step);
@@ -532,7 +552,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     const cmd = parseChatCommand(written);
     const text = cmd?.name === "research" && cmd.arg ? RESEARCH_PREFIX + cmd.arg : written;
     if (parseChatCommand(text)?.name === "schedule") { slash.dismiss(); schedule(text); return false; }
-    if (runCommand(text)) return;
+    const editing = s.editing === undefined ? undefined : askedAt(s.editing);
+    if (runCommand(text)) { if (editing) keptEdit(s.chatID, editing).write(""); return; }
     if (status.state === "readonly") { toast.show("This workspace is read-only."); return false; }
     if (config.needsApproval()) return false;
     if (s.editing !== undefined && s.running) { toast.show("Based is still answering. Send your edit when it’s done."); return false; }
@@ -540,19 +561,28 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     // Eine Recherche läuft immer über das eingestellte Modell, nicht über das je Aufgabe gewählte.
     if (brain && !brain.gate(text, controller.reach(researchQuestion(text) === undefined ? text : undefined))) return false;
     // Eine bearbeitete Nachricht bleibt im Feld, bis die neue Fassung gespeichert ist.
-    if (s.editing !== undefined) return controller.sendEdit(text, brain?.captureSend(text));
+    if (s.editing !== undefined) {
+      sent.current = { chatID: s.chatID, text: written };
+      return controller.sendEdit(text, brain?.captureSend(text)).then(() => { if (editing) keptEdit(s.chatID, editing).write(""); });
+    }
     void controller.send(text, brain?.captureSend(text));
   };
-  /** Das Feld der iPhone-App leert sich sofort: Scheitert das Bearbeiten, kommt der Text zurück. */
+  /** Das Feld der iPhone-App leert sich sofort: Scheitert das Bearbeiten, kommt der Text zurück. Steht dort schon anderes, holt ihn „Edit message“. */
   const submitNative = (text: string): false | void => {
-    const sent = submit(text);
-    if (!(sent instanceof Promise)) return sent;
-    report(sent.catch((e: unknown) => { fillComposer(inputID, text); throw e; }));
+    const editing = s.editing, asked = editing === undefined ? undefined : askedAt(editing);
+    const job = submit(text);
+    if (!(job instanceof Promise)) return job;
+    report(job.catch((e: unknown) => {
+      if (asked) keptEdit(s.chatID, asked).write(text);
+      const now = controller.getState();
+      if (now.chatID === s.chatID && now.editing === editing && !typed.current.trim()) fillComposer(inputID, text);
+      throw e;
+    }));
   };
   const startNew = () => { step({ name: "chat" }); controller.newChat(); setCli(undefined); setPane("chat"); };
   const resumable = !!agents && !ownedByRun && writable;
-  const messageActions: MessageActions = { ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting || !writable, edit: startEdit, rewrite: (n, kind, shown) => report(controller.rewrite(n, kind, shown)),
-    ...(writable ? { fork: (n: number) => report(controller.fork(n)), savePage: (n: number, shown?: string) => report(saveAsPage(n, shown)), ...(brain ? { saveSkill: (n: number, shown?: string) => report(draftSkill(n, shown)) } : {}) } : {}) };
+  const messageActions: MessageActions = { ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting || !writable, edit: startEdit, rewrite: (n, kind, shown) => { if (held(n)) report(controller.rewrite(n, kind, shown)); },
+    ...(writable ? { fork: (n: number) => { if (held(n)) report(controller.fork(n)); }, savePage: (n: number, shown?: string) => { if (held(n)) report(saveAsPage(n, shown)); }, ...(brain ? { saveSkill: (n: number, shown?: string) => { if (held(n)) report(draftSkill(n, shown)); } } : {}) } : {}) };
   const moreItems: BasedMenuItem[] = [
     ...(!cli && pane === "chat" ? [
       { label: "Compare models…", description: "One question, two answers side by side", disabled: s.loading || s.running, onSelect: () => setComparing(true) },
@@ -658,7 +688,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
               <div ref={messages} className="chat-scroll" data-testid="chat-messages">
                 {s.error && !(serverMissing && s.error === modelState.fix && !showSettings) ? <p className="chat-error t-desc" role="alert">{s.error}</p> : null}
                 {s.loading ? <p className="t-meta" role="status">Loading…</p> : (
-                  <ChatMessages client={client} onGrow={settle} title={titleOf} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(key, ok) => controller.answer(key, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
+                  <ChatMessages key={s.chatID ?? ""} client={client} onGrow={settle} title={titleOf} items={t.items} running={s.running} reconnecting={!!s.reconnecting} resumable={resumable} approvals={s.approvals} onAnswer={(key, ok) => controller.answer(key, ok)} onRetry={() => report(controller.retry())} empty={empty} undo={{ results: s.undone, session: s.undoSession, run: (id, token) => void controller.undoTool(id, token) }}
                     actions={messageActions} />
                 )}
               </div>

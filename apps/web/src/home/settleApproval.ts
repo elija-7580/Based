@@ -3,17 +3,21 @@
 //
 // Eine Freigabe beantworten: auf Home, auf der Lauf-Seite, im Eingang und auf dem Telefon derselbe Weg. „Always allow“
 // wird erst zur Regel, wenn die Anfrage noch wartet und beantwortet ist. Vorher blieb die Regel auch dann stehen, wenn ein
-// anderes Gerät die Anfrage inzwischen abgelehnt hatte.
+// anderes Gerät die Anfrage inzwischen abgelehnt hatte. Jede Antwort gilt genau dem Aufruf, der zu lesen war: Manche
+// Modelle vergeben dieselbe Kennung in einem Lauf noch einmal, dann mit anderen Angaben.
+import { canonicalEqual } from "@based/core";
 import type { TasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 
 export type ApprovalAnswer = "allow" | "always" | "deny";
 
 export async function settleApproval(client: Pick<StoreClient, "agents">, agents: Pick<TasksRuntime["agents"], "approve" | "pendingApprovals">,
-  asked: { runID: string; callID: string; tool: string }, answer: ApprovalAnswer, rules: string): Promise<void> {
-  if (answer === "always" && !agents.pendingApprovals.some((a) => a.runID === asked.runID && a.call.id === asked.callID && a.call.name === asked.tool))
-    throw new Error("This request was already answered. Nothing was changed.");
-  agents.approve(asked.runID, asked.callID, answer !== "deny");
+  asked: { runID: string; callID: string; tool: string; /** Die Angaben, die zu lesen waren. */ args?: unknown }, answer: ApprovalAnswer, rules: string): Promise<void> {
+  const gone = () => new Error("This request was already answered. Nothing was changed.");
+  const waiting = agents.pendingApprovals.find((a) => a.runID === asked.runID && a.call.id === asked.callID && a.call.name === asked.tool);
+  if (!waiting) throw gone();
+  if (asked.args !== undefined && !canonicalEqual(waiting.call.arguments, asked.args)) throw new Error("This request has changed. Read it again before you answer.");
+  if (!await agents.approve(asked.runID, asked.callID, answer !== "deny")) throw gone();
   if (answer !== "always") return;
   const before = rules.trim();
   await client.agents({ op: "saveMain", patch: { rules: `${before ? before + "\n" : ""}allow based.${asked.tool}` } })

@@ -220,6 +220,7 @@ const sameMail = (a: MailSeen, b: MailSeen) => a.date === b.date && a.subject ==
 /** Ein Verschieben: welche Nachrichten es waren (mit ihren jetzigen Kennungen) und ob sie gerade am Ziel liegen. */
 interface MovedMail { readonly t: MailThreadSummary; readonly to: string; readonly origin: string; mail: MailMark[]; moved: boolean }
 interface DraftWrite { server: string; key: string; kept: KeptDraft | undefined }
+interface DraftPut { write: DraftWrite; files?: readonly File[] | undefined }
 interface UnreadChange { accountId: string; view: string; delta: number }
 
 const defaultSleep = (ms: number, signal: AbortSignal) => new Promise<void>((resolve) => {
@@ -354,12 +355,14 @@ export class MailStore {
     if (!server || !keeper) return this.keeping;
     const before = this.kept, now = { drafts: this.state.drafts, composing: this.state.composing };
     this.kept = now;
+    const changes: DraftPut[] = [];
     for (const key of new Set([...Object.keys(before.drafts), ...Object.keys(now.drafts), ...[...this.unkept].flatMap((id) => { const w = this.writes.get(id)!; return w.server === server ? [w.key] : []; })])) {
       const old = before.drafts[key], draft = now.drafts[key], open = now.composing === key;
       if (old === draft && (before.composing === key) === open && !this.unkept.has(JSON.stringify([server, key]))) continue;
       const files = draft && old?.files !== draft.files ? draft.files ?? [] : undefined;
-      this.keep(keeper, { server, key, kept: draft && draftHasText(draft) ? { draft, open } : undefined }, files);
+      changes.push({ write: { server, key, kept: draft && draftHasText(draft) ? { draft, open } : undefined }, files });
     }
+    this.keepAll(keeper, changes);
     return this.keeping;
   }
 
@@ -370,21 +373,32 @@ export class MailStore {
   private retries = 0;
   private toldUnkept = false;
 
-  private keep(keeper: DraftKeeper, write: DraftWrite, files?: readonly File[]) {
-    const id = JSON.stringify([write.server, write.key]);
+  /** Was zur selben Stelle gehört (`asideKey`), geht zusammen: sonst wäre der alte Platz überschrieben, bevor der zur Seite gelegte Text sicher ist. */
+  private keepAll(keeper: DraftKeeper, changes: readonly DraftPut[]) {
+    const groups = new Map<string, DraftPut[]>();
+    for (const c of changes) {
+      const at = JSON.stringify([c.write.server, keeper.putAll ? c.write.key.split("\n")[0] : c.write.key]);
+      groups.set(at, [...groups.get(at) ?? [], c]);
+    }
+    for (const group of groups.values()) this.keep(keeper, group[0]!.write.server, group);
+  }
+
+  private keep(keeper: DraftKeeper, server: string, group: readonly DraftPut[]) {
+    const ids = group.map(({ write }) => JSON.stringify([server, write.key]));
     // Nach einem gescheiterten Schreiben fehlen auch die Anhänge: dann alles noch einmal.
-    const whole = this.unkept.has(id);
-    this.writes.set(id, write);
+    const changes = group.map(({ write: { key, kept }, files }, i) => ({ key, kept, files: this.unkept.has(ids[i]!) ? kept?.draft.files ?? [] : files }));
+    const again = ids.filter((id) => this.unkept.has(id)), [only] = changes;
+    group.forEach(({ write }, i) => this.writes.set(ids[i]!, write));
     // Sofort beginnen, nicht hinter dem vorigen Schreiben anstellen: wer gleich danach neu lädt, verlöre sonst den
     // letzten Stand (Fund 22.12.2026). Die Reihenfolge bleibt, weil jeder Aufruf seine Transaktion der Reihe nach öffnet.
-    const put = async () => keeper.put(write.server, write.key, write.kept, whole ? write.kept?.draft.files ?? [] : files);
+    const put = async () => (keeper.putAll && changes.length > 1 ? keeper.putAll(server, changes) : keeper.put(server, only!.key, only!.kept, only!.files));
     const earlier = this.keeping, writing = put().then(() => {
-      if (whole) this.unkept.delete(id);
+      for (const id of again) this.unkept.delete(id);
       if (!this.unkept.size) { clearTimeout(this.retryTimer); this.retryTimer = undefined; this.retries = 0; this.toldUnkept = false; }
     }, (e: unknown) => {
       // Privater Modus: dieses Gerät behält nichts, der Entwurf gilt wie gewollt nur für die Sitzung.
       if (e instanceof DraftsSessionOnly) return;
-      this.unkept.add(id);
+      for (const id of ids) this.unkept.add(id);
       this.retryTimer ??= setTimeout(() => this.keepAgain(keeper), KEEP_AGAIN_MS[Math.min(this.retries, KEEP_AGAIN_MS.length - 1)]);
     });
     this.keeping = earlier.then(() => writing);
@@ -394,7 +408,7 @@ export class MailStore {
   private keepAgain(keeper: DraftKeeper) {
     this.retryTimer = undefined;
     this.retries++;
-    for (const id of [...this.unkept]) this.keep(keeper, this.writes.get(id)!);
+    this.keepAll(keeper, [...this.unkept].map((id) => ({ write: this.writes.get(id)! })));
     void this.keeping.then(() => {
       // Ein Hinweis mit „Undo“ geht vor; dann sagt es der nächste Versuch.
       if (!this.unkept.size || this.retries < 2 || this.toldUnkept || this.state.toast?.undo) return;
@@ -1500,16 +1514,18 @@ export class MailStore {
       if (messageId !== undefined) this.toast("That message has moved or is gone. Choose the message to answer again.", "error");
       return;
     }
+    // Ist das Konto der Nachricht weg, bleibt es im Entwurf stehen: gesendet wird erst, wenn jemand den Absender wählt.
+    const reply = replyDraft(msg, mode, accounts.find((a) => a.id === msg.accountId)?.email ?? "");
     const answers = (d: MailDraft) => {
       if (messageId === undefined) return true;
       const id = d.source?.id ?? d.replyTo ?? d.original?.id;
-      return id === msg.id || (!!d.source && d.source.date === msg.date && !thread.messages.some((m) => m.id === id));
+      // Verschoben und mit neuer Kennung: dieselbe Zeit reicht nicht, auch Absender und Wortlaut (das Zitat) müssen stimmen.
+      return id === msg.id || (!!d.source && d.source.date === msg.date && d.initial === reply.text && !thread.messages.some((m) => m.id === id));
     };
     const now = drafts[thread.id];
     if (now?.mode === mode && answers(now) && composing === thread.id) { this.set({ sendError: undefined }); return; }
     this.show(thread.id, (d) => d.mode === mode && answers(d), () => {
-      // Ist das Konto der Nachricht weg, bleibt es im Entwurf stehen: gesendet wird erst, wenn jemand den Absender wählt.
-      const d = replyDraft(msg, mode, accounts.find((a) => a.id === msg.accountId)?.email ?? "");
+      const d = reply;
       const original = mode === "forward" ? msg.attachments.filter(f => !f.inline) : [];
       const head: DraftHead = { accountId: msg.accountId, to: addressText(d.to), cc: addressText(d.cc ?? []), bcc: "", subject: d.subject };
       return { mode, ...head, base: head, source: { id: msg.id, date: msg.date }, ...(original.length ? { original: { id: msg.id, files: original } } : {}), showCc: (d.cc ?? []).length > 0, text: d.text, initial: d.text, ...(d.replyTo ? { replyTo: d.replyTo } : {}) };
@@ -1636,10 +1652,11 @@ export class MailStore {
       // Inzwischen wieder an diesem Server: dann gilt, was hier offen ist.
       await this.draftsReady();
       if (this.keptFor !== scope) {
-        // Der jüngste Stand gilt, auch wenn er nicht auf das Gerät kam.
+        // Der jüngste Stand gilt, auch wenn er nicht auf das Gerät kam. Was dort ankam, zählt so, wie es jetzt dort steht:
+        // ein anderes Fenster kann inzwischen weitergeschrieben haben.
         const now = new Map(Object.entries(stored).map(([key, k]) => [key, k.draft as MailDraft | undefined]));
-        for (const w of this.writes.values()) if (w.server === scope) now.set(w.key, w.kept?.draft);
-        for (const [key, d] of now) if (sameDraft(d, draft)) this.keep(keeper, { server: scope, key, kept: undefined });
+        for (const id of this.unkept) { const w = this.writes.get(id)!; if (w.server === scope) now.set(w.key, w.kept?.draft); }
+        this.keepAll(keeper, [...now].filter(([, d]) => sameDraft(d, draft)).map(([key]) => ({ write: { server: scope, key, kept: undefined } })));
         return;
       }
     }
@@ -1983,9 +2000,16 @@ const badAddress = (d: MailDraft) => { const bad = LINES.flatMap((k) => invalidA
 /** Geht genau das hinaus, was im Entwurf steht? */
 const sameEnvelope = (d: MailDraft, input: MailSendInput) => input.accountId === d.accountId && input.subject.trim() === d.subject.trim() && (input.replyTo ?? "") === (d.replyTo ?? "")
   && LINES.every((k) => (input[k] ?? []).map((a) => a.address.toLowerCase()).join(",") === parseAddressList(d[k]).map((a) => a.address.toLowerCase()).join(","));
-/** Derselbe Stand, auch nach dem Weg über die IndexedDB (Anhänge zählen mit Name und Größe). */
-const fileList = (d: MailDraft) => JSON.stringify([(d.files ?? []).map((f) => [f.name, f.size]), d.included ?? []]);
-const sameDraft = (a: MailDraft | undefined, b: MailDraft) => !!a && a.uid === b.uid && fileList(a) === fileList(b) && (["accountId", "to", "cc", "bcc", "subject", "text", "html"] as const).every((k) => a[k] === b[k]);
+/**
+ * Derselbe Stand, auch nach dem Weg über die IndexedDB: jede Angabe zählt, sonst verschwände ein Entwurf, an dem noch
+ * jemand etwas geändert hat. Nur ob Cc aufgeklappt ist, sagt nichts über die Mail.
+ */
+const contentOf = (d: MailDraft): Record<string, unknown> => ({ ...d, showCc: undefined, files: d.files?.length ? d.files.map((f) => [f.name, f.size, f.type, f.lastModified]) : undefined, included: d.included?.length ? d.included : undefined });
+function sameDraft(a: MailDraft | undefined, b: MailDraft): boolean {
+  if (!a) return false;
+  const x = contentOf(a), y = contentOf(b);
+  return [...new Set([...Object.keys(x), ...Object.keys(y)])].every((k) => JSON.stringify(x[k]) === JSON.stringify(y[k]));
+}
 
 let shared: MailStore | undefined;
 export const mailStore = (): MailStore => (shared ??= new MailStore());

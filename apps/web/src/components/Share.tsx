@@ -14,7 +14,7 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
-import { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, publishedLink, shareErrorMessage, shareURL, type PageAccess, type ShareRole } from "@based/sync";
+import { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, ShareAPIError, publishedLink, shareErrorMessage, shareURL, type PageAccess, type ShareLinkInfo, type ShareRole } from "@based/sync";
 import { BasedButton, BasedCheck, BasedDialog, BasedField, BasedHints, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Route } from "../shell/router.js";
@@ -100,8 +100,9 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
   const whoRef = useRef<HTMLInputElement>(null);
 
   const loads = useRef(0);
-  const load = useCallback(async () => {
-    if (!api) return;
+  /** `false`: der Stand ließ sich nicht lesen, das Panel zeigt noch den vorigen. */
+  const load = useCallback(async (): Promise<boolean> => {
+    if (!api) return true;
     const run = ++loads.current;
     setError(undefined);
     try {
@@ -112,12 +113,14 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
         const p = await secretVault().getSecret(linkSecretName(l.id)).catch(() => undefined);
         if (p) known[l.id] = p;
       }
-      if (run !== loads.current) return;
+      if (run !== loads.current) return true;
       // Zusammen: Ein Zugriff ohne seine Geheimnisse sähe aus, als hätte dieses Gerät den Link nicht.
       setAccess(a);
       setPaths(known);
+      return true;
     } catch (e) {
       if (run === loads.current) setError(shareErrorMessage(e));
+      return false;
     }
   }, [api, pageID]);
   useEffect(() => void load(), [load]);
@@ -145,7 +148,10 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
       await f();
       await load();
     } catch (e) {
-      setError(shareErrorMessage(e));
+      // Ein Teil kann schon geschehen sein: erst den wahren Stand holen, dann sagen, was nicht ging.
+      const read = await load();
+      setStatus(undefined);
+      setError(shareErrorMessage(e) + (read ? "" : " Part of the change may have been made. Try again to see who has access now."));
     } finally {
       setBusy(false);
     }
@@ -180,12 +186,20 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
 
   const server = config.url;
   const full = (path: string) => shareURL(publicURL ?? server, path);
-  /** Neuer Link: Geheimnis merken (der Server zeigt es nur jetzt) und die volle URL zurück. */
-  const create = async (kind: "access" | "invite", role: ShareRole, opts: { label?: string; uses?: number } = {}): Promise<string> => {
+  /** Neuer Link: Geheimnis merken (der Server zeigt es nur jetzt), die volle URL und die Kennung zurück. */
+  const make = async (kind: "access" | "invite", role: ShareRole, opts: { label?: string; uses?: number } = {}): Promise<{ id: string; url: string }> => {
     const l = await api.createLink(pageID, kind, role, opts);
     if (!l.path) throw new Error("The server didn't return a link.");
     await secretVault().setSecret(linkSecretName(l.id), l.path).catch(() => undefined);
-    return full(l.path);
+    return { id: l.id, url: full(l.path) };
+  };
+  const create = async (...a: Parameters<typeof make>) => (await make(...a)).url;
+
+  /** Alle widerrufen, auch wenn einer scheitert: so wenig wie möglich bleibt offen. Ein unbekannter Link (404) ist schon weg. */
+  const revokeAll = async (links: readonly ShareLinkInfo[]) => {
+    const failed: unknown[] = [];
+    for (const l of links) await api.revoke(l.id).catch((e: unknown) => { if (!(e instanceof ShareAPIError && e.status === 404)) failed.push(e); });
+    if (failed.length) throw failed[0];
   };
 
   const general = generalAccess(access);
@@ -220,24 +234,30 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
   /**
    * Jeder mit dem Link. Nur die Rolle ändern lässt den Link bestehen (wer ihn schon hat, behält ihn, wie bei Notion
    * oder Google Docs); ältere Server kennen das nicht, dort ersetzt ein neuer Link die alten, sobald es ihn gibt.
+   * Lassen sich die alten dann nicht widerrufen, geht der neue wieder weg. Gemeldet wird nur, was für alle Links gilt.
    * Ein-/Ausschalten legt einen Link an oder widerruft alle.
    */
   const setGeneral = (role: ShareRole | null) => void act(async () => {
     // Frisch gefragt: Ein anderes Gerät kann inzwischen einen eigenen Link angelegt haben, auch der gehört dazu.
     const own = ownAccessLinks(await api.access(pageID));
     // Mehrere Links gibt es, wenn verschiedene Geräte kopiert haben: „jeder mit dem Link“ meint sie alle.
-    let changed = false;
-    if (role) for (const l of own) if (await changeLinkRole({ url: server, token: token ?? "" }, l.id, role)) changed = true;
-    if (role && changed) {
-      const path = own.map((l) => paths[l.id]).find(Boolean);
+    const changed: ShareLinkInfo[] = [];
+    if (role) for (const l of own) if (await changeLinkRole({ url: server, token: token ?? "" }, l.id, role)) changed.push(l);
+    if (role && changed.length) {
+      // Einer von mehreren nahm die Rolle nicht an (abgelaufen, gerade widerrufen): mit der alten bleibt er nicht stehen.
+      await revokeAll(own.filter((l) => !changed.includes(l)));
+      const path = changed.map((l) => paths[l.id]).find(Boolean);
       const copied = path ? await copy(full(path)) : false;
       setStatus(`Anyone with the link ${SHARE_ROLE_LABEL[role].toLowerCase()} now. The link stays the same${copied ? " and is copied" : ""}.`);
       return;
     }
-    const link = role ? await create("access", role) : undefined;
-    for (const l of own) await api.revoke(l.id);
-    if (role && link) {
-      setStatus((await copy(link)) ? `Link copied. Anyone with it ${SHARE_ROLE_LABEL[role].toLowerCase()}.` : undefined);
+    const made = role ? await make("access", role) : undefined;
+    try { await revokeAll(own); } catch (e) {
+      if (made) await api.revoke(made.id).catch(() => undefined);
+      throw e;
+    }
+    if (role && made) {
+      setStatus((await copy(made.url)) ? `Link copied. Anyone with it ${SHARE_ROLE_LABEL[role].toLowerCase()}.` : undefined);
     } else setStatus("Only invited people can open this page now. Old links stop working.");
   });
 

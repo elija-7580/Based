@@ -2,7 +2,7 @@
 // Store-Transaktion (setValue/setRelation/addOption); Text wird beim Schließen übernommen (wie Notion).
 import { BasedField } from "@based/ui/astryx";
 import { DateCalendar, DateField, TimeField, type CalendarKeys } from "@based/ui/native";
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal, flushSync } from "react-dom";
 import {
   addOption, insertMention, isTaskTracker, pv, startsMention, rowsOf, setRelation, setValue, titleOf, valueCase,
@@ -38,6 +38,11 @@ export interface CellFieldProps extends CellEditorProps {
   mayWrite: () => boolean;
 }
 
+const storeKeys = new WeakMap<object, number>();
+let lastStoreKey = 0;
+/** Kennung des Stores für `key`: ein zweiter Store (anderer Workspace, neu geladen) kann dieselben Zeilen führen. */
+const storeKey = (store: object) => storeKeys.get(store) ?? (storeKeys.set(store, ++lastStoreKey), lastStoreKey);
+
 export function CellEditor(props: CellEditorProps) {
   const { store, db, locked } = useDB();
   const { row, prop, onClose } = props;
@@ -53,7 +58,7 @@ export function CellEditor(props: CellEditorProps) {
   useEffect(() => { if (!open) onClose(); }, [open]);
   if (!open) return null;
   // Ein Entwurf gehört zu einer Zelle: andere Zeile oder anderes Feld an derselben Stelle heißt neu anfangen.
-  const key = `${row.id}:${prop.id}`;
+  const key = `${storeKey(store)}:${db.id}:${row.id}:${prop.id}`;
   const p = { ...props, mayWrite };
   switch (prop.type) {
     case "title": case "text": case "number": case "url": case "email": case "phone": return <TextEditor key={key} {...p} />;
@@ -133,10 +138,15 @@ function TextEditor({ row, prop, anchor, onClose, onCommitNext, onTab, initialTe
     return true;
   };
   // Verschwindet das Feld, ohne geschlossen zu werden (Vor/Zurück im Peek, Ansichtswechsel), kommt der Text noch in seine Zelle.
+  // Als Layout-Effekt: Tabelle und Peek räumen eine leere neue Aufgabe in einem gewöhnlichen Effekt weg (logic/draftRow.ts),
+  // und beim Abbau räumt React die Eltern vor den Kindern auf. Der Text muss vorher in der Zeile stehen.
   const typed = useRef(false);
   const commitNow = useRef(commit);
   commitNow.current = commit;
-  useEffect(() => () => { if (typed.current && !store.isReadOnly) commitNow.current(); }, [store]);
+  useLayoutEffect(() => {
+    done.current = false;
+    return () => { if (typed.current && !store.isReadOnly) commitNow.current(); };
+  }, [store]);
   /** Eine neue Aufgabe ohne Namen und ohne Angaben bleibt nicht stehen (logic/draftRow.ts). */
   const leave = () => { if (prop.type === "title") dropDraft(store, row.id); };
   const multiline = prop.type === "text";

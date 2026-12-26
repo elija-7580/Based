@@ -38,7 +38,7 @@ export function RunApproval({ client, snap, run, approval, agents, onNavigate, o
         onAnswer={async (choice) => {
           if (choice === "always" && !canRemember) throw new Error("Only a one-time approval is available.");
           try {
-            await settleApproval(client, agents, { runID: run.id, callID: approval.callID, tool: approval.name }, choice, rules);
+            await settleApproval(client, agents, { runID: run.id, callID: approval.callID, tool: approval.name, args: approval.input }, choice, rules);
           } catch (e) {
             onError(e instanceof Error ? e.message : String(e));
             throw e;

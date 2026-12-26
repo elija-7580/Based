@@ -96,8 +96,11 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
         if (!status) return;
       }
       const server = source === "computer" ? await serverAccess() : undefined;
+      const before = source === "computer" ? undefined : await cloudAccount(client, source);
       const page = source === "computer" ? await listComputer(folder, server) : await listCloudFiles(client, source, folder);
       const account = source === "computer" ? undefined : await cloudAccount(client, source);
+      // Umgemeldet, während die Liste kam: dann ist offen, wessen Ordner das ist.
+      if (before && before !== account) throw new Error("The connected account changed. Refresh to see its files.");
       if (alive) { setOrigin({ ...(account ? { account } : {}), ...(server ? { server } : {}) }); setDirectory(page); }
     };
     void load().catch((e: unknown) => { if (alive) setError(problem(e)); }).finally(() => { if (alive) setLoading(false); });
@@ -111,7 +114,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
     finally { setBusy(false); }
   };
   const importCopy = async (entry: CloudEntry) => {
-    const file = source === "computer" ? await readComputer(entry) : await readCloudFile(client, source, entry);
+    const file = source === "computer" ? await readComputer(entry, origin.server) : await readCloudFile(client, source, entry, { account: origin.account ?? "" });
     const asset = await client.assetPut(file.name, await file.arrayBuffer(), file.type || undefined);
     const item = await client.drive<{ id: string }>({ op: "addFile", asset: { ...asset } });
     onNavigate({ name: "drive", file: item.id });
@@ -157,7 +160,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
           onClick={() => void act(async () => { await shareKDrive(); retry(); })} />}
         <BasedButton label="Disconnect" variant="ghost" disabled={busy} onClick={() => {
           if (account.server) setLeaving(true);
-          else void act(async () => { await disconnectKDrive(); retry(); });
+          else void act(async () => { await disconnectKDrive(false); retry(); });
         }} />
       </>}
       {computer && !folder && writable && !!directory?.entries.length && <ComputerAccessPanel client={client} />}
@@ -205,7 +208,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
       </BasedShowMore>
     </div>
     {directory?.more && source !== "computer" && <BasedButton label="Load more" disabled={busy} onClick={() => void act(async () => {
-      const page = await listCloudFiles(client, source, folder, directory.more);
+      const page = await listCloudFiles(client, source, folder, directory.more, { account: origin.account ?? "" });
       setDirectory({ entries: [...directory.entries, ...page.entries], more: page.more });
     })} />}
     {directory?.truncated && <p className="t-desc">Only the first 1,000 entries are available. Open a smaller folder to see more.</p>}
@@ -214,7 +217,7 @@ function CloudFolder({ client, state, source, route, onNavigate, google, open, i
       actionLabel="Save copy" danger={false} busy={busy} onConfirm={() => confirm && act(confirm.run)} />
     <BasedConfirm open={leaving} onClose={() => setLeaving(false)} title="Disconnect kDrive?"
       description="This removes the sign-in on all your devices and for your agents. Your files stay in kDrive."
-      actionLabel="Disconnect" busy={busy} onConfirm={() => act(async () => { await disconnectKDrive(); retry(); })} />
+      actionLabel="Disconnect" busy={busy} onConfirm={() => act(async () => { await disconnectKDrive(true); retry(); })} />
   </>;
 }
 

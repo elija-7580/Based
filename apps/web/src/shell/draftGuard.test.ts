@@ -77,6 +77,16 @@ describe("confirmLeave", () => {
     expect([n, a.saved, b.saved, b.discarded]).toEqual([2, 1, 0, 0]);
   });
 
+  it("ein Entwurf, der erst während der Rückfrage entsteht, wird auch gefragt", async () => {
+    const [a, b] = [owner({ label: "a" }), owner({ label: "b" })];
+    const offs = [registerDraft(a)];
+    off = () => offs.forEach((f) => f());
+    const asked: string[] = [];
+    const ask = async (text: string) => { asked.push(text); if (asked.length === 1) { offs.push(registerDraft(b)); return "ok" as const; } return "cancel" as const; };
+    expect(await confirmLeave(undefined, ask)).toBe(false);
+    expect([asked.length, a.saved, b.discarded]).toEqual([2, 1, 0]);
+  });
+
   it("nur der Entwurf der aktiven Hälfte zählt", () => {
     off = registerDraft(owner({ active: () => false }));
     expect(dirtyDraft()).toBeUndefined();
@@ -284,6 +294,21 @@ describe("Tabs und Hälften mit Entwurf", () => {
     h.activate(right); // während noch gespeichert wird
     await g.answer(true);
     expect(h.split).toMatchObject({ left: { route: page("a") }, right: { route: page("b") }, active: "right" });
+  });
+
+  it("zeigt die andere Hälfte bei der Antwort längst etwas anderes, bleibt sie, wie sie ist", async () => {
+    const { h, g, left, right } = split();
+    g.dirty.add(right);
+    for (const way of [() => h.openBeside(page("c")), () => h.close(right)]) {
+      way(); // fragt, dann wird gespeichert
+      g.dirty.clear();
+      h.activate(right);
+      h.navigate(page("d" + g.asked));
+      h.activate(left);
+      g.dirty.add(right); // ein neuer Entwurf in der neuen Ansicht
+      await g.answer(true);
+      expect(h.split).toMatchObject({ left: { route: page("a") }, right: { id: right, route: page("d" + g.asked) }, active: "left" });
+    }
   });
 
   it("ein Entwurf mit Tab zählt für seinen Tab, nicht für die aktive Hälfte", async () => {

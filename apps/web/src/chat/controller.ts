@@ -3,11 +3,11 @@
 // während einer laufenden Antwort ein (PromptQueue), speichert den laufenden Turn gedrosselt als Records (BSD-77)
 // und fragt bei Schreib-Werkzeugen nach Freigabe (Permission-Pille). Ohne DOM, damit es in Vitest läuft.
 import {
-  chatTitleFrom, combineToolHosts, foldTranscript, hasStrayPlaceholder, historyFromEvents, PlanRecorder, PromptQueue, RedactingEngine, RedactingProvider, runPlan, runTurn,
+  chatTitleFrom, combineToolHosts, compactEvents, foldTranscript, hasStrayPlaceholder, historyFromEvents, parseChatEvents, PlanRecorder, PromptQueue, RedactingEngine, RedactingProvider, runPlan, runTurn,
   type PlannedStep, type RuleEffect,
   type AIProvider, type AnswerVariant, type ChatEngine, type ChatEvent, type ChatEventOf, type ChatInfo, type ChatMessage, type PermissionMode, type QueuedPrompt, type Redactor, type RunningTurn, type StoredChatEvent, type ToolCall, type ToolHost, type ToolPolicy,
 } from "@based/brain";
-import type { JSONValue } from "@based/core";
+import { canonicalEqual, type JSONValue } from "@based/core";
 import { runResearch, type ResearchOptions, type WebApi } from "@based/brain/research";
 import type { ChatLoaded, ToolCatalog } from "../worker/chat.js";
 import { artifactPrompt } from "./artifacts.js";
@@ -176,6 +176,8 @@ interface Slot {
   opening?: Promise<unknown>;
   /** Was im Chat steht, aber nicht gespeichert werden konnte, und ab welcher Stelle es gehört (`undefined`: ans Ende). */
   unsaved?: { base: number | undefined; events: StoredChatEvent[] } | undefined;
+  /** Hängt Ereignisse an den laufenden Turn: Er schreibt seinen Teil bei jedem Speichern neu, was daneben stünde, ginge verloren. `false`: Er nimmt nichts an. */
+  add?: ((events: readonly StoredChatEvent[]) => Promise<boolean>) | undefined;
   /** So viele Schritte schreiben gerade ohne laufende Antwort in den Chat (Bearbeiten, Zusammenfassen, Plan). */
   held: number;
 }
@@ -226,6 +228,20 @@ export interface MaskRequest { text?: string; redacted?: boolean; choice?: SendC
 
 /** Für diese Nachricht ist Schwärzen gewählt, und noch ist nichts geschwärzt: So gilt die Wahl auch nach einem Fehler oder Neustart. */
 const redactionChosen = (): StoredChatEvent => ({ type: "redaction", count: 0, kinds: {} });
+
+/** Entstehen nur beim Streamen und verschwinden beim Verdichten; daneben schreibt sie niemand. */
+const PASSING = new Set(["textDelta", "thinkingDelta", "toolStart", "toolInputDelta", "permissionRequest"]);
+
+/**
+ * Ist `saved` ein früherer Stand des Turns `turn`? Dieselbe Frage, und nichts darin, was nicht von diesem Turn kommt:
+ * Eine Zusammenfassung oder eine Entscheidung von einem anderen Gerät darf beim Nachholen nicht verschwinden.
+ */
+const earlierSave = (saved: readonly StoredChatEvent[], turn: readonly StoredChatEvent[]): boolean => {
+  const asked = turn[0], kept = saved[0];
+  if (asked?.type !== "userMessage" || kept?.type !== "userMessage" || asked.at !== kept.at || asked.text !== kept.text) return false;
+  const own = parseChatEvents(JSON.parse(JSON.stringify(compactEvents(turn))));
+  return saved.every((e) => PASSING.has(e.type) || (e.type === "redaction" && e.count === 0) || own.some((x) => canonicalEqual(x, e)));
+};
 
 const wasRedacted = (events: readonly StoredChatEvent[]): boolean => events.some((e) => e.type === "redaction");
 
@@ -530,10 +546,8 @@ export class ChatController {
       const left = slot.unsaved, id = slot.chatID;
       if (!left || !id) return;
       const now = (await this.o.backend.chatLoad(id)).events;
-      const asked = left.events[0], kept = left.base === undefined ? undefined : now[left.base];
-      // Ein Anfang davon kann schon gespeichert sein, auch wenn die Antwort des Workers ausblieb.
-      const begun = kept?.type === "userMessage" && asked?.type === "userMessage" && kept.at === asked.at && !now.slice(left.base! + 1).some((e) => e.type === "userMessage");
-      const same = left.base !== undefined && (begun || now.length === this.stored.get(id));
+      // Ein Anfang davon kann schon gespeichert sein, auch wenn die Antwort des Workers ausblieb. Ersetzt wird nur der.
+      const same = left.base !== undefined && (now.length === left.base ? this.stored.get(id) === left.base : earlierSave(now.slice(left.base), left.events));
       const r = await this.o.backend.chatSave(id, same ? left.base! : now.length, left.events, undefined, now.length);
       this.stored.set(id, r.events);
       slot.unsaved = undefined;
@@ -934,6 +948,8 @@ export class ChatController {
   async appendEvents(events: StoredChatEvent[], slot = this.slot): Promise<void> {
     const id = slot.chatID;
     if (!id || events.length === 0) return;
+    // Endet der Turn inzwischen, nimmt er nichts mehr an; der nächste läuft vielleicht schon.
+    while (slot.add) if (await slot.add(events)) return;
     await this.flush(slot);
     const base = this.stored.get(id) ?? (await this.o.backend.chatLoad(id)).events.length;
     const r = await this.o.backend.chatSave(id, base, events, undefined, base);
@@ -947,7 +963,7 @@ export class ChatController {
 
   private startTurn(slot: Slot, req: TurnRequest): RunningTurn {
     const abort = new AbortController();
-    const done = this.runTurn(slot, req, abort.signal).catch((e: unknown) => this.patch(slot, { error: message(e) }));
+    const done = this.runTurn(slot, req, abort.signal).catch((e: unknown) => this.patch(slot, { error: message(e) })).finally(() => { slot.add = undefined; });
     return {
       done,
       cancel: () => {
@@ -998,6 +1014,8 @@ export class ChatController {
       return;
     }
     const before = slot.events;
+    /** Kam während der Antwort dazu (eine Merkhilfe angenommen); steht dahinter. */
+    const late: StoredChatEvent[] = [];
     /** Die Wahl zu schwärzen steht nur da, bis der Turn selbst sagt, was geschwärzt wurde, oder ohne Fund gelungen ist. */
     const settleChosen = (done: readonly StoredChatEvent[]) => {
       const at = chosen ? turn.indexOf(chosen) : -1;
@@ -1008,7 +1026,7 @@ export class ChatController {
     const show = () => {
       if (soon) clearTimeout(soon);
       soon = undefined;
-      this.patch(slot, { events: [...prior, ...turn], error: undefined });
+      this.patch(slot, { events: [...prior, ...turn, ...late], error: undefined });
     };
     // Jedes Textstück zeichnet die ganze Antwort neu. Kommen viele auf einmal (nach einer Unterbrechung), stand die App
     // in Safari sekundenlang: Stücke werden deshalb gesammelt gezeigt (24.12.2026).
@@ -1018,7 +1036,7 @@ export class ChatController {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let lastProblem: unknown;
     const save = () => {
-      const snapshot = [...turn];
+      const snapshot = [...turn, ...late];
       this.saving = this.saving.then(async () => {
         const r = await this.o.backend.chatSave(id, start, snapshot, undefined, this.stored.get(id));
         this.stored.set(id, r.events);
@@ -1039,9 +1057,28 @@ export class ChatController {
         void save();
       }, this.saveEveryMs);
     };
+    let began: (ok: boolean) => void = () => undefined;
+    const begun = new Promise<boolean>((r) => { began = r; });
+    const add = async (events: readonly StoredChatEvent[]) => {
+      if (!await begun || slot.add !== add) return false;
+      late.push(...events);
+      show();
+      await save();
+      return true;
+    };
+    slot.add = add;
     await save();
     if (req.replaces) {
+      // Nur die Antwort des Workers blieb aus: Die neue Fassung steht schon im Speicher, die alte gibt es nicht mehr.
+      if (slot.unsaved) await this.o.backend.chatLoad(id).then(({ events }) => {
+        if (!earlierSave(events.slice(start), turn)) return;
+        this.stored.set(id, events.length);
+        slot.unsaved = undefined;
+        this.patch(slot, { error: undefined });
+      }, () => undefined);
       if (slot.unsaved) {
+        slot.add = undefined;
+        began(false);
         // Der gespeicherte Verlauf ist unberührt: Er steht wieder da, und ans Modell ging nichts.
         slot.unsaved = undefined;
         this.patch(slot, { events: before, error: undefined });
@@ -1053,6 +1090,7 @@ export class ChatController {
       this.o.config?.resetSessions(id);
       req.replaces.saved();
     }
+    began(true);
     const redacted = req.redacted || wasRedacted(prior);
 
     const question = req.modelPrompt === undefined ? researchQuestion(text) : undefined;
@@ -1161,6 +1199,7 @@ export class ChatController {
     timer = undefined;
     show();
     await save();
+    slot.add = undefined;
     if (engine) this.o.onTurnEnd?.({ chatID: id, prompt: text, events: turn });
     if (plan.steps.length > 0) this.patch(slot, { plan: { chatID: id, steps: plan.steps } });
     if (engine && !signal.aborted && !prior.some((e) => e.type === "userMessage")) void this.nameChat(id, text, turn, choice, prep).catch(() => undefined);

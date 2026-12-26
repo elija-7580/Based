@@ -46,3 +46,22 @@ it("puts the text back into the field once editing ended, sent or cancelled", as
     expect(keptDraft("c").read()).toBe("");
   } finally { root.unmount(); host.remove(); }
 });
+
+it("keeps what was typed while the edit was being saved", async () => {
+  const host = document.body.appendChild(document.createElement("main")), root = createRoot(host);
+  let editing = true, typed = "";
+  const View = () => {
+    useKeptDraft("d", "field-d", editing, "chat", () => typed);
+    return <Composer inputID="field-d" draftKey="d" showDetails={false} onSubmit={() => undefined} />;
+  };
+  try {
+    flushSync(() => root.render(<View />));
+    keptDraft("d").write("half a thought");
+    typed = "one more thing";
+    flushSync(() => fillComposer("field-d", typed));
+    editing = false;
+    flushSync(() => root.render(<View />));
+    await vi.waitFor(() => expect(host.querySelector("textarea")!.value).toBe("half a thought\n\none more thing"));
+    expect(keptDraft("d").read()).toBe("");
+  } finally { root.unmount(); host.remove(); }
+});

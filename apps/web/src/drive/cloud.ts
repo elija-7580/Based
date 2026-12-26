@@ -36,10 +36,16 @@ async function serverKDrive(): Promise<SharedKDrive | undefined> {
 }
 const KDRIVE_OFF = "kDrive access is disabled for this agent.";
 async function kDrive(scope: StorageScope): Promise<KDriveAccount | "server"> {
+  // An ein Konto gebunden: den Server jetzt fragen, denn ein anderes Gerät kann dort inzwischen ein anderes hinterlegt haben.
+  if (scope.account !== undefined) await sharedAccounts().refresh(true);
   const there = await serverKDrive();
   const account = there ? undefined : await deviceKDrive();
   if (!there && !account) throw new Error("Connect Infomaniak kDrive first.");
   if (scope.agent || scope.project || (scope.chat && !(there ? there.chat : account!.allowChat))) throw new Error(KDRIVE_OFF);
+  if (scope.account !== undefined) {
+    if (there && sharedAccounts().getState().unreachable) throw new Error("Your Based server could not be reached. Try again.");
+    if (scope.account !== kDriveKey((there ?? account)!)) throw new Error("Drive access changed.");
+  }
   return account ?? "server";
 }
 export interface KDriveStatus { driveID: string; email: string; allowChat: boolean; server: boolean; agents: boolean }
@@ -73,8 +79,9 @@ export async function setKDriveChat(allowChat: boolean) {
   await secretVault().setSecret(KDRIVE, JSON.stringify({ ...account, allowChat }));
 }
 export const setKDriveAgents = (agents: boolean) => sharedAccounts().setKDriveUse({ agents });
-export async function disconnectKDrive() {
-  if (await serverKDrive()) await sharedAccounts().removeKDrive();
+/** `everywhere`: auch die Anmeldung am Server, für alle Geräte. Nur, wenn das vorher so dastand und bestätigt ist. */
+export async function disconnectKDrive(everywhere: boolean) {
+  if (everywhere && await serverKDrive()) await sharedAccounts().removeKDrive();
   await secretVault().setSecret(KDRIVE, undefined);
 }
 
@@ -224,9 +231,7 @@ export async function uploadCloudFile(client: StoreClient, source: CloudSource, 
   if (file.size > DEFAULT_MAX_ASSET_BYTES) throw new Error("This file is too large for Drive.");
   if (source === "kdrive") {
     const id = (folderID ? folderID + "/" : "") + file.name;
-    const account = await kDrive({});
-    const target = account === "server" ? sharedAccounts().getState().kdrive : account;
-    if (scope.account !== undefined && (!target || scope.account !== kDriveKey(target))) throw new Error("Drive access changed.");
+    const account = await kDrive(scope.account === undefined ? {} : { account: scope.account });
     if (account === "server") await sharedAccounts().kDriveFile("file", id, file);
     else await dav(account, id, "PUT", file);
     return { id, name: file.name };

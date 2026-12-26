@@ -45,7 +45,7 @@ export function watchNewPages(client: Pick<StoreClient, "command" | "settled">, 
   };
   const back = async (id: string) => {
     if (read()[id] !== "cleared") return;
-    await client.command({ op: "restore", ids: [id] });
+    await client.command({ op: "restoreUntouched", id });
     mark(id, "new");
   };
   const look = () => {

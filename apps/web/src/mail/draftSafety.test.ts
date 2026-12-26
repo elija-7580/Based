@@ -309,3 +309,64 @@ it("dieselbe Verbindung neu aufgebaut, während geplant wird: das Formular bleib
   expect(await going).toBe(true);
   expect(store.getState()).toMatchObject({ sending: false, drafts: {} });
 });
+
+it("ein anderes Fenster hat an derselben Stelle weitergeschrieben: nach einem Serverwechsel bleibt sein Text (Zweitmeinung 18, 19)", async () => {
+  // Der gespeicherte Stand gilt, nicht was dieses Fenster früher einmal schrieb; und jede Änderung am Entwurf zählt.
+  const changed: Partial<MailDraft>[] = [{ text: "Newer text" }, { signature: false }, { delivery: { mode: "later", day: "2027-01-01", time: "09:00" } }, { included: ["f1"] }, { files: [new File(["y"], "a.txt", { lastModified: 2 })] }];
+  for (const patch of changed) {
+    rows.clear();
+    await start();
+    store.compose("new");
+    store.updateDraft(NEW_DRAFT, { to: "anna@x.example", text: "Draft at A", files: [new File(["x"], "a.txt", { lastModified: 1 })] });
+    await store.flushDrafts();
+    const release = hold(A, "/mail/v1/outbox/send");
+    const going = store.send(NEW_DRAFT, inputOf(draft(NEW_DRAFT)));
+    await settled(); // Der Anhang ist gelesen, die Mail unterwegs.
+    await connect(B);
+    await store.init(); await settled();
+    const id = JSON.stringify([A, NEW_DRAFT]), row = rows.get(id)!;
+    rows.set(id, { ...row, draft: { ...row.draft, ...patch } });
+    await release();
+    expect(await going).toBe(true);
+    await settled();
+    expect(rows.get(id)?.draft, JSON.stringify(patch)).toMatchObject(patch);
+    store.dispose();
+  }
+});
+
+it("zwei Nachrichten mit derselben Uhrzeit: der Entwurf für die verschwundene gehört nicht zur anderen (Zweitmeinung 20)", async () => {
+  servers[A]!.messages = [msg("alice", "alice", 1000), msg("bob", "bob", 1000)];
+  await start();
+  await store.open("t1");
+  store.compose("reply", "alice");
+  store.updateDraft("t1", { text: "For Alice" + draft().text });
+  store.closeComposer();
+  servers[A]!.messages = [msg("bob", "bob", 1000)];
+  await store.open("t1");
+  store.compose("reply", "bob");
+  expect(draft()).toMatchObject({ to: "bob@x.example", replyTo: "bob" });
+  expect(draft().text).not.toMatch(/^For Alice/);
+  expect(Object.values(store.getState().drafts).some((d) => d.text.startsWith("For Alice"))).toBe(true);
+});
+
+it("weicht ein Entwurf einem anderen, kommen beide zusammen auf das Gerät oder keiner (Zweitmeinung 22)", async () => {
+  await start();
+  await store.open("t1");
+  store.compose("reply");
+  store.updateDraft("t1", { text: "Typed" + draft().text });
+  await store.flushDrafts();
+  // Kein Platz für den zur Seite gelegten: dann bleibt der alte Platz, wie er war.
+  const put = drafts.put, full = (key: string) => { if (key.includes("\n")) throw new Error("Quota"); };
+  drafts.put = async (scope, key, kept, files) => { full(key); await put(scope, key, kept, files); };
+  drafts.putAll = async (scope, changes) => { for (const c of changes) full(c.key); for (const c of changes) await put(scope, c.key, c.kept, c.files); };
+  store.compose("forward");
+  await store.flushDrafts();
+  expect([...rows.values()].map((r) => r.draft.text)).toEqual([expect.stringMatching(/^Typed/)]);
+  drafts.put = put;
+  drafts.putAll = async (scope, changes) => { for (const c of changes) await put(scope, c.key, c.kept, c.files); };
+  await store.flushDrafts();
+  store.dispose();
+  store = new MailStore({ drafts });
+  await store.init();
+  expect(store.unfinished("t1", "reply")).toBe(true);
+});

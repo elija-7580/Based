@@ -98,7 +98,7 @@ import { commitImportPayload, exportPage, exportWorkspace, printPage, type Impor
 import { unpackImportPayload, type ImportPayload, type PackedImportPayload } from "./importer.js";
 import { PageHistory } from "./history.js";
 import { addWelcomeGuides } from "./welcomeGuides.js";
-import { isUntouchedPage } from "./untouchedPage.js";
+import { isClearedPage, isUntouchedPage } from "./untouchedPage.js";
 import { createWelcomePage, dropWelcomeWhenJoining } from "./welcomePage.js";
 import { ChatHost } from "./chat.js";
 import { AgentHost } from "./agents.js";
@@ -678,8 +678,9 @@ export class StoreHost {
         if (store.isReadOnly || !isUntouchedPage(store, c.id)) return false;
         // Kein Undo-Schritt: ⌘Z nimmt weiter das Letzte zurück, das jemand selbst getan hat.
         return store.atomic("Move to Trash", () => trashPages(store, this.brain.guardDelete([c.id]).allowed).length > 0, { undoable: false });
+      case "restoreUntouched": return isClearedPage(store, c.id) ? restorePages(store, [c.id]) : undefined;
       case "restore": return restorePages(store, c.ids);
-      case "deleteForever": { const ids = this.guardDelete(c.ids, true); this.history?.forget(ids); return deleteForever(store, ids); }
+      case "deleteForever": { const ids = this.guardDelete(c.trashedOnly ? c.ids.filter((id) => store.blocks.get(id)?.trashedAt !== undefined) : c.ids, true); this.history?.forget(ids); return deleteForever(store, ids); }
       case "emptyTrash": {
         const only = c.ids && new Set(c.ids);
         const ids = trashedPages(store).map((b) => b.id).filter((id) => !only || only.has(id));

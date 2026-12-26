@@ -47,6 +47,19 @@ describe("trashUntouched", () => {
     expect(w.host.command({ op: "undo" })).toBe("Rename");
   });
 
+  it("holt beim Zurückkommen nur zurück, was noch leer ist: später selbst Gelöschtes bleibt im Papierkorb", async () => {
+    const w = await setup();
+    const empty = w.page(), used = w.page();
+    w.clear(empty);
+    w.clear(used);
+    // Von Hand zurückgeholt, beschrieben und wieder gelöscht
+    w.host.command({ op: "restore", ids: [used] });
+    w.host.command({ op: "rename", id: used, title: "Plan" });
+    w.host.command({ op: "trash", ids: [used] });
+    for (const id of [empty, used]) w.host.command({ op: "restoreUntouched", id });
+    expect([w.trashed(empty), w.trashed(used)]).toEqual([false, true]);
+  });
+
   const pageCases: [string, (w: Awaited<ReturnType<typeof setup>>, id: string) => void][] = [
     ["Titel", ({ host }, id) => host.command({ op: "rename", id, title: "Plan" })],
     ["leerer Absatz im Inhalt", ({ store }, id) => child(store, "b:" + id)],

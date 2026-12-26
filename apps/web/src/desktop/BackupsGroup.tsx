@@ -23,6 +23,9 @@ const samePreview = (a: Pick<Preview, "pages" | "damaged">, b: Pick<Preview, "pa
   a.pages.added === b.pages.added && a.pages.changed === b.pages.changed && a.pages.removed === b.pages.removed
   && a.damaged?.readable === b.damaged?.readable && a.damaged?.expected === b.damaged?.expected;
 
+/** Der laufende Server und sein Ordner. */
+const placeOf = (s: ReturnType<ReturnType<typeof localServer>["getState"]>) => `${s.status === "running" ? s.url ?? "" : ""}\n${s.backupDir ?? ""}`;
+
 type Info = Awaited<ReturnType<ReturnType<typeof localServer>["backups"]>>;
 const pages = (n: number) => `${n} page${n === 1 ? "" : "s"}`;
 const pagesParts = (p: { added: number; changed: number; removed: number }) =>
@@ -47,7 +50,7 @@ export function BackupsGroup() {
   const loaded = useRef(0);
   const running = s.status === "running";
   // Server und Ordner, für die Liste und Vorschau gelten.
-  const place = `${running ? s.url ?? "" : ""}\n${s.backupDir ?? ""}`;
+  const place = placeOf(s);
   const load = useCallback(() => {
     const mine = ++loaded.current;
     if (running) ls.backups().then((next) => { if (mine === loaded.current) setInfo(next); }, (e: unknown) => { if (mine === loaded.current) setMessage(e instanceof Error ? e.message : String(e)); });
@@ -97,6 +100,8 @@ export function BackupsGroup() {
       // Wiederhergestellt wird genau das, was in der Rückfrage stand: derselbe Ordner, derselbe Stand, dieselbe Folge.
       const [here, p] = await Promise.all([ls.backups(), ls.backupPreview(c.name)]);
       if (here.dir !== c.dir || !here.snapshots.some((x) => x.name === c.name && x.at === c.at)) throw new Error("The backup folder changed. Nothing was restored. Choose a backup again.");
+      // Neu gestartet, auf einen anderen Ordner gestellt oder beendet, während gefragt wurde: das ist nicht mehr der Server aus der Rückfrage.
+      if (placeOf(ls.getState()) !== place) throw new Error("The local server changed. Nothing was restored. Choose a backup again.");
       if (!samePreview(p, c)) throw new Error("The workspace changed since the preview. Nothing was restored. Choose Restore… again to see what changes now.");
       const r = await ls.backupRestore(c.name); setMessage(restoredMessage(c.at, r.missing?.length)); load();
     } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); load(); }

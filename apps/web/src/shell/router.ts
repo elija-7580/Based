@@ -456,9 +456,12 @@ export class History {
   private guarded(tabs: readonly string[], go: () => void): void {
     const g = this.leaveGuard;
     if (!tabs.length || !g?.needs(tabs)) return go();
-    // Speichern kann dauern: Steht man danach woanders, gilt der alte Klick nicht mehr.
-    const id = this.activeID, route = this.route;
-    void g.ask(tabs).then((ok) => { if (ok && this.activeID === id && sameRoute(this.route, route)) go(); });
+    // Speichern kann dauern: Steht man danach woanders oder zeigt eine der gefragten Ansichten längst etwas anderes, gilt
+    // der alte Klick nicht mehr.
+    const id = this.activeID;
+    const shows = () => [id, ...tabs].map((t) => { const r = this.pane(t).route; return r && routeToHash(r); }).join("\n");
+    const before = shows();
+    void g.ask(tabs).then((ok) => { if (ok && this.activeID === id && shows() === before) go(); });
   }
   /** Die Tabs, deren Ansicht gerade zu sehen ist. */
   private get shown(): string[] {

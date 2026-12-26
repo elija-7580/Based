@@ -13,7 +13,7 @@ import { useCompanyLabel, useCompanySignIn } from "../../components/CompanySignI
 import { useSecondFactor } from "../../components/SecondFactor.js";
 import { startCompanySignIn } from "../../shell/companySignIn.js";
 import { Row } from "./parts.js";
-import { RecoveryCodes, useSignInSecurity } from "./SignInSecurity.js";
+import { RecoveryCodes, sessionKey, useSignInSecurity } from "./SignInSecurity.js";
 
 type Step = "create" | "signin" | "again" | "password" | "codes" | "token-off" | "token-on" | "signout";
 
@@ -76,6 +76,22 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   const company = useCompanyLabel(server.url, step === "again" || step === "signin");
   const browser = useCompanySignIn(async (device) => { if (device) await onSession(device.token); setStep(undefined); await load(); });
 
+  // Dialog, Passwörter und eine Anmeldung im Browser gehören zu der Anmeldung, in der sie begonnen wurden (wie in
+  // SignInSecurity.tsx). Ausgestellte Wiederherstellungs-Codes bleiben stehen, es gibt sie nur dieses eine Mal.
+  const session = sessionKey(server);
+  const [owner, setOwner] = useState(session);
+  if (owner !== session) {
+    setOwner(session);
+    setStep(undefined);
+    setLogin(""); setCurrent(""); setPassword(""); setRepeat("");
+    setBusy(false);
+    setError("");
+    second.reset();
+  }
+  const stop = useRef(browser.cancel);
+  stop.current = browser.cancel;
+  useEffect(() => () => stop.current(), [session]);
+
   const open = (next: Step) => { setStep(next); setError(""); setCurrent(""); setPassword(""); setRepeat(""); setOthers(true); second.reset(); browser.cancel(); };
   // „Sign in again…“ im Hinweis der Hülle (shell/SyncDenied.tsx) öffnet den Dialog gleich mit.
   useEffect(() => {
@@ -84,13 +100,15 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   const close = () => { if (!busy && !browser.busy) { browser.cancel(); setStep(undefined); } };
   const run = async (work: () => Promise<void>, fallback: string) => {
     if (busy) return;
+    // Nach einem Wechsel der Anmeldung (auch dem eigenen) gehört der Dialog schon der neuen.
+    const mine = () => sessionKey(latest.current) === session;
     setBusy(true);
     setError("");
     try {
       await work();
-      setStep(undefined);
+      if (mine()) setStep(undefined);
       await load();
-    } catch (e) { setError(second.explain(e, fallback)); } finally { setBusy(false); }
+    } catch (e) { if (mine()) setError(second.explain(e, fallback)); } finally { if (mine()) setBusy(false); }
   };
   const showCodes = (list: string[]) => setCodes(list);
 
