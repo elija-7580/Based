@@ -4,11 +4,11 @@
 // Drucken in der iPhone-App: `window.print` gibt es in ihrer WebView nicht, deshalb druckt die Hülle dasselbe Blatt mit
 // dem Druckfenster von iOS (PrintSheet.swift).
 import { barsPort } from "./nativeBars.js";
-import { nativeScreens } from "./nativeScreens.js";
+import { nativeShell } from "./nativeScreens.js";
 
 /** `undefined` im Browser und in der Mac-App. */
 export function printSheet(): ((html: string, title: string) => Promise<void>) | undefined {
   const port = barsPort();
-  if (!port || !nativeScreens()) return undefined;
+  if (!port || !nativeShell()) return undefined;
   return async (html, title) => { if (await port.postMessage({ op: "print", html, title }) !== true) throw new Error("Printing isn't available here."); };
 }

@@ -6,6 +6,7 @@
 // zeichnet es (apps/mobile/ios/App/Screens) und meldet, was angetippt wurde. Es gibt nichts zweimal zu entscheiden,
 // weder wer eine Mail bekommt noch was eine Suche findet. Im Browser am Handy bleibt alles gezeichnet wie bisher.
 // Regeln: docs/design/elements.md, „In SwiftUI“.
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { PAGE_TONES, pageTone } from "../home/pageTone.js";
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon } from "@based/editor";
@@ -227,8 +228,10 @@ export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
 
 type Shell = Window & { basedShell?: { screens?: boolean }; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown; /** Wie `act`, aber nur, solange der Teil noch von dort ist (`nativeSeat`). `null`: Es kam nicht an. */ from(part: string, seat: string, name: string, ...values: unknown[]): unknown } };
 
-/** Zeichnet diese Hülle die Schirme selbst? Steht fest, bevor die Seite lädt. */
-export const nativeScreens = (): boolean => (window as Shell).basedShell?.screens === true && barsPort() !== undefined;
+/** Kann diese Hülle Schirme, Anmeldung und Druck selbst? Steht fest, bevor die Seite lädt. */
+export const nativeShell = (): boolean => (window as Shell).basedShell?.screens === true && barsPort() !== undefined;
+/** Zeichnet sie die Schirme gerade? Nur im Handy-Layout: Am iPad gibt es keine Leisten und damit keinen Platz für sie, dort zeigt Based seine eigenen. */
+export const nativeScreens = (): boolean => nativeShell() && (window.matchMedia?.(PHONE_LAYOUT_QUERY).matches ?? true);
 
 /** Kommt vor jedem Tipp: Die Fläche hält fest, wie sie aussieht (phone/pageSlide.ts), denn einen Klick gibt es hier nicht. */
 export const NATIVE_TAP = "based:native-tap";

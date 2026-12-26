@@ -5,7 +5,7 @@
 // deshalb zeigt die Hülle das Anmeldeblatt von iOS (SignInWindow.swift). Der Code kommt nicht hier an, sondern beim
 // Based-Server, der ihn auch einlöst. Dieses Blatt sagt nur, wann es zu ist.
 import { barsPort } from "./nativeBars.js";
-import { nativeScreens } from "./nativeScreens.js";
+import { nativeShell } from "./nativeScreens.js";
 
 export interface SignInSheet { open(url: string): void; close(): void; readonly closed: boolean; /** Zu, weil es gar nicht aufging. */ readonly failed: boolean }
 
@@ -15,7 +15,7 @@ let latest: object | undefined;
 /** `undefined` im Browser und in der Mac-App. */
 export function signInSheet(): SignInSheet | undefined {
   const port = barsPort();
-  if (!port || !nativeScreens()) return undefined;
+  if (!port || !nativeShell()) return undefined;
   let state: "new" | "open" | "closed" = "new", failed = false;
   const me = {};
   return {
