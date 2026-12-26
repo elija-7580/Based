@@ -304,7 +304,14 @@ struct FormRow: View {
             .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).tint(Palette.action)
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0)).listRowSeparator(.hidden)
         } else {
-            Button { press(item) } label: { name.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+            Button { press(item) } label: {
+                HStack(spacing: 8) {
+                    name.frame(maxWidth: .infinity, alignment: .leading)
+                    if item.on == true { Image(sign: "checkmark").accessibilityHidden(true) }
+                }
+                .contentShape(Rectangle())
+            }
+                .accessibilityAddTraits(item.on == true ? .isSelected : [])
                 .tint(item.role == "danger" ? Palette.danger : .primary)
                 .foregroundStyle(item.role == "danger" ? Palette.danger : Color.primary)
         }

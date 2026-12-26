@@ -29,6 +29,7 @@ import { useChatSearch } from "../chat/useChatSearch.js";
 import { routeOfView } from "../chat/viewContext.js";
 import { cliDetail, cliKey, useCliChats, useCliTranscript } from "../coding/CliChats.js";
 import type { CodingConnection } from "../coding/connection.js";
+import { logoSymbol } from "../connections/logoMarks.js";
 import { useApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { answerBlocks } from "../phone/answerBlocks.js";
@@ -87,7 +88,7 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
       ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
-      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, STEP).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: symbolLead("terminal") }, () => onCli(x, connection!))) }] : []),
+      ...(coding.length ? [{ id: "coding", title: "Claude Code & Codex", rows: coding.slice(0, STEP).map((x) => rows.row({ id: cliKey(x), title: x.title || "Untitled", detail: cliDetail(x), lead: { symbol: logoSymbol(x.tool) ?? "terminal" } }, () => onCli(x, connection!))) }] : []),
     ],
     ...(q ? { searching: true as const } : {}), ...(!q && recent.length > limit ? { more: true as const } : {}),
     ...(q ? hits.length ? {} : { empty: search.loading ? { title: "Searching…", text: "", symbol: "magnifyingglass" } : search.error ? { title: "Could not search", text: "Check your connection and try again.", symbol: "exclamationmark.triangle" } : { title: "No matches", text: `No chat matches “${q}”.`, symbol: "magnifyingglass" } }
@@ -372,11 +373,11 @@ export function NativeConversation(p: NativeConversationProps) {
   const choices = modelChoices(config, undefined, true), value = currentChoice(config, choices), selected = choices.find((r) => r.id === value);
   const active = value === "server" || selected?.level ? undefined : config.activeModel(), thinking = config.thinking(active);
   const pick = (row: ModelRow) => { if (row.connect) p.onSettings(); else if (row.api && (row.id !== value || config.needsApproval())) setPending(row); else applyRow(config, row, active?.ref); };
-  const groups = [...new Set(choices.map((r) => r.group))];
+  const groups = [...new Set(choices.map((r) => r.group))], modelLogo = logoSymbol((active ?? selected?.choice)?.ref);
   const showModels = () => { setPicking(true); void config.loadPlanModels(); void config.loadCatalogs(); };
   useNativePicks(picking ? { id: "model", title: "Model", sections: [
     ...(thinking ? [{ title: "Thinking", choices: [{ id: "", name: "Default", description: thinking.standard ? "Now " + thinking.standard.name : "" }, ...thinking.efforts].map((e) => ({ label: e.name, ...(e.description ? { detail: e.description } : {}), symbol: thinking.value === e.id ? "checkmark" : "brain", run: () => { if (active) config.setModel(config.withThinking(active.ref, e.id)); } })) }] : []),
-    ...groups.map((title) => ({ ...(title ? { title } : {}), choices: choices.filter((r) => r.group === title).map((r) => ({ label: r.label, ...(r.detail ? { detail: r.detail } : {}), symbol: r.id === value ? "checkmark" : r.connect ? "plus" : "cpu", run: () => pick(r) })) })),
+    ...groups.map((title) => ({ ...(title ? { title } : {}), choices: choices.filter((r) => r.group === title).map((r) => ({ label: r.label, ...(r.detail ? { detail: r.detail } : {}), symbol: logoSymbol(r.connect ?? r.choice?.ref) ?? (r.connect ? "plus" : "cpu"), ...(r.id === value ? { on: true as const } : {}), run: () => pick(r) })) })),
     { choices: [{ label: "Models and providers…", symbol: "gearshape", run: p.onSettings }] },
   ] } : undefined, () => setPicking(false));
 
@@ -425,7 +426,7 @@ export function NativeConversation(p: NativeConversationProps) {
     ...(p.items.length || s.loading ? {} : { empty: { title: "New chat", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left" } }),
     notes: notes.map(({ press: _, ...n }) => n), queue: s.waiting.map((w) => ({ id: w.id, text: w.text })), ...(approval ? { approval } : {}), ...(focus ? { focus } : {}),
     field: { placeholder: !s.ready ? "Draft a message…" : s.running ? "Queue a message" : s.editing !== undefined ? "Edit your message" : "Ask Based", draft: { id: p.draftKey, ...field.given }, suggest,
-      chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model",
+      chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model", ...(modelLogo ? { logo: modelLogo } : {}),
       ...(s.running ? { running: true as const } : {}), send: (s.ready && !config.needsApproval()) || /^\/schedule\b/.test(field.text), write: !s.loading },
   }, {
     ...rows.on, ...turns, type: field.type, send: (value: string) => { const text = field.type(value); if (text.trim() && !s.loading) send(text); }, stop: () => controller.stop(), link: openLink, model: showModels,

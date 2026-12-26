@@ -23,6 +23,7 @@ import { error, json, type Router } from "./router.js";
 const UA = "Mozilla/5.0 (compatible; BasedResearch/1.0; +https://basednotes.app)";
 const MAX_BYTES = 3 * 1024 * 1024;
 const TIMEOUT_MS = 20_000;
+const TOTAL_MS = 60_000;
 const MAX_REDIRECTS = 5;
 /** So viel Text hält der Server je Seite (der Rest wird abgeschnitten). */
 const MAX_TEXT = 200_000;
@@ -90,8 +91,10 @@ function decoded(res: IncomingMessage): NodeJS.ReadableStream {
 
 /** Eine Adresse holen: geschützt, mit Weiterleitungen, gedeckelt. */
 /** `httpsOnly`: jede Adresse der Kette muss https sein, auch jede Umleitung (geprüft vor dem Sprung). */
-export async function guardedGet(url: string, o: { allowPrivate?: boolean; signal?: AbortSignal; httpsOnly?: boolean } = {}): Promise<Raw> {
+export async function guardedGet(url: string, o: { allowPrivate?: boolean; signal?: AbortSignal; httpsOnly?: boolean; totalMs?: number } = {}): Promise<Raw> {
   let current = url;
+  // Für die ganze Kette samt Inhalt; `timeout` je Anfrage zählt nur Stille.
+  const deadline = Date.now() + (o.totalMs ?? TOTAL_MS);
   for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
     let u: URL;
     try { u = new URL(current); } catch { throw new WebError("That is not a valid web address.", 400); }
@@ -124,6 +127,7 @@ export async function guardedGet(url: string, o: { allowPrivate?: boolean; signa
       const stream = decoded(res);
       stream.on("data", (c: Buffer) => {
         size += c.length;
+        if (Date.now() > deadline) { reject(new WebError("The page took too long to answer.", 504)); res.destroy(); return; }
         if (size > MAX_BYTES) { res.destroy(); resolve(); return; }
         chunks.push(c);
       });

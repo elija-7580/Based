@@ -3,6 +3,7 @@
 // Transkript); der Pfad steht in der Kopfzeile. Rechts „Who works here“, „Result lands in“ und „Started from“ (die ursprüngliche Auftragskarte). Alles aus den
 // Records; Pause gibt es im Kern nicht und fehlt deshalb.
 import { circleOf, StatusCircle } from "@based/ui";
+import { ModelName } from "../connections/ConnectionIcon.js";
 import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { IssueReview } from "./IssueReview.js";
 import { reviewRun } from "../team/runReview.js";
@@ -159,7 +160,7 @@ function AgentDetailScreenContent({ client, state, runID, onNavigate, onOpenPage
           <span className="detail-tags">
             <span className="tag">{d.kindLabel}</span>
             {d.project ? <span className="tag"><button type="button" onClick={() => onNavigate({ name: "project", id: d.project!.id })}>{d.project.name}</button></span> : null}
-            {r.model ? <span className="tag mono">{r.model}</span> : null}
+            {r.model ? <span className="tag mono"><ModelName model={r.model} /></span> : null}
             {d.task ? <span className="tag">{`asked by you${d.task.data.source === "composer" ? " on Home" : d.task.data.source ? ` via ${d.task.data.source}` : ""} · `}<span className="home-mono">{clock(toMs(d.task.data.createdAt))}</span></span> : null}
           </span>
           <span className="task-actions">

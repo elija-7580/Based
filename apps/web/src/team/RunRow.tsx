@@ -10,6 +10,7 @@ import { agentDetail } from "@based/brain/home";
 import { circleOf, StatusCircle } from "@based/ui";
 import { BasedButton, BasedTextArea } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { ModelName } from "../connections/ConnectionIcon.js";
 import { chatController, openChatPanel } from "../chat/runtime.js";
 import { AgentText } from "../components/AgentText.js";
 import { clock, useNow } from "../home/hooks.js";
@@ -76,7 +77,7 @@ export function RunRowBody({ client, runID, readOnly }: { client: StoreClient; r
       <span className="run-row-state" data-testid="run-row-status">
         <StatusCircle state={circleOf(r.status)} />
         <span>{label}</span>
-        {r.model ? <span className="t-meta">{r.model}</span> : null}
+        {r.model ? <span className="t-meta"><ModelName model={r.model} /></span> : null}
       </span>
       {r.status !== "done" && finished && r.result ? <AgentText text={r.result} className="t-desc" testID="run-row-reason" /> : null}
       {(r.status === "failed" || r.status === "cancelled") && info?.blocked ? <p className="t-desc run-row-reason" role="status">Retry blocked · {info.blocked}</p> : null}

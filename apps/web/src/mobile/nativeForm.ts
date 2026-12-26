@@ -30,7 +30,7 @@ export type NativeItem = Base & (
   | { kind: "date"; value: string; time?: string; min?: string; none?: string }
   /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
   | { kind: "info"; value?: string; link?: true }
-  | { kind: "button"; role?: "primary" | "danger" });
+  | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true });
 export interface NativeForm {
   /** Wechselt es, ist es ein anderes Formular: Angefangenes in den Feldern gilt dann nicht mehr. */
   id: string; title: string;
@@ -55,7 +55,7 @@ export interface NativeFormHandlers {
 }
 
 /** Eine Auswahl als Blatt: Abschnitte aus Antworten, ein Tipp wählt und schließt. */
-export function useNativePicks(ask: { id: string; title: string; sections: { title?: string; choices: { label: string; detail?: string; symbol?: string; danger?: boolean; run: () => void }[] }[] } | undefined, close: () => void) {
+export function useNativePicks(ask: { id: string; title: string; sections: { title?: string; choices: { label: string; detail?: string; symbol?: string; on?: true; danger?: boolean; run: () => void }[] }[] } | undefined, close: () => void) {
   useNativeForm(ask && { id: ask.id, title: ask.title, close: "Cancel", half: true, sections: ask.sections.map((s, i) => ({ id: String(i), ...(s.title ? { title: s.title } : {}),
     items: s.choices.map(({ run: _, danger, ...c }, n) => ({ kind: "button" as const, id: i + ":" + n, ...c, ...(danger ? { role: "danger" as const } : {}) })) })) },
   { close, press: (id) => { const [i, n] = id.split(":").map(Number); close(); ask?.sections[i!]?.choices[n!]?.run(); } });
