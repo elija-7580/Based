@@ -7,6 +7,8 @@
 //
 // Abbildung: je sichtbarem Block eine Zeile und dahinter „\n“. Ein Zeilenumbruch im Block ist U+2028 (gleiche Länge), ein
 // Block ohne Text (Bild, Trenner, Unterseite) ist das eine Zeichen U+FFFC. Nur lesbare Records, kein neues Datenformat.
+// Spalten haben keine eigene Zeile: Ihr Inhalt steht untereinander, von links nach rechts. Über den Rand einer Spalte
+// hinweg wird gelöscht, aber nie zusammengeführt; am Rechner stünde der Text sonst in einer anderen Spalte.
 import type { Block } from "../../model/records.js";
 import type { WorkspaceStore } from "../../store/store.js";
 import {
@@ -14,7 +16,7 @@ import {
 } from "./blocks.js";
 import { insertContent } from "./paste.js";
 import { runsLength, runsOf, splitRuns, type Marks } from "./text.js";
-import { canNestUnder, isTextBlock, liveChildren, parentBlockID, topLevel, visibleChildren } from "./tree.js";
+import { canNestUnder, isBoundary, isTextBlock, liveChildren, parentBlockID, siblings, topLevel, visibleChildren } from "./tree.js";
 
 export const FLAT_OBJECT = "\uFFFC", FLAT_BREAK = "\u2028";
 
@@ -28,6 +30,7 @@ export function flatPage(store: WorkspaceStore, pageID: string): FlatLine[] {
     for (const id of ids) {
       const block = store.blocks.get(id);
       if (!block) continue;
+      if (block.type === "columnList" || block.type === "column") { walk(liveChildren(store, id), depth); continue; }
       const length = isTextBlock(block) ? runsLength(runsOf(block.text)) : 1;
       out.push({ id, block, depth, start, length });
       start += length + 1;
@@ -51,6 +54,27 @@ function lineAt(lines: readonly FlatLine[], pos: number): FlatLine | undefined {
   }
   const l = lines[lo];
   return l && pos >= l.start && pos <= l.start + l.length ? l : undefined;
+}
+
+/** Die Seite oder Spalte, in der ein Block liegt. */
+function room(store: WorkspaceStore, l: FlatLine): string {
+  let id = parentBlockID(l.block);
+  for (let b = id ? store.blocks.get(id) : undefined; b && !isBoundary(b); b = id ? store.blocks.get(id) : undefined) id = parentBlockID(b);
+  return id ?? "";
+}
+
+/** Oberste Blöcke einer Auswahl. Ist alles gewählt, was in einem Satz Spalten steht, sind die Spalten selbst gemeint. */
+export function flatRoots(store: WorkspaceStore, lines: readonly FlatLine[], ids: readonly string[]): string[] {
+  const chosen = new Set(ids), all = new Map<string, string[]>();
+  if (ids.length > 1) for (const l of lines) {
+    for (let id = parentBlockID(l.block), n = 0; id && n < 1000; id = parentBlockID(store.blocks.get(id)!), n++) {
+      if (!store.blocks.has(id)) break;
+      if (store.blocks.get(id)!.type !== "columnList") continue;
+      const inside = all.get(id);
+      if (inside) inside.push(l.id); else all.set(id, [l.id]);
+    }
+  }
+  return topLevel(store, [...ids, ...[...all].filter(([, inside]) => inside.length > 1 && inside.every((id) => chosen.has(id))).map(([id]) => id)]);
 }
 
 /** Fokus eines Befehls als Stelle in der Seite. */
@@ -85,8 +109,16 @@ export function editFlat(store: WorkspaceStore, pageID: string, edit: FlatEdit):
   // ⌫ am Anfang einer Zeile, ⌦ am Ende: genau der Umbruch dazwischen.
   if (!insert && to === from + 1 && from === a.start + a.length) {
     if (!b) return undefined;
-    if (edit.forward && isTextBlock(a.block)) return deleteForward(store, { blockId: a.id, from: a.length, to: a.length });
-    if (isTextBlock(b.block)) return deleteBackward(store, { blockId: b.id, from: 0, to: 0 });
+    const apart = room(store, a) !== room(store, b);
+    if (edit.forward && isTextBlock(a.block)) return deleteForward(store, { blockId: a.id, from: a.length, to: a.length }) ?? { blockId: a.id, offset: a.length };
+    if (isTextBlock(b.block)) {
+      // Ein leerer Absatz am Anfang einer Spalte geht weg, mit ihm die leere Spalte: Zu sehen ist hier nur eine leere Zeile.
+      if (apart && b.block.type === "text" && b.length === 0 && liveChildren(store, b.id).length === 0 && siblings(store, b.block)[0] === b.id && store.blocks.get(parentBlockID(b.block) ?? "")?.type === "column") {
+        return drop(store, [b.id], isTextBlock(a.block) ? { blockId: a.id, offset: a.length } : { blockId: a.id, selected: true });
+      }
+      return deleteBackward(store, { blockId: b.id, from: 0, to: 0 }) ?? { blockId: b.id, offset: 0 };
+    }
+    if (apart) return { blockId: b.id, selected: true };
     // Davor steht ein leerer Absatz, dahinter ein Bild: der Absatz geht. Sonst ist das Bild gewählt.
     return isTextBlock(a.block) && a.length === 0 && liveChildren(store, a.id).length === 0 ? drop(store, [a.id], { blockId: b.id, selected: true }) : { blockId: b.id, selected: true };
   }
@@ -102,7 +134,8 @@ export function editFlat(store: WorkspaceStore, pageID: string, edit: FlatEdit):
     return breaks === "\n" ? made : write(store, made, breaks);
   }
   return store.atomic("Delete", () => {
-    const left = join(store, lines, a, from - a.start, b, b ? to - b.start : 0);
+    const left = b && room(store, a) !== room(store, b)
+      ? cut(store, lines, a, from - a.start, b, to - b.start, !insert) : join(store, lines, a, from - a.start, b, b ? to - b.start : 0);
     if (!insert) return left;
     if (!left) return write(store, insertBlock(store, { inside: pageID, at: "start" }, "text"), breaks);
     if ("selected" in left) return write(store, insertBlock(store, { after: left.blockId }, "text"), breaks);
@@ -157,5 +190,23 @@ function join(store: WorkspaceStore, lines: readonly FlatLine[], a: FlatLine, of
   const gone = doomed.size ? deleteBlocks(store, [...doomed]) : undefined;
   if (keepsA && isTextBlock(a.block)) return { blockId: a.id, offset: offA };
   if (keepsB && b && isTextBlock(b.block)) return { blockId: b.id, offset: 0 };
+  return keepsA ? { blockId: a.id, selected: true } : gone;
+}
+
+/** Löschen von einer Spalte in die nächste: Beide Ränder bleiben eigene Zeilen in ihrer Spalte, dazwischen fällt alles weg. */
+function cut(store: WorkspaceStore, lines: readonly FlatLine[], a: FlatLine, offA: number, b: FlatLine, offB: number, whole: boolean): Focus | undefined {
+  const keepsA = !(whole && offA === 0 && offB === 0) && (isTextBlock(a.block) || offA === 1), keepsB = offB === 0 || offB < b.length;
+  const doomed = new Set(lines.slice(lines.indexOf(a) + (keepsA ? 1 : 0), lines.indexOf(b) + (keepsB ? 0 : 1)).map((l) => l.id));
+  if (keepsA && isTextBlock(a.block) && offA < a.length) replaceText(store, { blockId: a.id, from: offA, to: a.length }, "", { coalesce: null });
+  if (keepsB && isTextBlock(b.block) && offB > 0) replaceText(store, { blockId: b.id, from: 0, to: offB }, "", { coalesce: null });
+  // Unterpunkte, die nicht gewählt waren, bleiben in ihrer Spalte: vor dem obersten Block, der über ihnen wegfällt.
+  for (const l of lines.slice(lines.indexOf(b)).filter((x) => !doomed.has(x.id) && doomed.has(parentBlockID(x.block) ?? ""))) {
+    let top = parentBlockID(l.block)!;
+    for (let up = store.blocks.get(top); up; up = store.blocks.get(parentBlockID(up) ?? "")) if (doomed.has(up.id)) top = up.id;
+    moveBlocks(store, [l.id], top, "before");
+  }
+  const gone = doomed.size ? deleteBlocks(store, [...doomed]) : undefined;
+  if (keepsA && isTextBlock(a.block)) return { blockId: a.id, offset: offA };
+  if (keepsB && isTextBlock(b.block)) return { blockId: b.id, offset: 0 };
   return keepsA ? { blockId: a.id, selected: true } : gone;
 }

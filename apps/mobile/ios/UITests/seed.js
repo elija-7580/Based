@@ -82,6 +82,16 @@
       toggle, block('text', 'Who paints the walls?', undefined, toggle.id), block('callout', 'The lift is only free before ten.', { icon: '⏰' }), block('quote', 'Pack the kettle last, unpack it first.'),
       block('code', 'van: 7.5 t\nkeys: with Mia', { language: 'plain' }), block('divider', undefined), block('text', 'Keys go back on 2 February.', { color: 'red' }), { ...block('linkToPage', undefined, { linkTarget: o.p2 }) },
     ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } })));
+    // Zwei Spalten und eine Tabelle, die breiter ist als das Telefon (testTable).
+    o.p4 = await c.command({ op: 'createPage', title: 'Room plan' });
+    { const { store: plan } = await c.openPage(o.p4), sides = block('columnList', undefined, undefined, o.p4), left = block('column', undefined, undefined, sides.id), right = block('column', undefined, undefined, sides.id);
+      const grid = block('table', undefined, { tableColumns: 5, tableHeaderRow: true, tableColumnColors: ['default', 'default', 'default', 'default', 'blueBackground'] }, o.p4), line = (...cells) => block('tableRow', undefined, { cells }, grid.id);
+      plan.transact('Seed', (tx) => [
+        block('text', 'What goes where on 31 January.', undefined, o.p4), sides, left, block('heading3', 'Ground floor', undefined, left.id), block('todo', 'Measure the door', undefined, left.id),
+        right, block('heading3', 'First floor', undefined, right.id), block('bulletedList', 'Desks by the window', undefined, right.id), grid,
+        line('Room', 'What', 'Who', 'Until', 'Notes'), line([{ t: 'Office', m: { b: true } }], 'Desk', '', '30 January', 'The big one goes in first'), line('Kitchen', 'Kettle and cups', 'Paul', '31 January', ''), line('Store', 'Paper', 'Mia', '2 February', [{ t: 'late', m: { color: 'red' } }]),
+        block('text', 'Everything else goes to the cellar.', undefined, o.p4),
+      ].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + String.fromCharCode(97 + i) } }))); }
     // Eine Zeile mit allen Arten von Feldern (testRow).
     const v = (type, value) => ({ [type]: { _0: value } });
     o.v = await seed('Movers', [

@@ -42,8 +42,23 @@ export function tableProps(cols = 2): BlockProps {
   return { tableColumns: cols, tableHeaderRow: true };
 }
 
+/** Eine Spalte kommt an Stelle `at` dazu (`add`) oder fällt weg. */
+interface Shift { at: number; add: boolean }
+
+/** Breiten und Farben zählen nach Spalten: Sie rücken mit, sonst gehörten sie danach zur Nachbarin. */
+function shifted(props: BlockProps | undefined, keys: readonly ("cellColors" | "tableColumnWidths" | "tableColumnColors")[], shift: Shift | undefined): Partial<BlockProps> {
+  const out: Record<string, unknown> = {};
+  if (shift) for (const k of keys) {
+    const old = props?.[k] as unknown[] | undefined;
+    if (!old || (shift.add ? shift.at > old.length : shift.at >= old.length)) continue;
+    // Eine Breite für jede: Die neue Spalte bekommt die ihrer Nachbarin.
+    out[k] = old.toSpliced(shift.at, shift.add ? 0 : 1, ...(shift.add ? [k === "tableColumnWidths" ? old[Math.max(0, shift.at - 1)] : null] : []));
+  }
+  return out;
+}
+
 /** Zeilen-Records für eine Tabelle schreiben (Inhalt `rows`), alte flache Zellen und überzählige Zeilen entfernen. */
-function writeRows(store: WorkspaceStore, tx: Tx, tableId: string, rows: RichText[][], cols: number) {
+function writeRows(store: WorkspaceStore, tx: Tx, tableId: string, rows: RichText[][], cols: number, shift?: Shift) {
   const parent = "b:" + tableId;
   const existing = rowIDs(store, tableId);
   const extra = rows.length > existing.length ? sortKeys(store, parent, { kind: "end" }, rows.length - existing.length) : [];
@@ -53,24 +68,24 @@ function writeRows(store: WorkspaceStore, tx: Tx, tableId: string, rows: RichTex
     if (id) {
       const cur = store.blocks.get(id)!.props?.cells ?? [];
       if (JSON.stringify(cur) === JSON.stringify(norm)) return;
-      tx.update(id, (x) => { x.props = { ...(x.props ?? {}), cells: norm } as BlockProps; });
+      tx.update(id, (x) => { x.props = { ...(x.props ?? {}), ...shifted(x.props, ["cellColors"], shift), cells: norm } as BlockProps; });
     } else create(store, tx, "tableRow", parent, extra[i - existing.length]!, [], { cells: norm });
   });
   if (existing.length > rows.length) store.deleteBlocksIn(tx, existing.slice(rows.length));
   tx.update(tableId, (x) => {
-    const p: Record<string, unknown> = { ...(x.props ?? {}) };
+    const p: Record<string, unknown> = { ...(x.props ?? {}), ...shifted(x.props, ["tableColumnWidths", "tableColumnColors"], shift) };
     delete p.cells;
     p.tableColumns = cols;
     x.props = p as BlockProps;
   });
 }
 
-function change(store: WorkspaceStore, tableId: string, name: string, f: (m: TableModel) => { rows: RichText[][]; cols: number } | undefined, coalesce?: string): boolean {
+function change(store: WorkspaceStore, tableId: string, name: string, f: (m: TableModel) => { rows: RichText[][]; cols: number; shift?: Shift } | undefined, coalesce?: string): boolean {
   const m = tableModel(store, tableId);
   if (!m) return false;
   const next = f(m);
   if (!next) return false;
-  store.transact(name, (tx) => writeRows(store, tx, tableId, next.rows, next.cols), coalesce ? { coalesce } : {});
+  store.transact(name, (tx) => writeRows(store, tx, tableId, next.rows, next.cols, next.shift), coalesce ? { coalesce } : {});
   return true;
 }
 
@@ -87,12 +102,23 @@ export function setTableCell(store: WorkspaceStore, tableId: string, row: number
   }, `cell:${tableId}:${row}:${col}`);
 }
 
-export function addTableRow(store: WorkspaceStore, tableId: string): boolean {
-  return change(store, tableId, "Add row", (m) => ({ rows: [...m.rows.map((r) => r.cells), Array.from({ length: m.cols }, () => "")], cols: m.cols }));
+/** Zeile anlegen: am Ende, mit `after` hinter dieser Zeile. */
+export function addTableRow(store: WorkspaceStore, tableId: string, after?: number): boolean {
+  const m = after === undefined ? undefined : tableModel(store, tableId), above = m?.rows[after!]?.id;
+  if (m && above && after! < m.rows.length - 1) {
+    // Dazwischen kommt ein eigener Record; die Zeilen darunter behalten ihren
+    store.transact("Add row", (tx) => create(store, tx, "tableRow", "b:" + tableId, sortKeys(store, "b:" + tableId, { kind: "after", id: above }, 1)[0]!, [], { cells: Array.from({ length: m.cols }, () => "") }));
+    return true;
+  }
+  return change(store, tableId, "Add row", (m) => ({ rows: m.rows.map((r) => r.cells).toSpliced(after === undefined ? m.rows.length : after + 1, 0, Array.from({ length: m.cols }, () => "")), cols: m.cols }));
 }
 
-export function addTableColumn(store: WorkspaceStore, tableId: string): boolean {
-  return change(store, tableId, "Add column", (m) => ({ rows: (m.rows.length ? m.rows.map((r) => r.cells) : [[]]).map((c) => [...c, ""]), cols: m.cols + 1 }));
+/** Spalte anlegen: am Ende, mit `after` rechts von dieser. */
+export function addTableColumn(store: WorkspaceStore, tableId: string, after?: number): boolean {
+  return change(store, tableId, "Add column", (m) => {
+    const at = after === undefined ? m.cols : Math.min(m.cols, after + 1);
+    return { rows: (m.rows.length ? m.rows.map((r) => r.cells) : [Array.from({ length: m.cols }, () => "")]).map((c) => c.toSpliced(at, 0, "")), cols: m.cols + 1, shift: { at, add: true } };
+  });
 }
 
 /** Zeile löschen (die letzte bleibt). */
@@ -109,7 +135,7 @@ export function deleteTableRow(store: WorkspaceStore, tableId: string, row: numb
 
 /** Spalte löschen (die letzte bleibt). */
 export function deleteTableColumn(store: WorkspaceStore, tableId: string, col: number): boolean {
-  return change(store, tableId, "Delete column", (m) => (m.cols <= 1 || col < 0 || col >= m.cols ? undefined : { rows: m.rows.map((r) => r.cells.filter((_, j) => j !== col)), cols: m.cols - 1 }));
+  return change(store, tableId, "Delete column", (m) => (m.cols <= 1 || col < 0 || col >= m.cols ? undefined : { rows: m.rows.map((r) => r.cells.filter((_, j) => j !== col)), cols: m.cols - 1, shift: { at: col, add: false } }));
 }
 
 /** Leeren Textblock in eine 2 × 2-Tabelle verwandeln oder dahinter einfügen (Slash „Simple table“). */
