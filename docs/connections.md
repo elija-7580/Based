@@ -63,8 +63,15 @@ issues and pull requests. A new form with a setup at the provider gets the butto
   own colour (or in the text colour for one-colour marks). Paths come from Simple Icons 16.41.0 (CC0-1.0); the
   four-colour Google "G" follows Google's sign-in branding guidelines.
 - **Neutral sign or a letter** where the vendor does not allow it or asks for permission first: iCloud shows a plain
-  cloud (Apple does not let third parties use the Apple logo or its product icons, only the name), Slack (not in the catalogue yet) may only appear as text,
-  OpenAI and ChatGPT show a letter.
+  cloud (Apple does not let third parties use the Apple logo or its product icons, only the name), Slack (not in the catalogue yet) may only appear as text.
+- **AI providers** show their logo wherever a model, a subscription or an AI app is named (Elijá, 26 December 2026):
+  `ModelLogo` / `ModelName` in `ConnectionIcon.tsx`, chosen by `modelMark(model)`: the maker of the model, else the
+  service it runs on, nothing when unknown. Ollama models always show Ollama, because their names are free text.
+  OpenAI, ChatGPT and Codex use the OpenAI mark, unmodified and in one colour. OpenAI's brand page asks to use logos
+  within its usage terms or with separate permission, so check this again before a commercial release. To go back to
+  a letter, remove `openai` from `MARKS`, `MAKERS`, `NAMES` and the list in `logoFor`.
+  `openai`, `qwen` and `grok` come from Lobe Icons 1.107.0 (MIT), the others from Simple Icons.
+- **iPhone:** `node apps/mobile/ios/signs.mjs` writes the same marks to `LogoPaths.swift`; a sign named `logo.<id>` draws them.
 - Read on the vendors' pages on 22 December 2026: Apple, Slack, OpenAI, Google (product icons and Drive), GitHub.
   The other marks (Notion, Stripe, Linear, Sentry, Vercel, Supabase, Neon, Netlify, Airtable, Infomaniak, Claude,
   Ollama, OpenRouter) follow the common practice of naming a compatible product and were not read one by one.

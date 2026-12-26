@@ -1,6 +1,8 @@
 // BSD-160: Einstellungen des Hauptagenten auf der Seite „Agents“ – Planer-Modell, Budget (€ pro Monat, Grenze
 // pro Auftrag ohne Rückfrage, Kurs USD→€), Berechtigungen (Modus + Regeln wie Claude Code), gelernte Korrekturen,
 // Zeitpläne. Gespeichert als Record im Workspace (synct), nicht im Browser.
+import { Icon } from "../icons.js";
+import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { runUndoable } from "../shell/pageUndo.js";
 import { MainWriteTargets } from "../team/WriteTargets.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
@@ -63,7 +65,7 @@ export function AgentSettingsSection({ client, state, navigate }: SettingsSectio
       <Group>
         <Row label="Planner model" hint="A small, cheap model is enough: it only turns your input into a plan.">
           <Selector label="Planner model" isLabelHidden width={240} value={main.model ? config.rowRef(main.model) : SAME}
-            options={[{ value: SAME, label: "Same as chat" }, ...models.map((m) => ({ value: m.ref, label: m.ref }))]}
+            options={[{ value: SAME, label: "Same as chat" }, ...models.map((m) => ({ value: m.ref, label: m.ref, icon: <ModelLogo model={m.ref} fallback={<Icon name="model" size={16} />} /> }))]}
             onChange={(v) => void (v === SAME ? save({}, ["model"]) : save({ model: v }))} />
         </Row>
         <Row label="What the main agent may do alone" hint={main.permissions.mode === "free" && snap.company?.askBeforeChanges ? "A rule for everyone asks before every change, so this works like “Ask before edits” here." : PERMISSIONS.find((p) => p.mode === main.permissions.mode)?.desc}>

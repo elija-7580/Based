@@ -31,6 +31,18 @@ export interface RouteContext {
   caller: Caller<unknown> | undefined;
 }
 
+/**
+ * Adresse einer Anfrage, einheitlich für Router, CardDAV und WebSockets. Statt `new URL(req.url)` benutzen.
+ * `undefined` = keine lesbare Adresse, Antwort 400.
+ */
+export function requestURL(req: Pick<IncomingMessage, "url">): URL | undefined {
+  const target = req.url || "/";
+  // Beginnt der Pfad mit „//“, ist das hier kein Rechnername, sondern Teil des Pfads.
+  const text = target.startsWith("/") ? "http://localhost" + target : target;
+  if (!URL.canParse(text, "http://localhost")) return undefined;
+  return new URL(text, "http://localhost");
+}
+
 /** Antwort eines Handlers; `undefined` = der Handler hat selbst geantwortet (MCP-Transport). */
 export type RouteResult = { status: number; json?: unknown; /** Fertiger JSON-Text statt `json`. */ jsonText?: string; text?: string; html?: string; body?: Buffer; headers?: Record<string, string> } | undefined;
 
@@ -210,7 +222,8 @@ export class Router {
    * Besitzer darf (Routen mit `access: "owner"`), und jede Anfrage mit dem Owner-Token antworten hier 404 bzw. 403.
    */
   readonly handlePublic = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    const url = new URL(req.url ?? "/", "http://localhost");
+    const url = requestURL(req);
+    if (!url) return send(res, error("bad request", 400)!);
     const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
     const method = req.method ?? "GET";
     const route = this.find(path).find(({ route: r }) => method === "OPTIONS" || r.method === method || (method === "HEAD" && r.method === "GET"))?.route;
@@ -235,7 +248,8 @@ export class Router {
   /** Node-`request`-Handler. */
   readonly handle = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const started = performance.now();
-    const url = new URL(req.url ?? "/", "http://localhost");
+    const url = requestURL(req);
+    if (!url) return send(res, error("bad request", 400)!);
     const path = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "") : url.pathname;
     const origin = req.headers.origin;
     const allowed = this.config.allowedOrigin;

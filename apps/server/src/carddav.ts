@@ -19,6 +19,7 @@ import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { WorkspaceStore } from "@based/core";
 import { clientAddress, type AuthGuard, type AuthResult } from "./auth-guard.js";
+import { requestURL } from "./router.js";
 import { allPeople, type PersonItem } from "@based/brain/crm";
 
 export const CARDDAV_USER = "based";
@@ -105,7 +106,7 @@ export class CardDav {
   }
 
   async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    const url = new URL(req.url ?? "/", "http://localhost");
+    const url = requestURL(req)!;
     const path = url.pathname;
     const method = req.method ?? "GET";
     const send = (status: number, body = "", headers: Record<string, string> = {}) => {

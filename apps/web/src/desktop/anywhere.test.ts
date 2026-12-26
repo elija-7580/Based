@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { actionsFor, answerAnywhere, ANYWHERE_SYSTEM, anywherePrompt, EMPTY_CONTEXT, isAnywhereWindow, type AnywhereService } from "./anywhere.js";
+import { actionsFor, answerAnywhere, ANYWHERE_SHORTCUTS, ANYWHERE_SYSTEM, anywherePrompt, anywhereShortcut, anywhereShortcutError, applyShortcut, EMPTY_CONTEXT, isAnywhereWindow, type AnywhereService } from "./anywhere.js";
 
 const ctx = (p: Partial<typeof EMPTY_CONTEXT>) => ({ ...EMPTY_CONTEXT, ...p });
 
@@ -73,5 +73,35 @@ describe("write anywhere: answering a request", () => {
     const abort = new AbortController();
     const stopped = answerAnywhere(ask, service({ write: async () => { abort.abort(); throw new Error("aborted"); } }), abort.signal);
     expect((await stopped).error).toBe("Stopped.");
+  });
+});
+
+describe("write anywhere: the shortcut", () => {
+  it("falls back to the default for anything it doesn't know", () => {
+    expect(anywhereShortcut(undefined)).toBe(ANYWHERE_SHORTCUTS[0].id);
+    expect(anywhereShortcut("Super+Q")).toBe(ANYWHERE_SHORTCUTS[0].id);
+    expect(anywhereShortcut("Alt+Shift+Space")).toBe("Alt+Shift+Space");
+  });
+
+  it("applies changes in order, so a slow turn-off never undoes the next turn-on", async () => {
+    const seen: (string | null)[] = [];
+    const enable = async (s: string | null) => {
+      if (s === null) await new Promise((r) => setTimeout(r, 20));
+      seen.push(s);
+    };
+    void applyShortcut(() => null, enable);
+    await applyShortcut(() => "Control+Alt+Space", enable);
+    expect(seen).toEqual([null, "Control+Alt+Space"]);
+  });
+
+  it("says why a shortcut can't be used and forgets it once one works", async () => {
+    let told = 0;
+    const off = anywhereShortcutError.subscribe(() => { told += 1; });
+    await applyShortcut(() => "Control+Alt+B", async () => { throw new Error("already registered"); });
+    expect(anywhereShortcutError.get()).toBe("already registered");
+    await applyShortcut(() => "Alt+Shift+Space", async () => true);
+    expect(anywhereShortcutError.get()).toBeUndefined();
+    expect(told).toBe(2);
+    off();
   });
 });

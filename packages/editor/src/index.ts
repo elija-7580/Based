@@ -17,6 +17,7 @@ export type { DatabaseRef, DatabaseSource } from "./ui/MovePicker.js";
 export { SELECTION_ACTIONS, WRITE_ACTIONS, wordDiff } from "./ui/ai.js";
 export type { AIAction, AITurn, AIWriteRequest, DiffPart, EditorAI } from "./ui/ai.js";
 export { isOutlineHidden, PageOutline, scrollToHeading, setOutlineHidden } from "./ui/Outline.js";
+export { playerError, playerSource } from "./ui/EmbedFrame.js";
 
 // Präfixe in Props und Zwischenablage
 export { ASSET_URL_PREFIX, SYNC_CLIPBOARD_PREFIX, syncSourceFromClipboard } from "./blocks/prefixes.js";

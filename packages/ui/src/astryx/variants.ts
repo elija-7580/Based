@@ -1,4 +1,5 @@
 // Reine Abbildungen der Based-Wrapper auf Astryx-Props (ohne React, darum hier und getestet).
+import type { ReactNode } from "react";
 import { tidyEntries, type MenuEntry } from "../native/logic.js";
 
 /** Based kennt vier Button-Rollen; „primary“ = Tinte, höchstens eine pro Ansicht. */
@@ -71,6 +72,8 @@ export interface BasedPickerOption {
   id: string;
   label: string;
   description?: string;
+  /** Zeichen vor dem Namen (Logo des Anbieters). */
+  icon?: ReactNode;
 }
 
 /** Text der Filter-Pille (BasedPicker): „Type: All types“. Fehlt der Wert in den Optionen, nur das Label. */

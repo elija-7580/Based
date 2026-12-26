@@ -6,7 +6,7 @@
 import { BasedButton, BasedField, BasedKeys } from "@based/ui/astryx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  actionsFor, ANYWHERE_ANSWER, ANYWHERE_ASK, ANYWHERE_CANCEL, ANYWHERE_OPEN, EMPTY_CONTEXT, type AnywhereAnswer, type AnywhereAsk, type AnywhereContext,
+  ACCESS_HINT, ACCESS_RESET_HINT, actionsFor, ANYWHERE_ANSWER, ANYWHERE_ASK, ANYWHERE_CANCEL, ANYWHERE_OPEN, EMPTY_CONTEXT, type AnywhereAnswer, type AnywhereAsk, type AnywhereContext,
 } from "./anywhere.js";
 import "./anywhere.css";
 
@@ -20,6 +20,8 @@ export interface AnywhereBridge {
   insert(text: string): Promise<boolean>;
   copy(text: string): Promise<void>;
   hide(): Promise<void>;
+  /** An die Freigabe „Bedienungshilfen“ führen; `reset` entfernt vorher den alten Eintrag von Based. */
+  access(reset: boolean): Promise<void>;
   onOpen(fn: () => void): Promise<() => void>;
   onAnswer(fn: (a: AnywhereAnswer) => void): Promise<() => void>;
 }
@@ -30,7 +32,12 @@ export const tauriBridge: AnywhereBridge = {
   cancel: async (id) => (await import("@tauri-apps/api/event")).emitTo("main", ANYWHERE_CANCEL, id),
   insert: async (text) => (await import("@tauri-apps/api/core")).invoke<boolean>("anywhere_insert", { text }),
   copy: async (text) => (await import("@tauri-apps/plugin-clipboard-manager")).writeText(text),
-  hide: async () => (await import("@tauri-apps/api/window")).getCurrentWindow().hide(),
+  hide: async () => (await import("@tauri-apps/api/core")).invoke<void>("anywhere_dismiss"),
+  access: async (reset) => {
+    await (await import("@tauri-apps/api/core")).invoke<void>("anywhere_request_access", { reset });
+    // Das Fenster liegt über allem und würde die Systemeinstellungen verdecken.
+    await (await import("@tauri-apps/api/window")).getCurrentWindow().hide();
+  },
   onOpen: async (fn) => (await import("@tauri-apps/api/event")).listen(ANYWHERE_OPEN, () => fn()),
   onAnswer: async (fn) => (await import("@tauri-apps/api/event")).listen<AnywhereAnswer>(ANYWHERE_ANSWER, (e) => fn(e.payload)),
 };
@@ -102,6 +109,10 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
     return () => removeEventListener("keydown", onKey);
   }, [bridge, phase, stop, insert]);
 
+  const access = useCallback((reset: boolean) => {
+    void bridge.access(reset).catch((e: unknown) => setPhase({ name: "error", message: `Couldn't open System Settings: ${e instanceof Error ? e.message : String(e)}` }));
+  }, [bridge]);
+
   const where = [ctx.app, ctx.title].filter(Boolean).join(" · ");
   const quick = actionsFor(ctx);
   return (
@@ -110,7 +121,19 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
         <span className="anywhere-title">Write with Based</span>
         {where ? <span className="anywhere-where" title={where}>{where}</span> : null}
       </header>
-      {phase.name === "result" ? (
+      {ctx.needs_access ? (
+        <>
+          <p className="anywhere-note">{ACCESS_HINT}</p>
+          <p className="anywhere-note">Already on there? {ACCESS_RESET_HINT}</p>
+          {phase.name === "error" ? <p className="anywhere-note" role="alert">{phase.message}</p> : null}
+          <footer className="anywhere-actions">
+            <BasedButton label="Reset access" variant="ghost" onClick={() => access(true)} />
+            <span className="anywhere-actions-end">
+              <BasedButton label="Open System Settings" variant="primary" onClick={() => access(false)} />
+            </span>
+          </footer>
+        </>
+      ) : phase.name === "result" ? (
         <>
           <pre className="anywhere-result" data-testid="anywhere-result">{phase.text}</pre>
           <footer className="anywhere-actions">
@@ -134,7 +157,7 @@ export function AnywherePanel({ bridge = tauriBridge }: { bridge?: AnywhereBridg
           ) : (
             <footer className="anywhere-actions">
               {quick.map((a) => <BasedButton key={a.id} label={a.label} variant="secondary" onClick={() => send(a.prompt)} />)}
-              {quick.length === 0 ? <p className="anywhere-note">{ctx.secure ? "Password field: Based read nothing." : "Based couldn't read this field. It still writes from your instruction."}</p> : null}
+              {quick.length === 0 ? <p className="anywhere-note">{ctx.secure ? "Password field: Based read nothing." : ctx.own ? "You are in Based. In another app, Based also reads the field you are in." : "Based couldn't read this field. It still writes from your instruction."}</p> : null}
               <span className="anywhere-actions-end"><BasedKeys keys="Esc" /></span>
             </footer>
           )}

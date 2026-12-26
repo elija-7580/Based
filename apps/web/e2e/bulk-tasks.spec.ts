@@ -57,6 +57,26 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
+test("Calendar list: select all works from the moment the list is drawn", async ({ page }) => {
+  const tasks = await calendarList(page, 6);
+  await expect(tasks).toHaveCount(10);
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.press("e");
+  await expect(tasks).toHaveCount(0);
+  // Die Taste kommt, sobald die Zeilen wieder im DOM stehen, noch vor dem nächsten Bild.
+  await page.evaluate(() => {
+    const list = document.body;
+    const seen = new MutationObserver(() => {
+      if (list.querySelectorAll("[data-testid=calendar-due-task]").length !== 10) return;
+      seen.disconnect();
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    seen.observe(list, { subtree: true, childList: true });
+  });
+  await page.getByTestId("calendar-toast").getByRole("button", { name: "Undo" }).click();
+  await expect(page.locator(".cal-due-task[data-picked]")).toHaveCount(10);
+});
+
 test("Calendar list: J, X, Shift+X, Shift+click and Escape pick tasks; E alone completes the current one", async ({ page }) => {
   const tasks = await calendarList(page, 6);
   await expect(tasks).toHaveCount(10);

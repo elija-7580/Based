@@ -76,6 +76,9 @@ function leadOf(el: Element): NativeLead | undefined {
   if (!at) return undefined;
   if (at.hasAttribute("data-part")) return { part: Number(at.getAttribute("data-part")) };
   if (at.classList.contains("status-circle")) return { state: (at.getAttribute("data-state") ?? "open") as CircleState };
+  // Logo eines Anbieters (connections/ConnectionIcon.tsx): dasselbe in LogoPaths.swift.
+  const logo = (at as SVGElement).dataset["logo"];
+  if (logo) return { symbol: "logo." + logo };
   const symbol = systemSymbol((at as SVGElement).dataset["icon"], "");
   return symbol ? { symbol } : undefined;
 }

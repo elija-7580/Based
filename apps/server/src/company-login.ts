@@ -28,6 +28,7 @@ import { escape, requestOrigin, signInPage } from "./mcp-oauth.js";
 import { error, tooMany, type Caller, type RouteResult, type Router } from "./router.js";
 import type { ShareService } from "./share.js";
 import { OWNER_ACCOUNT, type SignInVault } from "./two-factor.js";
+import { shortName } from "./names.js";
 
 export const COMPANY_FLOW_MS = 10 * 60_000;
 export const COMPANY_CODE_TRIES = 5;
@@ -229,7 +230,7 @@ export class CompanyLogin {
       throw new CompanyLoginError("The answer of the company login could not be verified. Nobody was signed in.", 401);
     }
     const email = normalizeLogin(claims.email) ?? normalizeLogin(claims.preferred_username);
-    return { issuer: m.issuer, subject: claims.sub, email, confirmed: confirmedAddress(m.issuer, claims), name: typeof claims.name === "string" && claims.name.trim() ? claims.name.trim().slice(0, 80) : undefined };
+    return { issuer: m.issuer, subject: claims.sub, email, confirmed: confirmedAddress(m.issuer, claims), name: typeof claims.name === "string" && claims.name.trim() ? shortName(claims.name) : undefined };
   }
 }
 
@@ -529,7 +530,9 @@ export function registerCompanyLogin(router: Router, d: CompanyLoginDeps) {
     let n = 0;
     for (const id of company.stale()) {
       const m = members.get(id);
-      if (m) n += d.signOutMember(m);
+      // Läuft auch beim Start und minütlich: lässt sich gerade nicht speichern, meldet die nächste Runde ab.
+      try { if (m) n += d.signOutMember(m); }
+      catch (e) { router.config.log.warning("company sign-out will retry", { error: e instanceof Error ? e.name : "unknown" }); }
     }
     if (n) router.config.log.info("company sign-ins expired", { signedOut: n });
     return n;
