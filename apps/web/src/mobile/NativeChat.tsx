@@ -32,7 +32,8 @@ import type { CodingConnection } from "../coding/connection.js";
 import { useApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { answerBlocks } from "../phone/answerBlocks.js";
-import { approvalSummary } from "../phone/approvalSummary.js";
+import { approvalSummary, newPageSummary, readablePreview } from "../phone/approvalSummary.js";
+import { editorClient } from "../editorSlot.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { readMentions } from "../shell/composeMention.js";
 import { relative } from "../shell/format.js";
@@ -82,7 +83,7 @@ export function NativeChats({ client, chats, active, current, actions, onOpen, o
     page: "chats", title: "Chats", ...(chats.length && !q ? { detail: chats.length === 1 ? "1 chat" : `${chats.length} chats` } : {}), views: [], tools: onImport ? [{ id: "import", label: "Import old chats", symbol: "square.and.arrow.down" }] : [],
     // Die Agenten als Gesichter über den Gesprächen (Vorbild Notion, 25.12.2026). Wer gerade arbeitet, trägt den Kreis.
     sections: q ? hits.length ? [{ id: "hits", rows: hits }] : [] : [
-      ...(faces.length ? [{ id: "faces", faces: true as const, rows: [...faces, rows.row({ id: "face:more", title: "All agents", lead: symbolLead("more") }, () => go({ name: "team" }))] }] : []),
+      ...(faces.length ? [{ id: "faces", title: "Agents", faces: true as const, rows: [...faces, rows.row({ id: "face:more", title: "All agents", lead: symbolLead("more") }, () => go({ name: "team" }))] }] : []),
       ...(pinned.length ? [{ id: "pinned", title: "Pinned", rows: pinned.map(row) }] : []),
       ...(recent.length ? [{ id: "recent", ...(pinned.length || agent.length || coding.length ? { title: "Recent" } : {}), rows: recent.slice(0, limit).map(row) }] : []),
       ...(agent.length ? [{ id: "agent", title: "Agent transcripts", count: agent.length, open: !folded, rows: folded ? [] : agent.map(row) }] : []),
@@ -219,7 +220,8 @@ function useNativeTurns(input: TurnsInput) {
       };
       if (viewing) text("version", viewing.text, false);
       else for (const block of blocksOf(turn.parts)) {
-        if (Array.isArray(block)) { const steps = shownSteps(block, !actions || all, (p) => waits(p.id)).map(step); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
+        // Worüber die Freigabe darunter fragt, steht nicht noch einmal als Schritt darüber.
+        if (Array.isArray(block)) { const steps = shownSteps(!actions || all ? block : block.filter((p) => p.id !== s.approvals[0]?.call.id), !actions || all, (p) => waits(p.id)).map(step); if (steps.length) pieces.push({ id: block[0]!.id, steps }); }
         else if (block.kind === "thinking") { if ((!actions || all) && block.text) pieces.push({ id: block.id, thought: blocks(block.text, block.status === "running") }); }
         else if (block.text) text(block.id, block.text, block.status === "running");
       }
@@ -326,7 +328,7 @@ function useToolApproval(chat: string, ask: PendingApproval | undefined): Native
   const details = useApprovalDetails(!ask ? undefined : sends && envelope ? { from: envelope.from, to: envelope.to, ...(envelope.cc ? { cc: envelope.cc } : {}), subject: envelope.subject, text: envelope.text } : args);
   if (!ask) return undefined;
   const target = stepTarget({ toolName: ask.call.name, detail: toolSummary(args!), input: args! }), label = stepLabel(ask.call.name, args);
-  const { fields, body } = sends || !ask.preview && !command ? approvalSummary(args, sends ? envelope : undefined) : { fields: [], body: ask.preview ?? command };
+  const { fields, body } = sends || !ask.preview && !command ? approvalSummary(args, sends ? envelope : undefined) : tool === "create_page" && newPageSummary(args, (id) => editorClient()?.getState().titles.get(id)) || { fields: [], body: ask.preview ? readablePreview(ask.preview) : command };
   return {
     key: chat + "|" + ask.call.id, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
     details: [...(details.memories ? [{ label: details.memories.length === 1 ? "Memory" : "Memories", value: details.memories.join("\n") }] : []), ...details.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],
@@ -420,7 +422,7 @@ export function NativeConversation(p: NativeConversationProps) {
   const suggest = field.mentions(rows) ?? p.commands.slice(0, 8).map((c) => rows.row({ id: "/" + c.name, title: "/" + c.name, detail: c.description, lead: { symbol: c.skill ? "wand.and.stars" : "command" } }, () => p.onCommand(c)));
   useNativePart("chat", {
     page: PAGE, title: p.title, ...(s.loading ? { loading: true as const } : {}), ...(s.error && !(missing && s.error === p.model.fix) ? { error: s.error } : {}),
-    ...(p.items.length || s.loading ? {} : { empty: { title: "Ask Based", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left" } }),
+    ...(p.items.length || s.loading ? {} : { empty: { title: "New chat", text: "Ask about your workspace, draft a page or schedule a task.", symbol: "bubble.left" } }),
     notes: notes.map(({ press: _, ...n }) => n), queue: s.waiting.map((w) => ({ id: w.id, text: w.text })), ...(approval ? { approval } : {}), ...(focus ? { focus } : {}),
     field: { placeholder: !s.ready ? "Draft a message…" : s.running ? "Queue a message" : s.editing !== undefined ? "Edit your message" : "Ask Based", draft: { id: p.draftKey, ...field.given }, suggest,
       chips: chips.map((c) => ({ id: c.id, label: c.name, on: true })), menu: menu.map(({ run: _, ...m }) => m), model: selected ? shortTitle(config, selected, true) : s.ready ? "Scripted" : p.model.checking ? "Checking…" : offline ? "Server offline" : "No model",

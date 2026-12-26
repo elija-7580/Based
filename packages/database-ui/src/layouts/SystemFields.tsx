@@ -6,7 +6,7 @@
 // (`renderSystemFields`, apps/web/src/mobile/NativeFields.tsx). Dateien wählt weiter der Editor aus dem Web.
 import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import {
-  addOption, personLabel, pv, rowsOf, setRelation, setValue, titleOf, valueCase, type Block, type Database, type PropertySchema, type QueryEngine, type WorkspaceStore,
+  addOption, formatNumber, personLabel, pv, rowsOf, setRelation, setValue, titleOf, valueCase, type Block, type Database, type PropertySchema, type QueryEngine, type WorkspaceStore,
 } from "@based/core";
 import type { CircleState } from "@based/ui";
 import { CellEditor } from "../cells/CellEditor.js";
@@ -31,6 +31,8 @@ export interface SystemField {
   edit?: "line" | "text" | "check" | "pick" | "find" | "date" | "web";
   /** Text, mit dem das Tippen beginnt. */
   source?: string;
+  /** Währung oder „%“ einer Zahl, neben dem Feld beim Tippen. */
+  unit?: string;
   on?: boolean; choices?: SystemChoice[]; many?: true; date?: SystemDate;
   /** Gewählte Optionen mit ihrer Farbe; bei einem Status steht stattdessen der Kreis davor. */
   pills?: { label: string; color: string }[]; state?: CircleState;
@@ -86,7 +88,8 @@ export function describeField(store: WorkspaceStore, engine: QueryEngine, db: Da
   }
   if (locked || !isEditable(p.type)) return base;
   if (p.type === "text") return { ...base, edit: "text", source: raw };
-  if (TEXTS.has(p.type)) return { ...base, edit: "line", source: raw };
+  const unit = p.type === "number" ? formatNumber(0, p.numberFormat).replace(/[\d.,\s]/g, "") : "";
+  if (TEXTS.has(p.type)) return { ...base, edit: "line", source: raw, ...(unit ? { unit } : {}) };
   if (p.type === "relation" || p.type === "person" || p.type === "multiSelect") return { ...base, edit: "find", many: true };
   if (p.type === "select" || p.type === "status") {
     const options = p.options ?? [], current = chosen(row, p)[0];

@@ -333,7 +333,7 @@ private struct LinkedText: View {
 
     var body: some View {
         Text(linked?.of == text ? linked?.text ?? AttributedString(text) : AttributedString(text))
-            .textSelection(.enabled).tint(Palette.action).frame(maxWidth: .infinity, alignment: .leading)
+            .textSelection(.enabled).tint(Palette.accent).frame(maxWidth: .infinity, alignment: .leading)
             .task(id: text) {
                 let text = text
                 let made = await Task.detached(priority: .userInitiated) { Self.links(in: text) }.value

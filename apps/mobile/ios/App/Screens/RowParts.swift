@@ -9,6 +9,8 @@ struct PropertyModel: Decodable, Equatable, Identifiable {
     struct Day: Decodable, Equatable { let start: String; let end: String?; let time: Bool? }
     struct Linked: Decodable, Equatable, Identifiable { let id: String; let label: String }
     let id: String; let label: String; let text: String; let symbol: String; let edit: String?; let source: String?; let keys: String?
+    /// "€" or "%" of a number, beside the field while it is written.
+    let unit: String?
     let on: Bool?; let choices: [ChoiceModel]?; let many: Bool?; let date: Day?; let link: String?; let pages: [Linked]?
     let pills: [Pill]?; let state: String?
 
@@ -71,11 +73,14 @@ struct FieldsView: View {
     let model: FieldsModel
     /// Empty ones stay away while there are many.
     let all: Bool
+    /// Their own list stands below the text.
+    var subtasks = false
     weak var host: RowPartsHost?
     @Environment(\.dynamicTypeSize) private var type
 
     private static let few = 8
-    private var shown: [PropertyModel] { all || model.fields.count <= Self.few ? model.fields : model.fields.enumerated().filter { !$1.empty || $0 < 4 }.map(\.element) }
+    private var fields: [PropertyModel] { subtasks ? model.fields.filter { $0.label != "Sub-tasks" } : model.fields }
+    private var shown: [PropertyModel] { all || fields.count <= Self.few ? fields : fields.enumerated().filter { !$1.empty || $0 < 4 }.map(\.element) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -84,7 +89,7 @@ struct FieldsView: View {
                     .font(.subheadline).frame(minHeight: 44)
             }
             ForEach(shown) { field in line(field) }
-            let rest = model.fields.count - shown.count
+            let rest = fields.count - shown.count
             if rest > 0 {
                 Button { host?.showAllFields() } label: {
                     Label("\(rest) empty \(rest == 1 ? "property" : "properties")", sign: "chevron.down").font(.subheadline).foregroundStyle(Palette.quiet)
@@ -146,11 +151,12 @@ struct FieldsView: View {
 
     @ViewBuilder private func value(_ field: PropertyModel) -> some View {
         if field.on != nil {
-            Image(sign: field.on == true ? "checkmark.square.fill" : "square").foregroundStyle(field.on == true ? Palette.action : Palette.quiet)
+            // Like the sign: a box has no baseline and would stand above its name.
+            CheckBox(on: field.on == true).alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 5 }
         } else if let pills = field.pills {
             Flow(spacing: 6) { ForEach(Array(pills.enumerated()), id: \.offset) { _, pill in PillView(pill: pill) } }
         } else if field.text.isEmpty {
-            Text("Empty").foregroundStyle(Color(uiColor: .tertiaryLabel))
+            Text("Empty").foregroundStyle(field.edit == nil ? Color(uiColor: .tertiaryLabel) : Palette.quiet)
         } else if let state = field.state {
             HStack(spacing: 6) { GroupMark(state: state); Text(field.text) }.foregroundStyle(.primary)
         } else {
@@ -336,15 +342,31 @@ struct PageBelow: View {
     }
 }
 
+/// The box of a property: soft corners like everything else, large enough to be seen as something to tap.
+private struct CheckBox: View {
+    let on: Bool
+    private let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
+    var body: some View {
+        shape.fill(on ? Palette.action : Color.clear)
+            .overlay { if on { Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(.white) } else { shape.strokeBorder(Palette.quiet, lineWidth: 1.5) } }
+            .frame(width: 26, height: 26)
+    }
+}
+
 /// Something written into a sheet: a value, a comment, sub-tasks one after the other.
 struct WriteSheet: View {
-    enum Outcome { case done, again, refused(String) }
+    enum Outcome { case done, refused(String) }
     let title: String
+    /// What it belongs to: the sheet covers the page it came from.
+    var about = ""
     let button: String
+    var unit = ""
     var hint = ""
     var keys: UIKeyboardType = .default
     /// Return makes a new line instead of sending.
     var long = false
+    /// One after the other: Return frees the field at once, so what is typed while the last one is on its way stays whole.
+    var many = false
     @State var text: String
     /// Keeps what was written when the sheet is pushed away.
     var kept: (String) -> Void = { _ in }
@@ -358,11 +380,15 @@ struct WriteSheet: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField(hint, text: $text, axis: long ? .vertical : .horizontal).lineLimit(long ? 3...12 : 1...1)
-                        .font(.title3).focused($writing).keyboardType(keys).submitLabel(.done)
-                        .textInputAutocapitalization(keys == .default ? .sentences : .never).autocorrectionDisabled(keys != .default)
-                        .onSubmit { if !long { go() } }
-                        .accessibilityLabel(title).accessibilityIdentifier("row-write")
+                    HStack(spacing: 8) {
+                        TextField(hint, text: $text, axis: long ? .vertical : .horizontal).lineLimit(long ? 3...12 : 1...1)
+                            .focused($writing).keyboardType(keys).submitLabel(.done)
+                            .textInputAutocapitalization(keys == .default ? .sentences : .never).autocorrectionDisabled(keys != .default)
+                            .onSubmit { if !long { go() } }
+                            .accessibilityLabel(unit.isEmpty ? title : "\(title) in \(unit)").accessibilityIdentifier("row-write")
+                        if !unit.isEmpty { Text(unit).foregroundStyle(Palette.quiet).accessibilityHidden(true) }
+                    }
+                    .font(.title3)
                     if let error { Text(error).font(.subheadline).foregroundStyle(Palette.danger) }
                 }
                 .padding(20)
@@ -370,8 +396,14 @@ struct WriteSheet: View {
             .background(Palette.panel.ignoresSafeArea())
             .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if !about.isEmpty {
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 0) { Text(title).font(.headline); Text(about).font(.footnote).foregroundStyle(Palette.quiet) }
+                            .lineLimit(1).accessibilityElement(children: .combine)
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() }.tint(.primary) }
-                ToolbarItem(placement: .confirmationAction) { Button(button) { go() }.fontWeight(.semibold).disabled(busy) }
+                ToolbarItem(placement: .confirmationAction) { Button(button) { go() }.fontWeight(.semibold).tint(Palette.accent).disabled(busy) }
             }
         }
         .onAppear { writing = true }
@@ -379,15 +411,29 @@ struct WriteSheet: View {
     }
 
     private func go() {
+        if many, !text.trimmingCharacters(in: .whitespaces).isEmpty { return goOn() }
         guard !busy else { return }
         busy = true
         send(text) { outcome in
             busy = false
             switch outcome {
             case .done: Haptics.shared.play(.success); dismiss()
-            case .again: Haptics.shared.play(.soft); text = ""; writing = true
             case .refused(let why): Haptics.shared.play(.error); error = why
             }
+        }
+    }
+
+    private func goOn() {
+        let sent = text
+        text = ""
+        writing = true
+        Haptics.shared.play(.soft)
+        send(sent) { outcome in
+            guard case .refused(let why) = outcome else { return }
+            Haptics.shared.play(.error)
+            text = text.isEmpty ? sent : sent + " " + text
+            // After the text: a change of it takes the message away.
+            DispatchQueue.main.async { error = why }
         }
     }
 }
@@ -467,7 +513,7 @@ struct DateSheet: View {
         NavigationStack {
             List {
                 Section {
-                    DatePicker(field.label, selection: change($start), displayedComponents: .date).datePickerStyle(.graphical).tint(Palette.action)
+                    DatePicker(field.label, selection: change($start), displayedComponents: .date).datePickerStyle(.graphical).tint(Palette.accent)
                 }
                 .listRowBackground(Palette.card)
                 Section {

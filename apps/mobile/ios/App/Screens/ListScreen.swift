@@ -147,13 +147,13 @@ struct ListScreen: View {
 
     @ViewBuilder private func section(_ list: ListModel, _ section: SectionModel) -> some View {
         let rows = store.rows(section.rows)
-        if section.faces == true { FaceShelf(rows: rows) { store.tap(.list, $0) } }
+        if section.faces == true { FaceShelf(title: section.title, rows: rows) { store.tap(.list, $0) } }
         else if section.title != nil || !rows.isEmpty {
             Section {
                 ForEach(rows) { ListRow(store: store, part: .list, row: $0, letter: page == "mail") }
                     .onMove(perform: list.sortable == true ? { move(rows, from: $0, to: $1, in: section.id) } : nil)
                 if let create = list.create, section.open != false {
-                    if entry == section.id { entryField(create, group: section.id) } else { newButton(create, in: section.id).id(list.month != nil && section.id == list.sections.first?.id ? Self.dayEnd : "new-" + section.id) }
+                    if entry == section.id { entryField(create, group: section.id) } else if entry != Self.top { newButton(create, in: section.id).id(list.month != nil && section.id == list.sections.first?.id ? Self.dayEnd : "new-" + section.id) }
                 }
             } header: {
                 if let month = list.month, section.id == list.sections.first?.id { dayHeader(section, month) } else if let title = section.title {
@@ -172,7 +172,7 @@ struct ListScreen: View {
             Spacer(minLength: 8)
             if month.day != month.today {
                 Button("Today") { Haptics.shared.play(.selection); store.act(.list, "day", month.today) }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.action).frame(minHeight: 44).contentShape(Rectangle())
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Palette.accent).frame(minHeight: 44).contentShape(Rectangle())
                     .buttonStyle(.plain).accessibilityIdentifier("list-today")
             }
         }
@@ -412,13 +412,12 @@ struct ListScreen: View {
         if let note = list?.note {
             HStack(spacing: 12) {
                 Text(note.text).font(.subheadline.weight(.medium))
-                Spacer(minLength: 8)
                 Button(note.button) { store.undo() }
                     .font(.subheadline.weight(.semibold)).frame(minHeight: 44).contentShape(Rectangle())
             }
-            .foregroundStyle(Color(uiColor: .systemBackground)).tint(Color(uiColor: .systemBackground))
+            .foregroundStyle(.primary).tint(.primary)
             .padding(.leading, 20).padding(.trailing, 16)
-            .background(Color.primary, in: Capsule())
+            .modifier(FloatLook())
             .padding(.horizontal, 16).padding(.bottom, 12)
             .transition(.move(edge: .bottom).combined(with: .opacity))
         }

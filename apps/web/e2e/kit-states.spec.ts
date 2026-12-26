@@ -16,9 +16,10 @@ const PHOTOS = process.env.BASED_SCREENSHOTS === "1";
 
 type State = "rest" | "hover" | "pressed" | "focus" | "disabled";
 
-/** Alle Farben, die die Tokens (Based und das Astryx-Theme) auf :root ergeben, als berechnete rgb()/rgba(). */
-async function tokenColors(page: Page): Promise<Set<string>> {
-  return new Set(await page.evaluate(() => {
+/** Alle Farben, die die Tokens (Based und das Astryx-Theme) an einer Stelle ergeben, als berechnete rgb()/rgba(). */
+async function tokenColors(page: Page, scope = "body"): Promise<Set<string>> {
+  return new Set(await page.evaluate((scope) => {
+    const place = document.querySelector(scope)!;
     const names = new Set<string>();
     for (const sheet of document.styleSheets) {
       let rules: CSSRuleList;
@@ -32,9 +33,9 @@ async function tokenColors(page: Page): Promise<Set<string>> {
       walk(rules);
     }
     const probe = document.createElement("span");
-    document.body.append(probe);
+    place.append(probe);
     const out: string[] = [];
-    const rootStyle = getComputedStyle(document.documentElement);
+    const rootStyle = getComputedStyle(place);
     const add = (value: string) => {
       probe.style.color = "";
       probe.style.color = value;
@@ -47,7 +48,7 @@ async function tokenColors(page: Page): Promise<Set<string>> {
     }
     probe.remove();
     return out;
-  }));
+  }, scope));
 }
 
 /**
@@ -279,9 +280,9 @@ for (const theme of ["light", "dark"] as const) {
       await page.goto("/");
       // Kaltstart mit leerem Profil, samt Startwahl: bei vierfach gedrosseltem Prozessor 3,3–4,8 s bis hierher.
       await expect(page.getByTestId("welcome")).toBeVisible({ timeout: 20_000 });
-      const allowed = await tokenColors(page);
+      const tokens = await tokenColors(page);
       const found: string[] = [];
-      const look = async (name: string, loc: Locator, states: State[]) => {
+      const look = async (name: string, loc: Locator, states: State[], allowed = tokens) => {
         await expect(loc, name).toBeVisible();
         for (const st of states) {
           await setState(page, loc, st);
@@ -298,7 +299,8 @@ for (const theme of ["light", "dark"] as const) {
       await look("Einstieg: Skip", welcome.getByRole("button", { name: "Skip" }), ["rest", "hover", "pressed", "focus"]);
       await welcome.getByRole("button", { name: "Skip" }).click();
       await look("Willkommen: Karte", welcome.getByRole("button", { name: /Start empty/ }), ["rest", "hover", "pressed", "focus"]);
-      await look("Willkommen: Vorlage", welcome.getByRole("button", { name: "Journal", exact: true }), ["rest", "hover", "pressed", "focus"]);
+      // Der kleine Tisch bleibt auch in Dunkel hell: es gelten die Tokens, die auf ihm gelten.
+      await look("Willkommen: Vorlage", welcome.getByRole("button", { name: "Journal", exact: true }), ["rest", "hover", "pressed", "focus"], await tokenColors(page, ".welcome-template"));
 
       await page.goto("/#prefs-kit");
       const media = page.getByTestId("kit-media");

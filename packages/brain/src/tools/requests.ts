@@ -188,14 +188,16 @@ export function requestEffect(name: string): string {
 }
 
 /** Offene Rückfragen (Status „needsYou“), neueste zuerst. Reine Funktion über die Runs aus dem AgentStore. */
-export function openToolRequests(runs: readonly Rec<RunData>[]): OpenToolRequest[] {
+export function openToolRequests(runs: readonly Rec<RunData>[], nameOf?: (id: string) => string): OpenToolRequest[] {
   return runs
     .filter((r) => isToolRequest(r.data) && r.data.status === "needsYou" && r.data.approval)
     .map((r) => {
       const by = r.data.requestedBy as { name?: unknown } | undefined;
+      // Ein Agent aus dem Workspace heißt überall wie er selbst. `nameOf` kennt die Agenten (`agentName`).
+      const known = nameOf?.(r.data.agentID);
       // Ohne Namen (über HTTP nennt der Client ihn nicht bei jedem Aufruf) heißt der Urheber „MCP client“ (BSD-522).
       const named = typeof by?.name === "string" ? by.name.trim() : "";
-      const app = named && named !== "MCP client" ? named : "An AI app";
+      const app = named && named !== "MCP client" ? named : known && known !== "Removed agent" ? known : "An AI app";
       return { id: r.id, question: r.data.title, app, effect: requestEffect(r.data.approval!.name), askedAt: toMs(r.data.startedAt), ...(r.data.preview ? { preview: r.data.preview } : {}) };
     })
     .sort((a, b) => b.askedAt - a.askedAt);

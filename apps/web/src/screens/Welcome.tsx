@@ -11,7 +11,7 @@ import { AI_OPTION } from "../shell/ai.js";
 import { BasedButton } from "@based/ui/astryx";
 import { STARTER_TEMPLATES, type StarterTemplateID } from "@based/core";
 import { useEffect, useRef, useState, type Ref } from "react";
-import { Icon, type IconName } from "../icons.js";
+import { Icon } from "../icons.js";
 import type { Route } from "../shell/router.js";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { firstRun, type WelcomePending } from "../shell/firstRun.js";
@@ -19,7 +19,7 @@ import { keyLabel } from "../shell/keyHints.js";
 import type { StoreClient } from "../worker/client.js";
 import { WELCOME_GUIDES } from "../worker/welcomeGuides.js";
 import { TourProgress, TourStep, useStepSwipe, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
-import { Desk } from "./Desk.js";
+import { Desk, Figure, type FigureName, type Tone } from "./Desk.js";
 import { stepAfter, tourSteps } from "./welcomeTourSteps.js";
 import "./welcome.css";
 
@@ -35,17 +35,24 @@ interface Props {
 
 type Way = "notion" | "empty" | StarterTemplateID;
 
-/** Eine Wahl als Karte (Kachel, Titel, Beschreibung); ohne Beschreibung kompakt (die Vorlagen). */
-function Choice({ icon, title, description, disabled, onChoose, buttonRef }: {
-  icon: IconName; title: string; description?: string; disabled: boolean; onChoose: () => void; buttonRef?: Ref<HTMLButtonElement>;
+/** Jede Vorlage hat ihren kleinen Tisch: Wer darauf steht, zeigt, was man bekommt. */
+const LOOKS: Record<StarterTemplateID, [Tone, FigureName]> = { tasks: ["sun", "tasks"], notes: ["peach", "wait"], journal: ["sky", "calendar"], wiki: ["mint", "notes"] };
+
+/** Ein Weg hinein: eine Zeile mit Linie wie in den Schritten davor, der Pfeil sagt, dass sie weiterführt. Mit `look`
+    eine Vorlage: ein kleiner Tisch mit Namen und Figur. */
+function Choice({ title, description, look, disabled, onChoose, buttonRef }: {
+  title: string; description?: string; look?: [Tone, FigureName]; disabled: boolean; onChoose: () => void; buttonRef?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <button ref={buttonRef} type="button" className={description ? "welcome-choice" : "welcome-choice compact"} disabled={disabled} onClick={onChoose}>
-      <span className="tile" aria-hidden="true"><Icon name={icon} size={description ? 20 : 18} /></span>
-      <span className="welcome-choice-text">
-        <strong>{title}</strong>
-        {description ? <span className="t-desc">{description}</span> : null}
-      </span>
+    <button ref={buttonRef} type="button" className={look ? "welcome-template" : "welcome-choice"} disabled={disabled} onClick={onChoose}
+      {...(look ? { "data-tone": look[0], "data-theme": "light" } : {})}>
+      {look ? <><strong>{title}</strong><Figure name={look[1]} /></> : <>
+        <span className="welcome-choice-text">
+          <strong>{title}</strong>
+          <span className="t-desc">{description}</span>
+        </span>
+        <span className="welcome-choice-way" aria-hidden="true"><Icon name="chevron" size={20} /></span>
+      </>}
     </button>
   );
 }
@@ -103,17 +110,15 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
           <p className="t-desc welcome-lead">Moving in from Notion? Bring the boxes. Or start fresh.</p>
         </Desk>
 
-        <div className="welcome-choices" role="group" aria-label="How do you want to start?">
-          <Choice buttonRef={first} icon="library" title="Import from Notion" description="Pages, databases and relations from your Notion export. Views come along when you connect Notion directly." disabled={busy} onChoose={() => void choose("notion")} />
-          <Choice icon="page" title="Start empty" description={`A blank workspace with ${WELCOME_GUIDES.length} short guides: ${guideList()}.`} disabled={busy} onChoose={() => void choose("empty")} />
+        <div className="welcome-ways" role="group" aria-label="How do you want to start?">
+          <Choice buttonRef={first} title="Import from Notion" description="Pages, databases and relations from your Notion export. Views come along when you connect Notion directly." disabled={busy} onChoose={() => void choose("notion")} />
+          <Choice title="Start empty" description={`A blank workspace with ${WELCOME_GUIDES.length} short guides: ${guideList()}.`} disabled={busy} onChoose={() => void choose("empty")} />
         </div>
 
         <section className="welcome-templates" aria-labelledby="welcome-templates-title">
           <h2 id="welcome-templates-title" className="t-meta welcome-templates-title">Or start from a template</h2>
-          <div className="welcome-choices compact" role="group" aria-labelledby="welcome-templates-title">
-            {STARTER_TEMPLATES.map((t) => (
-              <Choice key={t.id} icon={t.icon as IconName} title={t.title} disabled={busy} onChoose={() => void choose(t.id)} />
-            ))}
+          <div className="welcome-desks" role="group" aria-labelledby="welcome-templates-title">
+            {STARTER_TEMPLATES.map((t) => <Choice key={t.id} title={t.title} look={LOOKS[t.id]} disabled={busy} onChoose={() => void choose(t.id)} />)}
           </div>
         </section>
 
