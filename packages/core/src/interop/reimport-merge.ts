@@ -12,6 +12,8 @@ import { convertValue } from "../store/conversion.js";
 import { forgetProperty, uniquePropertyName } from "../store/database-ops.js";
 import { keyOf, type Tx, type WorkspaceStore } from "../store/store.js";
 import type { ImportBuilder } from "./builder.js";
+import { notionPropertyID } from "./notion-api/mapper.js";
+import { columnFromName } from "./notion-offline/description.js";
 import { contentFingerprint, derivedID, IMPORT_FINGERPRINT_KEY, importFingerprint, versionHash } from "./importids.js";
 
 /** An der Datenbank: Titel, Beschreibung, Sperre und Spalten, wie sie der letzte Import aus der Quelle kannte. */
@@ -249,6 +251,10 @@ function mergeDatabase(src: Database, old: Database | undefined, use: () => Usag
     if (old.nextUniqueID !== undefined) data.nextUniqueID = Math.max(old.nextUniqueID, src.nextUniqueID ?? 0);
     data.createdAt = old.createdAt;
   }
+  // In Based gelöscht und diesmal auch nicht in der Quelle: gemerkt bleibt die Spalte, sonst käme sie später zurück.
+  for (const p of old ? importedSchema(old)?.properties ?? [] : []) {
+    if (p.type !== "title" && !old!.properties.some((x) => x.id === p.id) && !marks.properties.some((x) => x.id === p.id)) marks.properties.push(structuredClone(p));
+  }
   (data as Fields)[IMPORT_SCHEMA_KEY] = marks;
   return { data, deleted, retyped };
 }
@@ -268,13 +274,14 @@ function mergeViews(tx: Tx, container: Block, existing: Block | undefined, sourc
   // Ein Dashboard mit eigenem oder geändertem Widget bleibt als Ganzes: seine Anordnung nennt die Widgets.
   const keep = new Set(own);
   for (const id of own) { const d = local.get(id)!.widgetOf; if (d !== undefined && local.has(d)) keep.add(d); }
-  for (const v of local.values()) if (v.widgetOf !== undefined && keep.has(v.widgetOf) && !src.has(v.id)) keep.add(v.id);
+  for (const v of local.values()) if (v.widgetOf !== undefined && keep.has(v.widgetOf) && src.get(v.id)?.widgetOf !== v.widgetOf) keep.add(v.id);
 
   // In Based gelöschte Ansichten kommen nicht zurück – außer es bliebe keine übrig.
   const isTab = (v: DatabaseView) => v.widgetOf === undefined;
   const wasDeleted = (id: string) => existing !== undefined && base?.sortKeys[id] !== undefined && !local.has(id);
   const some = source.some((v) => isTab(v) && !wasDeleted(v.id)) || [...keep].some((id) => isTab(local.get(id)!));
-  const skip = (v: DatabaseView) => !local.has(v.id) && ((some && wasDeleted(v.id)) || (v.widgetOf !== undefined && keep.has(v.widgetOf)));
+  const gone = (id: string) => some && wasDeleted(id);
+  const skip = (v: DatabaseView) => !local.has(v.id) && (gone(v.id) || (v.widgetOf !== undefined && (keep.has(v.widgetOf) || gone(v.widgetOf))));
 
   // Platz: verschobene Ansichten bleiben, wo sie sind; kein Schlüssel kommt zweimal vor.
   const taken = new Set<string>();
@@ -293,7 +300,7 @@ function mergeViews(tx: Tx, container: Block, existing: Block | undefined, sourc
   for (const s of source) {
     if (skip(s)) continue;
     const v = local.get(s.id);
-    if (isTab(v ?? s)) tabs.push(s.id);
+    if (isTab(v && keep.has(v.id) ? v : s)) tabs.push(s.id);
     if (v && keep.has(v.id)) {
       if (own.has(v.id)) changed.views += 1;
       // Ohne Merkfeld: den Stand der Quelle merken, damit die Ansicht auch künftig als geändert gilt.
@@ -325,9 +332,10 @@ function renumber<T>(v: T, ids: ReadonlyMap<string, string>, key?: string): T {
 }
 
 /**
- * HTML-Export und API geben derselben Datenbank verschiedene Kennungen. Zeigt der Block jetzt auf die andere, zieht der
- * Bestand vorher um: Spalten und Optionen über ihren Namen, dazu eigene Zeilen, Ansichten und Verweise. Danach gilt der
- * gewöhnliche Abgleich.
+ * Neue Kennungen für Bestehendes. Der ganze Block: HTML-Export und API geben derselben Datenbank verschiedene Kennungen;
+ * zeigt er jetzt auf die andere, zieht der Bestand vorher um, Spalten und Optionen über ihren Namen. Einzelne Spalten: der
+ * Import ohne Token bildet die Kennung aus dem Namen, solange die Beschreibung Notions eigene nicht nennt. Eigene Zeilen,
+ * Ansichten und Verweise ziehen mit. Danach gilt der gewöhnliche Abgleich.
  */
 function adoptRenumbered(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, stays: (b: Block) => boolean) {
   for (const b of builder.blocks) {
@@ -335,57 +343,80 @@ function adoptRenumbered(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, 
     const from = store.blocks.get(b.id)?.props?.databaseID, next = builder.database(b.props?.databaseID ?? "");
     const old = from === undefined ? undefined : store.databases.get(from);
     if (from === undefined || !old || !next || next.id === from || old.blockID !== b.id || builder.database(from) !== undefined) continue;
-    const base = importedSchema(old);
-    const ids = new Map<string, string>([[from, next.id]]);
-    const free = new Set(next.properties.map((p) => p.id));
-    for (const p of old.properties) free.delete(p.id);
-    const options = new Map<string, Map<string, string>>();
-    for (const p of old.properties) {
-      const was = base?.properties.find((x) => x.id === p.id) ?? p;
-      const to = next.properties.find((x) => free.has(x.id) && (p.type === "title" ? x.type === "title" : x.type !== "title" && x.name === was.name));
-      if (!to) continue;
-      free.delete(to.id);
-      ids.set(p.id, to.id);
-      const own = new Map<string, string>(), left = new Set((to.options ?? []).map((o) => o.id));
-      for (const o of p.options ?? []) {
-        const name = (was.options?.find((x) => x.id === o.id) ?? o).name, hit = to.options?.find((x) => x.name === name && left.has(x.id));
-        if (hit) { left.delete(hit.id); own.set(o.id, hit.id); ids.set(o.id, hit.id); }
-      }
-      for (const g of p.statusGroups ?? []) { const hit = to.statusGroups?.find((x) => x.name === g.name); if (hit) ids.set(g.id, hit.id); }
-      options.set(p.id, own);
+    adopt(store, tx, builder, stays, old, next, (p, was, x) => (p.type === "title" ? x.type === "title" : x.type !== "title" && x.name === was.name));
+  }
+  for (const next of builder.databases) {
+    const old = store.databases.get(next.id);
+    if (!old) continue;
+    const base = importedSchema(old), named = (name: string) => notionPropertyID(next.id, columnFromName(name));
+    // Nur zwischen einer Kennung aus dem Namen und Notions eigener, und nur, wenn der Wert in die neue Spalte passt.
+    adopt(store, tx, builder, stays, old, next, (p, was, x) => (x.type === was.type || x.type === "formula" || x.type === "rollup")
+      && (p.id === named(x.name) || (x.id === named(x.name) && was.name === x.name && base?.properties.some((q) => q.id === p.id) === true)));
+  }
+}
+
+function adopt(store: WorkspaceStore, tx: Tx, builder: ImportBuilder, stays: (b: Block) => boolean, old: Database, next: Database,
+  match: (p: PropertySchema, was: PropertySchema, x: PropertySchema) => boolean) {
+  const from = old.id, base = importedSchema(old), ids = new Map<string, string>();
+  // Auch in Based Gelöschtes bekommt die neue Kennung, sonst käme es unter ihr zurück.
+  const all = [...old.properties, ...(base?.properties ?? []).filter((p) => !old.properties.some((x) => x.id === p.id))];
+  const known = new Set(all.map((p) => p.id)), free = new Set(next.properties.filter((p) => !known.has(p.id)).map((p) => p.id));
+  const options = new Map<string, Map<string, string>>();
+  for (const p of all) {
+    const was = base?.properties.find((x) => x.id === p.id) ?? p;
+    const to = next.properties.find((x) => x.id === p.id) ?? next.properties.find((x) => free.has(x.id) && match(p, was, x));
+    if (!to) continue;
+    free.delete(to.id);
+    if (to.id !== p.id) ids.set(p.id, to.id);
+    const own = new Map<string, string>(), had = [...(p.options ?? []), ...(was.options ?? []).filter((o) => !p.options?.some((x) => x.id === o.id))];
+    const left = new Set((to.options ?? []).map((o) => o.id).filter((id) => !had.some((o) => o.id === id)));
+    for (const o of had) {
+      if (to.options?.some((x) => x.id === o.id)) continue;
+      const imported = was.options?.find((x) => x.id === o.id);
+      if (to.id === p.id && (base === undefined || imported === undefined)) continue; // eigene Option gleichen Namens
+      const name = (imported ?? o).name, hit = to.options?.find((x) => x.name === name && left.has(x.id));
+      if (hit) { left.delete(hit.id); own.set(o.id, hit.id); ids.set(o.id, hit.id); }
     }
+    if (to.id !== p.id) for (const g of p.statusGroups ?? []) { const hit = to.statusGroups?.find((x) => x.name === g.name); if (hit) ids.set(g.id, hit.id); }
+    options.set(p.id, own);
+  }
+  if (from === next.id) {
+    if (ids.size === 0) return;
+    tx.put({ kind: "database", data: renumber(old, ids) });
+  } else {
+    ids.set(from, next.id);
     const moved = { ...renumber(old, ids), blockID: next.blockID, title: old.title, id: next.id };
     tx.remove(keyOf("database", from));
-    if (next.blockID === b.id || !store.databases.has(next.id)) tx.put({ kind: "database", data: moved });
-    // Relationen und Rollups anderer Datenbanken
-    for (const d of [...store.databases.values()]) {
-      if (d.id === next.id || !d.properties.some((p) => p.relation?.databaseID === from)) continue;
-      const mark = importedSchema(d);
-      tx.put({ kind: "database", data: { ...d, properties: renumber(d.properties, ids), ...(mark ? { [IMPORT_SCHEMA_KEY]: { ...mark, properties: renumber(mark.properties, ids) } } : {}) } });
-    }
-    const rewriteBlock = (id: string, f: (x: Block) => void) => tx.update(id, (x) => {
-      const was = importFingerprint(x) !== undefined && !blockChanged(x);
-      f(x);
-      if (was) (x as Fields)[IMPORT_FINGERPRINT_KEY] = importedBlockFingerprint(x);
+    if (next.blockID === old.blockID || !store.databases.has(next.id)) tx.put({ kind: "database", data: moved });
+  }
+  // Relationen und Rollups anderer Datenbanken
+  for (const d of [...store.databases.values()]) {
+    if (d.id === next.id || !d.properties.some((p) => p.relation?.databaseID === from)) continue;
+    const mark = importedSchema(d);
+    tx.put({ kind: "database", data: { ...d, properties: renumber(d.properties, ids), ...(mark ? { [IMPORT_SCHEMA_KEY]: { ...mark, properties: renumber(mark.properties, ids) } } : {}) } });
+  }
+  const rewriteBlock = (id: string, f: (x: Block) => void) => tx.update(id, (x) => {
+    const was = importFingerprint(x) !== undefined && !blockChanged(x);
+    f(x);
+    if (was) (x as Fields)[IMPORT_FINGERPRINT_KEY] = importedBlockFingerprint(x);
+  });
+  for (const v of [...store.views.values()]) {
+    if (v.databaseID !== from) continue;
+    tx.put({ kind: "view", data: rewriteView(v, { ...renumber(v, ids), id: v.id }) });
+    if (from !== next.id && store.blocks.get(v.blockID)?.props?.databaseID === from) rewriteBlock(v.blockID, (x) => { x.props = { ...x.props, databaseID: next.id }; });
+  }
+  for (const id of [...store.children("d:" + from)]) {
+    const row = store.blocks.get(id);
+    if (!row || (builder.contains(id) && !stays(row))) continue; // schreibt der Import gleich neu
+    rewriteBlock(id, (x) => {
+      x.parent = "d:" + next.id;
+      if (!x.values) return;
+      x.values = Object.fromEntries(Object.entries(x.values).map(([pid, v]) => {
+        const p = payload(v), map = options.get(pid);
+        const to = p && map && optionsIn(v).length > 0 ? { [p[0]]: { _0: Array.isArray(p[1]) ? (p[1] as string[]).map((o) => map.get(o) ?? o) : map.get(p[1] as string) ?? p[1] } } as PropertyValue : v;
+        return [ids.get(pid) ?? pid, to];
+      }));
     });
-    for (const v of [...store.views.values()]) {
-      if (v.databaseID !== from) continue;
-      tx.put({ kind: "view", data: rewriteView(v, { ...renumber(v, ids), id: v.id }) });
-      if (store.blocks.get(v.blockID)?.props?.databaseID === from) rewriteBlock(v.blockID, (x) => { x.props = { ...x.props, databaseID: next.id }; });
-    }
-    for (const id of [...store.children("d:" + from)]) {
-      const row = store.blocks.get(id);
-      if (!row || (builder.contains(id) && !stays(row))) continue; // schreibt der Import gleich neu
-      rewriteBlock(id, (x) => {
-        x.parent = "d:" + next.id;
-        if (!x.values) return;
-        x.values = Object.fromEntries(Object.entries(x.values).map(([pid, v]) => {
-          const p = payload(v), map = options.get(pid);
-          const to = p && map && optionsIn(v).length > 0 ? { [p[0]]: { _0: Array.isArray(p[1]) ? (p[1] as string[]).map((o) => map.get(o) ?? o) : map.get(p[1] as string) ?? p[1] } } as PropertyValue : v;
-          return [ids.get(pid) ?? pid, to];
-        }));
-      });
-    }
   }
 }
 
@@ -429,6 +460,7 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
       if (v.databaseID !== id || markOf(v) === viewFingerprint(v)) continue;
       const { properties: _p, name: _n, ...rest } = v;
       collect(rest);
+      for (const k of Object.keys(v.calculations ?? {})) u.views.add(k);
     }
     return u;
   };
@@ -457,6 +489,9 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
     const source = incoming.get(b.id) ?? [];
     incoming.delete(b.id);
     const marks: ViewMarks = { sortKeys: Object.fromEntries(source.map((v) => [v.id, v.sortKey])) };
+    // Wie bei den Spalten: eine gelöschte Ansicht bleibt gemerkt, auch wenn die Quelle sie diesmal nicht nennt.
+    const mine = new Set((stored.get(b.id) ?? []).map((v) => v.id));
+    for (const [id, k] of Object.entries(viewMarks(store.blocks.get(b.id))?.sortKeys ?? {})) if (!mine.has(id)) marks.sortKeys[id] ??= k;
     if (b.props?.viewIDs !== undefined) marks.ids = [...b.props.viewIDs];
     containers.set(b.id, { viewIDs: mergeViews(tx, b, store.blocks.get(b.id), source, stored.get(b.id) ?? [], changed, added), marks });
   }
@@ -466,7 +501,7 @@ export function reimportDatabases(store: WorkspaceStore, tx: Tx, builder: Import
   const setViews = (b: Block) => {
     const c = containers.get(b.id);
     if (!c) return;
-    if (c.marks.ids !== undefined || c.viewIDs.length > 0) b.props = { ...b.props, viewIDs: c.viewIDs };
+    if (c.marks.ids !== undefined || c.viewIDs.length > 0 || b.props?.viewIDs !== undefined) b.props = { ...b.props, viewIDs: c.viewIDs };
     (b as Fields)[IMPORT_VIEWS_KEY] = c.marks;
   };
   return {

@@ -5,7 +5,7 @@
 // fixtures/notion-real-export.ts; der Vergleich mit dem Weg über das Token läuft an fixtures/hybrid-world.ts.
 import { describe, expect, it } from "vitest";
 import {
-  DESCRIPTION_FINDING, HybridNotionImport, MemoryAssetSink, MemoryHybridState, MemoryPersistence, NotionClient, OFFLINE_FINDING, WorkspaceStore, chartPoints, convertNotionFormula, hybridPending, notionExportDatabases, QueryEngine,
+  addProperty, addRow, deleteProperty, DESCRIPTION_FINDING, renameProperty, setPropertyVisible, setValue, HybridNotionImport, MemoryAssetSink, MemoryHybridState, MemoryPersistence, NotionClient, OFFLINE_FINDING, WorkspaceStore, chartPoints, convertNotionFormula, hybridPending, notionExportDatabases, QueryEngine,
   offlineNotionSource, openNotionExport, parseNotionDescription, plainText, storeHybridTarget, writeZip, type Block, type JSONValue,
 } from "../src/index.js";
 import { notionPropertyID } from "../src/interop/notion-api/mapper.js";
@@ -577,6 +577,66 @@ describe("Seltene Formen im Export", () => {
     const row = s.blocks.get("abcdef00-0000-4000-8000-000000000003")!, db = s.databases.get(row.parent.slice(2))!;
     expect(s.blocks.get(db.blockID)).toMatchObject({ parent: "w", type: "databasePage" });
     expect(found(F.noPlace)).toEqual([`“Experiments” (${db.blockID})`]);
+  });
+});
+
+describe("Erneuter Import mit einer anderen Beschreibung", () => {
+  const again = async (first: (l: DLine[], w: RWorld) => void, edit: (s: WorkspaceStore, w: RWorld) => void, second: (l: DLine[], w: RWorld) => void) => {
+    const w = labWorld(), zip = nestedZip(htmlExport(w, { folderIDs: true, viewCSV: true }));
+    const text = (f: typeof first) => { const l = describeWorld(w); f(l, w); return jsonl(l); };
+    const one = await run(zip, text(first));
+    edit(one.store, w);
+    await run(zip, text(second), { store: one.store, state: new MemoryHybridState() });
+    return { w, s: one.store };
+  };
+  const columns = (l: DLine[], w: RWorld) => {
+    const P = dsOf(dbNamed(w, "Projects").id), option = (name: string, id: string) => ({ name, url: optionURL(P, "tg@s", id) });
+    l.push(columnLine(P, "bdgt", { type: "number", name: "Budget" }), columnLine(P, "webs", { type: "url", name: "Website" }), columnLine(P, "phon", { type: "phone_number", name: "Phone" }),
+      columnLine(P, "tg@s", { type: "multi_select", name: "Tags", options: [option("lab", "o1"), option("urgent", "o2"), option("grant", "o3")] }));
+  };
+  const none = () => {};
+
+  it.each([["erst ohne, dann mit Einzelabfragen", none, columns], ["erst mit, dann ohne", columns, none]] as const)("%s: Geändertes zieht auf die neuen Kennungen um, nichts steht doppelt da", async (_n, a, b) => {
+    const { w, s } = await again(a, (st, x) => {
+      const P = dsOf(dbNamed(x, "Projects").id), alpha = rowNamed(dbNamed(x, "Projects"), "Alpha");
+      setValue(st, alpha, prop(st, P, "Budget").id, { number: { _0: 5 } });
+      renameProperty(st, P, prop(st, P, "Website").id, "Homepage");
+      deleteProperty(st, P, prop(st, P, "Phone").id);
+      setPropertyVisible(st, viewOf(dbNamed(x, "Projects").id), prop(st, P, "Tags").id, false);
+    }, b);
+    const fresh = await run(nestedZip(htmlExport(w, { folderIDs: true, viewCSV: true })), (() => { const l = describeWorld(w); b(l, w); return jsonl(l); })());
+    const P = dsOf(dbNamed(w, "Projects").id), alpha = rowNamed(dbNamed(w, "Projects"), "Alpha"), db = s.databases.get(P)!;
+    expect(db.properties.map((p) => p.name)).toEqual(fresh.store.databases.get(P)!.properties.map((p) => (p.name === "Website" ? "Homepage" : p.name)).filter((n) => n !== "Phone"));
+    for (const [mine, theirs] of [["Budget", "Budget"], ["Homepage", "Website"], ["Tags", "Tags"]] as const) expect(prop(s, P, mine).id).toBe(prop(fresh.store, P, theirs).id);
+    expect(value(s, P, alpha, "Budget")).toEqual({ number: { _0: 5 } });
+    expect(value(s, P, alpha, "Tags")).toEqual(value(fresh.store, P, alpha, "Tags"));
+    expect(s.views.get(viewOf(dbNamed(w, "Projects").id))!.properties!.find((p) => p.id === prop(s, P, "Tags").id)!.visible).toBe(false);
+  });
+
+  it("dieselbe Spalte, erst ohne, dann mit Kennungen der Optionen: geänderte Zeilen ziehen mit", async () => {
+    const bare = (l: DLine[], x: RWorld) => { columns(l, x); for (const c of (l.at(-1)!.schema as Obj).options as Obj[]) delete c.url; };
+    const { w, s } = await again(bare, (st, x) => {
+      const P = dsOf(dbNamed(x, "Projects").id), tags = prop(st, P, "Tags"), id = (n: string) => tags.options!.find((o) => o.name === n)!.id;
+      setValue(st, rowNamed(dbNamed(x, "Projects"), "Beta"), tags.id, { multiSelect: { _0: [id("urgent"), id("lab")] } });
+    }, columns);
+    const P = dsOf(dbNamed(w, "Projects").id);
+    expect(prop(s, P, "Tags").options!.map((o) => o.id)).toEqual(["o1", "o2", "o3"]);
+    expect(value(s, P, rowNamed(dbNamed(w, "Projects"), "Beta"), "Tags")).toEqual({ multiSelect: { _0: ["o2", "o1"] } });
+  });
+
+  it("eine Datenbank, die beim ersten Mal nicht beschrieben war, wird dieselbe, samt eigener Zeile und Spalte", async () => {
+    const { w, s } = await again((l, x) => { l.splice(0, l.length, ...l.filter((y) => y.id !== dashed(dbNamed(x, "Milestones").id))); }, (st, x) => {
+      const block = dashed(dbNamed(x, "Milestones").id), D1 = st.blocks.get(block)!.props!.databaseID!;
+      expect(D1).not.toBe(dsOf(dbNamed(x, "Milestones").id));
+      addRow(st, D1, { title: "Mine" });
+      deleteProperty(st, D1, prop(st, D1, "When").id);
+      addProperty(st, D1, "Own", "text");
+    }, none);
+    const m = dbNamed(w, "Milestones"), M = dsOf(m.id);
+    expect(s.blocks.get(dashed(m.id))!.props!.databaseID).toBe(M);
+    expect([...s.databases.values()].filter((d) => d.blockID === dashed(m.id))).toHaveLength(1);
+    expect(titles(s, "d:" + M).sort()).toEqual(["Baseline", "Mine", "Report"]);
+    expect(s.databases.get(M)!.properties.map((p) => p.name).sort()).toEqual(["Name", "Own", "Reached"]);
   });
 });
 
