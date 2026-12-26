@@ -115,11 +115,11 @@ fun PeopleField(
         }
         problem?.let { Words(it, Modifier.padding(bottom = 8.dp), Type.foot, palette.danger) }
         // Until the answer for the new words is there, those who fit the ones before stay only if they fit these as well.
-        if (on && words.isNotEmpty()) found.second.filter { found.first == words || it.id.contains(words, true) || it.label.contains(words, true) }.take(5).forEach { person ->
+        if (on && words.isNotEmpty()) found.second.filter { found.first == words || it.id.contains(words, true) || it.label.contains(words, true) }.take(5).forEach { person -> key(person.id) { // The finger takes who it went down on, also when others arrive meanwhile.
             Row(Modifier.fillMaxWidth().press(enabled) { add(person.id) }.heightIn(min = 48.dp).semantics { testTag = "people-suggestion" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 LetterMark(person.label.take(1).uppercase())
                 Column(Modifier.weight(1f)) { Words(person.label, lines = 1); person.detail?.let { Words(it, style = Type.foot, color = palette.quiet, lines = 1) } }
             }
-        }
+        } }
     }
 }

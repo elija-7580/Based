@@ -157,7 +157,10 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
         val now = lists[page]
         if (now == null || listAt != page || !now.takes(group.takeIf { !top })) { keepRow(page, title); return }
         haptics.play(Haptics.Kind.Light)
-        call(listOf(Part.list.name, "add", title, if (top) now.sections.firstOrNull { it.title != null }?.id ?: "" else group, top)) { if (it.text == "false") keepRow(page, title) }
+        call(listOf(Part.list.name, "add", title, if (top) now.sections.firstOrNull { it.title != null }?.id ?: "" else group, top)) {
+            // Answers come behind what the workspace sent before them: a list that is gone by now was gone before it could take the row.
+            if (it.text == "false" || it.text == null && listAt != page) keepRow(page, title)
+        }
     }
     /** Areas without a screen of their own, by address. */
     val panels = mutableStateMapOf<String, PanelModel>()

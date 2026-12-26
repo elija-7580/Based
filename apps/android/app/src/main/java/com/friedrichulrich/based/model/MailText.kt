@@ -33,8 +33,9 @@ val Apart = charArrayOf(',', ';', ' ', '\n', '\t')
  *  has gone on writing the same word keeps all of it. */
 fun leftOf(now: String, done: String): String {
     val text = now.trimStart(*Apart)
-    if (!text.startsWith(done)) return now
-    val more = text.substring(done.length)
+    val said = done.trimStart(*Apart)
+    if (!text.startsWith(said)) return now
+    val more = text.substring(said.length)
     return if (more.isEmpty() || more[0] in Apart) more.trimStart(*Apart) else now
 }
 
