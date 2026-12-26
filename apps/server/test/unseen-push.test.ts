@@ -80,8 +80,8 @@ it("ändert sich der Block bei jedem Versuch, hängt der Push nicht fest", async
     const b = t.store.blocks.get("x")!, mine = t.ws.store.blocks.get("x")!;
     t.store.applyRemote([{ kind: "block", data: { ...b, text: `${n} ${plainText(b.text)}`, stamp: { ...mine.stamp!, millis: mine.stamp!.millis - 1, counter: n, node: "BBBB0002" } } } as WireRecord]);
   });
-  for (let i = 0; i < 9 && !t.at().includes("tea"); i++) await t.sync.syncOnce();
-  expect(t.pushes.filter((p) => p.reply.unseen).length).toBe(5);
+  for (let i = 0; i < 30 && !t.at().includes("tea"); i++) await t.sync.syncOnce();
+  expect(t.pushes.filter((p) => p.reply.unseen).length).toBe(20);
   expect(t.at()).toContain("tea");
 });
 
@@ -298,4 +298,16 @@ it("kam nur ein Teil des über Yjs Geschickten an, bleibt auch der Rest", async 
   await t.sync.syncOnce();
   expect(t.here()).toBe("my milk tea sugar Q");
   expect(t.at()).toBe("my milk tea sugar Q");
+});
+
+it("Uhr geht Stunden vor, die Antwort auf den ersten Push ging verloren: Die Änderung des anderen bleibt", async () => {
+  const { all, settle, loseNextReply } = await devices(0, 3 * 3600_000), a = all[0]!, b = all[1]!;
+  b.store.transact("New", (tx) => tx.put({ kind: "block", data: { ...b.store.blocks.get("x")!, id: "y", text: "milk" } }));
+  loseNextReply();
+  await b.sync.syncOnce().catch(() => undefined);
+  await a.sync.syncOnce();
+  a.type("milk tea", "y");
+  await a.sync.syncOnce();
+  b.type("oat milk", "y");
+  expect(await settle("y")).toBe("oat milk tea");
 });

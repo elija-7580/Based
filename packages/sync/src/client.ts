@@ -293,7 +293,7 @@ function stampsOf(all: unknown, r: WireRecord): Stamp[] {
 /** So oft sieht ein Push höchstens nach, was ein anderes Gerät inzwischen geschickt hat. */
 const MERGE_LOOKS = 3;
 /** So oft hintereinander gibt der Server einen Block zurück, bevor der neuere Stempel entscheidet (niemand hängt fest). */
-const UNSEEN_TRIES = 5;
+const UNSEEN_TRIES = 20;
 /** So viele Stände je Block merkt sich das Gerät (wer lange tippt, schickt viele). */
 const BASES_PER_BLOCK = 8;
 /** Größere erste Pushs (vorhandener Workspace) merken sich nichts: Das wäre je Block eine Zeile mehr. */
@@ -1079,10 +1079,11 @@ export class SyncClient {
       if (records.length > 0 || removed.length > 0) {
         // Auch was zusammengeführt wurde, ist angekommen (und geht mit der nächsten Runde wieder hinaus)
         result.received += records.length + removed.length;
+        const here = records;
         records = this.mergeIncoming(records, page);
         // Angekommenes wird als nicht-lokal geloggt und deshalb nie zurückgepusht.
         this.store.applyRemote(records, removed, deletions.stamps);
-        for (const c of orphanCandidates(this.store, records, removed)) candidates.push(c);
+        for (const c of orphanCandidates(this.store, here, removed)) candidates.push(c);
       }
       return { arrived: candidates.slice(known), next, boot: page.boot, more: page.more === true, present, missing, unknown, uncertain };
     };
@@ -1200,7 +1201,9 @@ export class SyncClient {
         // Eine kaputte Seite meldet der Pull danach
         if (!Array.isArray(reply?.records)) return;
         this.checkBoot(reply.boot);
-        const edited = this.persistence.editedBlocks();
+        const edited = new Set(this.persistence.editedBlocks());
+        // Zurückgestellte entscheidet der Pull danach (`heldBack`)
+        for (const key of this.deferredKeys()) if (key.startsWith("block:")) edited.delete(key.slice("block:".length));
         this.mergeIncoming(decodeRecords(reply.records.filter((r: { kind?: unknown; data?: { id?: unknown } } | null) => r?.kind === "block" && edited.has(String(r.data?.id)))), reply);
         const next = typeof reply.next === "number" && reply.next > from ? reply.next : undefined;
         if (next !== undefined) from = next;
@@ -1224,7 +1227,10 @@ export class SyncClient {
       else {
         // Ohne Stempel: Texte, die vielleicht über Yjs ankamen. Sie zählen nicht mit, bis ein Push bestätigt ist.
         const live = sent.filter((b) => b.open && !b.record.data.stamp), rest = sent.filter((b) => !live.includes(b) && compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, r.data.stamp as Stamp) !== 0);
-        all.set(r.data.id, [first, ...live, ...[...rest, { at, record: r, open: true }].slice(1 - BASES_PER_BLOCK)]);
+        const next = [...rest, { at, record: r, open: true }], cut = Math.max(0, next.length + 1 - BASES_PER_BLOCK);
+        // Der letzte bestätigte Stand bleibt, auch wenn danach viele Antworten verloren gingen
+        const sure = next.slice(0, cut).findLast((b) => !b.open);
+        all.set(r.data.id, [sure && next.slice(cut).every((b) => b.open) ? sure : first, ...live, ...next.slice(cut)]);
       }
     }
     this.persistence.saveBases(all);
@@ -1350,8 +1356,10 @@ export class SyncClient {
       if (!ours || forced?.has(key) || WorkspaceStore.sameContent(ours, theirs)) return true;
       const stamp = theirs.data.stamp as Stamp | undefined;
       const bases = this.persistence.bases(theirs.data.id);
+      // Älter als der Stand, von dem hier ausgegangen wurde: nichts Neues. Solange der erste eigene Push unbestätigt ist,
+      // sagt sein Stempel das nicht (die Uhr kann vorgehen, und der Server hat ihn dann neu gestempelt).
       const first = bases[0]?.record.data.stamp as Stamp | undefined;
-      if (!stamp || !bases[0] || (first && compareStamps(stamp, first) <= 0)) return true;
+      if (!stamp || !bases[0] || (first && !bases[0].open && compareStamps(stamp, first) <= 0)) return true;
       // Der eigene, schon hinausgeschickte Stand kommt zurück
       if (bases.some((b) => compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0)) return true;
       const base = this.basedOn(theirs, bases, stampsOf(reply?.had, theirs), stampsOf(reply?.blind, theirs));
@@ -1467,10 +1475,11 @@ export class SyncClient {
 
   /** Nach der Zustimmung: Cursor zurück auf Anfang, und der ganze Stand dieses Geräts geht einmal hinaus. */
   private startOver() {
-    this.persistence.clearBases();
+    this.unseen.clear();
+    this.known.clear();
     // Alles oder nichts, samt Adresse: Mit Cursorn auf 0, aber noch der alten Adresse sähe die Datei nach einem Abbruch
     // wie eine erste Verbindung aus, und die Vormerkung ginge verloren.
-    this.persistence.setMetas({
+    this.persistence.clearBases({
       ...Object.fromEntries(SERVER_CURSOR_KEYS.map((key) => [key, undefined])),
       [PUSH_ALL_KEY]: String(this.persistence.maxSeq()),
       [FILES_OWED_KEY]: "1",

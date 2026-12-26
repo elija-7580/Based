@@ -107,13 +107,16 @@ export class PageReplica {
     // Inzwischen geschlossen: Der Worker bietet sie einem anderen Fenster an oder schreibt sie selbst.
     // Ebenso, wenn dieses Fenster so lange eingefroren war, dass sie schon weitergegeben sind.
     if (edits.length === 0 || this.closed || Date.now() - asked > APART_TAKE_MS - 1000) return;
+    // In der Zwischenzeit gelöscht, verschoben oder getrennt: Was dieses Fenster nicht mehr schreibt, bestätigt es nicht
+    const still = edits.filter((e) => this.store.blocks.has(e.id) && [...this.store.liveText].some((writes) => writes(e.id)));
+    if (still.length === 0) return;
     const texts = new Map<string, RichText | undefined>();
-    for (const e of edits) {
+    for (const e of still) {
       const text = texts.has(e.id) ? texts.get(e.id) : this.store.blocks.get(e.id)?.text;
       texts.set(e.id, withEdit(e, text));
     }
     const before = this.store.revision;
-    this.applying = edits.map((e) => e.key);
+    this.applying = still.map((e) => e.key);
     try {
       this.store.transact("Edit", (tx) => {
         for (const [id, text] of texts) tx.update(id, (b) => { if (text === undefined) delete b.text; else b.text = text; });
@@ -121,7 +124,7 @@ export class PageReplica {
     } finally {
       this.applying = undefined;
     }
-    if (this.store.revision === before) await this.client.request({ type: "apartDone", keys: edits.map((e) => e.key) }).catch(() => undefined);
+    if (this.store.revision === before) await this.client.request({ type: "apartDone", keys: still.map((e) => e.key) }).catch(() => undefined);
   }
 
   /** Änderungen aus dem Worker übernehmen (Sync, Seitenleiste, Bestätigung eigener Änderungen). */

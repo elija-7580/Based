@@ -4,7 +4,7 @@ import { Badge } from "@astryxdesign/core/Badge";
 import { Card } from "@astryxdesign/core/Card";
 import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Heading, Text } from "@astryxdesign/core/Text";
-import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard } from "@based/ui/astryx";
+import { BasedEditableText, BasedPropertyRow, BasedTokenField, type BasedTokenItem, BasedQuickPicker, BasedEmbed, BasedMoment, BasedStepMark, BasedWorkRow, BasedDetailPanel, BasedListRow, BasedMenuOption, BasedPageHeader, BasedTableCell, BasedTableGrid, BasedTableRow, BasedToolbar, BasedActionStrip, BasedApproval, BasedApprovalText, BasedButton, BasedCheck, BasedChip, BasedChoiceRow, BasedConfirm, BasedDialog, BasedEmpty, BasedField, BasedGroupHead, BasedHints, BasedIconButton, BasedKeys, BasedLinkRow, BasedNavRow, BasedMediaPlayer, BasedMenu, BasedObjectLink, BasedPicker, BasedPopover, BasedRecordingBar, BasedRowEntry, BasedSheet, BasedSwitcher, BasedTabs, BasedTextArea, BasedToast, BasedToken, BasedInlineForm, BasedInlineName, BasedAskField, BasedPhoneRow, BasedJumpCard, BasedFaces, BasedPresence, BasedReviewCard } from "@based/ui/astryx";
 import { EmptyDesk } from "../Desk.js";
 import { LinkRows } from "./parts.js";
 import { ThemeChoice } from "./ThemeChoice.js";
@@ -49,6 +49,7 @@ export function AstryxKit() {
   const [option, setOption] = useState(0);
   const [tab, setTab] = useState("notes");
   const [chip, setChip] = useState(true);
+  const [more, setMore] = useState(false);
   const [view, setView] = useState("pages");
   const [type, setType] = useState("all");
   const [notes, setNotes] = useState("Cite every source.");
@@ -192,6 +193,8 @@ export function AstryxKit() {
               <BasedChip label="Shared only" pressed={false} onChange={() => undefined} disabled />
             </HStack>
             {/* Tastenkürzel in der Schreibweise des Tastatur-Registers (shell/keymap.ts) */}
+            <BasedNavRow label="Runs" count={2} current onClick={() => setPicked("Runs")} />
+            <BasedNavRow label={more ? "Less" : "More"} expanded={more} end={<Icon name="chevron" size={16} />} onClick={() => setMore(!more)} />
             <BasedLinkRow label="Older results" meta="Inbox" icon={<Icon name="inbox" size={16} />} onClick={() => setPicked("Inbox")} />
             {/* Einstellungen (25. 12. 2026): Wegzeile und Wahl mit Vorschau */}
             <LinkRows label="Settings links" links={[
