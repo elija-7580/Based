@@ -209,15 +209,13 @@ test("Angefangenes bleibt auf dem Gerät, bis man es verwirft", async ({ page })
   await expect.poll(async () => (await thread(page))?.buttons[0]?.label).toBe("Reply");
 });
 
-test("Ohne Konto führt ein Knopf zum Formular, und SwiftUI zeichnet es", async ({ page }) => {
+test("Ohne Konto führt ein Knopf zum Blatt für das Konto, dahinter bleibt der Schirm von iOS", async ({ page }) => {
   await openMail(page, { accounts: 0 });
   await expect.poll(async () => (await list(page))?.empty).toMatchObject({ title: "No mail account yet", button: "Add account" });
   await act(page, "list", "clear");
-  await expect(page.getByTestId("mail-account-dialog")).toBeAttached();
-  // Der leere Schirm ist weg. Dazwischen steht kurz keiner, dann zeigt iOS das Formular aus dem Spiegel (NativePanel.tsx).
-  await expect.poll(async () => (await bars(page))?.screen).not.toBe("list:mail");
-  await expect.poll(async () => JSON.stringify(await part(page, "panel"))).toContain("Email address");
-  expect(await list(page)).toBeNull();
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Add email account");
+  await expect(page.getByTestId("mail-account-dialog")).toHaveCount(0);
+  expect((await list(page))?.empty).toMatchObject({ button: "Add account" });
 });
 
 test("Neuer Ordner über das Menü der Liste", async ({ page }) => {

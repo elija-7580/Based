@@ -13,6 +13,7 @@ export const PhoneBar = sidePart("Phone bar", () => import("../phone/PhoneBar.js
 /** Schirm und Blätter, die iOS aus dem gezeichneten Web liest (nur iPhone-App). */
 export const NativePanel = sidePart("Phone screen", () => import("../mobile/NativePanel.js").then((m) => m.NativePanel));
 export const NativeDialogs = sidePart("Phone sheets", () => import("../mobile/NativePanel.js").then((m) => m.NativeDialogs));
+export const NativeGuest = sidePart("Phone guest", () => import("../mobile/NativeGuest.js").then((m) => m.NativeGuest));
 
 export const ImportDialog = sidePart("ImportDialog", () => import("./ImportExport.js").then((m) => m.ImportDialog));
 export const ExportDialog = sidePart("ExportDialog", () => import("./ImportExport.js").then((m) => m.ExportDialog));

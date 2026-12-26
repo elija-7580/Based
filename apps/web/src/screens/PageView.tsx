@@ -5,7 +5,7 @@ import { TODAY_NAME } from "../shell/names";
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
 import { BasedButton, BasedKeys, BasedPageHeader, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
-import type { MenuEntry } from "@based/ui/native";
+import { systemUI, type MenuEntry } from "@based/ui/native";
 import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
@@ -13,7 +13,6 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
-import { githubTaskOfRow } from "@based/brain";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -37,8 +36,11 @@ import { Icon, type IconName } from "../icons.js";
 import { PageTile } from "../components/PageTile.js";
 import { TodoRing } from "../components/TodoRing.js";
 import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
+import { NativeGone } from "../mobile/NativeGone.js";
 import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
+import { NativeBoard } from "../mobile/NativeBoard.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
+import { IMPORTING, noteDeed, pageNotes, restoredText, type PageStanding } from "../mobile/pageNotes.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
@@ -111,6 +113,7 @@ export const PageView = guarded("PageView", PageViewContent);
 function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage, onNavigate, focusBlock }: Props) {
   const [replica, setReplica] = useState<PageReplica | undefined>();
   const [failed, setFailed] = useState<string | undefined>();
+  const [attempt, setAttempt] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [sharing, setSharing] = useState(false);
   useEffect(() => {
@@ -126,7 +129,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       alive = false;
       opened?.close();
     };
-  }, [client, pageID]);
+  }, [client, pageID, attempt]);
   const revision = useRevision(replica?.store);
   const [menu, setMenu] = useState<{ top: number; right: number } | undefined>();
   const [job, setJob] = useState<Job>();
@@ -344,9 +347,30 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       : <BasedButton label="Assign to agent…" variant="ghost" onClick={() => setAssignment(pageID)} />}
   </span> : null;
   // iPhone-App: Seiten zeichnet iOS. Was dort noch kein eigenes Fenster hat (Kommentare, Auftrag, Verlauf), öffnet sich über der Seite aus dem Web.
-  // Zeilen mit GitHub-Issue zeigt noch das Web: Dort stehen Labels, Pull Requests und was nach außen geht (tasks/TaskGithub.tsx).
-  const mirrored = !!parentID && !!githubTaskOfRow((state.agents?.tasks ?? []).filter((t) => t.data.githubIssue), pageID);
-  const native = nativeScreens() && !!store && !!page && phone && !trashed && !guest && !format.locked && !pendingImport && !assigning && !job && !restored && !talkRequest && !mirrored && pageDrawnNatively(store, page);
+  // Was es nur im Editor des Webs gibt (einen Knopf einrichten), öffnet diese eine Seite dort, bis man sie verlässt.
+  const [plain, setPlain] = useState<string>();
+  useEffect(() => () => setPlain(undefined), [pageID]);
+  const native = nativeScreens() && !!store && !!page && phone && !assigning && !job && !talkRequest && plain !== pageID && pageDrawnNatively(store, page, readOnly);
+  // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
+  const standing = (): PageStanding => {
+    const now = store?.blocks.get(pageID);
+    return { trashed: now?.trashedAt !== undefined, forever: mayDeleteForever(), locked: !!now && !!store && pageFormat(store, pageID).locked, mayUnlock: state.status.state !== "readonly" && !guestReadOnly,
+      importing: importPendingSource(now) !== undefined, shared: sharedNotice, ...(native && restored ? { restored: { copied: restored.copied } } : {}) };
+  };
+  const onNote = async (note: string, pressed: string) => {
+    const deed = noteDeed(standing(), note, pressed);
+    if (deed === "restore") void restoreTargets(client, [pageID], outline?.trash ?? []).then((ids) => client.command({ op: "restore", ids }));
+    else if (deed === "forever") {
+      const yes = await systemUI()?.confirm({ title: "Delete this page forever?", message: "This can't be undone.", action: "Delete forever", danger: true }).catch(() => false);
+      if (!yes || noteDeed(standing(), note, pressed) !== "forever") return;
+      void client.command({ op: "deleteForever", ids: [pageID] });
+      onNavigate({ name: "trash" });
+    } else if (deed === "unlock" && store) setPageFormat(store, pageID, { locked: false });
+    else if (deed === "undo") { setRestored(undefined); void client.command({ op: "undo" }); }
+    else if (deed === "dismiss") setRestored(undefined);
+  };
+  // Ein gesperrtes Board zeigt iOS auch, dort lässt es sich nur ansehen. Was nur das Web zeigen kann, meldet NativeBoard selbst.
+  const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !assigning && !job && !restored && !talkRequest && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
@@ -358,16 +382,17 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     if (document.activeElement === was) focusTitle(); // inzwischen woanders hin geklickt: dort bleiben
   }, [loading]);
   let body;
-  if (failed) body = <p className="t-desc">Couldn't open this page: {failed}</p>;
+  if (failed) body = <><p className="t-desc">Couldn't open this page: {failed}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="Couldn’t open this page" text={failed} symbol="exclamationmark.triangle" action={{ label: "Try again", run: () => { setFailed(undefined); setAttempt((n) => n + 1); } }} /> : null}</>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
   else if (!page && guest) {
     // Der Besitzer hat die Seite gelöscht (oder aus dem geteilten Bereich genommen): sagen, was los ist, und den Weg
     // weiter zeigen. Kommt sie zurück, zeichnet dieselbe Ansicht sie wieder – ohne Neuladen.
     const home = guestHome();
     const homeThere = home !== undefined && home !== pageID && !!outline?.nodes[home];
-    body = <GuestGone known={goneTitle !== undefined} home={homeThere ? { title: state.titles.get(home) ?? "", open: () => onOpenPage(home) } : undefined} />;
+    body = <GuestGone pageID={pageID} known={goneTitle !== undefined} home={homeThere ? { title: state.titles.get(home) ?? "", open: () => onOpenPage(home) } : undefined} />;
   }
-  else if (!page) body = <p className="t-desc">This page was deleted.</p>;
+  else if (!page) body = <><p className="t-desc">This page was deleted.</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="This page was deleted" text="The link leads to a page that is no longer in this workspace." /> : null}</>;
+  else if (nativeBoard) body = <NativeBoard key={pageID} store={store} pageID={pageID} title={title || "Untitled"} readOnly={readOnly} titles={state.titles} onOpenPage={(id) => onOpenPage(id)} onWeb={() => setPlain(pageID)} />;
   else if (board) {
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
     // BSD-266: Dateien auf dem Board liegen im selben Dateispeicher wie Bilder im Editor (nur die Adresse im Record).
@@ -379,7 +404,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const View = slots.DatabaseView;
     body = View
       ? <View store={store} blockID={pageID} databaseID={dbID} historyEntry={history.route} readOnly={readOnly} onOpenPage={onOpenPage} asPage
-        {...(trashed ? {} : { native: { page: pageID, title: title || "Untitled", icon: isEmojiIcon(icon) ? icon : undefined } })} />
+        native={{ page: pageID, title: title || "Untitled", icon: isEmojiIcon(icon) ? icon : undefined, notes: pageNotes(standing()), onNote: (note, pressed) => void onNote(note, pressed) }} />
       : <DatabasePlaceholder store={store} databaseID={dbID} title={title} />;
   } else {
     const Editor = slots.PageEditor;
@@ -424,7 +449,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   });
   return (
     <>
-      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} detail={"Created " + longDate(fromSwift(page.createdAt))} readOnly={readOnly} find={find?.focus} onOpenPage={onOpenPage} /> : null}
+      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} detail={"Created " + longDate(fromSwift(page.createdAt))} readOnly={readOnly} notes={pageNotes(standing())} onNote={(note, pressed) => void onNote(note, pressed)} find={find?.focus} onOpenPage={onOpenPage} onWeb={() => setPlain(pageID)} /> : null}
       {native && parentID && Properties ? parentDB
         ? <Properties key={"native-" + pageID} drawn rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID} store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
         : <NativeFieldsWaiting rowID={pageID} failed={schemaError} onRetry={() => setSchemaAttempt((n) => n + 1)} /> : null}
@@ -515,9 +540,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
           setRestored(r);
         }} />
       ) : null}
-      {restored ? (
+      {restored && !native ? (
         <div className="vh-toast" role="status" data-testid="restored-banner">
-          <span>Version restored. The previous state is kept in Version history.{restored.copied ? ` ${restored.copied} ${restored.copied === 1 ? "block lives" : "blocks live"} on another page now and came back as a copy.` : ""}</span>
+          <span>{restoredText(restored.copied)}</span>
           <button type="button" className="btn" onClick={() => {
             setRestored(undefined);
             void client.command({ op: "undo" });
@@ -582,7 +607,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             ) : null}
             {pendingImport ? (
               <div className="page-locked t-desc" role="status" data-testid="import-pending">
-                <Icon name="history" size={14} /> Content is still importing from Notion — this page unlocks when it arrives
+                <Icon name="history" size={14} /> {IMPORTING}
               </div>
             ) : null}
             {format.locked ? (

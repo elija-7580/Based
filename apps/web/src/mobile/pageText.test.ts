@@ -7,6 +7,8 @@ import { nativePageFits, PageText, type NativeLine, type PageEdit, type PagePatc
 
 const record = (id: string, type: string, parent: string, sk: string, text: string): WireRecord =>
   ({ kind: "block", data: { id, type, parent, sk, text, createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "x" } } as Block });
+/** Zugeklappter Abschnitt „Mehr“. */
+const shut = (id: string, sk: string): WireRecord => { const made = record(id, "toggle", "b:P", sk, "Mehr"); (made.data as Block).props = { isOpen: false }; return made; };
 function pageStore(text: string[]) {
   let now = 1000;
   const lines = text.map((t, i) => record("b" + i, "text", "b:P", "a" + String.fromCharCode(48 + Math.floor(i / 26)) + String.fromCharCode(97 + (i % 26)), t));
@@ -190,10 +192,57 @@ describe("Seite als Text der iPhone-App", () => {
     }
   });
 
-  it("überlässt Seiten mit Tabellen dem Web", () => {
-    const { store, pageID } = open(["Eins"]);
+  it("überlässt dem Web, was iOS nicht zeichnet, auch in einer Spalte", () => {
+    const { store, pageID, field } = open(["Eins"]);
     expect(nativePageFits(store, pageID)).toBe(true);
-    cmd.insertTable(store, cmd.flatPage(store, pageID)[0]!.id, false);
+    const first = cmd.flatPage(store, pageID)[0]!.id;
+    cmd.insertTable(store, first, false);
+    const column = cmd.insertColumns(store, first, 2)!;
+    expect(nativePageFits(store, pageID)).toBe(true);
+    field.take();
+    expect(cmd.insertBlock(store, { after: column.blockId }, "transcript", {})).toBeDefined();
     expect(nativePageFits(store, pageID)).toBe(false);
+  });
+
+  it("klappt beim Lesen auf und zu, ohne die Seite zu ändern", async () => {
+    const { store, pageID, field } = open(["Danach"]);
+    store.transact("Seed", (tx) => { tx.put(shut("t", "a00")); tx.put(record("k", "text", "b:t", "a0", "Darin")); });
+    await Promise.resolve();
+    field.take();
+    expect(field.text).toBe("Mehr\nDanach\n");
+    const before = JSON.stringify(store.blocks.get("t"));
+    field.page.peek("t");
+    await Promise.resolve();
+    field.take();
+    expect(field.text).toBe("Mehr\nDarin\nDanach\n");
+    expect(field.lines[0]).toMatchObject({ on: true });
+    expect(field.page.copy(5, 10, field.rev)).toEqual({ text: "Darin" });
+    expect(JSON.stringify(store.blocks.get("t"))).toBe(before);
+    expect(shown(store, pageID)).toBe("Mehr\nDanach\n");
+    // Darf man wieder schreiben, gilt, was in der Seite steht.
+    field.page.unpeek();
+    await Promise.resolve();
+    field.take();
+    expect(field.text).toBe("Mehr\nDanach\n");
+  });
+
+  it("gibt dem Feld die ganze Seite neu, wenn es nicht mehr schreiben darf", () => {
+    const { store, field } = open(["Eins", "Zwei"]);
+    field.at("Eins");
+    field.edit({ op: "text", from: 4, to: 4, insert: "!" });
+    field.outbox.length = 0;
+    field.page.refuse("some-other-feed", 1);
+    expect(field.inbox).toEqual([]);
+    field.page.refuse(field["feed"], 1);
+    expect(field.inbox).toHaveLength(1);
+    expect(field.inbox[0]).toMatchObject({ first: true, ack: 0, at: 0, lines: [{ runs: [{ t: "Eins" }] }, { runs: [{ t: "Zwei" }] }] });
+    expect(plainText(store.blocks.get("b0")!.text)).toBe("Eins");
+  });
+
+  it("sieht beim Lesen auch unter Zugeklapptes: Was nur das Web zeigt, bleibt dort", () => {
+    const { store, pageID } = open(["Eins"]);
+    store.transact("Seed", (tx) => { tx.put(shut("t", "a1")); tx.put(record("m", "meetingSection", "b:t", "a0", "")); });
+    expect(nativePageFits(store, pageID)).toBe(true);
+    expect(nativePageFits(store, pageID, true)).toBe(false);
   });
 });

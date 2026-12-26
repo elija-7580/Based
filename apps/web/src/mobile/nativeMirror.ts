@@ -138,7 +138,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     if (el.type === "checkbox") return { ...base, kind: "toggle", on: el.checked };
     if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.required ? {} : { none: "No date" }) }; }
     const keys = el.type === "password" ? "secret" as const : el.type === "url" || el.inputMode === "url" ? "url" as const : el.type === "email" ? "email" as const : el.type === "number" || /numeric|decimal/.test(el.inputMode) ? "number" as const : undefined;
-    return { ...base, kind: "text", ...named(el, label), value: el.value, placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") ? { focus: true as const } : {}) };
+    return { ...base, kind: "text", ...named(el, label), /* Ein Passwort geht nur in eine Richtung: von der Hand ins Formular. */ value: keys === "secret" ? "" : el.value, placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") ? { focus: true as const } : {}) };
   };
   const button = (el: HTMLElement): PanelItem => {
     const label = nameOf(el), symbol = el.querySelector("svg") ? symbolOf(el) : undefined, dim = off(el) ? { disabled: true as const } : {};

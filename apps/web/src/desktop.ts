@@ -35,6 +35,11 @@ export function isMobileShell(g: object = globalThis): boolean {
   return /iPhone|iPad|iPod|Android/.test(ua) || (/Macintosh/.test(ua) && (nav?.maxTouchPoints ?? 0) > 1);
 }
 
+/** Die Hülle der iPhone-App in SwiftUI (apps/mobile/ios). Sie ist nicht Tauri, `isMobileShell` sagt dort nein. */
+interface AppShellPort { postMessage(message: unknown): Promise<unknown> }
+export const appShellPort = (): AppShellPort | undefined =>
+  (globalThis as { webkit?: { messageHandlers?: { basedBars?: AppShellPort } } }).webkit?.messageHandlers?.basedBars;
+
 /** Setzt die Wurzel-Attribute für die Hülle und legt die Zugflächen der Titelleiste an. */
 export function applyDesktopShell(root: HTMLElement = document.documentElement) {
   root.dataset.shell = "desktop";
@@ -342,6 +347,9 @@ export async function openExternal(href: string): Promise<void> {
     await openUrl(href);
     return;
   }
+  // Die iPhone-App öffnet keine Fenster: Ihre Hülle gibt die Adresse an iOS weiter. Eine ältere kennt das nicht.
+  const shell = appShellPort();
+  if (shell && await shell.postMessage({ op: "open", url: href }).then((done) => done === true, () => false)) return;
   window.open(href, "_blank", "noopener,noreferrer");
 }
 

@@ -46,7 +46,7 @@ struct ApprovalCard: View {
                 Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger)
             }
             if model.decide { decision } else if let open = model.open {
-                Button { Haptics.shared.play(.soft); store.act(part, "open") } label: { Text(open).frame(maxWidth: .infinity) }
+                Button { Haptics.shared.play(.soft); store.act(part, "open", model.key) } label: { Text(open).frame(maxWidth: .infinity) }
                     .buttonStyle(.borderedProminent).controlSize(.large).tint(Palette.action)
             }
         }
@@ -66,7 +66,7 @@ struct ApprovalCard: View {
             if model.always == true {
                 Button("Always allow this", sign: "checkmark.circle") { answer(true, always: true) }.disabled(!mayAllow)
             }
-            if let open = model.open { Button(open, sign: "arrow.up.forward") { store.act(part, "open") } }
+            if let open = model.open { Button(open, sign: "arrow.up.forward") { store.act(part, "open", model.key) } }
         } label: {
             Image(sign: "ellipsis").font(.body).foregroundStyle(Palette.quiet).frame(width: 44, height: 32).contentShape(Rectangle())
         }
@@ -75,7 +75,7 @@ struct ApprovalCard: View {
         .accessibilityLabel("More")
     }
 
-    private var mayAllow: Bool { armed && model.checked && !model.busy }
+    private var mayAllow: Bool { armed && model.checked && !model.busy && model.hold != true }
 
     /// With very large text the request has left the screen by the time its buttons show, so they name it once more.
     @ViewBuilder private var decision: some View {
@@ -92,7 +92,7 @@ struct ApprovalCard: View {
     private var buttons: some View {
         Group {
             Button { answer(false) } label: { Text("Deny").frame(maxWidth: .infinity) }
-                .buttonStyle(SoftStyle()).disabled(!armed || model.busy)
+                .buttonStyle(SoftStyle()).disabled(!armed || model.busy || model.hold == true)
             Button { answer(true) } label: {
                 ZStack { Text("Allow").opacity(model.busy ? 0 : 1); if model.busy { ProgressView() } }.frame(maxWidth: .infinity)
             }
@@ -119,7 +119,7 @@ struct ApprovalCard: View {
 
 /// The blue button of a decision. Switched off, the one of iOS turns black on a dark sheet and vanishes on a white one;
 /// this one pales like "Send" in Ask Based.
-private struct AllowStyle: ButtonStyle {
+struct AllowStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.foregroundStyle(.white).tint(.white)

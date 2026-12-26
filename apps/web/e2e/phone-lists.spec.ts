@@ -111,7 +111,7 @@ test("Filter und Sort öffnen ihr Blatt über der Liste", async ({ page }) => {
   await expect.poll(async () => (await bars(page))?.covered).toBe(false);
 });
 
-test("Eine Datenbankseite ist dieselbe Liste; als Tabelle zeichnet sie das Web", async ({ page }) => {
+test("Eine Datenbankseite ist dieselbe Liste; als Tabelle bleibt sie eine der App", async ({ page }) => {
   const id = await page.evaluate(() => (window as unknown as Shell).__based.client.command({ op: "createDatabase", rows: 3, title: "Reading list" }));
   await go(page, "page-" + id);
   await expect.poll(async () => (await part(page, "list"))?.title).toBe("Reading list");
@@ -129,8 +129,9 @@ test("Eine Datenbankseite ist dieselbe Liste; als Tabelle zeichnet sie das Web",
   await act(page, "list", "add", "Second", "", true);
   await expect.poll(async () => (await names(page)).slice(0, 3)).toEqual(["First", "Second", "Last"]);
   await act(page, "list", "tool", "table");
-  await expect(page.locator("[role=grid]")).toBeVisible();
-  await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
+  await expect.poll(async () => (await part(page, "list"))?.["layout"]).toBe("table");
+  await expect(page.locator("[role=grid]")).toHaveCount(0);
+  expect((await bars(page))?.screen).toBe("list:" + id);
 });
 
 test("Ein Board steht in Spalten; eine Karte wechselt die Spalte", async ({ page }) => {

@@ -4,7 +4,7 @@
 // Wert dieser Property eine; eine Karte in eine andere Zelle ziehen setzt Spalte und Bahn zugleich (moveRowToCell).
 import { createContext, memo, useCallback, useContext, useMemo, useRef, useState, type DragEvent } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { moveRowToCell, moveRowToGroup, propertyOf, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
+import { moveRowToCell, moveRowToGroup, setGroupHidden, type Block, type DatabaseView, type PropertySchema, type QueryResult, type RowGroup } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
 import { InlineView, PhoneRows, useDB } from "../context.js";
 import { Icon, OptionPill, type Anchor } from "../ui.js";
@@ -14,7 +14,7 @@ import { checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar } from "./Table.js";
 import { useRowPick } from "./rowPick.js";
 import { undoThis, type Deleted } from "../logic/undoNote.js";
-import { scoped } from "../logic/filters.js";
+import { boardLanes, laneProperty, type BoardLane } from "../logic/lanes.js";
 import { useScrollEdges } from "../scrollEdges.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { useRowGestures, type RowSort } from "@based/ui/native";
@@ -161,25 +161,16 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, touch }: {
   );
 }
 
-/** Bahnen: Gruppen der Bahn-Property (aus der Engine, wie Spalten) mit den Zeilen des Ergebnisses, leere fallen weg. */
-function useLanes(view: DatabaseView, result: QueryResult): { prop: PropertySchema; lanes: { group: RowGroup; columns: RowGroup[] }[] } | undefined {
+/** Bahnen des Boards (logic/lanes.ts). */
+function useLanes(view: DatabaseView, result: QueryResult): { prop: PropertySchema; lanes: BoardLane[] } | undefined {
   const { db, engine, version, scope } = useDB();
-  const prop = view.swimlanePropertyID ? propertyOf(db, view.swimlanePropertyID) : undefined;
-  return useMemo(() => {
-    if (!prop || !result.groups || prop.id === view.groupBy?.propertyID) return undefined;
-    const byLane = engine.run({ ...scoped(view, scope), groupBy: { propertyID: prop.id }, sorts: view.sorts ?? [] }, "");
-    const laneOf = new Map<string, string>();
-    for (const g of byLane.groups ?? []) for (const r of g.rows) if (!laneOf.has(r.id)) laneOf.set(r.id, g.id);
-    const columns = result.groups.filter((g) => g.id !== "" || g.rows.length > 0);
-    const lanes = (byLane.groups ?? []).map((group) => ({ group, columns: columns.map((c) => ({ ...c, rows: c.rows.filter((r) => laneOf.get(r.id) === group.id) })) }))
-      .filter((l) => l.columns.some((c) => c.rows.length > 0));
-    return { prop, lanes };
-  }, [prop, result, view, scope, engine, version]);
+  const prop = laneProperty(db, view);
+  return useMemo(() => (prop && result.groups ? { prop, lanes: boardLanes(engine, view, scope, prop, result.groups) } : undefined), [prop, result, view, scope, engine, version]);
 }
 
 function Lanes({ view, gp, props, prop, lanes, onMenu, onEditTitle, touch }: {
   touch: TouchDrop | null;
-  view: DatabaseView; gp: PropertySchema; props: PropertySchema[]; prop: PropertySchema; lanes: { group: RowGroup; columns: RowGroup[] }[];
+  view: DatabaseView; gp: PropertySchema; props: PropertySchema[]; prop: PropertySchema; lanes: BoardLane[];
   onMenu: (row: Block, el: HTMLElement) => void; onEditTitle: (row: Block, el: HTMLElement) => void;
 }) {
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());

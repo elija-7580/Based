@@ -4,7 +4,7 @@
 // Firmen-Login (apps/server/src/company-login.ts, docs/server.md „Firmen-Login“): anmelden über den Anbieter der Firma.
 // Dieses Gerät behält ein Ticket; der Code kommt aus dem Browser zurück, in dem sich die Person angemeldet hat. Im
 // Web-Client geht das von selbst (oauthReturn.ts), in den Apps zeigt der Browser den Code zum Abtippen.
-import { isMobileShell, isTauri, openExternal } from "../desktop.js";
+import { appShellPort, isMobileShell, isTauri, openExternal } from "../desktop.js";
 import { OAUTH_CHANNEL, rememberPending, type OAuthReturn } from "../connections/oauthReturn.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import { call, failure, sessionFrom, thisDeviceName } from "./account.js";
@@ -37,7 +37,7 @@ function flow(data: unknown): CompanyFlow {
   return { url: d.url, state: d.state, ticket: d.ticket, returns: d.returns === true };
 }
 
-const native = () => isTauri() || isMobileShell();
+const native = () => isTauri() || isMobileShell() || appShellPort() !== undefined;
 /** Wohin der Browser zurückkehrt; die Apps haben keine Adresse, dort zeigt der Server den Code. */
 const returnAddress = () => (native() ? {} : { return: location.origin + location.pathname });
 

@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Was ein Diagramm zeigt: Werte, Farben und Beschriftung. Der Browser (layouts/Chart.tsx) und die iPhone-App
+// (layouts/SystemViews.tsx) zeichnen dieselben Punkte.
+import { chartNumber, chartPoints, formatNumber, propertyOf, type Block, type ChartPoint, type Database, type DatabaseView, type PropertySchema, type QueryEngine } from "@based/core";
+import { optionTone } from "./values.js";
+
+export type ChartConfig = NonNullable<DatabaseView["chart"]>;
+export const DEFAULT_CHART: ChartConfig = { kind: "bar", aggregate: "count", dateBucket: "month", showLegend: true, showValues: true, sortByValue: false };
+// Notion/Swift: small / medium / large / extra_large („xlarge“ aus älteren TS-Ständen gilt weiter)
+const HEIGHTS: Record<string, number> = { small: 200, medium: 300, large: 420, extra_large: 560, xlarge: 560 };
+
+const CYCLE = ["blue", "green", "orange", "pink", "red", "gray"];
+export function themedPoints(pts: ChartPoint[], theme: string | undefined): ChartPoint[] {
+  if (!theme || theme === "auto") return pts;
+  if (theme === "colorful") return pts.map((p, i) => ({ ...p, color: CYCLE[i % CYCLE.length]! }));
+  return pts.map((p) => ({ ...p, color: theme }));
+}
+
+export interface ChartData {
+  config: ChartConfig; yProp: PropertySchema | undefined; height: number;
+  /** Ohne gewähltes Farbschema: Balken in einer ruhigen Farbe, Kreisstücke gedämpft. */
+  calm: boolean;
+  points: ChartPoint[];
+  /** Nur bei „Number“. */
+  number: number | undefined;
+  fmt: (n: number) => string;
+}
+
+export function chartData(engine: QueryEngine, rows: Block[], db: Database, view: DatabaseView): ChartData {
+  const config = view.chart ?? DEFAULT_CHART;
+  const yProp = config.yPropertyID ? propertyOf(db, config.yPropertyID) : undefined;
+  return {
+    config, yProp, calm: (config.colorTheme ?? "auto") === "auto", height: HEIGHTS[config.height ?? "medium"] ?? 300,
+    // Prozent wird in der Anzeige gerundet (der Wert ist ein Anteil – vorab auf zwei Stellen runden schnitte ihn ab)
+    fmt: (n) => (yProp ? formatNumber(yProp.numberFormat === "percent" ? n : Math.round(n * 100) / 100, yProp.numberFormat) : formatNumber(Math.round(n * 100) / 100)),
+    points: config.kind === "number" ? [] : themedPoints(chartPoints(engine, rows, db, config), config.colorTheme),
+    number: config.kind === "number" ? chartNumber(engine, rows, db, config) : undefined,
+  };
+}
+
+export const numberLabel = (d: ChartData) => (d.yProp ? `${d.config.aggregate} of ${d.yProp.name}` : "Count");
+/** Summe in der Mitte eines Donuts. */
+export const chartTotal = (points: readonly ChartPoint[]) => points.reduce((a, p) => a + Math.max(0, p.value), 0) || 1;
+export const pointTone = (p: ChartPoint) => (p.color ? optionTone(p.color) : "ink");
+
+/** Farben der Kreisstücke ohne eigene Farbe, in der Reihenfolge von `.tone-cycle-…` (styles.css). */
+const SLICES = ["ink", "blue", "green", "orange", "pink", "gray"];
+
+export interface SystemMark { id: string; label: string; value: number; text: string; /** `calm`, `ink`, `gray`, `blue`, `pink`, `orange`, `green` oder `red`. */ tone: string }
+export interface SystemChart {
+  kind: "bar" | "horizontalBar" | "line" | "area" | "pie" | "donut" | "number"; height: number;
+  /** Werte stehen an den Marken; Legende neben Kreis und Donut. */
+  values: boolean; legend: boolean; /** Kreisstücke gedämpft. */ soft?: true;
+  marks: SystemMark[]; total?: string; number?: { text: string; label: string }; caption?: string;
+  /** Es gibt mehr Werte, als hier stehen. */ note?: string;
+}
+
+/** Mehr Marken kann auf einem Telefon niemand lesen, und die Hülle bekommt nie eine je Zeile. */
+export const MARKS = 200;
+const KINDS = new Set(["bar", "horizontalBar", "line", "area", "pie", "donut", "number"]);
+
+export function describeChart(d: ChartData): SystemChart {
+  const kind = (KINDS.has(d.config.kind) ? d.config.kind : "bar") as SystemChart["kind"], round = kind === "pie" || kind === "donut";
+  const tone = (p: ChartPoint, i: number) => (round ? (p.color ? pointTone(p) : SLICES[i % SLICES.length]!) : d.calm ? "calm" : pointTone(p));
+  return {
+    kind, height: d.height, values: d.config.showValues, legend: round && d.config.showLegend, ...(round && d.calm ? { soft: true as const } : {}),
+    // Unendlich (Formel geteilt durch null) gibt es in JSON nicht; die Beschriftung sagt es weiter.
+    marks: d.points.slice(0, MARKS).map((p, i) => ({ id: p.key, label: p.label, value: Number.isFinite(p.value) ? p.value : 0, text: d.fmt(p.value), tone: tone(p, i) })),
+    ...(kind === "donut" && d.config.showValues && d.points.length ? { total: d.fmt(chartTotal(d.points)) } : {}),
+    ...(d.number === undefined ? {} : { number: { text: d.fmt(d.number), label: numberLabel(d) } }),
+    ...(d.config.caption ? { caption: d.config.caption } : {}),
+    ...(d.points.length > MARKS ? { note: `Showing ${MARKS} of ${d.points.length.toLocaleString("en-US")} values` } : {}),
+  };
+}
