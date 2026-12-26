@@ -4,7 +4,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { htmlPreviewDoc, htmlThemeAt } from "@based/editor";
 import { BasedButton, BasedCheck } from "@based/ui/astryx";
-import { keepStill, parseStill, STILL_SCRIPT } from "./stills.js";
+import { keepStill, parseStill, stillScript } from "./stills.js";
 import { previewInputs, readArtifact, snapshot, writeArtifact, type Snapshot } from "./artifactStorage.js";
 
 type Props = {
@@ -33,7 +33,7 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix }: Props
     const ticket = slot && initial ? crypto.randomUUID() : undefined;
     const inputs = previewInputs(data, initial ?? undefined, ticket);
     // Zahlen und Daten aus dem Workspace gehören zu dieser Vorschau, nicht ins Bild im Chat.
-    const plain = !counts && data === undefined && !initial;
+    const plain = !counts && data === undefined && !initial, load = crypto.randomUUID();
     const init = counts ? "<script>window.basedCounts=Object.freeze(" + counts + ")</script>" : "";
     let active = true;
     let writing = false;
@@ -55,7 +55,7 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix }: Props
     const receive = (e: MessageEvent) => {
       if (e.source !== el.contentWindow || e.origin !== "null") return;
       if (e.data === "based:artifact-error") setFailed(true);
-      const still = plain && parseStill(e.data);
+      const still = plain && parseStill(e.data, load);
       if (still) keepStill(source, still);
       if (!ticket || e.data?.ticket !== ticket) return;
       if (!snapshot(e.data.raw)) { setNotice("Use valid JSON up to 64 KiB for app state."); return; }
@@ -73,7 +73,7 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix }: Props
       'const RO=window.ResizeObserver;if(RO)window.ResizeObserver=class ResizeObserver extends RO{constructor(run){' +
       'super(typeof run!=="function"?run:function(...a){sizing=true;setTimeout(()=>{sizing=false},0);' +
       'try{return run.apply(this,a)}catch(error){send();throw error}})}}}</script>';
-    el.srcdoc = htmlPreviewDoc(report + (plain ? STILL_SCRIPT : "") + init + inputs + source, htmlThemeAt(el));
+    el.srcdoc = htmlPreviewDoc(report + (plain ? stillScript(load) : "") + init + inputs + source, htmlThemeAt(el));
     return () => { active = false; window.removeEventListener("message", receive); };
   }, [source, counts, initial, data, slot]);
 

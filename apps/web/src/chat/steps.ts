@@ -39,6 +39,8 @@ const VERBS = new Set(["list", "read", "get", "search", "find", "query", "create
 /** Davon ändern diese nichts: solche Schritte dürfen eingeklappt und zusammengefasst werden. */
 const READS = new Set(["list", "read", "get", "search", "find", "query", "load", "recall"]);
 const READ_NAMES = new Set(["backlinks", "based_guide", "more_tools", "database_schema", "page_history", "overview", "web_search", "web_fetch", "research_plan", "research_notes", "calendar_events", "workspace_calendar_free", "semantic_search", "related_pages", "crm_summary"]);
+/** Heißt wie Lesen, ändert aber etwas. */
+const WRITE_NAMES = new Set(["find_replace"]);
 /** ACP: Arten eines Schritts, die nur lesen. „execute“ sagt nichts: so heißt dort jeder Aufruf eines Based-Werkzeugs. */
 const READ_KINDS = new Set(["read", "search", "fetch", "think"]);
 
@@ -129,6 +131,7 @@ export function isReadStep(part: Pick<ChatPart, "toolName" | "input">): boolean 
   if (isCommand(part)) return false;
   const { tool } = toolOf(part.toolName, part.input);
   if (tool) {
+    if (WRITE_NAMES.has(tool)) return false;
     if (READ_NAMES.has(tool)) return true;
     const words = tool.split("_");
     return READS.has(words[0]!) || READS.has(words.at(-1)!);

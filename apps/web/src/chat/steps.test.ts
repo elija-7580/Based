@@ -42,6 +42,7 @@ describe("Schritte in normaler Sprache", () => {
     expect(isReadStep(tool("a", "based: mail_read"))).toBe(true);
     expect(isReadStep(tool("a", "list_databases"))).toBe(true);
     expect(isReadStep(tool("a", "create_page"))).toBe(false);
+    expect(isReadStep(tool("a", "find_replace"))).toBe(false);
     expect(isReadStep(tool("a", "Guardian Review", { input: { kind: "think" } }))).toBe(true);
     expect(isReadStep(tool("a", "Run tests", { input: { kind: "execute" } }))).toBe(false);
   });
