@@ -239,7 +239,7 @@ describe("Sync v2", () => {
     expect(server.store.blocks.has("p1")).toBe(false);
   });
 
-  it("Push-Antwort `newer`: der Server hat eine neuere Version", async () => {
+  it("der Server hat eine neuere Version: sie bleibt, die eigene Änderung auch", async () => {
     const server = new FakeServer();
     const a = device(), b = device();
     createPage(a.store, "p1", "alt");
@@ -251,7 +251,8 @@ describe("Sync v2", () => {
     a.store.setText("p1", "älter von A");
     const r = await client(a, server).syncOnce();
     expect(r.pushed).toBe(1);
-    expect(a.store.blocks.get("p1")?.text).toBe("neu von B");
+    expect(a.store.blocks.get("p1")?.text).toBe("neu von B älter von A");
+    expect(server.store.blocks.get("p1")?.text).toBe("neu von B älter von A");
   });
 
   it("kein Zurückpushen: Angekommenes ist nicht lokal", async () => {

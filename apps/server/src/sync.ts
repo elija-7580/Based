@@ -172,6 +172,8 @@ export class WaitLimit extends Error {
 }
 
 export class SyncService {
+  /** Läuft vor dem Einspielen eines Pushs (Echtzeit-Text schreibt, was noch aussteht, als Records). */
+  beforePush?: (records: readonly WireRecord[]) => void;
   readonly store: WorkspaceStore;
   readonly persistence: SqlitePersistence;
   private readonly waiters = new Set<(seq?: number) => void>();
@@ -283,6 +285,7 @@ export class SyncService {
 
   /** Push nach dem Dekodieren (Teilen: die Freigabeprüfung filtert dazwischen). */
   pushDecoded(p: DecodedPush, trusted = false, owner = false): PushReply {
+    this.beforePush?.(p.records);
     const policy = this.agentPolicy.guard(p, trusted, owner);
     for (const k of p.deletions) if (!p.stamps.has(k)) p.stamps.set(k, this.store.clock.now());
     const restamped = [...this.restampFuture(p), ...policy];

@@ -14,7 +14,7 @@
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
 import { Hocuspocus } from "@hocuspocus/server";
-import { isPageLike, type WorkspaceStore } from "@based/core";
+import { isPageLike, type Stamp, type WireRecord, type WorkspaceStore } from "@based/core";
 import { TEXT_STORE_ORIGIN, TextSession } from "@based/editor/headless";
 import type { SqlDatabase } from "@based/sync";
 import { WebSocketServer, type WebSocket } from "ws";
@@ -150,6 +150,13 @@ export class Collab {
         session?.close();
       },
     });
+  }
+
+  /** Vor jedem Push (`SyncService.beforePush`), siehe `TextSession.settle`. */
+  settle(records: readonly WireRecord[]) {
+    if (this.sessions.size === 0) return;
+    const blocks = records.flatMap((r) => (r.kind === "block" ? [{ id: r.data.id, node: (r.data.stamp as Stamp | undefined)?.node }] : []));
+    if (blocks.length > 0) for (const s of this.sessions.values()) s.settle(blocks);
   }
 
   /**

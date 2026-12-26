@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { describe, expect, it } from "vitest";
+import { mergeConcurrentBlock, mergeConcurrentText, type RichText, type WireRecord } from "../src/index.js";
+import { expectWithinBudget } from "./perf-budget.js";
+
+const merge = (base: RichText | undefined, ours: RichText | undefined, theirs: RichText | undefined) => mergeConcurrentText(base, ours, theirs);
+
+describe("Zwei Geräte ändern denselben Text", () => {
+  it("vorn und hinten, auch mehrere Stellen auf einmal", () => {
+    expect(merge("Gemeinsam", "Gemeinsam OFFA", "ONB Gemeinsam")).toBe("ONB Gemeinsam OFFA");
+    expect(merge("eins zwei drei vier", "EINS zwei drei VIER", "eins zwei und drei vier")).toBe("EINS zwei und drei VIER");
+    expect(merge("Milch, Brot, Käse", "Milch, Käse", "Milch, Brot, Käse, Obst")).toBe("Milch, Käse, Obst");
+  });
+  it("an derselben Stelle bleibt beides", () => {
+    expect(merge("Einkauf", "Einkauf Brot", "Einkauf Milch")).toBe("Einkauf Milch Brot");
+    expect(merge("rot", "blau", "grün")).toBe("grün blau");
+    expect(merge(undefined, "X", "Y")).toBe("YX");
+  });
+  it("im selben Wort", () => {
+    expect(merge("Haus", "Hausboot", "Vorhaus")).toBe("Vorhausboot");
+    expect(merge("Haus", "Hausboot", "xHaus")).toBe("xHausboot");
+  });
+  it("nichts steht doppelt da", () => {
+    expect(merge("a", "a neu", "a neu")).toBe("a neu");
+    expect(merge("a", "a neu", "a neu und mehr")).toBe("a neu und mehr");
+    expect(merge("a", "b a neu", "b a neu")).toBe("b a neu");
+  });
+  it("Formatierung und Text getrennt, Erwähnungen ganz", () => {
+    const mention = { t: "Plan", mention: { page: { _0: "P" } } };
+    expect(merge("alles fett", [{ t: "alles fett", m: { b: true } }], "alles sehr fett")).toEqual([{ t: "alles ", m: { b: true } }, { t: "sehr " }, { t: "fett", m: { b: true } }]);
+    expect(merge([{ t: "siehe " }, mention], [{ t: "siehe " }, mention, { t: " heute" }], [{ t: "bitte siehe " }, mention])).toEqual([{ t: "bitte siehe " }, mention, { t: " heute" }]);
+  });
+  it("Emoji und Schrift ohne Leerzeichen", () => {
+    expect(merge("👨‍👩‍👧 da", "👨‍👩‍👧 da!", "wir 👨‍👩‍👧 da")).toBe("wir 👨‍👩‍👧 da!");
+    expect(merge("今日は雨", "今日は雨です", "明日も今日は雨")).toBe("明日も今日は雨です");
+    expect(merge("مرحبا بك", "مرحبا بك اليوم", "أهلا مرحبا بك")).toBe("أهلا مرحبا بك اليوم");
+  });
+  it("lange Texte bleiben schnell", () => {
+    const long = Array.from({ length: 6000 }, (_, i) => `w${i}`).join(" ");
+    expectWithinBudget("Zusammenführen", { ms: 1500 }, () => {
+      const t0 = performance.now();
+      expect(merge(long, `A ${long} B`, long.replace("w3000", "neu")) === `A ${long.replace("w3000", "neu")} B`).toBe(true);
+      return { ms: performance.now() - t0 };
+    });
+  });
+});
+
+describe("Zwei Geräte ändern denselben Block", () => {
+  const stamp = (millis: number) => ({ millis, counter: 0, node: "n" });
+  const block = (data: Record<string, unknown>) => ({ kind: "block", data: { id: "x", type: "todo", parent: "b:p", sk: "a", text: "Milch", stamp: stamp(1), ...data } }) as unknown as WireRecord;
+  it("Häkchen, Text und Platz", () => {
+    const r = mergeConcurrentBlock(block({}), block({ props: { checked: true }, stamp: stamp(3) }), block({ text: "Milch holen", parent: "b:q", sk: "b", stamp: stamp(2) }));
+    expect(r?.data).toMatchObject({ text: "Milch holen", parent: "b:q", sk: "b", props: { checked: true } });
+  });
+  it("Datenbankzeile: jede Spalte für sich, in derselben gilt die spätere", () => {
+    const r = mergeConcurrentBlock(block({ values: { a: 1, b: 1, c: 1 } }), block({ values: { a: 2, b: 1, c: 2 }, stamp: stamp(2) }), block({ values: { a: 1, b: 3, c: 3 }, stamp: stamp(3) }));
+    expect((r?.data as unknown as { values: unknown }).values).toEqual({ a: 2, b: 3, c: 3 });
+  });
+  it("ein Platz kommt immer ganz von einer Seite, Papierkorb bleibt", () => {
+    const r = mergeConcurrentBlock(block({}), block({ parent: "b:q", sk: "m", stamp: stamp(2) }), block({ sk: "z", trashedAt: 9, stamp: stamp(3) }));
+    expect(r?.data).toMatchObject({ parent: "b:p", sk: "z", trashedAt: 9 });
+  });
+});

@@ -11,6 +11,8 @@ import { HocuspocusProvider } from "@hocuspocus/provider";
 import { afterEach, describe, expect, it } from "vitest";
 import { createPage, plainText, type Block, type WorkspaceStore } from "@based/core";
 import { TEXTS } from "@based/editor/headless";
+import { openWorkspace, SyncClient } from "@based/sync";
+import { openNodeDatabase } from "@based/sync/node";
 import { META_MAP, META_ORIGIN, RETIRED_DOC_MESSAGE } from "../src/collab.js";
 import * as Y from "yjs";
 import { startApp, TOKEN } from "./helpers.js";
@@ -104,6 +106,31 @@ describe("Hocuspocus /collab", () => {
     app.sync.store.setText("x1", "neu vom Swift-Client");
     addChild(app.sync.store, id, "x2", "dazu", "a5");
     await expect.poll(() => yTexts(a.document), { timeout: 5000 }).toEqual({ x1: "neu vom Swift-Client", x2: "dazu" });
+  });
+
+  it("ein Gerät mit und eines ohne Echtzeit-Text tippen gleichzeitig in dieselbe Zeile: kein Zeichen fehlt", async () => {
+    const app = await startApp({ collabDebounce: 50 });
+    cleanup.push(() => app.close());
+    const id = createPage(app.sync.store, { title: "Gemischt" });
+    addChild(app.sync.store, id, "x1", "|");
+    const live = provider(app.url, `text:${id}`);
+    await expect.poll(() => live.p.isSynced && ytext(live.document, "x1") !== undefined, { timeout: 5000 }).toBe(true);
+    const ws = openWorkspace(openNodeDatabase(), { node: "RECORDS1" });
+    const plainDevice = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: TOKEN });
+    await plainDevice.syncOnce();
+    const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let typing = true;
+    const rounds = (async () => { while (typing) { await plainDevice.syncOnce(); await pause(15); } })();
+    const right = "abcdefghijklmnopqrstuvwxyz0123456789", left = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    await Promise.all([
+      (async () => { for (const c of right) { const t = ytext(live.document, "x1")!; t.insert(t.length, c); await pause(23); } })(),
+      (async () => { for (const c of left) { const t = plainText(ws.store.blocks.get("x1")?.text), at = t.indexOf("|"); ws.store.setText("x1", t.slice(0, at) + c + t.slice(at)); await pause(31); } })(),
+    ]);
+    typing = false;
+    await rounds;
+    await expect.poll(async () => { await plainDevice.syncOnce(); return plainText(ws.store.blocks.get("x1")?.text); }, { timeout: 5000 }).toBe(`${left}|${right}`);
+    await expect.poll(() => ytext(live.document, "x1")?.toString(), { timeout: 5000 }).toBe(`${left}|${right}`);
+    expect(storeTexts(app.sync.store, id)).toEqual([`${left}|${right}`]);
   });
 
   it("BSD-220: zwei Geräte ändern offline denselben Absatz – nach dem Abgleich sind beide Änderungen da", async () => {

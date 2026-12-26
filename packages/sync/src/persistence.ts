@@ -38,6 +38,12 @@ export interface ChangeEntry {
   deletedStamp: Stamp | undefined;
 }
 
+/** Ein Stand eines Blocks, den der Server hatte. `at`: ab wann ihn ein anderes Gerät haben konnte (ms, wie im Stempel). */
+export interface BlockBase {
+  at: number;
+  record: WireRecord;
+}
+
 /** Wert der Spalte `changes.local`: 0 angekommen, 1 lokal (pushen), 2 abgeleitet (BSD-220, nicht pushen). */
 export const LOCAL_DERIVED = 2;
 
@@ -60,6 +66,14 @@ export const SKELETON_SQL =
   `CASE WHEN json_valid(${JSON_TEXT}) AND (json_extract(${JSON_TEXT}, '$.type') IN (${SKELETON_TYPES.map((t) => `'${t}'`).join(", ")})` +
   ` OR json_extract(${JSON_TEXT}, '$.trashedAt') IS NOT NULL) THEN 1 END`;
 const CLOCK_MAX_KEY = "clock.max";
+/** `meta`-Schlüssel je Block: Ausgangsstände (`bases`). Ältere Versionen lesen sie nicht. */
+const BASE_PREFIX = "sync.base.";
+const BASE_END = "sync.base/"; // „/“ folgt im Zeichensatz auf „.“
+/** Größere Schreibvorgänge (Import, Wiederherstellen) sind kein Tippen: dafür wird nichts gemerkt. */
+const BASE_MAX_WRITE = 2000;
+/** Wie `SERVER_KEY` und `PUSHED_KEY` in client.ts. */
+const BOUND_SERVER_KEY = "sync.v2.server";
+const PUSH_CURSOR_KEY = "sync.v2.pushed";
 /** Vorhandene Zeile an ihrem Platz ändern: `INSERT OR REPLACE` legte sie hinten neu an und schrieb den Schlüssel-Index mit um. */
 const UPSERT_SQL = "INSERT INTO records(kind, id, data) VALUES(?, ?, ?) ON CONFLICT(kind, id) DO UPDATE SET data = excluded.data";
 /** Ein Record hat einen Log-Eintrag, seine neueste Änderung: `REPLACE` entfernt den alten (Index `changes_key`) und vergibt eine höhere `seq`. */
@@ -360,6 +374,7 @@ export class SqlitePersistence implements Persistence {
             deleted && stamp ? encodeStamp(stamp) : null,
           ]);
         };
+        this.keepBases(upserts, deletions, flag === 1);
         for (const r of upserts) {
           this.db.run(UPSERT_SQL, [r.kind, r.data.id, utf8(canonicalStringify(r.data))]);
         }
@@ -388,9 +403,95 @@ export class SqlitePersistence implements Persistence {
         } catch {
           // nichts offen
         }
+        this.based = undefined; // zurückgedreht: beim nächsten Mal neu lesen
         throw e;
       }
     });
+  }
+
+  // MARK: Ausgangsstände für das Zusammenführen (docs/data-format.md, „Ausgangsstände“)
+
+  /** Blöcke mit gemerktem Ausgangsstand; `undefined`: noch nicht gelesen. */
+  private based: Set<string> | undefined;
+  private get basedIDs(): Set<string> {
+    // Bereich statt LIKE: nutzt den Primärschlüssel
+    return (this.based ??= new Set(this.db.all("SELECT key FROM meta WHERE key >= ? AND key < ?", [BASE_PREFIX, BASE_END]).map((r) => (asText(r.key) ?? "").slice(BASE_PREFIX.length))));
+  }
+
+  /**
+   * In der Transaktion von `write`, vor den Zeilen: Ändert dieses Gerät einen Block, den der Server schon hat, wird
+   * dessen Stand von vorher gemerkt – nur damit lässt sich später sagen, was dieses und was ein anderes Gerät geändert
+   * hat. Kommt etwas von außen, ist es der neue gemeinsame Stand. Ohne Server gibt es nichts zu merken.
+   */
+  private keepBases(upserts: readonly WireRecord[], deletions: readonly RecordKeyString[], local: boolean): void {
+    const ids = this.basedIDs;
+    const drop = (id: string) => {
+      if (ids.delete(id)) setMeta(this.db, BASE_PREFIX + id, undefined);
+    };
+    for (const key of deletions) if (ids.size > 0 && key.startsWith("block:")) drop(key.slice(6));
+    if (!local) {
+      if (ids.size > 0) for (const r of upserts) if (r.kind === "block") drop(r.data.id);
+      return;
+    }
+    if (upserts.length > BASE_MAX_WRITE || this.meta(BOUND_SERVER_KEY) === undefined) return;
+    const pushed = this.metaInt(PUSH_CURSOR_KEY);
+    for (const r of upserts) {
+      if (r.kind !== "block" || ids.has(r.data.id)) continue;
+      const row = first(this.db, "SELECT data FROM records WHERE kind = 'block' AND id = ?", [r.data.id]);
+      const text = asText(row?.data);
+      if (text === undefined) continue; // neu: niemand sonst hat ihn
+      const e = this.change(keyOf("block", r.data.id));
+      if (e?.local && e.seq > pushed) continue; // hier entstanden und noch nicht beim Server
+      let before: unknown;
+      try {
+        before = JSON.parse(text);
+      } catch {
+        continue; // unlesbare Zeile (BSD-16)
+      }
+      setMeta(this.db, BASE_PREFIX + r.data.id, JSON.stringify([{ at: 0, data: before }]));
+      ids.add(r.data.id);
+    }
+  }
+
+  /** IDs der Blöcke, die dieses Gerät geändert hat und deren Ausgangsstand gemerkt ist. */
+  editedBlocks(): ReadonlySet<string> {
+    return this.guard("read bases", () => this.basedIDs);
+  }
+
+  /**
+   * Stände, auf denen eine fremde Änderung an diesem Block beruhen kann, der älteste zuerst: der von vor der ersten
+   * eigenen Änderung (`at: 0`), dann jeder hinausgeschickte mit dem Zeitpunkt, vor dem ihn niemand sonst haben konnte.
+   */
+  bases(id: string): BlockBase[] {
+    return this.guard("read bases", () => {
+      if (!this.basedIDs.has(id)) return [];
+      try {
+        const list = JSON.parse(this.meta(BASE_PREFIX + id) ?? "[]") as { at?: unknown; data?: unknown }[];
+        return (Array.isArray(list) ? list : []).flatMap((b) => {
+          const parsed = safeParseRecord({ kind: "block", data: b?.data });
+          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record }] : [];
+        });
+      } catch {
+        return [];
+      }
+    });
+  }
+
+  /** Nur für Blöcke, die noch gemerkt sind bzw. gemerkt werden sollen; eine leere Liste vergisst den Block. */
+  saveBases(all: ReadonlyMap<string, readonly BlockBase[]>): void {
+    if (all.size === 0) return;
+    const values: Record<string, string | undefined> = {};
+    for (const [id, list] of all) values[BASE_PREFIX + id] = list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data }))) : undefined;
+    this.setMetas(values);
+    for (const [id, list] of all) {
+      if (list.length > 0) this.basedIDs.add(id);
+      else this.basedIDs.delete(id);
+    }
+  }
+
+  /** Alles vergessen (anderer Server: seine Stände haben damit nichts zu tun). */
+  clearBases(): void {
+    this.saveBases(new Map([...this.editedBlocks()].map((id) => [id, []])));
   }
 
   /**

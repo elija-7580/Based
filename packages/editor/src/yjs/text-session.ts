@@ -375,6 +375,17 @@ export class TextSession {
     if (ids.length) this.materialize(ids);
   }
 
+  /**
+   * Server, vor dem Einspielen eines Pushs: Was über Yjs schon da ist, aber noch nicht als Record steht, kennt kein
+   * Gerät ohne Echtzeit-Text. Als Record geschrieben ist es der neuere Stand; das Gerät führt dann seine Änderung damit
+   * zusammen. Sonst löschte der Abgleich gegen dessen Record genau diese Zeichen aus dem Y.Doc.
+   */
+  settle(records: readonly { id: string; node: string | undefined }[]) {
+    if (this.closed || this.pending.size === 0) return;
+    const parts = this.opts.participants?.();
+    if (records.some((r) => this.pending.has(r.id) && !(r.node !== undefined && parts?.has(r.node)))) this.guarded(() => this.flush());
+  }
+
   /** Y.Text → Records (Server: normale Transaktion, wird gepusht; Gerät: „derived“, wird nicht gepusht). */
   private materialize(ids: readonly string[]) {
     const changes: [string, RichText | undefined][] = [];

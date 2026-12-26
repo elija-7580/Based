@@ -5,20 +5,23 @@
 import {
   compareStamps,
   keyOf,
+  mergeConcurrentBlock,
   breakCycles,
   nestedPages,
   orphanCandidates,
   orphanedBlocks,
   rescueOrphans,
+  recordKey,
   safeParseRecord,
   StoreReadOnlyError,
   type RecordKeyString,
   type RecordKind,
   type Stamp,
   type WireRecord,
-  type WorkspaceStore,
+  WorkspaceStore,
+  ZERO_STAMP,
 } from "@based/core";
-import type { ChangeEntry, SqlitePersistence } from "./persistence.js";
+import type { BlockBase, ChangeEntry, SqlitePersistence } from "./persistence.js";
 
 export const PUSHED_KEY = "sync.v2.pushed";
 export const PULLED_KEY = "sync.v2.pulled";
@@ -245,6 +248,14 @@ function listOf(value: unknown, what: string): unknown[] {
   if (!Array.isArray(value)) throw new Error(`${what} is not a list`);
   return value;
 }
+
+/** So oft sieht ein Push höchstens nach, was ein anderes Gerät inzwischen geschickt hat. */
+const MERGE_LOOKS = 3;
+/** So viele Stände je Block merkt sich das Gerät (wer lange tippt, schickt viele). */
+const BASES_PER_BLOCK = 8;
+/** Ab so vielen gemerkten Blöcken wird vergessen, was seit `BASE_KEEP_MS` beim Server liegt. */
+const BASES_KEPT = 200;
+const BASE_KEEP_MS = 24 * 3600_000;
 
 /** IDs der Blöcke ohne Elternteil, die auf einen vollständigen Stand warten, statt in den Papierkorb zu kommen (JSON). */
 const ORPHANS_WAITING_KEY = "sync.v2.orphansWaiting";
@@ -586,6 +597,7 @@ export class SyncClient {
 
     // ADR 0017 A2: einmal je Runde fragen, was der Server kann (größere Seiten, Grenze nach Bytes, gzip). Scheitert
     // die Anfrage oder nennt der Server nichts, bleibt alles wie bisher (Seiten zu `pageSize`, unkomprimiert).
+    const asked = this.store.clock.wallClock();
     const info = await this.serverInfo(epoch, signal);
     // BSD-583: Ein Server mit neuerem Protokoll (z. B. v4 nach der Beta) – vor dem ersten Push anhalten, statt
     // Records zu schicken, die er anders liest. Ein späterer Server, der diesen Client noch bedient, nennt in `info`
@@ -699,6 +711,8 @@ export class SyncClient {
       for (const r of records) sent.set(keyOf(r.kind, r.data.id), r.data.stamp as Stamp | undefined);
       for (const d of deletions) sent.set(keyOf(d.kind, d.id), undefined);
       let reply: PushReply;
+      // Vorher: Geht die Antwort verloren, war der Stand trotzdem beim Server
+      this.noteSent(records, this.store.clock.wallClock());
       const body = new JSONText(`{"records":[${records.map(textOf).join(",")}],"deletions":${JSON.stringify(deletions)}}`);
       try {
         reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), body, signal, caps.gzip && !this.gzipRefused, epoch);
@@ -710,7 +724,7 @@ export class SyncClient {
         log?.("warning", `Sync: compressed push was refused (HTTP ${e.status}); sending uncompressed`);
         reply = await this.request<PushReply>("POST", "sync/v2/push" + (this.boot ? "?boot=1" : ""), body, signal, false, epoch);
       }
-      const newer = decodeRecords(reply.newer, log);
+      let newer = decodeRecords(reply.newer, log);
       const deleted = decodeDeletions(reply.deleted, log);
       // Der Punkt im Verlauf steht spätestens mit dem Cursor auf der Platte, der ihn voraussetzt (bricht es vorher ab,
       // geht das Paket noch einmal hinaus). Kam etwas vom Server zurück, das gleich gespeichert wird: sofort.
@@ -733,10 +747,15 @@ export class SyncClient {
         const then = sent.get(k);
         if ((now === undefined) !== (then === undefined) || (now && then && compareStamps(now, then) !== 0)) rejected.delete(k);
       }
+      // Was der Server nicht angenommen hat, kann auch niemand gesehen haben
+      this.forgetSent(newer, sent);
+      newer = this.mergeIncoming(newer, rejected);
       // Neuere Server-Kopien gewinnen; was der Server gelöscht hält (neuerer Tombstone), wird auch hier gelöscht.
       if (newer.length > 0 || deleted.keys.length > 0) this.store.applyRemote(newer, deleted.keys, deleted.stamps, rejected);
       result.pushed += records.length + deletions.length;
     };
+
+    await this.mergeBeforePush(info, asked, `limit=${caps.pullLimit}${caps.pullBytes ? `&bytes=${caps.pullBytes}` : ""}`, signal, epoch);
 
     // Push: jede lokale Änderung nach `pushed`.
     let pushed = this.persistence.metaInt(PUSHED_KEY);
@@ -946,9 +965,11 @@ export class SyncClient {
         removed = removed.filter((k) => !hold(k, deletions.stamps.get(k)));
       }
       if (records.length > 0 || removed.length > 0) {
+        // Auch was zusammengeführt wurde, ist angekommen (und geht mit der nächsten Runde wieder hinaus)
+        result.received += records.length + removed.length;
+        records = this.mergeIncoming(records);
         // Angekommenes wird als nicht-lokal geloggt und deshalb nie zurückgepusht.
         this.store.applyRemote(records, removed, deletions.stamps);
-        result.received += records.length + removed.length;
         for (const c of orphanCandidates(this.store, records, removed)) candidates.push(c);
       }
       return { next, boot: page.boot, more: page.more === true, present, missing, unknown, uncertain };
@@ -1035,6 +1056,123 @@ export class SyncClient {
     // Ein Server ohne `info` hat die Runde trotzdem bedient: spätestens jetzt gehört die Datei zu ihm.
     if (this.persistence.meta(SERVER_KEY) !== this.baseURL) this.persistence.setMeta(SERVER_KEY, this.baseURL);
     return result;
+  }
+
+  // MARK: Zwei Geräte ändern denselben Block
+
+  /**
+   * Der Server behält je Block nur den späteren Stand. Hat ein anderes Gerät denselben Block geändert, überschriebe
+   * der Push dessen Änderung, ohne dass es jemand merkt. Deshalb vorher nachsehen, was neu ist, und beides
+   * zusammenführen. Der Cursor bleibt stehen: Der Pull danach liest dieselben Seiten und wendet sie wie immer an.
+   */
+  private async mergeBeforePush(info: { seq?: unknown } | undefined, asked: number, page: string, signal: AbortSignal, epoch: number) {
+    const pushed = this.persistence.metaInt(PUSHED_KEY);
+    /** Wartende Änderungen an Blöcken, die der Server kennt; mit `since` nur, was seither dazukam. */
+    const waiting = (since = 0) => [...this.persistence.editedBlocks()].some((id) => {
+      const key = keyOf("block", id), e = this.persistence.change(key);
+      return !!e?.local && e.seq > pushed && ((this.store.record(key)?.data.stamp as Stamp | undefined)?.millis ?? 0) >= since;
+    });
+    if (!waiting()) return;
+    const pulled = this.persistence.metaInt(PULLED_KEY);
+    let from = pulled, since = asked;
+    // Seit der Auskunft kam beim Server nichts dazu, und hier auch nicht: dann ist alles gesehen
+    if (typeof info?.seq === "number" && info.seq <= pulled && !waiting(since)) return;
+    // Wer währenddessen weitertippt, stempelt neuer als alles, was der Server inzwischen bekam, ohne es gesehen zu
+    // haben. Also noch einmal nachsehen, bis nichts dazwischenkam (begrenzt: der Pull danach holt den Rest).
+    for (let tries = 0; tries < MERGE_LOOKS; tries++) {
+      since = this.store.clock.wallClock();
+      for (;;) {
+        const reply = await this.request<{ records?: unknown; next?: unknown; more?: unknown } | null>("GET", `sync/v2/pull?after=${from}&${page}`, undefined, signal, false, epoch);
+        // Eine kaputte Seite meldet der Pull danach
+        if (!Array.isArray(reply?.records)) return;
+        const edited = this.persistence.editedBlocks();
+        this.mergeIncoming(decodeRecords(reply.records.filter((r: { kind?: unknown; data?: { id?: unknown } } | null) => r?.kind === "block" && edited.has(String(r.data?.id)))));
+        const next = typeof reply.next === "number" && reply.next > from ? reply.next : undefined;
+        if (next !== undefined) from = next;
+        if (reply.more !== true || next === undefined) break;
+      }
+      if (!waiting(since)) return;
+    }
+  }
+
+  /** Geht hinaus: Darauf kann ab jetzt eine fremde Änderung beruhen. */
+  private noteSent(records: readonly WireRecord[], at: number) {
+    const edited = this.persistence.editedBlocks();
+    if (edited.size === 0) return;
+    const all = new Map<string, BlockBase[]>();
+    for (const r of records) {
+      if (r.kind !== "block" || !edited.has(r.data.id)) continue;
+      const [first, ...sent] = this.persistence.bases(r.data.id);
+      if (first) all.set(r.data.id, [first, ...[...sent.filter((b) => !WorkspaceStore.sameContent(b.record, r)), { at, record: r }].slice(1 - BASES_PER_BLOCK)]);
+    }
+    this.persistence.saveBases(all);
+    if (edited.size <= BASES_KEPT) return;
+    const oldest = at - BASE_KEEP_MS;
+    // Längst angekommen und seither unberührt: vergessen
+    const pushed = this.persistence.metaInt(PUSHED_KEY);
+    const forget = new Map<string, BlockBase[]>();
+    for (const id of edited) {
+      const e = this.persistence.change(keyOf("block", id));
+      const last = this.persistence.bases(id).at(-1);
+      if ((!e?.local || e.seq <= pushed) && (last?.at ?? 0) < oldest) forget.set(id, []);
+    }
+    this.persistence.saveBases(forget);
+  }
+
+  /** Der Server hielt schon einen neueren Stand: Auf dem eben geschickten beruht keine fremde Änderung. */
+  private forgetSent(refused: readonly WireRecord[], sent: ReadonlyMap<RecordKeyString, Stamp | undefined>) {
+    const all = new Map<string, BlockBase[]>();
+    for (const r of refused) {
+      const stamp = sent.get(recordKey(r));
+      if (r.kind !== "block" || !stamp || !this.persistence.editedBlocks().has(r.data.id)) continue;
+      const [first, ...later] = this.persistence.bases(r.data.id);
+      if (first) all.set(r.data.id, [first, ...later.filter((b) => compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) !== 0)]);
+    }
+    this.persistence.saveBases(all);
+  }
+
+  /**
+   * Fremde Stände von Blöcken, die auch hier geändert wurden, mit der eigenen Änderung zusammenführen. Das Ergebnis ist
+   * eine neue lokale Änderung und geht mit dem nächsten Push hinaus. Zurück kommt, was wie immer anzuwenden ist.
+   */
+  private mergeIncoming(records: WireRecord[], forced?: ReadonlySet<RecordKeyString>): WireRecord[] {
+    const edited = this.persistence.editedBlocks();
+    if (edited.size === 0 || records.length === 0) return records;
+    const merged = new Map<string, { result: WireRecord; theirs: WireRecord }>();
+    const rest = records.filter((theirs) => {
+      if (theirs.kind !== "block" || !edited.has(theirs.data.id)) return true;
+      const key = keyOf("block", theirs.data.id);
+      const ours = this.store.record(key);
+      if (!ours || forced?.has(key) || WorkspaceStore.sameContent(ours, theirs)) return true;
+      const stamp = theirs.data.stamp as Stamp | undefined;
+      const bases = this.persistence.bases(theirs.data.id);
+      const first = bases[0]?.record.data.stamp as Stamp | undefined;
+      if (!stamp || !bases[0] || (first && compareStamps(stamp, first) <= 0)) return true;
+      // Der eigene, schon hinausgeschickte Stand kommt zurück
+      if (bases.some((b) => compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0)) return true;
+      // Worauf die fremde Änderung beruht: auf dem letzten Stand, den das andere Gerät damals haben konnte. Im Zweifel
+      // hat es ihn gesehen – sonst führten zwei Geräte ihre Ergebnisse immer wieder zusammen.
+      const base = bases.findLast((b) => b.at <= stamp.millis) ?? bases[0];
+      const result = mergeConcurrentBlock(base.record, ours, theirs);
+      if (!result) return true;
+      const newer = compareStamps(stamp, (ours.data.stamp as Stamp | undefined) ?? ZERO_STAMP) > 0;
+      if (newer && WorkspaceStore.sameContent(result, theirs)) return true;
+      merged.set(theirs.data.id, { result, theirs });
+      return false;
+    });
+    if (merged.size === 0) return records;
+    for (const { theirs } of merged.values()) this.store.clock.observe(theirs.data.stamp as Stamp);
+    this.store.transact("Merge", (tx) => {
+      for (const { result } of merged.values()) {
+        tx.put(result);
+        // Auch wenn der Inhalt schon stimmt: Der Stempel muss neuer sein als beide
+        tx.restamp(recordKey(result));
+      }
+    }, { undoable: false });
+    if (this.store.isReadOnly) throw new StoreReadOnlyError("write failed");
+    this.persistence.saveBases(new Map([...merged].map(([id, m]) => [id, [{ at: 0, record: m.theirs }]])));
+    this.opts.log?.("info", `Sync: merged ${merged.size} block${merged.size === 1 ? "" : "s"} changed here and on another device`);
+    return rest;
   }
 
   /**
@@ -1126,6 +1264,7 @@ export class SyncClient {
 
   /** Nach der Zustimmung: Cursor zurück auf Anfang, und der ganze Stand dieses Geräts geht einmal hinaus. */
   private startOver() {
+    this.persistence.clearBases();
     // zuerst die Vormerkung: bricht es dazwischen ab, wird höchstens zu viel geschickt
     this.persistence.setMeta(PUSH_ALL_KEY, String(this.persistence.maxSeq()));
     for (const key of SERVER_CURSOR_KEYS) if (key !== PUSH_ALL_KEY) this.persistence.setMeta(key, undefined);

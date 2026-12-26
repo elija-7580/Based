@@ -54,6 +54,13 @@ applies in both directions:
 - **Pages moved into each other** (24 Dec 2026): two devices move X into Y and Y into X while apart. After a round the
   client looks for such a loop among what arrived (once per session in the whole workspace) and moves one page of it,
   the same on every device, back to the top level; a loop of plain blocks goes to "Recovered blocks".
+- **Two devices edited the same block** (26 Dec 2026): the server still keeps only the later version, nothing on the wire
+  changed. The TypeScript client keeps what the block looked like before its own edit (`meta sync.base.<id>`, see
+  `docs/data-format.md`). With such edits waiting it pulls before it pushes and merges both changes against that version
+  (`mergeConcurrentBlock`): text keeps what both sides wrote, table values and block properties merge one by one, anything
+  that can hold only one value takes the later one. The result is a new local edit. The same happens when a push reply or
+  a pull brings a version the other device wrote before it could have seen this one. An older client keeps last writer
+  wins on its side; if it pushes a stale edit that is older than the server's version, that edit is still lost.
 - **One refused record does not stop the rest** (24 Dec 2026): on `400 bad push: record N is invalid` the client sends
   the batch again without it and keeps the key in `sync.v2.pushDeferred`; it goes out once it is valid.
 

@@ -218,14 +218,17 @@ describe.each([
     const c = client(slow, server, { fetch: dated });
     await c.syncOnce(); // misst die Abweichung und stempelt ab jetzt mit der Server-Zeit
     expect(c.clockSkew).toBeGreaterThan(3_500_000);
-    onTime.store.setText("p", "second, on the device with the right clock");
+    // Ein Feld, in dem nur ein Wert stehen kann (am Text blieben beide Änderungen)
+    const setOne = (d: { store: WorkspaceStore }, value: string) => d.store.transact("Edit", (tx) => tx.update("p", (x) => { x.props = { ...x.props, language: value } as never; }));
+    const oneOf = (d: { store: WorkspaceStore }) => (d.store.blocks.get("p")?.props as { language?: string } | undefined)?.language;
+    setOne(onTime, "second, on the device with the right clock");
     await client(onTime, server, { fetch: dated }).syncOnce();
     await new Promise((r) => setTimeout(r, 50));
-    slow.store.setText("p", "third, on the slow device"); // wirklich die letzte Änderung
+    setOne(slow, "third, on the slow device"); // wirklich die letzte Änderung
     await c.syncOnce();
     await client(onTime, server, { fetch: dated }).syncOnce();
-    expect(onTime.store.blocks.get("p")?.text).toBe("third, on the slow device");
-    expect(server.store.blocks.get("p")?.text).toBe("third, on the slow device");
+    expect(oneOf(onTime)).toBe("third, on the slow device");
+    expect(oneOf(server)).toBe("third, on the slow device");
     c.stop();
   });
 

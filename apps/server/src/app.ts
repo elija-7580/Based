@@ -301,6 +301,7 @@ export function createApp(opts: AppOptions): App {
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
   const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+  sync.beforePush = (records) => collab.settle(records);
 
   const persistentDb = typeof opts.db === "string" && opts.db !== ":memory:";
   const temporaryAssets = !opts.assetsDir && !persistentDb;

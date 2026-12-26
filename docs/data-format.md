@@ -340,3 +340,14 @@ Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine
 eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein
 Feld ändert seine Bedeutung, kein Versionswechsel, keine Migration.
+
+### 26.12.2026 · Ausgangsstände für das Zusammenführen
+
+Ändert ein Gerät einen Block, den der Server schon hat, steht der Stand von vorher im `meta`-Wert `sync.base.<Block-ID>`
+der lokalen Datei: eine Liste `[{ at, data }]`, zuerst der Stand vor der ersten eigenen Änderung (`at: 0`), dann bis zu
+sieben hinausgeschickte mit dem Zeitpunkt (ms), vor dem kein anderes Gerät sie haben konnte. Daraus führt der Abgleich
+zwei gleichzeitige Änderungen zusammen (`docs/sync-protocol.md`). Kommt der Block von außen neu, entfällt der Eintrag;
+ohne Server entsteht keiner. Er gehört dem Gerät und geht nicht in den Sync. Fehlt er (Datei einer älteren Version, noch
+nicht hinausgeschickte Änderung von vor dem Update), gilt wie bisher der spätere Stand. Ältere Versionen lesen ihn nicht.
+Hat danach eine ältere Version in dieselbe Datei geschrieben, kann ein Eintrag veraltet sein: Es wird dann gegen einen
+älteren gemeinsamen Stand zusammengeführt. Kein Record und keine Tabelle ändert sich, keine Migration.
