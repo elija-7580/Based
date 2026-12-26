@@ -295,6 +295,9 @@ test("a page that needs the internet says so instead of staying empty, and asks 
   await expect(problem).toContainText("This page can’t be shown");
   await expect(problem).toContainText("It loads code from cdn.example.com. Previews don’t connect to the internet.");
   expect(asked).toEqual([]);
+  // Auch im Verlauf bleibt davon keine leere Fläche als Bild.
+  await page.waitForTimeout(3200);
+  await expect(page.getByTestId("artifact-thumb")).toHaveCount(0);
   await problem.getByText("Ask to fix").click();
   await expect(input).toHaveValue(/work without the internet/);
 });

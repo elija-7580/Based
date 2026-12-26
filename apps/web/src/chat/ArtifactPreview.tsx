@@ -56,6 +56,7 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
     const init = counts ? "<script>window.basedCounts=Object.freeze(" + counts + ")</script>" : "";
     let active = true;
     let writing = false;
+    let empty = false;
     let next: string | undefined;
     // Coalesce rapid events so that a preview cannot build an unbounded write queue.
     const persist = async () => {
@@ -76,7 +77,9 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
       if (!active) return;
       const report = parseReport(said);
       if (report) setState(now => withReport(now, report));
-      const still = plain && parseStill(said, load);
+      if (report?.kind === "blank") empty = report.on;
+      // Eine leere Seite ist kein Bild: Im Chat bliebe sonst eine weiße Fläche stehen.
+      const still = plain && !empty && parseStill(said, load);
       if (still) keepStill(source, still);
       const sent = said as { ticket?: unknown; raw?: unknown } | null | undefined;
       if (!ticket || sent?.ticket !== ticket) return;
@@ -150,7 +153,7 @@ export function ArtifactPreview({ source, counts, data, storageKey, fix, onMemor
         : initial !== undefined && <iframe ref={frame} title="Artifact preview" sandbox="allow-scripts" referrerPolicy="no-referrer" onLoad={() => setPhase("ready")} />}
       {cover && <div className="artifact-cover" role="status" data-solid={hidden || undefined}>{cover}</div>}
     </div>
-    {problem && !problem.whole && phase !== "stopped" && <div role="status" className="t-desc">{problem.text}
+    {problem && !problem.whole && phase !== "stopped" && <div role="status" className="artifact-note t-desc"><span>{problem.text}</span>
       {fix && <BasedButton variant="ghost" label="Ask to fix" onClick={() => fix(problem.fix)} />}
     </div>}
     {erased && !initial && <BasedButton variant="ghost" label="Undo erase" onClick={() => void remember(erased)} />}
