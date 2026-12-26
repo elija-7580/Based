@@ -27,7 +27,7 @@ import { taskResultBlockID } from "../agents/taskRows.js";
 import { PAGE_COMMENT_TYPE, type PageCommentData } from "../agents/pageComments.js";
 import { COMPANIES_DB_ID, PEOPLE_DB_ID } from "../crm/customers.js";
 
-export type ObjectType = "mail" | "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder" | "call" | "chat";
+export type ObjectType = "notion" | "mail" | "page" | "row" | "task" | "request" | "project" | "agent" | "squad" | "run" | "routine" | "plan" | "comment" | "person" | "company" | "file" | "folder" | "call" | "chat";
 
 export interface ObjectRef { type: ObjectType; id: string }
 
@@ -146,7 +146,7 @@ export class RelationIndex {
     const seen = new Set<string>();
     for (const { id, type } of links) {
       // An opaque mail ID is not a local object, even if it collides with an existing block ID.
-      if (type === "mail" || seen.has(id) || id === from.id) continue;
+      if (type === "mail" || type === "notion" || seen.has(id) || id === from.id) continue;
       this.watched.add(id);
       const to = type === "agent" && id === MAIN_AGENT_ID ? { type, id } as const : objectRefOf(this.store, id);
       if (!to || (to.type !== type && !(type === "page" && ["row", "task", "person", "company"].includes(to.type)))) continue;
@@ -202,8 +202,8 @@ export class RelationIndex {
       const { a: ga, b: gb } = x.data;
       if (!ga || !gb || typeof ga.id !== "string" || typeof gb.id !== "string") continue;
       // Art neu bestimmen (eine Zeile kann inzwischen in einem Tracker stehen); gespeicherte Art nur als Rückfall
-      const a = ga.type === "mail" ? ga : objectRefOf(store, ga.id) ?? ga;
-      const b = gb.type === "mail" ? gb : objectRefOf(store, gb.id) ?? gb;
+      const a = ga.type === "mail" || ga.type === "notion" ? ga : objectRefOf(store, ga.id) ?? ga;
+      const b = gb.type === "mail" || gb.type === "notion" ? gb : objectRefOf(store, gb.id) ?? gb;
       this.known.add(x.id);
       this.add("reference", "linked", a, b);
       this.add("reference", "linked", b, a);
@@ -348,7 +348,7 @@ export interface Connected {
  */
 export function relationsOf(ix: RelationIndex, ref: ObjectRef, opts: { links?: LinkIndex } = {}): Connected {
   const store = ix.store;
-  const alive = (r: ObjectRef) => (r.type === "agent" && r.id === MAIN_AGENT_ID) || (store.blocks.has(r.id) && store.blocks.get(r.id)!.trashedAt === undefined);
+  const alive = (r: ObjectRef) => (r.type === "notion" && /^notion:[a-f0-9-]{36}$/.test(r.id)) || (r.type === "agent" && r.id === MAIN_AGENT_ID) || (store.blocks.has(r.id) && store.blocks.get(r.id)!.trashedAt === undefined);
   // Aufgaben und einfache Zeilen teilen sich die Kennung; Aufrufer dürfen „row“ für eine Aufgabe sagen.
   const asTask = ref.type === "row" ? [ref, { type: "task" as const, id: ref.id }] : [ref];
   const outgoing = [...asTask.flatMap((r) => ix.outgoing(r)), ...rowRelations(store, ref)];
@@ -366,6 +366,7 @@ export function relationsOf(ix: RelationIndex, ref: ObjectRef, opts: { links?: L
 
 /** Titel eines Objekts, wie Listen ihn zeigen (Seiten und Zeilen: Titel; Records, Calls, Dateien: ihr Text). */
 export function objectTitle(store: WorkspaceStore, ref: ObjectRef): string {
+  if (ref.type === "notion") return "Notion";
   if (ref.type === "mail") return "Mail thread";
   if (ref.type === "agent" && ref.id === MAIN_AGENT_ID) return "Based";
   const b = store.blocks.get(ref.id);
