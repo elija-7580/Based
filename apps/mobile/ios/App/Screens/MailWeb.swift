@@ -7,6 +7,8 @@ import WebKit
 /// it runs or loads but what the workspace put into the document (mailDocument in apps/web/src/mail/body.ts).
 struct MailWeb: View {
     let store: ScreenStore
+    /// Who has the document: the conversation, or a sheet that shows a signature.
+    var part = ScreenStore.Part.thread
     let message: String
     /// Changes with the document.
     let rev: String
@@ -30,7 +32,7 @@ struct MailWeb: View {
     }
 
     private func load() {
-        store.call(ScreenStore.Part.thread.rawValue, "document", [message]) { value in
+        store.call(part.rawValue, "document", [message]) { value in
             if let text = value as? String { html = text; failed = false } else if html == nil { failed = true }
         }
     }

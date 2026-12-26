@@ -20,6 +20,7 @@ enum Palette {
     static let accent = Color(uiColor: pair(0x0A66F0, 0x5CA3FF)) // accent: blue words, `action` is for blue areas with white on them
     static let dangerColor = pair(0xB3261E, 0xF2867E) // danger
     static let danger = Color(uiColor: dangerColor)
+    static let synced = Color(uiColor: pair(0x3F8A5C, 0x5DB07E)) // synced: green in charts
     /// Behind white text on the leading swipe.
     static let swipeQuiet = Color(uiColor: .systemGray)
 

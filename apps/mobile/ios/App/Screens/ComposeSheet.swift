@@ -10,9 +10,12 @@ struct ComposeModel: Decodable, Equatable {
     struct Pick: Decodable, Equatable { let value: String; let choices: [ChoiceModel]; let day: String?; let time: String?; let note: String? }
     struct Originals: Decodable, Equatable { let title: String; let choices: [ChoiceModel] }
     struct Signature: Decodable, Equatable { let on: Bool; let text: String }
+    struct Suggest: Decodable, Equatable { let rows: [PageSuggestion]; let note: String? }
     let id: String; let title: String; let from: Pick?; let to: [ChoiceModel]; let cc: [ChoiceModel]; let bcc: [ChoiceModel]; let copies: Bool
     let subject: String; let text: String; let quoted: String?; let focus: String; let files: [MailFileModel]; let originals: Originals?; let weight: String?
     let signature: Signature?; let signatures: Pick?; let delivery: Pick?; let after: Pick?
+    /// The own text as lines, and what "@" offers.
+    let body: MailBody?; let suggest: Suggest?
     let problems: [String: String]; let error: String?; let busy: Bool?; let dirty: Bool?; let send: String
 }
 
@@ -20,12 +23,15 @@ struct ComposeSheet: View {
     let store: ScreenStore
     @State private var taken: String?
     @State private var subject = ""
-    @State private var text = ""
+    @State private var pen = MailPen()
+    /// The tools for the words stand in the bar instead of those for the mail.
+    @State private var formats = false
     /// Addresses begun and not finished, by line.
     @State private var typed: [String: String] = [:]
     @State private var quote = false
     @State private var picksFiles = false
     @State private var picksPhotos = false
+    @State private var takesPhoto = false
     @State private var photos: [PhotosPickerItem] = []
     @State private var reading = 0
     @State private var fault: String?
@@ -44,26 +50,48 @@ struct ComposeSheet: View {
             }
         }
         .confirmationDialog("Keep this message?", isPresented: Binding(get: { store.leavesCompose }, set: { store.leavesCompose = $0 }), titleVisibility: .visible) {
-            Button("Save draft") { focus = nil; store.act(.compose, "save") }
+            Button("Save draft") { rest(); store.act(.compose, "save") }
             Button("Discard", role: .destructive) { Haptics.shared.play(.medium); store.act(.compose, "close", true) }
             // Without the role: iOS 26 leaves a cancel button out of this window and only a tap beside it would lead back.
             Button("Keep writing") {}
         }
         .fileImporter(isPresented: $picksFiles, allowedContentTypes: [.item], allowsMultipleSelection: true) { if case .success(let urls) = $0 { attach(urls) } }
         .photosPicker(isPresented: $picksPhotos, selection: $photos, maxSelectionCount: 10, matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
+        .fullScreenCover(isPresented: $takesPhoto) { PhotoTaker { attach($0) }.ignoresSafeArea() }
         .onChange(of: photos) { _, now in if !now.isEmpty { photos = []; attach(now) } }
     }
 
     private func take(_ model: ComposeModel) async {
         guard taken != model.id else { return }
         subject = model.subject
-        text = model.text
+        write(model)
         typed = [:]
         quote = false
         fault = nil
         taken = model.id
         try? await Task.sleep(for: .milliseconds(450))
-        if !Task.isCancelled { focus = model.focus == "to" && model.to.isEmpty ? "to" : "text" }
+        if !Task.isCancelled { if model.focus == "to", model.to.isEmpty { focus = "to" } else { pen.focus() } }
+    }
+
+    private func write(_ model: ComposeModel) {
+        pen.changed = { store.act(.compose, "body", $0.map(\.plain)) }
+        pen.asked = { store.act(.compose, "at", $0) }
+        pen.address = { typed, done in store.call(ScreenStore.Part.compose.rawValue, "link", [typed]) { done($0 as? String) } }
+        pen.load(model.body?.lines ?? [])
+        formats = pen.lines.contains { $0.kind != "text" || $0.runs.contains { $0.m != nil || $0.link != nil } }
+    }
+
+    /// The keyboard goes, wherever it stands.
+    private func rest() {
+        focus = nil
+        pen.blur()
+    }
+
+    private func mention(_ id: String) {
+        store.call(ScreenStore.Part.compose.rawValue, "mention", [id]) { value in
+            guard let said = value as? [String: Any], let text = said["text"] as? String, let gone = said["gone"] as? Int else { return }
+            pen.insert(text, over: gone)
+        }
     }
 
     // MARK: Bar
@@ -72,7 +100,7 @@ struct ComposeSheet: View {
         ToolbarItem(placement: .cancellationAction) {
             Button("Close", sign: "xmark") {
                 Haptics.shared.play(.soft)
-                focus = nil
+                rest()
                 if model.dirty == true { store.leavesCompose = true } else { store.act(.compose, "close", true) }
             }
             .labelStyle(.iconOnly).tint(.primary).disabled(model.busy == true)
@@ -94,7 +122,7 @@ struct ComposeSheet: View {
         let open = typed.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }
         guard let next = open.first else {
             Haptics.shared.play(.light)
-            focus = nil
+            rest()
             store.act(.compose, "send")
             return
         }
@@ -130,7 +158,7 @@ struct ComposeSheet: View {
                         .frame(minHeight: 48).accessibilityIdentifier("compose-subject")
                         .onChange(of: subject) { _, new in
                             // A subject has one line; Return goes on to the text.
-                            if new.contains(where: \.isNewline) { subject = new.replacingOccurrences(of: "\n", with: ""); focus = "text" } else { tell("subject", new, model.subject) }
+                            if new.contains(where: \.isNewline) { subject = new.replacingOccurrences(of: "\n", with: ""); pen.focus() } else { tell("subject", new, model.subject) }
                         }
                 }
                 if let delivery = model.delivery, delivery.value == "later" {
@@ -150,9 +178,12 @@ struct ComposeSheet: View {
                         .font(.subheadline).padding(.vertical, 12)
                     }
                 }
-                TextField("Write something…", text: $text, axis: .vertical).lineLimit(6...).focused($focus, equals: "text")
-                    .padding(.vertical, 14).accessibilityIdentifier("compose-text")
-                    .onChange(of: text) { _, new in tell("text", new, model.text) }
+                MailField(pen: pen, label: "Message", identifier: "compose-text", enabled: model.busy != true)
+                    .overlay(alignment: .topLeading) {
+                        if pen.empty { Text("Write something…").foregroundStyle(Palette.quiet).padding(.top, 3).allowsHitTesting(false).accessibilityHidden(true) }
+                    }
+                    .padding(.vertical, 14)
+                    .onChange(of: model.body?.rev) { if taken == model.id, let body = model.body { pen.load(body.lines) } }
                 if !model.files.isEmpty || model.originals != nil || reading > 0 { attached(model) }
                 if let signature = model.signature, signature.on {
                     Text(signature.text).font(.subheadline).foregroundStyle(Palette.quiet).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
@@ -160,7 +191,7 @@ struct ComposeSheet: View {
                 }
                 if let quoted = model.quoted { quotes(quoted) }
                 // A tap below the text writes on.
-                Color.clear.frame(height: 160).contentShape(Rectangle()).onTapGesture { focus = "text" }.accessibilityHidden(true)
+                Color.clear.frame(height: 160).contentShape(Rectangle()).onTapGesture { pen.focus() }.accessibilityHidden(true)
             }
             .padding(.horizontal, 20)
         }
@@ -293,6 +324,15 @@ struct ComposeSheet: View {
         }
     }
 
+    private func attach(_ photo: UIImage) {
+        fault = nil
+        reading += 1
+        Task {
+            let text = await Task.detached(priority: .userInitiated) { photo.jpegData(compressionQuality: 0.85)?.base64EncodedString() }.value
+            hand("Photo.jpg", "image/jpeg", text)
+        }
+    }
+
     private func hand(_ name: String, _ type: String?, _ data: String?) {
         guard let data else {
             reading -= 1
@@ -306,41 +346,62 @@ struct ComposeSheet: View {
     // MARK: Tools
 
     private func tools(_ model: ComposeModel) -> some View {
-        HStack(spacing: 0) {
-            Menu {
-                Button("Photos", sign: "photo.on.rectangle") { picksPhotos = true }
-                Button("Files", sign: "folder") { picksFiles = true }
-            } label: { sign("paperclip") }
-                .accessibilityLabel("Attach").accessibilityIdentifier("compose-attach")
-            if let delivery = model.delivery {
-                Menu {
-                    // When it goes out, and how long "Undo" stays, are two questions.
-                    let when = delivery.choices.filter { Int($0.id) == nil }, undo = delivery.choices.filter { Int($0.id) != nil }
-                    group("When", when, delivery.value)
-                    group("Send, with time to undo", undo, delivery.value)
-                } label: { sign(delivery.value == "later" ? "clock.fill" : "clock") }
-                    // Opened upwards, iOS would turn the order around.
-                    .menuOrder(.fixed)
-                    .accessibilityLabel("Delivery").accessibilityValue(delivery.choices.first { $0.id == delivery.value }?.label ?? "").accessibilityIdentifier("compose-delivery")
+        VStack(spacing: 8) {
+            if pen.writes, let suggest = model.suggest { mentions(suggest) }
+            HStack(spacing: 0) {
+                Button { Haptics.shared.play(.selection); withAnimation(.snappy) { formats.toggle() }; if formats { pen.focus() } } label: {
+                    sign("textformat").background(formats ? Palette.well : Color.clear, in: Capsule())
+                }
+                .accessibilityLabel("Format").accessibilityAddTraits(formats ? .isSelected : []).accessibilityIdentifier("compose-format")
+                if formats { MailTools(pen: pen) } else { extras(model); Spacer(minLength: 0) }
+                if focus != nil || pen.writes {
+                    Button { Haptics.shared.play(.soft); rest() } label: { sign("keyboard.chevron.compact.down") }.accessibilityLabel("Hide keyboard")
+                }
             }
-            if let signature = model.signature {
-                Menu {
-                    Toggle("Signature", isOn: Binding(get: { signature.on }, set: { Haptics.shared.play(.selection); store.act(.compose, "set", "signature", "", $0) }))
-                    if let kinds = model.signatures { entries("Which one", kinds, "slot") }
-                } label: { sign("signature") }
-                    .accessibilityLabel("Signature").accessibilityValue(signature.on ? "On" : "Off")
-            } else if let kinds = model.signatures { menu("Signature", kinds, "slot", symbol: "signature") }
-            if let after = model.after { menu("After sending", after, "after", symbol: after.value == "none" ? "checkmark.circle" : "checkmark.circle.fill") }
-            Spacer(minLength: 0)
-            if focus != nil {
-                Button { Haptics.shared.play(.soft); focus = nil } label: { sign("keyboard.chevron.compact.down") }.accessibilityLabel("Hide keyboard")
-            }
+            .buttonStyle(.borderless).tint(.primary)
+            .padding(.horizontal, 6)
+            .modifier(FloatLook())
         }
-        .buttonStyle(.borderless).tint(.primary)
-        .padding(.horizontal, 6)
-        .modifier(FloatLook())
         .padding(.horizontal, 12).padding(.vertical, 8)
         .disabled(model.busy == true)
+    }
+
+    private func mentions(_ suggest: ComposeModel.Suggest) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            SuggestionList(rows: suggest.rows, pick: mention).frame(height: CGFloat(min(suggest.rows.count, 3)) * 48)
+            if let note = suggest.note {
+                Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.horizontal, 12).padding(.vertical, 6)
+                    .frame(maxWidth: .infinity, alignment: .leading).background(Palette.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            }
+        }
+    }
+
+    @ViewBuilder private func extras(_ model: ComposeModel) -> some View {
+        Menu {
+            if PhotoTaker.available { Button("Take photo", sign: "camera") { rest(); takesPhoto = true } }
+            Button("Photos", sign: "photo.on.rectangle") { picksPhotos = true }
+            Button("Files", sign: "folder") { picksFiles = true }
+        } label: { sign("paperclip") }
+            .accessibilityLabel("Attach").accessibilityIdentifier("compose-attach")
+        if let delivery = model.delivery {
+            Menu {
+                // When it goes out, and how long "Undo" stays, are two questions.
+                let when = delivery.choices.filter { Int($0.id) == nil }, undo = delivery.choices.filter { Int($0.id) != nil }
+                group("When", when, delivery.value)
+                group("Send, with time to undo", undo, delivery.value)
+            } label: { sign(delivery.value == "later" ? "clock.fill" : "clock") }
+                // Opened upwards, iOS would turn the order around.
+                .menuOrder(.fixed)
+                .accessibilityLabel("Delivery").accessibilityValue(delivery.choices.first { $0.id == delivery.value }?.label ?? "").accessibilityIdentifier("compose-delivery")
+        }
+        if let signature = model.signature {
+            Menu {
+                Toggle("Signature", isOn: Binding(get: { signature.on }, set: { Haptics.shared.play(.selection); store.act(.compose, "set", "signature", "", $0) }))
+                if let kinds = model.signatures { entries("Which one", kinds, "slot") }
+            } label: { sign("signature") }
+                .accessibilityLabel("Signature").accessibilityValue(signature.on ? "On" : "Off")
+        } else if let kinds = model.signatures { menu("Signature", kinds, "slot", symbol: "signature") }
+        if let after = model.after { menu("After sending", after, "after", symbol: after.value == "none" ? "checkmark.circle" : "checkmark.circle.fill") }
     }
 
     private func sign(_ name: String) -> some View {

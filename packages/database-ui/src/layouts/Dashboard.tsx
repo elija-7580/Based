@@ -7,6 +7,7 @@ import {
 import { DBContext, ShellSlots, useDatabaseContext, useDB } from "../context.js";
 import { ViewSettings } from "../menus/ViewSettings.js";
 import { Icon, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
+import { sourceLocked } from "../logic/appRows.js";
 import { EmptyState } from "./shared.js";
 
 /**
@@ -85,8 +86,8 @@ function Widget({ viewID, height, place }: { viewID: string; height: number; pla
 
 /** Widget aus einer anderen Datenbank: eigener Kontext (eigene Beobachtung und Engine). */
 function ForeignWidget({ view, height, place }: { view: DatabaseView; height: number; place: Place }) {
-  const outer = useDB();
-  const ctx = useDatabaseContext(outer.store, view.databaseID, { readOnly: outer.locked, onOpenPage: outer.onOpenPage, isAgentEdit: outer.isAgentEdit, weekStart: outer.weekStart });
+  const outer = useDB(), source = outer.store.databases.get(view.databaseID);
+  const ctx = useDatabaseContext(outer.store, view.databaseID, { readOnly: outer.locked || !!source && sourceLocked(outer.store, source), onOpenPage: outer.onOpenPage, isAgentEdit: outer.isAgentEdit, weekStart: outer.weekStart });
   if (!ctx) return <section className="dbui-widget missing"><EmptyState>The database of this widget is gone.</EmptyState></section>;
   return <DBContext.Provider value={ctx}><WidgetFrame view={view} height={height} place={place} /></DBContext.Provider>;
 }

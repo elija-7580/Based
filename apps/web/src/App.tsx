@@ -8,7 +8,7 @@ import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
 import { ServerChangeDialog } from "./components/ServerChangeDialog.js";
-import { ImportDialog } from "./components/ImportExport.js";
+import { DevOverlay, EventReminders, IdeaFilingHost, ImportDialog, NativeDialogs, NativeGuest, NativePanel, PageView, PhoneBar, ReportProblemDialog } from "./components/viewParts.js";
 import { hybridImport } from "./worker/notionHybridClient.js";
 import { toggleVoiceNote, VoiceNote } from "./inbox/VoiceNote.js";
 import { CaptureDialog } from "./inbox/CaptureDialog.js";
@@ -20,8 +20,6 @@ import { OPEN_LINK, QuickFind } from "./components/QuickFind.js";
 import { paneTake } from "./shell/paneTake.js";
 import { createOverlay, Shown } from "./shell/overlay.js";
 import { pagePick } from "./shell/pagePick.js";
-import { DevOverlay } from "./components/DevOverlay.js";
-import { ReportProblemDialog } from "./components/ReportProblem.js";
 import { PageUndo } from "./components/PageUndo.js";
 import { ShortcutHud } from "./components/ShortcutHud.js";
 import { ShortcutSheet } from "./components/ShortcutSheet.js";
@@ -31,11 +29,11 @@ import { bringToFront, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./des
 import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
-import { NativeDialogs, NativePanel } from "./mobile/NativePanel.js";
+import { nativeScreens } from "./mobile/nativeScreens.js";
+import { releaseNativeStart } from "./mobile/nativeStart.js";
 import { phoneNavigation, phonePlaces } from "./phone/places.js";
 import { phoneShortcut } from "./phone/phonePrefs.js";
 import { PhoneAskSheet } from "./phone/PhoneAskSheet.js";
-import { PhoneBar } from "./phone/PhoneBar.js";
 import { PHONE_CREATE } from "./phone/phoneNew.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
@@ -58,7 +56,6 @@ import { SyncDenied } from "./shell/SyncDenied.js";
 import { PaneDivider } from "./shell/PaneDivider.js";
 import { dockHandlers } from "./shell/docking.js";
 import { TabBar } from "./components/TabBar.js";
-import { PageView } from "./screens/PageView.js";
 import { HomePlain } from "./screens/HomePlain.js";
 import { loadChatRuntime, needsModelSetup } from "./chat/load.js";
 import { contextOfRoute, setRouteContext } from "./chat/viewContext.js";
@@ -73,19 +70,18 @@ import { installNewTabIntent, wantsNewTab, wantsSplit } from "./shell/newTabInte
 import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
 import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
 import { sameRoute, type History, type PaneHistory, type Navigate, type Route } from "./shell/router.js";
-import { calendarStore } from "./calendar/store.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
-import { ideaFiling, IdeaFilingHost } from "./capture/FilingDialog.js";
+import { ideaFiling } from "./capture/filingOpen.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
 import { AreaTopbar, SplitMenu } from "./shell/AreaTopbar.js";
 import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
-import { EventReminders } from "./calendar/EventReminders.js";
 import { noteNewPage, watchNewPages } from "./shell/untouchedPages.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
-import { fallbackHomePage, homeChoiceFor, homeStaysEmpty, homeTarget, meetingAutoStopPref, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
+import { fallbackHomePage, homeChoiceFor, homeStaysEmpty, homeTarget, devViewPref, meetingAutoStopPref, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
 import type { StoreClient } from "./worker/client.js";
+import { initialSnapshot } from "./worker/initialSnapshot.js";
 
 // BSD-280: selten gebrauchte Ansichten erst beim Öffnen laden (kleineres Start-Bundle, schnellerer Start).
 // BSD-595: Chat, Agenten-Home und Hauptagent sind eigene Chunks – geladen erst, wenn AI an ist (auf der Beta nie).
@@ -142,6 +138,8 @@ function isTextTarget(t: EventTarget | null): boolean {
   if (t instanceof HTMLInputElement) return !t.readOnly && !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file"].includes(t.type);
   return false;
 }
+
+const NO_COMMANDS: readonly PaletteCommand[] = [];
 
 const isAiRoute = (route: Route) => route.name === "chat" || route.name === "team" || route.name === "coding" || route.name === "agent" || route.name === "project" || route.name === "foryou";
 
@@ -213,8 +211,10 @@ export function App({ client, history }: { client: StoreClient; history: History
   const inboxOn = commandVisible("notifications");
   useEffect(() => {
     if (!state.ready) return;
-    if (!state.agents && !inboxOn) void client.agentSnapshot().catch(() => undefined);
-    calendarStore().setWorkspace(state.agents?.workspaceEvents ?? [], state.status.state !== "readonly");
+    if (!state.agents && !inboxOn) void initialSnapshot(client, "agents").catch(() => undefined);
+    // Der Kalender-Speicher (ICS, Zeitzonen) gehört nicht zum Startskript; die Aufrufe bleiben in ihrer Reihenfolge.
+    const events = state.agents?.workspaceEvents ?? [], writable = state.status.state !== "readonly";
+    void import("./calendar/store.js").then(({ calendarStore }) => calendarStore().setWorkspace(events, writable), () => undefined);
   }, [client, state.agents, state.ready, state.status.state, inboxOn]);
   // ⌘K kennt die Agenten: „Assign a task to …“, laufende Läufe, Routinen, „Hand to the main agent“
   useEffect(() => {
@@ -225,7 +225,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   useEffect(() => {
     if (!state.ready || !inboxOn) return;
     let stop: (() => void) | undefined, gone = false;
-    void client.agentSnapshot().catch(() => undefined);
+    void initialSnapshot(client, "agents").catch(() => undefined);
     void import("./inbox/ticker.js").then(({ inboxTicker }) => {
       if (gone) return;
       const t = inboxTicker(client);
@@ -339,6 +339,13 @@ export function App({ client, history }: { client: StoreClient; history: History
   useEffect(() => {
     if (welcome && state.ready && state.outline && !state.outline.nodes[welcome.page]) firstRun.done();
   }, [welcome, state.ready, state.outline]);
+  // iPhone-App: Die erste Frage bleibt stehen, bis der Workspace da ist. Kommt danach die Tour, übernimmt sie den Schirm selbst.
+  const opened = !!state.error || state.ready && !!state.outline;
+  useEffect(() => {
+    if (!opened) return;
+    const wait = setTimeout(releaseNativeStart, welcome && !state.error ? 2000 : 0);
+    return () => clearTimeout(wait);
+  }, [opened, welcome, state.error]);
   useEffect(() => installNewTabIntent(), []);
   // BSD-168: Rechtschreibprüfung (Einstellungen → My settings); contenteditable erbt `spellcheck` vom body.
   const spellCheck = useSyncExternalStore(spellCheckPref.subscribe, spellCheckPref.get);
@@ -485,6 +492,8 @@ export function App({ client, history }: { client: StoreClient; history: History
   }), [history, newPage, objectCtx]);
   // BSD-204: Kürzel (shell/shortcuts.ts) und Befehlspalette „New…“ (⌘N).
   const [captureOpen, setCaptureOpen] = useState(false);
+  const filingOpen = useSyncExternalStore(ideaFiling.subscribe, ideaFiling.get);
+  const devView = useSyncExternalStore(devViewPref.subscribe, devViewPref.get);
   const newShortcut = useRef<() => void>(() => {});
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
   // BSD-317: unfertigen Notion-Import nach dem Start anbieten (Seitenleiste zeigt „Import paused“).
@@ -603,6 +612,18 @@ export function App({ client, history }: { client: StoreClient; history: History
     flushSync(() => { setQuickFind(false); setPalette(v => !v); });
   };
 
+  // Für Home dieselben Objekte, solange dieselben Befehle da sind (Home ist `memo`): ausgeführt wird immer der jüngste.
+  const latest = useRef({ commands, newPage, newDatabase });
+  latest.current = { commands, newPage, newDatabase };
+  const commandKey = commands.map((c) => `${c.id}\n${c.title}\n${c.hint ?? ""}\n${c.icon}\n${c.keywords ?? ""}`).join("\n");
+  const forHome = useMemo(() => ({
+    commands: latest.current.commands.map((c): PaletteCommand => ({ ...c, run: () => latest.current.commands.find((x) => x.id === c.id)?.run() })),
+    newPage: () => void latest.current.newPage(),
+    newDatabase: () => void latest.current.newDatabase(),
+    importPages: () => setImporting("pick"),
+    quickFind: () => setQuickFind(true),
+  }), [commandKey]);
+
   goKeys.current = (a) => {
     if (a.kind === "create") { if (guestAllowsCommand("create")) { setQuickFind(false); setPalette(true); } }
     else if (a.kind === "search") { if (!openAreaSearch()) setQuickFind(true); }
@@ -696,7 +717,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   } else if (welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page)) {
     screen = <Welcome client={client} pending={welcome} onOpenPage={openPage} onNavigate={navigate} onImport={() => setImporting("pick")} />;
   } else {
-    screen = <Home entry={route} client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={() => void newPage()} onNewDatabase={() => void newDatabase()} onImport={() => setImporting("pick")} onQuickFind={() => setQuickFind(true)} commands={state.status.state === "readonly" ? [] : commands} />;
+    screen = <Home entry={route} client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={forHome.newPage} onNewDatabase={forHome.newDatabase} onImport={forHome.importPages} onQuickFind={forHome.quickFind} commands={state.status.state === "readonly" ? NO_COMMANDS : forHome.commands} />;
   }
     // Ein Seitenkopf für alle Bereiche (13.12.2026): Zurück/Vor und Pfad wie über einer Seite. Seiten und Settings
     // haben ihren eigenen Kopf; die Willkommensseite und Home als Seite auch.
@@ -744,7 +765,7 @@ export function App({ client, history }: { client: StoreClient; history: History
                   <PaneTab.Provider value={t.id}>{screenFor(t.route, split ? history.pane(t.id) : history, on)}</PaneTab.Provider>
                   {on && <RouteFocus route={t.route} />}
                 </Suspense>
-                {phone && on ? <NativePanel route={t.route} /> : null}
+                {phone && on && nativeScreens() ? <NativePanel route={t.route} /> : null}
                 <div className="area-keys" />
               </div>
             );
@@ -761,17 +782,18 @@ export function App({ client, history }: { client: StoreClient; history: History
           notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
           create={state.status.state === "readonly" ? undefined : commands} />
       ) : null}
+      {phone && guest ? <NativeGuest route={route} home={homePage} title={(homePage && state.titles.get(homePage)) || ""} onNavigate={navigate} onSearch={() => setQuickFind(true)} /> : null}
       {!guest ? <PhoneAskSheet client={client} phone={phone} ai={ai} route={route} titles={state.titles} create={state.status.state === "readonly" ? undefined : commands} onNavigate={navigate} /> : null}
       <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} recover={!phone} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? state.notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />
-      {phone ? <NativeDialogs /> : null}
-      <EventReminders client={client} enabled={state.ready && !isGuest()} onOpen={(event) => navigate({ name: "calendar", event: event.id })} />
+      {phone && nativeScreens() ? <NativeDialogs /> : null}
+      {state.ready && !isGuest() ? <EventReminders client={client} enabled onOpen={(event) => navigate({ name: "calendar", event: event.id })} /> : null}
       <ServerChangeDialog client={client} status={state.status} />
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
       <Shown when={palette}>{() => <NewPalette commands={commands} onClose={() => setPalette(false)} />}</Shown>
-      <DevOverlay />
+      {devView ? <DevOverlay /> : null}
       <Shown when={sheet}>{() => <ShortcutSheet ai={ai} commands={commands} onClose={() => setSheet(false)} />}</Shown>
       <ShortcutHud ai={ai} commands={commands} />
       <ReportProblemDialog onOpenDiagnostics={() => history.navigate({ name: "settings", page: "diagnostics" })} />
@@ -779,7 +801,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <CopyNote />
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage}
         onImported={welcome ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); } : undefined} /> : null}
-      {isGuest() ? null : <IdeaFilingHost client={client} />}
+      {filingOpen && !isGuest() ? <IdeaFilingHost client={client} /> : null}
       {pick ? <QuickFind client={client} titles={state.titles} outline={state.outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
       <Shown when={quickFind}>{() => <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
         // Gast-Tab: die Suche findet nur die geteilten Seiten – keine Befehle, keine anderen Dinge des Workspace.

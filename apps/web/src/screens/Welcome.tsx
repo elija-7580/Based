@@ -18,7 +18,8 @@ import { firstRun, type WelcomePending } from "../shell/firstRun.js";
 import { keyLabel } from "../shell/keyHints.js";
 import type { StoreClient } from "../worker/client.js";
 import { WELCOME_GUIDES } from "../worker/welcomeGuides.js";
-import { TourProgress, TourStep, useStepSwipe, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
+import { nativeTour, nativeTourHandlers, TourProgress, TourStep, useStepSwipe, lastInputWasPointer, tourEnv } from "./WelcomeTour.js";
+import { useNativeStart, type NativeStartStep } from "../mobile/nativeStart.js";
 import { Desk, Figure, type FigureName, type Tone } from "./Desk.js";
 import { stepAfter, tourSteps } from "./welcomeTourSteps.js";
 import "./welcome.css";
@@ -33,7 +34,8 @@ interface Props {
   onImport: () => void;
 }
 
-type Way = "notion" | "empty" | StarterTemplateID;
+const WAYS = ["notion", "empty"] as const;
+type Way = (typeof WAYS)[number] | StarterTemplateID;
 
 /** Jede Vorlage hat ihren kleinen Tisch: Wer darauf steht, zeigt, was man bekommt. */
 const LOOKS: Record<StarterTemplateID, [Tone, FigureName]> = { tasks: ["sun", "tasks"], notes: ["peach", "wait"], journal: ["sky", "calendar"], wiki: ["mint", "notes"] };
@@ -57,34 +59,36 @@ function Choice({ title, description, look, disabled, onChoose, buttonRef }: {
   );
 }
 
+/** Was auf dem letzten Schritt steht, für das Web und die iPhone-App. */
+const START = {
+  title: "How do you want to start?", lead: "Moving in from Notion? Bring the boxes. Or start fresh.", templates: "Or start from a template",
+  notion: { title: "Import from Notion", detail: "Pages, databases and relations from your Notion export. Views come along when you connect Notion directly." },
+  empty: () => ({ title: "Start empty", detail: `A blank workspace with ${WELCOME_GUIDES.length} short guides: ${guideList()}.` }),
+  connect: { id: "connections", title: "Connect your accounts", text: "Set up mail, calendars and optional AI. You can skip any step and come back from Connections.", button: "Set up connections" },
+  agents: { id: "agents", title: "AI stays off", text: "Agents can write and file pages for you after you turn them on and choose a model.", button: "Turn on agents" },
+} as const;
+const footText = (phone: boolean) => `Your workspace is saved on this device. You can import more later${phone ? "" : ` with ${keyLabel("N")}`}.`;
+/** Einrichten, was optional ist: Konten, sonst (ohne Verbindungen in diesem Build) nur die Agenten. */
+const setupCard = () => commandVisible("connections") ? START.connect : AI_OPTION ? START.agents : undefined;
+
+function nativeChoice(place: [number, number] | undefined, back: string | undefined, busy: boolean): NativeStartStep {
+  const card = setupCard();
+  return {
+    id: "start", tone: "lilac", figure: "move", title: START.title, lead: START.lead, ...(place ? { place } : {}), ...(back ? { back } : {}),
+    ways: [{ id: "notion", ...START.notion }, { id: "empty", ...START.empty() }],
+    desks: { title: START.templates, choices: STARTER_TEMPLATES.map((t) => ({ id: t.id, title: t.title, tone: LOOKS[t.id][0], figure: LOOKS[t.id][1] })) },
+    ...(card ? { cards: [{ id: card.id, title: card.title, text: card.text, button: { id: card.id, label: card.button } }] } : {}),
+    foot: footText(true), buttons: back ? [{ id: "back", label: "Back", quiet: true }] : [], ...(busy ? { busy: true as const } : {}),
+  };
+}
+
 export function Welcome(props: Props) {
+  const { client, pending, onOpenPage, onNavigate, onImport } = props;
+  const [busy, setBusy] = useState(false);
   const env = tourEnv();
   const steps = tourSteps(env);
   // Merker aus 0.2.x (ohne Schritt) und ein Schritt, den es hier nicht gibt, landen bei der Wahl bzw. am Anfang.
-  const at = props.pending.step && steps.includes(props.pending.step) ? props.pending.step : props.pending.step ? steps[0]! : "start";
-  if (at !== "start") {
-    return (
-      <div className="content welcome" data-testid="welcome">
-        <div className="column">
-          <TourStep key={at} step={at} env={env} onGo={(s) => firstRun.setStep(s)} onNavigate={props.onNavigate} />
-        </div>
-      </div>
-    );
-  }
-  return <WelcomeStart {...props} back={props.pending.step ? () => firstRun.setStep(stepAfter(steps, "start", -1)) : undefined} />;
-}
-
-/** Letzter Schritt: wie möchtest du anfangen? */
-function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back }: Props & { back: (() => void) | undefined }) {
-  const [busy, setBusy] = useState(false);
-  const first = useRef<HTMLButtonElement>(null);
-  // BSD-620: Fokus auf der ersten Wahl (Return wählt sie); kam man mit der Maus hierher, ohne Rahmen, bis eine Taste kommt.
-  const [quiet, setQuiet] = useState(lastInputWasPointer); // Review 20.11.: ohne kurzen Rahmen beim ersten Rendern
-  useEffect(() => {
-    setQuiet(lastInputWasPointer());
-    first.current?.focus({ preventScroll: true });
-  }, []);
-  const steps = tourSteps(tourEnv()), swipe = useStepSwipe(undefined, back);
+  const at = pending.step && steps.includes(pending.step) ? pending.step : pending.step ? steps[0]! : "start";
 
   const guides = () => client.command<string[]>({ op: "addWelcomeGuides", parent: pending.page }).catch(() => [] as string[]);
 
@@ -100,23 +104,58 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
     firstRun.done();
     onOpenPage(made ?? pending.page);
   };
+  const setup = (id: string) => onNavigate(id === "connections" ? { name: "connections", setup: "welcome" } : { name: "settings", page: "agents" });
+
+  // iPhone-App: Alle Schritte gehen auf einmal hinaus, damit der Finger den nächsten schon sieht. Ohne Tour gibt es nur die Wahl.
+  const tour = pending.step ? nativeTour(env) : [];
+  const last = nativeChoice(tour.length ? [steps.length, steps.length] : undefined, tour.length ? stepAfter(steps, "start", -1) : undefined, busy);
+  const on = nativeTourHandlers(at, env, (s) => { if (!busy) firstRun.setStep(s); });
+  useNativeStart({ at, steps: [...tour, last] }, { ...on, press: (id: string) => {
+    const way = at !== "start" ? undefined : ([...WAYS, ...STARTER_TEMPLATES.map((t) => t.id)] as const).find((x) => x === id);
+    if (way) void choose(way);
+    else if (at === "start" && id === setupCard()?.id) setup(id);
+    else on.press(id);
+  } });
+
+  if (at !== "start") {
+    return (
+      <div className="content welcome" data-testid="welcome">
+        <div className="column">
+          <TourStep key={at} step={at} env={env} onGo={(s) => firstRun.setStep(s)} onNavigate={onNavigate} />
+        </div>
+      </div>
+    );
+  }
+  return <WelcomeStart busy={busy} choose={choose} setup={setup} back={pending.step ? () => firstRun.setStep(stepAfter(steps, "start", -1)) : undefined} />;
+}
+
+/** Letzter Schritt: wie möchtest du anfangen? */
+function WelcomeStart({ busy, choose, setup, back }: { busy: boolean; choose: (how: Way) => Promise<void>; setup: (id: string) => void; back: (() => void) | undefined }) {
+  const first = useRef<HTMLButtonElement>(null);
+  // BSD-620: Fokus auf der ersten Wahl (Return wählt sie); kam man mit der Maus hierher, ohne Rahmen, bis eine Taste kommt.
+  const [quiet, setQuiet] = useState(lastInputWasPointer); // Review 20.11.: ohne kurzen Rahmen beim ersten Rendern
+  useEffect(() => {
+    setQuiet(lastInputWasPointer());
+    first.current?.focus({ preventScroll: true });
+  }, []);
+  const steps = tourSteps(tourEnv()), swipe = useStepSwipe(undefined, back), empty = START.empty();
 
   return (
     <div className="content welcome" data-testid="welcome">
       <div className="column" data-testid="tour-step" data-step="start" data-quiet-focus={quiet ? "" : undefined} onKeyDown={() => setQuiet(false)} {...swipe}>
         <Desk tone="lilac" figure="move">
           {back ? <TourProgress steps={steps} at="start" /> : null}
-          <h1 className="t-title">How do you want to start?</h1>
-          <p className="t-desc welcome-lead">Moving in from Notion? Bring the boxes. Or start fresh.</p>
+          <h1 className="t-title">{START.title}</h1>
+          <p className="t-desc welcome-lead">{START.lead}</p>
         </Desk>
 
-        <div className="welcome-ways" role="group" aria-label="How do you want to start?">
-          <Choice buttonRef={first} title="Import from Notion" description="Pages, databases and relations from your Notion export. Views come along when you connect Notion directly." disabled={busy} onChoose={() => void choose("notion")} />
-          <Choice title="Start empty" description={`A blank workspace with ${WELCOME_GUIDES.length} short guides: ${guideList()}.`} disabled={busy} onChoose={() => void choose("empty")} />
+        <div className="welcome-ways" role="group" aria-label={START.title}>
+          <Choice buttonRef={first} title={START.notion.title} description={START.notion.detail} disabled={busy} onChoose={() => void choose("notion")} />
+          <Choice title={empty.title} description={empty.detail} disabled={busy} onChoose={() => void choose("empty")} />
         </div>
 
         <section className="welcome-templates" aria-labelledby="welcome-templates-title">
-          <h2 id="welcome-templates-title" className="t-meta welcome-templates-title">Or start from a template</h2>
+          <h2 id="welcome-templates-title" className="t-meta welcome-templates-title">{START.templates}</h2>
           <div className="welcome-desks" role="group" aria-labelledby="welcome-templates-title">
             {STARTER_TEMPLATES.map((t) => <Choice key={t.id} title={t.title} look={LOOKS[t.id]} disabled={busy} onChoose={() => void choose(t.id)} />)}
           </div>
@@ -125,24 +164,24 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
         {commandVisible("connections") ? (
           <section className="welcome-ai" aria-label="Optional setup">
             <span className="welcome-choice-text">
-              <strong>Connect your accounts</strong>
-              <span className="t-desc">Set up mail, calendars and optional AI. You can skip any step and come back from Connections.</span>
+              <strong>{START.connect.title}</strong>
+              <span className="t-desc">{START.connect.text}</span>
             </span>
-            <BasedButton label="Set up connections" disabled={busy} onClick={() => onNavigate({ name: "connections", setup: "welcome" })} />
+            <BasedButton label={START.connect.button} disabled={busy} onClick={() => setup("connections")} />
           </section>
         ) : AI_OPTION ? (
         <section className="welcome-ai" aria-labelledby="welcome-ai-title">
           <span className="welcome-choice-text">
-            <strong id="welcome-ai-title">AI stays off</strong>
-            <span className="t-desc">Agents can write and file pages for you after you turn them on and choose a model.</span>
+            <strong id="welcome-ai-title">{START.agents.title}</strong>
+            <span className="t-desc">{START.agents.text}</span>
           </span>
-          <BasedButton label="Turn on agents" variant="secondary" onClick={() => onNavigate({ name: "settings", page: "agents" })} />
+          <BasedButton label={START.agents.button} variant="secondary" onClick={() => setup("agents")} />
         </section>
         ) : null}
 
         <footer className="tour-actions">
           {back ? <BasedButton label="Back" variant="ghost" disabled={busy} onClick={back} /> : null}
-          <p className="t-desc welcome-foot">Your workspace is saved on this device. You can import more later{globalThis.matchMedia?.(PHONE_LAYOUT_QUERY).matches ? "" : ` with ${keyLabel("N")}`}.</p>
+          <p className="t-desc welcome-foot">{footText(!!globalThis.matchMedia?.(PHONE_LAYOUT_QUERY).matches)}</p>
         </footer>
       </div>
     </div>

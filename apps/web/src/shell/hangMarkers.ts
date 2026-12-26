@@ -4,6 +4,7 @@
 // käme dort nichts an. IndexedDB nur als Ersatz, wo es keinen synchronen OPFS-Zugriff gibt. Fehler werden geschluckt:
 // ohne Speicher gibt es nur keinen Hinweis nach einem Hänger.
 import { parseHangMarker, type HangMarker } from "@based/core/hangs";
+import { idbMissing } from "./idbMissing.js";
 
 const DB = "based-diagnostics";
 const STORE = "hang-markers";
@@ -98,7 +99,7 @@ async function readOPFS(mine: string): Promise<HangMarker[]> {
 
 /** Alle Marker anderer Sitzungen (OPFS und IndexedDB). */
 export async function readMarkers(mine: string): Promise<HangMarker[]> {
-  const idb = ((await tx("readonly", (s) => s.getAll() as IDBRequest<unknown[]>)) ?? []).map(parseHangMarker).filter((m): m is HangMarker => !!m);
+  const idb = !db && (await idbMissing(DB)) ? [] : ((await tx("readonly", (s) => s.getAll() as IDBRequest<unknown[]>)) ?? []).map(parseHangMarker).filter((m): m is HangMarker => !!m);
   return [...(await readOPFS(mine)), ...idb.filter((m) => m.session !== mine)];
 }
 

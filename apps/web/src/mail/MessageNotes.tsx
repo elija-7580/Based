@@ -88,7 +88,7 @@ export function BlockedNote({ m, store }: { m: MailMessage; store: MailStore }) 
 
 interface ReaderMenu {
   store: MailStore; thread: MailThreadSummary; from: { name?: string | undefined; address: string } | undefined; inJunk: boolean; onJunk: () => void;
-  onFlagColor?: () => void; /** Fehlt in der iPhone-App: Dort gibt es kein Druckfenster des Browsers. */ onPrint?: () => void; onRedirect: (() => void) | undefined;
+  onFlagColor?: () => void; onPrint?: () => void; onRedirect: (() => void) | undefined;
 }
 /** Menü „More“ der Lesefläche: seltene Handgriffe an Unterhaltung und Absender. */
 export function readerEntries({ store, thread, from, inJunk, onJunk, onFlagColor, onPrint, onRedirect }: ReaderMenu): MenuEntry[] {

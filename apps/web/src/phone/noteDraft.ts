@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Die angefangene Notiz am Handy. Im Browser gehört sie dem Tab. In der iPhone-App endet der Tab mit der App; dort liegt
+// sie deshalb auch auf dem Gerät, samt Foto oder Datei, je Kennung des Geräts: Ein neu angelegter Workspace sieht nichts
+// vom alten. Sie wird nie synchronisiert und gilt nicht für Gäste.
+import { composerDraft } from "../shell/composerDraft.js";
+import { isGuest } from "../shell/guest.js";
+import { indexedDBKV } from "../shell/secrets.js";
+import { deviceNode } from "../shell/storage.js";
+
+const key = () => (isGuest() ? undefined : deviceNode.get());
+const TEXT = "based:unsent-note";
+
+export function noteDraft(lasting: boolean) {
+  const tab = composerDraft("phone-inbox");
+  const device = (next?: string): string => {
+    const own = lasting && key(), at = `${TEXT}:${own}`;
+    if (!own) return "";
+    try {
+      if (next) localStorage.setItem(at, next);
+      else if (next === "") localStorage.removeItem(at);
+      return localStorage.getItem(at) ?? "";
+    } catch { return ""; }
+  };
+  return {
+    read: () => tab.read() || device(),
+    write(text: string) { tab.write(text); device(text); },
+    acknowledge(sent: string) { tab.acknowledge(sent); if (device() === sent) device(""); },
+  };
+}
+
+const files = indexedDBKV("based-phone-file-v1");
+interface Slot { bytes: ArrayBuffer; name: string; type: string }
+// Nacheinander: Ein Löschen darf die Datei nicht überholen, die davor noch geschrieben wird.
+let last: Promise<unknown> = Promise.resolve();
+const next = <T>(run: () => Promise<T>): Promise<T> => { const done = last.then(run, run); last = done.catch(() => undefined); return done; };
+
+/** `false`: Die Datei liegt nur im Arbeitsspeicher. */
+export const keepFile = (file: File): Promise<boolean> => next(async () => {
+  const device = key();
+  if (!device) return false;
+  try { await files.set(device, { bytes: await file.arrayBuffer(), name: file.name, type: file.type } satisfies Slot); return true; } catch { return false; }
+});
+export const keptFile = (): Promise<File | undefined> => next(async () => {
+  const device = key(), slot = device ? await files.get(device).catch(() => undefined) as Slot | undefined : undefined;
+  return slot?.bytes ? new File([slot.bytes], slot.name, { type: slot.type }) : undefined;
+});
+export const dropFile = (): Promise<void> => next(async () => { const device = key(); if (device) await files.delete(device).catch(() => undefined); });

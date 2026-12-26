@@ -7,12 +7,14 @@ struct PageModel: Decodable, Equatable {
     struct Focus: Decodable, Equatable { let at: String; let rev: Double }
     let page: String; let title: String; let icon: String?; let iconImage: String?; let detail: String?; let cover: String?
     let readOnly: Bool?; let links: [RowModel]; let linksTitle: String?; let focus: Focus?; let find: Int?
+    /// Between title and text: Trash, lock, import, shared (PageNotes.swift).
+    let notes: [NoteModel]?
 }
 
 /// One block of a page, as a line of the text (apps/web/src/mobile/pageText.ts).
 struct PageLine: Decodable, Equatable {
     struct Run: Decodable, Equatable { let t: String; let m: String?; let color: String?; let link: String?; let atom: Bool? }
-    struct Thing: Decodable, Equatable { let title: String; let detail: String?; let lead: RowModel.Lead?; let image: String?; let divider: Bool?; let link: String? }
+    struct Thing: Decodable, Equatable { let title: String; let detail: String?; let lead: RowModel.Lead?; let image: String?; let divider: Bool?; let table: Bool?; let link: String?; let card: ThingCard? }
     let id: String; let kind: String; let depth: Int
     let runs: [Run]?; let mark: String?; let on: Bool?; let folds: Bool?
     let color: String?; let box: String?; let boxColor: String?; let thing: Thing?
@@ -26,7 +28,9 @@ struct PageSuggestion: Decodable, Equatable, Identifiable { let id: String; let 
 struct PagePatch: Decodable {
     struct Caret: Decodable, Equatable { let from: Int; let to: Int }
     let page: String; let feed: String; let rev: Int; let ack: Int; let first: Bool?; let at: Int; let gone: Int
-    let lines: [PageLine]; let caret: Caret?; let suggest: [PageSuggestion]?
+    let lines: [PageLine]; let caret: Caret?; let suggest: [PageSuggestion]?; let begin: String?
+    /// Tables that changed, and the cell where writing goes on.
+    let tables: [PageTablePatch]?; let cell: PageCell?
 }
 
 /// A page as the workspace last described it. The text itself lives in the text view; this holds what it should become.
@@ -40,9 +44,14 @@ final class PageDoc {
     private(set) var rev = 0
     private(set) var ack = 0
     private(set) var caret: PagePatch.Caret?
+    /// Just inserted and still empty: this card asks for its content by itself.
+    var begin: String?
     /// Lines that changed since the text view took over the last state.
     private(set) var changed: Range<Int>?
     private var seq = 0
+    /// What stands in the tables of the page, by block.
+    private(set) var tables: [String: TableSheet] = [:]
+    var tablesChanged: ((_ ids: [String], _ next: PageCell?) -> Void)?
     /// What stands around the text when the page is a row of a database.
     private(set) var row = RowParts()
     /// A comment that was written and not sent.
@@ -67,7 +76,11 @@ final class PageDoc {
         if row != old { modelChanged?() }
     }
 
+    /// False when it doesn't fit to what is here. Then nothing has changed, and the workspace begins anew.
     func take(_ patch: PagePatch) -> Bool {
+        let first = patch.first == true
+        guard first || patch.feed == feed, patch.at >= 0, patch.gone >= 0, patch.at + patch.gone <= (first ? 0 : lines.count) else { return false }
+        guard (patch.tables ?? []).allSatisfy({ TableSheet.fits($0, on: tables[$0.id]?.rows.count ?? 0) }) else { return false }
         if patch.first == true {
             feed = patch.feed
             seq = 0
@@ -75,11 +88,11 @@ final class PageDoc {
             suggest = []
             changed = nil
         }
-        guard patch.feed == feed, patch.at >= 0, patch.gone >= 0, patch.at + patch.gone <= lines.count else { return false }
         lines.replaceSubrange(patch.at..<patch.at + patch.gone, with: patch.lines)
         rev = patch.rev
         ack = patch.ack
         caret = patch.caret
+        if let id = patch.begin { begin = id }
         if let rows = patch.suggest { suggest = rows }
         let new = patch.at..<patch.at + patch.lines.count
         if patch.first == true { changed = 0..<lines.count }
@@ -89,6 +102,13 @@ final class PageDoc {
             let end = old.upperBound > patch.at + patch.gone ? old.upperBound + shift : min(old.upperBound, new.upperBound)
             changed = min(old.lowerBound, new.lowerBound)..<max(end, new.upperBound)
         } else { changed = new }
+        for table in patch.tables ?? [] {
+            let sheet = tables[table.id] ?? TableSheet(id: table.id)
+            tables[table.id] = sheet
+            _ = sheet.take(table)
+        }
+        // Before the text: it asks the tables for their height.
+        if !tables.isEmpty { tablesChanged?((patch.tables ?? []).map(\.id), patch.cell) }
         textChanged?()
         return true
     }

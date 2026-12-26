@@ -1,6 +1,6 @@
 // @based/editor – Block-Editor (ADR 0016) + Yjs (ein Y.Text je Textblock). BlockNote ist ganz entfernt (BSD-407 Teil 4,
 // zuletzt 4c: kopfloser Konverter, BlockNote-Abbildung und DocSession für die alten `page:`-Dokumente).
-export { BlockEditor, dropTarget, sectionColor } from "./blocks/BlockEditor.js";
+export { BlockEditor, blockTypeLabel, dropTarget, sectionColor, uploadedProps } from "./blocks/BlockEditor.js";
 export { EditorController } from "./blocks/controller.js";
 export { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./blocks/slash.js";
 export { findMentions, placeMention, type MentionItem } from "./blocks/mentions.js";
@@ -11,7 +11,7 @@ export type { PageEditorProps } from "./ui/props.js";
 export type { DatabaseRenderProps, EquationRenderProps, ObjectDirectory, ObjectMentionRef, PageDirectory, PageRef, Person } from "./ui/env.js";
 export { isEmojiIcon, storePageDirectory } from "./ui/env.js";
 export { EmojiPicker } from "./ui/EmojiPicker.js";
-export { IconView, isDrawableIcon, loadPhosphor, PhosphorGlyph } from "./ui/phosphor.js";
+export { IconView, iconColorVar, isDrawableIcon, loadPhosphor, PhosphorGlyph } from "./ui/phosphor.js";
 export type { EmojiPickerProps } from "./ui/EmojiPicker.js";
 export type { DatabaseRef, DatabaseSource } from "./ui/MovePicker.js";
 export { SELECTION_ACTIONS, WRITE_ACTIONS, wordDiff } from "./ui/ai.js";
@@ -38,8 +38,20 @@ export type { BoardEmbed, BoardViewProps } from "./whiteboard/BoardView.js";
 export { BOARD_TOOLS, BoardController, describeObject, minimapTransform } from "./whiteboard/controller.js";
 export type { BoardScene, BoardTool } from "./whiteboard/controller.js";
 export { BoardSession } from "./whiteboard/session.js";
+// Für die Hülle, die das Board selbst zeichnet (apps/web/src/mobile/NativeBoard.tsx).
+export { FILL_COLORS, isEditTool, PEN_COLORS, PEN_WIDTHS, HIGHLIGHT_WIDTHS, SNAP_HOLD_MS, STROKE_COLORS } from "./whiteboard/controller.js";
+export type { BoardEdit, ColorRow } from "./whiteboard/controller.js";
+export { boardInks, connectorOps, farOf, namedTheme, PDF_SOURCE, shapeOps, shellFonts, type BoardFar, type BoardOp, type BoardWords } from "./whiteboard/ops.js";
+export { readBoardTheme, type BoardTheme } from "./whiteboard/render.js";
+export { boardTaskAt, boardTextHeight } from "./whiteboard/markdown.js";
+export { BoardTextCache } from "./whiteboard/texts.js";
+export { BoardPdfCache } from "./whiteboard/pdf.js";
+export {
+  boardCameras, COLOR_NAMES, EDIT_TYPE, highlightPalette, isEmbed, LINE_SHAPES, loadPresets, PRESETS_MAX, readBoardFiles, ROW_LABEL, samePreset, saveBoardFile, storePresets, WIDTH_NAMES,
+  type InkPreset,
+} from "./whiteboard/surface.js";
 
-export { RecordingBlock, RecordingControls } from "./blocks/meeting.js";
+export { liveStatus, MEETING_BREADCRUMBS, RecordingBlock, RecordingControls } from "./blocks/meeting.js";
 export { htmlPreviewDoc, htmlThemeAt } from "./blocks/htmlPreview.js";
 // Chat-Antworten zeichnen Diagramme und vergrößern Bilder mit denselben Teilen wie der Editor.
 export { mermaidErrorText, renderMermaid } from "./blocks/mermaid.js";

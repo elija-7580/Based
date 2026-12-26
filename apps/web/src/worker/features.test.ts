@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+//
+// Nachgeladene Bereiche des Store-Workers (features.ts): Das Öffnen wartet nicht auf sie, Befehle schon, und die
+// Reihenfolge der Schlange bleibt. Scheitert das Laden, geht keine Eingabe verloren.
+import { createPage, type Block, type WireRecord } from "@based/core";
+import { openWorkspace } from "@based/sync";
+import { openNodeDatabase } from "@based/sync/node";
+import { afterEach, describe, expect, it, vi } from "vitest";
+// Schon übersetzt, bevor die Uhr eines Tests läuft (features.ts selbst hält der Test zurück).
+import "./agents.js";
+import "./brain.js";
+import "./calls.js";
+import "./customers.js";
+import { StoreHost } from "./host.js";
+import type { Event, RequestMessage } from "./protocol.js";
+
+const gate = vi.hoisted(() => { let open!: () => void; const opened = new Promise<void>((r) => (open = r)); return { opened, open: () => open() }; });
+vi.mock("./features.js", async (original) => { await gate.opened; return original(); });
+
+const hosts: StoreHost[] = [];
+afterEach(() => { hosts.splice(0).forEach((h) => h.stop()); });
+
+function setup(fetch?: typeof globalThis.fetch, seeded = true) {
+  const db = openNodeDatabase(":memory:");
+  const pageID = seeded ? createPage(openWorkspace(db, { device: { get: () => "dev", set: () => undefined } }).store, { title: "Home" }) : "";
+  const events: Event[] = [];
+  const host = new StoreHost({
+    post: (e) => events.push(structuredClone(e)),
+    open: async ({ device }) => ({ ...openWorkspace(db, { device }), persistent: true }),
+    ...(fetch ? { fetch } : {}),
+  });
+  hosts.push(host);
+  let queue = Promise.resolve();
+  let id = 0;
+  // Dieselbe Schlange wie in store.worker.ts.
+  const send = (m: object) => { const msg = { ...m, id: ++id } as RequestMessage; return (queue = queue.then(() => host.handle(msg))); };
+  const replies = () => events.flatMap((e) => (e.type === "reply" ? [e.id] : []));
+  const block = (blockID: string, text: string): WireRecord => {
+    const store = host.ws!.store;
+    return { kind: "block", data: { id: blockID, type: "text", parent: "b:" + pageID, sk: "a0", text, createdAt: store.now(), updatedAt: store.now(), stamp: store.clock.now() } as Block };
+  };
+  return { host, events, send, replies, pageID, block };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 20));
+
+// Die Tests laufen nacheinander: der erste hält features.ts zurück und gibt es am Ende frei.
+describe("Store-Worker: nachgeladene Bereiche", () => {
+  it("Öffnen und Seiten antworten ohne sie; ein Befehl wartet und alles dahinter mit ihm, der Abgleich auch", async () => {
+    const fetch = vi.fn(async () => new Response("{}", { status: 503 }));
+    const { host, events, send, replies, pageID } = setup(fetch as unknown as typeof globalThis.fetch);
+    void send({ type: "init", sync: { url: "https://sync.example", token: "t" } });
+    void send({ type: "openPage", pageID });
+    void send({ type: "command", command: { op: "rename", id: pageID, title: "Renamed" } });
+    const last = send({ type: "pageInfo", ids: [pageID] });
+    await vi.waitFor(() => expect(replies()).toHaveLength(2));
+    await tick();
+    expect(replies()).toEqual([1, 2]);
+    expect(host.ws!.store.blocks.get(pageID)?.text).toBe("Home");
+    expect(fetch).not.toHaveBeenCalled();
+    gate.open();
+    await last;
+    expect(replies()).toEqual([1, 2, 3, 4]);
+    expect(JSON.stringify(events.find((e) => e.type === "reply" && e.id === 4))).toContain("Renamed");
+    await vi.waitFor(() => expect(fetch).toHaveBeenCalled());
+  });
+
+  it("allererster Start, und der Teil lädt nicht: der Workspace öffnet mit seiner Willkommensseite", async () => {
+    const { host, events, send } = setup(undefined, false);
+    vi.spyOn(host, "loadFeatures").mockRejectedValue(new Error("offline"));
+    await send({ type: "init" });
+    const store = host.ws!.store;
+    expect(events.find((e) => e.type === "reply" && e.id === 1)).toMatchObject({ ok: true, result: { created: true, homePageID: store.children("w")[0] } });
+    expect(store.children("w").map((id) => store.blocks.get(id)?.text)).toEqual(["Welcome to Based"]);
+  });
+
+  it("lädt der Teil nicht: Getipptes wird gespeichert, Löschen abgelehnt, und danach geht es weiter", async () => {
+    const { host, events, send, pageID, block } = setup();
+    const load = vi.spyOn(host, "loadFeatures").mockRejectedValue(new Error("offline"));
+    await send({ type: "init" });
+    await send({ type: "applyLocal", pageID, upserts: [block("B1", "typed")], deletions: [] });
+    await send({ type: "command", command: { op: "trash", ids: [pageID] } });
+    const answer = (id: number) => events.find((e) => e.type === "reply" && e.id === id);
+    expect(answer(2)).toMatchObject({ ok: true });
+    expect(host.ws!.store.blocks.get("B1")?.text).toBe("typed");
+    expect(answer(3)).toMatchObject({ ok: false, error: expect.stringContaining("couldn't load") });
+    expect(host.ws!.store.blocks.get(pageID)?.trashedAt).toBeUndefined();
+    load.mockRestore();
+    await send({ type: "command", command: { op: "trash", ids: [pageID] } });
+    expect(answer(4)).toMatchObject({ ok: true });
+    expect(host.ws!.store.blocks.get(pageID)?.trashedAt).toBeDefined();
+  });
+});

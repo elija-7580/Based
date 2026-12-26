@@ -2,9 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { ASSET_URL_PREFIX } from "@based/editor";
 import { assets } from "../assetBridge.js";
+import { paint, PAINT } from "./nativePaint.js";
 
 /** Das Bild einer Quelle als base64, für Seiten, Zeichen, Cover und Karten. */
 export async function picture(source: string): Promise<string | null> {
+  if (source.startsWith(PAINT)) { const made = await paint(source); return "png" in made ? made.png : null; }
   const files = assets();
   const url = source.startsWith(ASSET_URL_PREFIX) ? await Promise.race([files?.resolveFileUrl(source), new Promise<undefined>((done) => setTimeout(done, 20_000))]) : undefined;
   if (!url) return null;

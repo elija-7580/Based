@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
-import { MAIN_AGENT_ID } from "./records.js";
+import { MAIN_AGENT_ID } from "./basics.js";
 import type { AgentSnapshot, Assignee } from "./store.js";
 
 const generic = new Set("the and for from with this that agent agents team squad assistant task tasks der die das und ein eine für mit von dem den auf aus zum des oder".split(" "));

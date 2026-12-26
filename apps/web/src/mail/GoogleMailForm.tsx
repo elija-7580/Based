@@ -29,7 +29,8 @@ interface Props {
   onDone(message?: string): void;
 }
 
-export function GoogleMailForm({ accountID, email, target, calendar: wantCalendar = false, onBack, onDone }: Props) {
+/** Was angeboten wird, die Prüfung und die Anmeldung: dasselbe im Browser und in der iPhone-App (mobile/NativeMailAccount.tsx). */
+export function useGoogleMailForm({ accountID, email, target, calendar: wantCalendar = false, onDone }: Omit<Props, "onBack">) {
   const [server, setServer] = useState<GoogleMailServer>();
   const [configured, setConfigured] = useState(false);
   const [contacts, setContacts] = useState<boolean>();
@@ -41,7 +42,6 @@ export function GoogleMailForm({ accountID, email, target, calendar: wantCalenda
   const [hadTools, setHadTools] = useState(false);
   const [linked, setLinked] = useState(false);
   const [manual, setManual] = useState(false);
-  const [copied, setCopied] = useState(false);
   const [clientID, setClientID] = useState("");
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
@@ -120,57 +120,74 @@ export function GoogleMailForm({ accountID, email, target, calendar: wantCalenda
 
   // Für den Einrichtungs-Prompt: die gewählten Workspace-Werkzeuge mit ihren Rechten und Diensten.
   const tools = googleServices.filter(g => workspace?.includes(g.id));
+  const setup = () => googleSetupPrompt({
+    app: "Based", redirect, agent: tools.length > 0,
+    scopes: ["https://mail.google.com/", ...(contacts ? ["https://www.googleapis.com/auth/contacts"] : []), ...(calendar ? ["https://www.googleapis.com/auth/calendar"] : []), ...tools.flatMap(g => g.scopes ?? [])],
+    mcpHosts: tools.map(g => new URL(g.url!).host),
+    apis: ["Gmail API", ...(contacts ? ["People API"] : []), ...(calendar ? ["CalDAV API"] : []), ...tools.flatMap(g => GOOGLE_API_FOR_HOST[new URL(g.url!).host] ?? [])],
+  });
+  return {
+    server, configured, contacts, setContacts, calendar, setCalendar, workspace, setWorkspace, showTools, manual, setManual, clientID, setClientID, secret, setSecret, busy, failure, drive, ask, problem, redirect, signIn, setup,
+    chooseTools: (on: boolean) => { setShowTools(on); if (!on) setWorkspace([]); },
+    stop: () => active.current?.abort(),
+    ready: !!server && !(showTools && !workspace?.length) && !problem && !(ask && (!clientID.trim() || !secret.trim())),
+    words: {
+      calendar: wantCalendar ? "Google Calendar uses the Google sign-in of Gmail on your Based server. One sign-in connects the mailbox and its calendars; a calendar without Gmail is not possible yet." : undefined,
+      access: server && `Google requires full mail access${email ? " for " + email : ""} to sync and send mail. ${serverLabel(server.url)} stores your sign-in encrypted.`,
+      gmailOnly: "This server supports Gmail sign-in only. Connect Contacts separately.",
+      contacts: linked ? "Clear to stop contact sync when you sign in again." : "One sign-in. Enable two-way sync later in Connections.",
+      withCalendar: hadCalendar ? "Clear to disconnect Google Calendar when you sign in again." : "Your Google calendars in Calendar and on Home, to read and change. Same sign-in.",
+      withTools: hadTools ? "Signing in again replaces previous tool links for this mailbox." : drive ? "Use the same sign-in through this server." : "Use the same sign-in through this server. Drive connects separately.",
+      tools: `Choose tools for ${sharedAccounts().canShare() ? "all your devices" : "this device"}. New tools start in chat only. Enable the selected APIs and AI agent access in Google Cloud.`,
+    },
+    /** Die Werkzeuge, die dieser Server mit derselben Anmeldung bedient. */
+    services: serverServices.filter(s => drive || s.id !== "google-drive").map(s => ({ id: s.id, label: s.name.replace(" (Google Workspace)", ""), detail: googlePermissions(s.scopes!) })),
+  };
+}
+
+export function GoogleMailForm({ onBack, ...props }: Props) {
+  const f = useGoogleMailForm(props);
+  const { server, contacts, calendar, workspace, manual, clientID, secret, busy, failure, problem, redirect, signIn, words } = f;
+  const [copied, setCopied] = useState(false);
   return <div className="mail-form" data-testid="mail-google-form">
     <div className="mail-form-fields">
       {server ? <>
-        {wantCalendar ? <p className="t-desc" data-testid="google-calendar-with-gmail">Google Calendar uses the Google sign-in of Gmail on your Based server. One sign-in connects the mailbox and its calendars; a calendar without Gmail is not possible yet.</p> : null}
-        <p className="t-desc">Google requires full mail access{email ? " for " + email : ""} to sync and send mail. {serverLabel(server.url)} stores your sign-in encrypted.</p>
-        {contacts === undefined ? <p className="t-desc">This server supports Gmail sign-in only. Connect Contacts separately.</p> : <>
-          <BasedCheck label="Include Google Contacts" checked={contacts} disabled={busy} onChange={setContacts}
-            description={linked ? "Clear to stop contact sync when you sign in again."
-              : "One sign-in. Enable two-way sync later in Connections."} />
-        </>}
-        {calendar === undefined ? null : <BasedCheck label="Include Google Calendar" checked={calendar} disabled={busy} onChange={setCalendar}
-          description={hadCalendar ? "Clear to disconnect Google Calendar when you sign in again."
-            : "Your Google calendars in Calendar and on Home, to read and change. Same sign-in."} />}
+        {words.calendar ? <p className="t-desc" data-testid="google-calendar-with-gmail">{words.calendar}</p> : null}
+        <p className="t-desc">{words.access}</p>
+        {contacts === undefined ? <p className="t-desc">{words.gmailOnly}</p>
+          : <BasedCheck label="Include Google Contacts" checked={contacts} disabled={busy} onChange={f.setContacts} description={words.contacts} />}
+        {calendar === undefined ? null : <BasedCheck label="Include Google Calendar" checked={calendar} disabled={busy} onChange={f.setCalendar} description={words.withCalendar} />}
         {workspace && <>
-          <BasedCheck label="Include Workspace chat tools" disabled={busy} checked={showTools}
-            description={hadTools ? "Signing in again replaces previous tool links for this mailbox." : drive ? "Use the same sign-in through this server." : "Use the same sign-in through this server. Drive connects separately."}
-            onChange={on => { setShowTools(on); if (!on) setWorkspace([]); }} />
-          {showTools && <>
-            <p className="t-desc">Choose tools for {sharedAccounts().canShare() ? "all your devices" : "this device"}. New tools start in chat only. Enable the selected APIs and AI agent access in Google Cloud.</p>
+          <BasedCheck label="Include Workspace chat tools" disabled={busy} checked={f.showTools} description={words.withTools} onChange={f.chooseTools} />
+          {f.showTools && <>
+            <p className="t-desc">{words.tools}</p>
             <div className="conn-google-options" role="group" aria-label="Tools with Gmail">
-              {serverServices.filter(s => drive || s.id !== "google-drive").map(s => <BasedCheck key={s.id} label={s.name.replace(" (Google Workspace)", "")}
-                description={googlePermissions(s.scopes!)} checked={workspace.includes(s.id)} disabled={busy}
-                onChange={on => setWorkspace(on ? [...workspace, s.id] : workspace.filter(id => id !== s.id))} />)}
+              {f.services.map(s => <BasedCheck key={s.id} label={s.label}
+                description={s.detail} checked={workspace.includes(s.id)} disabled={busy}
+                onChange={on => f.setWorkspace(on ? [...workspace, s.id] : workspace.filter(id => id !== s.id))} />)}
             </div>
           </>}
         </>}
-        {configured ? <div className="mail-form-toggle">
-          <BasedButton variant="ghost" disabled={busy} label={manual ? "Use configured client" : "Use a different Google client"} onClick={() => setManual(!manual)} />
+        {f.configured ? <div className="mail-form-toggle">
+          <BasedButton variant="ghost" disabled={busy} label={manual ? "Use configured client" : "Use a different Google client"} onClick={() => f.setManual(!manual)} />
         </div> : null}
-        {ask ? <>
+        {f.ask ? <>
           <p className="t-desc mail-form-note">Create a web client in <a href="https://console.cloud.google.com/auth/clients" target="_blank" rel="noopener noreferrer">Google Cloud</a>{contacts ? <> and enable <a href="https://console.cloud.google.com/apis/library/people.googleapis.com" target="_blank" rel="noopener noreferrer">People API</a></> : null}{calendar ? <> {contacts ? "and" : "and enable"} <a href="https://console.cloud.google.com/apis/library/caldav.googleapis.com" target="_blank" rel="noopener noreferrer">CalDAV API</a></> : null}.</p>
-          <SetupPrompt disabled={busy} text={googleSetupPrompt({
-            app: "Based", redirect, agent: tools.length > 0,
-            scopes: ["https://mail.google.com/", ...(contacts ? ["https://www.googleapis.com/auth/contacts"] : []), ...(calendar ? ["https://www.googleapis.com/auth/calendar"] : []), ...tools.flatMap(g => g.scopes ?? [])],
-            mcpHosts: tools.map(g => new URL(g.url!).host),
-            apis: ["Gmail API", ...(contacts ? ["People API"] : []), ...(calendar ? ["CalDAV API"] : []), ...tools.flatMap(g => GOOGLE_API_FOR_HOST[new URL(g.url!).host] ?? [])],
-          })} />
+          <SetupPrompt disabled={busy} text={f.setup()} />
           <div className="mail-form-redirect">
             <p className="t-desc" style={{ overflowWrap: "anywhere", userSelect: "text" }}>{redirect}</p>
             <BasedButton variant="secondary" label={copied ? "Copied" : "Copy redirect URI"} onClick={() => void copyText(redirect).then(setCopied)} />
           </div>
-          <BasedField label="Web client ID" value={clientID} onChange={setClientID} autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
-          <BasedField label="Client secret" type="password" value={secret} onChange={setSecret} required disabled={busy} autoComplete="off" onEnter={() => void signIn()} />
+          <BasedField label="Web client ID" value={clientID} onChange={f.setClientID} autoComplete="off" required disabled={busy} {...(problem ? { error: problem } : {})} />
+          <BasedField label="Client secret" type="password" value={secret} onChange={f.setSecret} required disabled={busy} autoComplete="off" onEnter={() => void signIn()} />
         </> : null}
       </> : !failure ? <p className="t-desc" role="status">Checking your Based server…</p> : null}
       {busy ? <p className="t-desc" role="status">Finish signing in with Google to verify the account.</p> : null}
       {failure ? <p className="mail-form-alert" role="alert">{failure}</p> : null}
     </div>
     <div className="mail-form-actions">
-      <BasedButton variant="ghost" label={busy ? "Cancel sign-in" : "Back"} onClick={() => { active.current?.abort(); onBack(); }} />
-      <BasedButton variant="primary" label="Sign in with Google" busy={busy} disabled={!server || (showTools && !workspace?.length) || !!problem || (ask && (!clientID.trim() || !secret.trim()))} onClick={() => void signIn()} />
+      <BasedButton variant="ghost" label={busy ? "Cancel sign-in" : "Back"} onClick={() => { f.stop(); onBack(); }} />
+      <BasedButton variant="primary" label="Sign in with Google" busy={busy} disabled={!f.ready} onClick={() => void signIn()} />
     </div>
   </div>;
 }

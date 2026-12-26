@@ -143,7 +143,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   return (
     <>
     {mention.dialog}
-    <div className="mail-composer" ref={root} data-testid="mail-composer" data-mode={d.mode} role={inline ? "group" : undefined} aria-label={inline ? TITLE[d.mode] : undefined} onKeyDownCapture={onKey}>
+    <div className="mail-composer" ref={root} data-native-web="" data-testid="mail-composer" data-mode={d.mode} role={inline ? "group" : undefined} aria-label={inline ? TITLE[d.mode] : undefined} onKeyDownCapture={onKey}>
       <div className="mail-form-fields">
         {/* Ein Blatt statt eines Formulars: Empfänger und Betreff als Zeilen mit leiser Beschriftung, darunter der Text. */}
         <div className="mail-sheet">

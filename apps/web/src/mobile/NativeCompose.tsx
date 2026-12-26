@@ -2,37 +2,67 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Mail schreiben in der iPhone-App: Neu, Antwort und Weiterleitung sind ein Blatt (ComposeSheet.swift). Geprüft und
-// gesendet wird mit `useComposer`, also genau wie im Browser. Das Blatt schreibt nur den eigenen Text; das Zitat steht
-// darunter und geht unverändert mit. Entwürfe mit Formatierung zeigt weiter das Web (MailScreen.tsx).
+// gesendet wird mit `useComposer`, also genau wie im Browser. Das Blatt schreibt nur den eigenen Text, auch formatiert
+// (mailText.ts); das Zitat steht darunter und geht unverändert mit. Ohne Formatierung bleibt die Mail reiner Text.
+// Entwürfe mit Bildern oder fremdem HTML zeigt weiter das Web (MailScreen.tsx).
 import { invalidAddresses, splitDraftText, SIGNATURE_CONTEXTS, hasSignature, type SignatureSlot } from "@based/brain/mail";
 import { flushSync } from "react-dom";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { attachmentProblem } from "../mail/attachments.js";
 import { fileSize } from "../mail/body.js";
+import { OBJECT_ICON, useObjectHits, type PickedObject } from "../components/ObjectPicker.js";
+import { MAIL_MENTION_NOTE, mentionTypes } from "../components/useComposeMention.js";
 import { TITLE, useComposer } from "../mail/Composer.js";
 import type { DeliveryChoice } from "../mail/delivery.js";
 import { changeRecipients, recipientChoices, suggestRecipients } from "../mail/RecipientField.js";
 import { deliveryNote, DELIVERY_OPTIONS } from "../mail/ScheduledMail.js";
+import { richToText } from "../mail/richText.js";
 import { draftHasText, type MailStore } from "../mail/store.js";
+import { mentionAt } from "../phone/askCard.js";
+import { insertMention } from "../shell/composeMention.js";
+import { objectNoun } from "../shell/objectDirectory.js";
 import type { StoreClient } from "../worker/client.js";
 import { fileSymbol } from "./NativeMail.js";
-import { useNativePart } from "./nativeScreens.js";
+import { draftLines, linkFrom, mailHtml, plainLines, plainText, styled, tidyLines } from "./mailText.js";
+import { symbolLead, useNativePart } from "./nativeScreens.js";
 
 type Line = "to" | "cc" | "bcc";
+const NONE: readonly PickedObject[] = [];
+
+const ownText = (text: string, quoted: string) => (!quoted ? text : text.endsWith("\n\n" + quoted) ? text.slice(0, -quoted.length - 2) : splitDraftText(text).text);
+
+/** Sucht zu „@“. Ein eigenes Teil, weil es die Suche nur mit Workspace gibt. */
+function Mentions({ client, words, found }: { client: StoreClient; words: string; found: (hits: readonly PickedObject[]) => void }) {
+  const { hits } = useObjectHits(client, words, mentionTypes, [], 6);
+  useEffect(() => { found(hits); }, [hits, found]);
+  useEffect(() => () => found(NONE), [found]);
+  return null;
+}
 
 export function NativeCompose({ draftKey, store, client }: { draftKey: string; store: MailStore; client: StoreClient | undefined }) {
   const form = useComposer(draftKey, store, client);
   const [wrong, setWrong] = useState<Partial<Record<Line, string>>>({}), [problem, setProblem] = useState<string>();
-  const d = form?.d, parts = d && splitDraftText(d.text), files = d?.files ?? [];
+  const d = form?.d, files = d?.files ?? [];
+  // Was das Blatt gerade zeigt. Weicht der Entwurf davon ab, hat ihn jemand anderes geändert, dann übernimmt das Blatt ihn.
+  const [held, setHeld] = useState(() => ({ html: d?.html, text: d?.text, quoted: splitDraftText(d?.text ?? "").quoted, rev: 0 }));
+  if (d && (held.html !== d.html || held.text !== d.text)) setHeld({ html: d.html, text: d.text, quoted: splitDraftText(d.text).quoted, rev: held.rev + 1 });
+  // Das Zitat steht fest, seit das Blatt offen ist: Wer selbst „On … wrote:“ tippt, hat damit nichts zitiert.
+  const { quoted } = held, own = d && ownText(d.text, quoted);
+  // `restoredHTML` zählt nur, solange niemand geschrieben hat.
+  const lines = useMemo(() => (!d ? [] : d.html === undefined && !d.restoredHTML ? plainLines(own ?? "") : draftLines(d) ?? []), [d?.html, d?.restoredHTML, own]);
+  const [before, setBefore] = useState(""), [hits, setHits] = useState(NONE);
+  // Wie im Browser gibt es „@“ nur im Text ohne Formatierung.
+  const at = client && d && d.html === undefined ? mentionAt(before, before.length) : undefined;
   const problems = { ...form?.problems, ...wrong };
   const after = form?.choices.length ? { value: form.selected?.taskID ?? "none", choices: [{ id: "none", label: "Leave tasks open" }, ...form.choices.map((t) => ({ id: t.taskID, label: "Complete " + t.title, detail: t.source }))],
     ...(form.selected ? { note: form.choice.mode === "now" ? "Updates last contact after sending." : "Choose Send now to complete the task." } : {}) } : undefined;
   const error = problem ?? (form?.deliveryError || (form?.s.sendError ? form.s.sendError + " Your message is still here." : undefined));
-  useNativePart("compose", form && d && parts ? {
+  useNativePart("compose", form && d && own !== undefined ? {
     // Mit `uid`: zwei Antworten derselben Unterhaltung sind zwei Blätter, sonst stünde der Text der einen über den Empfängern der anderen.
     id: [draftKey, d.mode, ...(d.uid ? [d.uid] : [])].join(":"), title: TITLE[d.mode], focus: d.mode === "new" || d.mode === "forward" ? "to" : "text",
     ...(form.s.accounts.length > 1 || !form.account ? { from: { value: d.accountId, choices: form.s.accounts.map((a) => ({ id: a.id, label: a.email })) } } : {}),
-    to: recipientChoices(d.to), cc: recipientChoices(d.cc), bcc: recipientChoices(d.bcc), copies: d.showCc, subject: d.subject, text: parts.text, ...(parts.quoted ? { quoted: parts.quoted } : {}),
+    to: recipientChoices(d.to), cc: recipientChoices(d.cc), bcc: recipientChoices(d.bcc), copies: d.showCc, subject: d.subject, text: own, body: { lines, rev: held.rev }, ...(quoted ? { quoted } : {}),
+    ...(at !== undefined && hits.length ? { suggest: { note: MAIL_MENTION_NOTE, rows: hits.map((h) => ({ id: `${h.type}:${h.id}`, title: h.title, detail: h.type === "run" ? "Agent run" : objectNoun(h.type), lead: symbolLead(OBJECT_ICON[h.type] ?? "link") })) } } : {}),
     files: files.map((f, i) => ({ id: String(i), name: f.name, size: fileSize(f.size), symbol: fileSymbol(f.name, f.type) })), ...(files.length ? { weight: fileSize(files.reduce((n, f) => n + f.size, 0)) + " of 15 MiB" } : {}),
     ...(d.original ? { originals: { title: d.savedAs ? "Attachments saved with this draft" : "Original attachments", choices: d.original.files.map((f) => ({ id: f.id, label: f.filename, detail: fileSize(f.size), on: !!d.included?.includes(f.id) })) } } : {}),
     ...(hasSignature(form.signature) ? { signature: { on: form.signing, text: form.signature?.text ?? "" } } : {}),
@@ -42,9 +72,9 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
   } : undefined, {
     // Sofort übernommen: „Send“ kommt gleich danach und muss den Buchstaben davor schon kennen.
     set: (name: string, value: string, on?: boolean) => flushSync(() => {
-      if (!form || !d || !parts) return;
+      if (!form || !d) return;
       setProblem(undefined); form.setDeliveryError("");
-      if (name === "text") form.set({ text: parts.quoted ? value + "\n\n" + parts.quoted : value });
+      if (name === "text") form.set({ text: quoted ? value + "\n\n" + quoted : value });
       // Am Text, der keine Adresse war, wird weitergeschrieben: Der Hinweis dazu gilt nicht mehr.
       else if (name === "typed") setWrong(({ [value as Line]: _, ...rest }) => rest);
       else if (name === "subject") form.set({ subject: value });
@@ -57,6 +87,17 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
       else if (name === "at") { const [day, time] = value.split(" "); form.set({ delivery: { mode: "later", day: day!, time: time! } }); }
       else if (name === "after") form.select(form.choices.find((t) => t.taskID === value));
     }),
+    body: (given: unknown) => flushSync(() => {
+      if (!form || !d) return;
+      setProblem(undefined); form.setDeliveryError("");
+      const next = tidyLines(given), html = styled(next) ? mailHtml(next) : undefined, words = html === undefined ? plainText(next) : richToText(html), text = quoted ? words + "\n\n" + quoted : words;
+      setHeld((now) => ({ ...now, html, text }));
+      form.set({ html, text });
+    }),
+    link: (typed: string) => linkFrom(typed) ?? null,
+    at: (typed: string) => { setBefore(typed); },
+    /** Was statt der letzten `gone` Zeichen im Text steht. */
+    mention: (id: string) => { const hit = hits.find((h) => `${h.type}:${h.id}` === id); return hit && at !== undefined ? { gone: before.length - at, text: insertMention(before, [at, before.length], hit).text.slice(at) } : null; },
     /** Eine Marke dazu oder weg. `false`: Das ist keine Adresse, der Text bleibt im Feld stehen. */
     person: (line: Line, text: string, on: boolean) => {
       const bad = on ? invalidAddresses(text) : [];
@@ -73,5 +114,5 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     /** Verwerfen, oder schließen und den Text auf diesem Gerät behalten. */
     close: (discard: boolean) => store.closeComposer(discard),
   });
-  return null;
+  return client && at !== undefined ? <Mentions client={client} words={before.slice(at + 1)} found={setHits} /> : null;
 }
