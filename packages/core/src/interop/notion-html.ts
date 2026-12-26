@@ -107,6 +107,15 @@ const optionNamed = (p: PropertySchema, name: string) => p.options?.find((o) => 
 
 const enumValue = <T>(kind: string, v: T): PropertyValue => ({ [kind]: { _0: v } }) as PropertyValue;
 
+/** Kennung eines Dateibaums: zwei zusammen importierte Exporte können verschiedene Dateien unter demselben Pfad haben. */
+const sourceKeys = new WeakMap<ImportFiles, string>();
+let sourceCount = 0;
+function sourceKey(files: ImportFiles): string {
+  let k = sourceKeys.get(files);
+  if (k === undefined) sourceKeys.set(files, (k = `${(sourceCount += 1)}:`));
+  return k;
+}
+
 // MARK: Importer
 
 interface Ctx {
@@ -196,6 +205,7 @@ const BASED_COLORS = new Set<string>(ENUMS.TColor);
 
 const newCtx = (dir: string, file: string, pageID: string): Ctx => ({ dir, file, pageID, counter: 0, notion: true });
 
+interface LinkedCandidate { blockID: string; folder: string | undefined; csv: CSVTwin | undefined; table: HTMLNode; dir: string; title: Run[]; parent: string; inline: boolean }
 interface Column { name: string; hint: string | undefined; cellClass?: string | undefined; rowType: Map<string, number> }
 interface RowSource {
   id: string;
@@ -233,7 +243,8 @@ const isHTMLFile = (p: string) => ["html", "htm"].includes(extname(p).toLowerCas
 /** Obergrenze für eine HTML-Datei als HTML-Block (wie `placeHTMLFile`, HTML_FILE_MAX_CHARS). */
 const HTML_BLOCK_MAX_CHARS = 2_000_000;
 /** Seite aus Notions oder Based' HTML-Export (keine Anlage)? Nur der Anfang zählt. */
-const isPageHTML = (head: string) => NotionHTMLImporter.isNotionHTML(head) || /<meta[^>]+name=["']generator["'][^>]+content=["']Based["']/i.test(head);
+const isPageHTML = (head: string) => NotionHTMLImporter.isNotionHTML(head) || BASED_PAGE.test(head);
+const BASED_PAGE = /<meta[^>]+name=["']generator["'][^>]+content=["']Based["']/i;
 /** Ausführbares Skript (nicht JSON/LD): Inhalt entsteht erst im Browser, nativ umgewandelt ginge er verloren. */
 const hasRunnableScript = (text: string) =>
   [...text.matchAll(/<script\b([^>]*)>/gi)].some((m) => !/type\s*=\s*["']?(application\/(ld\+)?json|text\/template)/i.test(m[1] ?? ""));
@@ -280,19 +291,25 @@ export class NotionHTMLImporter {
    */
   private readonly dbAliases = new Map<string, string>();
   private readonly databaseByBlock = new Map<string, string>();
-  private readonly relationTitles = new Map<string, Map<string, string[]>>();
-  private readonly linkedCandidates: { blockID: string; folder: string | undefined; csv: CSVTwin | undefined; table: HTMLNode; dir: string; title: Run[]; parent: string; inline: boolean }[] = [];
+  /** Relationsspalten der Datenbanken dieses Imports, und je Zeile und Spalte, was in der Zelle steht. */
+  private readonly relations = new Map<string, Set<string>>();
+  private readonly relationCells = new Map<string, Map<string, { ids: string[]; names: string[] }>>();
+  /** Blöcke aus einer vorher gelesenen Quelle (zwei Exporte auf einmal gewählt), die hier noch nicht vorkamen. */
+  private readonly earlier: Set<string>;
+  private readonly linkedCandidates: LinkedCandidate[] = [];
   /** Abnahme F3: Ordner einer Seite → ihre Datei (auch für Ordner ohne Notion-ID, „Seite/“ neben „Seite <id>.html“). */
   private readonly folderOwner = new Map<string, string>();
+  /** Ordner mit Notion-ID, deren Seite oder Datenbank im Export fehlt; sie kommen nach allem anderen. */
+  private orphans: string[] | undefined;
   private linkedViews = 0;
   private fallbackCount = 0;
-  private dataURIs = 0;
 
   constructor(readonly builder: ImportBuilder, readonly files: ImportFiles, opts: NotionHTMLOptions = {}) {
     this.warnMissingFiles = opts.warnMissingFiles === true;
     this.shallow = opts.shallow === true;
     this.progress = opts.progress;
     this.isCancelled = opts.isCancelled;
+    this.earlier = new Set(builder.blocks.map((b) => b.id));
   }
 
   // MARK: Erkennung
@@ -318,6 +335,7 @@ export class NotionHTMLImporter {
     this.total = Math.max(1, files.length);
     this.flat = !files.some((f) => this.files.isFile(dirname(f) + ".html") || this.folderOwner.has(dirname(f)));
     if (isDir) {
+      this.orphans = [];
       for (const item of this.topLevelItems(at, true)) this.importItem(item, undefined);
     } else {
       this.importPage(at, undefined);
@@ -325,17 +343,38 @@ export class NotionHTMLImporter {
     // Seiten, auf die niemand verlinkt: unter die Seite, der ihr Ordner gehört, sonst oben. Dateien ohne Notion-ID
     // zuletzt – meist Anlagen (hochgeladene .html), die ihre Seite erst beim Lesen als HTML-Block übernimmt.
     const withID = (f: string) => notionIDInName(basename(f)) !== undefined;
-    for (const f of [...files.filter(withID), ...files.filter((f) => !withID(f))]) {
-      if (this.consumed.has(f) || basename(f).toLowerCase() === "index.html") continue;
-      const owner = this.folderOwner.get(dirname(f)) ?? dirname(f) + ".html";
-      const dbBlock = this.dbBlockByFolder.get(dirname(f));
-      const dbID = dbBlock !== undefined ? this.databaseByBlock.get(dbBlock) : undefined;
-      const pid = this.pageFiles.get(owner);
-      if (dbID !== undefined) this.importPage(f, "d:" + dbID);
-      else if (pid !== undefined && this.builder.contains(pid) && this.builder.block(pid)?.type === "page") this.importPage(f, "b:" + pid);
-      else this.importPage(f, undefined);
-    }
+    this.importLeftovers([...files.filter(withID), ...files.filter((f) => !withID(f))].filter((f) => !this.isIndexFile(f)), undefined);
     this.finish();
+  }
+
+  /**
+   * Seiten, auf die niemand verlinkt. Zeilenseiten, deren Datenbank bisher nur eine verknüpfte Ansicht nennt, warten, bis
+   * alles andere gelesen ist: fehlt die Datenbank selbst im Export, entsteht sie aus der Ansicht und liest sie als Zeilen.
+   */
+  private importLeftovers(files: string[], fallback: string | undefined) {
+    const orphans = this.orphans ?? [];
+    this.orphans = undefined;
+    const run = (later?: Set<string>) => {
+      for (const f of files) {
+        if (this.consumed.has(f) || (later && orphans.some((d) => f.startsWith(d + "/")))) continue;
+        const dbBlock = this.dbBlockByFolder.get(dirname(f));
+        if (dbBlock === undefined && later?.has(dirname(f))) continue;
+        const dbID = dbBlock !== undefined ? this.databaseByBlock.get(dbBlock) : undefined;
+        const pid = this.pageFiles.get(this.folderOwner.get(dirname(f)) ?? dirname(f) + ".html");
+        if (dbID !== undefined) this.importPage(f, "d:" + dbID);
+        else if (pid !== undefined && this.builder.contains(pid) && this.builder.block(pid)?.type === "page") this.importPage(f, "b:" + pid);
+        else this.importPage(f, fallback);
+      }
+    };
+    run(new Set(this.linkedCandidates.flatMap((c) => (c.folder !== undefined && !this.folderOwner.has(c.folder) ? [c.folder] : []))));
+    this.resolveLinked();
+    for (const d of orphans) this.importItem(d, undefined);
+    run();
+  }
+
+  /** Notions Inhaltsverzeichnis. Eine Seite „index“ aus Based' eigenem Export ist keins. */
+  private isIndexFile(f: string): boolean {
+    return basename(f).toLowerCase() === "index.html" && !BASED_PAGE.test((this.files.readText(f) ?? "").slice(0, 4000));
   }
 
   /** BSD-317: eine Seite flach lesen (Option `shallow`); `undefined`, wenn die Datei eine ganzseitige Datenbank ist. */
@@ -352,15 +391,7 @@ export class NotionHTMLImporter {
     for (const f of files) this.registerFile(f);
     this.total = Math.max(1, files.length);
     const id = this.importPage(k, parent);
-    for (const f of files) {
-      if (this.consumed.has(f)) continue;
-      const dbBlock = this.dbBlockByFolder.get(dirname(f));
-      const dbID = dbBlock !== undefined ? this.databaseByBlock.get(dbBlock) : undefined;
-      const pid = this.pageFiles.get(this.folderOwner.get(dirname(f)) ?? dirname(f) + ".html");
-      if (dbID !== undefined) this.importPage(f, "d:" + dbID);
-      else if (pid !== undefined && this.builder.contains(pid) && this.builder.block(pid)?.type === "page") this.importPage(f, "b:" + pid);
-      else if (id !== undefined) this.importPage(f, "b:" + id);
-    }
+    if (id !== undefined) this.importLeftovers(files, "b:" + id);
     this.finish();
     return id;
   }
@@ -384,7 +415,12 @@ export class NotionHTMLImporter {
 
   private registerFile(f: string) {
     if (this.pageFiles.has(f)) return;
-    const id = notionIDInName(basename(f)) ?? derivedID("html-file", basename(f), basename(dirname(f)));
+    let id = notionIDInName(basename(f));
+    if (id === undefined) {
+      id = derivedID("html-file", basename(f), basename(dirname(f)));
+      // „X/Notes/Plan.html“ und „Y/Notes/Plan.html“: die zweite Datei braucht ihre eigene Kennung.
+      if (this.titles.has(id)) id = derivedID("html-file", f);
+    }
     this.pageFiles.set(f, id);
     const folder = this.ownFolder(f);
     if (!this.folderOwner.has(folder)) this.folderOwner.set(folder, f);
@@ -397,7 +433,7 @@ export class NotionHTMLImporter {
     const out: string[] = [];
     for (const u of all) {
       if (!this.files.isFile(u) || !isHTMLFile(u)) continue;
-      if (isRoot && basename(u).toLowerCase() === "index.html") continue;
+      if (isRoot && this.isIndexFile(u)) continue;
       out.push(u);
     }
     for (const u of all) if (this.files.isDirectory(u) && !names.has(basename(u) + ".html") && !this.folderOwner.has(u)) out.push(u);
@@ -406,6 +442,8 @@ export class NotionHTMLImporter {
 
   private importItem(u: string, parent: string | undefined) {
     if (this.files.isDirectory(u) && !this.files.isFile(u)) {
+      // „Tasks <id>/“ ohne „Tasks <id>.html“: meist Zeilen, siehe `importLeftovers`.
+      if (this.orphans && notionIDInName(basename(u)) !== undefined) { this.orphans.push(u); return; }
       for (const item of this.topLevelItems(u, false)) this.importItem(item, parent);
     } else {
       this.importPage(u, parent);
@@ -460,7 +498,8 @@ export class NotionHTMLImporter {
 
     // Ganzseitige Datenbank: Kopf, dann die Tabelle.
     const { table, page: isDatabase, embedded } = databasePageTable(article, id);
-    if (table && isDatabase && !(this.shallow && embedded)) {
+    const shown = table && embedded ? this.rowFolder(table, ctx) : undefined;
+    if (table && isDatabase && !(embedded && (this.shallow || (shown !== undefined && this.isForeign(shown, k))))) {
       if (this.shallow) return undefined;
       const descNode = header?.first((n) => n.has("page-description"));
       const desc = descNode ? this.richText(descNode.children, ctx) : undefined;
@@ -480,6 +519,7 @@ export class NotionHTMLImporter {
       this.builder.append("text", "b:" + id, { id: derivedID(id, "description"), text: toRichText(this.richText(d.children, ctx)), props: { color: "gray" } });
     }
     if (bodyNode) {
+      ctx.body = bodyNode;
       this.convert(bodyNode.children, "b:" + id, ctx);
     } else if (!ctx.notion && !basedExport && this.htmlDocumentBlock(k, id)) {
       // Interaktive HTML-Datei (Dashboard, Artefakt): als Ganzes ein HTML-Block, Stil und Skripte bleiben.
@@ -582,7 +622,8 @@ export class NotionHTMLImporter {
   private blockID(n: HTMLNode, ctx: Ctx): string {
     const raw = n.attr("id");
     const id = raw !== undefined ? notionUUID(raw) : undefined;
-    if (id !== undefined && !this.builder.contains(id)) return id;
+    // Derselbe Block aus einem anderen, zusammen gewählten Export wird ersetzt; in diesem Export noch einmal: eine Kopie.
+    if (id !== undefined && (!this.builder.contains(id) || this.earlier.delete(id))) return id;
     ctx.counter += 1;
     return derivedID(ctx.pageID, "block", String(ctx.counter));
   }
@@ -942,8 +983,7 @@ export class NotionHTMLImporter {
           const mime = src.slice(5).split(";")[0]!;
           const last = mime.split("/").filter(Boolean).pop();
           const ext = last === undefined ? "bin" : last === "jpeg" ? "jpg" : (/^\p{L}*/u.exec(last)?.[0] ?? "");
-          this.dataURIs += 1;
-          return { asset: this.builder.asset("data:" + this.dataURIs, data, "image." + ext, mime) };
+          return { asset: this.builder.asset("data:" + this.builder.pendingAssets.size, data, "image." + ext, mime) };
         }
       }
     }
@@ -952,7 +992,7 @@ export class NotionHTMLImporter {
     const u = this.local(joinPath(ctx.dir, decoded));
     // BSD-254: erst beim Übernehmen in den Asset-Speicher lesen (große Exporte liegen so nie ganz im Speicher)
     const size = this.files.isFile(u) ? this.files.size(u) : undefined;
-    if (size !== undefined) return { asset: this.builder.assetLazy(u, size, () => this.files.read(u), basename(u)) };
+    if (size !== undefined) return { asset: this.builder.assetLazy(sourceKey(this.files) + u, size, () => this.files.read(u), basename(u)) };
     // Verweis auf eine Datei, die im Export fehlt: melden statt still einen toten Pfad zu behalten.
     if (this.warnMissingFiles && looksLikeLocalFile(decoded) && !/\.(html?|md|csv)$/i.test(decoded.split(/[?#]/)[0]!)) {
       const w = `Missing file “${u}” — it isn't in the export`;
@@ -1222,23 +1262,25 @@ export class NotionHTMLImporter {
       });
       return id;
     }
-    // Zeilen, die in den Ordner einer anderen Datenbank zeigen: eine verknüpfte Ansicht dieser Datenbank.
-    const folder = this.rowFolder(table, ctx);
+    // Zeilen, die in den Ordner einer anderen Datenbank zeigen: eine verknüpfte Ansicht dieser Datenbank. Der Ordner kann
+    // auch unter dieser Seite liegen: bei einer Unterseite, oder die Datenbank steht noch einmal auf derselben Seite.
+    let folder = this.rowFolder(table, ctx);
     const own = this.ownFolder(ctx.file);
-    if (folder !== undefined && !folder.startsWith(own + "/") && folder !== own) {
-      if (!this.dbBlockByFolder.has(folder)) {
-        // Später auflösen (`finish`): die Quelle kann noch kommen.
-        const id = this.append("databaseInline", parent, blockID);
-        this.linkedCandidates.push({ blockID: id, folder, csv: undefined, table, dir: ctx.dir, title, parent, inline: true });
-        return id;
-      }
-      return this.linkedView(blockID, this.dbBlockByFolder.get(folder), table, parent, false);
+    if (folder !== undefined && ((!folder.startsWith(own + "/") && folder !== own) || this.isForeign(folder, ctx.file) || this.sourceTable(folder, table, ctx) !== table)) {
+      const done = this.dbBlockByFolder.has(folder) ? this.linkedView(blockID, this.dbBlockByFolder.get(folder), table, parent, false) : undefined;
+      if (done !== undefined) return done;
+      // Später auflösen: die Quelle kann noch kommen, oder sie wird gerade gelesen (Ansicht in einer ihrer Zeilen).
+      const id = this.append("databaseInline", parent, blockID);
+      this.linkedCandidates.push({ blockID: id, folder, csv: undefined, table, dir: ctx.dir, title, parent, inline: true });
+      return id;
     }
     // Abnahme F3: eine Tabelle ohne Zeilen ist entweder wirklich leer oder eine verknüpfte Ansicht, deren Filter
     // gerade nichts zeigt. Die CSV daneben („… <id>_all.csv“) trägt dann alle Zeilen der Quelle.
     if (folder === undefined) {
       const csv = this.csvTwin(blockID, own, ctx.dir);
-      if (csv && csv.titles.length > 0) {
+      // Liegt der Ordner mit ihren Zeilen daneben, ist es die Datenbank selbst und der Filter ihrer Ansicht zeigt nichts.
+      if (csv && csv.titles.length > 0) folder = this.ownRowFolder(own, blockID, plain(title), ctx);
+      if (folder === undefined && csv && csv.titles.length > 0) {
         const id = this.append("databaseInline", parent, blockID);
         this.linkedCandidates.push({ blockID: id, folder: undefined, csv, table, dir: ctx.dir, title, parent, inline: true });
         return id;
@@ -1246,8 +1288,76 @@ export class NotionHTMLImporter {
       // Ohne Namen in Notion: der Name der Ansicht aus der CSV daneben („Untitled <id>_Lab Journal.csv“), wie der Markdown-Weg.
       if (isEmptyRuns(title) && csv?.view !== undefined) title = textRuns(csv.view);
     }
-    this.importDatabase(table, title, undefined, blockID, parent, true, ctx, {});
+    this.importDatabase(table, title, undefined, blockID, parent, true, ctx, {}, folder);
     return blockID;
+  }
+
+  /** Ordner im Ordner der Seite, der zu einer Datenbank ohne sichtbare Zeilen gehört: nach der ID, sonst nach dem Namen. */
+  private ownRowFolder(own: string, blockID: string, title: string, ctx: Ctx): string | undefined {
+    const shown = new Set(ctx.body?.all((n) => n.tag === "table" && n.has("collection-content")).map((t) => this.rowFolder(t, ctx)));
+    const free = this.files.list(own).filter((f) => this.files.isDirectory(f) && !this.files.isFile(f) && !shown.has(f) && !this.folderOwner.has(f) && !this.dbBlockByFolder.has(f));
+    const named = free.filter((f) => title !== "" && cleanTitle(basename(f)) === title);
+    return free.find((f) => notionIDInName(basename(f)) === blockID) ?? (named.length === 1 ? named[0] : undefined);
+  }
+
+  /** Gehört der Ordner einer anderen ganzseitigen Datenbank oder liegt er im Ordner einer anderen Seite? */
+  private isForeign(folder: string, file: string): boolean {
+    if (dirname(folder) === this.ownFolder(file)) return false;
+    const owner = this.folderOwner.get(folder) ?? this.folderOwner.get(dirname(folder));
+    return owner !== undefined && owner !== file;
+  }
+
+  /**
+   * Welche der Tabellen einer Seite mit Zeilen aus demselben Ordner die Datenbank selbst ist; die anderen sind Ansichten
+   * davon. Die ID des Ordners entscheidet, sonst die Zahl der Zeilen. Ohne ID im Ordnernamen können sich zwei Datenbanken
+   * gleichen Namens den Ordner teilen: dann zählt nur, was dieselben Zeilen zeigt.
+   */
+  private sourceTable(folder: string, table: HTMLNode, ctx: Ctx): HTMLNode {
+    const id = notionIDInName(basename(folder));
+    const rows = (t: HTMLNode) => t.all((n) => n.tag === "td" && n.has("cell-title")).map((td) => td.first((n) => n.tag === "a")?.attr("href"));
+    const mine = new Set(rows(table));
+    let best = { table, rows: 0, named: false };
+    const visit = (n: HTMLNode, box: HTMLNode | undefined) => {
+      if (n.tag === "table" && n.has("collection-content")) {
+        if (this.rowFolder(n, ctx) !== folder) return;
+        const list = rows(n);
+        if (id === undefined && !list.some((h) => mine.has(h))) return;
+        const named = id !== undefined && notionUUID((box ?? n).attr("id") ?? "") === id;
+        if (best.rows === 0 || (named && !best.named) || (named === best.named && list.length > best.rows)) best = { table: n, rows: list.length, named };
+        return;
+      }
+      for (const c of n.children) visit(c, n.tag === "div" && n.has("collection-content") ? n : box);
+    };
+    if (ctx.body) visit(ctx.body, undefined);
+    return best.table;
+  }
+
+  /** Zeilenseiten im Ordner einer Datenbank, die ihre Tabelle nicht zeigt (Filter der exportierten Ansicht). */
+  private unlistedRows(folder: string, listed: Set<string>, columns: string[], ctx: Ctx): { file: string; doc: HTMLNode }[] {
+    if (folder === ctx.dir) return [];
+    const elsewhere = new Set(ctx.body && notionIDInName(basename(folder)) === undefined
+      ? ctx.body.all((n) => n.tag === "td" && n.has("cell-title")).flatMap((td) => { const f = this.rowFile(td, ctx.dir); return f !== undefined ? [f] : []; }) : []);
+    const out: { file: string; doc: HTMLNode }[] = [];
+    for (const file of this.files.list(folder).filter((f) => this.files.isFile(f) && isHTMLFile(f)).sort(comparePaths)) {
+      if (listed.has(file) || elsewhere.has(file) || this.consumed.has(file) || notionIDInName(basename(file)) === undefined) continue;
+      const doc = this.load(file);
+      const props = doc?.first((n) => n.tag === "table" && n.has("properties"));
+      if (!doc || !props) continue;
+      if (notionIDInName(basename(folder)) === undefined) {
+        const names = new Set(props.all((n) => n.tag === "th").map((th) => th.textContent));
+        if (!columns.every((c) => names.has(c))) continue;
+      }
+      out.push({ file, doc });
+    }
+    return out;
+  }
+
+  /** Datei, auf die die Titelzelle einer Zeile verweist. */
+  private rowFile(cell: HTMLNode | undefined, dir: string): string | undefined {
+    const href = cell?.first((n) => n.tag === "a")?.attr("href");
+    if (href === undefined || href.includes("://")) return undefined;
+    const u = this.local(joinPath(dir, removingPercentEncoding(href) ?? href));
+    return this.files.isFile(u) ? u : undefined;
   }
 
   /** CSV-Dateien, die Notion einer Datenbank im HTML-Export danebenlegt: Kopf und Zeilentitel aus „…_all.csv“, Name der Ansicht. */
@@ -1321,10 +1431,10 @@ export class NotionHTMLImporter {
   }
 
   private importDatabase(table: HTMLNode, title: Run[], summary: Run[] | undefined, blockID: string, parent: string | undefined,
-                         inline: boolean, ctx: Ctx, extra: BlockProps): string {
+                         inline: boolean, ctx: Ctx, extra: BlockProps, rowsIn?: string): string {
     const dbID = derivedID(blockID, "database");
     this.databaseByBlock.set(blockID, dbID);
-    const folder = this.rowFolder(table, ctx);
+    const folder = this.rowFolder(table, ctx) ?? rowsIn;
     this.dbBlockByFolder.set(folder ?? joinPath(ctx.dir, plain(title)), blockID);
     const notionDB = folder !== undefined ? notionIDInName(basename(folder)) : undefined;
     if (notionDB !== undefined && notionDB !== blockID && !this.dbAliases.has(notionDB)) this.dbAliases.set(notionDB, blockID);
@@ -1350,16 +1460,14 @@ export class NotionHTMLImporter {
     const extraNames: string[] = [];
     const extraTypes = new Map<string, Map<string, number>>();
     const vote = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
-    trs.forEach((tr, ri) => {
+    const listed = new Set(trs.flatMap((tr) => { const cells = tr.elements.filter((e) => e.tag === "td"), f = this.rowFile(cells[ti] ?? cells[0], ctx.dir); return f !== undefined ? [f] : []; }));
+    const unlisted = folder === undefined ? [] : this.unlistedRows(folder, listed, columns.flatMap((c, i) => (i === ti ? [] : [c.name])), ctx);
+    const addRow = (tr: HTMLNode, ri: number, page?: { file: string; doc: HTMLNode }) => {
       const tds = tr.elements.filter((e) => e.tag === "td");
       const titleCell = ti < tds.length ? tds[ti] : tds[0];
       const a = titleCell?.first((n) => n.tag === "a");
-      let file: string | undefined;
-      const ahref = a?.attr("href");
-      if (ahref !== undefined && !ahref.includes("://")) {
-        const u = this.local(joinPath(ctx.dir, removingPercentEncoding(ahref) ?? ahref));
-        if (this.files.isFile(u)) file = u;
-      }
+      const file = page?.file ?? this.rowFile(titleCell, ctx.dir);
+      const ahref = page !== undefined ? basename(page.file) : a?.attr("href");
       const trID = tr.attr("id");
       const rid = (trID !== undefined ? notionUUID(trID) : undefined)
         ?? (ahref !== undefined ? notionIDInName(basename(removingPercentEncoding(ahref) ?? ahref)) : undefined)
@@ -1383,8 +1491,9 @@ export class NotionHTMLImporter {
         if (i !== ti && i < columns.length) { row.cells.set(columns[i]!.name, td); row.cellDirs.set(columns[i]!.name, ctx.dir); }
       });
       if (file !== undefined && !this.consumed.has(file)) {
-        const doc = this.load(file);
+        const doc = page?.doc ?? this.load(file);
         if (doc) {
+          if (page) row.title = trimRuns(this.richText(doc.first((n) => n.has("page-title"))?.children ?? [], newCtx(dirname(file), file, rid)));
           this.consumed.add(file);
           this.tick();
           row.doc = doc;
@@ -1427,7 +1536,9 @@ export class NotionHTMLImporter {
       this.rowDatabase.set(rid, dbID);
       this.titles.set(rid, plain(row.title));
       if (file !== undefined) this.pageFiles.set(file, rid);
-    });
+    };
+    trs.forEach((tr, ri) => addRow(tr, ri));
+    unlisted.forEach((page, i) => addRow(new HTMLNode("tr"), trs.length + i, page));
 
     // Schema
     const schema: PropertySchema[] = [];
@@ -1472,6 +1583,10 @@ export class NotionHTMLImporter {
         if (withDash !== undefined) p.idPrefix = withDash.slice(0, withDash.lastIndexOf("-"));
       } else if (type === "button" || type === "verification") {
         continue;
+      }
+      if (type === "relation") {
+        const set = this.relations.get(dbID) ?? new Set();
+        this.relations.set(dbID, set.add(p.id));
       }
       schema.push(p);
       visible.push(isVisible ? p.id : "-" + p.id);
@@ -1536,9 +1651,10 @@ export class NotionHTMLImporter {
       b.props = props;
       this.builder.add(b);
       const body = row.doc?.first((n) => n.has("page-body"));
-      if (body) this.convert(body.children, "b:" + row.id, rctx);
+      if (body) { rctx.body = body; this.convert(body.children, "b:" + row.id, rctx); }
       if (row.file !== undefined) this.importRemainingChildren(row.file, row.id);
-      this.builder.markComplete("b:" + row.id);
+      // Ohne ihre Datei ist über den Inhalt der Zeile nichts bekannt: ein erneuter Import räumt ihn nicht weg.
+      if (row.doc) this.builder.markComplete("b:" + row.id);
     }
     if (maxUnique > 0) db.nextUniqueID = maxUnique + 1;
     this.builder.addDatabase(db);
@@ -1611,10 +1727,12 @@ export class NotionHTMLImporter {
           const t = this.resolve(href, ctx);
           if (t) ids.push(t.id);
         }
+        // Zeilen, die nicht mit exportiert wurden, nennt Notion nur beim Namen.
+        if (names.length === 0 && text !== "") names.push(text);
         if (names.length > 0) {
-          let m = this.relationTitles.get(row);
-          if (!m) this.relationTitles.set(row, (m = new Map()));
-          m.set(p.id, names);
+          let m = this.relationCells.get(row);
+          if (!m) this.relationCells.set(row, (m = new Map()));
+          m.set(p.id, { ids, names });
         }
         return ids.length === 0 ? undefined : enumValue("relation", ids);
       }
@@ -1657,46 +1775,75 @@ export class NotionHTMLImporter {
     }
   }
 
-  private finish() {
-    // Verknüpfte Ansichten, deren Quelle später kam.
-    for (const c of this.linkedCandidates) {
-      const src = c.folder !== undefined ? this.dbBlockByFolder.get(c.folder) : c.csv ? this.sourceByCSV(c.csv) : undefined;
-      if (this.linkedView(c.blockID, src, c.table, c.parent, true) === undefined) {
-        const ctx = newCtx(c.dir, joinPath(c.dir, "linked.html"), c.blockID);
-        this.importDatabase(c.table, c.title, undefined, c.blockID, c.parent, c.inline, ctx, {});
-      }
+  /**
+   * Verknüpfte Ansichten, deren Quelle später kam. Gibt es sie nicht, entsteht die Datenbank aus der Ansicht. Ansichten,
+   * deren Quelle nur die CSV nennt (`byCSV`), erst wenn alles gelesen ist.
+   */
+  private resolveLinked(byCSV = false) {
+    const list = this.linkedCandidates;
+    const source = (c: LinkedCandidate) => (c.folder !== undefined ? this.dbBlockByFolder.get(c.folder) : undefined);
+    // Die Quelle kann auf einer Seite stehen, die selbst noch Zeile einer solchen Datenbank wird: die zuerst.
+    const waits = (c: LinkedCandidate) => { const page = this.folderOwner.get(dirname(c.folder!)); return page !== undefined && !this.consumed.has(page); };
+    for (;;) {
+      const open = list.filter((c) => c.folder !== undefined);
+      const c = open.find((x) => source(x) !== undefined) ?? open.find((x) => !waits(x)) ?? open[0] ?? (byCSV ? list[0] : undefined);
+      if (!c) return;
+      list.splice(list.indexOf(c), 1);
+      const src = c.csv ? this.sourceByCSV(c.csv) : source(c);
+      if (this.linkedView(c.blockID, src, c.table, c.parent, true) !== undefined) continue;
+      if (c.csv) this.builder.warnings.push(`“${plain(c.title) || c.csv.view || "Untitled"}” shows no rows in the export, and its database couldn't be found: ${c.csv.titles.length} row${c.csv.titles.length === 1 ? "" : "s"} listed in its CSV file ${c.csv.titles.length === 1 ? "is" : "are"} missing`);
+      const ctx = newCtx(c.dir, joinPath(c.dir, "linked.html"), c.blockID);
+      this.importDatabase(c.table, c.title, undefined, c.blockID, c.parent, c.inline, ctx, {});
     }
-    // Relationsziel: die Datenbank, in der die meisten verknüpften Zeilen liegen; sonst wird die Relation zu Text.
-    for (const db of [...this.builder.databases]) {
-      for (const p of db.properties) {
-        if (p.type !== "relation") continue;
+  }
+
+  /**
+   * Relationsziel: die Datenbank, in der die meisten verknüpften Zeilen liegen; sonst wird die Relation zu Text. Nur
+   * Spalten dieses Imports: von Datenbanken einer anderen Quelle im selben Builder ist hier nicht bekannt, wohin sie zeigen.
+   */
+  private resolveRelations() {
+    if (this.relations.size === 0) return;
+    const rows = new Map<string, Block[]>();
+    for (const b of this.builder.blocks) {
+      const dbID = b.parent.startsWith("d:") ? b.parent.slice(2) : undefined;
+      if (dbID === undefined || !this.relations.has(dbID)) continue;
+      const list = rows.get(dbID);
+      if (list) list.push(b); else rows.set(dbID, [b]);
+    }
+    const databaseOf = (id: string) => {
+      const parent = this.builder.block(id)?.parent;
+      return this.rowDatabase.get(id) ?? (parent?.startsWith("d:") ? parent.slice(2) : undefined);
+    };
+    for (const [dbID, props] of this.relations) {
+      for (const pid of props) {
+        const cells = (rows.get(dbID) ?? []).map((b) => ({ id: b.id, cell: this.relationCells.get(b.id)?.get(pid) }));
         const votes = new Map<string, number>();
-        for (const b of this.builder.blocks) {
-          if (b.parent !== "d:" + db.id) continue;
-          const rel = (b.values?.[p.id] as { relation?: { _0: string[] } } | undefined)?.relation?._0;
-          for (const id of rel ?? []) { const t = this.rowDatabase.get(id); if (t !== undefined) votes.set(t, (votes.get(t) ?? 0) + 1); }
-        }
+        for (const { cell } of cells) for (const id of cell?.ids ?? []) { const t = databaseOf(id); if (t !== undefined) votes.set(t, (votes.get(t) ?? 0) + 1); }
         let target: [string, number] | undefined;
         for (const [k, v] of votes) if (!target || v > target[1]) target = [k, v];
-        if (target) {
-          const t = target[0];
-          this.builder.updateDatabase(db.id, (d) => { const x = d.properties.find((q) => q.id === p.id); if (x) x.relation = { databaseID: t }; });
-        } else {
-          this.builder.updateDatabase(db.id, (d) => {
-            const x = d.properties.find((q) => q.id === p.id);
-            if (x) { x.type = "text"; x.description = "Relation in Notion (related pages weren't part of this export)."; }
+        this.builder.updateDatabase(dbID, (d) => {
+          const x = d.properties.find((q) => q.id === pid);
+          if (!x) return;
+          if (target) { x.type = "relation"; x.relation = { databaseID: target[0] }; delete x.description; }
+          else { x.type = "text"; x.description = "Relation in Notion (related pages weren't part of this export)."; }
+        });
+        // Ein Teilbaum kann die Zielzeilen erst später bringen: Werte jedes Mal neu setzen.
+        for (const { id, cell } of cells) {
+          this.builder.update(id, (x) => {
+            x.values = { ...(x.values ?? {}) };
+            if (target ? !cell?.ids.length : !cell) delete x.values[pid];
+            else x.values[pid] = target ? enumValue("relation", cell!.ids) : enumValue("text", cell!.names.join(", "));
           });
-          for (const b of this.builder.blocks) {
-            if (b.parent !== "d:" + db.id) continue;
-            const names = this.relationTitles.get(b.id)?.get(p.id) ?? [];
-            this.builder.update(b.id, (x) => {
-              x.values = { ...(x.values ?? {}) };
-              if (names.length === 0) delete x.values[p.id]; else x.values[p.id] = enumValue("text", names.join(", "));
-            });
-          }
         }
+        const left = target ? cells.filter(({ cell }) => cell && cell.ids.length === 0).length : 0;
+        if (left > 0) this.builder.warnings.push(`Relation “${this.builder.database(dbID)?.properties.find((q) => q.id === pid)?.name ?? ""}”: ${left} entr${left === 1 ? "y names a page" : "ies name pages"} without a link (left out)`);
       }
     }
+  }
+
+  private finish() {
+    this.resolveLinked(true);
+    this.resolveRelations();
     this.resolveDatabaseAliases();
     if (this.linkedViews > 0) this.builder.notes.push(`${this.linkedViews} linked database view${this.linkedViews === 1 ? " shows" : "s show"} all rows of the source database — filters and sorting of a view aren't part of the export`);
     if (this.fallbackCount > 0) this.builder.notes.push(`${this.fallbackCount} block(s) without a native equivalent were kept as HTML blocks.`);
