@@ -169,7 +169,12 @@ test("Befehle, Bearbeiten und das Menü am Feld", async ({ page }) => {
 });
 
 test("Commands lässt stehen, was schon geschrieben ist; ein zweites Send zählt nicht", async ({ page }) => {
-  await newChat(page, [{ text: "Fine." }], 400);
+  await newChat(page, [[{ text: "Hi." }], [{ text: "Fine." }]], 400);
+  // Die erste Nachricht macht aus dem leeren Feld ein Gespräch, und das hat sein eigenes Feld. Hier geht es um ein Feld, das bleibt.
+  await act(page, "chat", "type", "Hey", 3);
+  await act(page, "chat", "send", "Hey");
+  await expect.poll(() => words(page)).toBe("Hi.");
+  await expect.poll(async () => (await chat(page))!.field.running).toBeUndefined();
   const field = async () => (await chat(page))!.field.draft, form = () => part(page, "form") as unknown as Promise<{ id: string; title: string; sections: { items: { id: string; label: string }[] }[] } | null>;
   const choose = async (label: string) => {
     await act(page, "chat", "menu", "commands");
@@ -189,7 +194,7 @@ test("Commands lässt stehen, was schon geschrieben ist; ein zweites Send zählt
   await expect.poll(async () => (await field()).rev).toBeGreaterThan(rev);
   expect(await field()).toMatchObject({ text: "", over: ["Hello"] });
   await expect.poll(() => words(page)).toBe("Fine.");
-  expect((await turns(page)).filter((t) => t.kind === "ask")).toHaveLength(1);
+  expect((await turns(page)).filter((t) => t.kind === "ask")).toHaveLength(2);
   expect((await chat(page))!.queue).toEqual([]);
 });
 
