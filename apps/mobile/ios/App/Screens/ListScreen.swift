@@ -53,7 +53,9 @@ struct ListScreen: View {
             case .gallery: gallery(list)
             case .timeline: timeline(list)
             case .table: table(list)
-            case .calendar, nil: rows
+            case .map: if let map = list.map { places(list, map) } else { rows }
+            case .form: if let form = list.form { QuestionScreen(store: store, page: page, form: form) { head(list) } } else { rows }
+            case .calendar, .chart, .dashboard, nil: rows
             }
         } else { rows }
     }
@@ -73,11 +75,7 @@ struct ListScreen: View {
     private var listing: some View {
         List {
             if let list {
-                Section {
-                    if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) }
-                    if hasControls(list) { controls(list).plainRow() }
-                    if searches { searchField.plainRow(top: 4) }
-                }
+                head(list)
                 if let notes = list.notes, !notes.isEmpty {
                     Section { ForEach(notes) { note in NoteCard(note: note) { store.act(.list, "button", note.id, $0.id) }.listRowBackground(Palette.card) } }
                 }
@@ -89,10 +87,12 @@ struct ListScreen: View {
                 }
                 if entry == Self.top, let create = list.create { Section { entryField(create, group: list.sections.first { $0.title != nil }?.id ?? "") } }
                 if let empty = list.empty, entry == nil { Section { EmptyScreen(model: empty, symbol: searches ? "magnifyingglass" : "checkmark.circle", figure: figure) { closeSearch(); store.act(.list, "clear") } } }
+                if let chart = list.chart { ChartSections(store: store, title: list.title, chart: chart) }
+                if let dashboard = list.dashboard { WidgetSections(store: store, dashboard: dashboard) }
                 ForEach(list.sections) { section(list, $0) }
                 if list.more == true {
                     ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear).listRowSeparator(.hidden)
-                        .id("more-\(list.sections.reduce(0) { $0 + $1.rows.count })")
+                        .id("more-\(list.sections.reduce(list.chart?.picked?.rows.count ?? 0) { $0 + $1.rows.count })")
                         .onAppear { store.act(.list, "more") }
                 }
             } else {
@@ -105,6 +105,14 @@ struct ListScreen: View {
     }
 
     // MARK: Head
+
+    private func head(_ list: ListModel) -> some View {
+        Section {
+            if !root { ScreenTitle(title: list.title, detail: list.detail, icon: list.icon) }
+            if hasControls(list) { controls(list).plainRow() }
+            if searches { searchField.plainRow(top: 4) }
+        }
+    }
 
     @ViewBuilder private func scope(_ list: ListModel) -> some View {
         if let scopes = list.scopes, let first = scopes.first {
@@ -127,7 +135,7 @@ struct ListScreen: View {
     private func controls(_ list: ListModel) -> some View {
         let nameless = list.views.isEmpty && (list.tabs?.count ?? 0) < 2
         return ScreenControls(store: store, part: .list, note: root && nameless ? list.detail ?? "" : nil, tabs: list.tabs ?? [], tab: list.tab, views: list.views, tools: list.tools,
-                              find: list.views.isEmpty ? nil : "Search this list", searches: searches) {
+                              find: list.views.isEmpty || list.form != nil || list.dashboard != nil ? nil : "Search this list", searches: searches) {
             if searches { closeSearch(); store.act(.list, "search", "") } else { searches = true; focus = .search }
         } extra: { scope(list) }
     }
@@ -329,6 +337,18 @@ struct ListScreen: View {
 
     static let card = RoundedRectangle(cornerRadius: 14, style: .continuous)
     static let panel = RoundedRectangle(cornerRadius: 20, style: .continuous)
+
+    private func places(_ list: ListModel, _ map: PlacesModel) -> some View {
+        VStack(spacing: 0) {
+            top(list)
+            if entry == Self.top, let create = list.create {
+                entryField(create, group: "").padding(12).background(Palette.card, in: Self.card).padding(.horizontal, 16).padding(.bottom, 12)
+            }
+            PlaceMap(store: store, model: map).clipShape(Self.panel).padding(.horizontal, 8).padding(.bottom, 8)
+        }
+        .background(Palette.ground.ignoresSafeArea())
+        .buttonStyle(.borderless)
+    }
 
     private func card(_ list: ListModel, _ row: RowModel, in section: SectionModel) -> some View {
         CardRow(store: store, row: row)

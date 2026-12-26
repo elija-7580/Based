@@ -140,6 +140,16 @@
           v: 1, state: 'done', input: 'Export button does nothing', result: 'Noted', createdAt: now, updatedAt: now, attempts: 0, log: [], source: 'GitHub', projectID: 'seed-site',
           githubIssue: { repo: 'studio/site', number: 131, title: 'Export button does nothing', state: 'open', updatedAt: ms, receivedAt: ms, labels: ['bug', 'export'], pulls: [{ number: 140, title: 'Export works in Safari again', state: 'open', checks: 'failing', updatedAt: ms }] } } } } });
       }); }
+  // Diagramm, Karte, Formular und Dashboard (testDrawnViews).
+  { const v = (type, value) => ({ [type]: { _0: value } }), at = (lat, lon, name) => v('place', JSON.stringify({ lat, lon, name })), all = { properties: ['title', 'kd', 'pl', 'vs', 'ml'].map((id) => ({ id, visible: true })) };
+    const chart = (kind, more) => ({ type: 'chart', chart: { kind, xPropertyID: 'kd', aggregate: 'count', dateBucket: 'month', showLegend: true, showValues: true, sortByValue: false, ...more }, ...all });
+    const of = { widgetOf: 'Shov1' };
+    await seed('Shops', [{ id: 'kd', name: 'Kind', type: 'select', options: [{ id: 'bk', name: 'Bookshop', color: 'blue' }, { id: 'cf', name: 'Café', color: 'orange' }, { id: 'ms', name: 'Museum', color: 'green' }] }, { id: 'pl', name: 'Place', type: 'place' }, { id: 'vs', name: 'Copies', type: 'number' }, { id: 'ml', name: 'Email', type: 'email' }],
+      [['Phil', 'bk', at(48.2005, 16.3595, 'Vienna'), 40], ['Walther König', 'bk', at(52.5219, 13.4014, 'Berlin'), 85], ['Do you read me?!', 'bk', at(52.5276, 13.3979, 'Berlin'), 60], ['Corso', 'cf', at(41.9028, 12.4964, 'Rome'), 12], ['Louisiana', 'ms', at(55.9696, 12.5431, 'Humlebæk'), 150], ['Kiosk at the station', 'cf', undefined, 5]]
+        .map(([name, kind, place, copies]) => [name, { kd: sel(kind), vs: v('number', copies), ...(place ? { pl: place } : {}) }]),
+      [{ name: 'Kinds', ...chart('bar') }, { name: 'Overview', type: 'dashboard', dashboard: { rows: [{ id: 'r1', widgets: [{ id: 'w1', viewID: 'Shov4', width: 6 }, { id: 'w2', viewID: 'Shov5', width: 6 }] }, { id: 'r2', widgets: [{ id: 'w3', viewID: 'Shov6', width: 12 }] }] } }, { name: 'Places', type: 'map', ...all },
+        { name: 'Sign up', type: 'form', form: { title: 'Sell our magazine', description: 'Tell us about your shop. We answer within a week.', questions: { ml: { required: true, description: 'Only for the delivery.' } } }, ...all },
+        { name: 'Copies by kind', ...chart('donut', { yPropertyID: 'vs', aggregate: 'sum' }), ...of }, { name: 'Copies', ...chart('number', { yPropertyID: 'vs', aggregate: 'sum' }), ...of }, { name: 'All shops', type: 'list', ...all, ...of }]); }
   // Ein paar Tage im Kalender (testCalendar).
   { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, on = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m).getTime(); };
     for (const [title, from, to, extra] of [["Standup", on(0, 9), on(0, 9, 30)], ["Layout review", on(0, 10), on(0, 11, 30), { location: "Studio, second floor", notes: "Bring the printed pages of the January issue." }],

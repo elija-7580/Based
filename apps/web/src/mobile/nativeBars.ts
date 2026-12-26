@@ -78,7 +78,7 @@ export function readHead(buttons: Map<string, HTMLElement>, asks: boolean, doc: 
       ...((el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true" ? { disabled: true } : {}) };
   });
   // Erst der Schritt innerhalb des Bereichs (offene Nachricht, Abschnitt der Einstellungen), dann der Verlauf.
-  const back = [...panel?.querySelectorAll<HTMLButtonElement>(":is(.inbox-back, .settings-back, .settings-leave, [data-native-back]) button, .history-buttons button[aria-label=Back]") ?? []]
+  const back = [":is(.inbox-back, .settings-back, .settings-leave, [data-native-back]) button", ".history-buttons button[aria-label=Back]"].flatMap((way) => [...panel?.querySelectorAll<HTMLButtonElement>(way) ?? []])
     .find((el) => (drawn(el)) && !el.disabled && el.getAttribute("aria-disabled") !== "true");
   // Der große Titel steht im Inhalt. Erst wenn er unter den Kopf gerollt ist, steht der Name oben.
   const big = home?.querySelector("h1") ?? panel?.querySelector(".topbar .area-title, .project-page-title h1") ?? panel?.querySelector(".title-input") ?? [...panel?.querySelectorAll(".settings-leave strong, .settings-title h1") ?? []].find(drawn);
