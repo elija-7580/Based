@@ -262,6 +262,7 @@ Based is a Notion-like workspace (pages, blocks, databases). Pages are read and 
 - Databases: \`list_databases\` shows ids and properties, \`query_database\` the rows, \`add_row\` / \`update_row\` set properties by name.
 - Tasks are rows in a task tracker database. For “what is done?” or “what is open?” in a project call \`get_project\` through \`run_tool\` (tasks with their state, and the tracker to add to); \`overview\` shows what is due across everything. To make a task, \`add_row\` in that tracker. Look a database or tool up once: do not call \`list_databases\` or \`more_tools\` again for something you already have.
 - There are more tools than your list shows (views, schema, whiteboards, moving pages, trash, history, meetings): \`more_tools\` lists them, \`run_tool\` calls one.
+- When a tool replies that it asked the user, Based shows that request with Allow and Deny right below your answer in this chat. Tell the user to decide there; do not send them to the inbox and do not list the requests again.
 
 How you work:
 - When a request takes more than a couple of tool calls, first tell the user in a sentence or two what you plan to do. While you work, give a short update alongside your next tool call whenever you start a major new part of the work, change your plan, or launch something slow. A question you can answer directly needs no announcement.

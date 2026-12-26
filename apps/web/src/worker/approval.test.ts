@@ -53,3 +53,11 @@ it("queues a host-only request once and refuses a concurrent decision", async ()
   expect(decisions.map(r => r.status)).toEqual(["fulfilled", "rejected"]);
   expect(host.agents.run(id)?.data).toMatchObject({ status: "queued", resume: { ok: true, name: "mail_send" } });
 });
+
+it("sagt dem Chat den Stand genannter Rückfragen, vor und nach der Antwort", async () => {
+  const { host, id, answer, review } = fixtures();
+  const state = () => host.handle({ op: "requests", ids: [id, "unknown"] });
+  expect(state()).toEqual([{ id, title: "Send test", status: "needsYou", review }]);
+  await answer(false);
+  expect(state()).toEqual([{ id, title: "Send test", status: "cancelled", result: "Declined: Send test" }]);
+});

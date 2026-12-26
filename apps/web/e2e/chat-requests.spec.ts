@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { expect, test, type Page } from "@playwright/test";
+
+// Rückfragen eines Agenten am Server stehen unter seiner Antwort (26.12.2026): einzeln und zusammen zu beantworten, mit
+// Seite je Rückfrage. Dazu ruhige Schritte: gleiche Befehle eine Zeile, Rohausgabe erst auf Wunsch.
+
+type Client = {
+  agents<T>(a: unknown): Promise<T>;
+  chatTool(name: string, input: unknown): Promise<{ text: string }>;
+  getState(): { titles: Map<string, string> };
+};
+type Global = { __based: { client: Client }; __basedChat: { useScript(s: unknown, d?: number): void } };
+type Asked = { page: string; request: string; title: string };
+
+const shots = process.env.BASED_SCREENSHOTS === "1";
+const box = (page: Page) => page.getByTestId("chat-requests");
+const list = (page: Page) => page.getByTestId("chat-requests-pages");
+const answer = (page: Page) => page.getByTestId("assistant-message").last();
+
+async function open(page: Page, theme = "light") {
+  await page.goto("/");
+  await page.evaluate((t) => { localStorage.clear(); localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); }, theme);
+  await page.goto("/#chat");
+  await page.reload();
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await page.waitForFunction(() => "__basedChat" in globalThis && "__based" in globalThis);
+}
+
+/** Seiten mit je einer offenen Rückfrage, wie der Server sie für `trash_page` ablegt. */
+async function requests(page: Page, titles: string[], tool = "trash_page"): Promise<Asked[]> {
+  return page.evaluate(async ([names, name]) => {
+    const { client } = (globalThis as unknown as Global).__based;
+    const parent = /\(id: ([^)]+)\)/.exec((await client.chatTool("create_page", { title: "Old notes" })).text)![1]!;
+    const out: Asked[] = [];
+    for (const title of names as string[]) {
+      const id = /\(id: ([^)]+)\)/.exec((await client.chatTool("create_page", { title, parent_id: parent })).text)![1]!;
+      const run = await client.agents<{ id: string }>({ op: "createRun", data: {
+        kind: "request", status: "needsYou", agentID: "Claude", title: `${name === "trash_page" ? "Move to Trash" : "Delete forever"}: “${title}”`,
+        approval: { callID: "request", name, arguments: { id } }, requestedBy: { kind: "agent", name: "Claude" },
+      } });
+      out.push({ page: id, request: run.id, title });
+    }
+    return out;
+  }, [titles, tool] as const);
+}
+
+const call = (id: string, name: string, input: unknown, output: string, isError = false) => [
+  { event: { type: "toolUse", id, name, input } }, { event: { type: "toolResult", id, output, isError } },
+];
+const asking = (asked: Asked[], tool = "trash_page") => asked.flatMap((a, i) => call("q" + i, "mcp__based__run_tool", { kind: "other", rawInput: { name: tool, args: { id: a.page } } },
+  `Asked the user in Based's inbox (request ${a.request}): “Move to Trash: “${a.title}””. The request waits there until they answer. Nothing was changed yet; it runs when the user allows it. Check with get_run.`));
+const command = (id: string, text: string, description: string, output: string, isError = false) =>
+  call(id, text, { kind: "execute", rawInput: { command: text, description } }, "```console\n" + output + "\n```", isError);
+
+async function ask(page: Page, script: unknown[], text = "Clean up my old notes") {
+  await page.evaluate((s) => (globalThis as unknown as Global).__basedChat.useScript([s]), script);
+  await page.getByLabel("Ask Based").fill(text);
+  await page.getByLabel("Ask Based").press("Enter");
+  await expect(answer(page)).toHaveAttribute("data-done", "");
+}
+const status = (page: Page, asked: Asked[]) => page.evaluate(async (ids) =>
+  (await (globalThis as unknown as Global).__based.client.agents<{ status: string }[]>({ op: "requests", ids })).map((r) => r.status), asked.map((a) => a.request));
+
+const TITLES = ["Packing list 2023", "Garden sketch", "Draft: bike route", "Reading list (old)", "Recipe tests", "Paint colours", "Museum tips", "Moving checklist", "Gift ideas 2022"];
+const WORK = [
+  ...command("c1", "node scripts/collect.js --all > /tmp/notes.json", "Collect all notes", "412 notes"),
+  ...command("c2", "node scripts/check-empty.js /tmp/notes.json", "Find empty notes", "Exit code 1\nnode:internal/modules/cjs/loader:1228\n  throw err;\n  ^\n\nError: Cannot find module '/work/scripts/check-empty.js'\n    at Module._resolveFilename (node:internal/modules/cjs/loader:1225:15)", true),
+  ...command("c3", "node -e \"…\" /tmp/notes.json", "Find empty notes", "9 empty notes"),
+];
+
+test("mehrere Seiten: Liste mit Haken, Abgewähltes bleibt offen, der Rest geht in den Papierkorb", async ({ page }) => {
+  await open(page);
+  const asked = await requests(page, TITLES);
+  await ask(page, [...asking(asked), { text: "I found 9 empty pages. Nothing has moved yet." }]);
+
+  await expect(answer(page).getByTestId("tool-card")).toHaveCount(1);
+  await expect(answer(page).getByTestId("tool-card")).toContainText("Asked for approval");
+  await expect(answer(page).getByTestId("tool-card")).toContainText("9 times");
+  await expect(list(page).getByRole("heading")).toHaveText("Move 9 pages to the Trash?");
+  await expect(list(page).getByRole("checkbox")).toHaveCount(6);
+  await list(page).getByRole("button", { name: "Show all 9 pages" }).click();
+  await expect(list(page).getByRole("checkbox")).toHaveCount(9);
+  await expect(list(page).getByText("In Old notes")).toHaveCount(9);
+  await expect(list(page).getByRole("button", { name: "Deny all 9" })).toBeVisible();
+
+  await list(page).getByRole("checkbox", { name: "Garden sketch" }).click();
+  await expect(list(page).getByText("1 left open")).toBeVisible();
+  expect(new Set(await status(page, asked)), "ohne Klick ändert sich nichts").toEqual(new Set(["needsYou"]));
+  await list(page).getByRole("button", { name: "Allow 8" }).click();
+
+  await expect(box(page).getByTestId("chat-request-outcome")).toContainText("Move 8 pages to the Trash");
+  await expect.poll(() => status(page, asked)).toEqual(TITLES.map((t) => (t === "Garden sketch" ? "needsYou" : "done")));
+  // Die letzte steht jetzt als einzelne Freigabe da und lässt sich ablehnen.
+  await expect(box(page).getByTestId("chat-request")).toContainText("Garden sketch");
+  await box(page).getByRole("button", { name: /^Deny/ }).click();
+  await expect.poll(async () => (await status(page, asked))[1]).toBe("cancelled");
+  await expect(box(page).getByRole("button")).toHaveCount(0);
+});
+
+test("endgültiges Löschen gibt es nur einzeln, und nur die letzte Antwort zeigt eine Rückfrage", async ({ page }) => {
+  await open(page);
+  const asked = await requests(page, TITLES.slice(0, 2), "delete_forever");
+  await ask(page, [...asking(asked, "delete_forever"), { text: "Please decide." }]);
+  await expect(list(page)).toHaveCount(0);
+  await expect(box(page).getByTestId("chat-request")).toHaveCount(2);
+  await ask(page, [...call("again", "mcp__based__delete_forever", { kind: "other", rawInput: { id: asked[0]!.page } }, `Already asked (request ${asked[0]!.request}); the request is still pending. Check with get_run.`), { text: "Still waiting for you." }], "and now?");
+  await expect(page.getByTestId("chat-request")).toHaveCount(2);
+  await expect(answer(page).getByTestId("chat-request")).toHaveCount(1);
+});
+
+test("der Agent kann Rückfragen nicht selbst beantworten und solange er arbeitet, stehen keine Knöpfe da", async ({ page }) => {
+  await open(page);
+  const asked = await requests(page, TITLES.slice(0, 3));
+  await page.evaluate((s) => (globalThis as unknown as Global).__basedChat.useScript([s], 400), [...asking(asked), { text: "One word after the other until it is done and finished for good." }]);
+  await page.getByLabel("Ask Based").fill("Clean up");
+  await page.getByLabel("Ask Based").press("Enter");
+  await expect(page.getByText("3 requests need your OK.")).toBeVisible({ timeout: 15_000 });
+  await expect(list(page)).toHaveCount(0);
+  await expect(list(page)).toBeVisible({ timeout: 30_000 });
+  expect(await status(page, asked)).toEqual(["needsYou", "needsYou", "needsYou"]);
+});
+
+test("Befehle: eine Zeile, ruhig, die Rohausgabe erst auf Wunsch", async ({ page }) => {
+  await open(page);
+  await ask(page, [...WORK, { text: "I found 9 empty notes." }]);
+  const step = answer(page).getByTestId("tool-card").first();
+  await expect(answer(page).getByTestId("tool-card")).toHaveCount(1);
+  await expect(step).toContainText("Run command");
+  await expect(step).toContainText("3 times");
+  await expect(step).toContainText("1 didn’t work");
+  await expect(answer(page)).not.toContainText("Exit code 1");
+  await step.getByRole("button", { name: "Show step details" }).click();
+  await expect(step.getByTestId("tool-card")).toHaveCount(3);
+  await expect(step.getByTestId("tool-card").nth(1)).toContainText("Find empty notes");
+  await step.getByTestId("tool-card").nth(1).getByRole("button", { name: "Show step details" }).click();
+  await expect(step).toContainText("node scripts/check-empty.js /tmp/notes.json");
+  await expect(step).toContainText("Exit code 1");
+  await expect(step).not.toContainText("```");
+});
+
+for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000]] as const) for (const theme of ["light", "dark"]) {
+  test(`Freigaben und Schritte passen (${width}, ${theme})`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await open(page, theme);
+    const asked = await requests(page, TITLES);
+    await ask(page, [...WORK, ...asking(asked), { text: "I found **9 empty pages** in Old notes. Nothing has moved yet." }]);
+    await expect(list(page)).toBeVisible();
+    const scroll = page.getByTestId("chat-messages");
+    const allow = list(page).getByRole("button", { name: "Allow all 9" });
+    await expect(allow).toBeInViewport({ ratio: 1 });
+    expect(await scroll.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
+    // Die Bildlaufleiste liegt am Rand der Fläche, nicht mitten im Fenster.
+    const [edge, main] = [await scroll.boundingBox(), await page.locator(".chat-main").boundingBox()];
+    expect(Math.abs(edge!.x + edge!.width - main!.x - main!.width)).toBeLessThanOrEqual(1);
+    // Verlauf und Eingabefeld stehen in derselben Spalte.
+    const [text, field] = [await answer(page).boundingBox(), await page.locator(".chat-composer").boundingBox()];
+    expect(text!.x).toBeGreaterThanOrEqual(field!.x);
+    expect(text!.x + text!.width).toBeLessThanOrEqual(field!.x + field!.width + 1);
+    if (shots) await page.screenshot({ path: `../../docs/design/screens/web-chat-requests-${theme}-${width}.png` });
+  });
+}

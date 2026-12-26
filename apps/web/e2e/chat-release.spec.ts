@@ -119,9 +119,9 @@ for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, {
       await ask(page, "write it down");
       const box = page.getByTestId("chat-messages");
       expect(await box.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "nichts macht den Chat breiter").toBe(true);
-      // Die Fehlermeldung eines Schritts bleibt kurz, bis man sie aufklappt
-      const error = panel(page).locator(".chat-step-error");
-      expect(await error.evaluate((e) => e.clientHeight / parseFloat(getComputedStyle(e).lineHeight))).toBeLessThan(3.5);
+      // Die Rohausgabe eines Befehls steht erst da, wenn man sie aufklappt
+      await expect(panel(page).getByTestId("tool-card")).toContainText("Didn’t work");
+      await expect(panel(page).getByText("verylongword")).toHaveCount(0);
       const bars = await panel(page).evaluate((root) => [...root.querySelectorAll<HTMLElement>("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length);
       expect(bars, "eine senkrechte Bildlaufleiste").toBe(1);
       // Rechte sind als Wort lesbar, die Werkzeugzeile läuft nicht über

@@ -19,3 +19,14 @@ export function pendingReviews(runs: readonly Run[]) {
 }
 
 export type Review = ReturnType<typeof pendingReviews>[number];
+
+/** Eine Rückfrage, wie der Chat sie zeigt: `review` nur, solange sie offen ist. */
+export interface RequestState { id: string; title: string; status: string; result?: string; review?: Review }
+
+export function requestStates(runs: readonly Run[]): RequestState[] {
+  const open = new Map(pendingReviews(runs).map((r) => [r.id, r]));
+  return runs.filter((r) => r.data.kind === "request").map((r) => {
+    const review = open.get(r.id);
+    return { id: r.id, title: r.data.title, status: r.data.status, ...(typeof r.data.result === "string" ? { result: r.data.result } : {}), ...(review ? { review } : {}) };
+  });
+}

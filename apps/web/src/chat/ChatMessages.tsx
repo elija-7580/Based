@@ -19,8 +19,10 @@ import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMe
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
 import { StatusCircle } from "@based/ui";
-import { activityOf, blocksOf, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
-import { acpKind, approvalDetail, basedTool, stepPage, stepTarget, targetName, type StepGroup } from "./steps.js";
+import { activityOf, blocksOf, requestIDs, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
+import { ChatRequests } from "./ChatRequests.js";
+import type { StoreClient } from "../worker/client.js";
+import { acpKind, approvalDetail, basedTool, isCommand, plainOutput, stepPage, stepTarget, targetName, type StepGroup } from "./steps.js";
 import { Icon } from "../icons.js";
 import { speakableText } from "./commands.js";
 import { researchQuestion, type RewriteKind } from "./controller.js";
@@ -208,8 +210,9 @@ export interface ToolUndo {
 const StepTitles = createContext<(id: string) => string | undefined>(() => undefined);
 
 /**
- * Eine Zeile je Schritt (v13, Punkt 7): Kreis, was der Agent tat, woran. Gleiche Leseschritte stehen einmal mit
- * Anzahl. Das Ergebnis klappt auf; Freigabe, Fehler und „Undo“ stehen an ihrer Zeile.
+ * Eine Zeile je Schritt (v13, Punkt 7): Kreis, was der Agent tat, woran. Gleiche Schritte stehen einmal mit Anzahl. Das
+ * Ergebnis klappt auf; Freigabe und „Undo“ stehen an ihrer Zeile. Ein gescheiterter Zwischenschritt bleibt ruhig: Der
+ * Agent versucht es meist anders. Rot wird erst die ganze Antwort, wenn sie scheitert.
  */
 export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approval: PendingApproval | undefined; onAnswer: (id: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
   const [open, setOpen] = useState(false);
@@ -221,25 +224,33 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   const target = targetName(many && !same ? "" : approval && basedTool(approval.call.name) && !acpKind(approval.call.arguments) ? stepTarget({ ...part, input: approval.call.arguments }) : stepTarget(part), title);
   const token = !many && part.status === "done" && undo?.session && part.undo?.startsWith(undo.session + ":") ? part.undo : undefined;
   const result = many ? undefined : undo?.results[part.id];
-  const failed = part.status === "failed";
+  const misses = group.parts.filter((p) => p.status === "failed").length;
+  const failed = misses === group.parts.length;
+  const command = isCommand(part);
+  const output = part.output ? plainOutput(part.output) : "";
   const targets = many && !same ? group.parts.map((p) => targetName(stepTarget(p), title)).filter(Boolean) : [];
-  const more = many && !same ? targets.length > 0 : !!part.output && (!failed || part.output.length > 160);
+  /** Befehle stehen einzeln in der aufgeklappten Zeile, jeder mit seiner Ausgabe. */
+  const nested = many && command;
+  // Was der Befehl selbst war, wenn die Zeile seinen Zweck nennt.
+  const ran = command && !many && !approval && target !== part.toolName.trim() ? part.toolName.trim() : "";
+  const details = [ran, output].filter(Boolean).join("\n\n");
+  const more = nested || (many && !same ? targets.length > 0 : !!details);
   const what = group.label.toLowerCase() + (target ? ` “${target}”` : "");
   const page = many ? undefined : stepPage(part);
   const tool = approval && basedTool(approval.call.name);
   const mail = useMailEnvelope(tool, approval?.call.arguments);
   // Agenten vom Server melden nur eine Zeile, nicht die Mail; ihre Mail fragt der Server im Eingang selbst noch einmal.
   const sends = mail.needed && !acpKind(approval?.call.arguments);
-  const command = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
+  const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
   return (
     <div className="chat-step" role="listitem" data-testid="tool-card" data-tool={part.toolName} data-status={part.status} data-count={group.parts.length}>
       <div className="chat-step-row">
-        <StatusCircle state={STEP_STATE[part.status] ?? "done"} size={16} />
+        <StatusCircle state={failed ? "stopped" : misses ? "done" : STEP_STATE[part.status] ?? "done"} size={16} />
         {/* BSD-600: der Name bleibt ganz, nur das Ziel kürzt; ganz lesbar per Tooltip */}
         <span className="chat-step-label">{group.label}</span>
         {target ? <span className="chat-step-target" title={target}>{target}</span> : null}
         {many ? <span className="chat-step-count t-meta">{group.parts.length} times</span> : null}
-        {failed ? <span className="chat-step-failed">Failed</span> : null}
+        {misses ? <span className="chat-step-missed t-meta">{many && !failed ? `${misses} didn’t work` : "Didn’t work"}</span> : null}
         <span className="chat-step-end">
           {page && !(result?.ok && !result.pending) ? <BasedButton variant="ghost" label="Open" ariaLabel={`Open ${target || "page"}`} onClick={() => { window.location.hash = routeToHash({ name: "page", id: page }); }} /> : null}
           {undo && token && (!result || result.pending) ? (
@@ -249,14 +260,17 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
           {more ? <BasedIconButton label={open ? "Hide step details" : "Show step details"} icon={<Icon name={open ? "down" : "forward"} size={16} />} pressed={open} onClick={() => setOpen(!open)} /> : null}
         </span>
       </div>
-      {failed && part.output ? <p className="t-desc chat-step-error" data-short={!open || undefined} role="alert">{part.output}</p> : null}
-      {open && many ? <ul className="chat-step-list t-desc">{targets.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
-      {open && (!many || same) && part.output && !failed ? <div className="chat-step-output"><CodeBlock code={part.output} language="plaintext" hasLanguageLabel={false} /></div> : null}
+      {failed && !command && !open && output ? <p className="t-desc chat-step-error">{output}</p> : null}
+      {open && nested ? <div className="chat-step-nested" role="list" aria-label={group.label}>
+        {group.parts.map((p) => <StepRow key={p.id} group={{ id: p.id, label: group.label, parts: [p] }} approval={undefined} onAnswer={onAnswer} undo={undo} />)}
+      </div> : null}
+      {open && many && !nested ? <ul className="chat-step-list t-desc">{targets.map((t, i) => <li key={i}>{t}</li>)}</ul> : null}
+      {open && !nested && (!many || same) && details ? <div className="chat-step-output"><CodeBlock code={details} language="plaintext" hasLanguageLabel={false} /></div> : null}
       {result && !result.pending && !result.ok ? <p className="t-desc chat-tool-note" role="status" data-testid="tool-undo-failed">{result.text}</p> : null}
       {approval ? (
-        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail /> : <ChangePreview text={approval.preview ?? command} title={approval.preview ? undefined : approval.call.name.trim() === command ? "Command" : "Details"} />}
+        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail /> : <ChangePreview text={approval.preview ?? wanted} title={approval.preview ? undefined : approval.call.name.trim() === wanted ? "Command" : "Details"} />}
           {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
-          <BasedApproval testID="chat-approval" always={false} checked={!sends || !!mail.envelope} text={command === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
+          <BasedApproval testID="chat-approval" always={false} checked={!sends || !!mail.envelope} text={wanted === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
           onAnswer={(c) => onAnswer(part.id, c !== "deny")} /></>
       ) : null}
     </div>
@@ -301,7 +315,7 @@ function MessageAbout({ about }: { about: { key: string; label: string } }) {
   return <a className="t-meta chat-about" href={`#${routeToHash(route)}`} title={about.label} data-testid="message-about">About {about.label}</a>;
 }
 
-function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions }: { turn: ChatTurnBuilder; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
+function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, approvals, onAnswer, onRetry, ordinal, undo, actions, client, requests, onGrow }: { onGrow: (() => void) | undefined; client: StoreClient | undefined; /** Rückfragen dieser Antwort, die noch oder zuletzt hier stehen. */ requests: readonly string[]; turn: ChatTurnBuilder; active: boolean; reconnecting: boolean; interrupted: boolean; start: number | undefined; last: boolean; approvals: readonly PendingApproval[]; undo: ToolUndo | undefined; onAnswer: (id: string, ok: boolean) => void; onRetry: () => void; ordinal: number; actions: MessageActions | undefined }) {
   const render = (text: string) => <AnswerMarkdown text={text} streaming={false} />;
   const { turnExtras } = useContext(AnswerHooksContext);
   const count = turn.variants.length + 1;
@@ -335,6 +349,7 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
               ? <ArtifactText text={p.text} render={render} />
               : <AnswerMarkdown text={p.text} streaming={p.status === "running"} />}</div> : null;
           })}
+          {client && requests.length ? <ChatRequests client={client} ids={requests} live={active} onShown={last ? onGrow : undefined} /> : null}
           {!actions && !turn.done && turn.parts.length === 0 ? <span className="t-meta chat-pending" role="status">Based is thinking…</span> : null}
           {turn.notices.map((n, i) => <p key={i} className="t-meta">{n}</p>)}
           {turn.error && turn.stopped ? <p className="t-meta" data-testid="stopped">Stopped.</p> : null}
@@ -355,7 +370,11 @@ function AssistantTurn({ turn, active, reconnecting, interrupted, start, last, a
 }
 
 const none = () => undefined;
-export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, title = none }: {
+export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, client, onGrow, title = none }: {
+  /** Unter der letzten Antwort steht jetzt mehr (nachgeladene Rückfragen). */
+  onGrow?: (() => void) | undefined;
+  /** Zeigt Rückfragen des Agenten mit ihren Knöpfen unter der Antwort; ohne: nur lesen. */
+  client?: StoreClient | undefined;
   /** Nachrichtenaktionen (Edit, Regenerate …); ohne: keine. */
   actions?: MessageActions | undefined;
   /** Titel einer Seite, die ein Schritt nur mit ihrer Kennung nennt. */
@@ -389,6 +408,10 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
     ordinals.push(m);
     return m;
   }, 0);
+  // Fragt eine spätere Antwort dasselbe noch einmal („Already asked“), steht die Freigabe nur dort.
+  const claimed = new Set<string>();
+  const requests = client ? items.map((item) => (item.kind === "assistant" ? requestIDs(item.turn) : [])) : [];
+  for (let i = requests.length - 1; i >= 0; i--) requests[i] = requests[i]!.filter((id) => !claimed.has(id) && !!claimed.add(id));
   return (
     <StepTitles value={title}>
     <ChatMessageList isStreaming={running} density="compact" emptyState={empty} align="top">
@@ -407,7 +430,7 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
             </div>
           </ChatMessage>
         ) : (
-          <AssistantTurn key={item.id} active={running && !item.turn.done && i === items.length - 1} reconnecting={reconnecting} interrupted={resumable && !running && !item.turn.done && i === items.length - 1} start={lastPrompt?.at} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} actions={actions} />
+          <AssistantTurn key={item.id} active={running && !item.turn.done && i === items.length - 1} reconnecting={reconnecting} interrupted={resumable && !running && !item.turn.done && i === items.length - 1} start={lastPrompt?.at} turn={item.turn} last={i === lastAssistant && i === items.length - 1} approvals={approvals} onAnswer={onAnswer} onRetry={onRetry} ordinal={ordinals[i]!} undo={undo} actions={actions} client={client} requests={requests[i] ?? []} onGrow={onGrow} />
         ),
       )}
     </ChatMessageList>

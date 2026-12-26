@@ -5,7 +5,7 @@
 import { dueRule, finishedSince, type FinishedQuery } from "@based/brain/home";
 import { WORKSPACE_EVENT, workspaceEventByID, workspaceEventIndex, workspaceCalendarRevision, importAppointments, workspaceEvents, changeWorkspaceEvent, type EventChange } from "@based/brain/calendar";
 import { ensureWorkspaceRuns, isTrashed, rowsOf, titleOf, WORKSPACE_TASKS_DATABASE_ID, parseKey, type JSONValue, type StoreChange, type WorkspaceStore } from "@based/core";
-import { pendingReviews } from "../inbox/approval.js";
+import { pendingReviews, requestStates } from "../inbox/approval.js";
 import { hasMeta, routineJournal } from "./routineJournal.js";
 import type { WorkspaceTools } from "@based/brain/tools";
 import {
@@ -62,6 +62,8 @@ export type AgentAction =
   | { op: "claimRun"; id: string; owner: string }
   /** Rückfrage eines Werkzeugs beantworten (Allow/Deny in der Inbox); nur der Mensch in Based löst das aus. */
   | { op: "pendingReviews" }
+  /** Stand bestimmter Rückfragen (die Freigaben unter einer Antwort im Chat): offene mit ihrer Fassung, beantwortete mit ihrem Ergebnis. */
+  | { op: "requests"; ids: readonly string[] }
   | { op: "reviewRequest"; id: string; revision: string; ok: boolean }
   | { op: "resolveRequest"; id: string; ok: boolean }
   /**
@@ -346,6 +348,7 @@ export class AgentHost {
       case "updateRun": return s.updateRun(a.id, a.patch);
       case "claimRun": return s.claimRun(a.id, a.owner);
       case "pendingReviews": return pendingReviews(s.runs());
+      case "requests": return requestStates(a.ids.slice(0, 1000).flatMap((id) => s.run(id) ?? []));
       case "reviewRequest": return this.tools().then((tools) => {
         // Check after lazy loading. No await between the comparison and resolution.
         if (this.store.isReadOnly) throw new Error("This workspace is read-only.");

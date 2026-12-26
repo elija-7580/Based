@@ -54,7 +54,7 @@ export interface DetailRow { key: string; label: string; values: string[]; /** K
 interface AskedPage { id: string; title: string; path: string; inside: number }
 
 /** Wo die Seiten liegen und wie viele darunter hängen: „Trash“ nimmt sie alle mit. */
-function askedPages(value: unknown, titles: readonly string[]): AskedPage[] {
+export function askedPages(value: unknown, titles: readonly string[]): AskedPage[] {
   const state = editorClient()?.getState(), outline = state?.outline;
   const count = (id: string, depth = 0): number => (depth > 50 ? 0 : (outline?.children[id] ?? []).reduce((n, c) => n + 1 + count(c, depth + 1), 0));
   return (Array.isArray(value) ? value : [value]).map((id: string, i) => ({
