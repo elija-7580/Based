@@ -1,0 +1,162 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+package com.friedrichulrich.based.ui
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts.GetContent
+import androidx.activity.result.contract.ActivityResultContracts.PickVisualMedia
+import androidx.activity.result.contract.ActivityResultContracts.RequestPermission
+import androidx.activity.result.contract.ActivityResultContracts.TakePicture
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import com.friedrichulrich.based.Haptics
+import com.friedrichulrich.based.MainActivity
+import com.friedrichulrich.based.Part
+import com.friedrichulrich.based.Routes
+import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.model.FormModel
+import com.friedrichulrich.based.text
+import java.io.File
+import java.io.InputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+
+/** So much goes through the bridge at once. */
+private const val PIECE = 3 shl 20
+private class Fault(message: String) : Exception(message)
+
+/** A photo from the library, one just taken, or a file, for a form (apps/web/src/mobile/nativeForm.ts, `attach`). It goes to
+ *  the workspace piece by piece. How large it may be and what becomes of it is decided there. */
+@Composable
+fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean, modifier: Modifier = Modifier) {
+    val context = shell.context
+    /** On its way: how much has arrived. */
+    var arrived by remember { mutableStateOf<Double?>(null) }
+    var fault by remember { mutableStateOf<String?>(null) }
+    // The camera may cost the app its place in memory. Where the picture goes is still known then.
+    var shot by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun run(name: String, work: suspend () -> Unit) {
+        if (arrived != null) return
+        fault = null
+        arrived = 0.0
+        shell.scope.launch {
+            try { work(); shell.haptics.play(Haptics.Kind.Success) }
+            catch (stop: kotlinx.coroutines.CancellationException) { throw stop }
+            catch (wrong: Exception) { fault = (wrong as? Fault)?.message ?: "“$name” could not be read."; shell.haptics.play(Haptics.Kind.Error) }
+            arrived = null
+        }
+    }
+    suspend fun tell(name: String, type: String, size: Long, at: Long, data: String) {
+        val said = shell.store.ask(part, "take", item.id, name, type, size, at, data) as? JsonObject ?: throw Fault("“$name” couldn’t be added. Try again.")
+        said["say"].text?.let { throw Fault(it) }
+    }
+    suspend fun hand(name: String, type: String, file: File) {
+        val size = file.length()
+        tell(name, type, size, 0, "")
+        file.inputStream().use { from ->
+            val piece = ByteArray(PIECE)
+            var at = 0L
+            while (at < size) {
+                val (count, data) = withContext(Dispatchers.IO) { val count = from.fill(piece); count to Base64.encodeToString(piece, 0, count, Base64.NO_WRAP) }
+                if (count == 0) throw Fault("“$name” could not be read.")
+                tell(name, type, size, at, data)
+                at += count
+                arrived = at.toDouble() / size
+            }
+        }
+    }
+    fun chosen(uri: Uri) {
+        // Another app must not make Based read its own files for it.
+        if (uri.scheme != "content" || uri.authority?.startsWith(context.packageName) == true) return
+        val (given, size) = facts(context, uri)
+        run(given) {
+            val type = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            // Too large is said before anything is read.
+            if (size > 0) tell(given, type, size, 0, "")
+            val copy = MainActivity.keep(context, given, ByteArray(0))
+            try {
+                // The web view can't show the photos of an iPhone or of some cameras (HEIC).
+                val plain = type == "image/heic" || type == "image/heif"
+                withContext(Dispatchers.IO) {
+                    if (plain) copy.outputStream().use { ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, _, _ -> decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                    else (context.contentResolver.openInputStream(uri) ?: throw Fault("“$given” could not be read.")).use { from -> copy.outputStream().use(from::copyTo) }
+                }
+                if (plain) hand(given.substringBeforeLast('.') + ".jpg", "image/jpeg", copy) else hand(given, type, copy)
+            } finally { copy.delete() }
+        }
+    }
+
+    val photos = rememberLauncherForActivityResult(PickVisualMedia()) { it?.let(::chosen) }
+    val files = rememberLauncherForActivityResult(GetContent()) { it?.let(::chosen) }
+    val camera = rememberLauncherForActivityResult(TakePicture()) { taken ->
+        val file = shot?.let(::File)
+        shot = null
+        if (taken && file != null) run("Photo.jpg") { hand("Photo.jpg", "image/jpeg", file); file.delete() }
+    }
+    fun take() {
+        val file = MainActivity.keep(context, "Photo.jpg", ByteArray(0))
+        shot = file.path
+        runCatching { camera.launch(FileProvider.getUriForFile(context, context.packageName + ".files", file)) }.onFailure { shot = null; fault = "No app can take a photo." }
+    }
+    // Based may use the camera for the code that pairs a device. Android then asks for it here as well.
+    val allowed = rememberLauncherForActivityResult(RequestPermission()) { if (it) take() else fault = "Based may not use the camera. Allow it in the settings of Android." }
+
+    Column(modifier) {
+        MenuBox({ listOfNotNull(
+            if (context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) Entry("Take photo", "camera") {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) take() else allowed.launch(Manifest.permission.CAMERA)
+            } else null,
+            Entry("Photos", "photo.on.rectangle") { runCatching { photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageAndVideo)) }.onFailure { fault = "No app can choose photos." } },
+            Entry("Files", "folder") { runCatching { files.launch("*/*") }.onFailure { fault = "No app can choose files." } },
+        ) }) { open ->
+            Row(Modifier.press(enabled && arrived == null, item.label, act = open).heightIn(min = 52.dp).padding(vertical = 8.dp).semantics { testTag = "form-" + item.id }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                SignView(item.symbol ?: "paperclip", color = palette.quiet)
+                Words(item.label, Modifier.weight(1f))
+                arrived?.let { Box(Modifier.semantics { contentDescription = "Loading" }) { if (it > 0) PartRing(it) else Ring() } }
+            }
+        }
+        fault?.let { Words(it, Modifier.padding(bottom = 12.dp), Type.foot, palette.danger) }
+    }
+}
+
+/** What a file is called and how large it is, 0 when its app doesn't say. */
+private fun facts(context: Context, uri: Uri): Pair<String, Long> = runCatching {
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { if (it.moveToFirst()) Routes.fileName(it.getString(0) ?: "File") to it.getLong(1) else null }
+}.getOrNull() ?: ("File" to 0L)
+
+/** Fills the piece as far as there is something, because a stream may give less at once. */
+private fun InputStream.fill(piece: ByteArray): Int {
+    var count = 0
+    while (count < piece.size) { val more = read(piece, count, piece.size - count); if (more < 0) break; count += more }
+    return count
+}

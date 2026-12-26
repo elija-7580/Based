@@ -599,6 +599,32 @@ class BasedUITest {
         photo("83-project")
     }
 
+    /** The quick note as a sheet of ours, with a file that belongs to it. What is typed stays when it is closed. */
+    @Test fun note() {
+        launch()
+        fun open() { hold(wait(id("native-speak")), "the microphone"); row("Type an idea"); check(wait(id("form-text")) != null, "No sheet for the note"); pause(0.8) }
+        open()
+        photo("90-note")
+        type("Buy lemons")
+        press("form-attach", "Add a photo or file")
+        photo("90b-note-attach")
+        // The picture just taken is a file like any other.
+        device.executeShellCommand("cp /data/local/tmp/photos/$look-90-note.png /sdcard/Download/Lemons.png")
+        row("Files")
+        pause(2.0)
+        photo("90c-note-files")
+        tap(find("Lemons.png", 12), "the file")
+        check(find("Remove file", 15) != null, "The file did not arrive")
+        photo("90d-note-file")
+        tap(wait(By.desc("Close")), "Close")
+        check(gone(id("form-text")), "The sheet stays")
+        open()
+        check(find("Buy lemons") != null && find("Lemons.png") != null, "The note was lost")
+        press("form-save", "Save")
+        check(find("Saved on this device", 15) != null, "The note was not saved")
+        photo("90e-note-saved")
+    }
+
     /** Large text, and lying on its side: the places stay in reach. */
     @Test fun looks() {
         launch()
