@@ -179,8 +179,8 @@
 .chat-side [data-object]:focus-within .astryx-list-item:has(.chat-row-menu),
 .chat-side .astryx-list-item:has(.chat-row-menu[data-open]) { padding-inline-end: var(--space-7); }
 @media (hover: hover) {
-  [data-object] .chat-row-menu:not([data-open]) { opacity: 0; pointer-events: none; }
-  [data-object]:hover .chat-row-menu, [data-object]:focus-within .chat-row-menu { opacity: 1; pointer-events: auto; }
+  [data-object] .chat-row-menu:not([data-open]) { opacity: 0; }
+  [data-object]:hover .chat-row-menu, [data-object]:focus-within .chat-row-menu { opacity: 1; }
 }
 @media (hover: none) { .chat-side .astryx-list-item:has(.chat-row-menu) { padding-inline-end: var(--space-7); } }
 .chat-side .area-section + .area-section { margin-block-start: var(--space-3); }
