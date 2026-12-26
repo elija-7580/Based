@@ -19,16 +19,25 @@ struct Capture: Codable, Equatable {
         self.name = name
         self.duration = duration
     }
+
+    /// Shared text that comes as bytes. `wide`: the app calls it UTF-16. Unnamed UTF-16 often reads as UTF-8 with a zero
+    /// between the letters; those never belong to a text.
+    static func text(_ data: Data, wide: Bool = false) -> String? {
+        if data.starts(with: [0xFF, 0xFE]) || data.starts(with: [0xFE, 0xFF]) { return String(data: data, encoding: .utf16) }
+        if wide { return String(data: data, encoding: data.first == 0 ? .utf16BigEndian : .utf16LittleEndian) }
+        return String(data: data, encoding: .utf8)?.replacingOccurrences(of: "\0", with: "")
+    }
 }
 
 enum CaptureError: LocalizedError {
-    case unavailable, unsupported, missing, tooLarge
+    case unavailable, unsupported, missing, tooLarge, tooManyPixels
     var errorDescription: String? {
         switch self {
         case .unavailable: return "Based cannot access its shared inbox. Open the Based app and try again."
         case .unsupported: return "Select a photo, a screenshot, a web link or some text."
         case .missing: return "This item is no longer available."
         case .tooLarge: return "This file is larger than 32 MB. Choose a smaller attachment."
+        case .tooManyPixels: return "This picture is too large to save from here. Choose a smaller one."
         }
     }
 }
@@ -53,6 +62,17 @@ struct CaptureQueue {
     init(directory: URL) throws {
         self.directory = directory
         try fs.createDirectory(at: directory, withIntermediateDirectories: true)
+    }
+
+    /// A file handed over by another app, read only as far as it may be saved. An address outside is no file.
+    static func load(_ file: URL) throws -> Data {
+        guard file.isFileURL else { throw CaptureError.unsupported }
+        if let size = try file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > maxBytes { throw CaptureError.tooLarge }
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        let data = try handle.read(upToCount: maxBytes + 1) ?? Data()
+        guard data.count <= maxBytes else { throw CaptureError.tooLarge }
+        return data
     }
 
     final class Batch {
