@@ -265,3 +265,22 @@ it("fällt die Auskunft des Servers einmal aus, gilt weiter, was er zuletzt konn
   for (const s of seen) expect(s).toHaveProperty("x");
   expect(t.app.sync.store.blocks.get("x")?.text).toBe("milk tea");
 });
+
+it("kam nach dem letzten Push noch etwas über Yjs an, beruht der Stand des Servers darauf: nichts steht doppelt da", async () => {
+  const t = await setup();
+  const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "DEVICE10" });
+  const sync = new SyncClient(ws.store, ws.persistence, { baseURL: t.app.url, token: TOKEN });
+  await sync.syncOnce();
+  ws.store.setText("x", "milk tea");
+  ws.store.setText("x", "milk tea!");
+  await sync.syncOnce();
+  ws.store.setText("x", "milk tea! sugar");
+  // Der Server hat es schon aus dem Y.Doc, die Verbindung brach ab, bevor er es bestätigte
+  ws.persistence.sentLive([["x", "milk tea! sugar"]], false);
+  t.app.sync.store.setText("x", "milk tea! sugar");
+  ws.store.setText("x", "milk tea! suXgar");
+  await sync.syncOnce();
+  await sync.syncOnce();
+  expect(ws.store.blocks.get("x")?.text).toBe("milk tea! suXgar");
+  expect(t.app.sync.store.blocks.get("x")?.text).toBe("milk tea! suXgar");
+});

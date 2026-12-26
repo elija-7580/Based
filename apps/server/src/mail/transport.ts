@@ -162,5 +162,6 @@ export interface MailTransport {
   connect(creds: MailCredentials): Promise<MailSession>;
   /** SMTP-Anmeldung prüfen, nichts senden. */
   verifySmtp(creds: MailCredentials): Promise<void>;
-  sendMail(creds: MailCredentials, mail: OutgoingMail): Promise<void>;
+  /** Wirft, wenn niemand sie bekommt. `rejected`: diese Empfänger hat der Server abgelehnt, die anderen bekommen die Mail. */
+  sendMail(creds: MailCredentials, mail: OutgoingMail): Promise<{ rejected: string[] } | void>;
 }

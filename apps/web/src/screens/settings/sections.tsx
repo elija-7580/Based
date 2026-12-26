@@ -37,6 +37,7 @@ import { isGuest, mayDeleteForever } from "../../shell/guest.js";
 import { browserKeep, keepRow } from "../../shell/storagePersist.js";
 import { weekStartForLocale } from "@based/core";
 import { Group, Note, Row, Value } from "./parts.js";
+import { BackupStatusRow } from "./BackupStatusRow.js";
 import { AccountGroup } from "./AccountGroup.js";
 import { MembersGroup } from "./MembersGroup.js";
 import { CompanyLoginGroup } from "./CompanyLoginGroup.js";
@@ -337,6 +338,9 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
             actionLabel="Review pairing code" onConfirm={() => { setReview(false); connect(true); }} />
         </VStack>
       </form>
+      {/* Stand der Sicherungen (26.12.2026): gleich unter der Verbindung, damit ein Fehlschlag auffällt. Der eigene lokale
+          Server zeigt seine Sicherungen unter „This computer“. */}
+      {saved && !denied && !ownLocal && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <BackupStatusRow key={"backups" + saved.url + saved.token} server={saved} /> : null}
       {saved && !/^bd[mulr]_/.test(saved.token) ? <AccountGroup key={saved.url} server={saved} companyRevision={companyRevision} onInfo={setAccount} denied={denied}
         onSession={async (token) => { if (isMemberSession({ ...saved, token })) return openAsMember({ url: saved.url, token }); await connectSync(client, { ...saved, token }); }} onSignedOut={disconnect} /> : null}
       {saved && !denied && (!/^bd[omulr]_/.test(saved.token) || (account?.session && account.manage)) ? <>
@@ -866,9 +870,9 @@ export function registerBuiltinSettings() {
   registerSettingsSection({ id: "sync-advanced", page: "sync-advanced", title: "Advanced", order: 10, component: SyncAdvancedSection,
     keywords: ["Database columns", "Convert", ...(featureVisible("realtimeText") ? ["Real-time text"] : []), ...(featureVisible("fastStart") ? ["Fast start"] : [])] });
   registerSettingsSection({ id: "activity-log", page: "activity", title: "Activity log", order: 10, component: ActivityLogSection,
-    keywords: ["Audit log", "Audit", "History of sign-ins", "Export CSV", "Export JSON", "Security"] });
+    keywords: ["Audit log", "Audit", "History of sign-ins", "Export CSV", "Export JSON", "Security", "Retention", "Keep entries"] });
   registerSettingsSection({ id: "sync-server", page: "sync", title: "Based server", order: 10, component: SyncSection,
-    keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Sign in with email", "Password", "Pairing link", "Server address", "Token", "Sync status", "Storage"] });
+    keywords: ["Add a device", "Pair a device", "Connect a device", "QR code", "Login", "Sign in with email", "Password", "Pairing link", "Server address", "Token", "Sync status", "Storage", "Backup status", "Last backup"] });
   registerSettingsSection({ id: "plan", page: "billing", title: "Plan", order: 20, component: BillingSection, keywords: ["Current plan", "Price", "Pricing", "Free", "After the beta", "Paid plans"] });
   registerSettingsSection({ id: "support", page: "billing", title: "Support Based", order: 30, component: SupportSection,
     keywords: ["Sponsor Based", "Donate", "Donation", "Give once", "GitHub Sponsors", "Support"] });

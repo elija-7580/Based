@@ -158,6 +158,20 @@ describe("Backups (BSD-274)", () => {
     expect(readdirSync(join(dir, "snapshots"))).not.toContain(s); // vom Aufräumen gelöscht – die Datei ist trotzdem da
   });
 
+  it("eine Datei, die erst nach dem Stand ankommt, liegt nach dem nächsten Lauf im Backup", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-backups-"));
+    const assets = new AssetStore(mkdtempSync(join(tmpdir(), "based-assets-")));
+    const bytes = Buffer.from("late picture"), id = createHash("sha256").update(bytes).digest("hex");
+    const record: WireRecord = { kind: "block", data: { id: "img", type: "image", parent: "w", sk: "a0", text: "", props: { asset: { id, name: "a.png", size: bytes.length } }, createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "x" } } };
+    const store = new WorkspaceStore({ node: "A" });
+    store.transact("x", (tx) => tx.put(record));
+    const backups = new Backups(dir, store, assets, silentLogger);
+    expect((await backups.snapshot())?.missing).toEqual([id]);
+    await assets.write(id, 0, bytes.length, bytes);
+    expect(await backups.snapshot()).toBeUndefined(); // kein neuer Stand, aber die Datei
+    expect(readFileSync(join(dir, "assets", id)).equals(bytes)).toBe(true);
+  });
+
   it("BSD-648: Vorschau meldet einen beschädigten Stand (N von M Records lesbar); ein unversehrter hat kein `damaged`", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-backups-"));
     const app = await startApp({ backupDir: dir, backupEvery: 3_600_000, backupDelay: 0 });
@@ -203,9 +217,17 @@ describe("Backups (BSD-274)", () => {
     const exportRecords = store.exportRecords.bind(store);
     store.exportRecords = () => { exports += 1; return exportRecords(); };
     expect(await backups.snapshot()).toBeDefined();
+    let good = 0;
+    backups.onResult = (failure) => { if (!failure) good += 1; };
     expect(await backups.snapshot()).toBeUndefined();
     expect(await backups.snapshot()).toBeUndefined();
     expect(exports).toBe(1);
+    // „nichts geändert“ zählt als gesichert, solange der Stand noch da ist
+    expect(good).toBe(2);
+    rmSync(join(dir, "snapshots"), { recursive: true });
+    expect(await backups.snapshot()).toBeUndefined();
+    expect(good).toBe(2);
+    backups.onResult = undefined;
     createPage(store, { title: "Two" });
     expect(await backups.snapshot()).toBeDefined();
     expect(exports).toBe(2);
@@ -255,7 +277,7 @@ describe("Backups (BSD-274)", () => {
       expect(now()).toEqual(state);
     });
 
-    it("scheitert der Stand davor, wird nichts eingespielt; scheitert nur das Nachtragen, bleibt der erste", async () => {
+    it("scheitert der Stand davor, wird nichts eingespielt; scheitert nur das Nachtragen, holt es die nächste Sicherung nach", async () => {
       const { store, ids, hook, backups, titles, now, files } = setup(200);
       const original = now();
       const saved = (await backups.snapshot(true))!;
@@ -275,6 +297,8 @@ describe("Backups (BSD-274)", () => {
       expect(now()).toEqual(original);
       expect(titles(result.before!)).toEqual(later);
       expect(backups.lastError).toBe("disk full");
+      await backups.snapshot();
+      expect(titles(result.before!)).toEqual([...later, "While writing"].sort());
       expect(files().filter((f) => f.endsWith(".tmp"))).toEqual([]);
     });
 

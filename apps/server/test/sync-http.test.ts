@@ -198,6 +198,45 @@ describe("Sync v2", () => {
     expect(app.sync.compactTombstones()).toBe(0);
   });
 
+  it("Tombstone-GC: auch sehr viele alte Löschzeilen auf einmal", async () => {
+    const app = await start();
+    const db = app.sync.persistence.db;
+    await post(`${app.url}/sync/v2/push`, { records: [page("p1", "x")], deletions: [] });
+    await post(`${app.url}/sync/v2/push`, { records: [], deletions: [{ kind: "block", id: "p1", stamp: { millis: Date.now(), counter: 0, node: "dev" } }] });
+    db.run("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 150000) INSERT INTO changes(kind, id, deleted, deleted_stamp, local) SELECT kind, 'x' || i, 1, deleted_stamp, 0 FROM n, (SELECT * FROM changes WHERE id = 'p1')");
+    expect(app.sync.compactTombstones(90, Date.now() + 91 * 86_400_000)).toBe(150_001);
+  }, 30_000);
+
+  it("Tombstone-GC im Betrieb: erst anheben, eine Runde später entfernen; wer gerade holt, verpasst keine Löschung", async () => {
+    const app = await start();
+    const old = Date.now() - 100 * 86_400_000;
+    await post(`${app.url}/sync/v2/push`, { records: [page("p1", "x", old - 1), page("p2", "y")], deletions: [] });
+    await post(`${app.url}/sync/v2/push`, { records: [], deletions: [{ kind: "block", id: "p1", stamp: { millis: old, counter: 0, node: "dev" } }] });
+    // Ein Gerät hat `info` gelesen (oldestSeq 0) und holt noch, während aufgeräumt wird.
+    expect((await get(`${app.url}/sync/v2/info`)).body).toMatchObject({ oldestSeq: 0 });
+    expect(app.sync.compactGradually()).toBe(0);
+    expect(((await get(`${app.url}/sync/v2/pull?after=1`)).body!.deletions as { id: string }[]).map((d) => d.id)).toEqual(["p1"]);
+    expect((await get(`${app.url}/sync/v2/info`)).body).toMatchObject({ seq: 3, oldestSeq: 3 });
+    expect(app.sync.compactGradually()).toBe(1);
+    expect((await get(`${app.url}/sync/v2/pull?after=1`)).body!.deletions).toEqual([]);
+    expect(app.sync.compactGradually()).toBe(0);
+  });
+
+  it("Tombstone-GC behält, was ein eingerichteter Abgleich noch nicht hat", async () => {
+    const app = await start();
+    const old = Date.now() - 100 * 86_400_000;
+    await post(`${app.url}/sync/v2/push`, { records: [page("p1", "x", old - 1)], deletions: [] });
+    await post(`${app.url}/sync/v2/push`, { records: [], deletions: [{ kind: "block", id: "p1", stamp: { millis: old, counter: 0, node: "dev" } }] });
+    let at = 0;
+    const hold = () => at;
+    app.sync.holds.add(hold);
+    for (let i = 0; i < 2; i++) expect(app.sync.compactGradually()).toBe(0);
+    expect(app.sync.oldestSeq).toBe(0);
+    at = app.sync.seq;
+    expect(app.sync.compactGradually()).toBe(0);
+    expect(app.sync.compactGradually()).toBe(1);
+  });
+
   it("v1-Endpunkte für alte Apps: push/pull mit Stempel-Cursor", async () => {
     const app = await start();
     const r = await post(`${app.url}/sync/push`, { records: [page("p1", "v1", 3000)], deletions: [], cursor: { millis: 0, counter: 0, node: "" } });

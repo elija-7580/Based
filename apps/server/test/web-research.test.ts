@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+import { randomBytes } from "node:crypto";
 import { createServer, type Server } from "node:http";
+import { createServer as createTcp } from "node:net";
 import { gzipSync } from "node:zlib";
 import { afterEach, describe, expect, it } from "vitest";
-import { isPrivateAddress, readPage, searchProvider, webApi } from "../src/web-research.js";
+import { guardedGet, isPrivateAddress, readPage, searchProvider, webApi } from "../src/web-research.js";
 import { auth, startApp } from "./helpers.js";
 
 let servers: Server[] = [];
@@ -32,7 +34,7 @@ async function site(): Promise<string> {
 
 describe("Websuche und Seiten lesen am Server", () => {
   it("erkennt Adressen im eigenen Netz", () => {
-    for (const a of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:7f00:1"]) expect(isPrivateAddress(a), a).toBe(true);
+    for (const a of ["127.0.0.1", "10.1.2.3", "172.20.0.1", "192.168.1.1", "169.254.169.254", "100.100.1.1", "0.0.0.0", "::1", "fd00::1", "fe80::1", "::ffff:127.0.0.1", "::ffff:7f00:1", "::7f00:1", "fec0::1", "64:ff9b::a00:1", "2002:7f00:1::1"]) expect(isPrivateAddress(a), a).toBe(true);
     for (const a of ["93.184.216.34", "1.1.1.1", "2606:4700:4700::1111", "172.32.0.1"]) expect(isPrivateAddress(a), a).toBe(false);
   });
 
@@ -44,6 +46,32 @@ describe("Websuche und Seiten lesen am Server", () => {
     await expect(readPage("http://localhost:1/")).rejects.toThrow(/private network/);
     await expect(readPage("file:///etc/passwd")).rejects.toThrow(/Only http and https/);
     await expect(readPage(`${base}/bin`, { allowPrivate: true })).rejects.toThrow(/no readable text/);
+  });
+
+  it("eine Zeitgrenze für alles, auch für langsame Kopfzeilen; Abgebrochenes und zu Großes ist als unvollständig markiert", async () => {
+    const page = gzipSync("<p>" + randomBytes(60_000).toString("hex") + "</p>");
+    const s = createTcp((socket) => {
+      socket.on("error", () => undefined);
+      socket.once("data", (d) => {
+        const path = d.toString().split(" ")[1];
+        if (path === "/slow") { socket.write("HTTP/1.1 200 OK\r\n"); const t = setInterval(() => socket.write("X-A: b\r\n"), 20); socket.on("close", () => clearInterval(t)); return; }
+        if (path === "/big") { socket.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n"); socket.end(Buffer.alloc(4 << 20, 97)); return; }
+        const body = path === "/gzip" ? page : Buffer.alloc(1000, 97);
+        socket.write(`HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n${path === "/gzip" ? "Content-Encoding: gzip\r\n" : ""}Content-Length: ${body.length}\r\n\r\n`);
+        socket.end(body.subarray(0, body.length >> 1));
+      });
+    });
+    servers.push(s as unknown as Server);
+    await new Promise<void>((r) => s.listen(0, "127.0.0.1", r));
+    const base = `http://127.0.0.1:${(s.address() as { port: number }).port}`;
+    await expect(guardedGet(`${base}/slow`, { allowPrivate: true, totalMs: 200 })).rejects.toThrow(/too long/);
+    await expect(guardedGet(`${base}/slow`, { allowPrivate: true, signal: AbortSignal.timeout(100) })).rejects.toThrow();
+    const half = await guardedGet(`${base}/half`, { allowPrivate: true });
+    expect([half.body.length, half.truncated]).toEqual([500, true]);
+    expect((await guardedGet(`${base}/gzip`, { allowPrivate: true })).truncated).toBe(true);
+    const big = await guardedGet(`${base}/big`, { allowPrivate: true });
+    expect([big.body.length, big.truncated]).toEqual([3 << 20, true]);
+    expect((await readPage(`${base}/half`, { allowPrivate: true })).truncated).toBe(true);
   });
 
   it("Suchanbieter nach Umgebung; DuckDuckGo ohne Schlüssel", async () => {

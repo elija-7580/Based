@@ -22,7 +22,7 @@ const AT_ONCE = 6;
 const TYPES = /^image\/(png|jpeg|gif|webp|avif|bmp|x-icon|vnd\.microsoft\.icon)$/;
 
 export interface LoadedMailImage { url: string; type?: string; data?: string }
-type Get = (url: string, o?: { signal?: AbortSignal }) => Promise<{ url?: string; status: number; contentType: string; body: Buffer }>;
+type Get = (url: string, o?: { signal?: AbortSignal }) => Promise<{ url?: string; status: number; contentType: string; body: Buffer; truncated?: boolean }>;
 
 /** Kein Schritt der Kette geht unverschlüsselt hinaus: `guardedGet` prüft vor jeder Umleitung. */
 const httpsGet: Get = (url, o) => guardedGet(url, { ...o, httpsOnly: true });
@@ -42,7 +42,7 @@ export function mailImageLoader(get: Get = httpsGet, now: () => number = Date.no
       const type = res.contentType.split(";")[0]!.trim().toLowerCase();
       // Auch nach Umleitungen muss die Adresse https sein.
       if (res.url !== undefined && !/^https:/i.test(res.url)) return undefined;
-      if (res.status !== 200 || !TYPES.test(type) || res.body.length === 0 || res.body.length > MAIL_IMAGE_BYTES) return undefined;
+      if (res.status !== 200 || res.truncated || !TYPES.test(type) || res.body.length === 0 || res.body.length > MAIL_IMAGE_BYTES) return undefined;
       const entry = { at: now(), type, body: res.body };
       forget(u.href);
       kept.set(u.href, entry);

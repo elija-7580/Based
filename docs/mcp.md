@@ -153,7 +153,7 @@ command result with `ok` and `value`. Link changes return a request ID first. Se
 | `page_history` / `read_version` / `restore_version` | Saved versions of a page (only inside the Based app; the server keeps no history) |
 | `list_meetings` / `read_meeting` / `update_meeting` | Meetings: list; notes, summary and paged transcript with speakers; title, summary, speaker names, context pages |
 | `export_page` / `export_workspace` | Files: Markdown, HTML, Word, JSON, OPML; whole workspace as Markdown or HTML ZIP or lossless archive. Returns a file ref, over stdio also saves to `path` |
-| `import_files` | Import with the app's importers: Notion export (ZIP, HTML, CSV), Markdown, HTML, Word, Obsidian, Evernote, OPML, CSV / JSON Lines (databases), Based archive. Sources: `refs` from `upload_file`, `text` + `name`, over stdio a `path` (file or folder); `parent` |
+| `import_files` | Import with the app's importers: Notion export (ZIP, HTML, CSV), Markdown, HTML, Word, Obsidian, Evernote, OPML, CSV / JSON Lines (databases), Based archive. Sources: `refs` from `upload_file`, `text` + `name`, over stdio a `path` (file or folder); `parent`. At most 2 GB unpacked. From a Based archive, records for agents, approvals, inbox and connections are left out (import the archive in the app to restore them) |
 | `notion_import` | Notion API import in the background: `start` (`links`, `parent`), `status`, `cancel`. The token stays on the server (`BASED_NOTION_TOKEN`); no tool shows it |
 | `list_shares` / `share_page` / `revoke_share` | Who has access; link, invite or publish (always asks first); take access away. HTTP server only |
 | `backlinks` | Pages that link to or mention a page |
