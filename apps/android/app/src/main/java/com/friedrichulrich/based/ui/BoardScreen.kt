@@ -91,8 +91,11 @@ import com.friedrichulrich.based.model.RowAction
 import com.friedrichulrich.based.text
 import java.io.File
 import java.io.InputStream
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
@@ -167,7 +170,7 @@ private fun BoardBody(shell: Shell, doc: BoardDoc, model: BoardModel, below: Dp)
     val field = remember(doc, density.density, ground) { BoardField(shell.context, store, doc, scope, density.density, ground) }
     DisposableEffect(field) { onDispose { field.close() } }
     SideEffect { field.show(model, covered.value.toDouble()) }
-    val adding = remember(doc) { BoardFiles(shell) }
+    val adding = remember(doc) { BoardFiles(shell, doc.id, scope) }
 
     Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
         Box(Modifier.fillMaxSize().semantics { testTag = "board-field"; contentDescription = "Whiteboard" }) {
@@ -360,8 +363,11 @@ private const val BOARD_PIECE = 3 shl 20
 private const val BOARD_MOST = 100L shl 20
 private class BoardFault(message: String) : Exception(message)
 
-/** Photos and files on their way to the board, piece by piece: a large one in a single message would stop the finger. */
-private class BoardFiles(private val shell: Shell) {
+/** Photos and files on their way to the board, piece by piece: a large one in a single message would stop the finger.
+ *  They belong to this board: `scope` ends with it, and the workspace refuses a piece for another page. */
+private class BoardFiles(private val shell: Shell, private val page: String, private val scope: CoroutineScope) {
+    /** The workspace takes one file at a time. */
+    private val turn = Mutex()
     var count by mutableStateOf(0); private set
     var fault by mutableStateOf<String?>(null)
 
@@ -373,7 +379,7 @@ private class BoardFiles(private val shell: Shell) {
         if (own.isEmpty()) return
         count += own.size
         // One after the other: ten photos at once would not fit into memory.
-        shell.scope.launch { for (uri in own) { try { add(uri) } finally { count-- } } }
+        scope.launch { turn.withLock { for (uri in own) { try { add(uri) } finally { count-- } } } }
     }
 
     private suspend fun add(uri: Uri) {
@@ -384,13 +390,20 @@ private class BoardFiles(private val shell: Shell) {
             val (given, size) = withContext(Dispatchers.IO) { boardFacts(context, uri) }
             name = given
             if (size > BOARD_MOST) throw BoardFault(unread(name))
-            val type = context.contentResolver.getType(uri) ?: "application/octet-stream"
+            val type = withContext(Dispatchers.IO) { context.contentResolver.getType(uri) } ?: "application/octet-stream"
             // The web view can't show the photos of an iPhone or of some cameras (HEIC).
             val plain = type == "image/heic" || type == "image/heif"
             val file = withContext(Dispatchers.IO) { MainActivity.keep(context, given, ByteArray(0)) }
             copy = file
             withContext(Dispatchers.IO) {
-                if (plain) file.outputStream().use { ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, _, _ -> decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE }.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+                if (plain) {
+                    val picture = ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { decoder, info, _ ->
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        // 50 million points are 200 MB. Beyond that half the width is more than a board can show.
+                        if (info.size.width.toLong() * info.size.height > 50_000_000) decoder.setTargetSampleSize(2)
+                    }
+                    if (!file.outputStream().use { picture.compress(Bitmap.CompressFormat.JPEG, 90, it) }) throw BoardFault(unread(given))
+                }
                 else (context.contentResolver.openInputStream(uri) ?: throw BoardFault(unread(given))).use { from -> file.outputStream().use { boardCopy(from, it, given) } }
             }
             if (plain) name = given.substringBeforeLast('.') + ".jpg"
@@ -419,7 +432,7 @@ private class BoardFiles(private val shell: Shell) {
     }
 
     private suspend fun tell(name: String, type: String, size: Long, at: Long, data: String) {
-        val said = shell.store.ask(Part.board, "take", name, type, size, at, data) as? JsonObject ?: throw BoardFault("“$name” couldn’t be added. Try again.")
+        val said = shell.store.ask(Part.board, "take", name, type, size, at, data, page) as? JsonObject ?: throw BoardFault("“$name” couldn’t be added. Try again.")
         said["say"].text?.let { throw BoardFault(it) }
     }
 }

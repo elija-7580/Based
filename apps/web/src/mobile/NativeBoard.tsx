@@ -218,8 +218,10 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       return page && ref ? await pdf.current?.picture(ref, Number(page)) ?? null : null;
     },
     // Eine gewählte Datei, Stück für Stück wie in pageThings.ts; die erste Frage kommt ohne Inhalt.
-    take: async (name: string, type: string, total: number, from: number, data: string) => {
+    // `page`: für dieses Board. Liegt inzwischen ein anderes offen, landet darauf nichts Fremdes.
+    take: async (name: string, type: string, total: number, from: number, data: string, page?: string) => {
       const again = { say: `“${name}” couldn’t be added. Try again.` };
+      if (page !== undefined && page !== pageID) return again;
       if (locked || !files) return { say: "This board is read only." };
       if (!data && from === 0) {
         taking.current = undefined;
