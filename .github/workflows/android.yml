@@ -36,19 +36,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3" }
       - name: Arbeitsbereich bauen
-        run: pnpm install --frozen-lockfile && pnpm --filter @based/web build
+        shell: bash # mit pipefail
+        run: |
+          mkdir -p /tmp/out
+          { pnpm install --frozen-lockfile; pnpm --filter @based/web build; } 2>&1 | tee /tmp/out/web.log
       - name: App bauen, Tests
         working-directory: apps/android
         run: |
-          mkdir -p /tmp/out
           set +e
           gradle --no-daemon --continue :app:testDebugUnitTest :app:assembleRelease 2>&1 | tee /tmp/out/build.log
           code=${PIPESTATUS[0]}
           grep -E "^e: |error:|FAILED|What went wrong|Exception" -A3 /tmp/out/build.log > /tmp/out/errors.txt
-          [ "$code" != 0 ] || cp app/build/outputs/apk/release/app-release.apk /tmp/Based.apk
+          [ "$code" != 0 ] || cp app/build/outputs/apk/release/app-release.apk /tmp/Based.apk || code=1
           exit "$code"
       - uses: actions/upload-artifact@v4
-        with: { name: based-android, path: /tmp/Based.apk }
+        with: { name: based-android, path: /tmp/Based.apk, if-no-files-found: error }
       - name: Protokoll
         if: always()
         run: bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME}/android/app"
@@ -58,7 +60,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Ein neuer Push bricht nur ab, was er selbst wieder prüft: Das Bauen läuft neben dem letzten Bedienen.
-    concurrency: { group: "android-${{ github.ref }}-${{ matrix.look }}", cancel-in-progress: true }
+    # Einzelne Tests von Hand sind ein eigener Lauf und lassen den vollen in Ruhe.
+    concurrency: { group: "android-${{ github.ref }}-${{ matrix.look }}-${{ inputs.tests }}", cancel-in-progress: true }
     strategy:
       fail-fast: false
       matrix:
@@ -73,10 +76,12 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3" }
       - name: Bauen
+        shell: bash # mit pipefail
         run: |
-          pnpm install --frozen-lockfile && pnpm --filter @based/web build
+          mkdir -p /tmp/out
+          { pnpm install --frozen-lockfile; pnpm --filter @based/web build; } 2>&1 | tee /tmp/out/web.log
           # Maven Central weist die Rechner von GitHub manchmal kurz ab (429).
-          for wait in 60 120 0; do apps/android/ui-test.sh build && exit 0; sleep "$wait"; done; exit 1
+          for wait in 60 120 0; do apps/android/ui-test.sh build 2>&1 | tee /tmp/out/build.log && exit 0; sleep "$wait"; done; exit 1
       - name: Emulator (Android 15)
         env: { IMAGE: "system-images;android-35;google_apis;x86_64" }
         run: |
@@ -93,6 +98,7 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; export PATH="$ANDROID_HOME/platform-tools:$PATH"
           timeout 300 adb wait-for-device || { tail -50 /tmp/emulator.log; exit 1; }
           for _ in $(seq 1 100); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+          [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { echo "The emulator did not start"; tail -50 /tmp/emulator.log; exit 1; }
           sleep 15
           adb shell input keyevent 82 || true
           for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0.5; done
