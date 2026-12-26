@@ -69,3 +69,20 @@ it("tut ohne iPhone-Hülle nichts und übersteht eine schlafende Hülle", async 
   end();
   await Promise.resolve();
 });
+
+it("wiederholt, was das iPhone nicht gehört hat, bis zum Ende der Aufnahme", async () => {
+  const heard: string[] = [];
+  let deaf = true;
+  const port = { postMessage: (request: unknown) => { if (deaf) return Promise.reject(new Error("suspended")); heard.push((request as { state: string }).state); return Promise.resolve(true); } };
+  const end = mirrorRecording({ elapsed: () => 1, paused: () => false }, vi.fn(), port);
+  await vi.advanceTimersByTimeAsync(600);
+  deaf = false;
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(heard).toEqual(["live"]);
+  deaf = true;
+  end();
+  await vi.advanceTimersByTimeAsync(1500);
+  deaf = false;
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(heard).toEqual(["live", "ended"]);
+});

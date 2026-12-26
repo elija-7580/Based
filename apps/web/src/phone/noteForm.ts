@@ -13,7 +13,7 @@ export interface NoteView {
   panel: "text" | "saving" | "discard" | "retry" | "error" | "saved" | "queue";
   text: string; file: File | undefined; /** Die Datei dieser Notiz wird noch vom Gerät geholt; bis dahin lässt sie sich nicht sichern. */ fetching?: boolean; /** Text oder Datei passen nicht mehr auf das Gerät und enden mit der App. */ unkept?: boolean; /** Gerade läuft schon eine Aufnahme. */ busyVoice: boolean;
   /** Gespeichert wird eine Aufnahme, keine getippte Notiz. */ voice: boolean;
-  persistent: boolean; temporary: boolean; error: string; queueTitle: string; truncated: boolean;
+  persistent: boolean; temporary: boolean; error: string; /** Zur Notiz gehören eine Datei und Text: zwei Kopien. */ both?: boolean; queueTitle: string; truncated: boolean;
   /** Die eben gespeicherte Notiz, sobald sie in der Inbox steht. */ saved: NotificationData | undefined; /** Was sich im Blatt „gespeichert“ anhören lässt. */ sound: boolean;
   queue: readonly { id: string; data: NotificationData }[];
   playing: { id: string; playing: boolean; failed?: true } | undefined;
@@ -54,7 +54,7 @@ export function noteForm(v: NoteView): NativeForm {
     case "saving": return { ...base, id: "quick-note-saving", close: "Close", busy: true, sections: [...alarm, { id: "saving", items: [quiet("saving", "Saving…")] }] };
     case "retry": return { ...base, id: "quick-note-retry", close: "Close", error: v.error, sections: [...alarm,
       { id: "retry", items: [{ kind: "button", id: "retry", label: "Retry", role: "primary", symbol: "arrow.clockwise" }] },
-      { id: "more", items: [{ kind: "button", id: "copy", label: "Download a copy", symbol: "square.and.arrow.up" }, { kind: "button", id: "discard", label: "Discard…", symbol: "trash", role: "danger" }] }] };
+      { id: "more", items: [{ kind: "button", id: "copy", label: v.both ? "Download the file" : "Download a copy", symbol: "square.and.arrow.up" }, ...(v.both ? [{ kind: "button" as const, id: "copy-text", label: "Download the text", symbol: "doc.text" }] : []), { kind: "button", id: "discard", label: "Discard…", symbol: "trash", role: "danger" }] }] };
     case "discard": return { ...base, id: "quick-note-discard", close: "Close", sections: [...alarm, { id: "what", items: [{ kind: "words", id: "what", label: "This removes the unsaved draft from this screen." }] },
       { id: "choose", items: [{ kind: "button", id: "keep", label: "Keep", symbol: "arrow.uturn.backward" }, { kind: "button", id: "discard:yes", label: "Discard", symbol: "trash", role: "danger" }] }] };
     case "error": return { ...base, id: "quick-note-error", close: "Done", error: v.error, sections: alarm };

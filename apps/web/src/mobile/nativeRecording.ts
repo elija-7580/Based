@@ -17,15 +17,20 @@ export function mirrorRecording(clock: RecordingClock, stop: () => void, port: C
   if (!port) return () => {};
   const id = crypto.randomUUID();
   let last: boolean | undefined;
-  const send = (state: "live" | "paused" | "ended") => {
-    // The WebKit process may be suspended. The next change, or the end, reports again.
-    void port.postMessage({ op: "recording", id, state, seconds: Math.max(0, Math.floor(clock.elapsed())) }).catch(() => {});
+  /** Whether the phone heard it. */
+  const send = (state: "live" | "paused" | "ended") =>
+    port.postMessage({ op: "recording", id, state, seconds: Math.max(0, Math.floor(clock.elapsed())) }).then(() => true, () => false);
+  // Until the phone hears of the end its clock runs on and nothing can be read aloud. An end that comes late can't
+  // reach the next recording: it names its own.
+  const finish = (wait = 1000) => {
+    void send("ended").then((heard) => { if (!heard) setTimeout(() => finish(Math.min(wait * 2, 30_000)), wait); });
   };
   const check = () => {
     const paused = clock.paused();
     if (paused === last) return;
     last = paused;
-    send(paused ? "paused" : "live");
+    // Not heard: the next check says it again.
+    void send(paused ? "paused" : "live").then((heard) => { if (!heard && last === paused) last = undefined; });
   };
   check();
   const timer = setInterval(check, 500);
@@ -42,6 +47,6 @@ export function mirrorRecording(clock: RecordingClock, stop: () => void, port: C
     clearInterval(timer);
     window.removeEventListener("based:recording-stop", halt);
     document.removeEventListener("visibilitychange", visible);
-    send("ended");
+    finish();
   };
 }

@@ -119,6 +119,8 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   shown.current = panel;
   // A recording that could not be saved while another sheet was open waits here until it is looked at.
   const kept = useRef<{ item: Note; reason: string } | undefined>(undefined);
+  /** Why there is no recording, while another sheet was open. */
+  const missed = useRef<string>(undefined);
   // In der iPhone-App zeichnet SwiftUI das Blatt (noteForm.ts), und zur Notiz kann ein Foto oder eine Datei gehören.
   const native = nativeScreens();
   const [unsent] = useState(() => noteDraft(native));
@@ -289,11 +291,19 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   const fail = (reason: string) => {
     setVoice(undefined);
     feel("error");
-    if (shown.current) return;
+    // Ein offenes Blatt wird nicht weggenommen. Die Meldung kommt, sobald es zu ist.
+    if (shown.current) { missed.current = reason; return; }
     setError(reason);
     show("error");
   };
+  useEffect(() => {
+    if (panel || voice || !missed.current) return;
+    setError(missed.current);
+    missed.current = undefined;
+    show("error");
+  }, [panel, voice]);
   const start = async () => {
+    missed.current = undefined;
     const request = new AbortController();
     permission.current = request;
     setFiled(false);
@@ -326,9 +336,10 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
     window.addEventListener(QUICK_NOTE, listener);
     return () => window.removeEventListener(QUICK_NOTE, listener);
   }, []);
-  const exportDraft = () => {
+  /** `words`: der Text zu einer Datei. Er steht in keiner Kopie der Datei und geht deshalb für sich hinaus. */
+  const exportDraft = (words = false) => {
     const item = draft.current!;
-    const file = item.file ?? new File([item.text ?? ""], "Note.txt", { type: "text/plain" });
+    const file = !words && item.file ? item.file : new File([item.text ?? ""], "Note.txt", { type: "text/plain" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(file);
     link.download = file.name;
@@ -373,6 +384,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       case "record": close(); void start(); return;
       case "retry": if (draft.current) void save(draft.current); return;
       case "copy": if (draft.current) exportDraft(); return;
+      case "copy-text": if (draft.current) exportDraft(true); return;
       case "keep": show("retry"); return;
       case "discard": if (panel === "discard") await discard(); else show("discard"); return;
       case "page": player.stop(); open(of); return;
@@ -382,7 +394,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
   };
   const spoken = !!draft.current?.file && draft.current.file !== picked;
   useNativeForm(native && client && panel ? noteForm({
-    panel, text, file: picked, fetching, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
+    panel, text, file: picked, fetching, unkept: unkept.text || unkept.file, busyVoice: !!voice, voice: spoken, persistent: !!status?.persistent, temporary, error, both: !!draft.current?.file && !!draft.current.text?.trim(), queueTitle, truncated, saved, sound: !!draft.current?.file?.type.startsWith("audio/"),
     queue: panel === "queue" ? [...pending, ...notes.filter(n => !waiting(n.data))] : [], playing: player.now,
   }) : undefined, {
     set: (id, value) => { if (id === "text") edit(String(value)); }, save: submit, close: leave, press,
@@ -429,7 +441,7 @@ export function PhoneCapture({ inbox, openRecording, writable, notifications = [
       {panel === "saving" ? <span role="status">Saving…</span> : null}
       {panel === "error" || panel === "retry" ? <span role="alert">{error}</span> : null}
       {panel === "discard" ? <span>This removes the unsaved draft from this screen.</span> : null}
-      {panel === "retry" ? <BasedButton variant="secondary" label="Download a copy" onClick={exportDraft} /> : null}
+      {panel === "retry" ? <BasedButton variant="secondary" label="Download a copy" onClick={() => exportDraft()} /> : null}
       {panel === "saved" ? <>
         <span role="status">Saved on this device</span>
         {/* Sobald der Text da ist, heißt die Notiz nach dem Gesagten: das zeigt, dass die Aufnahme verstanden wurde. */}
