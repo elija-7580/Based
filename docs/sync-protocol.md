@@ -114,7 +114,7 @@ push, like on a `426`: nothing is sent or pulled, cursors stay, local changes wa
 `seq` is the server's latest change number. `oldestSeq` (BSD-104, 0 or missing = nothing compacted): tombstones
 up to this number may have been removed. A client whose `pulled` is above 0 but below `oldestSeq` pulls everything
 again (`after=0`) after pushing its own changes, and then deletes the records the server no longer has (except
-ones changed locally during that sync and rows it can't decode). Clients treat a failing `info` as `oldestSeq = 0`.
+ones changed locally during that sync and rows it can't decode). Clients treat a failing `info` as `oldestSeq = 0`, unless they already know a `boot` of this server (see below).
 
 `boot` (optional, TS server, 22 Dec 2026) names the current start of the server. Every start adds a row
 (`id`, `start_seq`) to the table `server_boots`. A client remembers the last point it saw, `{boot, seq}` in
@@ -161,6 +161,8 @@ compressed; after a `413` (a proxy with a smaller limit) it goes back to 500 for
 the future; the server stored them with its own receive stamp (BSD-279) and sends that copy in `newer`. The client
 takes those copies even though its own stamp is larger (same content, server stamp) – otherwise it would keep the
 future stamp and ignore later edits of other devices to that record. Clients that don't know the field ignore it.
+The server remembers the receive stamp it gave (own table `server_restamped`): if the same change arrives again because
+the reply got lost, it gets the same stamp and doesn't override what others wrote in between.
 
 `seen` (optional, 26 Dec 2026) is a third field of the body: for a block changed on this device, the stamps of the
 server versions it knows. The reply then may carry `unseen`:
@@ -199,6 +201,8 @@ Reply:
 ```json
 { "records": […], "deletions": [ {"kind": "block", "id": "…", "stamp": {…}} ], "next": 18240, "more": false }
 ```
+
+A page can hold fewer records than `limit` while `more` is `true`: it also ends at about 8 MiB of JSON (or `bytes`, if smaller).
 
 This returns every record changed after server change number `after`, oldest first. Each record appears
 at most once, in its current version. Pass `next` as `after` for the next page, and repeat while `more`
@@ -318,9 +322,17 @@ ignore them.
 - **Push.** A log entry whose record can't be read (a row written by a newer version) is not pushed and does not
   hold up the rest; its key is kept in `meta sync.v2.pushDeferred` and pushed in a later round once the record is
   readable. If a batch would exceed 10,000 deferred keys, the round fails before advancing its push cursor.
-  An entry drops out when it was deleted, replaced by a newer version from the server or changed again.
-  `rejected` and `restamped` force the server's copy only against the version that was sent, not against an edit
-  made while the request was running.
+  An entry drops out when it was deleted, replaced by a newer version from the server or changed again. A deletion
+  the server refuses as invalid is kept in the same list and sent again later.
+  `rejected` and `restamped` force the server's copy only against the version that was sent, not against an edit or
+  a deletion made while the request was running, and never for a record that was not in the push.
+  A reply without a `newer` list confirms nothing: the round ends with an error and the batch goes out again.
+- **Deletion stamps.** A deletion without a stamp (before format v3) applies unconditionally. One whose stamp is there
+  but can't be read is not applied; it counts as unreadable. An own deletion with a damaged stamp is sent with the
+  lowest stamp, so it loses against whatever the server still has.
+- **One server start per round.** Once a device has seen a `boot`, a failing `info` ends the round (the cursors would
+  otherwise move past the last checked point of the server's history). A push or pull reply with another `boot` than
+  this round's `info` is not applied; the round starts over.
 - **An unpushed row the device can't read is not replaced by an older server version.** For keys in
   `sync.v2.pushDeferred` the stamp is read from the raw row. An arriving record or deletion with an older stamp is
   held back (the local row wins once it is readable and pushed). If the local stamp can't be read, or the deletion
@@ -334,7 +346,8 @@ ignore them.
   continues as if nothing happened. Only after `approveServerChange` (kept in `meta sync.v2.serverConsent`, valid
   for exactly that address, used up by the next round, dropped if it was not needed) do the cursors start at 0:
   everything on this device is pushed, including records and files it once received from the server or other devices
-  (`meta sync.v2.pushAll` holds the last own change number this applies to), everything is pulled, merged by last
+  (`meta sync.v2.pushAll` holds the last own change number this applies to; `sync.v2.pushAllLate` keeps it for entries
+  still waiting in `pushDeferred`; `sync.v2.filesOwed` stays until the files are queued for the new server), everything is pulled, merged by last
   writer wins. Explicit deletions still apply; a received deletion without a stamp is not sent. No consent is
   asked on the first connection, for a file without the key (written before this rule; it adopts the address and
   keeps its cursors), or when nothing was ever exchanged with the previous address (`pushed` and `pulled` both 0,
@@ -362,7 +375,9 @@ and then hourly the server removes deletion rows whose stamp is older than 90 da
 (`SyncServer.compactTombstones`; records are never touched, unstamped pre-v3 rows stay) and raises
 `meta sync.oldestSeq` to the highest removed `seq`; a device offline for longer does a full pull (see
 `/sync/v2/info`). Share guests (`ShareService` pulls) don't check `oldestSeq` yet; clients don't compact their own
-logs. v1 endpoints (`/sync/push`, `/sync/pull`) remain for older apps. The TypeScript server (`apps/server`, `docs/server.md`) implements the same endpoints and rules.
+logs. The TypeScript server does this in two steps: a run raises `oldestSeq`, and only the next run (an hour later)
+removes those rows, so a device that read `info` just before still gets every deletion while it pulls. While peer sync
+is set up, deletions its log doesn't have yet stay. v1 endpoints (`/sync/push`, `/sync/pull`) remain for older apps. The TypeScript server (`apps/server`, `docs/server.md`) implements the same endpoints and rules.
 
 ## Channels
 

@@ -7,8 +7,10 @@ import { join } from "node:path";
 import { SignJWT, type JWTPayload } from "jose";
 import { afterEach, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
-import { COMPANY_CODE_TRIES, COMPANY_FLOW_MS, confirmedAddress, issuerProblem } from "../src/company-login.js";
+import { COMPANY_CODE_TRIES, COMPANY_FLOW_MS, CompanyLogin, confirmedAddress, issuerProblem } from "../src/company-login.js";
 import { silentLogger } from "../src/log.js";
+import { openNodeDatabase } from "@based/sync/node";
+import { SignInVault } from "../src/two-factor.js";
 import { fakeOidc, type FakePerson } from "./fake-oidc.js";
 import { TOKEN } from "./helpers.js";
 
@@ -288,4 +290,58 @@ it("keeps the client secret sealed on disk", async () => {
   expect((await s.signIn()).status).toBe(201);
   expect(readFileSync(join(dir, "based.sqlite")).includes(s.idp.clientSecret)).toBe(false);
   try { expect(readFileSync(join(dir, "based.sqlite-wal")).includes(s.idp.clientSecret)).toBe(false); } catch (e) { if ((e as { code?: string }).code !== "ENOENT") throw e; }
+});
+
+it.each(["owner", "member"] as const)("does not connect an account after the %s was signed out", async (who) => {
+  const t = await setup({ config: { autoJoin: false } });
+  const password = who === "owner" ? PASSWORD : "another long passphrase";
+  const token = who === "owner" ? t.owner : (await t.call("POST", "/members/v1/join", "", { code: await t.invite("lena@firma.example"), password })).json.token as string;
+  const s = (await t.call("POST", "/company/v1/connect", token, { current: password })).json as { url: string; ticket: string };
+  const b = await t.browser(s.url);
+  await t.call("POST", who === "owner" ? "/account/v1/logout" : "/members/v1/me/logout", token);
+  expect((await t.call("POST", "/company/v1/finish", "", { ticket: s.ticket, code: b.code })).status).toBe(409);
+  // Nichts verbunden: der Firmen-Login führt weiter zu keinem Konto.
+  expect((await t.signIn()).status).toBe(who === "owner" ? 403 : 409);
+});
+
+it("keeps a sign-in that has begun when other addresses fill the list", async () => {
+  const t = await setup();
+  const from = async (address: string) => { const r = await fetch(t.url + "/company/v1/start", { method: "POST", headers: { "X-Forwarded-For": address }, body: "{}" }); return { status: r.status, json: (await r.json()) as { url: string; ticket: string } }; };
+  const mine = await from("198.51.100.1");
+  for (let a = 0; a < 51; a++) await Promise.all(Array.from({ length: 20 }, () => from(`203.0.113.${a}`)));
+  expect((await from("198.51.100.2")).status).toBe(201);
+  const b = await t.browser(mine.json.url);
+  expect((await t.call("POST", "/company/v1/finish", "", { ticket: mine.json.ticket, code: b.code })).status).toBe(201);
+});
+
+const COMPANY = { issuer: "https://login.example.org", clientID: "c", label: "Firma", domains: [], autoJoin: false, sessionDays: 30 };
+const metadata = JSON.stringify({ issuer: COMPANY.issuer, authorization_endpoint: "https://login.example.org/a", token_endpoint: "https://login.example.org/t", jwks_uri: "https://login.example.org/k" });
+
+it("a slow save never brings back a login that was removed or replaced in the meantime", async () => {
+  const db = openNodeDatabase(":memory:");
+  closers.push(() => db.close());
+  const company = new CompanyLogin(db, new SignInVault(), { fetch: async () => new Response(metadata) });
+  (await company.prepare(COMPANY, "secret"))();
+  const slow = await company.prepare({ ...COMPANY, label: "Old" }, undefined);
+  company.removeConfig();
+  expect(slow).toThrow(/changed in the meantime/);
+  expect(company.config()).toBeUndefined();
+  const a = await company.prepare({ ...COMPANY, label: "A" }, "s"), b = await company.prepare({ ...COMPANY, label: "B" }, "s");
+  b();
+  expect(a).toThrow(/changed in the meantime/);
+  expect(company.config()?.label).toBe("B");
+});
+
+it("stops reading an answer that is too long, whatever it says about its length", async () => {
+  const db = openNodeDatabase(":memory:");
+  closers.push(() => db.close());
+  let sent = 0, closed = false;
+  const endless = () => new Response(new ReadableStream<Uint8Array>({
+    pull(c) { if (sent > 64 << 20) return c.close(); sent += 65_536; c.enqueue(Buffer.from("ü".repeat(32_768))); },
+    cancel() { closed = true; },
+  }));
+  const company = new CompanyLogin(db, new SignInVault(), { fetch: async () => endless() });
+  await expect(company.metadata(COMPANY.issuer)).rejects.toThrow("Could not reach the company login");
+  expect(closed).toBe(true);
+  expect(sent).toBeLessThan(2 << 20);
 });

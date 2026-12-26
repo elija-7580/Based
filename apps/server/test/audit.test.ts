@@ -5,10 +5,12 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join as path } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { AgentStore, answerToolRequest, putRecord, RUN_TYPE, updateRecord } from "@based/brain";
+import { AgentStore, answerToolRequest, createToolRequest, putRecord, RUN_TYPE, updateRecord } from "@based/brain";
 import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
-import { auditCSV, AuditLog, csvCell, type AuditEntry } from "../src/audit.js";
+import { newRecoveryCode } from "../src/account.js";
+import { auditCSV, AUDITED_ROUTES, AuditLog, csvCell, type AuditEntry } from "../src/audit.js";
+import { EffectLedger } from "../src/effect-ledger.js";
 import { startApp, TOKEN } from "./helpers.js";
 
 vi.mock("node:crypto", async (original) => (await import("./scrypt-once.js")).scryptOnce(await original()));
@@ -190,6 +192,35 @@ describe("activity log", () => {
     expect(app.share.state.links.filter((l) => l.revokedAt === undefined)).toEqual([]);
   });
 
+  it.each([false, true])("a connected service is asked only while the approving admin still has the account (removed: %s)", async (removed) => {
+    const { app, call, join } = await server();
+    const mara = await join("mara@example.org", "admin");
+    const name = "mcp__demo__send", store = app.sync.store;
+    const sent = vi.fn(async () => ({ text: "Sent", isError: false }));
+    let connected!: () => void;
+    const connecting = new Promise<void>((r) => { connected = r; });
+    // Die Verbindung zum Dienst wird erst nach der Zustimmung aufgebaut und braucht eine Weile.
+    const host = vi.spyOn(app.connections, "host").mockImplementation(async () => {
+      await connecting;
+      return { specs: [{ name, description: "", inputSchema: {} }], call: sent } as unknown as Awaited<ReturnType<typeof app.connections.host>>;
+    });
+    let run = "";
+    createToolRequest(store, { name, input: { to: "x" }, actor: { kind: "agent", name: "Claude" }, title: "Send", onCreated: (id) => {
+      run = id;
+      new EffectLedger(app.sync.persistence.db).record(id, undefined, name, { input: { to: "x" }, connection: null });
+    } });
+    const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "DEVC" });
+    const client = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: mara.token });
+    await client.syncOnce();
+    answerToolRequest(ws.store, run, true);
+    await client.syncOnce();
+    await vi.waitFor(() => expect(host).toHaveBeenCalled());
+    if (removed) expect((await call("DELETE", `/members/v1/accounts/${mara.id}`, TOKEN)).status).toBe(200);
+    connected();
+    await vi.waitFor(() => expect(new AgentStore(store).run(run)?.data.status).toBe(removed ? "failed" : "done"));
+    expect(sent).toHaveBeenCalledTimes(removed ? 0 : 1);
+  });
+
   it("takes neither free text from a member's fake run nor the address of a published page", async () => {
     const { app, call, join } = await server();
     const lena = await join("lena@example.org", "member");
@@ -232,6 +263,122 @@ describe("activity log", () => {
     expect(await entries("?category=log")).toHaveLength(2);
   });
 
+  it("records connections, scheduling links, mail exports and restores once they succeeded", async () => {
+    const { call, setup, entries } = await server();
+    const { token } = await setup();
+    expect((await call("PUT", "/connections/v1/mcp/c1", token, { auth: "token", url: "https://mcp.example.org/mcp", token: "private-value" })).status).toBe(200);
+    expect((await call("PUT", "/connections/v1/mcp/c2", token, { auth: "token", url: "http://no", token: "private-value" })).status).toBe(400);
+    expect((await call("PUT", "/connections/v1/models/openai", token, { key: "sk-private-value", models: [] })).status).toBe(200);
+    expect((await call("DELETE", "/connections/v1/mcp/c1", token)).status).toBe(200);
+    const list = (await entries("?category=devices")).filter((e) => e.action.startsWith("connection_"));
+    expect(list.map((e) => [e.action, e.actor.label, e.target?.id, e.detail?.kind])).toEqual([["connection_removed", OWNER, "c1", "service"], ["connection_added", OWNER, "openai", "model"], ["connection_added", OWNER, "c1", "service"]]);
+    expect(JSON.stringify(await entries())).not.toMatch(/private-value|mcp\.example/);
+  });
+
+  it("a change and its entry are saved together or not at all; a missing entry elsewhere is named later", async () => {
+    const { app, call, setup, join, entries } = await server();
+    const { token } = await setup();
+    const mara = await join("mara@example.org", "member"), page = app.pages.create({ title: "Plan", markdown: "x" }), db = app.sync.persistence.db;
+    const link = (await call("POST", "/share/v1/links", token, { kind: "access", pageID: page, role: "view" })).json, invite = (await call("POST", "/share/v1/links", token, { kind: "invite", pageID: page, role: "edit" })).json;
+    const device = (await call("POST", "/devices", token, { name: "iPad" })).json;
+    const before = await entries(), state = JSON.stringify(app.share.state);
+    db.exec("CREATE TRIGGER full BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'full'); END");
+    const tried: [string, string, unknown?][] = [
+      ["POST", "/share/v1/links", { kind: "access", pageID: page, role: "view" }], ["POST", `/share/v1/links/${link.id}/role`, { role: "edit" }], ["POST", `/share/v1/links/${link.id}/revoke`],
+      ["POST", "/share/v1/invites/accept", { secret: invite.secret, name: "Ada" }], ["POST", "/share/v1/grants", { pageID: page, userID: app.share.state.users[0]!.id, role: "view" }],
+      ["POST", "/devices", { name: "Phone" }], ["DELETE", `/devices/${device.device.id}`], ["POST", "/devices/mcp", { name: "Claude" }],
+      ["POST", "/members/v1/invites", { login: "new@example.org", role: "member" }], ["POST", `/members/v1/accounts/${mara.id}/role`, { role: "admin" }], ["DELETE", `/members/v1/accounts/${mara.id}`],
+      ["POST", "/account/v1/password", { current: PASSWORD, password: "a new long password" }],
+    ];
+    for (const [method, url, body] of tried) expect((await call(method, url, token, body)).status, url).toBe(500);
+    expect(JSON.stringify(app.share.state)).toBe(state);
+    expect((await call("GET", "/devices", token)).json.devices).toHaveLength(2);
+    expect((await call("GET", "/members/v1", token)).json).toMatchObject({ invites: [], members: [{ role: "member" }] });
+    expect((await call("GET", "/members/v1/me", mara.token)).status).toBe(200);
+    // Anmelden geht trotzdem. Was in einer anderen Datei liegt, gilt schon: beides steht danach als Lücke da.
+    expect((await call("POST", "/account/v1/login", "", { login: OWNER, password: PASSWORD })).status).toBe(201);
+    expect((await call("PUT", "/connections/v1/models/openai", token, { key: "sk-private-value", models: [] })).status).toBe(200);
+    db.exec("DROP TRIGGER full");
+    expect(await entries()).toEqual(before);
+    expect((await call("DELETE", `/devices/${device.device.id}`, token)).status).toBe(200);
+    expect((await call("POST", "/share/v1/grants", token, { pageID: page, userID: app.share.state.users[0]!.id, role: "view" })).status).toBe(200);
+    const added = (await entries()).slice(0, -before.length);
+    expect(actions(added)).toEqual(["share_access_set", "log_entries_missed", "device_revoked"]);
+    expect(added[1]).toMatchObject({ actor: { kind: "server" }, detail: { count: 2 } });
+  });
+
+  it("changes that changed nothing leave no entry", async () => {
+    const { app, call, setup, entries } = await server({ shareURL: "https://share.example.org" });
+    const { token } = await setup();
+    const page = app.pages.create({ title: "Plan", markdown: "x" }), link = (await call("POST", "/share/v1/links", token, { kind: "access", pageID: page, role: "view" })).json;
+    await call("POST", `/share/v1/links/${link.id}/revoke`, token);
+    const before = await entries();
+    expect((await call("POST", `/share/v1/links/${link.id}/revoke`, token)).status).toBe(200);
+    expect((await call("DELETE", "/calendar/v1/booking-links/none", token)).status).toBe(200);
+    expect(await entries()).toEqual(before);
+  });
+
+  it("records scheduling links and exports that agents make", async () => {
+    const { app, call, setup, entries } = await server({ shareURL: "https://share.example.org" });
+    const { token } = await setup();
+    const page = app.pages.create({ title: "Salary plan", markdown: "Private" }), day = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+    const tool = (name: string, input: object) => call("POST", "/calendar/v1/booking-links/tool", token, { name, input });
+    const made = JSON.parse((await tool("booking_link_create", { title: "Intro", from: day(3), to: day(9), zone: "Europe/Vienna" })).json.text) as { id: string; url: string };
+    await tool("booking_link_delete", { id: made.id });
+    const start = Date.parse(day(4) + "T10:00:00Z");
+    const own = (await call("POST", "/calendar/v1/booking-links", token, { title: "Own", zone: "Europe/Vienna", slots: [{ startMs: start, endMs: start + 1_800_000 }] })).json;
+    const mcp = (await call("POST", "/devices/mcp", token, { name: "Claude" })).json.token as string;
+    const headers = { Authorization: `Bearer ${mcp}`, "Content-Type": "application/json", Accept: "application/json, text/event-stream" };
+    for (const [name, args] of [["export_page", { id: page }], ["export_workspace", { format: "archive" }], ["export_page", { id: "missing" }]] as const) {
+      await (await fetch(app.url + "/mcp", { method: "POST", headers, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "run_tool", arguments: { name, args } } }) })).text();
+    }
+    const list = (await entries()).reverse();
+    expect(list.filter((e) => e.action.startsWith("booking_")).map((e) => [e.action, e.actor.label, e.target?.id, e.detail?.agent])).toEqual([
+      ["booking_link_created", OWNER, made.id, true], ["booking_link_removed", OWNER, made.id, true], ["booking_link_created", OWNER, own.id, undefined]]);
+    expect(list.filter((e) => e.action === "content_exported").map((e) => [e.actor.label, e.target?.id, e.detail])).toEqual([["Claude", page, { format: "markdown", agent: true }], ["Claude", undefined, { format: "archive", agent: true }]]);
+    expect(JSON.stringify(list)).not.toContain("Salary");
+    expect(JSON.stringify(list)).not.toContain(made.url.split("#")[1]);
+  });
+
+  it("a failed sign-in that could not be recorded does not silence the next one", () => {
+    let now = 1_000_000;
+    const db = openNodeDatabase(":memory:"), log = new AuditLog(db, () => now);
+    db.exec("CREATE TRIGGER full BEFORE INSERT ON audit_log BEGIN SELECT RAISE(ABORT, 'full'); END");
+    log.failedSignIn(OWNER);
+    db.exec("DROP TRIGGER full");
+    log.failedSignIn(OWNER);
+    log.failedSignIn(OWNER);
+    now -= 500_000; // Uhr zurückgestellt
+    log.failedSignIn(OWNER);
+    expect(actions(log.all())).toEqual(["sign_in_failed", "log_entries_missed", "sign_in_failed"]);
+  });
+
+  it("every route in the list of recorded routes exists", async () => {
+    const dir = mkdtempSync(path(tmpdir(), "based-audit-"));
+    cleanup.push(() => rmSync(dir, { recursive: true, force: true }));
+    const { app } = await server({ db: path(dir, "w.sqlite"), backupDir: path(dir, "backups") });
+    const known = new Set(app.router.routes.map((r) => `${r.method} ${r.path}`));
+    expect(Object.keys(AUDITED_ROUTES).filter((r) => !known.has(r))).toEqual([]);
+  });
+
+  it("sends a long log in pieces and stops when the access ends in between", async () => {
+    const { app, call, setup } = await server();
+    const { token } = await setup();
+    const log = new AuditLog(app.sync.persistence.db);
+    app.sync.persistence.db.exec("BEGIN");
+    for (let i = 0; i < 5_000; i++) log.add("sign_out", { target: { kind: "device", id: `d${i}`, label: "Müller; =1+1 " + "x".repeat(100) } });
+    app.sync.persistence.db.exec("COMMIT");
+    const csv = await call("GET", "/audit/v1/export?format=csv", token);
+    expect(csv.text.trimEnd().split("\r\n")).toHaveLength(5_000 + 2 + 1 + 1);
+    expect((await call("GET", "/audit/v1/export?format=json", token)).json.entries).toHaveLength(5_004);
+    const pages = vi.spyOn(AuditLog.prototype, "pages").mockImplementationOnce(async function* () { yield log.all().slice(0, 10); await call("POST", "/account/v1/logout", token); yield log.all().slice(10, 20); });
+    await expect(call("GET", "/audit/v1/export?format=csv", token)).rejects.toThrow();
+    pages.mockRestore();
+    const [stopped, , started] = log.list().entries;
+    expect([started!.action, stopped!.action]).toEqual(["log_exported", "log_export_stopped"]);
+    expect(stopped).toMatchObject({ actor: { label: OWNER }, detail: { format: "csv", reason: "access_ended", export: started!.seq } });
+  });
+
   it("every cell is quoted, and every way to start a formula is defused", () => {
     for (const s of ["=1", "+1", "-1", "@x", "\t=1", " =1", "＝1", "＋1", "－1", "＠x", "\r=1", "\n=1"]) expect(csvCell(s), JSON.stringify(s)).toBe(`"'${s}"`);
     // Ein Name mit Trennzeichen: beim Öffnen mit anderem Trenner beginnt dahinter eine neue Zelle.
@@ -252,6 +399,11 @@ describe("activity log", () => {
     const log = new AuditLog(db, () => 5);
     log.add("device_added", { target: { kind: "device", id: "d", label: "Phone bdo_abcdefghijklmnop\nx" } });
     expect(log.all()[0]!.target!.label).toBe("Phone [hidden] x");
+    // Auch ein Wiederherstellungs-Code, den jemand in ein Namensfeld tippt; Kennungen und gewöhnliche Namen bleiben.
+    const other = new AuditLog(openNodeDatabase(":memory:"), () => 5), id = "a2b3c4d5-2b3c-4d5e-8f9a-b2c3d4e5f6a7", code = newRecoveryCode();
+    for (const label of [code, `Mac ${code.toUpperCase()}`, code.replace(/-/g, " "), "k3fd9xwqm2ha", id, "Lenas MacBook", "Kitchenphone"]) other.add("device_added", { target: { kind: "device", id, label } });
+    expect(other.all().map((e) => e.target!.label)).toEqual(["[hidden]", "Mac [hidden]", "[hidden]", "[hidden]", id, "Lenas MacBook", "Kitchenphone"]);
+    expect(other.all().every((e) => e.target!.id === id)).toBe(true);
     expect(() => db.run("UPDATE audit_log SET actor_label = 'x'", [])).toThrow(/append-only/);
     expect(() => db.run("DELETE FROM audit_log", [])).toThrow(/append-only/);
     expect(log.all()).toHaveLength(1);

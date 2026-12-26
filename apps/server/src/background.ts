@@ -44,11 +44,14 @@ export class BackgroundProjects {
     private readonly log?: Logger,
   ) {}
 
-  stop() {
+  /** Bricht ab und wartet, bis die laufenden Aufträge ihren Stand gespeichert haben. */
+  async stop(): Promise<void> {
     this.live = false;
     if (this.wake) clearImmediate(this.wake);
     this.wake = undefined;
-    for (const runner of this.active.values()) runner.stop();
+    const active = [...this.active.values()];
+    for (const runner of active) runner.stop();
+    await Promise.all(active.map((runner) => runner.idle()));
   }
 
   private project(id: string) {

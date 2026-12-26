@@ -27,8 +27,10 @@ async function bundle() {
 
   rmSync(out, { recursive: true, force: true });
   await build({
-    entryPoints: [join(server, "src", "main.ts")],
-    outfile: file,
+    // Der Thread für Importe ist eine eigene Datei daneben (src/import-thread.ts).
+    entryPoints: { "based-server": join(server, "src", "main.ts"), "import-worker": join(server, "src", "import-worker.ts") },
+    outdir: out,
+    outExtension: { ".js": ".cjs" },
     bundle: true,
     platform: "node",
     target: "node22",

@@ -164,4 +164,57 @@ describe("Sync-Integrität · 4 · Datei-Uploads", () => {
     expect(a.status()).toMatchObject({ pending: 0 });
     expect(a.status().lastError).toBeUndefined();
   });
+
+  it("ein angehaltener Upload schreibt die Warteschlange seines Nachfolgers nicht mehr", async () => {
+    let open!: () => void, arrived!: () => void;
+    const held = new Promise<void>((r) => (open = r)), reached = new Promise<void>((r) => (arrived = r));
+    const s = assetServer(async (method) => { if (method === "PUT") { arrived(); await held; } return undefined; });
+    const meta = memoryMeta(), blobs = new MemoryAssetBlobStore();
+    const old = new AssetSync(blobs, meta, { ...fast, server: server("one"), fetch: s.fetcher });
+    await old.add(bytes(10), "a");
+    const running = old.flush();
+    await reached;
+    old.stop();
+    const next = new AssetSync(blobs, meta, fast);
+    const b = await next.add(bytes(20, 2), "b");
+    open();
+    await running;
+    expect((JSON.parse(meta.values.get(ASSET_QUEUE_KEY)!) as { hash: string }[]).map((q) => q.hash)).toContain(b.id);
+  });
+
+  it("lässt sich die Warteschlange beim Start nicht lesen, wird sie nicht durch eine leere ersetzt", async () => {
+    const meta = memoryMeta(), blobs = new MemoryAssetBlobStore();
+    const a = await new AssetSync(blobs, meta, fast).add(bytes(10), "a");
+    const read = meta.meta;
+    let failing = true;
+    meta.meta = (k) => { if (failing) throw new Error("disk I/O error"); return read(k); };
+    const again = new AssetSync(blobs, meta, fast);
+    expect(() => again.configure(undefined)).toThrow();
+    failing = false;
+    const b = await again.add(bytes(20, 2), "b");
+    expect(again.queued.map((q) => q.hash)).toEqual([a.id, b.id]);
+    expect((JSON.parse(meta.values.get(ASSET_QUEUE_KEY)!) as { hash: string }[]).map((q) => q.hash)).toEqual([a.id, b.id]);
+  });
+
+  it("alles noch einmal anbieten: was sich nicht speichern ließ, gilt nicht als vorgemerkt – auch bei sehr vielen Dateien", async () => {
+    const meta = memoryMeta(), blobs = new MemoryAssetBlobStore();
+    const hashes = Array.from({ length: 200_000 }, (_, i) => i.toString(16).padStart(64, "0"));
+    blobs.list = async () => hashes;
+    const sync = new AssetSync(blobs, meta, fast);
+    const write = meta.setMeta;
+    meta.setMeta = () => { throw new Error("disk full"); };
+    await expect(sync.enqueueAll()).rejects.toThrow("disk full");
+    meta.setMeta = write;
+    await sync.enqueueAll();
+    expect((JSON.parse(meta.values.get(ASSET_QUEUE_KEY)!) as unknown[]).length).toBe(hashes.length);
+  });
+
+  it.each([{ complete: "false" }, { complete: true, size: 3 }])("%j ist keine Bestätigung: die Datei bleibt vorgemerkt", async (reply) => {
+    const s = assetServer((method, url) => (method === "PUT" || url.pathname.endsWith("/status") ? json(reply) : undefined));
+    const sync = new AssetSync(new MemoryAssetBlobStore(), memoryMeta(), { ...fast, server: server("one"), fetch: s.fetcher });
+    await sync.add(bytes(10), "a");
+    await sync.flush();
+    sync.stop();
+    expect(sync.status()).toMatchObject({ pending: 1, lastError: "http" });
+  });
 });

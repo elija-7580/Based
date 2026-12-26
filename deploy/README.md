@@ -21,16 +21,32 @@ curl https://based.example.com/health      # {"ok":true,"impl":"ts",…}
 - `based` runs as user `node`, read-only file system except `/data` and `/tmp`, no extra capabilities, health check on
   `/health`.
 - `backup` writes a daily `sqlite3 .backup` of the workspace and the real-time text state into the `based-backup` volume
-  (7 days, `backup.sh`) and copies files and images next to them. With `BASED_BACKUP_AGE_RECIPIENT` (an
+  (7 days, and always the newest 7, `backup.sh`) and copies files and images next to them. With `BASED_BACKUP_AGE_RECIPIENT` (an
   [age](https://age-encryption.org) public key) each day becomes one encrypted `based-<day>.tar.age` (workspace,
-  real-time text, mail, calendar, contacts and their key files) and every file one `based.assets.age/<name>.age`. The server
+  real-time text, mail, calendar, contacts and their key files, saved Python programs) and every file one `based.assets.age/<name>.age`. The server
   only holds the public key, so neither the server nor the backup volume can read them. Plain text exists only in RAM
   (`tmpfs /work`) while a backup is written. 
-  Unencrypted backups leave out mail, calendar and contacts, because their passwords would sit next to their keys.
+  Unencrypted backups leave out mail, calendar, contacts, connections, the sign-in key and saved Python programs, because
+  passwords would sit next to their keys. `docker compose ps` shows `backup` as unhealthy when no complete backup was
+  written for more than 26 hours; `update-server.sh status` shows the age of the last one.
+- After every run `backup` leaves its result (a time and one fixed word) in the small `based-backup-status` volume, which
+  the server only reads. Settings → Sync & server then shows the last good backup and warns when one failed or is older than
+  two days. Servers set up before December 26, 2026: copy `BASED_BACKUP_STATUS_DIR` and the three `based-backup-status`
+  lines from `docker-compose.yml`, then run `docker compose up -d`.
 - `./restore.sh` lists the backups, `./restore.sh <day> [age key file]` restores one: it unpacks and checks the backup
   while the server still runs, moves the current state to `before-restore-…` in the data volume and starts the server
-  again. Each device then asks once; “Merge and sync” sends back everything newer than the backup. Account and devices
+  again. The backup service pauses meanwhile, and no update can run next to it. Files are checked against their
+  SHA-256 name; a damaged file in the backup is skipped and counted, the rest is restored. An encrypted backup also puts mail, calendar and other
+  accounts aside that did not exist on that day; an unencrypted one leaves today's accounts in place. If a day has both
+  kinds, the key decides: with a key file the encrypted one, without it the other.
+  If moving the files fails, everything goes back and the server starts as before; after a power cut `./restore.sh undo`
+  does the same, and until then the server refuses to start. If the server does not answer
+  with the restored data, the script says so and ends with an error. Each device then asks once; “Merge and sync” sends back everything newer than the backup. Account and devices
   are as old as the backup too: check Settings → Sync & server for devices you had removed since.
+  Not in any backup: the sign-ins of the agent CLIs (`/data/home`) and the agents' work folders (`/data/agents`). On a new
+  server sign in once more (see "Agents").
+- If you change `BASED_BACKUP_AGE_RECIPIENT`, all files are encrypted again for the new key. The copies for the old key stay in
+  `based.assets.age-<date>` until no backup uses it any more; keep the old private key that long (at least 7 days).
   Older unencrypted backups are not deleted for you: remove `based.assets/` and `*.sqlite` from the `based-backup`
   volume once you have restored one encrypted backup as a test.
 - `caddy` obtains the TLS certificate automatically and forwards WebSockets (`/collab`). Point the DNS A record at the
@@ -73,8 +89,12 @@ What happens:
   with `sqlite3 .backup` into `/root/based-pre-update-<time>` (checked with `PRAGMA quick_check`, last 3 kept), puts
   the new source next to the old one and builds. If the build fails, the old server keeps running. After the restart it
   checks `/health`, the MCP endpoint, Claude Code in the container and that every backed-up file still exists. If a check
-  fails it switches back to the previous image and source by itself. Data is never restored automatically: the backup
-  folder is printed. The files in `$BASED_UPDATE_DIR/web` are replaced afterwards (old copy in `web.old`).
+  fails it switches back to the previous image and source by itself. If an update is cut off halfway (connection lost, reboot),
+  the next `update` or `rollback` first puts the previous version back. The update does not replace `backup.sh` and `restore.sh` next to
+  your Compose file; it tells you when the new version has different ones. Data is never restored automatically: the backup
+  folder is printed. If a new version changed the database and the old one cannot open it, `./restore.sh <that folder>`
+  brings back the state from before the update. That folder holds no files or images; they stay in the data volume and
+  in the daily backup. The files in `$BASED_UPDATE_DIR/web` are replaced afterwards (old copy in `web.old`).
   The folder itself stays, so a web server container that mounts it serves the new version without a restart.
 - **Mac**: checks the new app (`apps/desktop/scripts/verify-app.mjs`), quits Based Next, clones its data folders
   (APFS copy, instant, last 3 in `~/Library/Application Support/based-update/backups`), keeps the old app for

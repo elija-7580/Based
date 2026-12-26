@@ -261,7 +261,7 @@ export class SyncService {
     this.nowMillis = opts.nowMillis ?? Date.now;
     this.agentPolicy = new AgentPolicy(db, this.store, this.nowMillis);
     this.boot = this.recordBoot();
-    this.maxWaitsPerClient = opts.maxWaitsPerClient ?? 16;
+    this.maxWaitsPerClient = opts.maxWaitsPerClient ?? 64;
     this.maxWaits = opts.maxWaits ?? 1024;
     // Jede gespeicherte Änderung (Push, MCP, …) weckt wartende Long-Polls – ohne Abfrageschleife.
     this.unobserve = this.store.observe(() => this.wake());
@@ -512,12 +512,28 @@ export class SyncService {
       const r = p.records[i]!;
       const s = r.data.stamp as Stamp | undefined;
       if (s && s.millis > limit) {
-        p.records[i] = { ...r, data: { ...r.data, stamp: this.store.clock.now() } } as WireRecord;
-        keys.push(keyOf(r.kind, r.data.id));
+        const key = keyOf(r.kind, r.data.id);
+        p.records[i] = { ...r, data: { ...r.data, stamp: this.receivedStamp(key, s) } } as WireRecord;
+        keys.push(key);
       }
     }
-    for (const [k, s] of p.stamps) if (s.millis > limit) p.stamps.set(k, this.store.clock.now());
+    for (const [k, s] of p.stamps) if (s.millis > limit) p.stamps.set(k, this.receivedStamp(k, s));
     return keys;
+  }
+
+  /**
+   * Empfangsstempel für einen Stempel aus der Zukunft. Kommt dieselbe Änderung noch einmal (die Antwort ging verloren),
+   * bekommt sie denselben wie beim ersten Mal; mit einem frischen überstimmte die Wiederholung, was andere inzwischen
+   * geändert haben. Eigene Tabelle des Servers, je Schlüssel nur der letzte Fall.
+   */
+  private receivedStamp(key: RecordKeyString, sent: Stamp): Stamp {
+    const original = JSON.stringify([sent.millis, sent.counter, sent.node]);
+    this.db.exec("CREATE TABLE IF NOT EXISTS server_restamped (key TEXT PRIMARY KEY, sent TEXT NOT NULL, stamp TEXT NOT NULL)");
+    const known = this.db.all("SELECT stamp FROM server_restamped WHERE key = ? AND sent = ?", [key, original])[0];
+    if (known) return JSON.parse(String(known.stamp)) as Stamp;
+    const stamp = this.store.clock.now();
+    this.db.run("INSERT OR REPLACE INTO server_restamped VALUES (?, ?, ?)", [key, original, JSON.stringify(stamp)]);
+    return stamp;
   }
 
   /**
@@ -543,14 +559,15 @@ export class SyncService {
   /**
    * Änderungen nach `after`, älteste zuerst, höchstens `limit` Einträge pro Seite. `maxBytes` (ADR 0017 A2): die Seite
    * endet zusätzlich, sobald ihre Records zusammen so groß sind (ungefähr, als JSON) – mindestens ein Eintrag geht
-   * immer mit, damit ein einzelner großer Record den Cursor nicht festhält.
+   * immer mit, damit ein einzelner großer Record den Cursor nicht festhält. Ohne Angabe gilt `MAX_PAGE_BYTES`: auch ein
+   * älteres Gerät folgt `more`.
    */
   pull(after: number, limit = DEFAULT_PAGE, maxBytes?: number): PullPage {
     const n = Math.max(1, Math.min(Math.floor(limit), MAX_PAGE));
-    const budget = maxBytes !== undefined && Number.isFinite(maxBytes) && maxBytes > 0 ? Math.min(Math.floor(maxBytes), MAX_PAGE_BYTES) : undefined;
+    const budget = maxBytes !== undefined && Number.isFinite(maxBytes) && maxBytes > 0 ? Math.min(Math.floor(maxBytes), MAX_PAGE_BYTES) : MAX_PAGE_BYTES;
     // Mit Byte-Grenze in Stücken: bei großen Records endet die Seite lange vor `n` Einträgen, und der Rest des Logs wäre
     // für jede Seite umsonst gelesen. Alles hier läuft synchron, dazwischen kann sich nichts ändern.
-    const step = budget === undefined ? n + 1 : Math.min(n + 1, PULL_LOG_CHUNK);
+    const step = Math.min(n + 1, PULL_LOG_CHUNK);
     let entries = this.persistence.changes(after, step), full = entries.length === step;
     const records: WireRecord[] = [];
     const deletions: WireDeletion[] = [];
@@ -558,7 +575,7 @@ export class SyncService {
     const texts: string[] = [];
     let taken = 0, bytes = 0;
     while (taken < n) {
-      if (budget !== undefined && taken > 0 && bytes >= budget) break;
+      if (taken > 0 && bytes >= budget) break;
       // Einen Eintrag voraus: `more` braucht zu wissen, ob nach dem letzten genommenen noch einer kommt.
       if (taken + 1 >= entries.length && full) {
         const next = this.persistence.changes(entries[entries.length - 1]!.seq, step);
@@ -574,11 +591,9 @@ export class SyncService {
         const r = this.store.record(e.key);
         if (r) {
           records.push(r);
-          if (budget !== undefined) {
-            const text = JSON.stringify(r);
-            texts.push(text);
-            bytes += text.length;
-          }
+          const text = JSON.stringify(r);
+          texts.push(text);
+          bytes += Buffer.byteLength(text);
         } else if (this.persistence.rawStamp(e.key)) {
           // Die Zeile gibt es, nur lesen kann dieser Server sie nicht: ausliefern geht nicht, verschweigen darf er
           // sie nicht – ein Gerät im Voll-Pull hielte den Record sonst für gelöscht.
@@ -589,7 +604,7 @@ export class SyncService {
     }
     const page: PullPage = { records, deletions, next: taken > 0 ? entries[taken - 1]!.seq : after, more: entries.length > taken };
     if (unreadable.length > 0) page.unreadable = unreadable;
-    if (budget !== undefined) pageTexts.set(records, texts);
+    pageTexts.set(records, texts);
     return page;
   }
 
@@ -644,18 +659,46 @@ export class SyncService {
    * `oldestSeq` auf die höchste entfernte Nummer. Gibt die Anzahl entfernter Tombstones zurück.
    */
   compactTombstones(days = TOMBSTONE_RETENTION_DAYS, nowMillis = this.nowMillis()): number {
+    return this.removeTombstones(this.oldTombstones(days, nowMillis));
+  }
+
+  /**
+   * Dasselbe im laufenden Betrieb, in zwei Schritten: zuerst nur `oldestSeq` anheben, entfernt wird erst beim nächsten
+   * Aufruf (eine Stunde später). Wer `info` noch vor dem Anheben gelesen hat, holt seine Seiten zu Ende und bekommt die
+   * Löschungen darin; wer später fragt, sieht den neuen Wert und holt alles.
+   */
+  compactGradually(days = TOMBSTONE_RETENTION_DAYS, nowMillis = this.nowMillis()): number {
+    const old = this.oldTombstones(days, nowMillis);
+    const removed = this.removeTombstones(old.filter((seq) => seq <= this.announced));
+    const max = old.reduce((a, b) => Math.max(a, b), 0);
+    if (max > this.oldestSeq) this.persistence.setMeta(OLDEST_SEQ_KEY, String(max));
+    this.announced = Math.max(this.announced, max);
+    return removed;
+  }
+
+  /** Bis hierher hat dieser Prozess `oldestSeq` in einem früheren Aufruf angehoben. */
+  private announced = 0;
+  /** Wer das Änderungsprotokoll selbst weiterliest (peer-sync.ts): Löschungen nach dieser Nummer bleiben. */
+  readonly holds = new Set<() => number>();
+
+  private oldTombstones(days: number, nowMillis: number): number[] {
     const cutoff = nowMillis - days * 86_400_000;
-    const db = this.persistence.db;
+    const hold = Math.min(Infinity, ...[...this.holds].map((h) => h()));
     const old: number[] = [];
-    for (const r of db.all("SELECT seq, deleted_stamp FROM changes WHERE deleted = 1 AND deleted_stamp IS NOT NULL")) {
+    for (const r of this.persistence.db.all("SELECT seq, deleted_stamp FROM changes WHERE deleted = 1 AND deleted_stamp IS NOT NULL")) {
       const s = decodeStamp(asText(r.deleted_stamp));
-      if (s && s.millis < cutoff) old.push(asInt(r.seq));
+      if (s && s.millis < cutoff && asInt(r.seq) <= hold) old.push(asInt(r.seq));
     }
+    return old;
+  }
+
+  private removeTombstones(old: number[]): number {
     if (old.length === 0) return 0;
+    const db = this.persistence.db;
     db.exec("BEGIN IMMEDIATE");
     try {
       for (const seq of old) db.run("DELETE FROM changes WHERE seq = ? AND deleted = 1", [seq]);
-      const max = Math.max(...old);
+      const max = old.reduce((a, b) => Math.max(a, b)); // kein Spread: sehr viele Einträge sprengen den Stapel
       if (max > this.oldestSeq) db.run("INSERT OR REPLACE INTO meta(key, value) VALUES(?, ?)", [OLDEST_SEQ_KEY, new TextEncoder().encode(String(max))]);
       db.exec("COMMIT");
     } catch (e) {

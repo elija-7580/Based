@@ -10,7 +10,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { afterEach, describe, expect, it } from "vitest";
 import { AgentStore, answerToolRequest, listRecords, RUN_TYPE, type RunData } from "@based/brain";
 import { FakeMailTransport } from "../src/mail/fake-transport.js";
-import { externalRequestTitle } from "../src/mcp.js";
+import { externalRequestTitle, requestPreview } from "../src/mcp.js";
 import { startApp, TOKEN } from "./helpers.js";
 import { accountInput, ME, until } from "./mail-helpers.js";
 
@@ -128,5 +128,23 @@ describe("Mail über MCP", () => {
   it("Überschrift der Rückfrage", () => {
     expect(externalRequestTitle("mail_send", { reply_to: "m1" })).toBe("Send reply");
     expect(externalRequestTitle("calendar_invite", { title: "Review" })).toBe("Send calendar invitations: “Review”");
+    const event = { id: "https://dav.example/e1.ics", title: "Dentist", when: "Mon 2026-12-14 09:00–10:00 (Europe/Berlin)" };
+    expect(externalRequestTitle("calendar_invite", { ...event, guests: ["a@x.org"] })).toBe("Send calendar invitations to a@x.org: “Dentist”, Mon 2026-12-14 09:00–10:00 (Europe/Berlin)");
+    expect(externalRequestTitle("calendar_delete_event", { ...event, guests: ["a@x.org", "b@x.org"] })).toBe("Delete calendar event “Dentist”, Mon 2026-12-14 09:00–10:00 (Europe/Berlin), with 2 guests");
+  });
+
+  it("Überschrift und Vorschau zeigen jeden Empfänger, auch hinter einem langen Text", () => {
+    const list = Array.from({ length: 40 }, (_, i) => `person${i}@example.org`);
+    const mail = (last: string) => ({ text: "x".repeat(9000), subject: "Offer", to: [...list, last].join(", "), cc: "Boss <boss@example.org>", account: "me@example.org" });
+    const title = externalRequestTitle("mail_send", mail("a@example.net"));
+    expect(title).toMatch(/^Send email to person0@example\.org, .* and \d+ more, cc boss@example\.org: “Offer”$/);
+    const [a, b] = [requestPreview(mail("a@example.net")), requestPreview(mail("b@example.net"))];
+    expect(a).not.toBe(b);
+    for (const who of [...list, "a@example.net", "boss@example.org", "me@example.org"]) expect(a).toContain(who);
+    expect(a).toContain("[… 6000 more characters]");
+    expect(requestPreview({ message: "y".repeat(5000), channel: "C1", extra: "last" })).toMatch(/^\{\n {2}"channel": "C1"[\s\S]*"extra": "last"/);
+    expect(externalRequestTitle("calendar_invite", { id: "e1", guests: ["a@x.org", "b@x.org"] })).toBe("Send calendar invitations to a@x.org, b@x.org");
+    expect(externalRequestTitle("mcp__slack__send_message", { channel: "#sales", text: "Hi" })).toBe("Slack: send message to #sales");
+    expect(externalRequestTitle("mail_send", { to: "“Boss” <other@example.net>", subject: "Hi" })).toBe("Send email to other@example.net: “Hi”");
   });
 });

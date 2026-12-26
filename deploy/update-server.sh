@@ -35,15 +35,23 @@ while [ $# -gt 0 ]; do
 done
 
 LOG="$DIR/update.log"
-log() { printf '%s  %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG" >&2; }
+# Ein Protokoll, das sich nicht schreiben lässt (Platte voll), darf den Rückweg nicht aufhalten.
+log() { printf '%s  %s\n' "$(date '+%F %T')" "$*" | tee -a "$LOG" >&2 || true; }
 die() { log "FEHLER: $*"; exit 1; }
 dc() { docker compose --project-directory "$DIR" -f "$DIR/docker-compose.yml" "$@"; }
 
 [ "$(id -u)" = 0 ] || die "bitte als root ausführen"
 [ -f "$DIR/docker-compose.yml" ] || die "$DIR/docker-compose.yml fehlt"
 
+# Nur eines zur Zeit: Update, Rückweg oder Zurückspielen (restore.sh sperrt denselben Ordner).
+lock_dir() {
+  exec 9< "$DIR"; flock -n 9 || die "es läuft gerade ein Update oder ein Zurückspielen"
+  [ ! -e "$(data_dir 2>/dev/null)/.restoring" ] || die "ein Zurückspielen wurde unterbrochen – zuerst ./restore.sh undo"
+}
+
 deployed_commit() { cat "$DIR/src/.deployed-commit" 2>/dev/null || echo unbekannt; }
-container_id() { dc ps -q based 2>/dev/null | head -n1; }
+# Auch ein angehaltener oder abgestürzter Container zählt: der Rückweg wird gerade dann gebraucht.
+container_id() { dc ps -aq based 2>/dev/null | head -n1; }
 container_state() {
   local cid; cid=$(container_id)
   [ -n "$cid" ] || { echo "läuft nicht"; return; }
@@ -51,7 +59,8 @@ container_state() {
 }
 image_repo() {
   local image
-  image=$(docker inspect -f '{{.Config.Image}}' "$(container_id)") || return 1
+  image=$(docker inspect -f '{{.Config.Image}}' "$(container_id)" 2>/dev/null) || image=$(dc config --images based 2>/dev/null | head -n1)
+  [ -n "$image" ] || return 1
   case "${image##*/}" in
     *:latest) echo "${image%:latest}" ;;
     *:*) die "für den Rückweg wird ein lokales Compose-Image mit Tag latest benötigt" ;;
@@ -80,6 +89,8 @@ wait_healthy() {
   return 1
 }
 
+has_records() { sqlite3 -readonly "$1" 'SELECT count(*) > 0 FROM records' 2>/dev/null || echo unbekannt; }
+
 # Prüfungen nach dem Start: Health, MCP antwortet (ohne Token 401), Claude Code im Container, Daten noch da.
 verify_running() {
   local url code d f
@@ -92,9 +103,13 @@ verify_running() {
       || { log "Claude Code oder sein Token fehlt im Container"; return 1; }
   fi
   d=$(data_dir)
+  [ -s "$BK/files.txt" ] || { log "Liste der gesicherten Dateien fehlt: $BK/files.txt"; return 1; }
   while read -r f; do
     [ -z "$f" ] || [ -f "$d/$f" ] || { log "Datei fehlt nach dem Update: $f"; return 1; }
   done < "$BK/files.txt"
+  if [ "$(has_records "$BK/based.sqlite")" = 1 ] && [ "$(has_records "$d/based.sqlite")" = 0 ]; then
+    log "der Workspace ist nach dem Update leer"; return 1
+  fi
   log "Prüfung ok: Health, MCP (HTTP $code)$(has_claude_token && echo ', Claude Code'), Daten"
 }
 
@@ -103,7 +118,9 @@ backup_data() {
   local d f old
   d=$(data_dir)
   [ -f "$d/based.sqlite" ] || die "keine Datenbank in '$d' gefunden"
-  BK="$BACKUP_ROOT/based-pre-update-$(date +%F-%H%M%S)"
+  # Erst unter „.partial“: eine abgebrochene Sicherung zählt nicht und verdrängt keine vollständige.
+  find "$BACKUP_ROOT" -maxdepth 1 -type d -name 'based-pre-update-*.partial' -exec rm -rf {} +
+  BK="$BACKUP_ROOT/based-pre-update-$(date +%F-%H%M%S).partial"
   mkdir -m 700 "$BK"
   : > "$BK/files.txt"
   for f in based.sqlite based.collab.sqlite based.mail.sqlite; do
@@ -115,12 +132,19 @@ backup_data() {
   for f in based.caldav.json based.caldav.key based.contacts.json based.contacts.key based.mail.key based.connections.json based.connections.key based.github.json based.github.key based.signin.key; do
     if [ -f "$d/$f" ]; then cp -p "$d/$f" "$BK/$f"; echo "$f" >> "$BK/files.txt"; fi
   done
+  if [ -f "$d/based.sqlite.python/programs.sqlite" ]; then
+    mkdir "$BK/based.sqlite.python"
+    sqlite3 -readonly "$d/based.sqlite.python/programs.sqlite" ".backup '$BK/based.sqlite.python/programs.sqlite'" || die "Sicherung der Python-Programme fehlgeschlagen"
+  fi
+  : > "$BK/based.backup-complete"   # für restore.sh: hier fehlt kein Konto mit Absicht
   cp -p "$DIR/.env" "$DIR/docker-compose.yml" "$BK/" || die "Konfiguration nicht gesichert"
   deployed_commit > "$BK/commit"
   chmod -R go-rwx "$BK"
+  mv "$BK" "${BK%.partial}" || die "Sicherung nicht abgeschlossen"
+  BK=${BK%.partial}
   log "Daten gesichert: $BK ($(tr '\n' ' ' < "$BK/files.txt"))"
   # Nur die eigenen Sicherungen dieses Skripts aufräumen, die neuesten $KEEP_BACKUPS bleiben.
-  ls -1dt "$BACKUP_ROOT"/based-pre-update-* 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | while read -r old; do
+  ls -1dt "$BACKUP_ROOT"/based-pre-update-*[0-9] 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | while read -r old; do
     rm -rf -- "$old" && log "alte Sicherung entfernt: $old"
   done
 }
@@ -133,10 +157,36 @@ check_env() {
     [ "$v" = BASED_DOMAIN ] && continue   # gehört zum mitgelieferten Caddy, nicht zum Dienst
     grep -q "^$v=." "$DIR/.env" || die "die neue Version braucht $v in $DIR/.env"
   done
+  # Diese Skripte liegen neben der Compose-Datei, nicht im Image: ein Update tauscht sie nicht aus.
+  for v in backup.sh restore.sh; do
+    if [ -f "$DIR/$v" ] && ! cmp -s "$DIR/$v" "$DIR/src.new/deploy/$v"; then
+      log "Hinweis: deploy/$v hat sich geändert – nach $DIR/$v übernehmen$([ $v = restore.sh ] || echo ', dann docker compose restart backup')"
+    fi
+  done
   for v in $(sed -n '/^  based:/,/^  [a-z]/p' "$tpl" | grep -oE '^ +[A-Z][A-Z0-9_]+:' | tr -d ' :' | sort -u); do
     grep -qE "^ +$v:" "$DIR/docker-compose.yml" \
       || log "Hinweis: neue Einstellung $v in deploy/docker-compose.yml – bei Bedarf in $DIR/docker-compose.yml übernehmen"
   done
+}
+
+# Ein Update brach ab, nachdem die alte Quelle schon beiseitelag (Verbindung weg, Neustart des Rechners): src/ nennt dann
+# einen Stand, der nie fertig geprüft wurde. Quelle und Image von vorher wieder einsetzen. Ende 1: nichts zu tun.
+recover_interrupted() {
+  local old repo
+  [ -f "$DIR/.update-running" ] || return 1
+  read -r old repo < "$DIR/.update-running" || true
+  if [ -n "$old" ] && [ -n "$repo" ] && [ -d "$DIR/src.old-$old" ]; then
+    log "das letzte Update wurde unterbrochen – zurück auf $old"
+    if [ -d "$DIR/src" ]; then rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" || die "alte Quelle nicht zurückgelegt"; fi
+    mv "$DIR/src.old-$old" "$DIR/src" || die "alte Quelle nicht zurückgelegt"
+  fi
+  # Der Web-Ordner wurde gerade getauscht: web.keep ist die Web-App von vorher.
+  if [ -f "$DIR/web.keep/index.html" ]; then mirror_web "$DIR/web.keep" "$DIR/web" && rm -rf "$DIR/web.keep" || log "Web-App aus $DIR/web.keep von Hand zurücklegen"; fi
+  # Auch wenn die Quelle schon zurückliegt: das Image gehört erst danach wieder dazu.
+  if docker image inspect "$repo:before-update" >/dev/null 2>&1; then docker tag "$repo:before-update" "$repo:latest" || die "altes Image nicht zurückgelegt"; fi
+  dc up -d --no-build based backup || die "der alte Stand startet nicht – von Hand prüfen"
+  wait_healthy || die "der alte Stand startet nicht – Sicherungen in $BACKUP_ROOT"
+  rm -f "$DIR/.update-running"
 }
 
 # Zurück auf altes Image und alte Quelle (nach fehlgeschlagener Prüfung oder per „rollback“).
@@ -150,7 +200,11 @@ restore_previous() {
   else
     # Auf knapper Platte wird das vorherige Image nicht aufgehoben: dann den alten Stand neu bauen.
     log "kein vorheriges Image – baue den alten Stand $old neu"
-    dc build based > "$DIR/logs/build-rollback-$(date +%F-%H%M%S).log" 2>&1 || die "alter Stand lässt sich nicht bauen – von Hand prüfen"
+    dc build based > "$DIR/logs/build-rollback-$(date +%F-%H%M%S).log" 2>&1 || {
+      # Zurück an ihren Platz, damit ein zweiter Versuch die alte Quelle noch findet. Der Server lief die ganze Zeit weiter.
+      mv "$DIR/src" "$DIR/src.old-$old" && mv "$DIR/src.failed" "$DIR/src"
+      die "alter Stand lässt sich nicht bauen ($DIR/logs) – nichts geändert"
+    }
     docker builder prune -af >/dev/null 2>&1 || true
   fi
   dc up -d --no-build based backup
@@ -160,7 +214,8 @@ restore_previous() {
     docker rmi "$repo:undo" >/dev/null 2>&1 || true
     dc up -d --no-build based
   fi
-  wait_healthy || die "auch der alte Stand startet nicht – Sicherung: ${BK:-siehe $LOG}"
+  rm -f "$DIR/.update-running"
+  wait_healthy || die "auch der alte Stand startet nicht (docker compose logs based). Hat die neue Version die Datei umgestellt, holt ./restore.sh ${BK:-<Sicherung in $BACKUP_ROOT>} den Stand von vor dem Update zurück; was seither geschrieben wurde, liegt danach unter before-restore-…"
   log "zurück auf $old, Server läuft"
 }
 
@@ -191,13 +246,14 @@ mirror_web() {
 
 install_web() {
   [ -n "$WEB" ] && [ -d "$DIR/web" ] || return 0
-  # Erst die laufende Web-App vollständig sichern, dann den bisherigen Rückweg ersetzen.
-  rm -rf "$DIR/web.keep" && cp -Rp "$DIR/web" "$DIR/web.keep" || return 1
-  rm -rf "$DIR/web.old" && mv "$DIR/web.keep" "$DIR/web.old" || return 1
+  # Erst die laufende Web-App vollständig sichern. Den bisherigen Rückweg (web.old) ersetzt sie erst, wenn die neue liegt:
+  # scheitert der Tausch, passt web.old weiter zur vorigen Quelle.
+  rm -rf "$DIR/web.keep" "$DIR/web.keep.part" && cp -Rp "$DIR/web" "$DIR/web.keep.part" && mv "$DIR/web.keep.part" "$DIR/web.keep" || return 1
   if ! mirror_web "$DIR/web.new" "$DIR/web"; then
-    mirror_web "$DIR/web.old" "$DIR/web" || log "Web-App aus $DIR/web.old von Hand zurücklegen"
+    mirror_web "$DIR/web.keep" "$DIR/web" && rm -rf "$DIR/web.keep" || log "Web-App aus $DIR/web.keep von Hand zurücklegen"
     return 1
   fi
+  rm -rf "$DIR/web.old" && mv "$DIR/web.keep" "$DIR/web.old" || return 1
   chmod a+rx "$DIR/web" || return 1
   rm -rf "$DIR/web.new"
   log "Web-App ersetzt (vorher: $DIR/web.old)"
@@ -233,9 +289,10 @@ build_and_start() {
   blog="$DIR/logs/build-$(date +%F-%H%M%S).log"
   log "baue Image (Protokoll: $blog)"
   if ! dc build based > "$blog" 2>&1; then
-    tail -n 20 "$blog" >&2
+    tail -n 20 "$blog" >&2 || true
     rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
     docker tag "$repo:before-update" "$repo:latest"
+    rm -f "$DIR/.update-running"
     # Ein abgebrochener Build lässt Cache und halbe Schichten liegen; bei voller Platte leiden sonst andere Dienste.
     docker builder prune -af >/dev/null 2>&1 || true
     docker image prune -f --filter label=com.docker.compose.project="$(basename "$repo" -based)" >/dev/null 2>&1 || true
@@ -248,6 +305,7 @@ build_and_start() {
   if ! left=$(free_mb) || [ "$left" -lt "$RUN_FREE_MB" ]; then
     rm -rf "$DIR/src.failed" && mv "$DIR/src" "$DIR/src.failed" && mv "$DIR/src.old-$old" "$DIR/src"
     docker tag "$repo:latest" "$repo:undo" && docker tag "$repo:before-update" "$repo:latest" && docker rmi "$repo:undo" >/dev/null 2>&1 || true
+    rm -f "$DIR/.update-running"
     die "nach dem Build zu wenig oder unbekannter freier Platz (${left:-?} MB) – neues Image verworfen, der alte Server läuft unverändert weiter"
   fi
   if ! dc up -d --no-build based backup || ! verify_running || ! install_web; then
@@ -260,8 +318,9 @@ build_and_start() {
 
 cmd_update() {
   [[ "$COMMIT" =~ ^[a-f0-9]{40}$ ]] && [ -f "$SOURCE" ] || die "update braucht --commit (volle Git-ID) und --source"
-  exec 9> "$DIR/.update.lock"; flock -n 9 || die "es läuft schon ein Update"
+  lock_dir
   local old repo prev_id
+  recover_interrupted || true
   old=$(deployed_commit)
   log "Update $old → $COMMIT"
   if [ "$old" = "$COMMIT" ] && [ $FORCE = 0 ]; then
@@ -269,8 +328,8 @@ cmd_update() {
     wait_healthy || die "Server antwortet nicht"
     return 0
   fi
+  [ -n "$(dc ps -q based 2>/dev/null)" ] || die "Dienst based läuft nicht – erst von Hand starten (docker compose up -d)"
   repo=$(image_repo) || die "kein unterstütztes Image für based"
-  [ -n "$repo" ] || die "Dienst based läuft nicht – erst von Hand starten (docker compose up -d)"
   ensure_space
   backup_data
   ensure_space
@@ -285,13 +344,16 @@ cmd_update() {
   prev_id=$(docker image inspect -f '{{.Id}}' "$repo:prev" 2>/dev/null || true)
   # Erst nach der Prüfung den bisherigen Rückweg ersetzen.
   docker tag "$(docker inspect -f '{{.Image}}' "$(container_id)")" "$repo:before-update"
-  rm -rf "$DIR/src.old-$old"
+  rm -rf "$DIR/src.old-$old" "$DIR/web.keep"
+  echo "$old $repo" > "$DIR/.update-running"
   mv "$DIR/src" "$DIR/src.old-$old"
   if ! mv "$DIR/src.new" "$DIR/src"; then
     mv "$DIR/src.old-$old" "$DIR/src"
+    rm -f "$DIR/.update-running"
     die "neue Quelle konnte nicht installiert werden"
   fi
   build_and_start "$repo" "$old"
+  rm -f "$DIR/.update-running"
 
   docker tag "$repo:before-update" "$repo:prev"
   docker rmi "$repo:before-update" >/dev/null
@@ -314,11 +376,12 @@ cmd_update() {
 }
 
 cmd_rollback() {
-  exec 9> "$DIR/.update.lock"; flock -n 9 || die "es läuft gerade ein Update"
+  lock_dir
   local old cur repo
+  if recover_interrupted; then log "der Stand von vor dem unterbrochenen Update läuft: $(deployed_commit)"; return 0; fi
   old=$(find "$DIR" -maxdepth 1 -name 'src.old-*' -printf '%f\n' | sed 's/^src.old-//' | head -n1)
   [ -n "$old" ] || die "kein vorheriger Stand vorhanden"
-  repo=$(image_repo) || die "Dienst based läuft nicht"
+  repo=$(image_repo) || die "Image des Dienstes based nicht bestimmbar"
   cur=$(deployed_commit)
   log "Rückweg: $cur → $old"
   restore_previous "$repo" "$old"
@@ -330,7 +393,17 @@ cmd_rollback() {
   fi
   swap_web || log "Web-App nicht zurückgesetzt, der Server schon – $DIR/web prüfen"
   write_state "$cur"
-  log "Daten bleiben, wie sie sind. Letzte Sicherung: $(ls -1dt "$BACKUP_ROOT"/based-pre-update-* 2>/dev/null | head -n1)"
+  log "Daten bleiben, wie sie sind. Letzte Sicherung: $(ls -1dt "$BACKUP_ROOT"/based-pre-update-*[0-9] 2>/dev/null | head -n1)"
+}
+
+# Wann die tägliche Sicherung (Dienst backup) zuletzt vollständig war.
+daily_backup() {
+  local at hours
+  at=$(dc exec -T backup stat -c %Y /backup/.last-ok 2>/dev/null) || at=""
+  [[ "$at" =~ ^[0-9]+$ ]] || { echo "kein Abschluss vermerkt (docker compose logs backup)"; return 1; }
+  hours=$(( ($(date +%s) - at) / 3600 ))
+  [ "$hours" -le 26 ] || { echo "veraltet, zuletzt vor $hours Stunden (docker compose logs backup)"; return 1; }
+  echo "ok, vor $hours Stunden"
 }
 
 cmd_status() {
@@ -363,9 +436,11 @@ cmd_status() {
       rc=1
     fi
   fi
+  echo "Täglich:   $(daily_backup || true)"
+  [ ! -f "$DIR/.update-running" ] || echo "Update:    läuft gerade oder wurde unterbrochen (dann update oder rollback neu starten)"
   available=$(free_gb) || die "freier Platz nicht bestimmbar"
   echo "Platz:     $available GB frei (mindestens $MIN_FREE_GB GB)"
-  echo "Sicherung: $(ls -1dt "$BACKUP_ROOT"/based-pre-update-* 2>/dev/null | head -n1)"
+  echo "Sicherung: $(ls -1dt "$BACKUP_ROOT"/based-pre-update-*[0-9] 2>/dev/null | head -n1)"
   echo "Rückweg:   $(find "$DIR" -maxdepth 1 -name 'src.old-*' -printf '%f ' 2>/dev/null)"
   return "$rc"
 }

@@ -5,6 +5,7 @@
 // ausliefern. Ein Gerät im Voll-Pull darf daraus nicht schließen, der Record sei weg, und seine gültige Kopie löschen.
 // Der Besitzer bekommt die Schlüssel (`unreadable`), ein Gast nur den Hinweis `incomplete` – ob er die Zeile sehen
 // dürfte, lässt sich ohne ihren Inhalt nicht prüfen, also erfährt er auch keinen Schlüssel.
+import { createHash } from "node:crypto";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,6 +64,18 @@ describe("Zeilen, die der Server nicht lesen kann", () => {
     expect(b.store.blocks.get(p3)).toBeDefined();
     expect(b.persistence.meta(FULL_PULL_OWED_KEY)).toBe("1");
     expect(b.persistence.metaInt(PULLED_KEY)).toBeGreaterThan(0);
+  });
+
+  it("Dateien aufräumen: solange Zeilen unlesbar sind, wird keine Datei gelöscht", async () => {
+    const file = join(mkdtempSync(join(tmpdir(), "based-unr-")), "server.sqlite");
+    const first = await startApp({ db: file });
+    const id = createPage(first.sync.store, { title: "Image" });
+    const bytes = Buffer.from("picture"), hash = createHash("sha256").update(bytes).digest("hex");
+    await first.assets.write(hash, 0, bytes.length, bytes);
+    const app = await restartWithUnreadable(file, () => first.close(), [id]);
+    app.collectAssets(Date.now());
+    expect(app.collectAssets(FAR()).removed).toBe(0);
+    expect(app.assets.locate(hash)).toBeDefined();
   });
 
   it("ältere Clients: das Feld ist zusätzlich, die Seite sonst unverändert; ohne unlesbare Zeilen fehlt es", async () => {

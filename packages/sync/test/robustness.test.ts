@@ -293,6 +293,38 @@ describe("ein vom Server abgelehnter Eintrag", () => {
     expect(snapshot(b.store)).toEqual(snapshot(a.store));
   });
 
+  it("bleibt auf dem Gerät, wenn der Server wieder alles liefert (Voll-Pull)", async () => {
+    const server = new FakeServer();
+    let old = true;
+    const strict: typeof fetch = async (input, init) => {
+      if (new URL(String(input)).pathname === "/sync/v2/push" && typeof init?.body === "string" && old) {
+        const i = (JSON.parse(init.body) as { records: { data: { id: string } }[] }).records.findIndex((r) => r.data.id === "refused");
+        if (i >= 0) return new Response(JSON.stringify({ error: `bad push: record ${i} is invalid` }), { status: 400 });
+      }
+      return server.fetch(input, init);
+    };
+    const a = openWorkspace(openNodeDatabase(), { node: "A" }), b = openWorkspace(openNodeDatabase(), { node: "B" });
+    const ca = new SyncClient(a.store, a.persistence, { baseURL: "https://based.test", token: server.token, fetch: strict });
+    const cb = new SyncClient(b.store, b.persistence, { baseURL: "https://based.test", token: server.token, fetch: server.fetch });
+    for (const id of ["ok", "gone", "refused"]) createPage(a.store, id);
+    a.store.transact("New page", (tx) => tx.put({ kind: "block", data: { ...block("child").data, parent: "b:refused" } } as WireRecord));
+    for (let i = 0; i < 3; i++) await ca.syncOnce();
+    expect(server.store.blocks.has("refused")).toBe(false);
+    await cb.syncOnce();
+    deleteForever(b.store, "gone");
+    createPage(b.store, "later");
+    await cb.syncOnce();
+    server.compactTombstones();
+    await ca.syncOnce();
+    expect([...a.store.blocks.keys()].sort()).toEqual(["child", "later", "ok", "refused"]);
+    // Der Server nimmt den Eintrag inzwischen an: er geht hinaus, sobald er wieder berührt wird.
+    old = false;
+    a.store.transact("touch", (tx) => tx.update("refused", (x) => { x.text = "now"; }));
+    for (let i = 0; i < 2; i++) await ca.syncOnce();
+    expect(server.store.blocks.has("refused")).toBe(true);
+    expect(server.store.blocks.has("child")).toBe(true);
+  });
+
   // Zweite Meinung zu PR 376 (24.12.2026): 300 abgelehnte Einträge waren 300 Anfragen und 12 MB in jeder Runde.
   it("viele abgelehnte: einmal klein gesucht, danach nicht in jeder Runde wieder; ein neuer Serverstart versucht es sofort", async () => {
     const server = new FakeServer();
