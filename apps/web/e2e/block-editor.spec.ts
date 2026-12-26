@@ -217,6 +217,26 @@ test("Blockauswahl: Esc, ⇧↓, Rechteck aus dem Rand, Ziehen über Blöcke, �
   await expect.poll(() => texts(page)).toEqual(["one", "two"]);
 });
 
+test("Slash-Menü in einem leeren Block mit eingerückten Zeilen: die Zeilen bleiben", async ({ page }) => {
+  await newPage(page);
+  await startTyping(page);
+  await page.keyboard.type("- a");
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("below");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Backspace");
+  await page.keyboard.type("/simple table");
+  await expect(page.getByTestId("slash-menu")).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(editor(page).locator('.bx2-block[data-type="table"]')).toHaveCount(1);
+  expect(await texts(page)).toContain("below");
+  await page.reload();
+  await expect(editor(page).locator('.bx2-block[data-type="table"]')).toHaveCount(1);
+  expect(await texts(page)).toContain("below");
+});
+
 test("Slash-Menü: filtern, Pfeile, Enter macht aus dem leeren Block eine Überschrift", async ({ page }) => {
   await newPage(page);
   await startTyping(page);

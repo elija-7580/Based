@@ -224,7 +224,7 @@ export class QueryEngine {
 
   valueById(rowID: string, propertyID: string): Value {
     const row = this.store.blocks.get(rowID), db = databaseOfRow(this.store, rowID);
-    if (!row || !db) return EMPTY;
+    if (!row || !db || !this.readable(rowID)) return EMPTY;
     const p = propertyById(db, propertyID) ?? (propertyID === TITLE_PROPERTY_ID ? titleProperty(db) : undefined);
     return p ? this.value(row, p, db) : EMPTY;
   }
@@ -232,6 +232,7 @@ export class QueryEngine {
   /** Ergebnistyp einer Formel/eines Rollups: Typ des ersten nicht-leeren Werts in der Datenbank (BSD-9). */
   resultType(db: Database, p: PropertySchema): string | undefined {
     for (const row of rowsOf(this.store, db.id)) {
+      if (!this.readable(row.id)) continue;
       const v = this.value(row, p, db);
       if (!isEmptyValue(v)) return typeName(v);
     }
@@ -482,7 +483,7 @@ export class QueryEngine {
   private compute(view: DatabaseView, search?: string | null): QueryResult {
     const db = this.store.databases.get(view.databaseID);
     if (!db) return { rows: [] };
-    let rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true);
+    let rows = rowsOf(this.store, db.id).filter((r) => r.props?.isTemplate !== true && this.readable(r.id));
     const filter = view.filter as unknown as FilterGroupWire | undefined;
     if (filter && filter.items.length > 0) {
       const matches = this.groupPredicate(filter, db);

@@ -6,6 +6,7 @@ import type { Block, Database, DatabaseView, FilterGroup, FilterItem, PropertySc
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { databaseOfRow, richPlain, TITLE_PROPERTY_ID, titleProperty } from "../query/engine.js";
 import { newID, plainString, propertyConversion } from "./conversion.js";
+import { mirrorOf } from "./relations.js";
 import { afterRemoteMerge, keyOf, type Tx, type WorkspaceStore } from "./store.js";
 import type { WireRecord } from "../model/records.js";
 
@@ -643,10 +644,10 @@ export function linkMirrors(store: WorkspaceStore, rowID: string, tx: Tx) {
   const db = row && databaseOfRow(store, rowID);
   if (!row || !db) return;
   for (const p of db.properties) {
-    const mirror = p.relation?.syncedPropertyID;
-    if (p.type !== "relation" || !mirror) continue;
+    const mirror = p.type === "relation" ? mirrorOf(store, db.id, p.id)?.id : undefined;
+    if (!mirror) continue;
     for (const t of relationIDs(row.values?.[p.id])) {
-      if (!tx.block(t)) continue;
+      if (tx.block(t)?.parent !== "d:" + p.relation!.databaseID) continue;
       tx.update(t, (b) => {
         const ids = relationIDs(b.values?.[mirror]);
         if (!ids.includes(rowID)) setRowValue(b, mirror, pv("relation", [...ids, rowID]));
@@ -880,12 +881,14 @@ export function setDefaultTemplate(store: WorkspaceStore, databaseID: string, te
 /** BSD-212: Vorlage löschen (in den Papierkorb wie eine Zeile); sie fällt aus der Liste und als Standard weg. */
 export function deleteTemplate(store: WorkspaceStore, databaseID: string, templateID: string) {
   if (!store.databases.has(databaseID)) return;
+  // Ein alter Eintrag in der Liste kann auf eine Seite zeigen, die keine Vorlage (mehr) ist: nur austragen.
+  const own = (b: Block | undefined) => b?.parent === "d:" + databaseID && b.props?.isTemplate === true;
   store.transact("Delete template", (tx) => {
     updDB(tx, store, databaseID, (d) => {
       if (d.templateIDs) d.templateIDs = d.templateIDs.filter((x) => x !== templateID);
       if (d.defaultTemplateID === templateID) delete d.defaultTemplateID;
     });
-    if (store.blocks.has(templateID)) tx.update(templateID, (b) => { b.trashedAt = store.now(); });
+    if (own(store.blocks.get(templateID))) tx.update(templateID, (b) => { b.trashedAt = store.now(); });
   });
 }
 
@@ -1284,13 +1287,10 @@ function disableRollups(store: WorkspaceStore, tx: Tx, databaseID: string, relat
 
 function dropRelationLinks(store: WorkspaceStore, tx: Tx, databaseID: string, propertyID: string) {
   const rel = store.databases.get(databaseID)?.properties.find((p) => p.id === propertyID)?.relation;
-  const mirror = rel?.syncedPropertyID;
-  if (rel && mirror) {
-    detachMirror(store, tx, databaseID, propertyID);
-    if (store.databases.get(rel.databaseID)?.properties.some((p) => p.id === mirror) && !(rel.databaseID === databaseID && mirror === propertyID)) {
-      purgeProperty(store, tx, rel.databaseID, mirror);
-    }
-  }
+  // Vor dem Lösen bestimmen: Nur eine Gegenseite, die wirklich hierher zeigt, fällt mit ihren Werten weg.
+  const mirror = mirrorOf(store, databaseID, propertyID)?.id;
+  detachMirror(store, tx, databaseID, propertyID);
+  if (rel && mirror && !(rel.databaseID === databaseID && mirror === propertyID)) purgeProperty(store, tx, rel.databaseID, mirror);
   disableRollups(store, tx, databaseID, propertyID);
 }
 
@@ -1640,7 +1640,7 @@ export function deleteView(store: WorkspaceStore, viewID: string) {
   const widgets = dashboardWidgetIDs(v.dashboard);
   store.transact("Delete view", (tx) => {
     tx.remove(keyOf("view", viewID));
-    for (const w of widgets) if (store.views.has(w)) tx.remove(keyOf("view", w));
+    for (const w of widgets) if (store.views.get(w)?.widgetOf === viewID) tx.remove(keyOf("view", w));
     tx.update(v.blockID, (b) => { if (b.props?.viewIDs) b.props.viewIDs = b.props.viewIDs.filter((x) => x !== viewID); });
   });
 }
@@ -1958,7 +1958,8 @@ export function removeDashboardWidget(store: WorkspaceStore, dashboardID: string
   if (!store.views.has(dashboardID)) return;
   store.transact("Remove widget", (tx) => {
     updView(tx, store, dashboardID, (v) => { if (v.dashboard) v.dashboard = dashboardRemove(v.dashboard, viewID); });
-    if (store.views.has(viewID)) tx.remove(keyOf("view", viewID));
+    // Nur ein eigenes Widget verschwindet ganz; eine Ansicht, die woanders steht, verliert bloß ihren Platz hier.
+    if (store.views.get(viewID)?.widgetOf === dashboardID) tx.remove(keyOf("view", viewID));
   });
 }
 

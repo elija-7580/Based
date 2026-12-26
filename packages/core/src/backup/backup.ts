@@ -222,17 +222,23 @@ function* textChunks(data: Uint8Array, size = 128 * 1024): Generator<string> {
   }
 }
 
-/** Wie `snapshotAssetCandidates` über die Datei, in Portionen. */
+/** Wie `snapshotAssetCandidates` über die Datei, in Portionen; `undefined` auch, wenn der Stand unvollständig ist. */
 async function assetCandidatesOf(data: Uint8Array, steps: Steps): Promise<Set<string> | undefined> {
   const out = new Set<string>();
-  let first = true;
+  let expected: number | undefined, ends = -1;
   for (const text of textChunks(data)) {
-    if (first && !isSnapshotHead(text.split("\n", 1)[0]!)) return undefined;
-    first = false;
+    if (expected === undefined) {
+      const head = text.split("\n", 1)[0]!;
+      if (!isSnapshotHead(head)) return undefined;
+      expected = Number(/"records":(\d+)/.exec(head)?.[1] ?? 0);
+    }
+    for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1)) ends++;
+    ends++; // das Zeilenende zwischen zwei Stücken liefert `textChunks` nicht mit
     collectCandidates(text, out);
     if (steps.due) await steps.pause();
   }
-  return first ? undefined : out;
+  // Abgeschnitten (etwa gerade erst halb geladen): Was hinten fehlt, könnte Dateien nennen.
+  return expected === undefined || ends - 1 < expected || data[data.length - 1] !== 10 ? undefined : out;
 }
 
 /** BSD-491: Datei-IDs je Stand (Stände ändern sich nie) – der Server hält ihn, damit jeder Stand nur einmal gelesen wird. */
@@ -289,7 +295,9 @@ function* assetIDSteps(records: readonly WireRecord[]): Generator<void, string[]
     if (!v || typeof v !== "object") return;
     if (Array.isArray(v)) { for (const x of v) walk(x); return; }
     const o = v as Record<string, unknown>;
-    if (key === "asset" && typeof o.id === "string" && safeID(o.id)) out.add(o.id);
+    // Titelbilder stecken in Swifts Aufzählungsform: `asset: {_0: {id}}`.
+    const ref = key === "asset" ? (o._0 && typeof o._0 === "object" ? o._0 as Record<string, unknown> : o) : undefined;
+    if (typeof ref?.id === "string" && safeID(ref.id)) out.add(ref.id);
     for (const k of Object.keys(o)) walk(o[k], k);
   };
   let n = 0;
