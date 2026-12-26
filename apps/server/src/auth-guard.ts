@@ -92,7 +92,8 @@ export class AuthGuard {
     if (!typed) this.known.add(mark);
     trim(this.known, MAX_KNOWN);
     const { kind, device } = info(value);
-    if (kind === "owner" || kind === "account") {
+    // Eine lokale Adresse kann auch ein Proxy sein, der die echte nicht nennt: dann stünde sie für alle.
+    if ((kind === "owner" || kind === "account") && !isLocalPeer(client)) {
       this.trusted.delete(client);
       this.trusted.set(client, this.now());
       trim(this.trusted, MAX_KNOWN);
