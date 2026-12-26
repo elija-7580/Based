@@ -12,7 +12,7 @@ import { InlineView, useDB } from "../context.js";
 import { openModeOf } from "../logic/peek.js";
 import { MAP_HEIGHTS } from "../map/geo.js";
 import { mapProperty } from "../layouts/Map.js";
-import { groupProperty } from "../layouts/shared.js";
+import { groupable, groupProperty } from "../layouts/shared.js";
 import { PropertyPicker } from "./PropertyPicker.js";
 import { Icon, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
 
@@ -75,7 +75,7 @@ export function GroupSection({ view, groups }: { view: DatabaseView; groups: { i
   const [picking, setPicking] = useState(!p);
   const chosen = useRef(false);
   if (picking || !p) return (
-    <PropertyPicker title="Group by" selected={p?.id} properties={db.properties.filter((x) => !["button", "files", "relation", "rollup", "formula"].includes(x.type))}
+    <PropertyPicker title="Group by" selected={p?.id} properties={groupable(db)}
       onPick={(x) => { chosen.current = true; if (x.id !== g?.propertyID) setGroupBy(store, view.id, { propertyID: x.id }); setPicking(false); }}
       none={view.type === "board" ? undefined : () => { setGroupBy(store, view.id, undefined); setPicking(true); }} />
   );

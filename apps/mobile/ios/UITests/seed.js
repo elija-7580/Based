@@ -125,6 +125,21 @@
       await give('sound', 'Note from the landlord.wav', 'audio/wav', new Uint8Array(wav.buffer));
       await give('file', 'Packing list.txt', 'text/plain', new TextEncoder().encode('Boxes\nTape\nLabels\n'));
     } catch (e) { console.error('SEED', e); }
+    // Board mit Bahnen, ohne Gruppe und als Tabelle, dazu eine Zeile mit GitHub-Issue (testLanes).
+    { const all = (n) => ({ select: { _0: n } }), team = { id: 'ch', name: 'Team', type: 'select', options: [{ id: 'de', name: 'Design', color: 'purple' }, { id: 'co', name: 'Code', color: 'blue' }] };
+      o.rb = await seed('Release board', [status, team, { id: 'pr', name: 'Budget', type: 'number', numberFormat: 'euro' }, { id: 'ok', name: 'Paid', type: 'checkbox' }], [
+        ['Draw the new icons', { st: st('dr'), ch: all('de'), pr: v('number', 480) }], ['Poster for the launch', { st: st('id'), ch: all('de'), pr: v('number', 120) }], ['Record the short film', { st: st('id'), ch: all('de') }],
+        ['Faster first start', { st: st('dr'), ch: all('co'), ok: v('checkbox', true) }], ['Export to PDF', { st: st('pb'), ch: all('co'), pr: v('number', 900) }], ['Thank the testers', { st: st('id') }],
+      ], [{ name: 'Lanes', type: 'board', groupBy: { propertyID: 'st' }, swimlanePropertyID: 'ch', properties: [{ id: 'title', visible: true }] },
+        { name: 'Unsorted', type: 'board', groupBy: { propertyID: 'gone' } }, { name: 'Sheet', type: 'table', properties: ['title', 'st', 'ch', 'pr', 'ok'].map((id) => ({ id, visible: true })), calculations: { pr: 'sum' } }]);
+      // Die Kennung der Zeile leitet sich aus Projekt, Repository und Nummer ab (githubIssueRowID).
+      const { store } = await c.openPage(o.rb), db = store.blocks.get(o.rb).props.databaseID, ms = Date.now(), now = (ms - 978307200000) / 1000;
+      store.transact('Seed', (tx) => {
+        tx.put({ kind: 'block', data: { id: '762e9c85-c79b-50b1-8b61-c4f8f4215f01', type: 'page', parent: 'd:' + db, sk: 'c09', text: '#131 Export button does nothing', values: { st: st('dr'), ch: all('co') }, createdAt: now, updatedAt: now } });
+        tx.put({ kind: 'block', data: { id: crypto.randomUUID(), type: 'agentTask', parent: 'w', sk: 'zz1', text: 'Export button does nothing', createdAt: now, updatedAt: now, props: { task: {
+          v: 1, state: 'done', input: 'Export button does nothing', result: 'Noted', createdAt: now, updatedAt: now, attempts: 0, log: [], source: 'GitHub', projectID: 'seed-site',
+          githubIssue: { repo: 'studio/site', number: 131, title: 'Export button does nothing', state: 'open', updatedAt: ms, receivedAt: ms, labels: ['bug', 'export'], pulls: [{ number: 140, title: 'Export works in Safari again', state: 'open', checks: 'failing', updatedAt: ms }] } } } } });
+      }); }
   // Ein paar Tage im Kalender (testCalendar).
   { const zone = Intl.DateTimeFormat().resolvedOptions().timeZone, on = (n, h, m = 0) => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, h, m).getTime(); };
     for (const [title, from, to, extra] of [["Standup", on(0, 9), on(0, 9, 30)], ["Layout review", on(0, 10), on(0, 11, 30), { location: "Studio, second floor", notes: "Bring the printed pages of the January issue." }],

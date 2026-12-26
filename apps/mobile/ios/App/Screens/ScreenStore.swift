@@ -27,6 +27,10 @@ struct RowModel: Decodable, Equatable, Identifiable {
     let spot: [Int]?; let moves: Bool?
     /// A conversation: how its last message begins, and small signs beside the time.
     let preview: String?; let marks: [String]?
+    /// What stands in the columns of a table after the name (ListTable.swift).
+    let cells: [CellModel]?
+    /// An address outside. iOS opens it itself.
+    let link: String?
 }
 
 struct SectionModel: Decodable, Equatable, Identifiable {
@@ -81,7 +85,7 @@ struct SearchModel: Decodable, Equatable {
 struct ListModel: Decodable, Equatable {
     struct Create: Decodable, Equatable { let label: String; let rev: Int }
     struct Note: Decodable, Equatable { let text: String; let button: String }
-    enum Layout: String, Decodable { case board, gallery, calendar, timeline }
+    enum Layout: String, Decodable { case board, gallery, calendar, timeline, table }
     /// The first section holds the rows of `day`. Days count from 1970 (DayNumber), `marks` has the busy ones.
     struct Month: Decodable, Equatable { let day: Int; let today: Int; let weekStart: Int; let marks: [String: Int] }
     struct Axis: Decodable, Equatable { let from: Int; let to: Int; let today: Int; let scale: String; let major: [Tick]; let minor: [Tick] }
@@ -99,6 +103,8 @@ struct ListModel: Decodable, Equatable {
     let views: [ChoiceModel]; let tools: [ChoiceModel]; let sections: [SectionModel]
     let searching: Bool?; let more: Bool?; let sortable: Bool?; let create: Create?; let note: Note?; let empty: EmptyModel?
     let month: Month?; let axis: Axis?; let cards: String?
+    /// A board with lanes: then `sections` are only the heads of its columns. And the columns of a table, the name first.
+    let lanes: [LaneModel]?; let columns: [ColumnModel]?
     /// What the menu beside the title chooses. Without a name it is the project.
     let scopeLabel: String?; let scopeSymbol: String?; let notes: [NoteModel]?
 }
@@ -124,7 +130,7 @@ enum DayNumber {
 /// The screens SwiftUI draws, always as the workspace last described them.
 @MainActor @Observable
 final class ScreenStore {
-    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, connected, talk, calendar, form, thread, compose, chat, turns, panel }
+    enum Part: String { case home, approval, waiting, inbox, request, ask, search, list, page, text, fields, run, subtasks, github, connected, talk, calendar, form, thread, compose, chat, turns, panel }
     /// A row waiting for its day.
     struct Dating: Identifiable { let page: String; let row: RowModel; let action: RowModel.Action; var id: String { row.id + action.id } }
 
@@ -173,12 +179,13 @@ final class ScreenStore {
         case .home: if let next = read(HomeModel.self) { home = next; settle(next.sections) } else { return empty }
         case .inbox: if let next = read(InboxModel.self) { inbox = next; settle(next.sections) } else { return empty }
         case .search: if let next = read(SearchModel.self) { search = next } else { return empty }
-        case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections) } else { return empty }
+        case .list: if let next = read(ListModel.self) { page = next.page; lists[next.page] = next; settle(next.sections + (next.lanes ?? []).flatMap(\.sections)) } else { return empty }
         case .page: if let next = read(PageModel.self) { doc(next.page).take(next) } else { return empty }
         case .text: if let next = read(PagePatch.self) { return doc(next.page).take(next) } else { return empty }
         case .fields: if let next = read(FieldsModel.self) { doc(next.page).take(\.fields, next) } else { return empty }
         case .run: if let next = read(RunLinkModel.self) { doc(next.page).take(\.run, next) } else { return empty }
         case .subtasks: if let next = read(SubtasksModel.self) { doc(next.page).take(\.subtasks, next) } else { return empty }
+        case .github: if let next = read(GithubModel.self) { doc(next.page).take(\.github, next) } else { return empty }
         case .connected: 
             guard let next = read(ConnectedModel.self) else { return empty }
             if next.page.hasPrefix("mail:") { links[next.page] = next } else { doc(next.page).take(\.connected, next) }

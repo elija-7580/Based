@@ -643,14 +643,13 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
   const titled = showTitle && !(inline && active.showTitle === false);
   const peekView = peek ? views.find((v) => v.id === peek.viewID) ?? active : undefined;
   const showTable = (on: boolean) => { phoneTable.set(active.id, on); setAsTable({ id: active.id, on }); };
-  // Bahnen und ein Board ohne Gruppe zeichnet das Web.
-  const board = shown.type === "board" && !shown.swimlanePropertyID && !!groupProperty(db, shown);
   const timed = (shown.type === "calendar" || shown.type === "timeline") && !!calendarDateProperty(db, shown);
-  const system = !!phone && !inline && (shown.type === "list" || shown.type === "gallery" || board || timed) && !!renderSystemList;
+  const system = !!phone && !inline && (["list", "gallery", "board", "table"].includes(shown.type) || timed) && !!renderSystemList;
   const press = (selector: string) => () => head.current?.querySelector<HTMLElement>(selector)?.click();
   const onNew = (template?: string) => {
     // Die Hülle hat ihr eigenes Feld für den Namen; eine Vorlage öffnet sich wie überall.
-    if (system && template === undefined) { setEntry((n) => n + 1); return; }
+    // Ein Board ohne Gruppe hat keinen Platz dafür: Dort entsteht die Zeile wie im Browser und öffnet sich.
+    if (system && template === undefined && (shown.type !== "board" || groupProperty(db, shown))) { setEntry((n) => n + 1); return; }
     const values = newRowValues(db, scoped(active, ctx.scope), groupProperty(db, active), null);
     // BSD-8: in Kalender und Timeline bekommt die neue Zeile heute als Datum (sonst landet sie unter „No date“).
     const dateProp = active.type === "calendar" || active.type === "timeline" ? calendarDateProperty(db, active) : undefined;
@@ -687,7 +686,7 @@ function Inner({ historyEntry, createRowRef, blockID, viewID, onViewChange, show
               { id: "sort", label: "Sort", icon: "sort", on: !!active.sorts?.length, run: press("[data-db-command=KeyS]") },
               { id: "group", label: "Group", icon: "group", on: !!active.groupBy, run: press("[data-db-command=KeyG]") },
               { id: "settings", label: "View settings", icon: "settings", on: false, run: press("[aria-label='View settings']") },
-              ...(active.type === "table" ? [{ id: "table", label: "Show as table", icon: "table", on: false, run: () => showTable(true) }] : []),
+              ...(active.type === "table" ? [{ id: "table", label: shown.type === "table" ? "Show as list" : "Show as table", icon: shown.type === "table" ? "list" : "table", on: false, run: () => showTable(shown.type !== "table") }] : []),
             ]} /> : <ViewBody key={active.id + shown.type} view={shown} search={search} requestEdit={requestEdit} />}</PhoneRows.Provider></ClearSearch.Provider></RowNoun.Provider>
         </TableHistoryContext.Provider>
       </div>

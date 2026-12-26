@@ -198,7 +198,7 @@ describe("Seite als Text der iPhone-App", () => {
     const column = cmd.insertColumns(store, first, 2)!;
     expect(nativePageFits(store, pageID)).toBe(true);
     field.take();
-    expect(cmd.insertBlock(store, { after: column.blockId }, "code", { props: { language: "mermaid" } })).toBeDefined();
+    expect(cmd.insertBlock(store, { after: column.blockId }, "meeting", {})).toBeDefined();
     expect(nativePageFits(store, pageID)).toBe(false);
   });
 });
