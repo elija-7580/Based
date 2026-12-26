@@ -91,10 +91,14 @@ test("Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster", async ({ page
   await expect(items).toHaveCount(16);
   const titles = await items.evaluateAll(rows => rows.map(row => row.getAttribute("aria-label")!));
   await page.setViewportSize({ width: 900, height: 600 });
-  await tree.evaluate(el => { el.scrollTop = el.scrollHeight; });
   const last = tree.getByRole("treeitem", { name: titles[15]!, exact: true });
   const before = tree.getByRole("treeitem", { name: titles[14]!, exact: true });
-  await expect(last).toBeInViewport();
+  // Im kleinen Fenster bekommt die Bereichsliste erst einen Moment später ihre Zeile „More“ und der Baum wird niedriger.
+  // Wer vorher ans Ende rollt, hat die letzte Zeile danach knapp unter dem Rand.
+  await expect(async () => {
+    await tree.evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(last).toBeInViewport({ ratio: 1, timeout: 500 });
+  }).toPass({ timeout: 10_000 });
   await before.scrollIntoViewIfNeeded();
   await before.click();
   await last.click({ modifiers: ["Shift"] });

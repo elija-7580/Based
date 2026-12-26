@@ -28,7 +28,8 @@ const ready = (page: Page, timeout = 10_000) => expect(page.getByTestId("based-r
 type Lab = { __based: { client: { command(c: unknown): Promise<string>; settled(): Promise<void>; getState(): { titles: Map<string, string>; status: { persistent: boolean } } } } };
 /** Workspace mit einer eigenen Seite; danach ist die Datei geschrieben. */
 async function seed(page: Page) {
-  await page.goto("/");
+  // Nicht auf „load“ warten: Solange nachgeladener Code im Netz hängt, meldet WebKit es nicht.
+  await page.goto("/", { waitUntil: "commit" });
   await ready(page);
   await page.evaluate(async () => {
     const { client } = (globalThis as unknown as Lab).__based;
