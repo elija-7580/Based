@@ -80,9 +80,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798245688463.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798246773167.json
 
-BUILD SUCCESSFUL in 17s
+BUILD SUCCESSFUL in 23s
 67 actionable tasks: 67 up-to-date
 Performing Streamed Install
 Success
@@ -90,3 +90,239 @@ Performing Streamed Install
 Success
 Night mode: no
 == firstStart (light)
+FAILED: firstStart (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in firstStart(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: Continue
+Missing: Continue
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+
+Time: 38.288
+There was 1 failure:
+1) firstStart(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Missing: Continue
+Missing: Continue
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== walk (light)
+FAILED: walk (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in walk(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The swipe shows no action
+Missing: Hide
+Missing: Content plan
+The database is not drawn by Compose
+The back gesture did not lead home
+Missing: Library
+The library is not drawn by Compose
+Missing: the options
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: Launch plan
+The page did not open
+Missing: the page menu
+The page menu did not open
+Missing: back
+Missing: Ask Based
+No field to ask
+Missing: Close
+Missing: the answer
+Missing: Close
+Missing: the search
+Search opened without the keyboard
+Missing: back
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+
+Time: 450.214
+There was 1 failure:
+1) walk(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+== views (light)
+== page (light)
+FAILED: page (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in page(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The page says “sk about the studio|Light|Heating||Costs|Rent and vanA|” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|”
+The page says “sk about the studio|Light|Heating||Costs|Rent and van|A|Call the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
+Missing: Color
+Missing: Color
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+
+Time: 120.322
+There was 1 failure:
+1) page(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The page says “sk about the studio|Light|Heating||Costs|Rent and vanA|” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|”
+The page says “sk about the studio|Light|Heating||Costs|Rent and van|A|Call the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
+Missing: Color
+Missing: Color
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== row (light)
+FAILED: row (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in row(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: Search or create
+The sub-task “Label the boxes” is missing
+The sub-task “Wrap the glasses” is missing
+Missing: Write a comment
+Missing: Send
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+
+Time: 135.495
+There was 1 failure:
+1) row(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Missing: Search or create
+The sub-task “Label the boxes” is missing
+The sub-task “Wrap the glasses” is missing
+Missing: Write a comment
+Missing: Send
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== calendar (light)
+FAILED: calendar (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in calendar(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+The next day did not come
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+
+Time: 80.876
+There was 1 failure:
+1) calendar(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+The next day did not come
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+== mail (light)
+FAILED: mail (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in mail(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: Archive
+The archived mail stays
+Missing: the newsletter
+Missing: the long conversation
+Missing: Reply
+No sheet to write in
+Missing: compose-text
+Missing: Send
+No field for the addresses
+Missing: the person offered
+A word was taken for an address
+Deleting the word took the address before it
+Missing: Subject
+Missing: the text
+Missing: Close
+What was written goes without a question
+Missing: Save draft
+	at org.junit.Assert.fail(Assert.java:89)
+	at org.junit.Assert.assertTrue(Assert.java:42)
+	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:131)
+
+
+Time: 269.128
+There was 1 failure:
+1) mail(com.friedrichulrich.based.BasedUITest)
+java.lang.AssertionError: 
+Missing: Archive
+The archived mail stays
+Missing: the newsletter
+Missing: the long conversation
+Missing: Reply
+No sheet to write in
+Missing: compose-text
+Missing: Send
+No field for the addresses
+Missing: the person offered
+== chat (light)
+== panel (light)
+FAILED: panel (light)
+
+com.friedrichulrich.based.BasedUITest:
+Error in panel(com.friedrichulrich.based.BasedUITest):
+java.lang.AssertionError: 
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: the sign of the workspace
+Missing: Projects
+Projects is not drawn by Compose
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: the sign of the workspace
+Missing: Connections
+Connections is not drawn by Compose
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: the sign of the workspace
+Missing: People
+People is not drawn by Compose
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: back
+Missing: capsule home
+Missing: the sign of the workspace
+Missing: Settings
+Settings is not drawn by Compose
+Missing: Appearance
+== looks (light)
