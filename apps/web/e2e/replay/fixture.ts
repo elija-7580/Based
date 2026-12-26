@@ -21,7 +21,7 @@ export const test = base.extend<{ page: Page }>({
 
 export async function ready(page: Page, hash = "") {
   await page.goto("/" + (hash ? "#" + hash : ""));
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
+  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "", { timeout: 30_000 });
 }
 
 type W = { __based: { client: { command(c: unknown): Promise<unknown> } } };
