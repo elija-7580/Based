@@ -4,18 +4,10 @@
 // Die Willkommensseite eines frischen Workspaces. Jedes Gerät legt sie beim ersten Start an, noch bevor es einen Server
 // kennt. Verbindet es sich später mit einem Server, auf dem schon Seiten liegen, ist es kein neuer Workspace: dann fällt
 // die unberührte Seite vor dem ersten Push weg, sonst stünde sie je Gerät einmal in der Seitenleiste.
-import { deleteForever, insertPage, keysBetween, subtree, type Block, type WorkspaceStore } from "@based/core";
-import { WELCOME_TITLE } from "../shell/storage.js";
+import { deleteForever, subtree, type WorkspaceStore } from "@based/core";
+import { WELCOME_TITLE } from "../shell/names.js";
 import { FULL_BUILD_TITLE, WELCOME_GUIDES } from "./welcomeGuides.js";
-
-const LINES: readonly (readonly [type: string, text: string])[] = [
-  ["text", "This is your workspace. Everything you write is saved on this device; connect a sync server in Settings to use it on other devices too."],
-  ["heading2", "Start here"],
-  ["todo", "Create a page with Create at the top of the sidebar"],
-  ["todo", "Press ⌘K (Ctrl+K) to find any page"],
-  ["todo", "Find all your pages in the Library"],
-  ["todo", "Pages you delete wait in the Trash"],
-];
+import { WELCOME_LINES as LINES } from "./welcomeStart.js";
 
 type Line = readonly [type: string, text: string];
 
@@ -36,19 +28,6 @@ const FORMER: Readonly<Record<string, readonly string[]>> = {
 function versions(lines: readonly Line[]): readonly (readonly Line[])[] {
   const at = lines.findIndex(([, text]) => text === FULL_BUILD_TITLE);
   return at < 0 ? [lines] : [lines, lines.slice(0, at)];
-}
-
-export function createWelcomePage(store: WorkspaceStore): string {
-  return store.transact("Welcome", (tx) => {
-    const id = insertPage(store, tx, { title: WELCOME_TITLE });
-    const keys = keysBetween(LINES.length, undefined, undefined);
-    const now = store.now();
-    LINES.forEach(([type, text], i) => {
-      const b: Block = { id: crypto.randomUUID().toUpperCase(), type, parent: "b:" + id, sk: keys[i]!, text, createdAt: now, updatedAt: now };
-      tx.put({ kind: "block", data: b });
-    });
-    return id;
-  }, { undoable: false });
 }
 
 /** Genau so, wie Based sie angelegt hat: gleiche Zeilen, nichts abgehakt, nichts dazu, von nirgends erwähnt. */

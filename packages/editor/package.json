@@ -4,9 +4,11 @@
   "private": true,
   "license": "AGPL-3.0-or-later",
   "type": "module",
+  "sideEffects": ["**/*.css", "./src/styles.ts"],
   "exports": {
     ".": "./src/index.ts",
-    "./headless": "./src/headless.ts"
+    "./headless": "./src/headless.ts",
+    "./styles": "./src/styles.ts"
   },
   "scripts": {
     "typecheck": "tsc -p .",

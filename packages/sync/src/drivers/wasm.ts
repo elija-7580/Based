@@ -13,7 +13,22 @@ export interface WasmOptions {
    * Standard 0 (ein Versuch, wie bisher).
    */
   waitMs?: number;
+  /**
+   * So lange (ms) darf ein Versuch, die Pool-Dateien zu öffnen, ganz ohne Antwort bleiben; danach `StorageNoAnswer`.
+   * Der Versuch läuft im Hintergrund weiter und kann die Dateien noch bekommen: wer den Fehler sieht, beendet den Worker,
+   * statt es hier noch einmal zu versuchen. Ohne Angabe wird gewartet.
+   */
+  answerMs?: number;
 }
+
+/** Der Browser hat auf das Öffnen der Pool-Dateien nicht geantwortet (kein Fehler, einfach nichts). */
+export class StorageNoAnswer extends Error {
+  override name = "StorageNoAnswer";
+  constructor() { super("the browser's storage did not answer"); }
+}
+
+/** Die Pool-Dateien hält noch ein anderer Kontext (Fenster, Tab oder ein Worker, der gerade endet). */
+export const storageInUse = (e: unknown): boolean => !(e instanceof StorageNoAnswer) && busy(e);
 
 function busy(e: unknown): boolean {
   const parts: string[] = [];
@@ -33,21 +48,29 @@ type Pool = Awaited<ReturnType<Sqlite3["installOpfsSAHPoolVfs"]>>;
 let module: Promise<Sqlite3> | undefined;
 let pool: Promise<Pool> | undefined;
 
-async function installPool(sqlite3: Sqlite3, waitMs: number): Promise<Pool> {
+function answered<T>(run: Promise<T>, ms: number | undefined): Promise<T> {
+  if (ms === undefined) return run;
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new StorageNoAnswer()), ms);
+    run.then((v) => { clearTimeout(timer); resolve(v); }, (e: unknown) => { clearTimeout(timer); reject(e as Error); });
+  });
+}
+
+async function installPool(sqlite3: Sqlite3, waitMs: number, answerMs?: number): Promise<Pool> {
   const deadline = Date.now() + waitMs;
   for (let delay = 50; ; delay = Math.min(delay * 2, 400)) {
     try {
       // preserve…: bei einem Fehlschlag gibt der Pool seine schon geholten Dateien wieder frei (ohne sie zu löschen);
       // forceReinit…: ein gescheiterter Versuch bleibt sonst im Modul zwischengespeichert und jeder weitere scheitert.
       const options = { name: "based-sahpool", preserveOnInitFailure: true, forceReinitIfPreviouslyFailed: true };
-      const p = await sqlite3.installOpfsSAHPoolVfs(options as Parameters<typeof sqlite3.installOpfsSAHPoolVfs>[0]);
+      const p = await answered(sqlite3.installOpfsSAHPoolVfs(options as Parameters<typeof sqlite3.installOpfsSAHPoolVfs>[0]), answerMs);
       // Platz für based.sqlite, history.sqlite (BSD-73), ydocs.sqlite (BSD-220), ihre Journale und eine Sicherung.
-      if (p.getCapacity() < 14) await p.reserveMinimumCapacity(14);
+      if (p.getCapacity() < 14) await answered(p.reserveMinimumCapacity(14), answerMs);
       return p;
     } catch (e) {
       // Warten hilft nur, wenn die Datei belegt ist (Chromium: NoModificationAllowedError, WebKit: InvalidStateError);
       // ohne OPFS oder in WebKits flüchtigen Profilen („unknown transient reason“) nicht
-      if (Date.now() + delay > deadline || !busy(e)) throw e;
+      if (Date.now() + delay > deadline || !storageInUse(e)) throw e;
       await new Promise((r) => setTimeout(r, delay));
     }
   }
@@ -64,13 +87,28 @@ export function preloadWasm(): void {
   m.catch(() => { if (module === m) module = undefined; });
 }
 
+/** Wartet, bis das SQLite-Modul bereit ist. Lädt es nicht (Netz kurz weg), wird es noch zweimal geholt. */
+export async function wasmReady(): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    const m = (module ??= sqlite3InitModule());
+    try {
+      await m;
+      return;
+    } catch (e) {
+      if (module === m) module = undefined;
+      if (attempt >= 3) throw e;
+      await new Promise((r) => setTimeout(r, 400 * attempt));
+    }
+  }
+}
+
 export async function openWasmDatabase(opts: WasmOptions = {}): Promise<SqlDatabase> {
   const sqlite3 = await (module ??= sqlite3InitModule());
   let db: Database;
   let shared: Pool | undefined;
   const file = opts.opfs ? "/" + opts.opfs.replace(/^\/+/, "") : undefined;
   if (file) {
-    const p = (pool ??= installPool(sqlite3, opts.waitMs ?? 0));
+    const p = (pool ??= installPool(sqlite3, opts.waitMs ?? 0, opts.answerMs));
     try {
       shared = await p;
     } catch (e) {

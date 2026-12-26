@@ -7,7 +7,7 @@
 //   Listen von Skalaren mit Komma – wird Mehrfachauswahl –, andere verschachtelte Werte als JSON-Text).
 // - Alles andere (beliebiges JSON, ungültig): wie bisher übersprungen mit Hinweis (Swift-Verhalten, Golden Fixture).
 import type { BlockProps, WireRecord } from "../model/records.js";
-import { ENUMS } from "../model/schema.js";
+import { ENUMS } from "../model/enums.js";
 import * as S from "../model/schema.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
 import { emptyReport, makeBlock, makeRecordID, type ImportReport } from "./builder.js";

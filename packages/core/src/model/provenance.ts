@@ -9,7 +9,7 @@
 // - Kennungen sind deterministisch (Art + Name + Modell), damit zwei Geräte denselben Agenten gleich nennen und ein
 //   verlorener Tabelleneintrag (Last-Writer-Wins am Workspace-Record) die Art nicht mitnimmt: das Präfix sagt sie.
 import type { Block } from "./records.js";
-import { ENUMS } from "./schema.js";
+import { ENUMS } from "./enums.js";
 
 export const PAGE_ORIGINS = ENUMS.PageOrigin;
 export type PageOrigin = (typeof PAGE_ORIGINS)[number];

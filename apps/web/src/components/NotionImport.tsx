@@ -3,7 +3,7 @@
 // Anfragen gehen direkt an Notion (Desktop-App), nicht über einen Based-Server.
 import { copyText } from "../shell/copyText.js";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
-import { NotionWorkspaceImport, parseNotionTargets, type HybridMode } from "@based/core";
+import { hybridDeviationWarnings, NotionWorkspaceImport, parseNotionTargets, type HybridMode } from "@based/core";
 import { useEffect, useRef, useState } from "react";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { HybridReport, HybridRunning, useHybridImport } from "./NotionHybrid.js";
@@ -140,7 +140,7 @@ export function NotionImport({ client, onBack, onDone, onBusy, onClose }: Props)
   };
 
   if (hybridRunning) return <HybridRunning status={hybrid} onClose={onClose} />;
-  if (hybrid.k === "done") return <HybridReport status={hybrid} onClose={onClose} copyReport={(report) => <CopyReport report={report} />} />;
+  if (hybrid.k === "done") return <HybridReport status={hybrid} onClose={onClose} deviationWarnings={hybridDeviationWarnings} copyReport={(report) => <CopyReport report={report} />} />;
 
   if (busy) {
     const fraction = phase.k === "running" ? phase.fraction : 1;

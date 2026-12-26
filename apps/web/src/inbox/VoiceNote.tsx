@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { RecordingBlock, RecordingControls } from "@based/editor";
 import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
-import { timecode } from "@based/core";
 import type { AudioCapture, QuickCapture } from "@based/brain";
 import { listenForVoiceNote } from "../desktop.js";
 import { meetingHost } from "../editorSlot.js";
@@ -12,6 +10,7 @@ import { startBrowserCapture } from "../meeting/capture.js";
 import type { StoreClient } from "../worker/client.js";
 import { prepareCapture, transcribeCapture } from "./capture.js";
 import { discardRecording, journalRecording, recoverRecordings } from "../capture/recordingJournal.js";
+import { VoiceRecording } from "../components/viewParts.js";
 import { isGuest } from "../shell/guest.js";
 import { deviceNode } from "../shell/storage.js";
 import "./voiceNote.css";
@@ -27,15 +26,6 @@ type State =
   | { kind: "request" | "saving" }
   | { kind: "recording"; capture: AudioCapture; paused: boolean; id: string; journal: ReturnType<typeof journalRecording> }
   | { kind: "error"; message: string; draft?: Draft };
-
-function Elapsed({ capture }: { capture: AudioCapture }) {
-  const [, update] = useState(0);
-  useEffect(() => {
-    const interval = setInterval(() => update(n => n + 1), 500);
-    return () => clearInterval(interval);
-  }, []);
-  return <span className="t-meta">{timecode(capture.elapsed())}</span>;
-}
 
 function Download({ file }: { file: File }) {
   const [url, setURL] = useState("");
@@ -104,6 +94,7 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
     if (host?.getState().recording) return change({ kind: "error", message: "Stop the current recording first." });
     host?.stopPlayback();
     const request: State = { kind: "request" };
+    void VoiceRecording.preload();
     change(request);
     try {
       // Jedes Stück geht sofort auf die Platte: wird die App vor „Stop“ beendet, ist die Aufnahme beim nächsten Start da.
@@ -164,14 +155,10 @@ export function VoiceNote({ client, enabled, recover = true, onSaved }: {
     onClose={() => state.kind === "recording" ? void stop() : change(undefined)}>
     {state.kind === "request" && <span role="status">Waiting for microphone access…</span>}
     {state.kind === "saving" && <span role="status">Saving recording…</span>}
-    {state.kind === "recording" && <RecordingBlock recording compact status="recording">
-      <span role="status" className="t-desc">{state.paused ? "Paused" : "Recording microphone"}</span>
-      <Elapsed capture={state.capture} />
-      <RecordingControls paused={state.paused} keys="Mod+Alt+Shift+M" stop={() => void stop()} toggle={() => {
-        if (state.paused) state.capture.resume(); else state.capture.pause();
-        change({ ...state, paused: !state.paused });
-      }} />
-    </RecordingBlock>}
+    {state.kind === "recording" && <VoiceRecording capture={state.capture} paused={state.paused} stop={() => void stop()} toggle={() => {
+      if (state.paused) state.capture.resume(); else state.capture.pause();
+      change({ ...state, paused: !state.paused });
+    }} />}
     {state.kind === "error" && <span role="alert" className="t-desc">{state.message}</span>}
     {draft && <>
       <Download file={draft.file} />

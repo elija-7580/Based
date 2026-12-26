@@ -1,7 +1,7 @@
 // BSD-317: Oberfläche des Hybrid-Notion-Imports (Inhalt aus dem Export, Struktur aus der API). Nur Anzeige – der
 // Ablauf liegt in packages/core (notion-hybrid), der Verwalter in worker/notionHybridClient.ts. Der Import läuft
 // weiter, wenn der Dialog zu ist; die Seitenleiste zeigt dann den Stand.
-import { hybridDeviationWarnings } from "@based/core";
+import type { hybridDeviationWarnings } from "@based/core";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { Icon } from "../icons.js";
 import { hybridImport, type HybridStatus } from "../worker/notionHybridClient.js";
@@ -53,11 +53,12 @@ export function HybridRunning({ status, onClose }: { status: HybridStatus; onClo
 }
 
 /** Abschluss: was kam woher, und jede Abweichung zwischen Export, Notion und Based. */
-/** BSD-399: „Copy report“ kommt als Prop aus NotionImport (sonst importierten sich beide Dateien gegenseitig). */
-export function HybridReport({ status, onClose, copyReport }: { status: HybridStatus; onClose: () => void; copyReport: (report: string) => ReactNode }) {
+/** BSD-399: „Copy report“ kommt als Prop aus NotionImport (sonst importierten sich beide Dateien gegenseitig),
+ *  `deviationWarnings` ebenso: Die Pille gehört zum Start, und an der Funktion aus @based/core hängt der ganze Import. */
+export function HybridReport({ status, onClose, deviationWarnings, copyReport }: { status: HybridStatus; onClose: () => void; deviationWarnings: typeof hybridDeviationWarnings; copyReport: (report: string) => ReactNode }) {
   const s = status.state;
   if (!s) return null;
-  const warnings = [...hybridDeviationWarnings(s.deviations), ...s.warnings];
+  const warnings = [...deviationWarnings(s.deviations), ...s.warnings];
   const shown = warnings.slice(0, 50);
   const parts = [pages(s.totals.pages), `${n(s.totals.rows)} ${s.totals.rows === 1 ? "row" : "rows"}`, `${n(s.totals.databases)} ${s.totals.databases === 1 ? "database" : "databases"}`];
   return (

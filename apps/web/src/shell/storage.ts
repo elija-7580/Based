@@ -1,6 +1,7 @@
 // BSD-153: was die Web-Shell im Browser behält (nicht im Workspace): Gerätekennung, Sync-Server, zuletzt geöffnete
 // Seiten, aufgeklappte Seiten in der Seitenleiste. Alles über localStorage; scheitert das (privater Modus), gilt es
 // nur für diese Sitzung. Ausnahme: Sync-Server und Token liegen verschlüsselt in IndexedDB (secrets.ts).
+import { WELCOME_TITLE } from "./names.js";
 import type { SyncConfig } from "../worker/protocol.js";
 import { indexedDBKV, memoryKV, SecretStore } from "./secrets.js";
 import { familyNavPrefs } from "./sidebarNav.js";
@@ -58,7 +59,7 @@ export const lazyStoreSetting = {
 };
 
 let secrets: SecretStore | undefined;
-const secretStore = () => (secrets ??= new SecretStore(typeof indexedDB === "undefined" ? memoryKV() : indexedDBKV()));
+const secretStore = () => (secrets ??= new SecretStore(typeof indexedDB === "undefined" ? memoryKV() : indexedDBKV(undefined, { mayBeMissing: () => read<unknown>(SYNC_SAVED, false) !== true })));
 /** Die verschlüsselte Ablage (IndexedDB; ohne IndexedDB nur für diese Sitzung im Speicher – nie Klartext im localStorage). */
 export const secretVault = (): SecretStore => secretStore();
 let syncCache: SyncConfig | undefined;
@@ -66,6 +67,17 @@ let syncCache: SyncConfig | undefined;
 let noMigrate = false;
 let syncWrite: Promise<void> = Promise.resolve();
 const syncListeners = new Set<() => void>();
+/**
+ * Merkzettel (kein Geheimnis, nur ja/nein): In der verschlüsselten Ablage liegt ein Sync-Server. Lässt sie sich beim
+ * Start nicht lesen, sieht das sonst genauso aus wie „kein Server eingestellt“.
+ */
+const SYNC_SAVED = "based.syncSaved";
+let syncUnread = false;
+function noteSync(c: SyncConfig | undefined) {
+  if (noMigrate) return; // Gast: gehört nicht dem Besitzer dieses Browsers
+  const saved = !!c?.url;
+  if ((read<unknown>(SYNC_SAVED, false) === true) !== saved) write(SYNC_SAVED, saved || undefined);
+}
 
 /**
  * Sync-Server und Token. Gespeichert verschlüsselt in IndexedDB (asynchron); `get`/`set` arbeiten auf einer Kopie im
@@ -79,6 +91,8 @@ export const syncConfig = {
     const value = c ? { ...c } : undefined;
     const write = syncWrite.then(async () => {
       await secretStore().setSync(value);
+      noteSync(value);
+      syncUnread = false;
       syncCache = value;
       for (const fn of syncListeners) fn();
     });
@@ -88,7 +102,7 @@ export const syncConfig = {
   set: (c: SyncConfig | undefined) => {
     const value: SyncConfig | undefined = c?.url ? { url: c.url, token: c.token, ...(c.collab === undefined ? {} : { collab: c.collab }) } : undefined;
     syncCache = value;
-    syncWrite = syncWrite.then(() => secretStore().setSync(value)).catch(() => undefined);
+    syncWrite = syncWrite.then(async () => { await secretStore().setSync(value); noteSync(value); syncUnread = false; }).catch(() => undefined);
   },
   /** Wartet, bis die letzte Änderung verschlüsselt in IndexedDB liegt (vor dem Verbinden: sonst kann ein schnelles
    *  Neuladen sie verlieren). */
@@ -100,18 +114,26 @@ export const syncConfig = {
       const s = secretStore();
       if (!noMigrate) await s.migrate(storage());
       syncCache = await s.getSync();
+      syncUnread = false;
+      noteSync(syncCache);
     } catch {
       // IndexedDB nicht nutzbar (manche privaten Fenster): alter Eintrag gilt für diese Sitzung
       const v = read<Partial<SyncConfig> | undefined>("based.sync", undefined);
       syncCache = v?.url ? { url: v.url, token: v.token ?? "" } : syncCache;
+      syncUnread = !syncCache && !noMigrate && read<unknown>(SYNC_SAVED, false) === true;
     }
     return syncCache;
   },
+  /** Hier ist ein Server gespeichert, das letzte `load` konnte ihn aber nicht lesen (nicht dasselbe wie „keiner“). */
+  unread: (): boolean => syncUnread,
+  /** Nach einem späten `load`: wer die Einstellung schon gezeichnet hat, zeichnet neu. */
+  announce: () => { for (const fn of syncListeners) fn(); },
   /** Für Tests: anderen Speicher verwenden. */
   _use(store: SecretStore, opts: { noMigrate?: boolean } = {}) {
     secrets = store;
     syncCache = undefined;
     noMigrate = opts.noMigrate === true;
+    syncUnread = false;
   },
 };
 
@@ -243,8 +265,7 @@ export function homeStaysEmpty(
   return !outline.nodes[chosen] && o.trashedID === chosen;
 }
 
-/** Die Willkommensseite, die der Store-Worker in einem frischen Workspace anlegt (worker/host.ts). */
-export const WELCOME_TITLE = "Welcome to Based";
+export { WELCOME_TITLE };
 
 /**
  * BSD-461: Home ohne AI und ohne gewählte Home-Seite. Statt eine leere Seite „Home“ anzulegen, wird eine vorhandene
