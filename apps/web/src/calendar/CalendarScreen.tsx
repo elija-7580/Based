@@ -5,6 +5,7 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
 import { AreaActions } from "../shell/AreaActions.js";
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, useContext, useRef } from "react";
+import { keepSame, onTitles } from "../shell/shellState.js";
 import type { StoreClient } from "../worker/client.js";
 import { deviceZone, LOCAL_CALENDAR, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
 import { calendarViewPref, calendarExtraZone, calendarRolling, calendarDays, calendarWeeks, calendarWeekends, calendarWorkHours, calendarZoom, ZOOM_MAX, ZOOM_MIN, calendarPageSources, calendarDueTasks, calendarRemind, calendarSets, hiddenCalendarIDs, weekStartPref } from "../shell/storage.js";
@@ -228,17 +229,21 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     return ()=>{active=false;};
   },[client,showTasks,reload]);
   // Neu holen wie Home: jede Minute und wenn sich Titel im Workspace ändern (Aufgabe angelegt, umbenannt).
-  const titles=useSyncExternalStore(client.subscribe,()=>client.getState().titles);
+  // Neue Titel laden nur nach (onTitles); neu gezeichnet wird erst, wenn sich im Kalender etwas ändert.
   useEffect(()=>{
     if(!dueOn || view==="year") {setDue([]);return;}
-    let active=true;
+    let round=0;
     // Zwei Fenster, damit altes Überfälliges die Tage im Blick nicht verdrängt. „Alle erledigen“ meint wirklich alle,
     // deshalb kommt das Überfällige nicht in Stücken zu 50.
-    const parts=[client.dueItems(from,to-1)];
-    if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1,500));
-    void Promise.all(parts).then(rows=>{if(active)setDue(rows.flat());},()=>{if(active)setDue([]);});
-    return ()=>{active=false;};
-  },[client,dueOn,from,to,today,view,reload,now,titles]);
+    const load=()=>{
+      const mine=++round, parts=[client.dueItems(from,to-1)];
+      if(today>=from && today<to) parts.push(client.dueItems(nextDay(today,-366),today-1,500));
+      void Promise.all(parts).then(rows=>{if(mine===round)setDue(keepSame(rows.flat()));},()=>{if(mine===round)setDue([]);});
+    };
+    load();
+    const off=onTitles(client,load);
+    return ()=>{round=-1;off();};
+  },[client,dueOn,from,to,today,view,reload,now]);
   const { finish: finishTasks, finished, count: justDone, undo: undoTasks, close: closeDone } = useFinishTasks(client,()=>refresh(n=>n+1),showToast);
   const dayTasks=useMemo(()=>tasksByDay(due.filter(t=>!finished.has(t.rowID)),today),[due,finished,today]);
   const hidden = useSyncExternalStore(hiddenCalendarIDs.subscribe, hiddenCalendarIDs.get);
@@ -263,16 +268,20 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const [sources,setSources]=useState<DatedSource[]>([]);
   const [pages,setPages]=useState<DatedPage[]>([]);
   useEffect(()=>{
-    let active=true;
-    void client.datedSources().then(rows=>{if(active)setSources(rows);},()=>undefined);
-    return ()=>{active=false;};
-  },[client,titles,panel]);
+    let round=0;
+    const load=()=>{const mine=++round; void client.datedSources().then(rows=>{if(mine===round)setSources(keepSame(rows));},()=>undefined);};
+    load();
+    const off=onTitles(client,load);
+    return ()=>{round=-1;off();};
+  },[client,panel]);
   useEffect(()=>{
     if(!pageSources.length) {setPages([]);return;}
-    let active=true;
-    void client.datedPages(from,to,pageSources).then(rows=>{if(active)setPages(rows);},()=>{if(active)setPages([]);});
-    return ()=>{active=false;};
-  },[client,pageSources,from,to,titles,reload]);
+    let round=0;
+    const load=()=>{const mine=++round; void client.datedPages(from,to,pageSources).then(rows=>{if(mine===round)setPages(keepSame(rows));},()=>{if(mine===round)setPages([]);});};
+    load();
+    const off=onTitles(client,load);
+    return ()=>{round=-1;off();};
+  },[client,pageSources,from,to,reload]);
   const pageEvents=useMemo(()=>pages.map((p):CalendarEvent=>({id:PAGE_EVENT+p.rowID,title:p.title,startMs:p.startMs,endMs:p.endMs,allDay:p.allDay,
     free:true,calendar:p.databaseTitle,calendarID:PAGE_CALENDAR+p.databaseID})),[pages]);
   const inRange=useMemo(()=>{

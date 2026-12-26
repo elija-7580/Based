@@ -38,6 +38,7 @@ import { keyLabel } from "../shell/keyHints.js";
 import { AI_OPTION } from "../shell/ai.js";
 import { LibraryTypeBadge } from "./LibraryTypeBadge.js";
 import { PageTile } from "./PageTile.js";
+import { LiveState, useShell, useStatus, useTitle } from "../shell/shellState.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { HybridImportPill } from "./NotionHybrid.js";
 import { movedText, runUndoable, trashPages } from "../shell/pageUndo.js";
@@ -63,7 +64,6 @@ function rowHeight(): number {
 interface Props {
   split: boolean;
   client: StoreClient;
-  state: ShellState;
   route: Route;
   /** Als Home gewählte Seite (sonst führt Home zum Dashboard). */
   homePage?: string | undefined;
@@ -92,8 +92,10 @@ interface Menu {
 /** „Meetings“ hat eine eigene Sprungtaste (G E, goKeys.ts), weil sie auch ohne den Bereich in der Library landet. */
 const jumpOf = (id: NavID) => id === "calls" ? "e" : NAV.find((d) => d.id === id)?.jump;
 
-export function Sidebar({ split, client, state, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onCreate, onImportStatus, advanced = false, ai = true }: Props) {
-  const { outline, titles, status } = state;
+export function Sidebar({ split, client, route, homePage, onHome: goHome, onNavigate: navigate, onOpenPage: openPage, onNewPage, onQuickFind, onCreate, onImportStatus, advanced = false, ai = true }: Props) {
+  // Titel lesen die Zeilen selbst (`PageRow`), Läufe nur die Teile, die sie zeigen: der Sync ändert beides ständig.
+  const outline = useShell(client, (s) => s.outline);
+  const status = useStatus(client);
   const [expanded, setExpanded] = useState<Set<string>>(expandedPages.get);
   const [collapsed, setCollapsed] = useState<Set<string>>(collapsedSections.get);
   const [renaming, setRenaming] = useState<string | undefined>();
@@ -316,8 +318,8 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
 
   const commitRename = useCallback((id: string, title: string) => {
     setRenaming(undefined);
-    if (title !== (titles.get(id) ?? "")) void runUndoable(client, { op: "rename", id, title });
-  }, [client, titles]);
+    if (title !== (client.getState().titles.get(id) ?? "")) void runUndoable(client, { op: "rename", id, title });
+  }, [client]);
 
   const dropAllowed = (id: string, row: SidebarRow, zone: "before" | "inside" | "after") => mayDrop(outline, id, row, zone, (x) => guestAccess(x) !== "read");
   const onDragOver = (e: DragEvent<HTMLElement>, row: SidebarRow) => {
@@ -349,7 +351,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       }
       if (!dropAllowed(id, row, zone)) return;
       if (zone === "inside") setExp((s) => s.add(row.id));
-      void runUndoable(client, { op: "drop", ids: [id], target: row.id, zone }, zone === "inside" ? movedText(1, titles.get(row.id) || "Untitled") : undefined);
+      void runUndoable(client, { op: "drop", ids: [id], target: row.id, zone }, zone === "inside" ? movedText(1, client.getState().titles.get(row.id) || "Untitled") : undefined);
     } else if (!dropAllowed(id, row, zone)) {
       return;
     } else if (row.kind === "header" && row.section) {
@@ -357,6 +359,31 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
     } else if (row.kind === "teamspace") {
       void runUndoable(client, { op: "moveToSection", ids: [id], section: row.id }, movedText(1, row.name));
     }
+  };
+
+  // Feste Griffe für die Zeilen: sonst zeichnete jede Änderung der Leiste alle Seiten neu.
+  const act = useRef<RowActions>(undefined!);
+  act.current = {
+    open, pick, toggle, add: addInside, rename: commitRename,
+    menu: (id, x, y) => {
+      // Rechtsklick außerhalb der Auswahl: nur diese Seite.
+      if (picked.size && !picked.has(id)) clearPicked();
+      setMenu({ id, x, y });
+    },
+    cancelRename: () => setRenaming(undefined),
+    dragStart: (e, row) => {
+      noteDragStart(e);
+      dragging.current = row.id;
+      beginDock(e, { route: { name: "page", id: row.id } });
+      e.dataTransfer.setData(DRAG_TYPE, row.id);
+      e.dataTransfer.effectAllowed = "move";
+    },
+    dragEnd: () => {
+      dragging.current = undefined;
+      setDrop(undefined);
+    },
+    dragOver: onDragOver,
+    drop: onDrop,
   };
 
   const renderRow = (i: number, style: CSSProperties) => {
@@ -444,39 +471,16 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       <PageRow
         row={row}
         style={style}
-        title={titles.get(row.id) ?? "Untitled"}
+        client={client}
         icon={outline?.nodes[row.id]?.icon}
         libraryType={outline?.nodes[row.id]?.libraryType}
         active={row.id === activeID}
         picked={picked.has(row.id)}
-        onPick={pick}
         favorite={outline?.favorites.includes(row.id) ?? false}
         renaming={renaming === row.id && !row.key.startsWith("fav/")}
         dropClass={dropClass}
-        onOpen={open}
-        onToggle={toggle}
-        onAdd={addInside}
         canAdd={guestAccess(row.id) !== "read"}
-        onMenu={(id, x, y) => {
-          // Rechtsklick außerhalb der Auswahl: nur diese Seite.
-          if (picked.size && !picked.has(id)) clearPicked();
-          setMenu({ id, x, y });
-        }}
-        onRename={commitRename}
-        onCancelRename={() => setRenaming(undefined)}
-        onDragStart={(e) => {
-          noteDragStart(e);
-          dragging.current = row.id;
-          beginDock(e, { route: { name: "page", id: row.id } });
-          e.dataTransfer.setData(DRAG_TYPE, row.id);
-          e.dataTransfer.effectAllowed = "move";
-        }}
-        onDragEnd={() => {
-          dragging.current = undefined;
-          setDrop(undefined);
-        }}
-        onDragOver={(e) => onDragOver(e, row)}
-        onDrop={(e) => onDrop(e, row)}
+        act={act}
       />
     );
   };
@@ -492,7 +496,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
   useEffect(() => sidebarNavPrefs.subscribe(() => setNavPrefs(cleanNavPrefs(sidebarNavPrefs.get()))), []);
   type NavEntry = { id: NavID; name: string; icon: IconName; cut?: IconName; active: boolean; key?: string; badge?: string; /** Was die Zahl zählt, für Screenreader („3 unread“); Standard: Seiten. */ badgeLabel?: string; go: () => void };
   // Ungelesene Zeilen im Eingang: die Zahl an „Notifications“ (Stand kommt mit dem agents-Ereignis).
-  const unread = useMemo(() => unreadCount(state.agents?.notifications ?? []), [state.agents?.notifications]);
+  const unread = useUnread(client);
   const mailCount = useSyncExternalStore(mailUnread.subscribe, mailUnread.get);
   const entries: Record<NavID, NavEntry> = {
     search: { id: "search", name: "Search", icon: "search", active: false, key: keyLabel("k"), go: onQuickFind },
@@ -795,7 +799,9 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           <BasedNavRow label={TODAY_NAME} icon={<Icon name="board" size={16} />} current={route.name === "home"} onClick={() => onNavigate({ name: "home" })} testID="sidebar-dashboard" />
         </AreaFamily>
       ) : null}
-      {familyOf?.parent === "team" ? <TeamPlaces snap={state.agents} route={route} onNavigate={onNavigate} /> : familyOf?.parent === "tasks" ? <TasksPlaces snap={state.agents} route={route} onNavigate={onNavigate} ai={ai} /> : calendarPlaces ? <CalendarPlaces route={route} onNavigate={onNavigate} /> : null}
+      {familyOf?.parent === "team" ? <LiveState key="team" client={client}>{({ agents }) => <TeamPlaces snap={agents} route={route} onNavigate={onNavigate} />}</LiveState>
+        : familyOf?.parent === "tasks" ? <LiveState key="tasks" client={client}>{({ agents }) => <TasksPlaces snap={agents} route={route} onNavigate={onNavigate} ai={ai} />}</LiveState>
+        : calendarPlaces ? <CalendarPlaces route={route} onNavigate={onNavigate} /> : null}
       {familyOf && !calendarPlaces && (familyRows.length || (familyOf.own && openChild && familyHead)) ? (
         <AreaFamily label={entries[familyOf.parent].name}>
           {!familyHead ? null : <BasedNavRow label={familyOf.label} icon={<Icon name={entries[familyOf.parent].icon} size={16} />} current={!openChild} onClick={entries[familyOf.parent].go} testID={"family-" + familyOf.parent} />}
@@ -883,7 +889,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           onAdd={() => void addInside(menu.id)}
           onMove={() => setMoving([menu.id])}
           onDuplicate={() => void client.command({ op: "duplicate", ids: [menu.id] })}
-          onOpenWindow={() => void openPageWindow(routeToHash({ name: "page", id: menu.id }), titles.get(menu.id) ?? "")}
+          onOpenWindow={() => void openPageWindow(routeToHash({ name: "page", id: menu.id }), client.getState().titles.get(menu.id) ?? "")}
           onOpenTab={() => asNewTabs(() => onOpenPage(menu.id))}
           onOpenSplit={() => asSplit(() => onOpenPage(menu.id))}
           onCopyLink={() => void copyPageLinks([menu.id])}
@@ -900,7 +906,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
           onTrash={() => moveToTrash([menu.id])}
         />
       ) : null}
-      {moving && state.outline ? <MoveDialog client={client} state={state} ids={moving} onClose={() => setMoving(undefined)} onMoved={() => clearPicked()} /> : null}
+      {moving && outline ? <LiveState client={client}>{(state) => <MoveDialog client={client} state={state} ids={moving} onClose={() => setMoving(undefined)} onMoved={() => clearPicked()} />}</LiveState> : null}
       {deleteTeamspace ? <DeleteTeamspaceDialog client={client} {...deleteTeamspace} onClose={() => setDeleteTeamspace(undefined)} /> : null}
       <div
         className="sidebar-resize"
@@ -943,40 +949,60 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
  *  Titel zeigen statt nur Pfeil und Symbol. */
 const indent = (depth: number) => `calc(${depth <= 4 ? depth : 4 + (depth - 4) / 3} * var(--space-4) + var(--space-3))`;
 
+type PageRowData = Extract<SidebarRow, { kind: "page" }>;
+
+interface RowActions {
+  open: (id: string) => void;
+  pick: (id: string, mode: "toggle" | "range", key: string) => void;
+  toggle: (id: string) => void;
+  add: (id: string) => void;
+  menu: (id: string, x: number, y: number) => void;
+  rename: (id: string, title: string) => void;
+  cancelRename: () => void;
+  dragStart: (e: DragEvent<HTMLElement>, row: PageRowData) => void;
+  dragEnd: () => void;
+  dragOver: (e: DragEvent<HTMLElement>, row: PageRowData) => void;
+  drop: (e: DragEvent<HTMLElement>, row: PageRowData) => void;
+}
+
 interface RowProps {
-  row: Extract<SidebarRow, { kind: "page" }>;
+  client: StoreClient;
+  act: { readonly current: RowActions };
+  row: PageRowData;
   style: CSSProperties;
-  title: string;
   icon: string | undefined;
   libraryType: import("@based/core").LibraryType | undefined;
   active: boolean;
   picked: boolean;
-  onPick: (id: string, mode: "toggle" | "range", key: string) => void;
   favorite: boolean;
   renaming: boolean;
   dropClass: string;
-  onOpen: (id: string) => void;
-  onToggle: (id: string) => void;
-  onAdd: (id: string) => void;
   /** Gast ohne Bearbeiten-Rolle: kein „Add a page inside“. */
   canAdd: boolean;
-  onMenu: (id: string, x: number, y: number) => void;
-  onRename: (id: string, title: string) => void;
-  onCancelRename: () => void;
-  onDragStart: (e: DragEvent<HTMLElement>) => void;
-  onDragEnd: () => void;
-  onDragOver: (e: DragEvent<HTMLElement>) => void;
-  onDrop: (e: DragEvent<HTMLElement>) => void;
+}
+
+/** `row` und `style` entstehen bei jedem Aufbau der Liste neu, meist mit demselben Inhalt. */
+const sameFields = (a: object, b: object) => a === b || (Object.keys(a).length === Object.keys(b).length && Object.entries(a).every(([k, v]) => Object.is(v, (b as Record<string, unknown>)[k])));
+const sameRow = (a: RowProps, b: RowProps) => (Object.keys(b) as (keyof RowProps)[]).every((k) => (k === "row" || k === "style" ? sameFields(a[k], b[k]) : Object.is(a[k], b[k])));
+
+/** Ungelesenes im Eingang als Zahl: gezählt wird nur, wenn sich die Meldungen geändert haben. */
+function useUnread(client: StoreClient): number {
+  const seen = useRef<{ list: unknown; count: number }>({ list: undefined, count: 0 });
+  return useShell(client, (s) => {
+    const list = s.agents?.notifications;
+    if (list !== seen.current.list) seen.current = { list, count: unreadCount(list ?? []) };
+    return seen.current.count;
+  });
 }
 
 const PageRow = memo(function PageRow(p: RowProps) {
-  const { row } = p;
+  const { row } = p, title = useTitle(p.client, row.id) ?? "Untitled";
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return;
-    if (e.key === "Enter") p.onOpen(row.id);
-    else if (e.key === " " && e.shiftKey) { e.preventDefault(); p.onPick(row.id, "toggle", row.key); }
-    else if (e.key === "ArrowRight" && !row.expanded) p.onToggle(row.id);
-    else if (e.key === "ArrowLeft" && row.expanded) p.onToggle(row.id);
+    if (e.key === "Enter") p.act.current.open(row.id);
+    else if (e.key === " " && e.shiftKey) { e.preventDefault(); p.act.current.pick(row.id, "toggle", row.key); }
+    else if (e.key === "ArrowRight" && !row.expanded) p.act.current.toggle(row.id);
+    else if (e.key === "ArrowLeft" && row.expanded) p.act.current.toggle(row.id);
   };
   return (
     <div
@@ -984,7 +1010,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
       aria-level={row.depth + 1}
       aria-expanded={row.hasChildren || row.expanded ? row.expanded : undefined}
       aria-selected={p.active || p.picked}
-      aria-label={p.title}
+      aria-label={title}
       tabIndex={p.active ? 0 : -1}
       className={"tree-row" + (p.active ? " active" : "") + (p.picked ? " picked" : "") + p.dropClass}
       data-picked={p.picked ? "" : undefined}
@@ -994,17 +1020,17 @@ const PageRow = memo(function PageRow(p: RowProps) {
       onClick={(e) => {
         if (e.shiftKey) {
           e.preventDefault();
-          p.onPick(row.id, e.altKey ? "toggle" : "range", row.key);
-        } else p.onOpen(row.id);
+          p.act.current.pick(row.id, e.altKey ? "toggle" : "range", row.key);
+        } else p.act.current.open(row.id);
       }}
       onKeyDown={onKey}
-      onDragStart={p.onDragStart}
-      onDragEnd={p.onDragEnd}
-      onDragOver={p.onDragOver}
-      onDrop={p.onDrop}
+      onDragStart={(e) => p.act.current.dragStart(e, row)}
+      onDragEnd={() => p.act.current.dragEnd()}
+      onDragOver={(e) => p.act.current.dragOver(e, row)}
+      onDrop={(e) => p.act.current.drop(e, row)}
       onContextMenu={(e) => {
         e.preventDefault();
-        p.onMenu(row.id, e.clientX, e.clientY);
+        p.act.current.menu(row.id, e.clientX, e.clientY);
       }}
     >
       <button
@@ -1014,7 +1040,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
         tabIndex={-1}
         onClick={(e) => {
           e.stopPropagation();
-          p.onToggle(row.id);
+          p.act.current.toggle(row.id);
         }}
       >
         <Icon name="right" size={14} />
@@ -1024,32 +1050,32 @@ const PageRow = memo(function PageRow(p: RowProps) {
         <input
           className="tree-rename"
           aria-label="Page name"
-          defaultValue={p.title === "Untitled" ? "" : p.title}
+          defaultValue={title === "Untitled" ? "" : title}
           autoFocus
           onClick={(e) => e.stopPropagation()}
           onFocus={(e) => e.currentTarget.select()}
-          onBlur={(e) => p.onRename(row.id, e.currentTarget.value)}
+          onBlur={(e) => p.act.current.rename(row.id, e.currentTarget.value)}
           onKeyDown={(e) => {
             e.stopPropagation();
             if (e.key === "Enter") e.currentTarget.blur();
-            else if (e.key === "Escape") p.onCancelRename();
+            else if (e.key === "Escape") p.act.current.cancelRename();
           }}
         />
       ) : (
-        <span className="tree-title">{p.title}</span>
+        <span className="tree-title">{title}</span>
       )}
       {p.libraryType && !p.renaming && <span className="tree-type" aria-hidden="true"><LibraryTypeBadge type={p.libraryType} /></span>}
       <span className="tree-actions">
         <button
           type="button"
           className="tree-action"
-          aria-label={`Actions for ${p.title}`}
+          aria-label={`Actions for ${title}`}
           title={p.canAdd ? "Delete, rename, favorite…" : "Open, copy link, export…"}
           tabIndex={-1}
           onClick={(e) => {
             e.stopPropagation();
             const r = e.currentTarget.getBoundingClientRect();
-            p.onMenu(row.id, r.left, r.bottom);
+            p.act.current.menu(row.id, r.left, r.bottom);
           }}
         >
           <Icon name="more" size={16} />
@@ -1058,12 +1084,12 @@ const PageRow = memo(function PageRow(p: RowProps) {
           <button
             type="button"
             className="tree-action"
-            aria-label={`Add a page inside ${p.title}`}
+            aria-label={`Add a page inside ${title}`}
             title="Add a page inside"
             tabIndex={-1}
             onClick={(e) => {
               e.stopPropagation();
-              p.onAdd(row.id);
+              p.act.current.add(row.id);
             }}
           >
             <Icon name="plus" size={16} />
@@ -1072,7 +1098,7 @@ const PageRow = memo(function PageRow(p: RowProps) {
       </span>
     </div>
   );
-});
+}, sameRow);
 
 /** Sammelaktionen für mehrere ausgewählte Seiten (wie Notion). */
 /** „Create“ und „Search“ über der Leiste: ein Knopf, je nach Aufbau in der Icon-Leiste oder darüber. */

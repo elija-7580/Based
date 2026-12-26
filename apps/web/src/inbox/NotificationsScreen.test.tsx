@@ -57,3 +57,41 @@ test("J zeichnet nur die alte und die neue Zeile neu, nicht die ganze Liste", ()
     vi.unstubAllGlobals();
   }
 });
+
+test("der erste Pfeil markiert sofort, die Vorschau daneben öffnet nach dem Bild; schmal öffnet sie gleich", () => {
+  vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} unobserve() {} });
+  vi.stubGlobal("requestAnimationFrame", () => 1);
+  vi.stubGlobal("cancelAnimationFrame", () => undefined);
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  const scroll = HTMLElement.prototype.scrollIntoView;
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  const now = Date.now() / 1000 - 978_307_200;
+  const notifications = [0, 1, 2].map((i) => ({
+    id: "n" + i, updatedAt: now - i, data: { v: 1, kind: "runFinished", state: "seen", at: now - i * 60, key: "run:r" + i, title: "Agent finished", subject: "Bed " + i, actor: { kind: "agent", id: "a", name: "Gardener" }, target: { type: "run", id: "r" + i } },
+  }));
+  const state = { ready: true, titles: new Map(), status: { state: "local" }, agents: { notifications, runs: [], tasks: [], projects: [], schedules: [], memories: [] } } as unknown as ShellState;
+  const client = { agents: async () => [], subscribe: () => () => undefined, getState: () => state } as unknown as StoreClient;
+  try {
+    for (const beside of [true, false]) {
+      const host = document.createElement("main");
+      document.body.append(host);
+      const root = createRoot(host);
+      flushSync(() => root.render(<NotificationsScreen client={client} state={state} onNavigate={vi.fn()} showSuggestions={false} />));
+      const list = host.querySelector<HTMLElement>("[data-testid=notifications-list]")!;
+      const screen = host.querySelector<HTMLElement>("[data-testid=notifications-screen]")!;
+      host.querySelector<HTMLElement>(".inbox-panes")!.style.setProperty("--beside", beside ? "1" : "0");
+      flushSync(() => { list.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })); });
+      expect(list.querySelector("[aria-selected=true]")?.textContent).toContain("Bed 0");
+      expect(screen.hasAttribute("data-open")).toBe(!beside);
+      // Eine Taste mit Wirkung holt die Vorschau vorher nach.
+      flushSync(() => { list.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true })); });
+      expect(screen.hasAttribute("data-open")).toBe(true);
+      root.unmount();
+      host.remove();
+    }
+  } finally {
+    HTMLElement.prototype.scrollIntoView = scroll;
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

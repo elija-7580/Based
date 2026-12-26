@@ -3,7 +3,7 @@
 // Projekt-Detail (BSD-133).
 import { RunRoute } from "./team/RunRoute.js";
 import { ViewBoundary } from "./shell/ViewBoundary.js";
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
 import { basedFontsReady, loadBasedFonts } from "./fonts.js";
@@ -58,7 +58,6 @@ import { dockHandlers } from "./shell/docking.js";
 import { TabBar } from "./components/TabBar.js";
 import { HomePlain } from "./screens/HomePlain.js";
 import { loadChatRuntime, needsModelSetup } from "./chat/load.js";
-import { contextOfRoute, setRouteContext } from "./chat/viewContext.js";
 import { installHistoryGestures } from "./shell/historyGestures.js";
 import { installKeyHints } from "./shell/keyHints.js";
 import { Icon, type IconName } from "./icons.js";
@@ -75,12 +74,13 @@ import { ideaFiling } from "./capture/filingOpen.js";
 import { aiSetting } from "./shell/ai.js";
 import { CHANNEL, commandVisible } from "./shell/beta.js";
 import { AreaTopbar, SplitMenu } from "./shell/AreaTopbar.js";
-import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { noteNewPage, watchNewPages } from "./shell/untouchedPages.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
 import { fallbackHomePage, homeChoiceFor, homeStaysEmpty, homeTarget, devViewPref, meetingAutoStopPref, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
-import type { StoreClient } from "./worker/client.js";
+import { LiveState, useShell } from "./shell/shellState.js";
+import { ShellSync } from "./shell/ShellSync.js";
+import type { ShellState, StoreClient } from "./worker/client.js";
 import { initialSnapshot } from "./worker/initialSnapshot.js";
 
 // BSD-280: selten gebrauchte Ansichten erst beim Öffnen laden (kleineres Start-Bundle, schnellerer Start).
@@ -155,7 +155,14 @@ function RouteFocus({ route }: { route: Route }) {
 export function App({ client, history }: { client: StoreClient; history: History }) {
   const appearance = useSyncExternalStore(appearanceStore.subscribe, appearanceStore.get);
   const setAppearance = appearanceStore.set;
-  const state = useSyncExternalStore(client.subscribe, client.getState);
+  // Nur, was die App selbst braucht (shell/shellState.tsx): Titel, Gliederung und Läufe lesen die, die sie zeigen.
+  const ready = useShell(client, (s) => s.ready);
+  const failure = useShell(client, (s) => s.error);
+  const readOnly = useShell(client, (s) => s.status.state === "readonly");
+  const syncState = useShell(client, (s) => s.status.sync ?? s.status.state);
+  const notice = useShell(client, (s) => s.notice);
+  /** Ein älteres Fenster hält den Workspace: es liefert die Termine noch nicht mit. */
+  const outdated = useShell(client, (s) => s.ready && !!s.agents && s.agents.workspaceEvents === undefined);
   const phone = usePhoneLayout();
   const route = useSyncExternalStore(history.subscribe, () => history.route);
   const [assignmentError, setAssignmentError] = useState<{ id: number; message: string }>();
@@ -182,14 +189,11 @@ export function App({ client, history }: { client: StoreClient; history: History
   }, [appearance]);
 
   useEffect(() => recentPages.subscribe(setRecent), []);
-  // „KI überall“: der Chat weiß, welcher Bereich oder welche Seite offen ist (chat/viewContext.ts).
-  const openProjectName = route.name === "project" ? state.agents?.projects.find((p) => p.id === route.id)?.name : undefined;
-  useEffect(() => setRouteContext(contextOfRoute(route, state.titles, () => openProjectName)), [route, state.titles, openProjectName]);
   // AI-Schalter (shell/ai.ts): ohne AI kein Chat, kein Hauptagent, keine Aufträge, kein Coding; Home ist eine Seite.
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
   // Hauptagent: offene Aufträge fortsetzen, Unteragenten und Zeitpläne (solange die App offen ist und AI an ist)
   useEffect(() => {
-    if (!state.ready || !ai) return;
+    if (!ready || !ai) return;
     // BSD-595: Chat-Code vorab laden, damit „Ask AI“ und Autofill sofort wissen, ob ein Modell eingerichtet ist.
     void loadChatRuntime();
     let stop: (() => void) | undefined, gone = false;
@@ -200,30 +204,22 @@ export function App({ client, history }: { client: StoreClient; history: History
       stop = () => rt.stop();
     });
     return () => { gone = true; stop?.(); };
-  }, [state.ready, client, ai]);
+  }, [ready, client, ai]);
   // Der erste Wechsel in einen Bereich soll nicht erst laden.
   useEffect(() => {
-    if (!state.ready || isPageWindow()) return;
+    if (!ready || isPageWindow()) return;
     return preloadViews(PRELOAD.filter((p) => (ai || !p.agents) && !hiddenRoute(p.route, ai)).map((p) => p.view));
-  }, [state.ready, ai]);
-  // Eingang (Benachrichtigungen, „For you“): mit dem Workspace abgleichen, solange die App offen ist – auch ohne AI
-  // (fällige Zeilen, Termine). Neues meldet sich als Desktop-Hinweis, wenn eingeschaltet und Based im Hintergrund ist.
+  }, [ready, ai]);
+  // Abgleich mit Kalender, Chat und Desktop-Hinweisen: shell/ShellSync.tsx.
   const inboxOn = commandVisible("notifications");
-  useEffect(() => {
-    if (!state.ready) return;
-    if (!state.agents && !inboxOn) void initialSnapshot(client, "agents").catch(() => undefined);
-    // Der Kalender-Speicher (ICS, Zeitzonen) gehört nicht zum Startskript; die Aufrufe bleiben in ihrer Reihenfolge.
-    const events = state.agents?.workspaceEvents ?? [], writable = state.status.state !== "readonly";
-    void import("./calendar/store.js").then(({ calendarStore }) => calendarStore().setWorkspace(events, writable), () => undefined);
-  }, [client, state.agents, state.ready, state.status.state, inboxOn]);
   // ⌘K kennt die Agenten: „Assign a task to …“, laufende Läufe, Routinen, „Hand to the main agent“
   useEffect(() => {
     if (!ai) return;
-    setDynamicCommands((q) => teamCommands(state.agents, q));
+    setDynamicCommands((q) => teamCommands(client.getState().agents, q));
     return () => setDynamicCommands(undefined);
-  }, [ai, state.agents]);
+  }, [ai, client]);
   useEffect(() => {
-    if (!state.ready || !inboxOn) return;
+    if (!ready || !inboxOn) return;
     let stop: (() => void) | undefined, gone = false;
     void initialSnapshot(client, "agents").catch(() => undefined);
     void import("./inbox/ticker.js").then(({ inboxTicker }) => {
@@ -233,15 +229,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       stop = () => t.stop();
     });
     return () => { gone = true; stop?.(); };
-  }, [state.ready, client, inboxOn]);
-  const knownNotifications = useRef<Set<string> | undefined>(undefined);
-  useEffect(() => {
-    const list = state.agents?.notifications;
-    if (!list) return;
-    const { known, fresh } = newUnseen(knownNotifications.current, list);
-    knownNotifications.current = known;
-    if (fresh.length) showDesktopAlerts(fresh, () => navigate({ name: "notifications" }));
-  }, [state.agents?.notifications]);
+  }, [ready, client, inboxOn]);
   useEffect(() => {
     if (route.name === "page") recentPages.touch(route.id);
     welcomeTour.close();
@@ -275,32 +263,33 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Mail: neue Nachrichten melden und die ungelesenen zählen, auch wenn der Bereich zu ist (mail/notify.ts).
   const mailOn = featureVisible("mail") && !isGuest() && !isPageWindow();
   useEffect(() => {
-    if (!state.ready || !mailOn) return;
+    if (!ready || !mailOn) return;
     let gone = false;
     let stop: (() => void) | undefined;
     void Promise.all([import("./mail/notify.js"), import("./mail/store.js")]).then(([{ watchMail }, { mailStore }]) => {
       if (!gone) stop = watchMail(mailStore(), (thread) => navigate({ name: "mail", ...(thread ? { thread } : {}) }));
     }, () => undefined);
     return () => { gone = true; stop?.(); };
-  }, [state.ready, mailOn, navigate]);
+  }, [ready, mailOn, navigate]);
   // Home kann eine Seite sein (Einstellungen → My settings → Home, oder Rechtsklick → „Set as Home“); sonst das Dashboard.
   const homeChosen = useSyncExternalStore(startPage.subscribe, startPage.withAgents);
   const homeAuto = useSyncExternalStore(startPage.subscribe, startPage.auto);
   // Ohne AI besetzt die Shell Home selbst, wenn nichts gewählt ist oder der Workspace die gewählte Seite nicht kennt.
   // Die Wahl bleibt dabei gespeichert und gilt wieder, sobald ihre Seite da ist (Elija 24.12.2026).
-  const homeChoice = ai ? homeChosen : homeChoiceFor(homeChosen, homeAuto, state.outline);
+  const homeChoice = useShell(client, (s) => (ai ? homeChosen : homeChoiceFor(homeChosen, homeAuto, s.outline)));
   // Gast-Tab (shell/guestScope.ts): „Home“ ist die geteilte Seite – die aus dem Link, sonst die erste geteilte.
   const guest = isGuest();
-  const homePage = (() => {
-    if (guest) return guestHome() ?? (state.outline ? state.outline.sections.flatMap((s) => state.outline!.children[sectionKey(s.id)] ?? [])[0] : undefined);
-    const t = homeTarget(homeChoice, state.outline ? { has: (id) => Boolean(state.outline!.nodes[id]) && !state.outline!.trash.some((x) => x.id === id) } : undefined);
+  const homePage = useShell(client, ({ outline }) => {
+    if (guest) return guestHome() ?? (outline ? outline.sections.flatMap((s) => outline.children[sectionKey(s.id)] ?? [])[0] : undefined);
+    const t = homeTarget(homeChoice, outline ? { has: (id) => Boolean(outline.nodes[id]) && !outline.trash.some((x) => x.id === id) } : undefined);
     return t.name === "page" ? t.id : undefined;
-  })();
+  });
   // Feedback 20. 11.: Home bleibt leer (HomePlain), wenn man sie entfernt oder die Home-Seite gelöscht hat.
-  const homeEmpty = homeStaysEmpty(homeChoice, { cleared: startPage.cleared(), trashedID: startPage.trashed() }, state.outline);
+  const homeEmpty = useShell(client, (s) => homeStaysEmpty(homeChoice, { cleared: startPage.cleared(), trashedID: startPage.trashed() }, s.outline));
+  const homeTrashed = useShell(client, (s) => !!homeChoice && !!s.outline?.trash.some((t) => t.id === homeChoice));
   useEffect(() => {
-    if (homeChoice && state.outline?.trash.some((t) => t.id === homeChoice)) startPage.noteTrashed(homeChoice);
-  }, [homeChoice, state.outline]);
+    if (homeChoice && homeTrashed) startPage.noteTrashed(homeChoice);
+  }, [homeChoice, homeTrashed]);
   const goHome = useCallback(() => navigate(homePage ? { name: "page", id: homePage } : { name: "home" }), [navigate, homePage]);
   const goHomeRef = useRef(goHome);
   goHomeRef.current = goHome;
@@ -319,33 +308,37 @@ export function App({ client, history }: { client: StoreClient; history: History
   }, [hidden, history, guest, homePage]);
   // Feedback 20. 11.: Nach Löschen der Home-Seite oder „Remove as Home“ bleibt Home leer (HomePlain) – keine andere
   // Seite rückt mehr nach (homeStaysEmpty).
+  const hasOutline = useShell(client, (s) => !!s.outline);
+  const lacksHome = !guest && !ai && wantsHome && !homePage && ready && !welcome && !homeEmpty;
+  const existing = useShell(client, (s) => (lacksHome && s.outline ? fallbackHomePage(s.outline, s.titles) : undefined));
   useEffect(() => {
-    if (guest || ai || !wantsHome || homePage || !state.ready || !state.outline || welcome || creatingHome.current || homeEmpty) return;
-    const existing = fallbackHomePage(state.outline, state.titles);
+    if (!lacksHome || !hasOutline || creatingHome.current) return;
     if (existing) {
       startPage.set(existing, "fallback");
       return;
     }
     // A joining device must never push a synthetic page before its first pull.
-    if (!["local", "memory", "synced"].includes(state.status.sync ?? state.status.state)) return;
+    if (!["local", "memory", "synced"].includes(syncState)) return;
     creatingHome.current = true;
     void client.command<string | undefined>({ op: "createPage", title: "Home" })
       .then((id) => { if (id && startPage.get() === homeChoice && !startPage.cleared()) startPage.set(id, "fallback"); })
       .catch(() => undefined)
       .finally(() => { creatingHome.current = false; });
-  }, [guest, ai, wantsHome, homePage, state.ready, state.outline, state.titles, welcome, client, homeChoice, homeEmpty, state.status.sync, state.status.state]);
+  }, [lacksHome, hasOutline, existing, client, homeChoice, syncState]);
   // Beim Verbinden mit einem Server, auf dem schon Seiten liegen, fällt die unberührte Willkommensseite weg
   // (worker/welcomePage.ts): dann ist auch der Einstieg vorbei, sonst wartete Home auf eine Seite, die es nicht gibt.
+  const welcomeGone = useShell(client, (s) => !!welcome && s.ready && !!s.outline && !s.outline.nodes[welcome.page]);
+  const welcomeOpen = useShell(client, (s) => !!welcome && s.ready && !!s.outline?.nodes[welcome.page] && !s.outline.trash.some((x) => x.id === welcome.page));
   useEffect(() => {
-    if (welcome && state.ready && state.outline && !state.outline.nodes[welcome.page]) firstRun.done();
-  }, [welcome, state.ready, state.outline]);
+    if (welcomeGone) firstRun.done();
+  }, [welcomeGone]);
   // iPhone-App: Die erste Frage bleibt stehen, bis der Workspace da ist. Kommt danach die Tour, übernimmt sie den Schirm selbst.
-  const opened = !!state.error || state.ready && !!state.outline;
+  const opened = !!failure || ready && hasOutline;
   useEffect(() => {
     if (!opened) return;
-    const wait = setTimeout(releaseNativeStart, welcome && !state.error ? 2000 : 0);
+    const wait = setTimeout(releaseNativeStart, welcome && !failure ? 2000 : 0);
     return () => clearTimeout(wait);
-  }, [opened, welcome, state.error]);
+  }, [opened, welcome, failure]);
   useEffect(() => installNewTabIntent(), []);
   // BSD-168: Rechtschreibprüfung (Einstellungen → My settings); contenteditable erbt `spellcheck` vom body.
   const spellCheck = useSyncExternalStore(spellCheckPref.subscribe, spellCheckPref.get);
@@ -403,7 +396,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       openPage(id);
     } else cancelFreshPage(token);
   }, [client, openPage]);
-  useEffect(() => (state.ready && !isGuest() ? watchNewPages(client, history) : undefined), [state.ready, client, history]);
+  useEffect(() => (ready && !isGuest() ? watchNewPages(client, history) : undefined), [ready, client, history]);
 
   // Aufgaben-Tracker (Elija 11.12.2026): Datenbank „Tasks“ mit Status, Priorität, Fälligkeit und Projekt, fertig eingerichtet.
   const newTaskTracker = useCallback(async () => {
@@ -458,8 +451,6 @@ export function App({ client, history }: { client: StoreClient; history: History
     });
   }, [client, openPage]);
 
-  const outlineRef = useRef(state.outline);
-  outlineRef.current = state.outline;
   // Etappe 1: based://-Links von außen (Mac-App) öffnen das Ding.
   useEffect(() => onOpenLinks((link) => {
     const ref = objectFromLink(link);
@@ -497,7 +488,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   const newShortcut = useRef<() => void>(() => {});
   const [importing, setImporting] = useState<false | "pick" | "notion">(false);
   // BSD-317: unfertigen Notion-Import nach dem Start anbieten (Seitenleiste zeigt „Import paused“).
-  useEffect(() => { if (state.ready) void hybridImport.restore(client); }, [client, state.ready]);
+  useEffect(() => { if (ready) void hybridImport.restore(client); }, [client, ready]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // WebKit (Mac-App) navigiert bei ⌫/Entf ohne Textfeld im Fokus zurück – unser Router hängt an der
@@ -562,7 +553,7 @@ export function App({ client, history }: { client: StoreClient; history: History
         case "openParent": {
           const r = history.route;
           if (r.name !== "page") break;
-          const parent = parentPage(outlineRef.current, r.id);
+          const parent = parentPage(client.getState().outline, r.id);
           if (parent) navigate({ name: "page", id: parent });
           // Datenbank-Zeilen stehen nicht in der Seitenleisten-Struktur: der Worker kennt ihre Datenbankseite.
           else void client.command<string[]>({ op: "pageAncestors", id: r.id }).then((up) => { const p = up.at(-1); if (p) navigate({ name: "page", id: p }); });
@@ -638,90 +629,92 @@ export function App({ client, history }: { client: StoreClient; history: History
 
   // Eine Fläche für eine Route. In der geteilten Ansicht (history.split) gibt es zwei davon nebeneinander; `main` ist
   // die aktive Hälfte (oder die einzige Fläche), `paneHistory` der Verlauf des Tabs, den die Fläche zeigt.
+  // Ein Bereich bekommt den Zustand über `live` und zeichnet nur neu, wenn sich etwas ändert, das er liest.
+  const live = (area: string, screen: (state: ShellState) => ReactNode) => <LiveState key={area} client={client}>{screen}</LiveState>;
   const screenFor = (route: Route, paneHistory: PaneHistory, main: boolean) => {
     const wantsHome = route.name === "home" || (!ai && isAiRoute(route));
     const hidden = hiddenRoute(route, ai);
     // Am Telefon steht die Suche in der Leiste, eine je Bildschirm.
     const headerAction = main && !phone && !split && !isGuest() ? <SplitMenu route={route} ai={ai} homePage={homePage} onSplit={(r) => history.dock({ route: r }, "right")} /> : null;
     let screen;
-  if (state.error) {
+  if (failure) {
     screen = (
       <div className="content"><div className="column">
         <h1 className="t-title">Based couldn't open your workspace</h1>
-        <p className="t-desc">{state.error}</p>
+        <p className="t-desc">{failure}</p>
       </div></div>
     );
   } else if (tourOpen && main) {
     screen = <WelcomeTourScreen onClose={welcomeTour.close} onNavigate={navigate} />;
   } else if (route.name === "page") {
-    screen = <PageView splitMenu={headerAction} key={route.id} client={client} state={state} pageID={route.id} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} focusBlock={route.block} />;
+    screen = live("page", (state) => <PageView splitMenu={headerAction} key={route.id} client={client} state={state} pageID={route.id} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} focusBlock={route.block} />);
   } else if (route.name === "trash") {
-    screen = <Trash client={client} state={state} onOpenPage={openPage} />;
-  } else if (!guest && !ai && wantsHome && !(welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page))) {
+    screen = live("trash", (state) => <Trash client={client} state={state} onOpenPage={openPage} />);
+  } else if (!guest && !ai && wantsHome && !welcomeOpen) {
     // Ohne AI: Home zeigt die Home-Seite (oder lädt, bis sie angelegt ist); AI-Routen (alte Tabs, Links) landen hier.
     screen = homePage
-      ? <PageView splitMenu={headerAction} key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />
-      : state.ready && (homeEmpty || ["error", "offline"].includes(state.status.sync ?? state.status.state))
-        ? <HomePlain state={state} onNewPage={() => void newPage()} onQuickFind={() => setQuickFind(true)} />
+      ? live("page", (state) => <PageView splitMenu={headerAction} key={homePage} client={client} state={state} pageID={homePage} history={paneHistory} onOpenPage={openPage} onNavigate={navigate} />)
+      : ready && (homeEmpty || ["error", "offline"].includes(syncState))
+        ? live("homePlain", (state) => <HomePlain state={state} onNewPage={() => void newPage()} onQuickFind={() => setQuickFind(true)} />)
         : <div className="screen-loading" role="status" aria-label="Loading" />;
   } else if (hidden) {
     // Beta-Gate (BSD-486): ausgeblendete Ansicht – der Effekt oben schreibt gleich auf #home um. Im Gast-Tab auf die
     // geteilte Seite; ist (noch) nichts geteilt, steht das da, mit dem Weg hinaus.
-    screen = guest && state.ready && state.outline && !homePage ? <GuestEmpty /> : <div className="screen-loading" role="status" aria-label="Loading" />;
+    screen = guest && ready && hasOutline && !homePage ? <GuestEmpty /> : <div className="screen-loading" role="status" aria-label="Loading" />;
   } else if (route.name === "chat") {
     screen = <ChatPage client={client} history={history} route={route} />;
   } else if (route.name === "tasks") {
-    screen = <TasksScreen request={route.request} onSetup={navigate} client={client} state={state} onReview={request => navigate({ name: "notifications", request })} onOpenProject={(id) => navigate({ name: "project", id })} />;
+    screen = live("tasks", (state) => <TasksScreen request={route.request} onSetup={navigate} client={client} state={state} onReview={request => navigate({ name: "notifications", request })} onOpenProject={(id) => navigate({ name: "project", id })} />);
   } else if (route.name === "team" && route.tab === "projects") {
-    screen = <Projects client={client} state={state} onNavigate={navigate} />;
+    screen = live("projects", (state) => <Projects client={client} state={state} onNavigate={navigate} />);
   } else if (route.name === "team") {
-    screen = <TeamScreen client={client} state={state} onNavigate={(r) => { if (phone && r.name === "team" && !r.item && !r.plan) history.navigate(r, { replace: true }); else navigate(r); }} planID={route.plan} tabID={route.tab} itemID={route.item} />;
+    screen = live("team", (state) => <TeamScreen client={client} state={state} onNavigate={(r) => { if (phone && r.name === "team" && !r.item && !r.plan) history.navigate(r, { replace: true }); else navigate(r); }} planID={route.plan} tabID={route.tab} itemID={route.item} />);
   } else if (route.name === "mail") {
     screen = <MailScreen client={client} onNavigate={navigate} threadId={route.thread} />;
   } else if (route.name === "calendar") {
     screen = <CalendarScreen client={client} onNavigate={navigate} eventID={route.event} onSettle={settle} />;
   } else if (route.name === "calls") {
-    screen = <CallsScreen key="recordings" initialFilter={route.voice ? "voice" : "meetings"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = live("calls", (state) => <CallsScreen key="recordings" initialFilter={route.voice ? "voice" : "meetings"} client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "call") {
-    screen = <CallScreen key={route.id} client={client} state={state} callID={route.id} viewID={route.view} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = live("call", (state) => <CallScreen key={route.id} client={client} state={state} callID={route.id} viewID={route.view} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "customers") {
-    screen = <CustomersScreen client={client} state={state} view={route.view} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = live("customers", (state) => <CustomersScreen client={client} state={state} view={route.view} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "customer") {
-    screen = <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} tabID={route.tab} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = live("customer", (state) => <CustomerScreen key={route.id} client={client} state={state} recordID={route.id} tabID={route.tab} onSettle={settle} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "connections") {
     screen = <ConnectionsScreen client={client} navigate={navigate} setup={route.setup} />;
   } else if (route.name === "notifications") {
-    screen = <NotificationsScreen request={route.request} showSuggestions={ai && commandVisible("foryou")} client={client} state={state} onNavigate={navigate} />;
+    screen = live("notifications", (state) => <NotificationsScreen request={route.request} showSuggestions={ai && commandVisible("foryou")} client={client} state={state} onNavigate={navigate} />);
   } else if (route.name === "foryou") {
-    screen = <ForYouScreen client={client} state={state} onNavigate={navigate} />;
+    screen = live("forYou", (state) => <ForYouScreen client={client} state={state} onNavigate={navigate} />);
   } else if (route.name === "drive") {
-    screen = <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onLibrary={() => navigate({ name: "library" })} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />;
+    screen = live("drive", (state) => <DriveScreen client={client} state={state} route={route} onNavigate={navigate} onLibrary={() => navigate({ name: "library" })} onConnectGoogle={() => { connectIntent.set("tool:google-drive"); navigate({ name: "connections" }); }} />);
   } else if (route.name === "coding") {
     screen = <CodingScreen />;
   } else if (route.name === "agent") {
-    const detail = <AgentDetailScreen key={route.id} client={client} state={state} runID={route.id} onNavigate={navigate} onOpenPage={openPage} />;
+    const detail = live("agentDetail", (state) => <AgentDetailScreen key={route.id} client={client} state={state} runID={route.id} onNavigate={navigate} onOpenPage={openPage} />);
     screen = route.log ? detail : <RunRoute key={route.id} client={client} runID={route.id} onRow={(id) => history.navigate({ name: "page", id }, { replace: true })}>{detail}</RunRoute>;
   } else if (route.name === "project") {
-    screen = <ProjectDetailScreen key={route.id} client={client} state={state} projectID={route.id} showDetails={appearance.agentDetails} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = live("projectDetail", (state) => <ProjectDetailScreen key={route.id} client={client} state={state} projectID={route.id} showDetails={appearance.agentDetails} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "library") {
-    screen = <Library onNewPage={() => void newPage()} client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />;
+    screen = live("library", (state) => <Library onNewPage={() => void newPage()} client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />);
   } else if (route.name === "graph") {
-    screen = <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />;
+    screen = live("graph", (state) => <Graph client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} />);
   } else if (route.name === "meetings" && commandVisible("calls")) {
     // 13.12.2026: Meeting-Notizen und Calls sind dieselben Meeting-Blöcke – eine Liste unter Calendar statt zwei Stellen.
-    screen = <CallsScreen key="recordings" initialFilter="meetings" client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />;
+    screen = live("calls", (state) => <CallsScreen key="recordings" initialFilter="meetings" client={client} state={state} onNavigate={navigate} onOpenPage={openPage} />);
   } else if (route.name === "meetings") {
-    screen = <Meetings client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} onNewMeeting={() => void newMeeting()} />;
+    screen = live("meetings", (state) => <Meetings client={client} state={state} onOpenPage={openPage} onSwitch={(to) => navigate(to === "customers" ? { name: "customers", view: "pipelines" } : { name: to })} onNewMeeting={() => void newMeeting()} />);
   } else if (route.name === "settings") {
-    screen = <Settings page={route.page} value={appearance} onChange={setAppearance} client={client} state={state} onNavigate={navigate} onClose={() => history.leaveSettings()} />;
-  } else if (welcome && state.ready && state.outline?.nodes[welcome.page] && !state.outline.trash.some((x) => x.id === welcome.page)) {
+    screen = live("settings", (state) => <Settings page={route.page} value={appearance} onChange={setAppearance} client={client} state={state} onNavigate={navigate} onClose={() => history.leaveSettings()} />);
+  } else if (welcome && welcomeOpen) {
     screen = <Welcome client={client} pending={welcome} onOpenPage={openPage} onNavigate={navigate} onImport={() => setImporting("pick")} />;
   } else {
-    screen = <Home entry={route} client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={forHome.newPage} onNewDatabase={forHome.newDatabase} onImport={forHome.importPages} onQuickFind={forHome.quickFind} commands={state.status.state === "readonly" ? NO_COMMANDS : forHome.commands} />;
+    screen = live("home", (state) => <Home entry={route} client={client} showDetails={appearance.agentDetails} state={state} onOpenPage={openPage} onNavigate={navigate} onNewPage={forHome.newPage} onNewDatabase={forHome.newDatabase} onImport={forHome.importPages} onQuickFind={forHome.quickFind} commands={readOnly ? NO_COMMANDS : forHome.commands} />);
   }
     // Ein Seitenkopf für alle Bereiche (13.12.2026): Zurück/Vor und Pfad wie über einer Seite. Seiten und Settings
     // haben ihren eigenen Kopf; die Willkommensseite und Home als Seite auch.
-    const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || (guest && hidden) || !!state.error || (tourOpen && main) || hidden
+    const ownHead = route.name === "page" || route.name === "settings" || (!ai && wantsHome) || (guest && hidden) || !!failure || (tourOpen && main) || hidden
       || (route.name === "home" && !!welcome);
     const head = !ownHead ? <AreaTopbar route={route} history={paneHistory} onNavigate={navigate} splitMenu={headerAction} /> : null;
     // Ort im Bereich als Schritt des Verlaufs (shell/areaView.tsx). Nur die aktive Hälfte wechselt ihn.
@@ -738,8 +731,9 @@ export function App({ client, history }: { client: StoreClient; history: History
   };
 
   return (
-    <div className="shell" data-route={route.name} data-settings={route.name === "settings" && !tourOpen ? "" : undefined} data-phone={phone ? "" : undefined} data-testid="based-root" data-ready={state.ready ? "" : undefined}>
-      {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} state={state} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => {
+    <div className="shell" data-route={route.name} data-settings={route.name === "settings" && !tourOpen ? "" : undefined} data-phone={phone ? "" : undefined} data-testid="based-root" data-ready={ready ? "" : undefined}>
+      <ShellSync client={client} route={route} inboxOn={inboxOn} onNavigate={navigate} />
+      {!phone || route.name === "page" ? <Sidebar split={!!split} client={client} route={route} homePage={homePage} onHome={goHome} onNavigate={navigate} onOpenPage={openPage} onNewPage={newPage} onQuickFind={() => setQuickFind(true)} onCreate={() => {
         const at = phone && document.querySelector("[data-testid=rail-create], [data-testid=sidebar-create]");
         if (at) { window.dispatchEvent(new CustomEvent(PHONE_CREATE, { detail: at })); return; }
         setQuickFind(false);
@@ -747,10 +741,10 @@ export function App({ client, history }: { client: StoreClient; history: History
       }} onImportStatus={() => setImporting("notion")} advanced={appearance.agentDetails} ai={ai} /> : null}
       {!phone ? <AreaColumn /> : null}
       <main className="main" {...dockHandlers(history)}>
-        {!phone ? <TabBar history={history} titles={state.titles} /> : null}
-        {state.ready && state.agents && state.agents.workspaceEvents === undefined ?
+        {!phone ? <TabBar history={history} client={client} /> : null}
+        {outdated ?
           <div role="alert" className="t-desc">An older Based window is managing this workspace. Save your work, close the other Based windows and reload to finish updating.</div> : null}
-        <SyncDenied status={state.status} route={route} onNavigate={navigate} />
+        {live("syncDenied", ({ status }) => <SyncDenied status={status} route={route} onNavigate={navigate} />)}
         <div className={"panes" + (split ? " split" : "")} data-testid={split ? "split" : undefined}>
           {(split ? [split.left, split.right] : [{ id: activeTab, route }]).map((t, i) => {
             const side = i === 0 ? "left" : "right";
@@ -778,19 +772,19 @@ export function App({ client, history }: { client: StoreClient; history: History
         </div>
       </main>
       {phone && !guest ? (
-        <PhoneBar client={client} writable={state.ready && state.status.state !== "readonly" && !isGuest()} history={history} route={route} ai={ai} advanced={appearance.agentDetails}
-          notifications={state.agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
-          create={state.status.state === "readonly" ? undefined : commands} />
+        live("phoneBar", ({ agents }) => <PhoneBar client={client} writable={ready && !readOnly && !isGuest()} history={history} route={route} ai={ai} advanced={appearance.agentDetails}
+          notifications={agents?.notifications} onHome={goHome} onNavigate={navigate} onSearch={() => setQuickFind(true)}
+          create={readOnly ? undefined : commands} />)
       ) : null}
-      {phone && guest ? <NativeGuest route={route} home={homePage} title={(homePage && state.titles.get(homePage)) || ""} onNavigate={navigate} onSearch={() => setQuickFind(true)} /> : null}
-      {!guest ? <PhoneAskSheet client={client} phone={phone} ai={ai} route={route} titles={state.titles} create={state.status.state === "readonly" ? undefined : commands} onNavigate={navigate} /> : null}
-      <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} recover={!phone} onSaved={openPage} />
+      {phone && guest ? live("nativeGuest", ({ titles }) => <NativeGuest route={route} home={homePage} title={(homePage && titles.get(homePage)) || ""} onNavigate={navigate} onSearch={() => setQuickFind(true)} />) : null}
+      {!guest ? <PhoneAskSheet client={client} phone={phone} ai={ai} route={route} create={readOnly ? undefined : commands} onNavigate={navigate} /> : null}
+      <VoiceNote client={client} enabled={ready && !readOnly && !isGuest()} recover={!phone} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
-      <Notice notice={assignmentError ?? state.notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
+      <Notice notice={assignmentError ?? notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />
       <PromptHost />
       {phone && nativeScreens() ? <NativeDialogs /> : null}
-      {state.ready && !isGuest() ? <EventReminders client={client} enabled onOpen={(event) => navigate({ name: "calendar", event: event.id })} /> : null}
-      <ServerChangeDialog client={client} status={state.status} />
+      {ready && !isGuest() ? <EventReminders client={client} enabled onOpen={(event) => navigate({ name: "calendar", event: event.id })} /> : null}
+      {live("serverChange", ({ status }) => <ServerChangeDialog client={client} status={status} />)}
       {captureOpen ? <CaptureDialog client={client} onClose={(id) => { setCaptureOpen(false); if (id) navigate({ name: "notifications" }); }} /> : null}
       <Shown when={palette}>{() => <NewPalette commands={commands} onClose={() => setPalette(false)} />}</Shown>
       {devView ? <DevOverlay /> : null}
@@ -802,17 +796,17 @@ export function App({ client, history }: { client: StoreClient; history: History
       {importing ? <ImportDialog client={client} initial={importing} onClose={() => setImporting(false)} onOpenPage={openPage}
         onImported={welcome ? () => { void client.command({ op: "addWelcomeGuides", parent: welcome.page }).catch(() => undefined); firstRun.done(); } : undefined} /> : null}
       {filingOpen && !isGuest() ? <IdeaFilingHost client={client} /> : null}
-      {pick ? <QuickFind client={client} titles={state.titles} outline={state.outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} /> : null}
-      <Shown when={quickFind}>{() => <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
+      {pick ? live("pick", ({ titles, outline }) => <QuickFind client={client} titles={titles} outline={outline} recent={recent} onOpen={(id) => pick.resolve(id)} onClose={() => pick.resolve(undefined)} />) : null}
+      <Shown when={quickFind}>{() => live("quickFind", (state) => <QuickFind desktop={!phone} places={phone && !guest ? phonePlaces(phoneNavigation({ ai, advanced: appearance.agentDetails }, phoneShortcut.get()).places, homePage, state.titles) : undefined} client={client} titles={state.titles} outline={state.outline} recent={recent} currentPage={route.name === "page" ? { id: route.id, title: state.titles.get(route.id) || "Untitled" } : undefined} onOpen={(id, block) => { setQuickFind(false); navigate({ name: "page", id, ...(block ? { block } : {}) }); }} onClose={() => setQuickFind(false)}
         // Gast-Tab: die Suche findet nur die geteilten Seiten – keine Befehle, keine anderen Dinge des Workspace.
-        {...(guest ? {} : { objects: objectCtx, create: state.status.state === "readonly" ? [] : commands })}
+        {...(guest ? {} : { objects: objectCtx, create: readOnly ? [] : commands })}
         onCommand={(id) => {
           setQuickFind(false);
           const team = parseTeamCommand(id, state.agents);
           if (team) {
             if (team.kind === "watch") navigate({ name: "agent", id: team.runID, log: true });
             else if (team.kind === "run") void client.agents({ op: "runSchedule", id: team.scheduleID }).then(() => navigate({ name: "team" }), () => undefined);
-            else if (team.kind === "hand" && ai && !isGuest() && state.status.state !== "readonly") {
+            else if (team.kind === "hand" && ai && !isGuest() && !readOnly) {
               void client.agents<DelegateResult>({ op: "delegate", to: { agentID: MAIN_AGENT_ID }, text: team.task }).then(result => {
                 if (result.status === "rejected") setAssignmentError({ id: Date.now(), message: result.message });
                 else navigate({ name: "agent", id: result.run.id });
@@ -843,7 +837,7 @@ export function App({ client, history }: { client: StoreClient; history: History
           else if (id === "welcomeTour") welcomeTour.show();
           else if (id === "projects") navigate(navRoute(id));
           else if (id === "chat" || id === "tasks" || id === "team" || id === "calendar" || id === "connections" || id === "drive" || id === "calls" || id === "customers" || id === "mail" || id === "foryou" || id === "notifications" || id === "coding" || id === "graph" || id === "meetings" || id === "library" || id === "trash" || id === "settings") navigate({ name: id });
-        }} />}</Shown>
+        }} />)}</Shown>
     </div>
   );
 }

@@ -3,7 +3,8 @@
 [data-density="compact"] .inbox { padding: var(--space-4) var(--space-4) var(--space-3); }
 .inbox-bar { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .inbox .trash-head .actions { align-items: center; }
-.inbox-panes { flex: 1; min-height: 0; display: flex; }
+/* `--beside`: Platz für die Vorschau neben der Liste (liest NotificationsScreen vor dem Aufklappen). */
+.inbox-panes { flex: 1; min-height: 0; display: flex; --beside: 1; }
 .inbox-panes[data-fresh] :is(.inbox-preview, .pane-divider) { pointer-events: none; }
 
 /* Liste: eine Zeile je Sache. Der Behälter zeichnet keinen Rahmen – die gewählte Zeile zeigt die Position. */
@@ -53,6 +54,7 @@
 
 /* Schmal: Liste und Vorschau wechseln sich ab. */
 @container inbox (max-width: 46rem) {
+  .inbox-panes { --beside: 0; }
   .inbox-list, .inbox-preview { flex: 1; }
   .inbox-list { padding-right: 0; }
   .inbox .pane-divider { display: none; }

@@ -8,6 +8,8 @@ import { objectDirectory } from "../shell/objectDirectory.js";
 import { linkOf, objectOfRoute } from "../shell/objects.js";
 import { beginDock } from "../shell/docking.js";
 import { keyLabel } from "../shell/keyHints.js";
+import { useTitles } from "../shell/shellState.js";
+import type { StoreClient } from "../worker/client.js";
 import { noteDragStart, releasedAsClick } from "../shell/clickSlop.js";
 
 const DRAG_TYPE = "application/x-based-tab";
@@ -77,8 +79,10 @@ export function routeIcon(r: Route): IconName {
   }
 }
 
-export function TabBar({ history, titles }: { history: History; titles: ReadonlyMap<string, string> }) {
+export function TabBar({ history, client }: { history: History; client: Pick<StoreClient, "subscribe" | "getState"> }) {
   const tabs = useSyncExternalStore(history.subscribe, () => history.tabs);
+  // Nur die Titel der offenen Tabs: die Leiste bleibt still, wenn der Sync andere Seiten umbenennt.
+  const titles = useTitles(client, tabs.map((t) => (t.route.name === "page" ? t.route.id : undefined)));
   const active = useSyncExternalStore(history.subscribe, () => history.activeID);
   // Geteilte Ansicht: die beiden Tabs nebeneinander tragen ein Zeichen; ein Knopf am Ende löst sie auf.
   const split = useSyncExternalStore(history.subscribe, () => history.split);

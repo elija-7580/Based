@@ -11,22 +11,31 @@ import { afterPaint } from "@based/ui";
 const PASSES = new Set(["ArrowDown", "ArrowUp", "j", "k", "J", "K", "Home", "End", "Shift", "Meta", "Control", "Alt"]);
 
 /**
+ * `value`, mit `late` aber erst nach dem nächsten Bild: so lange bleibt der vorige Wert. Ohne `late` gilt der neue sofort.
+ * Eine Taste, die etwas auslösen kann (nicht in `PASSES`), holt ihn vorher nach.
+ */
+export function useLate<T>(value: T, late: boolean): T {
+  const [shown, setShown] = useState(value);
+  if (!late && shown !== value) setShown(value);
+  const waiting = late && shown !== value;
+  useEffect(() => (waiting ? afterPaint(() => startTransition(() => setShown(value))) : undefined), [waiting, value]);
+  useLayoutEffect(() => {
+    if (!waiting) return;
+    const settle = (e: KeyboardEvent) => { if (!PASSES.has(e.key)) flushSync(() => setShown(value)); };
+    window.addEventListener("keydown", settle, true);
+    return () => window.removeEventListener("keydown", settle, true);
+  }, [waiting, value]);
+  return waiting ? shown : value;
+}
+
+/**
  * Zeichnet die Vorschau zu `id`. Mit `late` bleibt nach einem Wechsel von `id` ein Bild lang die alte stehen, damit die
  * Liste sofort antwortet; ohne `late` (Klick, Fokus in die Vorschau) wechselt sie im selben Bild. Eine Taste, die in
  * der Vorschau etwas auslösen kann (E, A, Enter …), holt sie vorher nach – sie trifft nie den vorigen Eintrag.
  */
 export function LateDetail({ id, late, children }: { id: string | undefined; late: boolean; children: ReactNode }) {
-  const [shown, setShown] = useState(id);
-  if (!late && shown !== id) setShown(id);
-  const waiting = late && shown !== id;
+  const waiting = useLate(id, late) !== id;
   const drawn = useRef(children);
   useLayoutEffect(() => { if (!waiting) drawn.current = children; });
-  useEffect(() => (waiting ? afterPaint(() => startTransition(() => setShown(id))) : undefined), [waiting, id]);
-  useLayoutEffect(() => {
-    if (!waiting) return;
-    const settle = (e: KeyboardEvent) => { if (!PASSES.has(e.key)) flushSync(() => setShown(id)); };
-    window.addEventListener("keydown", settle, true);
-    return () => window.removeEventListener("keydown", settle, true);
-  }, [waiting, id]);
   return waiting ? drawn.current : children;
 }

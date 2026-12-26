@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type M
 import { useObjectRevision } from "../shell/useObjectRevision.js";
 import { calendarStore } from "../calendar/store.js";
 import { routeToHash, type Route } from "../shell/router.js";
+import { keepSame } from "../shell/shellState.js";
 import type { ShellState, StoreClient } from "../worker/client.js";
 import { RELATION_CHOICES } from "@based/brain/crm/types";
 import type { AddEntryResult, CompanyItem, Created, CustomersOverview, Encounter, LinkResult, PersonItem, PipelineInfo, Tracks } from "../worker/customers.js";
@@ -26,7 +27,7 @@ export function useOverview(client: StoreClient, state: ShellState): { data: Cus
     if (!state.ready) return;
     let live = true;
     setFailed(false);
-    client.customers<CustomersOverview>({ op: "overview" }).then((d) => { if (live) setData(d); }, () => { if (live) setFailed(true); });
+    client.customers<CustomersOverview>({ op: "overview" }).then((d) => { if (live) setData(keepSame(d)); }, () => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [client, state.ready, state.titles, revision, tick]);
   const reload = useCallback(() => setTick((n) => n + 1), []);

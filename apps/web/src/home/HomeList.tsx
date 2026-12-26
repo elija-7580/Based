@@ -4,8 +4,9 @@
 // Startseite: die eine Liste (Elija 11.12.2026). Eine Auswahlliste mit Gruppen nach Zeit; die Liste ist ein einziger
 // Tab-Stopp, die Auswahl wandert mit j/k bzw. ↑/↓ (Home.tsx hört auf die Tasten, auch ohne Fokus in der Liste).
 // Klick wählt aus (Vorschau rechts), Doppelklick öffnet. Zeilen nach docs/design/elements.md („Listenzeile Home“).
+import { sameJSON } from "@based/core";
 import { homeItemTime, type HomeItem, type HomeItemKind, type HomeList as List } from "@based/brain/home";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { StatusCircle, useFirstRows } from "@based/ui";
 import { BasedListRow } from "@based/ui/astryx";
 import { Icon, type IconName } from "../icons.js";
@@ -56,6 +57,30 @@ interface Props {
   onOpen: (item: HomeItem) => void;
 }
 
+interface RowActions { click: (it: HomeItem, e: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }) => void; open: (it: HomeItem) => void }
+interface RowProps { act: { readonly current: RowActions }; it: HomeItem; time: string | undefined; late: boolean; twin: boolean; fresh: boolean; selected: boolean; picked: boolean; cursor: boolean }
+
+/** Die Liste entsteht mit jedem Tick der Uhr neu (jede Sekunde, solange ein Agent arbeitet), meist mit denselben Zeilen. */
+const sameRow = (a: RowProps, b: RowProps) => (Object.keys(b) as (keyof RowProps)[]).every((k) => (k === "it" ? sameJSON(a.it, b.it) : Object.is(a[k], b[k])));
+
+const HomeRow = memo(function HomeRow({ act, it, time, late, twin, fresh, selected, picked, cursor }: RowProps) {
+  const mail = it.key === MAIL_REVIEW;
+  const more = it.kind === "more";
+  // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
+  const failed = it.card?.state === "failed";
+  const detail = failed && it.context !== "Failed" ? ["Failed", it.context].filter(Boolean).join(" · ") : it.context;
+  return (
+    <BasedListRow id={rowID(it.key)} option selected={selected} className="home-row" testID={mail ? "home-review-replies" : more ? "home-more" : "home-row"} title={it.title}
+      {...(mail ? { tabIndex: -1 as const } : {})}
+      icon={it.kind === "due" ? <StatusCircle state="open" size={16} /> : <Icon name={mail ? "mail" : failed ? "stop" : more && it.expanded ? "up" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
+      description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}
+      {...(time ? { meta: time, metaTone: late ? "strong" as const : "muted" as const } : {})}
+      agent={!!it.agent} unread={!!it.unseen}
+      data={{ picked: picked ? "" : undefined, cursor: cursor ? "" : undefined, object: homeObject(it), kind: it.kind, source: twin ? "" : undefined, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
+      onClick={(e) => act.current.click(it, e)} onDoubleClick={(e) => { if (!mail && !more && !e.shiftKey && !e.metaKey && !e.ctrlKey) act.current.open(it); }} />
+  );
+}, sameRow);
+
 export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop, elsewhere, onSelect, onOpen }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState<string>();
@@ -95,6 +120,24 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
   const first = useFirstRows(total, 26, !!selected);
   let left = first;
   const isSelected = (key: string) => key === selected || !!picked?.has(key);
+  const act = useRef<RowActions>(undefined!);
+  act.current = {
+    click: (it, e) => {
+      const mail = it.key === MAIL_REVIEW;
+      if (desktop) ref.current?.focus({ preventScroll: true });
+      // „… more to-dos in pages“ klappt auf, statt eine Vorschau zu öffnen
+      if (it.kind === "more") { onOpen(it); return; }
+      if (onPick && !mail && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+        // Shift-Klick markiert sonst den Text zwischen den beiden Zeilen
+        getSelection()?.removeAllRanges();
+        onPick(it.key, e.shiftKey ? "range" : "toggle");
+        return;
+      }
+      onSelect(it.key);
+      if (mail) onOpen(it);
+    },
+    open: onOpen,
+  };
   return (
     <div ref={ref} className="home-list" data-has-selected={shown.some((g) => g.items.some((it) => isSelected(it.key))) ? "" : undefined} role="listbox" data-list-keys="open beside done" data-arrow-nav="off" tabIndex={0} aria-multiselectable={onPick ? true : undefined} aria-label="Needs your attention" data-testid="home-list"
       onScroll={track} onFocus={track} aria-activedescendant={active ? rowID(active) : undefined}>
@@ -107,35 +150,9 @@ export function HomeList({ list, nowMs, since, selected, picked, onPick, desktop
             <span className="home-group-count">{g.items.filter((it) => it.kind !== "more").length}</span>
           </div>
           {items.map((it) => {
-            const mail = it.key === MAIL_REVIEW;
-            const more = it.kind === "more";
-            const time = mail ? "Review" : homeItemTime(it, nowMs, true);
-            // Gescheiterte Läufe stehen unter „Finished“, sollen aber nicht wie erledigt aussehen.
-            const failed = it.card?.state === "failed";
-            const fresh = it.kind === "finished" && since !== undefined && it.atMs > since;
-            const detail = failed && it.context !== "Failed" ? ["Failed", it.context].filter(Boolean).join(" · ") : it.context;
-            return (
-              <BasedListRow key={it.key} id={rowID(it.key)} option selected={isSelected(it.key)} className="home-row" testID={mail ? "home-review-replies" : more ? "home-more" : "home-row"} title={it.title}
-                {...(mail ? { tabIndex: -1 as const } : {})}
-                icon={it.kind === "due" ? <StatusCircle state="open" size={16} /> : <Icon name={mail ? "mail" : failed ? "stop" : more && it.expanded ? "up" : KIND_ICON[it.kind]} size={16} />} iconTone={failed ? "danger" : it.kind === "approval" || it.kind === "question" ? "ink" : "muted"}
-                description={fresh ? [detail, "Since last visit"].filter(Boolean).join(" · ") : detail}
-                {...(time ? { meta: time, metaTone: g.id === "overdue" ? "strong" as const : "muted" as const } : {})}
-                agent={!!it.agent} unread={!!it.unseen}
-                data={{ picked: picked?.has(it.key) ? "" : undefined, cursor: active === it.key && !selected ? "" : undefined, object: homeObject(it), kind: it.kind, source: it.kind === "due" && twins.has(it.title) ? "" : undefined, failed: failed ? "" : undefined, unseen: it.unseen ? "" : undefined, key: it.key }}
-                onClick={(e) => {
-                  if (desktop) ref.current?.focus({ preventScroll: true });
-                  // „… more to-dos in pages“ klappt auf, statt eine Vorschau zu öffnen
-                  if (more) { onOpen(it); return; }
-                  if (onPick && !mail && (e.shiftKey || e.metaKey || e.ctrlKey)) {
-                    // Shift-Klick markiert sonst den Text zwischen den beiden Zeilen
-                    getSelection()?.removeAllRanges();
-                    onPick(it.key, e.shiftKey ? "range" : "toggle");
-                    return;
-                  }
-                  onSelect(it.key);
-                  if (mail) onOpen(it);
-                }} onDoubleClick={(e) => { if (!mail && !more && !e.shiftKey && !e.metaKey && !e.ctrlKey) onOpen(it); }} />
-            );
+            const time = it.key === MAIL_REVIEW ? "Review" : homeItemTime(it, nowMs, true);
+            return <HomeRow key={it.key} act={act} it={it} time={time} late={g.id === "overdue"} twin={it.kind === "due" && twins.has(it.title)} fresh={it.kind === "finished" && since !== undefined && it.atMs > since}
+              selected={isSelected(it.key)} picked={!!picked?.has(it.key)} cursor={active === it.key && !selected} />;
           })}
         </div> : null;
       })}
