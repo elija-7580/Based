@@ -29,6 +29,7 @@ import com.friedrichulrich.based.model.RowModel
 import com.friedrichulrich.based.model.RunLinkModel
 import com.friedrichulrich.based.model.SearchModel
 import com.friedrichulrich.based.model.Section
+import com.friedrichulrich.based.model.StartModel
 import com.friedrichulrich.based.model.SubtasksModel
 import com.friedrichulrich.based.model.TalkModel
 import com.friedrichulrich.based.model.ThreadModel
@@ -47,7 +48,7 @@ import kotlinx.serialization.json.JsonNull
 
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, talk, start }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable
@@ -105,6 +106,9 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     /** Conversations by id, and what they are linked to by the id under which that arrives. */
     val threads = mutableStateMapOf<String, ThreadModel>()
     val links = mutableStateMapOf<String, ConnectedModel>()
+    /** The first start and its tour, above everything else. The steps stay readable while one slides away. */
+    var start by mutableStateOf<StartModel?>(null); private set
+    val startSteps = mutableStateMapOf<String, StartModel.Step>()
     /** By page. The screens of the lists seen last stay as they were. */
     val lists = mutableStateMapOf<String, ListModel>()
     /** Areas without a screen of their own, by address. */
@@ -147,12 +151,23 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.waiting -> { waiting = read(value); return empty || waiting != null }
             Part.request -> { request = read(value); return empty || request != null }
             Part.ask -> { ask = read(value); return empty || ask != null }
+            Part.start -> {
+                val next = read<StartModel>(value)?.takeIf { model -> model.steps.any { it.id == model.at } }
+                next?.steps?.forEach { startSteps[it.id] = it }
+                start = next
+                return empty || next != null
+            }
         }
         return true
     }
 
     /** A page that loads again starts from nothing: no sheet may stay that nobody answers. */
     fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; dating = null; asked = emptyMap(); gone = emptySet() }
+
+    /** The first start needs no bars and outlives them. Only a page that loads anew ends it. */
+    fun endStart() { start = null }
+    /** Once it is out of sight. */
+    fun forgetStart() { if (start == null) startSteps.clear() }
 
     /** `screen` is a list, a page or a conversation: "list:…", "page:…", "thread:…", "chat:…", "panel:…". */
     fun forget(screen: String) {

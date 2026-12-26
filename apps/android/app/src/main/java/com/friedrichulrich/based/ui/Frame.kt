@@ -153,13 +153,15 @@ private fun TopFade(height: Dp, ground: Color) {
 fun BarsView(shell: Shell, retry: () -> Unit, escape: () -> Unit) = Themed(shell) {
     val bars = shell.bars
     Box(Modifier.fillMaxSize()) {
-        if (!shell.ready || shell.failed != null) { Opening(shell, retry); return@Box }
+        if (!shell.ready || shell.failed != null) { if (shell.failed != null || shell.launch == null) Opening(shell, retry); return@Box }
         if (bars == null) return@Box
-        WayBack(shell, bars, escape)
-        if (!bars.hidden) TopBar(shell, bars)
-        if (hasRow(bars)) BottomRow(shell, bars, Modifier.align(Alignment.BottomCenter))
+        // The first start covers the bars and has a way back of its own.
+        if (shell.store.start == null || bars.covered) WayBack(shell, bars, escape)
+        if (!bars.hidden && !shell.starts) TopBar(shell, bars)
+        if (hasRow(bars) && !shell.starts) BottomRow(shell, bars, Modifier.align(Alignment.BottomCenter))
         Asked(shell)
     }
+    if (shell.failed == null) StartLayer(shell)
     if (bars != null) Sheets(shell)
 }
 

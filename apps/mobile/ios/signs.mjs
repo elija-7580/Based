@@ -109,6 +109,7 @@ const ANDROID = {
   "underline": "=underline", "strikethrough": "=strike",
   "increase.indent": "=indent", "decrease.indent": "=outdent", "arrow.uturn.forward": "M20 12a8 8 0 1 1-2.3-5.6M20 4.5v4h-4",
   "keyboard.chevron.compact.down": "M3 4h18v11H3zM7 8h.01M12 8h.01M17 8h.01M8 11.500h8M9.500 18.500l2.500 2.500 2.500-2.500", "sparkles": "M11 4l1.800 5.200L18 11l-5.200 1.800L11 18l-1.800-5.200L4 11l5.200-1.800zM19 16v5M16.500 18.500h5",
+  "camera": "M3.5 8h4l1.500-2.500h6L16.500 8h4v11h-17zM12 10a3.250 3.250 0 1 0 0 6.500 3.250 3.250 0 0 0 0-6.500z",
   "number": "M9 4L7 20M17 4l-2 16M4.500 9h16M3.500 15h16", "tag": "M4 4h8l8.500 8.500-8 8L4 12zM8 8h.01", "function": "M15 5.500c-.5-1-1.200-1.500-2.200-1.500C9.500 4 10 9 9.500 13s-1 7-4 7M6.500 10h7M15 13l5 6M20 13l-5 6",
 };
 
@@ -210,35 +211,75 @@ ${drawings().map(({ name, w, h, inks }) => `        "${name}" to Drawing(${numbe
 
 /** Handschrift und durchgestrichenes Wort des Einstiegs, dazu das Zeichen, das einmal hereinläuft (components/logoTimeline.ts). */
 const PENS = ["this-device", "a-beta", "no-small-print", "strike"];
-export function start() {
+/** What the first start draws: the words of the pen, and the B with its legs and its walk. */
+function startDrawings() {
   const pens = PENS.map((name) => {
     const svg = read(`apps/web/src/screens/figures/${name}.svg`), [ox, oy, w, h] = /viewBox="([^"]+)"/.exec(svg)[1].split(" ").map(Number), ways = [...svg.matchAll(/<path[^>]*\sd="([^"]+)"/g)];
     if (ways.length !== 1) throw new Error(name + " is more than one stroke");
-    return `        "${name}": Pen(width: ${w}, height: ${h}, line: ${/stroke-width="([^"]+)"/.exec(svg)[1]}, filled: ${/fill="#/.test(svg)}, path: "${plain(ways[0][1], ox, oy)}")`;
+    return { name, width: w, height: h, line: /stroke-width="([^"]+)"/.exec(svg)[1], filled: /fill="#/.test(svg), path: plain(ways[0][1], ox, oy) };
   });
   const logo = read("apps/web/src/components/logoTimeline.ts"), pick = (from, what) => what.exec(logo.slice(logo.indexOf(from)))[1];
   const leg = (name) => {
-    const [x, y, turn, scale] = /translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\) scale\(([-\d.]+)\)/.exec(pick(name + ": {", /shoe: "([^"]+)"/)).slice(1).map(Number), hip = pick(name + ": {", /hip: \[([^\]]+)\]/).split(",").map(Number);
-    return `Leg(path: "${plain(pick(name + ": {", /d: "([^"]+)"/))}", shoe: (x: ${x}, y: ${y}, turn: ${turn}, scale: ${scale}), hip: (x: ${hip[0]}, y: ${hip[1]}))`;
+    const shoe = /translate\(([-\d.]+) ([-\d.]+)\) rotate\(([-\d.]+)\) scale\(([-\d.]+)\)/.exec(pick(name + ": {", /shoe: "([^"]+)"/)).slice(1).map(Number), hip = pick(name + ": {", /hip: \[([^\]]+)\]/).split(",").map(Number);
+    return { path: plain(pick(name + ": {", /d: "([^"]+)"/)), shoe, hip };
   };
   const walk = (key) => pick("export const WALK", new RegExp(`${key}: (-?[\\d.]+)`));
+  return {
+    pens, ink: /stroke="#(\w{6})"/.exec(read("apps/web/src/screens/figures/strike.svg"))[1], body: plain(pick("export const MARK", /body: "([^"]+)"/)), shoe: plain(pick("export const MARK", /\n {2}shoe: "([^"]+)"/)),
+    back: leg("back"), front: leg("front"), legWidth: pick("export const MARK", /legWidth: ([\d.]+)/), shoeEdge: pick("export const MARK", /shoeEdge: ([\d.]+)/),
+    walk: { duration: walk("duration"), steps: walk("steps"), stride: walk("stride"), fade: walk("fade"), back: walk("swingBack"), front: walk("swingFront"), lift: walk("lift") },
+  };
+}
+
+export function start() {
+  const it = startDrawings();
+  const leg = ({ path, shoe: [x, y, turn, scale], hip }) => `Leg(path: "${path}", shoe: (x: ${x}, y: ${y}, turn: ${turn}, scale: ${scale}), hip: (x: ${hip[0]}, y: ${hip[1]}))`;
   return HEAD + `
 /// The words written by hand in the first start, and the B that walks in once (apps/web/src/screens/figures, logoTimeline.ts).
 enum StartPaths {
     struct Pen { let width: Double; let height: Double; let line: Double; let filled: Bool; let path: String }
     struct Leg { let path: String; let shoe: (x: Double, y: Double, turn: Double, scale: Double); let hip: (x: Double, y: Double) }
-    static let ink: UInt32 = 0x${/stroke="#(\w{6})"/.exec(read("apps/web/src/screens/figures/strike.svg"))[1]}
+    static let ink: UInt32 = 0x${it.ink}
     static let pens: [String: Pen] = [
-${pens.join(",\n")}
+${it.pens.map((p) => `        "${p.name}": Pen(width: ${p.width}, height: ${p.height}, line: ${p.line}, filled: ${p.filled}, path: "${p.path}")`).join(",\n")}
     ]
     /// The B in a square of 100.
-    static let body = "${plain(pick("export const MARK", /body: "([^"]+)"/))}"
-    static let shoe = "${plain(pick("export const MARK", /\n {2}shoe: "([^"]+)"/))}"
-    static let back = ${leg("back")}
-    static let front = ${leg("front")}
-    static let legWidth = ${pick("export const MARK", /legWidth: ([\d.]+)/)}, shoeEdge = ${pick("export const MARK", /shoeEdge: ([\d.]+)/)}
+    static let body = "${it.body}"
+    static let shoe = "${it.shoe}"
+    static let back = ${leg(it.back)}
+    static let front = ${leg(it.front)}
+    static let legWidth = ${it.legWidth}, shoeEdge = ${it.shoeEdge}
     /// Milliseconds, whole steps, the width of one, and how far the legs swing.
-    static let walk = (duration: ${walk("duration")}.0, steps: ${walk("steps")}.0, stride: ${walk("stride")}.0, fade: ${walk("fade")}.0, back: ${walk("swingBack")}.0, front: ${walk("swingFront")}.0, lift: ${walk("lift")}.0)
+    static let walk = (${Object.entries(it.walk).map(([key, value]) => `${key}: ${value}.0`).join(", ")})
+}
+`;
+}
+
+export function startKotlin() {
+  const it = startDrawings(), f = (value) => Number(value) + "f";
+  const leg = ({ path, shoe, hip }) => `Leg("${path}", ${[...shoe, ...hip].map(f).join(", ")})`;
+  return HEAD + `package com.friedrichulrich.based.ui
+
+/** The words written by hand in the first start, and the B that walks in once (apps/web/src/screens/figures, logoTimeline.ts). */
+internal object StartPaths {
+    class Pen(val width: Float, val height: Float, val line: Float, val filled: Boolean, val path: String)
+    /** Where the shoe stands, how far it is turned and how large it is, and the point the leg swings around. */
+    class Leg(val path: String, val x: Float, val y: Float, val turn: Float, val scale: Float, val hipX: Float, val hipY: Float)
+    /** Milliseconds, whole steps, the width of one, and how far the legs swing. */
+    object Walk {
+${Object.entries(it.walk).map(([key, value]) => `        const val ${key} = ${f(value)}`).join("\n")}
+    }
+    const val ink = 0x${it.ink}L
+    val pens: Map<String, Pen> = mapOf(
+${it.pens.map((p) => `        "${p.name}" to Pen(${f(p.width)}, ${f(p.height)}, ${f(p.line)}, ${p.filled}, "${p.path}")`).join(",\n")}
+    )
+    /** The B in a square of 100. */
+    const val body = "${it.body}"
+    const val shoe = "${it.shoe}"
+    val back = ${leg(it.back)}
+    val front = ${leg(it.front)}
+    const val legWidth = ${f(it.legWidth)}
+    const val shoeEdge = ${f(it.shoeEdge)}
 }
 `;
 }
@@ -272,6 +313,6 @@ ${logoMarks().map(([, name, d, color, evenodd]) => `        "${name}" to Logo("$
 }
 
 export const FILES = { "apps/mobile/ios/App/Screens/LogoPaths.swift": logos, "apps/mobile/ios/App/Screens/StartPaths.swift": start, "apps/mobile/ios/App/Screens/SignPaths.swift": signs, "apps/mobile/ios/App/Screens/FigurePaths.swift": figures,
-  "apps/android/app/src/main/java/com/friedrichulrich/based/ui/LogoPaths.kt": logosKotlin,
+  "apps/android/app/src/main/java/com/friedrichulrich/based/ui/LogoPaths.kt": logosKotlin, "apps/android/app/src/main/java/com/friedrichulrich/based/ui/StartPaths.kt": startKotlin,
   "apps/android/app/src/main/java/com/friedrichulrich/based/ui/SignPaths.kt": signsKotlin, "apps/android/app/src/main/java/com/friedrichulrich/based/ui/FigurePaths.kt": figuresKotlin };
 if (process.argv[1] === fileURLToPath(import.meta.url)) for (const [path, make] of Object.entries(FILES)) writeFileSync(at(path), make());
