@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  AcpEngine, addCompanyPolicySource, AgentStore, agentsWorkFreely, assess, askedOnce, autoDecide, companyCheck, companyLimitsCli, companyVerdictIn, createToolRequest, PermissionInbox, runApprovedHostRequests, toolCallArguments, checkCompanyPolicy, CodingSessions, COMPANY_GROUPS, companyAgent, companySessionMeta, companyVerdict, DEFAULT_AGENTS,
+  AcpEngine, addCompanyPolicySource, AgentStore, agentsWorkFreely, assess, askedOnce, autoDecide, callRules, companyCall, companyCheck, companyPolicyRecord, COMPANY_POLICY_ID, COMPANY_POLICY_TYPE, putRecord, readCompanyPolicy, companyLimitsCli, companyVerdictIn, createToolRequest, PermissionInbox, runApprovedHostRequests, toolCallArguments, checkCompanyPolicy, CodingSessions, COMPANY_GROUPS, companyAgent, companySessionMeta, companyVerdict, DEFAULT_AGENTS,
   executeTool, Permissions, runPlan, taskSafety, defaultMainAgent,
   type AcpPermissionRequest, type AgentDefinition, type CompanyPolicy, type PermissionMode, type PlanningContext, type ToolHost,
 } from "../src/index.js";
@@ -73,6 +73,29 @@ describe("rules for everyone", () => {
     for (const bad of [{ rules: "allow based.*" }, { rules: "mode free" }, { rules: "hello" }, { rules: '{"permissions":{"allow":["Bash"]}}' }, { groups: { mail: "allow" } }, { groups: { toString: "ask" } }, { mode: "free" }, { v: 2 }, null, []]) {
       expect(checkCompanyPolicy(bad).ok, JSON.stringify(bad)).toBe(false);
     }
+  });
+
+  it("rejects JSON rules that would silently not apply", () => {
+    for (const rules of ['{"permissions":{"deny":"Bash"}}', '{"permissions":[]}', '{"permissions":null}', '{"deni":["Bash"]}', '{"permissions":{"deny":["Bash"],"aks":[]}}']) expect(checkCompanyPolicy({ rules }).ok, rules).toBe(false);
+    expect(checkCompanyPolicy({ rules: '{"permissions":{"deny":["Bash(rm *)"],"ask":["Edit"]}}' }).ok).toBe(true);
+  });
+
+  it("keeps what is readable of stored rules, and asks before changes for the rest", () => {
+    // Bisher gültige Fassungen gelten unverändert weiter, auch mit Feldern, die nie eine Regel waren.
+    for (const p of [{ v: 1 }, { v: 1, askBeforeChanges: true }, { v: 1, groups: { mail: "ask", web: "deny" }, rules: "deny Bash(rm *)" }, { v: 1, rules: '{"permissions":{"deny":["Bash"]},"env":{}}' }]) expect(readCompanyPolicy({ ...p, updatedAt: 5 })).toEqual(p);
+    expect(readCompanyPolicy(undefined)).toBeUndefined();
+    expect(readCompanyPolicy({ v: 2, groups: { mail: "deny", later: "deny" } })).toEqual({ v: 1, askBeforeChanges: true, groups: { mail: "deny" } });
+    expect(readCompanyPolicy({ v: 1, groups: { mail: "block" } })).toEqual({ v: 1, groups: { mail: "deny" } });
+    for (const p of ["x", [], { v: 1, groups: "x" }, { v: 1, rules: 5 }, { v: 1, askBeforeChanges: "yes" }, { v: 1, later: true }, { v: 1, rules: "deny Bash\nforbid Edit" }]) expect(readCompanyPolicy(p), JSON.stringify(p)).toMatchObject({ askBeforeChanges: true });
+    offs.push(addCompanyPolicySource(() => ({ v: 2, groups: null }) as unknown as CompanyPolicy));
+    expect(companyVerdict({ tool: "based.create_page" }, true)?.effect).toBe("ask");
+    // Ein Record in einer neueren oder beschädigten Form ist nicht „keine Regeln“.
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "test" });
+    expect(companyPolicyRecord(store)).toBeUndefined();
+    store.transact("x", (tx) => putRecord(store, tx, COMPANY_POLICY_TYPE, COMPANY_POLICY_ID, "x", { v: 2, groups: { mail: "deny" }, updatedAt: 1 }));
+    expect(companyPolicyRecord(store)).toMatchObject({ v: 2, groups: { mail: "deny" } });
+    store.transact("x", (tx) => tx.update(COMPANY_POLICY_ID, (b) => { b.props = {}; }));
+    expect(companyPolicyRecord(store)).toMatchObject({ askBeforeChanges: true });
   });
 
   it("holds in the one place every tool call of a model passes", async () => {
@@ -221,6 +244,27 @@ describe("no way around the rules", () => {
     expect(companyVerdictIn(store, "move_page", { id: other }, true)).toBeUndefined();
   });
 
+  it("a page next to the target and a record without its page count too", () => {
+    const store = new WorkspaceStore({ persistence: new MemoryPersistence(), node: "test" });
+    const folder = createPage(store, { title: "Plan" }), inner = createPage(store, { title: "Inner", parent: folder }), other = createPage(store, { title: "Other" });
+    store.transact("x", (tx) => tx.put({ kind: "block", data: { id: "loose", type: "text", parent: "b:gone", sk: "a", createdAt: 1, updatedAt: 1 } }));
+    rule({ rules: "deny based.*(path:Private/Plan/**)" });
+    const effect = (input: unknown) => companyVerdictIn(store, "move_page", input, true)?.effect;
+    expect(effect({ id: other, after: inner })).toBe("deny");
+    expect(effect({ id: other, before: inner })).toBe("deny");
+    expect(effect({ id: "loose" })).toBe("deny");
+    // Kennungen von woanders und Zeitangaben sind keine Seiten.
+    expect(effect({ id: "mail-7" })).toBeUndefined();
+    expect(companyCall("mail_list", { before: "2026-12-01" }).pathsUnknown).toBeUndefined();
+  });
+
+  it("a rule for an address holds for every recipient", () => {
+    rule({ rules: "deny based.mail_send(*@blocked.example)" });
+    const effect = (input: unknown) => companyVerdict(companyCall("mail_send", input), true)?.effect;
+    for (const input of [{ to: "a@ok.example", cc: "b@blocked.example" }, { to: "Ann <a@blocked.example>, b@ok.example" }, { to: "a@ok.example", bcc: ["b@blocked.example"] }]) expect(effect(input), JSON.stringify(input)).toBe("deny");
+    expect(effect({ to: "a@ok.example", cc: "b@ok.example" })).toBeUndefined();
+  });
+
   it("Deep Research checks each search and address before it goes out", async () => {
     const out: string[] = [];
     const web = { search: async (q: string) => { out.push(q); return [{ url: "https://blocked.example/a", title: "A", snippet: "" }, { url: "https://ok.example/b", title: "B", snippet: "" }]; }, fetch: async (url: string) => { out.push(url); return { url, title: "B", text: "text" }; } };
@@ -303,6 +347,45 @@ describe("subscription agents", () => {
     expect(args).toEqual(["a.txt", "secret/b.txt", "secret/c.txt"]);
     rule({ rules: "deny Edit(secret/*)" });
     expect(autoDecide(request({ kind: "edit", argument: "a.txt", args }), Permissions.from("", "free")).effect).toBe("deny");
+  });
+
+  it("an allow rule covers a change only when it covers every file of it", () => {
+    const own = Permissions.from("allow Edit(src/**)\nallow Bash(npm *)", "askEdits");
+    const decide = (over: Partial<AcpPermissionRequest>) => autoDecide(request({ kind: "edit", argument: "src/a.ts", ...over }), own).effect;
+    expect(decide({ args: ["src/a.ts", "src/b.ts"] })).toBe("allow");
+    expect(decide({ args: ["src/a.ts", "ci/run.sh"] })).toBe("ask");
+    // Ein Befehl nennt berührte Dateien nur zur Anzeige.
+    expect(decide({ kind: "execute", argument: "npm test", args: ["npm test", "package.json"] })).toBe("allow");
+  });
+
+  it("a rule for a project holds under its name and its id", () => {
+    const projects = [{ id: "p-1", name: "Secret Launch" }], none = new Permissions();
+    for (const pattern of ["Secret*", "p-1"]) {
+      rule({ rules: `deny based.*(${pattern})` });
+      for (const input of [{ project: "secret launch" }, { project_id: "p-1" }, { projectID: "p-1" }]) expect(callRules(none, "assign_task", { task: "Go", ...input }, { projects })).toBe("deny");
+      expect(callRules(none, "update_schedule", { id: "s1" }, { projects, scheduleProjectID: "p-1", paths: new Map() })).toBe("deny");
+      expect(callRules(none, "assign_task", { task: "Go" }, { projects })).toBeUndefined();
+      const ctx: PlanningContext = { projects, examples: [], main: defaultMainAgent(), spentEUR: 0 };
+      expect(taskSafety(ctx).rules!({ id: "a", type: "file_to_project", projectName: "secret launch", note: "x", reason: "", confidence: 1 } as never)?.effect).toBe("deny");
+      offs.pop()!();
+    }
+  });
+
+  it("a connection is known by its own name in chat and runs", () => {
+    const rules = (text: string) => callRules(Permissions.from(text), "mcp__linear__create_issue", { title: "Plan" });
+    expect(["deny mcp__linear__*", "allow mcp__linear__create_issue(Plan)", "ask based.mcp__linear__*", ""].map(rules)).toEqual(["deny", "allow", "ask", undefined]);
+  });
+
+  it("a call whose target can't be read keeps restricting rules, personal ones too", () => {
+    const open = Permissions.from("deny Edit(secret/*)\nask Read(*.env)", "free");
+    const decide = (over: Partial<AcpPermissionRequest>) => autoDecide(request({ kind: "edit", ...over }), open).effect;
+    expect(decide({ argument: undefined })).toBe("deny");
+    expect(decide({ argument: undefined, args: [] })).toBe("deny");
+    expect(decide({ kind: "read", argument: undefined })).toBe("ask");
+    expect(decide({ argument: "a.txt", args: ["a.txt", "secret/b.txt"] })).toBe("deny");
+    expect(decide({ kind: "read", argument: "a.txt", args: ["a.txt", "x.env"] })).toBe("ask");
+    expect(decide({ argument: "a.txt", args: ["a.txt", "b.txt"] })).toBe("allow");
+    expect(autoDecide(request({ kind: "edit", argument: undefined }), Permissions.from("", "free")).effect).toBe("allow");
   });
 
   it("a session closed or overtaken by new rules while it starts never runs", async () => {

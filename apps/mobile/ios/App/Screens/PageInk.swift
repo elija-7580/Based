@@ -48,6 +48,7 @@ final class BlockStyle: NSObject {
         return (look.top ? Self.pad + 5 : own.0, look.bottom ? Self.pad + 5 : own.1)
     }
 
+    static let colors = ["gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red"]
     /// Text and ground of a colour name: "red" or "redBackground".
     static func ink(_ color: String?) -> UIColor? { color.flatMap { $0.hasSuffix("Background") ? nil : Palette.inks[$0] } }
     static func ground(_ color: String?) -> UIColor? { color.flatMap { $0.hasSuffix("Background") ? Palette.grounds[String($0.dropLast(10))] : nil } }

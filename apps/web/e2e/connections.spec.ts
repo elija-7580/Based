@@ -6,7 +6,7 @@ import { expect, test, type Page } from "@playwright/test";
 // Zuständen connected / paused / not connected. Kalender verbinden und der Weg bis zur Startseite stehen in
 // calendar.spec.ts, ein MCP-Server bis in den Chat in mcp.spec.ts; hier: die Liste als Ganzes, die Suche, ein
 // KI-Anbieter, lange Namen, die drei Fenstergrößen in hell und dunkel.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-connections-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-connections-<zustand>-<theme>-<breite>.png.
 
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }];
 const LONG = "Team calendar with a very long name that has to be cut off at the edge of the row instead of pushing the buttons out";
@@ -25,7 +25,7 @@ async function shoot(page: Page, browserName: string, name: string) {
   if (process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium") return;
   await page.mouse.move(0, 0);
   await page.waitForTimeout(400); // Einblendung (180 ms) abwarten
-  await page.screenshot({ path: `../../docs/design/screens/web-connections-${name}.png` });
+  await page.screenshot({ path: `test-results/screens/web-connections-${name}.png` });
 }
 
 async function addCalendar(page: Page, offer: string, url: string) {
@@ -310,7 +310,14 @@ async function fakeNotion(page: Page, live?: (tool:string,args:Record<string,unk
       const msg = JSON.parse(req.postData() ?? "{}") as { id?: number; method: string };
       if (msg.id === undefined) return route.fulfill({ status: 202, headers: cors, body: "" });
       if (msg.method === "initialize") return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "notion-test", version: "1" } } }));
-      if (live && msg.method === "tools/list") return route.fulfill(json({ jsonrpc:"2.0", id:msg.id, result:{ tools:["search","fetch","update-page","create-pages"].map(name=>({name:"notion-"+name,inputSchema:{type:"object"},annotations:{readOnlyHint:["search","fetch"].includes(name)}})) } }));
+      if (live && msg.method === "tools/list") {
+        const tools = ["search", "fetch", "query-data-sources", "update-page", "create-pages"].map(name => ({
+          name: "notion-" + name,
+          inputSchema: { type: "object", properties: name === "query-data-sources" ? { data: { type: "object" } } : {} },
+          annotations: { readOnlyHint: ["search", "fetch", "query-data-sources"].includes(name) },
+        }));
+        return route.fulfill(json({ jsonrpc: "2.0", id: msg.id, result: { tools } }));
+      }
       if (live && msg.method === "tools/call") {
         const {name,arguments:args}=JSON.parse(req.postData()!).params;
         return route.fulfill(json({jsonrpc:"2.0",id:msg.id,result:{content:[{type:"text",text:JSON.stringify(live(name,args))}]}}));
@@ -543,4 +550,72 @@ test("Live Notion through a fake MCP server, Quick Find, a mention and owner rev
   await button("Approve change").click();
   await expect(view.locator("dd")).toContainText("Autumn");
   expect(writes).toBe(2);
+});
+
+test("Live Notion database keeps a refused number editable and requires fresh approval", async ({ page }) => {
+  const database = "44444444-2222-4333-8444-555555555555";
+  const source = "collection://55555555-2222-4333-8444-555555555555";
+  const row = "66666666-2222-4333-8444-555555555555";
+  const schema = { Plant: { type: "title" }, Height: { type: "number" }, Color: { type: "select" } };
+  const state = "<data-source-state>" + JSON.stringify({ schema }) + "</data-source-state>";
+  const properties = { Plant: "Iris", Height: 3, Color: "Blue" };
+  const queries: unknown[] = [];
+  const writes: unknown[] = [];
+  const seen = await fakeNotion(page, (name, args) => {
+    if (name === "notion-search") return { results: [{ id: database, title: "Greenhouse", type: "database" }] };
+    if (name === "notion-fetch" && args.id === database) return {
+      metadata: { type: "database" }, title: "Greenhouse",
+      text: '<database><data-source url="' + source + '">' + state + '</data-source></database>',
+    };
+    if (name === "notion-query-data-sources") {
+      queries.push(args);
+      return { results: [{ id: row, ...properties }] };
+    }
+    if (name === "notion-fetch" && args.id === source) return { text: state };
+    if (name === "notion-fetch" && args.id === row) return {
+      title: "Iris", text: '<page><ancestor-path><parent-data-source url="' + source + '" /></ancestor-path>' +
+        "<properties>" + JSON.stringify(properties) + "</properties><content>Spring growth</content></page>",
+    };
+    if (name === "notion-update-page") {
+      writes.push(args);
+      if (writes.length === 1) return { success: false, error: "validation_error" };
+      Object.assign(properties, args.properties);
+      return { success: true };
+    }
+    throw new Error("Unexpected fake Notion call " + name);
+  });
+  await open(page, "#connections");
+  await page.evaluate(() => { (globalThis as unknown as { __based: Record<string, unknown> }).__based.oauthOpen = async () => "fake-code"; });
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Connect Notion").click();
+  await button("Sign in with Notion").click();
+  await button("Open Notion").click();
+  const view = page.getByTestId("notion-live");
+  await view.getByLabel("Find a page or database").fill("Greenhouse");
+  await button("Greenhouse · Database").click();
+  const table = view.getByRole("table");
+  await expect(table.getByRole("columnheader")).toHaveText(["Page", "Plant", "Height", "Color"]);
+  await expect(table.getByRole("cell")).toHaveText(["Open row", "Iris", "3", "Blue"]);
+  expect(queries).toEqual([{ data: { mode: "rows", data_source_url: source, limit: 25 } }]);
+  await button("Open row").click();
+  await button("Edit Height").click();
+  const field = view.getByLabel("New Height");
+  const values = view.getByRole("region", { name: "Notion changes" }).locator("pre");
+  const update = (Height: number) => ({ page_id: row, command: "update_properties", properties: { Height } });
+  await field.fill("8.5");
+  await button("Review change").click();
+  await expect(values).toHaveText(["3", "8.5"]);
+  expect(writes).toEqual([]);
+  await button("Approve change").click();
+  await expect(view.getByRole("alert")).toContainText("Notion refused");
+  await expect(field).toHaveValue("8.5");
+  await field.fill("4.25");
+  await button("Review change").click();
+  await expect(values).toHaveText(["3", "4.25"]);
+  expect(writes).toEqual([update(8.5)]);
+  await button("Approve change").click();
+  await expect(view.locator("dd").filter({ has: button("Edit Height") })).toContainText("4.25");
+  await expect(button("Edit Color")).toHaveCount(0);
+  expect(writes).toEqual([update(8.5), update(4.25)]);
+  expect(seen.register).toBe(1);
 });

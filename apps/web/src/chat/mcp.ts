@@ -5,7 +5,7 @@
 // (shell/secrets.ts) unter `secretRef`. stdio-Server brauchen die Desktop-Hülle (noch nicht angebunden).
 import type { JSONValue } from "@based/core";
 import { connectionsFor, type AgentData, type Connection, type ConnectionPatch, type NewConnection, type ProjectData, type ToolHost } from "@based/brain";
-import { oauthRefFor } from "@based/brain";
+import { oauthRefFor, secretRefFor, validateConnection } from "@based/brain";
 import { BasedOAuthProvider, GOOGLE_AUTH_PARAMS, httpTransport, McpConnection, McpToolHost, renewSignIn, SignInRequired, type FetchLike, type OAuthRecord, type McpStatus, type StaticClient } from "@based/brain/mcp";
 import { SHARED_SIGN_IN, shareableConnection, sharedAccounts, type DriveAccess, type SharedAccountsClient, type SharedGrant } from "../connections/shared.js";
 import type { SecretStore } from "../shell/secrets.js";
@@ -14,6 +14,7 @@ import { trustedGoogleService } from "../connections/googleWorkspace.js";
 import { allowGoogleMcp, googleAccess } from "../drive/googleAccess.js";
 import { askUser } from "../shell/prompts.js";
 import { secretVault } from "../shell/storage.js";
+import { humanize } from "./steps.js";
 
 /** Was die Laufzeit vom Store-Client braucht (StoreClient; in Tests ein Fake). */
 export interface ConnectionsBackend {
@@ -56,6 +57,10 @@ export class McpRuntime {
   private live = new Map<string, Live>();
   private refreshing: Promise<void> | undefined;
   private again = false;
+  /** Beim Entfernen nicht gelöscht: Geheimnisse hier und Anmeldungen am Server. Jeder Abgleich versucht es wieder. */
+  private readonly leftSecrets = new Set<string>();
+  /** Kennung → Adresse des Servers, auf dem die Anmeldung noch liegt. */
+  private readonly leftShared = new Map<string, string | undefined>();
 
   constructor(
     private readonly backend: ConnectionsBackend,
@@ -112,9 +117,20 @@ export class McpRuntime {
 
   private async doRefresh() {
     const list = await this.backend.agents<Connection[]>({ op: "connections" });
+    // Was entfernt, pausiert oder enger freigegeben wurde, gilt sofort, nicht erst nach der Antwort des Servers.
+    const now = new Map(list.map((c) => [c.id, c]));
+    if (this.state.connections.some((c) => JSON.stringify(now.get(c.id)?.data) !== JSON.stringify(c.data))) this.set({ connections: this.state.connections.flatMap((c) => now.get(c.id) ?? []) });
+    // Eine Verbindung, die wieder da ist (von einem anderen Gerät, aus einer Sicherung), behält ihre Anmeldung.
+    const used = new Set(list.flatMap((c) => [c.data.secretRef, oauthRefFor(c.id)]));
+    for (const ref of this.leftSecrets) if (!used.has(ref)) await this.secrets().setSecret(ref, undefined).then(() => this.leftSecrets.delete(ref), () => undefined);
     // Was am Server liegt, einmal abwarten, aber nie lange: ohne Netz gilt der letzte Stand.
-    if (this.shared) await Promise.race([this.shared.refresh(), new Promise((r) => setTimeout(r, 3000))]);
+    if (this.shared) await Promise.race([this.shared.refresh().catch(() => undefined), new Promise((r) => setTimeout(r, 3000))]);
     const server = this.shared?.getState();
+    for (const [id, from] of this.leftShared) {
+      if (now.has(id) || this.shared!.url() !== from) continue;
+      if (!server?.connections.some((x) => x.id === id)) { if (server?.available) this.leftShared.delete(id); }
+      else void this.shared!.removeConnection(id).then(() => this.leftShared.delete(id), () => undefined);
+    }
     const status: Record<string, ConnectionStatus> = {};
     const keep = new Set<string>();
     for (const c of list) {
@@ -315,7 +331,8 @@ export class McpRuntime {
         const denied = { text: drive ? "Drive access changed." : "Connection access changed.", isError: true };
         const valid = () => !signal?.aborted && this.live.get(id) === live && permitted().some(c => c.id === id);
         if (!valid() || barred(name)) return denied;
-        if (drive && tools.isWrite(name) && !await askUser((tools.origin(name)?.tool ?? name) + "\n" + JSON.stringify(input, null, 2),
+        const { connection, tool } = tools.origin(name) ?? { connection: "Google Drive", tool: name };
+        if (drive && tools.isWrite(name) && !await askUser(driveQuestion(connection, tool, input),
           { title: "Allow this Google Drive change?", okLabel: "Allow change" })) return { text: "Cancelled.", isError: true };
         // Während die Frage offen war, kann der Zugriff enger geworden sein.
         if (!valid() || barred(name)) return denied;
@@ -344,8 +361,17 @@ export class McpRuntime {
     const secret = ref ? await this.secrets().getSecret(ref) : undefined;
     if (ref && !secret) throw new Error(c.data.auth === "oauth" ? "Sign in on this device first." : "Enter the token first.");
     // Beim erneuten Anmelden bleibt, was am Server schon eingestellt ist.
-    await this.shared.putConnection(c.id, c.data.url, await this.grant(c, secret), this.serverDrive(c.id) ? undefined : drive?.mode);
-    if (ref) await this.secrets().setSecret(ref, undefined);
+    const access = this.serverDrive(c.id) ? undefined : drive?.mode;
+    await this.shared.putConnection(c.id, c.data.url, await this.grant(c, secret), access);
+    if (ref) {
+      // Inzwischen neu angemeldet oder ein neues Token: Das neue zieht um, bevor es hier gelöscht wird.
+      let sent = secret, latest = await this.secrets().getSecret(ref);
+      for (; latest && latest !== sent; latest = await this.secrets().getSecret(ref)) {
+        await this.shared.putConnection(c.id, c.data.url, await this.grant(c, latest), access);
+        sent = latest;
+      }
+      await this.secrets().setSecret(ref, undefined);
+    }
     await this.refresh();
   }
 
@@ -371,7 +397,13 @@ export class McpRuntime {
         await this.backend.agents({ op: "removeConnection", id: c.id });
         throw e;
       }
-    } else if (secret && c.data.secretRef) await this.secrets().setSecret(c.data.secretRef, secret);
+    } else if (secret && c.data.secretRef) {
+      try { await this.secrets().setSecret(c.data.secretRef, secret); }
+      catch (e) {
+        await this.backend.agents({ op: "removeConnection", id: c.id });
+        throw e;
+      }
+    }
     await this.refresh();
     return c;
   }
@@ -383,6 +415,11 @@ export class McpRuntime {
     const moved = patch.url !== undefined && patch.url !== before?.data.url;
     if (remote && (withToken || moved)) {
       if (moved && !withToken && remote.auth !== "none") throw new Error("Enter the token again. Based does not send a saved token to another address.");
+      // Erst prüfen, was der Record annimmt: Danach kennt der Server die alte Adresse und ihr Token nicht mehr.
+      const problem = validateConnection({ name: patch.name ?? before.name, transport: before.data.transport, url: patch.url ?? before.data.url });
+      if (problem) throw new Error(problem);
+      // Nimmt der Arbeitsbereich gerade nichts an, scheitert schon dieser leere Schritt; er ändert nichts.
+      await this.backend.agents({ op: "updateConnection", id, patch: {} });
       await this.shared!.putConnection(id, patch.url ?? remote.url, withToken ? { auth: "token", token: token.trim(), headerName: before.data.headerName } : { auth: "none" });
       await this.backend.agents({ op: "updateConnection", id, patch: withToken ? { ...patch, withSecret: true } : patch });
       return this.refresh();
@@ -391,8 +428,21 @@ export class McpRuntime {
       if (before.data.secretRef && !withToken) throw new Error("Enter the token again. Based does not send a saved token to another address.");
       return this.move(before, patch, token?.trim());
     }
-    const c = await this.backend.agents<Connection | undefined>({ op: "updateConnection", id, patch: withToken ? { ...patch, withSecret: true } : patch });
-    if (withToken && c?.data.secretRef) await this.secrets().setSecret(c.data.secretRef, token.trim());
+    // Erst das Token, dann der Record: Scheitert eines, bleibt die Verbindung, wie sie war.
+    const ref = secretRefFor(id);
+    const old = withToken && before ? await this.secrets().getSecret(ref) : undefined;
+    const staged = withToken && before ? token.trim() : undefined;
+    // Nur das eigene Token geht zurück, nie ein neueres, das inzwischen gespeichert wurde.
+    const back = async (value: string | undefined) => { if (staged && await this.secrets().getSecret(ref) === staged) await this.secrets().setSecret(ref, value); };
+    if (staged) await this.secrets().setSecret(ref, staged);
+    let c: Connection | undefined;
+    try { c = await this.backend.agents<Connection | undefined>({ op: "updateConnection", id, patch: withToken ? { ...patch, withSecret: true } : patch }); }
+    catch (e) {
+      await back(old);
+      throw e;
+    }
+    // Inzwischen entfernt: Von ihr bleibt auch kein Token hier.
+    if (!c) await back(undefined);
     await this.refresh();
   }
 
@@ -416,11 +466,14 @@ export class McpRuntime {
   async remove(id: string): Promise<void> {
     const c = this.state.connections.find((x) => x.id === id);
     await this.backend.agents({ op: "removeConnection", id });
-    if (c?.data.secretRef) await this.secrets().setSecret(c.data.secretRef, undefined);
-    if (c?.data.auth === "oauth") await this.secrets().setSecret(oauthRefFor(c.id), undefined);
-    // Ohne Verbindung zum Server vergisst er die Anmeldung von selbst, sobald er den Record nicht mehr sieht.
-    if (this.shared?.getState().connections.some((x) => x.id === id)) await this.shared.removeConnection(id).catch(() => undefined);
+    const refs = [c?.data.secretRef, c?.data.auth === "oauth" ? oauthRefFor(id) : undefined].filter((r) => r !== undefined);
+    // Was sich hier nicht löschen lässt, hält das Trennen nicht auf.
+    for (const ref of refs) await this.secrets().setSecret(ref, undefined).catch(() => this.leftSecrets.add(ref));
+    const from = this.shared?.url();
+    // Erreicht das den Server nicht, versucht es jeder Abgleich wieder; nach einer Woche ohne Record vergisst er die Anmeldung selbst.
+    if (this.shared?.getState().connections.some((x) => x.id === id)) await this.shared.removeConnection(id).catch(() => this.leftShared.set(id, from));
     await this.refresh();
+    if (refs.some((ref) => this.leftSecrets.has(ref))) throw new Error(`${c!.name} is removed, but its saved sign-in could not be deleted from this device yet. Based tries again while it is open.`);
   }
 
   /** One refresh opens every newly authorized transport. Wait only for the selected services. */
@@ -452,6 +505,14 @@ export class McpRuntime {
     for (const l of this.live.values()) await l.conn.close();
     this.live.clear();
   }
+}
+
+/** Was sich in Drive ändern würde, zum Lesen: jede Angabe in ihrer eigenen Zeile, keine ausgelassen. Weitere Zeilen eines Werts sind eingerückt (mit festen Leerzeichen: der Dialog fasst andere zusammen). */
+function driveQuestion(connection: string, tool: string, input: JSONValue): string {
+  const text = (v: JSONValue) => (typeof v === "string" ? v : JSON.stringify(v, null, 2)).replace(/\r\n?|[\u2028\u2029]/g, "\n").replace(/\n/g, "\n\u00a0\u00a0\u00a0\u00a0");
+  const words = (s: string) => humanize(s.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase());
+  const given = input && typeof input === "object" && !Array.isArray(input) ? Object.entries(input).map(([k, v]) => `${words(k).replace(/\s+/g, " ")}: ${text(v)}`) : [text(input)];
+  return [`${words(tool)} in “${connection}”`, ...given].join("\n");
 }
 
 /** Kurzer, nicht umkehrbarer Fingerabdruck (nur zum Erkennen eines geänderten Tokens im Speicher). */

@@ -38,7 +38,7 @@ import { CalDavAccounts, caldavFiles, registerCalDavRoutes, type CalDavAccountsO
 import { SharedAccounts, sharedAccountFiles } from "./shared-accounts.js";
 import { approvedKDriveTools, kDrivePermits, kDriveTools } from "./kdrive-tools.js";
 import { registerSharedAccounts } from "./shared-routes.js";
-import { runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
+import { RunRules, runScope, scopeRefusal, SharedConnectionTools, type ConnectionScope } from "./shared-tools.js";
 import { registerAccountRoutes } from "./accounts-routes.js";
 import { mailTriage } from "./mail/triage.js";
 import { MailRoutines } from "./mail/routines.js";
@@ -320,7 +320,9 @@ export function createApp(opts: AppOptions): App {
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
-  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, knownToken: (t) => share.principal(t) !== undefined, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+  sync.beforePush = (records) => collab.settle(records);
+  sync.isLive = (id, node) => collab.isLive(id, node);
 
   const persistentDb = typeof opts.db === "string" && opts.db !== ":memory:";
   const temporaryAssets = !opts.assetsDir && !persistentDb;
@@ -350,6 +352,7 @@ export function createApp(opts: AppOptions): App {
     if (booking.api?.list().configured) on.push(bookingTools);
     return on.length ? combineToolHosts(...on) : undefined;
   };
+  const runRules = new RunRules(sync.store);
   // Läufe und Chats über ein Abo holen ihre Werkzeuge hier; sie sollen dasselbe können wie Läufe über einen API-Schlüssel.
   const planTools = async (runID: string | null, scope: () => ConnectionScope | undefined): Promise<ToolHost | undefined> => {
     const on = [sharedCalendars, kDriveTools(shared, kDrivePermits(shared, scope)), ...(runID ? [github.tools, await runFolders?.host(runID)] : [])].filter((h) => h?.specs.length) as ToolHost[];
@@ -476,7 +479,11 @@ export function createApp(opts: AppOptions): App {
   /** Kennung des Serverstarts, nur auf Wunsch (`boot=1`): ältere Clients bekommen dieselbe Antwort wie immer. */
   const bootFor = (url: URL) => sync.boot && url.searchParams.get("boot") === "1" ? { boot: sync.boot } : {};
   router.add("GET", "/sync/v2/pull", ({ url, caller, req }) =>
-    handle(() => (sameProtocol(req), ({ status: 200, jsonText: pageJSON(share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined), bootFor(url)) }))), { access: "shared" });
+    handle(() => {
+      sameProtocol(req);
+      const page = share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined);
+      return { status: 200, jsonText: pageJSON(page, { ...sync.lineageOf(page.records), ...bootFor(url) }) };
+    }), { access: "shared" });
   router.add("POST", "/sync/v2/push", ({ url, body, caller, req }) =>
     handle(() => {
       sameProtocol(req);
@@ -922,7 +929,8 @@ export function createApp(opts: AppOptions): App {
       if (device && !app) return error("Access revoked", 401);
       const access: McpServerOptions = {
         assets, toolList: mcpToolList(url.searchParams.get("tools")), extra,
-        refuse: (name, write) => scope && scoped(name) ? scopeRefusal(scope(), name, write) : undefined,
+        refuse: (name, asks, args) => scope && scoped(name) ? scopeRefusal(sync.store, scope(), name, asks, args) : run ? runRules.refusal(run, name, asks, args) : undefined,
+        ...(run ? { askRoutine: () => runRules.askRoutine(run), onResult: (name: string, output: string) => runRules.note(run, name, output), within: (name: string, output: string) => runRules.pass(run, name, output) } : {}),
         ...(session && opts.coding ? { placeholders: () => opts.coding!.placeholders(session) } : {}),
         commands: caller?.kind === "mcp" ? devices.commands(caller.device) : undefined,
         appActor: app ? { kind: "agent", name: app.name + " · " + app.id } : undefined,

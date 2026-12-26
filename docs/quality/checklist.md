@@ -11,7 +11,8 @@ interfaces feel better“) stehen im Entwicklungslog unter „Recherche und Plan
 
 1. Jeden berührten Screen im Browser öffnen (Playwright), hell und dunkel, in 1280 × 820 (Startfenster),
    900 × 600 (kleinstes Desktop-Fenster) und 1728 × 1000.
-2. Jeden Screen in seinen Zuständen ansehen (Abschnitt 2), Bildschirmfotos nach `docs/design/screens/`.
+2. Jeden Screen in seinen Zuständen ansehen (Abschnitt 2). Bilder der Tests liegen in `apps/web/test-results/screens/`,
+   die ausgewählten kommen nach `docs/design/screens/` (Regeln dort im README).
 3. Die Fotos wirklich ansehen. Ein Test, der grün ist, sagt nichts darüber, ob es gut aussieht.
 4. Was nicht stimmt und nicht zum Eintrag gehört: eigener Backlog-Eintrag, Typ „UX/Polish“, Aufwand S,
    mit Foto oder genauer Stelle. Nicht still liegen lassen.

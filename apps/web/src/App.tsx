@@ -25,7 +25,7 @@ import { ShortcutHud } from "./components/ShortcutHud.js";
 import { ShortcutSheet } from "./components/ShortcutSheet.js";
 import { focusRenderedRoute, installArrowNav } from "./shell/arrowNav.js";
 import { COMMAND_EVENT, installCommands } from "./shell/commands.js";
-import { bringToFront, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./desktop.js";
+import { bringToFront, hasAddressBar, isPageWindow, isTauri, REPORT_PROBLEM_EVENT } from "./desktop.js";
 import { meetingHost } from "./editorSlot.js";
 import { startMeetingDetection } from "./meeting/detect.js";
 import { startReport } from "./shell/reportUI.js";
@@ -44,8 +44,8 @@ import { KEY_AREA } from "./shell/keymap.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
 import { registerContextItems } from "@based/ui/native";
-import { objectAt, objectFromLink, objectMenu, routeOfObject, setObjectContext, type ObjectContext } from "./shell/objects.js";
-import { CopyNote, copyWithNote } from "./components/CopyNote.js";
+import { linkOf, objectAt, objectFromLink, objectMenu, objectOfRoute, routeOfObject, setObjectContext, type ObjectContext } from "./shell/objects.js";
+import { CopyNote, copyNote, copyWithNote } from "./components/CopyNote.js";
 import { onOpenLinks } from "./shell/openLinks.js";
 import { shortcutLabel } from "@based/ui";
 import { featureVisible } from "./shell/beta.js";
@@ -68,7 +68,7 @@ import { installGoKeys, type GoAction } from "./shell/goKeys.js";
 import { installActionKeys, openAreaSearch } from "./shell/actionKeys.js";
 import { installNewTabIntent, wantsNewTab, wantsSplit } from "./shell/newTabIntent.js";
 import { cycleRegion, toggleSidebarFocus } from "./shell/regions.js";
-import { FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
+import { browserOwnsShortcut, FIND_EVENT, matchShortcut, menuOwnsShortcut, parentPage } from "./shell/shortcuts.js";
 import { sameRoute, type History, type PaneHistory, type Navigate, type Route } from "./shell/router.js";
 import { firstRun, welcomeTour } from "./shell/firstRun.js";
 import { ideaFiling } from "./capture/filingOpen.js";
@@ -513,6 +513,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       if (!a || !guestAllowsShortcut(a.kind)) return;
       // BSD-310: ⌘W in der Desktop-App ans Menü durchlassen (kein preventDefault), sonst kommt „Close Tab“ nie an.
       if (menuOwnsShortcut(a, isTauri())) return;
+      if (browserOwnsShortcut(a, hasAddressBar())) return;
       if (a.kind === "find" || a.kind === "findStep") {
         // BSD-206: auf Seiten hört die Seite selbst zu (PageView); in einem Bereich ist es seine Suche, wie „/“.
         if (history.route.name !== "page") { if (a.kind === "find" && !e.defaultPrevented && openAreaSearch()) e.preventDefault(); return; }
@@ -559,6 +560,14 @@ export function App({ client, history }: { client: StoreClient; history: History
             requestAnimationFrame(() => requestAnimationFrame(() => toggleSidebarFocus(document)));
           }
           break;
+        case "copyLink": {
+          // Die Zeile mit dem Fokus, sonst was offen ist. Der Link gibt nichts frei: öffnen kann ihn, wer den Workspace hat, auch eine KI-App über MCP (`open_link`).
+          const at = document.activeElement;
+          const ref = (isTextTarget(at) ? undefined : objectAt(at)?.ref) ?? objectOfRoute(history.route);
+          if (ref) void copyWithNote(linkOf({ type: ref.type, id: ref.id }));
+          else copyNote("Open a page or choose an item to copy its link.");
+          break;
+        }
         case "openParent": {
           const r = history.route;
           if (r.name !== "page") break;

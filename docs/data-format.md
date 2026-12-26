@@ -84,7 +84,7 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 | Ort der Daten am Mac | OPFS im Datenbereich der App (`~/Library/WebKit/<Kennung>/`); natives SQLite geplant | Umzug der Datei, kein Formatwechsel |
 | Sync-Protokoll | 2 (alt) bzw. 3 (Spalten als Records); 4 geplant | Server und App melden „Update nötig“ statt Daten zu mischen |
 | Based-Archiv | Version 2, fest | – |
-| Import-Kennungen (Notion-ID → Record-ID, Fingerabdruck) | fest; derselbe Notion-Export aktualisiert statt zu verdoppeln | nicht ändern, sonst verdoppelt ein erneuter Import |
+| Import-Kennungen (Notion-ID → Record-ID, Fingerabdruck) | fest; derselbe Notion-Export aktualisiert statt zu verdoppeln. Seit 26. 12. 2026 zusätzlich Merkfelder an Datenbanken und Ansichten (unten) | nicht ändern, sonst verdoppelt ein erneuter Import |
 
 ## Grundsatz: keine Datei wird als Ganzes umgeschrieben (Elija, 18. 11. 2026)
 
@@ -158,6 +158,7 @@ Bisher war ein Datum ohne Uhrzeit nur ein Zeitpunkt: Mitternacht in der Zeitzone
 - Ein `calendarEvent` ist ein synchronisierter Record mit Formatversion 1. `startMs` und `endMs` sind Unix-Millisekunden mit exklusivem Ende. Der Datensatz enthält Titel, Ort, Ganztagsmerkmal, eine Revision und optional `taskID` für eine Aufgabenzeile. Den offenen Editor gegen die inzwischen geladene Revision prüfen. Gleichzeitige Änderungen zweier noch getrennter Geräte unterliegen anschließend dem normalen Merge der Workspace-Records.
 - Optional enthält der Termin Notizen (`notes`), einen HTTP- oder HTTPS-Link (`url`), die IANA-Zeitzone (`zone`) und die Verfügbarkeit (`free`). Nur `free: true` gibt den Zeitraum für Buchungen frei. Bei neuen ganztägigen Terminen bestimmen `day` und `endDay` die Kalendertage in der jeweiligen Anzeigezone. Das Ende ist exklusiv. Ältere Einträge behalten ihre gespeicherten Zeiten bis zur nächsten Bearbeitung.
 - Eigene Erinnerung (23. 12. 2026): optional trägt der Termin `remind`, ganze Minuten vor dem Beginn (0 bis 40 320), `-1` heißt keine Erinnerung. Fehlt das Feld, gilt die Einstellung des Geräts (`based.calendar.remind`, steht nicht im Workspace). Das Feld wird nur geschrieben, wenn jemand im Termin eine eigene Zeit wählt; „Default“ nimmt es wieder weg. Bestehende Termine werden nicht umgeschrieben, ältere Apps lassen das Feld stehen und erinnern nach ihrer Geräte-Einstellung. Ein bearbeiteter Einzeltermin einer Serie (`exceptions`) kann seinen eigenen Wert tragen. Verbundene Kalender (CalDAV) bekommen das Feld nicht.
+- Herkunft (26. 12. 2026): optional trägt der Termin `outside: true`, wenn ihn jemand anderes geschrieben hat (Buchung über einen Link, importierte Kalenderdatei). Das Feld entsteht nur beim Anlegen und bleibt beim Bearbeiten stehen. Agenten behandeln solche Termine als fremden Text. Bestehende Termine werden nicht umgeschrieben: ältere Buchungen erkennt Based am Titel („… · Name (Adresse)“), ältere Importe gelten weiter als eigene. Ältere Apps lassen das Feld stehen.
 - Eine Serie bleibt ein Record. `recurrence.frequency` ist `daily`, `weekly`, `monthly` oder `yearly`. Das Intervall beträgt 1 bis 999. Für Wochenserien kann `weekdays` mehrere Wochentage enthalten (Sonntag = 0, Wochenbeginn Montag). `until` schließt den letzten lokalen Kalendertag ein. Serien behalten ihre lokale Startzeit beim Wechsel der Sommerzeit. Monate ohne passenden Tag werden übersprungen.
 - In `exceptions` verweist das ursprüngliche Startdatum im Format `YYYY-MM-DD` auf den bearbeiteten Einzeltermin oder auf `null` bei einer Absage. Ein verschobener Einzeltermin behält diese Kennung. Änderungen benötigen die aktuelle Revision und einen Geltungsbereich (`occurrence` oder `series`). Eine neue Regel darf bearbeitete Einzelfälle nicht verwerfen. Ältere Clients verstehen nur den Ausgangstermin und sollten Serien nicht bearbeiten.
 - Die Kalenderwahl zur Anzeige gehört dem Gerät. Ausgeblendete Ereignisse zählen bei der Verfügbarkeitsplanung weiterhin. Beim ICS-Export der sichtbaren Woche bleiben interne Referenzen, Teilnehmer und Alarme im Arbeitsbereich.
@@ -238,6 +239,8 @@ Der Zeitstempel `server_capture_voice.since` erlaubt Änderungen der Sprachregel
 
 `agentRun.props.run` kann außerdem `retryAt: number` (Swift-Sekunden, frühester Beginn des nächsten Versuchs, nur solange `status` „queued“ ist) und `autoRetries: number` (automatische Versuche seit dem letzten Start von Hand) enthalten. Ältere Versionen kennen `retryAt` nicht und beginnen den Lauf sofort, das ist unschädlich. Keine Migration.
 
+`agentRun.props.run` und `agentPlan.props.plan` können `foreign: true` tragen (26. 12. 2026): der Lauf hat Text gelesen, den andere geschrieben haben, oder stammt von so einem Lauf. Agenten fragen dann vor Webabrufen und neuen Routinen. Das Feld wird nur gesetzt, nie zurückgenommen. Fehlt es, gilt wie bisher, was der Lauf selbst liest. Ältere Versionen lassen es stehen. Keine Migration.
+
 ### Schreibziele von Agenten (18.12.2026)
 
 `agentProfile.props.agent.writeScope` ist optional. Form `{pages: string[], databases: {id: string, resultPropertyID?: string}[]}`. Kennungen sind exakt und vererben sich nicht auf Unterseiten. Ohne Eintrag bleibt die Ergebnisrückgabe für zugewiesene Tracker-Aufgaben bestehen. Zwei leere Listen erteilen keine Schreibziele. Nur ein leeres Textfeld der zugewiesenen Zeile darf die Antwort aufnehmen. Der Ergebnisblock verwendet die vorhandene Autorentabelle aus BSD-522. Keine Umschreibung alter Einträge.
@@ -249,6 +252,51 @@ Optionaler Blocktyp `pageComment` unter `w` mit `props.pageComment = {v:1,pageID
 ### Hybridimport · ursprüngliche Formelwerte
 
 Das optionale Zusatzfeld `notionFormulaValues` am importierten Zeilenblock ordnet der stabilen Based-Eigenschaftskennung das damalige Ergebnisobjekt von Notion zu. Es ist eine Momentaufnahme für den Vergleich. Die Auswertung einer lebenden Formel bleibt unverändert. Nur neu importierte und ohnehin aktualisierte Zeilen erhalten das Feld. Bestehende Kennungen und Fingerabdrücke bleiben kompatibel.
+
+### Hybridimport · Herkunftsseite der Blöcke
+
+Optionales Zusatzfeld `notionPage`: die Kennung der Seite, auf der der Import einen Block eingesetzt hat. Zuerst nur am Block
+einer verknüpften Datenbank, seit 26.12.2026 an jedem Block, den der Hybridimport aus dem Inhalt einer Seite schreibt. Es
+ändert sich nicht, wenn jemand den Block verschiebt, und zählt nicht zum Fingerabdruck. Der nächste Import erkennt daran, ob
+Based oder Notion einen Block auf eine andere Seite verschoben hat; in Based verschobene bleiben stehen. Blöcke ohne das Feld
+(frühere Importe) bleiben gültig, nichts wird nachgetragen. Die Zeiten importierter Blöcke (`createdAt`, `updatedAt`) sind wie
+bisher die aus Notion, bei Blöcken aus dem HTML-Export die der Seite; für die Synchronisierung zählt allein der Stempel.
+
+### Erneuter Import · Merkfelder an Datenbanken und Ansichten (26.12.2026)
+
+Drei optionale Zusatzfelder, geschrieben von `commitImport` (HTML, Markdown mit Notion-Kennungen, API, Hybrid) nur an Records,
+die der Import ohnehin schreibt. Keine Migration, keine geänderten Kennungen, kein vorhandenes Feld ändert seine Bedeutung.
+Code: `packages/core/src/interop/reimport-merge.ts`, Tests: `packages/core/test/reimport-local-changes.test.ts`.
+
+| Feld | an | Inhalt |
+|---|---|---|
+| `importedSchema` | Datenbank (bei Spalten als Records: am Kern) | Titel, Beschreibung, Sperre und `properties`, wie die Quelle sie beim letzten Import nannte; in Based gelöschte Spalten bleiben darin stehen, auch wenn die Quelle sie gerade nicht nennt |
+| `importFingerprint` | Ansicht | Hash ihres Inhalts nach dem Import, ohne Zeiten, Stempel und `sortKey` (gleicher Name wie am Block, eigene Berechnung) |
+| `importViews` | Block der Datenbank | `ids`: `viewIDs` der Quelle; `sortKeys`: Ansicht → Sortierschlüssel der Quelle, auch für Widgets und für in Based gelöschte Ansichten |
+
+- **Based gewinnt:** Weicht ein Feld einer Spalte vom gemerkten Stand ab, bleibt es (Name, Typ, Formel, Relation, Optionen
+  einzeln); die übrigen Felder folgen der Quelle. Eine geänderte Ansicht bleibt als Ganzes, ein Dashboard auch dann, wenn eines
+  seiner Widgets geändert ist. Eigene Spalten, Optionen und Ansichten bleiben, gelöschte kommen nicht zurück, die eigene
+  Reihenfolge bleibt. `nextUniqueID` sinkt nie.
+- **Verschwundenes geht nur unverändert** und nur, wenn keine in Based geänderte Zeile und keine eigene Ansicht es braucht.
+- **Records ohne die Felder** (frühere Importe, oder eine App hat sie fallen lassen): Spalten und Ansichten, die nur Based
+  kennt, bleiben, bei Unterschieden gilt die Fassung in Based. Einzige Ausnahme ist der Typ einer Spalte: er folgt der Quelle,
+  solange in der Datenbank keine Zeile geändert ist und keine eigene Zeile dort einen Wert hat. Beide Zahlen stehen in
+  `keptLocalChanges` und `keptLocalAdditions` und als Warnung im Bericht.
+- Der Fingerabdruck des Datenbank-Blocks rechnet mit `importViews.ids` statt mit der gemischten `viewIDs`. Ältere Apps rechnen
+  mit der gemischten Liste, halten einen Block mit eigenen Ansichten also wie bisher für geändert.
+- Ältere Apps lassen die Felder stehen. Importiert eine ältere App erneut, gilt dort das alte Verhalten (Eigenes geht verloren).
+- `importedSchema` enthält auch Namen von Spalten, die jemand in Based inzwischen gelöscht hat. Gäste
+  bekommen es deshalb nicht: Der Server nimmt es zusammen mit den übrigen Merkfeldern des Imports (`IMPORT_MARK_KEYS` in
+  `packages/core/src/interop/import-marks.ts`) aus Pull, Snapshot und Push-Antwort heraus. Ändert ein Gast den Record, setzt der
+  Server seine eigenen Merkfelder wieder ein. `importPending` geht weiter mit, danach sperrt die Oberfläche die Seite. Was ein
+  Gerät schon früher bekam, bleibt dort, bis sich der Record wieder ändert.
+
+### Hybridimport · `notionEdited` kann fehlen
+
+`notionEdited` (Bearbeitungsstand der Seite in Notion beim letzten Einlesen) war schon immer optional. Konnte der Import einen
+Teil der Seite nicht lesen, lässt er das Feld weg: Der nächste volle Lauf vergleicht dann nicht, sondern liest die Seite neu.
+Bedeutung und Form ändern sich nicht, bestehende Seiten werden nicht angefasst.
 
 ### Feldabgleich in der Library · 21.12.2026
 
@@ -343,9 +391,31 @@ Der zuletzt geschriebene Versuch steht als neues optionales Feld `props.runResul
 Ergebnis nicht noch einmal angehängt wird. Eine endgültig gelöschte Zeile (Tombstone) entsteht nicht neu, die endgültig
 gelöschte Datenbank erst wieder beim Öffnen des Reiters „Runs“. Zeilen der Datenbank „Runs“ lösen keine Routine aus. Ein älterer Server wüsste
 das nicht: die App legt Zeilen erst an, wenn der verbundene Server `sync.runs` meldet (docs/sync-protocol.md).
+Seit 26.12.2026: hat ein Lauf eine Seite angelegt und sonst nur etwas angekündigt, steht in der Zeile nur die Erwähnung dieser Seite (keine neuen
+Felder; ältere Zeilen bleiben, wie sie sind, und die Oberfläche liest die Seite aus dem Verlauf des Laufs).
 Beim ersten Öffnen werden höchstens die 300 neuesten Läufe nachgetragen. Eine Zeile im Papierkorb wird nicht wieder angelegt,
 eine Datenbank im Papierkorb nicht gefüllt. Ältere Versionen sehen eine normale Datenbank mit normalen Zeilen; `tracker: "runs"`
 und `runID` kennen sie nicht und lassen sie stehen. Die Notizen am Ergebnis (nie gespeichert, nur im Fenster) entfallen. Kein
 Feld ändert seine Bedeutung, kein Versionswechsel, keine Migration.
 
+### 26.12.2026 · Notion-Verknüpfungen
+
 An explicit Notion link uses the existing object mention format with type `notion` and the canonical Notion UUID. No content cache or Notion credentials are added to the record. The local object with the same ID and type `page` is a different target. Explicit Connected relations use the existing `objectLink` record with type `notion` and ID `notion:<canonical UUID>` so a local and an external target never share a link key. The preview, title and access state of a relation are not stored.
+
+### 26.12.2026 · Ausgangsstände für das Zusammenführen
+
+Ändert ein Gerät einen Block, den der Server schon hat, steht der Stand von vorher im `meta`-Wert `sync.base.<Block-ID>`
+der lokalen Datei: eine Liste `[{ at, data, open? }]`, zuerst der gemeinsame Stand vor der eigenen Änderung (`at: 0`),
+dann bis zu sieben hinausgeschickte mit dem Zeitpunkt (ms), vor dem kein anderes Gerät sie haben konnte. `open: true`
+steht an einem Push, auf den noch keine Antwort kam: Ob der Server diesen Stand hat, ist offen. Daraus führt der
+Abgleich zwei gleichzeitige Änderungen zusammen (`docs/sync-protocol.md`); danach ist der Stand des Servers der einzige
+Eintrag. Ein hier neu angelegter Block hat keinen Stand vorher; bis zum ersten Push steht dort nur die leere Liste `[]`.
+Texte, die bei Echtzeit-Text über Yjs hinausgingen, kommen ebenso dazu: bestätigt als gemeinsamer Stand, sonst mit
+`open: true`. `data` hat dann keinen `stamp`, ebenso wenn der Stand vorher aus dem
+Y.Doc abgeleitet war: Er benennt keine Fassung des Servers. Kommt der Block von außen neu, entfällt der Eintrag; ohne
+Server entsteht keiner. Ab 200 Einträgen vergisst das Gerät, was seit 24 Stunden hinausgeschickt und seither unberührt
+ist. Er gehört dem Gerät und geht nicht in den Sync; nur die Stempel daraus nennt der Push in `seen`. Er darf verloren
+gehen: Fehlt er (Datei einer älteren Version, noch nicht hinausgeschickte Änderung von vor dem Update), gilt wie bisher
+der spätere Stand. Ältere Versionen lesen ihn nicht. Hat danach eine ältere Version in dieselbe Datei geschrieben, kann
+ein Eintrag veraltet sein: Es wird dann gegen einen älteren gemeinsamen Stand zusammengeführt. Kein Record und keine
+Tabelle ändert sich, keine Migration.

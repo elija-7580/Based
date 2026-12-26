@@ -79,7 +79,7 @@ async function lisbonFlow(page: Page) {
   // Freigabe per Taste (Multica-Abgleich): die älteste offene Freigabe trägt Y und D (Kappen erst beim Halten von ⌘); außerhalb des Eingabefelds gilt Y
   const approval = card.getByTestId("chat-approval");
   await expect(approval.locator(".keycap")).toHaveText(["D", "Y"]);
-  if (process.env.BASED_SCREENSHOTS === "1") await approval.screenshot({ path: "../../docs/design/screens/web-chat-approval-keys.png" });
+  if (process.env.BASED_SCREENSHOTS === "1") await approval.screenshot({ path: "test-results/screens/web-chat-approval-keys.png" });
   await input(page).press("y"); // im Feld bleibt „y“ ein Buchstabe
   await expect(card).toHaveAttribute("data-status", "waiting");
   await input(page).fill("");
@@ -207,7 +207,7 @@ test("Einstellungen: Schlüssel nie im Klartext im localStorage", async ({ page 
   await expect(panel(page).getByTestId("chat-model")).toContainText("my-model-a · Anthropic API");
 });
 
-// Screenshots für docs/design/screens (nur mit BASED_SCREENSHOTS=1, Chromium).
+// Screenshots für test-results/screens (nur mit BASED_SCREENSHOTS=1, Chromium).
 test("Screenshots web-chat-*", async ({ page, browserName }) => {
   test.skip(!process.env.BASED_SCREENSHOTS || browserName !== "chromium", "nur auf Wunsch");
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -231,17 +231,17 @@ test("Screenshots web-chat-*", async ({ page, browserName }) => {
     await page.getByRole("treeitem", { name: "Lisbon trip" }).click();
     await expect(panel(page).getByTestId("assistant-message").nth(1)).toBeVisible();
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-chat-panel-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-chat-panel-${theme}.png` });
     await panel(page).getByRole("button", { name: "Open full size" }).click();
     await expect(page.getByTestId("chat-page").getByTestId("assistant-message").nth(1)).toBeVisible();
     await page.mouse.move(0, 0);
-    await page.screenshot({ path: `../../docs/design/screens/web-chat-page-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-chat-page-${theme}.png` });
     await page.getByTestId("chat-page").getByRole("button", { name: "Open as side panel" }).click();
   }
 });
 
 // Agent-Parität E35 (Entscheidung 18.11.): an jeder Agenten-Aktion im Chat ein „Undo“, das genau diesen Schritt
-// zurücknimmt – auch wenn danach weitergearbeitet wurde. Fotos: docs/design/screens/web-chat-undo-*.png.
+// zurücknimmt – auch wenn danach weitergearbeitet wurde. Fotos: test-results/screens/web-chat-undo-*.png.
 const TWO_PAGES: Step[] = [
   { tool: "create_page", input: { title: "Lisbon trip", markdown: "- Sunscreen" } },
   { tool: "create_page", input: { title: "Porto trip with a very long title that has to shorten in the tool row instead of pushing the Undo button out of the card", markdown: "- Port" } },
@@ -280,7 +280,7 @@ for (const theme of ["light", "dark"] as const) {
         expect(b.x + b.width, `Knopf bleibt in der Karte (${w})`).toBeLessThanOrEqual(c.x + c.width + 0.5);
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), `kein waagrechter Rollbalken (${w})`).toBe(true);
-      await page.screenshot({ path: `../../docs/design/screens/web-chat-undo-${theme}-${w}.png` });
+      await page.screenshot({ path: `test-results/screens/web-chat-undo-${theme}-${w}.png` });
     }
     await page.setViewportSize({ width: 1280, height: 820 });
     // BSD-600: Bei langem Titel bleibt der Name der Aktion ganz, nur der Titel kürzt – und ist per Tooltip lesbar.
@@ -305,7 +305,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(Math.abs((await cards.nth(0).boundingBox())!.height - (await cards.nth(1).boundingBox())!.height), "Karte bleibt gleich hoch").toBeLessThanOrEqual(1);
     await expect(page.getByRole("treeitem", { name: "Lisbon trip" })).toHaveCount(0);
     await expect(page.getByRole("treeitem", { name: /^Porto trip/ })).toBeVisible();
-    await page.screenshot({ path: `../../docs/design/screens/web-chat-undo-done-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-chat-undo-done-${theme}.png` });
     // Per Tastatur: Fokus sichtbar, Enter löst aus.
     const second = cards.nth(1).getByRole("button", { name: /^Undo/ });
     await second.focus();
@@ -325,7 +325,7 @@ for (const theme of ["light", "dark"] as const) {
 // BSD-607 (Entscheidung Elija 19.11.: „wie die seitenleiste links“): Bliebe der Hauptspalte neben dem offenen Panel
 // weniger als 480 px (900 × 600 mit Seitenleiste: ~236 px), schwebt das Panel über dem Inhalt wie die eingeklappte
 // Seitenleiste; Escape, Klick daneben und der Schließen-Knopf schließen es. In 1280 und 1728 schiebt es wie bisher.
-// Fotos: docs/design/screens/web-chat-float-*.png.
+// Fotos: test-results/screens/web-chat-float-*.png.
 for (const theme of ["light", "dark"] as const) {
   test(`Chat-Panel schwebt bei schmaler Hauptspalte (${theme})`, async ({ page, browserName }) => {
     await page.evaluate((t) => { localStorage.setItem("based.appearance", JSON.stringify({ theme: t, marker: "mint" })); }, theme);
@@ -352,7 +352,7 @@ for (const theme of ["light", "dark"] as const) {
     expect(await dock.evaluate((el) => getComputedStyle(el).boxShadow), "Schatten wie die schwebende Seitenleiste")
       .toBe(await page.locator("html").evaluate(() => { const p = document.createElement("i"); p.style.boxShadow = "var(--shadow-float)"; document.body.append(p); const v = getComputedStyle(p).boxShadow; p.remove(); return v; }));
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), "kein waagrechter Rollbalken").toBe(true);
-    if (browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-chat-float-${theme}-900.png` });
+    if (browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-chat-float-${theme}-900.png` });
     // Escape schließt (wie die schwebende Seitenleiste) …
     await page.keyboard.press("Escape");
     await expect(dock).toHaveCount(0);
@@ -382,7 +382,7 @@ for (const theme of ["light", "dark"] as const) {
       const dd = (await dock.boundingBox())!;
       expect(mm.x + mm.width, `schiebt (${w})`).toBeLessThanOrEqual(dd.x + 0.5);
       expect(mm.width, `Hauptspalte (${w})`).toBeGreaterThanOrEqual(480);
-      if (browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-chat-float-${theme}-${w}.png` });
+      if (browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-chat-float-${theme}-${w}.png` });
     }
     // Ein Klick in die Seite schließt das geschobene Panel nicht.
     await page.mouse.click(300, 400);

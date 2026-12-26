@@ -67,7 +67,7 @@ test("GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seiten
       for (const [width, height] of [[1280, 820], [900, 600], [1728, 1000], [390, 844]] as const) {
         await page.setViewportSize({ width, height });
         await page.waitForTimeout(250);
-        await page.screenshot({ path: `../../docs/design/screens/web-github-issues-${colorScheme}-${width}.png` });
+        await page.screenshot({ path: `test-results/screens/web-github-issues-${colorScheme}-${width}.png` });
       }
     }
     await page.emulateMedia({ colorScheme: "light" });
@@ -94,7 +94,7 @@ test("GitHub-Issues stehen als Board in Tasks: Spalten, Tasten, Zuweisen, Seiten
   await page.locator("[data-issue]", { hasText: "umlauts" }).click();
   const detail = page.getByTestId("issue-detail");
   await expect(detail).toContainText("normalise the text to NFC");
-  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") { await page.waitForTimeout(300); await page.screenshot({ path: "../../docs/design/screens/web-github-issues-detail-light-1280.png" }); }
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") { await page.waitForTimeout(300); await page.screenshot({ path: "test-results/screens/web-github-issues-detail-light-1280.png" }); }
   await page.keyboard.press("Escape");
   await expect(detail).toBeHidden();
   await expect(page.locator("[data-issue]", { hasText: "umlauts" })).toBeFocused();

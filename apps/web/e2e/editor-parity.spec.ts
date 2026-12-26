@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 // Editor-Parität: Markdown einfügen → Blöcke, @/[[-Erwähnungen mit Backlinks, schwebende Gliederung, Synced Blocks
 // über zwei Seiten. Jeweils auch nach dem Neuladen. Screenshots (hell/dunkel) nur mit BASED_SCREENSHOTS=1 und nur
-// in Chromium: docs/design/screens/web-editor-*.png.
+// in Chromium: test-results/screens/web-editor-*.png.
 
 const SHOTS = process.env.BASED_SCREENSHOTS === "1";
 
@@ -67,7 +67,7 @@ async function shots(page: Page, browserName: string, name: string) {
   for (const theme of ["light", "dark"] as const) {
     await page.evaluate((t) => { document.documentElement.dataset.theme = t; document.documentElement.style.colorScheme = t; }, theme);
     await page.waitForTimeout(800); // Farbübergänge abwarten
-    await page.screenshot({ path: `../../docs/design/screens/web-editor-${name}-${theme}.png` });
+    await page.screenshot({ path: `test-results/screens/web-editor-${name}-${theme}.png` });
   }
   await page.evaluate(() => { document.documentElement.dataset.theme = "light"; document.documentElement.style.colorScheme = "light"; });
 }
@@ -290,7 +290,7 @@ test("Button-Block: Vorlage einfügen, Seite in Datenbank anlegen, Rückfrage, �
   await setup.getByLabel("Message").blur();
   await setup.getByLabel("Add step").selectOption("openAdded");
   await expect(setup.getByLabel("Step 3", { exact: true })).toHaveValue("openAdded");
-  if (SHOTS) await page.screenshot({ path: "../../docs/design/screens/web-block-editor-button-setup-light-1280x720.png" });
+  if (SHOTS) await page.screenshot({ path: "test-results/screens/web-block-editor-button-setup-light-1280x720.png" });
   await setup.getByRole("button", { name: "Done" }).click();
   await page.waitForTimeout(1000);
 
@@ -803,7 +803,7 @@ test("Fotos: Synced-Block-Kopie, Hinweis am Editor", async ({ page, browserName 
         await openBlockPage(page, "Mirror page");
         await prepare();
         await page.waitForTimeout(300);
-        await page.screenshot({ path: `../../docs/design/screens/web-block-editor-${name}-${theme}-${w}x${h}.png` });
+        await page.screenshot({ path: `test-results/screens/web-block-editor-${name}-${theme}-${w}x${h}.png` });
       }
     }
     await page.evaluate(() => localStorage.removeItem("based.appearance"));

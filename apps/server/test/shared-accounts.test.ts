@@ -15,7 +15,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import type { WorkspaceStore } from "@based/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { z } from "zod";
-import { addConnection, AgentStore, answerToolRequest, MAIN_AGENT_ID, PROJECT_TYPE, removeConnection, updateConnection, updateRecord, type ProjectData } from "@based/brain";
+import { addConnection, AgentStore, answerToolRequest, MAIN_AGENT_ID, PROJECT_TYPE, removeConnection, updateConnection, updateRecord, type ProjectData, AGENT_TYPE, type AgentData } from "@based/brain";
 import { ServerAgents } from "../src/agent-engine.js";
 import { SharedAccounts, sharedAccountFiles } from "../src/shared-accounts.js";
 import { runScope } from "../src/shared-tools.js";
@@ -249,6 +249,22 @@ describe("Agenten und Abo-Chats", () => {
     new AgentStore(app.sync.store).updateRun(id, { status: "done" });
     expect(await names(c)).toEqual([]);
     expect(await names(await client(`${app.url}/mcp?run=unknown`))).toEqual([]);
+  });
+
+  it("Regeln von Agent und Projekt sehen die Angaben des Aufrufs", async () => {
+    const { app, t } = await setup();
+    const agents = new AgentStore(app.sync.store);
+    const project = agents.createProject("Site"), writer = agents.createAgent({ name: "Writer" });
+    agents.updateProject(project.id, { permissions: "deny mcp__linear__create_issue(Internal*)" });
+    app.sync.store.transact("rules", (tx) => updateRecord<AgentData>(tx, AGENT_TYPE, writer.id, (d) => { d.permissions = { mode: "free", rules: "deny mcp__linear__create_issue(*salary*)\ndeny mcp__linear__list_issues(Internal)" }; }));
+    const c = await client(`${app.url}/mcp?run=${run(app, { projectID: project.id, agentID: writer.id })}`);
+    const call = async (name: string, args: Record<string, unknown>) => textOf(await c.callTool({ name, arguments: args }));
+    for (const title of ["Internal plan", "New salary"]) expect(await call("mcp__linear__create_issue", { title })).toContain("Not allowed by the permission rules");
+    expect(await call("mcp__linear__list_issues", { query: "Internal" })).toContain("Not allowed by the permission rules");
+    expect(agents.runs().some((r) => r.data.approval)).toBe(false);
+    expect(t.state.created).toEqual([]);
+    expect(await call("mcp__linear__list_issues", { query: "Open" })).toBe("Fix login");
+    expect(await call("mcp__linear__create_issue", { title: "Public" })).toContain("Asked the user");
   });
 
   it("die Liste des Projekts schränkt ein; ein pausiertes Projekt gibt nichts", async () => {

@@ -58,7 +58,7 @@ async function check(page: Page, screens: Screen[], shotPrefix: string, browserN
       for (const f of await overlaps(page)) found.push(`${s.name} ${w}×${h}: ${f}`);
       const p = s.primary ? await primaryVisible(page, s.primary) : undefined;
       if (p) found.push(`${s.name} ${w}×${h}: ${p}`);
-      if (SHOTS && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-overflow-${shotPrefix}-${s.name}-light${suffix}.png` });
+      if (SHOTS && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-overflow-${shotPrefix}-${s.name}-light${suffix}.png` });
     }
   }
   await page.setViewportSize({ width: 1280, height: 820 });
@@ -71,7 +71,7 @@ async function check(page: Page, screens: Screen[], shotPrefix: string, browserN
       await go(page, s.hash);
       await page.mouse.move(640, 815);
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-overflow-${shotPrefix}-${s.name}-dark.png` });
+      await page.screenshot({ path: `test-results/screens/web-overflow-${shotPrefix}-${s.name}-dark.png` });
     }
     await page.evaluate(() => localStorage.removeItem("based.appearance"));
   }
@@ -306,7 +306,7 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
     else await page.getByTestId("sidebar-show").click();
     await expect(sidebar).toHaveClass(w === 640 ? /\bsidebar peek\b/ : /view-peek/);
     await expect(tree).toBeVisible();
-    if (SHOTS && test.info().project.name === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-narrow-sidebar-light-${w}x${h}.png` });
+    if (SHOTS && test.info().project.name === "chromium") await page.screenshot({ path: `test-results/screens/web-narrow-sidebar-light-${w}x${h}.png` });
     await tree.click();
     await expect(page.getByLabel("Page title")).toHaveValue("Narrow window page");
     await page.mouse.move(w / 2, h / 2);
@@ -334,7 +334,7 @@ test("Schmales Fenster: Seitenleiste schwebt bei Bedarf, Köpfe einzeilig", asyn
       if (w === 640) await openPages(page);
       else await page.getByTestId("sidebar-show").click();
       await page.waitForTimeout(300);
-      await page.screenshot({ path: `../../docs/design/screens/web-narrow-sidebar-dark-${w}x${h}.png` });
+      await page.screenshot({ path: `test-results/screens/web-narrow-sidebar-dark-${w}x${h}.png` });
       await page.keyboard.press("Escape");
     }
     await page.evaluate(() => localStorage.removeItem("based.appearance"));
