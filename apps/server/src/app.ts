@@ -300,7 +300,7 @@ export function createApp(opts: AppOptions): App {
     challenge: (req, route, hadToken) => (route.path === "/mcp" ? mcpChallenge(requestOrigin(req, opts.publicURL), hadToken) : undefined) });
   const collabPath = opts.collabDb ?? (typeof opts.db === "string" && opts.db !== ":memory:" ? opts.db.replace(/(\.sqlite)?$/, ".collab.sqlite") : ":memory:");
   const collabDb = typeof collabPath === "string" ? openNodeDatabase(collabPath) : collabPath;
-  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
+  const collab = new Collab({ store: sync.store, states: new YStateStore(collabDb), token: opts.token, acceptToken: ownerToken, knownToken: (t) => share.principal(t) !== undefined, guard: router.guard, log, ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
   sync.beforePush = (records) => collab.settle(records);
 
   const persistentDb = typeof opts.db === "string" && opts.db !== ":memory:";

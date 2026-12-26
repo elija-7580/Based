@@ -13,7 +13,7 @@
 // Auth: Bearer-Token im Hocuspocus-Auth-Nachricht (Provider-Option `token`), nie in der URL.
 import type { IncomingMessage, Server } from "node:http";
 import type { Duplex } from "node:stream";
-import { Hocuspocus } from "@hocuspocus/server";
+import { Hocuspocus, type Connection, type Document } from "@hocuspocus/server";
 import { isPageLike, type Stamp, type WireRecord, type WorkspaceStore } from "@based/core";
 import { TEXT_STORE_ORIGIN, TextSession } from "@based/editor/headless";
 import type { SqlDatabase } from "@based/sync";
@@ -62,6 +62,8 @@ export interface CollabOptions {
   materializeDelay?: number;
   /** BSD-315: weitere gültige Tokens (Geräte des Besitzers); ohne: nur `token`. */
   acceptToken?: (token: string) => boolean;
+  /** Gültige Tokens, für die es keinen Echtzeit-Text gibt (Mitglieder, Gäste): abgewiesen, aber kein Rateversuch. */
+  knownToken?: (token: string) => boolean;
   /** Sperre nach falschen Tokens (auth-guard.ts); ohne: eine eigene. */
   guard?: AuthGuard;
 }
@@ -101,8 +103,9 @@ export class Collab {
       debounce: opts.debounce ?? 2000,
       maxDebounce: 10_000,
       async onAuthenticate({ token: given, documentName, requestHeaders }) {
-        const accepted = guard.check(requestHeaders.get(CLIENT_HEADER) ?? "unknown", given, COLLAB_PATH, () => (opts.acceptToken ? opts.acceptToken(given) : tokenEquals(given, token)) || undefined, () => ({ kind: "owner collab" }));
+        const accepted = guard.check(requestHeaders.get(CLIENT_HEADER) ?? "unknown", given, COLLAB_PATH, () => ((opts.acceptToken ? opts.acceptToken(given) : tokenEquals(given, token)) ? "owner" : opts.knownToken?.(given) ? "guest" : undefined), (who) => ({ kind: `${who} collab` }));
         if (!accepted.ok) throw new Error(accepted.retryAfter === undefined ? "unauthorized" : "too many failed attempts");
+        if (accepted.value !== "owner") throw new Error("unauthorized");
         if (documentName.startsWith(DOC_PREFIX)) throw new Error(RETIRED_DOC_MESSAGE);
         const id = documentName.startsWith(TEXT_DOC_PREFIX) ? documentName.slice(TEXT_DOC_PREFIX.length) : "";
         if (!isPageLike(store.blocks.get(id))) throw new Error("no such page");
@@ -118,6 +121,7 @@ export class Collab {
         document.on("update", (_u: Uint8Array, origin: unknown) => {
           if (origin === TEXT_STORE_ORIGIN) save();
         });
+        keepClients(document);
         const session = new TextSession(store, pageID, {
           doc: document,
           role: "server",
@@ -208,6 +212,24 @@ export class Collab {
     // Gespeicherte Zustände sind synchron geschrieben; kurz warten, bis Hocuspocus seine Hooks beendet hat.
     await new Promise((r) => setTimeout(r, 10));
   }
+}
+
+/**
+ * Hocuspocus merkt sich zu einer Verbindung nur Geräte, die dort neu auftauchen. Verbindet sich eines nach einer Lücke
+ * mit demselben Dokument wieder, meldet y-protocols es als „updated“; beim nächsten Abbruch bliebe es dann bis zu 30 s
+ * als Teilnehmer stehen. Ein Push von ihm gälte so lange als veraltet (`participants`), und was es offline getippt hat,
+ * ginge verloren. Deshalb gehört ein Gerät immer zu der Verbindung, über die es sich zuletzt gemeldet hat.
+ */
+function keepClients(document: Document) {
+  document.awareness.on("update", ({ added, updated }: { added: number[]; updated: number[] }, origin: unknown) => {
+    const from = (origin as { source?: string; connection?: Connection } | null)?.connection;
+    const mine = from && document.connections.get(from)?.clients;
+    if (!mine) return;
+    for (const id of [...added, ...updated]) {
+      for (const { clients } of document.connections.values()) if (clients !== mine) clients.delete(id);
+      mine.add(id);
+    }
+  });
 }
 
 /** Knoten der Geräte an einem Dokument (Awareness-Feld `node`, gesetzt vom Editor). */

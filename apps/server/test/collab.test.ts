@@ -15,7 +15,8 @@ import { openWorkspace, SyncClient } from "@based/sync";
 import { openNodeDatabase } from "@based/sync/node";
 import { META_MAP, META_ORIGIN, RETIRED_DOC_MESSAGE } from "../src/collab.js";
 import * as Y from "yjs";
-import { startApp, TOKEN } from "./helpers.js";
+import { createLogger } from "../src/log.js";
+import { post, startApp, TOKEN } from "./helpers.js";
 
 let cleanup: (() => Promise<void> | void)[] = [];
 afterEach(async () => {
@@ -52,6 +53,55 @@ function addChild(store: WorkspaceStore, page: string, id: string, text: string,
 }
 
 describe("Hocuspocus /collab", () => {
+  it("Gerät war zweimal verbunden und ist weg: sein Push gilt sofort wieder als Änderung, nicht als veraltet", async () => {
+    const app = await startApp({ collabDebounce: 50 });
+    cleanup.push(() => app.close());
+    const id = createPage(app.sync.store, { title: "Funkloch" });
+    addChild(app.sync.store, id, "x1", "milk");
+    const name = `text:${id}`;
+    const b = provider(app.url, name);
+    const a = provider(app.url, name);
+    a.p.setAwarenessField("node", "AAAA0001");
+    const nodes = () => [...app.collab.hocuspocus.documents.get(name)!.awareness.getStates().values()].map((s) => (s as { node?: string }).node).filter(Boolean);
+    await expect.poll(() => b.p.isSynced && nodes(), { timeout: 3000 }).toEqual(["AAAA0001"]);
+    a.p.disconnect();
+    await expect.poll(nodes, { timeout: 3000 }).toEqual([]);
+    await a.p.connect();
+    await expect.poll(() => a.p.isSynced, { timeout: 3000 }).toBe(true);
+    a.p.setAwarenessField("node", "AAAA0001"); // wie jede Bewegung der Schreibmarke
+    await expect.poll(nodes, { timeout: 3000 }).toEqual(["AAAA0001"]);
+    a.p.disconnect(); // ohne Abmeldung, wie im Funkloch
+    await expect.poll(nodes, { timeout: 3000 }).toEqual([]);
+
+    // Offline weitergeschrieben, jetzt kommt der Record: er muss auch im offenen Dokument des anderen ankommen.
+    const ws = openWorkspace(openNodeDatabase(":memory:"), { node: "AAAA0001" });
+    const device = new SyncClient(ws.store, ws.persistence, { baseURL: app.url, token: TOKEN });
+    await device.syncNow();
+    ws.store.transact("Edit", (tx) => tx.update("x1", (x) => { x.text = "milk tea"; }));
+    await device.syncNow();
+    await expect.poll(() => ytext(b.document, "x1")?.toString(), { timeout: 3000 }).toBe("milk tea");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(storeTexts(app.sync.store, id)).toEqual(["milk tea"]);
+  }, 20_000);
+
+  it("Mitglied ohne Echtzeit-Text: abgewiesen, zählt aber nicht als falsches Token", async () => {
+    const lines: string[] = [];
+    const app = await startApp({ log: createLogger({ write: (line) => void lines.push(line) }) });
+    const denied = () => lines.some((l) => l.includes("access denied"));
+    cleanup.push(() => app.close());
+    const id = createPage(app.sync.store, { title: "Nur für mich" });
+    const invited = (await post(`${app.url}/members/v1/invites`, { login: "ada@example.org", role: "member" })).body as { code: string };
+    const { token } = (await post(`${app.url}/members/v1/join`, { code: invited.code, password: "another long passphrase" }, {})).body as { token: string };
+    expect(token).toMatch(/^bdu_/);
+    const member = provider(app.url, `text:${id}`, token);
+    await expect.poll(member.failed, { timeout: 5000 }).not.toBe("");
+    expect(member.p.isSynced).toBe(false);
+    expect(denied()).toBe(false);
+    const wrong = provider(app.url, `text:${id}`, "bdu_wrong");
+    await expect.poll(wrong.failed, { timeout: 5000 }).not.toBe("");
+    expect(denied()).toBe(true);
+  });
+
   it("zwei Geräte bearbeiten dieselbe Seite live; Zustand überlebt einen Neustart", async () => {
     const dir = mkdtempSync(join(tmpdir(), "based-collab-"));
     const db = join(dir, "based.sqlite");
