@@ -246,7 +246,7 @@ Aus einem Durchgang über alle Bereiche in 900 × 600, 1280 × 820 und 1728 × 1
   Durchsehen stehen in der Gruppe „To review“ darunter.
 - **Eine Freigabe nennt ihre Seite:** in den Einzelheiten (`ApprovalDetails`) Titel als Link, Ort („In Haus / Garten“,
   „Top level“), Zahl der Unterseiten und der Anfang des Textes, bevor „Allow“ kommt. Die Vorschau daneben ist mindestens 22.5rem breit.
-- **Knöpfe bleiben bei ihrer Bitte:** die Zeilen unter „Needs you“ sind höchstens 46rem breit; was übrig ist, bekommt die Agenda.
+- **Knöpfe bleiben bei ihrer Bitte:** Text und Knöpfe einer Bitte unter „Needs you“ sind zusammen höchstens 46rem breit; Zeile und Trennlinie reichen bis zur Kante von „Projects“.
 - **Eingabefeld auf Home:** in niedrigen Fenstern (≤ 43rem) in Ruhe eine Zeile, mit Fokus oder Text wieder ganz.
 - **Reiter einer Datenbank:** passt nicht jede Ansicht, steht der Rest mit Namen im Menü „More views“; die gezeigte bleibt stehen.
 - **Runs im schmalen Fenster:** unter 720 px Liste mit denselben Gruppen statt Board (`narrowList`). Es rollt nur die Liste.

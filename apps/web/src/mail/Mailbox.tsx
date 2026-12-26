@@ -45,7 +45,7 @@ function NameForm({ dialog, store, onClose }: { dialog: Exclude<Dialog, { mode: 
     } catch (e) { setError(message(e)); setBusy(false); }
   };
   return (
-    <BasedInlineForm onClose={onClose} title={renaming ? "Rename mailbox" : "New mailbox"} busy={busy} onSubmit={() => void submit()} testID="mail-mailbox-dialog"
+    <BasedInlineForm guard={false} onClose={onClose} title={renaming ? "Rename mailbox" : "New mailbox"} busy={busy} onSubmit={() => void submit()} testID="mail-mailbox-dialog"
       actions={<><BasedButton label="Cancel" variant="ghost" onClick={onClose} disabled={busy} /><BasedButton label={renaming ? "Rename" : "Create"} variant="primary" busy={busy} onClick={() => void submit()} /></>}>
       <BasedField label="Name" value={name} onChange={(v) => { setName(v); setError(undefined); }} placeholder="Invoices" onEnter={() => void submit()} inputRef={input} autoFocus
         {...(error ? { error } : { hint: renaming ? "The messages stay in it." : "Created on the mail server, so it shows up on all your devices." })} />

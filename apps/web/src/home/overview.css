@@ -136,7 +136,8 @@ html:not([data-phone]) .home {
   .home-needs li { cursor: pointer; }
   .home-needs li + li { border-block-start: 1px solid var(--line); }
   .home-needs .based-approval, .home-needs .based-approval-actions { flex-wrap: nowrap; }
-  .home-needs .based-approval { min-height: var(--space-8); }
+  /* Die Zeile reicht so weit wie „Projects“, die Knöpfe bleiben bei ihrer Bitte. */
+  .home-needs .based-approval { min-height: var(--space-8); max-width: 46rem; }
   .home-needs .based-approval-text { flex-basis: 0; }
   /* Rechts bündig mit „Projects“ darunter (Elijá 26.12.2026: leerer Streifen neben der Agenda); die Linie je Zeile führt zum Knopf. */
   .home-needs { container: needs / inline-size; }
