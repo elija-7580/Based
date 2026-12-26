@@ -13,6 +13,7 @@ export function startAnywhereService(client: StoreClient): () => void {
   const brain = new BrainClient(client);
   return startAnywhere({
     enabled: () => aiSetting.get() && brainSettings().getState().anywhere === true,
+    shortcut: () => brainSettings().getState().anywhereShortcut,
     subscribe: (fn) => {
       const a = brainSettings().subscribe(fn), b = aiSetting.subscribe(fn);
       return () => { a(); b(); };

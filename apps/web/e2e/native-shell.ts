@@ -45,6 +45,12 @@ export const act = (page: Page, ...values: unknown[]) => page.evaluate((v) => { 
 export const bars = (page: Page) => page.evaluate(() => (window as unknown as Shell).bars);
 export const tab = (page: Page, id: string) => page.evaluate((to) => { (window as unknown as Shell).basedBars!["tab"]!(to); }, id);
 
+/** Zurück im Kopf der Hülle. Er kommt ein Bild nach dem Schirm; vorher gibt es dort nichts anzutippen. */
+export const back = async (page: Page) => {
+  await expect.poll(async () => (await bars(page))?.back).toBeTruthy();
+  await page.evaluate(() => { const s = window as unknown as Shell; s.basedBars!["press"]!(s.bars!.back!); });
+};
+
 export const text = (page: Page) => page.evaluate(() => (window as unknown as Shell).parts["text"] as unknown as Text | undefined);
 /** Eine Eingabe des Textfelds, mit dem Stand, den es zuletzt bekommen hat. */
 export const edit = (page: Page, ...edits: Record<string, unknown>[]) => page.evaluate((list) => {

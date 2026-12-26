@@ -26,3 +26,8 @@ export function GripIcon() {
 export function ChevronIcon() {
   return <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>;
 }
+
+/** Abspielen, gefüllt (wie im `BasedMediaPlayer`); Größe kommt vom Text daneben. */
+export function PlayIcon() {
+  return <svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinejoin="round"><path d="M7 4.5v15l12-7.5z" /></svg>;
+}

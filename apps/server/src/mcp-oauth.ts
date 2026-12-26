@@ -242,7 +242,7 @@ export interface McpOAuthDeps {
   account: OwnerAccount;
   grants: McpGrants;
   /** Passwortprüfung über die gemeinsame Sperre (account.ts). */
-  attempt: (req: IncomingMessage, secret: string, path: string, verify: () => boolean) => { ok: true } | { ok: false; retryAfter?: number };
+  attempt: (req: IncomingMessage, login: string | undefined, password: string, path: string) => { ok: true } | { ok: false; retryAfter?: number };
   publicURL?: string | undefined;
   audit?: AuditLog | undefined;
   /** Zweiter Faktor des Besitzers (two-factor.ts); ohne: nur das Passwort. */
@@ -384,7 +384,7 @@ ${problem ? `<p class="bad" role="alert">${escape(problem)}</p>` : ""}
     const login = normalizeLogin(get("login"));
     const password = get("password") ?? "";
     if (!password) return consent(get, c.client, c.redirect, "Enter your email and password.", 400);
-    const found = attempt(req, `login\n${login ?? ""}\n${password}`, "/oauth/authorize", () => account.verify(login, password));
+    const found = attempt(req, login, password, "/oauth/authorize");
     if (!found.ok) {
       audit?.failedSignIn(login === account.state().login ? login : undefined);
       if (found.retryAfter !== undefined) return { ...consent(get, c.client, c.redirect, "Too many failed attempts. Try again later.", 429)!, headers: { ...PAGE_HEADERS, ...tooMany(found.retryAfter)!.headers } };
