@@ -35,13 +35,31 @@ function actionLabel(item: HomeItem): string {
   return card?.phase === "question" ? "Answer" : "Open";
 }
 
+/** Ab so vielen gleichen Anfragen einer KI-App steht eine Zeile für alle: 56-mal „In den Papierkorb“ war eine Wand (Elijá, 26.12.2026). */
+const BUNDLE = 3;
+
+/** Fasst Anfragen derselben App mit demselben Werkzeug zusammen; alles andere bleibt einzeln und in seiner Reihenfolge. */
+export function bundleRequests(items: readonly HomeItem[], bundles: (item: HomeItem) => string | undefined): { item: HomeItem; count: number }[] {
+  const keys = items.map(bundles), counts = new Map<string, number>();
+  for (const k of keys) if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
+  const seen = new Set<string>();
+  return items.flatMap((item, i) => {
+    const key = keys[i], count = key ? counts.get(key)! : 1;
+    if (!key || count < BUNDLE) return [{ item, count: 1 }];
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ item, count }];
+  });
+}
+
 export function NeedsYou({ items, writable, inInbox, agentName, onSelect, onOpen, onAnswer }: NeedsYouProps) {
   const [all, setAll] = useState(false);
   if (!items.length) return null;
-  const shown = all ? items : items.slice(0, SHOWN), rest = items.length - shown.length;
+  const rows = bundleRequests(items, (item) => (item.needs?.kind === "approval" && inInbox(item) ? `${agentName(item)}\n${item.needs.tool}` : undefined));
+  const shown = all ? rows : rows.slice(0, SHOWN), rest = rows.length - shown.length;
   return <section className="home-needs" aria-labelledby="home-group-needs" data-testid="home-group" data-group="needs">
     <h2 id="home-group-needs" className="t-heading">Needs you</h2>
-    <ul>{shown.map((item) => {
+    <ul>{shown.map(({ item, count }) => {
       const mail = item.key === MAIL_REVIEW, request = inInbox(item);
       const show = () => (mail ? onOpen(item) : onSelect(item.key));
       const ask = item.needs?.kind === "approval" ? approvalText(item.needs.tool, item.needs.args, askedPage(item.needs.args)) : item.context;
@@ -49,6 +67,10 @@ export function NeedsYou({ items, writable, inInbox, agentName, onSelect, onOpen
       // Bei einer Freigabe steht oben, was geschieht und womit; die Aufgabe, aus der sie kommt, darunter. Umgekehrt las man
       // „Water the plants“ und erlaubte das Löschen einer Seite (Astra, 26.12.2026, Befunde 6, 43 und 73).
       const asks = item.needs?.kind === "approval" && !!detail;
+      if (count > 1) return <li key={item.key} data-testid="home-row" data-kind={item.kind} data-key={item.key} data-count={count}>
+        <BasedApproval text={<BasedApprovalText title={`${who ?? "An AI app"} has ${count} similar requests`} detail={detail && `For example: ${detail}`} wrap onOpen={() => onOpen(item)} />} onAnswer={() => undefined}
+          action={<BasedButton label="Review in Inbox" ariaLabel={`Review ${count} requests in Inbox`} onClick={() => onOpen(item)} />} />
+      </li>;
       const text = asks
         ? <BasedApprovalText title={detail} detail={item.title && item.title !== detail ? `For “${item.title}”` : undefined} wrap onOpen={show} />
         : <BasedApprovalText title={item.title} detail={detail} onOpen={show} />;

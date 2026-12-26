@@ -165,6 +165,13 @@
 .based-tools > .breadcrumb { flex: 1; }
 .based-row-info { flex: none; max-width: 18%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .based-dialog-footer { flex: none; padding-inline: var(--spacing-4); padding-block-start: var(--spacing-3); }
+/* Seitenfläche statt Fenster in der Mitte (Elijá 26.12.2026): rechts, volle Höhe, Haarlinie, nichts wird abgedunkelt.
+   Eine Rückfrage steht klein bei dem Knopf, der fragt. Am Telefon und unter 640 px bleiben es Blätter. */
+@media (min-width: 40.01rem) {
+  html:not([data-phone]) dialog.based-side-dialog[open] { inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: 100dvh; max-width: calc(100vw - var(--space-8)); border-radius: 0; border: 0; border-inline-start: 1px solid var(--line); background: var(--bg); box-shadow: var(--shadow-panel); --dialog-dir-x: var(--space-4) !important; --dialog-dir-y: 0rem !important; }
+  html:not([data-phone]) dialog:is(.based-side-dialog, .based-confirm-near, .based-side-drawer)::backdrop { background: transparent; backdrop-filter: none; }
+  html:not([data-phone]) dialog.based-confirm-near[open] { inset: var(--ask-top) auto var(--ask-bottom) var(--ask-left); margin: 0; width: 20rem; height: fit-content; max-height: 75dvh; }
+}
 /* Ausfüllen an der Stelle (inline.tsx): Haarlinie über den Aktionen, kein Kasten, keine Abdunklung. */
 .based-form { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; max-width: 46rem; min-width: 0; outline: none; container: based-form / inline-size; --form-label: 9rem; }
 .based-form-head { display: flex; flex-direction: column; gap: var(--space-1); }

@@ -150,8 +150,19 @@ Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor e
    Kommentare zu einer Seite stehen in einer Spalte neben dem Text (`.page-talk`, 21 rem), unter 52 rem Breite als Streifen
    darüber. Der Text bleibt dabei beschreibbar. Personen, Firmen, Pipelines und Meilensteine folgen derselben Regel (25. 12. 2026).
 3. **Einstellungen einer Ansicht** stehen in der Ansicht oder in Settings, nie an beiden Orten.
-4. **Ein Fenster** bleibt für: Löschen und anderes Unumkehrbares (`BasedConfirm`), Freigaben nach außen, Anmeldung und Codes,
-   Wechsel des Servers und die Suche nach einem Ziel (⌘K, Verschieben).
+4. **Ein `BasedDialog`** bleibt für: Freigaben nach außen, Anmeldung und Codes, Wechsel des Servers und die Suche nach einem
+   Ziel (Verschieben). Löschen und anderes Unumkehrbares fragt `BasedConfirm`.
+
+**Kein Fenster steht mehr in der Mitte, nichts wird abgedunkelt** (Elijá 26. 12. 2026: „die ui mit den popups im fenster mag ich
+echt nicht“, danach „Ja, überall so“). Ab 640 px Breite, außer am Telefon:
+
+- `BasedDialog`, `BasedSheet`, Import, Export und der Versionsverlauf sind eine Fläche am rechten Rand: volle Höhe, Fläche `bg`,
+  links eine Haarlinie, `shadow-panel`. Sie kommt von rechts. Escape und (ohne Eingabe) ein Klick daneben schließen.
+- `BasedConfirm` steht 20 rem breit direkt unter oder über dem Knopf, der fragt, bei einem Menü an der Stelle des Klicks. Ist
+  beides unbekannt, steht sie in der Mitte. Der Fokus liegt wie bisher auf „Cancel“.
+- „New idea“ schreibt auf Home und im Eingang direkt auf der Seite. Von woanders (⌘K, „Create“) ist es die Fläche am Rand.
+- Suche (⌘K) und „Create“ bleiben oben in der Mitte, ohne Abdunkeln.
+- Am Telefon und unter 640 px bleiben es Blätter von unten.
 
 ### Projekte und Monat auf einen Blick (seit 25. 12. 2026)
 
