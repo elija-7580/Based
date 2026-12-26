@@ -23,12 +23,15 @@ struct ListScreen: View {
     @State private var returned: UnsentRow?
     /// Calls the keyboard back to the field that is open already.
     @State private var calls = 0
+    /// Counts what Return has sent off from the field at the top.
+    @State private var added = 0
     @FocusState private var focus: Field?
     private enum Field { case search }
 
     private var list: ListModel? { store.lists[page] }
     var seat: String? { list?.seat }
     private var root: Bool { store.roots.contains("list:" + page) }
+    private var count: Int { list?.sections.reduce(0) { $0 + $1.rows.count } ?? 0 }
     /// Who stands where nothing is yet.
     private var figure: (name: String, tone: String)? {
         switch page {
@@ -81,7 +84,7 @@ struct ListScreen: View {
     /// The month fills the screen. Once a day is chosen, its rows come into sight below it.
     private var rows: some View {
         ScrollViewReader { reader in
-            listing.modifier(EntryInSight(entry: entry, calls: calls, reader: reader)).onChange(of: list?.month?.day) { old, day in
+            listing.modifier(EntryInSight(entry: entry, calls: calls, added: added, rows: count, reader: reader)).onChange(of: list?.month?.day) { old, day in
                 guard old != nil, day != nil, let list, let shown = list.sections.first else { return }
                 // Without "New" (locked, or its field is open here or at the top) the last row ends the day.
                 let end = list.create != nil && entry != shown.id && entry != Self.top ? Self.dayEnd : shown.rows.last?.id
@@ -334,7 +337,7 @@ struct ListScreen: View {
     // MARK: Gallery and timeline
 
     private func gallery(_ list: ListModel) -> some View {
-        ScrollViewReader { reader in cards(list).modifier(EntryInSight(entry: entry, calls: calls, reader: reader)) }
+        ScrollViewReader { reader in cards(list).modifier(EntryInSight(entry: entry, calls: calls, added: added, rows: count, reader: reader)) }
     }
 
     private func cards(_ list: ListModel) -> some View {
@@ -468,6 +471,7 @@ struct ListScreen: View {
     private func add(_ words: String) {
         guard let note = take(words) else { close(); return }
         Haptics.shared.play(.light)
+        if entry == Self.top { added += 1 }
         hand(note)
     }
 
@@ -614,15 +618,25 @@ struct DropRow: ViewModifier {
 }
 
 /// Brings the field at the top of a list into sight when it is called for further down. Out of sight iOS doesn't even make it.
+/// The row that Return has made can push it away too, and with it the keyboard for the next one.
 private struct EntryInSight: ViewModifier {
     let entry: String?
     let calls: Int
+    let added: Int
+    let rows: Int
     let reader: ScrollViewProxy
+    /// A row is on its way. Those that load while someone scrolls don't call the list back.
+    @State private var waits = false
 
     func body(content: Content) -> some View {
         content
             .onChange(of: entry) { _, now in if now == ListScreen.top { show() } }
             .onChange(of: calls) { if entry == ListScreen.top { show() } }
+            .onChange(of: added) { waits = true }
+            .onChange(of: rows) {
+                if waits, entry == ListScreen.top { show() }
+                waits = false
+            }
     }
 
     private func show() { DispatchQueue.main.async { withAnimation(.snappy) { reader.scrollTo(ListScreen.top) } } }
