@@ -33,7 +33,7 @@ async function ask(page: Page, text: string, done = true) {
   if (done) await expect(answers(page).nth(n)).toHaveAttribute("data-done", "");
 }
 
-const HTML = "Here is the overview.\n\n```html\n<!doctype html><title>Garden budget</title><style>body{font:14px system-ui;padding:20px}</style><h1>Garden budget</h1><p>Soil, plants and tools for the spring season.</p><script>document.body.innerHTML='SCRIPT RAN'</script>\n```\n\nTell me if a number changed.";
+const HTML = "Here is the overview.\n\n```html\n<!doctype html><title>Garden budget</title><style>body{font:14px system-ui;padding:20px}</style><h1>Garden budget</h1><p>Soil, plants and tools for the spring season.</p>\n```\n\nTell me if a number changed.";
 
 test("angelegte Seite lässt sich aus dem Schritt öffnen", async ({ page }) => {
   await open(page);
@@ -66,7 +66,9 @@ test("Bezug: unter der Nachricht steht, was offen war, und führt dorthin zurüc
   await expect(panel(page).getByTestId("message-about")).toHaveCount(1);
 });
 
-test("HTML-Ergebnis: Standbild ohne Skripte, ein Klick öffnet die Vorschau", async ({ page }) => {
+const DRAWN = "Here is the chart.\n\n```html\n<!doctype html><title>Seeds in dots</title><style>body{margin:0;padding:24px;font:16px system-ui;background:#1b1425;color:#fff}canvas{display:block}</style><h1 id=\"t\"></h1><p>Pick a cloud to look inside.</p><canvas id=\"c\" width=\"560\" height=\"420\"></canvas><script>t.textContent='912 seeds, one dot each';const x=c.getContext('2d');x.fillStyle='#8ab4f8';for(let i=0;i<912;i++){const a=i*2.4,r=6.4*Math.sqrt(i);x.beginPath();x.arc(280+r*Math.cos(a),210+r*Math.sin(a),2.4,0,7);x.fill()}parent.postMessage('ran','*')</script>\n```\n\nTell me if a number changed.";
+
+test("HTML-Ergebnis ohne Skript: ganzes Bild ohne eigene Bildlaufleiste, ein Klick öffnet die Vorschau", async ({ page }) => {
   await open(page);
   await script(page, [[{ text: HTML }]]);
   await ask(page, "budget as html");
@@ -74,9 +76,40 @@ test("HTML-Ergebnis: Standbild ohne Skripte, ein Klick öffnet die Vorschau", as
   const still = thumb.locator("iframe");
   await expect(still).toHaveAttribute("sandbox", "");
   await expect(still.contentFrame().getByRole("heading", { name: "Garden budget" })).toBeVisible();
-  await expect(still.contentFrame().getByText("SCRIPT RAN")).toHaveCount(0);
+  // Verkleinert auf die Spalte, nicht an ihr abgeschnitten.
+  const [outer, inner] = [await thumb.boundingBox(), await still.boundingBox()];
+  expect(Math.abs(outer!.width - inner!.width)).toBeLessThan(2);
   await thumb.click();
   await expect(page.getByTitle("Artifact preview")).toBeVisible();
+});
+
+for (const theme of ["light", "dark"]) test(`zeichnet ein Skript mit, steht erst nach dem Öffnen ein Bild da, dann dasselbe wie rechts (${theme})`, async ({ page, browserName }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto("/");
+  await page.evaluate((t) => { localStorage.clear(); localStorage.setItem("based.appearance", JSON.stringify({ theme: t })); }, theme);
+  await page.goto("/#chat");
+  await page.reload();
+  await page.evaluate(() => { addEventListener("message", (e) => { if (e.data === "ran") (globalThis as { ran?: number }).ran = ((globalThis as { ran?: number }).ran ?? 0) + 1; }); });
+  await script(page, [[{ text: DRAWN }]]);
+  await page.getByLabel("Ask Based").fill("Show my seeds as dots");
+  await page.getByLabel("Ask Based").press("Enter");
+  const row = page.getByTestId("answer-graphic");
+  await expect(row).toContainText("Seeds in dots");
+  await expect(page.locator("iframe"), "von selbst läuft und erscheint nichts Halbes").toHaveCount(0);
+  await row.getByRole("button", { name: "Show Seeds in dots" }).click();
+  await expect(page.getByTitle("Artifact preview").contentFrame().getByRole("heading")).toHaveText("912 seeds, one dot each");
+  const still = page.getByTestId("artifact-thumb").locator("iframe");
+  await expect(still).toHaveAttribute("sandbox", "", { timeout: 10_000 });
+  await expect(still.contentFrame().getByRole("heading")).toHaveText("912 seeds, one dot each");
+  await expect(still.contentFrame().locator("img")).toHaveAttribute("src", /^data:image/);
+  await expect(still.contentFrame().locator("script")).toHaveCount(0);
+  const [outer, inner] = [await page.getByTestId("artifact-thumb").boundingBox(), await still.boundingBox()];
+  expect(inner!.height, "ganz zu sehen").toBeLessThanOrEqual(outer!.height + 1);
+  const dots = still.contentFrame().locator("img");
+  expect(await dots.evaluate((e) => [(e as HTMLElement).offsetWidth, (e as HTMLElement).offsetHeight]), "nicht verzerrt").toEqual([560, 420]);
+  await page.waitForTimeout(3000);
+  expect(await page.evaluate(() => (globalThis as { ran?: number }).ran), "nur die geöffnete Vorschau führt aus").toBe(1);
+  if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-chat-still-${theme}-1280.png` });
 });
 
 test("nach mehreren Fehlern gibt es genau ein Retry", async ({ page }) => {
@@ -119,9 +152,9 @@ for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, {
       await ask(page, "write it down");
       const box = page.getByTestId("chat-messages");
       expect(await box.evaluate((e) => e.scrollWidth <= e.clientWidth + 1), "nichts macht den Chat breiter").toBe(true);
-      // Die Fehlermeldung eines Schritts bleibt kurz, bis man sie aufklappt
-      const error = panel(page).locator(".chat-step-error");
-      expect(await error.evaluate((e) => e.clientHeight / parseFloat(getComputedStyle(e).lineHeight))).toBeLessThan(3.5);
+      // Die Rohausgabe eines Befehls steht erst da, wenn man sie aufklappt
+      await expect(panel(page).getByTestId("tool-card")).toContainText("Didn’t work");
+      await expect(panel(page).getByText("verylongword")).toHaveCount(0);
       const bars = await panel(page).evaluate((root) => [...root.querySelectorAll<HTMLElement>("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length);
       expect(bars, "eine senkrechte Bildlaufleiste").toBe(1);
       // Rechte sind als Wort lesbar, die Werkzeugzeile läuft nicht über

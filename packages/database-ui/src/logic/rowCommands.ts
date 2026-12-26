@@ -4,6 +4,7 @@
 // Was sich an einer Zeile ohne Öffnen setzen lässt: dieselbe Auswahl im Zeilenmenü (layouts/shared.tsx) und in der
 // iPhone-App (layouts/SystemList.tsx).
 import { dependencyProperty, isTaskTracker, repeatProperty, setValue, pv, taskRepeat, valueCase, type Block, type Database, type PropertySchema, type TaskRepeat, type WorkspaceStore } from "@based/core";
+import { isAppProperty } from "./appRows.js";
 
 export interface RowCommands {
   /** Status und Auswahl-Felder, höchstens vier, in der Reihenfolge der Datenbank. */
@@ -21,7 +22,7 @@ export function rowCommands(store: WorkspaceStore, db: Database, row: Block, loc
   const dep = dependencyProperty(db);
   const waits = dep ? valueCase(row.values?.[dep.id]) : undefined;
   return {
-    picks: db.properties.filter((p) => p.id !== repeatID && (p.type === "status" || p.type === "select") && (p.options?.length ?? 0) > 0).slice(0, 4).map((prop) => {
+    picks: db.properties.filter((p) => p.id !== repeatID && !isAppProperty(store, db, p.id) && (p.type === "status" || p.type === "select") && (p.options?.length ?? 0) > 0).slice(0, 4).map((prop) => {
       const c = valueCase(row.values?.[prop.id]);
       return { prop, current: c && (c[0] === "select" || c[0] === "status") ? c[1] as string : undefined };
     }),

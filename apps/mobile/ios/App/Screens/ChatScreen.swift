@@ -147,7 +147,8 @@ struct ChatScreen: View {
             .defaultScrollAnchor(store.turns.all.isEmpty ? .top : .bottom)
             .scrollDismissesKeyboard(.interactively)
             .id(store.turns.chat)
-            .overlay(alignment: .bottom) { if !atEnd, !store.turns.all.isEmpty { latest(reader) } }
+            // At the edge, where lines end: in the middle it lay on the words.
+            .overlay(alignment: .bottomTrailing) { if !atEnd, !store.turns.all.isEmpty { latest(reader) } }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if let field = store.chat?.field { ChatComposer(store: store, field: field, writing: $writing) { atEnd = true; toEnd(reader, animated: true) } }
             }
@@ -183,7 +184,7 @@ struct ChatScreen: View {
         }
         .tint(.primary)
         .modifier(FloatLook())
-        .padding(.bottom, 10)
+        .padding(.bottom, 10).padding(.trailing, 12)
         .transition(.opacity)
         .accessibilityLabel("Scroll to latest").accessibilityIdentifier("chat-latest")
     }

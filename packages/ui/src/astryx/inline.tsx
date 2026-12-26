@@ -20,16 +20,24 @@ export interface BasedInlineFormProps {
   busy?: boolean;
   /** ⌘↵ speichert, auch aus einem mehrzeiligen Feld oder von einem Knopf aus. */
   onSubmit?: (() => void) | undefined;
+  /** Steht Getipptes in einem Feld, fragt das erste Escape nach, erst das zweite verwirft. Standard: an, wo `onSubmit`
+   *  speichert. `false`, wenn `onClose` selbst nachfragt. */
+  guard?: boolean | undefined;
   testID?: string;
 }
 
 const TEXT = "input:not([type=checkbox], [type=radio]), textarea, [contenteditable=true]";
 
-export function BasedInlineForm({ onClose, title, subtitle, children, actions, busy, onSubmit, testID }: BasedInlineFormProps) {
+const holdsText = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(TEXT)].some((f) =>
+  (f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement ? (f.type === "search" ? "" : f.value) : f.textContent ?? "").trim() !== "");
+
+export function BasedInlineForm({ onClose, title, subtitle, children, actions, busy, onSubmit, guard = !!onSubmit, testID }: BasedInlineFormProps) {
   const root = useRef<HTMLElement>(null);
   const heading = useId();
-  const now = useRef({ onClose, onSubmit, busy });
-  now.current = { onClose, onSubmit, busy };
+  const [asked, setAsked] = useState(false);
+  const typed = useRef(false);
+  const now = useRef({ onClose, onSubmit, busy, guard, asked });
+  now.current = { onClose, onSubmit, busy, guard, asked };
   useReturnFocus();
   useEffect(() => {
     const el = root.current;
@@ -52,15 +60,20 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
         if (e.defaultPrevented || target.getAttribute("aria-expanded") === "true" || target.closest("dialog, [role=dialog], [role=alertdialog], [role=menu]")) return;
         e.preventDefault();
         e.stopPropagation();
-        if (!now.current.busy) now.current.onClose();
+        if (now.current.busy) return;
+        // Astra, 26.12.2026: Escape nahm Getipptes ohne ein Wort mit
+        if (now.current.guard && !now.current.asked && typed.current && holdsText(el)) { setAsked(true); return; }
+        now.current.onClose();
         return;
       }
       // Einzeltasten des Bereichs (1 bis 9, N, J, K) gehören nicht hierher: ein „1“ auf einem Knopf verließe das Formular
       if (e.key.length === 1 && e.key !== " " && !e.metaKey && !e.ctrlKey && !e.altKey && !target.matches(TEXT)) e.stopPropagation();
     };
+    const input = (e: Event) => { if ((e.target as HTMLElement).matches(TEXT)) { typed.current = true; setAsked(false); } };
+    el.addEventListener("input", input);
     el.addEventListener("keydown", early, true);
     el.addEventListener("keydown", late);
-    return () => { el.removeEventListener("keydown", early, true); el.removeEventListener("keydown", late); };
+    return () => { el.removeEventListener("input", input); el.removeEventListener("keydown", early, true); el.removeEventListener("keydown", late); };
   }, []);
   return (
     <section ref={root} role="form" className="based-form" aria-labelledby={heading} aria-busy={busy || undefined} tabIndex={-1} data-testid={testID}>
@@ -69,13 +82,14 @@ export function BasedInlineForm({ onClose, title, subtitle, children, actions, b
         {subtitle ? <p className="t-desc">{subtitle}</p> : null}
       </header>
       {children}
+      {asked ? <p className="t-desc" role="status" ref={(e) => e?.scrollIntoView?.({ block: "nearest" })}>Not saved yet. Press Esc again to discard.</p> : null}
       {actions ? <BasedDialogFooter>{actions}</BasedDialogFooter> : null}
     </section>
   );
 }
 
 /** Dieselben Angaben als Fenster: nur für ein Formular, das auch ohne eigene Stelle geöffnet wird (⌘K, Menü einer Zeile). */
-export function BasedFormDialog({ subtitle, onSubmit, ...props }: BasedInlineFormProps) {
+export function BasedFormDialog({ subtitle, onSubmit, guard: _guard, ...props }: BasedInlineFormProps) {
   return <BasedDialog open form {...props} {...(subtitle ? { subtitle } : {})} {...(onSubmit ? { onSubmit } : {})} />;
 }
 

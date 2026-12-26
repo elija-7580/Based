@@ -24,7 +24,7 @@ export type PanelItem = NativeItem
 export interface PanelSection { id: string; title?: string; note?: string; count?: string; /** Lässt sich auf- und zuklappen: Kennung des Knopfs dafür. */ fold?: string; open?: boolean; items: PanelItem[] }
 export interface PanelView {
   /** Es wird noch geladen. */ loading?: true; title?: string; detail?: string; tabs?: { id: string; choices: NativeChoice[] }; search?: { id: string; placeholder: string; value: string }; /** Was die Ansicht ändert (Filter, Sortierung), im Menü neben dem Titel. */ tools?: PanelItem[];
-  sections: PanelSection[]; empty?: { title: string; text: string; symbol?: string; button?: string; press?: string };
+  sections: PanelSection[]; empty?: { title: string; text: string; symbol?: string; button?: string; press?: string; /** Der zweite Weg, wenn es einen gibt. */ other?: string; pressOther?: string };
 }
 
 const SKIP = "[hidden], [aria-hidden=true], template, script, style, kbd, .keycaps, .based-button-keys, [role=tooltip], [popover]:not(:popover-open), .topbar, .area-keys, .based-hints, .agents-back, .settings-back, .settings-leave, .inbox-back, [data-native-back], [data-native-page], .astryx-tab-scroll-button, .sr-only, [data-native-skip]";
@@ -68,6 +68,8 @@ function textsOf(el: Element, except: ReadonlySet<Element> = new Set()): string[
   return [...(own ? [own] : []), ...kids.flatMap((x) => textsOf(x, except))];
 }
 export const nameOf = (el: Element) => { const seen = tidy(wordsOf(el)), label = el.getAttribute("aria-label"); return seen || label || tidy(el.textContent ?? ""); };
+/** Angaben mit „·“ dazwischen. Nach einem ganzen Satz steht keiner: Dort begann sonst eine Zeile mit dem Punkt. */
+const joined = (texts: string[]) => texts.reduce((all, x) => all + (/[.!?…]$/.test(all) ? " " : " · ") + x);
 /** Der volle Name, wo der kurze allein nichts sagt („Connect“ in einer Liste von Diensten). */
 const fullName = (el: Element) => el.getAttribute("aria-label") || nameOf(el);
 
@@ -211,7 +213,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     const tone = el.querySelector(".based-row-meta[data-tone=danger]") ? { tone: "danger" as const } : {}, ended = end ? tidy(wordsOf(end)) : time, selected = el.getAttribute("aria-current") === "true" || el.querySelector("[aria-current=true]") || el.getAttribute("aria-checked") === "true";
     const key = main ? id(main) : idOf(el);
     put({ kind: "row", id: key, label: name, ...(main ? { tap: true as const } : {}), ...(selected ? { on: true } : {}),
-      row: { id: key, title: name, ...(rest.length ? { detail: rest.join(" · ") } : {}), ...(ended ? { end: ended, ...tone } : {}), ...(lead ? { lead } : {}), ...(el.matches("[data-unread]") ? { unread: true } : {}), ...(actions.length ? { actions } : {}) } }, el);
+      row: { id: key, title: name, ...(rest.length ? { detail: joined(rest) } : {}), ...(ended ? { end: ended, ...tone } : {}), ...(lead ? { lead } : {}), ...(el.matches("[data-unread]") ? { unread: true } : {}), ...(actions.length ? { actions } : {}) } }, el);
     return true;
   };
 
@@ -225,7 +227,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     const entries = more && systemMenuOf(more), first = more && entries ? systemItems(entries).flatMap((m, i) => m.label && m.label !== "Open" ? [{ id: id(more) + "#" + i, label: m.label }] : []) : [];
     open(el);
     put({ kind: "row", id: key, label: title, tap: true, row: { id: key, title, ...(goal ? { detail: goal } : {}), ...(stand ? { end: stand, ...(waits ? { tone: "needs" as const } : {}) } : {}), ...(lead ? { lead } : {}), strong: true, ...(first.length ? { actions: first } : {}) } }, head);
-    if (next) { const to = id(next), sign: NativeLead | undefined = waits ? { state: "needs" } : leadOf(next); put({ kind: "row", id: to, label: nameOf(next), tap: true, row: { id: to, title: nameOf(next), ...(under ? { detail: under } : {}), ...(sign ? { lead: sign } : {}) } }, next); }
+    if (next) { const to = id(next), sign: NativeLead | undefined = waits ? { state: "needs" } : /^Stopped\b/.test(step) ? { state: "failed" } : /^Running\b/.test(step) ? { state: "running" } : leadOf(next); put({ kind: "row", id: to, label: nameOf(next), tap: true, row: { id: to, title: nameOf(next), ...(under ? { detail: under } : {}), ...(sign ? { lead: sign } : {}) } }, next); }
     section = undefined;
   };
 
@@ -233,7 +235,7 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
   const property = (el: Element) => {
     const label = tidy(wordsOf(el.querySelector(".based-property-label")!)), at = el.querySelector(".based-property-value")!, [first, ...more] = controls(at);
     if (!first) { put({ kind: "info", id: idOf(el), label, value: textsOf(at).join(" ") }, el); return; }
-    put(first.matches(".based-editable") ? { kind: "info", id: id(first), label, value: nameOf(first), link: true } : control(first, label), first);
+    put(first.matches(".based-editable") ? { kind: "info", id: id(first), label, value: nameOf(first), link: true } : control(first, first instanceof HTMLInputElement && labelOf(first).toLowerCase().includes(label.toLowerCase()) ? labelOf(first) : label), first);
     for (const x of more) put(control(x), x);
   };
 
@@ -250,8 +252,8 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     if (skipped(el)) return;
     if (el.matches(".bx2-editor")) { editor(el); return; }
     if (el.matches(".based-empty, .astryx-empty-state")) {
-      const act = el.querySelector<HTMLElement>("button"), title = tidy(wordsOf(el.querySelector(".astryx-empty-state-title") ?? el)), text = tidy(wordsOf(el.querySelector(".astryx-empty-state-description") ?? el)), icon = systemSymbol(el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], "");
-      view.empty = { title, text: text === title ? "" : text, ...(icon ? { symbol: icon } : {}), ...(act ? { button: nameOf(act), press: id(act) } : {}) };
+      const [act, other] = el.querySelectorAll<HTMLElement>("button"), title = tidy(wordsOf(el.querySelector(".astryx-empty-state-title") ?? el)), text = tidy(wordsOf(el.querySelector(".astryx-empty-state-description") ?? el)), icon = systemSymbol(el.querySelector<SVGElement>("svg[data-icon]")?.dataset["icon"], "");
+      view.empty = { title, text: text === title ? "" : text, ...(icon ? { symbol: icon } : {}), ...(act ? { button: nameOf(act), press: id(act) } : {}), ...(other ? { other: nameOf(other), pressOther: id(other) } : {}) };
       return;
     }
     if (el.matches(".portfolio-start")) {
@@ -329,6 +331,9 @@ export function readMirror(root: Element, pressed: Pressed): PanelView | undefin
     for (const x of el.children) walk(x);
   };
   walk(root);
+  // Was auf den Menschen wartet, steht auch in einer langen Fläche oben.
+  const ahead = new Set([...root.querySelectorAll("[data-native-first]")].flatMap((x) => [x, ...x.querySelectorAll("*")]).map(idOf));
+  if (ahead.size) view.sections.sort((a, b) => Number(ahead.has(b.id)) - Number(ahead.has(a.id)));
   view.sections = view.sections.filter((s) => s.items.length || s.fold && s.count !== "0" || s.note || s.title && s.count === undefined);
   return view;
 }

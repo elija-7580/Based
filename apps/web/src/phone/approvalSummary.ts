@@ -57,3 +57,35 @@ export function approvalSummary(input: unknown, envelope?: MailEnvelope): Approv
   const body = BODY.map((key) => o[key]).find((v): v is string => typeof v === "string" && !!v.trim())?.trim();
   return { fields, ...(body ? { body } : {}) };
 }
+
+const PIECE: Readonly<Record<string, string>> = { page: "page", database: "database", image: "image", file: "file", divider: "divider", code: "code block", table: "table", embed: "embed", board: "whiteboard" };
+const piece = (type: string) => PIECE[type] ?? "text";
+
+/** Die Vorschau eines Probelaufs (brain tools/preview.ts, `describeChanges`) ist für Agenten geschrieben: „+ page: “x”“. Hier steht sie in Worten. */
+export function readablePreview(text: string): string {
+  return text.split("\n").map((line) => {
+    const at = / — on “([^“”]*)”$/.exec(line), where = at ? ` on “${at[1]}”` : "", what = at ? line.slice(0, at.index) : line;
+    let m = /^\+ (\w+)(?:: “(.*)”)?$/s.exec(what);
+    if (m) return m[1] === "page" ? `New page “${m[2] || "Untitled"}”` : m[2] ? `Adds “${m[2]}”${where}` : `Adds a ${piece(m[1]!)}${where}`;
+    m = /^− (\w+)(?:: “(.*)”)?( \(to trash\))?$/s.exec(what);
+    if (m) return `${m[3] ? "Moves" : "Deletes"} ${m[1] === "page" ? "the page " : ""}${m[2] ? `“${m[2]}”` : `a ${piece(m[1]!)}`}${where}${m[3] ? " to the Trash" : ""}`;
+    m = /^~ moved (\w+)(?:: “(.*)”)?$/s.exec(what);
+    if (m) return `Moves ${m[2] ? `“${m[2]}”` : `a ${piece(m[1]!)}`}${where}`;
+    m = /^~ (\w+): “(.*)” → “(.*)”$/s.exec(what);
+    if (m) return m[2] ? m[3] ? `Changes “${m[2]}” to “${m[3]}”${where}` : `Clears “${m[2]}”${where}` : `Writes “${m[3]}”${where}`;
+    m = /^~ \w+(?: → \w+)?(?:: “(.*)”)?(?: \(properties\))?$/s.exec(what);
+    if (m) return `Changes how ${m[1] ? `“${m[1]}”` : "a line"} looks or is filed${where}`;
+    return line;
+  }).join("\n");
+}
+
+/** Eine neue Seite: wohin sie kommt und was in ihr steht, statt der Liste ihrer Blöcke. */
+export function newPageSummary(input: unknown, titleOf: (id: string) => string | undefined): ApprovalSummary | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const { parent, after, section, markdown, template } = input as Record<string, unknown>;
+  if (template !== undefined) return undefined;
+  const named = (id: unknown) => typeof id === "string" && id ? (titleOf(id) ?? "a page that can’t be found").trim() || "Untitled" : undefined;
+  const beside = named(after), inside = named(parent);
+  const where = inside ? inside : beside ? `Next to ${beside}` : typeof section === "string" && section.trim() ? section.trim() : "Private";
+  return { fields: [{ label: inside || !beside ? "In" : "Place", value: where }], ...(typeof markdown === "string" && markdown.trim() ? { body: markdown.trim() } : {}) };
+}

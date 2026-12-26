@@ -54,6 +54,9 @@ export function isCliNoise(text: string): boolean {
     t.startsWith("<environment_context>") || t.startsWith("<user_instructions>") || t.startsWith("[Request interrupted");
 }
 
+/** Beginnt mit einem Element („<wake …>“, „<session-context>“): Rahmen eines Programms, kein Name für ein Gespräch. */
+const isMarkup = (text: string): boolean => /^<[a-z][\w-]*[\s>]/i.test(text.trim());
+
 export function cliTitleLine(text: string): string {
   const one = text.trim().split("\n")[0] ?? text;
   return [...one].length > 90 ? [...one].slice(0, 87).join("") + "…" : one;
@@ -77,7 +80,7 @@ export function claudeCliSession(file: CliFileInfo, head: readonly string[], tai
     if (v.type === "summary" && !summary && s(v.summary)) summary = s(v.summary)!;
     if (!title && v.type === "user" && v.isMeta !== true && v.isSidechain !== true) {
       const t = cliContentText(obj(v.message)?.content);
-      if (!isCliNoise(t)) title = cliTitleLine(t);
+      if (!isCliNoise(t) && !isMarkup(t)) title = cliTitleLine(t);
     }
   }
   for (const line of [...tail].reverse()) {
@@ -107,7 +110,7 @@ export function codexCliSession(file: CliFileInfo, head: readonly string[]): Cli
     if (!cwd && s(p.cwd)) cwd = s(p.cwd)!;
     if (!title && p.type === "message" && p.role === "user") {
       const t = cliContentText(p.content);
-      if (!isCliNoise(t)) title = cliTitleLine(t);
+      if (!isCliNoise(t) && !isMarkup(t)) title = cliTitleLine(t);
     }
   }
   if (!id) id = (file.path.split("/").pop() ?? "").replace(/\.jsonl$/, "").slice(-36);

@@ -95,8 +95,23 @@ for (const theme of ["light", "dark"] as const) {
     await expect(db).toContainText("Researcher");
     await shots(page, "board", theme, browserName);
 
+    // Astra, 26.12.2026: den Stand setzt nur der Lauf, und Läufe legt niemand von Hand an
+    await expect(db.getByRole("button", { name: /^New/ })).toHaveCount(0);
+    const waiting = db.locator(".dbui-card", { hasText: "Clean up the wiki" });
+    await expect(waiting).toHaveAttribute("draggable", "false");
+    await waiting.click({ button: "right" });
+    await expect(page.getByRole("menuitem", { name: "Delete" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: /^(Status|Source|Duplicate)/ })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+
     // Tabelle: jede Zeile ein Lauf
     await pickView(db, "All runs");
+    await expect(db.getByRole("button", { name: /^New/ })).toHaveCount(0);
+    const status = db.locator(".dbui-vrow", { hasText: "Clean up the wiki" }).locator("[data-cell]").filter({ hasText: "Needs you" });
+    await status.click();
+    await expect(page.getByRole("listbox")).toHaveCount(0);
+    await page.keyboard.press("Delete");
+    await expect(status).toContainText("Needs you");
     await expect(db.getByRole("grid")).toContainText("Compare pricing of the three closest competitors");
     await expect(db).toContainText("6 runs");
     await shots(page, "table", theme, browserName);

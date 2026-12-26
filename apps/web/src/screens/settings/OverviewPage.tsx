@@ -15,7 +15,7 @@ import { connectionSources } from "../../connections/sources.js";
 import { aiSetting } from "../../shell/ai.js";
 import { settingsPageVisible } from "../../shell/beta.js";
 import { isGuest } from "../../shell/guest.js";
-import { startPage } from "../../shell/storage.js";
+import { startPage, syncConfig } from "../../shell/storage.js";
 import { SYNC_LABEL, syncText } from "../../shell/syncText.js";
 import { TODAY_NAME } from "../../shell/names.js";
 import type { PermissionMode } from "@based/brain";
@@ -53,9 +53,11 @@ export function OverviewPage({ client, state, appearance, setAppearance, navigat
       hint: broken.length === 1 ? broken[0]!.stateText : broken.map((c) => c.name).join(", "), onOpen: open("connections") }] : []),
   ];
   const name = [state.outline?.workspaceIcon, state.outline?.workspaceName || "Workspace"].filter(Boolean).join(" ");
+  const synced = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
   const places: SettingsLink[] = [
     { id: "overview-workspace", icon: "buildings", label: "Workspace", value: name, onOpen: open("workspace") },
     { id: "overview-sync", icon: "sync", label: "Sync & server", value: isGuest() ? "Shared link" : SYNC_LABEL[status.state], onOpen: open("sync") },
+    ...(synced && !isGuest() ? [{ id: "overview-device", icon: "phone" as const, label: "Add a device", value: "Scan a code", onOpen: open("pair") }] : []),
     ...(connections ? [{ id: "overview-connections", icon: "link" as const, label: "Connections", value: summary(connections), onOpen: open("connections") }] : []),
     { id: "overview-home", icon: "home", label: "Home", value: (home && state.titles.get(home)) || (ai ? TODAY_NAME : "First page"), onOpen: open("editor") },
   ];

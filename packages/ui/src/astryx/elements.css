@@ -68,6 +68,7 @@
 .based-approval-details { flex: 1 0 100%; min-width: 0; display: grid; gap: var(--space-2); }
 .based-approval-lines { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
 .based-approval-title { max-width: 100%; padding: 0; border: 0; border-radius: var(--radius-sm); background: none; color: var(--ink); font: inherit; font-weight: var(--weight-heading); text-align: start; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.based-approval-lines[data-wrap] > .based-approval-title { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 .based-approval-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .based-approval-detail { max-width: 100%; color: var(--muted); font-size: var(--type-description-size); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .based-approval-actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }

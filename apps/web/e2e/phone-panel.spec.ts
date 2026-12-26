@@ -9,7 +9,7 @@ import { act, bars, openShell, part, type Shell } from "./native-shell.js";
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
 interface Item { id: string; kind: string; label: string; value?: string; on?: boolean; tap?: true; disabled?: true; detail?: string; choices?: { id: string; label: string }[]; items?: { label?: string }[]; row?: { id: string; title: string; detail?: string; lead?: object; actions?: { id: string; label: string }[] }; points?: { label: string; value: number }[] }
-interface Panel { page: string; title: string; detail?: string; search?: { placeholder: string }; tabs?: { id: string; choices: { id: string; label: string; on?: true }[] }; tools?: Item[]; empty?: { title: string; press?: string }; sections: { title?: string; fold?: string; open?: boolean; count?: string; items: Item[] }[] }
+interface Panel { page: string; title: string; detail?: string; search?: { placeholder: string }; tabs?: { id: string; choices: { id: string; label: string; on?: true }[] }; tools?: Item[]; empty?: { title: string; press?: string; pressOther?: string }; sections: { title?: string; fold?: string; open?: boolean; count?: string; items: Item[] }[] }
 
 const go = (page: Page, hash: string) => page.evaluate((h) => { location.hash = h; }, hash);
 const panel = async (page: Page) => (await part(page, "panel")) as unknown as Panel | null | undefined;
@@ -150,6 +150,11 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
     await c.agents({ op: "createRun", data: { kind: "request", agentID: agent, status: "needsYou", title: "Book the studio", projectID: site, approval: { name: "calendar_create_event", callID: "r", arguments: { title: "Studio", start: "2027-01-14T10:00" } } } });
     return { site, letter };
   });
+  // Astra P6: was wartet, steht vor den Agenten und vor allem, was sich einrichten lässt.
+  await go(page, "team");
+  await item(page, "Book the studio");
+  expect((await panel(page))!.sections[0]!.items[0]!.label).toBe("Book the studio");
+
   await go(page, "team-projects");
   const letter = await item(page, "Newsletter"), site = await item(page, "Website relaunch");
   expect((await panel(page))).toMatchObject({ page: "projects", title: "Projects", search: { placeholder: "Search goals and steps" }, tools: [{ label: "Status", value: "All" }] });
@@ -170,17 +175,39 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
   await item(page, "Status");
   expect(await panel(page)).toMatchObject({ title: "Newsletter", detail: "One issue every second Friday" });
   expect(await item(page, "Status")).toMatchObject({ kind: "menu", value: "Active" });
+  // Astra P2: ein Lauf ist keine Aufgabe.
+  expect((await item(page, /Write the January issue/)).row).toMatchObject({ end: "Agent · Queued" });
   const budget = await item(page, "Budget");
   expect(budget).toMatchObject({ kind: "info", value: "No limit", link: true });
   await act(page, "panel", "press", budget.id);
-  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))).toMatchObject({ kind: "text", focus: true, keys: "number" });
+  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))).toMatchObject({ label: "Monthly budget in euro", kind: "text", focus: true, keys: "number" });
   const amount = await item(page, /budget/i);
   await act(page, "panel", "set", amount.id, "20");
   await act(page, "panel", "submit", amount.id);
   await expect.poll(async () => (await item(page, "Budget")).value).toContain("20.00 €");
+  // Astra P5: neben einer falschen Eingabe steht, was weiter gilt.
+  await act(page, "panel", "press", (await item(page, "Budget")).id);
+  await expect.poll(async () => (await items(page)).find((x) => /budget/i.test(x.label))?.kind).toBe("text");
+  const wrong = await item(page, /budget/i);
+  await act(page, "panel", "set", wrong.id, "abc");
+  await act(page, "panel", "submit", wrong.id);
+  await expect.poll(async () => JSON.stringify(await items(page))).toContain("The limit is still 20.00 €.");
+  await act(page, "panel", "set", (await item(page, /budget/i)).id, "20");
+  await act(page, "panel", "submit", (await item(page, /budget/i)).id);
+  await expect.poll(async () => (await item(page, "Budget")).kind).toBe("info");
   // Unten nur das Feld und Senden: Diktieren kann die Tastatur.
   const last = (await panel(page))!.sections.at(-1)!.items;
   expect(last.map((x) => x.label)).toEqual(["Tell Based about Newsletter", "Send"]);
   await act(page, "panel", "set", last[0]!.id, "Collect three topics");
   await expect.poll(async () => (await item(page, "Send")).disabled).toBeUndefined();
+});
+
+// Astra 39: Wer noch keine Kontakte hat, findet beide Wege, einen neuen und die aus einem Konto.
+test("Leere Personen: neu anlegen oder Kontakte verbinden", async ({ page }) => {
+  await go(page, "customers");
+  await expect.poll(async () => (await panel(page))?.empty).toMatchObject({ title: "No people yet", button: "New person", other: "Connect contacts…" });
+  await act(page, "panel", "press", (await panel(page))!.empty!.pressOther);
+  await expect.poll(async () => (await bars(page))?.screen).toBe("panel:connections");
+  // Nach einem ganzen Satz steht kein „·“, zwischen den Angaben schon.
+  expect((await item(page, "Google Contacts")).row!.detail).toBe("Sync your contacts with People in both directions. Works in People · Read and write · Sign in with Google");
 });

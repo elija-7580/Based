@@ -2,7 +2,8 @@
 // Läuft im DBContext der Datenbank.
 import { useId, useState } from "react";
 import { pv, setValue, valueCase, type Block, type PropertySchema } from "@based/core";
-import { CellEditor, isEditable } from "./cells/CellEditor.js";
+import { CellEditor } from "./cells/CellEditor.js";
+import { canEdit as editable, isAppProperty } from "./logic/appRows.js";
 import { CellView } from "./cells/CellView.js";
 import { useDB } from "./context.js";
 import { Icon, PROPERTY_ICONS } from "./ui.js";
@@ -32,7 +33,7 @@ export function RowProperties({ rowID }: { rowID: string }) {
     <div className="dbui-rowprops" role="list" aria-label="Properties" data-testid="row-properties">
       {props.map((p, index) => {
         const id = prefix + "-" + index;
-        const canEdit = !locked && isEditable(p.type);
+        const canEdit = !locked && p.type !== "checkbox" && editable(store, db, p);
         const open = (el: HTMLElement) => setEditing({ propID: p.id, anchor: el });
         return (
           <div key={p.id} className="dbui-rowprop" role="listitem">
@@ -45,7 +46,7 @@ export function RowProperties({ rowID }: { rowID: string }) {
             } : {})}>
               {isEmptyCell(row, p)
                 ? <span className="dbui-hint">Empty</span>
-                : <CellView row={row} prop={p} wrap {...(!locked && p.type === "checkbox" ? { onToggleCheckbox: () => toggle(p) } : {})} />}
+                : <CellView row={row} prop={p} wrap {...(!locked && p.type === "checkbox" && !isAppProperty(store, db, p.id) ? { onToggleCheckbox: () => toggle(p) } : {})} />}
             </div>
           </div>
         );

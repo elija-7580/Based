@@ -7,21 +7,26 @@
 import type { CSSProperties, ReactNode } from "react";
 import "./welcome.css";
 import build from "./figures/build.svg";
+import calendar from "./figures/calendar.svg";
 import call from "./figures/call.svg";
 import crew from "./figures/crew-wait.svg";
 import move from "./figures/move.svg";
+import notes from "./figures/notes.svg";
 import plug from "./figures/plug.svg";
 import run from "./figures/run.svg";
 import safe from "./figures/safe.svg";
+import tasks from "./figures/tasks.svg";
 import thisDevice from "./figures/this-device.svg";
 import thisMac from "./figures/this-mac.svg";
+import wait from "./figures/wait.svg";
 import aBeta from "./figures/a-beta.svg";
 import noSmallPrint from "./figures/no-small-print.svg";
 
 export type Tone = "sun" | "mint" | "sky" | "peach" | "lilac";
 
 /** Zeichnung und ihre Breite in Zeichnungseinheiten: alle Figuren haben denselben Maßstab. */
-const FIGURES = { build: [build, 300], call: [call, 304], crew: [crew, 498], move: [move, 280], plug: [plug, 355], run: [run, 300], safe: [safe, 228] } as const;
+const FIGURES = { build: [build, 300], call: [call, 304], crew: [crew, 498], move: [move, 280], plug: [plug, 355], run: [run, 300], safe: [safe, 228],
+  tasks: [tasks, 206], wait: [wait, 203], calendar: [calendar, 284], notes: [notes, 194] } as const;
 export type FigureName = keyof typeof FIGURES;
 
 /** Nur Schmuck: was sie zeigt, steht daneben in Worten. */

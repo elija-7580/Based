@@ -5,7 +5,7 @@
 // iPhone-App (mobile/NativeChat.tsx).
 import type { ChatPart, ChatTurnBuilder } from "@based/brain";
 import type { CircleState } from "@based/ui";
-import { groupSteps, isReadStep, stepLabel, type StepGroup } from "./steps.js";
+import { groupSteps, isReadStep, requestOf, stepLabel, type StepGroup } from "./steps.js";
 
 export const STEP_STATE: Record<string, CircleState> = { running: "running", waiting: "needs", failed: "failed", done: "done" };
 
@@ -26,9 +26,16 @@ export function blocksOf(parts: readonly ChatPart[]): (ChatPart | ChatPart[])[] 
   return out;
 }
 
-/** Eingeklappt bleiben nur fertige Leseschritte weg; was wartet, scheiterte oder etwas änderte, steht da. */
+/**
+ * Eingeklappt bleiben nur fertige Leseschritte weg; was wartet, scheiterte oder etwas änderte, steht da. Zusammengefasst
+ * wird, was danach nebeneinander steht: Befehle, zwischen denen der Agent nur las, sind eine Zeile.
+ */
 export const shownSteps = (block: readonly ChatPart[], all: boolean, waits: (p: ChatPart) => boolean): StepGroup[] =>
-  groupSteps(block, waits).filter((g) => all || g.parts.some((p) => p.status !== "done" || !!p.undo || !isReadStep(p) || waits(p)));
+  groupSteps(all ? block : block.filter((p) => p.status !== "done" || !!p.undo || !isReadStep(p) || waits(p)), waits);
+
+/** Die Rückfragen, die eine Antwort gestellt hat, jede einmal und in ihrer Reihenfolge. */
+export const requestIDs = (turn: ChatTurnBuilder): string[] =>
+  [...new Set(turn.parts.flatMap((p) => (p.kind === "tool" ? requestOf(p)?.id ?? [] : [])))];
 
 /** Die eine Zeile über einer Antwort: was gerade geschieht, danach wie viele Schritte es waren. */
 export function activityOf(turn: ChatTurnBuilder, active: boolean, reconnecting: boolean, meta: string) {

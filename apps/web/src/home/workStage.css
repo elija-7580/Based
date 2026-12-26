@@ -37,7 +37,8 @@
 .axis-name { display: inline-flex; align-items: center; gap: var(--space-2); margin: 0; padding: var(--space-1) var(--space-2) var(--space-1) 0; background: var(--bg); border-radius: var(--radius-sm); }
 .axis li { position: relative; display: flex; height: calc(var(--control-md) + var(--space-2)); align-items: center; }
 .axis-dep { position: absolute; inset-inline-start: calc(var(--x) + var(--space-3)); width: calc(var(--w) - var(--space-3)); bottom: 50%; height: calc(var(--rows) * (var(--control-md) + var(--space-2)) - var(--control-md) / 2); border: solid var(--control-border); border-width: 0 0 var(--space-half) var(--space-half); border-end-start-radius: var(--radius-md); box-sizing: border-box; }
-.axis-none { position: relative; margin: var(--space-5) 0; text-align: center; }
+/* Eigene Fläche und über der Jetzt-Linie: die Tageslinien laufen nicht durch den Satz. */
+.axis-none { position: relative; z-index: 1; width: fit-content; margin: var(--space-5) auto; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); background: var(--bg); text-align: center; text-wrap: balance; }
 
 /* Etwas Geöffnetes: eine Lesespalte mit großem Titel, Verlauf und Karte. */
 .stage-item { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; max-width: 44rem; margin-inline: auto; padding-block: var(--space-3) var(--space-5); min-width: 0; animation: rise-in var(--duration-fast) var(--ease-out); }

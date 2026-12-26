@@ -131,7 +131,7 @@ struct CalendarScreen: View {
     }
 
     private func header(_ label: String, today: Bool) -> some View {
-        Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(today ? Palette.action : Color.primary).textCase(nil).padding(.leading, -12)
+        Text(label).font(.subheadline.weight(.semibold)).foregroundStyle(today ? Palette.accent : Color.primary).textCase(nil).padding(.leading, -12)
     }
 }
 
@@ -190,7 +190,7 @@ private struct WeekStrip: View {
             VStack(spacing: 4) {
                 Text(String(DayName.name(day).prefix(1))).font(.caption2.weight(.semibold)).foregroundStyle(Palette.quiet)
                 Text(DayName.number(day)).font(.title3.weight(chosen || today ? .semibold : .regular)).monospacedDigit()
-                    .foregroundStyle(chosen ? (today ? Color.white : Palette.ground) : today ? Palette.action : weekend ? Palette.quiet : Color.primary)
+                    .foregroundStyle(chosen ? (today ? Color.white : Palette.ground) : today ? Palette.accent : weekend ? Palette.quiet : Color.primary)
                     .frame(width: 38, height: 38).background(chosen ? (today ? Palette.action : Color.primary) : .clear, in: Circle())
                 Circle().fill(Palette.quiet).frame(width: 5, height: 5).opacity(count > 0 ? 1 : 0)
             }

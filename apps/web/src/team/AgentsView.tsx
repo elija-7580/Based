@@ -52,6 +52,8 @@ interface Props {
   onAssignDone: () => void;
   /** Die Tasten dieser Ansicht; gedrückt werden sie über useTeamKeys. */
   keys: RefObject<((e: KeyboardEvent) => boolean) | undefined>;
+  /** Welcher Agent links gewählt ist, für „Assign task“ im Kopf der Fläche. */
+  chosen: RefObject<string | undefined>;
   onNavigate: (r: Route) => void;
   onEdit: (id: string) => void;
   onMemory: (id: string) => void;
@@ -107,8 +109,9 @@ export function AgentsView(p: Props) {
   const approving = !composing && !!item?.runID && ui.approvals.some((a) => a.runID === item.runID) && item.kind === "run";
 
   // Verlässt man den Reiter, gehören die Tasten wieder den Zeilen und dem Runs-Board.
-  const ownKeys = p.keys;
-  useEffect(() => () => { ownKeys.current = undefined; }, [ownKeys]);
+  const ownKeys = p.keys, chosen = p.chosen;
+  chosen.current = agent?.id;
+  useEffect(() => () => { ownKeys.current = undefined; chosen.current = undefined; }, [ownKeys, chosen]);
   p.keys.current = (e) => {
     const inside = (el: Element | null) => !!el && document.activeElement instanceof Element && el.contains(document.activeElement);
     const onButton = document.activeElement instanceof HTMLButtonElement || document.activeElement instanceof HTMLAnchorElement;
@@ -201,7 +204,7 @@ export function AgentsView(p: Props) {
             <div className="agents-cols t-meta" aria-hidden="true"><span>Task</span>{agent ? null : <span>Agent</span>}<span>When</span></div>
             <div ref={list} className="agents-groups" role="group" aria-label="Tasks by status" tabIndex={0} data-list-keys="" data-arrow-nav="off" data-testid="team-work" data-one={agent ? "" : undefined}>
               {groups.map((g) => (
-                <section key={g.id} aria-label={g.label}>
+                <section key={g.id} aria-label={g.label} data-native-first={g.id === "needsYou" && g.total && !agent ? "" : undefined}>
                   <BasedGroupHead label={g.label} count={g.total} open={!closed.includes(g.id)} controls={`agents-${g.id}`} tone={g.id === "needsYou" && g.total ? "danger" : "muted"}
                     onToggle={() => setClosed((c) => (c.includes(g.id) ? c.filter((x) => x !== g.id) : [...c, g.id]))} />
                   {closed.includes(g.id) || !g.items.length ? null : (

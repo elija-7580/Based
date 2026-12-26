@@ -43,7 +43,7 @@ export function DeliveryPicker({ choice, busy, error, onChange }: {
 }
 
 /** Keep the same undo action available for the full grace period, even after a screen change. */
-export function DeliveryToast({ store, until }: { store: MailStore; until: number }) {
+export function DeliveryToast({ store, until, to }: { store: MailStore; until: number; to?: string | undefined }) {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const update = () => {
@@ -55,7 +55,7 @@ export function DeliveryToast({ store, until }: { store: MailStore; until: numbe
     return () => clearInterval(interval);
   }, [store, until]);
   return <BasedToast open={now < until} testID="mail-toast" action={<BasedButton label="Undo" keys={ACTION_KEYS.undo} variant="ghost" onClick={() => void store.undo()} />}>
-    Sending in {Math.max(1, Math.ceil((until - now) / 1000))} s
+    Sending{to ? ` ${to}` : ""} in {Math.max(1, Math.ceil((until - now) / 1000))} s
   </BasedToast>;
 }
 

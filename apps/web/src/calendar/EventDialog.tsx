@@ -18,6 +18,7 @@ import { EventChoice, EventTiming, initRepeat, LocalTime, localTimeText, readRep
 import { useNativeForm, type NativeForm } from "../mobile/nativeForm.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { eventDetails, eventForm, eventTimes, matching, zones } from "../mobile/nativeEvent.js";
+import { useDraftOwner } from "../shell/draftGuard.js";
 import "./eventEditor.css";
 
 export { localISO } from "./eventTime.js";
@@ -187,25 +188,26 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   // Die Fassung, die dieser Dialog zeigt: der Server schreibt nur, wenn der Termin seither nicht woanders geändert wurde.
   const seen: Record<string, string> = event?.etag ? { ifVersion: event.etag } : {};
 
-  async function run(action: () => Promise<unknown>, message?: string, created?: { title: string; startMs: number }) {
-    if (sending.current) return;
+  async function run(action: () => Promise<unknown>, message?: string, created?: { title: string; startMs: number }): Promise<boolean> {
+    if (sending.current) return false;
     sending.current = true;
     setBusy(true);
     setError("");
-    try { await action(); if (created) onClose(message, created); else onClose(message); }
-    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    try { await action(); if (created) onClose(message, created); else onClose(message); return true; }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); return false; }
     finally { sending.current = false; setBusy(false); }
   }
 
-  function save(stopConfirmed = false) {
-    if (disabled || (confirm && !stopConfirmed)) return;
-    if (!title.trim()) { setError("Give the event a title."); return; }
+  /** `false`: nichts gespeichert, der Grund steht im Formular. */
+  async function save(stopConfirmed = false): Promise<boolean> {
+    if (disabled || (confirm && !stopConfirmed)) return false;
+    if (!title.trim()) { setError("Give the event a title."); return false; }
     const range = readRange(time);
-    if (typeof range === "string") { setError(range); return; }
-    if (url.trim() && !eventURL(url.trim())) { setError("Enter an HTTP or HTTPS link without login details."); return; }
+    if (typeof range === "string") { setError(range); return false; }
+    if (url.trim() && !eventURL(url.trim())) { setError("Enter an HTTP or HTTPS link without login details."); return false; }
     const recurrence = canRepeat ? readRepeat(repeat, time.day) : undefined;
-    if (typeof recurrence === "string") { setError(recurrence); return; }
-    if (series && scope === "series" && recurrence === null && !stopConfirmed) { setConfirm("stop"); return; }
+    if (typeof recurrence === "string") { setError(recurrence); return false; }
+    if (series && scope === "series" && recurrence === null && !stopConfirmed) { setConfirm("stop"); return false; }
     const common = { title: title.trim(), location: location.trim(), notes, url: url.trim(), free };
     const ownRemind = remind === "default" ? typeof fields.remind === "number" ? { remind: null } : {} : { remind: +remind };
     const data = { ...common, ...range, ...ownRemind, allDay: time.allDay, taskID: task,
@@ -214,11 +216,10 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     // Änderungen an Based-Terminen gehen zurück wie Löschen und Ziehen; der Hinweis mit „Undo“ ist der gemeinsame (PageUndo).
     if (local && event?.ref) {
       const ref = event.ref;
-      void run(() => changeEventUndoable(client, { kind: "update", ref, fields: data, ...(series ? { scope } : {}) },
+      return run(() => changeEventUndoable(client, { kind: "update", ref, fields: data, ...(series ? { scope } : {}) },
         series ? instance ? "Occurrence updated" : "Series updated" : "Event updated"));
-      return;
     }
-    void run(() => local
+    return run(() => local
       ? changeEventUndoable(client, { kind: "create", fields: data }, "Event created", true)
       : event?.ref
         ? caldavStore().run("calendar_update_event", { id: event.ref, ...input, ...seen })
@@ -243,6 +244,8 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     if (changed) setConfirm("discard");
     else onClose();
   };
+  // Zurück, Vorwärts und jeder andere Weg hinaus fragen wie Escape (Astra, 26.12.2026, Befund 3).
+  useDraftOwner({ label: title.trim() || (event ? "This event" : "New event"), dirty: () => changed && !sending.current, save: () => save(), discard: () => onClose() });
   const taskChoices = [{ id: "", label: schedule ? "Choose a task" : "No linked task" },
     ...(task && !tasks?.some((it) => it.id === task) ? [{ id: task, label: props.defaultTask?.label ?? "Linked task" }] : []),
     ...(tasks ?? [])];
@@ -328,7 +331,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     onClose={() => setConfirm(undefined)} onConfirm={modal.accept} /> : null;
   if (native) return ask;
 
-  return <BasedInlineForm busy={busy} onClose={close} onSubmit={confirm ? undefined : () => save()}
+  return <BasedInlineForm busy={busy} guard={false} onClose={close} onSubmit={confirm ? undefined : () => save()}
     title={event ? "Edit event" : schedule ? "Schedule a task" : "New event"} testID="event-dialog"
     actions={<>
       {event?.ref ? <BasedButton label="Delete" ariaLabel={removeLabel} variant="danger" onClick={() => setConfirm("delete")} disabled={busy || !target} /> : null}
