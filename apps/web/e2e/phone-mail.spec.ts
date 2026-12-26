@@ -41,6 +41,8 @@ async function openThread(page: Page, id: string) {
 }
 
 test("Die Liste beschreibt sich, nichts ist doppelt gezeichnet", async ({ page }) => {
+  // Feste Uhrzeit: Die Attrappe verteilt ihre Mails vom Jetzt rückwärts, kurz nach Mitternacht gäbe es kein „Today“.
+  await page.clock.setFixedTime(new Date("2026-12-11T15:00:00+01:00"));
   await openMail(page);
   await expect.poll(async () => (await rows(page)).length).toBeGreaterThan(10);
   const l = (await list(page))!;

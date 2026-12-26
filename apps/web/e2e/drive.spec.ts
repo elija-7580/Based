@@ -394,6 +394,22 @@ test("Drive: sehr lange Namen in Liste, Pfad und Dateiansicht", async ({ page, b
   }
 });
 
+test("Drive: das Rechtsklick-Menü bleibt offen, wenn man darin rollt", async ({ page }) => {
+  await open(page);
+  await upload(page, "pdf");
+  await row(page, "Offer 2026.pdf").click({ button: "right" });
+  const menu = page.locator(".nf-menu");
+  await expect(menuItem(page, "Move to…")).toBeVisible();
+  // Ein niedriges Menü rollt immer, gleich wie viele Einträge gerade darin stehen.
+  await menu.evaluate((el) => { el.style.maxHeight = "120px"; });
+  await menu.hover();
+  await page.mouse.wheel(0, 400);
+  await expect.poll(() => menu.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await expect(menuItem(page, "Move to Trash")).toBeInViewport();
+  await menuItem(page, "Move to Trash").click();
+  await expect(row(page, "Offer 2026.pdf")).toHaveCount(0);
+});
+
 test("Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papierkorb, Dateiansicht", async ({ page }) => {
   await open(page);
   await upload(page, "pdf", "txt", "png");
