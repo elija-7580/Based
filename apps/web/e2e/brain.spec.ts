@@ -6,7 +6,7 @@ import { editorBlock } from "./editor-helpers.js";
 // und tauscht in der Antwort zurück; eine Antwort mit Quelle springt zum Block; Memory-Vorschlag erst nach „Save“.
 
 const mod = process.platform === "darwin" ? "Meta" : "Control";
-const SHOTS = "../../docs/design/screens/";
+const SHOTS = "test-results/screens/";
 
 const SKILLS = [
   { name: "weekly-review.md", text: "---\nname: weekly-review\ndescription: Reflect on the past week and plan priorities for next week.\n---\n\n## Steps\n1. List wins.\n2. Pick three priorities.\n" },
@@ -192,7 +192,7 @@ test("memory suggestions are saved only after Save", async ({ page }) => {
   await expect(page.getByRole("treeitem", { name: "Agent Brain" })).toBeVisible();
 });
 
-// Screenshots für docs/design/screens (nur mit BASED_SCREENSHOTS=1, Chromium).
+// Screenshots für test-results/screens (nur mit BASED_SCREENSHOTS=1, Chromium).
 test("Screenshots web-brain-*", async ({ page, browserName }) => {
   test.skip(!process.env.BASED_SCREENSHOTS || browserName !== "chromium", "nur auf Wunsch");
   await page.setViewportSize({ width: 1440, height: 900 });

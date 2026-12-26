@@ -7,7 +7,7 @@ import { installMailFake, type MailFakeControl, type MailFakeOptions } from "./m
 
 // Mail wie in Apple Mail (22.12.2026): zurückstellen, stumm, VIP, blockieren, abbestellen, Anhänge ansehen, Hinweise.
 // Ohne Server (Attrappe mit `marks`); den Server dazu prüft apps/server/test/mail-marks.test.ts. Fotos
-// (BASED_SCREENSHOTS=1, Chromium): docs/design/screens/web-mail-<was>-<theme>-<breite>.png.
+// (BASED_SCREENSHOTS=1, Chromium): test-results/screens/web-mail-<was>-<theme>-<breite>.png.
 
 type Theme = "light" | "dark";
 const SIZES = [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }] as const;
@@ -154,7 +154,7 @@ test("Mail: neue Zustände in drei Größen, hell und dunkel", async ({ page, br
     for (const size of SIZES) {
       const shot = async (what: string) => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-        if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-${what}-${theme}-${size.width}.png`, animations: "disabled" });
+        if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-mail-${what}-${theme}-${size.width}.png`, animations: "disabled" });
       };
       const leave = async () => { while (await reader(page).count()) await page.keyboard.press("Escape"); };
       await page.setViewportSize(size);
@@ -187,11 +187,11 @@ test("Mail: neue Zustände in drei Größen, hell und dunkel", async ({ page, br
     await row(page, "five ideas for calmer mornings").click();
     await expect(page.getByTestId("mail-reminder-note")).toContainText("if no one replies");
     await page.mouse.move(0, 0);
-    if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-reminders-${theme}-1280.png`, animations: "disabled" });
+    if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-mail-reminders-${theme}-1280.png`, animations: "disabled" });
     await page.goto("/#notifications");
     await areaMore(page, /^Notification settings/);
     await expect(page.getByTestId("mail-alerts")).toBeVisible();
-    if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-alerts-${theme}-1280.png`, animations: "disabled" });
+    if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-mail-alerts-${theme}-1280.png`, animations: "disabled" });
   }
 });
 
@@ -295,7 +295,7 @@ test("Mail: Flaggenfarben, Umleiten und Quelltext in allen Größen, hell und du
     for (const size of SIZES) {
       const shot = async (what: string) => {
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-        if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `../../docs/design/screens/web-mail-${what}-${theme}-${size.width}.png`, animations: "disabled" });
+        if (process.env.BASED_SCREENSHOTS) await page.screenshot({ path: `test-results/screens/web-mail-${what}-${theme}-${size.width}.png`, animations: "disabled" });
       };
       await page.setViewportSize(size);
       while (await reader(page).count()) await page.keyboard.press("Escape");

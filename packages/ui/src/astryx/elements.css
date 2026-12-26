@@ -80,7 +80,7 @@
 .based-row { position: relative; display: flex; flex-direction: column; min-width: 0; border-radius: var(--radius-md); cursor: default; user-select: none; -webkit-user-select: none; scroll-margin: var(--space-6) 0 var(--space-2); }
 .based-row-line { display: flex; align-items: center; gap: var(--space-2); min-width: 0; min-height: var(--size-element-md, var(--control-md)); padding: 0 var(--space-2) 0 calc(var(--space-2) + var(--marker-width)); box-sizing: border-box; }
 @media (hover: hover) { .based-row:hover { background: var(--surface-raised); } }
-.based-row[aria-selected="true"] { background: var(--accent-soft); }
+.based-row[aria-selected="true"] { background: var(--selected); }
 .based-row-dot { flex: none; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: transparent; }
 .based-row[data-unread] .based-row-dot { background: var(--accent); }
 .based-row-icon { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--space-5); height: var(--space-5); color: var(--muted); }
@@ -110,7 +110,7 @@
   position: absolute; right: calc(-1 * var(--space-1)); top: 50%; translate: 0 -50%; border-radius: var(--radius-md); background: var(--surface-raised);
   opacity: 0; pointer-events: none; transition: opacity var(--duration-fast) var(--ease-out);
 }
-.based-row[data-actions="hover"][aria-selected="true"] .based-row-actions { background: var(--accent-soft); }
+.based-row[data-actions="hover"][aria-selected="true"] .based-row-actions { background: var(--selected); }
 .based-row[data-actions="hover"]:is(:hover, [aria-selected="true"]) .based-row-actions, .based-row[data-actions="hover"]:focus-within .based-row-actions { opacity: 1; pointer-events: auto; }
 .based-row[data-actions="hover"]:is(:hover, [aria-selected="true"]) .based-row-meta, .based-row[data-actions="hover"]:focus-within .based-row-meta { visibility: hidden; }
 .based-row-below { display: flex; flex-direction: column; gap: var(--space-1); padding: 0 var(--space-2) var(--space-2) calc(var(--space-2) + var(--marker-width) + var(--space-5) + var(--space-2)); }
@@ -165,6 +165,13 @@
 .based-tools > .breadcrumb { flex: 1; }
 .based-row-info { flex: none; max-width: 18%; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .based-dialog-footer { flex: none; padding-inline: var(--spacing-4); padding-block-start: var(--spacing-3); }
+/* Seitenfläche statt Fenster in der Mitte (Elijá 26.12.2026): rechts, volle Höhe, Haarlinie, nichts wird abgedunkelt.
+   Eine Rückfrage steht klein bei dem Knopf, der fragt. Am Telefon und unter 640 px bleiben es Blätter. */
+@media (min-width: 40.01rem) {
+  html:not([data-phone]) dialog.based-side-dialog[open] { inset: 0 0 0 auto; margin: 0; height: 100dvh; max-height: 100dvh; max-width: calc(100vw - var(--space-8)); border-radius: 0; border: 0; border-inline-start: 1px solid var(--line); background: var(--bg); box-shadow: var(--shadow-panel); --dialog-dir-x: var(--space-4) !important; --dialog-dir-y: 0rem !important; }
+  html:not([data-phone]) dialog:is(.based-side-dialog, .based-confirm-near, .based-side-drawer)::backdrop { background: transparent; backdrop-filter: none; }
+  html:not([data-phone]) dialog.based-confirm-near[open] { inset: var(--ask-top) auto var(--ask-bottom) var(--ask-left); margin: 0; width: 20rem; height: fit-content; max-height: 75dvh; }
+}
 /* Ausfüllen an der Stelle (inline.tsx): Haarlinie über den Aktionen, kein Kasten, keine Abdunklung. */
 .based-form { display: flex; flex-direction: column; gap: var(--space-4); width: 100%; max-width: 46rem; min-width: 0; outline: none; container: based-form / inline-size; --form-label: 9rem; }
 .based-form-head { display: flex; flex-direction: column; gap: var(--space-1); }
@@ -277,9 +284,11 @@
 .status-circle { display: block; flex: none; }
 .based-step-mark { display: grid; place-items: center; flex: none; }
 .based-faces { display: inline-flex; flex: none; }
-.based-faces > span { display: grid; place-items: center; box-sizing: border-box; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-pill); box-shadow: 0 0 0 var(--space-half) var(--bg); background: var(--surface-raised); color: var(--ink-2); font-size: var(--type-meta-size); font-weight: var(--weight-heading); }
+.based-faces > span { display: grid; place-items: center; box-sizing: border-box; width: var(--space-5); height: var(--space-5); border-radius: var(--radius-pill); background: var(--surface-raised); color: var(--ink-2); font-size: var(--type-meta-size); font-weight: var(--weight-heading); }
 .based-faces > span[data-tone] { background: var(--desk); color: var(--ink); }
-.based-faces > span + span { margin-inline-start: calc(-1 * var(--space-1)); }
+/* Der Ring trennt nur Überlappendes und hat die Farbe der Zeile: aus den hellen Kreisen gelesen, war er im Dunkeln weiß. */
+.based-faces { --face-ring: var(--bg); }
+.based-faces > span + span { margin-inline-start: calc(-1 * var(--space-1)); box-shadow: 0 0 0 var(--space-half) var(--face-ring); }
 
 /* Wer die Seite offen hat (BasedPresence): Tischfarben, dieselben wie an den Schreibmarken im Editor (.bx2-peer) */
 .based-presence { display: inline-flex; flex: none; align-items: center; user-select: none; -webkit-user-select: none; }
@@ -293,8 +302,11 @@
 .based-work-row { position: relative; border-radius: var(--radius-md); }
 .based-work-main { display: grid; grid-template-columns: var(--work-cols, minmax(0, 1fr) 5.5rem 6rem 4rem 3rem); align-items: center; gap: var(--space-3); width: 100%; min-height: calc(var(--control-lg) + var(--space-1)); padding: 0 var(--space-3) 0 calc(var(--control-md) + var(--space-1)); border: 0; border-radius: inherit; background: none; color: var(--ink); font: inherit; font-size: var(--type-ui-size); text-align: start; cursor: pointer; }
 .based-work-row[data-child] .based-work-main { min-height: var(--control-lg); padding-inline-start: calc(var(--control-md) + var(--space-7) + var(--space-1)); }
-.based-work-row:hover { background: var(--hover); }
-.based-work-row[data-selected] { background: var(--accent-soft); }
+.based-work-row:hover { background: var(--surface-raised); }
+/* Gewählt heißt: Thema des Eingabefelds. Dieselbe ruhige Fläche wie in der Seitenleiste, kein blauer Balken (Elijá 26.12.2026). */
+.based-work-row[data-selected] { background: var(--selected); }
+.based-work-row:hover .based-faces { --face-ring: var(--surface-raised); }
+.based-work-row[data-selected] .based-faces { --face-ring: var(--selected); }
 .based-work-name { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
 .based-work-row:not([data-child]) .based-work-title { font-weight: var(--weight-heading); }
 .based-work-title { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -307,20 +319,22 @@
 .based-work-toggle { position: absolute; z-index: 1; inset-inline-start: 0; top: 0; display: grid; place-items: center; width: var(--control-md); height: calc(var(--control-lg) + var(--space-1)); padding: 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--muted); cursor: pointer; }
 .based-work-toggle:hover { color: var(--ink); }
 .based-work-toggle[aria-expanded="false"] > svg { transform: rotate(-90deg); }
-.based-work-actions { position: absolute; inset-inline-end: var(--space-1); inset-block: 0; display: flex; align-items: center; opacity: 0; background: linear-gradient(90deg, transparent, var(--bg) var(--space-4)); padding-inline-start: var(--space-5); border-radius: inherit; }
-.based-work-row:hover > .based-work-actions, .based-work-row:focus-within > .based-work-actions { opacity: 1; }
+/* Die Aktion steht an der Stelle der Zeit und löst sie ab: nichts verdeckt etwas, die Fläche der Zeile bleibt ganz. */
+.based-work-actions { position: absolute; inset-inline-end: var(--space-1); inset-block: 0; display: flex; align-items: center; opacity: 0; }
+.based-work-row:is(:hover, :has(:focus-visible, .based-work-actions [aria-expanded="true"])) > .based-work-actions { opacity: 1; }
+.based-work-row:is(:hover, :has(:focus-visible, .based-work-actions [aria-expanded="true"])):has(> .based-work-actions) .based-work-time { opacity: 0; }
 
 /* Zeitachse: weißer Balken mit Name; geplant gestrichelt, ohne Dauer nur so breit wie sein Name. */
 .based-work-bar { position: relative; display: inline-flex; align-items: center; gap: var(--space-2); box-sizing: border-box; min-height: var(--control-md); min-width: max(var(--span), min(14rem, 40%)); max-width: calc(100% - var(--from)); margin-inline-start: var(--from); padding: 0 var(--space-1) 0 var(--space-2); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface-card); box-shadow: var(--shadow-control); color: var(--ink); font: inherit; font-size: var(--type-ui-size); text-align: start; cursor: pointer; }
 .based-work-bar > .based-work-title { flex: 1; }
-.based-work-bar:hover { background: var(--hover); }
+.based-work-bar:hover { background: var(--surface-raised); }
 .based-work-bar[data-state="queued"] { border-style: dashed; border-color: var(--control-edge); box-shadow: none; }
 
 /* Verlauf: Punkte auf einer Linie, Zeit rechts. */
 .based-moment { position: relative; list-style: none; }
 .based-moment > :is(button, span) { display: flex; align-items: center; gap: var(--space-3); box-sizing: border-box; width: 100%; min-height: var(--control-lg); padding: var(--space-1) var(--space-2) var(--space-1) 0; border: 0; border-radius: var(--radius-md); background: none; color: var(--ink); font: inherit; font-size: var(--type-ui-size); text-align: start; }
 .based-moment > button { cursor: pointer; }
-.based-moment > button:hover { background: var(--hover); }
+.based-moment > button:hover { background: var(--surface-raised); }
 .based-moment-title { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .based-moment:not(:last-child)::after { content: ""; position: absolute; inset-inline-start: calc(var(--space-4) / 2 - 1px); top: calc(50% + var(--space-3)); height: calc(100% - var(--space-5)); border-inline-start: var(--space-half) solid var(--line); }
 
@@ -362,7 +376,7 @@
 /* Feld über der Leiste: eine schwebende Fläche wie „Ask Linear…“, kein dunkler Balken. */
 .based-ask { box-sizing: border-box; width: 100%; height: 3rem; padding: 0 var(--space-5) 0 1.125rem; border: 0; border-radius: var(--radius-pill); background: var(--phone-panel, var(--surface-card)); color: var(--phone-on-panel-quiet, var(--muted)); box-shadow: var(--phone-float, var(--shadow-panel)); font: inherit; font-size: 1rem; font-weight: var(--type-body-weight); text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .based-ask-note { float: inline-end; font-size: .8125rem; }
-.based-ask:active { background: var(--phone-panel-well, var(--hover)); }
+.based-ask:active { background: var(--phone-panel-well, var(--surface-raised)); }
 /* Zuletzt Geöffnetes (Vorbild Notion): oben ein ruhiger Streifen, das Zeichen sitzt auf seiner Kante. */
 .based-menu-source { display: contents; }
 .based-jump { position: relative; flex: none; display: flex; flex-direction: column; box-sizing: border-box; width: 8.75rem; height: 5.75rem; padding: 2.625rem var(--space-3) var(--space-2); overflow: hidden; border: 0; border-radius: .875rem; background: var(--surface-card); box-shadow: var(--shadow-card, var(--shadow-panel)); color: var(--ink); font: inherit; text-align: start; cursor: pointer; -webkit-tap-highlight-color: transparent; }

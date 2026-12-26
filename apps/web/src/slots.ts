@@ -8,7 +8,7 @@
 // Seite und allem darin (Unterblöcke, eigene Datenbanken, deren Zeilen und Ansichten). Änderungen über
 // `store.transact(...)`, `setText`, `undo()` usw. speichert der Worker (OPFS) und synct sie; Änderungen von
 // anderswo kommen per `applyRemote` an (Herkunft "remote" in `store.observe`).
-import type { ComponentType } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { NativeListFrame } from "./mobile/NativeList.js";
 import type { FilterGroup, WorkspaceStore } from "@based/core";
 import type { AnchoredThread, PagePeer, TextAnchor } from "@based/editor";
@@ -68,7 +68,16 @@ export interface RowActivityProps {
   drawn?: boolean | undefined;
 }
 
+/** Um den Text einer Zeile der Datenbank „Runs“: die Seite, die der Lauf angelegt hat, steht darüber oder an seiner Stelle. */
+export interface RunBodyProps {
+  rowID: string;
+  readOnly: boolean;
+  onOpenPage: (id: string) => void;
+  children: ReactNode;
+}
+
 export interface Slots {
+  RunBody?: ComponentType<RunBodyProps>;
   PageEditor?: ComponentType<PageEditorProps>;
   DatabaseView?: ComponentType<DatabaseViewProps>;
   RowActivity?: ComponentType<RowActivityProps>;

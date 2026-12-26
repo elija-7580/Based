@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 
 // Abo-Verbrauch (12.12.2026, Vorbild Orca „Usage tracking“): ab 80 % warnt der Bereich Agents oben; Agents → Runtimes
 // zeigt je Abo einen Balken je Fenster. Der Server ist hier durch `__basedPlanUsage` ersetzt.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-team-usage-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-team-usage-<zustand>-<theme>-<breite>.png.
 
 const inHours = (h: number) => Date.now() + h * 3_600_000;
 
@@ -30,7 +30,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
   for (const size of [{ width: 1280, height: 820 }, { width: 900, height: 600 }, { width: 1728, height: 1000 }]) {
     await page.setViewportSize(size);
     await page.waitForTimeout(300);
-    await page.screenshot({ path: `../../docs/design/screens/web-team-usage-${name}-${theme}-${size.width}.png` });
+    await page.screenshot({ path: `test-results/screens/web-team-usage-${name}-${theme}-${size.width}.png` });
   }
   await page.setViewportSize({ width: 1280, height: 820 });
 }

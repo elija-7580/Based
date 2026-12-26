@@ -8,7 +8,7 @@ export interface ChatDay { label: string; chats: ChatInfo[] }
 
 /** In der Reihenfolge der Liste; `now` in Millisekunden, Tagesgrenzen in Ortszeit. */
 export function chatDays(chats: readonly ChatInfo[], now = Date.now()): ChatDay[] {
-  const midnight = (back: number) => { const d = new Date(now); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - back); return d.getTime(); };
+  const midnight = (back: number) => { const d = new Date(now); return new Date(d.getFullYear(), d.getMonth(), d.getDate() - back).getTime(); };
   const bounds: readonly [string, number][] = [["Today", midnight(0)], ["Yesterday", midnight(1)], ["Last 7 days", midnight(7)]];
   const out: ChatDay[] = [];
   for (const c of chats) {

@@ -116,7 +116,7 @@ test("Neuer Editor, Echtzeit: zwei Geräte im selben Block, live, nichts doppelt
       for (const theme of ["light", "dark"] as const) {
         await a.evaluate((t) => { document.documentElement.dataset.theme = t; }, theme);
         await a.mouse.move(0, 0);
-        await a.screenshot({ path: `../../docs/design/screens/web-block-editor-presence-1280x800-${theme}.png` });
+        await a.screenshot({ path: `test-results/screens/web-block-editor-presence-1280x800-${theme}.png` });
       }
       await a.evaluate(() => { document.documentElement.dataset.theme = "light"; });
     }

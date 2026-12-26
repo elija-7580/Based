@@ -54,18 +54,18 @@ it("Geräte: verschwindet die Sitzung oder wechselt ihre Seite, landet die priva
   });
   const settle = async (ms: number) => { await vi.advanceTimersByTimeAsync(ms); await vi.advanceTimersByTimeAsync(20); };
   view = mountView(<Controls device="d" agent="chat" connection={{ devices: [], act } as never} />);
-  await settle(20);
-  expect(document.querySelector("img")?.src).toContain("AAAAa");
+  // Bis das Bild da ist: Unter Last braucht React dafür mehr als ein paar Schritte der gestellten Uhr.
+  await vi.waitFor(() => expect(document.querySelector("img")?.src ?? "").toContain("AAAAa"));
   view.type("Private input", "synthetic-secret");
   // Andere Seite in derselben Sitzung
   sessions = [session("a", "https://evil.example"), sessions[1]!];
   await settle(1100);
-  expect(view.field("Private input").value).toBe("");
+  await vi.waitFor(() => expect(view!.field("Private input").value).toBe(""));
   view.type("Private input", "synthetic-secret");
   // Sitzung weg: nichts springt von selbst auf die andere
   sessions = [sessions[1]!];
   await settle(1100);
-  expect(document.body.textContent).toContain("This session ended.");
+  await vi.waitFor(() => expect(document.body.textContent).toContain("This session ended."));
   expect(view.maybeField("Private input")).toBeNull();
   expect(document.querySelector("img")).toBeNull();
   expect(acts).toEqual([]);

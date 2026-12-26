@@ -16,7 +16,7 @@
 .inbox-divider { padding: var(--space-3) var(--space-3) var(--space-1); color: var(--ink); font-weight: var(--weight-heading); user-select: none; }
 .inbox-divider:first-child { padding-top: 0; }
 /* Zeilen: gemeinsames Muster BasedListRow (.based-row, packages/ui/src/astryx/elements.css; 14.12.2026 statt Karten). */
-/* Die gewählte Zeile ist die Position (Fläche `accent-soft`), kein zweiter Rahmen darum. */
+/* Die gewählte Zeile ist die Position (Fläche `selected`), kein zweiter Rahmen darum. */
 /* Viele Meldungen: Zeilen außerhalb der Sicht werden weder angeordnet noch gezeichnet, stehen aber im DOM (⌘F, Vorlesen, J/K). */
 /* Nicht in Safari und der Mac-App: Dort kostet dasselbe an langen Listen beim Rollen ein Vielfaches (gemessen an Blöcken). */
 @supports not (font: -apple-system-body) {
