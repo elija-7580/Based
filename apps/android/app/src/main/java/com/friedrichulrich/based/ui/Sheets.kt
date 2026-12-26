@@ -72,9 +72,11 @@ private fun <T : Any> Sheet(model: T?, id: (T) -> String, height: (T) -> Float?,
     val shown = open ?: last ?: return
     val closing by rememberUpdatedState(open == null)
     val current by rememberUpdatedState(shown)
-    val state = rememberModalBottomSheetState(true) { value ->
-        if (value != SheetValue.Hidden || closing || !holds(current)) true else { refuse(current); false }
-    }
+    // Always the same rule: with another one Compose makes a new state, and a sheet on its way down comes up again.
+    val held by rememberUpdatedState(holds)
+    val asked by rememberUpdatedState(refuse)
+    val rule = remember { { value: SheetValue -> if (value != SheetValue.Hidden || closing || !held(current)) true else { asked(current); false } } }
+    val state = rememberModalBottomSheetState(true, rule)
     LaunchedEffect(open == null) { if (open == null) { state.hide(); last = null } }
     ModalBottomSheet({ if (!closing) { refused = now; gone() }; last = null }, sheetState = state, shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp), containerColor = palette.panel, contentColor = palette.text,
         dragHandle = { Grip() }, contentWindowInsets = { WindowInsets(0, 0, 0, 0) }) {

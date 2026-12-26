@@ -101,6 +101,16 @@ class BasedUITest {
         repeat(5) { if (seen(id("tab-$name")) == null) press("native-back", "back") }
         press("tab-$name", "capsule $name")
     }
+    /** Home keeps where it was. The capsule leads to its top. */
+    private fun home(words: String) { tab("home"); press("tab-home"); tap(below(words), words) }
+    /** Swipes a row aside and taps its outer action, which a screen reader finds among the actions of the row instead. */
+    private fun aside(words: String, picture: String) {
+        val y = find(words)?.visibleCenter?.y ?: return miss("Missing: $words")
+        drag(at(0.85, 0.0).apply { this.y = y }, at(0.45, 0.0).apply { this.y = y }, 40)
+        photo(picture)
+        at(0.95, 0.0).let { device.click(it.x, y) }
+        pause(1.2)
+    }
     private fun create() = press("native-create", "the button for something new")
     private fun search(words: String, name: String = words) {
         press("native-search", "the search")
@@ -180,10 +190,8 @@ class BasedUITest {
 
         tab("notifications")
         photo("04-inbox")
-        find("Book the studio for 14 January")?.visibleCenter?.let { drag(Point((device.displayWidth * 0.85).toInt(), it.y), Point((device.displayWidth * 0.45).toInt(), it.y), 40) } ?: miss("Missing: the second request")
-        check(find("Hide") != null, "The swipe shows no action")
-        photo("04b-inbox-swipe")
-        row("Hide")
+        aside("Book the studio for 14 January", "04b-inbox-swipe")
+        check(gone(By.textStartsWith("Book the studio for 14 January")), "The hidden request stays")
         row("Send the issue to 240 readers")
         photo("05-request")
         // Without a mail account nobody can check who gets it, so the mail must not be allowed.
@@ -216,19 +224,18 @@ class BasedUITest {
         photo("06f-task-board")
 
         tab("home")
-        tap(below("Content plan"), "Content plan")
+        search("Content plan")
         check(wait(id("list-view"), 10) != null, "The database is not drawn by Compose")
         photo("07-database")
         back()
         check(wait(id("tab-home")) != null, "The back gesture did not lead home")
-        tap(below("Library"), "Library")
+        home("Library")
         check(wait(id("list-options"), 10) != null, "The library is not drawn by Compose")
         photo("07c-library")
         press("list-options", "the options")
         photo("07d-library-options")
         back()
-        tab("home")
-        tap(below("Launch plan"), "Launch plan")
+        home("Launch plan")
         check(wait(By.desc("Page comments"), 15) != null, "The page did not open")
         photo("08-page")
         tap(wait(By.desc("Page menu")), "the page menu")
@@ -244,7 +251,7 @@ class BasedUITest {
         pause(1.2)
         photo("09b-ask-mention")
         row("Close")
-        tap(below("When does the lease"), "the answer")
+        home("When does the lease")
         photo("12-answer")
         row("Close")
 
@@ -368,6 +375,7 @@ class BasedUITest {
         type("Label the boxes\nWrap the glasses\n")
         row("Close")
         for (name in listOf("Label the boxes", "Wrap the glasses")) check(find(name) != null, "The sub-task “$name” is missing")
+        check(!keyboard(), "The page below the sheet took the keyboard")
         repeat(4) { if (seen(id("row-comment")) == null) up() }
         press("row-comment", "Write a comment")
         type("The van comes at nine.")
@@ -416,10 +424,7 @@ class BasedUITest {
         check(wait(id("list-view"), 15) != null, "Mail is not drawn by Compose")
         check(find("Quarterly numbers are in", 10) != null, "The mails are missing")
         photo("60-mail")
-        val letter = find("Contract draft v3")?.visibleCenter
-        if (letter == null) miss("Missing: the contract") else drag(Point((device.displayWidth * 0.85).toInt(), letter.y), Point((device.displayWidth * 0.45).toInt(), letter.y), 40)
-        photo("60b-mail-swipe")
-        row("Archive")
+        aside("Contract draft v3", "60b-mail-swipe")
         check(gone(By.textContains("Contract draft v3")), "The archived mail stays")
         press("list-view", "the mailboxes")
         photo("60c-mailboxes")

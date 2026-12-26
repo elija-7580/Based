@@ -54,6 +54,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
@@ -64,6 +65,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
@@ -207,6 +209,8 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, focus: FocusR
     // Who is writing sees what they write; the answers come later than the next key.
     LaunchedEffect(model.title, writing) { if (!writing && title.text != model.title) title = TextFieldValue(model.title, TextRange(model.title.length)) }
     var choosing by remember { mutableStateOf(false) }
+    // With keys pressed in a sheet, Android looks for a place for them on the page below: it must not be the title.
+    val window = LocalWindowInfo.current
     val cover = pictureOf(shell, model.cover)
     val sign = pictureOf(shell, model.iconImage)
     val has = model.icon != null || model.iconImage != null
@@ -234,7 +238,7 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, focus: FocusR
             // Pasted lines become one title.
             title = if ('\n' in next.text) next.copy(next.text.replace(Regex("\\s*\\n\\s*"), " ")) else next
             if (title.text != old) store.act(Part.page, "title", title.text)
-        }, Modifier.fillMaxWidth().focusRequester(focus).onFocusChanged { writing = it.isFocused }.onGloballyPositioned { ends((it.positionInParent().y + (it.parentLayoutCoordinates?.positionInParent()?.y ?: 0f)).toInt() + it.size.height) }.semantics { contentDescription = "Title"; testTag = "page-title" },
+        }, Modifier.fillMaxWidth().focusRequester(focus).focusProperties { canFocus = writing || window.isWindowFocused }.onFocusChanged { writing = it.isFocused }.onGloballyPositioned { ends((it.positionInParent().y + (it.parentLayoutCoordinates?.positionInParent()?.y ?: 0f)).toInt() + it.size.height) }.semantics { contentDescription = "Title"; testTag = "page-title" },
             editable, textStyle = TitleType.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next), keyboardActions = KeyboardActions { leave() },
             decorationBox = { inner -> Box { if (title.text.isEmpty()) Words("Untitled", style = TitleType, color = quiet); inner() } })
         model.detail?.takeIf { it.isNotEmpty() }?.let { Words(it, Modifier.padding(top = 4.dp), Type.sub, palette.quiet, 1) }

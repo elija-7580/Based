@@ -73,7 +73,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with: { gradle-version: "8.14.3" }
       - name: Bauen
-        run: pnpm install --frozen-lockfile && pnpm --filter @based/web build && apps/android/ui-test.sh build
+        run: |
+          pnpm install --frozen-lockfile && pnpm --filter @based/web build
+          # Maven Central weist die Rechner von GitHub manchmal kurz ab (429).
+          for wait in 60 120 0; do apps/android/ui-test.sh build && exit 0; sleep "$wait"; done; exit 1
       - name: Emulator (Android 15)
         env: { IMAGE: "system-images;android-35;google_apis;x86_64" }
         run: |
