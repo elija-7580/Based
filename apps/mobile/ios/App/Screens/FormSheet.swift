@@ -223,6 +223,7 @@ struct FormRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         case "blocks": AnswerView(blocks: item.blocks ?? []).padding(.vertical, 4)
         case "menu": menu
+        case "attach": FormAttach(store: store, part: part, item: item)
         case "chart": FormChart(label: item.label, points: item.points ?? [])
         default: button
         }

@@ -195,11 +195,11 @@ test("Ein Knopf tut dasselbe wie im Browser; einer ohne Schritte führt in den E
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
 });
 
-test("Eine Besprechung bleibt im Web", async ({ page }) => {
+test("Ein Transkript ohne seine Besprechung bleibt im Web", async ({ page }) => {
   const id = await page.evaluate(async () => {
     const { client } = (window as unknown as { __based: Opened }).__based;
     const id = await client.command({ op: "createPage" }), { store } = await client.openPage(id);
-    store.transact("Seed", (tx) => tx.put({ kind: "block", data: { id: id + "-m", type: "meeting", parent: "b:" + id, sk: "b", createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "seed" } } }));
+    store.transact("Seed", (tx) => tx.put({ kind: "block", data: { id: id + "-m", type: "transcript", parent: "b:" + id, sk: "b", createdAt: 0, updatedAt: 0, stamp: { millis: 1, counter: 0, node: "seed" } } }));
     location.hash = "page-" + id;
     return id;
   });

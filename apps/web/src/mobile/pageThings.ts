@@ -9,20 +9,22 @@ import {
   blockCommands as cmd, buttonLabel, codePreviewKind, containingPage, effectiveButtonActions, embedTarget, formatBytes, isBoardPage, plainText, QueryEngine, runButton, trashedRoot, unsyncCopy, watchDatabase,
   type Block, type WorkspaceStore,
 } from "@based/core";
-import { ASSET_URL_PREFIX, blockTypeLabel, uploadedProps } from "@based/editor";
+import { ASSET_URL_PREFIX, blockTypeLabel, uploadedProps, type MeetingHost } from "@based/editor";
 import type { SystemConfirm } from "@based/ui/native";
+import { FilePieces } from "./filePieces.js";
 import { diagramSource, mathSource, painted, type Painted } from "./nativePaint.js";
 import type { NativeAction, NativeLead } from "./nativeScreens.js";
+import { PageMeetings, type NativeMeeting } from "./pageMeeting.js";
 import type { NativeThing } from "./pageText.js";
 
-export interface NativeCardRow { id: string; title: string; detail?: string; /** Ebene im Inhaltsverzeichnis. */ depth?: number; lead?: NativeLead }
+export interface NativeCardRow { id: string; title: string; detail?: string; /** Ebene im Inhaltsverzeichnis. */ depth?: number; lead?: NativeLead; /** Rechts: die Stelle in der Aufnahme. */ end?: string; /** Farbe eines Sprechers. */ color?: string; /** Hier wird abgespielt. */ on?: true; /** Noch nicht endgültig. */ soft?: true }
 /** Wie iOS die Karte zeichnet. Titel, zweite Zeile und Zeichen stehen im `NativeThing`. */
 export interface NativeCard {
-  look: "row" | "audio" | "video" | "picture" | "words" | "list" | "button";
+  look: "row" | "audio" | "video" | "picture" | "words" | "list" | "button" | /** Besprechung (pageMeeting.ts): Kopf, Fuß eines Abschnitts, Stück Transkript. */ "meeting" | "meetingFoot" | "transcript";
   /** Noch leer, oder nichts zum Antippen: leise. */ quiet?: true; /** Ein Tipp bewirkt etwas. */ taps?: true;
   /** `picture`: Größe des Bildes in Punkten; die Quelle holt die Hülle über `image`. */ image?: string; size?: [width: number, height: number];
   rows?: NativeCardRow[]; /** Unter den Zeilen: „3 more“. */ more?: string;
-  menu?: NativeAction[];
+  menu?: NativeAction[]; meeting?: NativeMeeting;
 }
 /** Was die Hülle nach einem Tipp tun soll. */
 export interface NativeThingErrand {
@@ -36,7 +38,9 @@ export interface NativeThingErrand {
 export type NativeFilePiece = { name: string; type: string; size: number; data: string; /** Hier geht es weiter; fehlt es, war das alles. */ next?: number } | { error: string };
 
 /** Ein Formular über der Seite (NativeThings.tsx). */
-export type ThingForm = { kind: "equation" | "code" | "link"; id: string } | { kind: "database"; after: string; replace: boolean };
+export type ThingForm = { kind: "equation" | "code" | "link"; id: string } | { kind: "database"; after: string; replace: boolean }
+  /** Besprechung (meetingForm.ts): Titel, Kontext, Sprecher. */
+  | { kind: "meeting" | "contextPage" | "contextNote"; id: string } | { kind: "speaker"; id: string; speaker: string };
 
 export interface PageThingsHost {
   store: WorkspaceStore;
@@ -56,13 +60,15 @@ export interface PageThingsHost {
   confirm(ask: SystemConfirm): Promise<boolean>;
   /** Läuft gerade eine Aufnahme? */
   recording(): boolean;
+  /** Aufnahme und Wiedergabe von Besprechungen. */
+  meetings?(): MeetingHost | undefined;
   asset(id: string): Promise<{ bytes: ArrayBuffer } | { error: string }>;
   upload(file: File): Promise<string>;
   html(code: string): string;
 }
 
-/** Das kann iOS noch nicht: Eine Besprechung nimmt auf und schreibt mit. */
-const NEEDS_WEB: ReadonlySet<string> = new Set(["meeting", "meetingSection", "transcript"]);
+/** Teile einer Besprechung ohne die Besprechung ringsum. Nur das Web kann sie dann noch zeigen; in ihr stehen sie auf deren Karte. */
+const NEEDS_WEB: ReadonlySet<string> = new Set(["meetingSection", "transcript"]);
 /** Alles andere bekommt eine Karte. Auch eine Art, die diese Version nicht kennt, darf keine Seite unlesbar machen. */
 export const thingFits = (b: Block): boolean => !NEEDS_WEB.has(b.type);
 
@@ -95,16 +101,21 @@ export class PageThings {
   private asked = new Map<string, "loading" | "missing">();
   private firstRows: FirstRows | undefined;
   private holding: { id: string; file: Blob; name: string; type: string } | undefined;
-  private taking: { id: string; name: string; type: string; size: number; parts: Uint8Array<ArrayBuffer>[]; at: number } | undefined;
+  private readonly taking = new FilePieces(TAKE_MAX, (name) => `“${name}” is larger than ${MB(TAKE_MAX)}. Files of that size can’t be stored.`);
   private running = new Set<string>();
   private started = 0;
+  readonly meetings: PageMeetings;
 
-  constructor(private readonly host: PageThingsHost) {}
+  constructor(private readonly host: PageThingsHost) {
+    this.meetings = new PageMeetings({ store: host.store, readOnly: () => host.readOnly(), meetings: host.meetings && (() => host.meetings!()), page: (id) => host.page(id), later: () => host.later(), open: (id) => host.open(id), form: (ask) => host.form(ask) });
+  }
 
   stop(): void {
     for (const t of this.tables.values()) t.off();
     this.tables.clear();
-    this.holding = this.taking = undefined;
+    this.meetings.stop();
+    this.holding = undefined;
+    this.taking.drop();
   }
 
   // MARK: Was zu sehen ist
@@ -118,6 +129,7 @@ export class PageThings {
   }
 
   private card(b: Block, lines: readonly cmd.FlatLine[]): NativeThing | undefined {
+    if (b.type === "meeting" || cmd.isMeetingPart(b)) return this.meetings.describe(b);
     const still = this.host.readOnly(), url = typeof b.props?.url === "string" ? b.props.url : "";
     const empty = (title: string, symbol: string, off: string): NativeThing => ({ title: still ? off : title, lead: { symbol }, card: { look: "row", quiet: true, ...(still ? {} : { taps: true as const }) } });
     const media = mediaOf(b);
@@ -217,11 +229,12 @@ export class PageThings {
   }
 
   private menu(b: Block): NativeAction[] {
-    if (this.host.readOnly()) return [];
+    if (this.host.readOnly() || cmd.isMeetingPart(b)) return [];
     const copy = b.type === "syncedBlock" && typeof b.props?.syncSource === "string" && b.props.syncSource !== b.id;
     return [
       ...(b.type === "code" && plainText(b.text).trim() ? [{ id: "edit", label: "Edit code", symbol: "chevron.left.forwardslash.chevron.right" }] : []),
       ...(b.type === "button" ? [{ id: "edit", label: "Edit button", symbol: "pencil" }] : []),
+      ...(b.type === "meeting" ? [{ id: "tap", label: "Rename", symbol: "pencil" }] : []),
       ...(copy ? [{ id: "unsync", label: "Unsync", symbol: "scissors" }] : []),
       { id: "duplicate", label: "Duplicate", symbol: "plus.square.on.square" }, { id: "delete", label: "Delete", symbol: "trash", danger: true },
     ];
@@ -240,6 +253,8 @@ export class PageThings {
     const { host } = this, { store } = host, b = store.blocks.get(id);
     if (!b || b.trashedAt !== undefined) return {};
     const still = host.readOnly();
+    if (b.type === "meeting" && what === "delete" && this.meetings.busy(id)) return { say: "Stop the recording first. Then you can delete this meeting." };
+    if (cmd.isMeetingPart(b) || (b.type === "meeting" && what !== "delete" && what !== "duplicate")) return this.meetings.act(b, what, value);
     if (what === "row") {
       if (b.type === "tableOfContents") return value ? { to: value } : {};
       if (value) host.open(value);
@@ -261,6 +276,7 @@ export class PageThings {
       const asset = b.props?.asset, url = String(b.props?.url ?? ""), name = asset?.name || blockTypeLabel(b);
       if ((media === "audio" || media === "video") && host.recording()) return { say: "Stop the recording first. Then this plays." };
       const show = media === "audio" || media === "video" ? media : "file";
+      if (show !== "file") this.meetings.hush();
       if (!asset && !url.startsWith(ASSET_URL_PREFIX)) return show === "file" ? { open: web(url) } : { show, name, url: web(url) };
       if ((asset?.size ?? 0) > SHOW_MAX) return { say: `“${name}” is larger than ${MB(SHOW_MAX)}. Open it on your computer.` };
       return { show, name };
@@ -330,23 +346,11 @@ export class PageThings {
   /** Eine ausgewählte Datei, Stück für Stück. Die erste Frage kommt ohne Inhalt: Passt sie überhaupt? */
   async take(id: string, name: string, type: string, size: number, at: number, data: string): Promise<{ say?: string; done?: true }> {
     const { store } = this.host, gone = () => { const b = store.blocks.get(id); return !b || b.trashedAt !== undefined || this.host.readOnly(); };
-    if (gone()) { this.taking = undefined; return { say: "This block is gone." }; }
-    if (!data && at === 0) {
-      this.taking = undefined;
-      if (size <= 0) return { say: `“${name}” is empty.` };
-      if (size > TAKE_MAX) return { say: `“${name}” is larger than ${MB(TAKE_MAX)}. Files of that size can’t be stored.` };
-      this.taking = { id, name, type, size, parts: [], at: 0 };
-      return {};
-    }
-    const now = this.taking;
-    if (!now || now.id !== id || now.at !== at) return { say: `“${name}” couldn’t be added. Try again.` };
-    const part = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
-    now.parts.push(part);
-    now.at += part.length;
-    if (now.at < now.size) return {};
-    this.taking = undefined;
+    if (gone()) { this.taking.drop(); return { say: "This block is gone." }; }
+    const file = this.taking.take(id, name, type, size, at, data);
+    if (!(file instanceof File)) return file;
     try {
-      const file = new File(now.parts, now.name, { type: now.type }), url = await this.host.upload(file);
+      const url = await this.host.upload(file);
       if (gone()) return {};
       cmd.setBlockProps(store, [id], uploadedProps(url, file), store.blocks.get(id)!.type === "image" ? "Add image" : "Upload");
       return { done: true };

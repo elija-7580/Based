@@ -48,8 +48,8 @@ const ids = new WeakMap<Element, string>();
 let count = 0;
 const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "b" + ++count); return id; };
 const drawn = (el: Element | null | undefined): el is HTMLElement => !!el && el.getClientRects().length > 0;
-/** Was in einem Feld steht, sagt `value`; `textContent` wäre dort der Stand vom ersten Zeichnen. */
-const text = (el: Element | null | undefined) => ((el as HTMLTextAreaElement | null | undefined)?.value ?? el?.textContent)?.trim() ?? "";
+/** Was in einem Feld steht, sagt `value`; `textContent` wäre dort der Stand vom ersten Zeichnen. Auch Knöpfe haben `value`, aber leer. */
+const text = (el: Element | null | undefined) => (el?.matches("input, textarea") ? (el as HTMLInputElement).value : el?.textContent)?.trim() ?? "";
 /** Der Name eines Knopfs ohne die Taste, die am Desktop daneben steht („Assign task N“). */
 const nameOf = (el: Element) => {
   const own = el.cloneNode(true) as Element;

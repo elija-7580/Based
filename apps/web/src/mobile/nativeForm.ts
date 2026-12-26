@@ -30,7 +30,9 @@ export type NativeItem = Base & (
   | { kind: "date"; value: string; time?: string; min?: string; none?: string }
   /** Nur zu lesen; `link`: Ein Tipp meldet sich mit `press`. */
   | { kind: "info"; value?: string; link?: true }
-  | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true });
+  | { kind: "button"; role?: "primary" | "danger"; /** Die geltende Wahl trägt ein Häkchen. */ on?: true }
+  /** Foto, Kamera oder Datei wählen; sie kommt in Stücken über `take`. */
+  | { kind: "attach" });
 export interface NativeForm {
   /** Wechselt es, ist es ein anderes Formular: Angefangenes in den Feldern gilt dann nicht mehr. */
   id: string; title: string;
@@ -51,6 +53,8 @@ export interface NativeFormHandlers {
   find?: (id: string, words: string) => NativeChoice[] | Promise<NativeChoice[]>;
   /** Zeilen eines Felds mit Formatierung. */ lines?: (id: string, lines: MailLine[]) => void; /** Das HTML zu `frame`. */ document?: (id: string) => string | undefined;
   /** Die Hand hat ein Feld verlassen. */ leave?: (id: string) => void;
+  /** Ein Stück einer Datei aus einem Feld `attach`; `say`: Das geht nicht, und warum. */
+  take?: (id: string, name: string, type: string, size: number, at: number, data: string) => Promise<{ say?: string; done?: true }>;
   save?: () => unknown; close: () => void; /** Was im Suchfeld (`search`) steht. */ search?: (words: string) => void;
 }
 
@@ -69,6 +73,7 @@ export function useNativeForm(form: NativeForm | undefined, on: NativeFormHandle
     press: async (id: string) => (await on.press?.(id)) ?? null,
     find: async (id: string, words: string) => (await on.find?.(id, words)) ?? [],
     lines: (id: string, lines: unknown) => { flushSync(() => on.lines?.(id, tidyLines(lines))); }, link: (typed: string) => linkFrom(typed) ?? null, document: (id: string) => on.document?.(id) ?? null,
+    take: async (id: string, name: string, type: string, size: number, at: number, data: string) => (await on.take?.(id, name, type, size, at, data)) ?? null,
     leave: (id: string) => { on.leave?.(id); }, save: () => { void on.save?.(); }, close: () => { on.close(); }, search: (words: string) => { on.search?.(words); },
   });
 }

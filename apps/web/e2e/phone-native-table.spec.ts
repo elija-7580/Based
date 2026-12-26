@@ -201,7 +201,7 @@ test("„/2 columns“ legt Spalten an, und geschrieben wird in der ersten", asy
 });
 
 test("Steht in einer Spalte etwas, das iOS nicht zeichnet, bleibt die ganze Seite im Web", async ({ page }) => {
-  const id = await make(page, "Meeting", [{ type: "columnList", kids: [{ type: "column", kids: [{ type: "text", text: "Left" }] }, { type: "column", kids: [{ type: "meeting", text: "Weekly" }] }] }]);
+  const id = await make(page, "Meeting", [{ type: "columnList", kids: [{ type: "column", kids: [{ type: "text", text: "Left" }] }, { type: "column", kids: [{ type: "transcript" }] }] }]);
   await page.evaluate((x) => { location.hash = "page-" + x; }, id);
   await expect(page.getByTestId("block-editor").getByText("Left")).toBeVisible();
   expect(await part(page, "page")).toBeFalsy();

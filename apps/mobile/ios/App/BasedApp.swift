@@ -93,6 +93,8 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         config.userContentController.addUserScript(WKUserScript(source: "window.basedShell = { screens: true };",
                                                                 injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.allowsInlineMediaPlayback = true
+        // "Play" is a button of SwiftUI: the web view never sees the tap that asked for the sound.
+        config.mediaTypesRequiringUserActionForPlayback = []
         config.websiteDataStore = .default()
         browser = BasedWebView(frame: .zero, configuration: config)
         inbox.webView = browser
@@ -329,13 +331,16 @@ extension BasedViewController: WKDownloadDelegate {
 
     func downloadDidFinish(_ download: WKDownload) {
         guard let url = downloads.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        // A sheet of SwiftUI may be open, and only the topmost one can show another.
+        var top: UIViewController = self
+        while let next = top.presentedViewController, !next.isBeingDismissed { top = next }
         let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        sheet.popoverPresentationController?.sourceView = view
-        sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 1, height: 1)
+        sheet.popoverPresentationController?.sourceView = top.view
+        sheet.popoverPresentationController?.sourceRect = CGRect(x: top.view.bounds.midX, y: top.view.bounds.midY, width: 1, height: 1)
         sheet.completionWithItemsHandler = { _, _, _, _ in
             try? FileManager.default.removeItem(at: url.deletingLastPathComponent())
         }
-        present(sheet, animated: true)
+        top.present(sheet, animated: true)
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {

@@ -120,6 +120,19 @@
     { const { store } = await c.openPage(o.v), id = [...store.blocks.values()].find((b) => b.text === 'Schmid Removals' || b.text?.[0]?.t === 'Schmid Removals').id, there = (await c.openPage(id)).store;
       there.transact('Seed', (tx) => [block('text', 'Two people, one van, four hours. They bring blankets.', undefined, id), block('todo', 'Send them the floor plan', undefined, id)].forEach((b, i) => tx.put({ kind: 'block', data: { ...b, sk: 'b' + i } })));
       await c.linkObjects(id, o.p3); }
+    // Eine Besprechung mit Notizen, Zusammenfassung und Transkript, und eine, die noch nicht begonnen hat (testTalk).
+    try {
+      const meet = async (title, meeting, list) => {
+        const page = await c.command({ op: 'createPage', title }), { store } = await c.openPage(page), id = (name) => page + '-' + name;
+        store.transact('Seed', (tx) => [['meet', 'meeting', title, { meeting }], ...list].forEach(([name, type, text, props, parent], i) => tx.put({ kind: 'block', data: { ...block(type, text, props, name === 'meet' ? page : id(parent ?? 'meet')), id: id(name), sk: 'b' + String.fromCharCode(97 + i) } })));
+      };
+      await meet('Printer call', { status: 'ready', startedAt: now - 86400, duration: 95, speakers: [{ id: 's1', name: 'Mia' }, { id: 's2', name: 'Speaker 2' }] }, [
+        ['notes', 'meetingSection', undefined, { meetingSection: 'notes' }], ['n1', 'text', 'Paper is the open question.', undefined, 'notes'], ['n2', 'todo', 'Ask for a sample', undefined, 'notes'],
+        ['summary', 'meetingSection', undefined, { meetingSection: 'summary' }], ['s1', 'heading3', 'Decisions', undefined, 'summary'], ['s2', 'bulletedList', 'The January issue goes to print on the 12th.', undefined, 'summary'],
+        ['words', 'transcript', undefined, { segments: [{ id: '1', s: 0, e: 6, t: 'Good morning. Shall we start with the paper?', sp: 's1' }, { id: '2', s: 7, e: 16, t: 'Yes. The matte one is out of stock until February, so we would take the uncoated one.', sp: 's2' }, { id: '3', s: 17, e: 24, t: 'Then please send me a sample this week.', sp: 's1' }] }],
+      ]);
+      await meet('Weekly sync', { status: 'ready' }, [['notes', 'meetingSection', undefined, { meetingSection: 'notes' }]]);
+    } catch (e) { console.log('SEED', e.message); }
     // Eine Seite mit Blöcken ohne eigenen Text (testThings). Geht hier etwas schief, fehlt nur ihr etwas.
     try {
       o.k = await c.command({ op: 'createPage', title: 'Moving kit' });
