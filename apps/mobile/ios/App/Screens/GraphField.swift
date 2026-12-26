@@ -304,6 +304,8 @@ final class GraphField: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegat
         let shot = shown.shot
         if shot.look != look || shot.net !== net || abs(now.k / shot.view.k - 1) > 0.001 { return true }
         if !moves, shot.scale < scale { return true }
+        // The names were set for another place, and may stand across the edge now.
+        if !moves, shot.still != bounds || abs(now.x - shot.view.x) > 0.5 || abs(now.y - shot.view.y) > 0.5 { return true }
         return !Self.rect(of: shot, in: now).insetBy(dx: 24, dy: 24).contains(bounds)
     }
 

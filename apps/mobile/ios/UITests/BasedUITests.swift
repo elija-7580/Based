@@ -1005,7 +1005,9 @@ final class BasedUITests: XCTestCase {
         press(named("Add an image"), "the empty image")
         XCTAssertTrue(app.buttons["Photo Library"].waitForExistence(timeout: 5), "Nothing asks where the image comes from")
         photo("110d-things-add-image")
-        press(app.buttons["Cancel"].firstMatch, "Cancel")
+        // Since iOS 26 the question stands at its block and has no "Cancel": a tap beside it closes it.
+        if app.buttons["Cancel"].firstMatch.exists { press(app.buttons["Cancel"].firstMatch, "Cancel") } else { dismissMenu("Photo Library") }
+        XCTAssertTrue(app.buttons["Photo Library"].waitForNonExistence(timeout: 5), "The question does not close")
 
         // The table of contents leads down to its heading.
         for _ in 0..<3 where !heading.isHittable { text.swipeDown(velocity: .fast); pause(0.6) }

@@ -712,8 +712,13 @@ final class PageThings: NSObject {
         hold(file)
         let next = QLPreviewController()
         next.dataSource = self
-        next.delegate = self
-        present(next)
+        next.navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .close, primaryAction: UIAction { [weak self, weak next] _ in
+            next?.dismiss(animated: true) { self?.hold(nil) }
+        })
+        // By itself iOS 26 shows a picture on black and without a single button. In a bar it keeps them, and the paper.
+        let frame = UINavigationController(rootViewController: next)
+        frame.modalPresentationStyle = .fullScreen
+        present(frame)
     }
 
     /// Only one file is open at a time. The last one goes.
@@ -833,10 +838,9 @@ final class PageThings: NSObject {
     }
 }
 
-extension PageThings: QLPreviewControllerDataSource, @preconcurrency QLPreviewControllerDelegate {
+extension PageThings: QLPreviewControllerDataSource {
     func numberOfPreviewItems(in controller: QLPreviewController) -> Int { shown == nil ? 0 : 1 }
     func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> any QLPreviewItem { (shown ?? FileManager.default.temporaryDirectory) as NSURL }
-    func previewControllerDidDismiss(_ controller: QLPreviewController) { hold(nil) }
 }
 
 extension PageThings: @preconcurrency AVPlayerViewControllerDelegate {

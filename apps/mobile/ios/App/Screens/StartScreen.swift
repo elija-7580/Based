@@ -183,7 +183,7 @@ private struct StartForm: View {
                 guard let back = step.back else { return }
                 Haptics.shared.play(.soft)
                 focus = nil
-                store.act(.start, "go", back)
+                leave { store.act(.start, "go", back) }
             } label: {
                 SignView(name: "chevron.backward", size: 24).foregroundStyle(StartInk.full).frame(width: 44, height: 44).contentShape(Rectangle())
             }
@@ -201,11 +201,11 @@ private struct StartForm: View {
     }
 
     /// The secret field empties itself for iOS first, then the step changes.
-    private func leave(by id: String) {
+    private func leave(_ act: @escaping @MainActor () -> Void) {
         leaves = true
         Task {
             try? await Task.sleep(for: .milliseconds(60))
-            store.act(.start, "press", id)
+            act()
             try? await Task.sleep(for: .milliseconds(400))
             leaves = false
         }
@@ -218,7 +218,7 @@ private struct StartForm: View {
                 StartPill(label: "Paste pairing link", id: "paste") { store.act(.start, "link", UIPasteboard.general.string ?? "") }
             }
             ForEach(step.tools ?? []) { tool in
-                StartPill(label: tool.label, id: tool.id) { leave(by: tool.id) }.disabled(tool.disabled == true)
+                StartPill(label: tool.label, id: tool.id) { leave { store.act(.start, "press", tool.id) } }.disabled(tool.disabled == true)
             }
         }
     }
