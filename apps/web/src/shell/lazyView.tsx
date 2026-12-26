@@ -26,27 +26,36 @@ export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>
 }
 
 type Idle = (fn: () => void) => () => void;
-/**
- * Wenn der Hauptthread frei ist. WebKit kennt `requestIdleCallback` nicht überall: dort gleich weiter, denn jeder Chunk
- * kommt ohnehin in einer eigenen Aufgabe an, Eingaben passen dazwischen. Ein Zeitgeber je Bereich liefe sonst noch,
- * wenn die App längst im Leerlauf ist (BSD-596, e2e/hangs.spec.ts).
- */
-const whenIdle: Idle = (fn) => {
-  if (typeof requestIdleCallback === "function") {
-    const id = requestIdleCallback(fn, { timeout: 5000 });
-    return () => cancelIdleCallback(id);
-  }
-  fn();
-  return () => undefined;
-};
+/** Wenn der Hauptthread frei ist. WebKit kennt `requestIdleCallback` nicht überall. */
+const whenIdle: Idle | undefined = typeof requestIdleCallback === "function"
+  ? (fn) => { const id = requestIdleCallback(fn, { timeout: 5000 }); return () => cancelIdleCallback(id); }
+  : undefined;
 
-/** Ansichten nacheinander laden, jede in einer eigenen Pause. Gibt das Abbrechen zurück. */
-export function preloadViews(views: readonly { preload(): Promise<void> }[], { delay = 2000, idle = whenIdle }: { delay?: number; idle?: Idle } = {}): () => void {
-  let stopped = false, cancel: (() => void) | undefined;
+const INPUT = ["keydown", "pointerdown", "wheel"] as const;
+
+/**
+ * Ansichten laden, sobald `delay` ms lang niemand etwas getan hat. Gibt das Abbrechen zurück.
+ *
+ * Mit `idle` nacheinander, jede in einer eigenen Pause. Ohne (WebKit) alle auf einmal: Jede Ansicht bringt ihr CSS mit, und
+ * WebKit rechnet nach jedem Stylesheet die ganze App neu. Nacheinander stand sie so elfmal kurz hintereinander, auf
+ * langsamen Rechnern über zwei Sekunden lang (26.12.2026). Es gibt nur den einen Zeitgeber bis zur Ruhe (BSD-596).
+ */
+export function preloadViews(views: readonly { preload(): Promise<void> }[], { delay = 2000, idle = whenIdle }: { delay?: number; idle?: Idle | undefined } = {}): () => void {
+  let stopped = false, cancel: (() => void) | undefined, timer: ReturnType<typeof setTimeout>;
   const next = (i: number) => {
     if (stopped || i >= views.length) return;
-    cancel = idle(() => void views[i]!.preload().then(() => next(i + 1)));
+    cancel = idle!(() => void views[i]!.preload().then(() => next(i + 1)));
   };
-  const t = setTimeout(() => next(0), delay);
-  return () => { stopped = true; clearTimeout(t); cancel?.(); };
+  const quiet = () => { for (const type of INPUT) removeEventListener(type, wait, true); };
+  const wait = () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      quiet();
+      if (idle) next(0);
+      else for (const v of views) void v.preload();
+    }, delay);
+  };
+  for (const type of INPUT) addEventListener(type, wait, { capture: true, passive: true });
+  wait();
+  return () => { stopped = true; clearTimeout(timer); quiet(); cancel?.(); };
 }

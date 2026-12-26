@@ -41,17 +41,45 @@ test("ohne Vorladen lädt der Bereich beim Öffnen und behält danach seinen Zus
   root.unmount();
 });
 
-test("ohne requestIdleCallback (WebKit) läuft beim Vorladen nur der eine Zeitgeber vom Anfang", async () => {
+test("ohne requestIdleCallback (WebKit) lädt alles auf einmal, mit nur dem einen Zeitgeber vom Anfang", async () => {
   expect(typeof globalThis.requestIdleCallback).toBe("undefined");
   const timers = vi.spyOn(globalThis, "setTimeout");
+  // Kein Bereich wartet auf einen anderen: sonst rechnet WebKit nach jedem Stylesheet die ganze App neu.
   const order: number[] = [];
   let done!: () => void;
   const all = new Promise<void>((r) => { done = r; });
-  preloadViews([0, 1, 2, 3].map((i) => ({ preload: async () => { order.push(i); if (i === 3) done(); } })), { delay: 0 });
+  preloadViews([0, 1, 2, 3].map((i) => ({ preload: () => { order.push(i); if (i === 3) done(); return new Promise<void>(() => undefined); } })), { delay: 0 });
   await all;
   expect(order).toEqual([0, 1, 2, 3]);
   expect(timers).toHaveBeenCalledTimes(1);
   timers.mockRestore();
+});
+
+test("vorgeladen wird erst, wenn eine Weile niemand tippt, klickt oder rollt", () => {
+  vi.useFakeTimers();
+  try {
+    const preload = vi.fn(async () => undefined);
+    const stop = preloadViews([{ preload }], { delay: 1000 });
+    for (const type of ["keydown", "pointerdown", "wheel"]) {
+      vi.advanceTimersByTime(900);
+      dispatchEvent(new Event(type));
+    }
+    vi.advanceTimersByTime(900);
+    expect(preload).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(100);
+    expect(preload).toHaveBeenCalledTimes(1);
+    // Danach hört es nicht mehr mit, und Abbrechen vorher lädt nichts.
+    dispatchEvent(new Event("keydown"));
+    expect(vi.getTimerCount()).toBe(0);
+    stop();
+    const never = vi.fn(async () => undefined);
+    preloadViews([{ preload: never }], { delay: 1000 })();
+    dispatchEvent(new Event("keydown"));
+    vi.advanceTimersByTime(5000);
+    expect(never).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 test("vorgeladen wird nacheinander, ein Fehlschlag hält nichts auf, Abbrechen beendet es", async () => {
