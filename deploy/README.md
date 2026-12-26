@@ -90,8 +90,9 @@ What happens:
   the new source next to the old one and builds. If the build fails, the old server keeps running. After the restart it
   checks `/health`, the MCP endpoint, Claude Code in the container and that every backed-up file still exists. If a check
   fails it switches back to the previous image and source by itself. If an update is cut off halfway (connection lost, reboot),
-  the next `update` or `rollback` first puts the previous version back. The update does not replace `backup.sh` and `restore.sh` next to
-  your Compose file; it tells you when the new version has different ones. Data is never restored automatically: the backup
+  the next `update` or `rollback` first puts the previous version back. The update also brings the new `backup.sh` and
+  `restore.sh` next to your Compose file and restarts the backup service when its script changed. If you edited one of them
+  yourself, yours stays and the update tells you. Data is never restored automatically: the backup
   folder is printed. If a new version changed the database and the old one cannot open it, `./restore.sh <that folder>`
   brings back the state from before the update. That folder holds no files or images; they stay in the data volume and
   in the daily backup. The files in `$BASED_UPDATE_DIR/web` are replaced afterwards (old copy in `web.old`).
