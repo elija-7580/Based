@@ -167,3 +167,12 @@ test("„Calendars and display“ und „Share availability“ sind Blätter", a
   await act(page, "form", "close");
   await expect.poll(() => form(page)).toBeNull();
 });
+
+test("Eine leere Liste sucht weiter", async ({ page }) => {
+  await add(page, "Far away", 9 * 60, 35);
+  await act(page, "calendar", "day", (await cal(page))!.today);
+  await act(page, "calendar", "view", "list");
+  await expect.poll(async () => (await cal(page))?.empty).toMatchObject({ title: "No events", text: "Nothing planned in the next 28 days.", button: "Look further ahead" });
+  await act(page, "calendar", "clear");
+  await expect.poll(() => names(page, 35)).toEqual(["Far away"]);
+});

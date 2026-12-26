@@ -220,7 +220,7 @@ private struct WeekStrip: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DayName.spoken(day)).accessibilityValue(count == 0 ? "No events" : count == 1 ? "1 event" : "\(count) events")
+        .accessibilityLabel(DayName.spoken(day)).accessibilityValue(count == 0 ? "Nothing planned" : count == 1 ? "1 item" : "\(count) items")
         .accessibilityAddTraits(chosen ? AccessibilityTraits([.isButton, .isSelected]) : .isButton)
     }
 }
