@@ -3,6 +3,7 @@
 import type { AgentData, ProjectData } from "@based/brain";
 import { DEFAULT_MAX_ASSET_BYTES } from "@based/core";
 import { mcpRuntime } from "../chat/mcp.js";
+import { sharedAccounts, type SharedKDrive } from "../connections/shared.js";
 import { secretVault } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
 import {
@@ -15,26 +16,60 @@ export interface StorageScope { agent?: AgentData; project?: ProjectData; chat?:
 
 const KDRIVE = "drive:kdrive";
 interface KDriveAccount { driveID: string; email: string; password: string; allowChat: boolean }
-async function kDrive(scope: StorageScope): Promise<KDriveAccount> {
+async function deviceKDrive(): Promise<KDriveAccount | undefined> {
   const raw = await secretVault().getSecret(KDRIVE);
-  if (!raw) throw new Error("Connect Infomaniak kDrive first.");
-  const account = JSON.parse(raw) as KDriveAccount;
-  if (scope.agent || scope.project || (scope.chat && !account.allowChat)) throw new Error("kDrive access is disabled for this agent.");
-  return account;
+  return raw ? JSON.parse(raw) as KDriveAccount : undefined;
 }
-export async function kDriveStatus() {
-  const account = await kDrive({}).catch(() => undefined);
-  return account && { driveID: account.driveID, email: account.email, allowChat: account.allowChat };
+/** Liegt die Anmeldung am Based-Server, gilt sie auf jedem Gerät und geht einer an diesem Gerät vor. */
+async function serverKDrive(): Promise<SharedKDrive | undefined> {
+  const shared = sharedAccounts();
+  // Ein Server, der nicht antwortet, hält die Dateiansicht und den Chat nicht auf.
+  await Promise.race([shared.refresh(), new Promise<void>((r) => setTimeout(r, 2000))]);
+  return shared.getState().kdrive ?? undefined;
 }
-export async function connectKDrive(account: KDriveAccount) {
+const KDRIVE_OFF = "kDrive access is disabled for this agent.";
+async function kDrive(scope: StorageScope): Promise<KDriveAccount | "server"> {
+  const there = await serverKDrive();
+  const account = there ? undefined : await deviceKDrive();
+  if (!there && !account) throw new Error("Connect Infomaniak kDrive first.");
+  if (scope.agent || scope.project || (scope.chat && !(there ? there.chat : account!.allowChat))) throw new Error(KDRIVE_OFF);
+  return account ?? "server";
+}
+export interface KDriveStatus { driveID: string; email: string; allowChat: boolean; server: boolean; agents: boolean }
+export async function kDriveStatus(): Promise<KDriveStatus | undefined> {
+  const there = await serverKDrive();
+  if (there) return { driveID: there.driveID, email: there.email, allowChat: there.chat, server: true, agents: there.agents };
+  const account = await deviceKDrive().catch(() => undefined);
+  return account && { driveID: account.driveID, email: account.email, allowChat: account.allowChat, server: false, agents: false };
+}
+/** `everywhere`: am Based-Server ablegen, der die Anmeldung vorher prüft; sonst verschlüsselt an diesem Gerät. */
+export async function connectKDrive(account: KDriveAccount, everywhere = false) {
   if (!account.email.includes("@") || account.email.includes(":") || !account.password) throw new Error("Enter your Infomaniak email and an application password.");
+  if (everywhere) {
+    await sharedAccounts().putKDrive({ driveID: account.driveID, email: account.email, password: account.password, chat: account.allowChat });
+    await secretVault().setSecret(KDRIVE, undefined);
+    return;
+  }
   await davList(account);
   await secretVault().setSecret(KDRIVE, JSON.stringify(account));
 }
-export async function setKDriveChat(allowChat: boolean) {
-  await secretVault().setSecret(KDRIVE, JSON.stringify({ ...await kDrive({}), allowChat }));
+/** Die Anmeldung dieses Geräts an den Server geben. Erst wenn sie dort liegt, verschwindet sie hier. */
+export async function shareKDrive() {
+  const account = await deviceKDrive();
+  if (!account) throw new Error("Connect Infomaniak kDrive first.");
+  await connectKDrive(account, true);
 }
-export const disconnectKDrive = () => secretVault().setSecret(KDRIVE, undefined);
+export async function setKDriveChat(allowChat: boolean) {
+  if (await serverKDrive()) { await sharedAccounts().setKDriveUse({ chat: allowChat }); return; }
+  const account = await deviceKDrive();
+  if (!account) throw new Error("Connect Infomaniak kDrive first.");
+  await secretVault().setSecret(KDRIVE, JSON.stringify({ ...account, allowChat }));
+}
+export const setKDriveAgents = (agents: boolean) => sharedAccounts().setKDriveUse({ agents });
+export async function disconnectKDrive() {
+  if (await serverKDrive()) await sharedAccounts().removeKDrive();
+  await secretVault().setSecret(KDRIVE, undefined);
+}
 
 async function request(url: string, init: RequestInit, guard?: () => void): Promise<Response> {
   const { oauthFetch } = await import("../connections/oauth.js");
@@ -141,7 +176,11 @@ export async function checkGoogleParents(client: StoreClient, id: string, roots:
 export interface GoogleSearch { query?: string; modifiedAfter?: string }
 
 export async function listCloudFiles(client: StoreClient, source: CloudSource, folder = "", token?: string, scope: StorageScope = {}, foldersOnly = false, search?: GoogleSearch): Promise<CloudList> {
-  if (source === "kdrive") return davList(await kDrive(scope), folder);
+  if (source === "kdrive") {
+    const account = await kDrive(scope);
+    if (account !== "server") return davList(account, folder);
+    return await (await sharedAccounts().kDriveFile("list", folder)).json() as CloudList;
+  }
   const filters = ["trashed = false"];
   if (folder || !search) filters.push("'" + googleID(folder || "root") + "' in parents");
   if (foldersOnly) filters.push("mimeType = 'application/vnd.google-apps.folder'");
@@ -178,7 +217,9 @@ export async function uploadCloudFile(client: StoreClient, source: CloudSource, 
   if (file.size > DEFAULT_MAX_ASSET_BYTES) throw new Error("This file is too large for Drive.");
   if (source === "kdrive") {
     const id = (folderID ? folderID + "/" : "") + file.name;
-    await dav(await kDrive({}), id, "PUT", file);
+    const account = await kDrive({});
+    if (account === "server") await sharedAccounts().kDriveFile("file", id, file);
+    else await dav(account, id, "PUT", file);
     return { id, name: file.name };
   }
   const boundary = "based_" + crypto.randomUUID();
@@ -191,16 +232,18 @@ export async function uploadCloudFile(client: StoreClient, source: CloudSource, 
   return response.json();
 }
 
+const kDriveRead = (account: KDriveAccount | "server", id: string) => account === "server" ? sharedAccounts().kDriveFile("file", id) : dav(account, id, "GET");
+
 export async function readCloudFile(client: StoreClient, source: CloudSource, entry: CloudEntry, scope: StorageScope = {}, max = DEFAULT_MAX_ASSET_BYTES): Promise<File> {
   if (entry.folder) throw new Error("Choose a file.");
   if ((entry.size ?? 0) > max) throw new Error("The file exceeds the size limit.");
   const spec = source === "google" ? googleDownload(entry) : undefined;
-  const response = spec ? await google(client, "/" + spec.path, scope) : await dav(await kDrive(scope), entry.id, "GET");
+  const response = spec ? await google(client, "/" + spec.path, scope) : await kDriveRead(await kDrive(scope), entry.id);
   if (Number(response.headers.get("content-length")) > max) {
     await response.body?.cancel();
     throw new Error("The file exceeds the size limit.");
   }
   const data = await response.blob();
   if (data.size > max) throw new Error("The file exceeds the size limit.");
-  return new File([data], spec?.name ?? entry.name, { type: spec?.mime || data.type || entry.mime });
+  return new File([data], spec?.name ?? entry.name, { type: spec?.mime || (source === "kdrive" && entry.mime) || data.type });
 }
