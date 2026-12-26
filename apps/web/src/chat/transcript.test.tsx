@@ -69,3 +69,20 @@ test("wächst die letzte Antwort oder zeichnet die Eingabe neu, bleiben die fert
   expect((drawn.mock.calls as unknown[][]).every(([ordinal]) => ordinal === 4)).toBe(true);
   flushSync(() => root.unmount());
 });
+
+test("ein offenes Menü speichert die Antwort des Chats, in dem es aufging, auch wenn inzwischen ein anderer dasteht", async () => {
+  const root = createRoot(document.body.appendChild(document.createElement("main")));
+  const saved: string[] = [];
+  const draw = (chat: string, events: readonly StoredChatEvent[]) => {
+    const actions: MessageActions = { busy: false, edit: () => undefined, rewrite: () => undefined, savePage: (n) => { saved.push(`${chat} ${n}`); } };
+    flushSync(() => root.render(<ChatMessages items={foldTranscript(events).items} running={false} approvals={[]} onAnswer={() => undefined} onRetry={() => undefined} empty={null} actions={actions} />));
+  };
+  draw("first", turn(1));
+  flushSync(() => document.querySelector<HTMLElement>("[data-testid=chat-more]")!.click());
+  const item = await vi.waitFor(() => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((x) => x.textContent!.includes("Save as page"))!);
+  expect(item).toBeTruthy();
+  draw("second", turn(7));
+  flushSync(() => item.click());
+  await vi.waitFor(() => expect(saved).toEqual(["first 1"]));
+  flushSync(() => root.unmount());
+});

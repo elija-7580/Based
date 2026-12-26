@@ -86,6 +86,21 @@ describe("Sortierung baut auf der letzten auf", () => {
   });
 });
 
+it("viele geänderte Zeilen mit gleichen Werten suchen ihre Stelle nicht je Vergleich in der ganzen Liste", () => {
+  const { store } = setup(2000);
+  const engine = new QueryEngine(store, { now: 0 });
+  const v = view([{ propertyID: "c", ascending: true }]);
+  engine.run(v);
+  store.transact("t", (tx) => { for (let i = 900; i < 940; i++) tx.update("r" + i, (b) => { b.values = { ...b.values, c: pv("checkbox", true) }; }); });
+  engine.reset(0);
+  const search = vi.spyOn(Array.prototype, "indexOf");
+  const got = ids(engine, v);
+  const long = search.mock.contexts.filter((list) => (list as unknown[]).length >= 2000).length;
+  search.mockRestore();
+  expect(long).toBe(0);
+  expect(got).toEqual(ids(new QueryEngine(store, { now: 0 }), v));
+});
+
 describe("Datumsfilter und Datumsgruppen", () => {
   it("rechnen die Grenzen einmal je Abfrage, nicht je Zeile", () => {
     const { store } = setup(300);

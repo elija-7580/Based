@@ -133,6 +133,8 @@ describe("Mail anzeigen", () => {
     expect(listTime(new Date(2026, 11, 11, 9, 5).getTime(), now)).toBe("09:05");
     expect(listTime(new Date(2026, 11, 3, 9, 5).getTime(), now)).toBe("Dec 3");
     expect(listTime(new Date(2025, 1, 12, 9, 5).getTime(), now)).toBe("Feb 12, 2025");
+    // Eine Mail ohne lesbares Datum darf die Liste nicht anhalten
+    expect([listTime(Number.NaN, now), fullTime(Number.NaN)]).toEqual(["", ""]);
     const self = new Set(["ann@x.example"]);
     const a = (name: string) => ({ name, address: `${name.toLowerCase()}@x.example` });
     expect(senderLine([a("Mara"), a("Ann"), a("Tom")], self)).toBe("Mara, me, Tom");

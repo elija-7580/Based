@@ -789,6 +789,9 @@ export class QueryEngine {
     if (!gone.size && !fresh.length) return order;
     const out = gone.size ? order.filter((r) => !gone.has(r)) : order.slice();
     const keysOf = (r: Block) => props.map(([, p]) => this.sortKey(r, p, db));
+    // Bei gleichen Werten zählt die Stelle in `rows`. Für ein, zwei Zeilen ist Suchen billiger als ein Verzeichnis aller Zeilen.
+    const places = fresh.length > 2 ? new Map(rows.map((r, i) => [r, i])) : undefined;
+    const placeOf = (r: Block) => (places ? places.get(r)! : rows.indexOf(r));
     fresh.forEach((row, k) => {
       const keys = keysOf(row), at = from + k;
       let lo = 0, hi = out.length;
@@ -797,7 +800,7 @@ export class QueryEngine {
         const otherKeys = keysOf(other);
         let c = 0;
         for (let i = 0; i < props.length && c === 0; i++) c = compareSortKeys(otherKeys[i]!, keys[i]!, props[i]![0].ascending);
-        if (c < 0 || (c === 0 && rows.indexOf(other) < at)) lo = mid + 1;
+        if (c < 0 || (c === 0 && placeOf(other) < at)) lo = mid + 1;
         else hi = mid;
       }
       out.splice(lo, 0, row);

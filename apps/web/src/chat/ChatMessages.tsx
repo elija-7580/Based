@@ -112,6 +112,8 @@ interface TurnActions {
   savePage?: ((ordinal: number) => void) | undefined;
   /** Aus diesem Austausch einen Skill machen (Vorlage für später, nach Odysseus' Skill-Extraktion). */
   saveSkill?: ((ordinal: number) => void) | undefined;
+  /** Die Aktionen von jetzt: ein offenes Menü behält sie, auch wenn inzwischen ein anderer Chat dasteht. */
+  current?: (() => TurnActions | undefined) | undefined;
 }
 
 const BusyContext = createContext(false);
@@ -163,12 +165,13 @@ function AnswerActions({ text, ordinal, actions, details }: { text: string; deta
   const [menuOpen, setMenuOpen] = useState(false);
   const more = (at: HTMLElement) => {
     setMenuOpen(true);
+    const now = actions.current?.() ?? actions;
     showMenu([
       { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => actions.rewrite(ordinal, "shorter") },
       { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => actions.rewrite(ordinal, "simpler") },
       ...(actions.savePage || actions.saveSkill ? [{ separator: true as const }] : []),
-      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => actions.savePage?.(ordinal) }] : []),
-      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: busy || !text, run: () => actions.saveSkill?.(ordinal) }] : []),
+      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => now.savePage?.(ordinal) }] : []),
+      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: busy || !text, run: () => now.saveSkill?.(ordinal) }] : []),
       ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: busy, run: () => actions.fork?.(ordinal) }] : []),
     ], at, { label: "More actions", onClose: () => setMenuOpen(false) });
   };
@@ -410,6 +413,7 @@ function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageAction
   const { actions: a, undo } = p;
   const any = !!a, schedule = !!a?.schedule, fork = !!a?.fork, savePage = !!a?.savePage, saveSkill = !!a?.saveSkill;
   const actions = useMemo<TurnActions | undefined>(() => any ? {
+    current: () => now.current.actions,
     edit: (n) => now.current.actions?.edit(n),
     rewrite: (n, kind) => now.current.actions?.rewrite(n, kind),
     ...(schedule ? { schedule: (text: string) => now.current.actions?.schedule?.(text) } : {}),

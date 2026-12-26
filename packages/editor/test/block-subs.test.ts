@@ -51,6 +51,15 @@ describe("Abos je Block", () => {
     expect(wakes(() => store.transact("x", (tx) => tx.update("b9", (b) => { b.parent = "b:b8"; })))).toEqual(["kids " + id, "kids b8", "self b9"].sort());
   });
 
+  it("ein gelöschter Block, der an derselben Stelle zurückkommt, weckt die Liste wieder", () => {
+    const { store, id } = page(5);
+    const w = watchAll(store, [id, ...store.children("b:" + id)]);
+    store.transact("x", (tx) => tx.remove("block:b2"));
+    w.log.length = 0;
+    store.undo();
+    expect([...w.log].sort()).toEqual(["kids " + id, "self b2"]);
+  });
+
   it("ein entfernter Block ohne eigenes Abo (zugeklappter Toggle) weckt die Liste seines Elternteils trotzdem", () => {
     const { store, id } = page(5);
     store.transact("x", (tx) => tx.update("b4", (b) => { b.parent = "b:b3"; }));
@@ -72,6 +81,16 @@ describe("Abos je Block", () => {
 });
 
 describe("Gliederung", () => {
+  it("was sich zwischen dem ersten Zeichnen und dem Abo ändert, geht nicht verloren", () => {
+    const { store, id } = page(20, (i) => (i % 5 === 0 ? "heading2" : "text"));
+    const o = new OutlineHeadings(store, id);
+    o.get();
+    cmd.replaceText(store, { blockId: "b5", from: 0, to: 0 }, "New ");
+    const off = o.subscribe(() => undefined);
+    expect(o.get()[1]!.title).toBe("New Line 5");
+    off();
+  });
+
   it("Tippen im Text läuft nicht über die Seite, in einer Überschrift schon", () => {
     const { store, id } = page(500, (i) => (i % 50 === 0 ? "heading2" : "text"));
     const o = new OutlineHeadings(store, id);

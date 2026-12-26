@@ -209,6 +209,7 @@ const shortDate = (d: Date, year: boolean) => `${MONTHS[d.getMonth()]!.slice(0, 
 /** Zeit in der Liste: heute die Uhrzeit, sonst „Dec 3“, außerhalb des laufenden Jahres mit Jahr. */
 export function listTime(ms: number, now = new Date()): string {
   const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "";
   if (sameDay(d, now)) return clock(d);
   return shortDate(d, d.getFullYear() !== now.getFullYear());
 }
@@ -250,7 +251,7 @@ export function groupByDate<T extends { date: number; sortAt?: number | undefine
 /** Zeit an einer Nachricht: „Dec 3, 2026, 14:05“. */
 export function fullTime(ms: number): string {
   const d = new Date(ms);
-  return `${shortDate(d, true)}, ${clock(d)}`;
+  return Number.isNaN(d.getTime()) ? "" : `${shortDate(d, true)}, ${clock(d)}`;
 }
 
 /** Absender einer Unterhaltung für die Liste: „Ann, Bob“, das eigene Konto als „me“, ab vier als „Ann … Cy“. */

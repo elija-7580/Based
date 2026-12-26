@@ -21,7 +21,12 @@ export class OutlineHeadings {
 
   subscribe = (fn: () => void) => {
     this.fns.add(fn);
-    this.off ??= this.store.observe((c) => this.changed(c));
+    if (!this.off) {
+      this.off = this.store.observe((c) => this.changed(c));
+      // Zwischen dem Zeichnen und diesem Abo kann sich etwas geändert haben; ab hier meldet es der Store. React fragt
+      // nach dem Abonnieren noch einmal nach und zeichnet neu, wenn die Liste eine andere ist.
+      if (this.revision >= 0 && this.revision !== this.store.revision) this.walk();
+    }
     return () => {
       this.fns.delete(fn);
       if (this.fns.size > 0) return;

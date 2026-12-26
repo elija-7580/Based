@@ -67,17 +67,20 @@ export class BlockSubs {
     const call = new Set<Fn>();
     const tell = (map: Listeners, id: string | undefined) => { if (id !== undefined) for (const fn of map.get(id) ?? []) call.add(fn); };
     let all = false;
+    const moved = new Set(change.moved);
     for (const key of change.keys) {
       if (!key.startsWith("block:")) continue;
       const id = key.slice(6), now = this.store.blocks.get(id), before = this.last.get(id);
+      // Auch das Löschen merken: kommt der Block an derselben Stelle zurück (Undo), muss die Liste es erfahren.
       if (now && this.self.has(id)) this.last.set(id, now);
+      else if (!now) this.last.delete(id);
       tell(this.self, id);
       if (before && now && samePlace(before, now)) continue;
       tell(this.kids, parentBlock(now));
       tell(this.kids, parentBlock(before));
       // Gelöscht oder umgezogen und hier nicht gezeichnet (z. B. in einem zugeklappten Toggle): Der alte Elternteil ist
       // unbekannt – dann sehen alle Kinderlisten nach.
-      if (!before && !change.created?.has(key) && (!now || change.moved?.includes(key))) all = true;
+      if (!before && !change.created?.has(key) && (!now || moved.has(key))) all = true;
     }
     if (all) for (const set of this.kids.values()) for (const fn of set) call.add(fn);
     for (const fn of call) fn();
