@@ -824,7 +824,9 @@ final class BasedUITests: XCTestCase {
         photo("66e-keep")
         press(app.buttons["Save draft"].firstMatch, "Save draft")
         XCTAssertTrue(text.waitForNonExistence(timeout: 8), "The sheet stays after saving")
+        // The list is still where the newsletter was read; rows far above it are not there to be touched.
         let held = named("Quarterly numbers are in")
+        for _ in 0..<4 where !(held.exists && held.isHittable) { app.swipeDown(velocity: .slow); pause(0.6) }
         held.press(forDuration: 0.9)
         press(app.buttons["Remind me…"].firstMatch, "Remind me")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No times to choose")
@@ -1979,6 +1981,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.buttons["board-present-end"].waitForNonExistence(timeout: 5), "The slides do not end")
         XCTAssertTrue(app.buttons["board-more"].firstMatch.exists, "The board did not come back after the slides")
         bar("native-back")
+        for _ in 0..<10 where any("board-field").isHittable { pause(0.5) }
         XCTAssertFalse(any("board-field").isHittable, "Back does not lead away from the board")
 
         // Opened again: everything drawn, moved and written is there, and what nobody touched too.
@@ -1989,6 +1992,8 @@ final class BasedUITests: XCTestCase {
         for words in ["Mia today", "Boxes", "Old studio", "New studio", "Twelve minutes", "3 trips", "Moving day"] {
             XCTAssertTrue(objects.matching(NSPredicate(format: "label CONTAINS %@", words)).firstMatch.exists, "“\(words)” is not on the board any more")
         }
+        // The board opens where one was, close to one note. What lies outside can't be touched.
+        press(app.buttons["board-fit"].firstMatch, "Fit")
         // Only the chosen note took the colour.
         press(app.buttons["board-tool-select"].firstMatch, "Select")
         for (words, color) in [("Mia today", "blue"), ("Boxes", "green")] {
