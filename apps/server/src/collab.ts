@@ -21,7 +21,7 @@ import { WebSocketServer, type WebSocket } from "ws";
 import * as Y from "yjs";
 import { AuthGuard, clientAddress } from "./auth-guard.js";
 import type { Logger } from "./log.js";
-import { tokenEquals } from "./router.js";
+import { requestURL, tokenEquals } from "./router.js";
 
 export const COLLAB_PATH = "/collab";
 /** Interner Header: Adresse des Clients für `onAuthenticate` (setzt nur `connect`). */
@@ -158,7 +158,9 @@ export class Collab {
    */
   attach(server: Server, other?: (req: IncomingMessage, socket: Duplex, head: Buffer) => boolean) {
     server.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
-      const path = new URL(req.url ?? "/", "http://localhost").pathname;
+      // Ab hier gehört der Socket nicht mehr Node: Fehler der Verbindung selbst behandeln.
+      socket.on("error", () => socket.destroy());
+      const path = requestURL(req)?.pathname;
       if (path !== COLLAB_PATH && other?.(req, socket, head)) return;
       if (path !== COLLAB_PATH) {
         socket.write("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
@@ -170,6 +172,8 @@ export class Collab {
   }
 
   private connect(ws: WebSocket, req: IncomingMessage) {
+    // `ws` schließt die Verbindung bei einem Fehler selbst.
+    ws.on("error", () => this.opts.log.debug("collab connection failed"));
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers.set(k, v);
     headers.set(CLIENT_HEADER, clientAddress(req)); // überschreibt, was der Client selbst geschickt hat

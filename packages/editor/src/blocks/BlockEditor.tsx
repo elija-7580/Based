@@ -24,6 +24,7 @@ import { fetchBookmarkPreview } from "../ui/linkPreview.js";
 import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer, BasedMenuOption } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
 import { IconView, onPhosphorLoaded, phosphorMarkup } from "../ui/phosphor.js";
+import { blockDirection } from "./direction.js";
 import { EditorController, scrollParent, type Caret } from "./controller.js";
 import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, objectMenuIcon, offsetOf, renderRich, selectionIn, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
@@ -1000,9 +1001,11 @@ export function BlockEditor(props: PageEditorProps) {
       ctrl.setCaret({ id: next, from: 0, to: 0 }, { x, edge: dir < 0 ? "last" : "first" });
       return;
     }
-    if ((key === "ArrowLeft" && c.from === 0 && c.to === 0) || (key === "ArrowRight" && c.from === len && c.to === len)) {
+    // Von rechts nach links geschrieben führt der linke Pfeil im Text weiter, der rechte zurück.
+    const back = el.closest(".bx2-row")?.getAttribute("dir") === "rtl" ? "ArrowRight" : "ArrowLeft";
+    if ((key === "ArrowLeft" || key === "ArrowRight") && c.from === c.to && c.from === (key === back ? 0 : len)) {
       if (e.shiftKey || e.altKey || mod) return;
-      const dir = key === "ArrowLeft" ? -1 : 1;
+      const dir = key === back ? -1 : 1;
       const next = ctrl.neighbourText(id, dir);
       if (!next) return;
       e.preventDefault();
@@ -1779,7 +1782,7 @@ const BlockView = memo(function BlockView({ id, depth, number }: { id: string; d
   return (
     <div className={"bx2-block" + (section ? " bx2-section bx2-color-" + section : "")} data-block-id={id} data-type={b.type} data-selected={selected ? "" : undefined} data-depth={depth}>
       <Gutter id={id} />
-      <div className={"bx2-row" + (color && !section ? " bx2-color-" + color : "")}>
+      <div className={"bx2-row" + (color && !section ? " bx2-color-" + color : "")} dir={blockDirection(b)}>
         <BlockContent block={b} depth={depth} number={number} />
         <CommentMark id={id} places={places} onOpen={props.onOpenComments} />
       </div>
@@ -2462,7 +2465,7 @@ function TableCell({ text, label, at, onFocus, onText, onKeyDown }: { text: stri
     if (!(e.nativeEvent as InputEvent | undefined)?.isComposing) onText(e.currentTarget.textContent ?? "");
   };
   return (
-    <span ref={ref} className="bx2-cell" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-label={label} data-cell={at}
+    <span ref={ref} className="bx2-cell" dir="auto" contentEditable="plaintext-only" suppressContentEditableWarning role="textbox" aria-label={label} data-cell={at}
       onFocus={onFocus} onInput={save} onBlur={(e) => onText(e.currentTarget.textContent ?? "")} onKeyDown={onKeyDown} />
   );
 }
