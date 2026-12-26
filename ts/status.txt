@@ -1,1 +1,1 @@
-rot aac1bdd160a56dd557f68faa5f7468a15c0434f1 main · ts-fast=success e2e=failure perf=success (nicht blockierend) · run 51891217748
+grün aac1bdd160a56dd557f68faa5f7468a15c0434f1 main · ts-fast=success e2e=success perf=success (nicht blockierend) · run 51891217748

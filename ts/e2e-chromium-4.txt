@@ -1,27 +1,30 @@
-failure aac1bdd160a56dd557f68faa5f7468a15c0434f1
-    Call log:
-      - Expect "toHaveCount" getByTestId('block-editor').first().locator('[data-editable-id]:focus') with timeout 5000ms
-      - waiting for getByTestId('block-editor').first().locator('[data-editable-id]:focus')
-        14 × locator resolved to 0 elements
-           - unexpected value "0"
+success aac1bdd160a56dd557f68faa5f7468a15c0434f1
+  ✓  518 [chromium] › e2e/polish.spec.ts:1305:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (4.7s)
+  ✓  519 [chromium] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (4.0s)
+  ✓  517 [chromium] › e2e/verbindungen-abnahme.spec.ts:179:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (9.1s)
+  ✓  520 [chromium] › e2e/polish.spec.ts:1335:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.8s)
+{"t":"2026-12-26T04:43:27.606Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  521 [chromium] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (3.7s)
+  ✓  522 [chromium] › e2e/verbindungen-abnahme.spec.ts:244:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (4.2s)
+  ✓  523 [chromium] › e2e/polish.spec.ts:1367:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (4.4s)
+  ✓  524 [chromium] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.8s)
+  ✓  526 [chromium] › e2e/polish.spec.ts:1391:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (4.3s)
+  ✓  525 [chromium] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (7.0s)
+  ✓  529 [chromium] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (3.5s)
+  ✓  530 [chromium] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (4.2s)
+  ✓  527 [chromium] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (13.1s)
+  ✓  528 [chromium] › e2e/polish.spec.ts:1425:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (10.7s)
+  ✓  531 [chromium] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.3s)
+  ✓  532 [chromium] › e2e/polish.spec.ts:1449:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.2s)
+  ✓  533 [chromium] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.3s)
+  ✓  534 [chromium] › e2e/polish.spec.ts:1466:1 › Sidebar labels keep their descenders, and route headings show no focus ring (1.8s)
+  ✓  535 [chromium] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (3.0s)
+  ✓  536 [chromium] › e2e/polish.spec.ts:1478:1 › Tasks: the switcher stays on a phone screen (1.6s)
+  ✓  537 [chromium] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (2.7s)
+  ✓  538 [chromium] › e2e/polish.spec.ts:1491:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (6.2s)
 
 
-       at editor-helpers.ts:30
-
-      28 |   // Oben in die Fläche klicken: ihre Höhe wächst auf langen Seiten (BSD-344), die Oberkante bleibt am letzten Block.
-      29 |   await blockEditor(scope).getByTestId("block-editor-tail").click({ position: { x: 40, y: 12 } });
-    > 30 |   await expect(blockEditor(scope).locator("[data-editable-id]:focus")).toHaveCount(1);
-         |                                                                        ^
-      31 | }
-      32 |
-      33 | /** Text in die Seite einfügen wie ⌘V (Klartext, Markdown wird zu Blöcken) – ins fokussierte Feld. */
-        at focusEditorEnd (/home/runner/work/Based/Based/apps/web/e2e/editor-helpers.ts:30:72)
-        at embed (/home/runner/work/Based/Based/apps/web/e2e/editor-embed.spec.ts:39:3)
-        at /home/runner/work/Based/Based/apps/web/e2e/editor-embed.spec.ts:60:3
-
-    Error Context: test-results/editor-embed-Embed-Fehler--e8b73-d-zum-Vorschaubild-mit-Link-chromium/error-context.md
-
-    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+  1) [chromium] › e2e/editor-embed.spec.ts:47:1 › Embed: Fehler des Players wird zum Vorschaubild mit Link 
 
     Error: expect(locator).toHaveCount(expected) failed
 
@@ -50,12 +53,9 @@ failure aac1bdd160a56dd557f68faa5f7468a15c0434f1
         at embed (/home/runner/work/Based/Based/apps/web/e2e/editor-embed.spec.ts:39:3)
         at /home/runner/work/Based/Based/apps/web/e2e/editor-embed.spec.ts:60:3
 
-    Error Context: test-results/editor-embed-Embed-Fehler--e8b73-d-zum-Vorschaubild-mit-Link-chromium-retry1/error-context.md
+    Error Context: test-results/editor-embed-Embed-Fehler--e8b73-d-zum-Vorschaubild-mit-Link-chromium/error-context.md
 
-  1 failed
+  1 flaky
     [chromium] › e2e/editor-embed.spec.ts:47:1 › Embed: Fehler des Players wird zum Vorschaubild mit Link 
   2 skipped
-  534 passed (12.7m)
-undefined
-/home/runner/work/Based/Based/apps/web:
- ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=chromium --workers=3 --grep-invert @perf /e2e/polish\.spec\.ts$ /e2e/block-editor\.spec\.ts$ /e2e/mail-apple\.spec\.ts$ /e2e/kit-states\.spec\.ts$ /e2e/phone-capture\.spec\.ts$ /e2e/chat-artifacts\.spec\.ts$ /e2e/home-assign-approve\.spec\.ts$ /e2e/action-keys\.spec\.ts$ /e2e/gast-abnahme\.spec\.ts$ /e2e/interop\.spec\.ts$ /e2e/shortcuts\.spec\.ts$ /e2e/contacts-sales\.spec\.ts$ /e2e/editor-polish\.spec\.ts$ /e2e/shell\.spec\.ts$ /e2e/go-keys\.spec\.ts$ /e2e/fields-and-lists\.spec\.ts$ /e2e/connections\.spec\.ts$ /e2e/provider-login\.spec\.ts$ /e2e/marktplatz-abnahme\.spec\.ts$ /e2e/calls\.spec\.ts$ /e2e/html-block-file\.spec\.ts$ /e2e/area-keys\.spec\.ts$ /e2e/calendar-busycal-tasks\.spec\.ts$ /e2e/workspace-overview\.spec\.ts$ /e2e/font-consistency\.spec\.ts$ /e2e/calendar-busycal-select\.spec\.ts$ /e2e/database-polish\.spec\.ts$ /e2e/connected-devices\.spec\.ts$ /e2e/keyboard-everywhere\.spec\.ts$ /e2e/phone-contacts\.spec\.ts$ /e2e/backups\.spec\.ts$ /e2e/idea-window\.spec\.ts$ /e2e/shell-layout\.spec\.ts$ /e2e/verbindungen-abnahme\.spec\.ts$ /e2e/chat-requests\.spec\.ts$ /e2e/figures\.spec\.ts$ /e2e/model-picker\.spec\.ts$ /e2e/phone-fold\.spec\.ts$ /e2e/phone-row\.spec\.ts$ /e2e/store-worker\.spec\.ts$ /e2e/claude-plan\.spec\.ts$ /e2e/phone-lists\.spec\.ts$ /e2e/database-click\.spec\.ts$ /e2e/work-pieces\.spec\.ts$ /e2e/tabs\.spec\.ts$ /e2e/mail-invite\.spec\.ts$ /e2e/run-memories\.spec\.ts$ /e2e/sidebar-multi\.spec\.ts$ /e2e/beta-data\.spec\.ts$ /e2e/editor-ai\.spec\.ts$ /e2e/home-scrollbar\.spec\.ts$ /e2e/runs-database\.spec\.ts$ /e2e/editor-leak\.spec\.ts$ /e2e/calendar-editor\.spec\.ts$ /e2e/editor-passthrough\.spec\.ts$ /e2e/server-runs\.spec\.ts$ /e2e/image-block\.spec\.ts$ /e2e/quick-commands\.spec\.ts$ /e2e/chatgpt\.spec\.ts$ /e2e/idea-filing-entry\.spec\.ts$ /e2e/share-gate\.spec\.ts$ /e2e/chat-compare\.spec\.ts$ /e2e/graph-overview\.spec\.ts$ /e2e/activity-log\.spec\.ts$ /e2e/editor-bookmark\.spec\.ts$ /e2e/one-menu\.spec\.ts$ /e2e/semantic-search\.spec\.ts$ /e2e/keyboard\.spec\.ts$ /e2e/old-webkit-esc\.spec\.ts$ /e2e/board-markdown\.spec\.ts$ /e2e/mail-routine\.spec\.ts$ /e2e/sidebar-inline-db\.spec\.ts$ /e2e/anywhere\.spec\.ts$ /e2e/paper-brief\.spec\.ts$ /e2e/editor-embed\.spec\.ts$
+  534 passed (15.6m)
