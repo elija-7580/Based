@@ -151,6 +151,14 @@ test("Markierten Text kommentieren: Stelle im Text, Gespräch am Block, Sprung z
   await page.keyboard.press("Backspace");
   await expect(mark).toHaveCount(1);
   await expect(dialog.getByText("No longer in the text")).toHaveCount(1);
+  // Rückgängig: der Wortlaut ist wieder da, und das Gespräch führt wieder hin.
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(mark).toHaveCount(2);
+  await expect(dialog.getByText("No longer in the text")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Show in text" })).toHaveCount(2);
+  await pick(18, 26);
+  await page.keyboard.press("Backspace");
+  await expect(dialog.getByText("No longer in the text")).toHaveCount(1);
   await dialog.getByRole("button", { name: "Resolve", exact: true }).last().click();
   await expect(dialog.getByTestId("page-comment")).toHaveCount(1);
 });
