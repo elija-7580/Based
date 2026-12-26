@@ -19,6 +19,7 @@ import type { CallsQuery } from "./calls.js";
 import type { CustomersQuery } from "./customers.js";
 import type { MeetingListItem, UnlinkedMentionInfo } from "./protocol.js";
 import type { AgentSnapshot, ChatInfo, ChatMeta, StoredChatEvent, ToolResult } from "@based/brain";
+import type { LiveText } from "@based/sync";
 import type { AgentAction } from "./agents.js";
 import type { DriveAction } from "./drive.js";
 import type { DriveSnapshot, HybridContentResult, HybridPageContent, HybridPendingPage, HybridStructureResult, HybridStructureWire, JSONValue, SearchFilters, SearchSort } from "@based/core";
@@ -295,6 +296,7 @@ export class StoreClient {
       }
       case "busy": this.onBusy?.(ev.op, ev.ms, ev.at); return;
       case "device": this.onDevice?.(ev.node); return;
+      case "apartEdits": for (const r of this.replicas.values()) void r.takeApart(ev.edits); return;
       case "liveText": this.onLiveText?.(ev.discard, ev.at); return;
       case "objects": this.objectRevision += 1; this.objectListeners.forEach((f) => f()); return;
       case "chats": this.set({ chats: ev.chats }); return;
@@ -308,7 +310,7 @@ export class StoreClient {
       }
       case "drive": this.set({ drive: ev.snapshot }); return;
       case "notice": this.set({ notice: { id: (this.state.notice?.id ?? 0) + 1, message: ev.message } }); return;
-      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions); return;
+      case "pageChanges": this.replicas.get(ev.pageID)?.receive(ev.upserts, ev.deletions, ev.corrected); return;
       case "localModelProgress": for (const f of this.modelProgress) f(ev); return;
     }
   };
@@ -707,6 +709,11 @@ export class StoreClient {
 
   /** Vor einem Push: getrennten Echtzeit-Text abgleichen oder verwerfen (editorSlot.tsx). */
   onLiveText: ((discard: boolean, at: number) => void) | undefined;
+
+  /** Texte, die über Echtzeit-Text hinausgingen (Ausgangsstand für das Zusammenführen). */
+  liveTextSent(texts: readonly LiveText[], confirmed: boolean): Promise<boolean> {
+    return this.request<boolean>({ type: "liveTextSent", texts, confirmed });
+  }
 
   liveTextWaiting(tab: string, waiting: boolean): Promise<boolean> {
     return this.request<boolean>({ type: "liveTextWaiting", tab, waiting });
