@@ -1,0 +1,63 @@
+** TEST BUILD SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (67.324 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:292: error: -[BasedUITests.BasedUITests testWalk] : XCTAssertTrue failed - The decision is cut off
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:355: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: When does the lease
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:357: error: -[BasedUITests.BasedUITests testWalk] : failed - Missing: Close
+Test Case '-[BasedUITests.BasedUITests testWalk]' failed (441.506 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 20:25:03.988.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:25:03.991.
+Test Suite 'Selected tests' failed at 2026-12-26 20:25:03.992.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testViews]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:561: error: -[BasedUITests.BasedUITests testViews] : XCTAssertTrue failed - The name of the database is gone below the cards
+Test Case '-[BasedUITests.BasedUITests testViews]' failed (157.123 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 20:29:10.842.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:29:10.842.
+Test Suite 'Selected tests' failed at 2026-12-26 20:29:10.843.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testChat]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:825: error: -[BasedUITests.BasedUITests testChat] : failed - Missing: Done
+Test Case '-[BasedUITests.BasedUITests testChat]' failed (186.744 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 20:33:37.944.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:33:37.944.
+Test Suite 'Selected tests' failed at 2026-12-26 20:33:37.945.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testLanes]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:973: error: -[BasedUITests.BasedUITests testLanes] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type SearchField`, given input App element pid: 64123
+Test Case '-[BasedUITests.BasedUITests testLanes]' failed (55.359 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 20:35:39.362.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:35:39.369.
+Test Suite 'Selected tests' failed at 2026-12-26 20:35:39.370.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (133.886 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testGraph]' started.
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (159.199 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testStill]' started.
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (150.729 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1964: error: -[BasedUITests.BasedUITests testTickAndLeave] : XCTAssertTrue failed - The tasks do not open
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1969: error: -[BasedUITests.BasedUITests testTickAndLeave] : failed - Missing: Content plan
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1970: error: -[BasedUITests.BasedUITests testTickAndLeave] : XCTAssertTrue failed - The other database does not open
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' failed (123.631 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 20:49:26.882.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:49:26.884.
+Test Suite 'Selected tests' failed at 2026-12-26 20:49:26.885.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2062: error: -[BasedUITests.BasedUITests testAnswerInChat] : failed - Missing: When does the lease
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2063: error: -[BasedUITests.BasedUITests testAnswerInChat] : failed - Missing: Open in Chat
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2064: error: -[BasedUITests.BasedUITests testAnswerInChat] : XCTAssertTrue failed - The answer does not open in the chat
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2065: error: -[BasedUITests.BasedUITests testAnswerInChat] : XCTAssertTrue failed - The answer is not in the chat
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2067: error: -[BasedUITests.BasedUITests testAnswerInChat] : failed - Missing: native-back
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' failed (115.873 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-26 20:52:24.512.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-26 20:52:24.513.
+Test Suite 'Selected tests' failed at 2026-12-26 20:52:24.513.
+** TEST EXECUTE FAILED **
