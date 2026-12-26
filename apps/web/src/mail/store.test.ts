@@ -467,6 +467,17 @@ describe("MailStore", () => {
     disconnect();
   });
 
+  it("eine andere Suche schließt die offene Unterhaltung, Angefangenes bleibt (Astra, 26.12.2026)", async () => {
+    const store = await ready(fake());
+    await store.open("t2");
+    store.compose("reply");
+    store.updateDraft("t2", { text: `Thanks!${store.getState().drafts.t2!.text}` });
+    store.search("offsite");
+    expect(store.getState().openId).toBeUndefined();
+    expect(store.getState().composing).toBeUndefined();
+    expect(draftHasText(store.getState().drafts.t2)).toBe(true);
+  });
+
   it("Entwürfe überstehen das Schließen des Schreibfelds; gesendet oder verworfen sind sie weg", async () => {
     const f = fake();
     const store = await ready(f);

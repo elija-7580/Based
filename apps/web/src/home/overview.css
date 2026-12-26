@@ -11,6 +11,8 @@
 }
 .work-progress > div { display: grid; align-content: space-between; gap: var(--space-1); }
 .work-progress strong { font-variant-numeric: tabular-nums; }
+/* „56 Needs you“: im Knopf steht die Zahl als Zeichen, ohne Abstand klebte sie am Wort. */
+.work-progress .astryx-button strong { margin-inline-end: var(--space-1); }
 .work-progress .work-zero, .work-progress .astryx-button {
   display: flex; gap: var(--space-1); align-items: center; justify-content: center;
   padding-inline: 0; min-width: 0; min-height: var(--control-md); width: 100%;
@@ -33,8 +35,8 @@ html:not([data-phone]) .home {
   .home-title .t-greeting { line-height: 1.3; font-size: clamp(1.25rem,2.6cqi,1.65rem); }
   .home-inner { max-width: 94rem; margin-inline: auto; gap: var(--space-5); }
   .home-agenda { background: none; padding: var(--space-2) 0 var(--space-3); border-radius: 0; border-block: 1px solid var(--line); }
-  .home-agenda-head { align-items: center; flex-wrap: nowrap; }
-  .home-agenda-head nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; }
+  /* Reicht die Breite nicht, rutschen die Knöpfe unter die Überschrift; seitlich gerollt wird hier nie (Elijá 26.12.2026). */
+  .home-agenda-head { align-items: center; }
   .home-agenda .agenda-strip:not(:has([data-active])) { display: grid; }
   .home-agenda-head h2 { margin: 0; }
   .home-agenda-head .astryx-button { flex: none; padding-inline: var(--space-2); }
@@ -136,8 +138,8 @@ html:not([data-phone]) .home {
   .home-needs .based-approval, .home-needs .based-approval-actions { flex-wrap: nowrap; }
   .home-needs .based-approval { min-height: var(--space-8); }
   .home-needs .based-approval-text { flex-basis: 0; }
-  /* Breite Fenster: Allow und Deny bleiben bei dem, was sie erlauben (25.12.2026). */
-  .home-needs { container: needs / inline-size; max-width: 46rem; }
+  /* Rechts bündig mit „Projects“ darunter (Elijá 26.12.2026: leerer Streifen neben der Agenda); die Linie je Zeile führt zum Knopf. */
+  .home-needs { container: needs / inline-size; }
   .home-needs-more { display: block; margin-inline-start: var(--space-4); }
   .home-agenda-head nav .astryx-button { color: var(--muted); }
   .home-group-label > span:first-child { color: var(--ink); font-weight: var(--weight-heading); }

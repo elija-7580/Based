@@ -9,7 +9,9 @@ import {
   addOption, personLabel, pv, rowsOf, setRelation, setValue, titleOf, valueCase, type Block, type Database, type PropertySchema, type QueryEngine, type WorkspaceStore,
 } from "@based/core";
 import type { CircleState } from "@based/ui";
-import { CellEditor, isEditable } from "../cells/CellEditor.js";
+import { CellEditor } from "../cells/CellEditor.js";
+import { isEditable } from "../cells/editable.js";
+import { isAppProperty } from "../logic/appRows.js";
 import { ShellSlots, useDB, type Assignable, type RelationSource } from "../context.js";
 import { editText, fromInputValue, hrefOf, parseTextInput, personSuggestions, storedDate, storedIDs, toInputValue, withDate } from "../logic/values.js";
 import { circleOfOption } from "../ui.js";
@@ -146,13 +148,13 @@ export function SystemFields({ rowID }: { rowID: string }): ReactNode {
   const props = db.properties.filter((p) => p.type !== "title" && p.type !== "button" && p.type !== "verification");
   // Frisch aus dem Store: Zwischen Zeichnen und Tippen kann sich die Zeile geändert haben.
   const live = (id: string) => { const p = store.databases.get(db.id)?.properties.find((x) => x.id === id), r = store.blocks.get(rowID); return p && r ? { p, r } : undefined; };
-  const change = (id: string, run: (r: Block, p: PropertySchema) => void) => { const at = locked ? undefined : live(id); if (at) run(at.r, at.p); };
+  const change = (id: string, run: (r: Block, p: PropertySchema) => void) => { const at = locked || isAppProperty(store, db, id) ? undefined : live(id); if (at) run(at.r, at.p); };
   const editing = web === undefined ? undefined : props.find((p) => p.id === web);
   return <>
     {renderSystemFields({
-      rowID, fields: props.map((p) => describeField(store, engine, db, row, p, locked)),
+      rowID, fields: props.map((p) => describeField(store, engine, db, row, p, locked || isAppProperty(store, db, p.id))),
       onText: (id, text) => {
-        const at = locked ? undefined : live(id);
+        const at = locked || isAppProperty(store, db, id) ? undefined : live(id);
         if (!at) return false;
         if (text === editText(at.r, at.p)) return true;
         const value = parseTextInput(at.p.type, text, at.p.numberFormat);

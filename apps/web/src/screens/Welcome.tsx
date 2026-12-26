@@ -83,13 +83,15 @@ function WelcomeStart({ client, pending, onOpenPage, onNavigate, onImport, back 
 
   const choose = async (how: Way) => {
     if (busy) return;
+    // Der Einstieg endet erst mit einem Import, nicht schon mit dem Fenster dafür: „Close“ führt zurück zur Wahl (Astra,
+    // 26.12.2026, Befund 34).
+    if (how === "notion") return onImport();
     setBusy(true);
     await guides();
-    const made = how === "notion" || how === "empty" ? undefined
+    const made = how === "empty" ? undefined
       : await client.command<string | undefined>({ op: "addStarterTemplate", template: how }).catch(() => undefined);
     firstRun.done();
-    if (how === "notion") onImport();
-    else onOpenPage(made ?? pending.page);
+    onOpenPage(made ?? pending.page);
   };
 
   return (
