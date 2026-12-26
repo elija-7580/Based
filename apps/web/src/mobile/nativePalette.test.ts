@@ -5,7 +5,10 @@ import { expect, it } from "vitest";
 
 const at = (path: string) => readFileSync(new URL("../../../../" + path, import.meta.url), "utf8");
 
-it("SwiftUI hat dieselben Farben wie tokens.json", () => {
+it.each([
+  ["SwiftUI", "apps/mobile/ios/App/Screens/Palette.swift", 31],
+  ["Compose", "apps/android/app/src/main/java/com/friedrichulrich/based/ui/Look.kt", 30],
+])("%s hat dieselben Farben wie tokens.json", (_, file, count) => {
   const values = new Map<string, string>();
   const walk = (node: unknown): void => {
     if (!node || typeof node !== "object") return;
@@ -14,7 +17,7 @@ it("SwiftUI hat dieselben Farben wie tokens.json", () => {
     Object.values(node).forEach(walk);
   };
   walk(JSON.parse(at("packages/design-tokens/tokens.json")));
-  const drawn = [...at("apps/mobile/ios/App/Screens/Palette.swift").matchAll(/pair\(0x(\w{6}), 0x(\w{6})\)[),]? \/\/ ([\w-]+)/g)];
-  expect(drawn.length).toBe(31);
+  const drawn = [...at(file).matchAll(/pair\(0x(\w{6}), 0x(\w{6})\)[),]? \/\/ ([\w-]+)/g)];
+  expect(drawn.length).toBe(count);
   for (const [, light, dark, name] of drawn) expect(`#${light} #${dark}`.toUpperCase(), name).toBe(values.get(name!));
 });

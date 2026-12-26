@@ -1,0 +1,466 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+package com.friedrichulrich.based
+
+import android.content.Intent
+import android.graphics.Point
+import android.graphics.Rect
+import android.os.SystemClock
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.By
+import androidx.test.uiautomator.BySelector
+import androidx.test.uiautomator.StaleObjectException
+import androidx.test.uiautomator.UiDevice
+import androidx.test.uiautomator.UiObject2
+import androidx.test.uiautomator.Until
+import java.io.ByteArrayOutputStream
+import java.util.regex.Pattern
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Taps through the installed app like a person: the same walks as on the iPhone (apps/mobile/ios/UITests), over the same
+ * examples. Every step leaves a picture in /data/local/tmp/photos. ui-test.sh starts each test in an empty app, in light
+ * and in dark. A miss is noted and the walk goes on, so that one run shows everything that is wrong.
+ */
+@RunWith(AndroidJUnit4::class)
+class BasedUITest {
+    private val device = UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+    private val look = InstrumentationRegistry.getArguments().getString("look") ?: "light"
+    private val misses = mutableListOf<String>()
+
+    private fun launch(seed: Boolean = true, mail: Boolean = false) {
+        context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        if (!seed) return
+        // The workspace lies behind the screens and is hidden from the test, so it says in its log that it is filled.
+        val end = SystemClock.uptimeMillis() + 180_000
+        while (!device.executeShellCommand("logcat -d -s chromium").contains("Examples ready")) {
+            if (SystemClock.uptimeMillis() > end) { photo("stuck"); throw AssertionError("The examples did not load") }
+            pause(1.0)
+        }
+        check(wait(id("tab-home"), 10) != null, "No places at the top")
+        pause(1.5)
+    }
+
+    private fun pause(seconds: Double) = SystemClock.sleep((seconds * 1000).toLong())
+    private fun photo(name: String) { device.executeShellCommand("screencap -p /data/local/tmp/photos/$look-$name.png") }
+    private fun miss(what: String) {
+        Log.e("BasedUITest", what)
+        photo("miss-${misses.size + 1}")
+        misses += what
+    }
+    private fun check(fine: Boolean, what: String) { if (!fine) miss(what) }
+
+    // Tags of Compose arrive as plain ids, without the name of the app in front.
+    private fun id(name: String): BySelector = By.res(Pattern.compile("(.*:id/)?" + Pattern.quote(name)))
+    private fun ids(start: String): BySelector = By.res(Pattern.compile("(.*:id/)?" + Pattern.quote(start) + ".+"))
+    private fun wait(what: BySelector, seconds: Int = 8): UiObject2? = device.wait(Until.findObject(what), seconds * 1000L)
+    private fun gone(what: BySelector, seconds: Int = 8): Boolean = device.wait(Until.gone(what), seconds * 1000L) == true
+
+    /** First what is called so, then what mentions it. */
+    private fun find(words: String, seconds: Int = 6): UiObject2? {
+        val end = SystemClock.uptimeMillis() + seconds * 1000
+        do {
+            for (way in listOf(By.text(words), By.desc(words), By.textStartsWith(words), By.descStartsWith(words), By.textContains(words), By.descContains(words))) device.findObject(way)?.let { return it }
+            pause(0.3)
+        } while (SystemClock.uptimeMillis() < end)
+        return null
+    }
+    private fun tap(it: UiObject2?, what: String): Boolean {
+        val at = try { it?.visibleCenter } catch (_: StaleObjectException) { null }
+        if (at == null) { miss("Missing: $what"); return false }
+        device.click(at.x, at.y)
+        pause(1.2)
+        return true
+    }
+    private fun press(name: String, what: String = name) = tap(wait(id(name)), what)
+    private fun row(words: String) = tap(find(words), words)
+    private fun below(words: String): UiObject2? {
+        repeat(8) { find(words, 1)?.let { found -> if (runCatching { found.visibleBounds.height() > 20 && found.visibleCenter.y < device.displayHeight * 0.85 }.getOrDefault(false)) return found }; up() }
+        return find(words, 1)
+    }
+    private fun tab(name: String) {
+        repeat(5) { if (device.findObject(id("tab-$name")) == null) press("native-back", "back") }
+        press("tab-$name", "capsule $name")
+    }
+    private fun create() = press("native-create", "the button for something new")
+    private fun search(words: String, name: String = words) {
+        press("native-search", "the search")
+        type(words)
+        pause(1.0)
+        row(name)
+    }
+
+    private fun drag(from: Point, to: Point, steps: Int = 25) { device.swipe(from.x, from.y, to.x, to.y, steps); pause(0.8) }
+    private fun at(x: Double, y: Double) = Point((device.displayWidth * x).toInt(), (device.displayHeight * y).toInt())
+    private fun up() = drag(at(0.5, 0.7), at(0.5, 0.35), 40)
+    private fun down() = drag(at(0.5, 0.35), at(0.5, 0.75), 12)
+    private fun hold(what: UiObject2?, name: String) {
+        val at = what?.visibleCenter ?: return miss("Missing: $name")
+        device.swipe(at.x, at.y, at.x, at.y, 180)
+        pause(0.8)
+    }
+
+    /** Key by key, as the keyboard does it. */
+    private fun type(words: String) {
+        words.split("\n").forEachIndexed { i, line ->
+            if (i > 0) { device.pressEnter(); pause(0.5) }
+            if (line.isNotEmpty()) device.executeShellCommand("input text ${line.replace(" ", "%s")}")
+        }
+        pause(0.5)
+    }
+    private fun keyboard() = device.executeShellCommand("dumpsys input_method").contains("mInputShown=true")
+    /** The back gesture closes a menu, a sheet or the keyboard, and leaves the app only on Home. */
+    private fun back() { device.pressBack(); pause(1.0) }
+
+    @After fun verdict() {
+        val all = misses.toList()
+        if (all.isNotEmpty()) {
+            val seen = ByteArrayOutputStream().also { runCatching { device.dumpWindowHierarchy(it) } }.toString().replace(Regex(" (index|package|checkable|focusable|scrollable|long-clickable|password|NAF|drawing-order|hint|display-id|selected|checked|focused)=\"[^\"]*\""), "")
+            seen.chunked(3500).take(20).forEach { Log.e("BasedUITest", it) }
+        }
+        assertTrue(all.joinToString("\n", "\n"), all.isEmpty())
+    }
+
+    @Test fun firstStart() {
+        launch(seed = false)
+        val begin = wait(By.text("Start on this device"), 90)
+        pause(1.5)
+        photo("00-start")
+        check(device.findObject(id("native-create")) == null, "There are bars before the workspace exists")
+        tap(begin, "Start on this device")
+        for (step in 1..4) {
+            val next = wait(By.textStartsWith("Continue")) ?: break
+            photo("00-tour-$step")
+            tap(next, "Continue")
+        }
+        photo("00-tour-end")
+    }
+
+    @Test fun walk() {
+        launch()
+        check(wait(id("home-date")) != null, "Home does not begin with the day")
+        photo("01-home")
+        up()
+        photo("02-home-scrolled")
+        press("tab-home")
+        check(device.findObject(id("home-date")) != null, "The capsule did not lead to the top")
+        press("native-places")
+        check(find("Settings") != null, "The other places are missing")
+        photo("02b-places")
+        back()
+        create()
+        check(find("New project") != null, "The menu for something new did not open")
+        photo("03-new-menu")
+        back()
+
+        tab("notifications")
+        photo("04-inbox")
+        find("Book the studio for 14 January")?.visibleCenter?.let { drag(Point((device.displayWidth * 0.85).toInt(), it.y), Point((device.displayWidth * 0.45).toInt(), it.y), 40) } ?: miss("Missing: the second request")
+        check(find("Hide") != null, "The swipe shows no action")
+        photo("04b-inbox-swipe")
+        row("Hide")
+        row("Send the issue to 240 readers")
+        photo("05-request")
+        // Without a mail account nobody can check who gets it, so the mail must not be allowed.
+        check(find("Deny") != null, "The decision is cut off")
+        row("Close")
+        check(gone(id("native-approval")), "The sheet stays open")
+
+        tab("tasks")
+        photo("06-tasks")
+        create()
+        check(wait(id("list-entry")) != null, "No field for a new task")
+        type("Order the paper samples\n")
+        photo("06b-task-entry")
+        check(device.findObject(id("list-entry")) != null, "Return closed the field")
+        type("Pick a cover for January\n\n")
+        check(gone(id("list-entry")), "An empty Return did not close the field")
+        check(find("Pick a cover for January") != null, "The second task is missing")
+        row("Complete Order the paper samples")
+        check(find("Undo") != null, "No way back after ticking off")
+        photo("06c-task-done")
+        row("Undo")
+        check(find("Complete Order the paper samples") != null, "Undo did nothing")
+        hold(find("Pick a cover for January"), "the task")
+        check(find("Priority") != null, "The menu of the row has no Priority")
+        photo("06e-task-menu")
+        back()
+        press("list-view", "the views")
+        row("Board")
+        pause(1.0)
+        photo("06f-task-board")
+
+        tab("home")
+        tap(below("Content plan"), "Content plan")
+        check(wait(id("list-view"), 10) != null, "The database is not drawn by Compose")
+        photo("07-database")
+        back()
+        check(wait(id("tab-home")) != null, "The back gesture did not lead home")
+        tap(below("Library"), "Library")
+        check(wait(id("list-options"), 10) != null, "The library is not drawn by Compose")
+        photo("07c-library")
+        press("list-options", "the options")
+        photo("07d-library-options")
+        back()
+        tab("home")
+        tap(below("Launch plan"), "Launch plan")
+        check(wait(By.desc("Page comments"), 15) != null, "The page did not open")
+        photo("08-page")
+        tap(wait(By.desc("Page menu")), "the page menu")
+        check(find("Version history") != null, "The page menu did not open")
+        photo("11-page-menu")
+        back()
+        press("native-back", "back")
+
+        press("native-ask", "Ask Based")
+        photo("09-ask")
+        check(wait(id("native-ask-field")) != null, "No field to ask")
+        type("What about @Lau")
+        pause(1.2)
+        photo("09b-ask-mention")
+        row("Close")
+        tap(below("When does the lease"), "the answer")
+        photo("12-answer")
+        row("Close")
+
+        press("native-search", "the search")
+        check(keyboard(), "Search opened without the keyboard")
+        photo("10-search")
+        type("lease")
+        pause(1.2)
+        photo("10b-search-results")
+        press("native-back", "back")
+        photo("14-home-again")
+    }
+
+    @Test fun views() {
+        launch()
+        search("Content plan")
+        check(wait(id("list-view"), 10) != null, "The database is not drawn by Compose")
+        for ((name, file) in listOf("Month" to "40-month", "Cards" to "41-cards", "Plan" to "42-plan")) {
+            press("list-view", "the view")
+            row(name)
+            pause(1.0)
+            photo(file)
+            up()
+            photo(file + "-below")
+            down()
+        }
+        row("January issue")
+        pause(1.5)
+        photo("43-row")
+    }
+
+    @Test fun page() {
+        launch()
+        search("Studio move")
+        pause(2.0)
+        photo("20-page")
+        up()
+        photo("20b-page-below")
+        press("native-back", "back")
+        search("Schmid Removals")
+        pause(1.5)
+        photo("30-row")
+        press("native-back", "back")
+    }
+
+    @Test fun calendar() {
+        launch()
+        search("Calendar")
+        fun show(name: String) { press("calendar-view", "the view"); row(name); pause(1.0) }
+        check(wait(id("calendar-view"), 15) != null, "The calendar is not drawn by Compose")
+        show("Day")
+        photo("50-day")
+        row("Layout review")
+        check(find("Bring the printed pages") != null, "The event does not show its notes")
+        photo("51-event")
+        press("form-save", "Edit")
+        check(wait(id("form-title")) != null, "No form")
+        photo("52-event-form")
+        press("form-title")
+        device.pressKeyCode(android.view.KeyEvent.KEYCODE_MOVE_END)
+        type(" with Ana")
+        photo("52b-event-writing")
+        press("form-save", "Save")
+        check(find("Layout review with Ana", 10) != null, "The new title did not arrive")
+        photo("53-changed")
+        drag(at(0.85, 0.6), at(0.15, 0.6), 10)
+        check(find("Site visit") != null, "The next day did not come")
+        photo("54-tomorrow")
+        press("calendar-today", "Today")
+        create()
+        check(wait(id("form-title")) != null, "No form for a new event")
+        photo("55-new-event")
+        type("Pick up the proofs")
+        press("form-save", "Add")
+        check(gone(id("form-save")), "The form stayed")
+        for ((name, file) in listOf("3 days" to "56-days", "Month" to "57-month", "List" to "58-list")) { show(name); photo(file) }
+    }
+
+    @Test fun mail() {
+        launch(mail = true)
+        search("Mail")
+        check(wait(id("list-view"), 15) != null, "Mail is not drawn by Compose")
+        check(find("Quarterly numbers are in", 10) != null, "The mails are missing")
+        photo("60-mail")
+        val letter = find("Contract draft v3")?.visibleCenter
+        if (letter == null) miss("Missing: the contract") else drag(Point((device.displayWidth * 0.85).toInt(), letter.y), Point((device.displayWidth * 0.45).toInt(), letter.y), 40)
+        photo("60b-mail-swipe")
+        row("Archive")
+        check(gone(By.textContains("Contract draft v3")), "The archived mail stays")
+        press("list-view", "the mailboxes")
+        photo("60c-mailboxes")
+        back()
+        row("Floor plan and room list")
+        check(wait(id("message-head"), 10) != null, "The conversation is not drawn by Compose")
+        photo("61-thread")
+        press("message-details", "Details")
+        photo("61b-thread-details")
+        press("message-details", "Details")
+        up()
+        photo("61c-thread-files")
+        press("native-back", "back")
+        tap(below("The Weekly Brief"), "the newsletter")
+        pause(2.0)
+        photo("63-newsletter")
+        up()
+        photo("63b-newsletter-below")
+        press("native-back", "back")
+        tap(below("Offsite planning"), "the long conversation")
+        photo("64-conversation")
+        press("thread-reply", "Reply")
+        check(wait(id("compose-text")) != null, "No sheet to write in")
+        pause(1.0)
+        photo("65-reply")
+        press("compose-text")
+        type("I bring the markers.")
+        press("compose-send", "Send")
+        check(gone(id("compose-text"), 10), "The answer was not sent")
+        photo("65b-sent")
+        press("native-back", "back")
+
+        create()
+        check(wait(id("people-to")) != null, "No field for the addresses")
+        pause(0.8)
+        type("lena")
+        pause(1.0)
+        photo("66-people")
+        press("people-suggestion", "the person offered")
+        type("nobody\n")
+        check(find("Not an email address") != null, "A word was taken for an address")
+        photo("66b-wrong-address")
+        repeat(6) { device.pressDelete() }
+        check(find("Lena Hoffmann") != null, "Deleting the word took the address before it")
+        press("compose-subject", "Subject")
+        type("Room list")
+        press("compose-text", "the text")
+        type("Hi Lena,\nthe list is in the folder.")
+        photo("66c-written")
+        row("Close")
+        check(find("Save draft") != null, "What was written goes without a question")
+        photo("66e-keep")
+        row("Save draft")
+        check(gone(id("compose-text")), "The sheet stays after saving")
+    }
+
+    @Test fun chat() {
+        launch()
+        tab("chat")
+        check(find("Moving the studio", 15) != null, "The chats are not drawn by Compose")
+        photo("70-chats")
+        row("Moving the studio")
+        check(wait(id("chat-field"), 10) != null, "The conversation is not drawn by Compose")
+        photo("71-chat")
+        press("chat-activity", "the steps")
+        photo("71b-chat-steps")
+        down()
+        photo("71c-chat-top")
+        if (device.findObject(id("chat-latest")) != null) press("chat-latest")
+        press("chat-menu", "the menu of the field")
+        photo("71e-chat-menu")
+        row("Commands")
+        check(wait(id("chat-suggestions")) != null, "No commands to choose")
+        photo("71f-chat-commands")
+        press("native-back", "back")
+        if (device.findObject(id("chat-field")) != null) press("native-back", "back")
+        create()
+        check(wait(id("chat-field"), 10) != null, "No field in a new chat")
+        photo("72-new-chat")
+        press("chat-field")
+        type("Make a packing list")
+        photo("72b-typed")
+        press("chat-send", "Send")
+        check(find("Allow", 10) != null, "No request for the page")
+        photo("72c-request")
+        row("Allow")
+        check(find("The list is ready", 10) != null, "No answer")
+        photo("72d-answer")
+        press("chat-field")
+        type("How many boxes?")
+        press("chat-send", "Send")
+        pause(1.0)
+        photo("72e-running")
+        press("chat-send", "Stop")
+        check(find("Stopped.") != null, "The answer did not stop")
+        photo("72f-stopped")
+        press("chat-model", "the model")
+        photo("73-model")
+    }
+
+    @Test fun panel() {
+        launch()
+        fun open(name: String) {
+            if (device.findObject(id("native-places")) == null) tab("home")
+            press("native-places", "the sign of the workspace")
+            row(name)
+        }
+        for ((name, file) in listOf("Agents" to "team", "Projects" to "projects", "Connections" to "connections", "People" to "customers", "Settings" to "settings")) {
+            open(name)
+            check(wait(id("screen-panel"), 12) != null, "$name is not drawn by Compose")
+            pause(1.0)
+            photo("80-$file")
+            up()
+            photo("80b-$file-below")
+        }
+        down()
+        row("Appearance")
+        photo("81-appearance")
+        press("native-back", "back")
+        check(find("Appearance") != null, "Back does not lead to the settings")
+        open("Trash")
+        photo("82-trash")
+        open("Projects")
+        row("Newsletter")
+        check(find("Status", 12) != null, "The project does not say its state")
+        photo("83-project")
+    }
+
+    /** Large text, and lying on its side: the places stay in reach. */
+    @Test fun looks() {
+        launch()
+        try {
+            device.executeShellCommand("settings put system font_scale 1.6")
+            pause(3.0)
+            photo("90-home-large-text")
+            check(device.findObject(id("tab-chat")) != null, "Large text pushes the last place out of the bar")
+            device.executeShellCommand("settings put system font_scale 1.0")
+            device.setOrientationLeft()
+            pause(3.0)
+            photo("91-home-landscape")
+            check(device.findObject(id("tab-chat")) != null && device.findObject(id("native-create")) != null, "A bar is missing in landscape")
+            val whole = Rect(0, 0, device.displayWidth, device.displayHeight)
+            check(device.findObject(id("native-create"))?.visibleBounds?.let(whole::contains) == true, "The bottom row is cut off in landscape")
+        } finally {
+            device.executeShellCommand("settings put system font_scale 1.0")
+            device.setOrientationNatural()
+            device.unfreezeRotation()
+        }
+    }
+}

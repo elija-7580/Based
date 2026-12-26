@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+package com.friedrichulrich.based.ui
+
+import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
+import android.util.Base64
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.friedrichulrich.based.Haptics
+import com.friedrichulrich.based.Part
+import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.model.Choice
+import com.friedrichulrich.based.model.ComposeModel
+import com.friedrichulrich.based.model.read
+import com.friedrichulrich.based.readAtMost
+import com.friedrichulrich.based.text
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** The server takes 15 MiB with one mail. Something much larger isn't even read. */
+private const val MOST = 16 shl 20
+
+/** A mail being written. The workspace holds it, checks the addresses and sends; here are the fields. */
+@Composable
+fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean, setLeaves: (Boolean) -> Unit) {
+    val store = shell.store
+    val scope = rememberCoroutineScope()
+    val manager = LocalFocusManager.current
+    val subject = remember(model.id) { Draft(model.subject) }
+    val text = remember(model.id) { Draft(model.text) }
+    /** What stands in the lines of people and is no address yet. */
+    val typed = remember(model.id) { mutableStateMapOf<String, String>() }
+    var quote by remember(model.id) { mutableStateOf(false) }
+    var fault by remember(model.id) { mutableStateOf<String?>(null) }
+    var reading by remember(model.id) { mutableIntStateOf(0) }
+    val spots = remember(model.id) { listOf("to", "cc", "bcc", "subject", "text").associateWith { FocusRequester() } }
+    fun go(name: String) { runCatching { spots.getValue(name).requestFocus() } }
+    LaunchedEffect(model.id) { delay(350); go(if (model.focus == "to" && model.to.isEmpty()) "to" else "text") }
+    fun set(name: String, vararg values: Any?) = store.act(Part.compose, "set", name, *values)
+    suspend fun person(line: String, address: String, on: Boolean) = store.ask(Part.compose, "person", line, address, on).text != "false"
+    /** Whoever types an address and presses "Send" means it. */
+    fun send() { scope.launch {
+        for ((line, words) in typed.toMap().filter { it.value.isNotBlank() }) if (person(line, words, true)) typed[line] = "" else { store.haptics.play(Haptics.Kind.Error); go(line); return@launch }
+        store.haptics.play(Haptics.Kind.Light)
+        manager.clearFocus()
+        store.act(Part.compose, "send")
+    } }
+    fun attach(urls: List<Uri>) {
+        fault = null
+        for (url in urls) {
+            reading++
+            scope.launch {
+                val made = withContext(Dispatchers.IO) { load(shell.context, url) }
+                if (made.data == null) { fault = "“${made.name}” could not be attached. One mail takes up to 15 MiB."; store.haptics.play(Haptics.Kind.Error) }
+                else store.ask(Part.compose, "attach", made.name, made.type, made.data)
+                reading--
+            }
+        }
+    }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(10), ::attach)
+    val files = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments(), ::attach)
+    val busy = model.busy == true
+    // Grey as long as it cannot go out. A tap still says what is missing.
+    val ready = model.problems.isEmpty() && ((model.to + model.cc + model.bcc).isNotEmpty() || typed.values.any { '@' in it })
+
+    SheetHead(model.title, {
+        if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() } else TextButton(model.send, Modifier.semantics { testTag = "compose-send" }, if (ready) palette.accent else palette.quiet, Type.body.semi(), reading == 0) { send() }
+    }) { if (!busy) { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); if (model.dirty == true) setLeaves(true) else store.act(Part.compose, "close", true) } }
+    Column(Modifier.weight(1f).fillMaxWidth().alpha(if (busy) 0.6f else 1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
+        (model.error ?: fault)?.let { Trouble(it, Modifier.padding(vertical = 12.dp).semantics { testTag = "compose-error" }) }
+        model.from?.let { from ->
+            MenuBox({ from.entries { set("from", it); store.haptics.play(Haptics.Kind.Selection) } }) { open ->
+                Row(Modifier.press(label = "From", act = open).fillMaxWidth().heightIn(min = 48.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Words("From", color = palette.quiet); Words(from.label, Modifier.weight(1f, false), lines = 1); SignView("chevron.down", size = 13.dp, color = palette.quiet) }
+            }
+            Line()
+        }
+        val people = @Composable { id: String, label: String, list: List<Choice>, modifier: Modifier ->
+            PeopleField(shell, id, label, list, typed[id] ?: "", { typed[id] = it }, spots.getValue(id), { read<List<Choice>>(store.ask(Part.compose, "find", it)).orEmpty() }, { address, on -> person(id, address, on) }, modifier, model.problems[id], { set("typed", id) })
+        }
+        Row {
+            people("to", "To", model.to, Modifier.weight(1f))
+            if (!model.copies) TextButton("Cc", color = palette.quiet) { store.haptics.play(Haptics.Kind.Selection); set("copies", ""); scope.launch { delay(80); go("cc") } }
+        }
+        Line()
+        if (model.copies) { people("cc", "Cc", model.cc, Modifier); Line(); people("bcc", "Bcc", model.bcc, Modifier); Line() }
+        Field(subject, "Subject", Modifier.padding(vertical = 13.dp).semantics { testTag = "compose-subject" }, !busy, 3, focus = spots["subject"], style = Type.body.semi()) { new, _ ->
+            // A subject has one line; Return goes on to the text.
+            if ('\n' in new) { subject.put(new.replace("\n", "")); go("text") } else set("subject", new)
+        }
+        Line()
+        model.delivery?.takeIf { it.value == "later" }?.let { delivery ->
+            DayField(shell, "Send", delivery.day, delivery.time) { set("at", it) }
+            delivery.note?.let { Words(it, Modifier.padding(bottom = 10.dp), Type.foot, palette.quiet) }
+            Line()
+        }
+        model.after?.takeIf { it.value != "none" }?.let { after ->
+            Column(Modifier.padding(vertical = 12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { SignView("checkmark.circle", size = 18.dp); Words(after.label, style = Type.sub, lines = 1) }
+                after.note?.let { Words(it, style = Type.foot, color = palette.quiet) }
+            }
+            Line()
+        }
+        Field(text, "Write something…", Modifier.padding(vertical = 14.dp).semantics { testTag = "compose-text" }, !busy, Int.MAX_VALUE, 6, spots["text"]) { new, _ -> set("text", new) }
+        Attached(shell, model, reading > 0)
+        model.signature?.takeIf { it.on }?.let { Words(it.text, Modifier.padding(vertical = 8.dp), Type.sub, palette.quiet) }
+        model.quoted?.let { quoted -> QuoteButton(quote) { store.haptics.play(Haptics.Kind.Selection); quote = !quote }; if (quote) Quoted { SelectionContainer { Words(quoted) } } }
+        // A tap below the text writes on.
+        Box(Modifier.fillMaxWidth().height(160.dp).clickable(remember { MutableInteractionSource() }, null) { go("text") })
+    }
+    Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp).background(palette.well, RoundedCornerShape(24.dp)).fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        MenuBox({ listOf(Entry("Photos", "photo.on.rectangle") { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }, Entry("Files", "folder") { files.launch(arrayOf("*/*")) }) }) { SignButton("paperclip", "Attach", Modifier.semantics { testTag = "compose-attach" }, enabled = !busy, act = it) }
+        model.delivery?.let { delivery ->
+            // When it goes out, and how long "Undo" stays, are two questions.
+            val (undo, whens) = delivery.choices.partition { it.id.toIntOrNull() != null }
+            val all = { listOf(Entry(heading = "When")) + entries(whens, delivery.value) { store.haptics.play(Haptics.Kind.Selection); set("delivery", it) } + (if (undo.isEmpty()) emptyList() else listOf(Entry(heading = "Send, with time to undo"))) + entries(undo, delivery.value) { store.haptics.play(Haptics.Kind.Selection); set("delivery", it) } }
+            MenuBox(all) { SignButton("clock", "Delivery", Modifier.semantics { testTag = "compose-delivery"; stateDescription = delivery.label }, on = delivery.value == "later", enabled = !busy, act = it) }
+        }
+        if (model.signature != null || model.signatures != null) MenuBox({
+            listOfNotNull(model.signature?.let { Entry("Signature", on = it.on) { store.haptics.play(Haptics.Kind.Selection); set("signature", "", !it.on) } }) +
+                (model.signatures?.let { kinds -> listOf(Entry(heading = "Which one")) + kinds.entries { store.haptics.play(Haptics.Kind.Selection); set("slot", it) } } ?: emptyList())
+        }) { SignButton("signature", "Signature", on = model.signature?.on == true, enabled = !busy, act = it) }
+        model.after?.let { after -> MenuBox({ after.entries { store.haptics.play(Haptics.Kind.Selection); set("after", it) } }) { SignButton("checkmark.circle", "After sending", Modifier.semantics { testTag = "compose-after"; stateDescription = after.label }, on = after.value != "none", enabled = !busy, act = it) } }
+    }
+    if (leaves) AlertDialog({ setLeaves(false) }, {
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+            MainButton("Save draft", Modifier.fillMaxWidth()) { setLeaves(false); manager.clearFocus(); store.act(Part.compose, "save") }
+            SoftButton("Discard", Modifier.fillMaxWidth(), danger = true) { setLeaves(false); store.haptics.play(Haptics.Kind.Medium); store.act(Part.compose, "close", true) }
+            TextButton("Keep writing", Modifier.fillMaxWidth()) { setLeaves(false) }
+        }
+    }, title = { Words("Keep this message?", style = Type.strong) }, containerColor = palette.panel)
+}
+
+@Composable
+private fun Line() = Box(Modifier.fillMaxWidth().height(0.7.dp).background(palette.line))
+
+private fun entries(choices: List<Choice>, value: String, pick: (String) -> Unit) = choices.map { Entry(it.label, on = it.id == value) { pick(it.id) } }
+private fun ComposeModel.Pick.entries(pick: (String) -> Unit) = entries(choices, value, pick)
+
+@Composable
+private fun Attached(shell: Shell, model: ComposeModel, reading: Boolean) {
+    val store = shell.store
+    if (model.files.isEmpty() && model.originals == null && !reading) return
+    Column(Modifier.padding(vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+        model.originals?.let { originals ->
+            Words(originals.title, style = Type.sub.semi(), color = palette.quiet)
+            originals.choices.forEach { file ->
+                Answer(file.on == true, { store.haptics.play(Haptics.Kind.Selection); store.act(Part.compose, "set", "original", file.id, it) }) { on, say ->
+                    SwitchLine(on, say) { Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { Text(file.label, Modifier.weight(1f, false), style = Type.sub, maxLines = 1, overflow = TextOverflow.MiddleEllipsis); Words(file.detail ?: "", style = Type.sub, color = palette.quiet, lines = 1) } }
+                }
+            }
+        }
+        model.files.forEach { file ->
+            Row(Modifier.background(palette.well, RoundedCornerShape(14.dp)).heightIn(min = 48.dp).padding(start = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                SignView(file.symbol, color = palette.quiet)
+                Text(file.name, Modifier.weight(1f), style = Type.sub, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)
+                Words(file.size, style = Type.sub.digits(), color = palette.quiet)
+                SignButton("xmark", "Remove ${file.name}", size = 16.dp, color = palette.quiet) { store.haptics.play(Haptics.Kind.Light); store.act(Part.compose, "detach", file.id) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { if (reading) Ring(); model.weight?.let { Words(it, style = Type.foot.digits(), color = palette.quiet) } }
+    }
+}
+
+private class Loaded(val name: String, val type: String, val data: String?)
+
+private fun load(context: Context, url: Uri): Loaded {
+    val look = context.contentResolver
+    val name = runCatching { look.query(url, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: url.lastPathSegment?.substringAfterLast('/') ?: "File"
+    val data = runCatching { look.openInputStream(url)?.use { readAtMost(it, MOST) } }.getOrNull()
+    return Loaded(name, look.getType(url) ?: "application/octet-stream", data?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
+}

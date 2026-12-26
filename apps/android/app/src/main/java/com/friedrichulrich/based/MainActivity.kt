@@ -1,0 +1,391 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+package com.friedrichulrich.based
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.util.Base64
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.webkit.PermissionRequest
+import android.webkit.RenderProcessGoneDetail
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.ComposeView
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import com.friedrichulrich.based.model.BarsState
+import com.friedrichulrich.based.model.Confirm
+import com.friedrichulrich.based.model.MenuItem
+import com.friedrichulrich.based.model.Reader
+import com.friedrichulrich.based.model.read
+import com.friedrichulrich.based.ui.BarsView
+import com.friedrichulrich.based.ui.StageView
+import com.friedrichulrich.based.ui.roomAbove
+import com.friedrichulrich.based.ui.roomBelow
+import androidx.compose.ui.unit.dp
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+
+/** The workspace. Over a screen of Compose it is transparent and lets taps through, except where it shows something. */
+class BasedWebView(context: Context) : WebView(context) {
+    var gives = false
+    /** What the workspace still shows above a screen of ours, in the pixels of this view. */
+    var islands: List<android.graphics.RectF> = emptyList()
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN && gives && islands.none { it.contains(event.x, event.y) }) return false
+        return super.dispatchTouchEvent(event)
+    }
+}
+
+/**
+ * Three layers: the screens of Compose, the workspace above them, and the bars and sheets of Compose on top. Data and rules
+ * live in the workspace (apps/web), which lies in the app and runs without a server.
+ */
+class MainActivity : ComponentActivity() {
+    private val scope: CoroutineScope = MainScope()
+    private lateinit var haptics: Haptics
+    private lateinit var shell: Shell
+    private lateinit var root: FrameLayout
+    private val bridge = Bridge(::receive)
+    private var browser: BasedWebView? = null
+    private var link: String? = null
+    private var safe = floatArrayOf(0f, 0f, 0f, 0f)
+    private var keyboard = 0f
+    private var told = emptyList<Int>()
+    private var chosen: ValueCallback<Array<Uri>>? = null
+    private var wish: PermissionRequest? = null
+
+    private val files = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        chosen?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data))
+        chosen = null
+    }
+    private val microphone = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { answers ->
+        wish?.let { if (answers[Manifest.permission.RECORD_AUDIO] == true) it.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else it.deny() }
+        wish = null
+    }
+
+    override fun onCreate(state: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(state)
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        haptics = Haptics(applicationContext)
+        shell = Shell(this, scope, haptics, bridge)
+        root = FrameLayout(this)
+        root.addView(ComposeView(this).apply { setContent { StageView(shell) } }, MATCH_PARENT, MATCH_PARENT)
+        root.addView(ComposeView(this).apply { setContent { BarsView(shell, ::open, ::escape) } }, MATCH_PARENT, MATCH_PARENT)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            val density = resources.displayMetrics.density
+            safe = floatArrayOf(bars.top / density, bars.right / density, bars.bottom / density, bars.left / density)
+            keyboard = ime.bottom / density
+            settle()
+            insets
+        }
+        setContentView(root)
+        RecordingService.stop = { bridge.tell("based:recording-stop") }
+        RecordingService.report(this, "ended", 0)
+        paint()
+        take(intent)
+        open()
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); take(intent) }
+
+    private fun take(intent: Intent?) {
+        if (intent?.action != Intent.ACTION_VIEW) return
+        link = Routes.pairingLink(intent.dataString ?: return) ?: return
+        bridge.tell("based:pair")
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Something may have been shared while the app was behind.
+        bridge.tell("based:capture-inbox")
+    }
+
+    override fun onDestroy() {
+        RecordingService.stop = null
+        RecordingService.report(applicationContext, "ended", 0)
+        scope.cancel()
+        browser?.destroy()
+        super.onDestroy()
+    }
+
+    override fun onConfigurationChanged(next: Configuration) { super.onConfigurationChanged(next); paint(); settle() }
+
+    private fun night() = shell.look ?: (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES)
+
+    /** The clock and the gesture bar take the ink that fits the look, also one chosen in Settings. */
+    private fun paint() {
+        val dark = night()
+        val style = if (dark) SystemBarStyle.dark(Color.TRANSPARENT) else SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+        enableEdgeToEdge(style, style)
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = false
+        WindowCompat.getInsetsController(window, root).apply { isAppearanceLightStatusBars = !dark; isAppearanceLightNavigationBars = !dark }
+    }
+
+    // The workspace
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun open() {
+        shell.failed = null
+        shell.ready = false
+        browser?.let { root.removeView(it); it.destroy() }
+        browser = null
+        if (!Bridge.supported) { shell.failed = "Based needs a newer Android System WebView. Update it in the Play Store and open Based again."; return }
+        val view = BasedWebView(this)
+        browser = view
+        view.setBackgroundColor(Color.TRANSPARENT)
+        view.overScrollMode = View.OVER_SCROLL_NEVER
+        view.isVerticalScrollBarEnabled = false
+        view.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            mediaPlaybackRequiresUserGesture = false
+            allowFileAccess = false
+            allowContentAccess = false
+            setGeolocationEnabled(false)
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            // The text size of Android reaches the workspace as well.
+            textZoom = (100 * resources.configuration.fontScale).toInt().coerceIn(85, 130)
+        }
+        if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true)
+        view.webViewClient = Client(Host(assets))
+        view.webChromeClient = Chrome()
+        // Based says itself how much room the bars take (--safe-*), and gives way to the keyboard. Counted by the web view too, it would be twice.
+        ViewCompat.setOnApplyWindowInsetsListener(view) { _, _ -> WindowInsetsCompat.CONSUMED }
+        bridge.attach(view, seed())
+        root.addView(view, 1, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        told = emptyList()
+        settle()
+        view.loadUrl(Routes.ORIGIN + "/")
+    }
+
+    /** UI tests fill the workspace of their emulator with examples (ui-test.sh). Never part of a release build. */
+    private fun seed(): String {
+        if (!BuildConfig.DEBUG || intent?.getBooleanExtra("seed", false) != true) return ""
+        fun script(name: String) = runCatching { assets.open(name).use { it.readBytes().decodeToString() } }.getOrDefault("")
+        val mail = if (intent.getBooleanExtra("mail", false)) script("mail.js") else ""
+        return "\n;window.addEventListener('DOMContentLoaded', () => {$mail\n${script("seed.js")}\n});"
+    }
+
+    private fun fail() {
+        bridge.reset()
+        shell.show(null)
+        shell.failed = "Based couldn’t load the local workspace. Your data is still on this device."
+    }
+
+    /** The bars, the keyboard and the web view agree on their room. */
+    private fun settle() {
+        val view = browser ?: return
+        val bars = shell.bars
+        val typing = keyboard > 0
+        val density = resources.displayMetrics.density
+        view.gives = bars?.gives == true
+        view.islands = bars?.islands.orEmpty().map {
+            android.graphics.RectF(((it.x - 4) * density).toFloat(), ((it.y - 4) * density).toFloat(), ((it.x + it.width + 4) * density).toFloat(), ((it.y + it.height + 4) * density).toFloat())
+        }
+        // TalkBack would find the empty workspace instead of the row below the finger.
+        val seen = if (view.gives && view.islands.isEmpty()) View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS else View.IMPORTANT_FOR_ACCESSIBILITY_AUTO
+        if (view.importantForAccessibility != seen) view.importantForAccessibility = seen
+        // A keyboard of one of our own screens is none of its business.
+        val lifted = if (typing && !view.gives) (keyboard * density).toInt() else 0
+        val room = view.layoutParams as FrameLayout.LayoutParams
+        if (room.bottomMargin != lifted) { room.bottomMargin = lifted; view.layoutParams = room }
+        val next = listOf(roomAbove(bars, safe[0].dp).value, safe[1], if (lifted > 0) 0f else roomBelow(bars, safe[2].dp).value, safe[3]).map { Math.round(it) }
+        if (next != told && bridge.open) { told = next; bridge.call("safe", "", next) }
+    }
+
+    private fun escape() {
+        val view = browser ?: return
+        view.requestFocus()
+        view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE))
+        view.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE))
+    }
+
+    private fun receive(to: String, body: JsonObject, reply: (Any?, String?) -> Unit) {
+        when (to) {
+            "hello" -> { told = emptyList(); settle(); reply(true, null) }
+            "bars" -> bars(body, reply)
+            "capture" -> capture(body, reply)
+            "file" -> { share(body); reply(true, null) }
+            else -> reply(null, "Unknown request.")
+        }
+    }
+
+    private fun bars(body: JsonObject, reply: (Any?, String?) -> Unit) {
+        when (body["op"].text) {
+            "bars" -> {
+                val next = read<BarsState>(body["state"])?.takeIf { it.tabs.isNotEmpty() }
+                val look = shell.look
+                shell.show(next)
+                if (look != shell.look) paint()
+                if (next?.gives != true) root.findFocus()?.takeIf { it !== browser && next?.screen == null }?.clearFocus()
+                settle()
+                reply(true, null)
+            }
+            "part" -> if (shell.store.take(body["part"].text ?: "", body["model"])) reply(true, null) else reply(null, "Unreadable part.")
+            "menu" -> {
+                val items = read<List<MenuItem>>(body["items"])
+                val at = read<BarsState.Rect>(body["at"])
+                if (items == null || at == null) reply(-1, null)
+                else { shell.menu?.done?.invoke(-1); shell.menu = Shell.MenuAsk(items, at) { reply(it, null) } }
+            }
+            "confirm" -> {
+                val ask = read<Confirm>(body["ask"]) ?: return reply(false, null)
+                if (ask.danger) haptics.play(Haptics.Kind.Warning)
+                shell.confirm?.done?.invoke(false)
+                shell.confirm = Shell.ConfirmAsk(ask) { reply(it, null) }
+            }
+            else -> reply(null, "Unknown request.")
+        }
+    }
+
+    private fun capture(body: JsonObject, reply: (Any?, String?) -> Unit) {
+        val id = body["id"].text?.lowercase()
+        when (val op = body["op"].text) {
+            // The workspace sends nothing while haptics are off, so a kind that arrives says they are on.
+            "feel" -> {
+                Haptics.Kind.entries.firstOrNull { it.name.lowercase() == body["kind"].text }?.let { haptics.enabled = true; haptics.play(it) }
+                reply(true, null)
+            }
+            "recording" -> { RecordingService.report(this, body["state"].text ?: "", body["seconds"].text?.toDoubleOrNull()?.toInt() ?: 0); reply(true, null) }
+            "pair" -> { reply(link ?: "", null); link = null }
+            "pending", "read", "done" -> scope.launch {
+                val answer = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val queue = CaptureQueue.of(applicationContext)
+                        when (op) {
+                            "pending" -> Reader.encodeToJsonElement(queue.pending())
+                            "read" -> Base64.encodeToString(queue.read(id!!), Base64.NO_WRAP)
+                            else -> { queue.done(id!!); true }
+                        }
+                    }.getOrNull()
+                }
+                if (answer == null) reply(null, "Inbox unavailable.") else reply(answer, null)
+            }
+            else -> reply(null, "Invalid request.")
+        }
+    }
+
+    // Out of the app
+
+    /** A file made by the workspace goes to the share sheet; the copy for it is cleared away at the next one. */
+    private fun share(body: JsonObject) {
+        val data = body["data"].text
+        val name = Routes.fileName(body["name"].text ?: "File")
+        if (data == null) { Toast.makeText(this, "Couldn’t export the file.", Toast.LENGTH_LONG).show(); return }
+        scope.launch {
+            val file = withContext(Dispatchers.IO) { runCatching { keep(name, Base64.decode(data, Base64.DEFAULT)) }.getOrNull() }
+            if (file == null || !send(this@MainActivity, file, body["type"].text)) Toast.makeText(this@MainActivity, "Couldn’t export the file.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun keep(name: String, data: ByteArray) = keep(this, name, data)
+
+    private fun leave(url: Uri) {
+        if (url.scheme == "based") { link = Routes.pairingLink(url.toString()) ?: return; bridge.tell("based:pair") } else visit(this, url)
+    }
+
+    private inner class Client(private val host: Host) : WebViewClient() {
+        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = host.answer(request)
+
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            if (Routes.isLocal(request.url)) return false
+            // Only explicit links leave the app. Never show a remote document in the frame of the bridge.
+            if (request.isForMainFrame && request.hasGesture()) leave(request.url)
+            return true
+        }
+
+        override fun onPageStarted(view: WebView, url: String, icon: android.graphics.Bitmap?) { shell.store.reset() }
+        override fun onPageFinished(view: WebView, url: String) { shell.ready = true; settle() }
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) { if (request.isForMainFrame) fail() }
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) fail() }
+
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view === browser) { bridge.reset(); shell.show(null); RecordingService.report(this@MainActivity, "ended", 0); open() }
+            return true
+        }
+    }
+
+    private inner class Chrome : WebChromeClient() {
+        override fun onPermissionRequest(request: PermissionRequest) {
+            if (!Routes.isLocal(request.origin) || request.resources.toList() != listOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) { request.deny(); return }
+            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) { request.grant(request.resources); return }
+            wish = request
+            microphone.launch(listOfNotNull(Manifest.permission.RECORD_AUDIO, if (Build.VERSION.SDK_INT >= 33) Manifest.permission.POST_NOTIFICATIONS else null).toTypedArray())
+        }
+
+        override fun onShowFileChooser(view: WebView, done: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+            chosen?.onReceiveValue(null)
+            chosen = done
+            return try {
+                files.launch(params.createIntent().apply { if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true) })
+                true
+            } catch (_: ActivityNotFoundException) { chosen = null; false }
+        }
+    }
+
+    companion object {
+        fun visit(context: Context, url: Uri) {
+            if (url.scheme?.lowercase() !in setOf("https", "http", "mailto", "tel")) return
+            try { context.startActivity(Intent(if (url.scheme == "tel") Intent.ACTION_DIAL else Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            catch (_: ActivityNotFoundException) { Toast.makeText(context, "No app can open this link.", Toast.LENGTH_SHORT).show() }
+        }
+
+        /** Older copies than an hour have been taken by whoever wanted them. */
+        fun keep(context: Context, name: String, data: ByteArray): File {
+            val out = File(context.cacheDir, "out")
+            out.listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3_600_000 }?.forEach { it.deleteRecursively() }
+            val folder = File(out, UUID.randomUUID().toString()).apply { mkdirs() }
+            return File(folder, Routes.fileName(name)).apply { writeBytes(data) }
+        }
+
+        /** Opens the share sheet with a file. `view`: shows it in the app for its kind instead. */
+        fun send(context: Context, file: File, type: String?, view: Boolean = false): Boolean {
+            val uri = FileProvider.getUriForFile(context, context.packageName + ".files", file)
+            val mime = type?.takeIf { it.isNotBlank() } ?: android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension.lowercase()) ?: "application/octet-stream"
+            val intent = if (view) Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime) else Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+            intent.clipData = android.content.ClipData.newRawUri(file.name, uri)
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            return try { context.startActivity(Intent.createChooser(intent, file.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)); true } catch (_: ActivityNotFoundException) { false }
+        }
+    }
+}

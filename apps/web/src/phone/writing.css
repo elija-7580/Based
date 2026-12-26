@@ -4,7 +4,7 @@
 .phone-writing { display: none; }
 html[data-phone-writing] {
   /* Uhrzeit und Akku liegen auch dann über der Seite, wenn iOS sie nach oben geschoben hat: beides zählt zusammen. */
-  --writing-top: calc(env(safe-area-inset-top) + var(--phone-pan));
+  --writing-top: calc(var(--safe-top) + var(--phone-pan));
   --writing-height: var(--writing-rail, calc(var(--phone-hit) + var(--space-1)));
   --writing-menu: clamp(calc(var(--phone-hit) + var(--space-2)), calc(var(--phone-viewport) * .42), calc(var(--phone-hit) * 5));
 }
@@ -33,13 +33,13 @@ html[data-phone-writing] .phone-writing {
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  padding-inline: max(var(--space-1), env(safe-area-inset-left)) var(--space-2);
+  padding-inline: max(var(--space-1), var(--safe-left)) var(--space-2);
   /* Senkrecht gehört die Leiste der Geste „Tastatur schließen“, seitlich rollt sie. */
   touch-action: pan-x;
 }
 .phone-writing-row::-webkit-scrollbar { display: none; }
 .phone-writing-row > * { flex: none; }
-.phone-writing-close { flex: none; border-inline-start: 1px solid var(--line); padding-inline: var(--space-half) max(var(--space-half), env(safe-area-inset-right)); }
+.phone-writing-close { flex: none; border-inline-start: 1px solid var(--line); padding-inline: var(--space-half) max(var(--space-half), var(--safe-right)); }
 .phone-writing button {
   min-width: calc(var(--phone-hit) + var(--space-1));
   min-height: var(--phone-hit);
@@ -54,9 +54,9 @@ html[data-phone-writing] [data-testid="format-bar"] {
   --close: calc(var(--phone-hit) + 2 * var(--space-1) + 1px);
   box-sizing: border-box;
   inset: auto auto calc(100% - var(--phone-height)) 0 !important;
-  width: calc(100% - var(--close) - env(safe-area-inset-right));
+  width: calc(100% - var(--close) - var(--safe-right));
   height: calc(var(--writing-height) - 1px);
-  padding: 0 var(--space-2) 0 max(var(--space-1), env(safe-area-inset-left));
+  padding: 0 var(--space-2) 0 max(var(--space-1), var(--safe-left));
   gap: 0;
   transform: none;
   overflow: auto hidden;

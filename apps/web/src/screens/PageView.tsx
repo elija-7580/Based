@@ -40,7 +40,7 @@ import { PageTile } from "../components/PageTile.js";
 import { TodoRing } from "../components/TodoRing.js";
 import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
 import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
-import { nativeScreens } from "../mobile/nativeScreens.js";
+import { nativePages } from "../mobile/nativeScreens.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
@@ -328,7 +328,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // iPhone-App: Seiten zeichnet iOS. Was dort noch kein eigenes Fenster hat (Kommentare, Auftrag, Verlauf), öffnet sich über der Seite aus dem Web.
   // Zeilen mit GitHub-Issue zeigt noch das Web: Dort stehen Labels, Pull Requests und was nach außen geht (tasks/TaskGithub.tsx).
   const mirrored = !!parentID && !!githubTaskOfRow((state.agents?.tasks ?? []).filter((t) => t.data.githubIssue), pageID);
-  const native = nativeScreens() && !!store && !!page && phone && !trashed && !guest && !format.locked && !pendingImport && !assigning && !job && !restored && !talkRequest && !mirrored && pageDrawnNatively(store, page);
+  const native = nativePages() && !!store && !!page && phone && !trashed && !guest && !format.locked && !pendingImport && !assigning && !job && !restored && !talkRequest && !mirrored && pageDrawnNatively(store, page);
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;

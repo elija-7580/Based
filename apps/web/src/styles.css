@@ -2,6 +2,11 @@
    Abstands-, Schrift- oder Radius-Literale (ADR 0009). Ausnahmen: 0, 1px-Haarlinien und Prozent-/fr-Layout. */
 @import "@based/design-tokens/tokens.css";
 
+/* Uhr, Kerbe und Home-Strich. Die Android-Hülle setzt die Werte selbst: Ihre WebView meldet in env() nur die Kerbe. */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px); --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px); --safe-left: env(safe-area-inset-left, 0px);
+}
 * { box-sizing: border-box; }
 /* App-Hülle wie eine native App: das Dokument scrollt nie und federt nicht (macOS-Gummiband bewegte sonst die
    ganze Oberfläche). Gescrollt wird nur in den Flächen selbst – Seite im Panel, Baum in der Seitenleiste. */

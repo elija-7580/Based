@@ -1,0 +1,115 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+#
+# Android-App (apps/android, Jetpack Compose): bauen, Regeln testen, im Emulator bedienen (hell und dunkel).
+# Ergebnis als Artefakte und auf dem Branch ci-logs unter branch-<name>/android. Lädt nirgends etwas hoch.
+name: android
+
+on:
+  push:
+    branches-ignore: [main, ci-logs]
+    paths:
+      - "apps/android/**"
+      - ".github/workflows/android.yml"
+  workflow_dispatch:
+    inputs:
+      tests: { description: "Nur diese UI-Tests (z. B. chat mail), leer = alle", default: "", type: string }
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write # Bilder und Protokoll nach ci-logs
+
+env:
+  BASED_AI_DEFAULT: "on"
+
+jobs:
+  app:
+    name: Bauen und Regeln testen
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Arbeitsbereich bauen
+        run: pnpm install --frozen-lockfile && pnpm --filter @based/web build
+      - name: App bauen, Tests
+        working-directory: apps/android
+        run: |
+          mkdir -p /tmp/out
+          set +e
+          gradle --no-daemon --continue :app:testDebugUnitTest :app:assembleRelease 2>&1 | tee /tmp/out/build.log
+          code=${PIPESTATUS[0]}
+          grep -E "^e: |error:|FAILED|What went wrong|Exception" -A3 /tmp/out/build.log > /tmp/out/errors.txt
+          [ "$code" != 0 ] || cp app/build/outputs/apk/release/app-release.apk /tmp/Based.apk
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        with: { name: based-android, path: /tmp/Based.apk }
+      - name: Protokoll
+        if: always()
+        run: bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME}/android/build"
+
+  device:
+    name: Im Emulator bedienen (${{ matrix.look }})
+    needs: app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        look: [light, dark]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: "17" }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.14.3" }
+      - name: Bauen
+        run: pnpm install --frozen-lockfile && pnpm --filter @based/web build && apps/android/ui-test.sh build
+      - name: Emulator (Android 15)
+        env: { IMAGE: "system-images;android-35;google_apis;x86_64" }
+        run: |
+          mkdir -p /tmp/out
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$bin/sdkmanager" --licenses >/dev/null || true
+          "$bin/sdkmanager" --install emulator platform-tools "$IMAGE" >/dev/null
+          echo no | "$bin/avdmanager" create avd -n dev -k "$IMAGE" -d pixel_7 --force
+          printf '%s\n' hw.ramSize=4096 disk.dataPartition.size=6G hw.keyboard=no hw.gpu.enabled=yes hw.gpu.mode=swiftshader_indirect >> "$ANDROID_AVD_HOME/dev.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd dev -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -timezone Europe/Vienna > /tmp/emulator.log 2>&1 &
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"; export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          timeout 300 adb wait-for-device || { tail -50 /tmp/emulator.log; exit 1; }
+          for _ in $(seq 1 100); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+          sleep 15
+          adb shell input keyevent 82 || true
+          for scale in window_animation_scale transition_animation_scale animator_duration_scale; do adb shell settings put global $scale 0.5; done
+          adb shell settings put secure show_ime_with_hard_keyboard 1
+          adb shell dumpsys package com.google.android.webview | grep versionName | head -1 || true
+      - name: Bedienen
+        env: { LOOK: "${{ matrix.look }}", TESTS: "${{ inputs.tests }}" }
+        run: |
+          set +e
+          BASED_PHOTOS=/tmp/out BASED_LOOKS="$LOOK" BASED_TESTS="$TESTS" apps/android/ui-test.sh 2>&1 | tee /tmp/out/ui.log
+          code=${PIPESTATUS[0]}
+          sudo apt-get install -y -q webp >/dev/null 2>&1
+          for picture in /tmp/out/*.png; do cwebp -quiet -q 82 "$picture" -o "${picture%.png}.webp" && rm "$picture"; done
+          exit "$code"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "android-${{ matrix.look }}", path: /tmp/out }
+      - name: Bilder und Protokoll
+        if: always()
+        run: bash scripts/publish-logs.sh "branch-${GITHUB_REF_NAME}/android/${{ matrix.look }}"

@@ -1,0 +1,585 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+@file:OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+package com.friedrichulrich.based.ui
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import com.friedrichulrich.based.Haptics
+import com.friedrichulrich.based.Part
+import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.Store
+import com.friedrichulrich.based.model.Empty
+import com.friedrichulrich.based.model.Lead
+import com.friedrichulrich.based.model.Note
+import com.friedrichulrich.based.model.Press
+import com.friedrichulrich.based.model.RowModel
+import com.friedrichulrich.based.model.Section
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** What the bars cover above and below. A list begins and ends there, and scrolls through behind them. */
+data class Room(val top: Dp, val bottom: Dp)
+val LocalRoom = compositionLocalOf { Room(0.dp, 0.dp) }
+/** The margin of every list. */
+val Margin = 16.dp
+val CardShape = RoundedCornerShape(22.dp)
+
+@Composable
+fun Words(
+    text: String, modifier: Modifier = Modifier, style: TextStyle = LocalTextStyle.current, color: Color = LocalContentColor.current,
+    lines: Int = Int.MAX_VALUE, align: TextAlign? = null,
+) = Text(text, modifier, color = color, style = style, maxLines = lines, overflow = TextOverflow.Ellipsis, textAlign = align)
+
+// What one can press
+
+/** Gives way under the finger, as cards do. */
+@Composable
+fun Modifier.press(enabled: Boolean = true, label: String? = null, role: Role = Role.Button, act: () -> Unit): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val down by source.collectIsPressedAsState()
+    val alpha by animateFloatAsState(if (down) 0.55f else 1f, label = "press")
+    return this.alpha(alpha).clickable(source, null, enabled, label, role, act)
+}
+
+@Composable
+fun SignButton(name: String, label: String, modifier: Modifier = Modifier, size: Dp = 23.dp, color: Color = LocalContentColor.current, on: Boolean = false, enabled: Boolean = true, act: () -> Unit) {
+    Box(modifier.size(44.dp).clip(CircleShape).clickable(enabled, role = Role.Button, onClick = act).semantics { contentDescription = label }.alpha(if (enabled) 1f else 0.4f), Alignment.Center) { ControlSign(name, on, size, color) }
+}
+/** A sign to press. On, it carries a small blue dot instead of turning into another sign. */
+@Composable
+fun ControlSign(name: String, on: Boolean = false, size: Dp = 23.dp, color: Color = LocalContentColor.current) {
+    Box {
+        SignView(name, size = size, color = color)
+        if (on) Box(Modifier.align(Alignment.TopEnd).offset(3.dp, (-2).dp).size(8.dp).background(palette.action, CircleShape))
+    }
+}
+
+@Composable
+private fun Capsule(label: String, back: Color, front: Color, modifier: Modifier, enabled: Boolean, busy: Boolean, height: Dp, style: TextStyle, pad: Dp, act: () -> Unit) {
+    Box(modifier.heightIn(min = height).clip(CircleShape).background(back.copy(alpha = back.alpha * if (enabled || busy) 1f else 0.4f)).clickable(enabled && !busy, role = Role.Button, onClick = act).padding(horizontal = pad, vertical = 6.dp), Alignment.Center) {
+        Words(label, Modifier.alpha(if (busy) 0f else if (enabled) 1f else 0.5f), style, front, align = TextAlign.Center)
+        if (busy) CircularProgressIndicator(Modifier.size(20.dp), front, 2.dp)
+    }
+}
+/** The one blue button of a decision. */
+@Composable
+fun MainButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, busy: Boolean = false, act: () -> Unit) = Capsule(label, palette.action, Color.White, modifier, enabled, busy, 50.dp, Type.body.semi(), 20.dp, act)
+/** The quiet one beside it. */
+@Composable
+fun SoftButton(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false, act: () -> Unit) =
+    Capsule(label, palette.raised, if (danger) palette.danger else palette.text, modifier, enabled, false, 50.dp, Type.body.semi(), 20.dp, act)
+/** Buttons at a hint or a message. */
+@Composable
+fun SmallButton(model: Press, act: () -> Unit) {
+    val quiet = model.quiet == true && model.primary != true
+    Capsule(model.label, if (model.primary == true) palette.action else if (quiet) Color.Transparent else palette.raised, if (model.primary == true) Color.White else if (quiet) palette.quiet else palette.text,
+        Modifier.padding(vertical = 3.dp), model.disabled != true, false, 38.dp, Type.sub.semi(), if (quiet) 8.dp else 15.dp, act)
+}
+@Composable
+fun TextButton(label: String, modifier: Modifier = Modifier, color: Color = palette.text, style: TextStyle = Type.body.medium(), enabled: Boolean = true, act: () -> Unit) =
+    Capsule(label, Color.Transparent, color, modifier, enabled, false, 44.dp, style, 8.dp, act)
+
+/** What opens a menu and stands as a name: "Today ⌄". */
+@Composable
+fun Pill(label: String, modifier: Modifier = Modifier, symbol: String? = null, menu: Boolean = true, act: () -> Unit) {
+    Box(modifier.heightIn(min = 44.dp).clickable(remember { MutableInteractionSource() }, null, role = Role.Button, onClick = act), Alignment.Center) {
+        Row(Modifier.heightIn(min = 36.dp).background(palette.raised, CircleShape).padding(horizontal = 14.dp), Arrangement.spacedBy(7.dp), Alignment.CenterVertically) {
+            symbol?.let { SignView(it, size = 18.dp) }
+            Words(label, Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
+            if (menu) SignView("chevron.down", size = 13.dp, color = palette.quiet)
+        }
+    }
+}
+
+// Menus
+
+/** An entry of a menu. Without a label it divides, with a heading it names what follows. */
+class Entry(
+    val label: String? = null, val symbol: String? = null, val detail: String? = null, val heading: String? = null, val on: Boolean? = null,
+    val danger: Boolean = false, val enabled: Boolean = true, val choices: List<Entry>? = null, val stays: Boolean = false, val pick: () -> Unit = {},
+)
+
+@Composable
+fun EntryMenu(open: Boolean, entries: List<Entry>, offset: IntOffset = IntOffset.Zero, close: () -> Unit) {
+    var deeper by remember(open) { mutableStateOf<String?>(null) }
+    val density = LocalDensity.current
+    val at = with(density) { androidx.compose.ui.unit.DpOffset(offset.x.toDp(), offset.y.toDp()) }
+    DropdownMenu(open && entries.isNotEmpty(), close, Modifier.widthIn(min = 220.dp, max = 320.dp), at, shape = RoundedCornerShape(18.dp), containerColor = palette.panel, shadowElevation = 10.dp) {
+        val inside = entries.firstOrNull { it.label != null && it.label == deeper }
+        if (inside != null) {
+            MenuLine(Entry(inside.label, "chevron.backward")) { deeper = null }
+            HorizontalDivider(color = palette.line)
+        }
+        (inside?.choices ?: entries).forEachIndexed { index, entry ->
+            if (entry.label == null) {
+                if (index > 0) HorizontalDivider(Modifier.padding(vertical = 4.dp), color = palette.line)
+                entry.heading?.takeIf { it.isNotEmpty() }?.let { Words(it, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), Type.foot.semi(), palette.quiet) }
+            } else MenuLine(entry) {
+                if (entry.choices != null) deeper = entry.label else { entry.pick(); if (!entry.stays) close() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuLine(entry: Entry, act: () -> Unit) {
+    val color = if (entry.danger) palette.danger else palette.text
+    DropdownMenuItem(
+        { Column { Words(entry.label ?: "", style = Type.body, color = color); entry.detail?.takeIf { it.isNotEmpty() }?.let { Words(it, style = Type.foot, color = palette.quiet) } } },
+        act, Modifier.alpha(if (entry.enabled) 1f else 0.4f).semantics { if (entry.on == true) stateDescription = "Selected" },
+        leadingIcon = entry.symbol?.let { { SignView(it, size = 21.dp, color = color) } },
+        trailingIcon = if (entry.choices != null) { { SignView("chevron.forward", size = 15.dp, color = palette.quiet) } } else if (entry.on == true) { { SignView("checkmark", size = 19.dp, color = palette.accent) } } else null,
+        enabled = entry.enabled, contentPadding = PaddingValues(horizontal = 16.dp),
+    )
+}
+
+/** A button with its menu. `entries` are asked for when it opens. */
+@Composable
+fun MenuBox(entries: () -> List<Entry>, modifier: Modifier = Modifier, content: @Composable (open: () -> Unit) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        content { open = true }
+        EntryMenu(open, if (open) entries() else emptyList()) { open = false }
+    }
+}
+
+// Marks
+
+/** Empty, half, waiting, done, failed or stopped. Always the same circle, the one sign for the state of a task, a run or a step. */
+@Composable
+fun StateDisc(state: String, size: Dp = 20.dp) {
+    val color = if (state == "needs") palette.action else if (state == "failed") palette.danger else palette.quiet
+    val paper = palette.card
+    Canvas(Modifier.size(size * LocalDensity.current.fontScale.coerceAtMost(1.6f))) {
+        val unit = this.size.width / 20
+        val line = Stroke(unit * 1.8f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        val sign = Path()
+        fun move(x: Float, y: Float) = sign.moveTo(x * unit, y * unit)
+        fun line(x: Float, y: Float) = sign.lineTo(x * unit, y * unit)
+        when (state) {
+            "done", "failed", "stopped" -> {
+                drawCircle(color, unit * 9.2f)
+                when (state) {
+                    "done" -> { move(6.2f, 10.4f); line(8.9f, 13f); line(13.8f, 7.6f) }
+                    "failed" -> { move(7.2f, 7.2f); line(12.8f, 12.8f); move(12.8f, 7.2f); line(7.2f, 12.8f) }
+                    else -> { move(6.6f, 10f); line(13.4f, 10f) }
+                }
+                drawPath(sign, paper, style = line)
+            }
+            else -> {
+                drawCircle(color, unit * 8.6f, style = line)
+                if (state == "needs") drawCircle(color, unit * 5.2f)
+                if (state == "running") drawArc(color, -90f, 180f, true, Offset(unit * 4.8f, unit * 4.8f), Size(unit * 10.4f, unit * 10.4f))
+            }
+        }
+    }
+}
+@Composable
+fun StateMark(state: String, size: Dp = 20.dp) { if (state == "running") Ring(size) else StateDisc(state, size) }
+@Composable
+fun Ring(size: Dp = 20.dp, modifier: Modifier = Modifier) = CircularProgressIndicator(modifier.size(size), palette.quiet, 2.dp)
+
+/** How far a project is: the circle closes. */
+@Composable
+fun PartRing(part: Double) {
+    val seen by animateFloatAsState(part.toFloat().coerceIn(0f, 1f), label = "part")
+    val (back, front) = palette.raised to palette.text
+    Canvas(Modifier.size(22.dp).padding(2.dp)) {
+        val line = Stroke(3.5.dp.toPx(), cap = StrokeCap.Round)
+        drawCircle(back, style = line)
+        if (seen > 0) drawArc(front, -90f, 360 * seen, false, style = line)
+    }
+}
+@Composable
+fun LetterMark(letter: String, size: Dp = 28.dp, color: String? = null) {
+    Box(Modifier.size(size).background(if (color == null) palette.well else palette.desk(color), CircleShape).clearAndSetSemantics {}, Alignment.Center) {
+        Words(letter, style = (if (size > 40.dp) Type.strong else Type.foot).semi(), color = if (color == null) palette.text else palette.ink, lines = 1)
+    }
+}
+@Composable
+fun LeadView(lead: Lead?, modifier: Modifier = Modifier) {
+    Box(modifier.size(28.dp).clearAndSetSemantics {}, Alignment.Center) {
+        when {
+            lead?.symbol != null -> SignView(lead.symbol, color = palette.quiet)
+            lead?.emoji != null -> Words(lead.emoji, style = Type.strong, lines = 1)
+            lead?.letter != null -> LetterMark(lead.letter)
+            lead?.part != null -> PartRing(lead.part)
+            lead?.state != null -> StateMark(lead.state)
+        }
+    }
+}
+
+/** Ticks a task off. It fills at once, the row leaves when the hand is gone. */
+@Composable
+fun CheckButton(store: Store, title: String, on: Boolean, done: (Boolean) -> Unit) {
+    /** What the hand said, until the workspace says the same. */
+    var said by remember(on) { mutableStateOf<Boolean?>(null) }
+    val scope = rememberCoroutineScope()
+    val ticked = said ?: on
+    Box(Modifier.offset((-8).dp).size(44.dp).clip(CircleShape).clickable(said == null, role = Role.Checkbox) {
+        val next = !on
+        said = next
+        store.haptics.play(if (next) Haptics.Kind.Medium else Haptics.Kind.Light)
+        scope.launch { delay(350); done(next); delay(2000); said = null }
+    }.semantics { contentDescription = (if (ticked) "Reopen " else "Complete ") + title }, Alignment.Center) { StateDisc(if (ticked) "done" else "open", 23.dp) }
+}
+
+// Rows
+
+fun toneOf(colors: Palette, row: RowModel) = when { row.tone == "danger" -> colors.danger; row.tone == "needs" -> colors.accent; row.until != null -> colors.text; else -> colors.quiet }
+
+/** One row of a list: sign, title with a second line, and a short word on the right. */
+@Composable
+fun RowLine(row: RowModel, modifier: Modifier = Modifier, lines: Int = 1, lead: Boolean = true) {
+    Row(modifier, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+        if (lead && row.lead != null) LeadView(row.lead)
+        row.tint?.let { Box(Modifier.width(4.dp).height(34.dp).background(palette.inks[it] ?: palette.quiet, CircleShape)) }
+        val done = row.lead?.on == true
+        Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+            Text(row.title, color = if (done) palette.quiet else palette.text, style = if (row.unread == true || row.strong == true) Type.body.semi() else Type.body,
+                textDecoration = if (done) TextDecoration.LineThrough else null, maxLines = if (row.detail == null) maxOf(2, lines) else lines, overflow = TextOverflow.Ellipsis)
+            row.detail?.let { Words(it, style = Type.sub, color = palette.quiet, lines = lines) }
+        }
+        row.end?.let { end ->
+            Column(horizontalAlignment = Alignment.End) {
+                Words(end, Modifier.widthIn(max = 150.dp), Type.sub.digits(), toneOf(palette, row), 1)
+                row.until?.let { Words(it, style = Type.sub.digits(), color = palette.quiet, lines = 1) }
+            }
+        }
+        if (row.unread == true) Box(Modifier.size(8.dp).background(palette.action, CircleShape).semantics { contentDescription = "Unread" })
+    }
+}
+
+/** A conversation: who and when, what it is about, how it begins. The place for the dot stays free, so all names stand on one edge. */
+@Composable
+fun LetterLine(row: RowModel, modifier: Modifier = Modifier) {
+    Row(modifier.padding(vertical = 3.dp)) {
+        Box(Modifier.offset((-9).dp, 7.dp).size(9.dp).then(if (row.unread == true) Modifier.background(palette.action, CircleShape).semantics { contentDescription = "Unread" } else Modifier))
+        Column(Modifier.weight(1f), Arrangement.spacedBy(1.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Words(row.title, Modifier.weight(1f), if (row.unread == true) Type.body.semi() else Type.body, lines = 1)
+                row.marks?.forEach { SignView(it, size = 15.dp, color = palette.quiet) }
+                row.end?.let { Words(it, style = Type.sub.digits(), color = if (row.unread == true) palette.accent else palette.quiet, lines = 1) }
+            }
+            row.detail?.let { Words(it, style = if (row.unread == true) Type.sub.medium() else Type.sub, lines = 1) }
+            row.preview?.let { Words(it, style = Type.sub, color = palette.quiet, lines = 1) }
+        }
+    }
+}
+
+fun holdEntries(store: Store, part: Part, row: RowModel, extra: List<Entry> = emptyList()): List<Entry> = row.actions.orEmpty().map { action ->
+    Entry(action.label, action.symbol ?: "circle", danger = action.danger == true, choices = action.choices?.map { choice ->
+        Entry(choice.label, choice.symbol, on = choice.on) { store.run(action, row, part, choice.id) }
+    }) { store.run(action, row, part) }
+} + if (extra.isEmpty()) extra else listOf(Entry()) + extra
+
+/** What a row can do when it is held, and the same for a screen reader. */
+@Composable
+fun HoldBox(store: Store, part: Part, row: RowModel, modifier: Modifier = Modifier, extra: () -> List<Entry> = { emptyList() }, content: @Composable BoxScope.() -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val holds = !row.actions.isNullOrEmpty() || extra().isNotEmpty()
+    Box(modifier.combinedClickable(role = Role.Button, onLongClick = if (holds) { { store.haptics.play(Haptics.Kind.Medium); open = true } } else null) { store.tap(part, row) }) {
+        content()
+        if (holds) EntryMenu(open, if (open) holdEntries(store, part, row, extra()) else emptyList()) { open = false }
+    }
+}
+
+/** A row in a list with what it can do: tap, swipe, hold. */
+@Composable
+fun ListRow(store: Store, part: Part, row: RowModel, lines: Int = 1, letter: Boolean = false, pad: Dp = 16.dp, back: Color = palette.card, extra: () -> List<Entry> = { emptyList() }) {
+    SwipeBox(store, part, row) {
+        Row(Modifier.background(back), verticalAlignment = Alignment.CenterVertically) {
+            if (row.lead?.check == true) Box(Modifier.padding(start = pad)) {
+                CheckButton(store, row.title, row.lead.on == true) { on ->
+                    if (part == Part.list) store.act(part, "check", row.id, on) else row.actions?.firstOrNull { it.leaves == true }?.let { store.run(it, row, part) }
+                }
+            }
+            HoldBox(store, part, row, Modifier.weight(1f).semantics { testTag = "row" }, extra) {
+                val inside = Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(start = if (row.lead?.check == true) 0.dp else pad, end = pad, top = 8.dp, bottom = 8.dp)
+                if (letter) LetterLine(row, inside) else RowLine(row, inside, lines, row.lead?.check != true)
+            }
+        }
+    }
+}
+
+/** Pushed aside, a row shows its quick actions. Pushed all the way, the outer one is done. */
+@Composable
+fun SwipeBox(store: Store, part: Part, row: RowModel, content: @Composable () -> Unit) {
+    val leading = row.actions.orEmpty().filter { it.edge == "leading" }
+    val trailing = row.actions.orEmpty().filter { it.edge == "trailing" }
+    if (leading.isEmpty() && trailing.isEmpty()) { content(); return }
+    val scope = rememberCoroutineScope()
+    val at = remember(row.id) { Animatable(0f) }
+    var width by remember { mutableFloatStateOf(1f) }
+    val one = with(LocalDensity.current) { 80.dp.toPx() }
+    var past by remember { mutableStateOf(false) }
+    fun close() { scope.launch { at.animateTo(0f) } }
+    Box(Modifier.height(IntrinsicSize.Min).onSizeChanged { width = it.width.toFloat() }.clipToBounds().semantics {
+        customActions = (leading + trailing).map { action -> CustomAccessibilityAction(action.label) { store.run(action, row, part); true } }
+    }.draggable(rememberDraggableState { by ->
+        val next = (at.value + by).coerceIn(if (trailing.isEmpty()) 0f else -width, if (leading.isEmpty()) 0f else width)
+        val far = abs(next) > width * 0.55f
+        if (far != past) { past = far; store.haptics.play(Haptics.Kind.Selection) }
+        scope.launch { at.snapTo(next) }
+    }, Orientation.Horizontal, onDragStopped = { speed ->
+        val side = if (at.value > 0) leading else trailing
+        val open = one * side.size
+        past = false
+        when {
+            side.isEmpty() -> close()
+            abs(at.value) > width * 0.55f -> { store.run(side.first(), row, part); at.animateTo(0f) }
+            abs(at.value) > one * 0.5f && (speed == 0f || speed > 0 == at.value > 0 || abs(speed) < 400) -> at.animateTo(if (at.value > 0) open else -open, spring())
+            else -> close()
+        }
+    })) {
+        if (at.value != 0f) {
+            val left = at.value > 0
+            val side = if (left) leading else trailing.reversed()
+            Row(Modifier.fillMaxSize(), if (left) Arrangement.Start else Arrangement.End) {
+                val room = with(LocalDensity.current) { (abs(at.value) / side.size.coerceAtLeast(1)).toDp() }
+                side.forEach { action ->
+                    val color = if (action.danger == true) palette.danger.takeIf { !palette.dark } ?: Color(0xFFB3261E) else if (left || action.quiet == true) palette.swipeQuiet else palette.action
+                    Column(Modifier.width(room).fillMaxHeight().background(color).clickable { close(); store.run(action, row, part) }.clearAndSetSemantics {}, Arrangement.Center, Alignment.CenterHorizontally) {
+                        SignView(action.symbol ?: "circle", color = Color.White)
+                        Words(action.label, style = Type.tiny.semi(), color = Color.White, lines = 1)
+                    }
+                }
+            }
+        }
+        Box(Modifier.offset { IntOffset(at.value.roundToInt(), 0) }) { content() }
+    }
+}
+
+// Lists
+
+/** Every list of Based on Android: groups on the ground of Based. The bars know from it whether its title has gone. */
+@Composable
+fun ScreenList(shell: Shell, name: String, part: Part?, state: LazyListState = rememberLazyListState(), gap: Dp = 0.dp, content: LazyListScope.() -> Unit) {
+    Follow(shell, name, state)
+    val room = LocalRoom.current
+    val keyboard = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
+    val list = @Composable {
+        LazyColumn(Modifier.fillMaxSize().semantics { testTag = "screen-" + name.substringBefore(':') }, state, PaddingValues(top = room.top + 6.dp, bottom = maxOf(room.bottom, keyboard) + 20.dp), verticalArrangement = Arrangement.spacedBy(gap), content = content)
+    }
+    if (part == null) { list(); return }
+    val scope = rememberCoroutineScope()
+    var looks by remember { mutableStateOf(false) }
+    val pull = rememberPullToRefreshState()
+    PullToRefreshBox(looks, { looks = true; shell.haptics.play(Haptics.Kind.Light); scope.launch { shell.store.refresh(part); looks = false } }, state = pull, indicator = {
+        PullToRefreshDefaults.Indicator(pull, looks, Modifier.align(Alignment.TopCenter).padding(top = room.top - 8.dp), containerColor = palette.panel, color = palette.quiet)
+    }) { list() }
+}
+
+/** Ties a list to the bars: the small title once the large one has gone, and to the top at a second tap on its place. */
+@Composable
+fun Follow(shell: Shell, name: String, state: LazyListState) {
+    val edge = with(LocalDensity.current) { 44.dp.roundToPx() }
+    val gone by remember(state) { derivedStateOf { state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > edge } }
+    val open = shell.screen == name
+    LaunchedEffect(gone, open) { if (open) shell.scrolled = gone }
+    val first = remember { shell.tops }
+    LaunchedEffect(shell.tops) { if (open && shell.tops != first) state.animateScrollToItem(0) }
+}
+
+/** The same for a screen that is one long column. */
+@Composable
+fun Follow(shell: Shell, name: String, state: ScrollState) {
+    val edge = with(LocalDensity.current) { 44.dp.roundToPx() }
+    val gone by remember(state) { derivedStateOf { state.value > edge } }
+    val open = shell.screen == name
+    LaunchedEffect(gone, open) { if (open) shell.scrolled = gone }
+    val first = remember { shell.tops }
+    LaunchedEffect(shell.tops) { if (open && shell.tops != first) state.animateScrollTo(0) }
+}
+
+fun groupShape(first: Boolean, last: Boolean): Shape =
+    if (!first && !last) RectangleShape else RoundedCornerShape(if (first) 20.dp else 0.dp, if (first) 20.dp else 0.dp, if (last) 20.dp else 0.dp, if (last) 20.dp else 0.dp)
+
+/** A row of a group: rounded at its ends, a fine line between. */
+@Composable
+fun GroupPiece(first: Boolean, last: Boolean, inset: Dp = 16.dp, color: Color = palette.card, margin: Dp = Margin, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+    val line = palette.line
+    Box(modifier.padding(horizontal = margin).fillMaxWidth().clip(groupShape(first, last)).background(color)) {
+        content()
+        if (!first) Box(Modifier.align(Alignment.TopStart).padding(start = inset).fillMaxWidth().height(0.7.dp).background(line))
+    }
+}
+
+fun insetOf(row: RowModel, letter: Boolean = false): Dp = if (letter) 25.dp else if (row.lead != null) 56.dp else 16.dp
+
+/** A group of rows, one item each, so a long one costs nothing. */
+fun LazyListScope.rows(store: Store, part: Part, id: String, rows: List<RowModel>, lines: Int = 1, letter: Boolean = false, last: Boolean = true, extra: (List<RowModel>, Int) -> List<Entry> = { _, _ -> emptyList() }) {
+    val all = rows.distinctBy { it.id }
+    items(all.size, { "$id/${all[it].id}" }, { "row" }) { index ->
+        val row = all[index]
+        GroupPiece(index == 0, last && index == all.lastIndex, if (index == 0) 0.dp else insetOf(row, letter), modifier = Modifier.animateItem()) { ListRow(store, part, row, lines, letter) { extra(all, index) } }
+    }
+}
+fun LazyListScope.section(store: Store, part: Part, section: Section, lines: Int = 1) {
+    val rows = store.rows(section.rows)
+    if (rows.isEmpty()) return
+    title(section.id, section.title)
+    rows(store, part, section.id, rows, lines)
+    gap(section.id)
+}
+fun LazyListScope.title(id: String, text: String?) { if (text != null) item("$id-title", "title") { SectionTitle(text) } }
+fun LazyListScope.gap(id: String, size: Dp = 22.dp) = item("$id-gap", "gap") { Spacer(Modifier.height(size)) }
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier) = Words(text, modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 8.dp).semantics { heading() }, Type.sub.semi(), palette.quiet)
+
+/** The large title of a screen below the start of a place. It scrolls with the list; the bar shows the small one afterwards. */
+@Composable
+fun ScreenTitle(title: String, detail: String? = null, icon: String? = null, trailing: @Composable RowScope.() -> Unit = {}) {
+    Column(Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 12.dp)) {
+        icon?.let { Words(it, style = Type.huge) }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Words(title, Modifier.weight(1f).semantics { heading() }, Type.title)
+            trailing()
+        }
+        detail?.let { Words(it, Modifier.padding(top = 2.dp), Type.sub, palette.quiet) }
+    }
+}
+
+/** Nothing here. Where a place is empty because all is done or nothing has begun, a figure says so. A search without results
+ *  and an error stay plain. */
+@Composable
+fun EmptyScreen(shell: Shell, model: Empty, symbol: String, figure: Pair<String, String>? = null, other: Pair<String, () -> Unit>? = null, press: () -> Unit = {}) {
+    val shown = if (symbol == "magnifyingglass" || model.symbol?.startsWith("exclamationmark") == true) null else figure ?: if (model.symbol == "person") "crew" to "sky" else null
+    Column(Modifier.fillMaxWidth().padding(horizontal = 32.dp, vertical = 28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (shown != null) FigureDesk(shown.first, shown.second, Modifier.widthIn(max = 300.dp)) else SignView(model.symbol ?: symbol, size = 36.dp, color = palette.quiet)
+        Words(model.title, Modifier.padding(top = 20.dp).semantics { heading() }, Type.strong, align = TextAlign.Center)
+        Words(model.text, Modifier.padding(top = 6.dp), Type.sub, palette.quiet, align = TextAlign.Center)
+        model.button?.let { SoftButton(it, Modifier.padding(top = 20.dp)) { shell.haptics.play(Haptics.Kind.Soft); press() } }
+        other?.let { (label, act) -> TextButton(label, Modifier.padding(top = 4.dp)) { shell.haptics.play(Haptics.Kind.Soft); act() } }
+    }
+}
+
+/** A hint and what can be done about it. It stands in a group of its own, as quiet as a row. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun NoteCard(store: Store, note: Note, modifier: Modifier = Modifier, press: (Press) -> Unit) {
+    Row(modifier, Arrangement.spacedBy(12.dp)) {
+        note.symbol?.let { SignView(it, color = if (note.danger == true) palette.danger else palette.quiet) }
+        Column(Modifier.weight(1f), Arrangement.spacedBy(4.dp)) {
+            note.title?.let { Words(it, style = Type.body.semi()) }
+            note.lines.forEach { Words(it, style = Type.sub, color = if (note.title == null) palette.text else palette.quiet) }
+            note.warn?.let {
+                Row(Modifier.padding(top = 4.dp).background(palette.grounds["orange"]!!, RoundedCornerShape(14.dp)).padding(horizontal = 12.dp, vertical = 8.dp), Arrangement.spacedBy(8.dp)) {
+                    SignView("exclamationmark.triangle", size = 18.dp); Words(it, style = Type.sub.medium())
+                }
+            }
+            if (note.buttons.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                note.buttons.forEach { button -> SmallButton(button) { store.haptics.play(Haptics.Kind.Soft); press(button) } }
+            }
+        }
+    }
+}
+
+/** Something that went wrong, in one line. */
+@Composable
+fun Trouble(text: String, modifier: Modifier = Modifier) = Row(modifier, Arrangement.spacedBy(8.dp)) {
+    SignView("exclamationmark.triangle", size = 18.dp, color = palette.danger); Words(text, style = Type.sub, color = palette.danger)
+}
+
+@Composable fun ColumnScope.Fill() = Spacer(Modifier.weight(1f))
+@Composable fun RowScope.Fill() = Spacer(Modifier.weight(1f))

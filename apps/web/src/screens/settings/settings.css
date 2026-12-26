@@ -41,7 +41,7 @@
 .settings-screen.narrow-nav [data-testid^="settings-link-"] { min-block-size: 2.75rem; }
 .settings-screen.narrow-nav .settings-search input { font-size: 1rem; }
 .settings-screen.narrow-nav .settings-nav, .settings-screen.narrow-page .settings-page {
-  padding-block-end: calc(var(--space-6) + env(safe-area-inset-bottom));
+  padding-block-end: calc(var(--space-6) + var(--safe-bottom));
 }
 .settings-screen.narrow-page .settings-title, .settings-screen.narrow-page .settings-row { overflow-wrap: anywhere; }
 .kit { max-width: var(--page-measure); margin-inline: auto; }

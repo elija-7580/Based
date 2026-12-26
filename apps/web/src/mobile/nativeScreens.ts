@@ -166,10 +166,12 @@ export type NativePost = { id: string; who: string; when: string } & ({ text: Na
 export type NativePart = keyof NativeParts;
 export type NativeHandlers = Record<string, (...values: never[]) => unknown>;
 
-type Shell = Window & { basedShell?: { screens?: boolean }; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown } };
+type Shell = Window & { basedShell?: { screens?: boolean; pages?: boolean }; basedScreens?: { act(part: string, name: string, ...values: unknown[]): unknown } };
 
 /** Zeichnet diese Hülle die Schirme selbst? Steht fest, bevor die Seite lädt. */
 export const nativeScreens = (): boolean => (window as Shell).basedShell?.screens === true && barsPort() !== undefined;
+/** Zeichnet die Hülle auch Seiten mit Text? Android schreibt sie vorerst noch im Web (apps/android/README.md). */
+export const nativePages = (): boolean => nativeScreens() && (window as Shell).basedShell?.pages !== false;
 
 /** Kommt vor jedem Tipp: Die Fläche hält fest, wie sie aussieht (phone/pageSlide.ts), denn einen Klick gibt es hier nicht. */
 export const NATIVE_TAP = "based:native-tap";
