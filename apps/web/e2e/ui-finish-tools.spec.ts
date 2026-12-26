@@ -54,3 +54,21 @@ test("Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar", a
     }
   }
 });
+
+test("Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen", async ({ page }) => {
+  for (const [hash, type, sort, nextType, nextSort] of [
+    ["library", "Pages and databases", "Last edited", "Pages", "Title"],
+    ["drive", "All types", "Name", "Images", "Size"],
+  ] as const) {
+    await page.goto("/#" + hash);
+    const tools = page.getByRole("group", { name: / tools$/ }).filter({ has: page.getByRole("searchbox") });
+    if (hash === "library") await expect(tools.getByRole("button", { name: "In: Anywhere" })).toHaveText("Anywhere");
+    for (const [label, value, next] of [["Type", type, nextType], ["Sort", sort, nextSort]] as const) {
+      const picker = tools.getByRole("button", { name: label + ": " + value, exact: true });
+      await expect(picker).toHaveText(value);
+      await picker.click();
+      await page.getByRole("menuitem", { name: next, exact: true }).click();
+      await expect(tools.getByRole("button", { name: label + ": " + next, exact: true })).toHaveText(next);
+    }
+  }
+});

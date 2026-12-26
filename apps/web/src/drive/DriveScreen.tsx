@@ -387,8 +387,8 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
         </AreaActions>
         <BasedToolbar label="Files tools" className="based-tools based-tools-filters drive-bar">
           <StoragePicker route={route} onNavigate={onNavigate} google={google} />
-          <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={setKind} testID="drive-kind" />
-          <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
+          <BasedPicker label="Type" brief options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={setKind} testID="drive-kind" />
+          <BasedPicker label="Sort" brief options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
             onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />
           <span className="based-tools-search drive-search">
             <BasedField label={route.folder && listing?.path.length ? `Search in ${listing.path[listing.path.length - 1]!.name}` : "Search Drive"} labelHidden type="search"
