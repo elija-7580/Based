@@ -777,6 +777,10 @@ Eine einzige CSS-Regel kann jede Eingabe der App bremsen, auch auf Seiten, auf d
 Stattdessen: dem Ziel eine Klasse geben, am Vorfahren ein Attribut setzen (`shell/markAncestors.ts`) oder den Zustand als
 Eigenschaft an den Vorfahren schreiben und beim Kind mit `var()` lesen.
 
+**Hänger in WebKit (26. 12. 2026):** Kommt ein Stylesheet an, während eine Einblendung mit `position-try-fallbacks` offen
+ist (Tooltip, Menü), bleibt WebKit in einer Endlosschleife stehen. `shell/stylesLoading.ts` nimmt den Einblendungen so
+lange die Ausweichplätze; eigenes CSS darf `position-try-fallbacks` dort nicht wieder setzen (`e2e/hangs.spec.ts`).
+
 ## 7 · Umstellung
 
 **Stand 17. 11. 2026 (erste Runde, Fotos `screens/web-elements-v11-*.png`):** umgesetzt sind die Standardgröße (kein

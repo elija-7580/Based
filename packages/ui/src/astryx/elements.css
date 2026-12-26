@@ -369,3 +369,6 @@
 /* Astryx blendet bei Tab in eine Leiste „← → to navigate“ ein, beim Schließen auch kurz oben links über dem Namen des
    Workspace. Tastenhinweise zeigt Based nur beim Halten von ⌘ (docs/keyboard.md), deshalb bleibt dieser aus. */
 [popover]:has(> span[aria-hidden="true"] > span:first-child > .astryx-kbd) { display: none; }
+/* Lädt ein Bereich sein CSS nach, während ein Tooltip oder Menü offen ist, dreht WebKit sich beim Platzieren endlos
+   (apps/web, shell/stylesLoading.ts, nur dort gesetzt). So lange bleibt die Einblendung an ihrem ersten Platz. */
+[data-styles-loading] [popover] { position-try-fallbacks: none !important; }

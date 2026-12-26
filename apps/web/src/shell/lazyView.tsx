@@ -26,14 +26,18 @@ export function lazyView<P extends object>(load: () => Promise<ComponentType<P>>
 }
 
 type Idle = (fn: () => void) => () => void;
-/** Wenn der Hauptthread frei ist; WebKit kennt `requestIdleCallback` nicht überall, dort nach einer kurzen Pause. */
+/**
+ * Wenn der Hauptthread frei ist. WebKit kennt `requestIdleCallback` nicht überall: dort gleich weiter, denn jeder Chunk
+ * kommt ohnehin in einer eigenen Aufgabe an, Eingaben passen dazwischen. Ein Zeitgeber je Bereich liefe sonst noch,
+ * wenn die App längst im Leerlauf ist (BSD-596, e2e/hangs.spec.ts).
+ */
 const whenIdle: Idle = (fn) => {
   if (typeof requestIdleCallback === "function") {
     const id = requestIdleCallback(fn, { timeout: 5000 });
     return () => cancelIdleCallback(id);
   }
-  const id = setTimeout(fn, 200);
-  return () => clearTimeout(id);
+  fn();
+  return () => undefined;
 };
 
 /** Ansichten nacheinander laden, jede in einer eigenen Pause. Gibt das Abbrechen zurück. */

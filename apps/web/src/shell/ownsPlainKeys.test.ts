@@ -16,6 +16,15 @@ it("ein natives <dialog> behält alle Tasten, auch auf seiner Überschrift und f
   expect(ownsPlainKeys(at(`<button>Row</button><dialog></dialog>`, "button"))).toBe(false);
 });
 
+it("ein eben geschlossener Dialog, schon ausgeblendet, aber noch `open`, schluckt keine Taste mehr", () => {
+  const row = at(`<button>Row</button><dialog open role="dialog" aria-modal="true" style="display: none"></dialog>`, "button");
+  const dialog = document.querySelector("dialog")!;
+  dialog.checkVisibility = () => dialog.style.display !== "none";
+  expect(ownsPlainKeys(row)).toBe(false);
+  dialog.style.display = "";
+  expect(ownsPlainKeys(row)).toBe(true);
+});
+
 it("in Tasks sind Buchstaben auch auf der Tabelle Befehle, in anderen Tabellen und beim Bearbeiten nicht", () => {
   expect(ownsPlainKeys(at(`<div role="grid"></div>`, "[role=grid]"))).toBe(true);
   expect(ownsPlainKeys(at(`<div data-letters="free"><div role="grid"></div></div>`, "[role=grid]"))).toBe(false);
@@ -30,20 +39,23 @@ it("Drive: das Register nennt die Tasten, die der Bereich kennt (N lädt hoch, S
 
 it("beim Tippen sucht niemand im ganzen Dokument: das Feld antwortet selbst (lange Seiten, 25.12.2026)", () => {
   const field = at(`<textarea></textarea>`, "textarea");
-  const search = vi.spyOn(document, "querySelector");
+  const search = vi.spyOn(document, "querySelector"), searchAll = vi.spyOn(document, "querySelectorAll");
   const stop = [installGoKeys(window, () => undefined), installActionKeys(window), installArrowNav(window)];
   try {
     field.focus();
     search.mockClear();
+    searchAll.mockClear();
     field.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true, cancelable: true }));
     expect(search).not.toHaveBeenCalled();
+    expect(searchAll).not.toHaveBeenCalled();
     // Ohne Textfeld wird weiter nach einem offenen Dialog gesehen.
     const button = at(`<button>Row</button><div role="dialog" aria-modal="true"></div>`, "button");
-    search.mockClear();
+    searchAll.mockClear();
     expect(ownsPlainKeys(button)).toBe(true);
-    expect(search).toHaveBeenCalled();
+    expect(searchAll).toHaveBeenCalled();
   } finally {
     stop.forEach((f) => f());
     search.mockRestore();
+    searchAll.mockRestore();
   }
 });

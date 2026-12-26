@@ -41,6 +41,19 @@ test("ohne Vorladen lädt der Bereich beim Öffnen und behält danach seinen Zus
   root.unmount();
 });
 
+test("ohne requestIdleCallback (WebKit) läuft beim Vorladen nur der eine Zeitgeber vom Anfang", async () => {
+  expect(typeof globalThis.requestIdleCallback).toBe("undefined");
+  const timers = vi.spyOn(globalThis, "setTimeout");
+  const order: number[] = [];
+  let done!: () => void;
+  const all = new Promise<void>((r) => { done = r; });
+  preloadViews([0, 1, 2, 3].map((i) => ({ preload: async () => { order.push(i); if (i === 3) done(); } })), { delay: 0 });
+  await all;
+  expect(order).toEqual([0, 1, 2, 3]);
+  expect(timers).toHaveBeenCalledTimes(1);
+  timers.mockRestore();
+});
+
 test("vorgeladen wird nacheinander, ein Fehlschlag hält nichts auf, Abbrechen beendet es", async () => {
   const order: string[] = [];
   const good = (id: string) => ({ preload: async () => { order.push(id); } });

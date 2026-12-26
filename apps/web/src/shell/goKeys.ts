@@ -64,13 +64,15 @@ function targetOwnsKeys(t: HTMLElement): boolean {
   return !!t.closest("[role=textbox], [role=searchbox], [role=menu], [role=listbox]:not([data-list-keys]), [role=dialog], [role=grid]:not([data-list-keys]), [role=application], [data-testid=block-editor], [data-plain-keys=off]");
 }
 
+/** Astryx blendet einen geschlossenen Dialog sofort aus und ruft `close()` erst im Effekt danach: so lange zählt er nicht. */
+const shown = (el: Element) => typeof el.checkVisibility !== "function" || el.checkVisibility();
 /**
  * Steht ein modaler Dialog offen? Native <dialog> tragen kein role-Attribut; dann gehören alle Tasten ihm, auch wenn
  * der Fokus nur auf seiner Überschrift steht. Sonst öffnete „c“ hinter dem Dialog Create und „g e“ wechselte den Bereich.
  */
-export function modalOpen(doc: Pick<Document, "querySelector">): boolean {
+export function modalOpen(doc: Pick<Document, "querySelectorAll">): boolean {
   const modal = globalThis.CSS?.supports?.("selector(:modal)") ? "dialog:modal" : "dialog[open]";
-  return !!doc.querySelector(modal + ", [role=dialog][aria-modal=true]");
+  return [...doc.querySelectorAll(modal + ", [role=dialog][aria-modal=true]")].some(shown);
 }
 
 /** So lange nach der ersten Taste erscheint die Anzeige der Folgetasten: wer die Taste kennt, sieht sie nie. */
