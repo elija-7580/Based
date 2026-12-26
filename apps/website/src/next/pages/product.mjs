@@ -68,7 +68,7 @@ export const product = [
     description: "Tasks and projects on your own server: list, board, Gantt with dependencies, milestones and GitHub issues. Assign them to people or to AI agents.",
     body: open("The task is here.<br>The work is in four other apps.", "\"Send the offer\" takes a second to tick and half an hour to do, because the offer, the mail and the date are somewhere else. Based is a self-hosted task manager with list, board and Gantt, where a task carries its mail, files and people with it, and an agent can take it over.") +
       stage(demo("tasks", { bare: true, view: "board", label: "Task board demo, sample data" }) + `<p class="cap">Drag a card to another column, or focus it and use the arrow keys. 1, 2 and 3 switch the view.</p>`) +
-      desk("Same task, twice.", "On the left it stands alone and you do the asking. On the right it brought its things.", facing(
+      desk("Same task, twice.", "In a to-do list it stands alone and you do the asking. In Based it brings its things along.", facing(
         { h: "In a to-do list", inner: `<p class="big1">${circle("open")}Send the offer</p><div class="asks">${hand("which offer?")}${hand("to whom?")}${hand("by when?")}</div>` },
         { h: "In Based", inner: `<p class="big1">${circle("review")}Send the offer to Harbour Café</p><dl class="f-d">${fact("Came from", icon("mail"), "Can you send the offer by Thursday?")}${fact("Goes to", icon("person"), "Priya Raman")}${fact("With", icon("file"), "Offer.pdf")}${fact("Due", icon("calendar"), "Thursday")}${fact("Belongs to", icon("tasks"), "Harbour Café website")}${fact("Works on it", icon("agents"), "Writer, an agent")}</dl>` })) +
       split("A Gantt chart that knows what waits.", ["Draw a dependency between two tasks. Move the first one and you see what shifts behind it.", "Projects have milestones and a roadmap, so a date in March is more than a line in a document."], shot("tasks-gantt", "Gantt chart of tasks with dependencies", { crop: true })) +
@@ -220,7 +220,7 @@ export const product = [
     title: "Based on iPhone and Apple Watch: ideas and approvals",
     description: "Look things up, record a thought and answer your agents from the phone or the wrist. The iPhone and Apple Watch apps are in internal testing.",
     body: open("Good ideas come on the tram.", "By the time you are at your desk they are gone. On the iPhone and the Apple Watch you say the thought, look something up or answer an agent. The apps are in internal testing and not on the App Store.") +
-      stage(`<div class="phones" tabindex="0" role="group" aria-label="Three screens of the iPhone app">${phone("home", "Home on the iPhone with two approvals and today's agenda")}${phone("tasks", "Task list on the iPhone grouped by status")}${phone("calendar", "Calendar on the iPhone")}</div>`) +
+      stage(`<div class="phones" tabindex="0" role="group" aria-label="Three screens of the iPhone app">${phone("home", "Home on the iPhone with two approvals and today's agenda", "Home")}${phone("tasks", "Task list on the iPhone grouped by status", "Tasks")}${phone("calendar", "Calendar on the iPhone", "Calendar")}</div>`) +
       sec("Out there, and back at your desk", "", thoughts([
         ["we should ask the neighbours first", "A note with a title", "You said it, it was transcribed, and it lies with your ideas."],
         ["call the printer on Thursday", "A task for Thursday", "Quick note takes text and reads the date out of the sentence."],
