@@ -15,6 +15,7 @@ import { useCallback, useEffect, useState } from "react";
 import { connectIntent } from "../connections/intent.js";
 import { serverAccess } from "../mail/store.js";
 import { copyText } from "../shell/copyText.js";
+import { rememberQR } from "../shell/qrText.js";
 
 interface PhoneSetup { server: string; path: string; username: string; password: string; profile: string; people: number }
 
@@ -25,7 +26,7 @@ function qrDataURL(text: string): string {
   const qr = qrcode(0, "M");
   qr.addData(text);
   qr.make();
-  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true }));
+  return rememberQR("data:image/svg+xml;charset=utf-8," + encodeURIComponent(qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true })), text);
 }
 
 const ago = (ms: number, now = Date.now()) => {

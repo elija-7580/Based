@@ -11,6 +11,7 @@
 import type { CircleState } from "@based/ui";
 import { pickEntry, systemItems, systemMenuOf, type SystemMenuItem } from "@based/ui/native";
 import type { NativeItem } from "./nativeForm.js";
+import { qrTextOf } from "../shell/qrText.js";
 import type { NativeAction, NativeBlock, NativeChoice, NativeLead, NativeRow } from "./nativeScreens.js";
 import { systemSymbol } from "./systemSymbols.js";
 
@@ -19,6 +20,7 @@ export type PanelItem = NativeItem
   | { kind: "row"; id: string; label: string; row: NativeRow; tap?: true; on?: boolean; /** Name einer Gruppe von Knöpfen darunter. */ bold?: true }
   /** Ein Absatz. */ | { kind: "words"; id: string; label: string; tone?: "quiet" | "danger" }
   /** Text mit Aufbau (Ergebnis eines Laufs). */ | { kind: "blocks"; id: string; label: string; blocks: NativeBlock[] }
+  /** Ein QR-Code. `value` steht darin, `label` sagt, wofür er ist. */ | { kind: "qr"; id: string; label: string; value: string }
   /** Balken je Tag oder Gruppe. */ | { kind: "chart"; id: string; label: string; points: { label: string; value: number }[] }
   /** Öffnet ein Menü von iOS, `value` ist, was gerade gilt. */ | { kind: "menu"; id: string; label: string; value?: string; detail?: string; items: SystemMenuItem[]; disabled?: true };
 export interface PanelSection { id: string; title?: string; note?: string; count?: string; /** Lässt sich auf- und zuklappen: Kennung des Knopfs dafür. */ fold?: string; open?: boolean; items: PanelItem[] }
@@ -392,6 +394,9 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
       const chart = chartOf(el.getAttribute("aria-label")!);
       if (chart) { put({ kind: "chart", id: idOf(el), ...chart }, el); return; }
       put({ kind: "words", id: idOf(el), label: el.getAttribute("aria-label")!, tone: "quiet" }, el); return; }
+    // Ein Bild hat keine Wörter: Der Code zum Scannen fehlte sonst, während der Satz darunter ihn verlangt (F039).
+    const code = qrTextOf(el);
+    if (code) { put({ kind: "qr", id: idOf(el), label: el.getAttribute("alt") || "QR code", value: code }, el); return; }
     if (el.matches("label, .astryx-field-label")) return;
     if (el.matches("pre")) { put({ kind: "blocks", id: idOf(el), label: "", blocks: [{ kind: "code", text: el.textContent ?? "" }] }, el); return; }
     // Was ein Feld erklärt, steht schon bei ihm.
@@ -400,7 +405,7 @@ export function readMirror(root: Element, pressed: Pressed, apart?: string): Pan
       if (find && !view.search) { walk(find); return; }
       for (const x of controls(el)) put(control(x), x); const error = el.querySelector("[role=alert]"); if (error) words(tidy(wordsOf(error)), error); return; }
     if (el.matches(".astryx-switch-field, .astryx-checkbox-field, .based-check")) { for (const x of controls(el)) put(control(x), x); return; }
-    if (!controls(el).length && !el.querySelector(ROW + ", " + HEADING + ", h1, table, .bx2-editor, .based-empty, pre, [role=img], .metrics, dl")) { for (const text of textsOf(el)) words(text, el); return; }
+    if (!controls(el).length && ![...el.querySelectorAll("img")].some(qrTextOf) && !el.querySelector(ROW + ", " + HEADING + ", h1, table, .bx2-editor, .based-empty, pre, [role=img], .metrics, dl")) { for (const text of textsOf(el)) words(text, el); return; }
     if (el.matches("section, .astryx-card, form, fieldset, ul, ol, [role=listbox]") && section?.items.length && !el.closest("li")) section = undefined;
     const own = tidy([...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue).join(" "));
     if (own) words(own, el);

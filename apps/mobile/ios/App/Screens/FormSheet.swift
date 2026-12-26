@@ -253,6 +253,7 @@ struct FormRow: View {
         case "words": Text(inlineMarkdown(item.label)).font(item.tone == nil ? .body : .subheadline).foregroundStyle(item.tone == "danger" ? Palette.danger : item.tone == nil ? Color.primary : Palette.quiet)
                 .frame(maxWidth: .infinity, alignment: .leading)
         case "blocks": AnswerView(blocks: item.blocks ?? []).padding(.vertical, 4)
+        case "qr": CodePicture(text: item.value ?? "", label: item.label)
         case "menu": menu
         case "attach": FormAttach(store: store, part: part, item: item)
         case "chart": FormChart(label: item.label, points: item.points ?? [])
