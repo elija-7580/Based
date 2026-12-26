@@ -455,3 +455,61 @@ describe("Notion-Durchsicht: Filter zeigen nie weniger als in Notion", () => {
     expect(show(z)).toEqual(["a"]);
   });
 });
+
+describe("Notion-Zuordnung: Werte und Rollups folgen der ID, nicht einem wiederverwendeten Namen", () => {
+  const rel = { id: "rl", type: "relation", relation: { data_source_id: DS2 } };
+
+  it("ein Wert mit unbekannter ID kommt nur in eine gleichnamige Spalte derselben Art; sonst steht er im Bericht", () => {
+    const x = imported(snapshot({ Price: { id: "new", type: "number", number: {} } }, [
+      row(DS, uid(4, 1), "a", { Price: { id: "old", type: "rich_text", rich_text: rich("cheap") } }), row(DS, uid(4, 2), "b", { Price: { id: "old", type: "number", number: 3 } }),
+    ]));
+    expect(x.store.blocks.get(uid(4, 1))!.values).toBeUndefined();
+    expect(x.store.blocks.get(uid(4, 2))!.values).toEqual({ [x.prop("Price").id]: { number: { _0: 3 } } });
+    expect(x.notes).toContain("“DB” / Price (1)");
+  });
+  it("führt die ID der Relation oder der Zielspalte ins Leere, bleiben die Werte aus Notion", () => {
+    const target = { properties: { Cost: { id: "c2", type: "number", number: {} } }, rows: [] };
+    const cfg = { relation_property_id: "rl", relation_property_name: "Rel", rollup_property_id: "c2", rollup_property_name: "Cost", function: "sum" };
+    for (const stale of [{ relation_property_id: "gone" }, { rollup_property_id: "gone" }]) {
+      const x = imported(snapshot({ Rel: rel, Sum: { id: "sm", type: "rollup", rollup: { ...cfg, ...stale } } },
+        [row(DS, uid(4, 1), "a", { Sum: { id: "sm", type: "rollup", rollup: { type: "number", number: 12, function: "sum" } } })], [], target));
+      expect(x.prop("Sum").type).toBe("number");
+      expect(x.store.blocks.get(uid(4, 1))!.values![x.prop("Sum").id]).toEqual({ number: { _0: 12 } });
+    }
+    expect(imported(snapshot({ Rel: rel, Sum: { id: "sm", type: "rollup", rollup: cfg } }, [], [], target)).prop("Sum").type).toBe("rollup");
+  });
+});
+
+describe("Notion-Zuordnung: Container und ihre Quellen", () => {
+  it("eine verknüpfte Datenbank in einer Zeile filtert nach Erstell- und sortiert nach Bearbeitungszeit: beide Spalten gibt es, sonst verborgen", () => {
+    const s = snapshot({}, [row(DS, uid(4, 1), "a")], [view(21, "Plain", DS)]);
+    s.databases.set(LINKED, { object: "database", id: LINKED, is_inline: true, title: [], data_sources: [{ id: DS }] });
+    s.children.set(uid(4, 1), [{ object: "block", id: LINKED, type: "child_database", child_database: { title: "" } }]);
+    s.views.set(LINKED, [view(22, "Recent", DS, { filter: { timestamp: "created_time", created_time: { past_week: {} } }, sorts: [{ timestamp: "last_edited_time", direction: "descending" }] })]);
+    const x = imported(s);
+    const recent = [...x.store.views.values()].find((v) => v.name === "Recent")!, plainView = [...x.store.views.values()].find((v) => v.name === "Plain")!;
+    const filtered = (recent.filter!.items[0] as { condition: { _0: { propertyID: string } } }).condition._0.propertyID;
+    for (const [id, type] of [[filtered, "createdTime"], [recent.sorts![0]!.propertyID, "lastEditedTime"]] as const) {
+      expect(x.db.properties.find((p) => p.id === id)?.type).toBe(type);
+      expect(plainView.properties).toContainEqual({ id, visible: false });
+    }
+  });
+  it("zwei Quellen, deren Container nicht lesbar ist oder eine nicht nennt: jede bekommt ihren Block", () => {
+    const shown = (s: NotionSnapshot) => {
+      const { store } = imported(s);
+      return [DS, DS2].map((ds) => { const b = store.blocks.get(store.databases.get(ds)!.blockID)!; return [b.id, b.props?.databaseID, viewsOf(store, b.id).map((v) => v.databaseID)] as const; });
+    };
+    const orphans = snapshot({}, [row(DS, uid(4, 1), "a")], [], { properties: {}, rows: [row(DS2, uid(4, 9), "z")] });
+    orphans.databases.clear(); orphans.roots = []; orphans.views.clear();
+    orphans.dataSources.set(DS2, source(DS2, DB, {}));
+    const unnamed = snapshot({}, [row(DS, uid(4, 1), "a")], [], { properties: {}, rows: [row(DS2, uid(4, 9), "z")] });
+    unnamed.databases.delete(DB2); unnamed.roots = [{ database: DB }];
+    unnamed.dataSources.set(DS2, source(DS2, DB, {}));
+    for (const s of [orphans, unnamed]) {
+      const [a, b] = shown(s);
+      expect(a).toEqual([DB, DS, [DS]]);
+      expect(b![0]).not.toBe(DB);
+      expect(b!.slice(1)).toEqual([DS2, [DS2]]);
+    }
+  });
+});
