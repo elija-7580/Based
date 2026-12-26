@@ -48,8 +48,8 @@ for (const theme of ["light", "dark"] as const) {
     await expect(page.getByTestId("team-screen")).toBeVisible();
     await page.waitForFunction(() => "__basedTasks" in globalThis && "__based" in globalThis);
 
-    // Taste 5 öffnet den Reiter; leer erklärt er, woher Pläne kommen
-    await page.locator("body").press("5");
+    // Taste 7 öffnet den Reiter; leer erklärt er, woher Pläne kommen
+    await page.locator("body").press("7");
     await expect(page.getByTestId("team-tab-plans")).toHaveAttribute("aria-current", /.+/);
     await expect(page.getByTestId("team-plans-empty")).toContainText("create_plan");
     await expect(page.getByTestId("team-keys")).toContainText("switch tab");
@@ -212,7 +212,7 @@ for (const theme of ["light", "dark"] as const) {
     const project = await agents<{ id: string }>(page, { op: "createProject", name: "Launch" });
     await agents(page, { op: "updateProject", id: project.id, patch: { contextPages: [pageID] } });
 
-    await page.locator("body").press("5");
+    await page.locator("body").press("7");
     await expect(page.getByTestId("team-plans-empty")).toBeVisible();
     // eine Taste, eine Kappe: N steht am Knopf im Kopf, nicht noch einmal im Leerzustand
     await expect(page.locator("main .panel .based-button-keys", { hasText: /^N$/ })).toHaveCount(1);

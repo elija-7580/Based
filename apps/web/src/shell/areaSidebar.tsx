@@ -53,6 +53,7 @@ let family = 0;
 let subSlot: HTMLElement | null = null;
 let filled = 0;
 let subs = 0;
+let areaName = "";
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((f) => f());
 const subscribe = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
@@ -65,6 +66,9 @@ export const areaSlot = {
   /** Platz der Familie des Bereichs (Tasks und Projects, Agents und Chat …), zwischen Unterseiten und Sammlungen. */
   setFamily(el: HTMLElement | null) { if (familySlot !== el) { familySlot = el; emit(); } },
   familyElement: () => familySlot,
+  /** Name des offenen Bereichs: steht als Kopf über seiner Spalte. */
+  setName(name: string) { if (areaName !== name) { areaName = name; emit(); } },
+  name: () => areaName,
   subscribe,
   filled: () => filled > 0,
   subFilled: () => subs > 0,
@@ -120,6 +124,12 @@ export function AreaFamily({ label, children }: { label: string; children: React
   return el ? createPortal(<div className="area-sidebar area-family" role="group" aria-label={label} data-testid="area-family">{children}</div>, el) : null;
 }
 
+/** Die Leiste kennt den offenen Bereich und nennt ihn der Spalte (components/Sidebar.tsx). */
+export function AreaName({ name }: { name: string }) {
+  useEffect(() => { areaSlot.setName(name); }, [name]);
+  return null;
+}
+
 // Regel (13.12.2026, „die UI ist so weird aufgebaut“): Die Leiste des Bereichs zeigt die Orte (Listen, Ordner,
 // Reiter). Steht sie da, wiederholt der Inhalt dieselben Ziele nicht noch einmal als Umschalter im Kopf – ist sie
 // eingeklappt (⌘\, schmales Fenster), übernimmt der Umschalter im Kopf. Bereiche fragen das mit diesem Haken ab.
@@ -151,8 +161,11 @@ export function useAreaSidebarShown(): boolean {
  */
 export function AreaColumn() {
   const shown = useSyncExternalStore(subscribe, () => filled > 0 || subs > 0 || family > 0, () => false);
+  const name = useSyncExternalStore(subscribe, areaSlot.name, () => "");
   return (
     <aside className="area-column" hidden={!shown} data-testid="area-column">
+      {/* Auf einer Höhe mit den Fensterknöpfen und dem Kopf der Fläche; am Mac zieht man hier das Fenster (Elijá 26.12.2026). */}
+      <div className="area-column-head" data-tauri-drag-region="" data-testid="area-column-head">{name}</div>
       <div className="area-sub-slot" ref={areaSlot.setSub} />
       <div className="area-family-slot" ref={areaSlot.setFamily} />
       <div className="area-slot" ref={areaSlot.set} />

@@ -99,7 +99,7 @@
 .shell:not([data-phone]) .tabbar .tab.active { background: var(--selected); box-shadow: none; }
 .shell:not([data-phone]) .settings-page { max-width: 50rem; }
 .shell:not([data-phone]) .settings-section .settings-row { min-height: var(--control-lg); }
-.shell:not([data-phone]) .chat-page .chat-head { padding-inline: var(--space-4); min-height: var(--control-lg); }
+.shell:not([data-phone]) .chat-page .chat-head { padding-inline: var(--space-2) var(--space-4); min-height: var(--topbar-height); border-bottom: 1px solid transparent; }
 .shell:not([data-phone]) .chat-page .chat-scroll[aria-label="Chat settings"] {
   width: min(100%,50rem);
   margin-inline: auto;

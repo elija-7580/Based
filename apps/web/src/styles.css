@@ -142,12 +142,15 @@ input::placeholder { color: var(--muted); }
 .area-column { --nav-row: var(--control-md); flex: none; box-sizing: border-box; width: calc(var(--sidebar-width) - var(--space-5)); height: 100%; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-3) var(--space-2); overflow-y: auto; background: var(--bg); border-inline-end: 1px solid var(--line); }
 .area-column[hidden], :root[data-sidebar] .area-column { display: none; }
 @media (max-width: 69.99rem) { .area-column { display: none; } }
-[data-shell="desktop"]:not([data-fullscreen]) .area-column { padding-top: calc(var(--space-7) + var(--space-3)); }
+.area-column { padding-top: 0; }
+.area-column-head { position: sticky; top: 0; z-index: 1; flex: none; display: flex; align-items: center; height: var(--topbar-height); margin-block-end: calc(-1 * var(--space-3)); padding-inline: var(--space-3); background: var(--bg); font-size: var(--type-body-size); font-weight: var(--weight-heading); user-select: none; -webkit-user-select: none; cursor: default; }
+/* Zwischen den Orten eines Bereichs und seiner Sammlung (Chats, Ordner) eine Haarlinie, bündig mit dem Text. */
+.area-sub-slot:not(:empty) ~ .area-slot:not(:empty)::before { content: ""; display: block; height: 1px; margin: 0 var(--space-3) var(--space-3); background: var(--line); }
 .area-column .nav-row { height: var(--nav-row); padding-inline: var(--space-3); gap: var(--space-3); border-radius: var(--radius-md); }
 .area-slot:empty, .area-sub-slot:empty, .area-family-slot:empty { display: none; }
 .area-family-slot { flex: none; }
 /* Eine gefüllte Markierung je Spalte: Ist darunter ein Ort des Bereichs gewählt (All people, My Drive), bleibt seine Zeile nur fett. */
-.area-family-slot:has(~ .area-slot [aria-current="page"]) .nav-row[aria-current="page"]:not(:hover) { background: transparent; }
+:is(.area-family-slot, .area-sub-slot):has(~ .area-slot :is([aria-current="page"], [aria-current="true"])) .nav-row[aria-current="page"]:not(:hover) { background: transparent; }
 /* Reiter eines Bereichs über dem Inhalt, wenn seine Spalte fehlt (schmales Fenster, Leiste eingeklappt). */
 .area-strip { display: block; overflow-x: auto; overflow-y: hidden; margin-bottom: var(--space-4); }
 /* Formular in der Seitenleiste (Teamspace): bündig mit den Abschnittsnamen darunter. */
@@ -168,6 +171,8 @@ input::placeholder { color: var(--muted); }
 .nav-row[data-drop] { background: var(--accent-soft); color: var(--ink); }
 .nav-row:focus-visible { outline-offset: calc(-1 * var(--space-half, var(--marker-width))); }
 .nav-row-icon { width: var(--icon-md); flex: none; display: inline-flex; justify-content: center; color: var(--muted); }
+.nav-row-end { transition: transform var(--duration-fast) var(--ease-out); }
+.nav-row[aria-expanded="true"] > .nav-row-end { transform: rotate(180deg); }
 .nav-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-row-count { flex: none; color: var(--muted); font-size: var(--type-meta-size); font-variant-numeric: tabular-nums; }
 /* Griff am rechten Rand: ziehen ändert die Breite, Klick blendet aus (⌘\). */
@@ -849,7 +854,8 @@ html:not([data-phone]) {
 
 /* BSD-164: Tauri-Hülle „Based Next“ (data-shell="desktop", siehe desktop.ts). Die macOS-Titelleiste liegt im
    Overlay-Stil über der Seite: Platz für die Ampel-Knöpfe über der Seitenleiste, Zugflächen fürs Fenster. */
-[data-shell="desktop"]:not([data-fullscreen]) .sidebar { padding-top: var(--space-7); }
+/* Eine Fläche bis zum Fensterrand, die Knöpfe liegen darin (Elijá 26.12.2026: der Streifen darüber war eine andere Farbe). */
+[data-shell="desktop"]:not([data-fullscreen]) .sidebar { padding-top: var(--space-7); background: linear-gradient(to left, var(--line) 1px, var(--sidebar) 1px); }
 /* Vollbild: keine Ampel-Knöpfe, kein leerer Streifen über der Leiste (desktop.ts, trackFullscreen). */
 [data-shell="desktop"][data-fullscreen] .titlebar-drag-sidebar { height: 0; }
 .titlebar-drag { position: fixed; top: 0; left: 0; z-index: 30; -webkit-user-select: none; user-select: none; }

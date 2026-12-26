@@ -4,20 +4,26 @@
 // Orte von Agents, Tasks und Calendar in der Spalte des Bereichs. Die Leiste füllt sie, nicht der Screen (Elijá 25.12.2026:
 // „wenn ich auf Chat drücke, wechselt die komplette Ansicht“): So stehen sie bei Chat, Coding, einem Lauf und Projects
 // an derselben Stelle weiter, auch solange der nächste Screen noch lädt.
-import { useMemo } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { needsUser, type AgentSnapshot } from "@based/brain";
 import { BasedNavRow } from "@based/ui/astryx";
 import { useNow } from "../home/hooks.js";
 import { Icon, type IconName } from "../icons.js";
 import { isIssue, openIssues } from "../tasks/issues.js";
 import { agentRows, openRunCount, squadRows } from "../team/model.js";
-import { TABS, type Tab } from "../team/tabs.js";
+import { MORE_TABS, TABS, type Tab } from "../team/tabs.js";
 import { AreaFamily, AreaSidebar } from "./areaSidebar.js";
 import type { Route } from "./router.js";
+import { teamMoreOpen } from "./storage.js";
 
 interface Props { snap: AgentSnapshot | undefined; route: Route; onNavigate: (r: Route) => void }
 
-export function TeamPlaces({ snap, route, onNavigate }: Props) {
+/**
+ * Orte von Agents (Elijá 26.12.2026: „die Dinge sind nicht so nice vom Aufbau her“): oben Chat, dann was man täglich
+ * braucht; Plans, Analytics und Runtimes hinter „More“. Offen bleibt „More“, wie man es verlassen hat, und immer, solange
+ * man an einem dieser Orte ist. In Chat, Coding und jedem Reiter stehen die Zeilen gleich.
+ */
+export function TeamPlaces({ snap, route, onNavigate, lead, rest }: Props & { /** Chat, über den Reitern. */ lead?: ReactNode; /** Coding, hinter „More“. */ rest?: ReactNode }) {
   const now = useNow(60_000);
   const counts = useMemo<Partial<Record<Tab, number>>>(() => (snap ? {
     agents: agentRows(snap, now).length,
@@ -27,11 +33,20 @@ export function TeamPlaces({ snap, route, onNavigate }: Props) {
     runs: openRunCount(snap),
   } : {}), [snap, now]);
   const current = route.name === "agent" ? "runs" : route.name !== "team" ? undefined : route.plan ? "plans" : TABS.find((t) => t.id === route.tab)?.id ?? "agents";
+  const [wanted, setWanted] = useState(teamMoreOpen.get);
+  const inside = (!!current && MORE_TABS.includes(current)) || route.name === "coding";
+  const open = wanted || inside;
+  const row = (t: (typeof TABS)[number]) => (
+    <BasedNavRow key={t.id} label={t.label} current={current === t.id} onClick={() => onNavigate(t.id === "agents" ? { name: "team" } : { name: "team", tab: t.id })} testID={`team-tab-${t.id}`}
+      {...(counts[t.id] !== undefined ? { count: counts[t.id]! } : {})} />
+  );
   return (
-    <AreaSidebar label="Agents" sub={TABS.map((t) => (
-      <BasedNavRow key={t.id} label={t.label} current={current === t.id} onClick={() => onNavigate(t.id === "agents" ? { name: "team" } : { name: "team", tab: t.id })} testID={`team-tab-${t.id}`}
-        {...(counts[t.id] !== undefined ? { count: counts[t.id]! } : {})} />
-    ))} />
+    <AreaSidebar label="Agents" sub={<>
+      {lead}
+      {TABS.filter((t) => !MORE_TABS.includes(t.id)).map(row)}
+      {inside ? null : <BasedNavRow label={open ? "Less" : "More"} expanded={open} end={<Icon name="chevron" size={16} />} onClick={() => { teamMoreOpen.set(!open); setWanted(!open); }} testID="team-more" />}
+      {open ? <>{TABS.filter((t) => MORE_TABS.includes(t.id)).map(row)}{rest}</> : null}
+    </>} />
   );
 }
 

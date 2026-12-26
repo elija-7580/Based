@@ -473,3 +473,9 @@ export const homeVisit = {
   },
   record(now: number) { write("based.homeVisit", now); },
 };
+
+/** Agents in der Spalte des Bereichs: steht „More“ (Plans, Analytics, Runtimes) offen? */
+export const teamMoreOpen = {
+  get: (): boolean => read<unknown>("based.team.more", false) === true,
+  set: (on: boolean) => write("based.team.more", on || undefined),
+};
