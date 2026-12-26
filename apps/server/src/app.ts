@@ -753,9 +753,11 @@ export function createApp(opts: AppOptions): App {
   const work = new PasswordWork();
   const otherAccounts = registerMembers(router, { work, members, account, devices, share, audit, manage: mainOnly, ...clock, second,
     extra: (id) => { const c = company.of(id); return { twoFactor: twoFactor.enabled(id), companySignIn: c !== undefined, companyOnly: c?.only === true }; },
-    onRemoved: (id) => { twoFactor.remove(id); company.block(id); },
+    // Wer selbst geht, darf über die Firma wiederkommen; wer entfernt wurde, nur mit einer neuen Einladung.
+    onRemoved: (id, bySelf) => { twoFactor.remove(id); if (bySelf) company.disconnect(id); else company.block(id); },
     onPasswordSet: (id) => company.hasPassword(id) });
-  const { attempt, withPassword, signIn } = registerAccount(router, account, devices, work, opts.nowMillis, grants, otherAccounts, audit, second);
+  const { attempt, withPassword, signIn } = registerAccount(router, account, devices, work, opts.nowMillis, grants, otherAccounts, audit, second,
+    () => { twoFactor.remove(OWNER_ACCOUNT); company.disconnect(OWNER_ACCOUNT); });
   registerAgentPolicy(router, sync.agentPolicy, account, withPassword, audit);
   // Offene Sitzungen von Claude Code und Codex liefen noch mit den alten Regeln: beenden, die nächste startet mit den neuen.
   sync.agentPolicy.onChange.add(() => opts.coding?.closeAll());

@@ -24,8 +24,8 @@ import { error, type Caller, type RouteResult, type Router } from "./router.js";
 
 /** Was protokolliert wird, nach Bereich. Namen sind Teil des Exports: nur ergänzen, nie umbenennen. */
 export const AUDIT_ACTIONS = {
-  sign_in: ["sign_in", "sign_in_failed", "sign_out", "account_created", "account_recovered", "account_reset", "password_changed", "recovery_codes_created", "server_token_access_changed", "two_factor_enabled", "two_factor_disabled", "company_sign_in_changed", "company_sign_in_removed", "company_sign_in_connected", "company_sign_in_disconnected"],
-  members: ["member_invited", "member_code_withdrawn", "member_joined", "member_role_changed", "member_reset_code_created", "member_password_reset", "member_removed", "member_two_factor_removed"],
+  sign_in: ["sign_in", "sign_in_failed", "sign_out", "account_created", "account_recovered", "account_reset", "account_deleted", "password_changed", "recovery_codes_created", "server_token_access_changed", "two_factor_enabled", "two_factor_disabled", "company_sign_in_changed", "company_sign_in_removed", "company_sign_in_connected", "company_sign_in_disconnected"],
+  members: ["member_invited", "member_code_withdrawn", "member_joined", "member_role_changed", "member_reset_code_created", "member_password_reset", "member_removed", "member_deleted_account", "member_two_factor_removed"],
   devices: ["device_added", "device_paired", "device_revoked", "app_added", "app_commands_changed", "app_revoked", "connection_added", "connection_changed", "connection_removed"],
   sharing: ["share_link_created", "share_link_changed", "share_link_revoked", "share_invite_accepted", "share_access_set", "share_access_removed", "booking_link_created", "booking_link_removed"],
   agents: ["agent_request_allowed", "agent_request_denied", "agent_request_closed", "agent_rules_changed"],

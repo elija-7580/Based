@@ -9,6 +9,7 @@ import { useSecondFactor } from "../../components/SecondFactor.js";
 import { passwordHint } from "../../shell/account.js";
 import { changeOwnPassword, isMemberSession, memberSelf, signOutMember } from "../../shell/members.js";
 import type { SyncConfig } from "../../worker/protocol.js";
+import { DeleteAccount } from "./DeleteAccount.js";
 import { sessionKey, SignOutFailed, useSignInSecurity } from "./SignInSecurity.js";
 
 /** Zeigt nichts, solange nicht feststeht, dass hier ein Konto angemeldet ist (Gäste über einen Link haben keines). */
@@ -41,6 +42,7 @@ function Menu({ server, login, onSignedOut, onReload }: { server: SyncConfig; lo
   const [password, setPassword] = useState("");
   const [repeat, setRepeat] = useState("");
   const [others, setOthers] = useState(true);
+  const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const open = (next: typeof step) => { setStep(next); setCurrent(""); setPassword(""); setRepeat(""); setOthers(true); setError(""); second.reset(); };
@@ -70,8 +72,11 @@ function Menu({ server, login, onSignedOut, onReload }: { server: SyncConfig; lo
       ]),
       {},
       { label: "Sign out", danger: true, onSelect: () => open("signout") },
+      // Ohne geladenes Konto fehlt die Adresse, mit der die Person bestätigt.
+      ...(login ? [{ label: "Delete account…", danger: true, onSelect: () => setDeleting(true) }] : []),
     ]} />
     {security.dialogs}
+    {deleting && login ? <DeleteAccount server={server} login={login} role="member" companyOnly={security.company?.only === true} onClose={() => setDeleting(false)} onDeleted={onSignedOut} /> : null}
     {step === "password" ? (
       <BasedDialog open form busy={busy} onClose={close} onSubmit={() => void save()} title="Change password" testID="account-dialog"
         actions={<>

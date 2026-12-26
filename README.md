@@ -59,19 +59,21 @@ Prices are not set yet.
   <a href="https://github.com/sponsors/elija-7580?frequency=one-time"><img alt="Give once" src="https://img.shields.io/badge/Give%20once-1F1F1D?style=for-the-badge"></a>
 </p>
 
-## What's in the beta, and what comes later
+## What works today, and what comes next
 
-**Now, in the Mac beta:** pages and the block editor with slash menu and ⌘K search, databases in table, board,
+**In the Mac beta for testers:** pages and the block editor with slash menu and ⌘K search, databases in table, board,
 timeline, calendar, list and gallery views, Notion import, Markdown export and a lossless archive, version history,
 backups to a folder on your Mac, and sync between your Macs through iCloud Drive (preview).
 
-**At release:** self-hosting with `based-server`, and apps for iPhone, iPad and the web, then Windows, Linux and Android.
-There is no Based Cloud at release: your data stays on your devices, or on a server you run.
+**In the development build, Based Next, also:** tasks and projects, calendar and mail, meeting notes, contacts and files.
+Agents that work inside your pages and mark every line they write, using the AI you already have, with a switch that
+turns AI off everywhere. New builds come out several times a day and can break.
 
-**After that, opt-in:** agents that work inside your pages and mark every line they write, using the AI you already have
-(ChatGPT login, Claude Code CLI or an API key), plus morning briefings, scheduled runs and MCP for every AI you use.
+**With your own server** ([`deploy/`](deploy/README.md)): sync between devices, sharing pages, accounts for other people,
+mail and calendar for every device, and agents that run while your computer is off.
 
-AI is off by default and the beta ships without it. Based is a complete workspace without a single model connected.
+**Next:** Based Notes for everyone, with tested versions of the Mac app and a ready-made server image, then the iPhone app.
+Windows, Linux and Android come later. There is no Based Cloud: your data stays on your devices, or on a server you run.
 
 ## Download
 

@@ -97,6 +97,18 @@ export async function signOutMember(server: SyncConfig): Promise<void> {
   }
 }
 
+/** Eigenes Konto löschen. `confirm`: die eigene Adresse, wenn es nur den Firmen-Login und kein Passwort gibt. */
+export async function deleteOwnAccount(server: SyncConfig, proof: { current: string } | { confirm: string }, secondFactor?: string): Promise<void> {
+  // Auch das beendet die Sitzung hier selbst, siehe signedOutHere.
+  leaving.add(server.token);
+  try {
+    await send<{ signedOut: number }>(server, "/members/v1/me/delete", { body: { ...proof, secondFactor } }, "Could not delete the account.");
+  } catch (e) {
+    leaving.delete(server.token);
+    throw e;
+  }
+}
+
 /** Einladung oder Zurücksetzen einlösen: die Person setzt ihr Passwort, dieses Gerät ist danach angemeldet. */
 export async function joinWithCode(url: string, code: string, password: string, request?: typeof fetch, secondFactor?: string): Promise<SyncConfig> {
   const r = await call(url, "/members/v1/join", { body: { code: code.trim(), password, device: thisDeviceName(), secondFactor }, ...(request ? { request } : {}) });

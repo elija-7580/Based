@@ -1,0 +1,199 @@
+# „Based Notes“ für alle (26.12.2026): eine Version für die Mac-App und das Server-Image, nur von Hand.
+# Actions → Release → Run workflow. Ohne „publish“ wird alles gebaut und geprüft, aber nichts geht hinaus; das Ergebnis
+# liegt 14 Tage als Artefakt am Lauf. Mit „publish“ entstehen:
+#   ghcr.io/elija-7580/based-server:<version>   Server-Image (amd64, arm64)
+#   Release stable-v<version>                   DMG, Update-Paket, Server-Paket (based-server-<version>.tar.gz)
+#   Release stable-latest                       latest.json für den Updater, DMG und Server-Paket unter festem Namen
+# Based Next (desktop.yml) baut weiter bei jedem Push auf main; die beiden Apps teilen sich nichts.
+# Ablauf und erste Einrichtung: docs/releases/README.md
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version: { description: "Version, z. B. 1.0.0 (wie oben in docs/releases/RELEASE_NOTES.md)", required: true, type: string }
+      commit: { description: "Commit auf main mit grünem Merge-Check, leer = neuester Stand", default: "", type: string }
+      publish: { description: "Veröffentlichen: geht an alle Nutzer und lässt sich nicht zurückholen", default: false, type: boolean }
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  V: ${{ inputs.version }}
+  IMAGE: ghcr.io/elija-7580/based-server
+
+jobs:
+  check:
+    name: Darf dieser Stand hinaus?
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          fetch-depth: 0
+          filter: blob:none
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: node ci/release-check.mjs --version "$V" --commit HEAD
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  mac:
+    name: Mac-App (DMG)
+    needs: check
+    runs-on: macos-15-intel # wie desktop.yml: auf Apple-Silicon-Rechnern bekamen Läufe oft keinen Platz
+    timeout-minutes: 75
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+      APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+      APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+      APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Rust (beide Mac-Architekturen)
+        id: rust
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          echo "version=$(rustc -V | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+      # Nur lesen: den Cache schreibt desktop.yml, gleicher Schlüssel.
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            apps/desktop/src-tauri/target
+          key: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-${{ hashFiles('apps/desktop/src-tauri/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-${{ runner.arch }}-${{ steps.rust.outputs.version }}-
+      - run: pnpm install --frozen-lockfile
+      - name: App bauen, signieren, notarisieren
+        run: |
+          rm -rf apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
+          bash apps/desktop/scripts/release-stable.sh build
+      - name: DMG und Update-Paket
+        run: bash apps/desktop/scripts/release-stable.sh dmg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: dist/
+          if-no-files-found: error
+          retention-days: 14
+
+  server:
+    name: Server-Image (${{ matrix.arch }})
+    needs: check
+    strategy:
+      matrix:
+        include:
+          - { arch: amd64, os: ubuntu-24.04 }
+          - { arch: arm64, os: ubuntu-24.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - name: Image bauen
+        run: bash deploy/build-image.sh "$V" "$IMAGE:$V"
+      - name: Image prüfen (Start, Sicherung, Zurückspielen, Update)
+        run: bash deploy/smoke-test.sh "$IMAGE:$V" "$V"
+      # Erst unter einem Namen je Architektur; die Version selbst entsteht im letzten Schritt aus beiden.
+      - name: Image ablegen
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag "$IMAGE:$V" "$IMAGE:$V-${{ matrix.arch }}"
+          docker push "$IMAGE:$V-${{ matrix.arch }}"
+
+  publish:
+    name: Veröffentlichen
+    needs: [check, mac, server]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHA: ${{ needs.check.outputs.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          sparse-checkout: |
+            /*
+            !/docs/design/screens/
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with: { name: mac, path: dist }
+      - name: Image unter der Version ablegen
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$V" "$IMAGE:$V-amd64" "$IMAGE:$V-arm64"
+      - name: Server-Paket
+        run: node deploy/release-bundle.mjs "$V" dist
+      - name: Release
+        run: |
+          {
+            node apps/desktop/scripts/beta-notes.mjs docs/releases/RELEASE_NOTES.md
+            echo
+            echo "**Mac:** open \`Based-Notes.dmg\` and drag Based Notes into Applications. macOS 13 or later, Apple silicon and Intel. Installed copies update themselves."
+            echo
+            echo "**Your own server:** \`based-server-$V.tar.gz\` holds everything you need, see \`README.md\` inside. Image: \`$IMAGE:$V\` (amd64, arm64)."
+            echo
+            echo "Source: this commit, AGPL-3.0-or-later. The image is built on Debian packages (among them ffmpeg, GPL); their source is on [snapshot.debian.org](https://snapshot.debian.org)."
+          } > notes.md
+          gh release create "stable-v$V" dist/Based-Notes.dmg dist/Based-Notes.app.tar.gz dist/Based-Notes.app.tar.gz.sig \
+            "dist/based-server-$V.tar.gz" "dist/based-server-$V.tar.gz.sha256" \
+            --target "$SHA" --title "Based Notes $V" --notes-file notes.md --latest
+      # Zuletzt latest.json: ab hier bieten installierte Kopien das Update an.
+      - name: Fester Kanal stable-latest
+        run: |
+          if ! gh release view stable-latest >/dev/null 2>&1; then
+            gh release create stable-latest --target "$SHA" --title "Based Notes (newest version)" --prerelease --latest=false \
+              --notes "Fixed links to the newest Based Notes. Versions and release notes: releases stable-v<version>."
+          fi
+          echo "$V" > dist/version.txt
+          gh release upload stable-latest dist/Based-Notes.dmg dist/version.txt --clobber
+          gh release upload stable-latest dist/latest.json --clobber
