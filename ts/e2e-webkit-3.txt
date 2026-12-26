@@ -1,61 +1,61 @@
-success 6e8024b80fb06d6fb3d38e5a727a11467967e8e8
-  ✓  284 [webkit] › e2e/welcome.spec.ts:216:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (6.4s)
-  ✓  282 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (11.0s)
-  ✓  285 [webkit] › e2e/welcome.spec.ts:251:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (7.9s)
-  ✓  287 [webkit] › e2e/welcome.spec.ts:290:1 › Vorlagen auch später über ⌘N: Journal (2.9s)
-  ✓  286 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (10.6s)
-  ✓  288 [webkit] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.9s)
-  ✓  290 [webkit] › e2e/welcome.spec.ts:327:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (5.4s)
-  ✓  289 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (10.4s)
-  ✓  291 [webkit] › e2e/welcome.spec.ts:356:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (7.0s)
-  ✓  293 [webkit] › e2e/welcome.spec.ts:406:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (4.0s)
-  ✓  292 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.9s)
-  ✓  294 [webkit] › e2e/welcome.spec.ts:424:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.5s)
-  -  296 [webkit] › e2e/welcome.spec.ts:446:1 › Einstieg: Bildschirmfotos
-  ✓  297 [webkit] › e2e/welcome.spec.ts:497:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.3s)
-  ✓  295 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (10.3s)
-  ✓  298 [webkit] › e2e/welcome.spec.ts:536:1 › choosing an existing workspace starts no worker before credentials are checked (3.2s)
-  ✓  300 [webkit] › e2e/welcome.spec.ts:563:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (6.7s)
-  ✓  299 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (10.7s)
-  -  302 [webkit] › e2e/voice.spec.ts:203:1 › Voice note survives the window closing before Stop
-  ✓  301 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (5.1s)
-  ✓  304 [webkit] › e2e/welcome.spec.ts:653:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (4.0s)
-  -  305 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
-  ✓  303 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (6.9s)
-  ✓  306 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.4s)
-  ✓  307 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (2.0s)
-  ✓  308 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.0s)
-  ✓  309 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.1s)
-  ✓  310 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (1.9s)
-  ✓  311 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (2.7s)
+success 6a48237ac06f68bbfb6f4b3d89867cf1760753df
+  ✓  296 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (10.5s)
+  ✓  298 [webkit] › e2e/welcome.spec.ts:305:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.9s)
+  ✓  300 [webkit] › e2e/welcome.spec.ts:327:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (4.1s)
+  ✓  299 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (8.7s)
+  ✓  301 [webkit] › e2e/welcome.spec.ts:356:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.6s)
+  ✓  303 [webkit] › e2e/welcome.spec.ts:406:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.5s)
+  ✓  304 [webkit] › e2e/welcome.spec.ts:424:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (2.3s)
+  -  305 [webkit] › e2e/welcome.spec.ts:446:1 › Einstieg: Bildschirmfotos
+  ✓  302 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (10.5s)
+  ✓  306 [webkit] › e2e/welcome.spec.ts:497:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.3s)
+  ✓  308 [webkit] › e2e/welcome.spec.ts:536:1 › choosing an existing workspace starts no worker before credentials are checked (2.4s)
+  ✓  307 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (10.0s)
+  ✓  309 [webkit] › e2e/welcome.spec.ts:563:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (5.9s)
+  ✓  311 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (3.7s)
+  ✓  310 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (9.8s)
+  -  313 [webkit] › e2e/voice.spec.ts:203:1 › Voice note survives the window closing before Stop
+  ✓  312 [webkit] › e2e/welcome.spec.ts:653:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.2s)
+  ✓  314 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.2s)
+  ✓  316 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (3.1s)
+  ✓  315 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (7.2s)
+  ✓  317 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.9s)
+  ✓  318 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (3.6s)
+  ✓  319 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (4.2s)
+  ✓  320 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (3.0s)
+  -  322 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  ✓  321 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.1s)
+  ✓  323 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.1s)
+  ✓  324 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (1.9s)
+  ✓  325 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (2.1s)
 
 
-  1) [webkit] › e2e/page-work.spec.ts:182:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile 
+  1) [webkit] › e2e/assign-task.spec.ts:63:1 › Long task titles leave both link actions inside the run panel 
 
     Error: expect(locator).toBeVisible() failed
 
-    Locator: getByTestId('slash-menu')
+    Locator: getByTestId('connected').getByText('Compare the onboarding notes for the next design review and prepare a short summary of the remaining decisions', { exact: true })
     Expected: visible
     Timeout: 5000ms
     Error: element(s) not found
 
     Call log:
-      - Expect "toBeVisible" getByTestId('slash-menu') with timeout 5000ms
-      - waiting for getByTestId('slash-menu')
+      - Expect "toBeVisible" getByTestId('connected').getByText('Compare the onboarding notes for the next design review and prepare a short summary of the remaining decisions', { exact: true }) with timeout 5000ms
+      - waiting for getByTestId('connected').getByText('Compare the onboarding notes for the next design review and prepare a short summary of the remaining decisions', { exact: true })
 
 
-      187 |   await page.keyboard.type("Text vor der Auswahl /");
-      188 |   const menu = page.getByTestId("slash-menu");
-    > 189 |   await expect(menu).toBeVisible();
-          |                      ^
-      190 |   await page.evaluate(() => { (document.activeElement as HTMLElement).style.maxWidth = "10ch"; });
-      191 |   await expect.poll(() => menu.evaluate(el => {
-      192 |     const line = document.getSelection()?.getRangeAt(0).getBoundingClientRect();
-        at /home/runner/work/Based/Based/apps/web/e2e/page-work.spec.ts:189:22
+      70 |   await page.getByTestId("agents-preview").getByRole("button", { name: /^Open run/ }).click();
+      71 |   const connected = page.getByTestId("connected");
+    > 72 |   await expect(connected.getByText(title, { exact: true })).toBeVisible();
+         |                                                             ^
+      73 |   await expect(connected.getByRole("button", { name: "Link options" })).toBeVisible();
+      74 |   await expect(connected.getByRole("button", { name: /^Link…/ })).toBeVisible();
+      75 |   await connected.evaluate(el => el.scrollIntoView({ block: "center" }));
+        at /home/runner/work/Based/Based/apps/web/e2e/assign-task.spec.ts:72:61
 
-    Error Context: test-results/page-work-Menü-bleibt-auch-0e08f-m-Feld-aus-der-Schreibzeile-webkit/error-context.md
+    Error Context: test-results/assign-task-Long-task-titl-2730a-ctions-inside-the-run-panel-webkit/error-context.md
 
   1 flaky
-    [webkit] › e2e/page-work.spec.ts:182:1 › Menü bleibt auch beim Umbruch im Feld aus der Schreibzeile 
-  19 skipped
-  290 passed (15.0m)
+    [webkit] › e2e/assign-task.spec.ts:63:1 › Long task titles leave both link actions inside the run panel 
+  18 skipped
+  305 passed (14.6m)

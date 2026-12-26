@@ -1,61 +1,61 @@
-success 6e8024b80fb06d6fb3d38e5a727a11467967e8e8
-  ✓  346 [webkit] › e2e/polish.spec.ts:1114:1 › Tasks: leere Liste sagt „No tasks yet.“, nicht „pages“ (2.0s)
-  ✓  343 [webkit] › e2e/server-model.spec.ts:62:5 › chatgpt › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (8.5s)
-(node:33918) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  347 [webkit] › e2e/polish.spec.ts:1121:1 › Home: offene Aufgaben ohne Datum aus Tasks stehen unter „No date“; e hakt sie ab (3.9s)
-  ✓  349 [webkit] › e2e/polish.spec.ts:1143:1 › Tastatur: ? zeigt die Tastenkürzel; A in Agents weist ohne gewählten Agenten automatisch zu (4.4s)
-  ✓  348 [webkit] › e2e/server-model.spec.ts:62:5 › claude › Serverabo nach früherer Übernahme und Neustart ohne lokalen Schlüssel (7.5s)
-  ✓  350 [webkit] › e2e/polish.spec.ts:1159:1 › Agents in 900 × 600: der Name des Agenten bleibt lesbar (2.8s)
-  ✓  352 [webkit] › e2e/polish.spec.ts:1169:1 › Library zeigt ohne Filter Seiten und Datenbanken; Zeilen erst über den Typ-Filter (3.3s)
-  ✓  351 [webkit] › e2e/settings-region.spec.ts:12:1 › Wochenbeginn: Sonntag bzw. Montag als erste Kalenderspalte, bleibt nach dem Neuladen (5.6s)
-  ✓  353 [webkit] › e2e/polish.spec.ts:1183:1 › Tasks in 900 × 600: Ansichten bleiben einzeilig, „+“ steht daneben, die gewählte ist ganz sichtbar (2.0s)
-  ✓  354 [webkit] › e2e/settings-region.spec.ts:43:1 › Workspace-Name in Einstellungen → General (2.6s)
-  ✓  355 [webkit] › e2e/polish.spec.ts:1201:1 › Neue Eigenschaft: Menü schließt rechts mit dem „+“ ab und verdeckt es in 900 × 600 nicht (3.8s)
-  ✓  356 [webkit] › e2e/settings-region.spec.ts:55:1 › Workspace-Icon bleibt in Einstellungen → General gespeichert und lässt sich entfernen (BSD-205) (3.0s)
-  ✓  357 [webkit] › e2e/polish.spec.ts:1219:1 › Zeile per Maus öffnen: Fokus im Peek, ohne Titel gleich im Titel – Tippen löst keine App-Tasten aus (3.1s)
-  ✓  358 [webkit] › e2e/sidebar-multi.spec.ts:22:1 › ⇧-Klick wählt mehrere Seiten; Sammelaktionen Favorit und Papierkorb (4.0s)
-  ✓  359 [webkit] › e2e/polish.spec.ts:1235:1 › 900 × 600: Chat-Eingabe einzeilig mit Senden, Customers-Suche über die volle Breite, Drive bietet „Google Drive“ an (3.3s)
-  ✓  360 [webkit] › e2e/sidebar-multi.spec.ts:45:1 › Esc und normaler Klick heben die Auswahl auf (2.8s)
-  ✓  361 [webkit] › e2e/polish.spec.ts:1262:1 › Mac-Hülle, nur Icon-Leiste: die Seite beginnt unter der Zeile der Ampel (2.9s)
-  ✓  362 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (3.7s)
-  ✓  363 [webkit] › e2e/polish.spec.ts:1274:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (3.6s)
-  ✓  364 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (3.9s)
-  ✓  365 [webkit] › e2e/polish.spec.ts:1305:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (4.1s)
-  ✓  367 [webkit] › e2e/polish.spec.ts:1335:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (3.8s)
-  ✓  366 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (4.7s)
-  ✓  368 [webkit] › e2e/polish.spec.ts:1367:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (3.7s)
-  ✓  369 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (4.5s)
-  ✓  370 [webkit] › e2e/polish.spec.ts:1391:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (4.1s)
-  ✓  371 [webkit] › e2e/squad-builder.spec.ts:88:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (5.6s)
-  ✓  373 [webkit] › e2e/squad-builder.spec.ts:88:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (4.7s)
-  ✓  374 [webkit] › e2e/squad-builder.spec.ts:129:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (2.0s)
-  ✓  372 [webkit] › e2e/polish.spec.ts:1425:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (9.0s)
-  ✓  375 [webkit] › e2e/squad-builder.spec.ts:146:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (3.0s)
-  ✓  376 [webkit] › e2e/polish.spec.ts:1449:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (3.6s)
-  ✓  378 [webkit] › e2e/polish.spec.ts:1466:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.0s)
-  ✓  377 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (2.7s)
-  ✓  379 [webkit] › e2e/polish.spec.ts:1478:1 › Tasks: the switcher stays on a phone screen (2.1s)
-  ✓  381 [webkit] › e2e/polish.spec.ts:1491:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (6.3s)
-  ✓  380 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (8.6s)
-  ✓  382 [webkit] › e2e/today.spec.ts:19:1 › Eine Idee ohne Maus oder verlorene Zeichen speichern und aus Home öffnen (3.1s)
-  ✓  384 [webkit] › e2e/today.spec.ts:38:1 › Mail in der Arbeitsliste und ein vollständiger fälliger Eintrag bei 900 (3.5s)
-  ✓  385 [webkit] › e2e/today.spec.ts:88:1 › Zurückstellen überlebt Bereichswechsel und lässt Fälligkeit unverändert (2.7s)
-  ✓  383 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (9.8s)
-  ✓  386 [webkit] › e2e/today.spec.ts:113:1 › Modellhinweis auf Home folgt Anmeldung, offline und erneuter Verbindung (2.6s)
-  ✓  388 [webkit] › e2e/today.spec.ts:145:1 › Grund in der Zeile, erneuter Versuch aus der Auswahl mit R (3.5s)
-  ✓  389 [webkit] › e2e/today.spec.ts:177:1 › Gedrücktes E erledigt der Reihe nach, ein Undo holt die Folge zurück (2.2s)
-  ✓  387 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (9.4s)
-  ✓  390 [webkit] › e2e/today.spec.ts:192:1 › Mehrmals zurückstellen ohne zugänglichen Sitzungsspeicher (2.4s)
-  ✓  391 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (6.4s)
-  ✓  392 [webkit] › e2e/team.spec.ts:274:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (6.9s)
-  ✓  393 [webkit] › e2e/team.spec.ts:274:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.0s)
-  ✓  394 [webkit] › e2e/team.spec.ts:311:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.0s)
-  ✓  395 [webkit] › e2e/team.spec.ts:325:1 › Team: Agent mit festen Skills und Verbindungen (1.4s)
-  ✓  396 [webkit] › e2e/team.spec.ts:338:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.2s)
-  ✓  397 [webkit] › e2e/team.spec.ts:350:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (1.8s)
-  ✓  398 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (4.6s)
-  ✓  399 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (4.5s)
+failure 6a48237ac06f68bbfb6f4b3d89867cf1760753df
+  ✓  410 [webkit] › e2e/team.spec.ts:311:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.7s)
+{"t":"2026-12-26T00:15:10.506Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
+  ✓  411 [webkit] › e2e/verbindungen-abnahme.spec.ts:244:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (6.6s)
+  ✓  412 [webkit] › e2e/team.spec.ts:325:1 › Team: Agent mit festen Skills und Verbindungen (3.3s)
+  ✓  414 [webkit] › e2e/team.spec.ts:338:1 › Team: Runtimes zeigt, wo Agenten laufen können (3.0s)
+  ✓  413 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.4s)
+  ✓  415 [webkit] › e2e/team.spec.ts:350:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.8s)
+  ✓  416 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.7s)
+  ✓  417 [webkit] › e2e/team.spec.ts:369:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.6s)
 
-  29 skipped
-  370 passed (15.0m)
+
+  1) [webkit] › e2e/phone-chat.spec.ts:153:1 › Umbenennen, Anheften, Suchen und Löschen ────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "pinned"
+    Received: undefined
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      171 |   await back(page);
+      172 |   // Zurück steht wieder die ganze Liste, die Suche ist vorbei.
+    > 173 |   await expect.poll(async () => (await list(page))?.sections[0]?.id).toBe("pinned");
+          |                                                                      ^
+      174 |   await act(page, "list", "action", (await rows(page))[0]!.id, "delete");
+      175 |   await expect.poll(async () => (await list(page))!.empty?.title).toBe("No chats yet");
+      176 |   await expect(page.locator(".based-toast")).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-chat.spec.ts:173:70
+
+    Error Context: test-results/phone-chat-Umbenennen-Anheften-Suchen-und-Löschen-webkit/error-context.md
+
+    Retry #1 ───────────────────────────────────────────────────────────────────────────────────────
+
+    Error: expect(received).toBe(expected) // Object.is equality
+
+    Expected: "pinned"
+    Received: undefined
+
+    Call Log:
+    - Timeout 5000ms exceeded while waiting on the predicate
+
+      171 |   await back(page);
+      172 |   // Zurück steht wieder die ganze Liste, die Suche ist vorbei.
+    > 173 |   await expect.poll(async () => (await list(page))?.sections[0]?.id).toBe("pinned");
+          |                                                                      ^
+      174 |   await act(page, "list", "action", (await rows(page))[0]!.id, "delete");
+      175 |   await expect.poll(async () => (await list(page))!.empty?.title).toBe("No chats yet");
+      176 |   await expect(page.locator(".based-toast")).toBeVisible();
+        at /home/runner/work/Based/Based/apps/web/e2e/phone-chat.spec.ts:173:70
+
+    Error Context: test-results/phone-chat-Umbenennen-Anheften-Suchen-und-Löschen-webkit-retry1/error-context.md
+
+  1 failed
+    [webkit] › e2e/phone-chat.spec.ts:153:1 › Umbenennen, Anheften, Suchen und Löschen ─────────────
+  45 skipped
+  370 passed (21.1m)
+undefined
+/home/runner/work/Based/Based/apps/web:
+ ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command failed with exit code 1: playwright test --project=webkit --workers=2 --grep-invert @perf /e2e/polish\.spec\.ts$ /e2e/block-editor\.spec\.ts$ /e2e/phone-capture\.spec\.ts$ /e2e/kit-states\.spec\.ts$ /e2e/phone-lookup\.spec\.ts$ /e2e/team\.spec\.ts$ /e2e/editor-notion\.spec\.ts$ /e2e/marktplatz-abnahme\.spec\.ts$ /e2e/report\.spec\.ts$ /e2e/meeting\.spec\.ts$ /e2e/go-keys\.spec\.ts$ /e2e/home-start\.spec\.ts$ /e2e/fields-and-lists\.spec\.ts$ /e2e/idea-window\.spec\.ts$ /e2e/keyboard-everywhere\.spec\.ts$ /e2e/bulk-tasks\.spec\.ts$ /e2e/area-keys\.spec\.ts$ /e2e/members\.spec\.ts$ /e2e/provider-login\.spec\.ts$ /e2e/phone-today\.spec\.ts$ /e2e/chat-restart\.spec\.ts$ /e2e/phone-rows\.spec\.ts$ /e2e/squad-builder\.spec\.ts$ /e2e/graph-overview\.spec\.ts$ /e2e/chat-focus\.spec\.ts$ /e2e/image-block\.spec\.ts$ /e2e/ai-switch\.spec\.ts$ /e2e/chat-project\.spec\.ts$ /e2e/figures\.spec\.ts$ /e2e/phone-chat\.spec\.ts$ /e2e/phone-voice-server\.spec\.ts$ /e2e/tasks\.spec\.ts$ /e2e/verbindungen-abnahme\.spec\.ts$ /e2e/back-and-sidebar\.spec\.ts$ /e2e/editor-ai\.spec\.ts$ /e2e/graph-drag\.spec\.ts$ /e2e/mail-real\.spec\.ts$ /e2e/phone-gestures\.spec\.ts$ /e2e/accounts\.spec\.ts$ /e2e/calendar-editor\.spec\.ts$ /e2e/property-records\.spec\.ts$ /e2e/assignment-routing\.spec\.ts$ /e2e/runs-database\.spec\.ts$ /e2e/crm-native\.spec\.ts$ /e2e/agent-activity\.spec\.ts$ /e2e/chatgpt\.spec\.ts$ /e2e/people-database\.spec\.ts$ /e2e/database-edges\.spec\.ts$ /e2e/mail-followup\.spec\.ts$ /e2e/quick-commands\.spec\.ts$ /e2e/permissions\.spec\.ts$ /e2e/block-link\.spec\.ts$ /e2e/objects\.spec\.ts$ /e2e/appearance-baked\.spec\.ts$ /e2e/unlinked\.spec\.ts$ /e2e/anywhere\.spec\.ts$ /e2e/editor-embed\.spec\.ts$ /e2e/settings-billing\.spec\.ts$ /e2e/web-app\.spec\.ts$

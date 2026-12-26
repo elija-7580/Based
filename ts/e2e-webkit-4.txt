@@ -1,61 +1,61 @@
-success 6e8024b80fb06d6fb3d38e5a727a11467967e8e8
-  ✓  400 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (9.3s)
-  ✓  401 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.3s)
-  -  403 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  404 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  405 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  406 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  407 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  408 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  409 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  410 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  411 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  412 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  413 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  414 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  415 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  416 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  417 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  418 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  419 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  420 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  421 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  422 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  423 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  424 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  425 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  426 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  427 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  428 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  429 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  430 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  431 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  435 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  436 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  437 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  438 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  439 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  440 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  441 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  442 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  443 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  402 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (6.0s)
-  ✓  444 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (5.8s)
-  ✓  445 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (5.9s)
-  ✓  446 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (5.5s)
-  ✓  447 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.2s)
-  ✓  448 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (7.8s)
-  ✓  449 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (6.0s)
-  ✓  450 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (5.3s)
-  ✓  451 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (7.7s)
-  ✓  452 [webkit] › e2e/screen-review.spec.ts:194:1 › 11, 12: Woche zeigt sieben Tage, Runs rollt im schmalen Fenster nur nach unten (5.6s)
-  ✓  453 [webkit] › e2e/screen-review.spec.ts:210:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (5.4s)
-  ✓  454 [webkit] › e2e/screen-review.spec.ts:224:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (6.4s)
-  ✓  455 [webkit] › e2e/screen-review.spec.ts:248:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (7.7s)
-  ✓  456 [webkit] › e2e/screen-review.spec.ts:260:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (4.9s)
+success 6a48237ac06f68bbfb6f4b3d89867cf1760753df
+  ✓  369 [webkit] › e2e/startup-perf.spec.ts:132:1 › Tippen zeichnet nur das eigene Textfeld neu (4.4s)
+  ✓  370 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (light): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (3.6s)
+  ✓  372 [webkit] › e2e/split.spec.ts:99:3 › Geteilte Ansicht in drei Größen (dark): nichts ragt hinaus; im kleinen Fenster weicht die Seitenleiste (4.6s)
+  ✓  373 [webkit] › e2e/split.spec.ts:122:1 › Library in der halben Fläche: der Name bekommt den Platz, Art und Ort fallen weg (2.6s)
+  ✓  371 [webkit] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (10.7s)
+  ✓  374 [webkit] › e2e/split.spec.ts:141:1 › Geteilt: Tasten eines Bereichs wirken nur in der aktiven Hälfte (3.1s)
+  ✓  376 [webkit] › e2e/split.spec.ts:160:1 › drag Tasks beside Home, resize, close and pair the existing tabs again (4.4s)
+  ✓  375 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (8.0s)
+  ✓  377 [webkit] › e2e/split.spec.ts:185:1 › Split view menu opens Tasks next to a page (2.9s)
+  ✓  379 [webkit] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (2.8s)
+  ✓  380 [webkit] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (3.8s)
+  ✓  378 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (7.0s)
+  ✓  382 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.3s)
+  ✓  383 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.4s)
+  ✓  384 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.7s)
+  ✓  381 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (7.3s)
+  ✓  385 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (6.0s)
+  ✓  386 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (7.5s)
+  ✓  387 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.4s)
+  ✓  388 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (5.1s)
+  ✓  389 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (4.0s)
+  ✘  390 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (1.0m)
+  ✓  391 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (retry #1) (9.3s)
+  ✓  392 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (4.7s)
+  ✓  393 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (4.4s)
+  ✓  394 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (6.3s)
+  ✓  395 [webkit] › e2e/screen-review.spec.ts:194:1 › 11, 12: Woche zeigt sieben Tage, Runs rollt im schmalen Fenster nur nach unten (4.4s)
+  ✓  396 [webkit] › e2e/screen-review.spec.ts:210:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (4.6s)
+  ✓  397 [webkit] › e2e/screen-review.spec.ts:224:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (5.4s)
+  ✓  398 [webkit] › e2e/screen-review.spec.ts:248:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (5.9s)
+  ✓  399 [webkit] › e2e/screen-review.spec.ts:260:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (3.9s)
 
-  81 skipped
-  375 passed (20.4m)
+
+  1) [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: page.evaluate: Target page, context or browser has been closed
+
+       at full-workspace.ts:26
+
+      24 | /** Füllt den offenen Workspace: 60 Aufgaben, eine Datenbank mit 80 Zeilen, 12 Seiten mit offenen Kästchen, 16 Läufe mit Meldungen. */
+      25 | export async function fillWorkspace(page: Page): Promise<FullWorkspace> {
+    > 26 |   return page.evaluate(async (titles) => {
+         |               ^
+      27 |     const c = (globalThis as unknown as { __based: { client: Client } }).__based.client;
+      28 |     const now = Date.now() / 1000 - 978307200, day = 86400;
+      29 |     const name = (i: number) => titles[i % titles.length]! + (i >= titles.length ? " " + (Math.floor(i / titles.length) + 1) : "");
+        at fillWorkspace (/home/runner/work/Based/Based/apps/web/e2e/full-workspace.ts:26:15)
+        at open (/home/runner/work/Based/Based/apps/web/e2e/screen-review.spec.ts:21:10)
+        at /home/runner/work/Based/Based/apps/web/e2e/screen-review.spec.ts:124:3
+
+    Tearing down "page" exceeded the test timeout of 30000ms.
+
+    Error Context: test-results/screen-review-1-3-10-Freig-f5a66-e-und-Eingang-zählen-gleich-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich 
+  35 skipped
+  362 passed (16.6m)
