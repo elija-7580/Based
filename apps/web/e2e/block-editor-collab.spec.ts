@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // ADR 0016 (E7): Echtzeit-Text im neuen Block-Editor. Zwei Browser-Kontexte („Geräte“) am TS-based-server mit
-// „Real-time text (beta)“ und dem neuen Editor: Text erscheint live auf dem anderen Gerät (Dokument `text:<seite>`,
+// „Real-time text“ und dem neuen Editor: Text erscheint live auf dem anderen Gerät (Dokument `text:<seite>`,
 // ein Y.Text je Block), nichts doppelt, der Server schreibt die Records, und man sieht, wo der andere schreibt.
 
 const webPort = Number(process.env.BASED_E2E_PORT ?? 4173);
@@ -50,7 +50,7 @@ async function connect(page: Page, serverURL: string) {
   await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
   await page.getByTestId("settings-open-sync-advanced").click();
   const live = page.getByRole("switch", { name: /Real-time text/ });
-  await live.click();
+  // An, ohne dass jemand etwas einschaltet (Elijá, 26.12.2026)
   await expect(live).toBeChecked();
   // Einstellungen ersetzen die Leiste (15.12.2026): „Back“ bringt den Seitenbaum zurück.
   await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();

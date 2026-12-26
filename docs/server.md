@@ -186,8 +186,8 @@ Nachricht (Provider-Option `token`), unbekannte Seiten werden abgewiesen. Speich
 (`YDocStore.prepare`, Protokoll `ydocLoad`/`ydocSave`); fehlt er oder ist er kaputt, baut die `DocSession` ihn aus
 den Records neu – die Records bleiben die Quelle.
 
-**Web-Client an `/collab` (BSD-220 Teil 3):** Einstellung „Real-time text (beta)“ unter Sync & server (Standard aus,
-gespeichert neben URL und Token; das Token bleibt verschlüsselt und geht nur in die Hocuspocus-Auth-Nachricht).
+**Web-Client an `/collab` (BSD-220 Teil 3):** Einstellung „Real-time text“ unter Sync & server › Advanced (Standard an
+seit 26.12.2026; Ausschalten wird als `false` neben URL und Token gespeichert; das Token bleibt verschlüsselt und geht nur in die Hocuspocus-Auth-Nachricht).
 Gilt für Seiten, die danach geöffnet werden. Regeln (`packages/editor/src/yjs/collab.ts`, `CollabBinder`):
 
 - **Abstammung:** Ein gespeicherter Y-Stand mit `based.origin = "server"` wird sofort benutzt (auch offline) und
