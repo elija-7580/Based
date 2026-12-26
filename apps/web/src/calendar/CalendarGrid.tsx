@@ -12,6 +12,8 @@ import { firstVisibleMinute, atMinutes, clock, dayEntries, eventKey, minutes, ne
 
 /** So lange nach dem Anlegen gilt ein weiterer Klick als zweiter Teil eines Doppelklicks (ms). */
 const DOUBLE_CLICK=500;
+/** So weit darf die Hand dabei verrutschen; weiter weg beginnt eine neue Auswahl. */
+const SAME_SPOT=8;
 
 /** Steht eine Spalte neben der Woche, reicht der Tag: der Monat steht schon im Kopf. */
 const dayOnly = new Intl.DateTimeFormat("en-GB",{weekday:"short",day:"numeric"});
@@ -104,7 +106,7 @@ export function CalendarGrid(p:GridProps) {
   const today=startOfDay(now);
   const dragged=useRef<Drag | undefined>(undefined);
   const pointer=useRef("");
-  const made=useRef(-Infinity);
+  const made=useRef({at:-Infinity,x:0,y:0});
   const [selection,setSelection]=useState<Select>();
   const [over,setOver]=useState<{day:number;min?:number}>();
   // Ganztagszeile: mit der Maus über mehrere Tage ziehen legt einen mehrtägigen Termin an.
@@ -332,7 +334,7 @@ export function CalendarGrid(p:GridProps) {
       const finish=Math.max(item.startMs+15*60000,atMinutes(selection.to??selection.day,Math.min(1440,end)));
       if(item.endMs!==finish) p.move(item,item.startMs,finish);
     } else {
-      made.current=performance.now();
+      made.current={at:performance.now(),x:ev.clientX,y:ev.clientY};
       const at=span(selection), same=at.from===at.to;
       p.edit({defaultStart:at.from,defaultEnd:atMinutes(startOfDay(at.to),minutes(at.to)+(same&&start===end?60:15))});
     }
@@ -356,7 +358,10 @@ export function CalendarGrid(p:GridProps) {
   };
   // Der erste Klick öffnet das Formular daneben, dabei werden die Spalten schmaler. Der zweite Klick eines Doppelklicks
   // träfe dann einen anderen Tag und legte den Termin dort an.
-  const secondClick=(ev:PointerEvent|MouseEvent)=>{ if(performance.now()-made.current<DOUBLE_CLICK) { ev.preventDefault(); ev.stopPropagation(); } };
+  const secondClick=(ev:PointerEvent|MouseEvent)=>{
+    const m=made.current;
+    if(performance.now()-m.at<DOUBLE_CLICK && Math.hypot(ev.clientX-m.x,ev.clientY-m.y)<SAME_SPOT) { ev.preventDefault(); ev.stopPropagation(); }
+  };
   return <div ref={canvas} className="cal-scroll" aria-label="Time grid" data-count={days.length} onPointerDownCapture={secondClick} onClickCapture={ev=>{ if(ev.detail>1) secondClick(ev); }}>
     <div className="cal-layout" data-wide={!!zoneClock||undefined} data-days={days.length} data-many={days.length>7||undefined} data-low={p.zoom<0.75||undefined} style={{"--cal-columns":days.length,"--zoom":p.zoom} as CSSProperties}>
       <div className="cal-grid-head">
@@ -377,7 +382,7 @@ export function CalendarGrid(p:GridProps) {
             if(!whole || !ev.currentTarget.hasPointerCapture(ev.pointerId)) return;
             ev.currentTarget.releasePointerCapture(ev.pointerId);
             setWhole(undefined);
-            made.current=performance.now();
+            made.current={at:performance.now(),x:ev.clientX,y:ev.clientY};
             p.edit({defaultStart:Math.min(whole.from,whole.to),defaultEnd:nextDay(Math.max(whole.from,whole.to)),defaultAllDay:true});
           }} onPointerCancel={()=>setWhole(undefined)}
           onClick={ev=>{if(ev.target===ev.currentTarget && p.writable && pointer.current==="touch")p.edit({defaultStart:d,defaultEnd:nextDay(d),defaultAllDay:true});}}>
