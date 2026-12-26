@@ -498,7 +498,8 @@ export type Event =
   /** Eine Datenbank-Zeile oder Aufnahme hat sich geändert (auch nur ein Wert): Listen darüber laden neu. */
   | { type: "objects" }
   /** Änderungen an einer offenen Seite (für die Replik im Hauptthread). */
-  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[] }
+  /** `corrected`: gilt im Fenster auch gegen einen neueren Stempel, weil der Worker dessen Fassung nicht angenommen hat. */
+  | { type: "pageChanges"; pageID: string; upserts: WireRecord[]; deletions: RecordKeyString[]; corrected?: RecordKeyString[] }
   /** BSD-231: Fortschritt beim Laden eines lokalen Modells; `done` am Ende, `error` beim Scheitern/Abbruch. */
   | { type: "localModelProgress"; id: string; loaded: number; total: number; done?: boolean; error?: string }
   /**
