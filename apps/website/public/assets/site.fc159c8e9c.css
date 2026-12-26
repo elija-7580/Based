@@ -291,10 +291,12 @@ h1 .pen, h2 .pen, .num-n .pen { stroke-width: 1.1; } p .pen-strike, td .pen-stri
 .marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; fill: none; stroke: var(--pen); stroke-width: 2.7; stroke-linecap: round; stroke-linejoin: round; } .marks text { font: 400 29px var(--hand); fill: var(--pen); stroke-width: .75; }
 @media (max-width: 1260px) { .folder { margin-inline: 0; } .tabs { padding: 0 14px; } .leaf { padding: 20px 24px 24px; } .leaf-t { gap: 0 24px; } }
 @media (max-width: 960px) {
-  .tabs { margin-inline: -24px; padding: 0 24px; overflow-x: auto; scrollbar-width: none; } .tab { flex: 0 0 auto; padding: 0 16px; }
+  .tab { flex: 1 1 auto; padding: 0 6px; }
   .leaf { grid-template-columns: minmax(0, 1fr) 300px; grid-template-rows: auto; gap: 24px; } .leaf-t { display: flex; flex-direction: column; align-items: flex-start; padding: 0; } .leaf-t .ink { --u: .92px; margin: auto 0 -24px; } .leaf-p { align-self: start; border-radius: 24px; } .marks { display: none; }
 }
-@media (max-width: 620px) { .tabs { margin-inline: -16px; padding: 0 16px; } .leaf { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 0; padding: 12px 16px 16px; } .leaf-t .ink { display: none; } .leaf-p { width: 100%; max-width: 390px; justify-self: center; } }
+/* Am Handy zwei Reihen Reiter wie in einer Ablage: so sind alle sieben zu sehen, die hintere Reihe steckt hinter der vorderen. */
+@media (max-width: 620px) { .tabs { flex-wrap: wrap; gap: 0 4px; padding: 0 12px; } .tab { flex-basis: 21%; padding: 0 2px 10px; height: 54px; margin-bottom: -10px; } .tab:hover { height: 54px; margin-top: 8px; } .tab:has(:checked) { height: 60px; margin-top: 2px; } .tab:nth-of-type(n + 5) { flex-basis: 28%; padding-bottom: 0; height: 44px; margin-bottom: 0; z-index: 2; } .tab:nth-of-type(n + 5):has(:checked) { height: 50px; }
+  .leaf { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 0; padding: 12px 16px 16px; } .leaf-t .ink { display: none; } .leaf-p { width: 100%; max-width: 390px; justify-self: center; } }
 
 /* Der Vertrag */
 .con-w { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 7fr); gap: 40px 64px; align-items: start; padding: 96px 0 112px; } .con-i { position: sticky; top: 108px; } .con-i .ink { --u: 1.35px; margin-top: 40px; } .con-i h2 { font-size: clamp(27px, 3.35vw, 43px); line-height: 1.08; } .con-i > p { margin-top: 18px; font-size: 18px; color: var(--ink-2); }
