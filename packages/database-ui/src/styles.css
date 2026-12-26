@@ -609,7 +609,6 @@ textarea.dbui-input { padding: var(--space-1) var(--space-2); resize: vertical; 
   .dbui-root { --dbui-inset: var(--space-4); }
   .dbui-head { padding-top: var(--space-4); }
 }
-.dbui-col-spacer { flex: none; }
 
 /* BSD-8: Kalender (Monat, Woche) und Timeline. Höhen der Wochen, Spuren und Zeilen kommen als Inline-Stile aus den
    Layouts (der Virtualisierer rechnet in px); hier nur Flächen, Farben, Schrift. Einträge sind Karten auf der Fläche

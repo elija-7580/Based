@@ -7,6 +7,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import type { PaletteCommand } from "../components/NewPalette.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import type { Route } from "../shell/router.js";
+import { useTitle } from "../shell/shellState.js";
 import type { StoreClient } from "../worker/client.js";
 import { PHONE_ASK } from "./phoneEvents.js";
 
@@ -14,8 +15,8 @@ import { PHONE_ASK } from "./phoneEvents.js";
 const loadAsk = () => import("./PhoneAsk.js");
 const PhoneAsk = lazy(() => loadAsk().then((m) => ({ default: nativeScreens() ? m.NativeAsk : m.PhoneAsk })));
 
-export function PhoneAskSheet({ client, phone, ai, route, titles, create, onNavigate }: {
-  client: StoreClient; phone: boolean; ai: boolean; route: Route; titles: ReadonlyMap<string, string>; create: readonly PaletteCommand[] | undefined; onNavigate: (r: Route) => void;
+export function PhoneAskSheet({ client, phone, ai, route, create, onNavigate }: {
+  client: StoreClient; phone: boolean; ai: boolean; route: Route; create: readonly PaletteCommand[] | undefined; onNavigate: (r: Route) => void;
 }) {
   const [asking, setAsking] = useState<{ taskID?: string | undefined }>();
   // Ohne AI (auch auf beta) und am Rechner wird es nie geladen.
@@ -30,8 +31,9 @@ export function PhoneAskSheet({ client, phone, ai, route, titles, create, onNavi
     window.addEventListener(PHONE_ASK, ask);
     return () => window.removeEventListener(PHONE_ASK, ask);
   }, [phone]);
+  const title = useTitle(client, route.name === "page" ? route.id : undefined);
   if (!asking) return null;
-  const page = route.name === "page" ? { id: route.id, title: titles.get(route.id)?.trim() || "this page" } : undefined;
+  const page = route.name === "page" ? { id: route.id, title: title?.trim() || "this page" } : undefined;
   return <Suspense fallback={null}>
     <PhoneAsk key={asking.taskID ?? "new"} client={client} taskID={asking.taskID} page={page} create={create} onClose={() => setAsking(undefined)} onNavigate={onNavigate} />
   </Suspense>;

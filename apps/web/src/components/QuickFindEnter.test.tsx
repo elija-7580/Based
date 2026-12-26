@@ -11,17 +11,18 @@ import { QuickFind } from "./QuickFind.js";
 
 vi.mock("../shell/ai.js", async (load) => ({ ...(await load<object>()), aiSetting: { get: () => true, subscribe: () => () => undefined } }));
 
-const run = async (hits: unknown[]) => {
+const run = async (hits: unknown[], commands?: () => { id: string; label: string; keywords: string[] }[]) => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   Element.prototype.scrollIntoView = () => undefined;
   HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   HTMLDialogElement.prototype.close = function () { this.open = false; };
-  setDynamicCommands((q) => [{ id: `team.hand:${q}`, label: `Hand to the main agent: ${q}`, keywords: [] }]);
+  setDynamicCommands((q) => commands?.() ?? [{ id: `team.hand:${q}`, label: `Hand to the main agent: ${q}`, keywords: [] }]);
   let answer: (h: unknown) => void = () => undefined;
   const wait = new Promise((r) => { answer = r; });
-  const state = { ready: true, titles: new Map(), status: { state: "ready" } } as unknown as ShellState;
-  const client = new Proxy({}, { get: (_, k) => k === "getState" ? () => state : k === "subscribe" ? () => () => undefined : typeof k === "string" && /find|search/i.test(k) ? () => wait : async () => undefined }) as unknown as StoreClient;
+  let state = { ready: true, titles: new Map(), status: { state: "ready" } } as unknown as ShellState;
+  const heard = new Set<() => void>();
+  const client = new Proxy({}, { get: (_, k) => k === "getState" ? () => state : k === "subscribe" ? (f: () => void) => { heard.add(f); return () => { heard.delete(f); }; } : typeof k === "string" && /find|search/i.test(k) ? () => wait : async () => undefined }) as unknown as StoreClient;
   const onOpen = vi.fn(), onCommand = vi.fn();
   const host = document.body.appendChild(document.createElement("main"));
   const root = createRoot(host);
@@ -34,7 +35,8 @@ const run = async (hits: unknown[]) => {
   const enter = () => act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })); });
   await enter();
   await act(async () => { answer({ hits }); await new Promise((r) => setTimeout(r, 50)); });
-  return { onOpen, onCommand, enter, text: () => document.body.textContent, done: async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); } };
+  const change = (next: Partial<ShellState>) => act(async () => { state = { ...state, ...next }; for (const f of [...heard]) f(); });
+  return { onOpen, onCommand, enter, change, text: () => document.body.textContent, done: async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); } };
 };
 
 it("ohne Treffer bleibt der Auftrag stehen, bis man ihn selbst wählt", async () => {
@@ -50,5 +52,15 @@ it("ein gefundener Treffer öffnet sich wie bisher von selbst", async () => {
   const t = await run([{ pageID: "p1", title: "Prepare quarterly numbers", path: "", kind: "page" }]);
   expect(t.onOpen).toHaveBeenCalledWith("p1", undefined);
   expect(t.onCommand).not.toHaveBeenCalled();
+  await t.done();
+});
+
+it("ein neuer Stand der Agenten steht in der offenen Suche sofort unter den Befehlen", async () => {
+  let label = "Watch the first run";
+  const t = await run([], () => [{ id: "team.watch:r1", label, keywords: [] }]);
+  expect(t.text()).toContain("Watch the first run");
+  label = "Watch the second run";
+  await t.change({ agents: { runs: [] } as unknown as NonNullable<ShellState["agents"]> });
+  expect(t.text()).toContain("Watch the second run");
   await t.done();
 });

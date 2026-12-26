@@ -65,7 +65,7 @@
   .home-main { flex: 1 1 0; min-height: 9rem; }
   .home-side { flex: 0 1 auto; max-height: 60%; padding: var(--space-3); }
   .home[data-selected] .home-side { flex-basis: 60%; }
-  .home-idle > :is(.home-sentence, .home-brief), .home-dock-hint, .home-keys { display: none; }
+  .home-idle > :is(.home-sentence, .home-brief), .home-keys { display: none; }
   .home-notes-row { flex-wrap: nowrap; overflow: hidden; }
   .home-empty { padding-top: 0; }
 }
@@ -80,7 +80,6 @@
 /* BSD-599: Der Platzhalter bleibt einzeilig – umgebrochen lugte seine zweite Zeile unter der Leiste hervor. */
 .home-dock .composer-input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .home-dock .composer .popover { top: auto; bottom: calc(100% + var(--space-2)); }
-.home-dock-hint { text-align: center; margin: 0; }
 .home-cardslot { display: flex; flex-direction: column; }
 .home-cardslot:empty { display: none; }
 
@@ -158,14 +157,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .task-cardx, .task-cardx .phase { animation: none; }
-  .arc-card { transition: none; }
 }
-
-/* Legende am Bogen statt im Kopf: „Done“ links, „Planned“ rechts, „Running“ am inneren Ring; Zeit auf erledigten Karten. */
-.arc-caption { font-family: var(--font-ui, inherit); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); letter-spacing: var(--type-meta-tracking); color: var(--ink); }
-.arc-tick[data-end="done"] .arc-caption { margin-right: var(--space-2); }
-.arc-tick[data-end="planned"] .arc-caption { margin-left: var(--space-2); }
-.arc-time { margin-right: var(--space-2); }
 
 /* „Good morning“ (Elija 11.12.2026): Datum unter der Begrüßung, Suche neben „New page“ und die Zeile mit dem, was
    ansteht – links die Auswahlen (überfällig, heute, nächste Tage), rechts „fällig je Tag“ als sieben Balken. */

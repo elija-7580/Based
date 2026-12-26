@@ -12,6 +12,7 @@ import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
+import { drawEverything } from "@based/ui";
 import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
@@ -55,6 +56,7 @@ import { slots } from "../slots.js";
 import { stopTypedAhead, takeFreshPage, takeTypedAhead, editable } from "../shell/freshPage.js";
 import { typeInto } from "./typedRest.js";
 import { trashPages } from "../shell/pageUndo.js";
+import { LiveState, useShell, useTitle, useTitles } from "../shell/shellState.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import type { HistoryRestoreResult } from "../worker/protocol.js";
 
@@ -147,6 +149,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const on = (e: Event) => {
       const a = (e as CustomEvent<ShortcutAction>).detail;
       e.preventDefault();
+      drawEverything(); // gesucht wird im DOM: eine lange Seite, die eben aufgeht, muss dafür ganz dastehen
       // Sofort zeichnen: das Feld hat den Fokus, bevor die nächste Taste kommt.
       // BSD-421: ⌘F ein zweites Mal (Fokus im Suchfeld) schließt die Leiste wieder.
       const inBar = document.activeElement?.closest("[data-testid=find-bar]") != null;
@@ -245,11 +248,12 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   }, [client, pageID, parentID, parentDB, Properties, schemaAttempt]);
   const guest = isGuest();
   // Gast-Tab: verschwindet die offene Seite (der Besitzer hat sie gelöscht), bleibt ihr letzter Titel stehen.
-  const liveTitle = state.titles.get(pageID);
+  const liveTitle = useTitle(client, pageID);
   useEffect(() => { if (guest && page && liveTitle) noteGuestTitle(pageID, liveTitle); }, [guest, page, pageID, liveTitle]);
   const goneTitle = guest && store && !page ? guestKnownTitle(pageID) : undefined;
   const title = liveTitle ?? goneTitle ?? "";
   const outline = state.outline;
+  const storeLocked = useShell(client, (s) => s.status.state === "readonly");
   const trashed = page?.trashedAt !== undefined;
   // BSD-201: Seiten-Optionen (Icon, Schrift, Small text, Full width, Sperre) aus den Block-Props.
   const format = store && page ? pageFormat(store, pageID) : { font: "default" as const, smallText: false, fullWidth: false, locked: false };
@@ -261,7 +265,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const iconImageURL = useImageURL(iconImage);
   const [coverPicker, setCoverPicker] = useState(false);
   const iconFile = useRef<HTMLInputElement>(null);
-  const storeReadOnly = trashed || state.status.state === "readonly";
+  const storeReadOnly = trashed || storeLocked;
   // BSD-317: Seite aus dem Notion-Import, deren Inhalt noch nachgeladen wird – gesperrt, Öffnen zieht sie vor.
   const pendingImport = importPendingSource(page) !== undefined;
   useEffect(() => { if (pendingImport) hybridImport.prioritize(pageID); }, [pendingImport, pageID]);
@@ -291,8 +295,10 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     let live = true;
     void client.command<string[]>({ op: "pageAncestors", id: pageID }).then((c) => { if (live) setRowChain(c); }, () => undefined);
     return () => { live = false; };
-  }, [client, pageID, outsideOutline, state.titles]);
-  if (!node && rowChain) for (const id of rowChain) crumbs.push({ id, label: state.titles.get(id) ?? "Untitled" });
+    // Nur eine Zeile hängt an allen Titeln (eine neue Elternzeile meldet sich so); jede andere Seite bleibt beim Sync still.
+  }, [client, pageID, outsideOutline, outsideOutline && state.titles]);
+  const nameOf = (id: string) => client.getState().titles.get(id) ?? "Untitled";
+  if (!node && rowChain) for (const id of rowChain) crumbs.push({ id, label: nameOf(id) });
   if (node) {
     const chain: string[] = [];
     for (let p = node.parent, n = 0; p && n < 100; p = outline?.nodes[p]?.parent, n++) chain.unshift(p);
@@ -300,8 +306,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     // Elija 22.11.2026 (wie auf der Website „Private / Projects“): der Abschnitt steht immer im Pfad, auch wenn es nur einen gibt.
     // Ein Gast sieht keinen Abschnitt des Besitzers („Private /“): sein Pfad beginnt bei der geteilten Seite.
     if (section && !guest) crumbs.push({ label: section.name, section: sectionKey(section.id) });
-    for (const id of chain) crumbs.push({ id, label: state.titles.get(id) ?? "Untitled" });
+    for (const id of chain) crumbs.push({ id, label: nameOf(id) });
   }
+  useTitles(client, crumbs.map((c) => c.id));
 
   const [crumbMenu, setCrumbMenu] = useState<CrumbMenuState | undefined>();
   const toggleCrumb = (e: MouseEvent<HTMLElement>, m: Omit<CrumbMenuState, "top" | "left">) => {
@@ -354,7 +361,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
   const standing = (): PageStanding => {
     const now = store?.blocks.get(pageID);
-    return { trashed: now?.trashedAt !== undefined, forever: mayDeleteForever(), locked: !!now && !!store && pageFormat(store, pageID).locked, mayUnlock: state.status.state !== "readonly" && !guestReadOnly,
+    return { trashed: now?.trashedAt !== undefined, forever: mayDeleteForever(), locked: !!now && !!store && pageFormat(store, pageID).locked, mayUnlock: client.getState().status.state !== "readonly" && !guestReadOnly,
       importing: importPendingSource(now) !== undefined, shared: sharedNotice, ...(native && restored ? { restored: { copied: restored.copied } } : {}) };
   };
   const onNote = async (note: string, pressed: string) => {
@@ -484,7 +491,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             </span>
           ))}
         </>}>
-        <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : sharedNotice && state.status.state === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : sharedNotice && state.status.state === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[state.status.state]}</span>
+        <LiveState client={client}>{({ status: { state: sync } }) =>
+          <span className="spacer" data-testid="page-edited" title={sync === "synced" || sync === "local" ? "Saved" : sharedNotice && sync === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{sync === "synced" || sync === "local" ? (edited ?? "Saved") : sharedNotice && sync === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[sync]}</span>}</LiveState>
         {/* Eigene Gruppe: am Telefon eine Kapsel rechts oben (phone/console.css), am Rechner einfach die Knöpfe. */}
         <span className="page-tools">
         {board ? assign : null}
@@ -574,7 +582,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
             {/* Solange die Seite lädt, hält eine leere Zeile den Platz frei – sonst springt der Titel beim Öffnen.
                 Beim Gast auch, wenn er nur lesen darf: sein Titel steht dann dort, wo er mit „Can edit“ steht, statt
                 dicht unter der Kopfzeile, und springt nicht, wenn der Besitzer die Rolle ändert. */}
-            {(loading && state.status.state !== "readonly") || (guest && store && (!page || (readOnly && !icon && !iconImage))) ? <div className="page-icon-row" aria-hidden="true" /> : null}
+            {(loading && !storeLocked) || (guest && store && (!page || (readOnly && !icon && !iconImage))) ? <div className="page-icon-row" aria-hidden="true" /> : null}
             {icon || iconImage || (!readOnly && page) ? (
               <div className="page-icon-row">
                 {icon ? (
@@ -630,7 +638,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
                 {subpages ? <span>{subpages} {subpages === 1 ? "sub-page" : "sub-pages"}</span> : null}
               </div>
             ) : loading ? <div className="meta-line t-desc" aria-hidden="true">&nbsp;</div> : null}
-            <VoiceStatus data={voiceReceipt(state.agents, pageID)} onOpen={onOpenPage} />
+            <LiveState client={client}>{({ agents }) => <VoiceStatus data={voiceReceipt(agents, pageID)} onOpen={onOpenPage} />}</LiveState>
           </div>
           <div className="page-body" data-testid="page-content">{body}</div>
         </div>

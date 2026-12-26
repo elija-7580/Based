@@ -18,6 +18,7 @@ import { nativeListPage, type NativeListFrame } from "../mobile/NativeList.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { slots } from "../slots.js";
 import { AgentBadges } from "./AgentBadges.js";
+import { useSame } from "../shell/shellState.js";
 import type { PageReplica, ShellState, StoreClient } from "../worker/client.js";
 import { idleFocus } from "../shell/idleFocus.js";
 import { aiSetting } from "../shell/ai.js";
@@ -355,7 +356,9 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
     }
   }, [store, databaseID]);
   const ai = useSyncExternalStore(aiSetting.subscribe, aiSetting.get);
-  const people = useMemo(() => (ai && !readOnly && !isGuest() ? assignables(state.agents) : []), [ai, readOnly, state.agents]);
+  // Dieselbe Liste, solange Agenten und Squads gleich heißen: ein laufender Agent ändert den Stand jede Sekunde.
+  const named = useMemo(() => (ai && !readOnly && !isGuest() ? assignables(state.agents) : []), [ai, readOnly, state.agents]);
+  const people = useSame(named);
   // Derselbe Weg wie „Assign“ auf Home: ein Lauf an der Aufgabe, der Agent steht danach in ihrem Feld.
   const assign = useMemo(() => (people.length ? (rowID: string, at: HTMLElement) => showMenu(people.map((p) => ({
     label: p.name, ...(p.kind === "squad" ? { hint: "Squad" } : {}),
@@ -385,6 +388,12 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
     return () => window.removeEventListener("keydown", on, true);
   }, [store, databaseID, readOnly, paneActive, create, assign]);
 
+  // Die Ansicht zeichnet nur mit den Aufgaben neu, nicht mit jedem Schritt eines Agenten oder jeder Minute der Uhr.
+  const View = slots.DatabaseView, frame = nativeScreens() ? native : undefined;
+  const view = useMemo(() => (store && blockID && databaseID && View
+    ? <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} native={frame} />
+    : undefined), [View, store, blockID, databaseID, readOnly, scope, frame, revision]);
+
   if (failed) return <p className="t-desc" role="alert">Couldn't open your tasks: {failed}</p>;
   if (tracker === null) return <p className="t-desc">Tasks can't be set up in this workspace.</p>;
   if (tracker && trashedNow) {
@@ -395,13 +404,12 @@ export function TaskTracker({ client, state, onCount, onNav, scope, creating, on
       </div>
     );
   }
-  const View = slots.DatabaseView;
-  if (!store || !blockID || !databaseID || !View) return <div className="screen-loading" role="status" aria-label="Loading tasks" {...(native && nativeScreens() ? nativeListPage(native.page) : {})} />;
+  if (!view) return <div className="screen-loading" role="status" aria-label="Loading tasks" {...(native && nativeScreens() ? nativeListPage(native.page) : {})} />;
   return (
     <div className="page-body" data-testid="tasks-tracker" ref={body} data-letters="free">
       {createError ? <p role="alert" className="t-desc">Switch to an editable task view to create a task.</p> : null}
       {assignError ? <p role="alert" className="t-desc">{assignError}</p> : null}
-      <View createRowRef={createRow} store={store} blockID={blockID} databaseID={databaseID} readOnly={readOnly} onOpenPage={(id) => { location.hash = "page-" + id; }} asPage scope={scope} native={native} />
+      {view}
       <AgentBadges root={body} snap={state.agents} nowMs={now} onOpenRun={(id) => { location.hash = "agent-" + id; }} />
       {/* Die Tasten des Bereichs (keymap.ts, Stelle „Tasks“), sichtbar unter der Ansicht */}
       <AreaKeys testID="tasks-keys" hints={[{ keys: "J / K", label: "move" }, { keys: "Enter", label: "open or edit" }, { keys: ACTION_KEYS.edit, label: "rename" }, { keys: "S", label: "status" }, ...(assign ? [{ keys: ACTION_KEYS.assign, label: "assign" }] : []), { keys: ACTION_KEYS.done, label: "complete" }, { keys: ACTION_KEYS.select, label: "select" }, { keys: ACTION_KEYS.selectAll, label: "select all" }, { keys: ACTION_KEYS.create, label: "new task" }, { keys: ACTION_KEYS.search, label: "search" }, { keys: "1–9", label: "switch view" }]} />

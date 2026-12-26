@@ -19,7 +19,7 @@ import { formatCost, formatTokens, SERVER_RESTARTED, PAGE_URI, type ChatPart, ty
 import { createContext, memo, useSyncExternalStore, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { BasedButton, BasedApproval, BasedIconButton } from "@based/ui/astryx";
 import { showMenu } from "@based/ui/native";
-import { StatusCircle } from "@based/ui";
+import { StatusCircle, useSlices } from "@based/ui";
 import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLabel } from "./answerView.js";
 import { ChatRequests } from "./ChatRequests.js";
 import type { StoreClient } from "../worker/client.js";
@@ -438,8 +438,21 @@ function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageAction
   return { ...calls, actions, undo: steadyUndo };
 }
 
+/** Merkt sich, wo das Gespräch steht, und stellt es nach dem Einfügen darüber wieder dorthin. */
+function holdPlace(list: HTMLElement | null): (() => void) | undefined {
+  const message = list?.querySelector<HTMLElement>(".chat-user, .chat-answer");
+  let scroller = list?.parentElement;
+  while (scroller && !/auto|scroll/.test(getComputedStyle(scroller).overflowY)) scroller = scroller.parentElement;
+  if (!message || !scroller) return undefined;
+  const box = scroller, top = message.getBoundingClientRect().top;
+  return () => { if (message.isConnected) box.scrollTop += message.getBoundingClientRect().top - top; };
+}
+
+/** So viele Nachrichten stehen beim Öffnen im ersten Bild (die neuesten, mehr als ein Fenster voll). */
+const FIRST_MESSAGES = 8;
+
 const none = () => undefined;
-export function ChatMessages({ items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, client, onGrow, title = none }: {
+export function ChatMessages({ chat, items, running, reconnecting = false, resumable = false, approvals, onAnswer, onRetry, empty, undo, actions, client, onGrow, title = none }: {
   /** Unter der letzten Antwort steht jetzt mehr (nachgeladene Rückfragen). */
   onGrow?: (() => void) | undefined;
   /** Zeigt Rückfragen des Agenten mit ihren Knöpfen unter der Antwort; ohne: nur lesen. */
@@ -450,6 +463,8 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
   title?: ((id: string) => string | undefined) | undefined;
   /** „Undo“ an Agenten-Aktionen; ohne: kein Knopf (z. B. Coding-Sitzungen, die nicht in den Workspace schreiben). */
   undo?: ToolUndo | undefined;
+  /** Kennung eines Gesprächs, das am Ende aufgeht: Es wird von unten her gezeichnet. Ohne: alles auf einmal. */
+  chat?: string | undefined;
   items: readonly TranscriptItem[];
   running: boolean;
   /** Der Server ist mitten in der Antwort weg. */
@@ -478,12 +493,18 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
     return m;
   }, 0);
   const requests = client ? requestsByTurn(items) : [];
+  // Ein langes Gespräch steht zuerst mit den neuesten Nachrichten da; die älteren kommen gleich danach darüber dazu,
+  // ohne dass sich das Sichtbare bewegt (WebKit hält die Rollstelle nicht selbst).
+  const list = useRef<HTMLDivElement>(null);
+  // Ohne `chat` rollt niemand ans Ende (Gespräche der CLIs, Coding): die beginnen oben und stehen gleich ganz da.
+  const drawn = useSlices(items.length, { list: chat, first: FIRST_MESSAGES, whole: chat === undefined, hold: () => holdPlace(list.current) });
+  const from = Math.max(0, items.length - drawn);
   return (
     <BusyContext.Provider value={actions?.busy ?? false}>
     <StepTitles value={title}>
-    <ChatMessageList isStreaming={running} density="compact" emptyState={empty} align="top">
-      {items.map((item, i) => {
-        const end = i === items.length - 1;
+    <ChatMessageList ref={list} isStreaming={running || from > 0} density="compact" emptyState={empty} align="top">
+      {(from ? items.slice(from) : items).map((item, k) => {
+        const i = from + k, end = i === items.length - 1;
         if (item.kind === "user") return <UserTurn key={item.id} item={item} ordinal={ordinals[i]!} about={item.about?.key !== asked[i - 1]?.key} starting={running && end} actions={steady.actions} />;
         const active = running && !item.turn.done && end;
         return <AssistantTurn key={item.id} item={item} active={active} reconnecting={reconnecting && active} interrupted={resumable && !running && !item.turn.done && end} start={active ? lastPrompt?.at : undefined} last={i === lastAssistant && end}

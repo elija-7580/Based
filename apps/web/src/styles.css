@@ -198,7 +198,6 @@ input::placeholder { color: var(--muted); }
 /* Ausblenden-Knopf rechts in der Kopfzeile der Seitenleiste: ruhig, beim Überfahren der Leiste deutlicher */
 .sidebar-hide { margin-left: auto; flex: none; opacity: 0.55; transition: opacity var(--duration-fast) var(--ease-out); }
 .sidebar:hover .sidebar-hide, .sidebar-hide:focus-visible { opacity: 1; }
-.ws-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-heading); font-size: var(--type-ui-size); line-height: var(--type-ui-leading); color: var(--ink); user-select: none; }
 /* BSD-270: Kürzel nur beim langen Halten von ⌘ (data-show-keys am Wurzelelement, shell/keyHints.ts) */
 /* Tastenkappe (docs/design/elements.md): eine flache Kappe je Kürzel – Seitenleiste, Tabs, Menüs, Übersicht, ⌘-Anzeige. */
 .keycaps { display: inline-flex; align-items: center; gap: var(--space-1); flex: none; }
@@ -214,7 +213,7 @@ input::placeholder { color: var(--muted); }
 .key-badge.above { position: absolute; left: 50%; top: 0; transform: translate(-50%, -110%); }
 .tab .key-badge { margin-left: var(--space-1); }
 :root[data-show-keys] .tab:has(.key-badge) > .tab-close:not(:focus-visible) { display: none; }
-@media (prefers-reduced-motion: reduce) { :root[data-show-keys] :is(.key-badge, .nav-item .key) { animation: none; } }
+@media (prefers-reduced-motion: reduce) { :root[data-show-keys] .key-badge { animation: none; } }
 /* Tastatur: Fokusrahmen im Seitenbaum liegt innen – die Zeile darunter schnitt ihn sonst ab. */
 .tree :is(.tree-header-label, .tree-row, .tree-create):focus-visible { outline-offset: calc(var(--marker-width) * -1); border-radius: var(--radius-md); }
 /* Tastatur: Übersicht (⇧⌘/) und Kurzanzeige beim Halten von ⌘ – Inhalt aus shell/keymap.ts */
@@ -734,17 +733,8 @@ html:not([data-phone]) {
 .graph-canvas { flex: 999 1 520px; min-width: 0; position: relative; background: var(--surface-soft); }
 .graph-canvas svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .facts { display: grid; grid-template-columns: var(--space-8) 1fr; gap: var(--space-2) var(--space-3); }
-.bar-fill { display: block; height: 100%; background: var(--ink-2); border-radius: var(--radius-xs); }
 .edge { stroke: var(--line); stroke-width: 1; }
 .edge.sel { stroke: var(--ink-2); stroke-width: 1.5; }
-.node-project { fill: var(--ink); }
-.node-page { fill: var(--bg); stroke: var(--muted); stroke-width: 1.3; }
-.node-dot { fill: var(--line); }
-.node-agent { fill: var(--marker); stroke: var(--marker-strong); stroke-width: 1.3; }
-.node-selected { fill: var(--marker); stroke: var(--ink); stroke-width: 2.5; }
-.node-label { font-family: var(--font-ui); font-size: var(--type-meta-size); fill: var(--ink); }
-.node-label.minor { fill: var(--muted); }
-.node-label.strong { font-weight: var(--weight-heading); }
 
 /* Einstellungen */
 .settings { max-width: calc(var(--page-measure) - var(--space-8) - var(--space-5)); margin: 0 auto; display: flex; flex-direction: column; gap: var(--space-5); }
@@ -1190,6 +1180,10 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 }
 .main[data-dock="right"]::after { content: "Open on the right"; inset-inline: 51% var(--space-4); }
 
+/* Nicht vererbt: sonst rechnete jeder Schritt am Teiler (und jedes Öffnen der Vorschau im Eingang) beide Hälften ganz neu.
+   Die zwei Spalten holen sich den Wert ausdrücklich. */
+@property --pane-share { syntax: "*"; inherits: false; }
+.panes.split > .panel[data-pane], .inbox-panes > :is(.inbox-list, .inbox-preview) { --pane-share: inherit; }
 .panes.split > .panel[data-pane="left"] { flex-grow: var(--pane-share, 0.5); }
 .panes.split > .panel[data-pane="right"] { flex-grow: calc(1 - var(--pane-share, 0.5)); order: 2; }
 .panes.split > .pane-divider, .inbox-panes > .pane-divider {
@@ -1207,7 +1201,6 @@ main .panel:focus-visible, main .panel:focus { outline: none; }
 .calendar-tools { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 [data-testid="calendar-screen"] .trash-head { flex-wrap: wrap; row-gap: var(--space-2); }
 [data-testid="calendar-screen"] .trash-title { flex: 1 1 12rem; }
-[data-testid="calendar-screen"] .calendar-week { display: flex; align-items: center; }
 @media (max-width: 40rem) {
   [data-testid="calendar-screen"] .home-agenda-day { grid-template-columns: minmax(0, 1fr); gap: var(--space-1); }
   [data-testid="calendar-screen"] .home-agenda-row { flex-wrap: wrap; min-height: var(--control-lg); }
