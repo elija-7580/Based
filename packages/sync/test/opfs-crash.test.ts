@@ -154,6 +154,25 @@ describe("Browser-Speicher bei Stromausfall", () => {
     expect(interrupted).toBe(60);
   }, 60_000);
 
+  it("die vorige Sicherung geht erst, wenn die neue geschrieben ist", async () => {
+    for (const level of ["log", "warn", "error"] as const) vi.spyOn(console, level).mockImplementation(() => {});
+    const disk = new Disk();
+    install(disk);
+    const { db, p } = await boot(false);
+    p.write(records(1), [], new Map(), true);
+    expect(db.backup!(1)).toBe("/crash.sqlite.bak-v1");
+    disk.left = 0;
+    expect(() => db.backup!(2)).toThrow();
+    disk.off = false;
+    disk.left = Infinity;
+    const { openWasmDatabase } = await import("../src/drivers/wasm.js");
+    const old = await openWasmDatabase({ opfs: "crash.sqlite.bak-v1" });
+    expect(old.all("SELECT count(*) AS n FROM records")[0]).toEqual({ n: N });
+    old.close();
+    expect(db.backup!(2)).toBe("/crash.sqlite.bak-v2");
+    expect((await openWasmDatabase({ opfs: "crash.sqlite.bak-v1" })).all("SELECT count(*) AS n FROM sqlite_master")[0]).toEqual({ n: 0 });
+  });
+
   it("eine kleine Änderung wartet viermal auf die Platte, nicht sechsmal", async () => {
     const disk = new Disk();
     install(disk);

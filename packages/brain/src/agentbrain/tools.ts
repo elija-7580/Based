@@ -2,7 +2,7 @@
 // stehen im Prompt, die volle SKILL.md holt das Modell bei Bedarf), Seite mit Block-IDs lesen (zum Zitieren),
 // Suche nach Bedeutung, verwandte Seiten, Memories nachschlagen. Alle nur lesend. Dazu `combineToolHosts`, das
 // mehrere Werkzeug-Quellen zu einer macht (Workspace-Werkzeuge + diese).
-import { isPageLike, isTrashed, MarkdownExporter, titleOf, type Block, type JSONValue, type WorkspaceStore } from "@based/core";
+import { isPageLike, isTrashed, MarkdownExporter, Steps, titleOf, type Block, type JSONValue, type StepOptions, type WorkspaceStore } from "@based/core";
 import type { ToolHost, ToolResult } from "../engine.js";
 import type { ToolSpec } from "../messages.js";
 import { EmbeddingCache, relatedByMeaning, rerankByMeaning, type LocalSemanticIndex, type SemanticHit, type TextEmbedder } from "../semantic/index.js";
@@ -43,7 +43,9 @@ export class BrainTools {
   constructor(private readonly store: WorkspaceStore, private readonly brain: AgentBrain, private readonly semantic: () => LocalSemanticIndex,
     private readonly embedder?: () => Promise<TextEmbedder | undefined>,
     private readonly allowMemoryEmbeddings?: () => boolean,
-    openMemoryVectors?: MemoryVectorStore) {
+    openMemoryVectors?: MemoryVectorStore,
+    /** Suchen über alle Seiten laufen in Portionen (nur in den asynchronen Wegen). */
+    private readonly steps: StepOptions = {}) {
     this.memoryVectors = new MemoryVectors(store, brain, () => this.allowMemoryEmbeddings?.() === true, openMemoryVectors);
   }
 
@@ -53,12 +55,13 @@ export class BrainTools {
    */
   async relatedPages(pageID: string, limit = 5): Promise<SemanticHit[]> {
     const index = this.semantic();
-    const plain = () => index.related(pageID, limit).filter((h) => this.live(h.pageID));
+    const related = (n: number, minScore?: number) => new Steps(this.steps).run(index.relatedSteps(pageID, n, minScore)).then((hits) => hits.filter((h) => this.live(h.pageID)));
+    const plain = () => related(limit);
     if (!this.embedder) return plain();
     try {
       const embedder = await this.embedder();
       if (!embedder) return plain();
-      const candidates = index.related(pageID, Math.max(30, limit * 4), 0).filter((h) => this.live(h.pageID)).map((h) => ({ pageID: h.pageID, chunks: index.chunks(h.pageID) }));
+      const candidates = (await related(Math.max(30, limit * 4), 0)).map((h) => ({ pageID: h.pageID, chunks: index.chunks(h.pageID) }));
       if (this.vectors.model !== embedder.id) this.vectors = new EmbeddingCache(4000, embedder.id);
       return await relatedByMeaning(embedder, index.chunks(pageID), candidates, { limit, cache: this.vectors });
     } catch {
@@ -103,12 +106,13 @@ export class BrainTools {
     const limit = typeof a.limit === "number" ? Math.max(1, Math.floor(a.limit)) : 8;
     try {
       const embedder = await this.embedder();
-      if (!embedder) return this.call(name, input);
       const index = this.semantic();
-      const candidates = index.search(query, Math.max(40, limit * 4)).filter((h) => this.live(h.pageID)).map((h) => ({ pageID: h.pageID, chunks: index.chunks(h.pageID) }));
+      const found = async (n: number) => (await new Steps(this.steps).run(index.searchSteps(query, n))).filter((h) => this.live(h.pageID));
+      if (!embedder) return this.searchResult(await found(limit));
+      const candidates = (await found(Math.max(40, limit * 4))).map((h) => ({ pageID: h.pageID, chunks: index.chunks(h.pageID) }));
       if (this.vectors.model !== embedder.id) this.vectors = new EmbeddingCache(4000, embedder.id);
       const hits = await rerankByMeaning(embedder, query, candidates, { limit, cache: this.vectors });
-      return { text: hits.length ? hits.map((h) => `- ${titleOf(this.store, h.pageID)} (id: ${h.pageID}, score ${h.score.toFixed(2)})\n  ${h.snippet}`).join("\n") : "No pages found.", isError: false };
+      return this.searchResult(hits);
     } catch {
       return this.call(name, input);
     }
@@ -137,7 +141,7 @@ export class BrainTools {
         }
         case "semantic_search": {
           const hits = this.semantic().search(str("query"), num("limit", 8)).filter((h) => this.live(h.pageID));
-          return { text: hits.length ? hits.map((h) => `- ${titleOf(this.store, h.pageID)} (id: ${h.pageID}, score ${h.score.toFixed(2)})\n  ${h.snippet}`).join("\n") : "No pages found.", isError: false };
+          return this.searchResult(hits);
         }
         case "related_pages": {
           const hits = this.semantic().related(str("page_id"), num("limit", 5)).filter((h) => this.live(h.pageID));
@@ -149,6 +153,10 @@ export class BrainTools {
     } catch (e) {
       return { text: `Tool ${name} failed: ${e instanceof Error ? e.message : String(e)}`, isError: true };
     }
+  }
+
+  private searchResult(hits: readonly SemanticHit[]): ToolResult {
+    return { text: hits.length ? hits.map((h) => `- ${titleOf(this.store, h.pageID)} (id: ${h.pageID}, score ${h.score.toFixed(2)})\n  ${h.snippet}`).join("\n") : "No pages found.", isError: false };
   }
 
   private memoryMatches(query: string) {

@@ -46,7 +46,8 @@ async function newChat(page: Page, steps: unknown, delay = 0) {
 test("Ohne Gespräch: Liste, neues Gespräch, Frage und Antwort", async ({ page }) => {
   await openChats(page);
   expect((await list(page))!.empty).toMatchObject({ title: "No chats yet", button: "New chat" });
-  expect((await bars(page))!).toMatchObject({ screen: "list:chats", covered: false });
+  // Die Leisten kommen ein Bild nach der Liste (mobile/nativeBars.ts).
+  await expect.poll(() => bars(page)).toMatchObject({ screen: "list:chats", covered: false });
   expect((await bars(page))!.actions.map((a) => a.label)).toContain("New chat");
   await script(page, [{ text: "Lisbon is **sunny**.\n\n- Pack light\n- Bring sunscreen" }]);
   await press(page, "New chat");

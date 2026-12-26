@@ -292,7 +292,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       /** ⇧L: Farbe der Flagge wählen, am Knopf der Lesefläche, sonst an der Zeile. */
       flagColor: (at?: Element) => {
         const id = target(), many = picked(undefined), ids = many ?? (id ? [id] : []);
-        const rows = store.getState().threads.filter((t) => ids.includes(t.id)), one = rows.length === 1 ? rows[0] : undefined;
+        const st = store.getState(), rows = ids.flatMap((x) => st.threads.find((t) => t.id === x) ?? (st.open?.id === x ? st.open : [])), one = rows.length === 1 ? rows[0] : undefined;
         const anchor = at ?? document.querySelector("[data-testid=mail-flag]") ?? (id ? document.getElementById(rowID(id)) : null);
         if (anchor && ids.length) openFlagMenu(anchor, one?.flagColor, rows.some((t) => t.flagged), (color) => void store.setFlagColor(ids, color));
       },

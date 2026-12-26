@@ -75,6 +75,8 @@ export type MailImageMode = "auto" | "ask";
 const IMAGE_MODE_KEY = "based.mail.images";
 /** So viele Adressen nimmt der Server je Aufruf (`MAIL_IMAGE_COUNT`). */
 const IMAGE_BATCH = 40;
+/** So viele Nachrichten markiert der Server je Aufruf. */
+const FLAG_BATCH = 500;
 /** Zeichen aller `data:`-Adressen einer Unterhaltung zusammen (etwa 24 MiB Bilder). */
 const IMAGE_CHARS = 32 * 1024 * 1024;
 function readImageMode(): MailImageMode {
@@ -156,6 +158,7 @@ export const sendingAt = (s: Pick<MailState, "sending" | "sendingKey">, key: str
 const asideKey = (key: string, d: MailDraft) => key + "\n" + (d.uid ?? crypto.randomUUID());
 const asideOf = (drafts: MailState["drafts"], key: string) => Object.entries(drafts).filter(([k]) => k.startsWith(key + "\n"));
 export const PAGE_SIZE = 50;
+const STILL_SENDING = "Another message is still being sent. Try again in a moment.";
 const BACKOFF_MS = [1000, 2000, 5000, 15_000, 30_000, 60_000];
 const WAIT_SECONDS = 25;
 /** Wie lange es dauert, bis ein Entwurf noch einmal geschrieben wird, der nicht auf das Gerät kam. */
@@ -242,7 +245,7 @@ const defaultSleep = (ms: number, signal: AbortSignal) => new Promise<void>((res
 /** Ein laufendes Senden, Planen oder Sichern: was es beim Start vorfand. */
 interface Dispatch { key: string; draft: MailDraft; api: MailApi; /** Stand von `session` beim Start. */ session: number; /** Unter wem der Entwurf auf dem Gerät liegt. */ scope: string | undefined }
 
-interface Overlay { unread?: boolean; flagged?: boolean; flagColor?: MailFlagColor | undefined; removed?: boolean }
+interface Overlay { unread?: boolean; flagged?: boolean; flagColor?: MailFlagColor | undefined; removed?: boolean; /** Nachrichten, denen die Änderung gilt; eine gesendete daneben behält ihren Stand. */ ids?: readonly string[] }
 
 /** Farbe und Flagge gehören zusammen: ohne Flagge gibt es keine Farbe, ohne Angabe ist sie rot wie in Apple Mail. */
 const flagPatch = (o: Overlay) => (o.flagged === undefined ? {} : { flagged: o.flagged, flagColor: o.flagged ? o.flagColor ?? ("red" as const) : undefined });
@@ -554,7 +557,7 @@ export class MailStore {
       this.set({ availability: "loading", accounts: [], folders: [], threads: [], images: new Set(), fetched: new Map(), imageProxy: undefined, senders: [], saved: undefined, savedForm: undefined, preview: undefined,
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
-        composing: undefined, drafts: {}, sending: false, sendingKey: undefined, listLoading: false, loadingMore: false, sendError: undefined, toast: undefined, offline: false, error: undefined,
+        composing: undefined, drafts: {}, sending: false, sendingKey: undefined, listLoading: false, loadingMore: false, more: false, openError: undefined, sendError: undefined, toast: undefined, offline: false, error: undefined,
         deliveryIssues: undefined, retrying: undefined, searching: undefined, pending: 0 });
       void this.init(true);
     });
@@ -799,10 +802,12 @@ export class MailStore {
     } catch { /* die offene Unterhaltung bleibt, wie sie ist */ }
   }
 
-  private withOverlay(thread: MailThread, o = this.overlayOf(thread.id)): MailThread {
-    if (!o || (o.unread === undefined && o.flagged === undefined)) return thread;
-    const flags = { ...(o.unread !== undefined ? { unread: o.unread } : {}), ...flagPatch(o) };
-    return { ...thread, ...flags, messages: thread.messages.map((m) => ({ ...m, ...flags })) };
+  private withOverlay(thread: MailThread, changes: readonly Overlay[] = this.overlays.get(thread.id) ?? []): MailThread {
+    return changes.reduce((t, o) => {
+      if (o.unread === undefined && o.flagged === undefined) return t;
+      const flags = { ...(o.unread !== undefined ? { unread: o.unread } : {}), ...flagPatch(o) };
+      return { ...t, ...flags, messages: t.messages.map((m) => (!o.ids || o.ids.includes(m.id) ? { ...m, ...flags } : m)) };
+    }, thread);
   }
 
   /** `state.open` neu aus dem Stand des Servers und den laufenden Änderungen, wenn `id` gerade offen ist. */
@@ -1053,7 +1058,9 @@ export class MailStore {
     const save = api.saveSearch.bind(api);
     try { await api.deleteSearch(id); } catch (e) { if (session === this.session) this.toast(`“${old.name}” could not be deleted. ${message(e)}`, "error"); return; }
     if (session !== this.session) return;
-    let left = this.state.selection.view === savedView(id);
+    // Wer in ihrer Ansicht war, steht danach im Posteingang desselben Kontos (`select` behält es).
+    const inIt = () => (this.state.selection.view === savedView(id) ? { accountId: this.state.selection.accountId } : undefined);
+    let left = inIt();
     if (left) this.select({ view: "inbox" });
     await this.loadSaved();
     if (session !== this.session) return;
@@ -1063,11 +1070,11 @@ export class MailStore {
       if (session !== this.session) return;
       await this.loadSaved();
       // Zurück in ihre Ansicht nur, wer beim Löschen darin war und seither in der Liste des Posteingangs steht.
-      if (left && this.state.selection.view === "inbox" && !this.state.selection.q && !this.state.openId) this.select({ view: savedView(id) });
+      if (left && this.state.selection.view === "inbox" && this.state.selection.accountId === left.accountId && !this.state.selection.q && !this.state.openId) this.select({ view: savedView(id) });
     }, { redo: async () => {
       await api.deleteSearch!(id);
       if (session !== this.session) return;
-      left = this.state.selection.view === savedView(id);
+      left = inIt();
       if (left) this.select({ view: "inbox" });
       await this.loadSaved();
     } });
@@ -1091,13 +1098,13 @@ export class MailStore {
 
   /**
    * Eine Zeile geht gleich weg, der Zeiger auf `next`; `closes`: sie war offen. Antwort: beides wieder so hinstellen, wie
-   * es war, falls der Server ablehnt. Wer seither etwas geöffnet, geschlossen oder gewählt hat, bleibt, wo er ist.
+   * es war, falls der Server ablehnt. Wer seither etwas geöffnet, geschlossen, gewählt oder gesucht hat, bleibt, wo er ist.
    */
   private stepAway(closes: boolean, next: string | undefined): () => void {
     const { openId, open, preview, composing, cursor } = this.state, raw = this.openRaw;
-    const run = closes ? ++this.openRun : this.openRun;
+    const run = closes ? ++this.openRun : this.openRun, q = this.state.selection.q.trim();
     return () => {
-      if (run !== this.openRun) return;
+      if (run !== this.openRun || q !== this.state.selection.q.trim()) return;
       const back = !this.state.cursor || this.state.cursor === next ? { cursor } : {};
       if (!closes || !openId) { this.publishThreads(back); return; }
       // Sie lud noch: neu holen.
@@ -1333,14 +1340,14 @@ export class MailStore {
   private async optimistic(id: string, patch: Overlay, call: (api: MailApi, ids: string[]) => Promise<void>, failed: string, count?: UnreadChange, extra: Partial<MailState> = {}, ids = this.messageIds(id, !!(patch.unread || patch.flagged))): Promise<boolean> {
     const api = this.api, session = this.session;
     if (!api || !ids.length) return false;
-    const settle = this.patchOverlay(id, patch);
+    const settle = this.patchOverlay(id, { ...patch, ids });
     this.publishThreads({ open: this.reopened(id), ...(count ? this.bumpUnread(count) : {}), ...extra, pending: this.state.pending + 1 });
     try {
       await call(api, ids);
       if (session !== this.session) return true;
       // Der Server kennt die Änderung jetzt: den eigenen Stand angleichen, die Überlagerung fällt weg.
       this.serverThreads = this.serverThreads.flatMap((t) => (t.id !== id ? [t] : patch.removed ? [] : [{ ...t, ...patch, ...flagPatch(patch) }]));
-      if (this.openRaw?.id === id) this.openRaw = this.withOverlay(this.openRaw, patch);
+      if (this.openRaw?.id === id) this.openRaw = this.withOverlay(this.openRaw, [{ ...patch, ids }]);
       settle();
       this.publishThreads({ open: this.reopened(id), pending: this.state.pending - 1, ...this.dropUnmatched(id) });
       return true;
@@ -1420,7 +1427,7 @@ export class MailStore {
     if (!back) { failed = true; return false; }
     if (session !== this.session) return true;
     // Schon mit ⌘Z zurückgenommen: dann sagt „Moved back“, was gilt.
-    if (!taken) this.toast(done, "info", undo);
+    if (!taken && !this.overtaken(undo)) this.toast(done, "info", undo);
     void this.loadFolders();
     return true;
   }
@@ -1457,7 +1464,7 @@ export class MailStore {
     if (!backs.length) { failed = true; return 0; }
     if (session !== this.session) return backs.length;
     const left = ids.length - there - backs.length;
-    if (!taken) this.toast(partly(done(backs.length), left, "moved"), left > 0 ? "error" : "info", undo);
+    if (!taken && !this.overtaken(undo)) this.toast(partly(done(backs.length), left, "moved"), left > 0 ? "error" : "info", undo);
     void this.loadFolders();
     return backs.length;
   }
@@ -1497,7 +1504,9 @@ export class MailStore {
    */
   private async markMany(ids: readonly string[], flags: MarkFlags, said: (n: number) => string, failure: string): Promise<void> {
     const api = this.api, session = this.session, { unread, flagColor } = flags, flagged = flagColor ? true : flags.flagged, by = unread !== undefined ? "unread" : "flagged";
-    const rows = this.state.threads.filter((t) => ids.includes(t.id) && (unread !== undefined ? t.unread !== unread : t.flagged !== flagged || (!!flagColor && t.flagColor !== flagColor)));
+    // Auch die offene, die die Liste gerade nicht zeigt (über einen Link geöffnet, Suche geleert).
+    const { threads, open } = this.state, all = open && !threads.some((t) => t.id === open.id) ? [...threads, open] : threads;
+    const rows = all.filter((t) => ids.includes(t.id) && (unread !== undefined ? t.unread !== unread : t.flagged !== flagged || (!!flagColor && t.flagColor !== flagColor)));
     if (!api || !rows.length) return;
     const patch: Overlay = unread !== undefined ? { unread } : { flagged: !!flagged, ...(flagColor ? { flagColor } : {}) };
     const many = ids.length > 1;
@@ -1530,11 +1539,13 @@ export class MailStore {
         }
         return stays;
       }));
-      for (const [to, mail] of groups) await api.setFlags(mail, JSON.parse(to) as MarkFlags);
+      for (const [to, mail] of groups) for (let i = 0; i < mail.length; i += FLAG_BATCH) await api.setFlags(mail.slice(i, i + FLAG_BATCH), JSON.parse(to) as MarkFlags);
       return left.filter(Boolean).length;
     };
     const undo = this.offer(said(rows.length), async () => {
       taken = true;
+      // Der Server hat alle abgelehnt: das steht schon da, zurückzunehmen gibt es nichts.
+      if (!(await job).length) return;
       let left = 0;
       try { left = await shift(true); }
       catch (e) { if (session === this.session) { this.toast(`Could not undo. ${message(e)}`, "error"); await again(); } throw e; }
@@ -1551,6 +1562,10 @@ export class MailStore {
 
   /** Zählt jeden Schritt, der ⌘Z anbietet. */
   private offers = 0;
+  /** Der wievielte Schritt zu einem Rückweg gehört. */
+  private readonly stepOf = new WeakMap<() => Promise<void>, number>();
+  /** Steht schon der Hinweis eines späteren Schritts da? Dann bleibt er stehen, ⌘Z meint ja auch ihn. */
+  private overtaken(undo: () => Promise<void>) { return ((this.undoAction && this.stepOf.get(this.undoAction)) ?? 0) > (this.stepOf.get(undo) ?? 0); }
   private reloadAll() { return Promise.all([this.loadList(true), this.loadFolders(), this.loadAccounts()]); }
 
   /**
@@ -1564,7 +1579,9 @@ export class MailStore {
     if (this.state.toast?.undo) { this.undoAction = undefined; this.set({ toast: undefined }); }
     // ⇧⌘Z fragt nicht nach `valid`: auf einem anderen Server wiederholt sich nichts.
     const again = redo && (async () => { if (this.api !== api) throw new Error("The mail server changed."); await redo(); });
-    return offerUndo(undefined, undo, { label, redo: again, valid: () => this.api === api && (o.valid?.() ?? true) });
+    const back = offerUndo(undefined, undo, { label, redo: again, valid: () => this.api === api && (o.valid?.() ?? true) });
+    this.stepOf.set(back, this.offers);
+    return back;
   }
 
   /** Ist `view` (Rolle oder Pfad) in diesem Konto der Ordner mit dieser Rolle? */
@@ -1875,7 +1892,7 @@ export class MailStore {
   private begin(key: string, input: MailSendInput, sending: boolean): Dispatch | undefined {
     const api = this.api, draft = this.state.drafts[key];
     if (!api || !draft || sendingAt(this.state, key)) return undefined;
-    if (this.state.sending) { this.set({ sendError: "Another message is still being sent. Try again in a moment." }); return undefined; }
+    if (this.state.sending) { this.set({ sendError: STILL_SENDING }); return undefined; }
     const problem = !this.state.accounts.some((a) => a.id === draft.accountId) ? "The account for this message is no longer connected. Choose another one under From."
       : (sending && badAddress(draft)) || (sameEnvelope(draft, input) ? undefined : "The message changed in the meantime. Check the recipients and try again.");
     if (problem) { this.set({ sendError: problem }); return undefined; }
@@ -1892,19 +1909,22 @@ export class MailStore {
     return payload;
   }
 
+  /** Nichts geht mehr hinaus; wer an einer anderen Mail darauf wartete, kann jetzt senden. */
+  private idle(): Partial<MailState> { return { sending: false, sendingKey: undefined, ...(this.state.sendError === STILL_SENDING ? { sendError: undefined } : {}) }; }
+
   /** Der Server hat angenommen: dieser Entwurf ist erledigt, kein anderer. */
   private done(job: Dispatch) {
     this.retireSaved(job);
     if (job.session !== this.session) { void this.forget(job); return; }
     const mine = this.state.drafts[job.key]?.uid === job.draft.uid;
-    this.set({ sending: false, sendingKey: undefined, ...(mine ? { drafts: this.dropDraft(job.key), composing: this.state.composing === job.key ? undefined : this.state.composing } : {}) });
+    this.set({ ...this.idle(), ...(mine ? { drafts: this.dropDraft(job.key), composing: this.state.composing === job.key ? undefined : this.state.composing } : {}) });
   }
 
   /** Nicht bestätigt: der Entwurf bleibt. Ist sein Schreibfeld inzwischen zu, sagt es der Hinweis statt eines fremden Formulars. */
   private failed(job: Dispatch, why: string) {
     if (job.session !== this.session) { this.toast("A message on the previous server was not confirmed. " + why, "error"); return; }
     if (this.state.composing === job.key) { this.set({ sending: false, sendingKey: undefined, sendError: why }); return; }
-    this.set({ sending: false, sendingKey: undefined });
+    this.set(this.idle());
     this.toast(`“${job.draft.subject.trim() || "No subject"}” was not confirmed. ${why}`, "error");
   }
 
