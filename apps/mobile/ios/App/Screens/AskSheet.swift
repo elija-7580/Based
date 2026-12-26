@@ -180,7 +180,8 @@ struct AnswerView: View {
         }
         .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityIdentifier("native-answer")
+        // A group of its own: without it every piece takes this name, and a picture loses its own.
+        .accessibilityElement(children: .contain).accessibilityIdentifier("native-answer")
     }
 
     @ViewBuilder private func piece(_ group: [AskModel.Block]) -> some View {
