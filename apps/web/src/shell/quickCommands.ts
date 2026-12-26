@@ -32,6 +32,7 @@ const TAB_WORDS: Record<Exclude<Tab, "agents">, string> = {
   squads: "teams groups", routines: "automations schedules recurring triggers", analytics: "statistics usage cost charts",
   plans: "workflows graph steps", runtimes: "models limits subscription usage", runs: "history jobs activity log results",
   memory: "memories facts knowledge remembered",
+  skills: "abilities instructions SKILL.md import",
 };
 const PLACES: readonly Place[] = [
   ...TABS.flatMap(({ id, label }) => id === "agents" ? [] : [{ label, where: "Agents", icon: "agent" as const, route: { name: "team" as const, tab: id }, keywords: TAB_WORDS[id] }]),

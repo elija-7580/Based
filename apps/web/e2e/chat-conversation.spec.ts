@@ -137,6 +137,7 @@ test("Anheften über das Menü einer Zeile; Suche filtert", async ({ page }) => 
   const lists = panel(page).getByRole("list");
   await expect(lists.first()).toContainText("Groceries");
   await expect(lists.first()).not.toContainText("Taxes");
+  await panel(page).getByRole("button", { name: "Search chats", exact: true }).click();
   await panel(page).getByRole("searchbox", { name: "Search chats" }).fill("Taxes");
   await expect(lists).toHaveCount(1);
   await expect(lists).toContainText("Taxes");
