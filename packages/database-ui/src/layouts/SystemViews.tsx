@@ -7,11 +7,12 @@
 // ist, nie eine Angabe je Zeile. Gezeichnet wird das in apps/mobile/ios/App/Screens/View*.swift.
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  calendarDateProperty, completionOf, isCompleted, plainText, QueryEngine, setCompleted, watchDatabase,
+  calendarDateProperty, isCompleted, plainText, QueryEngine, setCompleted, watchDatabase,
   type Block, type Database, type DatabaseView, type QueryResult, type WorkspaceStore,
 } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
 import { DBContext, RowNoun, ShellSlots, useDatabaseContext, useDB, type DBContextValue } from "../context.js";
+import { checkable } from "../logic/appRows.js";
 import { chartData, describeChart, type SystemChart } from "../logic/chart.js";
 import { dueLabel } from "../logic/due.js";
 import { countConditions, scoped } from "../logic/filters.js";
@@ -85,15 +86,15 @@ const PHONE: Size = { width: 360, height: 480 };
 const nothing = () => undefined;
 
 /** Eine Zeile unter einem Diagramm, an einem Pin oder in einem Widget: der Name und was die Ansicht zuerst zeigt. */
-function brief(engine: QueryEngine, db: Database, view: DatabaseView, row: Block, date = cardProperties(view, db).find((p) => p.type === "date"), fields = 2): SystemRow {
-  const completion = completionOf(db), done = completion ? isCompleted(row, completion) : undefined, when = date && storedDate(row, date);
+function brief(engine: QueryEngine, db: Database, view: DatabaseView, row: Block, locked: boolean, date = cardProperties(view, db).find((p) => p.type === "date"), fields = 2): SystemRow {
+  const completion = checkable(engine.store, db), done = completion ? isCompleted(row, completion) : undefined, when = date && storedDate(row, date);
   const detail = cardProperties(view, db).filter((p) => !(p.id === date?.id && when) && !(completion && p.id === completion.property.id)).map((p) => fieldText(engine, db, row, p)).filter(Boolean).slice(0, fields).join(" · ");
   const icon = row.props?.icon, emoji = typeof icon === "string" ? icon : icon?.emoji;
-  return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when ? { due: completion ? dueLabel(when, date) : { ...dueLabel(when, date), tone: undefined } } : {}), ...(done === undefined ? {} : { done }), commands: [] };
+  return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when ? { due: completion ? dueLabel(when, date) : { ...dueLabel(when, date), tone: undefined } } : {}), ...(done === undefined ? {} : { done, ...(locked ? { fixed: true as const } : {}) }), commands: [] };
 }
 
 function check(store: WorkspaceStore, rowID: string, done: boolean) {
-  const db = store.databases.get(store.blocks.get(rowID)?.parent?.slice(2) ?? ""), completion = db && completionOf(db);
+  const db = store.databases.get(store.blocks.get(rowID)?.parent?.slice(2) ?? ""), completion = db && checkable(store, db);
   if (completion) setCompleted(store, rowID, completion, done);
 }
 
@@ -105,12 +106,12 @@ function useFrame(p: SystemViewProps, layout: SystemListProps["layout"], count: 
   return {
     noun, layout, views: p.views, onView: p.onView, tools: p.tools, entry: p.entry, groups: [], more: false, sortable: false, note: undefined, count, locked, searching: p.search !== "",
     ...(p.within ? { within: p.within } : {}),
-    onSearch: p.onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => check(store, id, done), onAdd: (title) => { addRow(null, { title }); }, onToggle: nothing, onMove: nothing, onMore: nothing, onCell: nothing,
+    onSearch: p.onSearch, onOpen: (id) => onOpenPage?.(id), onCheck: (id, done) => { if (!locked) check(store, id, done); }, onAdd: (title) => { addRow(null, { title }); }, onToggle: nothing, onMove: nothing, onMore: nothing, onCell: nothing,
   };
 }
 
 function ChartScreen(p: SystemViewProps): ReactNode {
-  const { engine, db, version } = useDB();
+  const { engine, db, locked, version } = useDB();
   const { renderSystemList } = useContext(ShellSlots);
   const result = useQuery(p.view, p.search);
   const frame = useFrame(p, "chart", result.rows.length);
@@ -125,7 +126,7 @@ function ChartScreen(p: SystemViewProps): ReactNode {
     ...frame, more: all.length > limit, onMore: () => setLimit((n) => n + PAGE),
     ...(blank ? { empty: p.search ? { title: "No results", text: `No ${frame.noun[0]} matches your search.` } : { title: "Nothing to show", text: "No data to chart." } } : {
       count: Math.max(1, frame.count),
-      chart: { ...chart, ...(point ? { picked: { id: point.key, title: `${point.label} · ${all.length === 1 ? "1 row" : `${all.length.toLocaleString("en-US")} rows`}`, rows: all.slice(0, limit).map((r) => brief(engine, db, p.view, r)) } } : {}),
+      chart: { ...chart, ...(point ? { picked: { id: point.key, title: `${point.label} · ${all.length === 1 ? "1 row" : `${all.length.toLocaleString("en-US")} rows`}`, rows: all.slice(0, limit).map((r) => brief(engine, db, p.view, r, locked)) } } : {}),
         onPick: (id) => { setLimit(PAGE); const { mark, ...rest } = p.place; p.onPlace(id === mark ? rest : { ...rest, mark: id }); } },
     }),
   }) ?? null;
@@ -149,7 +150,7 @@ function MapScreen(p: SystemViewProps): ReactNode {
   const go = (vp: Viewport, rest: Partial<SystemPlace> = {}) => p.onPlace({ ...p.place, ...rest, map: { vp, size: at.size, fit: { region: regionOf(vp, at.size), rev: at.fit.rev + 1 } } });
   const groups = useMemo(() => clustersIn(projected, at.vp, at.size), [projected, at]);
   const idOf = (c: (typeof groups)[number]) => (c.items.length === 1 ? "" : "c:") + c.items[0]!.row.id;
-  const row = useMemo(() => shown && brief(engine, db, p.view, shown.row, undefined, 4), [engine, db, p.view, shown, version]);
+  const row = useMemo(() => shown && brief(engine, db, p.view, shown.row, locked, undefined, 4), [engine, db, p.view, shown, locked, version]);
   const { pins: _, index: __, ...rest } = p.place;
   const map: SystemMap | undefined = prop && {
     fit: at.fit,
@@ -158,7 +159,7 @@ function MapScreen(p: SystemViewProps): ReactNode {
       return { id: idOf(c), lat, lon, title: one ? rowTitle(one.row) : `${c.items.length} ${frame.noun[1]} here`, ...(one ? {} : { count: c.items.length }), ...(shown && c.items.some((x) => x.row.id === shown.row.id) ? { on: true as const } : {}) };
     }),
     ...(shown && row ? { picked: { index, count: pins.length, row } } : {}),
-    none: { count: unlocated.length, rows: unlocated.slice(0, limit).map(({ row, label }) => { const { id, title, icon } = brief(engine, db, p.view, row); return { id, title, ...(icon ? { icon } : {}), ...(label ? { detail: label } : {}) }; }), more: unlocated.length > limit, add: !locked },
+    none: { count: unlocated.length, rows: unlocated.slice(0, limit).map(({ row, label }) => { const { id, title, icon } = brief(engine, db, p.view, row, locked); return { id, title, ...(icon ? { icon } : {}), ...(label ? { detail: label } : {}) }; }), more: unlocated.length > limit, add: !locked },
     onRegion: (region, size) => { const vp = viewportOf(region, size); if (vp) p.onPlace({ ...p.place, map: { vp, size, fit: at.fit } }); },
     onPin: (id) => {
       const hit = groups.find((c) => idOf(c) === id);
@@ -239,7 +240,7 @@ function nextUp(db: Database, view: DatabaseView, result: QueryResult, today = D
 }
 
 function DashboardScreen(p: SystemViewProps): ReactNode {
-  const { store, db, scope } = useDB();
+  const { store, db, scope, locked } = useDB();
   const { renderSystemList } = useContext(ShellSlots);
   const { engine, widgets, version } = useWidgets(p.view);
   const frame = useFrame(p, "dashboard", 1);
@@ -254,8 +255,8 @@ function DashboardScreen(p: SystemViewProps): ReactNode {
     }
     const date = view.type === "calendar" || view.type === "timeline" ? calendarDateProperty(from, view) : undefined, place = view.type === "map" ? mapProperty(from, view) : undefined;
     const rows = view.type === "map" ? mapRows(result.rows, place?.id).located.map((l) => l.row) : nextUp(from, view, result);
-    return { ...base, opens: true, count: result.rows.length, rows: rows.slice(0, EXTRACT).map((r) => brief(engine, from, view, r, date)), ...(rows.length ? {} : { note: result.rows.length ? place || view.type !== "map" ? "Nothing with a date or place yet." : "Add a Place property to show pages on a map." : "No pages yet." }) };
-  }), [engine, version, p.view, db, scope, store]);
+    return { ...base, opens: true, count: result.rows.length, rows: rows.slice(0, EXTRACT).map((r) => brief(engine, from, view, r, locked, date)), ...(rows.length ? {} : { note: result.rows.length ? place || view.type !== "map" ? "Nothing with a date or place yet." : "Add a Place property to show pages on a map." : "No pages yet." }) };
+  }), [engine, version, p.view, db, scope, store, locked]);
   const open = widgets.find((w) => w.id === p.place.widget);
   if (open?.view && open.db) {
     const { widget: _, ...inside } = p.place, title = open.view.name;

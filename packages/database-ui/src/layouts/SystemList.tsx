@@ -46,6 +46,8 @@ export interface SystemRow {
   id: string; title: string; icon?: string; detail?: string; due?: { text: string; tone: "late" | "today" | undefined };
   /** Gesetzt bei Aufgaben: das Kästchen vor dem Namen. */
   done?: boolean;
+  /** Den Stand sieht man, ändern lässt er sich hier nicht (gesperrt, Papierkorb, nur Lesen): ein Zeichen statt eines Kästchens. */
+  fixed?: true;
   /** Galerie: was oben auf der Karte steht. */
   cover?: { image: string } | { text: string } | { emoji: string } | { color: string };
   /** Zeitleiste: erster und letzter Tag (Tage seit 1970). */
@@ -184,9 +186,10 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
   const filtered = !!scoped(view, scope).filter?.items.length || !!view.groupBy;
 
   const check = (rowID: string, done: boolean, stay: boolean) => {
+    if (locked || !completion) return;
     // Abgehakt bleibt die Zeile stehen, auch wenn die Ansicht Erledigtes ausblendet (wie in der gezeichneten Liste).
     if (stay) engine.keep(scoped(view, scope), rowID);
-    setCompleted(store, rowID, completion!, done);
+    setCompleted(store, rowID, completion, done);
     if (done) undoable("Completed"); else setNote(undefined);
   };
 
@@ -221,7 +224,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     if (!locked) commands.push(...(appRows ? [] : [{ id: "duplicate", label: "Duplicate", run: () => { duplicateRow(store, row.id); } }]),
       { id: "delete", label: "Delete", danger: true, leaves: true, ...(completion ? {} : { edge: "trailing" as const }), run: () => { deleteRows(store, [row.id]); undoable("Deleted"); } });
     return { id: row.id, title: rowTitle(row), ...(emoji ? { icon: emoji } : {}), ...(detail ? { detail } : {}), ...(when && completion ? { due: dueLabel(when, date) } : {}), ...(span ? spanned(span) : {}),
-      ...(cover && Object.values(cover)[0] ? { cover: cover as NonNullable<SystemRow["cover"]> } : {}), ...(done === undefined ? {} : { done }),
+      ...(cover && Object.values(cover)[0] ? { cover: cover as NonNullable<SystemRow["cover"]> } : {}), ...(done === undefined ? {} : { done, ...(locked ? { fixed: true as const } : {}) }),
       ...(layout === "table" ? { cells: fields.map((p) => tableCell(engine, db, row, p, locked || isAppProperty(store, db, p.id))) } : {}), commands };
   };
 

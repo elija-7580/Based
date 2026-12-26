@@ -151,6 +151,8 @@ struct TableGrid<Tail: View>: View {
             Button { store.tap(.list, row) } label: {
                 HStack(spacing: 8) {
                     if let emoji = row.lead?.emoji { Text(emoji).accessibilityHidden(true) }
+                    // Locked: how it stands, nothing to tap.
+                    if let state = row.lead?.state { StateMark(state: state) }
                     Text(row.title).font(.body).lineLimit(2).multilineTextAlignment(.leading)
                         .strikethrough(row.lead?.on == true, color: Palette.quiet)
                         .foregroundStyle(row.lead?.on == true ? Palette.quiet : Color.primary)

@@ -44,11 +44,14 @@ function question(q: SystemQuestion): NativeQuestions["questions"][number] {
   return { ...base, items: [{ ...field, kind: "text", value: q.text ?? "", placeholder: HINT[q.type] ?? "Your answer", ...(keys ? { keys } : {}), ...(q.type === "text" ? { long: true as const } : {}) }] };
 }
 
+/** Das Kästchen einer Aufgabe, oder nur ihr Stand, wo er sich nicht ändern lässt. */
+export const checkLead = ({ done, fixed }: Pick<SystemRow, "done" | "fixed">): NativeLead => ({ ...(fixed ? { state: done ? "done" as const : "open" as const } : { check: true as const }), ...(done ? { on: true as const } : {}) });
+
 /** `closed`: Hier entsteht keine Zeile über das Feld der Liste. */
 export function nativeViews(list: SystemListProps, rows: ReturnType<typeof nativeRows>): { model: { chart?: NativeChart; map?: NativeMap; form?: NativeQuestions; dashboard?: NativeDashboard }; on: NativeHandlers; closed: boolean } {
   const { chart, map, form, dashboard } = list;
   const row = (r: SystemRow | SystemPlaceRow, actions: readonly (NativeAction & { run: () => void })[] = []): NativeRow => {
-    const { done, due } = r as SystemRow, lead: NativeLead | undefined = done === undefined ? r.icon ? { emoji: r.icon } : undefined : { check: true, ...(done ? { on: true as const } : {}) };
+    const { done, due } = r as SystemRow, lead: NativeLead | undefined = done === undefined ? r.icon ? { emoji: r.icon } : undefined : checkLead(r as SystemRow);
     return rows.row({ id: r.id, title: r.title, ...(r.detail ? { detail: r.detail } : {}), ...(lead ? { lead } : {}), ...(due ? { end: due.text, ...(done || !due.tone ? {} : { tone: due.tone === "late" ? "danger" as const : "needs" as const }) } : {}) }, () => list.onOpen(r.id), actions);
   };
   if (chart) {

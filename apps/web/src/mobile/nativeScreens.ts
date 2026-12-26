@@ -23,7 +23,7 @@ import { barsPort } from "./nativeBars.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was vor einer Zeile steht: Zeichen von iOS, Emoji der Seite, Anfangsbuchstabe, Stand oder ein Kreis zum Abhaken. */
-export type NativeLead = { symbol: string } | { emoji: string } | { letter: string; /** Arbeitet gerade. */ state?: CircleState } | { state: CircleState } | { /** Wie weit ein Projekt ist, 0 bis 1. */ part: number } | { check: true; on?: true };
+export type NativeLead = { symbol: string } | { emoji: string } | { letter: string; /** Arbeitet gerade. */ state?: CircleState } | { state: CircleState; /** Erledigt: durchgestrichen. */ on?: true } | { /** Wie weit ein Projekt ist, 0 bis 1. */ part: number } | { check: true; on?: true };
 /** Aktion einer Zeile. Mit `edge` liegt sie auch auf der Wischgeste, `leaves`: die Zeile verschwindet danach. */
 export interface NativeAction {
   id: string; label: string; symbol?: string; danger?: true; edge?: "leading" | "trailing"; leaves?: true;

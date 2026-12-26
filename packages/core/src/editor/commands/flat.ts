@@ -25,7 +25,7 @@ import { canNestUnder, isBoundary, isTextBlock as hasText, isToggle, liveChildre
 
 export const FLAT_OBJECT = "\uFFFC", FLAT_BREAK = "\u2028";
 
-export interface FlatLine { id: string; block: Block; depth: number; /** Erstes Zeichen in der Seite. */ start: number; /** Ohne das „\n“ dahinter. */ length: number }
+export interface FlatLine { id: string; block: Block; depth: number; /** Erstes Zeichen in der Seite. */ start: number; /** Ohne das „\n“ dahinter. */ length: number; /** Synchronisierte Kopien, durch die man diesen Block hier sieht, die äußerste zuerst: Er gehört ihrem Original, oft auf einer anderen Seite. */ via?: readonly string[] }
 export interface FlatEdit { from: number; to: number; insert: string; /** Entfernt „⌦“ statt „⌫“ den Umbruch. */ forward?: boolean; /** Zeichenformat des Getippten, wenn es ein anderes ist als das davor (Fett an, ohne Auswahl). */ marks?: Marks }
 
 /** Der Teil einer Besprechung, der auf der Seite offen ist. */
@@ -42,23 +42,27 @@ export function flatPage(store: WorkspaceStore, pageID: string, meetings?: FlatM
   // Jeder Block steht höchstens einmal da, auch wenn sein Original und eine Kopie davon auf derselben Seite liegen.
   const seen = new Set<string>();
   let start = 0;
-  const line = (block: Block, depth: number) => {
+  const line = (block: Block, depth: number, via?: readonly string[]) => {
     const length = isTextBlock(block) ? runsLength(runsOf(block.text)) : 1;
-    out.push({ id: block.id, block, depth, start, length });
+    out.push({ id: block.id, block, depth, start, length, ...(via ? { via } : {}) });
     start += length + 1;
   };
-  const walk = (ids: readonly string[], depth: number) => {
+  const walk = (ids: readonly string[], depth: number, via?: readonly string[]) => {
     for (const id of ids) {
       const block = store.blocks.get(id);
       if (!block || seen.has(id)) continue;
       seen.add(id);
-      if (block.type === "columnList" || block.type === "column") { walk(liveChildren(store, id), depth); continue; }
-      line(block, depth);
-      if (block.type !== "meeting" || !meetings) { walk(shownChildren(store, block, open), depth + 1); continue; }
+      if (block.type === "columnList" || block.type === "column") { walk(liveChildren(store, id), depth, via); continue; }
+      line(block, depth, via);
+      if (block.type !== "meeting" || !meetings) {
+        const copy = block.type === "syncedBlock" && copyOf(store, block) !== undefined;
+        walk(shownChildren(store, block, open), depth + 1, copy ? [...via ?? [], id] : via);
+        continue;
+      }
       const part = meetings.part(id);
-      if (part === "transcript") { for (const chunk of transcriptChunks(store, id)) line(chunk, depth); continue; }
+      if (part === "transcript") { for (const chunk of transcriptChunks(store, id)) line(chunk, depth, via); continue; }
       const section = store.blocks.get(findMeetingSection(store, id, part) ?? "");
-      if (section) { walk(liveChildren(store, section.id), depth); line(section, depth); }
+      if (section) { walk(liveChildren(store, section.id), depth, via); line(section, depth, via); }
     }
   };
   walk(liveChildren(store, pageID), 0);
@@ -70,8 +74,13 @@ function shownChildren(store: WorkspaceStore, b: Block, open?: (b: Block) => boo
   if (b.type === "button") return [];
   const own = open && isToggle(b) ? open(b) : undefined;
   if (own !== undefined) return own ? liveChildren(store, b.id) : [];
-  const source = b.type === "syncedBlock" && typeof b.props?.syncSource === "string" ? store.blocks.get(b.props.syncSource) : undefined;
-  return visibleChildren(store, source ?? b);
+  return visibleChildren(store, copyOf(store, b) ?? b);
+}
+
+/** Das Original einer synchronisierten Kopie. Das Original selbst ist keine. */
+function copyOf(store: WorkspaceStore, b: Block): Block | undefined {
+  const id = b.type === "syncedBlock" ? b.props?.syncSource : undefined;
+  return typeof id === "string" && id !== b.id ? store.blocks.get(id) : undefined;
 }
 
 export function flatText(lines: readonly FlatLine[]): string {
@@ -81,11 +90,15 @@ export function flatText(lines: readonly FlatLine[]): string {
 /** Gehört einer Besprechung und steht für sie da: der Fuß eines Abschnitts, ein Stück Transkript. */
 export const isMeetingPart = (b: Block): boolean => b.type === "meetingSection" || b.type === "transcript";
 
-/** Was von diesen Zeilen gelöscht werden darf. Eine Besprechung geht nur ganz: wenn alles gewählt ist, was von ihr dasteht. */
+/**
+ * Was von diesen Zeilen gelöscht werden darf. Eine Besprechung geht nur ganz: wenn alles gewählt ist, was von ihr dasteht.
+ * Mit einer synchronisierten Kopie geht nur sie, nie der Inhalt ihres Originals auf einer anderen Seite.
+ */
 export function flatDoomed(store: WorkspaceStore, lines: readonly FlatLine[], ids: ReadonlySet<string>, meetings?: FlatMeetings): Set<string> {
   const out = new Set(ids);
   lines.forEach((l, i) => {
     if (!out.has(l.id)) return;
+    if (l.via?.some((copy) => ids.has(copy))) { out.delete(l.id); return; }
     if (isMeetingPart(l.block)) { out.delete(l.id); return; }
     if (l.block.type !== "meeting" || !meetings) return;
     let whole = !meetings.busy?.(l.id);
@@ -132,6 +145,8 @@ function room(store: WorkspaceStore, l: FlatLine): string {
 /** Oberste Blöcke einer Auswahl. Ist alles gewählt, was in einem Satz Spalten steht, sind die Spalten selbst gemeint. */
 export function flatRoots(store: WorkspaceStore, lines: readonly FlatLine[], ids: readonly string[]): string[] {
   const chosen = new Set(ids), all = new Map<string, string[]>();
+  // Mit einer Kopie ist ihr Inhalt schon gemeint.
+  const shown = new Set(lines.filter((l) => l.via?.some((copy) => chosen.has(copy))).map((l) => l.id));
   if (ids.length > 1) for (const l of lines) {
     for (let id = parentBlockID(l.block), n = 0; id && n < 1000; id = parentBlockID(store.blocks.get(id)!), n++) {
       if (!store.blocks.has(id)) break;
@@ -140,7 +155,7 @@ export function flatRoots(store: WorkspaceStore, lines: readonly FlatLine[], ids
       if (inside) inside.push(l.id); else all.set(id, [l.id]);
     }
   }
-  return topLevel(store, [...ids, ...[...all].filter(([, inside]) => inside.length > 1 && inside.every((id) => chosen.has(id))).map(([id]) => id)]);
+  return topLevel(store, [...ids.filter((id) => !shown.has(id)), ...[...all].filter(([, inside]) => inside.length > 1 && inside.every((id) => chosen.has(id))).map(([id]) => id)]);
 }
 
 /** Fokus eines Befehls als Stelle in der Seite. */
@@ -159,14 +174,36 @@ export function flatRanges(lines: readonly FlatLine[], from: number, to: number)
     ? [{ blockId: l.id, from: Math.max(0, from - l.start), to: Math.min(l.length, to - l.start) }] : []));
 }
 
+/**
+ * Eine Auswahl, die über den Rand einer synchronisierten Kopie reicht, trifft darin nichts: Dort steht der Inhalt eines
+ * Originals, oft auf einer anderen Seite, und dort fiele er weg, ohne dass man es hier sieht. Ganz darin gilt sie wie sonst.
+ */
+function outsideCopies(lines: readonly FlatLine[], a: FlatLine, b: FlatLine | undefined, from: number, to: number): { from: number; to: number } {
+  let left = lines.indexOf(a), right = b ? lines.indexOf(b) : lines.length;
+  // Hinter dem Zeichen der Kopie beginnt schon ihr Inhalt.
+  if (a.block.type === "syncedBlock" && from === a.start + a.length && lines[left + 1]?.via?.at(-1) === a.id) from = lines[++left]!.start;
+  const here = lines[left]!.via ?? [], there = b?.via ?? [];
+  let same = 0;
+  while (same < here.length && here[same] === there[same]) same++;
+  if (here.length > same) {
+    while (left < lines.length && lines[left]!.via?.[same] === here[same]) left++;
+    from = left < lines.length ? lines[left]!.start : to;
+  }
+  if (there.length > same) {
+    right = lines.findIndex((l) => l.id === there[same]);
+    to = right < 0 ? from : lines[right]!.start;
+  }
+  return { from, to: Math.max(from, to) };
+}
+
 /** Eine Änderung aus dem Textfeld ausführen. `undefined`: Hier geschieht nichts, die Seite bleibt, wie sie ist. */
 export function editFlat(store: WorkspaceStore, pageID: string, edit: FlatEdit, meetings?: FlatMeetings): Focus | undefined {
   const lines = flatPage(store, pageID, meetings);
   const end = lines.length ? lines.at(-1)!.start + lines.at(-1)!.length + 1 : 0;
-  const from = Math.max(0, Math.min(edit.from, edit.to, end)), to = Math.min(end, Math.max(edit.from, edit.to));
+  let from = Math.max(0, Math.min(edit.from, edit.to, end)), to = Math.min(end, Math.max(edit.from, edit.to));
   const insert = edit.insert.replaceAll(FLAT_BREAK, "\n").replace(/\r\n?/g, "\n");
   const breaks = edit.insert.replace(/\r\n?/g, "\n");
-  const a = lineAt(lines, from), b = lineAt(lines, to);
+  let a = lineAt(lines, from), b = lineAt(lines, to);
   if (from === to && !insert) return undefined;
 
   // Unter dem letzten Block: dort weiterschreiben.
@@ -201,6 +238,17 @@ export function editFlat(store: WorkspaceStore, pageID: string, edit: FlatEdit, 
     // Davor steht ein leerer Absatz, dahinter ein Bild: der Absatz geht. Sonst ist das Bild gewählt.
     return isTextBlock(a.block) && a.length === 0 && liveChildren(store, a.id).length === 0 ? drop(store, [a.id], { blockId: b.id, selected: true }) : { blockId: b.id, selected: true };
   }
+  if (a !== b) {
+    const cutTo = outsideCopies(lines, a, b, from, to);
+    if (cutTo.from !== from || cutTo.to !== to) {
+      ({ from, to } = cutTo);
+      const first = lineAt(lines, from);
+      if (!first) return insert ? write(store, insertBlock(store, { inside: pageID }, "text"), breaks) : undefined;
+      a = first;
+      b = lineAt(lines, to);
+      if (from === to && !insert) return isTextBlock(a.block) ? { blockId: a.id, offset: from - a.start } : { blockId: a.id, selected: true };
+    }
+  }
   if (a === b && isTextBlock(a.block)) {
     if (breaks === "\n") return splitBlock(store, a.id, from - a.start, to - a.start);
     if (!insert && from !== to) return replaceText(store, { blockId: a.id, from: from - a.start, to: to - a.start }, "");
@@ -216,11 +264,18 @@ export function editFlat(store: WorkspaceStore, pageID: string, edit: FlatEdit, 
   if (meetings && hit.every((l) => !isTextBlock(l.block)) && !flatDoomed(store, lines, new Set(hit.map((l) => l.id)), meetings).size) {
     return insert ? write(store, insertBlock(store, flatBeside(store, a, true, meetings), "text"), breaks) : { blockId: a.id, selected: true };
   }
+  // Der einzige Block seiner Spalte oder Seite: Der Text nimmt seinen Platz ein, sonst ginge mit ihm die Spalte.
+  const only = insert && a === b && !isMeetingPart(a.block) && a.block.type !== "meeting" && siblings(store, a.block).length === 1 && isBoundary(store.blocks.get(parentBlockID(a.block) ?? ""));
   return store.atomic("Delete", () => {
+    if (only) {
+      const made = insertBlock(store, { before: a.id }, "text");
+      deleteBlocks(store, [a.id]);
+      return write(store, made, breaks);
+    }
     const left = b && room(store, a) !== room(store, b)
       ? cut(store, lines, a, from - a.start, b, to - b.start, !insert, meetings) : join(store, lines, a, from - a.start, b, b ? to - b.start : 0, meetings);
     if (!insert) return left;
-    if (!left) return write(store, insertBlock(store, { inside: pageID, at: "start" }, "text"), breaks);
+    if (!left || left.blockId === pageID) return write(store, insertBlock(store, { inside: pageID, at: "start" }, "text"), breaks);
     if ("selected" in left) {
       const beside = flatPage(store, pageID, meetings).find((l) => l.id === left.blockId);
       return write(store, insertBlock(store, beside ? flatBeside(store, beside, true, meetings) : { after: left.blockId }, "text"), breaks);
@@ -228,6 +283,27 @@ export function editFlat(store: WorkspaceStore, pageID: string, edit: FlatEdit, 
     const pos = "offset" in left ? left.offset : left.range.from;
     return breaks === "\n" ? splitBlock(store, left.blockId, pos) : typed(store, left.blockId, pos, pos, insert, breaks);
   });
+}
+
+/**
+ * Was unter gelöschten Blöcken steht, aber nicht gewählt war: jeweils der oberste Block, der bleibt (auch ein ganzer Satz
+ * Spalten, der selbst keine Zeile hat), und der oberste gelöschte darüber, vor den er rückt.
+ */
+function survivors(store: WorkspaceStore, lines: readonly FlatLine[], doomed: ReadonlySet<string>): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const l of lines) {
+    if (doomed.has(l.id) || isMeetingPart(l.block)) continue;
+    for (let b: Block | undefined = l.block, n = 0; b && n < 1000; n++) {
+      const up: Block | undefined = store.blocks.get(parentBlockID(b) ?? "");
+      if (up && doomed.has(up.id) && !doomed.has(b.id)) {
+        let top = up;
+        for (let x = store.blocks.get(parentBlockID(top) ?? ""); x && doomed.has(x.id); x = store.blocks.get(parentBlockID(x) ?? "")) top = x;
+        out.set(b.id, top.id);
+      }
+      b = up;
+    }
+  }
+  return out;
 }
 
 const drop = (store: WorkspaceStore, ids: readonly string[], focus: Focus): Focus => { deleteBlocks(store, ids); return focus; };
@@ -266,7 +342,7 @@ function join(store: WorkspaceStore, lines: readonly FlatLine[], a: FlatLine, of
   if (keepsB && b && isTextBlock(b.block) && offB > 0) replaceText(store, { blockId: b.id, from: 0, to: offB }, "", { coalesce: null });
   const orphans = [
     ...(b && !keepsB && b.block.type !== "meeting" ? liveChildren(store, b.id) : []),
-    ...lines.slice(keepsB ? ib : ib + 1).filter((l) => doomed.has(parentBlockID(l.block) ?? "")).map((l) => l.id),
+    ...survivors(store, lines.slice(keepsB ? ib : ib + 1), doomed).keys(),
   ];
   const kept = topLevel(store, orphans);
   if (kept.length) {
@@ -286,11 +362,7 @@ function cut(store: WorkspaceStore, lines: readonly FlatLine[], a: FlatLine, off
   if (keepsA && isTextBlock(a.block) && offA < a.length) replaceText(store, { blockId: a.id, from: offA, to: a.length }, "", { coalesce: null });
   if (keepsB && isTextBlock(b.block) && offB > 0) replaceText(store, { blockId: b.id, from: 0, to: offB }, "", { coalesce: null });
   // Unterpunkte, die nicht gewählt waren, bleiben in ihrer Spalte: vor dem obersten Block, der über ihnen wegfällt.
-  for (const l of lines.slice(lines.indexOf(b)).filter((x) => !doomed.has(x.id) && doomed.has(parentBlockID(x.block) ?? ""))) {
-    let top = parentBlockID(l.block)!;
-    for (let up = store.blocks.get(top); up; up = store.blocks.get(parentBlockID(up) ?? "")) if (doomed.has(up.id)) top = up.id;
-    moveBlocks(store, [l.id], top, "before");
-  }
+  for (const [id, top] of survivors(store, lines.slice(lines.indexOf(b)), doomed)) moveBlocks(store, [id], top, "before");
   const gone = doomed.size ? deleteBlocks(store, [...doomed]) : undefined;
   if (keepsA && isTextBlock(a.block)) return { blockId: a.id, offset: offA };
   if (keepsB && isTextBlock(b.block)) return { blockId: b.id, offset: 0 };

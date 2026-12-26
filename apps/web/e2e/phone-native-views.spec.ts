@@ -212,3 +212,22 @@ test("5000 Zeilen: Zur Hülle geht nur, was zu sehen ist", async ({ page }) => {
   await act(page, "list", "more");
   await expect.poll(async () => (await list(page))?.chart?.picked?.rows.length).toBe(300);
 });
+
+test("Was man nur lesen darf, zeigt den Stand ohne Kästchen, und kein Tipp ändert ihn", async ({ page }) => {
+  const widget = { widgetOf: "v-dash" };
+  const steps = { ...status, statusGroups: [{ id: "g1", name: "To-do", color: "gray", optionIDs: ["todo"] }, { id: "g2", name: "In progress", color: "blue", optionIDs: ["doing"] }, { id: "g3", name: "Complete", color: "green", optionIDs: ["done"] }] };
+  const id = await seed(page, { title: "Work", properties: [title, steps], rows: [rows[0]!, { id: "row-d", title: "Delta", values: { st: pv("status", "done") } }], views: [
+    { id: "v-dash", name: "Overview", type: "dashboard", extra: { dashboard: { rows: [{ id: "r1", widgets: [{ id: "w1", viewID: "v-rows", width: 12 }] }] } } },
+    { id: "v-rows", name: "All work", type: "table", extra: widget }, { id: "v-list", name: "List", type: "list" }, { id: "v-table", name: "Sheet", type: "table" }] });
+  const leads = async () => { const l = await list(page); return ((l?.dashboard?.widgets[0]?.rows ?? l?.sections.flatMap((s) => s.rows) ?? []) as { lead?: unknown }[]).map((r) => r.lead); };
+  await expect.poll(leads).toEqual([{ check: true }, { check: true, on: true }]);
+  const stored = () => page.evaluate(async (id) => (await (window as unknown as { __based: { client: { openPage(id: string): Promise<{ store: { blocks: Map<string, { values?: unknown }> } }> } } }).__based.client.openPage(id)).store.blocks.get("row-a")!.values, id);
+  await page.evaluate((id) => (window as unknown as { __based: { client: { command(c: unknown): Promise<unknown> } } }).__based.client.command({ op: "trash", ids: [id] }), id);
+  for (const view of ["v-dash", "v-list", "v-table"]) {
+    await act(page, "list", "view", view);
+    await expect.poll(async () => (await list(page))?.views.find((v) => v.on)?.id).toBe(view);
+    await expect.poll(leads, view).toEqual([{ state: "open" }, { state: "done", on: true }]);
+    await act(page, "list", "check", "row-a", true);
+    expect(await stored(), view).toEqual(rows[0]!.values);
+  }
+});

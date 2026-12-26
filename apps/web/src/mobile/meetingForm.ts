@@ -5,7 +5,7 @@
 // (packages/editor, blocks/meeting.tsx); geschrieben wird mit denselben Befehlen.
 import { addMeetingContext, meetingInfo, mergeSpeakers, plainText, renameSpeaker, setMeetingTitle, type WorkspaceStore } from "@based/core";
 import type { PageRef } from "@based/editor";
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { pageDirectory } from "../editorSlot.js";
 import { useNativeForm, type NativeForm } from "./nativeForm.js";
 import type { ThingForm } from "./pageThings.js";
@@ -19,7 +19,7 @@ export function meetingText(store: WorkspaceStore, ask: MeetingForm): string {
   return ask.kind === "speaker" ? meetingInfo(store, ask.id)?.speakers?.find((s) => s.id === ask.speaker)?.name ?? "" : "";
 }
 
-export function useMeetingForm(store: WorkspaceStore, asked: (MeetingForm & { text: string }) | undefined, write: (text: string) => void, close: () => void) {
+export function useMeetingForm(store: WorkspaceStore, readOnly: boolean, asked: (MeetingForm & { text: string }) | undefined, write: (text: string) => void, close: () => void) {
   const [found, setFound] = useState<PageRef[]>([]);
   const words = asked?.kind === "contextPage" ? asked.text : undefined;
   useEffect(() => {
@@ -30,15 +30,21 @@ export function useMeetingForm(store: WorkspaceStore, asked: (MeetingForm & { te
     return () => { live = false; };
   }, [words]);
   const gone = !!asked && store.blocks.get(asked.id)?.type !== "meeting";
-  useNativeForm(asked && !gone ? describe(store, asked, found) : undefined, {
+  // Gesperrt oder in den Papierkorb gelegt, während das Blatt offen war: Es schließt, und nichts davon kommt noch an.
+  const still = useRef(readOnly), shut = useEffectEvent(close);
+  useLayoutEffect(() => { still.current = readOnly; }, [readOnly]);
+  useEffect(() => { if (readOnly && asked) shut(); }, [readOnly, asked]);
+  useNativeForm(asked && !gone && !readOnly ? describe(store, asked, found) : undefined, {
     set: (_, value) => write(String(value)), search: write, close,
     press: (id) => {
+      if (still.current) { close(); return; }
       if (asked?.kind === "speaker") mergeSpeakers(store, asked.id, asked.speaker || undefined, id);
       else if (asked) { const page = found.find((p) => p.id === id); if (page) addMeetingContext(store, asked.id, { kind: "page", pageID: page.id, title: page.title }); }
       close();
     },
     save: () => {
       if (!asked) return;
+      if (still.current) { close(); return; }
       const text = asked.text.trim();
       if (asked.kind === "meeting") { if (text !== plainText(store.blocks.get(asked.id)?.text)) setMeetingTitle(store, asked.id, text); }
       else if (text && asked.kind === "contextNote") addMeetingContext(store, asked.id, { kind: "text", text });

@@ -10,7 +10,7 @@ import { editorClient } from "../editorSlot.js";
 import { FIELD } from "./NativeFields.js";
 import { picture } from "./nativePicture.js";
 import { nativeRows, useNativePart, type NativeAction, type NativeChoice, type NativeNote, type NativeSection } from "./nativeScreens.js";
-import { nativeViews } from "./nativeViews.js";
+import { checkLead, nativeViews } from "./nativeViews.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was der Bereich um die Liste herum sagt. */
@@ -52,7 +52,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
   const section = (g: SystemGroup): NativeSection => ({ id: g.id, ...(g.title === undefined ? {} : { title: g.title }), ...(g.state ? { state: g.state } : {}), count: g.count, open: g.open, rows: g.rows.map((r) => rows.row({
     id: r.id, title: r.title, ...(r.detail ? { detail: r.detail } : {}),
     ...(r.due ? { end: r.due.text, ...(r.done || !r.due.tone ? {} : { tone: r.due.tone === "late" ? "danger" as const : "needs" as const }) } : {}),
-    ...(r.done === undefined ? r.icon ? { lead: { emoji: r.icon } } : {} : { lead: { check: true as const, ...(r.done ? { on: true as const } : {}) } }),
+    ...(r.done === undefined ? r.icon ? { lead: { emoji: r.icon } } : {} : { lead: checkLead(r) }),
     ...(r.cover ? { cover: r.cover } : {}), ...(r.span ? { span: r.span } : {}), ...(r.cells ? { cells: r.cells } : {}),
   }, () => list.onOpen(r.id), r.commands.map(action))) });
   seen.add(frame.page);

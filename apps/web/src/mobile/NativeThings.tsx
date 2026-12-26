@@ -51,7 +51,7 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
     return () => { off(); things.stop(); };
   }, [things]);
   useThingForm(client, store, pageID, readOnly, asked && !isMeetingForm(asked) ? asked : undefined, ask);
-  useMeetingForm(store, asked && isMeetingForm(asked) ? asked : undefined, (text) => ask((now) => now && { ...now, text }), () => ask(undefined));
+  useMeetingForm(store, readOnly, asked && isMeetingForm(asked) ? asked : undefined, (text) => ask((now) => now && { ...now, text }), () => ask(undefined));
   const linkDatabase = useCallback((after: string, replace: boolean) => ask({ kind: "database", after, replace, text: "" }), []);
   return { things, linkDatabase, on: {
     thing: (id: string, what: string, value?: string) => things.act(id, what, value),

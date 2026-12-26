@@ -105,6 +105,21 @@ test("Das Transkript steht mit Sprechern da, und ein Name gilt überall", async 
   await expect.poll(async () => (await head(page))?.voices?.map((v) => v.label)).toEqual(["Bo"]);
 });
 
+test("Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an", async ({ page }) => {
+  const id = await seed(page, [["m", "meeting", "", { text: "Weekly", props: { meeting: { status: "ready" } } }]]);
+  await expect.poll(() => shown(page)).toContain("meeting");
+  await tap(page, "meeting", "tap");
+  await expect.poll(async () => (await form(page))?.title).toBe("Meeting title");
+  await act(page, "form", "set", "text", "Changed");
+  await page.evaluate(async (id) => {
+    const { store } = await (window as unknown as { __based: Opened }).__based.client.openPage(id), s = store as unknown as { blocks: Map<string, object>; transact: typeof store.transact };
+    s.transact("Lock", (tx) => tx.put({ kind: "block", data: { ...s.blocks.get(id), props: { format: { locked: true } } } }));
+  }, id);
+  await expect.poll(async () => !!(await form(page))).toBe(false);
+  await act(page, "form", "save").catch(() => undefined);
+  expect((await card(page, "meeting"))!.title).toBe("Weekly");
+});
+
 test("Ein Transkript ohne Besprechung zeigt weiter das Web", async ({ page }) => {
   await seed(page, [["t", "transcript", "", { props: { segments: [] } }]]);
   await expect(page.getByTestId("block-editor")).toBeVisible();
