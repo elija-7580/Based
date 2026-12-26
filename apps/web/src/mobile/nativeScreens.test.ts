@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
 import { nativeScreens } from "./nativeScreens.js";
 
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown };
@@ -18,7 +19,9 @@ describe("Was eine Hülle zeichnet", () => {
     expect(nativeScreens()).toBe(true);
   });
 
-  it("Android meldet sich genauso an wie das iPhone", () => {
-    expect(readFileSync(resolve(import.meta.dirname, "../../../android/app/src/main/assets/bridge.js"), "utf8")).toContain("window.basedShell = { screens: true };");
+  it("Android zeichnet genau dort, wo der Workspace seine Ansicht fürs Handy hat", () => {
+    const bridge = readFileSync(resolve(import.meta.dirname, "../../../android/app/src/main/assets/bridge.js"), "utf8");
+    expect(bridge).toContain(`matchMedia("${PHONE_LAYOUT_QUERY}")`);
+    expect(bridge).toContain("window.basedShell = { get screens() { return small.matches; } };");
   });
 });

@@ -3,6 +3,7 @@
 @file:OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 package com.friedrichulrich.based.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
@@ -158,12 +159,12 @@ private fun TopFade(height: Dp, ground: Color) {
 
 /** Everything around the content: the capsules or the way back at the top, one row at the bottom, sheets and menus. */
 @Composable
-fun BarsView(shell: Shell, retry: () -> Unit, escape: () -> Unit) = Themed(shell) {
+fun BarsView(shell: Shell, retry: () -> Unit, escape: () -> Unit, wide: () -> Unit) = Themed(shell) {
     val bars = shell.bars
     Box(Modifier.fillMaxSize()) {
         if (!shell.ready || shell.failed != null) { if (shell.failed != null || shell.launch == null) Opening(shell, retry); return@Box }
         // On a wide window the workspace draws its own bars, but still asks here for menus and questions.
-        if (bars == null) { Asked(shell); return@Box }
+        if (bars == null) { BackHandler(shell.store.start == null) { wide() }; Asked(shell); return@Box }
         // The first start covers the bars and has a way back of its own.
         if (shell.store.start == null || bars.covered) WayBack(shell, bars, escape)
         if (!bars.hidden && !shell.starts) TopBar(shell, bars)

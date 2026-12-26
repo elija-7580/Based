@@ -292,6 +292,19 @@ class BasedUITest {
         row("Board")
         pause(1.0)
         photo("06f-task-board")
+        // The button of Android tells nothing on its way. It must lead back all the same, also from a screen just opened.
+        press("list-view", "the views")
+        row("All tasks")
+        for (soon in listOf(false, true)) {
+            val task = find("Pick a cover for January")?.visibleCenter
+            if (task == null) { miss("The list is not there to open a task"); break }
+            device.click(task.x, task.y)
+            if (soon) pause(0.35) else check(wait(id("page_text"), 15) != null, "The task does not open")
+            device.pressBack()
+            pause(1.5)
+            if (soon && seen(id("page_text")) != null) back()
+            check(wait(id("list-view"), 8) != null && find("Pick a cover for January") != null, "The back button does not lead from a page to its list")
+        }
 
         tab("home")
         search("Content plan")
@@ -965,6 +978,15 @@ class BasedUITest {
         press("chat-send", "Stop")
         check(find("Stopped.") != null, "The answer did not stop")
         photo("72f-stopped")
+        // Two quick taps send once, and the second one doesn't stop the answer.
+        press("chat-field")
+        type("And which tape?")
+        wait(id("chat-send"))?.visibleCenter?.let { device.click(it.x, it.y); device.click(it.x, it.y) }
+        pause(1.0)
+        fresh()
+        check(device.findObjects(By.text("And which tape?")).size == 1, "Two taps on Send did not send exactly once")
+        check(device.findObjects(By.textStartsWith("Stopped.")).size <= 1, "The second tap stopped the answer")
+        photo("72g-sent-twice")
         press("chat-model", "the model")
         photo("73-model")
     }
@@ -1161,8 +1183,21 @@ class BasedUITest {
             check(seen(id("tab-chat")) != null && seen(id("native-create")) != null, "A bar is missing in landscape")
             val whole = Rect(0, 0, device.displayWidth, device.displayHeight)
             check(seen(id("native-create"))?.visibleBounds?.let(whole::contains) == true, "The bottom row is cut off in landscape")
+            // As wide as a tablet the workspace draws everything itself. What it asks still needs an answer from here.
+            device.setOrientationNatural()
+            device.executeShellCommand("wm density 160")
+            pause(5.0)
+            photo("92-home-wide")
+            check(seen(id("tab-chat")) == null, "The bars of the phone stay on a wide window")
+            device.pressBack()
+            pause(2.0)
+            photo("92b-back-wide")
+            device.executeShellCommand("wm density reset")
+            pause(4.0)
+            photo("93-home-narrow-again")
         } finally {
             device.executeShellCommand("settings put system font_scale 1.0")
+            device.executeShellCommand("wm density reset")
             device.setOrientationNatural()
             device.unfreezeRotation()
         }

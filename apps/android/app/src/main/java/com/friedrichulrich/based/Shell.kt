@@ -73,6 +73,8 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     private var left: Triple<String, String, Long>? = null
     /** The finger has already moved the screens, the workspace only follows. */
     private var pulled = false
+    /** Where the finger began to pull. */
+    private var held: String? = null
     private var moving: Job? = null
 
     // A tick just set is told first: after the way back nobody would hear it.
@@ -174,11 +176,17 @@ class Shell(val context: Context, val scope: CoroutineScope, val haptics: Haptic
     suspend fun pull(progress: Float) {
         val over = screen ?: return
         val under = below ?: return
+        if (held == null) held = over
+        if (held != over) return
         if (slide?.let { it.from == over && it.to == under } != true) { moving?.cancel(); slide = Slide(over, under, -1, false) }
         travel.snapTo(progress)
     }
 
     suspend fun release(goes: Boolean) {
+        val began = held
+        held = null
+        // Another screen has come under the finger. The way back was not meant for that one.
+        if (began != null && began != screen) return
         // The button of Android, and its gesture before version 14, tell nothing on the way: no screen has moved yet.
         val now = slide?.takeIf { it.from == screen && it.step < 0 }
         if (now == null) { if (goes) back(); return }

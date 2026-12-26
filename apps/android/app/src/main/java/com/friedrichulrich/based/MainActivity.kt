@@ -162,7 +162,7 @@ class MainActivity : ComponentActivity() {
         stage = ComposeView(this).apply { id = R.id.stage; setContent { StageView(shell) } }
         root.addView(stage, MATCH_PARENT, MATCH_PARENT)
         // Each with a name of its own, or Android keeps the state of only one of them.
-        root.addView(ComposeView(this).apply { id = R.id.bars; setContent { BarsView(shell, ::open, ::escape) } }, MATCH_PARENT, MATCH_PARENT)
+        root.addView(ComposeView(this).apply { id = R.id.bars; setContent { BarsView(shell, ::open, ::escape, ::wide) } }, MATCH_PARENT, MATCH_PARENT)
         // Before Android 11 the web view would keep the insets from the bars that lie over it.
         ViewGroupCompat.installCompatInsetsDispatch(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
@@ -304,6 +304,9 @@ class MainActivity : ComponentActivity() {
         val next = listOf(roomAbove(bars, safe[0].dp).value, safe[1], if (lifted > 0) 0f else roomBelow(bars, safe[2].dp).value, safe[3]).map { Math.round(it) }
         if (next != told && bridge.open) { told = next; bridge.call("safe", "", next) }
     }
+
+    /** Without bars of ours the workspace goes back as in a browser, and at its beginning Android shows what was there before. */
+    private fun wide() { browser?.takeIf { it.canGoBack() }?.goBack() ?: moveTaskToBack(true) }
 
     private fun escape() {
         val view = browser ?: return
