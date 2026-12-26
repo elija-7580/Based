@@ -26,10 +26,10 @@ Daemon will be stopped at the end of the build
 > Task :app:desugarDebugFileDependencies FROM-CACHE
 > Task :app:mergeDebugJniLibFolders
 > Task :app:checkDebugDuplicateClasses
-> Task :app:processDebugManifestForPackage
 > Task :app:mergeDebugNativeLibs
-> Task :app:compressDebugAssets
 > Task :app:mergeExtDexDebug FROM-CACHE
+> Task :app:processDebugManifestForPackage
+> Task :app:compressDebugAssets
 > Task :app:mergeLibDexDebug FROM-CACHE
 
 > Task :app:stripDebugDebugSymbols
@@ -86,12 +86,12 @@ w: file:///home/runner/work/Based/Based/apps/android/app/src/main/java/com/fried
 > Task :app:dexBuilderDebugAndroidTest
 > Task :app:mergeDebugAndroidTestGlobalSynthetics FROM-CACHE
 > Task :app:processDebugAndroidTestJavaRes
-> Task :app:mergeDebugAndroidTestJavaResource
 > Task :app:mergeProjectDexDebugAndroidTest
+> Task :app:mergeDebugAndroidTestJavaResource
 > Task :app:packageDebugAndroidTest
 > Task :app:createDebugAndroidTestApkListingFileRedirect
 > Task :app:assembleDebugAndroidTest
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798314690407.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run-1798317543642.json
 
-BUILD SUCCESSFUL in 1m 21s
+BUILD SUCCESSFUL in 1m 19s
 68 actionable tasks: 46 executed, 22 from cache

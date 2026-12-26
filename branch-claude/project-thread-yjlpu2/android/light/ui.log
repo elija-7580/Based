@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798314863752.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798317717795.json
 
-BUILD SUCCESSFUL in 15s
+BUILD SUCCESSFUL in 18s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -109,25 +109,3 @@ Night mode: no
 == graph (light)
 == board (light)
 == looks (light)
-FAILED: looks (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in looks(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-Missing: the field to ask
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 59.222
-There was 1 failure:
-1) looks(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-Missing: the field to ask
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
