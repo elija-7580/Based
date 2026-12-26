@@ -2,6 +2,7 @@
 // Das Inhaltsverzeichnis wird selbst gelesen (PKZIP 2.0 + ZIP64, UTF-8- und Info-ZIP-Unicode-Namen); entpackt wird mit
 // fflate (MIT). Robust gegen feindliche Archive: Grenzen für Anzahl, Einzel- und Gesamtgröße und Kompressionsrate,
 // Pfade ohne „..“, verschlüsselte oder unbekannte Einträge werden übersprungen und gemeldet, Abbruch zwischen Einträgen.
+import type { Work } from "../backup/steps.js";
 import { inflateSync, zipSync, type Zippable } from "fflate";
 import { ImportFiles, basename, bytesSource, dirname, extname, joinPath, stripExtension, subSource, type ByteSource } from "./files.js";
 
@@ -80,8 +81,9 @@ const CRC_TABLE = (() => {
   return t;
 })();
 
-export function crc32(bytes: Uint8Array): number {
-  let c = 0xffffffff;
+/** `previous`: die Prüfsumme dessen, was davor steht (für Inhalt aus mehreren Teilen). */
+export function crc32(bytes: Uint8Array, previous = 0): number {
+  let c = previous ^ 0xffffffff;
   for (let i = 0; i < bytes.length; i++) c = CRC_TABLE[(c ^ bytes[i]!) & 0xff]! ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
@@ -379,11 +381,80 @@ export interface ZipWriteEntry {
 
 const STORED_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "heic", "mp4", "mov", "m4v", "mp3", "m4a", "aac", "zip", "pdf", "webm"]);
 
+/** DOS-Zeit kennt nur 1980…2099 (Swift ZipWriter begrenzt ebenso). */
+function zipDate(when: Date): Date {
+  const min = Date.UTC(1980, 0, 1, 12), max = Date.UTC(2099, 11, 31);
+  return new Date(Math.min(max, Math.max(min, when.getTime())));
+}
+
+/** So viele Bytes prüft bzw. kopiert `storedZipSteps` in einem Stück. */
+const ZIP_PIECE = 512 * 1024;
+
+/**
+ * ZIP ohne Kompression, in Stücken: Prüfsumme und Kopie großer Dateien halten sonst alles andere auf. Byte für Byte
+ * dasselbe wie `writeZip` mit `compress: false` (ein Test vergleicht beide). `data` darf aus Teilen bestehen.
+ */
+export function* storedZipSteps(entries: readonly { path: string; data: readonly Uint8Array[] }[], when: Date = new Date()): Work<Uint8Array> {
+  const date = zipDate(when);
+  const time = (date.getFullYear() - 1980) << 25 | (date.getMonth() + 1) << 21 | date.getDate() << 16 | date.getHours() << 11 | date.getMinutes() << 5 | date.getSeconds() >> 1;
+  const names = new TextEncoder();
+  const pieces = function* (data: readonly Uint8Array[]) {
+    for (const d of data) for (let i = 0; i < d.length; i += ZIP_PIECE) yield d.subarray(i, i + ZIP_PIECE);
+  };
+  const files: { name: Uint8Array; utf8: boolean; crc: number; size: number; at: number; data: readonly Uint8Array[] }[] = [];
+  let at = 0, directory = 0, seen = 0;
+  for (const e of entries) {
+    let crc = 0, size = 0;
+    for (const piece of pieces(e.data)) {
+      crc = crc32(piece, crc);
+      size += piece.length;
+      if ((seen += piece.length) >= ZIP_PIECE) { seen = 0; yield; }
+    }
+    const name = names.encode(e.path);
+    files.push({ name, utf8: name.length !== e.path.length, crc, size, at, data: e.data });
+    at += 30 + name.length + size;
+    directory += 46 + name.length;
+  }
+  const out = new Uint8Array(at + directory + 22), view = new DataView(out.buffer);
+  /** Was Dateikopf und Verzeichniseintrag gemeinsam haben, ab „version needed“. */
+  const head = (p: number, f: (typeof files)[number]) => {
+    view.setUint16(p, 20, true);
+    view.setUint16(p + 2, f.utf8 ? 0x800 : 0, true);
+    view.setUint32(p + 6, time, true);
+    view.setUint32(p + 10, f.crc, true);
+    view.setUint32(p + 14, f.size, true);
+    view.setUint32(p + 18, f.size, true);
+    view.setUint16(p + 22, f.name.length, true);
+  };
+  let dir = at;
+  for (const f of files) {
+    view.setUint32(f.at, 0x04034b50, true);
+    head(f.at + 4, f);
+    out.set(f.name, f.at + 30);
+    let to = f.at + 30 + f.name.length;
+    for (const piece of pieces(f.data)) {
+      out.set(piece, to);
+      to += piece.length;
+      if ((seen += piece.length) >= 8 * ZIP_PIECE) { seen = 0; yield; }
+    }
+    view.setUint32(dir, 0x02014b50, true);
+    view.setUint16(dir + 4, 20, true);
+    head(dir + 6, f);
+    view.setUint32(dir + 42, f.at, true);
+    out.set(f.name, dir + 46);
+    dir += 46 + f.name.length;
+  }
+  view.setUint32(dir, 0x06054b50, true);
+  view.setUint16(dir + 8, files.length, true);
+  view.setUint16(dir + 10, files.length, true);
+  view.setUint32(dir + 12, directory, true);
+  view.setUint32(dir + 16, at, true);
+  return out;
+}
+
 /** ZIP schreiben (UTF-8-Namen; Medien gespeichert, Text komprimiert). `date` fest für reproduzierbare Archive. */
 export function writeZip(entries: ZipWriteEntry[], when: Date = new Date()): Uint8Array {
-  // DOS-Zeit kennt nur 1980…2099 (Swift ZipWriter begrenzt ebenso).
-  const min = Date.UTC(1980, 0, 1, 12), max = Date.UTC(2099, 11, 31);
-  const date = new Date(Math.min(max, Math.max(min, when.getTime())));
+  const date = zipDate(when);
   const z: Zippable = {};
   for (const e of entries) {
     const compress = e.compress ?? !STORED_EXT.has(extname(e.path).toLowerCase());

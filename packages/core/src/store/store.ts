@@ -6,6 +6,7 @@ import { withCalendarDays } from "../model/calendar-day.js";
 import { canonicalEqual, cloneRecord } from "../json.js";
 import { compareStamps, StampClock, ZERO_STAMP, type Stamp } from "../hlc.js";
 import { keyBetween, keysBetween } from "../sortkeys.js";
+import type { Work } from "../backup/steps.js";
 import { diffProperties } from "../model/property-records.js";
 import { differentColumns, type Actor } from "../model/provenance.js";
 import { applyProvenance } from "./provenance-ops.js";
@@ -92,7 +93,12 @@ export interface LazyPersistence {
    * Blöcke. `ignoreCase`: Groß/Klein von ASCII-Buchstaben zählt nicht.
    */
   scanBlocks(containing: readonly string[], each: (b: Block) => void, opts?: { ignoreCase?: boolean }): void;
+  /** Wie `scanBlocks`, aber nur das nächste Stück hinter `after` (zuerst 0), etwa `limit` Zeilen; am Ende fehlt `next`. */
+  scanBlocksChunk?(after: number, limit: number, containing: readonly string[], opts?: { ignoreCase?: boolean }): { blocks: Block[]; next: number | undefined };
 }
+
+/** So viele Blöcke sieht ein Stück von `scanSteps` an. */
+const SCAN_ROWS = 512;
 
 /**
  * Gerüst-Blöcke bleiben immer im Speicher: alles mit eigenem Titel (Seiten, Datenbanken, Zeilen) und alles im
@@ -784,6 +790,38 @@ export class WorkspaceStore {
   scanBlocks(containing: readonly string[], each: (b: Block) => void, opts?: { ignoreCase?: boolean }): void {
     if (this.lazySource) this.lazySource.scanBlocks(containing, each, opts);
     else for (const b of this.blocks.loaded()) each(b);
+  }
+
+  /**
+   * Wie `scanBlocks`, in Stücken. Dazwischen darf beliebig gelesen und geschrieben werden: Weitergegeben wird immer der
+   * jetzige Stand eines Blocks, Gelöschtes nie. Ein Block kann zweimal kommen, und was während des Durchlaufs neu
+   * entsteht, kann fehlen: wer Änderungen braucht, beobachtet den Store daneben (`liveScan`).
+   */
+  *scanSteps(containing: readonly string[], each: (b: Block) => void, opts?: { ignoreCase?: boolean }): Work<void> {
+    for (let after = 0; this.lazySource; ) {
+      const source = this.lazySource;
+      const now = (b: Block) => { if (!this.gone.has(b.id)) each(this.blocks.peek(b.id) ?? b); };
+      if (!source.scanBlocksChunk) return source.scanBlocks(containing, now, opts);
+      const { blocks, next } = source.scanBlocksChunk(after, SCAN_ROWS, containing, opts);
+      for (const b of blocks) now(b);
+      if (next === undefined) return;
+      after = next;
+      yield;
+    }
+    // Voll geladen, von Anfang an oder seit eben (dann noch einmal von vorn, jetzt im Speicher).
+    let n = 0;
+    for (const b of this.blocks.loaded()) {
+      each(b);
+      if (++n % SCAN_ROWS === 0) yield;
+    }
+  }
+
+  /** Alles in den Speicher holen wie `ensureComplete`, in Stücken (`loadMore`). */
+  *loadSteps(): Work<void> {
+    while (this.lazySource && !this.loadMore()) {
+      if (!this.lazySource.loadRemainingChunk) return this.ensureComplete("loadSteps");
+      yield;
+    }
   }
 
   /** Alles in den Speicher holen (für Vorgänge über den ganzen Workspace: Export, Voll-Abgleich, Suche über Inhalt). */

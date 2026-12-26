@@ -23,7 +23,13 @@ import {
   isTrashed,
   iconText,
   keysBetween,
+  heldLinks,
+  heldMeetings,
   LinkIndex,
+  meetingBlocks,
+  prepareScans,
+  runAtOnce,
+  Steps,
   syncedDependencies,
   syncedOriginal,
   movePages,
@@ -49,7 +55,7 @@ import {
   plainText,
   MemoryHistoryStorage,
   VersionHistory,
-  type Block,
+  type Work,
   type GraphFilter,
   type HistoryStorage,
   type PageGraph,
@@ -90,8 +96,8 @@ import type { ChatHost } from "./chat.js";
 import type { AgentHost } from "./agents.js";
 import type { DriveHost } from "./drive.js";
 import type { BrainHost } from "./brain.js";
-import type { OpenTodoIndex } from "@based/brain/home";
 import type { domain, localModels } from "@based/brain";
+import { nextMessage } from "./nextMessage.js";
 import { BUSY_REPORT_MS, LIVE_TEXT_WAIT_MS, type MeetingListItem, type StoreInfo } from "./protocol.js";
 import type { AssetGetResult, AssetInfo, Command, LocalModelAction, LocalModelInfo, LocalModelPurpose, DatabaseInfo, Event, GraphResult, HistoryAction, InitResult, PageInfo, ConnectedItem, QuickFindHit, RelationCandidates, RequestMessage, SearchResult, StatusInfo, SyncConfig, SyncState, SyncedRecords } from "./protocol.js";
 
@@ -165,7 +171,7 @@ function placeOf(store: WorkspaceStore, id: string): string[] {
 
 const ASSET_URL_MIGRATED = "migration.assetURLBlocks";
 
-/** Vorbereitung im Hintergrund (`prepareStep`): Dauer eines Stücks, Ruhe nach einer Anfrage, Zeilen je Nachlade-Schritt, Blöcke je Index-Portion. */
+/** Lange Arbeit und Vorbereitung im Hintergrund (`inSlices`, `prepareStep`): Dauer eines Stücks, Ruhe nach einer Anfrage, Zeilen je Nachlade-Schritt, Blöcke je Index-Portion. */
 const SLICE_MS = 10, QUIET_MS = 60, LOAD_ROWS = 1024, INDEX_BLOCKS = 250;
 
 /** Was die Replik einer offenen Seite außer ihrem Teilbaum führt (siehe `syncedDeps`). */
@@ -222,13 +228,7 @@ export class StoreHost {
   private indexSteps: Generator<void, void> | undefined;
   private indexDirty = new Set<RecordKeyString>();
   private pendingSearch: { id: number; query: string; limit: number; filters?: SearchFilters | undefined; sort?: SearchSort | undefined } | undefined;
-  /** Backlink-Index: beim ersten Gebrauch gebaut, danach inkrementell (wie der Volltextindex). */
-  private links: LinkIndex | undefined;
   private relations: domain.RelationIndex | undefined;
-  private linksDirty = new Set<RecordKeyString>();
-  /** Offene Kästchen für Home (BSD-686): beim ersten Gebrauch gesucht, danach inkrementell (wie der Backlink-Index). */
-  private todos: OpenTodoIndex | undefined;
-  private todosDirty = new Set<RecordKeyString>();
   /** Je offener Seite: Synced-Originale von anderen Seiten (samt Inhalt) und deren Vorfahren, die die Replik mitführt. */
   /**
    * Je offener Seite, was ihre Replik außer dem eigenen Teilbaum führt. `related`: Ziel-Datenbanken von Relationen
@@ -324,6 +324,18 @@ export class StoreHost {
   /** Eine Anfrage der UI. Antworten gehen als `reply` mit derselben ID zurück. */
   async handle(msg: RequestMessage): Promise<void> {
     const reply = (result: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: true, result });
+    const fail = (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+    // Antwort außerhalb der Schlange: Warten auf Dateien, Netz oder ein Modell hält keine andere Anfrage auf.
+    const later = (result: Promise<unknown>) => void result.then(reply, fail).then(() => { if (!this.stopped) this.flush(); });
+    // Lange Arbeit: Was in eine Zeitscheibe passt, ist sofort beantwortet; der Rest läuft in Stücken neben den Anfragen.
+    const answer = (work: Work<unknown>) => {
+      const done = (v: unknown) => (v instanceof Promise ? later(v) : reply(v));
+      for (const end = performance.now() + SLICE_MS; performance.now() < end; ) {
+        const r = work.next();
+        if (r.done) return done(r.value);
+      }
+      later(this.inSlices(op, work, true));
+    };
     if (!this.features && !EARLY.has(msg.type)) await this.loadFeatures().catch(() => undefined);
     this.currentRequest = msg.type === "command" ? `command ${msg.command.op}` : msg.type;
     const op = this.currentRequest, began = Date.now();
@@ -339,8 +351,8 @@ export class StoreHost {
         case "closePage": this.openPages.delete(msg.pageID); this.pageDelta.delete(msg.pageID); this.syncedDeps.delete(msg.pageID); this.syncedDirty.delete(msg.pageID); this.history?.pageClosed(msg.pageID); reply(true); break;
         case "pageInfo": reply(this.pageInfos(msg.ids)); break;
         case "findPages": reply(this.findPages(msg.query, msg.limit ?? 8)); break;
-        case "backlinks": reply(this.backlinks(msg.pageID)); break;
-        case "connected": reply(this.connected(msg.objectID)); break;
+        case "backlinks": answer(this.afterScans(() => this.backlinks(msg.pageID))); break;
+        case "connected": answer(this.afterScans(() => this.connected(msg.objectID))); break;
         case "linkObjects": {
           const r = this.f.domain.linkObjects(this.store, msg.fromID, msg.toID);
           reply("error" in r ? { ok: false, error: r.error } : { ok: true, existed: r.existed });
@@ -359,14 +371,18 @@ export class StoreHost {
         case "datedPages": reply(this.f.datedPages(this.store, msg.fromMs, msg.toMs, msg.databaseIDs)); break;
         case "openTasks": reply(this.f.openTasks(this.store)); break;
         case "completeDue": reply(this.completeDue(msg.rowID)); break;
-        case "openTodos": reply(this.todoIndex().list(this.store, msg.limit)); break;
+        case "openTodos": answer(this.afterScans(() => this.f.heldTodos(this.store)!.index.list(this.store, msg.limit))); break;
         case "completeTodo": reply(this.f.checkTodo(this.store, msg.blockID)); break;
         case "todoToTask": {
           reply(this.command({ op: "todoToTask", blockID: msg.blockID }));
           break;
         }
-        case "meetings": reply(this.meetings()); break;
-        case "calls": reply(await this.f.callsRequest(this.store, msg.q)); break;
+        case "meetings": answer(this.afterScans(() => this.meetings())); break;
+        // Nur die lesenden: Umbenennen, Anlegen und Löschen behalten ihren Platz in der Schlange (sonst überholt sie ein Undo).
+        case "calls":
+          if (msg.q.op === "list" || msg.q.op === "search") answer(this.afterScans(() => this.f.callsRequest(this.store, msg.q)));
+          else reply(this.f.callsRequest(this.store, msg.q));
+          break;
         case "customers": reply(await this.f.customersRequest(this.store, msg.q)); break;
         // ADR 0017 Stufe B: Mit Laden nach Bedarf müsste jede Seitenöffnung die ganze Datei absuchen (gemessen 1 s bei
         // 520 000 Records). Bis die Suche über einen Index in SQLite läuft, gibt es dort keine unverlinkten Erwähnungen.
@@ -394,19 +410,13 @@ export class StoreHost {
         case "hybridContent": reply(this.hybridContent(await transfer(), msg.batch)); break;
         case "discardImport": reply(await this.discardImport()); break;
         case "exportPage": reply(await (await transfer()).exportPage(this.store, msg.pageID, msg.format, this.exportAssets(), msg.html)); break;
-        case "exportWorkspace": reply(await (await transfer()).exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html)); break;
+        case "exportWorkspace": later(transfer().then((t) => t.exportWorkspace(this.store, msg.format, this.exportAssets(), msg.html, (work) => this.inSlices(op, work)))); break;
         case "printPage": reply(await (await transfer()).printPage(this.store, msg.pageID, this.exportAssets(), msg.css)); break;
         case "library": reply(libraryItems(this.store, msg.includeCRM)); break;
-        case "graph": reply(this.graph(msg.filter)); break;
+        case "graph": answer(this.graphWork(msg.filter)); break;
         case "history": reply(this.historyAction(msg.action)); break;
         case "assetPut": reply(await this.assetPut(msg.bytes, msg.name, msg.mime)); break;
-        // Nicht abwarten: ein Download darf die Nachrichten-Schlange des Workers nicht aufhalten.
-        case "assetGet":
-          void this.assetGet(msg.asset).then(
-            (r) => this.opts.post({ type: "reply", id: msg.id, ok: true, result: r }),
-            (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) }),
-          );
-          break;
+        case "assetGet": later(this.assetGet(msg.asset)); break;
         case "chat": reply(await this.chat.handle(msg.action)); break;
         case "agents":
           if (msg.action.op === "contextPack" && this.memoryEmbeddingsAllowed) {
@@ -417,13 +427,12 @@ export class StoreHost {
           break;
         case "drive": reply(this.drive.handle(msg.action)); break;
         case "brain": {
+          const work = this.brain.work(msg.action);
+          if (work) { answer(work); break; }
+          // Ein lokales Modell rechnet: so lange bleibt die Schlange frei für Änderungen und Widerruf.
           const result = this.brain.handle(msg.action);
-          if (msg.action.op === "personal" || (msg.action.op === "tool" && msg.action.name === "recall_memories")) {
-            // Leave the queue free for edits and Revoke during local inference.
-            void Promise.resolve(result).then(reply, (e: unknown) => this.opts.post({
-              type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e),
-            }));
-          } else reply(await result);
+          if (result instanceof Promise) later(result);
+          else reply(result);
           break;
         }
         case "ydocLoad": reply(this.ydocs.get(msg.rootID) ?? null); break;
@@ -449,19 +458,32 @@ export class StoreHost {
           break;
         }
         // BSD-231: Laden dauert – nicht abwarten, die Nachrichten-Schlange des Workers läuft weiter.
-        case "localModels":
-          void this.localModels(msg.action, msg.consent).then(
-            (r) => this.opts.post({ type: "reply", id: msg.id, ok: true, result: r }),
-            (e: unknown) => this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) }),
-          );
-          break;
+        case "localModels": later(this.localModels(msg.action, msg.consent)); break;
       }
     } catch (e) {
-      this.opts.post({ type: "reply", id: msg.id, ok: false, error: e instanceof Error ? e.message : String(e) });
+      fail(e);
     }
     this.flush();
     // `init` wartet auf Dateien und Netz – das blockiert die Schlange nicht und wird nicht gemeldet.
     if (msg.type !== "init") this.reportBusy(op, began);
+  }
+
+  /**
+   * Arbeit in Zeitscheiben von `SLICE_MS`; dazwischen kommen wartende Nachrichten dran. Gemeldet wird nur, was am Stück
+   * zu lange dauerte. `later`: die erste Scheibe ist schon verbraucht.
+   */
+  private async inSlices<T>(op: string, work: Work<T>, later = false): Promise<T> {
+    let began = Date.now();
+    const steps = new Steps({ sliceMs: SLICE_MS, pause: async () => {
+      this.reportBusy(op, began);
+      await nextMessage();
+      if (this.stopped) throw new Error("Based closed this workspace.");
+      began = Date.now();
+    } });
+    if (later) await steps.pause();
+    const result = await steps.run(work);
+    this.reportBusy(op, began);
+    return result;
   }
 
   /** Feedback 20. 11.: lange Arbeit im Worker melden, damit wartende Anfragen ihren Verursacher nennen (shell/hangs.ts). */
@@ -787,10 +809,20 @@ export class StoreHost {
 
   /** Graph des aktuellen Stands (je Revision einmal gebaut), zugeschnitten nach `filter`. */
   graph(filter: GraphFilter = {}): GraphResult {
+    return runAtOnce(this.graphWork(filter));
+  }
+
+  private *graphWork(filter: GraphFilter = {}): Work<GraphResult> {
     const t0 = performance.now();
     const store = this.store;
-    if (this.graphCache?.revision !== store.revision) this.graphCache = { revision: store.revision, graph: this.f.buildPageGraph(store) };
-    const all = this.graphCache.graph;
+    let cache = this.graphCache;
+    if (cache?.revision !== store.revision) {
+      const revision = store.revision;
+      yield* this.scans();
+      cache = { revision, graph: yield* this.f.pageGraphSteps(store, this.linkIndex().linkingBlocks()) };
+      this.graphCache = cache;
+    }
+    const all = cache!.graph;
     return { graph: this.f.filterGraph(all, filter), totalNodes: all.nodes.length, totalEdges: all.edges.length, took: performance.now() - t0 };
   }
 
@@ -879,10 +911,7 @@ export class StoreHost {
   meetings(): MeetingListItem[] {
     const store = this.store;
     const out: MeetingListItem[] = [];
-    // Meeting-Blöcke sind Inhalt: mit Laden nach Bedarf aus der Datei suchen (nach dem Typ), geprüft wird hier.
-    const found: Block[] = [];
-    store.scanBlocks(['"meeting"'], (b) => { if (b.type === "meeting") found.push(b); });
-    for (const b of found) {
+    for (const b of meetingBlocks(store)) {
       if (isTrashed(store, b.id)) continue;
       const pageID = store.containingPage(b.id);
       if (!pageID) continue;
@@ -1009,8 +1038,6 @@ export class StoreHost {
     for (const key of change.keys) {
       const { kind, id } = parseKey(key);
       if (this.index && (kind === "block" || kind === "database")) this.indexDirty.add(key);
-      if (this.links && kind === "block") this.linksDirty.add(key);
-      if (this.todos && kind === "block") this.todosDirty.add(key);
       if (kind === "block" && !this.objectsDirty) {
         const b = store.blocks.get(id);
         this.objectsDirty = !b || b.parent.startsWith("d:") || ["meeting", "objectLink", "personNote"].includes(b.type);
@@ -1582,31 +1609,22 @@ export class StoreHost {
   }
 
   /**
-   * BSD-686: offene Kästchen für Home – einmal gesucht (mit Fast start aus der Datei, ohne den Workspace zu laden,
-   * ADR 0017 Stufe B), danach wie der Link-Index mit den Änderungen nachgeführt.
+   * Verweise, offene Kästchen (BSD-686) und Meetings: ein gemeinsamer Durchlauf über alle Blöcke (mit Fast start in der
+   * Datei, ohne den Workspace zu laden, ADR 0017 Stufe B), danach mit den Änderungen nachgeführt. Wer einen dieser
+   * Stände braucht, wartet zuerst in Stücken darauf; ohne das liest der erste Zugriff den Rest in einem Zug.
    */
-  private todoIndex(): OpenTodoIndex {
-    const store = this.store;
-    if (!this.todos) {
-      this.todos = this.f.OpenTodoIndex.fromStore(store);
-      this.todosDirty.clear();
-    } else if (this.todosDirty.size) {
-      this.todos.apply(store, this.todosDirty);
-      this.todosDirty.clear();
-    }
-    return this.todos;
+  private scans(): Work<void> {
+    // Verweise und Meetings gehen auch, wenn der Teil mit den Kästchen nicht geladen werden konnte.
+    return prepareScans(this.store, this.features ? [heldLinks, this.features.heldTodos, heldMeetings] : [heldLinks, heldMeetings]);
+  }
+
+  private *afterScans<T>(then: () => T): Work<T> {
+    yield* this.scans();
+    return then();
   }
 
   private linkIndex(): LinkIndex {
-    const store = this.store;
-    if (!this.links) {
-      this.links = LinkIndex.fromStore(store);
-      this.linksDirty.clear();
-    } else if (this.linksDirty.size) {
-      this.links.apply(store, this.linksDirty);
-      this.linksDirty.clear();
-    }
-    return this.links;
+    return heldLinks(this.store)?.index ?? LinkIndex.fromStore(this.store);
   }
 
   backlinks(pageID: string): PageInfo[] {
@@ -1937,7 +1955,8 @@ export class StoreHost {
   //
   // Die erste Suche baute den Index über den ganzen Workspace (1,3 s bei 151 000 Einträgen). Er entsteht jetzt kurz nach
   // dem Start in Stücken von etwa `SLICE_MS`; dazwischen kommen Anfragen der Oberfläche dran. Eine Suche vor dem Ende
-  // macht den Rest sofort fertig. Mit „Fast start“ (ADR 0017 Stufe B) bleibt es beim Gerüst im Speicher, bis jemand
+  // macht den Rest sofort fertig. Davor kommen Verweise, offene Kästchen und Meetings (`scans`): Home und jede Seite
+  // fragen als Erstes danach. Mit „Fast start“ (ADR 0017 Stufe B) bleibt es beim Gerüst im Speicher, bis jemand
   // Quick Find öffnet; dann kommt der übrige Inhalt auf demselben Weg nach, und danach der Index.
 
   private lastRequest = 0;
@@ -1963,13 +1982,18 @@ export class StoreHost {
   private prepareStep(): void {
     if (this.stopped || !this.ws) return;
     const urgent = this.preparedWaiters.length > 0;
-    if (!urgent && this.store.isPartial) return;
     // Gerade kam eine Anfrage (Seite öffnen, Tippen): erst Ruhe abwarten. Der Abgleich hat ebenso Vorrang.
     if (!urgent && performance.now() - this.lastRequest < QUIET_MS) return this.prepareSoon(QUIET_MS);
     if (!urgent && this.syncState === "syncing") return this.prepareSoon(1000);
+    if (!urgent && !this.features) return void this.loadFeatures().then(() => this.prepareSoon(0), () => undefined);
     const end = performance.now() + SLICE_MS;
     let done = true;
     try {
+      if (!urgent) {
+        const scans = this.scans();
+        while (done && !scans.next().done) done = performance.now() < end;
+        if (done && this.store.isPartial) return; // „Fast start“: der Inhalt bleibt in der Datei
+      }
       while (this.store.isPartial && done) {
         this.store.loadMore(LOAD_ROWS);
         done = performance.now() < end;

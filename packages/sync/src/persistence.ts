@@ -121,6 +121,16 @@ function isWholeBatch(flat: unknown, rows: number, after: number, last: number, 
   return prev === last;
 }
 
+/** SQLite sucht die Zeilen ab; JSON und Prüfung laufen nur für Treffer. LIKE unterscheidet bei ASCII nicht nach Groß/Klein, instr sucht genau. */
+function hintFilter(containing: readonly string[], ignoreCase: boolean): { where: string; params: string[] } {
+  if (containing.length === 0) return { where: "", params: [] };
+  const one = ignoreCase ? `${JSON_TEXT} LIKE ? ESCAPE '\\'` : `instr(${JSON_TEXT}, ?) > 0`;
+  return {
+    where: ` AND (${containing.map(() => one).join(" OR ")})`,
+    params: ignoreCase ? containing.map((c) => `%${c.replace(/[\\%_]/g, "\\$&")}%`) : [...containing],
+  };
+}
+
 export class SqlitePersistence implements Persistence {
   /** Zeilen, die diese Version nicht lesen kann: bleiben unangetastet in der Datei und werden nie gepusht (BSD-16). */
   undecodable: UndecodableRow[] = [];
@@ -341,13 +351,21 @@ export class SqlitePersistence implements Persistence {
       }),
     scanBlocks: (containing, each, opts) =>
       this.guard("load", () => {
-        // SQLite sucht die Zeilen ab; JSON und Prüfung laufen nur für Treffer. LIKE unterscheidet bei ASCII nicht
-        // nach Groß/Klein, instr sucht genau.
-        const where = containing.map(() => (opts?.ignoreCase ? `${JSON_TEXT} LIKE ? ESCAPE '\\'` : `instr(${JSON_TEXT}, ?) > 0`)).join(" OR ");
-        const params = opts?.ignoreCase ? containing.map((c) => `%${c.replace(/[\\%_]/g, "\\$&")}%`) : [...containing];
+        const { where, params } = hintFilter(containing, opts?.ignoreCase === true);
         const out: Block[] = [];
-        this.blocksOf(this.db.all(`SELECT id, data FROM records WHERE kind = 'block'${where ? ` AND (${where})` : ""}`, params), out);
+        this.blocksOf(this.db.all(`SELECT id, data FROM records WHERE kind = 'block'${where}`, params), out);
         for (const b of out) each(b);
+      }),
+    scanBlocksChunk: (after, limit, containing, opts) =>
+      this.guard("load", () => {
+        // Nach Zeilennummern abgemessen, nicht nach Treffern: jedes Stück liest gleich viel, auch wenn nichts passt.
+        const upTo = after + limit;
+        const { where, params } = hintFilter(containing, opts?.ignoreCase === true);
+        const blocks: Block[] = [];
+        this.blocksOf(this.db.all(`SELECT id, data FROM records NOT INDEXED WHERE rowid > ? AND rowid <= ? AND kind = 'block'${where}`, [after, upTo, ...params]), blocks);
+        // Lücken in den Nummern (jedes Überschreiben vergibt eine neue) in einem Schritt überspringen.
+        const next = first(this.db, "SELECT min(rowid) AS r FROM records NOT INDEXED WHERE rowid > ?", [upTo])?.r;
+        return { blocks, next: next == null ? undefined : asInt(next) - 1 };
       }),
     countBlocks: () => this.guard("load", () => asInt(first(this.db, "SELECT count(*) AS n FROM records WHERE kind = 'block'")?.n)),
     clockFloor: (maxMillis) => this.guard("load", () => this.readClockMax(maxMillis)),

@@ -33,4 +33,20 @@ describe("Langsame Store-Anfragen (BSD-418)", () => {
     expect(slow).toEqual([["command emptyTrash", 0, 1500]]);
     vi.restoreAllMocks();
   });
+
+  it("Ruhezustand während der Anfrage zählt nicht als Wartezeit", async () => {
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => t);
+    const sent: RequestMessage[] = [];
+    let listener: ((e: { data: Event }) => void) | undefined;
+    const client = new StoreClient({ postMessage: (m) => void sent.push(m), addEventListener: (_t, fn) => void (listener = fn), removeEventListener: () => undefined });
+    const slow: string[] = [];
+    client.onSlowRequest = (op) => slow.push(op);
+    const a = client.search("x");
+    t = 1_785_000; // kein Zeitgeber lief dazwischen
+    listener!({ data: { type: "reply", id: sent[0]!.id, ok: true, result: undefined } as Event });
+    await a;
+    expect(slow).toEqual([]);
+    vi.restoreAllMocks();
+  });
 });

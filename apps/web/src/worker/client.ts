@@ -2,6 +2,7 @@
 // React (`subscribe`/`getState`, passend zu useSyncExternalStore) und Seiten-Repliken: ein kleiner WorkspaceStore
 // pro offener Seite, auf dem Editor und Lese-Ansicht arbeiten. Lokale Änderungen der Replik gehen an den Worker
 // (der sie speichert und synct), Änderungen aus dem Worker kommen als `pageChanges` zurück.
+import { AwayClock } from "./awayClock.js";
 import {
   type GraphFilter,
   type LibraryItem,
@@ -93,7 +94,8 @@ const JOURNAL_MAX_CHARS = 2_000_000;
 
 export class StoreClient {
   private nextID = 1;
-  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; t0: number; req: Request }>();
+  private pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void; t0: number; away: number; req: Request }>();
+  private readonly awayClock = new AwayClock(now, () => this.pending.size > 0);
   private listeners = new Set<() => void>();
   private state: ShellState = INITIAL;
   /** Stand von `state.titles` (gleiches Objekt), auf den die nächsten Titeländerungen aufsetzen. */
@@ -102,8 +104,11 @@ export class StoreClient {
   private lastSearch: number | undefined;
   /** Neue Gerätekennung (der Hauptthread speichert sie). */
   onDevice: ((node: string) => void) | undefined;
-  /** BSD-418: Anfrage brauchte über 1 s (Operationsname ohne Inhalte, monotone Zeiten) – Hänger-Analyse. */
-  onSlowRequest: ((op: string, t0: number, t1: number) => void) | undefined;
+  /**
+   * BSD-418: Anfrage brauchte über 1 s (Operationsname ohne Inhalte, monotone Zeiten) – Hänger-Analyse. `away`: Zeit
+   * dazwischen, in der dieser Tab nicht lief (Ruhezustand); sie zählt nicht als Wartezeit.
+   */
+  onSlowRequest: ((op: string, t0: number, t1: number, away: number) => void) | undefined;
   /** Feedback 20. 11.: der Worker war lange mit `op` beschäftigt (`at` = Ende, Date.now()). */
   onBusy: ((op: string, ms: number, at: number) => void) | undefined;
   /** BSD-596: jede Nachricht des Workers (Antwort oder Ereignis) – Anlass für die Hänger-Messung. */
@@ -269,7 +274,10 @@ export class StoreClient {
         this.writes.delete(ev.id);
         if (this.onSlowRequest) {
           const t1 = now();
-          if (t1 - p.t0 >= SLOW_REQUEST_MS) this.onSlowRequest(requestName(p.req), p.t0, t1);
+          if (t1 - p.t0 >= SLOW_REQUEST_MS) {
+            const away = this.awayClock.since(p.away);
+            if (t1 - p.t0 - away >= SLOW_REQUEST_MS) this.onSlowRequest(requestName(p.req), p.t0, t1, away);
+          }
         }
         // A previous release in another tab can own the writer lock. Its older switch
         // replies with undefined for unknown actions. Never acknowledge a native transfer
@@ -316,7 +324,7 @@ export class StoreClient {
   request<T>(req: Request): Promise<T> {
     const id = this.nextID++;
     return new Promise<T>((resolve, reject) => {
-      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, t0: now(), req });
+      this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject, t0: now(), away: this.awayClock.start(), req });
       if (isWrite(req)) this.writes.add(id);
       this.endpoint.postMessage({ ...req, id } as RequestMessage);
     });
