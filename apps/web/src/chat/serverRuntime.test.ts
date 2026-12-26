@@ -101,3 +101,11 @@ describe("Server startet neu", () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+it("leaves queued work with the device when an older server answers without saying that it runs jobs", async () => {
+  const rt = new ServerRuntime({ server: () => ({ url: "https://s", token: "t" }), fetch: reply({ providers: [{ ready: true }] }) });
+  expect(rt.reservesQueue()).toBe(true);
+  await rt.refresh();
+  expect(rt.getState()).toMatchObject({ reachable: true, executes: false });
+  expect(rt.reservesQueue()).toBe(false);
+});

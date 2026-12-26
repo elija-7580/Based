@@ -159,8 +159,10 @@ Elija: „allgemein popups reduzieren“, „eher so einzelne Felder“. Bevor e
   sonst die nächste fällige Aufgabe) mit Fälligkeit und nächstem Meilenstein, die Zuständigen, die Zahl der erledigten
   Aufgaben. Budget nur, wenn eines gesetzt oder etwas ausgegeben ist. „Ready“ steht nirgends, weil es nichts sagt.
 - **Monat:** eine Woche ist so hoch wie ihr vollster Tag, zwischen drei und sieben Zeilen, auf großen Bildschirmen mehr. Termine und
-  Aufgaben teilen sich den Platz (`calendar/monthRoom.ts`). Was fehlt, steht als eine Zahl neben dem Datum.
-- **Meetings** ist ein Eintrag; „Calls“ gibt es als Namen nicht mehr. Voice notes stehen daneben.
+  Aufgaben teilen sich den Platz (`calendar/monthRoom.ts`). Was fehlt, steht als eine Zahl neben dem Datum;
+  ein Klick klappt den Tag an seinem Platz auf (26. 12. 2026), Monat und Datum bleiben.
+- **Meetings** ist ein Eintrag; „Calls“ gibt es als Namen nicht mehr. Voice notes stehen daneben. Calendar, Meetings und Voice notes stehen in der Spalte immer
+  zuoberst in dieser Folge (`CalendarPlaces`); ohne Spalte sind es die drei Felder eines Umschalters im Kopf, der dort den Titel ersetzt.
 
 ### Ordnung der Knöpfe (seit 22. 12. 2026)
 
@@ -263,7 +265,7 @@ Wörter und Reihenfolge; die Anordnung gehört dem Gerät. Am Rechner keine wei�
 
 - **Bereichsname** im Kopf (`AreaTopbar`, `.chat-title`) in Überschriftgröße, der Pfad davor bleibt `label`.
 - **„Jump back in“** auf Home (`BasedJumpCard` mit `tone`): zuletzt Geöffnetes als fünf, vier oder drei Karten je nach Breite, nie
-  zum Schieben. Farbe je Seite aus ihrer Kennung (`home/pageTone.ts`), oben die Farbfläche, das Zeichen halb darauf, Name, Zeit.
+  zum Schieben. Der Name hat zwei Zeilen, die Zeit steht in allen Karten auf derselben Höhe. Farbe je Seite aus ihrer Kennung (`home/pageTone.ts`), oben die Farbfläche, das Zeichen halb darauf, Name, Zeit.
   Abschaltbar („Recent pages“). Im leeren Workspace heißt der Abschnitt „Start here“ und trägt den Schnellstart.
 - **Gesichter der Agenten** (`BasedFaces`): Anfangsbuchstabe auf einem der fünf Tische, derselbe Agent überall in derselben Farbe
   (`faceTone`, auch am iPhone).
@@ -288,7 +290,8 @@ nichts läuft in einem Chat zum Scrollen auf.
   Anfrage offen ist, ihr Text. Der Satz zum Stand steht am Rechner nur noch für Vorleser da.
 - **Agenda** rechts: heute ist ein voller blauer Kreis, Überfälliges trägt sein Datum in `ink` und kräftig statt rot,
   Aufgaben haben den offenen Kreis. Was links steht (Needs you, laufende Schritte), steht hier nicht ein zweites Mal. In der schmalen
-  Spalte gehört die Zeile bei Aufgaben dem Titel, die Quelle („Content plan“) steht erst in der Vorschau. Was
+  Spalte gehört die Zeile bei Aufgaben dem Titel, die Quelle („Content plan“) steht erst in der Vorschau, außer zwei Datenbanken haben eine Aufgabe gleichen Namens.
+  Ein Termin bietet „Open event“, „Meeting notes“ und „Hide“ (nur aus dieser Liste). Was
   die Liste zeigt (All, Agents, Tasks), wählt man in „Customize this page“.
 - **Eingabe** am Fuß: eine runde Zeile so breit wie der Inhalt darüber: Text, @, „No project“, Modell, Diktat, runder
   Sendeknopf. Das Modell steht mit seinem kurzen Namen da („Auto“, „ChatGPT“, beim Namen gewählt „GPT A“; mit
@@ -702,7 +705,7 @@ Jede Zeile ist ein Element, das es genau einmal gibt. „Baustein“ ist der Nam
 |---|---|---|
 | **Button** | `BasedButton` | Radius `radius-control`, `md`, `label`. `primary` = Blau (`button`), einmal pro Ansicht. `secondary` = `bg` mit feiner Kante. `ghost` = keine Fläche. `danger` = Text `danger`. Icon allein: 32 × 32, Icon 20, mit `aria-label` und Tooltip. Hat die Hauptaktion eines Screens oder die Aktion einer Vorschau ein Tastenkürzel, bekommt der Knopf `keys` (seit 11. 12. 2026). Die Kappe erscheint seit 24. 12. 2026 erst beim längeren Halten von ⌘, halb über der unteren rechten Ecke, ohne etwas zu verschieben |
 | **Umschalter** | `BasedSwitcher` (neu; ersetzt direkte `SegmentedControl` und `BasedTabs`) | Schiene mit feiner Kante, Höhe `md`. Aktives Segment `selected`. `label`. 2–5 Einträge, sonst Menü. Wechselt eine Ansicht desselben Inhalts (Pages · Graph · Meetings; Summary · Notes · Transcript). Ausnahme seit 22. 11. 2026: die Ansichten einer Datenbank sind einzelne Pillen, die aktive in Tinte (`README.md`, Muster „Datenbank“) |
-| **Feld** | `BasedField` | `bg` mit feiner Kante, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Kante. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite |
+| **Feld** | `BasedField` | `bg` mit feiner Kante, Radius `radius-md`, Höhe `md`, `ui`. Platzhalter `muted`. Fokus = Fokusrahmen statt Kante. Suchfelder (`type="search"`) haben links ein Such-Icon (20) und rechts „leeren“, sobald etwas drinsteht; in Menüs und Leisten füllen sie die Breite Was man nur abschreibt (Zugangsdaten), ist `readOnly`: markierbar, nicht änderbar. |
 | **Mehrzeiliges Feld** | `BasedTextArea` (seit 11. 12. 2026) | wie das Feld: `bg` mit feiner Kante, Radius `radius-md`, `ui`, Label darüber. Höhe über `rows` (Standard 4). Für Anweisungen und Aufgaben, nie für einen Namen |
 | **Textdatei bearbeiten** | `FileView` (`apps/web/src/drive/FileView.tsx`, Drive, seit 13. 12. 2026, Codex-Review F18) | Nur Text- und Code-Dateien bis 2 MB: „Edit“ (Kappe Enter) im Kopf. Bearbeiten sieht aus wie die Anzeige: dieselbe Fläche `surface-raised`, Schrift `font-mono`/`code`, kein Rahmen, Fokusrahmen an der Fläche. Im Kopf „Cancel“ (Ghost, Esc) und „Save“ (`primary`, ⌘S/⌘↵). Esc mit Änderungen warnt einmal per Meldung, beim zweiten Mal verwirft es. Speichern ersetzt den Inhalt derselben Datei (wie `drive_write_text`) |
 | **Ankreuzfeld** | `BasedCheck` (seit 11. 12. 2026) | Kästchen 16 mit Label `ui`, optional Beschreibung `description`; die Zeile ist `md` hoch und ganz anklickbar. Für mehrere unabhängige Angaben in einer Liste (Mitglieder eines Squads) und für eine Angabe, die erst mit dem Formular gilt („Use on all my devices“, `connections/ShareCheck.tsx`: immer die letzte Zeile vor den Knöpfen). „An/aus“ einer Einstellung bleibt der Schalter |
@@ -944,7 +947,7 @@ In der Planung auf Home nennt die Zeile auch bei ausgeblendeten Details, dass ne
   (`components/Composer.tsx`): kein Dialog. Das @ öffnet eine kleine Liste direkt über dem Feld
   (`useComposeMention(…, "inline")`, Klassen `.mention-list` und `.mention-row`, Einblendung „Menü/Popover“). Der
   Fokus bleibt im Text, was nach dem @ steht, filtert, ↑/↓ wählt, Eingabe oder Tab fügt ein, Esc schließt und lässt
-  den Text stehen; die Zeile mit den Tasten erscheint erst beim Halten von ⌘. Der Knopf „@“ schreibt das Zeichen und öffnet dieselbe Liste. Kommentar, Auftrag und Mailtext
+  den Text stehen; die Zeile mit den Tasten erscheint erst beim Halten von ⌘. Ein „@“, das der Knopf geschrieben hat, nimmt Esc oder ein Klick daneben wieder mit. Der Knopf „@“ schreibt das Zeichen und öffnet dieselbe Liste. Kommentar, Auftrag und Mailtext
   öffnen bis zur Umstellung weiter den ObjectPicker; neue Klartextfelder nehmen die Liste.
 - Im selben Eingabefeld steht eine Erwähnung als „@Titel“, nie als Link mit Adresse. Entwurf und gesendete Nachricht
   behalten den Link (`shownMentions`, `editShownMentions` in `shell/composeMention.ts`). Löschen in einer Erwähnung nimmt
@@ -1055,7 +1058,8 @@ Titel, Eigenschaften, Text und Zeilen), keine Seitenspalte, keine Kennzahlen-Lei
   `BasedInlineName` schreibt. Enter und Verlassen speichern, Escape verwirft. Leer steht gedämpft die Aktion („Add a goal“).
 - **Eigenschaften** stehen als `BasedPropertyRow` darunter: Höhe `md`, links gedämpft der Name, rechts der Wert, keine
   Fläche, keine Kante. Eine Auswahl ist `BasedMenu` in `ghost` mit dem Wert als Beschriftung, ein Betrag oder Text
-  `BasedEditableText`. Geändert wird in der Zeile, nie in einem Fenster. Seltenes bleibt unter „More“.
+  `BasedEditableText`. Geändert wird in der Zeile, nie in einem Fenster. Steht so ein Text zwischen Menüs mit
+  Pfeil (Budget), trägt er am Mac dahinter das Zeichen „edit“ (`mark`), sonst sähe er wie eine feste Angabe aus. Seltenes bleibt unter „More“.
 - **Wie weit** ist eine Aussage in der Zeile „Progress“ mit `ProgressCircle` davor („3 of 8 tasks done · Beta 12 Jan, on track“).
 - **Abschnitte** (Now, Tasks, Milestones, Connected, Activity) sind Überschrift `t-section` plus Zeilen mit `StatusCircle`.
   Ein leerer Abschnitt erklärt sich nicht in einem Absatz: er fehlt oder zeigt nur seine eine Aktion („Add milestone“, „Link…“).

@@ -9,7 +9,7 @@
 import { BasedButton, BasedDialog, BasedField, BasedMenu, BasedTextArea, BasedToken, type BasedMenuItem } from "@based/ui/astryx";
 import { githubTaskOfRow, issueURL, pullLine, pullURL, type AgentSnapshot } from "@based/brain";
 import type { CircleState } from "@based/ui";
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { githubApi, reviewGitHubTask, type GithubIssueInfo, type GithubServer } from "../brain/github.js";
 import { Icon } from "../icons.js";
 import { nativeRows, useNativePart } from "../mobile/nativeScreens.js";
@@ -43,11 +43,16 @@ type Open = { kind: "comment"; text: string } | { kind: "labels"; text: string }
 /** Stand eines Pull Requests als Kreis: Rot nur, solange an ihm noch etwas zu retten ist. */
 const pullCircle = (p: Pull): CircleState => (p.state === "merged" ? "done" : p.state === "closed" ? "stopped" : p.checks === "failing" ? "failed" : "open");
 
-/** `drawnFor`: Diese Zeile zeichnet iOS (Teil `github`), hier stehen dann nur die Dialoge. */
+/** Je Server und Issue eine eigene Instanz: ein angefangener Kommentar gehört dem Issue, an dem er geschrieben wurde.
+ *  `drawnFor`: Diese Zeile zeichnet iOS (Teil `github`), hier stehen dann nur die Dialoge. */
 export function TaskGithubPanel({ task, readOnly, drawnFor }: { task: Task; readOnly: boolean; drawnFor?: string }) {
-  const issue = task.data.githubIssue!;
   const config = useSyncExternalStore(syncConfig.subscribe, syncConfig.get);
-  const server: GithubServer | undefined = config?.url ? { url: config.url, token: config.token } : undefined;
+  const { repo, number } = task.data.githubIssue!;
+  return <IssuePanel key={JSON.stringify([config?.url, task.id, repo, number])} task={task} readOnly={readOnly} server={config?.url ? { url: config.url, token: config.token } : undefined} {...(drawnFor ? { drawnFor } : {})} />;
+}
+
+function IssuePanel({ task, readOnly, server, drawnFor }: { task: Task; readOnly: boolean; server: GithubServer | undefined; drawnFor?: string }) {
+  const issue = task.data.githubIssue!;
   const [info, setInfo] = useState<GithubIssueInfo>();
   const [open, setOpen] = useState<Open>();
   const [busy, setBusy] = useState(false);
@@ -63,7 +68,9 @@ export function TaskGithubPanel({ task, readOnly, drawnFor }: { task: Task; read
 
   const closing = issue.state === "open" && issue.closeRequestedFor === issue.updatedAt;
   const canWrite = !readOnly && !!server && info?.write === true;
-  const begin = (next: Open) => { setError(undefined); setNote(undefined); setOpen(next); };
+  /** Zählt, was geöffnet wurde: eine späte Antwort gilt nur der Rückfrage, für die sie geholt wurde. */
+  const opening = useRef(0);
+  const begin = (next: Open) => { opening.current += 1; setError(undefined); setNote(undefined); setOpen(next); };
   const act = async (run: (s: GithubServer) => Promise<string>) => {
     if (!server || busy) return;
     setBusy(true); setError(undefined);
@@ -74,8 +81,9 @@ export function TaskGithubPanel({ task, readOnly, drawnFor }: { task: Task; read
   const startClose = async () => {
     begin({ kind: "close" });
     if (!server) return;
-    try { const review = await reviewGitHubTask(server, task.id); setOpen((o) => (o?.kind === "close" ? { kind: "close", review } : o)); }
-    catch (e) { setError(message(e)); }
+    const mine = opening.current;
+    try { const review = await reviewGitHubTask(server, task.id); if (mine === opening.current) setOpen((o) => (o?.kind === "close" ? { kind: "close", review } : o)); }
+    catch (e) { if (mine === opening.current) setError(message(e)); }
   };
   const writes: { id: string; label: string; symbol: string; description: string; run: () => void }[] = canWrite && issue.state === "open" ? [
     { id: "comment", label: "Comment…", symbol: "text.bubble", description: "Post a comment on the issue", run: () => begin({ kind: "comment", text: "" }) },

@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: AGPL-3.0-or-later */
+/* SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich */
 /* Feedback 18. 11.: Fenster „Meeting detected“ (Mac-App). Das Fenster ist durchsichtig; die Fläche ist ein Hinweis
    (Fläche und Schatten wie das Menü), der Rand rundum lässt Platz für den Schatten. */
 html.meeting-prompt-window, html.meeting-prompt-window body { background: transparent; overflow: hidden; }

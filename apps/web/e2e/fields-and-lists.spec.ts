@@ -113,7 +113,9 @@ for (const theme of ["light", "dark"] as const) {
     await expect.poll(() => tasks.count()).toBeLessThanOrEqual(large);
     await clean(page, "month", theme, ".cal-date[data-today] .cal-due-task");
     await more.click();
-    await expect(page.getByTestId("calendar-agenda").getByTestId("calendar-due-task")).toHaveCount(13);
+    // Seit 26.12.2026 klappt der Tag im Monat selbst auf; Monat und Datum bleiben (e2e/review-calendar.spec.ts).
+    await expect(tasks).toHaveCount(total);
+    await expect(page.getByRole("radio", { name: "Month", exact: true })).toBeChecked();
   });
 
   test(`Kommentare stehen neben dem Text, Meilenstein und Person als Felder auf der Seite (${theme})`, async ({ page }) => {

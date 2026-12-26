@@ -120,7 +120,7 @@ export function AstryxKit() {
         <Card>
           <BasedPropertyRow label="Status"><BasedMenu label="Active" variant="ghost" items={[{ label: "Active", disabled: true }, { label: "Paused" }, { label: "Done" }]} /></BasedPropertyRow>
           <BasedPropertyRow label="Progress"><span>3 of 8 tasks done</span></BasedPropertyRow>
-          <BasedPropertyRow label="Budget"><BasedEditableText label="Budget" value="" empty="No limit" onEdit={() => undefined} /></BasedPropertyRow>
+          <BasedPropertyRow label="Budget"><BasedEditableText label="Budget" value="" empty="No limit" onEdit={() => undefined} mark={<Icon name="edit" size={16} />} /></BasedPropertyRow>
         </Card>
       </VStack>
 

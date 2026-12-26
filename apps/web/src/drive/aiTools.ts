@@ -67,9 +67,24 @@ export function driveSource(client: StoreClient): DriveSource {
   };
 }
 
-/** Codex-Review F18: Textdatei in Drive bearbeiten – derselbe Weg wie `drive_write_text` (neuer Inhalt, gleiche Datei). */
-export function saveDriveText(client: StoreClient, file: DriveFile, content: string): Promise<DriveFile> {
-  return driveSource(client).writeText!({ content, name: file.asset.name || file.name, mime: textMime(file.name), id: file.id });
+/**
+ * Codex-Review F18: Textdatei in Drive bearbeiten (neuer Inhalt, gleiche Datei). `file` ist der Stand, auf dem der
+ * Entwurf beruht. Hat die Datei inzwischen einen anderen Inhalt oder gibt es sie nicht mehr, wird nichts überschrieben:
+ * der Entwurf kommt als eigene Datei daneben (`copy: true`).
+ */
+export async function saveDriveText(client: StoreClient, file: DriveFile, content: string): Promise<{ file: DriveFile; copy: boolean }> {
+  const mime = textMime(file.name);
+  const put = async (name: string): Promise<AssetRef> => {
+    const info = await client.assetPut(name, new TextEncoder().encode(content).buffer as ArrayBuffer, mime);
+    return { id: info.id, name: info.name, size: info.size, mime: info.mime || mime };
+  };
+  const saved = await client.drive<DriveFile | undefined>({ op: "replaceContent", id: file.id, base: file.asset.id, asset: await put(file.asset.name || file.name) });
+  if (saved) return { file: saved, copy: false };
+  const [name, ext] = splitExtension(file.name);
+  const asset = await put(`${name} (your edit)${ext}`);
+  const add = (folderID?: string) => client.drive<DriveFile>({ op: "addFile", asset, ...(folderID ? { folderID } : {}) });
+  // Auch der Ordner kann weg sein: dann oben in My Drive.
+  return { file: await (file.folderID ? add(file.folderID).catch(() => add()) : add()), copy: true };
 }
 
 let host: ToolHost | undefined;

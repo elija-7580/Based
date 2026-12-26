@@ -29,7 +29,7 @@ export type Mode = "preview" | "source" | "edit" | "changes";
 type Props = {
   items: Artifact[]; index: number; mode: Mode; setMode: (m: Mode) => void; client: StoreClient;
   scope: string; project: boolean; history: History | undefined; markdown: (text: string) => ReactNode;
-  choose: (item: Artifact, mode?: Mode) => void; close: () => void; revise: ((item: Artifact, selection: string, instruction: string) => void) | undefined;
+  choose: (item: Artifact, mode?: Mode) => void; close: () => void; /** `false`: Im Eingabefeld steht schon etwas, das bleibt. */ revise: ((item: Artifact, selection: string, instruction: string) => boolean) | undefined;
 };
 
 function Changes({ before, after }: { before: string; after: string }) {
@@ -42,7 +42,8 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const panel = useRef<HTMLElement>(null);
   const store = useMemo(() => artifactDraft(scope, original), [scope, original]);
   const [work, setWork] = useState(store.read);
-  const [position, setPosition] = useState(0);
+  // Wer weitergearbeitet hat, kommt bei seiner letzten Fassung wieder an, nicht beim Original.
+  const [position, setPosition] = useState(() => work.versions.length);
   const [expanded, expand] = useState(false);
   const [phone, setPhone] = useState(false);
   const [generation, restart] = useState(0);
@@ -54,7 +55,13 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const [pages, setPages] = useState(new Map<string, string>());
   const [talkPlace, setTalkPlace] = useState<HTMLElement | null>(null);
   const [sharing, setSharing] = useState("");
-  const [feedback, setFeedback] = useState<string>();
+  const [note, setNote] = useState<{ page: string; text: string }>();
+  /** Escape hat bei getippter Rückmeldung einmal gefragt; das nächste verwirft. */
+  const [asked, setAsked] = useState(false);
+  /** Der eben verworfene Entwurf, bis etwas Neues entsteht. */
+  const [discarded, setDiscarded] = useState<Pick<Work, "draft" | "base">>();
+  /** Für welche Quelle nachgesehen ist, ob es ihre Seite schon gibt. */
+  const [lookedUp, setLookedUp] = useState<string>();
   const [status, setStatus] = useState("");
   const [temporary, setTemporary] = useState(false);
   const tasks = useSyncExternalStore(client.subscribe, client.getState).agents?.tasks;
@@ -75,18 +82,26 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       const savedID = await readArtifact(id + ":page");
       if (savedID && active && createdPageID("(id: " + savedID + ")") === savedID) {
         const info = await client.pageInfo([savedID]);
-        if (active && info[savedID]?.kind === "page" && !info[savedID]?.trashed) setPages(old => new Map(old).set(current, savedID));
+        const there = info[savedID]?.kind === "page" && !info[savedID]?.trashed;
+        if (active) setPages(old => {
+          const next = new Map(old);
+          if (there) next.set(current, savedID); else if (next.get(current) === savedID) next.delete(current);
+          return next;
+        });
       }
     };
     void load().catch(() => {
       if (active) { setIdentity({ source: current }); setStatus("Device storage unavailable."); }
-    });
+    }).finally(() => { if (active) setLookedUp(current); });
     return () => { active = false; };
   }, [original, current, scope, project, client]);
   const saved = pages.has(source);
   const pageID = pages.get(source);
+  // Eine angefangene Rückmeldung gehört zu ihrer Seite und bleibt beim Umschalten der Ansicht stehen.
+  const feedback = note && note.page === pageID ? note.text : undefined;
+  const setFeedback = (text: string | undefined) => { setAsked(false); setNote(text === undefined || !pageID ? undefined : { page: pageID, text }); };
   const related = items.slice(0, index).filter(a => a.format === item.format && a.title === item.title);
-  const before = position ? versions[position - 1] : related.at(-1)?.source;
+  const before = position ? versions[work.bases?.[position - 1] ?? position - 1] : related.at(-1)?.source;
   const canLive = !isGuest() && item.format === "html" && source.includes("basedCounts");
   useLayoutEffect(() => { panel.current?.querySelector<HTMLElement>('[data-testid="artifact-close"]')?.focus(); }, []);
   const update = (next: Work) => {
@@ -95,7 +110,6 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   };
   const change = (next: Mode) => {
     setStatus("");
-    setFeedback(undefined);
     setConnected(false);
     setLive(false);
     setMode(next);
@@ -103,7 +117,10 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   const selectVersion = (i: number) => { setPosition(i); change("source"); };
   const commit = (value: string) => {
     if (!value.trim()) return;
-    update({ versions: [...work.versions, value] });
+    // Ein Entwurf vergleicht sich mit der Fassung, aus der er entstand; „Restore“ mit der letzten davor.
+    const last = work.versions.length;
+    update({ versions: [...work.versions, value], bases: [...work.versions.map((_, i) => work.bases?.[i] ?? i), work.draft === undefined ? last : work.base ?? last] });
+    setDiscarded(undefined);
     setPosition(versions.length);
     change("preview");
     setStatus("Save as a page to keep this version beyond this tab.");
@@ -140,7 +157,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
     // focus change can precede React's onSelect on both WebKit and Chromium.
     const field = panel.current?.querySelector<HTMLTextAreaElement>(".artifact-edit textarea");
     const selection = field ? field.value.slice(field.selectionStart, field.selectionEnd) : "";
-    revise?.(item, selection, instruction);
+    if (revise?.(item, selection, instruction) === false) setStatus("Your message field already has text. Send or clear it, then ask again.");
   };
   const exportSource = () => {
     const name = exportFileName(item.title).replace(/\.md$/, "") + "." + (item.format === "markdown" ? "md" : item.format);
@@ -155,7 +172,11 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   </div>;
   const view = mode === "edit" ? "source" : mode;
   const copy = () => void copyText(source).then(ok => setStatus(ok ? label + " copied." : "Could not copy. Select the source to copy it."));
-  const discard = () => { update({ versions: work.versions }); change("source"); };
+  const discard = () => {
+    if (work.draft !== undefined && work.draft !== current) setDiscarded({ draft: work.draft, ...(work.base === undefined ? {} : { base: work.base }) });
+    update({ versions: work.versions, ...(work.bases ? { bases: work.bases } : {}) }); change("source");
+  };
+  const undoDiscard = () => { update({ ...work, ...discarded }); setDiscarded(undefined); change("edit"); };
   const pickable: ArtifactChoice[] = [...versions.map((_, i) => ({
     label: i ? "Version " + (i + 1) : "Original", detail: position === i ? "Current" : "View source", ...(position === i ? { on: true as const } : {}), run: () => selectVersion(i),
   })).reverse(), ...related.map((a, i) => ({
@@ -176,7 +197,11 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       { label: "Review with Based", run: () => ask("Check for errors and fix them. Keep the design and functionality.") },
       { label: "Improve accessibility", run: () => ask("Improve accessibility, contrast and responsiveness.") },
     ] : []),
-    ...(pageID && mode !== "edit" ? [{ label: "Add feedback to page", run: () => setFeedback("") }] : []),
+    ...(pageID && mode !== "edit" ? [{ label: "Add feedback to page", run: () => {
+      // Schon offen: hinein, ohne das Getippte zu leeren.
+      if (feedback === undefined) setFeedback("");
+      else panel.current?.querySelector<HTMLTextAreaElement>(".artifact-feedback textarea")?.focus();
+    } }] : []),
   ];
   // iPhone-App: Was um das Artefakt herum steht, zeichnet iOS; hier bleibt der Rahmen, in dem es läuft.
   const framed = useIsPhone() && nativeScreens();
@@ -190,8 +215,9 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       ...(mode === "edit" ? [{ label: "Discard edit", danger: true, onSelect: discard }] : [
         ...(before === undefined || mode === "changes" ? [] : [{ label: "View changes", onSelect: () => change("changes") }]),
         { label: work.draft === undefined ? "Edit source" : "Resume draft", onSelect: () => change("edit") },
+        ...(discarded && work.draft === undefined ? [{ label: "Undo discard", onSelect: undoDiscard }] : []),
         ...(revise ? [{ label: "Ask for changes", onSelect: () => ask() }] : []),
-        pageID ? { label: "Open page", onSelect: () => navigate({ name: "page", id: pageID }) } : { label: saved ? "Saved" : "Save as page", disabled: saved || saving, onSelect: () => void save() },
+        pageID ? { label: "Open page", onSelect: () => navigate({ name: "page", id: pageID }) } : { label: saved ? "Saved" : "Save as page", disabled: saved || saving || lookedUp !== source, onSelect: () => void save() },
       ]), {}, { label: "Copy " + label, onSelect: copy },
       // Breiter als das Telefon ist es hier ohnehin nie.
       ...actions.filter(a => a.icon !== "width").map(({ label, run }) => ({ label, onSelect: run })),
@@ -199,7 +225,8 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
   return <aside className="artifact-panel" data-framed={framed || undefined} data-expanded={expanded || undefined} ref={panel} aria-label="Chat artifacts" onKeyDown={e => {
     if (e.key !== "Escape" || e.defaultPrevented || sharing || menu || (e.target as HTMLElement).closest('[role="dialog"]')) return;
     e.preventDefault(); e.stopPropagation();
-    if (feedback !== undefined) setFeedback(undefined);
+    if (feedback?.trim() && !asked) setAsked(true);
+    else if (feedback !== undefined) setFeedback(undefined);
     else if (mode === "edit") change("source");
     else if (expanded) expand(false);
     else close();
@@ -231,15 +258,17 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
       <ArtifactData client={client} projectID={project ? scope : undefined} render={renderPreview} close={() => setConnected(false)} />
       : renderPreview() : mode === "edit" ? <section className="artifact-edit">
       <BasedTextArea label={"Edit " + label} value={source} rows={14} autoFocus maxLength={blockCommands.HTML_FILE_MAX_CHARS}
-        onChange={draft => update({ versions: work.versions, draft })} />
+        onChange={draft => { setDiscarded(undefined); update({ versions: work.versions, ...(work.bases ? { bases: work.bases } : {}), draft, base: work.draft === undefined ? position : work.base ?? position }); }} />
     </section> : mode === "changes" ? <Changes before={before ?? ""} after={source} /> :
       <pre tabIndex={0}><code>{source}</code></pre>}
     {mode === "preview" && !connected && canLive && tasks && <BasedCheck label={"Live " + (project ? "project" : "workspace") + " request counts"}
       checked={live} description="Share total, completed and awaiting review with this preview. Changes restart it." onChange={setLive} />}
     {work.draft !== undefined && mode !== "edit" && !framed && <BasedButton variant="ghost" label="Resume unsaved edit" onClick={() => change("edit")} />}
-    {feedback !== undefined && pageID && <section>
+    {discarded && work.draft === undefined && !framed && <BasedButton variant="ghost" label="Undo discard" onClick={undoDiscard} />}
+    {feedback !== undefined && pageID && <section className="artifact-feedback">
       <BasedTextArea label="Feedback on the saved page" rows={2} maxLength={2000} value={feedback} onChange={setFeedback} />
       <p className="t-desc">Everyone with access to this page can read this note.</p>
+      {asked && <p className="t-desc" role="status">Not saved yet. Press Esc again to discard.</p>}
       <BasedButton variant="ghost" label="Cancel" disabled={saving} onClick={() => setFeedback(undefined)} />
       <BasedButton label="Add feedback" disabled={!feedback.trim()} busy={saving} onClick={() => void save(feedback)} />
     </section>}
@@ -254,7 +283,7 @@ export function ArtifactPanel({ items, index, mode, setMode, client, scope, proj
         {featureVisible("sharing") && <PageDiscussion key={pageID} client={client} pageID={pageID} place={talkPlace} />}
         <BasedButton variant="secondary" label="Open page" onClick={() => navigate({ name: "page", id: pageID })} />
         {featureVisible("sharing") && <BasedButton label="Share" onClick={() => setSharing(pageID)} />}
-      </> : <BasedButton label={saved ? "Saved" : "Save as page"} disabled={saved} busy={saving} onClick={() => void save()} />}
+      </> : <BasedButton label={saved ? "Saved" : "Save as page"} disabled={saved || lookedUp !== source} busy={saving} onClick={() => void save()} />}
     </footer>}
     {sharing && <SharePanel pageID={sharing} title={item.title} onNavigate={navigate} onClose={() => setSharing("")} />}
     {temporary && <p role="alert" className="t-desc">Tab storage unavailable. Download your work before leaving.</p>}

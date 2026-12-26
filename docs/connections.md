@@ -49,8 +49,8 @@ an app password, a fine-grained GitHub token. Next to those fields Based shows *
 (`SetupPromptButton.tsx`). It copies a task for an AI that can use the browser. `setupPrompt.ts` builds the text from the
 values of the form itself (scopes, redirect address of this device or server, selected services), never from a second
 list. Three rules are in every prompt and are covered by `setupPrompt.test.ts`: the person signs in and accepts terms,
-a secret never passes through the chat (the AI leaves the page open and the person copies it into Based), and nothing
-that already exists is changed. Covered: Google Workspace tools, Gmail on the server with Contacts, Google Calendar
+the AI never sees a secret (it hands over before the secret is created; the person creates it, copies it into Based and
+hides it, and only then the AI continues), and nothing that already exists is changed. Covered: Google Workspace tools, Gmail on the server with Contacts, Google Calendar
 (CalDAV API, scope `calendar`) and tools, Google Contacts, iCloud, Infomaniak and Fastmail app passwords, GitHub
 issues and pull requests. A new form with a setup at the provider gets the button too.
 

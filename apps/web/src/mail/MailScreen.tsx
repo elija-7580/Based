@@ -48,6 +48,7 @@ import { MailboxDialog, MailboxForm, ownMailbox } from "./Mailbox.js";
 import { NEW_DRAFT } from "./store.js";
 import { SignatureDialog, useFrameStyle } from "./Signature.js";
 import { SavedSearch } from "./SavedSearch.js";
+import { fileIcon } from "./fileIcon.js";
 import { folderAccount, MAIL_VIEWS, MailSidebar, markViews, savedHere, useAreaSidebarShown, savedOf, viewLabel, dragPayload, MAIL_DRAG } from "./MailSidebar.js";
 import { mailStore, originOf, type ComposeMode, type MailState, type MailStore } from "./store.js";
 import "./mail.css";
@@ -247,7 +248,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       if (mode === "new") return store.compose("new");
       if (st.open) return store.compose(mode);
       const id = st.cursor;
-      if (id) void store.open(id).then(() => store.compose(mode));
+      // Inzwischen eine andere Unterhaltung geöffnet: dann nicht dort antworten.
+      if (id) void store.open(id).then(() => { if (store.getState().openId === id) store.compose(mode); });
     };
     /** Auf eine bestimmte Zeile (Home, End, erste Zeile); eine offene Unterhaltung wechselt mit. */
     const go = (index: number) => {
@@ -454,7 +456,7 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
   const webDraft = useWebDraft(shell ? s.composing : undefined, s.composing ? s.drafts[s.composing] : undefined);
   const native = shell && !webDraft;
   const sheets = !native ? null : <>
-    {s.composing ? <NativeCompose key={s.composing} draftKey={s.composing} store={store} client={client} /> : null}
+    {s.composing ? <NativeCompose key={s.composing + ":" + (s.drafts[s.composing]?.uid ?? "")} draftKey={s.composing} store={store} client={client} /> : null}
     {s.accountDialog ? <NativeMailAccount dialog={s.accountDialog} accounts={s.accounts} store={store} /> : null}
     {s.signatureDialog !== undefined ? <NativeSignature store={store} /> : null}
     {s.savedForm ? <NativeSavedSearch key={s.savedForm.id ?? "new"} input={s.savedForm} s={s} store={store} /> : null}
@@ -1069,11 +1071,13 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   const last = thread?.messages[thread.messages.length - 1];
   const many = !!last && new Set([...last.to, ...last.cc, last.from].map((a) => a.address.toLowerCase()).filter((a) => !self.has(a))).size > 1;
   const draft = s.drafts[id];
+  // Eine angefangene Antwort an alle braucht ihren Knopf, auch wenn die letzte Nachricht nur einen Absender hat.
+  const toAll = many || store.unfinished(id, "replyAll");
   const marks = store.knowsMarks();
   const received = thread?.messages.filter((m) => !self.has(m.from.address.toLowerCase())).at(-1);
   const redirected = thread?.messages.find((m) => m.id === redirecting);
   if (native) {
-    const continues = (mode: ComposeMode, word: string, other: string) => (draft?.mode === mode ? "Continue " + word : other);
+    const continues = (mode: ComposeMode, word: string, other: string) => (store.unfinished(id, mode) ? "Continue " + word : other);
     const menu: BasedMenuItem[] = [
       ...(thread ? readerEntries({ store, thread, from: correspondent(thread.messages, self), inJunk: s.selection.view === "junk", onJunk: () => act.junk(id), onPrint: () => void printConversation(store), onRedirect: undefined }) : [])
         .flatMap((e): BasedMenuItem[] => ("run" in e && e.run ? [{ label: e.label, ...(e.danger ? { danger: true } : {}), onSelect: () => { void e.run!(); } }] : "separator" in e ? [{}] : [])),
@@ -1083,7 +1087,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
       <NativeThread key={id} s={s} store={store} client={client} thread={thread} title={subject} frame={frame} acts={{ ...act, remind: act.remindAt }} menu={menu}
         buttons={[
           ...(last && store.canReview(last) ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
-          { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(many ? [{ id: "replyAll", label: continues("replyAll", "reply", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
+          { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
           { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
         ]} onButton={(b) => { if (b === "review") { if (last) store.reviewCopy(last); } else act.compose(b as ComposeMode); }} />
       {canLink && client && via && thread ? <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} drawn /> : null}
@@ -1139,13 +1143,13 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
               </ol>
               {redirected ? <Redirect key={redirected.id} m={redirected} store={store} client={client} onClose={() => { setRedirecting(undefined); requestAnimationFrame(() => document.querySelector<HTMLElement>("[data-testid=mail-reader-more]")?.focus()); }} /> : null}
               {composing ? (
-                <Composer client={client} draftKey={id} store={store} onClose={() => undefined} />
+                <Composer key={draft?.uid} client={client} draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
                   {last && store.canReview(last) ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(last)} /> : null}
-                  <span data-mail-compose="reply"><BasedButton label={draft?.mode === "reply" ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
-                  {many ? <span data-mail-compose="replyAll"><BasedButton label={draft?.mode === "replyAll" ? "Continue reply" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
-                  <span data-mail-compose="forward"><BasedButton label={draft?.mode === "forward" ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
+                  <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
+                  {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
+                  <span data-mail-compose="forward"><BasedButton label={store.unfinished(id, "forward") ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>
                   {summary && at >= 0 && <MoveMenu s={s} store={store} rows={[summary]} />}
                 </div>
               )}
@@ -1268,7 +1272,7 @@ const Message = memo(function Message({ m, startOpen, self, images: allowed, inl
       {m.html || files.length ? (
         <footer className="mail-message-foot">
           {files.map((a) => (
-            <span key={a.id} data-mail-file={a.id}><BasedButton label={`${shortName(a.filename || "attachment")} · ${fileSize(a.size)}`} ariaLabel={`Open ${a.filename || "attachment"}, ${fileSize(a.size)}`} icon={<Icon name="attach" size={16} />} onClick={() => store.showPreview(m.id, a.id)} /></span>
+            <span key={a.id} data-mail-file={a.id}><BasedButton label={`${shortName(a.filename || "attachment")} · ${fileSize(a.size)}`} ariaLabel={`Open ${a.filename || "attachment"}, ${fileSize(a.size)}`} icon={<Icon name={fileIcon(a.filename || "", a.contentType)} size={16} />} onClick={() => store.showPreview(m.id, a.id)} /></span>
           ))}
           {files.length > 1 ? <BasedButton label="Save all" variant="ghost" icon={<Icon name="download" size={16} />} busy={loading === "all"} onClick={() => void download("all")} /> : null}
           {m.html ? <span className="mail-message-view"><BasedButton label={original ? "Show plain text" : "Show original formatting"} variant="ghost" onClick={() => setOriginal(!original)} /></span> : null}

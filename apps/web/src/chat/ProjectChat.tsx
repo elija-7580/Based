@@ -46,7 +46,7 @@ export function ProjectChat({ client, history, projectID }: { client: StoreClien
   const inputID = useId();
   const thread = useRef<HTMLDivElement>(null);
   const project = snap?.projects.find((p) => p.id === projectID);
-  const writable = state.ready && state.status.state !== "readonly" && project?.data.status === "active";
+  const writable = state.ready && state.status.state !== "readonly" && !isGuest() && project?.data.status === "active";
   const entries = useMemo(() => project && snap ? projectThread(snap, projectID) : [], [snap, project, projectID]);
   const sources = useMemo(() => entries.flatMap(({ request }) =>
     request?.data.state === "done" ? [request.data.answer || request.data.result || ""] : []).reverse(), [entries]);

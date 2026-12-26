@@ -19,6 +19,7 @@ import { dueLabel } from "../logic/due.js";
 import { scoped } from "../logic/filters.js";
 import { boardLanes, cellOf, laneProperty, withLane } from "../logic/lanes.js";
 import { pickOption, rowCommands, stopWaiting } from "../logic/rowCommands.js";
+import { undoThis } from "../logic/undoNote.js";
 import { rowTitle } from "../logic/rowTitle.js";
 import { fromInputValue, storedDate, storedFiles, toInputValue, withDate } from "../logic/values.js";
 import { useQuery } from "../ViewBody.js";
@@ -173,7 +174,7 @@ export function SystemList({ view, search, onSearch, views, onView, tools, entry
     return () => clearTimeout(t);
   }, [note]);
   const above = useRef<{ entry: number; id: string }>(undefined);
-  const undoable = (text: string) => setNote({ text, label: "Undo", run: () => { store.undo(); setNote(undefined); } });
+  const undoable = (text: string) => { const undo = undoThis(store); setNote({ text, label: "Undo", run: () => { undo(); setNote(undefined); } }); };
 
   const props = useMemo(() => cardProperties(view, db), [view, db]);
   const completion = useMemo(() => checkable(store, db), [store, db]);

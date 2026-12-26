@@ -88,15 +88,20 @@ export function ArtifactData({ client, projectID, close, render }: Props) {
   const [query, setQuery] = useState<Query>();
   const [waiting, setWaiting] = useState(false);
   const [failed, setFailed] = useState(false);
+  /** Der Zugriff ist weg: Das steht da, bis jemand neu verbindet. Kein Fenster geht von selbst auf. */
+  const [revoked, setRevoked] = useState(false);
   const reader = readers.find(r => r.id === query?.reader.id);
+  const latest = useRef(reader);
+  latest.current = reader;
   const active = useRef<AbortController | undefined>(undefined);
   const refresh = useCallback(async () => {
-    if (!query || active.current || document.hidden) return;
+    const now = latest.current;
+    if (!query || !now || active.current || document.hidden) return;
     const ac = new AbortController();
     active.current = ac;
     setWaiting(true);
     try {
-      const result = await query.reader.read(query.input, ac.signal);
+      const result = await now.read(query.input, ac.signal);
       if (!ac.signal.aborted) { setQuery({ ...query, result }); setFailed(false); }
     } catch { if (!ac.signal.aborted) setFailed(true); }
     finally { active.current = undefined; setWaiting(false); }
@@ -108,16 +113,17 @@ export function ArtifactData({ client, projectID, close, render }: Props) {
   }, [reader?.id, query?.repeat, failed, refresh]);
   useEffect(() => {
     // A later re-grant cannot resume an earlier query without fresh consent.
-    if (query && !reader) { setQuery(undefined); setFailed(false); }
+    if (query && !reader) { setQuery(undefined); setFailed(false); setRevoked(true); }
     return () => active.current?.abort();
   }, [reader?.id, query]);
   return <>
     {render(reader && !failed ? query?.result : undefined)}
-    {!query ? <Connect readers={readers} apply={setQuery} close={close} /> :
+    {!query && !revoked ? <Connect readers={readers} apply={setQuery} close={close} /> :
       <section className="artifact-connection">
         <span className="t-desc" role="status">{!reader ? "Access changed. Disconnected." :
-          failed ? "Refresh failed. Live data paused." : reader.label + (query.repeat ? " · 1 min" : "")}</span>
-        {reader && <BasedButton label="Refresh data" variant="ghost" busy={waiting} onClick={() => void refresh()} />}
+          failed ? "Refresh failed. Live data paused." : reader.label + (query?.repeat ? " · 1 min" : "")}</span>
+        {revoked && !query && <BasedButton label="Connect again" variant="ghost" onClick={() => setRevoked(false)} />}
+        {reader && query && <BasedButton label="Refresh data" variant="ghost" busy={waiting} onClick={() => void refresh()} />}
         <BasedButton label="Disconnect" variant="secondary" onClick={close} />
       </section>}
   </>;

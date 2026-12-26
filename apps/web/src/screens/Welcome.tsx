@@ -181,7 +181,7 @@ function WelcomeStart({ busy, choose, setup, back }: { busy: boolean; choose: (h
 
         <footer className="tour-actions">
           {back ? <BasedButton label="Back" variant="ghost" disabled={busy} onClick={back} /> : null}
-          <p className="t-desc welcome-foot">{footText(matchMedia(PHONE_LAYOUT_QUERY).matches)}</p>
+          <p className="t-desc welcome-foot">{footText(!!globalThis.matchMedia?.(PHONE_LAYOUT_QUERY).matches)}</p>
         </footer>
       </div>
     </div>

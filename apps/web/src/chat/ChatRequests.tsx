@@ -8,14 +8,14 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { approvalSentence } from "@based/brain/home";
 import { StatusCircle } from "@based/ui";
-import { BasedButton, BasedCheck, BasedIconButton, BasedShowMore } from "@based/ui/astryx";
+import { BasedButton, BasedCheck, BasedIconButton, BasedInlineStatus, BasedShowMore } from "@based/ui/astryx";
 import { ApprovalRequest } from "../home/ApprovalRequest.js";
 import { ChangePreview } from "../components/ChangePreview.js";
 import { askedPage, askedPages } from "../home/ApprovalDetails.js";
 import { Icon } from "../icons.js";
 import type { StoreClient } from "../worker/client.js";
 import { placeOf, summaryOf, trashedPage, type Asked } from "./requests.js";
-import { ANSWERED, missedLine, OUTCOME, pagesHead, readOnlyLine, REFUSED, useChatRequests, useTrashChoice, waitingLine, type ChatRequestsState } from "./useChatRequests.js";
+import { ANSWERED, missedLine, OUTCOME, pagesHead, readOnlyLine, REFUSED, UNREAD, useChatRequests, useTrashChoice, waitingLine, type ChatRequestsState } from "./useChatRequests.js";
 
 /** Wo die Seite einer einzelnen Rückfrage liegt, wenn die Einzelheiten es nicht schon sagen. */
 export const singlePlace = (r: Asked): string | undefined =>
@@ -23,13 +23,15 @@ export const singlePlace = (r: Asked): string | undefined =>
 
 export function ChatRequests({ client, ids, live, onShown }: { client: StoreClient; /** Die Rückfragen stehen da (sie werden erst geladen). */ onShown?: (() => void) | undefined; ids: readonly string[]; /** Der Agent arbeitet noch: es können weitere dazukommen. */ live: boolean }) {
   const asked = useChatRequests(client, ids);
-  const { found, pages, single, answered, readOnly, settled, refused } = asked, n = pages.length + single.length;
+  const { found, pages, single, answered, readOnly, hold, busy, refused } = asked, n = pages.length + single.length;
   // Nur beim Erscheinen, nicht beim Aufklappen: sonst spränge die Liste unter der Maus weg.
   const shown = !!found.length;
   useLayoutEffect(() => { if (shown) onShown?.(); }, [shown, live]);
-  if (!shown) return null;
+  const problem = asked.unread && !live ? <BasedInlineStatus message={UNREAD} action={<BasedButton variant="ghost" label="Try again" onClick={asked.retry} />} /> : null;
+  if (!shown) return problem;
   if (live) return n ? <p className="t-desc chat-requests-wait">{waitingLine(n)}</p> : null;
   return <section className="chat-requests" aria-label="Requests from agents" data-testid="chat-requests">
+    {problem}
     {summaryOf(answered).map((s) => {
       const outcome = OUTCOME[s.status] ?? ANSWERED;
       return <div key={s.status} role="status" data-testid="chat-request-outcome" data-status={s.status}>
@@ -45,7 +47,7 @@ export function ChatRequests({ client, ids, live, onShown }: { client: StoreClie
       {pages.length ? <TrashRequests client={client} asked={asked} /> : null}
       <BasedShowMore items={single} limit={3} noun="requests">{(shown) => shown.map((r) => {
         const place = singlePlace(r);
-        return <ApprovalRequest key={r.id} testID="chat-request" tool={r.tool} input={r.input} always={false} hold={!settled}
+        return <ApprovalRequest key={r.id} testID="chat-request" tool={r.tool} input={r.input} always={false} hold={hold || busy}
           text={r.tool === "trash_page" && askedPage(r.input) ? approvalSentence(r.app, r.tool, r.input, askedPage(r.input)) : `${r.app} asks: ${r.question}`}
           note={r.tool === "trash_page" ? place === undefined ? null : <p className="t-desc">{place}</p>
             : <><p className="t-desc">{r.effect}</p>{r.preview ? <ChangePreview text={r.preview} /> : null}</>}

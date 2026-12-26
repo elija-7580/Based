@@ -4,7 +4,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { memoryKV, SecretStore } from "../shell/secrets.js";
 import { AiConfig } from "./aiConfig.js";
-import { loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
+import { KEY_NEEDS_HTTPS, keyNeedsHttps, loadModels, modelServer, needsFreshKey } from "./modelCatalog.js";
 
 const signal = new AbortController().signal;
 const key = "example-secret-for-tests";
@@ -67,5 +67,58 @@ describe("model connections", () => {
     vi.spyOn(vault, "setSecret").mockRejectedValue(new Error("unavailable"));
     await expect(config.saveProvider("openai", { ...api, models: ["different"] }, "replacement")).rejects.toThrow("unavailable");
     expect(config.getState()).toBe(snapshot);
+  });
+
+  it("keeps endpoint and key paired when the settings cannot be stored", async () => {
+    const vault = new SecretStore(memoryKV()), store = new Map<string, string>();
+    let full = false;
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { if (full) throw new Error("full"); store.set(k, v); } };
+    const config = new AiConfig({ storage, secrets: () => vault });
+    await config.saveProvider("openai", api, key);
+    full = true;
+    await expect(config.saveProvider("openai", { ...api, baseURL: "https://other.invalid/v1" }, "synthetic-new")).rejects.toThrow("full");
+    expect(config.getState().settings.providers.openai.baseURL).toBe(api.baseURL);
+    // After a restart the old endpoint still gets the old key, never the new one.
+    const again = new AiConfig({ storage, secrets: () => vault });
+    expect(again.getState().settings.providers.openai.baseURL).toBe(api.baseURL);
+    expect(await again.key("openai")).toBe(key);
+  });
+});
+
+describe("a key travels encrypted, or stays in the own network", () => {
+  const own = ["http://localhost:1234/v1", "http://127.0.0.1:11434", "http://127.1:11434", "http://[::1]:1234", "http://0.0.0.0:1234", "http://10.0.0.5:8000/v1",
+    "http://172.16.0.2", "http://172.31.9.9", "http://192.168.178.20:1234/v1", "http://169.254.1.1", "http://100.64.0.1:1234", "http://100.127.255.254", "http://[fd7a:115c:a1e0::42]:1234",
+    "http://[fe80::1]", "http://[::ffff:192.168.1.4]", "http://studio.local:1234/v1", "http://studio.local.", "http://box.tail1234.ts.net:1234", "http://nas:11434", "http://nas.fritz.box", "http://ai.home.arpa", "http://pc.lan"];
+  const open = ["http://api.example.com/v1", "http://93.184.216.34", "http://172.32.0.1", "http://172.15.0.1", "http://100.63.255.255", "http://100.128.0.1", "http://192.169.0.1", "http://[2606:4700::1111]",
+    "http://[::ffff:1.1.1.1]", "http://ts.net.example.com", "http://10.0.0.5.example.com", "http://evil-local.com", "http://fd00.example.com", "http://notts.net"];
+
+  it("tells the own network and the tailnet from public hosts", () => {
+    for (const url of own) expect(keyNeedsHttps(url), url).toBe(false);
+    for (const url of open) expect(keyNeedsHttps(url), url).toBe(true);
+    for (const url of open) expect(keyNeedsHttps(url.replace("http:", "https:")), url).toBe(false);
+    expect(keyNeedsHttps("")).toBe(false);
+  });
+
+  it("lists models over http with a key only there, and without a key anywhere", async () => {
+    const request = vi.fn(async () => Response.json({ data: [{ id: "one" }] }));
+    await expect(loadModels({ kind: "compatible", server: "http://api.example.com/v1", key, signal }, request)).rejects.toThrow(KEY_NEEDS_HTTPS);
+    expect(request).not.toHaveBeenCalled();
+    expect(await loadModels({ kind: "compatible", server: "http://api.example.com/v1", signal }, request)).toEqual(["one"]);
+    expect(await loadModels({ kind: "compatible", server: "http://192.168.1.4:1234/v1", key, signal }, request)).toEqual(["one"]);
+  });
+
+  it("applies to saving and to the model call itself, also for an address saved earlier", async () => {
+    const vault = new SecretStore(memoryKV());
+    const config = new AiConfig({ storage: undefined, secrets: () => vault });
+    await config.load();
+    await expect(config.saveProvider("compatible", { baseURL: "http://api.example.com/v1", models: ["one"] }, key)).rejects.toThrow(KEY_NEEDS_HTTPS);
+    expect(await config.key("compatible")).toBeUndefined();
+    await config.saveProvider("compatible", { baseURL: "http://192.168.1.4:1234/v1", models: ["one"] }, key);
+    const choice = () => config.models().find((m) => m.ref === "compatible/one")!;
+    expect((await config.provider(choice())).id).toBe("compatible");
+    config.setProvider("compatible", { baseURL: "http://api.example.com/v1" });
+    await expect(config.provider(choice())).rejects.toThrow(KEY_NEEDS_HTTPS);
+    await config.setKey("compatible", undefined);
+    expect((await config.provider(choice())).id).toBe("compatible");
   });
 });

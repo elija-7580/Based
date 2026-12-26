@@ -11,6 +11,7 @@ import type { TasksRuntime, TasksUiState } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { ApprovalDetails, askedPage } from "./ApprovalDetails.js";
 import { ApprovalRequest } from "./ApprovalRequest.js";
+import { settleApproval } from "./settleApproval.js";
 import { canAlwaysAllow } from "./projectPolicy.js";
 
 /** Wer fragt: der Agent, nicht der Titel seiner Aufgabe (25.12.2026). */
@@ -22,7 +23,7 @@ export function RunApproval({ client, snap, run, approval, agents, onNavigate, o
   snap: AgentSnapshot;
   run: Rec<RunData>;
   approval: TasksUiState["approvals"][number];
-  agents: Pick<TasksRuntime["agents"], "approve">;
+  agents: Pick<TasksRuntime["agents"], "approve" | "pendingApprovals">;
   onNavigate: (r: Route) => void;
   onError: (message: string) => void;
 }) {
@@ -35,16 +36,13 @@ export function RunApproval({ client, snap, run, approval, agents, onNavigate, o
         always={canRemember}
         text={approvalSentence(askingAgent(run, snap), approval.name, approval.input, askedPage(approval.input))}
         onAnswer={async (choice) => {
-          if (choice === "always") {
-            if (!canRemember) throw new Error("Only a one-time approval is available.");
-            try {
-              await client.agents({ op: "saveMain", patch: { rules: `${rules ? rules + "\n" : ""}allow based.${approval.name}` } });
-            } catch (e) {
-              onError(e instanceof Error ? e.message : String(e));
-              throw e;
-            }
+          if (choice === "always" && !canRemember) throw new Error("Only a one-time approval is available.");
+          try {
+            await settleApproval(client, agents, { runID: run.id, callID: approval.callID, tool: approval.name }, choice, rules);
+          } catch (e) {
+            onError(e instanceof Error ? e.message : String(e));
+            throw e;
           }
-          await agents.approve(run.id, approval.callID, choice !== "deny");
         }} />}
   </>;
 }

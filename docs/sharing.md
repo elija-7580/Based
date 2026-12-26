@@ -178,7 +178,9 @@ In the web client: **Share** in the page header (`apps/web/src/components/Share.
 in `@based/sync` `ShareAPI`). Mapping onto the server model: an invite = invite link with `uses: 1` and the typed name
 or email as `label` (listed as "Invited" until it's used); "Anyone with the link" = the page's active access link
 (changing its role keeps the link – `changeLinkRole` in `shareModel.ts`; only a server without that route gets the
-old behaviour, a new link replacing the old one); "Copy link" makes a view-only access link if there is none. Link
+old behaviour, a new link replacing the old one); "Copy link" makes a view-only access link if there is none, and never
+revokes one: if this device doesn't hold the link's secret, it makes another link with the same role. Changing the role
+or choosing "Only people invited" applies to all of the page's access links. Link
 secrets exist on the server only as hashes, so the device keeps them encrypted in its secret store
 (`share.link.<linkID>`, `shell/secrets.ts`) to copy them again later.
 Without a connected sync server the panel says so and offers the way to Settings.

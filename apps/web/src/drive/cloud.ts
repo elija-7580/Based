@@ -11,10 +11,17 @@ import {
 } from "./cloudTypes.js";
 
 export type { CloudEntry, CloudList, CloudSource } from "./cloudTypes.js";
-export interface StorageScope { agent?: AgentData; project?: ProjectData; chat?: boolean; googleGuard?: (id: string) => boolean }
+export interface StorageScope { agent?: AgentData; project?: ProjectData; chat?: boolean; googleGuard?: (id: string) => boolean; /** Nur an dieses Konto (`cloudAccount`), sonst Abbruch. */ account?: string }
 
 const KDRIVE = "drive:kdrive";
 interface KDriveAccount { driveID: string; email: string; password: string; allowChat: boolean }
+const kDriveKey = (a: { driveID: string; email: string }) => `kdrive:${a.driveID}:${a.email}`;
+/** Das jetzt verbundene Konto (nie ein Geheimnis): eine Bestätigung gilt nur für das, was sie genannt hat. */
+export async function cloudAccount(client: StoreClient, source: CloudSource): Promise<string | undefined> {
+  if (source === "google") return mcpRuntime(client).googleDrive()?.id;
+  const status = await kDriveStatus();
+  return status && kDriveKey(status);
+}
 async function kDrive(scope: StorageScope): Promise<KDriveAccount> {
   const raw = await secretVault().getSecret(KDRIVE);
   if (!raw) throw new Error("Connect Infomaniak kDrive first.");
@@ -65,7 +72,7 @@ async function google(client: StoreClient, path: string, scope: StorageScope = {
   const connection = rt.googleDrive(scope);
   if (!connection) throw new Error("Connect Google Drive in Connections and allow access.");
   const guard = () => {
-    if (rt.googleDrive(scope)?.id !== connection.id || (scope.googleGuard && !scope.googleGuard(connection.id))) throw new Error("Drive access changed.");
+    if (rt.googleDrive(scope)?.id !== connection.id || (scope.googleGuard && !scope.googleGuard(connection.id)) || (scope.account !== undefined && scope.account !== connection.id)) throw new Error("Drive access changed.");
   };
   guard();
   if (rt.serverDrive(connection.id)) {
@@ -178,7 +185,9 @@ export async function uploadCloudFile(client: StoreClient, source: CloudSource, 
   if (file.size > DEFAULT_MAX_ASSET_BYTES) throw new Error("This file is too large for Drive.");
   if (source === "kdrive") {
     const id = (folderID ? folderID + "/" : "") + file.name;
-    await dav(await kDrive({}), id, "PUT", file);
+    const target = await kDrive({});
+    if (scope.account !== undefined && scope.account !== kDriveKey(target)) throw new Error("Drive access changed.");
+    await dav(target, id, "PUT", file);
     return { id, name: file.name };
   }
   const boundary = "based_" + crypto.randomUUID();

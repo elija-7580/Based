@@ -58,8 +58,9 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     ...(form.selected ? { note: form.choice.mode === "now" ? "Updates last contact after sending." : "Choose Send now to complete the task." } : {}) } : undefined;
   const error = problem ?? (form?.deliveryError || (form?.s.sendError ? form.s.sendError + " Your message is still here." : undefined));
   useNativePart("compose", form && d && own !== undefined ? {
-    id: draftKey + ":" + d.mode, title: TITLE[d.mode], focus: d.mode === "new" || d.mode === "forward" ? "to" : "text",
-    ...(form.s.accounts.length > 1 ? { from: { value: d.accountId, choices: form.s.accounts.map((a) => ({ id: a.id, label: a.email })) } } : {}),
+    // Mit `uid`: zwei Antworten derselben Unterhaltung sind zwei Blätter, sonst stünde der Text der einen über den Empfängern der anderen.
+    id: [draftKey, d.mode, ...(d.uid ? [d.uid] : [])].join(":"), title: TITLE[d.mode], focus: d.mode === "new" || d.mode === "forward" ? "to" : "text",
+    ...(form.s.accounts.length > 1 || !form.account ? { from: { value: d.accountId, choices: form.s.accounts.map((a) => ({ id: a.id, label: a.email })) } } : {}),
     to: recipientChoices(d.to), cc: recipientChoices(d.cc), bcc: recipientChoices(d.bcc), copies: d.showCc, subject: d.subject, text: own, body: { lines, rev: held.rev }, ...(quoted ? { quoted } : {}),
     ...(at !== undefined && hits.length ? { suggest: { note: MAIL_MENTION_NOTE, rows: hits.map((h) => ({ id: `${h.type}:${h.id}`, title: h.title, detail: h.type === "run" ? "Agent run" : objectNoun(h.type), lead: symbolLead(OBJECT_ICON[h.type] ?? "link") })) } } : {}),
     files: files.map((f, i) => ({ id: String(i), name: f.name, size: fileSize(f.size), symbol: fileSymbol(f.name, f.type) })), ...(files.length ? { weight: fileSize(files.reduce((n, f) => n + f.size, 0)) + " of 15 MiB" } : {}),

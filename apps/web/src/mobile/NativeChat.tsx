@@ -15,7 +15,7 @@ import { activityOf, blocksOf, requestsByTurn, shownSteps, STEP_STATE, versionLa
 import type { AiConfig } from "../chat/aiConfig.js";
 import { formatLabel, splitArtifacts, type Artifact } from "../chat/artifacts.js";
 import { ArtifactDock, useShelf, useShelfOpen } from "../chat/ArtifactWorkspace.js";
-import { usageLine, type MessageActions } from "../chat/ChatMessages.js";
+import { PREVIEW_UNCHECKED, usageLine, type MessageActions } from "../chat/ChatMessages.js";
 import type { ChatRowActions } from "../chat/ChatView.js";
 import { speakableText, type ChatCommand, type SkillDraft } from "../chat/commands.js";
 import { researchQuestion, type ChatController, type ChatViewState, type PendingApproval } from "../chat/controller.js";
@@ -287,12 +287,12 @@ function useNativeTurns(input: TurnsInput) {
         if (tool === "edit" && !actions?.busy) actions?.edit(at.n); else if (tool === "schedule") actions?.schedule?.(at.item.text); else if (tool === "github") input.onGithub(at.item.text);
         return null;
       }
-      const { turn } = at.item, shown = versions[id], text = (shown !== undefined ? turn.variants[shown]?.text : undefined) ?? turn.text;
+      const { turn } = at.item, shown = versions[id], earlier = shown !== undefined ? turn.variants[shown]?.text : undefined, text = earlier ?? turn.text;
       if (tool === "copy") return { copy: text };
       if (tool === "speak") return { speak: speakableText(text) };
-      if (tool === "details") details(id); else if (tool === "page") actions?.savePage?.(at.n);
+      if (tool === "details") details(id); else if (tool === "page") actions?.savePage?.(at.n, earlier);
       else if (!actions || actions.busy) return null;
-      else if (tool === "skill") actions.saveSkill?.(at.n); else if (tool === "fork") actions.fork?.(at.n); else if (tool === "again" || tool === "shorter" || tool === "simpler") actions.rewrite(at.n, tool);
+      else if (tool === "skill") actions.saveSkill?.(at.n, earlier); else if (tool === "fork") actions.fork?.(at.n); else if (tool === "again" || tool === "shorter" || tool === "simpler") actions.rewrite(at.n, tool, earlier);
       return null;
     },
     note: (id: string, note: string, button: string) => {
@@ -332,9 +332,9 @@ function useToolApproval(chat: string, ask: PendingApproval | undefined): Native
   const target = stepTarget({ toolName: ask.call.name, detail: toolSummary(args!), input: args! }), label = stepLabel(ask.call.name, args);
   const { fields, body } = sends || !ask.preview && !command ? approvalSummary(args, sends ? envelope : undefined) : tool === "create_page" && newPageSummary(args, (id) => editorClient()?.getState().titles.get(id)) || { fields: [], body: ask.preview ? readablePreview(ask.preview) : command };
   return {
-    key: chat + "|" + ask.call.id, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
+    key: chat + "|" + ask.key, who: "Based", action: "wants to " + label.toLowerCase(), title: target || label, fields, ...(body && body !== target ? { body } : {}),
     details: [...(details.memories ? [{ label: details.memories.length === 1 ? "Memory" : "Memories", value: details.memories.join("\n") }] : []), ...details.rows.map((r) => ({ label: upper(r.label), value: r.values.join("\n") }))],
-    busy: false, checked: !sends || !!envelope, decide: true, ...(sends && failed ? { error: MAIL_UNCHECKED } : {}),
+    busy: false, checked: !ask.checking && (!sends || !!envelope), decide: true, ...(sends && failed ? { error: MAIL_UNCHECKED } : !sends && ask.unchecked ? { error: PREVIEW_UNCHECKED } : {}),
   };
 }
 
@@ -367,7 +367,7 @@ export function NativeConversation(p: NativeConversationProps) {
   useEffect(() => { void config.loadPlanModels(); }, [config]);
 
   // Beantwortet ist beantwortet: Die nächste Freigabe rückt nach, noch bevor der Agent weitermacht.
-  const ask = s.approvals.find((a) => !answered.has(chat + "|" + a.call.id)), approval = useToolApproval(chat, ask);
+  const ask = s.approvals.find((a) => !answered.has(chat + "|" + a.key)), approval = useToolApproval(chat, ask);
   const turns = useNativeTurns({ s, items: s.loading ? [] : p.items, chat, resumable: p.resumable, title: (id) => client.getState().titles.get(id), actions: p.actions, brain, brainEvents: p.brainEvents, onRetry: p.onRetry,
     onUndo: (id, token) => void controller.undoTool(id, token), onOpenArtifact: showArtifact, onGithub: p.onGithub });
 
@@ -437,7 +437,7 @@ export function NativeConversation(p: NativeConversationProps) {
     menu: (id: string, choice?: string) => menu.find((m) => m.id === id)?.run?.(choice ?? ""),
     chip: (id: string) => brain?.removeChip(id), now: (id: string) => controller.sendNow(id), drop: (id: string) => controller.removeQueued(id),
     // Ob erlaubt werden darf, entscheidet diese Seite; `read` sagt, worüber man in der Hülle gelesen hat.
-    answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked) return; setAnswered((d) => new Set(d).add(read)); controller.answer(ask.call.id, allow); },
+    answer: (read: string, allow: boolean) => { if (!ask || !approval || read !== approval.key || allow && !approval.checked) return; setAnswered((d) => new Set(d).add(read)); controller.answer(ask.key, allow); },
   });
   return <>
     {/* Ein offenes Artefakt zeigt weiter das Web: Es läuft in seinem eigenen, abgeschirmten Rahmen. Knöpfe und Name stehen in der Leiste von iOS (NativeArtifactBar.tsx). */}

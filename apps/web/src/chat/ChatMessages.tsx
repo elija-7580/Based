@@ -106,12 +106,13 @@ export interface MessageActions extends TurnActions {
 interface TurnActions {
   schedule?: (text: string) => void;
   edit: (ordinal: number) => void;
-  rewrite: (ordinal: number, kind: RewriteKind) => void;
+  /** `shown`: der Text der Fassung, die gerade zu sehen ist, wenn es nicht die neueste ist. */
+  rewrite: (ordinal: number, kind: RewriteKind, shown?: string) => void;
   fork?: ((ordinal: number) => void) | undefined;
   /** Antwort als Seite im Workspace ablegen (Recherche-Berichte, Entwürfe). */
-  savePage?: ((ordinal: number) => void) | undefined;
+  savePage?: ((ordinal: number, shown?: string) => void) | undefined;
   /** Aus diesem Austausch einen Skill machen (Vorlage für später, nach Odysseus' Skill-Extraktion). */
-  saveSkill?: ((ordinal: number) => void) | undefined;
+  saveSkill?: ((ordinal: number, shown?: string) => void) | undefined;
   /** Die Aktionen von jetzt: ein offenes Menü behält sie, auch wenn inzwischen ein anderer Chat dasteht. */
   current?: (() => TurnActions | undefined) | undefined;
 }
@@ -159,19 +160,20 @@ function UserActions({ text, ordinal, actions }: { text: string; ordinal: number
   );
 }
 
-function AnswerActions({ text, ordinal, actions, details }: { text: string; details: ReactNode; ordinal: number; actions: TurnActions }) {
+function AnswerActions({ text, earlier, ordinal, actions, details }: { text: string; /** Zu sehen ist eine frühere Fassung. */ earlier: boolean; details: ReactNode; ordinal: number; actions: TurnActions }) {
   const busy = useContext(BusyContext);
   const speech = useSpeech(text);
+  const shown = earlier ? text : undefined;
   const [menuOpen, setMenuOpen] = useState(false);
   const more = (at: HTMLElement) => {
     setMenuOpen(true);
     const now = actions.current?.() ?? actions;
     showMenu([
-      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => actions.rewrite(ordinal, "shorter") },
-      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => actions.rewrite(ordinal, "simpler") },
+      { label: "Shorter", icon: "cut", hint: "Rewrite shorter", disabled: busy || !text, run: () => actions.rewrite(ordinal, "shorter", shown) },
+      { label: "Simpler", icon: "bulb", hint: "Plain language", disabled: busy || !text, run: () => actions.rewrite(ordinal, "simpler", shown) },
       ...(actions.savePage || actions.saveSkill ? [{ separator: true as const }] : []),
-      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => now.savePage?.(ordinal) }] : []),
-      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: busy || !text, run: () => now.saveSkill?.(ordinal) }] : []),
+      ...(actions.savePage ? [{ label: "Save as page", icon: "page", hint: "Keep this answer in your notes", disabled: !text, run: () => now.savePage?.(ordinal, shown) }] : []),
+      ...(actions.saveSkill ? [{ label: "Save as skill…", icon: "research", hint: "Reuse it with /name", disabled: busy || !text, run: () => now.saveSkill?.(ordinal, shown) }] : []),
       ...(actions.fork ? [{ separator: true as const }, { label: "Fork from here", icon: "branch", hint: "Continue in a copy", disabled: busy, run: () => actions.fork?.(ordinal) }] : []),
     ], at, { label: "More actions", onClose: () => setMenuOpen(false) });
   };
@@ -218,6 +220,8 @@ export interface ToolUndo {
   run: (callID: string, token: string) => void;
 }
 
+export const PREVIEW_UNCHECKED = "Could not check what this would change.";
+
 /** Titel einer Seite zu ihrer Kennung; ohne Angabe bleibt die Kennung weg. */
 const StepTitles = createContext<(id: string) => string | undefined>(() => undefined);
 
@@ -226,7 +230,7 @@ const StepTitles = createContext<(id: string) => string | undefined>(() => undef
  * Ergebnis klappt auf; Freigabe und „Undo“ stehen an ihrer Zeile. Ein gescheiterter Zwischenschritt bleibt ruhig: Der
  * Agent versucht es meist anders. Rot wird erst die ganze Antwort, wenn sie scheitert.
  */
-export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approval: PendingApproval | undefined; onAnswer: (id: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
+export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup; approval: PendingApproval | undefined; onAnswer: (key: string, ok: boolean) => void; undo: ToolUndo | undefined }) {
   const [open, setOpen] = useState(false);
   const title = useContext(StepTitles);
   const part = group.parts[0]!;
@@ -254,6 +258,8 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
   // Agenten vom Server melden nur eine Zeile, nicht die Mail; ihre Mail fragt der Server im Eingang selbst noch einmal.
   const sends = mail.needed && !acpKind(approval?.call.arguments);
   const wanted = approval && !approval.preview ? approvalDetail(approval.call.name, approval.call.arguments) : undefined;
+  // Ließ sich die Änderung nicht vorausberechnen, steht der Aufruf selbst da.
+  const raw = approval?.unchecked && !wanted ? JSON.stringify(approval.call.arguments, null, 2) : undefined;
   return (
     <div className="chat-step" role="listitem" data-testid="tool-card" data-tool={part.toolName} data-status={part.status} data-count={group.parts.length}>
       <div className="chat-step-row">
@@ -280,10 +286,13 @@ export function StepRow({ group, approval, onAnswer, undo }: { group: StepGroup;
       {open && !nested && (!many || same) && details ? <div className="chat-step-output"><CodeBlock code={details} language="plaintext" hasLanguageLabel={false} /></div> : null}
       {result && !result.pending && !result.ok ? <p className="t-desc chat-tool-note" role="status" data-testid="tool-undo-failed">{result.text}</p> : null}
       {approval ? (
-        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail /> : <ChangePreview text={approval.preview ?? wanted} title={approval.preview ? undefined : approval.call.name.trim() === wanted ? "Command" : "Details"} />}
+        <>{sends ? <ApprovalDetails input={approval.call.arguments} envelope={mail.envelope} mail />
+            : approval.checking && !wanted ? <p className="t-desc" role="status">Checking what would change…</p>
+            : <ChangePreview text={approval.preview ?? wanted ?? raw} title={approval.preview ? undefined : approval.call.name.trim() === wanted ? "Command" : "Details"} />}
+          {!sends && approval.unchecked ? <p className="t-desc chat-tool-note" role="status">{PREVIEW_UNCHECKED}</p> : null}
           {sends && mail.failed ? <p className="t-desc chat-tool-note" role="alert">{MAIL_UNCHECKED}</p> : null}
-          <BasedApproval testID="chat-approval" always={false} checked={!sends || !!mail.envelope} text={wanted === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
-          onAnswer={(c) => onAnswer(part.id, c !== "deny")} /></>
+          <BasedApproval key={approval.key} testID="chat-approval" always={false} checked={!approval.checking && (!sends || !!mail.envelope)} text={wanted === target ? `Based wants to ${group.label.toLowerCase()}.` : `Based wants to ${what}.`}
+          onAnswer={(c) => onAnswer(approval.key, c !== "deny")} /></>
       ) : null}
     </div>
   );
@@ -337,7 +346,8 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
   const [details, setDetails] = useState<boolean>();
   const expanded = details ?? defaults.agentDetails;
   if (turn.compacted) return <CompactedMarker turn={turn} />;
-  const viewing = shown !== undefined && shown < count - 1 ? turn.variants[shown] : undefined;
+  // Entsteht gerade eine neue Fassung, ist sie zu sehen: Darin kann eine Freigabe warten.
+  const viewing = turn.done && shown !== undefined && shown < count - 1 ? turn.variants[shown] : undefined;
   const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 });
   const meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
   const plain = turn.done && !viewing && turn.parts.every(p => p.kind === "text");
@@ -373,7 +383,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
           {interrupted ? <Banner status="info" title="This answer didn’t finish" description="Based was closed or lost the connection while answering." endContent={<Button label="Retry" onClick={onRetry} />} /> : null}
           {turnExtras?.(ordinal)}
           {plain && meta && <span hidden={!!actions && !expanded} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
-          {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) ? <AnswerActions text={viewing?.text ?? turn.text} ordinal={ordinal} actions={actions}
+          {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) ? <AnswerActions text={viewing?.text ?? turn.text} earlier={!!viewing} ordinal={ordinal} actions={actions}
             details={plain && meta ? <BasedIconButton label="Model and usage" pressed={expanded} icon={<Icon name="model" size={16} />}
               onClick={() => setDetails(!expanded)} /> : null} /> : null}
         </div>
@@ -400,6 +410,7 @@ const UserTurn = memo(function UserTurn({ item, ordinal, about, starting, action
   );
 });
 
+/** Gefragt wird nur in der laufenden Antwort: Eine frühere kann einen Schritt mit derselben Kennung haben. */
 const NO_APPROVALS: readonly PendingApproval[] = [];
 
 /**
@@ -415,11 +426,11 @@ function useSteady(p: { onGrow: (() => void) | undefined; actions: MessageAction
   const actions = useMemo<TurnActions | undefined>(() => any ? {
     current: () => now.current.actions,
     edit: (n) => now.current.actions?.edit(n),
-    rewrite: (n, kind) => now.current.actions?.rewrite(n, kind),
+    rewrite: (n, kind, shown) => now.current.actions?.rewrite(n, kind, shown),
     ...(schedule ? { schedule: (text: string) => now.current.actions?.schedule?.(text) } : {}),
     ...(fork ? { fork: (n: number) => now.current.actions?.fork?.(n) } : {}),
-    ...(savePage ? { savePage: (n: number) => now.current.actions?.savePage?.(n) } : {}),
-    ...(saveSkill ? { saveSkill: (n: number) => now.current.actions?.saveSkill?.(n) } : {}),
+    ...(savePage ? { savePage: (n: number, shown?: string) => now.current.actions?.savePage?.(n, shown) } : {}),
+    ...(saveSkill ? { saveSkill: (n: number, shown?: string) => now.current.actions?.saveSkill?.(n, shown) } : {}),
   } : undefined, [any, schedule, fork, savePage, saveSkill]);
   const results = undo?.results, session = undo?.session;
   const steadyUndo = useMemo<ToolUndo | undefined>(() => results && { results, session, run: calls.run }, [results, session, calls]);
@@ -445,7 +456,7 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
   /** Eine letzte Antwort ohne Ende gilt als unterbrochen (die App wurde geschlossen) und lässt sich wiederholen. */
   resumable?: boolean;
   approvals: readonly PendingApproval[];
-  onAnswer: (id: string, ok: boolean) => void;
+  onAnswer: (key: string, ok: boolean) => void;
   onRetry: () => void;
   empty: ReactNode;
 }) {
@@ -475,7 +486,7 @@ export function ChatMessages({ items, running, reconnecting = false, resumable =
         if (item.kind === "user") return <UserTurn key={item.id} item={item} ordinal={ordinals[i]!} about={item.about?.key !== asked[i - 1]?.key} starting={running && end} actions={steady.actions} />;
         const active = running && !item.turn.done && end;
         return <AssistantTurn key={item.id} item={item} active={active} reconnecting={reconnecting && active} interrupted={resumable && !running && !item.turn.done && end} start={active ? lastPrompt?.at : undefined} last={i === lastAssistant && end}
-          approvals={approvals.some((a) => item.turn.parts.some((p) => p.id === a.call.id)) ? approvals : NO_APPROVALS} onAnswer={steady.onAnswer} onRetry={steady.onRetry} ordinal={ordinals[i]!} undo={steady.undo} actions={steady.actions}
+          approvals={end && approvals.some((a) => item.turn.parts.some((p) => p.id === a.call.id)) ? approvals : NO_APPROVALS} onAnswer={steady.onAnswer} onRetry={steady.onRetry} ordinal={ordinals[i]!} undo={steady.undo} actions={steady.actions}
           client={client} requests={requests[i]?.join(" ") ?? ""} onGrow={steady.onGrow} />;
       })}
     </ChatMessageList>

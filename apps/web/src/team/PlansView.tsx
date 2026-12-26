@@ -14,17 +14,19 @@ import { ACTION_KEYS } from "../shell/actionKeys.js";
 import { reviewRun } from "./runReview.js";
 import type { AgentSnapshot } from "@based/brain";
 import { AreaKeys } from "../shell/AreaFootKeys.js";
-import { BasedButton, BasedConfirm, BasedEmpty } from "@based/ui/astryx";
+import { BasedButton, BasedConfirm, BasedEmpty, BasedIconButton } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { ownsPlainKeys } from "../shell/goKeys.js";
+import { Icon } from "../icons.js";
+import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { useListKeys } from "../shell/listKeys.js";
 import { routeToHash, type Route } from "../shell/router.js";
 import { tasksRuntime } from "../tasks/runtime.js";
 import type { StoreClient } from "../worker/client.js";
 import { BudgetForm, PlanStepsForm } from "./PlanForms.js";
 import { TAB_KEYS } from "./tabs.js";
-import { GRID, graphStart, layoutGraph, moveInGraph, planBudgetView, planColumns, planDeletable, planRows, raisedBudget, retryable, TILE_LABEL, type PlanTile } from "./planGraph.js";
+import { fitTileW, GRID, wavesInView, graphStart, layoutGraph, moveInGraph, planBudgetView, planColumns, planDeletable, planRows, raisedBudget, retryable, TILE_LABEL, type PlanRow, type PlanTile } from "./planGraph.js";
 
 const euro = (n: number) => `€${n.toFixed(2)}`;
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -51,9 +53,10 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const graph = useRef<HTMLDivElement>(null);
   const [cursor, setCursor] = useState<{ col: number; row: number }>();
   const [error, setError] = useState<string>();
-  const [cancelling, setCancelling] = useState(false);
+  /** Rückfragen gelten dem Plan, für den sie gestellt wurden, nicht dem, der gerade gewählt ist. */
+  const [cancelling, setCancelling] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState<string>();
   /** Budget-Dialog: Vorbelegung (bei „Raise budget“ ein Vorschlag). */
   const [budgeting, setBudgeting] = useState<{ initial: number | undefined }>();
   /** Schritte eines Entwurfs bearbeiten (E, Codex-Review F17). */
@@ -95,15 +98,50 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   const row = rows[keys.index] ?? rows[0];
   const plan = row ? snap?.plans?.find((p) => p.id === row.id) : undefined;
   const cols = useMemo(() => (plan && snap ? planColumns(plan.data, snap.runs, snap.agents ?? []) : []), [plan, snap]);
-  const layout = useMemo(() => layoutGraph(cols), [cols]);
+  // Platz der Fläche in Rastereinheiten: danach richtet sich die Breite der Kacheln und welche Wellen zu sehen sind.
+  const phone = useIsPhone();
+  const [pane, setPane] = useState<HTMLDivElement | null>(null);
+  const [view, setView] = useState<{ room: number; left: number }>();
+  useEffect(() => {
+    if (!pane || phone) { setView(undefined); return; }
+    const measure = () => {
+      const unit = pane.querySelector<HTMLElement>(".plan-graph")!.offsetHeight / layoutRef.current.height || 4;
+      const pad = Number.parseFloat(getComputedStyle(pane).paddingLeft) * 2 || 0;
+      const next = { room: Math.floor((pane.clientWidth - pad) / unit), left: Math.round(pane.scrollLeft / unit) };
+      setView((v) => (v?.room === next.room && v.left === next.left ? v : next));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(pane);
+    pane.addEventListener("scroll", measure, { passive: true });
+    return () => { observer.disconnect(); pane.removeEventListener("scroll", measure); };
+  }, [pane, phone]);
+  const tileW = fitTileW(cols.length, view?.room);
+  const layout = useMemo(() => layoutGraph(cols, tileW), [cols, tileW]);
+  const layoutRef = useRef(layout);
+  layoutRef.current = layout;
+  const waves = view && layout.width > view.room ? wavesInView(cols.length, tileW, view.left, view.room) : undefined;
+  const showWave = (i: number) => {
+    const step = pane && layout.width ? (tileW + GRID.colGap) * (pane.querySelector<HTMLElement>(".plan-graph")!.offsetWidth / layout.width) : 0;
+    pane?.scrollTo({ left: i * step });
+  };
   const retry = useMemo(() => (plan ? retryable(plan.data, cols).flatMap(tile => {
     const info = reviewRun(snap, tile.runID);
     return info?.retry ? [info] : [];
   }) : []), [plan, cols, snap]);
+  const cancellable = (r: PlanRow) => r.status !== "done" && snap?.plans?.find((p) => p.id === r.id)?.data.status === "started";
   const canStart = row?.status === "draft";
-  const canCancel = plan?.data.status === "started" && row?.status !== "done";
+  const canCancel = !!row && cancellable(row);
   // ein gescheiterter Plan, der noch läuft, wird erst abgebrochen (eine Aktion mit Folgen zur Zeit)
-  const canDelete = !!row && planDeletable(row.status) && !canCancel;
+  const deletable = (r: PlanRow) => planDeletable(r.status) && !cancellable(r);
+  const canDelete = !!row && deletable(row);
+  // Verschwindet der Plan inzwischen oder ändert sich sein Stand, schließt sich die Rückfrage.
+  const toCancel = rows.find((r) => r.id === cancelling && cancellable(r));
+  const toDelete = rows.find((r) => r.id === deleting && deletable(r));
+  useEffect(() => {
+    if (cancelling && !toCancel) setCancelling(undefined);
+    if (deleting && !toDelete) setDeleting(undefined);
+  }, [cancelling, toCancel, deleting, toDelete]);
   const budget = useMemo(() => (plan && snap ? planBudgetView(plan, snap.runs) : undefined), [plan, snap]);
   const project = plan?.data.projectID ? snap?.projects.find((p) => p.id === plan.data.projectID) : undefined;
   const contextPages = (project?.data.contextPages ?? []).map((id) => titles.get(id)).filter((t): t is string => t !== undefined);
@@ -125,29 +163,32 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
   };
   const start = () => { if (plan && canStart) act(() => client.agents({ op: "startPlan", id: plan.id })); };
   const cancel = () => {
-    if (!plan) return;
-    setCancelling(false);
+    const plan = toCancel && snap?.plans?.find((p) => p.id === toCancel.id);
+    setCancelling(undefined);
+    if (!plan || !snap) return;
     // Läufe, die in diesem Tab arbeiten, sofort anhalten; den Rest bricht der Store ab
     const rt = tasksRuntime(client);
-    for (const t of cols.flatMap((c) => c.tiles)) if (t.runID && t.status === "running") rt.agents.cancel(t.runID);
+    for (const t of planColumns(plan.data, snap.runs, snap.agents ?? []).flatMap((c) => c.tiles)) if (t.runID && t.status === "running") rt.agents.cancel(t.runID);
     act(() => client.agents({ op: "cancelPlan", id: plan.id }));
   };
   // Nach einem Dialog zurück in die Liste – erst wenn der Dialog seinen Fokus zurückgegeben hat
   const focusListSoon = () => setTimeout(() => list.current?.focus({ preventScroll: true }), 200);
   const askBudget = () => { if (plan && budget) setBudgeting({ initial: budget.notice === "stop" ? raisedBudget(budget.spentEUR, budget.budgetEUR) : budget.budgetEUR }); };
   const remove = async () => {
+    const plan = toDelete;
     if (!plan) return;
     // danach den Nachbarn wählen (darunter, sonst darüber)
-    const next = rows[keys.index + 1]?.id ?? rows[keys.index - 1]?.id;
-    chosen.current = next;
-    try { await runUndoable(client, { op: "agents", q: { op: "deletePlan", id: plan.id } }, `Deleted ${plan.name || "plan"}`); } catch (e) { chosen.current = plan.id; setError(message(e)); }
+    const i = rows.indexOf(plan), next = rows[i + 1]?.id ?? rows[i - 1]?.id;
+    const was = chosen.current;
+    if (was === plan.id) chosen.current = next;
+    try { await runUndoable(client, { op: "agents", q: { op: "deletePlan", id: plan.id } }, `Deleted ${plan.name || "plan"}`); } catch (e) { chosen.current = was; setError(message(e)); }
     focusListSoon();
   };
   const retryAll = () => { if (retry.length) act(async () => { for (const t of retry) await client.agents({ op: "retryRun", id: t.id, attempt: t.attempt }); }); };
 
   // Tasten des Plans, solange der Reiter offen ist und niemand tippt: ⌘↵ Start, ⇧⌫ Cancel, ⇧R Retry, B Budget, ⌘⌫ Delete
   const canEdit = plan?.data.status === "draft";
-  const keyState = { start, ask: () => setCancelling(true), retryAll, askBudget, askDelete: () => setDeleting(true), askSteps: () => setStepping(true), canStart, canCancel, canDelete, canEdit, hasPlan: !!plan, retry: retry.length };
+  const keyState = { start, ask: () => setCancelling(row?.id), retryAll, askBudget, askDelete: () => setDeleting(row?.id), askSteps: () => setStepping(true), canStart, canCancel, canDelete, canEdit, hasPlan: !!plan, retry: retry.length };
   const ref = useRef(keyState);
   ref.current = keyState;
   // Codex-Review F08: in der geteilten Ansicht hört nur die aktive Hälfte auf die Tasten
@@ -221,11 +262,11 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
               <span className="t-desc" data-testid="team-plan-status">{row.detail}{row.goal ? ` · ${row.goal}` : ""}</span>
             </span>
             {filling ? null : <span className="plan-actions">
-              {canDelete ? <BasedButton label="Delete plan" variant="danger" keys="Mod+Backspace" onClick={() => setDeleting(true)} disabled={busy} /> : null}
+              {canDelete ? <BasedButton label="Delete plan" variant="danger" keys="Mod+Backspace" onClick={() => setDeleting(row.id)} disabled={busy} /> : null}
               {canEdit ? <BasedButton label="Edit steps" keys={ACTION_KEYS.edit} onClick={() => setStepping(true)} disabled={busy} /> : null}
               {budget?.notice === "stop" ? null /* „Raise budget“ im Hinweis trägt B */ : <BasedButton label="Set budget" keys="B" onClick={askBudget} disabled={busy} />}
               {retry.length ? <BasedButton label={retry.length === 1 ? "Retry" : `Retry ${retry.length}`} keys="Shift+R" onClick={retryAll} disabled={busy} /> : null}
-              {canCancel ? <BasedButton label="Cancel plan" variant="danger" keys="Shift+Backspace" onClick={() => setCancelling(true)} disabled={busy} /> : null}
+              {canCancel ? <BasedButton label="Cancel plan" variant="danger" keys="Shift+Backspace" onClick={() => setCancelling(row.id)} disabled={busy} /> : null}
               {canStart ? <BasedButton label="Start" variant="primary" keys="Mod+Enter" onClick={start} busy={busy} /> : null}
             </span>}
           </header>
@@ -252,9 +293,15 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
               started={plan.data.status === "started"} onClose={() => { setBudgeting(undefined); focusListSoon(); }} />
           ) : null}
           {stepping ? <PlanStepsForm key={plan.id} client={client} snap={snap} plan={{ ...plan, name: row.name }} onClose={() => { setStepping(false); focusListSoon(); }} />
-          : <div className="plan-graph-scroll" onFocus={() => setInGraph(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInGraph(false); }}>
+          : <>
+          {waves ? <div className="plan-waves" data-testid="team-plan-waves">
+            <span className="t-desc" role="status">{waves.first === waves.last ? `Wave ${waves.first + 1}` : `Waves ${waves.first + 1}–${waves.last + 1}`} of {cols.length}</span>
+            <BasedIconButton label="Previous wave" icon={<Icon name="back" size={16} />} disabled={waves.first === 0} onClick={() => showWave(waves.first - 1)} />
+            <BasedIconButton label="Next wave" icon={<Icon name="forward" size={16} />} disabled={waves.last === cols.length - 1} onClick={() => showWave(waves.first + 1)} />
+          </div> : null}
+          <div ref={setPane} className="plan-graph-scroll" onFocus={() => setInGraph(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setInGraph(false); }}>
             <div className="plan-graph" role="group" aria-label={`Graph of ${row.name}: ${cols.length} ${cols.length === 1 ? "wave" : "waves"}, ${row.total} steps`} ref={graph}
-              data-arrow-nav="off" onKeyDown={onGraphKey} style={at({ w: layout.width, h: layout.height, tw: GRID.tileW, th: GRID.tileH })} data-testid="team-plan-graph">
+              data-arrow-nav="off" onKeyDown={onGraphKey} style={at({ w: layout.width, h: layout.height, tw: tileW, th: GRID.tileH })} data-testid="team-plan-graph">
               <svg className="plan-edges" viewBox={`0 0 ${layout.width} ${layout.height}`} preserveAspectRatio="none" aria-hidden="true" data-testid="team-plan-edges">
                 {layout.edges.map((e) => (
                   <g key={`${e.from}>${e.to}`} className="plan-edge" data-tone={e.tone} data-edge={`${e.from}>${e.to}`}>
@@ -292,7 +339,8 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
                   : <div key={t.key} {...common} aria-label={`${t.title}, ${t.agent}, ${label}`}>{body}</div>;
               }))}
             </div>
-          </div>}
+          </div>
+          </>}
         </section>
       ) : null}
 
@@ -309,11 +357,11 @@ export function PlansView({ client, snap, planID, titles, onNavigate, onNewPlan 
         ...(budget?.notice === "stop" ? [] : [{ keys: "B", label: "budget" }]),
         ...(inGraph ? [] : [{ keys: "N", label: "new plan" }, { keys: TAB_KEYS, label: "switch tab" }]),
       ].slice(0, 6)} />
-      <BasedConfirm open={cancelling} onClose={() => setCancelling(false)} title={`Cancel ${row?.name ?? "plan"}?`}
+      <BasedConfirm open={!!toCancel} onClose={() => setCancelling(undefined)} title={`Cancel ${toCancel?.name ?? "plan"}?`}
         description="Steps that wait or run stop now. Finished steps keep their results." actionLabel="Cancel plan"
         onConfirm={cancel} />
-      <BasedConfirm open={deleting} onClose={() => setDeleting(false)} title={`Delete ${row?.name ?? "plan"}?`}
-        description={row?.status === "draft" ? "The draft and its steps go away. You can undo this." : "The plan goes away. Its runs and their results stay under Recent tasks."} actionLabel="Delete plan"
+      <BasedConfirm open={!!toDelete} onClose={() => setDeleting(undefined)} title={`Delete ${toDelete?.name ?? "plan"}?`}
+        description={toDelete?.status === "draft" ? "The draft and its steps go away. You can undo this." : "The plan goes away. Its runs and their results stay under Recent tasks."} actionLabel="Delete plan"
         onConfirm={remove} />
     </section>
   );

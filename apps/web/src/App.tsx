@@ -17,6 +17,7 @@ import { createCommands, NewPalette, type PaletteCommand } from "./components/Ne
 import { requestCreate } from "./shell/createIntent.js";
 import { holdTyping } from "./shell/holdTyping.js";
 import { OPEN_LINK, QuickFind } from "./components/QuickFind.js";
+import { paneTake } from "./shell/paneTake.js";
 import { createOverlay, Shown } from "./shell/overlay.js";
 import { pagePick } from "./shell/pagePick.js";
 import { DevOverlay } from "./components/DevOverlay.js";
@@ -41,8 +42,8 @@ import { PHONE_CREATE } from "./phone/phoneNew.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { AreaViewContext, type AreaView } from "./shell/areaView.js";
+import { ActivePane, AreaColumn, PaneTab } from "./shell/areaSidebar.js";
 import { lazyView, preloadViews } from "./shell/lazyView.js";
-import { ActivePane, AreaColumn } from "./shell/areaSidebar.js";
 import { KEY_AREA } from "./shell/keymap.js";
 import { Notice } from "./components/Notice.js";
 import { PromptHost } from "./components/PromptHost.js";
@@ -82,6 +83,7 @@ import { CHANNEL, commandVisible } from "./shell/beta.js";
 import { AreaTopbar, SplitMenu } from "./shell/AreaTopbar.js";
 import { newUnseen, showDesktopAlerts } from "./inbox/alerts.js";
 import { EventReminders } from "./calendar/EventReminders.js";
+import { noteNewPage, watchNewPages } from "./shell/untouchedPages.js";
 import { beginFreshPage, cancelFreshPage, markFreshPage } from "./shell/freshPage.js";
 import { hiddenRoute } from "./shell/hiddenRoute.js";
 import { fallbackHomePage, homeChoiceFor, homeStaysEmpty, homeTarget, meetingAutoStopPref, meetingDetectPref, newPageFormat, recentPages, spellCheckPref, startPage, type RecentEntry } from "./shell/storage.js";
@@ -385,6 +387,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     });
     if (id) {
       markFreshPage(id, token);
+      noteNewPage(id);
       openPage(id);
     } else cancelFreshPage(token);
     return id;
@@ -402,6 +405,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       openPage(id);
     } else cancelFreshPage(token);
   }, [client, openPage]);
+  useEffect(() => (state.ready && !isGuest() ? watchNewPages(client, history) : undefined), [state.ready, client, history]);
 
   // Aufgaben-Tracker (Elija 11.12.2026): Datenbank „Tasks“ mit Status, Priorität, Fälligkeit und Projekt, fertig eingerichtet.
   const newTaskTracker = useCallback(async () => {
@@ -585,7 +589,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).
     // Nach den festen Ziffern 1–4, damit sie bleiben.
-    ...(inboxOn ? [{ id: "capture", title: "New idea", icon: "inbox", keywords: "save to inbox file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
+    ...(inboxOn ? [{ id: "capture", title: "New idea", icon: "edit", keywords: "save to inbox file photo idea record clipboard capture screenshot link", run: () => { holdTyping(); setCaptureOpen(true); } } satisfies PaletteCommand] : []),
     ...createCommands(ai, (r, kind) => { if (kind !== "file") holdTyping(); navigate(r); requestCreate(kind); }),
     { id: "import", title: "Import…", icon: "library", keywords: "markdown notion html csv", run: () => setImporting("pick") },
     // BSD-264: Board-Seite (auf beta ausgeblendet, solange es nur die Fläche gibt); nach „Import…“, damit die Ziffern 1–5 bleiben
@@ -740,13 +744,13 @@ export function App({ client, history }: { client: StoreClient; history: History
             const side = i === 0 ? "left" : "right";
             const on = !split || split.active === side;
             // Keep the same keyed panel mounted while opening, moving or closing its neighbor.
-            const take = on ? undefined : () => history.activate(t.id);
+            const take = on ? {} : paneTake(() => history.activate(t.id));
             return (
               <div key={t.id} className="panel" role={split ? "region" : undefined} aria-label={split ? (i === 0 ? "Left pane" : "Right pane") : undefined}
                 tabIndex={-1} data-pane={split ? side : undefined} data-active={split && on ? "" : undefined} data-key-area={KEY_AREA[t.route.name]}
-                onScroll={keepPanelStill} onPointerDownCapture={take} onFocusCapture={take}>
+                onScroll={keepPanelStill} {...take}>
                 <Suspense fallback={<div className="screen-loading" role="status" aria-label="Loading" />}>
-                  {screenFor(t.route, split ? history.pane(t.id) : history, on)}
+                  <PaneTab.Provider value={t.id}>{screenFor(t.route, split ? history.pane(t.id) : history, on)}</PaneTab.Provider>
                   {on && <RouteFocus route={t.route} />}
                 </Suspense>
                 {phone && on ? <NativePanel route={t.route} /> : null}

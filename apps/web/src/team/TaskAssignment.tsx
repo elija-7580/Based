@@ -25,8 +25,10 @@ type Props = {
   ready: boolean;
   readOnly: boolean;
   onNavigate: (route: Route) => void;
+  /** Aus einem Projekt heraus: steht als Projekt schon da. */
+  projectID?: string;
 };
-export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, ready, readOnly, onNavigate }: Props) {
+export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, ready, readOnly, onNavigate, projectID }: Props) {
   const root = useRef<HTMLElement>(null);
   const pending = useRef(false);
   const [busy, setBusy] = useState(false);
@@ -36,7 +38,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
   const [note, setNote] = useState("");
   const [recipient, setRecipient] = useState("auto");
   const [deviceID, setDeviceID] = useState("");
-  const [project, setProject] = useState("");
+  const [project, setProject] = useState(projectID ?? "");
   const [error, setError] = useState<string>();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<TaskHit[]>();
@@ -90,6 +92,15 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     }, () => { if (active) setError("Couldn’t load tasks. Try another search."); }), query ? 120 : 0);
     return () => { active = false; clearTimeout(timer); };
   }, [client, existing, query]);
+  // Von Hand umgestellt: das Geschriebene geht mit und gehört ab jetzt dem neuen Empfänger, nicht mehr dem vorigen.
+  const pickRecipient = (next: string) => {
+    const k = kept.current;
+    k.texts.delete(k.key);
+    k.texts.delete(next);
+    k.key = next;
+    setRecipient(next);
+    setError(undefined);
+  };
   const search = (value: string) => {
     // A slower response must never assign the previous search result.
     setQuery(value);
@@ -116,7 +127,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
         if (note.trim()) setError("Already assigned. These instructions weren’t sent. Choose another recipient or open the run.");
         return;
       }
-      setRecipient("auto");
+      pickRecipient("auto");
       onAssigned(result.run.id, result.run.data.agentID ?? MAIN_AGENT_ID);
       if (existing) { setNote(""); search(""); setMode("new"); } else setDraft("");
       window.dispatchEvent(new Event("based:relations-changed"));
@@ -142,7 +153,7 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
       <BasedSwitcher label="Which task" items={[{ id: "new", label: "New task" }, { id: "existing", label: "Existing task" }]} value={mode}
         disabled={busy} onChange={v => { if (v !== mode) { setMode(v); search(""); } }} testID="team-assign-mode" />
       <BasedPicker label="To" options={options} defaultValue="auto"
-        value={recipient} onChange={v => { if (!pending.current) { setRecipient(v); setError(undefined); } }} testID="team-assign-to" />
+        value={recipient} onChange={v => { if (!pending.current) pickRecipient(v); }} testID="team-assign-to" />
       <DevicePicker snap={snap} value={deviceID} onChange={v => { if (!pending.current) setDeviceID(v); }} />
       {projects.length || project ? <BasedPicker label="Project" options={[{ id: "", label: "None" }, ...projects.map(p => ({ id: p.id, label: p.name }))]}
         value={project} onChange={v => { if (!pending.current) { setProject(v); setError(undefined); } }} testID="team-assign-project" /> : null}

@@ -30,7 +30,10 @@ export async function changeProject(client: StoreClient, project: Rec<ProjectDat
   if (!Object.keys(before).length) return;
   const write = (p: ProjectPatch) => client.agents({ op: "updateProject", id: project.id, patch: p });
   const job = write(patch);
+  // Lehnt der Kern die Änderung ab, gibt es nichts zurückzunehmen: `before` überschriebe sonst, was seither kam.
+  let failed = false;
+  const settled = job.catch(() => { failed = true; });
   // Sofort anmelden, nicht erst mit der Antwort: ⌘Z direkt danach geht so nicht verloren.
-  offerUndo(undefined, async () => { await job.catch(() => undefined); await write(before); }, { label: `Changed “${project.name}”`, redo: () => write(patch) });
+  offerUndo(undefined, async () => { await settled; if (!failed) await write(before); }, { label: `Changed “${project.name}”`, valid: () => !failed, redo: () => write(patch) });
   await job;
 }

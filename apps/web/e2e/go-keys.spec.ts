@@ -158,7 +158,10 @@ for (const theme of ["light", "dark"] as const) {
     const check = async () => {
       await expect(page.getByTestId("customers-nav-people")).toHaveAttribute("aria-current", "page");
       await expect(rail(page).locator(".rail-btn[aria-current=page]")).toHaveCount(1);
-      await expect(page.getByTestId("area-topbar").getByRole("link", { name: "Library" })).toBeVisible();
+      // Der Bereich steht genau einmal da: als Kopf seiner Spalte, ohne Spalte im Pfad.
+      const head = page.getByTestId("area-column-head"), path = page.getByTestId("area-topbar").getByRole("link", { name: "Library" });
+      await expect(head.filter({ visible: true }).or(path)).toHaveCount(1);
+      await expect(head.filter({ visible: true }).or(path)).toHaveText(/Library/);
     };
     for (const [width, height] of [[900, 600], [1280, 820], [1728, 1000]] as const) {
       await page.setViewportSize({ width, height });

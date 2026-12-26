@@ -13,17 +13,24 @@ export interface DraftKeeper {
   put(server: string, key: string, kept: KeptDraft | undefined, files?: readonly File[]): Promise<void>;
 }
 
+/** Dieses Gerät behält gerade gar nichts (privater Modus, gesperrter Speicher): Entwürfe gelten nur für die Sitzung. */
+export class DraftsSessionOnly extends Error {}
+
 type Row = { id: string; server: string; key: string; draft: MailDraft; open: boolean };
 const rowID = (server: string, key: string) => JSON.stringify([server, key]);
 
+/** Gesperrter Speicher meldet sich schon beim Öffnen; alles andere (kein Platz, Fehler beim Schreiben) kann wieder gehen. */
+const refused = (e: unknown) => (e instanceof DOMException && (e.name === "SecurityError" || e.name === "InvalidStateError") ? new DraftsSessionOnly(e.message) : e);
+
 function database(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const r = indexedDB.open("based-mail-drafts", 1);
+    let r: IDBOpenDBRequest;
+    try { r = indexedDB.open("based-mail-drafts", 1); } catch (e) { reject(refused(e)); return; }
     r.onupgradeneeded = () => {
       r.result.createObjectStore("drafts", { keyPath: "id" });
       r.result.createObjectStore("files", { keyPath: "id" });
     };
-    r.onerror = () => reject(r.error);
+    r.onerror = () => reject(refused(r.error));
     r.onsuccess = () => resolve(r.result);
   });
 }

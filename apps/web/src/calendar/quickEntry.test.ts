@@ -119,3 +119,11 @@ describe("tasks in Quick Entry", () => {
     expect(read("todo tomorrow").kind).toBe("empty");
   });
 });
+
+describe("Wiederholung am Sonntag", () => {
+  it("„und“ in „Sunday“ trennt nicht: gültiger Termin am nächsten Sonntag", () => {
+    expect(read("Lunch every Sunday")).toMatchObject({ kind: "event", title: "Lunch", recurrence: { frequency: "weekly" }, startMs: at(2026, 12, 27) });
+    expect(read("Lunch every Sunday and Monday")).toMatchObject({ title: "Lunch", recurrence: { frequency: "weekly", weekdays: [0, 1] } });
+    expect(read("Yoga jeden Sonntag und Montag")).toMatchObject({ title: "Yoga", recurrence: { frequency: "weekly", weekdays: [0, 1] } });
+  });
+});

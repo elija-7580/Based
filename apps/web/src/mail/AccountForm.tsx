@@ -69,14 +69,18 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
   const secret = preset?.appPassword ? preset.appPassword.name ?? "App password" : "Password";
 
   /** Adresse steht: Anbieter nachschlagen und die Serverdaten vorbelegen. */
-  const applyEmail = (): boolean => {
+  const applyEmail = (): "same" | "moved" | false => {
     const value = email.trim();
     if (!validEmail(value)) {
       setErrors({ email: value ? "That does not look like an email address." : "Enter your email address." });
       return false;
     }
     setErrors({});
-    if (value !== filledFor) {
+    const moved = value !== filledFor;
+    if (moved) {
+      // Andere Domain, anderer Anbieter: Passwort und Benutzername gehören dem vorigen und gehen nicht an den neuen Server.
+      const domain = (v: string) => v.slice(v.lastIndexOf("@") + 1).toLowerCase();
+      if (filledFor && domain(filledFor) !== domain(value)) { setPassword(""); setUser(""); }
       // Bekannte Domain zuerst; sonst der gewählte Anbieter (eigene Domain bei Infomaniak) statt der Vermutung imap.<domain>.
       const chosen = provider ? mailProviderPreset(provider) : undefined;
       const p = mailPreset(value) ?? chosen;
@@ -89,13 +93,15 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
       setSettingsOpen(!(p?.imap && p.smtp));
     }
     setStep(2);
-    return true;
+    return moved ? "moved" : "same";
   };
 
   const submit = async () => {
     if (busy) return;
     if (step === 1) { applyEmail(); return; }
-    if (!editing && !applyEmail()) return;
+    // Enter direkt nach einer neuen Adresse: Die Serverdaten sind erst jetzt nachgeschlagen, dieser Aufruf kennt noch die
+    // vorigen. Das Formular zeigt sie, verbunden wird mit dem nächsten Druck.
+    if (!editing && applyEmail() !== "same") return;
     const i = readServer(imap, "IMAP");
     const s = readServer(smtp, "SMTP");
     const next: Partial<Record<FieldName, string>> = {};

@@ -26,7 +26,7 @@ export interface AccountGroupProps {
   /** Verbindung dieses Geräts lösen (nach „Sign out“). */
   onSignedOut: () => void;
   /** Darf dieses Gerät Geräte und Zugänge verwalten? Für die Zeilen darunter. */
-  onInfo?: (info: AccountInfo | undefined) => void;
+  onInfo?: (info: AccountInfo | undefined, server: SyncConfig) => void;
   /**
    * Der Server nimmt das Token dieses Geräts nicht mehr an (abgemeldet, widerrufen, Haupt-Token von außen aus). Dann
    * steht hier, was zu tun ist, statt eines Stands von vorher.
@@ -56,10 +56,11 @@ export function AccountGroup({ server, onSession, onSignedOut, onInfo, denied = 
   const asked = useRef(0);
   const load = useCallback(async () => {
     const mine = ++asked.current;
-    const next = await accountInfo(latest.current).catch(() => undefined);
+    const from = latest.current;
+    const next = await accountInfo(from).catch(() => undefined);
     if (mine !== asked.current) return;
     setInfo(next);
-    onInfo?.(next);
+    onInfo?.(next, from);
   }, [server.url, server.token]);
   // Auch neu fragen, wenn der Zugang wegfällt oder wiederkommt: sonst stünde „signed in on this device“ weiter da.
   useEffect(() => { void load(); }, [load, denied]);

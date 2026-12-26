@@ -7,14 +7,16 @@
 import type { StoreClient } from "../worker/client.js";
 import { LOCAL_CALENDAR, deviceZone, type CalendarEvent, type CalendarEventFields } from "@based/brain/calendar";
 import { BasedButton, BasedConfirm, BasedInlineForm, BasedField, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { openExternal } from "../desktop.js";
 import { changeEventUndoable } from "../shell/pageUndo.js";
 import { calendarRemind } from "../shell/storage.js";
 import { leadLabel, REMIND_CHOICES } from "./reminders.js";
 import { caldavStore } from "./caldav.js";
-import { caldavTimes, displayZone, durationUnits, eventURL, meetingLink, readRange, readTime, toggleAllDay, type TimeDraft } from "./eventTime.js";
+import { caldavTimes, displayZone, durationUnits, eventURL, meetingLink, readRange, readTime, toggleAllDay, type Range, type TimeDraft } from "./eventTime.js";
 import { EventChoice, EventTiming, initRepeat, LocalTime, localTimeText, readRepeat, repeatLabel, RepeatPicker, type Choice, type RepeatDraft } from "./EventTiming.js";
+import { when } from "./planner.js";
+import { routeToHash } from "../shell/router.js";
 import { useNativeForm, type NativeForm } from "../mobile/nativeForm.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { eventDetails, eventForm, eventTimes, matching, zones } from "../mobile/nativeEvent.js";
@@ -38,6 +40,8 @@ interface Props {
   defaultTask?: Choice;
   defaultTitle?: string;
   onMeetingNotes?: (() => Promise<void>) | undefined;
+  /** Zeile unter den Zeiten, wenn dort schon etwas liegt; `use` übernimmt eine andere Zeit. */
+  clash?: (range: Range, use: (startMs: number, endMs: number) => void) => ReactNode;
   /** Meldet dem Kalender, dass etwas Ungespeichertes dasteht. */
   dirty?: { current: boolean };
 }
@@ -179,6 +183,18 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     return () => { active = false; };
   }, [local, client]);
 
+  // Steht die Aufgabe schon im Kalender, sagt das Formular wann, bevor ein zweiter Termin entsteht (Astra, 26.12.2026, Befund 14).
+  const [planned, setPlanned] = useState<{ task: string; text: string }>();
+  useEffect(() => {
+    if (!local || event || !task) return;
+    let active = true;
+    client.agents<CalendarEvent[]>({ op: "taskEvents", rowID: task }).then((rows) => {
+      if (active && Array.isArray(rows)) setPlanned({ task, text: rows.map(when).join("; ") });
+    }, () => undefined);
+    return () => { active = false; };
+  }, [local, event, task, client]);
+  const already = !event && planned?.task === task ? planned.text : "";
+
   function modify<T>(set: (v: T) => void, value: T) {
     markChanged(true);
     setError("");
@@ -250,7 +266,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     ...(task && !tasks?.some((it) => it.id === task) ? [{ id: task, label: props.defaultTask?.label ?? "Linked task" }] : []),
     ...(tasks ?? [])];
   const taskLabel = schedule && !tasks?.length && !task ? tasks ? "Create a task first." : "Loading tasks…" :
-    task ? "Task due date unchanged." : "";
+    task ? (already ? `Already on your calendar: ${already}. ` : "") + "Task due date unchanged." : "";
   const canChangeCalendar = !event && !schedule && writable.length > 1;
   const modal = confirm === "delete"
     ? { title: removeLabel + "?", action: removeLabel, body: (series && !instance ? "All occurrences will be deleted, including edited ones." :
@@ -327,6 +343,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       else if (id === "scope") pickScope(text);
     },
   });
+  const wanted = readRange(time);
   const ask = confirm ? <BasedConfirm open title={modal.title} description={modal.body} actionLabel={modal.action} busy={busy}
     onClose={() => setConfirm(undefined)} onConfirm={modal.accept} /> : null;
   if (native) return ask;
@@ -354,9 +371,12 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
           options={remindChoices} onChange={pickRemind} /> : null}
         {canPickTask ?
           <EventChoice label="Task" selected={task} items={taskChoices} pick={pickTask} /> : null}
+        {local && event && fields.taskID && task === fields.taskID ? <BasedButton label="Open task" variant="ghost" disabled={changed || busy}
+          onClick={() => { window.location.hash = routeToHash({ name: "page", id: task }); }} /> : null}
       </div>
       {local && taskLabel && !loadError ? <span className="t-desc">{taskLabel}</span> : null}
       <EventTiming time={time} change={(next) => modify(setTime, next)} onEditing={setEditingDuration} />
+      {!time.allDay && !free && typeof wanted !== "string" ? props.clash?.(wanted, (startMs, endMs) => modify(setTime, readTime({ startMs, endMs, allDay: false, zone: time.zone }))) : null}
       {canRepeat ? <div className="event-strip">
         <RepeatPicker day={time.day} value={repeat} onChange={(v) => modify(setRepeat, v)} />
       </div> : null}

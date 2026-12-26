@@ -15,6 +15,7 @@ import { DEFAULT_MAX_ASSET_BYTES, driveIndex, driveParent, driveTrashed, formatB
 import { BasedButton, BasedConfirm, BasedInlineName, BasedEmpty, BasedField, BasedIconButton, BasedPicker, BasedToast } from "@based/ui/astryx";
 import { showMenu, type MenuEntry } from "@based/ui/native";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent, type MouseEvent, useContext } from "react";
+import { useListPreference } from "../shell/batchSelection.js";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { mcpRuntime } from "../chat/mcp.js";
 import { aiSetting } from "../shell/ai.js";
@@ -28,7 +29,7 @@ import { isGuest } from "../shell/guest.js";
 import { StoragePicker, DriveSidebar } from "./DriveSidebar.js";
 import { downloadFile } from "./files.js";
 import { driveKeyFree } from "./keys.js";
-import { countLabel, DEFAULT_VIEW, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveKind, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
+import { countLabel, DEFAULT_VIEW, driveKind, driveListing, KIND_FILTERS, KIND_LABEL, kindIcon, moveTargets, rangeSelect, SORTS, uploadSummary, type DriveRow, type DriveSort, type DriveTab, type DriveView } from "./model.js";
 import type { Navigate, Route } from "../shell/router.js";
 import { driveRouteToHash, type DriveRoute } from "./route.js";
 import "./drive.css";
@@ -88,14 +89,17 @@ function useGoogleDrive(client: StoreClient, onOpen: (() => void) | undefined): 
 
 function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { client: StoreClient; snap: DriveSnapshot | undefined; route: DriveRoute; onNavigate: (r: Route) => void; google?: ReturnType<typeof useGoogleDrive>; onLibrary?: (() => void) | undefined }) {
   const tab: DriveTab = route.folder ? "drive" : (route.view ?? "drive");
-  const [query, setQuery] = useState("");
+  // Suche und Typ bleiben stehen, wenn man eine Datei öffnet und zurückkommt.
+  const [query, setQuery] = useListPreference("drive.search");
   const [sources, setSources] = useState<DrivePanel>();
-  const [kind, setKind] = useState<"all" | DriveKind>("all");
+  const [keptKind, setKind] = useListPreference("drive.kind", "all");
+  const kind = KIND_FILTERS.find((k) => k.id === keptKind)?.id ?? "all";
   const [sort, setSort] = useState<{ by: DriveSort; desc: boolean }>({ by: DEFAULT_VIEW.sort, desc: false });
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const anchor = useRef<string | undefined>(undefined);
   const [editing, setEditing] = useState<Editing>();
   const newFolder = editing?.kind === "folder";
+  // „Empty Trash“ merkt sich die Kennungen beim Öffnen der Frage: gelöscht wird, was sie genannt hat, nicht was später dazukam.
   const [confirm, setConfirm] = useState<{ ids: string[]; all?: boolean }>();
   const [toast, setToast] = useState<Toast>();
   const [busy, setBusy] = useState<string>();
@@ -105,9 +109,10 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   const list = useRef<HTMLUListElement>(null);
   const root = useRef<HTMLDivElement>(null);
 
-  // Ordner- oder Reiterwechsel: Suche und Auswahl gehören zum alten Ort.
+  // Ordner- oder Reiterwechsel: Suche und Auswahl gehören zum alten Ort. Zurück aus einer Datei ist derselbe Ort.
   const place = route.folder ?? tab;
-  useEffect(() => { setQuery(""); setSelected(new Set()); anchor.current = undefined; }, [place]);
+  const [at, setAt] = useListPreference("drive.place");
+  useEffect(() => { if (at !== place) { setQuery(""); setAt(place); } setSelected(new Set()); anchor.current = undefined; }, [place]);
 
   const view: DriveView = useMemo(() => ({ tab, query, kind, sort: sort.by, desc: sort.desc, ...(route.folder ? { folderID: route.folder } : {}) }), [tab, route.folder, query, kind, sort]);
   const ix = useMemo(() => (snap ? driveIndex(snap) : undefined), [snap]);
@@ -357,7 +362,6 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
     },
   };
 
-  const trashCount = inTrash ? rows.length : 0;
   const header = (by: DriveSort, label: string, cls: string) => (
     <span className={cls} role="columnheader" aria-sort={sort.by === by ? (sort.desc ? "descending" : "ascending") : undefined}>
       <BasedButton label={sort.by === by ? `${label} ${sort.desc ? "↓" : "↑"}` : label} ariaLabel={`Sort by ${label.toLowerCase()}`} variant="ghost"
@@ -378,12 +382,13 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
               { label: "Google Drive access…", description: "Folders and permissions for agents", onSelect: () => setSources("google" as const) },
               { label: "Review changed files…", description: "Set up a recurring agent task", onSelect: () => setSources("automate" as const) }]),
           ]}>
-          {inTrash && trashCount > 0 ? <BasedButton label="Empty Trash" onClick={() => setConfirm({ ids: [], all: true })} /> : null}
+          {/* Gefiltert sieht man nicht, was alles verschwände: dann gibt es den Knopf nicht (wie im Papierkorb der Seiten). */}
+          {inTrash && rows.length > 0 && !listing?.filtered ? <BasedButton label="Empty Trash" variant="danger" onClick={() => setConfirm({ ids: order, all: true })} /> : null}
         </AreaActions>
         {tab === "drive" && !route.folder && !isGuest() && <DriveSources panel={sources} show={setSources} client={client} navigate={onNavigate} google={google} />}
         <div className="drive-bar">
           <StoragePicker route={route} onNavigate={onNavigate} google={google} />
-          <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={(v) => setKind(v as "all" | DriveKind)} testID="drive-kind" />
+          <BasedPicker label="Type" options={[...KIND_FILTERS]} value={kind} defaultValue="all" onChange={setKind} testID="drive-kind" />
           <BasedPicker label="Sort" options={[...SORTS]} value={sort.by} defaultValue="name" testID="drive-sort"
             onChange={(v) => setSort({ by: v as DriveSort, desc: v === "modified" || v === "size" })} />
           <span className="drive-search">
@@ -499,11 +504,11 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
 
       <BasedConfirm open={confirm !== undefined} onClose={() => setConfirm(undefined)}
         title={confirm?.all ? "Empty the Trash?" : confirm && confirm.ids.length > 1 ? `Delete ${confirm.ids.length} items forever?` : "Delete forever?"}
-        description={confirm?.all ? `${countLabel(trashCount)} and everything in deleted folders will be gone for good. This can't be undone.` : "Folders are deleted with everything in them. This can't be undone."}
+        description={confirm?.all ? `${countLabel(confirm.ids.length)} and everything in deleted folders will be gone for good. This can't be undone.` : "Folders are deleted with everything in them. This can't be undone."}
         actionLabel={confirm?.all ? "Empty Trash" : "Delete forever"}
         onConfirm={async () => {
           if (!confirm) return;
-          await run(() => client.drive(confirm.all ? { op: "emptyTrash" } : { op: "deleteForever", ids: confirm.ids }));
+          await run(() => client.drive({ op: "deleteForever", ids: confirm.ids }));
           setSelected(new Set());
         }} />
 

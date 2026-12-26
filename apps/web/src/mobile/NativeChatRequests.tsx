@@ -8,7 +8,7 @@ import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } fro
 import { approvalText } from "@based/brain/home";
 import { feel } from "@based/ui/native";
 import { placeOf, summaryOf, trashedPage, type Asked } from "../chat/requests.js";
-import { ANSWERED, missedLine, OUTCOME, pagesHead, readOnlyLine, REFUSED, useChatRequests, useTrashChoice, waitingLine } from "../chat/useChatRequests.js";
+import { ANSWERED, missedLine, OUTCOME, pagesHead, readOnlyLine, REFUSED, UNREAD, useChatRequests, useTrashChoice, waitingLine } from "../chat/useChatRequests.js";
 import { askedPages, useApprovalDetails } from "../home/ApprovalDetails.js";
 import { MAIL_UNCHECKED, useMailEnvelope } from "../home/useMailEnvelope.js";
 import { approvalSummary } from "../phone/approvalSummary.js";
@@ -57,15 +57,15 @@ export function NativeChatRequests({ client, page, chat, turns }: { client: Stor
 
 function OneTurn({ client, turn, ids, live, onModel, hands }: TurnRequests & { client: StoreClient; onModel: (id: string, model: NativeAsked | undefined) => void; hands: Map<string, Hands> }) {
   useSyncExternalStore(client.subscribe, () => client.getState().outline);
-  const asked = useChatRequests(client, ids), t = useTrashChoice(asked), { found, pages, single, answered, readOnly, settled, refused } = asked;
+  const asked = useChatRequests(client, ids), t = useTrashChoice(asked), { found, pages, single, answered, readOnly, hold, busy, refused } = asked;
   const [cards, put] = useModels<NativeApproval>(), [open, setOpen] = useState(false), presses = useRef(new Map<string, (key: string, allow: boolean) => void>());
-  const n = pages.length + single.length, decides = !live && !readOnly;
+  const n = pages.length + single.length, decides = !live && !readOnly, unread = asked.unread && !live;
   // Bleibt nur eine übrig, steht sie selbst da.
   const shown = open || single.length <= CARDS + 1 ? single : single.slice(0, CARDS), head = pagesHead(t.rows);
   /** Worüber die Knöpfe unter der Liste entscheiden: genau diese Seiten in genau diesen Fassungen. */
   const key = JSON.stringify(t.chosen.map((r) => [r.id, r.revision]));
   const line = !n ? undefined : live ? waitingLine(n) : readOnly ? readOnlyLine(n) : undefined;
-  const model: NativeAsked | undefined = !found.length || (live && !n) ? undefined : {
+  const model: NativeAsked | undefined = !found.length && !unread || (live && !n) ? undefined : {
     id: turn, ...(line ? { line } : {}),
     outcomes: live ? [] : summaryOf(answered).map((s) => ({ id: s.status, ...(OUTCOME[s.status] ?? ANSWERED), text: s.text, ...(s.status === "failed" && s.reason ? { reason: s.reason } : {}) })),
     ...(decides && pages.length ? { pages: {
@@ -77,8 +77,8 @@ function OneTurn({ client, turn, ids, live, onModel, hands }: TurnRequests & { c
       ...(t.busy ? { busy: true as const } : {}), ...(t.off ? { off: true as const } : {}),
     } } : {}),
     asks: decides ? shown.flatMap((r) => cards[r.id] ?? []) : [],
-    ...(decides && shown.length < single.length ? { more: `Show ${single.length - shown.length} more requests` } : {}),
-    ...(decides && refused ? { error: REFUSED } : {}),
+    ...(unread ? { more: "Try again" } : decides && shown.length < single.length ? { more: `Show ${single.length - shown.length} more requests` } : {}),
+    ...(unread ? { error: UNREAD } : decides && refused ? { error: REFUSED } : {}),
   };
   useReport(turn, model, onModel);
   useEffect(() => {
@@ -88,11 +88,11 @@ function OneTurn({ client, turn, ids, live, onModel, hands }: TurnRequests & { c
       tick: (id, on) => { if (!t.busy) t.toggle(id, on); },
       // `read`: was in der Hülle angehakt zu lesen war. Hat sich seither etwas geändert, gilt der Tipp nicht.
       decide: (read, allow) => { if (decides && read === key && !t.off && !t.hidden) { feel(allow ? "success" : "light"); void t.decide(allow); } },
-      showAll: t.showAll, more: () => setOpen(true),
+      showAll: t.showAll, more: () => { if (unread) asked.retry(); else setOpen(true); },
     });
   });
   useEffect(() => () => { hands.delete(turn); }, [hands, turn]);
-  return decides ? <>{shown.map((r) => <OneAsk key={r.id + r.revision} turn={turn} ask={r} hold={!settled} send={asked.answerOne} onModel={put} presses={presses.current} />)}</> : null;
+  return decides ? <>{shown.map((r) => <OneAsk key={r.id + r.revision} turn={turn} ask={r} hold={hold || busy} send={asked.answerOne} onModel={put} presses={presses.current} />)}</> : null;
 }
 
 const cardKey = (turn: string, r: Asked) => [turn, r.id, r.revision].join("|");
