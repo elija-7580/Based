@@ -17,7 +17,7 @@ const test = base.extend({
 
 // Elijá, 26.12.2026: „wo ist hier das Briefing selber?“ Der Lauf hatte die Seite angelegt und mit einer Ankündigung
 // geendet; auf der Lauf-Seite stand zweimal nur diese Ankündigung. Jetzt steht die Seite selbst da, überall.
-// Fotos (BASED_SCREENSHOTS=1): docs/design/screens/web-run-written-<zustand>-<theme>-<breite>.png.
+// Fotos (BASED_SCREENSHOTS=1): test-results/screens/web-run-written-<zustand>-<theme>-<breite>.png.
 const MAIN = "00000000-0000-4000-8000-0000000a6e17";
 const SIZES = [{ width: 900, height: 600 }, { width: 1728, height: 1000 }, { width: 1280, height: 820 }];
 const ANNOUNCE = "I've created the “Daily plan” page and I'm now summarizing what's on it for you.";
@@ -33,7 +33,7 @@ async function shots(page: Page, name: string, theme: string, browserName: strin
     await page.setViewportSize(size);
     await page.waitForTimeout(250);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1)).toBe(true);
-    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `../../docs/design/screens/web-run-written-${name}-${theme}-${size.width}.png` });
+    if (process.env.BASED_SCREENSHOTS === "1" && browserName === "chromium") await page.screenshot({ path: `test-results/screens/web-run-written-${name}-${theme}-${size.width}.png` });
   }
 }
 
