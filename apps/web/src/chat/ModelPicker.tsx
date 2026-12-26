@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { BasedButton, BasedConfirm, BasedPicker, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
+import { BasedButton, BasedPicker, visibleKeys, BasedQuickPicker } from "@based/ui/astryx";
 import { useAccounts } from "../coding/Accounts.js";
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { Icon } from "../icons.js";
@@ -103,11 +103,13 @@ export function ModelPicker({ config, fixed, short, testID, label = "Model", fal
       emptyLabel={"Thinking: " + (thinking.standard?.name ?? "Default")} onChange={think}
       options={[{ id: "", label: "Default", description: thinking.standard ? "This model's own level, now " + thinking.standard.name : "This model's own level" },
         ...thinking.efforts.map(e => ({ id: e.id, label: e.name, ...(e.description ? { description: e.description } : {}) }))]} />}
-    {pending && <BasedConfirm open danger={false} title="Allow separate charges?"
-      description={pending.label + " · " + pending.detail + ". This may incur charges outside your subscription. " + scope + "."}
-      actionLabel="Use this option" onClose={() => setPending(undefined)} onConfirm={() => {
+    {pending && <span className="ai-actions" role="group" aria-label="Allow separate charges?">
+      <span className="t-desc" role="status">{pending.label} · {pending.detail}. This may incur charges outside your subscription. {scope}.</span>
+      <BasedButton label="Cancel" variant="ghost" onClick={()=>setPending(undefined)}/>
+      <BasedButton label="Use this option" onClick={() => {
+        setPending(undefined);
         const current = modelChoices(config, fixed, !!setup).find(row => row.id === pending.id);
         if (current && current.choice?.ref === pending.choice?.ref && current.detail === pending.detail) apply(current);
-      }} />}
+      }} /></span>}
   </>;
 }

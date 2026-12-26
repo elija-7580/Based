@@ -1,14 +1,7 @@
+import { BasedButton,BasedLinkRow,BasedTextArea } from "@based/ui/astryx";
 // BSD-313: Eingabe der Coding-Konsole wie in Claude Code: „/“ öffnet die Slash-Befehle des Agenten, „@“ sucht
 // Dateien im Arbeitsordner (Auswahl wird ein Chip und geht als resource_link mit), ⇧Tab schaltet durch die Modi des
 // Agenten. Menüs: Pfeile wählen, Enter/Tab übernimmt, Esc schließt. ⌘Enter sendet.
-import { Button } from "@astryxdesign/core/Button";
-import { Card } from "@astryxdesign/core/Card";
-import { HStack, VStack } from "@astryxdesign/core/Layout";
-import { Kbd } from "@astryxdesign/core/Kbd";
-import { List, ListItem } from "@astryxdesign/core/List";
-import { Text } from "@astryxdesign/core/Text";
-import { TextArea } from "@astryxdesign/core/TextArea";
-import { Token } from "@astryxdesign/core/Token";
 import type { CodingSessionView, FileMatch } from "@based/brain";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { atQuery, atState, filterCommands, nextMode, removeAt, slashQuery } from "./composerInput.js";
@@ -117,41 +110,41 @@ export function Composer({ model, session }: { model: CodingModel; session: Codi
   };
 
   return (
-    <VStack gap={2} className="coding-composer-wrap">
+    <div className="coding-composer-wrap coding-stack">
       {menu ? (
-        <Card padding={1} className="coding-menu" data-testid={menu.kind === "slash" ? "coding-commands" : "coding-files"}>
-          <List aria-label={menu.kind === "slash" ? "Commands" : "Files"} density="compact">
+        <div className="coding-menu" data-testid={menu.kind === "slash" ? "coding-commands" : "coding-files"}>
+          <div role="listbox" aria-label={menu.kind === "slash" ? "Commands" : "Files"}>
             {menu.kind === "slash"
               ? menu.items.map((c, i) => (
-                <ListItem key={c.name} label={`/${c.name}`} description={c.hint ? `${c.description} · ${c.hint}` : c.description}
-                  isSelected={i === active} onClick={() => choose(i)} />
+                <BasedLinkRow option key={c.name} label={`/${c.name}`} snippet={c.hint ? `${c.description} · ${c.hint}` : c.description}
+                  selected={i === active} onClick={() => choose(i)} />
               ))
               : menu.items.map((f, i) => (
-                <ListItem key={f.path} label={f.name} description={f.path === f.name ? undefined : f.path} isSelected={i === active} onClick={() => choose(i)} />
+                <BasedLinkRow option key={f.path} label={f.name} snippet={f.path===f.name?"":f.path} selected={i === active} onClick={() => choose(i)} />
               ))}
-          </List>
-        </Card>
+          </div>
+        </div>
       ) : null}
       {files.length > 0 ? (
-        <HStack gap={1} wrap="wrap" data-testid="coding-file-chips">
-          {files.map((f) => <Token key={f} label={`@${f.slice(f.lastIndexOf("/") + 1)}`} description={f} onRemove={() => setFiles((fs) => fs.filter((x) => x !== f))} />)}
-        </HStack>
+        <div className="coding-actions" data-testid="coding-file-chips">
+          {files.map((f) => <BasedButton variant="ghost" key={f} label={`@${f.slice(f.lastIndexOf("/") + 1)}`} ariaLabel={"Remove "+f} onClick={() => setFiles((fs) => fs.filter((x) => x !== f))} />)}
+        </div>
       ) : null}
-      <HStack gap={2} vAlign="end" className="coding-composer">
-        <TextArea ref={ref} label="Message" isLabelHidden placeholder={`Ask ${session.agentName}… (/ for commands, @ for files)`} value={text} rows={2}
-          onChange={(v, e) => { setText(v); setCaret(e.target.selectionStart ?? v.length); if (dismissed !== undefined && dismissed !== v) setDismissed(undefined); }}
+      <div className="coding-composer coding-actions">
+        <BasedTextArea inputRef={ref} label="Message" labelHidden placeholder={`Ask ${session.agentName}… (/ for commands, @ for files)`} value={text} rows={2}
+          onChange={(v) => { setText(v); setCaret(ref.current?.selectionStart ?? v.length); if (dismissed !== undefined && dismissed !== v) setDismissed(undefined); }}
           onKeyDown={onKeyDown} onKeyUp={(e: React.KeyboardEvent<HTMLTextAreaElement>) => setCaret(e.currentTarget.selectionStart ?? 0)}
           onClick={(e: React.MouseEvent<HTMLTextAreaElement>) => setCaret(e.currentTarget.selectionStart ?? 0)} />
         {running
-          ? <Button variant="secondary" onClick={() => void model.cancel()} label="Stop" />
-          : <Button variant="primary" onClick={() => void send()} isDisabled={!text.trim() || session.state !== "idle"} data-testid="coding-send" label="Send" />}
-      </HStack>
+          ? <BasedButton variant="secondary" onClick={() => void model.cancel()} label="Stop" />
+          : <BasedButton variant="primary" onClick={() => void send()} disabled={!text.trim() || session.state !== "idle"} testID="coding-send" label="Send" />}
+      </div>
       {modes.length > 0 ? (
-        <HStack gap={2} vAlign="center" data-testid="coding-agent-mode">
-          <Button variant="ghost" onClick={cycleMode} label={`Mode: ${modeName ?? "–"}`} />
-          <Text type="supporting"><Kbd keys="shift+tab" /> to switch</Text>
-        </HStack>
+        <div className="coding-actions" data-testid="coding-agent-mode">
+          <BasedButton variant="ghost" onClick={cycleMode} label={`Mode: ${modeName ?? "–"}`} />
+          <span className="t-desc"><kbd>⇧ Tab</kbd> to switch</span>
+        </div>
       ) : null}
-    </VStack>
+    </div>
   );
 }

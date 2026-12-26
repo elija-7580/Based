@@ -6,8 +6,7 @@ import { HerdrSection } from "../coding/HerdrSection.js";
 import type { StoreClient } from "../worker/client.js";
 import { AccountList } from "../coding/Accounts.js";
 import { BasedButton } from "@based/ui/astryx";
-import { ModelLogo } from "../connections/ConnectionIcon.js";
-import { Icon } from "../icons.js";
+import { StatusCircle } from "@based/ui";
 import { elapsed } from "./model.js";
 import type { RuntimeRow } from "./runtimes.js";
 import { resetText, USAGE_WARN, type PlanUsage } from "./planUsage.js";
@@ -26,7 +25,7 @@ function PlanUsageBars({ usage, now }: { usage: PlanUsage; now: number }) {
             <span className="team-rank-track team-usage-track" role="img" aria-label={`${w.label}: ${used} % used${reset ? `, ${reset}` : ""}`}>
               <span className="team-rank-bar" style={{ width: `${Math.max(used, 1)}%` }} />
             </span>
-            <span className="t-meta team-usage-value">{`${used} %`}{reset ? ` · ${reset}` : ""}</span>
+            <span className="t-meta team-usage-value">{`${used} % used · ${Math.max(0,100-used)} % left`}{reset ? ` · ${reset}` : ""}</span>
           </span>
         );
       })}
@@ -40,7 +39,7 @@ export function RuntimesView({ client, rows, now, onSetup, usage = [] }: { clien
     <><AccountList />{client?<HerdrSection client={client}/>:null}<ul className="group" aria-label="Runtimes" data-testid="team-runtimes">
       {rows.map((r) => (
         <li key={r.kind} className="row" aria-label={r.name} data-state={r.state}>
-          <span className="tile team-avatar"><ModelLogo model={r.kind} size={20} fallback={<Icon name="settings" />} /><span className={r.state === "ready" ? "dot synced-dot" : "dot"} aria-hidden="true" /></span>
+          <StatusCircle state={r.state==="ready"?"done":"needs"}/>
           <span className="grow team-text">
             <strong>{r.name}</strong>
             <span className="t-desc" title={r.hint}>

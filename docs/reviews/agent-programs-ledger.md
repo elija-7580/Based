@@ -9,5 +9,5 @@ Base 2c57fcfc, separate worktree. Only invented accounts and documents. The desi
 | C · Programs | Draft | 46 registry entries. Fake discovery, approval, writing and cancellation passed. No vendor handshake or real MCP client. |
 | D · Herdr | Draft | Protocol 22 fake socket, reconnect and a simulated human answer passed. Real machine still needed. |
 | E · Git | Draft | Temporary Git repository, staged, unstaged, untracked and ignored files. Safe removal of a clean worktree. |
-| F · Interface | Planned | Both browser engines |
+| F · Interface | Draft | 14/14 Chromium, 4/14 WebKit. Sync in WebKit prevents verification of the full flow. Keep Advanced until resolved and validated on a real host. |
 | G · Live Notion | Draft #465 | Fake MCP and Chromium approval flow passed. WebKit failed at login. |

@@ -1,11 +1,9 @@
+import { BasedButton,BasedLinkRow,BasedEmpty } from "@based/ui/astryx";
 // BSD-251: Gespräche aus Claude Code und Codex im Chat von Based – als eigene Gruppe unter den Chats, zum Lesen und
 // Fortsetzen. Quelle ist der CLI-Verlauf des Servers (`/coding/history`); in der Desktop-App der lokale Server.
 import { ModelLogo } from "../connections/ConnectionIcon.js";
 import { copyText } from "../shell/copyText.js";
 import { LoadProblem, useRetry } from "../components/LoadProblem.js";
-import { Button } from "@astryxdesign/core/Button";
-import { EmptyState } from "@astryxdesign/core/EmptyState";
-import { List, ListItem } from "@astryxdesign/core/List";
 import { cliResumeCommand, CodingAPIError, codingErrorMessage, foldTranscript, type CliSession, type TranscriptItem } from "@based/brain";
 import { useEffect, useState } from "react";
 import { ChatMessages } from "../chat/ChatMessages.js";
@@ -62,7 +60,7 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
     return (
       <div className="chat-cli-offer" data-testid="cli-chats-offer">
         <p className="t-desc">Your Claude Code and Codex conversations on this Mac can show up here.</p>
-        <Button variant="ghost" label={local.status === "starting" ? "Starting…" : "Show them"} isDisabled={local.status === "starting"} onClick={() => void turnOnLocal()} />
+        <BasedButton variant="ghost" label={local.status === "starting" ? "Starting…" : "Show them"} disabled={local.status === "starting"} onClick={() => void turnOnLocal()} />
         {local.error ?? (local.node && !local.node.ok ? local.node.message : undefined) ? <p className="t-meta" role="status">{local.error ?? local.node?.message}</p> : null}
       </div>
     );
@@ -71,18 +69,13 @@ export function CliChatList({ current, onOpen }: { current: string | undefined; 
   if (!list || list.length === 0) return null;
   return (
     <div data-testid="cli-chats">
-      <List density="compact" header={<span className="t-meta">Claude Code &amp; Codex</span>}>
+      <span className="t-meta">Claude Code &amp; Codex</span><ul className="group">
         {list.slice(0, SHOWN).map((x) => (
-          <ListItem
-            key={cliKey(x)}
-            label={x.title || "Untitled"}
-            startContent={<ModelLogo model={x.tool} />}
-            description={cliDetail(x)}
-            isSelected={current === cliKey(x)}
-            onClick={() => onOpen(x, connection)}
-          />
+          <li key={cliKey(x)} aria-current={current===cliKey(x)?"true":undefined}>
+            <BasedLinkRow label={x.title||"Untitled"} icon={<ModelLogo model={x.tool}/>} snippet={cliDetail(x)} onClick={()=>onOpen(x,connection)}/>
+          </li>
         ))}
-      </List>
+      </ul>
       {list.length > SHOWN ? <p className="t-meta chat-cli-more">{list.length - SHOWN} older ones are in <a href="#coding">Coding → CLI history</a>.</p> : null}
     </div>
   );
@@ -168,15 +161,15 @@ export function CliChatView({ session, connection }: { session: CliSession; conn
         <span className="t-meta chat-cli-origin" title={session.cwd}>{origin}</span>
         {live ? <span className="chat-cli-live t-meta" data-testid="cli-chat-live" role="status"><span className="chat-cli-live-dot" aria-hidden="true" />Live</span> : null}
         <span className="chat-cli-actions">
-          <Button variant="ghost" label={copied ? "Copied" : "Copy terminal command"} onClick={() => void copy()} />
-          <Button variant="primary" label={busy ? "Opening…" : "Continue in Based"} isDisabled={busy} onClick={() => void resume()} />
+          <BasedButton variant="ghost" label={copied ? "Copied" : "Copy terminal command"} onClick={() => void copy()} />
+          <BasedButton variant="primary" label={busy ? "Opening…" : "Continue in Based"} disabled={busy} onClick={() => void resume()} />
         </span>
       </div>
       <div className="chat-scroll" data-testid="cli-chat-messages">
         {error && !items ? <LoadProblem what="transcript" retry={retry} /> : error ? <p className="chat-error t-desc" role="alert">{error}</p> : null}
         {items ? (
           <ChatMessages items={items} running={false} approvals={[]} onAnswer={noop} onRetry={noop}
-            empty={<EmptyState title="Nothing to show" description="This conversation has no messages Based can read." isCompact />} />
+            empty={<BasedEmpty title="Nothing to show" description="This conversation has no messages Based can read." />} />
         ) : error ? null : <p className="t-meta" role="status">Loading…</p>}
       </div>
     </>
