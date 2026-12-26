@@ -5,7 +5,7 @@ export type Marks = NonNullable<TextRun["m"]>;
 export interface Run { t: string; m: Marks; mention?: unknown; eq?: string }
 
 export const PLAIN: Marks = {};
-const MARK_KEYS = ["b", "i", "u", "s", "c", "color", "link"] as const;
+export const MARK_KEYS = ["b", "i", "u", "s", "c", "color", "link"] as const;
 
 export const isPlain = (m: Marks) => MARK_KEYS.every((k) => m[k] === undefined || m[k] === false);
 export const sameMarks = (a: Marks, b: Marks) => MARK_KEYS.every((k) => (a[k] || undefined) === (b[k] || undefined));
