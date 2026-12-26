@@ -275,6 +275,15 @@ class BasedUITest {
         again?.visibleCenter?.let { device.click(it.x, it.y); device.pressBack(); pause(1.0) }
         tab("tasks")
         check(find("Pick a cover for January") != null && find("Complete Order the paper samples", 1) == null, "A tick is lost when one leaves at once")
+        // What was typed and not sent waits for whoever comes back.
+        create()
+        check(wait(id("list-entry")) != null, "No second field for a new task")
+        type("Water the plants")
+        press("tab-inbox", "capsule inbox")
+        tab("tasks")
+        check(find("Water the plants") != null, "A task typed without Return is lost when one leaves")
+        if (seen(id("list-entry")) != null) { if (!keyboard()) press("list-entry"); type("\n\n") }
+        check(gone(id("list-entry")), "The field with the waiting task did not close")
         hold(find("Pick a cover for January"), "the task")
         check(find("Priority") != null, "The menu of the row has no Priority")
         photo("06e-task-menu")
