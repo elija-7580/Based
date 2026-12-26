@@ -10,6 +10,8 @@ final class ShareViewController: UIViewController {
     private let summary = UILabel()
     private let save = UIButton(type: .system)
     private let cancel = UIButton(type: .system)
+    /// What is being saved. Another app may take its time to hand something over, so Cancel ends it.
+    private var work: Task<Void, Never>?
     private enum Part { case attached(NSItemProvider), written(String) }
     /// What comes along: the attachments of an entry, or its own text if it has none. A note beside a link is an entry too.
     private lazy var parts: [Part] = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { item -> [Part] in
@@ -69,28 +71,35 @@ final class ShareViewController: UIViewController {
     }
 
     @objc private func dismissSheet() {
+        work?.cancel()
+        save.isEnabled = false
+        cancel.isEnabled = false
         extensionContext?.cancelRequest(withError: CocoaError(.userCancelled))
     }
 
     @objc private func saveItems() {
         save.isEnabled = false
-        cancel.isEnabled = false
         save.configuration?.showsActivityIndicator = true
-        Task {
+        work = Task {
             do {
+                guard parts.count <= CaptureQueue.maxItems else { throw CaptureError.tooMany }
                 let batch = try CaptureQueue.Batch(in: .shared())
-                guard parts.count <= 8 else { throw CaptureError.unsupported }
                 for part in parts {
                     let (capture, data) = try await Self.load(part)
-                    try batch.append(capture, data: data)
+                    try Task.checkCancellation()
+                    // Up to 32 MB each: the disk must not hold up the sheet.
+                    try await Task.detached(priority: .userInitiated) { try batch.append(capture, data: data) }.value
+                    try Task.checkCancellation()
                 }
+                // Nothing waits between these two, so Cancel comes before both or after both.
                 try batch.commit()
                 extensionContext?.completeRequest(returningItems: nil)
             } catch {
+                // Cancelled: the sheet has gone already, and what was written goes with the batch.
+                guard !Task.isCancelled else { return }
                 summary.text = error.localizedDescription
                 summary.textColor = .systemRed
                 save.isEnabled = true
-                cancel.isEnabled = true
                 save.configuration?.showsActivityIndicator = false
                 UIAccessibility.post(notification: .announcement, argument: error.localizedDescription)
             }
