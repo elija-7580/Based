@@ -42,6 +42,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,7 +92,11 @@ internal fun PlaceMap(shell: Shell, model: PlacesModel, modifier: Modifier = Mod
     val scope = rememberCoroutineScope()
     val rings by produceState(land.orEmpty()) { if (value.isEmpty()) value = withContext(Dispatchers.IO) { runCatching { shell.context.assets.open("land.txt").use { readLand(it.readBytes().decodeToString()) } }.getOrDefault(emptyList()) }.also { land = it } }
     var size by remember { mutableStateOf(IntSize.Zero) }
-    var view by remember { mutableStateOf<MapView?>(null) }
+    // Back from a page the map stands where the hand left it.
+    var view by rememberSaveable(stateSaver = listSaver({ it?.run { listOf(x, y, zoom) }.orEmpty() }, { if (it.size == 3) MapView(it[0], it[1], it[2]) else null })) { mutableStateOf<MapView?>(null) }
+    var seen by rememberSaveable { mutableIntStateOf(-1) }
+    /** Where a move that is not of the hand ends, until it is there. */
+    var aim by remember { mutableStateOf<MapView?>(null) }
     /** Every move that is not of the hand has a number, so the hand ends it. */
     var turn by remember { mutableIntStateOf(0) }
     var lists by remember { mutableStateOf(false) }
@@ -100,9 +106,10 @@ internal fun PlaceMap(shell: Shell, model: PlacesModel, modifier: Modifier = Mod
     suspend fun go(to: MapView) {
         val from = view
         val mine = ++turn
+        aim = to
         if (from == null) view = to
         else animate(0f, 1f, animationSpec = tween(300)) { part, _ -> if (turn == mine) view = from.toward(to, part.toDouble()) }
-        if (turn == mine) tell()
+        if (turn == mine) { aim = null; tell() }
     }
     fun near(by: Double, at: Offset?) {
         val now = view ?: return
@@ -112,9 +119,13 @@ internal fun PlaceMap(shell: Shell, model: PlacesModel, modifier: Modifier = Mod
     }
     val measured = size != IntSize.Zero
     // A new number takes the map there. In between it belongs to the hand.
-    LaunchedEffect(model.fit.rev, measured) { if (measured) go(MapView.of(model.fit, wide(), high())) }
+    LaunchedEffect(model.fit.rev, measured) {
+        if (!measured) return@LaunchedEffect
+        val held = view
+        if (held != null && seen == model.fit.rev) { view = held.kept(wide(), high()); tell() } else { seen = model.fit.rev; go(MapView.of(model.fit, wide(), high())) }
+    }
     var last by remember { mutableStateOf(IntSize.Zero) }
-    LaunchedEffect(size) { val now = view; if (now != null && last != IntSize.Zero) { view = now.kept(wide(), high()); tell() }; last = size }
+    LaunchedEffect(size) { val now = aim ?: view; if (now != null && last != IntSize.Zero) { turn++; aim = null; view = now.kept(wide(), high()); tell() }; last = size }
 
     Box(modifier.clipToBounds().background(colors.well).onSizeChanged { size = it }) {
         Canvas(Modifier.fillMaxSize().semantics {
@@ -159,8 +170,10 @@ internal fun PlaceMap(shell: Shell, model: PlacesModel, modifier: Modifier = Mod
                     if (!moves) {
                         way += by
                         grown *= zoom
-                        if (way.getDistance() > viewConfiguration.touchSlop || abs(grown - 1) > 0.04f) { moves = true; turn++ }
-                    } else {
+                        if (way.getDistance() > viewConfiguration.touchSlop || abs(grown - 1) > 0.04f) { moves = true; turn++; aim = null }
+                    }
+                    // The step that makes it a move counts too: a quick push may be only one.
+                    if (moves) {
                         val at = event.calculateCentroid(useCurrent = true).takeIf { it != Offset.Unspecified } ?: Offset.Zero
                         view = view?.moved(by.x / density.toDouble(), by.y / density.toDouble(), if (zoom > 0f) log2(zoom.toDouble()) else 0.0, at.x / density.toDouble(), at.y / density.toDouble(), wide(), high())
                     }
