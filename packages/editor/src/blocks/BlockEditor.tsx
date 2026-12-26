@@ -20,6 +20,7 @@ import { EmojiPicker } from "../ui/EmojiPicker.js";
 import { ImageViewer, imageAt, type ImageView } from "../ui/ImageViewer.js";
 import { PageOutline } from "../ui/Outline.js";
 import { DatabasePicker, MovePicker, PageTargetPicker, type DatabaseRef, type DatabaseSource } from "../ui/MovePicker.js";
+import { EmbedFrame } from "../ui/EmbedFrame.js";
 import { fetchBookmarkPreview } from "../ui/linkPreview.js";
 import { BasedButton, BasedDialog, BasedIconButton, BasedMediaPlayer, BasedMenuOption } from "@based/ui/astryx";
 import { comboLabel } from "@based/ui";
@@ -2002,16 +2003,7 @@ function OtherContent({ block: b, depth }: { block: Block; depth: number }) {
       if (!url) return <UrlPrompt block={b} />;
       // BSD-407: bekannte Anbieter (YouTube, Vimeo, Loom, Figma, …) als iframe, alles andere als Karte
       const frame = b.type === "embed" ? embedTarget(url) : undefined;
-      if (frame) {
-        return (
-          <figure className="bx2-embed bx2-embed-frame-wrap" data-embed="" data-provider={frame.provider} contentEditable={false}>
-            <iframe className="bx2-embed-frame" src={frame.src} title={`${frame.provider} embed`} style={{ aspectRatio: String(frame.aspect) }}
-              sandbox="allow-scripts allow-same-origin allow-popups allow-presentation allow-forms" allow="fullscreen; picture-in-picture; encrypted-media"
-              referrerPolicy="strict-origin-when-cross-origin" loading="lazy" />
-            <figcaption className="bx2-muted"><a href={url} target="_blank" rel="noopener noreferrer">{frame.provider} · {url}</a></figcaption>
-          </figure>
-        );
-      }
+      if (frame) return <EmbedFrame target={frame} url={url} source={props.embedSource} fallback={<BookmarkCard block={b} url={url} />} />;
       return <BookmarkCard block={b} url={url} />;
     }
     case "video": case "audio": case "file": case "pdf":

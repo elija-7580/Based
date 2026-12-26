@@ -404,8 +404,8 @@ describe("Fremde Embeds auf veröffentlichten Seiten (BSD-236)", () => {
     const on = await post(`${app.url}/share/v1/links/${body.id}/embeds`, { allow: true });
     expect(on.body).toMatchObject({ allowEmbeds: true });
     page = await text(`${app.url}/p/${body.id}`);
-    expect(page.body).toContain('<iframe class="embed" src="https://www.youtube.com/embed/abc" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation"');
-    expect(page.headers.get("content-security-policy")).toContain("frame-src 'self' https://www.youtube.com;");
+    expect(page.body).toContain('<iframe class="embed" src="https://www.youtube-nocookie.com/embed/abc" loading="lazy" sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" referrerpolicy="strict-origin-when-cross-origin"');
+    expect(page.headers.get("content-security-policy")).toContain("frame-src 'self' https://www.youtube-nocookie.com;");
     expect(page.headers.get("content-security-policy")).not.toContain("insecure.example");
 
     // Opt-in überlebt einen Neustart des Dienstes (gespeichert im Link); alte Daten ohne Feld = aus.
