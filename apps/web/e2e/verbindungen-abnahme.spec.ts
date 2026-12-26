@@ -29,7 +29,7 @@ const profiles: string[] = [];
 test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browserName }) => {
-  const port = 20_000 + webPort + 1500 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 5100 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-verbindungen-"));
   // Nur --web-url: die Adresse der Web-App reicht, damit ihr Fenster den Server ansprechen darf (Gäste öffnen dort).

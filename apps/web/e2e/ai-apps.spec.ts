@@ -20,7 +20,7 @@ let dataDir: string;
 let serverURL: string;
 
 test.beforeAll(async ({ browserName }) => {
-  const port = 20_000 + webPort + 600 + (browserName === "webkit" ? 100 : 0);
+  const port = 20_000 + webPort + 3500 + (browserName === "webkit" ? 100 : 0);
   serverURL = `http://127.0.0.1:${port}`;
   dataDir = mkdtempSync(join(tmpdir(), "based-e2e-ai-apps-"));
   server = spawn("pnpm", ["exec", "tsx", "src/main.ts", "--db", join(dataDir, "based.sqlite"), "--port", String(port), "--host", "127.0.0.1", "--public-url", `http://localhost:${webPort}`], {
