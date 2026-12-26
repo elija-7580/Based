@@ -9,7 +9,7 @@ import { BasedButton } from "@based/ui/astryx";
 import { editorClient } from "../editorSlot.js";
 import { FIELD } from "./NativeFields.js";
 import { picture } from "./nativePicture.js";
-import { nativeRows, useNativePart, type NativeAction, type NativeChoice, type NativeSection } from "./nativeScreens.js";
+import { nativeRows, useNativePart, type NativeAction, type NativeChoice, type NativeNote, type NativeSection } from "./nativeScreens.js";
 import { nativeViews } from "./nativeViews.js";
 import { systemSymbol } from "./systemSymbols.js";
 
@@ -22,6 +22,8 @@ export interface NativeListFrame {
   tabs?: readonly NativeChoice[] | undefined; tab?: string; onTab?: (id: string) => void;
   /** Ausschnitt für alle Ansichten (Projekt); der erste Eintrag zeigt alles. */
   scopes?: readonly NativeChoice[] | undefined; scope?: string; onScope?: (id: string) => void;
+  /** Papierkorb, Sperre, Import (pageNotes.ts). */
+  notes?: readonly NativeNote[]; onNote?: (note: string, button: string) => void;
 }
 
 const VIEW: Record<string, string> = {
@@ -61,7 +63,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
     views: list.views.map((v) => ({ id: v.id, label: v.name, on: v.on, ...(VIEW[v.type] ? { symbol: VIEW[v.type]! } : {}) })),
     tools: list.tools.map((t) => ({ id: t.id, label: t.label, on: t.on, ...(TOOL[t.icon] ?? TOOL[t.id] ? { symbol: (TOOL[t.icon] ?? TOOL[t.id])! } : {}), ...(t.choices ? { choices: t.choices } : {}) })),
     // Ein Board ohne Gruppe fragt gleich hier, wonach es sich ordnen soll: ein Tipp, und die Spalten stehen da.
-    ...(choose ? { notes: [{ id: "ungrouped", title: "This board has no columns yet", lines: [choose.options.length ? "Choose what its columns stand for." : "Someone who can edit this database has to choose them."], symbol: "rectangle.split.3x1", buttons: [] }] } : {}),
+    ...(choose || frame.notes?.length ? { notes: [...frame.notes ?? [], ...(!choose ? [] : [{ id: "ungrouped", title: "This board has no columns yet", lines: [choose.options.length ? "Choose what its columns stand for." : "Someone who can edit this database has to choose them."], symbol: "rectangle.split.3x1", buttons: [] }])] } : {}),
     sections: choose ? choose.options.length ? [{ id: "group-by", title: "Group by", rows: choose.options.map((p) => rows.row({ id: p.id, title: p.label, lead: { symbol: FIELD[p.type] ?? "circle" } }, () => choose.run(p.id))) }] : [] : list.groups.map(section),
     ...(list.lanes ? { lanes: list.lanes.map(({ groups, ...lane }) => ({ ...lane, sections: groups.map(section) })) } : {}), ...(list.columns ? { columns: list.columns } : {}),
     ...(list.searching ? { searching: true as const } : {}), ...(list.more ? { more: true as const } : {}), ...(list.sortable ? { sortable: true as const } : {}),
@@ -72,7 +74,7 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
   }, {
     ...rows.on,
     view: list.onView, tool: (id: string, value?: string) => list.tools.find((t) => t.id === id)?.run(value ?? ""), search: list.onSearch,
-    tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id),
+    tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id), button: (note: string, pressed: string) => frame.onNote?.(note, pressed),
     check: list.onCheck, cell: list.onCell, toggle: list.onToggle, more: (cell?: string) => list.onMore(cell || undefined), note: () => note?.run(),
     add: (title: string, groupID: string, top?: boolean) => { if (title.trim()) list.onAdd(title.trim(), groupID, top === true); },
     move: (id: string, at: string, side: "before" | "after", groupID: string, from?: string) => list.onMove(id, !at ? undefined : side === "before" ? { before: at } : { after: at }, groupID, from || undefined),

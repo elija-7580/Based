@@ -16,6 +16,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     /// Files, formulas, databases: cards over the room the text keeps for them.
     let things: PageThings
     private var anyThings = false
+    /// Why this page can only be read, right under its title.
+    private var notes: (UIView & UIContentView)?
     /// The properties of a row, between title and text.
     private var fields: (UIView & UIContentView)?
     private var allFields = false
@@ -145,8 +147,14 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     private func describe() {
         guard isViewLoaded, let model = doc.model else { return }
+        let writes = model.readOnly != true
+        // Locked or trashed while someone writes: what was typed goes out first, and the keyboard leaves.
+        if field.isEditable, !writes { view.endEditing(true) }
         header.show(model, store: store)
-        field.isEditable = model.readOnly != true
+        field.isEditable = writes
+        let hints = model.notes ?? []
+        let above: PageNotes? = hints.isEmpty ? nil : PageNotes(notes: hints, press: { [weak self] note, button in self?.store.act(.page, "note", note, button) })
+        notes = placed(notes, above)
         show(model.links, model.linksTitle, doc.row)
         if let focus = model.focus, focus.rev != focused, view.window != nil {
             focused = focus.rev
@@ -196,13 +204,15 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private func fit() {
         guard isViewLoaded, view.bounds.width > 0 else { return }
         header.margin = margin
-        let width = view.bounds.width, height = header.fit(width), fieldsHeight = tall(fields)
-        header.frame = CGRect(x: 0, y: 0, width: width, height: height)
+        let width = view.bounds.width, top = header.fit(width), notesHeight = tall(notes), fieldsHeight = tall(fields)
+        let height = top + (notesHeight > 0 ? notesHeight + 16 : 0)
+        header.frame = CGRect(x: 0, y: 0, width: width, height: top)
+        notes?.frame = CGRect(x: margin, y: top, width: width - margin * 2, height: notesHeight)
         fields?.frame = CGRect(x: margin, y: height, width: width - margin * 2, height: fieldsHeight)
         linksHeight = tall(links)
         let room = UIEdgeInsets(top: height + (fieldsHeight > 0 ? fieldsHeight + 16 : 0), left: margin, bottom: 32 + (linksHeight > 0 ? linksHeight + 8 : 0), right: margin)
         if field.textContainerInset != room { field.textContainerInset = room }
-        field.frames = ([header, fields, links] as [UIView?]).compactMap { $0 }
+        field.frames = ([header, notes, fields, links] as [UIView?]).compactMap { $0 }
         laidOut()
     }
 
@@ -214,7 +224,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             if links.frame != place { links.frame = place }
         }
         // A page of nothing but one empty line says what it is for.
-        hint.isHidden = !(doc.settled && (doc.lines.isEmpty || doc.lines.count == 1 && doc.lines[0].kind == "text" && doc.lines[0].text.isEmpty) && field.textStorage.length < 2)
+        hint.isHidden = !(field.isEditable && doc.settled && (doc.lines.isEmpty || doc.lines.count == 1 && doc.lines[0].kind == "text" && doc.lines[0].text.isEmpty) && field.textStorage.length < 2)
         if !hint.isHidden {
             hint.font = PageInk.font("text")
             let place = CGRect(x: margin + 1, y: field.textContainerInset.top + 1, width: 240, height: ceil(hint.font.lineHeight))
@@ -632,7 +642,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             edit(["op": "check", "id": id])
         case .fold(let id):
             Haptics.shared.play(.soft)
-            edit(["op": "fold", "id": id])
+            // Who only reads unfolds for themselves. The page does not change, so this is no edit.
+            if field.isEditable { edit(["op": "fold", "id": id]) } else { store.act(.page, "fold", id) }
         case .open(let link):
             Haptics.shared.play(.soft)
             lead(to: link)

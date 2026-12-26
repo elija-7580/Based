@@ -17,7 +17,7 @@ import {
 import { insertContent } from "./paste.js";
 import { runsLength, runsOf, splitRuns, type Marks } from "./text.js";
 import { codeView } from "../syntax.js";
-import { canNestUnder, isBoundary, isTextBlock as hasText, liveChildren, parentBlockID, siblings, topLevel, visibleChildren } from "./tree.js";
+import { canNestUnder, isBoundary, isTextBlock as hasText, isToggle, liveChildren, parentBlockID, siblings, topLevel, visibleChildren } from "./tree.js";
 
 export const FLAT_OBJECT = "\uFFFC", FLAT_BREAK = "\u2028";
 
@@ -28,7 +28,8 @@ export interface FlatEdit { from: number; to: number; insert: string; /** Entfer
 export const isFlatText = (b: Block | undefined): boolean => hasText(b) && !(b?.type === "code" && (codeView(b.props) ?? "code") !== "code");
 const isTextBlock = isFlatText;
 
-export function flatPage(store: WorkspaceStore, pageID: string): FlatLine[] {
+/** `open`: Wer nur liest, klappt für sich auf und zu, ohne die Seite zu ändern. Ohne Antwort gilt, was in der Seite steht. */
+export function flatPage(store: WorkspaceStore, pageID: string, open?: (b: Block) => boolean | undefined): FlatLine[] {
   const out: FlatLine[] = [];
   // Jeder Block steht höchstens einmal da, auch wenn sein Original und eine Kopie davon auf derselben Seite liegen.
   const seen = new Set<string>();
@@ -42,7 +43,7 @@ export function flatPage(store: WorkspaceStore, pageID: string): FlatLine[] {
       const length = isTextBlock(block) ? runsLength(runsOf(block.text)) : 1;
       out.push({ id, block, depth, start, length });
       start += length + 1;
-      walk(shownChildren(store, block), depth + 1);
+      walk(shownChildren(store, block, open), depth + 1);
     }
   };
   walk(liveChildren(store, pageID), 0);
@@ -50,8 +51,10 @@ export function flatPage(store: WorkspaceStore, pageID: string): FlatLine[] {
 }
 
 /** Die Vorlage eines Knopfs steht erst da, wenn er sie einfügt; eine Kopie zeigt den Inhalt ihres Originals. */
-function shownChildren(store: WorkspaceStore, b: Block): string[] {
+function shownChildren(store: WorkspaceStore, b: Block, open?: (b: Block) => boolean | undefined): string[] {
   if (b.type === "button") return [];
+  const own = open && isToggle(b) ? open(b) : undefined;
+  if (own !== undefined) return own ? liveChildren(store, b.id) : [];
   const source = b.type === "syncedBlock" && typeof b.props?.syncSource === "string" ? store.blocks.get(b.props.syncSource) : undefined;
   return visibleChildren(store, source ?? b);
 }

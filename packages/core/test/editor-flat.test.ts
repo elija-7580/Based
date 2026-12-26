@@ -40,6 +40,15 @@ describe("flache Seite", () => {
     expect(text(s)).toBe("Onwo\n\uFFFC\n<i>raw</i>\n");
   });
 
+  it("klappt auf Wunsch auf und zu, ohne die Seite zu ändern", () => {
+    const s = make([blk("t", "toggle", "b:P", "a0", { text: "More" }), blk("k", "text", "b:t", "a0", { text: "Inside" }), blk("o", "toggle", "b:P", "a1", { text: "Open", props: { isOpen: true } }), blk("l", "text", "b:o", "a0", { text: "Seen" })]);
+    const as = (open?: (b: Block) => boolean | undefined) => cmd.flatPage(s, "P", open).map((l) => l.id);
+    expect(as()).toEqual(["t", "o", "l"]);
+    expect(as((b) => (b.id === "t" ? true : undefined))).toEqual(["t", "k", "o", "l"]);
+    expect(as(() => false)).toEqual(["t", "o"]);
+    expect(as()).toEqual(["t", "o", "l"]);
+  });
+
   it("zeigt unter einer Kopie den Inhalt des Originals, jeden Block nur einmal, und die Vorlage eines Knopfs gar nicht", () => {
     const s = make([blk("q", "page", "w", "a1"), blk("o", "syncedBlock", "b:q", "a0", { props: { syncSource: "o" } }), blk("x", "text", "b:o", "a0", { text: "Shared" }),
       blk("s", "syncedBlock", "b:P", "a0", { props: { syncSource: "o" } }), blk("s2", "syncedBlock", "b:P", "a1", { props: { syncSource: "o" } }), blk("n", "button", "b:P", "a2"), blk("k", "text", "b:n", "a0", { text: "Template" })]);

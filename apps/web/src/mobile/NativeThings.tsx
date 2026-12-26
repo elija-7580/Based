@@ -6,7 +6,7 @@
 import { blockCommands as cmd, createLinkedView, plainText, type WorkspaceStore } from "@based/core";
 import { htmlPreviewDoc, htmlThemeAt, watchAppearance } from "@based/editor";
 import { systemUI } from "@based/ui/native";
-import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { assetNotice, assets } from "../assetBridge.js";
 import { pageDirectory } from "../editorSlot.js";
 import { loadTeX, renderTeX } from "../equation.js";
@@ -46,7 +46,7 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
     const off = watchAppearance(() => host("later"));
     return () => { off(); things.stop(); };
   }, [things]);
-  useThingForm(client, store, pageID, asked, ask);
+  useThingForm(client, store, pageID, readOnly, asked, ask);
   const linkDatabase = useCallback((after: string, replace: boolean) => ask({ kind: "database", after, replace, text: "" }), []);
   return { things, linkDatabase, on: {
     thing: (id: string, what: string, value?: string) => things.act(id, what, value),
@@ -55,7 +55,7 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
   } };
 }
 
-function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string, asked: Asked | undefined, ask: (next: Asked | undefined) => void) {
+function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string, readOnly: boolean, asked: Asked | undefined, ask: (next: Asked | undefined) => void) {
   const [fault, setFault] = useState<string>();
   const [found, setFound] = useState<{ id: string; title: string; path?: string | undefined }[]>([]);
   const words = asked?.kind === "database" ? asked.text : undefined;
@@ -67,10 +67,14 @@ function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string
     return () => { live = false; };
   }, [client, words]);
   const close = () => ask(undefined);
+  // Gesperrt oder in den Papierkorb gelegt, während das Blatt offen war: Es schließt, und nichts davon kommt noch an.
+  const still = useRef(readOnly);
+  useLayoutEffect(() => { still.current = readOnly; }, [readOnly]);
+  useEffect(() => { if (readOnly && asked) ask(undefined); }, [readOnly, asked, ask]);
   const save = async () => {
     if (!asked || asked.kind === "database") return;
     const text = asked.text.trim(), b = store.blocks.get(asked.id);
-    if (!b || b.trashedAt !== undefined) { close(); return; }
+    if (!b || b.trashedAt !== undefined || still.current) { close(); return; }
     if (asked.kind === "link") {
       if (!text) { close(); return; }
       cmd.setBlockProps(store, [b.id], { url: /^[a-z]+:/i.test(text) ? text : "https://" + text }, "Add link");
@@ -81,6 +85,7 @@ function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string
       const made = tex ? renderTeX(tex, true) : undefined;
       // Wie im Browser gesagt, aber vor dem Schließen: Auf der Seite stünde sonst nur der Fehler.
       if (made && "error" in made) { setFault(made.error); return; }
+      if (still.current) return;
       cmd.setBlockProps(store, [b.id], { expression: tex }, "Edit equation");
     }
     close();
@@ -88,8 +93,9 @@ function useThingForm(client: StoreClient, store: WorkspaceStore, pageID: string
   const link = async (id: string) => {
     if (asked?.kind !== "database") return;
     close();
+    if (still.current) return;
     const ok = store.databases.has(id) || await client.includeDatabase(pageID, id).catch(() => false), a = store.blocks.get(asked.after);
-    const made = ok && a ? createLinkedView(store, id, a.parent, "table", { position: { after: a.id } }) : undefined;
+    const made = ok && a && !still.current ? createLinkedView(store, id, a.parent, "table", { position: { after: a.id } }) : undefined;
     if (made && a && asked.replace && a.trashedAt === undefined) store.transact("Remove empty block", (tx) => tx.remove(`block:${a.id}`));
   };
   useNativeForm(asked && describe(asked, asked.kind === "database" ? "" : store.blocks.get(asked.id)?.type ?? "", store, found, fault), {

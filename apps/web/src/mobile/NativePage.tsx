@@ -15,7 +15,7 @@ import { pushOpenLinks } from "../shell/openLinks.js";
 import type { StoreClient } from "../worker/client.js";
 import { coverSource, iconSource, look } from "./nativePaint.js";
 import { picture } from "./nativePicture.js";
-import { nativeRows, pageLead, sendPart, symbolLead, useNativePart, type NativeLead } from "./nativeScreens.js";
+import { nativeRows, pageLead, sendPart, symbolLead, useNativePart, type NativeLead, type NativeNote } from "./nativeScreens.js";
 import { useNativeThings } from "./NativeThings.js";
 import { nativePageFits, PageText, type PageEdit } from "./pageText.js";
 
@@ -32,12 +32,12 @@ const SLASH: Partial<Record<SlashItem["icon"], string>> = {
 const sourceOf = (value: { asset?: { id: string }; url?: string } | undefined) => (value?.asset ? ASSET_URL_PREFIX + value.asset.id : value?.url);
 
 /** Steht diese Seite ganz in iOS? Was dort noch fehlt (pageThings.ts, `NEEDS_WEB`), zeichnet das Web. */
-export function pageDrawnNatively(store: WorkspaceStore, page: Block): boolean {
-  return page.type === "page" && !isBoardPage(page) && nativePageFits(store, page.id);
+export function pageDrawnNatively(store: WorkspaceStore, page: Block, readOnly = false): boolean {
+  return page.type === "page" && !isBoardPage(page) && nativePageFits(store, page.id, readOnly);
 }
 
-export function NativePage({ client, store, page, title, detail, readOnly, find, onOpenPage, onWeb }: {
-  client: StoreClient; store: WorkspaceStore; page: Block; title: string; detail?: string | undefined; readOnly: boolean; /** ⌘F und „Find in page“ zählen hoch. */ find?: number | undefined; onOpenPage: (id: string) => void; /** Diese Seite im Editor des Webs öffnen. */ onWeb: () => void;
+export function NativePage({ client, store, page, title, detail, readOnly, notes, onNote, find, onOpenPage, onWeb }: {
+  client: StoreClient; store: WorkspaceStore; page: Block; title: string; detail?: string | undefined; readOnly: boolean; /** Papierkorb, Sperre, Import … (pageNotes.ts). */ notes: NativeNote[]; onNote: (note: string, button: string) => void; /** ⌘F und „Find in page“ zählen hoch. */ find?: number | undefined; onOpenPage: (id: string) => void; /** Diese Seite im Editor des Webs öffnen. */ onWeb: () => void;
 }) {
   const pageID = page.id;
   useLiveText(store, pageID, usePageCollab(pageID));
@@ -67,6 +67,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, find,
     const off = pages?.subscribe(() => made.later());
     return () => { off?.(); made.stop(); if (text.current === made) text.current = undefined; };
   }, [store, pageID, things, linkDatabase]);
+  useEffect(() => { if (!readOnly) text.current?.unpeek(); }, [readOnly]);
 
   // Neu angelegt: Die Schreibmarke steht im Titel, wie am Rechner.
   const [focus, setFocus] = useState<{ at: "title" | "end"; rev: number }>();
@@ -81,6 +82,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, find,
   const written = useRef(saved);
   useEffect(() => { written.current = saved; }, [saved]);
   const rename = (next: string) => {
+    if (readOnly) return;
     const expected = written.current;
     written.current = next;
     // Wurde der Titel inzwischen woanders geändert, gilt, was hier geschrieben wird: Wer tippt, sieht seinen Text.
@@ -99,10 +101,11 @@ export function NativePage({ client, store, page, title, detail, readOnly, find,
     page: pageID, title: saved, ...(typeof icon === "string" && isEmojiIcon(icon) ? { icon } : {}), ...(picturedIcon ? { iconImage: picturedIcon } : {}), ...(detail ? { detail } : {}), ...(cover ? { cover } : {}), ...(readOnly ? { readOnly: true as const } : {}),
     links: showLinks ? links.map((p) => rows.row({ id: p.id, title: p.title || "Untitled", lead: pageLead(p.icon, p.kind === "database") }, () => onOpenPage(p.id))) : [],
     ...(showLinks && links.length ? { linksTitle: `${links.length} ${links.length === 1 ? "backlink" : "backlinks"}` } : {}),
-    ...(focus ? { focus } : {}), ...(find ? { find } : {}),
+    ...(focus && !readOnly ? { focus } : {}), ...(find ? { find } : {}), ...(notes.length ? { notes } : {}),
   }, {
     ...rows.on, ...thingActs,
-    edit: (feed: string, rev: number, seq: number, edit: PageEdit) => { if (!readOnly) text.current?.edit(feed, rev, seq, edit); },
+    edit: (feed: string, rev: number, seq: number, edit: PageEdit) => { if (readOnly) text.current?.refuse(feed, seq); else text.current?.edit(feed, rev, seq, edit); },
+    fold: (id: string) => { if (readOnly) text.current?.peek(id); }, note: onNote,
     copy: (from: number, to: number, rev?: number) => text.current?.copy(from, to, rev),
     title: rename, open, image: picture,
     icon: (emoji: string) => { if (!readOnly) setPageIcon(store, pageID, emoji || undefined); },

@@ -7,6 +7,8 @@ struct PageModel: Decodable, Equatable {
     struct Focus: Decodable, Equatable { let at: String; let rev: Double }
     let page: String; let title: String; let icon: String?; let iconImage: String?; let detail: String?; let cover: String?
     let readOnly: Bool?; let links: [RowModel]; let linksTitle: String?; let focus: Focus?; let find: Int?
+    /// Between title and text: Trash, lock, import, shared (PageNotes.swift).
+    let notes: [NoteModel]?
 }
 
 /// One block of a page, as a line of the text (apps/web/src/mobile/pageText.ts).

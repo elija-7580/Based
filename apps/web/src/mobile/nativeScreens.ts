@@ -152,6 +152,7 @@ export interface NativeParts {
     page: string; title: string; icon?: string; /** Bild als Zeichen und als Cover: die Hülle holt es über `image`. */ iconImage?: string; detail?: string; cover?: string; readOnly?: true; links: NativeRow[]; linksTitle?: string;
     /** Wechselt `rev`, geht die Schreibmarke dorthin. */
     focus?: { at: "title" | "end"; rev: number }; /** Wechselt es, öffnet sich die Suche von iOS in der Seite. */ find?: number;
+    /** Zwischen Titel und Text: Papierkorb, Sperre, Import, geteilt. Ein Knopf meldet `note`. */ notes?: NativeNote[];
   };
   /** Datenbankzeile als Seite (NativeFields.tsx): Eigenschaften über dem Text, darunter Unteraufgaben, Verbundenes und Verlauf. */
   fields: { page: string; fields: NativeProperty[]; /** Die Datenbank war nicht zu laden; `retry` versucht es noch einmal. */ failed?: string };
