@@ -1,0 +1,12 @@
+> Task :app:lintVitalAnalyzeRelease FAILED
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseArtProfile
+--
+* What went wrong:
+A problem was found with the configuration of task ':app:lintVitalAnalyzeRelease' (type 'AndroidLintAnalysisTask').
+  - Gradle detected a problem with the following location: '/home/runner/work/Based/Based/apps/android/app/build/web'.
+    
+--
+BUILD FAILED in 2m 46s
+70 actionable tasks: 66 executed, 4 from cache
