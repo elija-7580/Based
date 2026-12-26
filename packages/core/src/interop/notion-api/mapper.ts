@@ -6,21 +6,26 @@ import type { JSONValue } from "../../json.js";
 import { canonicalStringify, SWIFT_REFERENCE_DATE_UNIX_MS } from "../../json.js";
 import type { Block, BlockProps, Database, DatabaseView, PropertySchema, PropertyValue, RichText } from "../../model/records.js";
 import type { FilterCondition, FilterGroup, FilterItem, FilterValue } from "../../model/records.js";
-import { Formula, FUNCTION_NAMES } from "../../query/formula.js";
+import { Formula, FUNCTION_NAMES, referencedProperties } from "../../query/formula.js";
 import { plainNumber } from "../../query/value.js";
 import { formatDateValue } from "../../store/conversion.js";
-import { DASHBOARD_COLUMNS, evenWidths } from "../../store/database-ops.js";
+import { DASHBOARD_COLUMNS, defaultViewName, evenWidths } from "../../store/database-ops.js";
 import { FIRST_KEY, keyBetween } from "../../sortkeys.js";
 import { ZERO_STAMP } from "../../hlc.js";
-import type { ImportBuilder, AssetRef } from "../builder.js";
-import { derivedID, notionIDInName, notionUUID, removingPercentEncoding } from "../importids.js";
+import { ImportBuilder, type AssetRef } from "../builder.js";
+import { derivedID, notionUUID, removingPercentEncoding } from "../importids.js";
+import { notionAnchor, notionPageLink } from "./client.js";
+import { localizedStandardCompare } from "../../query/value.js";
 import { normalize, toRichText, type Marks, type Run } from "../runs.js";
-import { at, jarr, jobj, jstr, nid, notionFileKey, notionTitle, type NotionSnapshot } from "./crawler.js";
+import { at, emptySnapshot, INLINE_LIMIT, jarr, jobj, jstr, nid, notionFileKey, notionTitle, viewSource, widgetIDs, type NotionFile, type NotionSnapshot } from "./crawler.js";
 
 type DateValue = { start: number; end?: number; includeTime: boolean };
 type ViewProperty = NonNullable<DatabaseView["properties"]>[number];
 type ChartConfig = NonNullable<DatabaseView["chart"]>;
 type Obj = { [k: string]: JSONValue };
+/** Ergebnis einer Filterbedingung: `none` = in Notion ohne Wirkung (leer), `lost` = Based kann sie nicht ausdrücken. */
+type MappedFilter = FilterItem | "none" | "lost";
+type StampKind = "created_time" | "last_edited_time";
 
 const TITLE_ID = "title";
 const AVAILABLE_VIEWS = ["table", "board", "list", "gallery", "calendar", "timeline", "chart", "map", "form", "dashboard"];
@@ -62,6 +67,8 @@ export function rollupFunction(s: string | undefined): string | undefined {
 }
 
 const PLACEHOLDER = /\{\{notion:block_property:([^:}]+)(?::[^}]*)?\}\}/g;
+/** Texte in Anführungszeichen und Kommentare: ein Spaltenname wie „Price (USD)“ ist kein Funktionsaufruf. */
+const FORMULA_TEXT = /"(?:\\[\s\S]|[^"\\])*"|'(?:\\[\s\S]|[^'\\])*'|“(?:\\[\s\S]|[^”\\])*”|\/\*[\s\S]*?\*\//g;
 const replacePlaceholders = (s: string, f: (id: string) => string) => s.replace(PLACEHOLDER, (_m, id: string) => f(id));
 
 /** `{{notion:block_property:ID:…}}` → `prop("Name")`; `undefined`, wenn Based die Formel nicht auswerten kann. */
@@ -71,12 +78,12 @@ export function convertNotionFormula(expr: string, names: ReadonlyMap<string, st
   const out = replacePlaceholders(expr, (id) => {
     const n = names.get(pct(id)) ?? names.get(id);
     if (n === undefined) { ok = false; return 'prop("?")'; }
-    return 'prop("' + n.replaceAll('"', '\\"') + '")';
+    return 'prop("' + n.replace(/["\\]/g, "\\$&") + '")';
   });
   if (!ok) return undefined;
   try { new Formula(out); } catch { return undefined; }
   const known = new Set<string>(FUNCTION_NAMES);
-  for (const m of out.matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) if (!known.has(m[1]!)) return undefined;
+  for (const m of out.replace(FORMULA_TEXT, '""').matchAll(/([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)) if (!known.has(m[1]!)) return undefined;
   return out;
 }
 
@@ -84,6 +91,8 @@ export function readableNotionFormula(expr: string, names: ReadonlyMap<string, s
   return replacePlaceholders(expr, (id) => `prop("${names.get(pct(id)) ?? names.get(id) ?? id}")`);
 }
 
+/** Adresse einer Seite in Notion, wenn nur ihre ID bekannt ist. */
+export const notionPageURL = (id: string) => "https://www.notion.so/" + id.replaceAll("-", "");
 export const notionPropertyID = (ds: string, notionID: string) => derivedID(ds, "prop", pct(notionID));
 const sameID = (a: string, b: string) => a === b || pct(a) === pct(b);
 
@@ -99,8 +108,65 @@ function daySeconds(s: string): number | undefined {
   return (new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() - SWIFT_REFERENCE_DATE_UNIX_MS) / 1000;
 }
 
-export function mapNotionSnapshot(snap: NotionSnapshot, builder: ImportBuilder): void {
-  new Mapper(snap, builder).run();
+export interface NotionMapOptions {
+  /**
+   * Nur der Inhalt einzelner Seiten liegt vor (Hybrid): welche Ziele es in Based gibt, weiß erst, wer den Inhalt
+   * einsetzt. Links behalten deshalb ihre Notion-Adresse, Seitenerwähnungen tragen sie zusätzlich als Link.
+   */
+  assumeImported?: boolean;
+}
+
+export function mapNotionSnapshot(snap: NotionSnapshot, builder: ImportBuilder, opts: NotionMapOptions = {}): void {
+  new Mapper(snap, builder, opts).run();
+}
+
+/** Eine verknüpfte Datenbank: ihr Container auf der Seite, ihre Ansichten und die Quellen, die sie zeigen. */
+export interface NotionLinkedDatabase {
+  container: string;
+  views: JSONValue[];
+  /** Datenquelle → API-Objekt mit Schema. */
+  sources: ReadonlyMap<string, JSONValue>;
+  users?: ReadonlyMap<string, string>;
+  /** Relationsziele, die Notion nicht hergibt: solche Spalten sind in Based Text, wie beim Import der Quelle selbst. */
+  missing?: ReadonlySet<string>;
+}
+
+/** Spalte „Created time“ / „Last edited time“, die Notion nicht führt, ein Filter oder eine Sortierung aber braucht. */
+export const stampPropertyID = (ds: string, kind: StampKind) => derivedID(ds, "prop", kind);
+
+export interface MappedLinkedDatabase {
+  views: DatabaseView[];
+  notes: string[];
+  /** Zeitspalten, auf die sich die Ansichten beziehen und die der Quelle vielleicht noch fehlen. */
+  properties: { databaseID: string; property: PropertySchema }[];
+}
+
+/** Ansichten einer verknüpften Datenbank übersetzen, ohne deren Quelle noch einmal zu importieren. */
+export function mapLinkedDatabase(linked: NotionLinkedDatabase, now?: () => number): MappedLinkedDatabase {
+  const snap = emptySnapshot();
+  snap.views.set(linked.container, linked.views);
+  for (const [id, n] of linked.users ?? []) snap.users.set(id, n);
+  for (const [id, src] of linked.sources) {
+    snap.dataSources.set(id, src);
+    // Ziele von Relationen müssen bekannt sein, sonst gilt die Eigenschaft als Text und ihr Filter passt nicht.
+    for (const prop of Object.values(jobj(at(src, "properties")) ?? {})) {
+      const db = nid(at(prop, "relation", "database_id"));
+      const target = nid(at(prop, "relation", "data_source_id")) ?? db;
+      if (target !== undefined && linked.missing?.has(target)) continue;
+      if (target === db && db !== undefined) snap.databases.set(db, { id: db, data_sources: [{ id: db }] });
+      if (target && !linked.sources.has(target)) snap.dataSources.set(target, {});
+    }
+  }
+  const builder = new ImportBuilder({ createdBy: null, now });
+  const mapper = new Mapper(snap, builder);
+  mapper.runLinked(linked.container, [...linked.sources.keys()]);
+  return { views: [...builder.views], notes: [...builder.notes], properties: mapper.stampProperties };
+}
+
+/** Zahl der einzelnen Bedingungen in einem Notion-Filter. */
+function leafCount(f: JSONValue): number {
+  const items = at(f, "and") ?? at(f, "or");
+  return Array.isArray(items) ? items.reduce<number>((n, x) => n + leafCount(x), 0) : 1;
 }
 
 class Mapper {
@@ -115,25 +181,66 @@ class Mapper {
   private readonly liveFormula = new Set<string>();
   private readonly unsupported = new Map<string, number>();
   private approximations = 0;
+  /** Weggelassene Filterbedingungen der Ansicht, die gerade übersetzt wird. */
+  private lost = 0;
+  /** Bedingungen dieser Ansicht, die in Based mehr durchlassen als in Notion. */
+  private widened = 0;
+  /** Was an der Ansicht, die gerade übersetzt wird, in Based anders aussieht (außer dem Filter). */
+  private differs: string[] = [];
+  readonly stampProperties: { databaseID: string; property: PropertySchema }[] = [];
+  /** Werte ohne Spalte im Schema: „Datenbank / Spalte“ → Anzahl. */
+  private readonly unplaced = new Map<string, number>();
+  /** Feste Werte von Formeln und Rollups, die Notion nicht oder nur gekürzt nennt: „Datenbank / Spalte“ → Anzahl. */
+  private readonly unread = new Map<string, number>();
   private widgetCache: Set<string> | undefined;
 
-  constructor(private readonly snap: NotionSnapshot, private readonly builder: ImportBuilder) {}
+  constructor(private readonly snap: NotionSnapshot, private readonly builder: ImportBuilder, private readonly opts: NotionMapOptions = {}) {}
+
+  /** Nur die Ansichten eines Containers; Quellen ohne Ansicht dort bleiben außen vor. */
+  runLinked(container: string, sources: readonly string[]) {
+    for (const ds of sources) this.buildSchema(ds);
+    const tabs = this.tabs(container);
+    // Ein Reiter ohne erkennbare Quelle kommt zur ersten, statt zu verschwinden.
+    const first = tabs.map((t) => t.source).find((x) => x !== undefined && sources.includes(x)) ?? sources[0];
+    for (const ds of sources) {
+      if (tabs.some((t) => (t.source ?? first) === ds)) this.mapViews(container, container, ds, ds === first);
+    }
+    if (this.approximations > 0) this.builder.notes.push(`${this.approximations} view filter(s) were approximated.`);
+  }
+
+  private known(id: string) { return this.opts.assumeImported === true || this.importedIDs.has(id); }
 
   run() {
     this.precompute();
     const sources = [...this.snap.dataSources.keys()].sort();
     for (const ds of sources) this.buildSchema(ds);
     for (const root of this.snap.roots) {
-      if ("page" in root) { if (!this.reachable.has(root.page)) this.mapPage(root.page, "w", true, undefined); }
+      if ("page" in root) { if (!this.reachable.has(root.page)) { this.warnLoneRow(root.page); this.mapPage(root.page, "w", true, undefined); } }
       else if (!this.reachable.has(root.database)) this.mapContainer(root.database, "w", true, false, undefined);
     }
     for (const ds of sources) {
       if (this.owner.has(ds)) continue;
       const db = nid(at(this.snap.dataSources.get(ds), "parent", "database_id"));
-      if (db && this.snap.databases.has(db) && !this.mappedContainers.has(db)) this.mapContainer(db, "w", true, false, undefined);
-      if (!this.owner.has(ds)) this.mapOrphanSource(ds);
+      // Liegt sie im Inhalt einer Zeile, bekommt sie ihren Platz erst, wenn die Zeile dran ist (`finish`).
+      if (db && this.reachable.has(db)) continue;
+      this.mapUnowned(ds);
     }
     this.finish();
+  }
+
+  private mapUnowned(ds: string) {
+    const db = nid(at(this.snap.dataSources.get(ds), "parent", "database_id"));
+    if (db && this.snap.databases.has(db) && !this.mappedContainers.has(db)) this.mapContainer(db, "w", true, false, undefined);
+    if (!this.owner.has(ds)) this.mapOrphanSource(ds);
+  }
+
+  /** Eine Zeile, deren Datenbank nicht lesbar war, kommt als gewöhnliche Seite – ohne ihre übrigen Eigenschaften. */
+  private warnLoneRow(id: string) {
+    const p = this.snap.pages.get(id);
+    const type = jstr(at(p, "parent", "type"));
+    if (p === undefined || (type !== "data_source_id" && type !== "database_id")) return;
+    const names = Object.entries(jobj(at(p, "properties")) ?? {}).filter(([, v]) => at(v, "type") !== "title").map(([n]) => n);
+    this.builder.warnings.push(`“${this.pageTitle(id)}” is a row of a database that couldn't be read — imported as a page${names.length > 0 ? ` without its properties (${names.join(", ")})` : ""}. Share the database with the integration (••• → Connections) and import again.`);
   }
 
   private precompute() {
@@ -148,6 +255,23 @@ class Mapper {
     }
     for (const rows of this.snap.rows.values()) for (const r of rows) this.reachable.add(r);
     this.importedIDs = new Set([...this.snap.pages.keys(), ...this.snap.databases.keys(), ...this.blockIDs]);
+    this.learnUsers();
+  }
+
+  /** Gäste und frühere Mitglieder fehlen in `GET /users`; ihre Namen stehen in den Werten der Zeilen. */
+  private learnUsers() {
+    const learn = (u: JSONValue | undefined) => {
+      const id = nid(at(u, "id")), name = jstr(at(u, "name"));
+      if (id && name && !this.snap.users.has(id)) this.snap.users.set(id, name);
+    };
+    for (const p of this.snap.pages.values()) {
+      learn(at(p, "created_by")); learn(at(p, "last_edited_by"));
+      for (const v of Object.values(jobj(at(p, "properties")) ?? {})) {
+        const type = jstr(at(v, "type"));
+        if (type === "people") for (const u of jarr(at(v, "people"))) learn(u);
+        else if (type === "created_by" || type === "last_edited_by") learn(at(v, type));
+      }
+    }
   }
 
   // MARK: Seiten und Blöcke
@@ -234,8 +358,14 @@ class Mapper {
         bt = "linkToPage";
         const kind = jstr(at(body, "type")) ?? "page_id";
         const t = nid(at(body, kind)) ?? nid(at(body, "page_id")) ?? nid(at(body, "database_id"));
+        childrenAllowed = false;
+        if (t !== undefined && !this.known(t)) {
+          // Ziel außerhalb des Imports: ein Link zu Notion statt eines Verweises ins Leere.
+          bt = "text"; text = toRichText([{ t: "Notion page", m: { link: notionPageURL(t) } }]);
+          break;
+        }
         if (t !== undefined) props.linkTarget = t;
-        childrenAllowed = false; break;
+        break;
       }
       case "column_list": bt = "columnList"; break;
       case "column": { bt = "column"; const r = num(at(body, "width_ratio")); if (r !== undefined) props.ratio = r; break; }
@@ -254,6 +384,7 @@ class Mapper {
         if (src && this.blockIDs.has(src)) { props.syncSource = src; childrenAllowed = false; }
         break;
       }
+      case "tab": this.mapTabs(id, parent); return;
       case "template": bt = "toggle"; text = rich(); if (isEmptyRT(text)) text = "Template"; break;
       case "transcription": case "meeting_notes": bt = "toggle"; text = rich("title"); if (isEmptyRT(text)) text = "Meeting notes"; break;
       default:
@@ -266,6 +397,24 @@ class Mapper {
     this.builder.add(this.block(bt, j, parent, text, props));
     if (childrenAllowed) this.mapChildren(id, "b:" + id);
     else if (bt === "syncedBlock" || bt === "code" || ["image", "video", "audio", "file", "pdf"].includes(bt)) this.builder.markComplete("b:" + id);
+  }
+
+  /**
+   * Reiter: Based hat dafür keinen Block. Jeder Reiter (ein Absatz mit Kindern) wird ein Toggle mit seinem Namen, der
+   * Inhalt bleibt vollständig und in der Reihenfolge.
+   */
+  private mapTabs(id: string, parent: string) {
+    for (const t of this.snap.children.get(id) ?? []) {
+      const tid = nid(at(t, "id"));
+      const type = jstr(at(t, "type"));
+      if (!tid || type !== "paragraph") { this.mapBlock(t, parent); continue; }
+      if (at(t, "in_trash") === true || at(t, "archived") === true) continue;
+      const emoji = jstr(at(t, "paragraph", "icon", "emoji"));
+      const lead: JSONValue[] = emoji !== undefined ? [{ type: "text", plain_text: emoji + " ", text: { content: emoji + " " } }] : [];
+      const text = this.richText([...lead, ...jarr(at(t, "paragraph", "rich_text"))]);
+      this.builder.add(this.block("toggle", t, parent, isEmptyRT(text) ? "Tab" : text));
+      this.mapChildren(tid, "b:" + tid);
+    }
   }
 
   private block(type: string, j: JSONValue, parent: string, text: RichText = "", props: BlockProps = {}, values: Record<string, PropertyValue> = {}): Block {
@@ -298,6 +447,12 @@ class Mapper {
     }
     const title = this.richText(at(db, "title"));
     let sources = jarr(at(db, "data_sources")).flatMap((x) => { const id = nid(at(x, "id")); return id && this.snap.dataSources.has(id) ? [id] : []; });
+    // Reiter einer anderen Datenbank im selben Container: Notion nennt ihre Quelle nur an der Ansicht.
+    for (const t of this.tabs(dbID)) {
+      if (t.source === undefined || sources.includes(t.source)) continue;
+      if (this.schemas.has(t.source)) sources.push(t.source);
+      else this.builder.warnings.push(`View “${jstr(at(t.view, "name")) ?? "Untitled"}” of “${plainRT(title) || fallbackTitle || "Untitled"}” shows a database that isn't shared with the integration and was skipped.`);
+    }
     if (sources.length === 0) {
       const any = (this.snap.views.get(dbID) ?? []).map((v) => nid(at(v, "data_source_id"))).find((x) => x !== undefined && this.snap.dataSources.has(x));
       if (any) sources = [any];
@@ -317,7 +472,8 @@ class Mapper {
         p.databaseID = c.ds;
         if (!this.owner.has(c.ds)) {
           const own = nid(at(this.snap.dataSources.get(c.ds), "parent", "database_id"));
-          if (own === dbID || own === undefined || !this.snap.databases.has(own) || i > 0) this.owner.set(c.ds, c.id);
+          // Eine verknüpfte Datenbank wird nie Besitzer einer Quelle, deren eigener Container bekannt ist.
+          if (own === dbID || own === undefined || !this.snap.databases.has(own)) this.owner.set(c.ds, c.id);
         }
         p.viewIDs = this.mapViews(c.id, dbID, c.ds, i === 0);
       }
@@ -336,7 +492,7 @@ class Mapper {
     const src = this.snap.dataSources.get(ds);
     if (src === undefined) return;
     const id = nid(at(src, "parent", "database_id")) ?? derivedID(ds, "container");
-    if (this.mappedContainers.has(id)) { if (!this.owner.has(ds)) this.owner.set(ds, id); return; }
+    if (this.mappedContainers.has(id)) { this.mapExtraSource(ds, id); return; }
     this.mappedContainers.add(id);
     this.owner.set(ds, id);
     const p: BlockProps = { databaseID: ds };
@@ -348,49 +504,41 @@ class Mapper {
     this.builder.add(b, true);
   }
 
+  /** Eine weitere Quelle, die ihr Container nicht nennt: ein eigener Block neben ihm, sonst wären ihre Zeilen nirgends zu sehen. */
+  private mapExtraSource(ds: string, container: string) {
+    const src = this.snap.dataSources.get(ds)!;
+    const id = derivedID(container, "source", ds);
+    this.owner.set(ds, id);
+    const p: BlockProps = { databaseID: ds };
+    const icon = this.icon(at(src, "icon")); if (icon !== undefined) p.icon = icon;
+    p.viewIDs = this.mapViews(id, container, ds, false);
+    let text = this.richText(at(src, "title")); if (isEmptyRT(text)) text = "Untitled";
+    const beside = this.builder.block(container);
+    const b = this.block("databasePage", src, beside?.parent ?? "w", text, p);
+    b.id = id;
+    this.builder.add(b, beside === undefined || this.builder.roots.includes(container));
+  }
+
   private finish() {
-    for (const ds of [...this.snap.dataSources.keys()].sort()) {
-      const src = this.snap.dataSources.get(ds)!;
-      const container = this.owner.get(ds);
-      if (container === undefined) continue;
-      const dbID = nid(at(src, "parent", "database_id"));
-      const dbObj = dbID !== undefined ? this.snap.databases.get(dbID) : undefined;
-      const primary = nid(at(jarr(at(dbObj, "data_sources"))[0], "id")) === ds;
-      let title = primary ? this.richText(at(dbObj, "title")) : this.richText(at(src, "title"));
-      if (isEmptyRT(title)) title = this.richText(at(src, "title"));
-      const now = this.builder.now();
-      // Wie Swift (Werttyp): Optionen, die erst beim Lesen der Zeilen dazukommen, landen nicht im Schema.
-      const db: Database = { id: ds, blockID: container, title, properties: [...(this.schemas.get(ds) ?? [])], createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
-      const summary = this.richText(at(dbObj, "description") ?? at(src, "description"));
-      if (!isEmptyRT(summary)) db.summary = summary;
-      if (at(dbObj, "is_locked") === true) db.locked = true;
-      const ct = this.time(at(src, "created_time")); if (ct !== undefined) db.createdAt = ct;
-      const ut = this.time(at(src, "last_edited_time")); if (ut !== undefined) db.updatedAt = ut;
-      let maxUnique = 0;
-      for (const rid of this.snap.rows.get(ds) ?? []) {
-        const page = this.snap.pages.get(rid);
-        if (page === undefined || this.mappedPages.has(rid)) continue;
-        this.mappedPages.add(rid);
-        const values: Record<string, PropertyValue> = {};
-        for (const [name, v] of Object.entries(jobj(at(page, "properties")) ?? {})) {
-          const s = this.prop(ds, jstr(at(v, "id")), name);
-          if (!s || s.type === "title") continue;
-          const pv = this.value(v, s, ds, rid);
-          if (pv !== undefined) {
-            values[s.id] = pv;
-            if ("uniqueID" in pv) maxUnique = Math.max(maxUnique, (pv as { uniqueID: { _0: number } }).uniqueID._0);
-          }
-        }
-        const props: BlockProps = {};
-        const icon = this.icon(at(page, "icon")); if (icon !== undefined) props.icon = icon;
-        const cover = this.cover(at(page, "cover")); if (cover !== undefined) props.cover = cover;
-        if (at(page, "is_locked") === true) props.format = { locked: true };
-        this.builder.add(this.block("page", page, "d:" + ds, this.titleText(page), props, values));
-        this.mapChildren(rid, "b:" + rid);
+    // Beim Lesen der Zeilen tauchen Datenbanken auf, die in ihnen liegen: so lange weiter, bis nichts mehr dazukommt.
+    // Was dann noch keinen Platz hat (etwa zwei Datenbanken ineinander), kommt auf die oberste Ebene.
+    const open = new Set([...this.snap.dataSources.keys()].sort());
+    while (open.size > 0) {
+      const ready = [...open].filter((ds) => this.owner.has(ds));
+      if (ready.length === 0) {
+        const ds = [...open][0]!;
+        this.mapUnowned(ds);
+        if (!this.owner.has(ds)) open.delete(ds);
+        continue;
       }
-      if (maxUnique > 0) db.nextUniqueID = maxUnique + 1;
-      this.builder.addDatabase(db);
-      if (this.snap.rows.has(ds)) this.builder.markComplete("d:" + ds);
+      for (const ds of ready) { open.delete(ds); this.mapSource(ds, this.owner.get(ds)!); }
+    }
+    this.addStampProperties();
+    if (this.unplaced.size > 0) {
+      this.builder.warnings.push(`${[...this.unplaced].map(([where, n]) => `${where} (${n})`).join(", ")}: values of a property that the database doesn't have (anymore) were left out. If it changed in Notion during the import, import again.`);
+    }
+    if (this.unread.size > 0) {
+      this.builder.warnings.push(`${[...this.unread].map(([where, n]) => `${where} (${n})`).join(", ")}: Notion didn't return the complete result of these formulas or rollups. The cells are empty or may lack entries.`);
     }
     const skipped = [...this.unsupported.values()].reduce((a, b) => a + b, 0);
     if (skipped > 0) {
@@ -399,6 +547,64 @@ class Mapper {
     }
     if (this.approximations > 0) this.builder.notes.push(`${this.approximations} view filter(s) were approximated.`);
     this.builder.warnings.push(...this.snap.warnings);
+  }
+
+  /**
+   * Zeitspalten, die erst eine Ansicht in einer Zeile verlangt hat: da stand das Schema der Quelle schon fest. In den
+   * übrigen Tabellen bleiben sie verborgen; ohne Eintrag erschienen sie dort von selbst.
+   */
+  private addStampProperties() {
+    for (const { databaseID, property } of this.stampProperties) {
+      const db = this.builder.database(databaseID);
+      if (db === undefined) continue;
+      if (!db.properties.some((p) => p.id === property.id)) db.properties.push(property);
+      for (const v of this.builder.views) {
+        if (v.databaseID === databaseID && v.type === "table" && !v.properties?.some((p) => p.id === property.id)) v.properties = [...(v.properties ?? []), { id: property.id, visible: false }];
+      }
+    }
+  }
+
+  /** Eine Datenquelle mit Schema und Zeilen. */
+  private mapSource(ds: string, container: string) {
+    const src = this.snap.dataSources.get(ds)!;
+    const dbID = nid(at(src, "parent", "database_id"));
+    const dbObj = dbID !== undefined ? this.snap.databases.get(dbID) : undefined;
+    const primary = nid(at(jarr(at(dbObj, "data_sources"))[0], "id")) === ds;
+    let title = primary ? this.richText(at(dbObj, "title")) : this.richText(at(src, "title"));
+    if (isEmptyRT(title)) title = this.richText(at(src, "title"));
+    const now = this.builder.now();
+    const db: Database = { id: ds, blockID: container, title, properties: [...(this.schemas.get(ds) ?? [])], createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
+    const summary = this.richText(at(dbObj, "description") ?? at(src, "description"));
+    if (!isEmptyRT(summary)) db.summary = summary;
+    if (at(dbObj, "is_locked") === true) db.locked = true;
+    const ct = this.time(at(src, "created_time")); if (ct !== undefined) db.createdAt = ct;
+    const ut = this.time(at(src, "last_edited_time")); if (ut !== undefined) db.updatedAt = ut;
+    let maxUnique = 0;
+    for (const rid of this.snap.rows.get(ds) ?? []) {
+      const page = this.snap.pages.get(rid);
+      if (page === undefined || this.mappedPages.has(rid)) continue;
+      this.mappedPages.add(rid);
+      const values: Record<string, PropertyValue> = {};
+      for (const [name, v] of Object.entries(jobj(at(page, "properties")) ?? {})) {
+        const s = this.prop(ds, v, name);
+        if (!s) { const where = `“${plainRT(title)}” / ${name}`; this.unplaced.set(where, (this.unplaced.get(where) ?? 0) + 1); }
+        if (!s || s.type === "title") continue;
+        const pv = this.value(v, s, ds, rid);
+        if (pv !== undefined) {
+          values[s.id] = pv;
+          if ("uniqueID" in pv) maxUnique = Math.max(maxUnique, (pv as { uniqueID: { _0: number } }).uniqueID._0);
+        }
+      }
+      const props: BlockProps = {};
+      const icon = this.icon(at(page, "icon")); if (icon !== undefined) props.icon = icon;
+      const cover = this.cover(at(page, "cover")); if (cover !== undefined) props.cover = cover;
+      if (at(page, "is_locked") === true) props.format = { locked: true };
+      this.builder.add(this.block("page", page, "d:" + ds, this.titleText(page), props, values));
+      this.mapChildren(rid, "b:" + rid);
+    }
+    if (maxUnique > 0) db.nextUniqueID = maxUnique + 1;
+    this.builder.addDatabase(db);
+    if (this.snap.rows.has(ds)) this.builder.markComplete("d:" + ds);
   }
 
   // MARK: Schema
@@ -445,28 +651,29 @@ class Mapper {
           }));
           if (ntype === "status") {
             s.statusGroups = jarr(at(cfg, "groups")).map((g) => ({
-              id: jstr(at(g, "id")) ?? globalThis.crypto.randomUUID().toLowerCase(), name: jstr(at(g, "name")) ?? "", color: tcolor(jstr(at(g, "color")), "gray"),
+              id: jstr(at(g, "id")) ?? derivedID(ds, pnid, "group", jstr(at(g, "name")) ?? ""), name: jstr(at(g, "name")) ?? "", color: tcolor(jstr(at(g, "color")), "gray"),
               optionIDs: jarr(at(g, "option_ids")).flatMap((x) => (typeof x === "string" ? [x] : [])),
             }));
           }
           break;
-        case "date": s.type = "date"; break;
+        case "date": { s.type = "date"; const f = jstr(at(cfg, "date_format")); if (f) s.dateFormat = f; break; }
         case "people": s.type = "person"; break;
         case "files": s.type = "files"; break;
         case "checkbox": s.type = "checkbox"; break;
         case "url": s.type = "url"; break;
         case "email": s.type = "email"; break;
         case "phone_number": s.type = "phone"; break;
-        case "created_time": s.type = "createdTime"; break;
+        case "created_time": { s.type = "createdTime"; const f = jstr(at(cfg, "date_format")); if (f) s.dateFormat = f; break; }
         case "created_by": s.type = "createdBy"; break;
-        case "last_edited_time": s.type = "lastEditedTime"; break;
+        case "last_edited_time": { s.type = "lastEditedTime"; const f = jstr(at(cfg, "date_format")); if (f) s.dateFormat = f; break; }
         case "last_edited_by": s.type = "lastEditedBy"; break;
         case "unique_id": { s.type = "uniqueID"; const pre = jstr(at(cfg, "prefix")); if (pre) s.idPrefix = pre; break; }
         case "button": s.type = "button"; break;
-        case "verification": s.type = "verification"; break;
+        // Based prüft nichts nach: der Stand in Notion bleibt als Text lesbar.
+        case "verification": addDescription(s, "Verification in Notion, imported as text."); break;
         case "place": case "location": s.type = "place"; break;
         case "relation": {
-          const target = nid(at(cfg, "data_source_id"));
+          const target = this.relationTarget(cfg);
           if (target && this.snap.dataSources.has(target)) {
             s.type = "relation";
             const synced = jstr(at(cfg, "dual_property", "synced_property_id"));
@@ -491,7 +698,12 @@ class Mapper {
       const k = removingPercentEncoding(jstr(at(p, "id")) ?? key) ?? key;
       if (!names.has(k)) names.set(k, key);
     }
-    for (const [name, p] of ordered) {
+    // Spalten, die hier nur Text sind: eine Formel darauf ergäbe nichts oder etwas anderes als in Notion.
+    const textOnly = new Set(ordered.flatMap(([name, p]) => (at(p, "type") === "relation" && index.get("name:" + name)?.type === "text" ? [index.get("name:" + name)!.id] : [])));
+    const usable = (n: string) => schema.some((q) => q.name.toLocaleLowerCase() === n.toLocaleLowerCase() && !textOnly.has(q.id));
+    const isRollup = ([, p]: [string, JSONValue]) => at(p, "type") === "rollup";
+    // Rollups zuerst: ob eine Formel lebt, hängt auch an ihnen.
+    for (const [name, p] of [...ordered.filter(isRollup), ...ordered.filter((x) => !isRollup(x))]) {
       const ntype = jstr(at(p, "type"));
       const pnid = jstr(at(p, "id"));
       if ((ntype !== "formula" && ntype !== "rollup") || pnid === undefined) continue;
@@ -501,35 +713,44 @@ class Mapper {
       if (ntype === "formula") {
         const expr = jstr(at(p, "formula", "expression")) ?? "";
         const f = convertNotionFormula(expr, names);
-        if (f !== undefined) { s.type = "formula"; s.formula = f; this.liveFormula.add(ds + "|" + s.id); }
-        else {
+        if (f !== undefined && [...referencedProperties(new Formula(f).expr)].every(usable)) { s.type = "formula"; s.formula = f; this.liveFormula.add(ds + "|" + s.id);
+          // Formate und `kept_expression` nennt nur der Import ohne Token (notion-offline), nicht die API.
+          const nf = numberFormat(jstr(at(p, "formula", "number_format"))); if (nf !== undefined) s.numberFormat = nf;
+          const df = jstr(at(p, "formula", "date_format")); if (df) s.dateFormat = df;
+        } else {
+          const shown = expr === "" ? jstr(at(p, "formula", "kept_expression")) ?? "" : expr;
           s.type = this.staticType(ds, pnid, "formula");
-          addDescription(s, `Formula in Notion: ${readableNotionFormula(expr, names)} — imported as values.`);
+          addDescription(s, `Formula in Notion${shown === "" ? "" : ": " + readableNotionFormula(shown, names)} — imported as values.`);
         }
       } else {
         const cfg = at(p, "rollup");
         const relID = jstr(at(cfg, "relation_property_id"));
         const relName = jstr(at(cfg, "relation_property_name"));
-        const rel = (relID !== undefined ? index.get(relID) ?? index.get(pct(relID)) : undefined) ?? (relName !== undefined ? index.get("name:" + relName) : undefined);
+        const rel = relID !== undefined ? index.get(relID) ?? index.get(pct(relID)) : relName !== undefined ? index.get("name:" + relName) : undefined;
         let target: PropertySchema | undefined;
         const tds = rel?.type === "relation" ? rel.relation?.databaseID : undefined;
         const tsrc = tds !== undefined ? this.snap.dataSources.get(tds) : undefined;
         if (tds !== undefined && tsrc !== undefined) {
           const tid = jstr(at(cfg, "rollup_property_id")), tname = jstr(at(cfg, "rollup_property_name"));
-          for (const [tn, tp] of Object.entries(jobj(at(tsrc, "properties")) ?? {})) {
-            if ((tid !== undefined && sameID(jstr(at(tp, "id")) ?? "", tid)) || tn === tname) {
-              const ttype = jstr(at(tp, "type")) ?? "";
-              target = { id: ttype === "title" ? TITLE_ID : notionPropertyID(tds, jstr(at(tp, "id")) ?? tn), name: tn, type: "text" };
-            }
+          // Die ID ist eindeutig; der Name kann veraltet sein und inzwischen eine andere Spalte meinen. Führt sie ins Leere,
+          // bleiben die Werte aus Notion.
+          const all = Object.entries(jobj(at(tsrc, "properties")) ?? {});
+          const hit = all.find(([tn, tp]) => (tid !== undefined ? sameID(jstr(at(tp, "id")) ?? "", tid) : tn === tname));
+          if (hit) {
+            const [tn, tp] = hit;
+            target = { id: at(tp, "type") === "title" ? TITLE_ID : notionPropertyID(tds, jstr(at(tp, "id")) ?? tn), name: tn, type: "text" };
           }
         }
         const fn = rollupFunction(jstr(at(cfg, "function")));
         if (rel && target && fn !== undefined) {
           s.type = "rollup";
           s.rollup = { relationPropertyID: rel.id, targetPropertyID: target.id, function: fn };
+          if (jstr(at(cfg, "function")) === "show_unique") addDescription(s, "Shows unique values in Notion; here repeated values appear each time.");
         } else {
           s.type = this.staticType(ds, pnid, "rollup");
-          addDescription(s, `Rollup in Notion (${jstr(at(cfg, "function")) ?? ""}) — imported as values.`);
+          if (s.type === "text") textOnly.add(s.id);
+          const how = jstr(at(cfg, "function"));
+          addDescription(s, `Rollup in Notion${how === undefined ? "" : ` (${how})`} — imported as values.`);
         }
       }
       const i = schema.findIndex((x) => x.id === s.id);
@@ -538,9 +759,36 @@ class Mapper {
     }
     this.schemas.set(ds, schema);
     this.propIndex.set(ds, index);
+    this.learnOptions(ds);
   }
 
+  /** Quelle, auf die eine Relation zeigt; nennt Notion nur die Datenbank, gilt deren einzige Quelle. */
+  private relationTarget(cfg: JSONValue | undefined): string | undefined {
+    const ds = nid(at(cfg, "data_source_id"));
+    if (ds !== undefined) return ds;
+    const db = nid(at(cfg, "database_id"));
+    if (db === undefined) return undefined;
+    const sources = jarr(at(this.snap.databases.get(db), "data_sources")).flatMap((x) => { const id = nid(at(x, "id")); return id ? [id] : []; });
+    return sources.length === 1 ? sources[0] : undefined;
+  }
+
+  /** Optionen, die nur in Zeilen stehen, gehören ins Schema: sonst zeigten die Zellen nichts an. */
+  private learnOptions(ds: string) {
+    for (const rid of this.snap.rows.get(ds) ?? []) {
+      for (const [name, v] of Object.entries(jobj(at(this.snap.pages.get(rid), "properties")) ?? {})) {
+        const type = jstr(at(v, "type"));
+        if (type !== "select" && type !== "status" && type !== "multi_select") continue;
+        const s = this.prop(ds, v, name);
+        if (s?.options === undefined) continue;
+        const body = at(v, type);
+        for (const o of Array.isArray(body) ? body : [body]) if (jobj(o) !== undefined) this.optionID(o!, ds, s.id);
+      }
+    }
+  }
+
+  /** Spaltentyp fester Werte. Ergibt eine Formel je Zeile Verschiedenes (Zahl oder Text), ist die Spalte Text. */
   private staticType(ds: string, pnid: string, kind: string): string {
+    const found = new Set<string>();
     for (const rid of this.snap.rows.get(ds) ?? []) {
       const page = this.snap.pages.get(rid);
       if (page === undefined) continue;
@@ -548,19 +796,27 @@ class Mapper {
         if (!sameID(jstr(at(v, "id")) ?? "", pnid)) continue;
         const r = at(v, kind);
         switch (jstr(at(r, "type"))) {
-          case "number": if (num(at(r, "number")) !== undefined) return "number"; break;
-          case "boolean": return "checkbox";
-          case "date": { const d = at(r, "date"); if (d !== undefined && d !== null) return "date"; break; }
+          case "number": if (num(at(r, "number")) !== undefined) found.add("number"); break;
+          case "boolean": if (typeof at(r, "boolean") === "boolean") found.add("checkbox"); break;
+          case "date": { const d = at(r, "date"); if (d !== undefined && d !== null) found.add("date"); break; }
+          case "string": if (jstr(at(r, "string"))) found.add("text"); break;
         }
       }
+      if (found.size > 1) return "text";
     }
-    return "text";
+    return [...found][0] ?? "text";
   }
 
-  private prop(ds: string, pnid: string | undefined, name: string): PropertySchema | undefined {
+  /** Spalte eines Zeilenwerts. Kennt das Schema seine ID nicht, gilt der Name nur, wenn auch die Art stimmt. */
+  private prop(ds: string, value: JSONValue, name: string): PropertySchema | undefined {
     const idx = this.propIndex.get(ds);
     if (!idx) return undefined;
-    if (pnid !== undefined) { const s = idx.get(pnid) ?? idx.get(pct(pnid)); if (s) return s; }
+    const pnid = jstr(at(value, "id"));
+    if (pnid !== undefined) {
+      const s = idx.get(pnid) ?? idx.get(pct(pnid));
+      if (s) return s;
+      if (at(this.snap.dataSources.get(ds), "properties", name, "type") !== at(value, "type")) return undefined;
+    }
     return idx.get("name:" + name);
   }
 
@@ -585,7 +841,7 @@ class Mapper {
     };
     const c = <K extends string>(k: K, v: unknown) => ({ [k]: { _0: v } }) as unknown as PropertyValue;
     switch (ntype) {
-      case "rich_text": { const rt = this.richText(body); return isEmptyRT(rt) ? undefined : c("text", rt); }
+      case "rich_text": { const rt = this.richText(items()); return isEmptyRT(rt) ? undefined : c("text", rt); }
       case "number": return typeof body === "number" ? c("number", body) : undefined;
       case "select": return body === undefined || body === null ? undefined : c("select", this.optionID(body, ds, s.id));
       case "status": return body === undefined || body === null ? undefined : c("status", this.optionID(body, ds, s.id));
@@ -613,8 +869,14 @@ class Mapper {
         if (ids.length === 0) return undefined;
         return s.type === "relation" ? c("relation", ids) : c("text", this.pageLinks(ids));
       }
-      case "formula": return this.liveFormula.has(ds + "|" + s.id) ? undefined : this.computed(body, s);
-      case "rollup": return s.type === "rollup" ? undefined : this.computed(body, s);
+      case "verification": {
+        const state = jstr(at(body, "state"));
+        if (state === undefined || state === "unverified") return undefined;
+        const by = this.user(at(body, "verified_by")), d = this.dateValue(at(body, "date"));
+        return c("text", cap(state) + (by !== undefined ? " by " + by : "") + (d ? ", " + formatDateValue(d) : ""));
+      }
+      case "formula": return this.liveFormula.has(ds + "|" + s.id) ? undefined : this.fixed(body, s, ds);
+      case "rollup": return s.type === "rollup" ? undefined : this.fixed(body, s, ds);
       case "place": case "location": {
         if (body === undefined || body === null) return undefined;
         const pv = { name: jstr(at(body, "name")), address: jstr(at(body, "address")), lat: num(at(body, "lat")), lon: num(at(body, "lon")), google_place_id: jstr(at(body, "google_place_id")) };
@@ -624,6 +886,16 @@ class Mapper {
       }
       default: return undefined;
     }
+  }
+
+  /** Fester Wert einer Formel oder eines Rollups; was Notion nicht ganz nennt, steht im Bericht. */
+  private fixed(r: JSONValue | undefined, s: PropertySchema, ds: string): PropertyValue | undefined {
+    const type = jstr(at(r, "type"));
+    if (type === "unsupported" || type === "incomplete" || (type === "array" && jarr(at(r, "array")).length >= INLINE_LIMIT)) {
+      const where = `“${plainRT(this.richText(at(this.snap.dataSources.get(ds), "title")))}” / ${s.name}`;
+      this.unread.set(where, (this.unread.get(where) ?? 0) + 1);
+    }
+    return this.computed(r, s);
   }
 
   private computed(r: JSONValue | undefined, s: PropertySchema): PropertyValue | undefined {
@@ -636,7 +908,7 @@ class Mapper {
         if (n === undefined) return undefined;
         return s.type === "number" ? c("number", n) : c("text", plainNumber(n));
       }
-      case "boolean": { const b = at(r, "boolean") === true; return s.type === "checkbox" ? c("checkbox", b) : c("text", b ? "true" : "false"); }
+      case "boolean": { const b = at(r, "boolean"); if (typeof b !== "boolean") return undefined; return s.type === "checkbox" ? c("checkbox", b) : c("text", b ? "true" : "false"); }
       case "date": {
         const d = this.dateValue(at(r, "date"));
         if (!d) return undefined;
@@ -660,6 +932,9 @@ class Mapper {
       case "multi_select": return jarr(body).flatMap((x) => { const n = jstr(at(x, "name")); return n !== undefined ? [n] : []; }).join(", ");
       case "date": { const d = this.dateValue(body); return d ? formatDateValue(d) : undefined; }
       case "people": return jarr(body).flatMap((x) => { const n = this.user(x); return n !== undefined ? [n] : []; }).join(", ");
+      case "created_by": case "last_edited_by": return this.user(body);
+      case "files": return jarr(body).flatMap((x) => { const n = jstr(at(x, "name")); return n ? [n] : []; }).join(", ");
+      case "place": case "location": return jstr(at(body, "name")) ?? jstr(at(body, "address"));
       case "checkbox": return body === true ? "✓" : "✗";
       case "url": case "email": case "phone_number": return jstr(body);
       case "relation": return jarr(body).flatMap((x) => { const id = nid(at(x, "id")); return id ? [this.pageTitle(id)] : []; }).join(", ");
@@ -687,7 +962,11 @@ class Mapper {
     const hit = opts.find((x) => x.name === name);
     if (hit) return hit.id;
     const created = { id: id ?? derivedID(ds, prop, name), name, color: tcolor(jstr(at(o, "color")), "default") };
-    schema[i] = { ...schema[i]!, options: [...opts, created] };
+    const next: PropertySchema = { ...schema[i]!, options: [...opts, created] };
+    schema[i] = next;
+    // Filter und Gruppen schlagen im Verzeichnis nach: es muss dieselbe Fassung kennen.
+    const index = this.propIndex.get(ds);
+    if (index) for (const [k, s] of index) if (s.id === prop) index.set(k, next);
     return created.id;
   }
 
@@ -709,12 +988,17 @@ class Mapper {
 
   // MARK: Ansichten
 
-  private mapViews(container: string, dbID: string, ds: string, primary: boolean): string[] {
+  /** Reiter eines Containers (ohne Widgets) und die Quelle, zu der jeder gehört. */
+  private tabs(container: string): { view: JSONValue; source: string | undefined }[] {
     const widgets = this.widgetViewIDs();
-    const vs = (this.snap.views.get(dbID) ?? []).filter((v) => {
-      const vds = nid(at(v, "data_source_id"));
-      return vds === ds || (vds === undefined && primary);
-    }).filter((v) => { const id = nid(at(v, "id")); return id !== undefined && !widgets.has(id); });
+    return (this.snap.views.get(container) ?? []).flatMap((view) => {
+      const id = nid(at(view, "id"));
+      return id === undefined || widgets.has(id) ? [] : [{ view, source: viewSource(view, (x) => this.notionView(x)) }];
+    });
+  }
+
+  private mapViews(container: string, dbID: string, ds: string, primary: boolean): string[] {
+    const vs = this.tabs(dbID).filter((t) => t.source === ds || (t.source === undefined && primary)).map((t) => t.view);
     const ids: string[] = [];
     let key: string | undefined;
     for (const v of vs) {
@@ -742,16 +1026,7 @@ class Mapper {
 
   private widgetViewIDs(): Set<string> {
     if (this.widgetCache) return this.widgetCache;
-    const out = new Set<string>();
-    for (const list of this.snap.views.values()) {
-      for (const v of list) {
-        const id = nid(at(v, "id"));
-        if (nid(at(v, "dashboard_view_id")) !== undefined && id) out.add(id);
-        for (const row of jarr(at(v, "configuration", "rows"))) for (const w of jarr(at(row, "widgets"))) { const x = nid(at(w, "view_id")); if (x) out.add(x); }
-      }
-    }
-    this.widgetCache = out;
-    return out;
+    return (this.widgetCache = widgetIDs([...this.snap.views.values()].flat()));
   }
 
   private notionView(id: string): JSONValue | undefined {
@@ -803,16 +1078,17 @@ class Mapper {
     const ntype = jstr(at(v, "type")) ?? "table";
     const cfg = at(v, "configuration");
     let type = VIEW_TYPES.includes(ntype) ? ntype : "table";
-    if (!AVAILABLE_VIEWS.includes(type) || type === "dashboard") {
+    if (type !== ntype || !AVAILABLE_VIEWS.includes(type) || type === "dashboard") {
       this.builder.notes.push(`“${jstr(at(v, "name")) ?? ntype}” is a ${ntype} view in Notion — imported as a table.`);
       type = "table";
     }
     let name = jstr(at(v, "name")) ?? "";
-    if (name === "") name = cap(type);
+    if (name === "") name = defaultViewName(type);
     const now = this.builder.now();
     const view: DatabaseView = { id, databaseID: ds, blockID: container, name, type, sortKey, createdAt: now, updatedAt: now, stamp: { ...ZERO_STAMP } };
     const ct = this.time(at(v, "created_time")); if (ct !== undefined) view.createdAt = ct;
     view.updatedAt = this.time(at(v, "last_edited_time")) ?? view.createdAt;
+    this.differs = [];
     // Eigenschaften
     const vp: ViewProperty[] = [];
     for (const p of jarr(at(cfg, "properties"))) {
@@ -830,17 +1106,41 @@ class Mapper {
     // Gruppierung
     const g = at(cfg, "group_by");
     if (g !== undefined && g !== null) {
-      const s = this.propRef(ds, jstr(at(g, "property_id")));
+      const s = this.viewRef(ds, at(g, "property_id"), "its groups");
       if (s) {
         const rule: NonNullable<DatabaseView["groupBy"]> = { propertyID: s.id };
         if (at(g, "hide_empty_groups") === true) rule.hideEmptyGroups = true;
         const gb = jstr(at(g, "group_by"));
         if (gb === "relative" || gb === "day" || gb === "week" || gb === "month" || gb === "year") rule.dateGrouping = gb;
+        // „Alphabetisch“ gibt es in Based nicht als Regel: die Reihenfolge der Optionen steht dann fest in der Ansicht.
+        const dir = jstr(at(g, "sort", "type")) ?? jstr(at(g, "sort"));
+        if ((dir === "ascending" || dir === "descending") && s.options !== undefined) {
+          const sorted = [...s.options].sort((a, b) => localizedStandardCompare(a.name, b.name)).map((o) => o.id);
+          rule.groupOrder = ["", ...(dir === "ascending" ? sorted : sorted.reverse())];
+        }
+        // Nach Statusgruppen gruppiert Based nicht: die Optionen stehen dann in der Reihenfolge der Gruppen.
+        if (gb === "group" && s.type === "status") {
+          const all = (s.statusGroups ?? []).map((x) => x.optionIDs);
+          rule.groupOrder = ["", ...(dir === "descending" ? all.reverse() : all).flat()];
+          this.differs.push(`grouped by the groups of “${s.name}” in Notion, here by its options`);
+        } else if (gb === "alphabet_prefix" || num(at(g, "range_size")) !== undefined || jobj(at(g, "group_by")) !== undefined) {
+          this.differs.push(`“${s.name}” is grouped into ranges in Notion, here by single values`);
+        }
+        if (dir === "descending" && s.options === undefined) this.differs.push("groups are in descending order in Notion");
+        // Von Hand geordnete und verborgene Gruppen nennt die API nicht, die Beschreibung (notion-offline) schon.
+        const keys = (v: JSONValue | undefined) => jarr(v).flatMap((k) => (typeof k !== "string" ? [] : k === "" || s.options === undefined ? [k] : s.options.filter((o) => o.id === k).map((o) => o.id)));
+        const order = keys(at(g, "group_order")), hidden = keys(at(g, "hidden_groups"));
+        if (order.length > 0) rule.groupOrder = order;
+        if (hidden.length > 0) rule.hiddenGroups = hidden;
         if (["board", "table", "list", "gallery"].includes(type)) view.groupBy = rule;
       }
     }
+    if (type === "board") {
+      const lane = this.viewRef(ds, at(cfg, "sub_group_by", "property_id"), "its sub-groups");
+      if (lane) view.swimlanePropertyID = lane.id;
+    }
     // Daten
-    const dp = this.propRef(ds, jstr(at(cfg, "date_property_id"))); if (dp) view.datePropertyID = dp.id;
+    const dp = this.viewRef(ds, at(cfg, "date_property_id"), "its dates"); if (dp) view.datePropertyID = dp.id;
     const ep = this.propRef(ds, jstr(at(cfg, "end_date_property_id"))); if (ep) view.endDatePropertyID = ep.id;
     if ((type === "calendar" || type === "timeline") && view.datePropertyID === undefined) {
       const d = this.schemas.get(ds)?.find((x) => x.type === "date"); if (d) view.datePropertyID = d.id;
@@ -859,26 +1159,59 @@ class Mapper {
     const wrap = at(cfg, "wrap_cells"); if (typeof wrap === "boolean") view.wrapCells = wrap;
     if (type === "chart") view.chart = this.chart(cfg, ds);
     if (type === "map") {
-      const m = this.propRef(ds, jstr(at(cfg, "map_by")))?.id ?? this.schemas.get(ds)?.find((x) => x.type === "place")?.id;
+      const m = this.viewRef(ds, at(cfg, "map_by"), "its places")?.id ?? this.schemas.get(ds)?.find((x) => x.type === "place")?.id;
       if (m !== undefined) view.mapPropertyID = m;
       const h = jstr(at(cfg, "height")); if (h !== undefined) view.mapHeight = h;
     }
     // Filter und Sortierung
     const f = at(v, "filter");
+    this.lost = 0;
+    this.widened = 0;
     if (f !== undefined && f !== null) {
       const grp = this.filterGroup(f, ds, view);
-      if (grp && grp.items.length > 0) view.filter = grp;
+      if (typeof grp !== "string") view.filter = grp;
+    }
+    // Schnellfilter (die Filter-Chips über der Ansicht) gelten zusätzlich zum Filter.
+    const quick: FilterItem[] = [];
+    for (const [prop, cond] of Object.entries(jobj(at(v, "quick_filters")) ?? {})) {
+      // `{}` ist ein Chip ohne gewählten Wert.
+      if (Object.keys(jobj(cond) ?? {}).length === 0) continue;
+      const item = this.condition({ property: prop, ...jobj(cond) }, ds, view);
+      if (item === "lost") this.lost++;
+      else if (item !== "none") quick.push(item);
+    }
+    if (this.lost > 0) {
+      this.builder.notes.push(`View “${name}”: ${this.lost} filter condition${this.lost === 1 ? "" : "s"} couldn't be carried over and ${this.lost === 1 ? "was" : "were"} left out, so it may show more rows than in Notion.`);
+    }
+    if (this.widened > 0) {
+      this.builder.notes.push(`View “${name}”: ${this.widened} filter condition${this.widened === 1 ? " is" : "s are"} wider in Based, so it may show more rows than in Notion.`);
+    }
+    if (quick.length > 0) {
+      const base: FilterItem[] = view.filter === undefined ? [] : view.filter.combinator === "and" ? view.filter.items : [{ group: { _0: view.filter } }];
+      view.filter = { combinator: "and", items: [...base, ...quick] };
     }
     const sorts: { propertyID: string; ascending: boolean }[] = [];
     for (const s of jarr(at(v, "sorts"))) {
       const asc = (jstr(at(s, "direction")) ?? "ascending") === "ascending";
       const ts = jstr(at(s, "timestamp"));
-      const tp = ts !== undefined ? this.timestampProperty(ts, ds, view) : undefined;
+      const tp = ts === "created_time" || ts === "last_edited_time" ? this.timestampProperty(ts, ds, view) : undefined;
       if (tp !== undefined) sorts.push({ propertyID: tp, ascending: asc });
-      else { const p = this.propRef(ds, jstr(at(s, "property"))); if (p) sorts.push({ propertyID: p.id, ascending: asc }); }
+      else { const p = this.viewRef(ds, at(s, "property") ?? ts, "a sort"); if (p) sorts.push({ propertyID: p.id, ascending: asc }); }
     }
     if (sorts.length > 0) view.sorts = sorts;
+    const scope = jstr(at(cfg, "subtasks", "filter_scope"));
+    if (view.filter !== undefined && (scope === "parents" || scope === "subitems") && at(cfg, "subtasks", "display_mode") !== "disabled") {
+      this.differs.push(`the filter only applies to ${scope === "parents" ? "parent items" : "sub-items"} in Notion, here to every row, so other rows may show than in Notion`);
+    }
+    for (const d of new Set(this.differs)) this.builder.notes.push(`View “${name}”: ${d}.`);
     return view;
+  }
+
+  /** Spalte, die eine Ansicht nennt. Fehlt sie (gelöscht, oder eine Relation auf etwas nicht Geteiltes), steht es im Bericht. */
+  private viewRef(ds: string, ref: JSONValue | undefined, what: string): PropertySchema | undefined {
+    const id = jstr(ref), s = this.propRef(ds, id);
+    if (id !== undefined && s === undefined) this.differs.push(`the property for ${what} isn't in the database (deleted, or related to something that isn't shared)`);
+    return s;
   }
 
   private chart(cfg: JSONValue | undefined, ds: string): ChartConfig {
@@ -895,91 +1228,144 @@ class Mapper {
     const capt = jstr(at(cfg, "caption")); if (capt) c.caption = capt;
     const x = at(cfg, "x_axis");
     if (x !== undefined && x !== null) {
-      const xp = this.propRef(ds, jstr(at(x, "property_id")))?.id; if (xp !== undefined) c.xPropertyID = xp;
+      const xp = this.viewRef(ds, at(x, "property_id"), "its axis")?.id; if (xp !== undefined) c.xPropertyID = xp;
       const gb = jstr(at(x, "group_by"));
-      if (gb === "day" || gb === "week" || gb === "year") c.dateBucket = gb;
+      if (gb === "day" || gb === "week" || gb === "quarter" || gb === "year") c.dateBucket = gb;
     } else {
-      const xp = this.propRef(ds, jstr(at(cfg, "x_axis_property_id"))); if (xp) c.xPropertyID = xp.id;
+      const xp = this.viewRef(ds, at(cfg, "x_axis_property_id"), "its axis"); if (xp) c.xPropertyID = xp.id;
     }
     const agg = at(cfg, "y_axis") ?? at(cfg, "value");
     if (agg !== undefined && agg !== null) {
-      const yp = this.propRef(ds, jstr(at(agg, "property_id")))?.id;
-      if (yp !== undefined) c.yPropertyID = yp;
       const a = jstr(at(agg, "aggregator")) ?? "count";
-      c.aggregate = ["average", "count", "max", "median", "min", "sum"].includes(a) ? a : "count";
-      if (yp === undefined) c.aggregate = "count";
+      const known = ["average", "max", "median", "min", "sum"].includes(a);
+      const yp = known ? this.viewRef(ds, at(agg, "property_id"), "its values")?.id : undefined;
+      // Gezählt werden Zeilen: mit einer Wertspalte zählte Based nur die, in denen eine Zahl steht.
+      if (yp !== undefined) { c.yPropertyID = yp; c.aggregate = a; }
+      else if (!known && a !== "count") this.differs.push(`the chart shows “${a}” in Notion, here the number of rows`);
+    } else {
+      // Ein Diagramm ohne Berechnung zeigt je Zeile ihren Wert.
+      const yp = this.viewRef(ds, at(cfg, "y_axis_property_id"), "its values")?.id;
+      if (yp !== undefined) { c.yPropertyID = yp; c.aggregate = "sum"; }
     }
+    if (at(cfg, "stack_by", "property_id") !== undefined) this.differs.push("the chart is split into series in Notion, here it has one");
     const l = at(cfg, "show_data_labels"); if (typeof l === "boolean") c.showValues = l;
     if (at(cfg, "legend_position") === "off") c.showLegend = false;
     const s = jstr(at(cfg, "sort")); if (s !== undefined) c.sortByValue = s.startsWith("y_");
+    if (s === "x_descending" || s === "y_ascending") this.differs.push("the chart is sorted the other way round in Notion");
     return c;
   }
 
-  private timestampProperty(ts: string, ds: string, view: DatabaseView): string | undefined {
-    const type = ts === "created_time" ? "createdTime" : "lastEditedTime";
+  private timestampProperty(kind: StampKind, ds: string, view: DatabaseView): string {
+    const type = kind === "created_time" ? "createdTime" : "lastEditedTime";
     const hit = this.schemas.get(ds)?.find((x) => x.type === type);
-    if (hit) return hit.id;
-    const s: PropertySchema = { id: derivedID(ds, "prop", ts), name: type === "createdTime" ? "Created time" : "Last edited time", type };
-    this.schemas.set(ds, [...(this.schemas.get(ds) ?? []), s]);
-    view.properties = [...(view.properties ?? []), { id: s.id, visible: false }];
+    const s: PropertySchema = hit ?? { id: stampPropertyID(ds, kind), name: type === "createdTime" ? "Created time" : "Last edited time", type };
+    if (!hit) {
+      this.schemas.set(ds, [...(this.schemas.get(ds) ?? []), s]);
+      this.stampProperties.push({ databaseID: ds, property: s });
+    }
+    if (s.id === stampPropertyID(ds, kind) && !view.properties?.some((p) => p.id === s.id)) view.properties = [...(view.properties ?? []), { id: s.id, visible: false }];
     return s.id;
   }
 
-  private filterGroup(f: JSONValue, ds: string, view: DatabaseView): FilterGroup | undefined {
+  /**
+   * Was sich nicht übersetzen lässt, fällt weg – aber nie so, dass die Ansicht dadurch weniger zeigt: in einer
+   * „und“-Gruppe die einzelne Bedingung, in einer „oder“-Gruppe die ganze Gruppe.
+   */
+  private filterGroup(f: JSONValue, ds: string, view: DatabaseView): FilterGroup | "none" | "lost" {
     const and = at(f, "and"), or = at(f, "or");
     const items = Array.isArray(and) ? and : Array.isArray(or) ? or : undefined;
-    if (items) {
-      const comb = and !== undefined ? "and" : "or";
-      const out: FilterItem[] = [];
-      for (const i of items) {
-        if (at(i, "and") !== undefined || at(i, "or") !== undefined) {
-          const g = this.filterGroup(i, ds, view);
-          if (g && g.items.length > 0) out.push({ group: { _0: g } });
-        } else {
-          const c = this.condition(i, ds, view);
-          if (c) out.push({ condition: { _0: c } });
-        }
+    const combinator = items === undefined || items === and ? "and" : "or";
+    const before = this.lost;
+    const out: FilterItem[] = [];
+    let lost = false;
+    for (const i of items ?? [f]) {
+      if (items !== undefined && (at(i, "and") !== undefined || at(i, "or") !== undefined)) {
+        const g = this.filterGroup(i, ds, view);
+        if (g === "lost") lost = true;
+        else if (g !== "none") out.push({ group: { _0: g } });
+      } else {
+        const c = this.condition(i, ds, view);
+        if (c === "lost") { lost = true; this.lost++; }
+        else if (c !== "none") out.push(c);
       }
-      return { combinator: comb, items: out };
     }
-    const c = this.condition(f, ds, view);
-    return c ? { combinator: "and", items: [{ condition: { _0: c } }] } : undefined;
+    if (lost && combinator === "or") { this.lost = before + leafCount(f); return "lost"; }
+    if (out.length === 0) return lost ? "lost" : "none";
+    return { combinator, items: out };
   }
 
-  private condition(f: JSONValue, ds: string, view: DatabaseView): FilterCondition | undefined {
+  private condition(f: JSONValue, ds: string, view: DatabaseView): MappedFilter {
     let pid: string;
     let schema: PropertySchema | undefined;
     const ts = jstr(at(f, "timestamp"));
     if (ts !== undefined) {
+      if (ts !== "created_time" && ts !== "last_edited_time") { this.approximations++; return "lost"; }
       const p = this.timestampProperty(ts, ds, view);
-      if (p === undefined) return undefined;
       pid = p; schema = this.schemas.get(ds)?.find((x) => x.id === p);
     } else {
       const s = this.propRef(ds, jstr(at(f, "property")));
-      if (!s) { this.approximations++; return undefined; }
+      if (!s) { this.approximations++; return "lost"; }
       pid = s.id; schema = s;
     }
     const typeKey = Object.keys(jobj(f) ?? {}).find((k) => !["property", "timestamp", "type"].includes(k));
-    if (typeKey === undefined) return undefined;
+    if (typeKey === undefined) return "none";
     let body = at(f, typeKey);
     if (typeKey === "formula" || typeKey === "rollup") {
       const inner = Object.entries(jobj(body) ?? {})[0];
+      if (inner && ["any", "every", "none"].includes(inner[0])) return this.quantified(inner[0], inner[1], schema, view);
       if (inner) {
-        if (["any", "every", "none"].includes(inner[0])) this.approximations++;
         body = inner[1];
+        // Ob eine Formel ein Datum ergibt, sagt der Filter selbst – ihr Spaltentyp hier ist „Formel“ oder Text.
+        let kind = inner[0];
         const deeper = Object.entries(jobj(body) ?? {})[0];
-        if (deeper && jobj(deeper[1]) !== undefined && ["rich_text", "select", "multi_select", "number", "date", "checkbox", "status", "people"].includes(deeper[0])) body = deeper[1];
+        if (deeper && jobj(deeper[1]) !== undefined && ["rich_text", "select", "multi_select", "number", "date", "checkbox", "status", "people"].includes(deeper[0])) { body = deeper[1]; kind = deeper[0]; }
+        if (kind === "date" && schema !== undefined) schema = { ...schema, type: "date" };
       }
     }
     const first = Object.entries(jobj(body) ?? {})[0];
-    if (!first) return undefined;
+    if (!first) return "none";
     const [opKey, raw] = first;
+    // Eine nicht importierte Relation steht als Text da; eine Seiten-ID fände darin nichts.
+    if (typeKey === "relation" && schema?.type !== "relation" && opKey !== "is_empty" && opKey !== "is_not_empty") { this.approximations++; return "lost"; }
+    if (Array.isArray(raw) && raw.length === 0) return "none";
     let op: string;
     let value: FilterValue | undefined;
     const rel = (r: string): FilterValue => ({ relative: { _0: r } }) as FilterValue;
+    const make = (op: string, value: FilterValue | undefined, part = ""): FilterItem => {
+      const c: FilterCondition = { id: derivedID(view.id, "filter", pid, opKey + part, swiftJSONText(raw)), propertyID: pid, op };
+      if (value !== undefined) c.value = value;
+      return { condition: { _0: c } };
+    };
+    // Mitlaufende Grenzen: als „vorher oder im Zeitraum“ bleiben sie relativ, statt am Tag des Imports einzufrieren.
+    const widen = (item: FilterItem): FilterItem => { this.approximations++; this.widened++; return item; };
+    const either = (a: [string, string], b: [string, string]): FilterItem =>
+      ({ group: { _0: { combinator: "or", items: [make(a[0], rel(a[1]), ":a"), make(b[0], rel(b[1]), ":b")] } } });
+    const ahead = raw === "one_week_from_now" ? "nextWeek" : raw === "one_month_from_now" ? "nextMonth" : undefined;
+    const back = raw === "one_week_ago" ? "pastWeek" : raw === "one_month_ago" ? "pastMonth" : undefined;
+    if (schema !== undefined && ["date", "createdTime", "lastEditedTime"].includes(schema.type)) {
+      if (ahead !== undefined && (opKey === "on_or_before" || opKey === "before")) {
+        const item = either(["before", "today"], ["within", ahead]);
+        return opKey === "before" ? widen(item) : item;
+      }
+      if (back !== undefined && (opKey === "on_or_after" || opKey === "after")) {
+        const item = either(["after", "today"], ["within", back]);
+        return opKey === "after" ? widen(item) : item;
+      }
+      // Based kennt nur Zeiträume: „vor pastWeek“ endet genau an ihrem Anfang, „nach nextWeek“ beginnt genau hinter ihr.
+      // Wo der Rand nicht passt, gilt die nächstweitere Grenze.
+      const week = ahead === "nextWeek" || back === "pastWeek";
+      if (back !== undefined && opKey === "before") return make("before", rel(back));
+      if (back !== undefined && opKey === "on_or_before") return widen(make("before", rel(week ? "yesterday" : "pastWeek")));
+      if (ahead !== undefined && opKey === "after") return make("after", rel(ahead));
+      if (ahead !== undefined && opKey === "on_or_after") return widen(make("after", rel(week ? "tomorrow" : "nextWeek")));
+      if ((back ?? ahead) !== undefined && opKey === "equals") return widen(make("within", rel((back ?? ahead)!)));
+    }
+    // Based kennt keine Kalenderwoche als Filter: lieber einige Tage zu viel zeigen als kommende Einträge verstecken.
+    if (opKey === "this_week") return widen(either(["within", "pastWeek"], ["within", "nextWeek"]));
+    if (opKey === "this_month") return widen(either(["within", "pastMonth"], ["within", "nextMonth"]));
     switch (opKey) {
-      case "equals": op = "equals"; break;
-      case "does_not_equal": op = "notEquals"; break;
+      case "equals": case "group_equals": op = "equals"; break;
+      case "does_not_equal": case "group_does_not_equal": op = "notEquals"; break;
       case "contains": op = "contains"; break;
       case "does_not_contain": op = "notContains"; break;
       case "starts_with": op = "startsWith"; break;
@@ -1000,43 +1386,79 @@ class Mapper {
       case "next_week": op = "within"; value = rel("nextWeek"); break;
       case "next_month": op = "within"; value = rel("nextMonth"); break;
       case "next_year": op = "within"; value = rel("nextYear"); break;
-      case "this_week": op = "within"; value = rel("pastWeek"); this.approximations++; break;
-      case "this_month": op = "within"; value = rel("pastMonth"); this.approximations++; break;
-      default: this.approximations++; return undefined;
+      default: this.approximations++; return "lost";
     }
     if (op !== "isEmpty" && op !== "isNotEmpty" && value === undefined) {
-      value = this.filterValue(raw, schema);
-      if (value === undefined) return undefined;
+      value = this.filterValue(raw, schema, opKey.startsWith("group_"));
+      if (value === undefined) { this.approximations++; return "lost"; }
     }
-    const c: FilterCondition = { id: derivedID(view.id, "filter", pid, opKey, swiftJSONText(raw)), propertyID: pid, op };
-    if (value !== undefined) c.value = value;
-    return c;
+    return make(op, value);
   }
 
-  private filterValue(raw: JSONValue, schema: PropertySchema | undefined): FilterValue | undefined {
+  /**
+   * Rollup mit „mindestens eins / alle / keins“. Based vergleicht die Werte als einen Text und kennt keine Quantoren:
+   * „mindestens eins“ wird zu „enthält“ (zeigt eher mehr), leer/nicht leer ist genau, alles andere fällt weg.
+   */
+  private quantified(quantor: string, cond: JSONValue, schema: PropertySchema | undefined, view: DatabaseView): MappedFilter {
+    const [kind, test] = Object.entries(jobj(cond) ?? {})[0] ?? [];
+    const [op, raw] = Object.entries(jobj(test) ?? {})[0] ?? [];
+    if (kind === undefined || op === undefined || raw === undefined || schema === undefined) return "none";
+    const make = (o: string, value?: string): FilterItem => {
+      const c: FilterCondition = { id: derivedID(view.id, "filter", schema.id, quantor + ":" + op, swiftJSONText(raw)), propertyID: schema.id, op: o };
+      if (value !== undefined) c.value = { text: { _0: value } } as FilterValue;
+      return { condition: { _0: c } };
+    };
+    const list = schema.type === "text" || (schema.type === "rollup" && schema.rollup?.function === "showOriginal");
+    if (list && op === "is_not_empty" && quantor === "any") return make("isNotEmpty");
+    if (list && ((op === "is_not_empty" && quantor === "none") || (op === "is_empty" && quantor === "every"))) return make("isEmpty");
+    this.approximations++;
+    const user = kind === "people" && typeof raw === "string" ? this.snap.users.get(notionUUID(raw) ?? raw) : undefined;
+    const text = kind === "people" ? user : ["title", "rich_text", "select", "status", "multi_select", "url", "email", "phone_number"].includes(kind) && typeof raw === "string" ? raw : undefined;
+    if (!list || quantor !== "any" || !text || !["equals", "contains", "starts_with", "ends_with"].includes(op)) return "lost";
+    this.widened++;
+    return make("contains", text);
+  }
+
+  private filterValue(raw: JSONValue, schema: PropertySchema | undefined, group = false): FilterValue | undefined {
     const fv = (k: string, v: unknown) => ({ [k]: { _0: v } }) as FilterValue;
+    if (Array.isArray(raw)) {
+      // Mehrere Werte heißen in Notion „einer davon“ – genau so liest Based eine Optionsliste.
+      // Fehlt einer davon in Based („ich“, unbekannte Person), ginge mit ihm ein Teil der Zeilen verloren: dann keiner.
+      const all: string[] = [];
+      for (const x of raw) {
+        const one = (this.filterValue(x, schema, group) as { options?: { _0: string[] } } | undefined)?.options?._0;
+        if (one === undefined) return undefined;
+        all.push(...one);
+      }
+      return all.length > 0 ? fv("options", [...new Set(all)]) : undefined;
+    }
     if (typeof raw === "boolean") return fv("bool", raw);
     if (typeof raw === "number") return fv("number", raw);
     if (typeof raw !== "string") return undefined;
     const s = raw;
     if (!schema) return fv("text", s);
-    const nowSec = (Date.now() - SWIFT_REFERENCE_DATE_UNIX_MS) / 1000;
     switch (schema.type) {
       case "select": case "status": case "multiSelect":
-        return fv("options", [schema.options?.find((o) => o.name === s || o.id === s)?.id ?? s]);
+      {
+        const option = group ? undefined : schema.options?.find((o) => o.name === s || o.id === s)?.id;
+        // Statusfilter dürfen eine ganze Gruppe nennen („In progress“): alle ihre Optionen.
+        const members = option === undefined ? schema.statusGroups?.find((g) => g.name === s || g.id === s)?.optionIDs : undefined;
+        // Eine Option, die es hier nicht gibt, träfe auf nichts zu und leerte die Ansicht.
+        const ids = option !== undefined ? [option] : members;
+        return ids !== undefined && ids.length > 0 ? fv("options", [...ids]) : undefined;
+      }
       case "person": case "createdBy": case "lastEditedBy":
-        if (s === "me") return undefined;
-        return fv("options", [this.snap.users.get(notionUUID(s) ?? s) ?? s]);
+      {
+        const id = notionUUID(s);
+        const name = id === undefined ? (s === "me" ? undefined : s) : this.snap.users.get(id);
+        return name === undefined ? undefined : fv("options", [name]);
+      }
       case "relation": return fv("options", [notionUUID(s) ?? s]);
       case "date": case "createdTime": case "lastEditedTime":
         switch (s) {
           case "today": return fv("relative", "today");
           case "tomorrow": return fv("relative", "tomorrow");
           case "yesterday": return fv("relative", "yesterday");
-          case "one_week_ago": this.approximations++; return fv("date", nowSec - 7 * 86400);
-          case "one_week_from_now": this.approximations++; return fv("date", nowSec + 7 * 86400);
-          case "one_month_ago": { this.approximations++; const d = new Date(); d.setMonth(d.getMonth() - 1); return fv("date", (d.getTime() - SWIFT_REFERENCE_DATE_UNIX_MS) / 1000); }
-          case "one_month_from_now": { this.approximations++; const d = new Date(); d.setMonth(d.getMonth() + 1); return fv("date", (d.getTime() - SWIFT_REFERENCE_DATE_UNIX_MS) / 1000); }
           default: { const p = this.parseDate(s); return p ? fv("date", p.date) : undefined; }
         }
       case "number": case "uniqueID": { const n = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(s.trim()) && s.trim() === s ? Number(s) : NaN; return Number.isFinite(n) ? fv("number", n) : fv("text", s); }
@@ -1067,8 +1489,11 @@ class Mapper {
           switch (kind) {
             case "page": case "database": {
               const id = nid(at(men, kind, "id"));
-              if (id && this.importedIDs.has(id)) runs.push({ t: plain === "" ? this.pageTitle(id) : plain, m, mention: { page: { _0: id } } });
-              else {
+              if (id && this.known(id)) {
+                const href = this.opts.assumeImported === true ? jstr(at(r, "href")) : undefined;
+                if (href !== undefined) m.link = this.link(href);
+                runs.push({ t: plain === "" ? this.pageTitle(id) : plain, m, mention: { page: { _0: id } } });
+              } else {
                 const href = jstr(at(r, "href")) ?? (id ? "https://www.notion.so/" + id.replaceAll("-", "") : undefined);
                 if (href !== undefined) m.link = href;
                 runs.push({ t: plain === "" ? "Untitled" : plain, m });
@@ -1109,11 +1534,10 @@ class Mapper {
   }
 
   private link(href: string): string {
-    const isNotion = href.startsWith("/") || href.includes("notion.so/") || href.includes("notion.site/");
-    const id = isNotion ? notionIDInName(href) : undefined;
-    if (id && this.importedIDs.has(id)) return "based://page/" + id;
-    if (href.startsWith("/")) return "https://www.notion.so" + href;
-    return href;
+    const url = href.startsWith("/") ? "https://www.notion.so" + href : href;
+    if (this.opts.assumeImported === true) return url;
+    const id = notionPageLink(url);
+    return id !== undefined && this.importedIDs.has(id) ? "based://page/" + id + notionAnchor(url) : url;
   }
 
   // MARK: Symbole, Dateien, Personen, Daten
@@ -1130,7 +1554,7 @@ class Mapper {
         const local = this.snap.files.get(notionFileKey(url));
         if (local) {
           const ext = local.name.includes(".") ? local.name.slice(local.name.lastIndexOf(".") + 1) : "";
-          return { asset: this.builder.asset(notionFileKey(url), local.data, (jstr(at(j, "custom_emoji", "name")) ?? "emoji") + "." + ext) };
+          return { asset: this.fileAsset(notionFileKey(url), local, (jstr(at(j, "custom_emoji", "name")) ?? "emoji") + "." + ext) };
         }
         return { url };
       }
@@ -1145,13 +1569,18 @@ class Mapper {
     return m.asset ? { asset: { _0: m.asset } } : m.url !== undefined ? { url: { _0: m.url } } : undefined;
   }
 
+  /** Datei aus dem Snapshot, ohne eine ausgelagerte jetzt schon zu lesen. */
+  private fileAsset(key: string, f: NotionFile, name: string): AssetRef {
+    return f.lazy ? this.builder.assetLazy(key, f.lazy.size, f.lazy.load, name) : this.builder.asset(key, f.data ?? new Uint8Array(0), name);
+  }
+
   private media(j: JSONValue | undefined): { asset?: AssetRef; url?: string } {
     if (j === undefined) return {};
     const t = jstr(at(j, "type")) ?? "";
     const url = jstr(at(j, t, "url")) ?? jstr(at(j, "external", "url")) ?? jstr(at(j, "file", "url"));
     if (url === undefined) return {};
     const local = t !== "external" ? this.snap.files.get(notionFileKey(url)) : undefined;
-    if (local) return { asset: this.builder.asset(notionFileKey(url), local.data, jstr(at(j, "name")) ?? local.name) };
+    if (local) return { asset: this.fileAsset(notionFileKey(url), local, jstr(at(j, "name")) ?? local.name) };
     return { url };
   }
 
@@ -1191,7 +1620,12 @@ class Mapper {
   }
 
   private titleText(page: JSONValue): RichText {
-    for (const v of Object.values(jobj(at(page, "properties")) ?? {})) if (at(v, "type") === "title") return this.richText(at(v, "title"));
+    for (const v of Object.values(jobj(at(page, "properties")) ?? {})) {
+      if (at(v, "type") !== "title") continue;
+      const m = this.snap.propertyItems.get(nid(at(page, "id")) ?? ""), pid = jstr(at(v, "id")) ?? "";
+      const full = (m?.get(pid) ?? m?.get(pct(pid)))?.map((x) => at(x, "title") ?? x);
+      return this.richText(full ?? at(v, "title"));
+    }
     return this.richText(at(page, "title"));
   }
 }

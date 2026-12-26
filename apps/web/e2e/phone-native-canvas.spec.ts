@@ -242,7 +242,7 @@ test("Eine ganze Seite auf dem Board kann nur das Web zeigen: Dann zeigt es das 
   await expect.poll(async () => (await bars(page))?.screen).toBe("home");
   await page.evaluate((i) => { location.hash = "page-" + i; }, id);
   await expect(page.getByTestId("board")).toHaveAttribute("data-objects", "2");
-  // Das Board steht schon da, die Hülle erfährt es einen Moment später.
+  // Die Leisten folgen der Seite ein Bild später; bis dahin steht dort noch der Schirm davor.
   await expect.poll(async () => (await bars(page))?.screen).toBeUndefined();
 });
 

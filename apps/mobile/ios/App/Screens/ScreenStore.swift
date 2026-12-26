@@ -72,6 +72,8 @@ struct AskModel: Decodable, Equatable {
     struct Notice: Decodable, Equatable { let text: String; let button: String? }
     struct Block: Decodable, Equatable {
         let kind: String; let text: String?; let level: Int?; let mark: String?; let depth: Int?; let cells: [String]?; let head: Bool?
+        /// A picture: what it is loaded by, and where it lies if that is somewhere else.
+        let src: String?; let host: String?
     }
     let title: String; let placeholder: String; let ideas: [RowModel]; let about: About?; let suggest: [RowModel]
     let draft: Draft; let status: Status?; let steps: [RowModel]; let lines: [String]; let answer: [Block]
