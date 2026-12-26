@@ -40,7 +40,7 @@ export interface NativeForm {
   /** Wovon die Rede ist, groß über den Feldern. */
   lead?: { title: string; lines: string[]; tint?: string };
   sections: (Omit<PanelSection, "items"> & { items: (NativeItem | PanelItem)[] })[];
-  /** Auswahl mit Suchfeld (nativeMirror.ts); meldet `search`, mit seiner Kennung. */ search?: { id?: string; placeholder: string; value: string }; tabs?: { id: string; choices: NativeChoice[] };
+  /** Auswahl mit Suchfeld (nativeMirror.ts); meldet `search`, mit seiner Kennung. */ search?: { id?: string; placeholder: string; value: string }; tabs?: { id: string; choices: NativeChoice[]; free?: true };
   /** Knopf rechts oben; ohne ihn steht dort nichts. Links steht `close` (sonst „Cancel“ bzw. „Done“). */
   save?: { label: string; disabled?: true; /** Kommt mit `save` zurück: Gemeint ist der Knopf, der dastand. */ id?: string }; close?: string; /** Eine Seite tiefer: Links oben steht der Pfeil zurück, er meldet sich mit `press` und dieser Kennung. */ back?: string; busy?: true; error?: string;
   /** Beginnt auf halber Höhe. */ half?: true; /** Angefangenes: Wegwischen fragt erst nach. */ dirty?: true;

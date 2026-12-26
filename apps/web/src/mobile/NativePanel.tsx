@@ -7,7 +7,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Route } from "../shell/router.js";
 import type { NativeForm } from "./nativeForm.js";
-import { idOf, mirrorHandlers, nameOf, readMirror, type PanelItem, type PanelView, type Pressed } from "./nativeMirror.js";
+import { idOf, mirrorHandlers, nameOf, readMirror, type PanelItem, type PanelSection, type PanelView, type Pressed } from "./nativeMirror.js";
 import { nativeScreens, useNativePart } from "./nativeScreens.js";
 
 /** Bereiche, die hier entstehen. Die übrigen haben ihren eigenen Schirm oder bringen eine Seite mit Editor mit. */
@@ -16,7 +16,7 @@ const AREAS: ReadonlySet<Route["name"]> = new Set(["team", "agent", "project", "
 const OWN: ReadonlySet<Route["name"]> = new Set(["library", "notifications", "mail", "tasks", "home"]);
 /** Home hat seinen eigenen Schirm; hier entstehen nur die Tage und was man darin öffnet. */
 const HOME = ".home-agenda, .home-preview";
-const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label"];
+const SEEN = ["class", "hidden", "value", "disabled", "open", "data-state", "data-variant", "data-tone", "data-unread", "data-selected", "data-part", "data-active", "data-waiting", "placeholder", "required", "readonly", "aria-describedby", "aria-checked", "aria-selected", "aria-pressed", "aria-expanded", "aria-disabled", "aria-current", "aria-label"];
 
 /** Liest nach jeder Änderung neu, kurz gesammelt: Ein Bereich zeichnet oft in mehreren Schritten hintereinander. */
 function follow(root: Element, read: () => void) {
@@ -118,23 +118,23 @@ function openerOf(at: Element): string {
 function readSheet(at: Element, pressed: Pressed): NativeForm | undefined {
   const view = readMirror(at, pressed);
   // Ein Dialog, der noch sucht oder lädt, ist schon das Blatt: Sonst stünde bis zum ersten Treffer die Fassung des Webs da.
-  if (!view || !view.sections.length && !view.empty && !view.search && !view.loading) return undefined;
+  if (!view || !view.sections.length && !view.empty && !view.search && !view.tabs && !view.tools && !/^Loading/.test(view.detail ?? "")) return undefined;
   // Schließen und Speichern stehen oben im Blatt, wie überall in iOS.
   const main: PanelItem[] = [];
-  const sections = view.sections.map((s) => ({ ...s, items: s.items.filter((x) => {
+  const sections = [...(view.tools ? [{ id: "tools", items: view.tools }] : []), ...view.sections].map((s: PanelSection) => ({ ...s, items: s.items.filter((x) => {
     if (x.kind !== "button") return true;
     if (x.role === "primary") main.push(x);
     return x.role !== "primary" && !LEAVE.test(x.label);
   }) }));
   const save = main.at(-1);
   const heading = at.getAttribute("aria-label") ?? at.ownerDocument.getElementById(at.getAttribute("aria-labelledby") ?? "")?.textContent?.trim();
-  const title = view.title ?? (TOOL[heading ?? ""] ?? (heading || sections[0]?.title || openerOf(at)));
+  const title = view.title ?? (TOOL[heading ?? ""] ?? (heading || view.sections[0]?.title || openerOf(at)));
   if (sections[0]?.title === title) delete sections[0].title;
   const items = sections.flatMap((s) => s.items);
   return {
     id: idOf(at), title, ...(view.back ? { back: view.back } : {}), ...(items.length <= 6 && !items.some((x) => x.kind === "text" || x.kind === "blocks" || x.kind === "qr") ? { half: true as const } : {}), ...(view.detail ? { lead: { title, lines: [view.detail] } } : {}),
     sections: [...sections.filter((s) => s.items.length || s.note || s.fold), ...(main.length > 1 ? [{ id: "main", items: main.slice(0, -1) }] : []),
-      ...(view.empty ? [{ id: "empty", items: [{ kind: "words" as const, id: "empty", label: [view.empty.title, view.empty.text].filter(Boolean).join(". "), tone: "quiet" as const }, ...(view.empty.press ? [{ kind: "button" as const, id: view.empty.press, label: view.empty.button! }] : [])] }] : [])],
+      ...(view.empty ? [{ id: "empty", items: [{ kind: "words" as const, id: "empty", label: [view.empty.title, view.empty.text].filter(Boolean).join(". "), tone: "quiet" as const }, ...(view.empty.press ? [{ kind: "button" as const, id: view.empty.press, label: view.empty.button! }] : []), ...(view.empty.pressOther ? [{ kind: "button" as const, id: view.empty.pressOther, label: view.empty.other! }] : [])] }] : [])],
     ...(save && "label" in save ? { save: { id: save.id, label: save.label, ...("disabled" in save && save.disabled ? { disabled: true as const } : {}) } } : {}),
     ...(view.search ? { search: view.search } : {}), ...(view.tabs ? { tabs: view.tabs } : {}),
   };

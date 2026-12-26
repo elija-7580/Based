@@ -142,6 +142,7 @@ final class NativeInbox: NSObject, WKScriptMessageHandlerWithReply {
                 let result: Any
                 switch op {
                 case "pending":
+                    queue.sweep()
                     if let folder = CaptureQueue.watchFolder {
                         // A locked or damaged legacy folder must not block the shared inbox.
                         do {

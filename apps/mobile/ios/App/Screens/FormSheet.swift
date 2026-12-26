@@ -13,9 +13,10 @@ struct FormModel: Decodable, Equatable {
     struct Part: Decodable, Equatable, Identifiable {
         let id: String; let title: String?; let note: String?; let count: String?; let fold: String?; let open: Bool?; let items: [Item]
     }
-    struct Point: Decodable, Equatable, Identifiable { let label: String; let value: Double; var id: String { label } }
+    struct Point: Decodable, Equatable { let label: String; let value: Double }
     struct Search: Decodable, Equatable { let placeholder: String; let value: String; let id: String? }
-    struct Tabs: Decodable, Equatable { let id: String; let choices: [ChoiceModel] }
+    /// `free`: none of them may be open, and a second tap on the open one closes it.
+    struct Tabs: Decodable, Equatable { let id: String; let choices: [ChoiceModel]; let free: Bool? }
     struct Item: Decodable, Equatable, Identifiable {
         let id: String; let kind: String; let label: String; let symbol: String?; let detail: String?; let disabled: Bool?
         let value: String?; let placeholder: String?; let keys: String?; let long: Bool?; let focus: Bool?
@@ -56,8 +57,8 @@ struct FormSheet: View {
                     if let error = form.error {
                         Section { Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).listRowBackground(Palette.card) }
                     }
-                    if let search = form.search { ScreenSearch(store: store, part: .form, prompt: search.placeholder, field: search.id, starts: false).plainRow() }
-                    if let tabs = form.tabs { TabLine(tabs: tabs.choices) { store.act(.form, seat: form.id, "set", tabs.id, $0) }.plainRow() }
+                    if let search = form.search { ScreenSearch(store: store, part: .form, prompt: search.placeholder, field: search.id, value: search.value, starts: false).disabled(form.busy == true).plainRow() }
+                    if let tabs = form.tabs { TabLine(tabs: tabs.choices, free: tabs.free == true) { store.act(.form, seat: form.id, "set", tabs.id, $0) }.disabled(form.busy == true).plainRow() }
                     ForEach(form.sections) { FormSection(store: store, model: $0, focus: $focus, busy: form.busy == true) { press($0, in: form.id) } }
                 }
                 .screenList()
@@ -66,6 +67,7 @@ struct FormSheet: View {
                 .contentMargins(.top, 8, for: .scrollContent)
                 .scrollDismissesKeyboard(.interactively)
                 .modifier(FirmHead())
+                .modifier(KeepsFocus(focus: focus))
                 .navigationTitle(form.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { buttons(form) }
@@ -124,7 +126,7 @@ struct FormSheet: View {
         guard let first = form.sections.flatMap(\.items).first(where: { $0.focus == true && $0.value?.isEmpty != false }) else { return }
         try? await Task.sleep(for: .milliseconds(450))
         // Whoever was quicker has chosen a field already.
-        if !Task.isCancelled, focus == nil { focus = first.id }
+        if !Task.isCancelled, focus == nil, !Typing.busy { focus = first.id }
     }
 
     /// The keyboard goes at once, also from the fields of UIKit, so that a word still being composed is told before what follows.
@@ -465,7 +467,8 @@ private struct FormCode: UIViewRepresentable {
         if item.focus == true, view.text.isEmpty {
             Task { @MainActor [weak view] in
                 try? await Task.sleep(for: .milliseconds(450))
-                _ = view?.becomeFirstResponder()
+                // Whoever was quicker has chosen a field already.
+                if !Typing.busy { _ = view?.becomeFirstResponder() }
             }
         }
         return view
@@ -560,6 +563,14 @@ private extension View {
 @MainActor private enum Typing {
     fileprivate static weak var field: UIResponder?
 
+    /// Some field has the keyboard, whether SwiftUI knows it or UIKit.
+    static var busy: Bool {
+        field = nil
+        UIApplication.shared.sendAction(#selector(UIResponder.basedTellField(_:)), to: nil, from: nil, for: nil)
+        // The page behind the sheet takes text as well, and is no field.
+        return field is UITextField || field is UITextView
+    }
+
     /// Nothing when `here` is false: another field has the hand, or none.
     static func text(_ here: Bool) -> String? {
         guard here else { return nil }
@@ -624,7 +635,14 @@ private struct FormText: View {
             }
             .padding(.vertical, 2)
             .takesFocus(focus, item.id)
-        } else { field.takesFocus(focus, item.id) }
+        } else {
+            // The placeholder says the name. What the field asks for stands below it all the same.
+            VStack(alignment: .leading, spacing: 4) {
+                field
+                if let detail = item.detail { Text(detail).font(.footnote).foregroundStyle(Palette.quiet) }
+            }
+            .takesFocus(focus, item.id)
+        }
     }
 
     /// Tells the workspace and says what it now knows.
@@ -692,6 +710,11 @@ struct TimeField: View {
     }
 
     var body: some View {
+        // Nine o'clock on the wheel would look as if it were chosen.
+        if value?.isEmpty == true { EmptyDay(label: label, text: "Choose a time") { tell("09:00") } } else { wheel }
+    }
+
+    private var wheel: some View {
         Answer(value: date) { new in
             let minutes = Int(new.timeIntervalSince1970 / 60) % 1440
             tell(String(format: "%02d:%02d", minutes / 60, minutes % 60))
@@ -700,6 +723,19 @@ struct TimeField: View {
                 .datePickerStyle(.compact).tint(Palette.action)
                 .environment(\.timeZone, .gmt).environment(\.calendar, DayNumber.calendar).environment(\.locale, Locale(identifier: "en_GB"))
         }
+    }
+}
+
+/// No day or time yet: a row that says so. The first tap takes the nearest one, the wheel stands there after that.
+private struct EmptyDay: View {
+    let label: String
+    let text: String
+    let choose: () -> Void
+    var body: some View {
+        Button { Haptics.shared.play(.selection); choose() } label: {
+            LabeledContent(label) { Text(text) }.contentShape(Rectangle())
+        }
+        .tint(.primary)
     }
 }
 
@@ -738,11 +774,9 @@ struct DayField: View {
     }
 
     var body: some View {
-        if let none, value?.isEmpty != false {
-            Button { Haptics.shared.play(.selection); tell((min ?? Self.today) + (time.map { " " + $0 } ?? "")) } label: {
-                LabeledContent(label) { Text(none) }.contentShape(Rectangle())
-            }
-            .tint(.primary)
+        // Today on the wheel would look as if it were chosen, also where a day has to be named.
+        if value?.isEmpty != false {
+            EmptyDay(label: label, text: none ?? "Choose a day") { tell(Swift.max(min ?? "", Self.today) + (time.map { " " + $0 } ?? "")) }
         } else {
             HStack(spacing: 4) {
                 Answer(value: Self.read(value ?? "", time) ?? .now) { tell(Self.write($0, time != nil)) } content: { date in
@@ -753,11 +787,17 @@ struct DayField: View {
                         } else {
                             // The day and the time each on their own: together iOS measures them too narrow outside a list
                             // and cuts the day off ("26/12/20…").
-                            HStack(spacing: 8) {
-                                Text(label).accessibilityHidden(true)
-                                Spacer(minLength: 0)
-                                DatePicker(label, selection: date, in: from..., displayedComponents: .date).labelsHidden()
-                                if time != nil { DatePicker("\(label), time", selection: date, in: from..., displayedComponents: .hourAndMinute).labelsHidden() }
+                            // Where the name does not fit beside them it stands above: "Starts" broke into "Star/ts".
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 8) {
+                                    Text(label).lineLimit(1).accessibilityHidden(true)
+                                    Spacer(minLength: 0)
+                                    wheels(date, from)
+                                }
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(label).fixedSize(horizontal: false, vertical: true).accessibilityHidden(true)
+                                    HStack(spacing: 8) { wheels(date, from); Spacer(minLength: 0) }
+                                }
                             }
                         }
                     }
@@ -772,6 +812,11 @@ struct DayField: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder private func wheels(_ date: Binding<Date>, _ from: Date) -> some View {
+        DatePicker(label, selection: date, in: from..., displayedComponents: .date).labelsHidden()
+        if time != nil { DatePicker("\(label), time", selection: date, in: from..., displayedComponents: .hourAndMinute).labelsHidden() }
     }
 }
 
@@ -809,6 +854,8 @@ private struct FindPage: View {
     let item: FormModel.Item
     @State private var words = ""
     @State private var found: [ChoiceModel]?
+    /// The search itself went wrong, which is something else than no result.
+    @State private var failed = false
     @State private var asked = 0
     @Environment(\.dismiss) private var dismiss
 
@@ -824,7 +871,9 @@ private struct FindPage: View {
                 }
                 .tint(.primary).listRowBackground(Palette.card).accessibilityAddTraits(choice.on == true ? .isSelected : [])
             }
-            if found?.isEmpty == true { ContentUnavailableView.search(text: words).listRowBackground(Color.clear).listRowSeparator(.hidden) }
+            if failed {
+                EmptyScreen(model: EmptyModel(title: "Search didn’t work", text: "Your entry is unchanged.", symbol: nil, button: "Try again"), symbol: "magnifyingglass") { find() }
+            } else if found?.isEmpty == true { ContentUnavailableView.search(text: words).listRowBackground(Color.clear).listRowSeparator(.hidden) }
         }
         .screenList()
         .navigationTitle(item.label).navigationBarTitleDisplayMode(.inline)
@@ -837,7 +886,9 @@ private struct FindPage: View {
         asked += 1
         let now = asked
         store.call(part.rawValue, "find", [item.id, words], seat: seat) { value in
-            if now == asked { found = BarsController.decode([ChoiceModel].self, value) ?? [] }
+            guard now == asked else { return }
+            found = BarsController.decode([ChoiceModel].self, value)
+            failed = found == nil
         }
     }
 }
@@ -856,5 +907,23 @@ struct ShareSheet: UIViewControllerRepresentable {
 private struct FirmHead: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26, *) { content.scrollEdgeEffectStyle(.hard, for: .top) } else { content }
+    }
+}
+
+/// Larger or smaller text moves every row while the hand writes: its field comes back into sight above the keyboard.
+struct KeepsFocus: ViewModifier {
+    let focus: String?
+    @Environment(\.dynamicTypeSize) private var type
+    func body(content: Content) -> some View {
+        ScrollViewReader { reader in
+            content.onChange(of: type) {
+                guard let focus else { return }
+                Task { @MainActor in
+                    // The rows and the keyboard take their new height first.
+                    try? await Task.sleep(for: .milliseconds(350))
+                    withAnimation(.snappy) { reader.scrollTo(focus, anchor: .center) }
+                }
+            }
+        }
     }
 }

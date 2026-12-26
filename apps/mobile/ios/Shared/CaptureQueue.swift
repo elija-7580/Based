@@ -5,7 +5,7 @@ import Foundation
 struct Capture: Codable, Equatable {
     enum Source: String, Codable { case share, watch }
     let id: UUID
-    let at: Int64  // milliseconds, matching the web inbox
+    var at: Int64  // milliseconds, matching the web inbox
     let source: Source
     let mime: String
     let name: String
@@ -30,7 +30,7 @@ struct Capture: Codable, Equatable {
 }
 
 enum CaptureError: LocalizedError {
-    case unavailable, unsupported, missing, tooLarge, tooManyPixels
+    case unavailable, unsupported, missing, tooLarge, tooManyPixels, tooMany
     var errorDescription: String? {
         switch self {
         case .unavailable: return "Based cannot access its shared inbox. Open the Based app and try again."
@@ -38,6 +38,7 @@ enum CaptureError: LocalizedError {
         case .missing: return "This item is no longer available."
         case .tooLarge: return "This file is larger than 32 MB. Choose a smaller attachment."
         case .tooManyPixels: return "This picture is too large to save from here. Choose a smaller one."
+        case .tooMany: return "Up to \(CaptureQueue.maxItems) items can be saved at once. Select fewer."
         }
     }
 }
@@ -46,6 +47,7 @@ enum CaptureError: LocalizedError {
 /// Only UUIDs address files. Provider-supplied names never become paths in the app group.
 struct CaptureQueue {
     static let maxBytes = 32 * 1024 * 1024
+    static let maxItems = 8
     let directory: URL
     private let fs = FileManager.default
 
@@ -79,6 +81,7 @@ struct CaptureQueue {
         private let staging: URL
         private let target: URL
         private var count = 0
+        private var last: Int64?
 
         init(in queue: CaptureQueue) throws {
             let id = UUID().uuidString
@@ -89,7 +92,10 @@ struct CaptureQueue {
 
         deinit { try? FileManager.default.removeItem(at: staging) }
 
-        func append(_ capture: Capture, data: Data) throws {
+        /// Entries of one batch stay in this order, also when several are made within the same millisecond.
+        func append(_ given: Capture, data: Data) throws {
+            var capture = given
+            if let last, (0...Int64(CaptureQueue.maxItems)).contains(last - capture.at) { capture.at = last + 1 }
             guard !data.isEmpty else { throw CaptureError.unsupported }
             guard data.count <= CaptureQueue.maxBytes else { throw CaptureError.tooLarge }
             let base = staging.appendingPathComponent(capture.id.uuidString)
@@ -100,6 +106,7 @@ struct CaptureQueue {
             #endif
             try data.write(to: base.appendingPathExtension("bin"), options: options)
             try JSONEncoder().encode(capture).write(to: base.appendingPathExtension("json"), options: options)
+            last = capture.at
             count += 1
         }
 
@@ -112,6 +119,18 @@ struct CaptureQueue {
     private func batches() throws -> [URL] {
         try fs.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)
             .filter { UUID(uuidString: $0.lastPathComponent) != nil }
+    }
+
+    /// Takes away what a writer left behind that iOS ended halfway. Such a folder is hidden and never becomes visible.
+    /// Nobody writes to one for a day.
+    func sweep(before: Date = Date(timeIntervalSinceNow: -86_400)) {
+        let all = (try? fs.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey], options: [])) ?? []
+        for folder in all {
+            let name = folder.lastPathComponent
+            guard name.hasPrefix("."), UUID(uuidString: String(name.dropFirst())) != nil,
+                  let changed = try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, changed < before else { continue }
+            try? fs.removeItem(at: folder)
+        }
     }
 
     func pending() throws -> [Capture] {

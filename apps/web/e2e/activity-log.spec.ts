@@ -7,6 +7,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { act, openShell, part } from "./native-shell.js";
 
 // Protokoll (24.12.2026) gegen einen echten TS-Server: Settings → Sync & server → „Activity log“. Einträge lesen,
 // filtern, ältere nachladen, als CSV und JSON holen; dazu leer, abgelehnt, älterer Server und Server nicht erreichbar.
@@ -160,4 +161,36 @@ test("Protokoll: lesen, filtern, ältere laden, exportieren, und was sonst sein 
   await answer("real");
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(list).toContainText("Exported this log as JSON");
+});
+
+test.describe("in der iPhone-App", () => {
+  test.use({ viewport: { width: 402, height: 874 }, hasTouch: true });
+
+  test("Überschrift, Erklärung und jeder Eintrag stehen einmal da", async ({ page }) => {
+    test.setTimeout(90_000);
+    interface Item { id: string; kind: string; label: string; value?: string; filled?: true; row?: { detail?: string } }
+    const items = async () => (((await part(page, "panel"))?.sections ?? []) as unknown as { items: Item[] }[]).flatMap((s) => s.items);
+    const item = async (label: string) => { await expect.poll(async () => (await items()).some((x) => x.label === label), { message: label, timeout: 20_000 }).toBe(true); return (await items()).find((x) => x.label === label)!; };
+    // Zweimal derselbe Vorgang in derselben Minute: zwei Einträge, nicht einer doppelt.
+    for (let i = 0; i < 2; i++) await api("/devices", { name: "Same name" });
+    // Allein gestartet hat der Server noch keins.
+    await api("/account/v1/setup", { login: LOGIN, password: PASSWORD });
+    await openShell(page);
+    await page.evaluate(() => { location.hash = "prefs-sync"; });
+    await act(page, "panel", "set", (await item("Server URL")).id, serverURL);
+    // Kennt der Server ein Konto, steht dort erst die Anmeldung.
+    await act(page, "panel", "press", (await item("Use a code or token")).id);
+    await act(page, "panel", "set", (await item("Token")).id, TOKEN);
+    await expect.poll(async () => (await item("Token")).filled).toBe(true);
+    await act(page, "panel", "press", (await item("Connect")).id);
+    await act(page, "panel", "tap", (await item("Activity log")).id);
+    await item("What happened on this server");
+    await expect.poll(async () => (await items()).filter((x) => /Same name/.test(x.label)).length).toBe(2);
+    const view = (await part(page, "panel"))!, all = await items();
+    expect(view.title).toBe("Activity log");
+    expect(view.sections!.filter((s) => s.title === "Activity log")).toHaveLength(0);
+    expect(JSON.stringify(view).split("Pages appear by name only")).toHaveLength(2);
+    expect(all.filter((x) => x.label === "What happened on this server")).toHaveLength(1);
+    expect(new Set(all.map((x) => x.id)).size).toBe(all.length);
+  });
 });

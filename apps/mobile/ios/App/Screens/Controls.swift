@@ -151,11 +151,15 @@ struct ScreenSearch: View {
     let prompt: String
     /// Which search field of the workspace this one stands for, where there may be several.
     var field: String?
+    /// What the workspace searches for right now. Without it the field begins empty and hears nothing back.
+    var value: String?
     /// Takes the keyboard as soon as it stands there.
     var starts = true
     var typed: (String) -> Void = { _ in }
     @Environment(\.seat) private var seat
     @State private var words = ""
+    /// What went out and has not come back yet.
+    @State private var told: [String] = []
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -165,8 +169,26 @@ struct ScreenSearch: View {
                 .accessibilityIdentifier("\(part.rawValue)-words")
         }
         .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
-        .onAppear { focused = starts }
+        .onAppear {
+            if words.isEmpty, told.isEmpty, let value { words = value }
+            focused = starts
+        }
+        .onChange(of: value) { _, new in
+            guard let new else { return }
+            // An answer to a letter of the hand, or news: the list was filtered or cleared elsewhere.
+            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1) } else if new != words { told = []; words = new }
+        }
+        // Answers may come together as one. Whoever has paused has heard them all.
+        .task(id: told) {
+            guard !told.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled, value == words { told = [] }
+        }
         .onChange(of: words) {
+            if let value {
+                guard words != told.last ?? value else { return }
+                told.append(words)
+            }
             typed(words)
             if let field { store.act(part, seat: seat, "search", words, field) } else { store.act(part, seat: seat, "search", words) }
         }

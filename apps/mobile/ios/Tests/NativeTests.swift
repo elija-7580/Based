@@ -40,6 +40,18 @@ struct NativeTests {
         check(try queue.read(image.id) == Data([0, 1, 2, 3]), "Binary share is unchanged")
         check(Capture.text(Data([0x41, 0x00, 0x42, 0x00])) == "AB" && Capture.text(Data([0x41, 0x00, 0x42, 0x00]), wide: true) == "AB"
             && Capture.text(Data([0xFF, 0xFE, 0x41, 0x00])) == "A" && Capture.text(Data("Grüße".utf8)) == "Grüße", "Shared text has no zero bytes")
+        // Three notes of the same moment, and a writer that ended halfway.
+        let steps = try CaptureQueue(directory: root.appendingPathComponent("order"))
+        let three = try CaptureQueue.Batch(in: steps)
+        for name in ["A", "B", "C"] { try three.append(Capture(at: start, source: .share, mime: "text/plain", name: name), data: Data(name.utf8)) }
+        try three.commit()
+        check(try steps.pending().map(\.name) == ["A", "B", "C"], "Notes of the same moment keep their order")
+        let orphan = steps.directory.appendingPathComponent("." + UUID().uuidString, isDirectory: true)
+        try fs.createDirectory(at: orphan, withIntermediateDirectories: false)
+        steps.sweep()
+        check(fs.fileExists(atPath: orphan.path), "A writer at work keeps its folder")
+        steps.sweep(before: Date(timeIntervalSinceNow: 60))
+        check(try !fs.fileExists(atPath: orphan.path) && steps.pending().count == 3, "A folder left behind is cleared away, nothing else")
         let huge = root.appendingPathComponent("huge.txt")
         fs.createFile(atPath: huge.path, contents: nil)
         let grown = try FileHandle(forWritingTo: huge)

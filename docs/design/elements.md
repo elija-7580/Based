@@ -490,6 +490,8 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
   der Chat antwortet, darunter „Accounts“ mit den verbundenen und „Add an account“ mit den übrigen Anbietern, je eine Zeile mit Logo; alles
   Weitere steht im Blatt der Zeile.
 - **Versionsverlauf** (`NativeHistory`): Versionen als Liste je Tag, dann was dastand, dann „Restore“ mit der Rückfrage von iOS.
+- Ein Pflichttag ohne Wert sagt „Choose a day“, eine leere Uhrzeit „Choose a time“; nie steht dort heute, als wäre es gewählt. Passt der Name nicht neben Tag und Uhrzeit, steht er darüber.
+- Unter mehreren Zeilen trägt die gewählte (`aria-checked`) ein Häkchen am Ende. Was gesperrt ist, steht in keiner Auswahl.
 - Geprüft: `e2e/phone-panel.spec.ts`, `e2e/phone-sheets.spec.ts`, `e2e/phone-row.spec.ts`.
 - **Projects:** je Projekt eine eigene Karte. Oben Ring (`PartRing`, wie `ProgressCircle`), Name fett, Ziel, rechts „3 of 7 done“ oder blau „Needs you“; darunter der nächste Schritt. Der Stand steht nur einmal auf der Karte. Der Filter liegt im Menü neben dem Titel, Chat und Ändern beim Gedrückthalten.
 - **Eigenschaften** (`BasedPropertyRow`): Name links, Wert rechts, in einer Zeile. Menüs öffnen ihr Menü, ein Text wird an seiner Stelle zum Feld, und die Tastatur ist gleich da.

@@ -26,7 +26,7 @@ export type PanelItem = NativeItem
   /** Öffnet ein Menü von iOS, `value` ist, was gerade gilt. */ | { kind: "menu"; id: string; label: string; value?: string; detail?: string; items: SystemMenuItem[]; disabled?: true };
 export interface PanelSection { id: string; title?: string; note?: string; count?: string; /** Lässt sich auf- und zuklappen: Kennung des Knopfs dafür. */ fold?: string; open?: boolean; items: PanelItem[] }
 export interface PanelView {
-  /** Es wird noch geladen. */ loading?: true; /** Knopf eine Seite zurück, innerhalb des Blatts. */ back?: string; title?: string; detail?: string; tabs?: { id: string; choices: NativeChoice[] }; search?: { id: string; placeholder: string; value: string }; /** Was die Ansicht ändert (Filter, Sortierung), im Menü neben dem Titel. */ tools?: PanelItem[];
+  /** Es wird noch geladen. */ loading?: true; /** Knopf eine Seite zurück, innerhalb des Blatts. */ back?: string; title?: string; detail?: string; tabs?: { id: string; choices: NativeChoice[]; /** Es darf keiner gelten, und ein zweiter Tipp auf den offenen schließt ihn (die Tage der Agenda). */ free?: true }; search?: { id: string; placeholder: string; value: string }; /** Was die Ansicht ändert (Filter, Sortierung), im Menü neben dem Titel. */ tools?: PanelItem[];
   sections: PanelSection[]; empty?: { title: string; text: string; symbol?: string; button?: string; press?: string; /** Der zweite Weg, wenn es einen gibt. */ other?: string; pressOther?: string };
 }
 
@@ -43,6 +43,8 @@ let count = 0;
 export const idOf = (el: Element) => { let id = ids.get(el); if (!id) ids.set(el, id = "m" + ++count); return id; };
 const drawn = (el: Element) => el.getClientRects().length > 0;
 const off = (el: Element) => (el as HTMLButtonElement).disabled || el.getAttribute("aria-disabled") === "true";
+const locked = (o: HTMLOptionElement) => o.disabled || o.parentElement instanceof HTMLOptGroupElement && o.parentElement.disabled;
+const chosen = (x: Element) => x.getAttribute("aria-checked") === "true" || x.getAttribute("aria-selected") === "true";
 /** Was `readMirror` gerade auslässt, weil es für sich gezeigt wird: auch dann, wenn es in einer Zeile liegt (Astra Pro F019, F027). */
 let aside = "";
 const skip = () => (aside ? SKIP + ", " + aside : SKIP);
@@ -50,19 +52,23 @@ const skipped = (el: Element) => el.matches(skip()) || !drawn(el) && getComputed
 /** Ein Punkt am Rand trennte am Desktop vom Nachbarn; allein in einer Zeile trennt er nichts. */
 const tidy = (text: string) => text.replace(/\s+/g, " ").replace(/^ ?· | · ?$/g, "").trim();
 
-/** Text eines Elements ohne das, was nur am Desktop zählt (Tasten) oder nicht vorgelesen wird. */
-function wordsOf(el: Element): string {
+/** Was in einem Feld steht oder zur Wahl steht, sagt das Feld selbst: Es gehört in keinen Satz daneben. */
+const FIELD = "select, textarea, input";
+/** Text eines Elements ohne das, was nur am Desktop zählt (Tasten) oder nicht vorgelesen wird, und ohne `leave`. */
+function wordsOf(el: Element, leave = FIELD): string {
   let out = "";
   for (const node of el.childNodes) {
     if (node.nodeType === Node.TEXT_NODE) out += node.nodeValue ?? "";
-    else if (node instanceof Element && !node.matches(skip())) out += node.tagName === "BR" ? "\n" : wordsOf(node);
+    else if (node instanceof Element && !node.matches(skip()) && !node.matches(leave)) out += node.tagName === "BR" ? "\n" : wordsOf(node, leave);
   }
   return out;
 }
 /** Name eines Felds. „Required“ dahinter sagt in iOS der Knopf oben: Er geht erst, wenn alles Nötige dasteht. */
 function labelWords(el: Element): string {
   const mark = [...el.children].find((x) => x.firstElementChild?.matches("[aria-hidden=true]") && /^\s*∙/.test(x.textContent ?? ""));
-  return tidy(mark ? wordsOf(el).slice(0, -wordsOf(mark).length) : wordsOf(el));
+  // Um ein Feld gelegt, umfasst sie auch den Knopf daneben („Integration token“, nicht „Integration token Check“).
+  const said = wordsOf(el, CONTROL);
+  return tidy(mark ? said.slice(0, -wordsOf(mark, CONTROL).length) : said);
 }
 const inline = (el: Element) => /^(inline|contents)$/.test(getComputedStyle(el).display);
 /** Die Texte eines Elements, so getrennt, wie sie gezeichnet stehen: was in einer Zeile fließt, bleibt ein Stück. */
@@ -74,7 +80,15 @@ function textsOf(el: Element, except: ReadonlySet<Element> = new Set()): string[
   const own = tidy([...el.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.nodeValue).join(" "));
   return [...(own ? [own] : []), ...kids.flatMap((x) => textsOf(x, except))];
 }
-export const nameOf = (el: Element) => { const seen = tidy(wordsOf(el)), label = el.getAttribute("aria-label"); return seen || label || tidy(el.textContent ?? ""); };
+const KEYS = "kbd, .keycaps, .based-button-keys";
+/** Was sonst nur vorgelesen wird. Eine Taste ist kein Name: Am iPhone gibt es sie nicht. */
+function hiddenWords(el: Element): string {
+  if (!el.querySelector(KEYS)) return tidy(el.textContent ?? "");
+  const copy = el.cloneNode(true) as Element;
+  for (const x of copy.querySelectorAll(KEYS)) x.remove();
+  return tidy(copy.textContent ?? "");
+}
+export const nameOf = (el: Element) => tidy(wordsOf(el)) || el.getAttribute("aria-label") || hiddenWords(el) || el.getAttribute("title") || "";
 /** Angaben mit „·“ dazwischen. Nach einem ganzen Satz steht keiner: Dort begann sonst eine Zeile mit dem Punkt. */
 const joined = (texts: string[]) => texts.reduce((all, x) => all + (/[.!?…]$/.test(all) ? " " : " · ") + x);
 /** Der volle Name, wo der kurze allein nichts sagt („Connect“ in einer Liste von Diensten). */
@@ -164,8 +178,10 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     put({ kind: "words", id: idOf(el), label: text, ...(el.closest("[role=alert]") || el.matches(".routine-error") ? { tone: "danger" as const } : quiet ? { tone: "quiet" as const } : {}) }, el);
   };
 
-  const choices = (el: Element): NativeChoice[] => [...el.querySelectorAll<HTMLElement>("[role=radio], [role=tab]")].filter((x) => drawn(x) || x.matches("[role=tab]")).map((x) => ({
-    id: id(x), label: tidy(wordsOf(x.querySelector("strong") ?? x)) || x.getAttribute("aria-label") || "", ...(x.getAttribute("aria-checked") === "true" || x.getAttribute("aria-selected") === "true" ? { on: true } : {}) }));
+  /** Was gesperrt ist, steht nicht zur Wahl; gilt es gerade, bleibt es als Stand stehen. */
+  const options = (el: HTMLSelectElement) => [...el.options].filter((o) => o.selected || !locked(o));
+  const choices = (el: Element): NativeChoice[] => [...el.querySelectorAll<HTMLElement>("[role=radio], [role=tab]")].filter((x) => (drawn(x) || x.matches("[role=tab]")) && (!off(x) || off(el) || chosen(x))).map((x) => ({
+    id: id(x), label: tidy(wordsOf(x.querySelector("strong") ?? x)) || x.getAttribute("aria-label") || "", ...(chosen(x) ? { on: true } : {}) }));
   const oneOf = (el: Element, label: string, said?: string): PanelItem => {
     // Was zu einer Antwort unter ihrem Namen steht, gilt für die gewählte.
     const under = el.querySelector("[role=radio][aria-checked=true] strong ~ *"), detail = said ?? (under ? tidy(wordsOf(under)) : undefined);
@@ -179,14 +195,17 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
   const hintOf = (el: Element) => tidy((el.getAttribute("aria-describedby") ?? "").split(" ").map((x) => x && el.ownerDocument.getElementById(x)).filter((x): x is HTMLElement => !!x && !x.matches("[role=tooltip]")).map((x) => wordsOf(x)).filter((x) => !/^\s*\d+\s*\/\s*[\d.,]+\s*$/.test(x)).join(" "));
   const field = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, given = "", under?: string): PanelItem | undefined => {
     const label = given || labelOf(el), hint = under || hintOf(el), base = { id: id(el), label, ...(hint ? { detail: hint } : {}), ...(off(el) ? { disabled: true as const } : {}) };
-    if (el instanceof HTMLSelectElement && el.multiple) return { ...base, kind: "chips", choices: [...el.options].map((o) => ({ id: o.value, label: o.label, ...(o.selected ? { on: true } : {}) })) };
-    if (el instanceof HTMLSelectElement) return { ...base, kind: "pick", value: el.value, choices: [...el.options].map((o) => ({ id: o.value, label: o.label })) };
+    if (el instanceof HTMLSelectElement && el.multiple) return { ...base, kind: "chips", choices: options(el).map((o) => ({ id: o.value, label: o.label, ...(o.selected ? { on: true } : {}) })) };
+    if (el instanceof HTMLSelectElement) return { ...base, kind: "pick", value: el.value, choices: options(el).map((o) => ({ id: o.value, label: o.label })) };
     // Nur zu lesen, aber zu markieren und zu kopieren: kein Feld, in das man vergeblich tippt.
     if (el.readOnly && (el instanceof HTMLTextAreaElement || !/^(checkbox|date|datetime-local|file|password)$/.test(el.type))) return { ...base, kind: "info", value: el.value };
     if (el instanceof HTMLTextAreaElement) return { ...base, kind: "text", long: true, ...named(el, label), value: el.value, placeholder: el.placeholder || label };
     if (el.type === "file") return undefined;
     if (el.type === "checkbox") return { ...base, kind: "toggle", on: el.checked };
-    if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.required ? {} : { none: "No date" }) }; }
+    // Die Felder von @based/ui sind Textfelder mit Kalender (data-field). In iOS sind es die Räder des Systems, nicht „YYYY-MM-DD“ zum Tippen.
+    if (el.type === "time" || el.dataset["field"] === "time") return { ...base, kind: "time", value: el.value };
+    if (el.dataset["field"] === "date") return { ...base, kind: "date", value: el.value };
+    if (el.type === "date" || el.type === "datetime-local") { const [day = "", time] = el.value.split("T"); return { ...base, kind: "date", value: day, ...(el.type === "date" ? {} : { time: time ?? "09:00" }), ...(el.min ? { min: el.min.split("T")[0]! } : {}), ...(el.required ? {} : { none: "No date" }) }; }
     const keys = el.type === "password" ? "secret" as const : el.type === "url" || el.inputMode === "url" ? "url" as const : el.type === "email" ? "email" as const : el.type === "number" || /numeric|decimal/.test(el.inputMode) ? "number" as const : undefined;
     return { ...base, kind: "text", ...named(el, label), /* Ein Passwort geht nur in eine Richtung: von der Hand ins Formular. */ value: keys === "secret" ? "" : el.value, /* Dass etwas dasteht, darf er wissen: Nach „Keep editing“ sähe das Feld sonst leer aus. */ ...(keys === "secret" && el.value ? { filled: true as const } : {}), placeholder: el.placeholder || label, ...(keys ? { keys } : {}), ...(el.matches("[data-autofocus], .based-inline-name input") ? { focus: true as const } : {}) };
   };
@@ -268,7 +287,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
       if (!inside.length && rest.length === 1 && rest[0]!.length > 32) { put({ kind: "row", id: idOf(el), label: name, row: { id: idOf(el), title: name, detail: rest[0]! } }, el); return true; }
       if (!inside.length) { put({ kind: "info", id: idOf(el), label: name, ...(rest.length > 1 ? { detail: rest.slice(0, -1).join(" ") } : {}), ...(rest.length ? { value: rest.at(-1)! } : {}) }, el); return true; }
     }
-    const tone = el.querySelector(".based-row-meta[data-tone=danger]") ? { tone: "danger" as const } : {}, ended = end ? tidy(wordsOf(end)) : time, selected = el.getAttribute("aria-current") === "true" || el.querySelector("[aria-current=true]") || el.getAttribute("aria-checked") === "true";
+    const tone = el.querySelector(".based-row-meta[data-tone=danger]") ? { tone: "danger" as const } : {}, ended = end ? tidy(wordsOf(end)) : time, /* Nur eine Antwort trägt ein Häkchen; worauf am Rechner gerade die Ansicht daneben steht (aria-current), ist keine. */ selected = [el, main].some((x) => x?.getAttribute("aria-checked") === "true");
     const key = main ? id(main) : idOf(el);
     put({ kind: "row", id: key, label: name, ...(main ? { tap: true as const } : {}), ...(selected ? { on: true } : {}),
       row: { id: key, title: name, ...(rest.length ? { detail: joined(rest) } : {}), ...(ended ? { end: ended, ...tone } : {}), ...(lead ? { lead } : {}), ...(el.matches("[data-unread]") ? { unread: true } : {}), ...(actions.length ? { actions } : {}) } }, el);
@@ -282,7 +301,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     const title = nameOf(head), goal = said(".portfolio-goal"), how = said(".portfolio-progress > .t-ui"), key = id(head), lead = leadOf(head), waits = el.hasAttribute("data-waiting");
     // Was unten beim nächsten Schritt steht, sagt die Karte oben nicht noch einmal.
     const step = said(".portfolio-sub"), stand = waits ? "Needs you" : how === "No tasks" || step.split(" · ").includes(how) ? "" : how, under = [...step.split(" · ").filter((x) => x !== stand), said(".portfolio-people")].filter(Boolean).join(" · ");
-    const entries = more && systemMenuOf(more), first = more && entries ? systemItems(entries).flatMap((m, i) => m.label && m.label !== "Open" ? [{ id: entryID(id(more), i, m.label), label: m.label }] : []) : [];
+    const entries = more && systemMenuOf(more), first = more && entries ? systemItems(entries).flatMap((m, i) => m.label && m.label !== "Open" && !m.disabled ? [{ id: entryID(id(more), i, m.label), label: m.label }] : []) : [];
     open(el);
     put({ kind: "row", id: key, label: title, tap: true, row: { id: key, title, ...(goal ? { detail: goal } : {}), ...(stand ? { end: stand, ...(waits ? { tone: "needs" as const } : {}) } : {}), ...(lead ? { lead } : {}), strong: true, ...(first.length ? { actions: first } : {}) } }, head);
     if (next) { const to = id(next), sign: NativeLead | undefined = waits ? { state: "needs" } : /^Stopped\b/.test(step) ? { state: "failed" } : /^Running\b/.test(step) ? { state: "running" } : leadOf(next); put({ kind: "row", id: to, label: nameOf(next), tap: true, row: { id: to, title: nameOf(next), ...(under ? { detail: under } : {}), ...(sign ? { lead: sign } : {}) } }, next); }
@@ -299,10 +318,10 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
 
   const editor = (el: Element) => {
     const blocks: NativeBlock[] = [...el.querySelectorAll<HTMLElement>("[data-editable-id]")].filter(drawn).map((x): NativeBlock => {
-      const kind = /bx2-t-(\w+)/.exec(x.className)?.[1] ?? "text", text = (x.textContent ?? "").trim(), depth = Number(x.closest<HTMLElement>("[data-depth]")?.dataset["depth"] ?? 0);
+      const kind = /bx2-t-(\w+)/.exec(x.className)?.[1] ?? "text", whole = x.textContent ?? "", text = whole.trim(), depth = Number(x.closest<HTMLElement>("[data-depth]")?.dataset["depth"] ?? 0);
       const level = /^heading(\d)/.exec(kind)?.[1], mark = tidy(x.parentElement?.querySelector(".bx2-marker")?.textContent ?? "");
-      return level ? { kind: "heading", text, level: Number(level) } : kind === "code" ? { kind: "code", text } : kind === "quote" ? { kind: "quote", text } : mark ? { kind: "item", text, mark, depth } : { kind: "text", text };
-    }).filter((b) => "text" in b && b.text);
+      return level ? { kind: "heading", text, level: Number(level) } : kind === "code" ? { kind: "code", text: whole } : kind === "quote" ? { kind: "quote", text } : mark ? { kind: "item", text, mark, depth } : { kind: "text", text };
+    }).filter((b) => "text" in b && b.text.trim());
     if (blocks.length) put({ kind: "blocks", id: idOf(el), label: "", blocks }, el);
   };
 
@@ -370,7 +389,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     if (el.matches(".home-group-label")) { const n = el.querySelector(".home-group-count"), made = open(el, textsOf(el, new Set(n ? [n] : [])).join(" ")); if (n) made.count = tidy(wordsOf(n)); return; }
     if (el.matches(".work-views > .t-meta")) return;
     if (el.matches(".based-group-head")) {
-      const head = el.querySelector("button"), made = open(el, tidy([...(head ?? el).children].filter((x) => !x.matches(".t-meta, .based-group-arrow")).map(wordsOf).join(" "))), n = el.querySelector(".t-meta");
+      const head = el.querySelector("button"), made = open(el, tidy([...(head ?? el).children].filter((x) => !x.matches(".t-meta, .based-group-arrow")).map((x) => wordsOf(x)).join(" "))), n = el.querySelector(".t-meta");
       if (n) made.count = tidy(wordsOf(n));
       if (head) { made.fold = id(head); made.open = head.getAttribute("aria-expanded") !== "false"; }
       return;
@@ -379,7 +398,7 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     if (el instanceof HTMLInputElement && el.type === "search" && !view.search) { pressed.set(SEARCH, el); view.search = { id: id(el), placeholder: el.placeholder || labelOf(el), value: el.value }; return; }
     // Die nächsten sieben Tage stehen als Reiter da; der offene geht mit einem zweiten Tipp wieder zu.
     if (el.matches(".home-agenda-head")) { view.title = tidy(wordsOf(el.querySelector("h2")!)); return; }
-    if (el.matches(".agenda-strip")) { view.tabs = { id: id(el), choices: controls(el).map((x) => { const li = x.closest("li")!, day = tidy(li.querySelector(".t-meta")?.textContent ?? ""); return { id: id(x), label: day === "Today" ? day : day + " " + nameOf(x), ...(li.hasAttribute("data-active") ? { on: true } : {}) }; }) }; return; }
+    if (el.matches(".agenda-strip")) { view.tabs = { id: id(el), free: true, choices: controls(el).map((x) => { const li = x.closest("li")!, day = tidy(li.querySelector(".t-meta")?.textContent ?? ""); return { id: id(x), label: day === "Today" ? day : day + " " + nameOf(x), ...(li.hasAttribute("data-active") ? { on: true } : {}) }; }) }; return; }
     if (el.matches(".metrics, .team-tiles, dl")) {
       open(el);
       for (const x of el.children) { const [label = "", value = "", ...rest] = textsOf(x), text = [value, ...rest].join(" · "); if (label) put(text.length > 32 ? { kind: "row", id: idOf(x), label, row: { id: idOf(x), title: label, detail: text } } : { kind: "info", id: idOf(x), label, value: text }, x); }
@@ -433,7 +452,8 @@ function read(root: Element, pressed: Pressed): PanelView | undefined {
     // Ein Bild hat keine Wörter: Der Code zum Scannen fehlte sonst, während der Satz darunter ihn verlangt (F039).
     const code = qrTextOf(el);
     if (code) { put({ kind: "qr", id: idOf(el), label: el.getAttribute("alt") || "QR code", value: code }, el); return; }
-    if (el.matches("label, .astryx-field-label")) return;
+    // Umschließt sie ihr Feld, ist es das Feld (Import aus Notion: Ohne den Schlüssel ging dort nichts).
+    if (el.matches("label, .astryx-field-label")) { for (const x of controls(el)) put(control(x), x); return; }
     if (el.matches("pre")) { put({ kind: "blocks", id: idOf(el), label: "", blocks: [{ kind: "code", text: el.textContent ?? "" }] }, el); return; }
     // Was ein Feld erklärt, steht schon bei ihm.
     if (el.matches(".astryx-field")) {
@@ -488,13 +508,16 @@ export function mirrorHandlers(pressed: Pressed) {
       if (el instanceof HTMLSelectElement && el.multiple) {
         // Eine Antwort dazu oder weg; die übrigen bleiben, wie sie stehen.
         const option = [...el.options].find((o) => o.value === value);
-        if (!option || option.selected === on) return;
+        if (!option || locked(option) || option.selected === on) return;
         option.selected = on === true;
         for (const kind of ["input", "change"]) el.dispatchEvent(new Event(kind, { bubbles: true }));
       }
+      // Eine von mehreren Marken: gedrückt wird nur, was anders steht. Zweimal dieselbe Antwort nähme sie sonst zurück.
+      else if (on !== undefined) { const chip = at(String(value)); if (chip && el.contains(chip) && (chip.getAttribute("aria-pressed") === "true") !== on) chip.click(); }
       // Eine Auswahl nennt den Knopf, der sie ausmacht; ein Schalter dreht sich nur, wenn er anders steht.
       else if (el.matches("[role=radiogroup], [role=tablist], [role=group], ol")) press(String(value));
       else if (typeof value === "boolean") { const now = el instanceof HTMLInputElement ? el.checked : (el.getAttribute("aria-checked") ?? el.getAttribute("aria-pressed")) === "true"; if (now !== value) el.click(); }
+      else if (el instanceof HTMLSelectElement && [...el.options].some((o) => o.value === value && locked(o))) return;
       else write(el, el instanceof HTMLInputElement && el.type === "datetime-local" ? withTime(value) : value);
     },
     /** Das Feld, das die Fläche als Suche zeigt; `id` nennt es, falls inzwischen ein anderes dort steht. */

@@ -135,6 +135,8 @@ struct RowLine: View {
     let row: RowModel
     var lines = 1
     var showsLead = true
+    /// The one that counts among several: a check mark at its end.
+    var chosen = false
     @Environment(\.dynamicTypeSize) private var type
     /// Large text takes more lines instead of losing its end.
     private var limit: Int { type.isAccessibilitySize ? max(lines, 3) : lines }
@@ -167,6 +169,7 @@ struct RowLine: View {
                 .font(.subheadline).monospacedDigit().lineLimit(1).layoutPriority(1)
             }
             if row.unread == true { Circle().fill(Palette.action).frame(width: 8, height: 8).accessibilityLabel("Unread") }
+            if chosen { Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(Palette.action).accessibilityHidden(true) }
         }
         .contentShape(Rectangle())
     }
@@ -211,6 +214,7 @@ struct ListRow: View {
     let row: RowModel
     var lines = 1
     var letter = false
+    var chosen = false
     @Environment(\.seat) private var seat
 
     var body: some View {
@@ -223,7 +227,8 @@ struct ListRow: View {
                     Button { store.tap(part, row, seat: seat) } label: { RowLine(row: row, lines: lines, showsLead: false) }.buttonStyle(.borderless)
                 }
             } else {
-                Button { store.tap(part, row, seat: seat) } label: { if letter { LetterLine(row: row) } else { RowLine(row: row, lines: lines) } }
+                Button { store.tap(part, row, seat: seat) } label: { if letter { LetterLine(row: row) } else { RowLine(row: row, lines: lines, chosen: chosen) } }
+                    .accessibilityAddTraits(chosen ? .isSelected : [])
             }
         }
         .tint(.primary)
@@ -319,7 +324,8 @@ struct ScreenTitle<Trailing: View>: View {
                 if let icon { Text(icon).font(.largeTitle).accessibilityHidden(true) }
                 // The signs stand at the height of the name, also with a line below it.
                 HStack(spacing: 8) {
-                    Text(title).font(.title.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader)
+                    // Large text takes a second line and loses nothing.
+                    Text(title).font(.title.bold()).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
                     trailing
                 }
@@ -406,12 +412,12 @@ struct EmptyScreen: View {
             if let shown {
                 VStack(spacing: 20) {
                     FigureDesk(name: shown.name, tone: shown.tone).frame(maxWidth: 300)
-                    Text(model.title)
+                    Text(model.title).fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                Label { Text(model.title) } icon: { SignView(name: model.symbol ?? symbol, size: 36).foregroundStyle(Palette.quiet) }
+                Label { Text(model.title).fixedSize(horizontal: false, vertical: true) } icon: { SignView(name: model.symbol ?? symbol, size: 36).foregroundStyle(Palette.quiet) }
             }
-        } description: { Text(model.text) } actions: {
+        } description: { Text(model.text).fixedSize(horizontal: false, vertical: true) } actions: {
             if let button = model.button { Button(button) { Haptics.shared.play(.soft); press() }.font(.body.weight(.medium)).buttonStyle(SoftStyle()) }
             if let other {
                 Button { Haptics.shared.play(.soft); other.press() } label: {

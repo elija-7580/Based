@@ -124,22 +124,27 @@ struct FormAttach: View {
         }.value
         try await tell(name, type, size, 0, "", seat)
         var at = 0
+        var kept = false
         while at < size {
             let from = at
             let next = try await Task.detached(priority: .userInitiated) { try ThingFiles.read(url, at: from) }.value
             guard next.count > 0 else { throw Fault(text: "“\(name)” could not be read.") }
-            try await tell(name, type, size, at, next.text, seat)
+            kept = try await tell(name, type, size, at, next.text, seat)
             at += next.count
             arrived = Double(at) / Double(size)
         }
+        // Only the workspace knows whether the file is in its place.
+        guard kept else { throw Fault(text: "“\(name)” couldn’t be added. Try again.") }
     }
 
-    @MainActor private func tell(_ name: String, _ type: String, _ size: Int, _ at: Int, _ text: String, _ seat: String?) async throws {
+    /// True once the file is whole and in its place.
+    @discardableResult @MainActor private func tell(_ name: String, _ type: String, _ size: Int, _ at: Int, _ text: String, _ seat: String?) async throws -> Bool {
         let answer: Any? = await withCheckedContinuation { (done: CheckedContinuation<Any?, Never>) in
             store.call(part.rawValue, "take", [item.id, name, type, size, at, text], seat: seat) { done.resume(returning: $0) }
         }
         guard let said = answer as? [String: Any] else { throw Fault(text: "“\(name)” couldn’t be added. Try again.") }
         if let text = said["say"] as? String { throw Fault(text: text) }
+        return said["done"] as? Bool == true
     }
 }
 
