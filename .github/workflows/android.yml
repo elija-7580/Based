@@ -34,7 +34,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.14.3" }
+        # Maven Central weist die Rechner von GitHub zeitweise ab. Ohne den Zwischenspeicher lädt jeder Lauf alles neu.
+        with: { gradle-version: "8.14.3", cache-read-only: false }
       - name: Arbeitsbereich bauen
         shell: bash # mit pipefail
         run: |
@@ -74,7 +75,8 @@ jobs:
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: "17" }
       - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: "8.14.3" }
+        # Maven Central weist die Rechner von GitHub zeitweise ab. Ohne den Zwischenspeicher lädt jeder Lauf alles neu.
+        with: { gradle-version: "8.14.3", cache-read-only: false }
       - name: Bauen
         shell: bash # mit pipefail
         run: |
