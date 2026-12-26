@@ -40,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -77,25 +78,28 @@ import androidx.compose.ui.unit.dp
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.model.Apart
 import com.friedrichulrich.based.model.Choice
 import com.friedrichulrich.based.model.Empty
 import com.friedrichulrich.based.model.FormModel
 import com.friedrichulrich.based.model.PanelModel
 import com.friedrichulrich.based.model.RowAction
 import com.friedrichulrich.based.model.RowModel
+import com.friedrichulrich.based.model.leftOf
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** A sheet with fields, described by the workspace (apps/web/src/mobile/nativeForm.ts). Every change goes back at once, and what
  *  the workspace makes of it comes here again: no field decides anything itself. */
 @Composable
-fun ColumnScope.FormSheet(shell: Shell, form: FormModel) {
+fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
     val store = shell.store
     val scope = rememberCoroutineScope()
     val manager = LocalFocusManager.current
-    val spots = remember(form.id) { Spots() }
     // The field to begin with, once the sheet stands. What is filled in already is to be read first.
     LaunchedEffect(form.id) {
         val first = form.sections.flatMap { it.items }.firstOrNull { it.focus == true && it.value.isNullOrEmpty() } ?: return@LaunchedEffect
@@ -105,11 +109,36 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel) {
     val busy = form.busy == true
     val label = form.close ?: if (form.save == null) "Done" else "Cancel"
     val close = { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.form, "close") }
+    var checks by remember(form.id) { mutableStateOf(false) }
+    /** An address that was typed and not finished is meant as well. If it is none, the form stays with it. */
+    fun save() {
+        if (checks) return
+        store.haptics.play(Haptics.Kind.Light)
+        val people = form.sections.flatMap { it.items }.filter { it.kind == "people" }
+        if (people.isEmpty()) { manager.clearFocus(); store.act(Part.form, "save"); return }
+        checks = true
+        scope.launch {
+            try {
+                for (item in people) spots.gate(item.id).withLock {
+                    val words = spots.typed[item.id].orEmpty().trim(*Apart)
+                    if (words.isEmpty()) return@withLock
+                    val fits = store.ask(Part.form, "set", item.id, words, true).text == "true"
+                    if (store.form?.id != form.id) return@launch
+                    if (!fits) { store.haptics.play(Haptics.Kind.Error); spots.go(item.id); return@launch }
+                    spots.typed[item.id] = leftOf(spots.typed[item.id].orEmpty(), words)
+                }
+                // Who has gone on writing meanwhile isn't done yet.
+                if (store.form?.id != form.id || people.any { !spots.typed[it.id].isNullOrBlank() }) return@launch
+                manager.clearFocus()
+                store.act(Part.form, "save")
+            } finally { checks = false }
+        }
+    }
     SheetHead(form.title, {
         val save = form.save
         if (save == null) { if (label == "Done") TextButton(label, style = Type.body.semi(), act = close) }
         else if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() }
-        else TextButton(save.label, Modifier.semantics { testTag = "form-save" }, palette.accent, Type.body.semi(), save.disabled != true) { store.haptics.play(Haptics.Kind.Light); manager.clearFocus(); store.act(Part.form, "save") }
+        else TextButton(save.label, Modifier.semantics { testTag = "form-save" }, palette.accent, Type.body.semi(), save.disabled != true) { save() }
     }) { if (!busy || form.save == null) close() }
     fun press(item: FormModel.Item) {
         store.haptics.play(if (item.role == "danger") Haptics.Kind.Light else Haptics.Kind.Soft)
@@ -142,6 +171,10 @@ class Spots {
     fun pen(id: String) = pens.getOrPut(id) { MailPen() }
     private val secrets = HashMap<String, Draft>()
     fun secret(id: String) = secrets.getOrPut(id) { Draft() }
+    /** What stands in a line of people and is no address yet, and the order in which it becomes one. */
+    val typed = mutableStateMapOf<String, String>()
+    private val gates = HashMap<String, Mutex>()
+    fun gate(id: String) = gates.getOrPut(id) { Mutex() }
 }
 
 /** Every area without a screen of its own: agents, settings, connections, Drive, people. The workspace reads what the area holds
@@ -263,10 +296,7 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.choices.orEmpty().forEach { choice -> key(choice.id) { Answer(choice.on == true, { set(choice.id, it) }) { on, say -> TabCapsule(choice.label, on, palette.raised) { if (enabled) say(!on) } } } } }
         }
         "date" -> Box(Inside) { DayField(shell, item.label, item.value, item.time, item.min, item.none, enabled) { store.act(part, "set", item.id, it) } }
-        "people" -> {
-            var typed by remember { mutableStateOf("") }
-            PeopleField(shell, item.id, item.label, item.people.orEmpty(), { typed }, { typed = it }, spots.of(item.id), { read<List<Choice>>(store.ask(part, "find", item.id, it)).orEmpty() }, { text, on -> store.ask(part, "set", item.id, text, on).text == "true" }, Inside, enabled = enabled)
-        }
+        "people" -> PeopleField(shell, item.id, item.label, item.people.orEmpty(), { spots.typed[item.id].orEmpty() }, { spots.typed[item.id] = it }, spots.of(item.id), { read<List<Choice>>(store.ask(part, "find", item.id, it)).orEmpty() }, { text, on -> store.ask(part, "set", item.id, text, on).text == "true" }, Inside, enabled = enabled, gate = spots.gate(item.id))
         "info" -> when {
             item.link == true -> Row(Inside.press(enabled) { press(item) }.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 item.symbol?.let { SignView(it, color = palette.quiet) }

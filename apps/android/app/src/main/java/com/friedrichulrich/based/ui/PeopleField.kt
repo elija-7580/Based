@@ -57,12 +57,12 @@ private const val MARK = "\u200B"
 /** Addresses, each a mark that can be taken out, and the field for the next one. The workspace says who fits and whether
  *  something is an address at all (apps/web/src/mail/RecipientField.tsx). `typed` is kept outside: "Send" also takes what was
  *  typed and not finished. It is asked for anew after every wait, the hand may have gone on. `set` answers false when this is no
- *  address; the text stays then. */
+ *  address; the text stays then. `gate`: one address after the other; whoever sends the sheet waits there as well. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PeopleField(
     shell: Shell, id: String, label: String, people: List<Choice>, typed: () -> String, change: (String) -> Unit, focus: FocusRequester, find: suspend (String) -> List<Choice>,
-    set: suspend (String, Boolean) -> Boolean, modifier: Modifier = Modifier, problem: String? = null, enabled: Boolean = true, calm: () -> Unit = {}, focused: (Boolean) -> Unit = {},
+    set: suspend (String, Boolean) -> Boolean, modifier: Modifier = Modifier, problem: String? = null, enabled: Boolean = true, calm: () -> Unit = {}, focused: (Boolean) -> Unit = {}, gate: Mutex = remember { Mutex() },
 ) {
     val scope = rememberCoroutineScope()
     var on by remember { mutableStateOf(false) }
@@ -71,7 +71,6 @@ fun PeopleField(
     val words = typed()
     /** As the keyboard left it, with the word it is still composing. */
     var field by remember { mutableStateOf(TextFieldValue(MARK + words, TextRange(words.length + 1))) }
-    val gate = remember { Mutex() }
     val manager = LocalFocusManager.current
     LaunchedEffect(words) { found = words to if (words.isEmpty()) emptyList() else find(words) }
     fun put(text: String) { field = TextFieldValue(MARK + text, TextRange((field.selection.end - (typed().length - text.length)).coerceIn(1, text.length + 1))); change(text) }

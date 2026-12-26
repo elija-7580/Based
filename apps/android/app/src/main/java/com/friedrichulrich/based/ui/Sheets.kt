@@ -53,11 +53,20 @@ fun Sheets(shell: Shell) {
     }
     // What was written isn't pulled away without a question.
     var leaves by remember(compose?.id) { mutableStateOf(false) }
-    Sheet(compose, { it.id }, { 0.96f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) leaves = true }, { store.act(Part.compose, "close", false) }) { ComposeSheet(shell, it, leaves) { on -> leaves = on } }
+    var loose by remember(compose?.id) { mutableStateOf(false) }
+    Sheet(compose, { it.id }, { 0.96f }, { loose || it.dirty == true || it.busy == true }, { if (it.busy != true) leaves = true }, { store.act(Part.compose, "close", false) }) { ComposeSheet(shell, it, leaves, { on -> leaves = on }) { on -> loose = on } }
+    // A form that stays open against the wish to close it comes again under a new id. What was written in it is still there.
+    var seat by remember { mutableStateOf("") }
+    val next = form?.let { seatOf(it.id) } ?: seat.takeIf { it == seatOf("$it:1") }.orEmpty()
+    if (next != seat) seat = next
+    val spots = remember(seat) { Spots() }
     // What is only read is as high as it needs, what is filled in takes the whole one.
-    Sheet(form, { it.id }, { if (it.half == true) null else 0.94f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) store.act(Part.form, "close") }, { store.act(Part.form, "close") }) { FormSheet(shell, it) }
+    Sheet(form, { it.id }, { if (it.half == true) null else 0.94f }, { it.dirty == true || it.busy == true }, { if (it.busy != true) store.act(Part.form, "close") }, { store.act(Part.form, "close") }) { FormSheet(shell, it, spots) }
     store.dating?.let { DaySheet(shell, it) }
 }
+
+/** "m12:1" is the dialog "m12" once more (idOf in apps/web/src/mobile/nativeMirror.ts). */
+internal fun seatOf(id: String) = if (Regex("m\\d+:\\d+").matches(id)) id.substringBefore(':') else id
 
 @Composable
 private fun <T : Any> Sheet(model: T?, id: (T) -> String, height: (T) -> Float?, holds: (T) -> Boolean = { false }, refuse: (T) -> Unit = {}, gone: () -> Unit, content: @Composable ColumnScope.(T) -> Unit) {

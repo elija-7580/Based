@@ -253,7 +253,7 @@ private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
                             // Less than this is a finger that lies still, and nothing may change its time.
                             moved = moved || (at - began).getDistance() > 8.dp.toPx()
                             val (day, minute) = place(change.position)?.let { it.first to it.second } ?: return@detectDragGesturesAfterLongPress
-                            val next = last.copy(day = day, minute = (((minute - last.grip) / 15f).roundToInt() * 15).coerceIn(0, 24 * 60 - 15))
+                            val next = last.copy(day = day, minute = landing(minute - last.grip, last.row?.spot?.first()))
                             if (moved && next != last) { store.haptics.play(Haptics.Kind.Selection); held = next }
                         }
                     }, side, flingBehavior = rememberSnapFlingBehavior(side), userScrollEnabled = held == null) {
@@ -294,6 +294,10 @@ private fun WholeDay(shell: Shell, model: CalendarModel, visible: List<Int>, nar
         }
     }
 }
+
+/** Where the finger lets go, in quarters of an hour. An event moves by quarters from where it was: at 10:07 it stays 10:07 on
+ *  another day. */
+internal fun landing(minute: Int, was: Int?): Int { val base = was ?: 0; return (base + ((minute - base) / 15f).roundToInt() * 15).coerceIn(0, 24 * 60 - 15) }
 
 /** What a day leaves for its events beside the line of the next one. */
 private fun roomOf(width: Dp, narrow: Boolean) = width - if (narrow) 2.dp else 10.dp

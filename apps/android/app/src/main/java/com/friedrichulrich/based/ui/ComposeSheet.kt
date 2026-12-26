@@ -40,6 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -70,7 +71,10 @@ import com.friedrichulrich.based.readAtMost
 import com.friedrichulrich.based.text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
@@ -79,7 +83,7 @@ private const val MOST = 16 shl 20
 
 /** A mail being written. The workspace holds it, checks the addresses and sends; here are the fields. */
 @Composable
-fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean, setLeaves: (Boolean) -> Unit) {
+fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean, setLeaves: (Boolean) -> Unit, setHolds: (Boolean) -> Unit) {
     val store = shell.store
     val scope = rememberCoroutineScope()
     val manager = LocalFocusManager.current
@@ -100,9 +104,14 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
     var writes by remember(model.id) { mutableStateOf(false) }
     /** What stands in the lines of people and is no address yet. */
     val typed = remember(model.id) { mutableStateMapOf<String, String>() }
+    /** One address after the other in each of them. */
+    val gates = remember(model.id) { listOf("to", "cc", "bcc").associateWith { Mutex() } }
     var quote by remember(model.id) { mutableStateOf(false) }
     var fault by remember(model.id) { mutableStateOf<String?>(null) }
     var reading by remember(model.id) { mutableIntStateOf(0) }
+    /** The workspace doesn't know of these yet: files on their way and words that are no address. They aren't left without a question either. */
+    val loose = reading > 0 || typed.values.any { it.isNotBlank() }
+    LaunchedEffect(loose) { setHolds(loose) }
     val spots = remember(model.id) { listOf("to", "cc", "bcc", "subject").associateWith { FocusRequester() } }
     fun go(name: String) { if (name == "text") pen.focus() else runCatching { spots.getValue(name).requestFocus() } }
     /** The keyboard goes, and with it the hand. */
@@ -119,18 +128,29 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
         checks = true
         scope.launch {
             try {
-                for ((line, words) in typed.mapValues { it.value.trim(*Apart) }.filter { it.value.isNotEmpty() }) {
+                for ((line, gate) in gates) gate.withLock {
+                    // A suggestion just tapped comes first. It takes the words it was found with, only what is left is meant here.
+                    val words = typed[line].orEmpty().trim(*Apart)
+                    if (words.isEmpty()) return@withLock
                     val fits = person(line, words, true)
                     if (store.compose?.id != model.id) return@launch
                     if (!fits) { store.haptics.play(Haptics.Kind.Error); go(line); return@launch }
                     typed[line] = leftOf(typed[line] ?: "", words)
                 }
+                if (store.compose?.id != model.id) return@launch
                 typed.entries.firstOrNull { it.value.isNotBlank() }?.let { go(it.key); return@launch }
                 then()
             } finally { checks = false }
         }
     }
     fun send() = checked { store.haptics.play(Haptics.Kind.Light); rest(); store.act(Part.compose, "send") }
+    /** A draft is kept with the files that are still being read. If one of them can't come along, the sheet stays and says so. */
+    fun save() {
+        scope.launch {
+            if (reading > 0) { snapshotFlow { reading }.first { it == 0 }; if (fault != null) return@launch }
+            if (store.compose?.id == model.id) checked { rest(); store.act(Part.compose, "save") }
+        }
+    }
     fun attach(urls: List<Uri>) {
         fault = null
         if (urls.isEmpty()) return
@@ -170,7 +190,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
 
     SheetHead(model.title, {
         if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() } else TextButton(model.send, Modifier.semantics { testTag = "compose-send" }, if (ready) palette.accent else palette.quiet, Type.body.semi(), reading == 0) { send() }
-    }) { if (!busy) { store.haptics.play(Haptics.Kind.Soft); rest(); if (model.dirty == true || typed.values.any { it.isNotBlank() }) setLeaves(true) else store.act(Part.compose, "close", true) } }
+    }) { if (!busy) { store.haptics.play(Haptics.Kind.Soft); rest(); if (model.dirty == true || loose) setLeaves(true) else store.act(Part.compose, "close", true) } }
     Column(Modifier.weight(1f).fillMaxWidth().onFocusChanged { writes = it.hasFocus }.alpha(if (busy) 0.6f else 1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         (model.error ?: fault)?.let { Trouble(it, Modifier.padding(vertical = 12.dp).semantics { testTag = "compose-error" }) }
         model.from?.let { from ->
@@ -180,7 +200,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
             Line()
         }
         val people = @Composable { id: String, label: String, list: List<Choice>, modifier: Modifier ->
-            PeopleField(shell, id, label, list, { typed[id] ?: "" }, { typed[id] = it }, spots.getValue(id), { read<List<Choice>>(store.ask(Part.compose, "find", it)).orEmpty() }, { address, on -> person(id, address, on) }, modifier, model.problems[id], !busy, { set("typed", id) })
+            PeopleField(shell, id, label, list, { typed[id] ?: "" }, { typed[id] = it }, spots.getValue(id), { read<List<Choice>>(store.ask(Part.compose, "find", it)).orEmpty() }, { address, on -> person(id, address, on) }, modifier, model.problems[id], !busy, { set("typed", id) }, gate = gates.getValue(id))
         }
         Row {
             people("to", "To", model.to, Modifier.weight(1f))
@@ -216,7 +236,10 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
     if (pen.writes && !busy) model.suggest?.let { suggest -> Mentions(suggest) { id ->
         store.haptics.play(Haptics.Kind.Soft)
         scope.launch {
-            val answer = store.ask(Part.compose, "mention", id) as? JsonObject ?: return@launch
+            // The answer counts for this place. Whoever has written on or put the caret elsewhere keeps what stands there.
+            val (at, text) = pen.from to pen.text.text.toString()
+            val answer = store.ask(Part.compose, "mention", id, pen.question) as? JsonObject ?: return@launch
+            if (pen.from != at || pen.to != at || pen.text.text.toString() != text) return@launch
             pen.insert(answer["text"].text ?: return@launch, answer["gone"].int ?: 0)
         }
     } }
@@ -244,7 +267,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
     }
     if (leaves) AlertDialog({ setLeaves(false) }, {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
-            MainButton("Save draft", Modifier.fillMaxWidth()) { setLeaves(false); checked { rest(); store.act(Part.compose, "save") } }
+            MainButton("Save draft", Modifier.fillMaxWidth()) { setLeaves(false); save() }
             SoftButton("Discard", Modifier.fillMaxWidth(), danger = true) { setLeaves(false); store.haptics.play(Haptics.Kind.Medium); store.act(Part.compose, "close", true) }
             TextButton("Keep writing", Modifier.fillMaxWidth()) { setLeaves(false) }
         }

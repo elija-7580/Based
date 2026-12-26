@@ -123,7 +123,8 @@ class MailPen {
     internal var from = 0; private set
     internal var to = 0; private set
     internal var view: MailEdit? = null
-    private var question = ""
+    /** The line up to the caret, as the workspace was last told. */
+    internal var question = ""; private set
 
     fun load(next: List<MailLine>, rev: Int) {
         this.rev = rev
