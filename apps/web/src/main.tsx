@@ -16,8 +16,8 @@ import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
 import { deviceNode, guestDeviceNode, lazyStoreSetting, propertyRecordsSetting, recentPages, secretVault, startPage, syncConfig, watchInboxLedger } from "./shell/storage.js";
 import type { SyncConfig } from "./worker/protocol.js";
-import { memberSelf } from "./shell/members.js";
-import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
+import { memberSelf, signedOutHere } from "./shell/members.js";
+import { fetchGuestMe, guestAccessChange, guestHasNothing, guestIDFromSearch, guestStartPage, keepGuestNotice, leaveGuest, loadGuest, parseShareFragment, rememberGuest, setGuestAccess, takeGuestNotice, watchGuestRevocation, type GuestConfig, type GuestMe } from "./shell/guest.js";
 import { memoryKV, SecretStore } from "./shell/secrets.js";
 import { firstRun, welcomeAllowed } from "./shell/firstRun.js";
 import { handleOAuthReturn } from "./connections/oauthReturn.js";
@@ -67,7 +67,7 @@ import { iconElement } from "./icons.js";
 import { idleParts, MemberAccount, PageView, PhoneBar, VoiceRecording } from "./components/viewParts.js";
 import { preloadIdle } from "./shell/part.js";
 import { isPhoneLayout } from "./phone/usePhoneLayout.js";
-import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart } from "./slotParts.js";
+import { connectSlotParts, DatabaseViewPart, PageEditorPart, RowActivityPart, RunBodyPart } from "./slotParts.js";
 import { connectAssets } from "./assetBridge.js";
 import { guardFileDrops } from "./shell/dropGuard.js";
 import { connectEditor, meetingHost } from "./editorSlot.js";
@@ -82,7 +82,7 @@ import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
 capturePairingFragment();
-registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart });
+registerSlots({ PageEditor: PageEditorPart, DatabaseView: DatabaseViewPart, RowActivity: RowActivityPart, RunBody: RunBodyPart });
 /** Kleine Fenster der Mac-App (Meeting erkannt, Write anywhere): ohne Speicher-Worker, Tabs und eigene Diagnose. */
 const isPromptWindow = (): boolean => isMeetingPromptWindow() || isAnywhereWindow();
 
@@ -331,7 +331,11 @@ function start(guest: GuestBoot | undefined) {
   // BSD-235 Teil 3: Widerruf wirkt auch, während der Gast die Seite offen hat (Neuladen zeigt dann den Hinweis).
   // Dasselbe für die Rolle: nimmt der Besitzer dem Link das Bearbeiten, lädt der Tab neu und sagt es dem Gast –
   // sonst tippt er weiter in einen Store, den der Server nicht mehr annimmt.
-  const revocation = guest ? watchGuestRevocation(guest.config, () => { diagnosticsLog.add("warning", "guest link revoked while open"); location.reload(); }, {
+  const revocation = guest ? watchGuestRevocation(guest.config, () => {
+    if (signedOutHere(guest.config.secret)) return leaveGuest();
+    diagnosticsLog.add("warning", "guest link revoked while open");
+    location.reload();
+  }, {
     onAccess(me) {
       const changed = guestAccessChange(me);
       if (!changed) return;

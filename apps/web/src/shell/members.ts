@@ -79,7 +79,23 @@ export async function memberSelf(server: SyncConfig): Promise<{ login: string; r
     return (me.role === "admin" || me.role === "member") && typeof me.login === "string" ? { login: me.login, role: me.role } : undefined;
   } catch { return undefined; }
 }
-export const signOutMember = (server: SyncConfig) => send<{ ok: true }>(server, "/members/v1/me/logout", { body: {} }, "Could not sign out.");
+const leaving = new Set<string>();
+/**
+ * Meldet sich dieses Fenster gerade selbst ab (oder hat es getan)? Der Abgleich bemerkt die beendete Sitzung manchmal
+ * vor der Antwort aufs Abmelden – das ist dann kein entzogener Zugang.
+ */
+export const signedOutHere = (token: string): boolean => leaving.has(token);
+/** Abmelden am Server. Kennt er die Anmeldung schon nicht mehr (401), ist das Ziel erreicht. */
+export async function signOutMember(server: SyncConfig): Promise<void> {
+  leaving.add(server.token);
+  try {
+    const r = await call(server.url, "/members/v1/me/logout", { token: server.token, body: {} });
+    if (!r.ok && r.status !== 401) throw await failure(r, "Could not sign out.");
+  } catch (e) {
+    leaving.delete(server.token);
+    throw e;
+  }
+}
 
 /** Einladung oder Zurücksetzen einlösen: die Person setzt ihr Passwort, dieses Gerät ist danach angemeldet. */
 export async function joinWithCode(url: string, code: string, password: string, request?: typeof fetch, secondFactor?: string): Promise<SyncConfig> {

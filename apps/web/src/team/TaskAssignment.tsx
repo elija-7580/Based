@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { MAIN_AGENT_ID, type AgentSnapshot, type Assignee, type DelegateResult } from "@based/brain";
 import { BasedButton, BasedInlineForm, BasedField, BasedLinkRow, BasedPicker, BasedSwitcher, BasedTextArea } from "@based/ui/astryx";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AiSettingsSection } from "../chat/AiSettingsSection.js";
 import { ModelState } from "../components/ModelState.js";
 import { Icon } from "../icons.js";
@@ -68,7 +68,8 @@ export function TaskAssignment({ client, snap, requested, onAssigned, onCancel, 
     setDraft(mine?.draft ?? "");
     setNote(mine?.note ?? "");
   };
-  useEffect(() => {
+  // Vor dem Zeichnen: Sonst steht das Feld schon ein Bild lang da, und was man darin tippt, räumte der Wechsel wieder weg.
+  useLayoutEffect(() => {
     if (!requested) return;
     const key = requested.to === "auto" ? "auto" : recipientKey(requested.to), k = kept.current;
     if (key !== k.key || isBlank(written.current)) {
