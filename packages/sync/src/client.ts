@@ -1178,7 +1178,7 @@ export class SyncClient {
       const is = (b: BlockBase) => b.open && compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0;
       if (bases.some(is)) all.set(r.data.id, bases.flatMap((b) => (is(b) ? [{ at: b.at, record: b.record }] : b.open && !b.record.data.stamp ? [] : [b])));
     }
-    this.persistence.saveBases(all);
+    this.persistence.saveBasesLater(all);
   }
 
   /** Der Server hielt schon einen neueren Stand: Auf dem eben geschickten beruht keine fremde Änderung. */
@@ -1251,8 +1251,10 @@ export class SyncClient {
     // Ein älterer Server oder ein älteres Gerät: der letzte Stand, den es damals haben konnte. Im Zweifel hat es ihn
     // gesehen, sonst führten zwei Geräte ihre Ergebnisse immer wieder zusammen. Gehen die Uhren auseinander, zeigt der
     // Inhalt, dass es ein späterer war.
-    const then = bases.findLastIndex((b) => b.at <= stamp.millis), known = bases[Math.max(0, then)]!;
-    return nearest(theirs, known, bases.slice(Math.max(0, then) + 1), bases[0]!);
+    // Ein Server mit `blind` nennt dort jeden Stand, den er je angenommen und ersetzt hat: Was fehlt, kam nie an.
+    const arrived = this.namesSeen ? bases.filter((b) => !b.record.data.stamp || among(blind, b)) : bases;
+    const then = arrived.findLastIndex((b) => b.at <= stamp.millis), known = arrived[Math.max(0, then)]!;
+    return nearest(theirs, known, arrived.slice(Math.max(0, then) + 1), arrived[0]!);
   }
 
   /**
