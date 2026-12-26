@@ -1332,6 +1332,17 @@ final class BasedUITests: XCTestCase {
         press(address, "the address")
         XCTAssertTrue(app.secureTextFields["start-field-token"].firstMatch.waitForExistence(timeout: 5), "The token stays in the open")
         photo("91d-start-join-covered")
+        // Pictures leave out what stands in a secret field, so its dots are counted here. Touched again, it can be written on.
+        let covered = app.secureTextFields["start-field-token"].firstMatch
+        XCTAssertEqual((covered.value as? String)?.count, 8, "The token is gone once its field is left")
+        XCTAssertNotEqual(covered.value as? String, "bdo_test", "The token can still be read")
+        press(covered, "the token again")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard went with the covered field")
+        // As in every secret field of iOS the first letter begins anew. A short code now must not swap the field either.
+        app.typeText("ab12")
+        XCTAssertEqual((covered.value as? String)?.count, 4, "Writing on does not reach the token")
+        XCTAssertTrue(app.keyboards.firstMatch.exists, "The keyboard went while writing on")
+        photo("91e-start-join-again")
         press(app.buttons["start-account"].firstMatch, "Sign in with email")
         XCTAssertTrue(app.textFields["start-field-email"].firstMatch.waitForExistence(timeout: 5), "No field for the email")
         photo("91c-start-account")
