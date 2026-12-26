@@ -2,8 +2,8 @@
 // Menüeinträge, Icons (2-px-Strich, 24er-Raster, runde Enden), Options-Pillen.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import type { PropertySchema } from "@based/core";
-import { PriorityIcon, priorityOf, StatusCircle, type CircleState } from "@based/ui";
+import { RUN_ROW_PROPERTIES, RUN_ROW_STATUSES, runRowStatusOption, type PropertySchema } from "@based/core";
+import { circleOf, PriorityIcon, priorityOf, StatusCircle, type CircleState } from "@based/ui";
 import { optionTone } from "./logic/values.js";
 
 // MARK: Popover
@@ -291,8 +291,15 @@ const CIRCLE_OF: Record<string, CircleState> = { gray: "open", blue: "running", 
 export const isDoneOption = (prop: PropertySchema | undefined, optionID: string | undefined): boolean =>
   prop?.type === "status" && !!optionID && (prop.statusGroups?.at(-1)?.optionIDs.includes(optionID) ?? false);
 
+// Läufe haben feste Kennungen. Die Optionsfarbe ist dort keine Aussage über den Stand.
+const runCircles = new Map(RUN_ROW_STATUSES.map(({ key }) => [runRowStatusOption(key), circleOf(key)]));
+
 /** Kreis eines Status-Werts; grau und abgeschlossen („Canceled“) ist beendet, nicht offen. */
 export function circleOfOption(prop: PropertySchema, option: { id: string; color: string | null } | undefined): CircleState {
+  if (prop.id === RUN_ROW_PROPERTIES.status && option) {
+    const run = runCircles.get(option.id);
+    if (run) return run;
+  }
   const state = CIRCLE_OF[optionTone(option?.color)] ?? "open";
   return state === "open" && isDoneOption(prop, option?.id) ? "stopped" : state;
 }

@@ -23,7 +23,7 @@ import { runtimeRows } from "./runtimes.js";
 import { BrainClient } from "../brain/client.js";
 import { type AgentSnapshot, type Connection, type SkillRecord, type Assignee } from "@based/brain";
 import { EmptyDesk } from "../screens/Desk.js";
-import { BasedButton, BasedSwitcher, BasedCheck, BasedConfirm, BasedEmpty, BasedField, BasedInlineForm, BasedTextArea, BasedListRow } from "@based/ui/astryx";
+import { BasedButton, BasedToolbar, BasedSwitcher, BasedCheck, BasedConfirm, BasedEmpty, BasedField, BasedInlineForm, BasedTextArea, BasedListRow } from "@based/ui/astryx";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, useContext } from "react";
 import { ActivePane } from "../shell/areaSidebar.js";
 import { aiConfig } from "../chat/aiConfig.js";
@@ -384,11 +384,10 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
   const day = (ms: number) => dateText(ms, { day: "numeric", month: "short" });
   return (
     <section className="team-stats" aria-label="Analytics" data-testid="team-analytics">
-      <p className="t-desc">What your agents did in the last {a.days.length} days: tasks, routines and work the main agent planned. Chats are not counted; Done and Failed are shares of the finished runs.</p>
-      <div className="team-controls">
+      <BasedToolbar label="Analytics controls">
         <BasedSwitcher label="Period" items={PERIODS.map((p) => ({ id: p.id, label: p.label }))} value={period} onChange={onPeriod} testID="team-period" />
         <BasedSwitcher label="Chart shows" items={METRICS.map((m) => ({ id: m.id, label: m.label }))} value={metric} onChange={(id) => onMetric(id as Metric)} testID="team-metric" />
-      </div>
+      </BasedToolbar>
       <dl className="team-tiles">
         {tiles.map((t) => (
           <div key={t.label} className="team-tile"><dt className="t-meta">{t.label}</dt><dd><span className="t-section">{t.value}</span>{t.note ? <span className="t-meta">{t.note}</span> : null}</dd></div>
@@ -397,7 +396,7 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
       {/* Was die Balken zählen, wie hoch der höchste ist und was Rot heißt (Astra, 26. 12. 2026, Befund 66) */}
       {a.empty ? null : <p className="t-meta team-chart-head" data-testid="team-chart-head">
         <span>{METRICS.find((m) => m.id === metric)!.label} per {a.days.length <= 31 ? "day" : "week"} · highest {metricText(Math.max(...bars.map((b) => b.value)), metric)}</span>
-        {bars.some((b) => b.failed) ? <span className="team-chart-legend"><span className="team-mix-key" data-failed="" aria-hidden="true" />Failed</span> : null}
+        {bars.some((b) => b.failed) ? <span className="team-chart-legend"><span className="team-mix-key" data-failed="" aria-hidden="true" />Failed out of all runs</span> : null}
       </p>}
       <div className="team-chart" role="img" aria-label={bucketsLabel(a, metric, bars)} data-testid="team-chart" data-dense={bars.length > 20 ? "" : undefined}>
         {bars.map((d, i) => (
@@ -411,18 +410,19 @@ function AnalyticsView({ a, heat, period, onPeriod, metric, onMetric }: { a: Ana
           </span>
         ))}
       </div>
-      {a.empty ? <p className="t-desc" data-testid="team-analytics-empty">No runs in this period yet. Assign a task or add a routine, and the numbers show up here.</p> : null}
+      {a.empty ? <p className="t-desc" data-testid="team-analytics-empty">No runs in this period. Assign a task or add a routine to get started.</p>
+        : <p className="t-desc">Chats are excluded. Done and Failed are shares of the finished runs.</p>}
       <AnalyticsTable title="By agent" rows={a.byAgent} testID="team-by-agent" metric={metric} />
       <AnalyticsTable title="By model" rows={a.byModel} testID="team-by-model" models metric={metric} />
       {a.failures.length ? (
         <section className="team-failures" aria-label="Failures" data-testid="team-failures">
           <h2 className="t-section">Why runs failed</h2>
           <p className="t-desc">{a.failed} of {a.done + a.failed} finished runs failed{a.worst ? `, most of them with ${a.worst.name} (${a.worst.failed})` : ""}.</p>
-          <div className="team-mix" role="img" aria-label={`Failure reasons: ${a.failures.map((f) => `${f.label} ${f.count}`).join(", ")}`}>
+          {a.failures.length > 1 ? <div className="team-mix" role="img" aria-label={`Failure reasons: ${a.failures.map((f) => `${f.label} ${f.count}`).join(", ")}`}>
             {a.failures.map((f, i) => <span key={f.key} className="team-mix-part" data-step={i} style={{ flexGrow: f.count }} />)}
-          </div>
+          </div> : null}
           <ul className="team-mix-legend">
-            {a.failures.map((f, i) => <li key={f.key} className="t-meta"><span className="team-mix-key" data-step={i} aria-hidden="true" />{f.label} · {f.count}</li>)}
+            {a.failures.map((f, i) => <li key={f.key} className="t-meta">{a.failures.length > 1 ? <span className="team-mix-key" data-step={i} aria-hidden="true" /> : null}{f.label} · {f.count}</li>)}
           </ul>
         </section>
       ) : null}

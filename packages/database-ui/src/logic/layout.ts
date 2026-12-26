@@ -1,6 +1,6 @@
 // BSD-155: Layout-Logik der virtualisierten Ansichten (rein, ohne React): flache Elementlisten für Tabelle,
 // Liste und Galerie, Spaltenzahl der Galerie, Spaltenbreiten der Tabelle.
-import type { Block, Database, DatabaseView, QueryResult, RowGroup } from "@based/core";
+import type { Block, Database, DatabaseView, PropertySchema, QueryResult, RowGroup } from "@based/core";
 
 export type FlatItem =
   | { kind: "group"; key: string; group: RowGroup; collapsed: boolean }
@@ -87,6 +87,36 @@ export function fillWidths(widths: readonly number[], available: number, stored:
   return widths.map((w) => Math.floor(w * f));
 }
 
+/** In einer schmalen Tabelle zuerst Felder mit kurzen Werten zusammenrücken. Eine gezogene
+ * Breite bleibt verbindlich. Reicht selbst das Mindestmaß nicht, bleibt die Tabelle scrollbar. */
+export function fitColumns(widths: readonly number[], types: readonly PropertySchema["type"][], available: number, stored: boolean): number[] {
+  const title = types.indexOf("title");
+  if (stored || available <= 0 || title < 0) return fillWidths(widths, available, stored);
+  const minima = types.map(type => {
+    switch (type) {
+      case "title": return 172;
+      case "checkbox": case "number": return MIN_COLUMN_WIDTH;
+      case "date": return 104;
+      case "status": case "select": return 112;
+      default: return 136;
+    }
+  });
+  const total = widths.reduce((a, b) => a + b, 0);
+  // Bei Platz zuerst den Namen verlängern. Bei Platzmangel schrumpft er erst, wenn die anderen Felder
+  // ihre Mindestbreite erreicht haben. Vom Benutzer gesetzte Breiten gehen nie in diese Rechnung ein.
+  const rest = total - widths[title]!;
+  const floor = minima.reduce((a, b) => a + b, 0) - minima[title]!;
+  const name = Math.max(minima[title]!, Math.min(available - floor,
+    Math.min(widths[title]! * MAX_FILL, widths[title]! + Math.max(0, available - total))));
+  const left = available - name;
+  const fraction = Math.max(0, (left - floor) / Math.max(1, rest - floor));
+  return widths.map((w, i) => {
+    if (i === title) return name;
+    if (left >= rest) return Math.floor(w * Math.min(MAX_FILL, left / rest));
+    return minima[i]! + Math.floor((w - minima[i]!) * fraction);
+  });
+}
+
 /** Spalten der Aufgabenliste nach dem Namen: Breite, die ihr Inhalt braucht, und die angelegte Breite. */
 const TASK_STATUS = [104, 120] as const;
 const TASK_REST = [[120, 160], [96, 110], [112, 120], [112, 130]] as const;
@@ -101,8 +131,14 @@ const TASK_EMPTY = [88, 80, 112, 80] as const;
  * als die angelegten, die gelten dann genau. `empty` (Zuständig, Priorität, Fällig, Projekt): eine Spalte ohne einen
  * einzigen Wert gibt zuerst nach, ihr Platz gehört dem Namen (Astra, 26.12.2026, Befund 48).
  */
-export function taskWidths(widths: readonly number[], available: number, min: number, empty: readonly boolean[] = []): number[] | undefined {
-  const named = TASK_REST.map(([small, wide], i) => [empty[i] ? TASK_EMPTY[i]! : small, wide] as const);
+export function taskWidths(widths: readonly number[], available: number, min: number, empty: readonly boolean[] = [], compactHeaders = false): number[] | undefined {
+  // Mit schmalen Kopfabständen passen auch Assignee und Priority in die Mindestbreite.
+  // Nur im engsten Fall bleibt für das Datum die Breite eines kurzen Datums ohne Uhrzeit.
+  const due = Math.min(112, Math.max(84, available - min - 3 * MIN_COLUMN_WIDTH));
+  const named = TASK_REST.map(([small, wide], i) => {
+    if (compactHeaders && empty.some(Boolean)) return [i === 2 ? due : empty[i] ? MIN_COLUMN_WIDTH : small, wide] as const;
+    return [empty[i] ? TASK_EMPTY[i]! : small, wide] as const;
+  });
   const rest = widths.length === 6 ? [TASK_STATUS, ...named] : named;
   if (widths.join() !== [260, ...rest.map(([, w]) => w)].join()) return undefined;
   const tight = rest.reduce((n, [w]) => n + w, 0), roomy = rest.reduce((n, [, w]) => n + w, 0);

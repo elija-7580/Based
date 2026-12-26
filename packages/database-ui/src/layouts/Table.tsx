@@ -19,7 +19,7 @@ import { CellView } from "../cells/CellView.js";
 import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
-import { columnWidth, fillWidths, flatten, hasStoredWidths, lazyIndex, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
+import { columnWidth, fillWidths, fitColumns, flatten, hasStoredWidths, lazyIndex, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
@@ -99,7 +99,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       {(from ? [props[0]!, ...props.slice(from, to)] : props.slice(0, to)).map((p, i) => {
         const col = from && i ? from + i - 1 : i;
         return (
-        <BasedTableCell key={p.id} className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "") + (p.type === "title" && isDoneOption(status, stage?.id) ? " done" : "")} style={{ width: widths[col], marginInlineStart: i === 1 && from ? lead : undefined }}
+        <BasedTableCell key={p.id} className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "") + (p.type === "title" && isDoneOption(status, stage?.id) ? " done" : "")} style={{ width: widths[col], paddingInline: p.type === "date" && widths[col]! < 96 ? "var(--space-1)" : undefined, marginInlineStart: i === 1 && from ? lead : undefined }}
           data-cell={`${row.id}:${col}`} id={col === activeCol ? activeCellID(row.id, col) : undefined} selected={col === activeCol || (col >= c0 && col <= c1)}
           // Touch (kein schwebender Zeiger, also auch kein „Open“ beim Überfahren): ein Tipp auf den Titel öffnet die Zeile.
           onClick={(e) => { if (p.type === "title" && onOpen && touchOnly()) onOpen(row.id); else onCell(row, col, e.currentTarget); }}>
@@ -112,7 +112,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
           <CellView row={row} prop={p} wrap={wrap} blankEmptyTitle onToggleCheckbox={() => onToggle(row, p)} />
           {p.type === "title" && onOpen && (
             // Der Name endet vor dem Knopf (styles.css), statt unter ihm zu verschwinden; in einer schmalen Spalte bleibt nur das Zeichen.
-            <button type="button" className="dbui-open-btn" data-tip="Open" data-wide={widths[col]! < OPEN_LABEL_WIDTH ? undefined : ""} tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen(row.id); }} aria-label={`Open ${rowTitle(row)}`}>
+            <button type="button" className="dbui-open-btn" style={widths[col]! >= OPEN_LABEL_WIDTH ? { paddingInline: "var(--space-1)" } : undefined} data-tip="Open" data-wide={widths[col]! < OPEN_LABEL_WIDTH ? undefined : ""} tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen(row.id); }} aria-label={`Open ${rowTitle(row)}`}>
               <Icon name="open" size={12} />{widths[col]! < OPEN_LABEL_WIDTH ? null : "Open"}
             </button>
           )}
@@ -199,6 +199,10 @@ function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; wid
   const [autofill, setAutofill] = useState(false);
   const { store, db, locked } = useDB();
   const { ai } = useContext(ShellSlots);
+  const task = useContext(RowNoun)?.[0] === "task";
+  // In der schmalsten Aufgabenansicht den freien Platz um die Überschrift verteilen.
+  // So bleiben benachbarte Namen getrennt, ohne die Titelspalte zu verkürzen.
+  const compact = width <= MIN_COLUMN_WIDTH && !touchOnly();
   const start = useRef<{ x: number; w: number } | null>(null);
   const original = useRef<number | null>(null);
   const resizeKey = (e: KeyboardEvent<HTMLSpanElement>) => {
@@ -225,7 +229,8 @@ function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; wid
   return (
     <div role="columnheader" className="dbui-th" style={{ width }} data-column={p.id} data-drop={drag.marker(p.id)}
       {...drag.column(p.id, p.type !== "title", () => start.current !== null)}>
-      <button type="button" className="dbui-th-btn" onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
+      <button type="button" className="dbui-th-btn" style={compact ? { paddingInline: "var(--space-1)", justifyContent: task ? "center" : undefined } : undefined}
+        onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
         <span className="dbui-clip">{p.name}</span>
         {p.autofill?.auto ? <span className="dbui-th-auto" title="AI fills new rows" data-testid="column-autofill">Auto</span> : null}
       </button>
@@ -340,7 +345,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const status = noun?.[0] === "task" && gp?.type === "status" ? gp : undefined;
   const props = useMemo(() => propIDs.split("\u0001").flatMap((id) => (id === status?.id ? [] : propertyOf(db, id) ?? [])), [propIDs, db, status?.id]);
   // Platz für die Spalten (ohne Rand, Kästchen-Spalte und „+“): die Tabelle füllt die Seite, solange niemand eine Breite
-  // festgelegt hat (logic/layout.ts fillWidths). 0 = noch nicht gemessen.
+  // festgelegt hat (logic/layout.ts fitColumns). 0 = noch nicht gemessen.
   const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
@@ -361,14 +366,16 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     return () => ro.disconnect();
   }, []);
   const stored = hasStoredWidths(view);
-  const saved = props.map((p) => columnWidth(view, db, p.id));
+  const saved = useMemo(() => props.map((p) => columnWidth(view, db, p.id)), [view, db, props]);
   // Aufgaben: der Name bekommt den Platz, den die übrigen Spalten nicht brauchen. Ganz schmal bleibt neben ihm der
   // Zuständige sichtbar; sein Kreis nimmt den Platz der entfallenen Spalte „Status“ nur zum Teil ein.
   const unused = useMemo(() => props.slice(-4).map((p) => !result.rows.some((r) => r.values?.[p.id] !== undefined)), [props, result.rows]);
-  const defaults = (noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person"
-    ? taskWidths(saved, room - GUTTER - TAIL, status ? 200 : Math.min(260, Math.max(160, room - GUTTER - 280)), unused) : undefined) ?? saved;
-  const baseKey = defaults.join(",");
-  const filledWidths = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - TAIL, stored), [baseKey, room, stored]);
+  const available = room - GUTTER - TAIL;
+  const tasks = noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person"
+    ? taskWidths(saved, available, status ? 192 : Math.min(260, Math.max(160, room - GUTTER - 280)), unused, true) : undefined;
+  const defaults = useMemo(() => touchOnly() ? fillWidths(saved, available, stored)
+    : fitColumns(saved, props.map(p => p.type), available, stored), [saved, available, stored, props]);
+  const filledWidths = tasks ?? defaults;
   const widthKey = props.map((p, i) => liveWidths[p.id] ?? filledWidths[i]).join(",");
   const widths = useMemo(() => widthKey.split(",").map(Number), [widthKey]);
   const shown = useRef<Record<string, number>>({});

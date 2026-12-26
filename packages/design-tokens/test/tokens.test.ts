@@ -39,6 +39,12 @@ describe("design tokens", () => {
     }
   });
 
+  it.each(themes)("task rings and checks pass 3:1 on rows in %s", (t) => {
+    for (const fg of ["ring", "tick"]) for (const bg of ["bg", "surface-raised", "selected", "accent-soft"]) {
+      expect(contrast(color(fg, t), color(bg, t)), `${fg} on ${bg} (${t})`).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it.each(themes)("control borders pass 3:1 in %s", (t) => {
     expect(contrast(color("control-border", t), color("bg", t))).toBeGreaterThanOrEqual(3);
   });
