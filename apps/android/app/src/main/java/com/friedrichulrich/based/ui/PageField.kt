@@ -466,7 +466,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     private fun backspaceAtStart() {
         val first = doc.lines.firstOrNull()
         if (first != null && first.kind != "text" && first.kind != "thing") { here("turn", "type" to "text"); return }
-        if (first?.kind == "text" && first.text.isEmpty() && doc.lines.size > 1) here("delete")
+        // Empty also here: the workspace may not know yet what was just typed into it.
+        if (first?.kind == "text" && first.text.isEmpty() && doc.lines.size > 1 && text.startsWith("\n")) here("delete")
         up()
     }
     private val atStart get() = !readOnly && selectionStart == 0 && selectionEnd == 0
