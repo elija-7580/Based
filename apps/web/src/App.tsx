@@ -34,7 +34,9 @@ import { releaseNativeStart } from "./mobile/nativeStart.js";
 import { phoneNavigation, phonePlaces } from "./phone/places.js";
 import { phoneShortcut } from "./phone/phonePrefs.js";
 import { PhoneAskSheet } from "./phone/PhoneAskSheet.js";
+import { PhoneCaptureHost } from "./phone/PhoneCaptureHost.js";
 import { PHONE_CREATE } from "./phone/phoneNew.js";
+import { keepPlace } from "./phone/keepPlace.js";
 import { usePhoneLayout } from "./phone/usePhoneLayout.js";
 import { Sidebar } from "./components/Sidebar.js";
 import { AreaViewContext, type AreaView } from "./shell/areaView.js";
@@ -158,6 +160,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   const setAppearance = appearanceStore.set;
   const state = useSyncExternalStore(client.subscribe, client.getState);
   const phone = usePhoneLayout();
+  useEffect(keepPlace, []);
   const route = useSyncExternalStore(history.subscribe, () => history.route);
   const [assignmentError, setAssignmentError] = useState<{ id: number; message: string }>();
   const dismissAssignmentError = useCallback(() => setAssignmentError(undefined), []);
@@ -797,6 +800,8 @@ export function App({ client, history }: { client: StoreClient; history: History
       ) : null}
       {phone && guest ? <NativeGuest route={route} home={homePage} title={(homePage && state.titles.get(homePage)) || ""} onNavigate={navigate} onSearch={() => setQuickFind(true)} /> : null}
       {!guest ? <PhoneAskSheet client={client} phone={phone} ai={ai} route={route} titles={state.titles} create={state.status.state === "readonly" ? undefined : commands} onNavigate={navigate} /> : null}
+      {!guest ? <PhoneCaptureHost inbox={route.name === "notifications"} openRecording={false} writable={state.ready && state.status.state !== "readonly"} notifications={state.agents?.notifications}
+        openPage={openPage} openInbox={() => navigate({ name: "notifications" })} /> : null}
       <VoiceNote client={client} enabled={state.ready && state.status.state !== "readonly" && !isGuest()} recover={!phone} onSaved={openPage} />
       {ai ? <ViewBoundary area="Chat"><Suspense fallback={null}><ChatDock client={client} history={history} route={route} /></Suspense></ViewBoundary> : null}
       <Notice notice={assignmentError ?? state.notice} onDismiss={assignmentError ? dismissAssignmentError : client.dismissNotice} />

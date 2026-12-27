@@ -8,7 +8,7 @@ import { toggleVoiceNote } from "../inbox/VoiceNote.js";
 import { PhoneGestures } from "./PhoneGestures.js";
 import { withoutSlide } from "./pageSlide.js";
 import { PhoneWriting } from "./PhoneWriting.js";
-import { PhoneCapture } from "./PhoneCapture.js";
+import { captureSlot } from "./captureSlot.js";
 import { openPhoneNew, PHONE_CREATE, PHONE_PLUS, phoneNewEntries } from "./phoneNew.js";
 import type { MenuEntry } from "@based/ui/native";
 import type { PaletteCommand } from "../components/NewPalette.js";
@@ -31,6 +31,8 @@ import "./native.css";
 
 // Lässt sich der Hinweis nicht laden, fehlt nur er; die Leiste bleibt.
 const ModelMissing = lazy(() => import("./ModelMissing.js").catch((): Pick<typeof import("./ModelMissing.js"), "default"> => ({ default: () => null })));
+
+export { PhoneCapture } from "./PhoneCapture.js";
 
 interface PhoneBarProps {
   client?: StoreClient;
@@ -210,10 +212,7 @@ export function PhoneBar({ client, writable, history, route, ai, advanced, notif
       <footer className="phone-dock">
         <div className="phone-bar" data-ask={field ? "" : undefined}>
           {field ? <BasedAskField testID="phone-ask" label="Ask Based…" note={missing ? "No model yet" : undefined} onClick={() => openPhoneAsk()} /> : null}
-          {tabs.includes("notifications") ? (
-            <PhoneCapture inbox={active === "notifications"} writable={!!writable} notifications={notifications}
-              openRecording={false} openPage={id => onNavigate({ name: "page", id })} openInbox={() => onNavigate(destination("notifications"))} />
-          ) : null}
+          {tabs.includes("notifications") ? <div ref={captureSlot.set} className="phone-capture-slot" /> : null}
           <div className="phone-row">
           <nav className="phone-tabs" aria-label="Main navigation" data-testid="phone-tabs">
             {tabs.map(row)}

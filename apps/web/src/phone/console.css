@@ -57,6 +57,9 @@ html[data-phone] { --phone-round: 1.125rem; }
 .shell[data-phone] .phone-capture:empty { display: none; }
 .phone-bar .based-recording { min-height: 3rem; background: var(--phone-panel); color: var(--phone-on-panel); box-shadow: var(--phone-float); }
 .phone-bar:has(.based-recording) .based-ask { display: none; }
+.phone-capture-slot { display: contents; }
+/* Aufgeklappt gibt es keine Leiste: Die laufende Aufnahme steht unten rechts über dem Inhalt, bis man sie beendet. */
+.phone-capture-free { position: fixed; z-index: 20; right: max(var(--space-4), var(--safe-right)); bottom: max(var(--space-4), var(--safe-bottom)); width: max-content; min-width: 15rem; max-width: calc(100vw - 2 * var(--space-4)); }
 .phone-bar .phone-pending .nav-row { color: var(--phone-on-panel); }
 /* Beim Tippen gehört der Platz dem Text; eine laufende Aufnahme bleibt sichtbar. */
 html[data-phone-typing] .phone-bar > :is(.based-ask, .phone-row) { display: none; }

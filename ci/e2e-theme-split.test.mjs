@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -30,5 +31,17 @@ test("kein Fall fällt ganz weg: der andere Browser prüft ihn, der eigene prüf
     const theme = [...t.matchAll(new RegExp(`\\b${own}\\b`, "g"))].map((m) => t.slice(0, m.index) + other + t.slice(m.index + own.length));
     assert.ok(some.has(browser), `im anderen Browser fehlt: ${t}`);
     assert.ok(theme.some((x) => some.has(x)), `das andere Design fehlt: ${t}`);
+  }
+});
+
+// Nach PR 508: mail-apple.spec.ts legte die Mails nur im hellen Durchgang an, der dunkle fand in WebKit nichts vor.
+test("verteilte Tests hängen nicht vom anderen Design ab und prüfen darin nichts Eigenes", () => {
+  const split = JSON.parse(readFileSync(join(root, "ci/e2e-theme-split.json"), "utf8"));
+  for (const file of Object.keys(split)) {
+    const code = readFileSync(join(root, "apps/web/e2e", file), "utf8");
+    assert.doesNotMatch(code, /mode:\s*"serial"|describe\.serial|beforeAll\(/, `${file}: Tests teilen sich einen Zustand`);
+    // Nur Fotos dürfen sich nach dem Design richten.
+    const own = code.split("\n").filter((l) => /\b(?:theme|t) [!=]== "(?:light|dark)"/.test(l) && !/shots|SCREENSHOTS/.test(l));
+    assert.deepEqual(own, [], `${file}: das Design entscheidet, was geprüft wird`);
   }
 });

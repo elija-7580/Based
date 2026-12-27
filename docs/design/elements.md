@@ -369,6 +369,9 @@ in `phone/skin.css`, Gesten in `phone/rows.css`, Tastatur in `phone/writing.css`
    sitzt es direkt darauf. Drei Vorschläge und das Feld. Danach ist die Frage der Titel des Blatts, darunter die Antwort,
    die Quellen als Zeilen zum Antippen (`answerSources`), „Save as page“ und „Open in Chat“. Fehlt ein Modell,
    sagt es schon das Feld auf Home („No model yet“). Auf einer Seite fragt das Blatt zu dieser Seite.
+   Klappt jemand ein Falt-Telefon auf oder zu, bleibt alles Angefangene stehen: dieses Blatt (`PhoneAskSheet`), die Notiz und
+   die laufende Aufnahme (`PhoneCaptureHost`; ohne Leiste steht die Aufnahme unten rechts, `.phone-capture-free`) und auf
+   einer langen Seite die Zeile, in der man war (`keepPlace`). Neue Blätter hängen deshalb nie an der Leiste.
 6. **Nachschauen.** „Jump back in“ zeigt zuletzt Geöffnetes als Karten zum Schieben (`BasedJumpCard`, Vorbild Notion, ohne leeres Titelbild).
    Search zeigt Recent, darunter alle Orte als Zeilen (`phone/places.ts`, `phone/navigation.ts`), Zeichen ohne Kachel. Es
    gibt kein „More“ in der Leiste.
