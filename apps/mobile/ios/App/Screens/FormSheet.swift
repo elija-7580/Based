@@ -46,6 +46,8 @@ struct FormSheet: View {
     @FocusState private var focus: String?
     @State private var shared: Shared?
     @State private var parts = false
+    /// When “Save” was last pressed.
+    @State private var saved = Date.distantPast
     private struct Shared: Identifiable { let id = UUID(); let text: String }
 
     var body: some View {
@@ -53,7 +55,7 @@ struct FormSheet: View {
             // While the sheet leaves, it still shows what it held.
             if let form = store.form ?? store.lastForm {
                 List {
-                    if let lead = form.lead { Section { head(lead) } }
+                    if let lead = form.lead { Section { head(lead, under: form.title) } }
                     if let error = form.error {
                         Section { Label(error, sign: "exclamationmark.triangle").font(.subheadline).foregroundStyle(Palette.danger).listRowBackground(Palette.card) }
                     }
@@ -96,6 +98,9 @@ struct FormSheet: View {
             ToolbarItem(placement: .confirmationAction) {
                 if form.busy == true { ProgressView() } else {
                     Button(Self.short(save.label)) {
+                        // Two quick taps are one: a moment later the workspace says “busy”, the sheet is gone, or something is missing.
+                        guard Date.now.timeIntervalSince(saved) > 0.6 else { return }
+                        saved = .now
                         Haptics.shared.play(.light)
                         settle { if let id = save.id { store.act(.form, seat: form.id, "save", id) } else { store.act(.form, seat: form.id, "save") } }
                     }
@@ -111,9 +116,10 @@ struct FormSheet: View {
         return String(verb)
     }
 
-    private func head(_ lead: FormModel.Lead) -> some View {
+    /// A title that the bar above says already is not said twice.
+    private func head(_ lead: FormModel.Lead, under title: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(lead.title).font(.title2.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader).textSelection(.enabled)
+            if lead.title != title { Text(lead.title).font(.title2.bold()).foregroundStyle(.primary).accessibilityAddTraits(.isHeader).textSelection(.enabled) }
             ForEach(Array(lead.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(Palette.quiet) }
         }
         .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -245,7 +251,7 @@ struct FormRow: View {
                 // The whole row opens the choices. Name and value stand beside each other always: a list would put the value
                 // below a long explanation, where it hangs in the air.
                 Menu {
-                    Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } }.pickerStyle(.inline)
+                    Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id).selectionDisabled($0.disabled == true) } }.pickerStyle(.inline)
                 } label: {
                     NameAndValue {
                         name.multilineTextAlignment(.leading)
@@ -264,14 +270,14 @@ struct FormRow: View {
             }
         case "segments":
             Answer(value: item.value ?? "") { store.act(part, seat: seat, "set", item.id, $0) } content: { chosen in
-                Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id) } }.pickerStyle(.segmented)
+                Picker(item.label, selection: chosen) { ForEach(item.choices ?? []) { Text($0.label).tag($0.id).selectionDisabled($0.disabled == true) } }.pickerStyle(.segmented)
             }
             .listRowBackground(Color.clear).listRowInsets(EdgeInsets())
         case "find":
             NavigationLink { FindPage(store: store, part: part, seat: seat, item: item) } label: { LabeledContent { Text(item.value ?? "").lineLimit(1) } label: { name } }
         case "chips": chips
         case "date": DayField(label: item.label, value: item.value, time: item.time, min: item.min, none: item.none) { store.act(part, seat: seat, "set", item.id, $0) }
-        case "time": TimeField(label: item.label, value: item.value) { store.act(part, seat: seat, "set", item.id, $0) }
+        case "time": TimeField(label: item.label, value: item.value, none: item.none) { store.act(part, seat: seat, "set", item.id, $0) }
         case "people": FormPeople(store: store, part: part, item: item, focus: focus)
         case "info": info
         case "row": if let row = item.row { FormLine(store: store, part: part, item: item, row: row) }
@@ -426,6 +432,9 @@ private struct FormCode: UIViewRepresentable {
         var leave: () -> Void = {}
         /// What the workspace knows already.
         var told = ""
+        /// What it said last, and what went out since: its older answers are none of its own changes.
+        var seen = ""
+        var mine: [String] = []
 
         func textViewDidChange(_ view: UITextView) { if view.markedTextRange == nil { say(view.text) } }
 
@@ -438,6 +447,7 @@ private struct FormCode: UIViewRepresentable {
         private func say(_ text: String) {
             guard text != told else { return }
             told = text
+            mine = mine.suffix(40) + [text]
             tell(text)
         }
     }
@@ -463,6 +473,7 @@ private struct FormCode: UIViewRepresentable {
         view.accessibilityIdentifier = "form-\(item.id)"
         view.text = item.value ?? ""
         context.coordinator.told = view.text
+        context.coordinator.seen = view.text
         // Not one of the fields that `focus` knows. As there, what is filled in already is to be read first.
         if item.focus == true, view.text.isEmpty {
             Task { @MainActor [weak view] in
@@ -478,10 +489,16 @@ private struct FormCode: UIViewRepresentable {
         context.coordinator.tell = { store.act(part, seat: seat, "set", item.id, $0) }
         context.coordinator.leave = { store.act(part, seat: seat, "leave", item.id) }
         view.isEditable = enabled
-        // Who is writing is ahead of the answers.
-        if !view.isFirstResponder, view.text != item.value ?? "" {
-            view.text = item.value ?? ""
-            context.coordinator.told = view.text
+        // Who is writing is ahead of the answers, and stays ahead until the last of them is here.
+        let hand = context.coordinator, value = item.value ?? ""
+        if hand.mine.contains(value) {
+            if value == hand.told { hand.mine = [] }
+            hand.seen = value
+        } else if !view.isFirstResponder, value != hand.seen {
+            hand.seen = value
+            hand.told = value
+            hand.mine = []
+            if view.text != value { view.text = value }
         }
     }
 
@@ -548,6 +565,8 @@ private struct FormSecret: View {
             }
             .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
             .onChange(of: text) { _, new in tell(new) }
+            // Emptied in the workspace: Return must not put the old one back. Whoever is typing is ahead of it.
+            .onChange(of: item.filled) { old, now in if old == true, now != true, focus.wrappedValue != item.id { told = ""; text = "" } }
     }
 }
 
@@ -555,7 +574,18 @@ private extension View {
     /// The name above belongs to the field, and one tap is enough even while the list still settles.
     func takesFocus(_ focus: FocusState<String?>.Binding, _ id: String) -> some View {
         contentShape(Rectangle())
-            .simultaneousGesture(TapGesture().onEnded { if focus.wrappedValue != id { focus.wrappedValue = id } })
+            .simultaneousGesture(TapGesture().onEnded {
+                if focus.wrappedValue != id { focus.wrappedValue = id }
+                Task { @MainActor in
+                    // The list makes room for the keyboard and may lay out this very row anew, and with it the keyboard is
+                    // gone again. Whoever tapped wants to write, so the field asks once more (Astra F034, F103).
+                    try? await Task.sleep(for: .milliseconds(450))
+                    guard !Typing.busy, focus.wrappedValue == id || focus.wrappedValue == nil else { return }
+                    focus.wrappedValue = nil
+                    try? await Task.sleep(for: .milliseconds(50))
+                    if focus.wrappedValue == nil, !Typing.busy { focus.wrappedValue = id }
+                }
+            })
     }
 }
 
@@ -606,6 +636,9 @@ private struct FormText: View {
     let focus: FocusState<String?>.Binding
     @State private var text = ""
     @State private var told: [String] = []
+    /// What the workspace said last, as this field has taken it in. Only what differs from it was written here: an older
+    /// text that is still on its way out must not replace what was written elsewhere meanwhile (Astra F109).
+    @State private var seen = ""
     @Environment(\.seat) private var seat
     @Environment(\.dynamicTypeSize) private var type
     /// A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
@@ -645,9 +678,15 @@ private struct FormText: View {
         }
     }
 
+    /// “1,5” and “1.” are the numbers 1.5 and 1 on their way. The workspace answers with those, and the hand writes on.
+    private func same(_ one: String, _ other: String) -> Bool {
+        func plain(_ text: String) -> String { let dots = text.replacingOccurrences(of: ",", with: "."); return dots.hasSuffix(".") ? String(dots.dropLast()) : dots }
+        return one == other || item.keys == "number" && plain(one) == plain(other)
+    }
+
     /// Tells the workspace and says what it now knows.
     @discardableResult private func tell(_ typed: String) -> String {
-        let known = told.last ?? item.value ?? ""
+        let known = told.last ?? seen
         let new = item.keys == "code" ? straight(typed, after: known) : typed
         guard new != known else { return new }
         told.append(new)
@@ -677,7 +716,7 @@ private struct FormText: View {
         }
         .onChange(of: focus.wrappedValue) { old, new in if old == item.id, new != item.id { tell(text); store.act(part, seat: seat, "leave", item.id) } }
         .accessibilityLabel(item.label).accessibilityIdentifier("form-\(item.id)")
-        .onAppear { if told.isEmpty { text = item.value ?? "" } }
+        .onAppear { if told.isEmpty { seen = item.value ?? ""; text = seen } }
         .onChange(of: text) { old, new in
             // In code a curly quote means something else than a straight one.
             let plain = item.keys == "code" && new != item.value ? straight(new, after: old) : new
@@ -686,14 +725,15 @@ private struct FormText: View {
         }
         .onChange(of: item.value) { _, new in
             let new = new ?? ""
+            seen = new
             // The oldest one: of “2”, “20”, “2” the first answer means the first, and the second is still to come.
-            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1) } else if new != text { told = [new]; text = new }
+            if let at = told.firstIndex(where: { same($0, new) }) { told.removeFirst(at + 1) } else if !same(new, text) { told = [new]; text = new }
         }
         // Answers may come together as one. Whoever has paused has heard them all: the next value is news again.
         .task(id: told) {
             guard !told.isEmpty else { return }
             try? await Task.sleep(for: .seconds(4))
-            if !Task.isCancelled, item.value ?? "" == text { told = [] }
+            if !Task.isCancelled, same(item.value ?? "", text) { told = [] }
         }
     }
 }
@@ -702,16 +742,24 @@ private struct FormText: View {
 struct TimeField: View {
     let label: String
     let value: String?
+    /// The time may be missing.
+    var none: String?
     let tell: (String) -> Void
 
     private var date: Date {
-        let parts = (value ?? "").split(separator: ":").compactMap { Int($0) }
-        return Date(timeIntervalSince1970: parts.count == 2 ? Double(parts[0] * 3600 + parts[1] * 60) : 9 * 3600)
+        let parts = (value ?? "").split(separator: ":").map { Int($0) ?? -1 }
+        guard parts.count >= 2, (0..<24).contains(parts[0]), (0..<60).contains(parts[1]) else { return Date(timeIntervalSince1970: 9 * 3600) }
+        return Date(timeIntervalSince1970: Double(parts[0] * 3600 + parts[1] * 60))
     }
 
     var body: some View {
         // Nine o'clock on the wheel would look as if it were chosen.
-        if value?.isEmpty == true { EmptyDay(label: label, text: "Choose a time") { tell("09:00") } } else { wheel }
+        if value?.isEmpty == true { EmptyDay(label: label, text: none ?? "Choose a time") { tell("09:00") } } else {
+            HStack(spacing: 4) {
+                wheel
+                if none != nil { RemoveButton(label: label) { tell("") } }
+            }
+        }
     }
 
     private var wheel: some View {
@@ -736,6 +784,18 @@ private struct EmptyDay: View {
             LabeledContent(label) { Text(text) }.contentShape(Rectangle())
         }
         .tint(.primary)
+    }
+}
+
+/// Takes a day or a time away again.
+private struct RemoveButton: View {
+    let label: String
+    let act: () -> Void
+    var body: some View {
+        Button { Haptics.shared.play(.light); act() } label: {
+            Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless).padding(.trailing, -14).accessibilityLabel("Remove \(label.lowercased())")
     }
 }
 
@@ -805,10 +865,7 @@ struct DayField: View {
                         .environment(\.timeZone, .gmt).environment(\.calendar, DayNumber.calendar).environment(\.locale, Locale(identifier: "en_GB"))
                 }
                 if none != nil {
-                    Button { Haptics.shared.play(.light); tell("") } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundStyle(Palette.quiet).frame(width: 44, height: 44).contentShape(Rectangle())
-                    }
-                    .buttonStyle(.borderless).padding(.trailing, -14).accessibilityLabel("Remove \(label.lowercased())")
+                    RemoveButton(label: label) { tell("") }
                 }
             }
         }

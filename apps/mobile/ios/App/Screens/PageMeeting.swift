@@ -75,7 +75,7 @@ private struct MeetingHead: View {
             if let buttons = model.buttons, !buttons.isEmpty { MeetingButtons(buttons: buttons, act: act) }
             MeetingNotes(notes: model.notes ?? [], act: act)
             if model.chips != nil || model.add != nil { context }
-            if let tabs = model.tabs, tabs.count > 1 { TabLine(tabs: tabs, chosen: model.tab) { act("tab", $0) }.padding(.top, 2) }
+            if let tabs = model.tabs, tabs.count > 1 { TabLine(tabs: tabs, chosen: model.tab, wraps: true) { act("tab", $0) }.padding(.top, 2) }
             if let voices = model.voices, !voices.isEmpty { Flow(spacing: 6) { ForEach(voices) { MeetingChip(chip: $0, what: "voice", act: act) } } }
             MeetingNotes(notes: model.under ?? [], act: act)
         }

@@ -124,3 +124,39 @@ it("Schritte eines Plans sind Text, keine Tasten", async () => {
   show("t1");
   await vi.waitFor(() => expect(sent?.steps).toMatchObject([{ id: "plan:a1", plain: true }]));
 });
+
+it("wer nur lesen darf, bekommt keine Tasten, die etwas ändern (R4-009)", async () => {
+  put(task("t1", "Call Anna"));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("confirm"));
+  const { key } = sent!;
+  state = { ...state, status: { state: "readonly" } };
+  flushSync(() => tell());
+  await vi.waitFor(() => expect(sent!.buttons).toEqual([]));
+  expect(sent!.key).toBe(key);
+  await say("press", "confirm", key);
+  expect(runner.confirm).not.toHaveBeenCalled();
+});
+
+it("weggezogen schließt das Blatt nur für die Frage, die dastand (R1-001)", async () => {
+  put(task("t1", "Call Anna"), task("t2", "Pay Anna"));
+  show("t2");
+  await vi.waitFor(() => expect(sent?.key).toMatch(/^t2:/));
+  await say("close", "t1:4");
+  expect(onClose).not.toHaveBeenCalled();
+  await say("close", sent!.key);
+  expect(onClose).toHaveBeenCalledOnce();
+});
+
+it("solange eine Seite entsteht, sind die Knöpfe sichtbar gesperrt, nach einem Fehler wieder frei (Astra R4-013)", async () => {
+  put(answered("t1", "Yes."));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("save"));
+  let fail = (_: Error) => {};
+  chatTool.mockReturnValueOnce(new Promise((_, no) => { fail = no; }));
+  void say("press", "save", sent!.key);
+  await vi.waitFor(() => expect(sent!.buttons.every((b) => b.disabled)).toBe(true));
+  fail(new Error("Offline"));
+  await vi.waitFor(() => expect(sent!.buttons.some((b) => b.disabled)).toBe(false));
+  expect(sent!.error).toBe("Offline");
+});

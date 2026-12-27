@@ -356,32 +356,35 @@ function LibraryContent({ client, state, onOpenPage, onSwitch, onNewPage }: Prop
       </div>
     );
   }
-  const tabs = onSwitch && !sideShown ? <LibraryTabs value="library" onNavigate={onSwitch} /> : null;
+  const tabs = onSwitch && !sideShown ? <LibraryTabs key="tabs" value="library" onNavigate={onSwitch} /> : null;
   // Neben der Werkzeugleiste, nicht darin: dort wäre das Feld mit Tab nicht erreichbar (nur mit Pfeiltasten).
-  const search = <span className={isPhone ? "lib-search" : "based-tools-search lib-search"}><BasedField type="search" label="Search the library" labelHidden placeholder="Search the library" value={text} onChange={setText} /></span>;
+  const search = <span key="search" className={isPhone ? "lib-search" : "based-tools-search lib-search"}><BasedField type="search" label="Search the library" labelHidden placeholder="Search the library" value={text} onChange={setText} /></span>;
+  // Mit Schlüssel: Beim Wechsel zwischen einer und zwei Zeilen (Fenster schmaler oder breiter) bleibt dasselbe Feld stehen. Neu
+  // gebaut verlöre es mitten im Suchen den Fokus.
   // Mit Umschalter zwei Zeilen: Umschalter und Suche, darunter alle Filter. Am Telefon bleibt er in der Reihe der Filter.
   const twoLines = !!tabs && !isPhone;
+  const filters = (
+    <Toolbar key="filters"
+      label="Library filters"
+      className="lib-toolbar"
+      startContent={
+        <>
+          {twoLines ? null : tabs}
+          <FilterMenu label="Type" value={typeLabel} items={typeItems} />
+          <FilterMenu label="In" value={locationLabel} items={locationItems} />
+          <BasedIconButton label="Favorites" icon={<Icon name="star" size={16} filled={favoritesOnly} />} pressed={favoritesOnly} onClick={() => setFavoritesOnly(!favoritesOnly)} />
+          <FilterMenu label="Sort" value={sortLabel} items={sortItems} />
+          {sameTitle ? <ToggleButton label="Same title" icon={<Icon name="duplicate" size={16} />} isPressed onPressedChange={() => setSameTitle(false)} /> : null}
+        </>
+      }
+    />
+  );
   return (
     <div className="lib" ref={keys.root} data-testid="library" data-count={rows.length} data-loaded={loaded ? "" : undefined}>
       {head}
 
       <BasedToolbar label="Library tools" className={twoLines ? "based-tools lib-switch lib-with-tabs" : "based-tools lib-switch"}>
-      {twoLines ? <>{tabs}{search}</> : null}
-      <Toolbar
-        label="Library filters"
-        className="lib-toolbar"
-        startContent={
-          <>
-            {twoLines ? null : tabs}
-            <FilterMenu label="Type" value={typeLabel} items={typeItems} />
-            <FilterMenu label="In" value={locationLabel} items={locationItems} />
-            <BasedIconButton label="Favorites" icon={<Icon name="star" size={16} filled={favoritesOnly} />} pressed={favoritesOnly} onClick={() => setFavoritesOnly(!favoritesOnly)} />
-            <FilterMenu label="Sort" value={sortLabel} items={sortItems} />
-            {sameTitle ? <ToggleButton label="Same title" icon={<Icon name="duplicate" size={16} />} isPressed onPressedChange={() => setSameTitle(false)} /> : null}
-          </>
-        }
-      />
-      {twoLines ? null : search}
+      {twoLines ? [tabs, search, filters] : [filters, search]}
       </BasedToolbar>
 
       {n > 0 ? (

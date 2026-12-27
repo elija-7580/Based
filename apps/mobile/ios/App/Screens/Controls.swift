@@ -21,7 +21,7 @@ struct ScreenControls<Extra: View>: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            if let name { Text(name).font(.title2.bold()).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader).padding(.leading, 4) }
+            if let name { Text(name).font(.title.bold()).lineLimit(1).minimumScaleFactor(0.8).accessibilityAddTraits(.isHeader).padding(.leading, 4) }
             else if let note { Text(note).font(.subheadline).foregroundStyle(Palette.quiet).lineLimit(1).padding(.leading, 4) }
             else { ShowMenu(store: store, part: part, tabs: tabs, tab: tab, views: views) }
             Spacer(minLength: 8)
@@ -83,7 +83,7 @@ struct ShowMenu: View {
             }
             .accessibilityLabel("View").accessibilityValue(label).accessibilityIdentifier("\(part.rawValue)-view")
         } else if !small, let only = view ?? open {
-            Text(only.label).font(.title2.bold()).lineLimit(1).padding(.leading, 4).accessibilityAddTraits(.isHeader)
+            Text(only.label).font(.title.bold()).lineLimit(1).padding(.leading, 4).accessibilityAddTraits(.isHeader)
         }
     }
 

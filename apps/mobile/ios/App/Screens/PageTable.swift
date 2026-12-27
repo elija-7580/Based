@@ -633,7 +633,7 @@ private final class TableBar: UIView {
 final class PageTables: NSObject, UITextViewDelegate {
     /// A cell, in a table that had so many columns and rows: columns have no name of their own, nor have rows of old tables.
     /// Of a row without a name, `was` holds the words of its cells as the workspace has them from us: by them it is found again.
-    private struct Place { let id: String; var row: Int; var col: Int; var rid: String?; let cols: Int; var count: Int; var was: [String]? }
+    private struct Place { let id: String; var row: Int; var col: Int; var rid: String?; var cols: Int; var count: Int; var was: [String]? }
     /// A table on the screen: its look, where it lies in the text container and at which character.
     private struct Hit { let style: BlockStyle; let top: CGFloat; let spot: Int }
 
@@ -651,6 +651,10 @@ final class PageTables: NSObject, UITextViewDelegate {
     private let bar = TableBar()
     private var at: Place?
     private var sent = ""
+    /// The number of the edit that sent words of this cell last. A colour or a heading says nothing about them.
+    private var wrote = 0
+    /// The number of the edit that added a column beside this cell. Until its answer the table here has one less.
+    private var widened: Int?
     /// The last letters still have to be said again.
     private var owed = false
     /// The field goes from one cell to another: that ends nothing.
@@ -801,7 +805,9 @@ final class PageTables: NSObject, UITextViewDelegate {
     private func follow() {
         guard var place = at, let sheet = doc.tables[place.id] else { return }
         let row = place.rid.flatMap { rid in sheet.rows.firstIndex { $0.id == rid } } ?? (place.rid == nil && place.count == sheet.rows.count ? place.row : -1)
-        guard sheet.rows.indices.contains(row), place.cols == sheet.cols else {
+        let early = widened.map { !doc.settled && $0 > doc.ack && place.cols == sheet.cols + 1 } ?? false
+        if !early { widened = nil }
+        guard sheet.rows.indices.contains(row), place.cols == sheet.cols || early else {
             // Another cell may stand in its place now. What is in the field no longer belongs anywhere.
             sent = cell.said
             sheet.write(nil)
@@ -819,7 +825,7 @@ final class PageTables: NSObject, UITextViewDelegate {
         place.count = sheet.rows.count
         at = place
         // The workspace was loaded again and never heard what was typed last. It is told once the text shows its new beginning.
-        if doc.unheard, sheet.plain(row, place.col) != cell.said {
+        if doc.unheard, wrote > doc.reached, sheet.plain(row, place.col) != cell.said {
             sent = sheet.plain(row, place.col)
             owed = true
         }
@@ -827,6 +833,7 @@ final class PageTables: NSObject, UITextViewDelegate {
         if doc.settled, cell.markedTextRange == nil, cell.said == sent, sheet.plain(row, place.col) != sent { fill(place, sheet) }
         else { dress(place, sheet) }
         at?.was = Self.words(sheet, row)
+        if early { at?.was?.insert("", at: place.col + 1) }
         // Not answered yet, but the workspace has it before it hears the next.
         if !doc.settled, at?.was?.indices.contains(place.col) == true { at?.was?[place.col] = sent }
         bar.options(options(place.id, row, place.col))
@@ -851,6 +858,8 @@ final class PageTables: NSObject, UITextViewDelegate {
         want = nil
         moving = true
         finish()
+        wrote = 0
+        widened = nil
         if hand { left = doc.last }
         let place = Self.spot(sheet, row, col)
         at = place
@@ -920,7 +929,7 @@ final class PageTables: NSObject, UITextViewDelegate {
         at = nil
         if let sheet = doc.tables[old.id] {
             // Who comes back before the answer is there goes on from what was typed, not from what stood there before.
-            if !doc.settled { sheet.keep(sent, old.row, old.col, until: doc.last) }
+            if !doc.settled, wrote > doc.ack { sheet.keep(sent, old.row, old.col, until: wrote) }
             sheet.write(nil)
         }
         refresh(old.id)
@@ -932,6 +941,7 @@ final class PageTables: NSObject, UITextViewDelegate {
         guard let at, cell.said != sent else { return }
         sent = cell.said
         send?(Self.about(at, ["op": "cell", "text": sent]))
+        wrote = doc.last
         if at.was?.indices.contains(at.col) == true { self.at?.was?[at.col] = sent }
     }
 
@@ -1064,12 +1074,20 @@ final class PageTables: NSObject, UITextViewDelegate {
         var edit = Self.about(meant, more.merging(["op": "table", "do": what]) { $1 })
         if writes, what != "delete" { edit["write"] = true }
         send?(edit)
+        // The workspace works through it in order: what is typed from now on reaches a table that has the new column.
+        if writes, what == "column", let now = at, now.col == place.col, widened == nil {
+            widened = doc.last
+            at?.cols += 1
+            at?.was?.insert("", at: now.col + 1)
+        }
     }
 
     /// What a cell says right now, also while it is written.
     private func said(_ id: String, _ rid: String?, _ row: Int, _ col: Int) -> String {
         guard let sheet = doc.tables[id] else { return "" }
-        let now = rid.flatMap { rid in sheet.rows.firstIndex { $0.id == rid } } ?? row
+        // The row of an old menu may be gone. The one that stands in its place now was not meant.
+        let now = rid.map { rid in sheet.rows.firstIndex { $0.id == rid } ?? -1 } ?? row
+        guard sheet.rows.indices.contains(now) else { return "" }
         if let at, at.id == id, at.row == now, at.col == col { return cell.said }
         return sheet.plain(now, col)
     }
@@ -1113,7 +1131,10 @@ final class PageTables: NSObject, UITextViewDelegate {
         var read = links(id, row, col).map { hit in UIAction(title: "Open “\(hit.title)”", image: Sign.image("link")) { [weak self] _ in self?.open?(hit.link) } }
         let rid = sheet.rows[row].id
         // Read when it is chosen: the menu may be older than the last letters.
-        if !said(id, rid, row, col).isEmpty { read.append(UIAction(title: "Copy", image: Sign.image("doc.on.doc")) { [weak self] _ in if let self { UIPasteboard.general.string = self.said(id, rid, row, col) } }) }
+        if !said(id, rid, row, col).isEmpty { read.append(UIAction(title: "Copy", image: Sign.image("doc.on.doc")) { [weak self] _ in
+            guard let words = self?.said(id, rid, row, col), !words.isEmpty else { return }
+            UIPasteboard.general.string = words
+        }) }
         guard field.isEditable else { return read.isEmpty ? nil : UIMenu(children: read) }
         let place = Self.spot(sheet, row, col)
         let act = { [weak self] (title: String, symbol: String?, what: String, look: UIMenuElement.Attributes, on: Bool) -> UIAction in

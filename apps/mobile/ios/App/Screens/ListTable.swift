@@ -177,7 +177,7 @@ struct TableGrid<Tail: View>: View {
         } else {
             Button { store.tap(.list, row, seat: seat) } label: { room(value(cell), column) }
                 .buttonStyle(PressStyle())
-                .accessibilityLabel("\(column.label), \(row.title)").accessibilityValue(cell.on.map { $0 ? "On" : "Off" } ?? cell.text ?? "Empty")
+                .accessibilityLabel("\(column.label), \(row.title)").accessibilityValue(cell.on.map { $0 ? "On" : "Off" } ?? cell.text ?? cell.pills?.map(\.label).joined(separator: ", ") ?? "Empty")
         }
     }
 

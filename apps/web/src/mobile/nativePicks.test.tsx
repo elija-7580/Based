@@ -4,7 +4,7 @@
 import { createRoot, type Root } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { useNativePicks, type NativeForm, type NativePick } from "./nativeForm.js";
+import { useNativeForm, useNativePicks, type NativeForm, type NativePick } from "./nativeForm.js";
 
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): unknown } };
 let root: Root, sent: NativeForm | null | undefined;
@@ -49,4 +49,15 @@ it("gibt es die Antwort nicht mehr, bleibt die Auswahl offen", async () => {
 it("gleich benannte Antworten ohne Kennung bleiben auseinander", async () => {
   show([pick("Draft"), pick("Draft")]);
   await vi.waitFor(() => expect(new Set(ids()).size).toBe(2));
+});
+
+it("nimmt niemand die Zeilen eines Felds, gelten sie nicht als angekommen (R2-004)", async () => {
+  const got = vi.fn(), form: NativeForm = { id: "note", title: "Note", sections: [] };
+  function Form({ hears }: { hears: boolean }) { useNativeForm(form, { close, ...(hears ? { lines: got } : {}) }); return null; }
+  flushSync(() => root.render(<Form hears={false} />));
+  await vi.waitFor(() => expect(sent?.id).toBe("note"));
+  expect(shell.basedScreens.act("form", "lines", "text", [])).toBe(false);
+  flushSync(() => root.render(<Form hears />));
+  expect(shell.basedScreens.act("form", "lines", "text", [])).toBe(true);
+  expect(got).toHaveBeenCalledOnce();
 });

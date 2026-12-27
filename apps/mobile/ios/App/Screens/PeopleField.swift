@@ -23,6 +23,8 @@ struct PeopleField: View {
     @State private var asked = 0
     /// Text on its way to becoming a mark. Until the answer it is no second address, neither for Return nor for leaving the field.
     @State private var adding: String?
+    /// Tapped while another was still on its way. It follows.
+    @State private var next: String?
 
     /// iOS doesn't tell about the delete key in an empty field. So there is always a sign without width in it, and when
     /// that goes, the last mark goes. Two of them take turns: SwiftUI writes only what differs into the field, the same
@@ -90,11 +92,14 @@ struct PeopleField: View {
         adding = before
         set(text, true) { fits in
             adding = nil
+            let chosen = next
+            next = nil
             guard fits else { Haptics.shared.play(.error); return }
             Haptics.shared.play(.selection)
             // The answer may come late: what was typed since then stays, and ends like any other text.
             let rest = Self.rest(of: typed, after: before)
             typed = rest
+            if let chosen { add(chosen, again: true); return }
             if rest.isEmpty { found = [] } else if focus.wrappedValue != id || Self.ends(rest) { finish(again: focus.wrappedValue == id) }
         }
         // Return takes the focus for a moment. Whoever has chosen another field by then stays there.
@@ -136,7 +141,7 @@ struct PeopleField: View {
     }
 
     private func suggestion(_ person: ChoiceModel) -> some View {
-        Button { if fits(person) { add(person.id, again: true) } } label: {
+        Button { if fits(person) { if adding == nil { add(person.id, again: true) } else { next = person.id } } } label: {
             HStack(spacing: 12) {
                 LetterMark(letter: String(person.label.prefix(1)).uppercased())
                 VStack(alignment: .leading, spacing: 1) {

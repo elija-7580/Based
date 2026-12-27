@@ -321,9 +321,10 @@ export function escapeBlockStart(line: string): string {
  * Prüfung Pass 37: Blockauswahl als Markdown (⌘C, „Copy as Markdown“, Seitenkontext für AI) – mit Formatierung,
  * Verschachtelung und denselben Escapes wie der Export (vorher nur Klartext, und „1. …“ wurde beim Einfügen woanders
  * eine Liste). Seiten-Erwähnungen als `based://page/<id>`.
+ * `title`: der Name einer Seite, die nicht in diesem Store liegt (eine frühere Version kennt nur sich selbst).
  */
-export function blocksToMarkdown(store: WorkspaceStore, ids: readonly string[]): string {
+export function blocksToMarkdown(store: WorkspaceStore, ids: readonly string[], title: (id: string) => string | undefined = () => undefined): string {
   const blocks = topLevel(store, ids).map((id) => store.blocks.get(id)).filter((b): b is Block => b !== undefined && b.trashedAt === undefined);
-  const exporter = new MarkdownExporter(store, { pageLink: (id) => ({ title: titleOf(store, id), url: `based://page/${id}` }) });
+  const exporter = new MarkdownExporter(store, { pageLink: (id) => ({ title: (store.blocks.has(id) ? undefined : title(id)) || titleOf(store, id), url: `based://page/${id}` }) });
   return exporter.exportBlocks(blocks, 0);
 }

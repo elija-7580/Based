@@ -14,6 +14,8 @@ struct PairScanner: View {
     @State private var broken = false
     /// A code was read, and it was another one.
     @State private var refused = false
+    /// The sheet has closed.
+    @State private var gone = false
 
     /// The simulator has none.
     static var hasCamera: Bool { AVCaptureDevice.default(for: .video) != nil }
@@ -30,6 +32,7 @@ struct PairScanner: View {
                 }
         }
         .task { allowed = await AVCaptureDevice.requestAccess(for: .video) }
+        .onDisappear { gone = true }
     }
 
     @ViewBuilder private var content: some View {
@@ -40,6 +43,8 @@ struct PairScanner: View {
                 PairCamera(found: { text, taken in
                     found(text) { good in
                         taken(good)
+                        // Closed in the meantime: nobody waits for the answer any more.
+                        guard !gone else { return }
                         guard good else { refuse(); return }
                         Haptics.shared.play(.success)
                         dismiss()

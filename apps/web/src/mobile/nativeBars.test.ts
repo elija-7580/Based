@@ -36,6 +36,17 @@ describe("Leisten der Hülle", () => {
     expect((await next()).islands).toEqual([{ x: 20, y: 640, width: 360, height: 48 }]);
   });
 
+  it("solange offen ist, wer eine Auswahl über dem Schirm zeichnet, zählt kein Tipp (Astra R1-003)", async () => {
+    shell(`<div data-native-page="list:tasks"></div>`);
+    start();
+    expect(sent.at(-1)!.settles).toBeUndefined();
+    document.body.insertAdjacentHTML("beforeend", `<div class="dbui-popover"></div>`);
+    expect(await next()).toMatchObject({ covered: false, settles: true });
+    await vi.advanceTimersByTimeAsync(300);
+    expect(sent.at(-1)!.covered).toBe(true);
+    expect(sent.at(-1)!.settles).toBeUndefined();
+  });
+
   it("die Suche nennt nicht das „Zurück“ der Seite darunter (P1-007)", async () => {
     shell(`${BACK}<div data-native-page="page:b"></div>`);
     start();

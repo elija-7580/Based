@@ -603,7 +603,11 @@ export class SqlitePersistence implements Persistence {
       if (from?.kind !== "block") continue;
       const { stamp: _, text: __, ...rest } = from.data;
       const record = { kind: "block", data: text === undefined ? rest : { ...rest, text } } as WireRecord;
-      if (confirmed) next.set(id, [{ at: 0, record }, ...list.slice(sure + 1)]);
+      if (confirmed) {
+        next.set(id, [{ at: 0, record }, ...list.slice(sure + 1)]);
+        const [first, ...later] = this.duringRequest.get(id) ?? list;
+        this.duringRequest.set(id, [first!, ...later.slice(-LIVE_KEPT), { at: 0, record, open: true }]);
+      }
       else {
         // Bricht die Verbindung immer wieder ab, bleiben die neuesten
         let over = list.filter((b) => b.open && !b.record.data.stamp).length + 1 - LIVE_KEPT;
@@ -611,6 +615,22 @@ export class SqlitePersistence implements Persistence {
       }
     }
     this.saveBases(next);
+  }
+
+  /** Je Block: Ausgangsstände von vor der laufenden Anfrage, dazu als offen, was der Server seither über Yjs bestätigte. */
+  private readonly duringRequest = new Map<string, BlockBase[]>();
+
+  /** Eine Anfrage nach Records beginnt: Alles bis hierher Bestätigte steht in der Antwort. */
+  requestStarts(): void {
+    this.duringRequest.clear();
+  }
+
+  /**
+   * Ausgangsstände für eine Antwort des Servers. Was er erst bestätigte, als sie schon unterwegs war, fehlt darin
+   * vielleicht noch; es gälte sonst als dort gelöscht.
+   */
+  basesForReply(id: string): BlockBase[] {
+    return this.duringRequest.get(id) ?? this.bases(id);
   }
 
   /** Blöcke mit Ausgangsstand, deren Änderung noch hinter dem Push-Cursor wartet. */
@@ -630,6 +650,7 @@ export class SqlitePersistence implements Persistence {
   /** `write` speichert auch diese Ausgangsstände, in derselben Transaktion: beides oder nichts. */
   withBases(all: ReadonlyMap<string, readonly BlockBase[]>, write: () => void): void {
     this.stagedBases = all;
+    for (const id of all.keys()) this.duringRequest.delete(id);
     try {
       write();
     } finally {
