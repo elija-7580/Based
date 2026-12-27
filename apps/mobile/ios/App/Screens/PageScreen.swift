@@ -293,20 +293,24 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// While a word is being composed (Japanese, an accent) it belongs to the keyboard alone.
     private func flush() {
-        guard !applying, var held = pending, field.markedTextRange == nil else { return }
+        guard !applying, pending != nil, field.markedTextRange == nil else { return }
+        // Asked for once, before anything is taken: iOS may write down waiting keys for the answer, and they bring all of it
+        // here by themselves. Asked for later, they would overtake what is on its way out.
+        let caret = field.selectedRange
+        guard var held = pending else { return }
         // First the new beginning of the workspace, with this in it.
         if doc.unheard, doc.settled { apply(); return }
         pending = nil
         let now = field.textStorage.string as NSString
         // What goes out has to lead from the text the workspace knows to the one that stands here, or it would lose the rest.
         if !explains(held, now) { held = Self.change(known, now) }
-        trim(&held, now)
+        trim(&held, now, caret.location)
         known = now.copy() as? NSString ?? now
         let text = now.substring(with: NSRange(location: held.from, length: max(0, held.end - held.from)))
         guard held.from != held.to || !text.isEmpty else { return }
         var edit: [String: Any] = ["op": "text", "from": held.from, "to": held.to, "insert": text]
         if let marks, !text.isEmpty { edit["marks"] = marks; self.marks = nil }
-        send(edit)
+        send(edit, at: caret)
     }
 
     private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "page")
@@ -315,11 +319,14 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     /// look like our own change: nobody was told, and the next state would take them away again.
     private func catchUp() {
         guard !applying, pending == nil, field.markedTextRange == nil else { return }
+        // First of all, as in `flush`. What comes in with it takes the missing letters along.
+        let caret = field.selectedRange.location
+        guard pending == nil else { return }
         let now = (field.textStorage.string as NSString).copy() as? NSString ?? ""
         guard !now.isEqual(to: known as String) else { return }
         var missed = Self.change(known, now)
         // Letters that repeat fit in more than one place. They stand before the caret.
-        let count = now.length - known.length, from = field.selectedRange.location - count
+        let count = now.length - known.length, from = caret - count
         if missed.from == missed.to, from >= 0, now.replacingCharacters(in: NSRange(location: from, length: count), with: "") == known as String { missed = (from, from, from + count) }
         // Only how many: what was written stays private.
         Self.log.fault("\(missed.end - missed.from) letters were typed while the page was drawn")
@@ -335,7 +342,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             let key = now.rangeOfComposedCharacterSequence(at: at)
             var edit: [String: Any] = ["op": "text", "from": at, "to": at, "insert": now.substring(with: NSRange(location: at, length: key.upperBound - at))]
             if let marks { edit["marks"] = marks; self.marks = nil }
-            send(edit)
+            send(edit, at: NSRange(location: missed.end, length: 0))
             at = key.upperBound
         }
     }
@@ -366,10 +373,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// iOS often counts the break behind a typed letter as changed too. Sent like that, "- " would look like pasted lines
     /// and stay what it is, so only what really differs goes out.
-    private func trim(_ held: inout (from: Int, to: Int, end: Int), _ now: NSString) {
+    private func trim(_ held: inout (from: Int, to: Int, end: Int), _ now: NSString, _ caret: Int) {
         guard held.to <= known.length, held.end <= now.length else { return }
         // Not past the caret: the answer places it at the end of what went out.
-        let caret = field.selectedRange.location
         while held.to > held.from, held.end > max(held.from, caret), known.character(at: held.to - 1) == now.character(at: held.end - 1) { held.to -= 1; held.end -= 1 }
         // Never through the middle of an emoji.
         if held.to < known.length, held.end < now.length, UTF16.isTrailSurrogate(now.character(at: held.end)) { held.to += 1; held.end += 1 }
@@ -378,21 +384,21 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     }
 
     /// A command. What was typed before it goes first.
-    private func edit(_ edit: [String: Any]) {
+    private func edit(_ edit: [String: Any], at caret: NSRange? = nil) {
         if field.markedTextRange != nil { field.unmarkText() }
         flush()
-        send(edit)
+        send(edit, at: caret)
     }
 
     private func edit(on op: String, _ more: [String: Any] = [:]) {
         let at = field.selectedRange
-        edit(["op": op, "from": at.location, "to": at.upperBound].merging(more) { $1 })
+        edit(["op": op, "from": at.location, "to": at.upperBound].merging(more) { $1 }, at: at)
     }
 
-    private func send(_ edit: [String: Any]) {
+    private func send(_ edit: [String: Any], at caret: NSRange? = nil) {
         // The workspace takes nothing from a page that is only for reading, and the text would wait for its answer forever.
         guard !doc.feed.isEmpty, field.isEditable else { return }
-        sent = field.selectedRange
+        sent = caret ?? field.selectedRange
         rest = sent
         switch edit["op"] as? String {
         case "text": if let text = edit["insert"] as? String, text == "/" || text == "@" { calling = true }
