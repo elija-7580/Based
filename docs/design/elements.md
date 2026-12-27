@@ -129,7 +129,9 @@ nicht durch Farbe oder Versalien. Lose Sätze ohne Aufgabe („1 agent is workin
 
 **15 · Einstieg.** Beim ersten Start und in der Tour steht der Titel auf einem farbigen Tisch mit einer Figur der Website
 (`Desk`, Tokens `desk-*`). Vorlagen sind kleine Tische (`.welcome-template`), die Wege davor Zeilen mit Pfeil
-(`.welcome-choice`). So groß nur dort; klein auch in leeren Bereichen. Regeln in `README.md`, „Einstieg“ und „Figuren in
+(`.welcome-choice`). Schritte zum Einrichten nehmen `SetupFrame` und `SetupRow` (`screens/setup/SetupFrame.tsx`): Zeichen,
+Name, ein Satz, rechts eine Bedienung oder „✓ Connected“; Anmeldung, Schlüssel und Befehl klappen in der Zeile auf. Ihre
+Knöpfe bleiben beim Rollen unten stehen, Pfeiltasten blättern nur von dort. So groß nur dort; klein auch in leeren Bereichen. Regeln in `README.md`, „Einstieg“ und „Figuren in
 leeren Bereichen“.
 
 **16 · Von rechts nach links (26. 12. 2026).** Beginnt eine Zeile im Editor mit einem arabischen oder hebräischen

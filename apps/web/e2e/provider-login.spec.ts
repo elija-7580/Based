@@ -147,6 +147,42 @@ test(`Claude-Abo: auf dem Server anmelden, ohne Terminal (${theme})`, async ({ p
   await expect(section.getByText("In use")).toBeVisible();
 });
 
+test(`Claude-Abo in Based Notes: keine Anmeldung über Based, nur der Weg im eigenen Claude Code (${theme})`, async ({ page, browserName }) => {
+  // Antworten eines Servers mit fertigem Image (Kanal stable); die echte Ablehnung prüft apps/server/test/claude-login.test.ts.
+  await page.route(`${serverURL}/coding/claude`, (route) => route.fulfill({ json: { ready: false, installed: true, version: "2.1.355", loggedIn: false,
+    summary: "Claude Code is installed but no login was found. Run `claude` once in a terminal and log in with your Claude account.",
+    fix: "docker compose exec based claude", agent: "claude", cwd: "/data/agents", signIn: "terminal" } }));
+  await page.route(`${serverURL}/coding/accounts`, (route) => route.fulfill({ json: { claudeSignIn: "terminal", accounts: [
+    { id: "claude", provider: "claude", name: "Personal", original: true }, { id: "codex", provider: "codex", name: "Personal", original: true }] } }));
+  await page.route(`${serverURL}/coding/accounts/claude/check`, (route) => route.fulfill({ json: { state: "signedOut", windows: [] } }));
+  const nav = await openSettings(page, theme);
+  await nav.getByRole("button", { name: "Sync & server" }).click();
+  await page.getByLabel("Server URL").fill(serverURL);
+  await page.getByLabel("Token").fill(TOKEN);
+  await page.getByRole("button", { name: "Connect", exact: true }).click();
+  await expect(page.getByTestId("sync-status")).toHaveAttribute("data-sync", "synced", { timeout: 20_000 });
+  await nav.getByRole("button", { name: "Models", exact: true }).click();
+  const section = page.getByTestId("settings-section-ai-providers");
+  await section.getByRole("button", { name: "Claude subscription", exact: true }).click();
+  const status = section.getByTestId("claude-plan-status");
+  await expect(status.getByText("Sign in to Claude Code yourself, in a terminal on the connected computer.")).toBeVisible({ timeout: 15_000 });
+  await expect(status.getByRole("button", { name: /Sign in/ })).toHaveCount(0);
+  await status.getByRole("button", { name: "Show setup instructions" }).click();
+  await expect(status.locator("code")).toHaveText("docker compose exec based claude");
+  await shoot(page, "claude-own-login", theme, browserName);
+
+  await page.evaluate(() => { location.hash = "#team-runtimes"; });
+  const accounts = page.getByRole("region", { name: "Subscription accounts" });
+  const claude = accounts.getByRole("listitem").filter({ hasText: "Personal · Claude" });
+  await claude.getByRole("button", { name: "Check plan" }).click();
+  await expect(claude.getByText("Then check again.")).toBeVisible();
+  await expect(claude.getByRole("button", { name: /Sign in/ })).toHaveCount(0);
+  await expect(accounts.getByRole("listitem").filter({ hasText: "ChatGPT" }).getByRole("button", { name: "Sign in" })).toBeVisible();
+  await accounts.getByRole("button", { name: "Add account" }).click();
+  await expect(accounts.getByRole("button", { name: /^Program/ })).toContainText("ChatGPT");
+  await shoot(page, "claude-own-accounts", theme, browserName);
+});
+
 test(`OpenRouter: anmelden statt API-Key kopieren (${theme})`, async ({ page, browserName }) => {
   const exchanges: unknown[] = [];
   await page.route("https://openrouter.ai/api/v1/auth/keys", async (route) => {

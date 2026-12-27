@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { chmodSync, existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { CodingSessions } from "@based/brain";
 import { expect, it } from "vitest";
 import { CLAUDE_CODE_PATTERN, claudeSignInURL } from "../src/claude-login.js";
-import { post, startApp } from "./helpers.js";
+import { parseOptions } from "../src/main.js";
+import { claudeSignInFor } from "../src/plan-backend.js";
+import { get, post, startApp } from "./helpers.js";
 
 // Fake-`claude`: `auth login` druckt die Anmeldeseite, liest den Code und legt nur bei „good-code-1234“ ein Login ab.
 const cli = (url: string) => `#!/usr/bin/env node
@@ -89,5 +91,41 @@ it("signs in through Claude Code for owners only, passes the code on once and ne
   } finally {
     await app.close();
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+it("Based Notes for everyone: no Claude sign-in through Based and no stored plan token", async () => {
+  // Based Next, Beta und selbst gebaute Server bleiben, wie sie sind.
+  for (const channel of [undefined, "", "next", "beta", "preview"]) expect(claudeSignInFor(channel, true)).toEqual({});
+  const token = { BASED_CODING_ENV: "claude=CLAUDE_CODE_OAUTH_TOKEN,gemini=GEMINI_API_KEY" };
+  expect(parseOptions(["--token", "t"], token).codingEnv).toEqual({ claude: ["CLAUDE_CODE_OAUTH_TOKEN"], gemini: ["GEMINI_API_KEY"] });
+  expect(parseOptions(["--token", "t"], { ...token, BASED_CHANNEL: "stable" }).codingEnv).toEqual({ gemini: ["GEMINI_API_KEY"] });
+
+  for (const [local, fix, missing] of [[true, "claude", /claude-code/], [false, "docker compose exec based claude", /based-clis claude$/]] as const) {
+    const home = mkdtempSync(join(tmpdir(), "based-claude-own-"));
+    const path = join(home, "claude");
+    // Nur dieser Ordner im PATH: neben dem echten node kann ein echtes claude liegen.
+    symlinkSync(process.execPath, join(home, "node"));
+    const coding = new CodingSessions({
+      agents: () => [{ id: "claude", name: "Claude Code", enabled: true, command: path, args: [], env: {}, icon: "", note: "" }],
+      roots: [home], connect: async () => { throw new Error("No chat expected"); },
+    });
+    const app = await startApp({ coding, codingHost: { home, env: { PATH: home, HOME: home }, approvedEnv: {}, ...claudeSignInFor("stable", local) } });
+    try {
+      expect((await get(app.url + "/coding/claude")).body).toMatchObject({ installed: false, signIn: "terminal", fix: expect.stringMatching(missing) });
+      writeFileSync(path, cli(GOOD).replace('process.argv[2] !== "auth"', "true"));
+      chmodSync(path, 0o755);
+      expect((await get(app.url + "/coding/claude")).body).toMatchObject({ ready: false, installed: true, signIn: "terminal", fix });
+      expect((await get(app.url + "/coding/accounts")).body).toMatchObject({ claudeSignIn: "terminal" });
+      for (const url of ["/coding/claude/login", "/coding/accounts/claude/login"]) expect((await post(app.url + url, { action: "start" })).status, url).toBe(409);
+      expect((await post(app.url + "/coding/accounts", { action: "add", id: "claude", name: "Work" })).status).toBe(409);
+      // Wer sich im eigenen Claude Code angemeldet hat, nutzt es weiter.
+      mkdirSync(join(home, ".claude"));
+      writeFileSync(join(home, ".claude", ".credentials.json"), "{}");
+      expect((await get(app.url + "/coding/claude")).body).toMatchObject({ loggedIn: true, signIn: "terminal" });
+    } finally {
+      await app.close();
+      rmSync(home, { recursive: true, force: true });
+    }
   }
 });

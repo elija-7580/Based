@@ -23,13 +23,16 @@ function swap(text, from, to) {
 export function releaseCompose(compose) {
   let out = swap(compose, "    build:\n      context: ..\n      dockerfile: deploy/Dockerfile\n", `    image: ${IMAGE}:\${BASED_VERSION:?the version to run, e.g. 1.0.0}\n`);
   out = swap(out, "      BASED_BUILD: ${BASED_BUILD:-unknown}\n", "");
+  // Based Notes speichert keine Claude-Abo-Token: jeder meldet sein eigenes Claude Code im Container an (README.md).
+  out = swap(out, "      # Claude-Abo ohne Anmeldung im Container: Token aus `claude setup-token` (auf dem eigenen Rechner erzeugt)\n      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}\n      BASED_CODING_ENV: claude=CLAUDE_CODE_OAUTH_TOKEN\n", "");
   const body = out.slice(out.indexOf("services:"));
   return "# based-server with a ready-made image. README.md explains the setup, .env holds your settings.\n#   docker compose up -d\n" + body;
 }
 
 /** .env-Vorlage: die Version statt des Standes aus dem Quellcode. */
 export function releaseEnv(example, version) {
-  return `# The version to run. ./upgrade.sh changes it for you.\nBASED_VERSION=${version}\n` + swap(example, "# Git revision or release tag shown to the owner.\nBASED_BUILD=unknown\n", "");
+  const plain = swap(example, "# Optional: Claude plan without signing in inside the container: token from `claude setup-token`.\nCLAUDE_CODE_OAUTH_TOKEN=\n", "");
+  return `# The version to run. ./upgrade.sh changes it for you.\nBASED_VERSION=${version}\n` + swap(plain, "# Git revision or release tag shown to the owner.\nBASED_BUILD=unknown\n", "");
 }
 
 export function writeBundle(version, out) {

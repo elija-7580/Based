@@ -32,7 +32,7 @@ const RELAY_BYTES = 8 << 20;
 const FILE_BYTES = DEFAULT_MAX_ASSET_BYTES + 65_536;
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 /** Anbieter, deren Schlüssel der Server verwenden kann (agent-engine.ts). */
-export const SHARED_MODEL_KINDS = ["anthropic", "openai", "openrouter", "compatible"] as const;
+export const SHARED_MODEL_KINDS = ["anthropic", "openai", "google", "mistral", "deepseek", "openrouter", "compatible"] as const;
 
 const short = z.string().trim().min(1).max(500);
 const secret = z.string().trim().min(1).max(20_000);

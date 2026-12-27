@@ -221,7 +221,7 @@ test("Models are grouped by provider; a connected provider lists all its models,
   // Jeder Abschnitt ist ein Anbieter, in fester Reihenfolge; was noch keinen Zugang hat, steht am Ende.
   await expect(picker.getByRole("option", { name: /^llama-extra/ })).toBeVisible();
   expect((await picker.locator(".based-quick-group").allTextContents()).map(t => t.split(" · ")[0])).toEqual(["ChatGPT subscription", "Claude subscription", "Ollama", "Not connected"]);
-  await expect(picker.getByRole("option", { name: /, Not connected$/ })).toHaveText([/Anthropic.*Add an API key…/, /OpenAI.*Add an API key…/, /OpenRouter.*Add an API key…/, /OpenAI-compatible server.*Add your own server…/]);
+  await expect(picker.getByRole("option", { name: /, Not connected$/ })).toHaveText([/Anthropic.*Add an API key…/, /OpenAI.*Add an API key…/, /Google Gemini.*Add an API key…/, /Mistral.*Add an API key…/, /DeepSeek.*Add an API key…/, /OpenRouter.*Add an API key…/, /OpenAI-compatible server.*Add your own server…/]);
   await picker.getByRole("combobox").fill("ollama");
   await expect(picker.getByRole("option")).toHaveText([/Mock Local/, /llama-extra/]);
   // Wählen trägt das Modell ein, es bleibt nach dem Neuladen gewählt.

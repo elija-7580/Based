@@ -63,11 +63,14 @@ test("Server-Paket: dieselbe Compose-Datei mit fertigem Image, ohne Bau", () => 
   const body = (s) => s.slice(s.indexOf("services:")).split("\n");
   const own = new Set(body(source));
   assert.deepEqual(body(out).filter((l) => !own.has(l)).map((l) => l.trim().split(":")[0]), ["image"]);
-  assert.equal(body(source).length - body(out).length, 3);
+  assert.equal(body(source).length - body(out).length, 6);
   assert.throws(() => releaseCompose("services:\n  based:\n    image: x\n"), /expected exactly once/);
   const env = releaseEnv(read("deploy/.env.example"), "1.2.3");
   assert.match(env, /^BASED_VERSION=1\.2\.3$/m);
   assert.doesNotMatch(env, /BASED_BUILD/);
+  // Kein Claude-Abo-Token in der Version für alle; wer selbst baut, behält ihn.
+  for (const text of [out, env, read("deploy/release/README.md")]) assert.doesNotMatch(text, /OAUTH_TOKEN|setup-token|BASED_CODING_ENV/);
+  assert.match(source, /BASED_CODING_ENV: claude=CLAUDE_CODE_OAUTH_TOKEN/);
 });
 
 test("Server-Paket: vollständig, Prüfsumme stimmt, alles aus der Anleitung liegt bei", (t) => {
@@ -84,6 +87,8 @@ test("Server-Paket: vollständig, Prüfsumme stimmt, alles aus der Anleitung lie
 test("Fertiges Image: ohne die CLIs der Anbieter, die jeder selbst holt", () => {
   const build = read("deploy/build-image.sh");
   assert.match(build, /BASED_AGENT_CLIS=0 --build-arg BASED_EXTRA_CLIS= /);
+  assert.match(build, /--build-arg BASED_CHANNEL=stable /);
+  assert.match(read("deploy/Dockerfile"), /^ARG BASED_CHANNEL=""$[\s\S]*BASED_CHANNEL=\$BASED_CHANNEL$/m);
   assert.match(read("deploy/Dockerfile"), /ENV PATH=\$PATH:\/data\/clis\/bin/);
   const unknown = spawnSync("sh", [join(root, "deploy/clis.sh"), "nope"], { encoding: "utf8" });
   assert.equal(unknown.status, 2);

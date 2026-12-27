@@ -32,6 +32,11 @@ holt sie sich mit `based-clis` selbst. Geprüft wird das Image vor dem Veröffen
 Seite anlegen, sichern, zurückspielen, aktualisieren); bei Änderungen an `deploy/` läuft das auch im Pull Request
 (`server-image.yml`).
 
+**Claude-Abo (Entscheidung Elijá, 27.12.2026):** Based Notes bietet keine Claude-Anmeldung an und nimmt keinen Claude-Abo-Token
+entgegen, weder in der App noch im Server-Paket (Kanal `stable`, `claudeSignInFor` in `apps/server/src/plan-backend.ts`). Jeder
+meldet sein eigenes Claude Code im Terminal an oder trägt einen API-Key ein. Grund: [Anthropics Regeln](https://code.claude.com/docs/en/legal-and-compliance)
+für andere Apps. Based Next und selbst gebaute Server sind unverändert.
+
 ## Einmal einrichten
 
 - Die Secrets für Signatur und Notarisierung sind dieselben wie bei Based Next ([`docs/desktop.md`](../desktop.md)). Ohne sie bricht

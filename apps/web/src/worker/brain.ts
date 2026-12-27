@@ -24,6 +24,8 @@ export type BrainAction =
   | { op: "skillsByID"; ids: string[] }
   | { op: "memories" }
   | { op: "saveMemory"; title: string; kind: MemoryKind; body: string; updates?: string }
+  /** Aus einem anderen Assistenten übernommen und einzeln geprüft; `from` steht als Herkunft an jeder Memory. */
+  | { op: "importMemories"; facts: { fact: string; kind: MemoryKind }[]; from?: string }
   | { op: "personNames" }
   /** Lernen aus Notizen (brain/learner.ts): geänderte Seiten; `seed` nimmt einmal die zuletzt bearbeiteten dazu. */
   | { op: "learnCandidates"; seed?: boolean }
@@ -131,7 +133,7 @@ export class BrainHost {
 
   handle(a: BrainAction): unknown {
     const b = this.brain;
-    if (a.op === "ensure" || a.op === "saveSkill" || a.op === "importSkills" || a.op === "saveMemory" || a.op === "learnSave" || a.op === "saveStyle") this.active = true;
+    if (a.op === "ensure" || a.op === "saveSkill" || a.op === "importSkills" || a.op === "saveMemory" || a.op === "importMemories" || a.op === "learnSave" || a.op === "saveStyle") this.active = true;
     switch (a.op) {
       case "status": {
         const ids = b.find();
@@ -153,6 +155,7 @@ export class BrainHost {
         ...m, createdAt: this.store.blocks.get(m.id)?.createdAt, pinned: this.store.workspace.favorites.includes(m.id),
       }));
       case "saveMemory": return b.saveMemory({ title: a.title, kind: a.kind, body: a.body, updates: a.updates });
+      case "importMemories": return a.facts.filter((f) => b.remember({ fact: f.fact, kind: f.kind, app: a.from }).outcome === "saved").length;
       case "personNames": return b.personNames();
       case "learnCandidates": return runAtOnce(this.learnCandidates(a.seed === true)) satisfies LearnCandidate[];
       case "learnSave": {

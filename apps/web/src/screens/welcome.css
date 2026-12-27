@@ -170,3 +170,14 @@ html[data-phone] .shell:has(.panel .welcome) .phone-dock:not(:has(dialog[open]))
 html[data-native-bars] .shell[data-phone]:has(.welcome)::before { display: none; }
 /* Zeichnet SwiftUI den Einstieg (mobile/nativeStart.ts), liegt er über allem. Weicht er einem Fenster des Webs, steht hier nur der Grund. */
 html[data-native-start] .content.welcome { visibility: hidden; }
+
+/* Einrichten mit KI (screens/setup): dieselben Zeilen, rechts eine Bedienung, darunter klappt das Formular auf. */
+.setup-row { align-items: center; flex-wrap: wrap; }
+.setup-aside { flex: none; display: flex; align-items: center; gap: var(--space-2); max-width: 100%; }
+.setup-done { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink); white-space: nowrap; }
+.setup-panel { flex: 1 0 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); padding-block: var(--space-2); }
+/* Klappt ein Formular auf oder ist das Fenster niedrig, bleiben die Knöpfe unten stehen. */
+.setup-actions { position: sticky; inset-block-end: 0; z-index: 1; padding-block: var(--space-3); background: var(--bg); }
+.setup-ask { display: flex; flex-direction: column; gap: var(--space-2); }
+.setup-ask .tour-actions { min-height: 2rem; }
+@media (max-width: 40rem) { .setup-aside { flex: 1 0 100%; justify-content: flex-end; } }
