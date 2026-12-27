@@ -55,6 +55,7 @@ import { mailStore, originOf, type ComposeMode, type MailState, type MailStore }
 import "./mail.css";
 import { objectAttr } from "../shell/objects.js";
 import { idleFocus } from "../shell/idleFocus.js";
+import { modalOpen } from "../shell/goKeys.js";
 import { useRowGestures } from "@based/ui/native";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { NativeCompose } from "../mobile/NativeCompose.js";
@@ -346,6 +347,8 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       // wieder auf seinem Knopf, und j, e, c und / müssen weiter gelten – sonst ist die Tastatur dort tot.
       if (t && !idleFocus(t) && !el.contains(t) && !t.closest(".area-sidebar[aria-label=Mail]") && !el.closest(".panel")?.contains(t)) return;
       if (t?.closest("[role=dialog], [role=alertdialog], dialog, [role=menu], .page-assignment, .based-form")) return;
+      // Ein Dialog ist offen, der Fokus liegt gerade auf der Seite: Esc meint den Dialog, nicht das Gespräch dahinter (M211).
+      if (idleFocus(t) && modalOpen(document)) return;
       // Eine angefangene Tastenfolge der Hülle (g …, s …) geht vor: „g l“ springt in die Library statt zu markieren.
       if (document.documentElement.dataset.chord) return;
       const st = store.getState();

@@ -42,6 +42,45 @@ import { attachBlockEditorProbe } from "../ui/probe.js";
 import "../styles.css";
 import "./blocks.css";
 
+const isHtmlFile = (f: File) => f.type === "text/html" || /\.html?$/i.test(f.name);
+
+/** Die jüngste Datei, die je Block gelesen wird: Eine früher gewählte, die später fertig wird, ersetzt sie nicht mehr. */
+const htmlReads = new Map<string, File>();
+/** Text einer HTML-Datei. `block`: dessen Code sie ersetzen soll. `undefined`: nicht lesbar (mit Hinweis) oder überholt. */
+async function readHtmlFile(block: string | undefined, file: File, notify: (message: string) => void): Promise<string | undefined> {
+  if (block) htmlReads.set(block, file);
+  const latest = () => !block || htmlReads.get(block) === file;
+  try {
+    const text = await file.text();
+    return latest() ? text : undefined;
+  } catch {
+    if (latest()) notify(`“${file.name}” couldn’t be read. Try again.`);
+    return undefined;
+  } finally {
+    if (block && latest()) htmlReads.delete(block);
+  }
+}
+
+/**
+ * Einem gedrückten Zeiger folgen, bis er loslässt. Bricht das System die Geste ab oder verliert das Fenster den Fokus,
+ * kommt `end(undefined)`: Dann gilt nichts von dem, was unterwegs zu sehen war.
+ */
+function followPointer(doc: Document, pointerId: number, move: (e: PointerEvent) => void, end: (e: PointerEvent | undefined) => void) {
+  const mine = (fn: (e: PointerEvent) => void) => (e: PointerEvent) => { if (e.pointerId === pointerId) fn(e); };
+  const onMove = mine(move), onUp = mine((e) => stop(e)), onCancel = mine(() => stop(undefined)), onBlur = () => stop(undefined);
+  const stop = (e: PointerEvent | undefined) => {
+    doc.removeEventListener("pointermove", onMove);
+    doc.removeEventListener("pointerup", onUp);
+    doc.removeEventListener("pointercancel", onCancel);
+    doc.defaultView?.removeEventListener("blur", onBlur);
+    end(e);
+  };
+  doc.addEventListener("pointermove", onMove);
+  doc.addEventListener("pointerup", onUp);
+  doc.addEventListener("pointercancel", onCancel);
+  doc.defaultView?.addEventListener("blur", onBlur);
+}
+
 interface Ctx {
   ctrl: EditorController;
   store: WorkspaceStore;
@@ -164,6 +203,7 @@ export function BlockEditor(props: PageEditorProps) {
   const databases = useMemo(() => props.databases ?? storeDatabases(store), [props.databases, store]);
   const pickDatabase = async (req: { after: string; replace: boolean }, db: DatabaseRef) => {
     setLinking(undefined);
+    const before = plainText(store.blocks.get(req.after)?.text);
     let ok = store.databases.has(db.id);
     if (!ok && databases.include) ok = await databases.include(db.id).catch(() => false);
     const a = store.blocks.get(req.after);
@@ -171,6 +211,10 @@ export function BlockEditor(props: PageEditorProps) {
     if (!made) { notify("Couldn’t add the database. Try again."); return; }
     // Während die Datenbank geholt wurde, kann in der Zeile etwas gelandet sein: dann bleibt sie stehen.
     if (req.replace && isEmptyLine(store, req.after)) store.transact("Remove empty block", (tx) => tx.remove(`block:${req.after}`));
+    // Wer während des Ladens weiterschreibt, behält seine Schreibmarke: Sonst löschte die nächste Rücktaste die Ansicht.
+    const active = rootRef.current?.ownerDocument.activeElement;
+    const writing = active?.matches("[contenteditable]:not([contenteditable=false]), input, textarea");
+    if (writing && (ctrl.caret?.id !== req.after || plainText(store.blocks.get(req.after)?.text) !== before)) return;
     ctrl.select([made.blockID]);
   };
   // Nach dem Schließen des Blockmenüs (Fokus lag im Suchfeld): Fokus zurück auf den Rahmen, solange Blöcke gewählt sind.
@@ -194,14 +238,14 @@ export function BlockEditor(props: PageEditorProps) {
     const whole = selection ? plainText(store.blocks.get(selection.id)?.text) : "";
     const text = selection ? whole.slice(selection.from, selection.to) : undefined;
     setToolbar(undefined);
-    setAIReq({ anchor, ...(selection && text ? { selection: { ...selection, text, whole } } : {}), x: r?.left ?? 100, y: (r?.bottom ?? 100) + 6 });
+    setAIReq({ key: ++requests, anchor, ...(selection && text ? { selection: { ...selection, text, whole } } : {}), x: r?.left ?? 100, y: (r?.bottom ?? 100) + 6 });
   };
   const slashRef = useRef(slash);
   slashRef.current = slash;
   const [mention, setMention] = useState<MentionState | undefined>();
   const mentionRef = useRef(mention);
   mentionRef.current = mention;
-  const [link, setLinkState] = useState<{ caret: Caret; x: number; y: number; value: string } | undefined>();
+  const [link, setLinkState] = useState<{ caret: Caret; /** Text des Blocks beim Öffnen. */ whole: string; x: number; y: number; value: string } | undefined>();
 
   useLayoutEffect(() => {
     ctrl.root = rootRef.current;
@@ -331,7 +375,6 @@ export function BlockEditor(props: PageEditorProps) {
     const root = rootRef.current;
     if (!root) return;
     const idOf = (t: EventTarget | null) => (t instanceof Element ? t.closest<HTMLElement>("[data-editable-id]")?.dataset.editableId : undefined);
-    let compStart: Caret | undefined;
 
     const onBeforeInput = (e: InputEvent) => {
       const id = idOf(e.target);
@@ -354,7 +397,7 @@ export function BlockEditor(props: PageEditorProps) {
             break;
           }
           // BSD-90 Teil 2 / BSD-407 Teil 3: „[[Titel]]“ fertig getippt → Seiten-Erwähnung (vorhandene oder neue Seite)
-          const wiki = data === "]" && c.from === c.to && props.pages ? wikilinkBefore(plainText(store.blocks.get(id)?.text).slice(0, c.from)) : undefined;
+          const wiki = data === "]" && c.from === c.to && props.pages && store.blocks.get(id)?.type !== "code" ? wikilinkBefore(plainText(store.blocks.get(id)?.text).slice(0, c.from)) : undefined;
           if (wiki) {
             setMention(undefined);
             run(cmd.replaceText(store, { blockId: id, from: wiki.start, to: c.from }, "", { coalesce: null }));
@@ -438,14 +481,14 @@ export function BlockEditor(props: PageEditorProps) {
       const id = idOf(e.target);
       if (!id) return;
       ctrl.composing = id;
-      compStart = ctrl.readCaret(id);
+      ctrl.composeStart = ctrl.readCaret(id);
     };
     const onCompositionEnd = (e: CompositionEvent) => {
       const id = idOf(e.target);
       ctrl.composing = undefined;
-      if (!id || !compStart || compStart.id !== id) return;
-      const start = compStart;
-      compStart = undefined;
+      const start = ctrl.composeStart;
+      ctrl.composeStart = undefined;
+      if (!id || !start || start.id !== id) return;
       const el = ctrl.editable(id);
       if (e.data) {
         const f = cmd.replaceText(store, R(start), e.data);
@@ -475,6 +518,14 @@ export function BlockEditor(props: PageEditorProps) {
       if (e.shiftKey && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") plainPasteAt = Date.now();
     };
     const onPaste = (e: ClipboardEvent) => {
+      paste(e);
+      // Eingefügtes gehört wie Getipptes zur Suche eines offenen Menüs
+      const open = slashRef.current?.id ?? mentionRef.current?.id;
+      if (open === undefined) return;
+      if (slashRef.current) updateSlash(open);
+      if (mentionRef.current) updateMention(open);
+    };
+    const paste = (e: ClipboardEvent) => {
       const id = idOf(e.target);
       const data = e.clipboardData;
       const plainOnly = Date.now() - plainPasteAt < 1000;
@@ -536,14 +587,14 @@ export function BlockEditor(props: PageEditorProps) {
     };
 
     // Dateien einfügen (Zwischenablage, Ablegen): je Datei ein Block ihrer Art sofort, Hochladen danach
-    const insertFiles = (anchor: string, files: readonly File[]) => {
+    const insertFiles = (anchor: string, files: readonly File[]): string => {
       let after = anchor;
       for (const file of files) {
         const type = fileBlockType(file);
         const a = store.blocks.get(after);
         const empty = after === anchor && a?.type === "text" && plainText(a.text).length === 0;
         const f = empty ? cmd.convertEmptyBlock(store, after, type) : cmd.insertBlock(store, { after }, type);
-        if (!f) return;
+        if (!f) return after;
         run(f);
         after = f.blockId;
         const release = props.keepOpen?.();
@@ -551,6 +602,43 @@ export function BlockEditor(props: PageEditorProps) {
           .then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload"))
           .catch((e: unknown) => notify(notAdded(file, e)))
           .finally(release);
+      }
+      return after;
+    };
+    // Abgelegte Dateien in ihrer Reihenfolge. BSD-535: eine HTML-Datei (z. B. ein exportiertes Artefakt) wird ein
+    // HTML-Block mit dem Ergebnis; auf einem Codeblock abgelegt, ersetzt die erste dessen Code.
+    const dropFiles = async (at: string | undefined, files: readonly File[]) => {
+      const code = at !== undefined && store.blocks.get(at)?.type === "code";
+      const pages = new Map<File, string>();
+      if (files.some(isHtmlFile)) {
+        const release = props.keepOpen?.();
+        try {
+          for (const [i, file] of files.entries()) {
+            if (!isHtmlFile(file)) continue;
+            const html = await readHtmlFile(code && i === 0 ? at : undefined, file, notify);
+            if (html !== undefined) pages.set(file, html);
+          }
+        } finally { release?.(); }
+      }
+      const there = at !== undefined && store.blocks.get(at)?.trashedAt === undefined && store.blocks.has(at) ? at : undefined;
+      let after = there ?? ctrl.order().at(-1);
+      for (const [i, file] of files.entries()) {
+        const html = pages.get(file);
+        if (isHtmlFile(file) ? html === undefined : !props.uploadFile) {
+          if (!isHtmlFile(file)) notify(`“${file.name}” can’t be added here.`);
+          continue;
+        }
+        // Ganz leere Seite: Die Datei ist ihr erster Block
+        if (after === undefined) {
+          const first = cmd.insertBlock(store, { inside: pageID }, "text");
+          if (!first) return;
+          after = first.blockId;
+        }
+        if (html === undefined) { after = insertFiles(after, [file]); continue; }
+        const f = cmd.placeHTMLFile(store, after, html, { replace: code && i === 0 && after === there });
+        if (!f) { notify("This HTML file is too large (over 2 MB)."); continue; }
+        run(f);
+        after = f.blockId;
       }
     };
     // Markierten Text ziehen: der Browser würde an der neuen Stelle einfügen, ohne ihn an der alten wegzunehmen (jede
@@ -576,30 +664,13 @@ export function BlockEditor(props: PageEditorProps) {
     };
     const onDrop = (e: DragEvent) => {
       if (dropText(e)) return;
-      // BSD-535: eine HTML-Datei (z. B. ein exportiertes Artefakt) wird ein HTML-Block mit dem Ergebnis
-      const html = Array.from(e.dataTransfer?.files ?? []).find((f) => f.type === "text/html" || /\.html?$/i.test(f.name));
-      if (html && editable) {
-        const at = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-block-id]")?.dataset.blockId : undefined;
-        const anchor = at ?? ctrl.order()[ctrl.order().length - 1];
-        if (anchor) {
-          e.preventDefault();
-          void html.text().then((text) => {
-            // auf einem Codeblock abgelegt: dessen Code ersetzen; unter dem Inhalt: neuer Block am Ende
-            const f = cmd.placeHTMLFile(store, anchor, text, { replace: at !== undefined });
-            if (f) run(f);
-            else notify("This HTML file is too large (over 2 MB).");
-          });
-          return;
-        }
-      }
-      const files = Array.from(e.dataTransfer?.files ?? []);
-      // Ein Bild auf einem Bildblock ersetzt oder füllt ihn (ImageBlock)
-      if (!files.length || !editable || !props.uploadFile || (files[0]!.type.startsWith("image/") && e.target instanceof Element && e.target.closest("figure.bx2-image"))) return;
-      const at = e.target instanceof Element ? e.target.closest<HTMLElement>("[data-block-id]")?.dataset.blockId : undefined;
-      const anchor = at ?? ctrl.order()[ctrl.order().length - 1];
-      if (!anchor) return;
+      let files = Array.from(e.dataTransfer?.files ?? []);
+      if (!files.length || !editable) return;
+      // Das erste Bild auf einem Bildblock ersetzt oder füllt ihn (ImageBlock), die übrigen kommen darunter
+      if (props.uploadFile && files[0]!.type.startsWith("image/") && e.target instanceof Element && e.target.closest("figure.bx2-image")) files = files.slice(1);
+      if (!files.length || (!props.uploadFile && !files.some(isHtmlFile))) return;
       e.preventDefault();
-      insertFiles(anchor, files);
+      void dropFiles(e.target instanceof Element ? e.target.closest<HTMLElement>("[data-block-id]")?.dataset.blockId : undefined, files);
     };
     const onDragOver = (e: DragEvent) => {
       if (!editable || !e.dataTransfer?.types.includes("Files")) return;
@@ -763,7 +834,7 @@ export function BlockEditor(props: PageEditorProps) {
 
   // MARK: Inline-Gleichung (BSD-407)
 
-  const [eqEdit, setEqEdit] = useState<{ id: string; from: number; to: number; whole: string; value: string; x: number; y: number } | undefined>();
+  const [eqEdit, setEqEdit] = useState<{ key: number; id: string; from: number; to: number; whole: string; value: string; x: number; y: number } | undefined>();
   const openEquation = (id: string, from: number, to: number, value: string) => {
     const el = ctrl.editable(id);
     const atom = el && to > from ? [...el.querySelectorAll<HTMLElement>(".bx2-eq")].find((a) => offsetOf(el, a, 0) === from) : undefined;
@@ -771,7 +842,7 @@ export function BlockEditor(props: PageEditorProps) {
     const sel = !atom ? el?.ownerDocument.getSelection() : null;
     const caret = sel?.rangeCount ? sel.getRangeAt(0).getBoundingClientRect() : undefined;
     const box = caret && (caret.width || caret.height) ? caret : r;
-    setEqEdit({ id, from, to, whole: plainText(store.blocks.get(id)?.text), value, x: box?.left ?? 100, y: (box?.bottom ?? 100) + 6 });
+    setEqEdit({ key: ++requests, id, from, to, whole: plainText(store.blocks.get(id)?.text), value, x: box?.left ?? 100, y: (box?.bottom ?? 100) + 6 });
   };
   const commitEquation = (value: string | undefined) => {
     const e = eqEdit;
@@ -880,11 +951,12 @@ export function BlockEditor(props: PageEditorProps) {
 
   // MARK: Datums-Erwähnung bearbeiten (BSD-407 Teil 6.4: Tag, Ende, Uhrzeit, Erinnerung – wie im alten Editor)
 
-  const [dateEdit, setDateEdit] = useState<{ id: string; from: number; to: number; x: number; y: number } | undefined>();
-  const changeDate = (d: { id: string; from: number; to: number }, value: DateMentionValue) => {
-    const b = store.blocks.get(d.id);
-    const label = plainText(b?.text).slice(d.from, d.to) || "@date";
-    run(cmd.replaceText(store, { blockId: d.id, from: d.from, to: d.to }, [{ t: label, m: {}, mention: { date: { _0: value } } }], { coalesce: "date:" + d.id + ":" + d.from }));
+  const [dateEdit, setDateEdit] = useState<{ id: string; from: number; x: number; y: number } | undefined>();
+  const changeDate = (d: { id: string; from: number }, value: DateMentionValue) => {
+    // Das Ende steht im Datum selbst: Ein anderer kann es inzwischen durch ein kürzeres ersetzt haben.
+    const label = dateRunAt(store.blocks.get(d.id)?.text, d.from)?.t;
+    if (label === undefined) { setDateEdit(undefined); return; }
+    run(cmd.replaceText(store, { blockId: d.id, from: d.from, to: d.from + label.length }, [{ t: label, m: {}, mention: { date: { _0: value } } }], { coalesce: "date:" + d.id + ":" + d.from }));
   };
 
   // MARK: Link (⌘K)
@@ -894,16 +966,23 @@ export function BlockEditor(props: PageEditorProps) {
     const r = doc.getSelection()?.rangeCount ? doc.getSelection()!.getRangeAt(0).getBoundingClientRect() : undefined;
     const b = store.blocks.get(c.id);
     const current = linkIn(b?.text, c.from, c.to);
-    setLinkState({ caret: c, x: r?.left ?? 100, y: (r?.bottom ?? 100) + 8, value: typeof current === "string" ? current : "" });
+    setLinkState({ caret: c, whole: plainText(b?.text), x: r?.left ?? 100, y: (r?.bottom ?? 100) + 8, value: typeof current === "string" ? current : "" });
   };
   const commitLink = (value: string | undefined) => {
     const l = link;
     setLinkState(undefined);
     if (!l) return;
+    // Ein anderer kann im selben Block geschrieben haben: Der Link gehört dem markierten Text, nicht der alten Stelle.
+    const now = rebaseRange(l.whole, plainText(store.blocks.get(l.caret.id)?.text), l.caret.from, l.caret.to);
+    if (!now) {
+      if (value !== undefined) notify("The selected text changed in the meantime, so the link wasn’t set.");
+      return;
+    }
+    const c = { id: l.caret.id, ...now };
     if (value !== undefined) {
-      cmd.formatText(store, [R(l.caret)], "link", typedLink(value) || false);
-      ctrl.setCaret({ id: l.caret.id, from: l.caret.to, to: l.caret.to });
-    } else ctrl.setCaret(l.caret);
+      cmd.formatText(store, [R(c)], "link", typedLink(value) || false);
+      ctrl.setCaret({ id: c.id, from: c.to, to: c.to });
+    } else ctrl.setCaret(c);
   };
 
   // MARK: Tastatur
@@ -1077,6 +1156,7 @@ export function BlockEditor(props: PageEditorProps) {
         run(format(c, mark));
         return;
       }
+      if ((k === "z" || k === "y") && !editable) { e.preventDefault(); return; }
       if (k === "z") { e.preventDefault(); if (e.shiftKey) redo(); else undo(); return; }
       if (k === "k" && editable && c.from !== c.to) { e.preventDefault(); e.stopPropagation(); openLink(c); return; }
       if (k === "y") { e.preventDefault(); redo(); return; }
@@ -1176,6 +1256,7 @@ export function BlockEditor(props: PageEditorProps) {
     }
     if (mod && key.toLowerCase() === "z") {
       e.preventDefault();
+      if (!editable) return;
       if (e.shiftKey) store.redo(); else store.undo();
       // Verschwinden dabei die ausgewählten Blöcke (Duplizieren zurückgenommen), geht die Auswahl zum Block davor:
       // sonst wäre nichts mehr ausgewählt, und die nächste Taste ginge ins Leere.
@@ -1192,7 +1273,9 @@ export function BlockEditor(props: PageEditorProps) {
       const dir = key === "ArrowUp" ? -1 : 1;
       if (e.shiftKey) {
         const anchor = ctrl.anchor ?? sel[0]!;
-        const headEdge = order.indexOf(anchor) <= order.indexOf(sel[0]!) && sel.length > 1 && dir < 0 && anchor === sel[0] ? sel[sel.length - 1]! : (dir < 0 ? sel[0]! : sel[sel.length - 1]!);
+        // Es bewegt sich immer die Kante gegenüber dem Anker, auch zurück auf ihn zu
+        const first = sel[0]!, last = sel[sel.length - 1]!;
+        const headEdge = anchor === first ? last : anchor === last ? first : dir < 0 ? first : last;
         const head = order[order.indexOf(headEdge) + dir];
         if (head) ctrl.selectRange(anchor, head);
         return;
@@ -1341,7 +1424,7 @@ export function BlockEditor(props: PageEditorProps) {
       e.preventDefault();
       const from = offsetOf(field, dateAtom, 0);
       const r = dateAtom.getBoundingClientRect();
-      setDateEdit({ id: field.dataset.editableId!, from, to: from + Number(dateAtom.dataset.len ?? 0), x: r.left, y: r.bottom + 6 });
+      setDateEdit({ id: field.dataset.editableId!, from, x: r.left, y: r.bottom + 6 });
       return;
     }
     const eq = t.closest<HTMLElement>(".bx2-eq");
@@ -1349,7 +1432,16 @@ export function BlockEditor(props: PageEditorProps) {
       // Inline-Gleichung bearbeiten: Klick öffnet das TeX-Feld
       e.preventDefault();
       const from = offsetOf(field, eq, 0);
-      openEquation(field.dataset.editableId!, from, from + Number(eq.dataset.len ?? 0), eq.dataset.tex ?? eq.textContent ?? "");
+      const id = field.dataset.editableId!, to = from + Number(eq.dataset.len ?? 0), value = eq.dataset.tex ?? eq.textContent ?? "";
+      const other = eq.ownerDocument.activeElement?.closest(".bx2-eq-popover");
+      if (!other) { openEquation(id, from, to, value); return; }
+      // Eine andere Formel ist noch offen: erst sie übernehmen (beim Verlassen), dann diese an ihrer neuen Stelle öffnen
+      const whole = plainText(store.blocks.get(id)?.text);
+      (eq.ownerDocument.activeElement as HTMLElement).blur();
+      setTimeout(() => {
+        const now = rebaseRange(whole, plainText(store.blocks.get(id)?.text), from, to);
+        if (now) openEquation(id, now.from, now.to, value);
+      }, 0);
       return;
     }
     if (field) {
@@ -1533,16 +1625,7 @@ export function BlockEditor(props: PageEditorProps) {
     e.stopPropagation();
     const doc = rootRef.current!.ownerDocument;
     const drag = beginDrag(id, { x: e.clientX, y: e.clientY });
-    const onMove = (ev: PointerEvent) => drag.move(ev.clientX, ev.clientY);
-    const finish = (ev: PointerEvent) => {
-      doc.removeEventListener("pointermove", onMove);
-      doc.removeEventListener("pointerup", finish);
-      doc.removeEventListener("pointercancel", finish);
-      drag.finish({ x: ev.clientX, y: ev.clientY });
-    };
-    doc.addEventListener("pointermove", onMove);
-    doc.addEventListener("pointerup", finish);
-    doc.addEventListener("pointercancel", finish);
+    followPointer(doc, e.pointerId, (ev) => drag.move(ev.clientX, ev.clientY), (ev) => { if (ev) drag.finish({ x: ev.clientX, y: ev.clientY }); else drag.cancel(); });
   };
 
   // Telefon und Tablet: langes Drücken auf Kästchen, Punkt oder Nummer hebt den Block an, loslassen ohne Bewegung öffnet
@@ -1562,7 +1645,8 @@ export function BlockEditor(props: PageEditorProps) {
 
   /** Text-Auswahl, die einen anderen Block erreicht, wird zur Blockauswahl (wie Notion). */
   const startTextDrag = (e: React.PointerEvent, origin: string) => {
-    const doc = rootRef.current!.ownerDocument;
+    const doc = rootRef.current?.ownerDocument;
+    if (!doc) return; // die Seite wird gerade verlassen (Astra, 27.12.2026, M208)
     let blocks = false;
     const onMove = (ev: PointerEvent) => {
       if ((ev.buttons & 1) === 0) return done();
@@ -1597,7 +1681,8 @@ export function BlockEditor(props: PageEditorProps) {
    */
   const startMarquee = (e: Pick<PointerEvent, "clientX" | "clientY" | "pointerId">, opts: { additive?: boolean; fromMargin?: boolean; outside?: boolean; onClick?: () => void } = {}) => {
     cancelMarquee.current?.();
-    const root = rootRef.current!;
+    const root = rootRef.current;
+    if (!root) return;
     const doc = root.ownerDocument;
     const scroller = scrollParent(root) ?? doc.documentElement;
     const startY = e.clientY - scroller.getBoundingClientRect().top + scroller.scrollTop;
@@ -1792,7 +1877,7 @@ export function BlockEditor(props: PageEditorProps) {
       </div>
       {props.outline === false ? null : <PageOutline store={store} pageID={pageID} container={rootEl} />}
       {slash && (slashItems.length || slash.query) ? <SlashMenu items={slashItems} state={slash} onChoose={chooseSlash} onHover={(i) => setSlash({ ...slash, index: i })} /> : null}
-      {eqEdit ? <EquationPopover x={eqEdit.x} y={eqEdit.y} initial={eqEdit.value} onDone={commitEquation} /> : null}
+      {eqEdit ? <EquationPopover key={eqEdit.key} x={eqEdit.x} y={eqEdit.y} initial={eqEdit.value} onDone={commitEquation} /> : null}
       {menu ? <BlockMenu id={menu.id} x={menu.x} y={menu.y} view0={menu.view} onClose={closeMenu} onMove={props.pages ? setMoving : undefined} /> : null}
       {moving && props.pages ? (
         <MovePicker pages={props.pages} selfID={pageID} moving={moving} onClose={() => setMoving(undefined)}
@@ -1809,7 +1894,7 @@ export function BlockEditor(props: PageEditorProps) {
       {mention && mention.items.length ? <MentionMenu state={mention} onChoose={chooseMention} onHover={(i) => setMention({ ...mention, index: i })} /> : null}
       {dateEdit ? <DatePopover key={dateEdit.id + ":" + dateEdit.from} state={dateEdit} onChange={(v) => changeDate(dateEdit, v)} onClose={() => setDateEdit(undefined)} /> : null}
       {link ? <LinkPopover x={link.x} y={link.y} value={link.value} onDone={commitLink} /> : null}
-      {aiReq && props.ai ? <BlockAIBox ai={props.ai} req={aiReq} onClose={() => setAIReq(undefined)} /> : null}
+      {aiReq && props.ai ? <BlockAIBox key={aiReq.key} ai={props.ai} req={aiReq} onClose={() => setAIReq(undefined)} /> : null}
       {toolbar && editable && ctrl.caret && ctrl.caret.from !== ctrl.caret.to ? <FormatBar x={toolbar.x} y={toolbar.y} caret={ctrl.caret} onMark={(m) => { const c = ctrl.caret; if (c) run(format(c, m)); }}
         onLink={() => { const c = ctrl.caret; if (c && c.from !== c.to) openLink(c); }}
         onEquation={() => { const c = ctrl.caret; if (c && c.from !== c.to) openEquation(c.id, c.from, c.to, plainText(store.blocks.get(c.id)?.text).slice(c.from, c.to)); }}
@@ -2022,6 +2107,7 @@ function ColumnResizer({ left, right }: { left: string; right: string }) {
     const lw = l.getBoundingClientRect().width, rw = r.getBoundingClientRect().width;
     const lr = Number(l.style.flexGrow) || 1, rr = Number(r.style.flexGrow) || 1;
     const total = lw + rw, sumR = lr + rr, startX = e.clientX;
+    const was: [string, string] = [l.style.flexGrow, r.style.flexGrow];
     let ratios: [number, number] = [lr, rr];
     const doc = sep.ownerDocument;
     const move = (ev: PointerEvent) => {
@@ -2030,15 +2116,12 @@ function ColumnResizer({ left, right }: { left: string; right: string }) {
       l.style.flexGrow = String(ratios[0]);
       r.style.flexGrow = String(ratios[1]);
     };
-    const up = () => {
-      doc.removeEventListener("pointermove", move);
-      doc.removeEventListener("pointerup", up);
-      doc.documentElement.classList.remove("bx2-col-resizing");
-      cmd.setColumnRatios(store, new Map([[left, ratios[0]], [right, ratios[1]]]));
-    };
     doc.documentElement.classList.add("bx2-col-resizing");
-    doc.addEventListener("pointermove", move);
-    doc.addEventListener("pointerup", up);
+    followPointer(doc, e.pointerId, move, (ev) => {
+      doc.documentElement.classList.remove("bx2-col-resizing");
+      if (ev) cmd.setColumnRatios(store, new Map([[left, ratios[0]], [right, ratios[1]]]));
+      else [l.style.flexGrow, r.style.flexGrow] = was;
+    });
   };
   return <div className="bx2-col-resize" role="separator" aria-orientation="vertical" aria-label="Resize columns" contentEditable={false} onPointerDown={onDown} />;
 }
@@ -2329,7 +2412,7 @@ function BookmarkCard({ block: b, url }: { block: Block; url: string }) {
     <a className="bx2-bookmark" href={url} target="_blank" rel="noopener noreferrer">
       <span className="bx2-bookmark-title">{meta?.title || url || labelOf(b)}</span>
       {meta?.summary ? <span className="bx2-bookmark-summary">{meta.summary}</span> : null}
-      <span className="bx2-bookmark-url">{url}</span>
+      {meta?.title || !url ? <span className="bx2-bookmark-url">{url}</span> : null}
     </a>
   );
   return (
@@ -2396,16 +2479,12 @@ function ImageBlock({ block: b }: { block: Block }) {
     const factor = (align === "center" ? 2 : 1) * (side === "left" ? -1 : 1);
     let w = w0;
     const move = (ev: PointerEvent) => { w = Math.round(Math.max(80, Math.min(max, w0 + (ev.clientX - x0) * factor))); setLive(w); };
-    const up = () => {
-      doc.removeEventListener("pointermove", move);
-      doc.removeEventListener("pointerup", up);
+    followPointer(img.ownerDocument, e.pointerId, move, (ev) => {
       setLive(undefined);
+      if (!ev) return;
       if (w !== w0) cmd.setBlockProps(store, [b.id], { width: w }, "Resize image");
       selectSelf();
-    };
-    const doc = img.ownerDocument;
-    doc.addEventListener("pointermove", move);
-    doc.addEventListener("pointerup", up);
+    });
   };
   const caption = b.props?.caption !== undefined ? plainText(b.props.caption) : undefined;
   const shown = live ?? width;
@@ -2635,9 +2714,15 @@ function TableBlock({ block: b }: { block: Block }) {
   // Spalten haben keine Kennung: ist eine weg, gilt die gemerkte Nummer nicht mehr. Eine alte flache Tabelle bekommt
   // ihre Zeilen erst beim ersten Bearbeiten, dann wird die Kennung nachgetragen.
   const cols = useRef(m.cols);
+  const tableRef = useRef<HTMLTableElement>(null);
   const lateRow = picked && !picked.row ? m.rows[picked.i]?.id : undefined;
   useLayoutEffect(() => {
-    if (m.cols < cols.current) setAt(undefined);
+    if (m.cols < cols.current) {
+      setAt(undefined);
+      // Das Feld unter der Schreibmarke gehört jetzt womöglich einer anderen Spalte: Das nächste Zeichen darf nicht hinein.
+      const active = tableRef.current?.ownerDocument.activeElement;
+      if (active instanceof HTMLElement && active.dataset.cell && tableRef.current!.contains(active)) active.blur();
+    }
     else if (lateRow) setAt((p) => (p && !p.row ? { ...p, row: lateRow } : p));
     cols.current = m.cols;
   }, [m.cols, lateRow]);
@@ -2645,7 +2730,6 @@ function TableBlock({ block: b }: { block: Block }) {
   const deleteColumn = () => { if (at) cmd.deleteTableColumn(store, b.id, at.j); setAt(undefined); };
   // Tastatur wie Notion: Tab/⇧Tab zur nächsten/vorigen Zelle (Tab in der letzten Zelle legt eine Zeile an),
   // ↑/↓ eine Zeile, ←/→ am Textrand in die Nachbarzelle, Enter eine Zeile tiefer, Escape wählt den Tabellenblock.
-  const tableRef = useRef<HTMLTableElement>(null);
   const focusCell = (i: number, j: number, where: "start" | "end") => {
     const go = (): boolean => {
       const el = tableRef.current?.querySelector<HTMLElement>(`[data-cell="${i}:${j}"]`);
@@ -2670,6 +2754,8 @@ function TableBlock({ block: b }: { block: Block }) {
     return !!next;
   };
   const cellKey = (e: React.KeyboardEvent<HTMLElement>, i: number, j: number) => {
+    // Enter, Pfeile und Escape gehören der Kandidatenliste, solange die Eingabemethode arbeitet
+    if (e.nativeEvent.isComposing) return;
     const el = e.currentTarget;
     const cols = m.cols, last = rows.length - 1;
     const mod = e.metaKey || e.ctrlKey;
@@ -2762,7 +2848,9 @@ function TableOfContents() {
 
 // MARK: Ask AI (BSD-407 Teil 6.6, wie AIBox im alten Editor; Einfügen und Ersetzen sind je ein Befehl = ein Undo-Schritt)
 
-interface AIState { anchor: string; /** `whole`: der ganze Block beim Öffnen, um die Auswahl nach fremden Änderungen wiederzufinden. */
+/** Jede Anfrage bekommt ihr eigenes Feld: Entwurf und Antwort einer früheren gehören nicht zur neuen Stelle. */
+let requests = 0;
+interface AIState { key: number; anchor: string; /** `whole`: der ganze Block beim Öffnen, um die Auswahl nach fremden Änderungen wiederzufinden. */
   selection?: { id: string; from: number; to: number; text: string; whole: string }; x: number; y: number }
 /** Eine Anfrage: Anweisung, Art (ersetzen oder daneben stellen) und die Versuche davor (Nachschärfen). */
 interface AIRun { prompt: string; kind: AIAction["kind"]; history: AITurn[] }
@@ -2785,7 +2873,12 @@ function BlockAIBox({ ai, req, onClose }: { ai: EditorAI; req: AIState; onClose:
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => () => abort.current?.abort(), []);
   // Fokus nach dem Wechsel der Phase auf das, was man jetzt braucht (Feld oder erster Knopf)
-  useLayoutEffect(() => { box.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true }); }, [state.phase]);
+  // Wer inzwischen woanders weiterschreibt, behält seinen Fokus.
+  useLayoutEffect(() => {
+    const active = box.current?.ownerDocument.activeElement;
+    if (state.phase !== "ask" && active && active !== active.ownerDocument.body && !box.current!.contains(active)) return;
+    box.current?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
+  }, [state.phase]);
   const sel = req.selection;
   const run = (r: AIRun) => {
     if (!r.prompt.trim()) return;
@@ -2933,6 +3026,8 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
   const run = async (from = 0, added: Record<number, string> = {}) => {
     // Ein Lauf auf einmal: run wartet ggf. auf fremde Datenbanken (include) – ein zweiter Klick in der Zeit lief sonst doppelt.
     if (running.current) return;
+    // Offene Rückfrage: Nur „Continue“ macht weiter, ein Neustart fügte die Schritte davor ein zweites Mal ein.
+    if (from === 0 && pause) return;
     // BSD-419: Läuft der Knopf ohne Warten durch, ist `running` schon wieder frei, wenn ein zweites Klick-Ereignis derselben
     // Betätigung ankommt (Knopf zeichnet sich mit „busy“ neu, Zeiger- und Klick-Ereignis lösen beide aus) – die Vorlage
     // stand dann doppelt da. Ein neuer Lauf erst 400 ms nach dem letzten Start (Fortsetzen nach einer Rückfrage zählt nicht).
@@ -2956,7 +3051,7 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
   return (
     <div className="bx2-embed bx2-btn" data-embed="" contentEditable={false} data-editing={editing ? "" : undefined}>
       <span className="bx2-btn-row">
-        <BasedButton label={buttonLabel(b)} busy={busy} disabled={!editable} onClick={() => void run()} />
+        <BasedButton label={buttonLabel(b)} busy={busy} disabled={!editable || pause !== undefined} onClick={() => void run()} />
         {editable ? <BasedButton label={editing ? "Done" : "Edit"} variant="ghost" ariaLabel={editing ? "Close button settings" : "Edit button"} onClick={() => setEditing((o) => !o)} /> : null}
         {note ? <span className="bx2-muted" role="status">{note}</span> : null}
       </span>
@@ -2978,7 +3073,7 @@ let wanted: string | undefined;
 export function openButtonSetup(id: string | undefined) { wanted = id; }
 
 function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: number; /** Aus der iPhone-App hierher geführt. */ led: boolean; onDone: () => void }) {
-  const { store, props, ctrl } = useLiveCtx();
+  const { store, props, ctrl, notify } = useLiveCtx();
   const name = useRef<HTMLInputElement>(null);
   // WebKit rollt zu einem Feld, das ohne Tipp den Fokus bekommt, nicht von selbst hin. Es stand unter dem Rand. Die Seite schiebt sich noch herein, deshalb danach noch einmal.
   useEffect(() => {
@@ -2989,7 +3084,7 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
   }, [led]);
   const [label, setLabel] = useState(b.props?.buttonLabel ?? "");
   const steps = effectiveButtonActions(b.props);
-  const [picking, setPicking] = useState<{ step: number; kind: "database" | "page" } | undefined>();
+  const [picking, setPicking] = useState<{ step: number; /** Die Schritte beim Öffnen: Sie haben keine Kennung, nur ihren Platz. */ steps: string; kind: "database" | "page" } | undefined>();
   const [dbTitles, setDbTitles] = useState<Record<string, string>>({});
   const kids = useKids(store, b.id);
   const databases = props.databases ?? storeDatabases(store);
@@ -3002,12 +3097,18 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
       return out;
     }));
   };
+  const pick = (targetID: string) => {
+    if (!picking) return;
+    setPicking(undefined);
+    if (JSON.stringify(steps) === picking.steps) change(picking.step, { targetID });
+    else notify("The steps changed in the meantime. Choose again.");
+  };
   const addSteps = steps.flatMap((st, n) => (st.kind === "addPage" ? [n] : []));
   const hasTemplate = steps.some((st) => st.kind === "insertBlocks");
   const dbTitle = (id: string) => { const db = store.databases.get(id); return db ? plainText(db.title) || "Untitled" : dbTitles[id] ?? "Database"; };
   const pageTitle = (id: string) => { const ref = props.pages?.get(id); if (ref?.missing) return "Page not found"; return ref?.title || plainText(store.blocks.get(id)?.text) || "Untitled"; };
   return (
-    <div className="bx2-btn-setup" role="group" aria-label="Button settings" onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }}>
+    <div className="bx2-btn-setup" role="group" aria-label="Button settings" onKeyDown={(e) => { if (e.key !== "Escape" && !(e.target as Element).closest(".bx2-btn-template")) e.stopPropagation(); }}>
       <label className="bx2-btn-field">
         <span className="bx2-btn-caption">Button name</span>
         <input className="bx2-link-input" value={label} placeholder="Button" aria-label="Button name" ref={name} autoFocus
@@ -3025,11 +3126,11 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
             ) : <span className="bx2-muted">{buttonActionName(st.kind)} ({st.kind})</span>}
             {st.kind === "addPage" ? (
               <>
-                <BasedButton label={st.targetID ? dbTitle(st.targetID) : "Choose a database…"} onClick={() => setPicking({ step: i, kind: "database" })} />
+                <BasedButton label={st.targetID ? dbTitle(st.targetID) : "Choose a database…"} onClick={() => setPicking({ step: i, steps: JSON.stringify(steps), kind: "database" })} />
                 <DraftInput className="bx2-link-input" aria-label="Page name" placeholder="Page name" value={st.title ?? ""} onCommit={(title) => change(i, { title })} />
               </>
             ) : null}
-            {st.kind === "openPage" ? <BasedButton label={st.targetID ? pageTitle(st.targetID) : "Choose a page…"} onClick={() => setPicking({ step: i, kind: "page" })} /> : null}
+            {st.kind === "openPage" ? <BasedButton label={st.targetID ? pageTitle(st.targetID) : "Choose a page…"} onClick={() => setPicking({ step: i, steps: JSON.stringify(steps), kind: "page" })} /> : null}
             {st.kind === "openAdded" ? (
               <select className="bx2-link-input" aria-label="Which page" value={st.step === undefined ? "" : String(st.step)}
                 onChange={(e) => change(i, { step: e.target.value === "" ? undefined : Number(e.target.value) })}>
@@ -3068,12 +3169,11 @@ function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: nu
       {picking?.kind === "database" ? (
         <DatabasePicker source={databases} onClose={() => setPicking(undefined)} onPick={(db) => {
           setDbTitles((t) => ({ ...t, [db.id]: db.title }));
-          change(picking.step, { targetID: db.id });
-          setPicking(undefined);
+          pick(db.id);
         }} />
       ) : null}
       {picking?.kind === "page" && props.pages ? (
-        <PageTargetPicker pages={props.pages} onClose={() => setPicking(undefined)} onPick={(pg) => { change(picking.step, { targetID: pg.id }); setPicking(undefined); }} />
+        <PageTargetPicker pages={props.pages} onClose={() => setPicking(undefined)} onPick={(pg) => pick(pg.id)} />
       ) : null}
     </div>
   );
@@ -3105,21 +3205,30 @@ function EquationPopover({ x, y, initial, onDone }: { x: number; y: number; init
 }
 
 function EquationBlock({ block: b }: { block: Block }) {
-  const { store, props, editable } = useLiveCtx();
+  const { store, props, editable, notify } = useLiveCtx();
   const expr = b.props?.expression ?? "";
   const [editing, setEditing] = useState(expr === "" && editable);
-  const [draft, setDraft] = useState(expr);
+  // Nur Getipptes ist ein Entwurf; `base` ist die Formel, auf der es aufbaut.
+  const [typed, setTyped] = useState<{ draft: string; base: string }>();
+  const draft = typed?.draft ?? expr;
   const save = () => {
     setEditing(false);
-    if (draft !== expr) cmd.setBlockProps(store, [b.id], { expression: draft }, "Edit equation");
+    setTyped(undefined);
+    if (!typed || draft === expr) return;
+    if (expr === typed.base) cmd.setBlockProps(store, [b.id], { expression: draft }, "Edit equation");
+    // Ein anderer hat die Formel inzwischen geändert: beide bleiben stehen
+    else if (draft.trim()) {
+      cmd.insertBlock(store, { after: b.id }, "equation", { props: { expression: draft } });
+      notify("This equation changed in the meantime, so yours was added below it.");
+    }
   };
   const shown = editing ? draft : expr;
   return (
-    <div className="bx2-embed bx2-equation" data-embed="" contentEditable={false} onClick={() => editable && !editing && (setDraft(expr), setEditing(true))}>
+    <div className="bx2-embed bx2-equation" data-embed="" contentEditable={false} onClick={() => editable && !editing && setEditing(true)}>
       {/* BSD-407 Teil 3: beim Bearbeiten zeigt die Formel den Entwurf (Vorschau beim Tippen, wie im alten Editor) */}
       {shown ? (props.renderEquation ? props.renderEquation({ expression: shown, displayMode: true }) : <code>{shown}</code>) : <span className="bx2-muted">Add a TeX equation</span>}
       {editing ? (
-        <textarea autoFocus className="bx2-link-input bx2-eq-input" aria-label="TeX" value={draft} placeholder="E = mc^2" onChange={(e) => setDraft(e.target.value)} onBlur={save}
+        <textarea autoFocus className="bx2-link-input bx2-eq-input" aria-label="TeX" value={draft} placeholder="E = mc^2" onChange={(e) => setTyped({ draft: e.target.value, base: typed?.base ?? expr })} onBlur={save}
           onKeyDown={(e) => { if ((e.key === "Enter" && (e.metaKey || e.ctrlKey)) || e.key === "Escape") { e.preventDefault(); e.stopPropagation(); save(); } }} />
       ) : null}
     </div>
@@ -3247,7 +3356,8 @@ function HtmlFileButton({ block: b }: { block: Block }) {
   const input = useRef<HTMLInputElement>(null);
   const open = async (f: File | undefined) => {
     if (!f) return;
-    const html = await f.text();
+    const html = await readHtmlFile(b.id, f, notify);
+    if (html === undefined) return;
     if (!cmd.placeHTMLFile(store, b.id, html, { replace: true })) notify("This HTML file is too large (over 2 MB).");
   };
   return (
@@ -3349,14 +3459,10 @@ function HtmlPreview({ code, fill = false, size, onResize }: { code: string; fil
       else next = { ...next, height: Math.round(Math.max(HTML_PREVIEW_HEIGHT.min, Math.min(HTML_PREVIEW_HEIGHT.max * 2, h0 + ev.clientY - y0))) };
       setLive(next);
     };
-    const up = () => {
-      el.ownerDocument.removeEventListener("pointermove", move);
-      el.ownerDocument.removeEventListener("pointerup", up);
+    followPointer(el.ownerDocument, e.pointerId, move, (ev) => {
       setLive(undefined);
-      if (next.width !== size?.width || next.height !== size?.height) onResize(next);
-    };
-    el.ownerDocument.addEventListener("pointermove", move);
-    el.ownerDocument.addEventListener("pointerup", up);
+      if (ev && (next.width !== size?.width || next.height !== size?.height)) onResize(next);
+    });
   };
   const shown = fill ? undefined : live ?? size;
   const fixedHeight = shown?.height;
@@ -3904,16 +4010,22 @@ function FormatBar({ x, y, caret, onMark, onColor, onAI, onComment, onLink, onEq
 interface DateMentionValue { start: number; end?: number; includeTime?: boolean; remind?: boolean }
 
 /** Wähler einer Datums-Erwähnung: Tag, Ende (Bereich), Uhrzeit und „Remind me“; Änderungen gelten sofort (ein Undo-Schritt je Feld). */
-function DatePopover({ state, onChange, onClose }: { state: { id: string; from: number; to: number; x: number; y: number }; onChange: (v: DateMentionValue) => void; onClose: () => void }) {
+/** Das Datum, das genau an `from` beginnt. */
+function dateRunAt(text: RichText | undefined, from: number): cmd.Run | undefined {
+  let pos = 0;
+  for (const r of cmd.runsOf(text)) {
+    if (pos === from && (r.mention as { date?: unknown } | undefined)?.date) return r;
+    if (pos > from) return undefined;
+    pos += r.t.length;
+  }
+  return undefined;
+}
+
+function DatePopover({ state, onChange, onClose }: { state: { id: string; from: number; x: number; y: number }; onChange: (v: DateMentionValue) => void; onClose: () => void }) {
   const { store } = useLiveCtx();
   const ref = useRef<HTMLDivElement>(null);
   const b = useBlock(store, state.id);
-  const run = cmd.runsOf(b?.text);
-  let pos = 0, value: DateMentionValue | undefined;
-  for (const r of run) {
-    if (pos === state.from && r.mention) { value = (r.mention as { date?: { _0?: DateMentionValue } }).date?._0; break; }
-    pos += r.t.length;
-  }
+  const value = (dateRunAt(b?.text, state.from)?.mention as { date?: { _0?: DateMentionValue } } | undefined)?.date?._0;
   useEffect(() => {
     const doc = ref.current?.ownerDocument;
     const off = (e: PointerEvent) => {

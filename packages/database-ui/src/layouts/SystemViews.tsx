@@ -11,7 +11,7 @@ import {
   type Block, type Database, type DatabaseView, type QueryResult,
 } from "@based/core";
 import { CellEditor } from "../cells/CellEditor.js";
-import { DBContext, RowNoun, ShellSlots, useDatabaseContext, useDB, type DBContextValue } from "../context.js";
+import { DBContext, RowNoun, ShellSlots, useDatabaseContext, useDB, useIncluded, type DBContextValue } from "../context.js";
 import { checkable, checkRow, hasAppRows, sourceLocked } from "../logic/appRows.js";
 import { chartData, describeChart, type SystemChart } from "../logic/chart.js";
 import { dueLabel } from "../logic/due.js";
@@ -241,10 +241,11 @@ function DashboardScreen(p: SystemViewProps): ReactNode {
   const { renderSystemList } = useContext(ShellSlots);
   const { engine, widgets, version } = useWidgets(p.view);
   const frame = useFrame(p, "dashboard", 1);
+  const { state: fetched } = useIncluded(store, [...new Set(widgets.flatMap((w) => (w.view && !w.db ? [w.view.databaseID] : [])))].sort().join("\n"));
   const described = useMemo(() => widgets.map(({ id, view, db: from }): SystemWidget => {
     if (!view) return { id, title: "Widget", type: "", note: "This widget's view was deleted.", opens: false };
     const base = { id, title: view.name, type: view.type, ...(from && from.id !== db.id ? { source: plainText(from.title) || "Untitled" } : {}) };
-    if (!from) return { ...base, note: "The database of this widget is gone.", opens: false };
+    if (!from) return { ...base, note: fetched === "loading" ? "Loading…" : fetched === "failed" ? "Couldn’t load this database." : "The database of this widget is gone.", opens: false };
     const seen = from.id === db.id ? scoped(view, scope) : view, result = engine.run(seen, "");
     if (view.type === "chart") {
       const chart = { ...describeChart(chartData(engine, result.rows, from, view)), height: WIDGET_CHART };
@@ -253,7 +254,7 @@ function DashboardScreen(p: SystemViewProps): ReactNode {
     const date = view.type === "calendar" || view.type === "timeline" ? calendarDateProperty(from, view) : undefined, place = view.type === "map" ? mapProperty(from, view) : undefined;
     const rows = view.type === "map" ? mapRows(result.rows, place?.id).located.map((l) => l.row) : nextUp(from, view, result);
     return { ...base, opens: true, count: result.rows.length, rows: rows.slice(0, EXTRACT).map((r) => brief(engine, from, view, r, locked || sourceLocked(store, from), date)), ...(rows.length ? {} : { note: result.rows.length ? place || view.type !== "map" ? "Nothing with a date or place yet." : "Add a Place property to show pages on a map." : "No pages yet." }) };
-  }), [engine, version, p.view, db, scope, store, locked]);
+  }), [engine, version, p.view, db, scope, store, locked, fetched]);
   const open = widgets.find((w) => w.id === p.place.widget);
   if (open?.view && open.db) {
     const { widget: _, ...inside } = p.place, title = open.view.name;

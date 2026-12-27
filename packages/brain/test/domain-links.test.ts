@@ -4,6 +4,7 @@
 import { createPage, MemoryPersistence, WorkspaceStore } from "@based/core";
 import { describe, expect, it } from "vitest";
 import { AgentStore, domain, fromMs } from "../src/index.js";
+import { putRecord } from "../src/agents/records.js";
 import { createContact, ensureSpace } from "../src/crm/customers.js";
 
 function open() {
@@ -59,5 +60,16 @@ describe("objectLink", () => {
     const page = createPage(s.store, { title: "Notes" });
     expect(domain.linkObjects(s.store, page, page)).toEqual({ error: "same" });
     expect(domain.linkObjects(s.store, page, "nope")).toEqual({ error: "missing" });
+  });
+
+  it("M210: eine Aufgabe zeigt die verknüpfte Mail, obwohl sie kein Record ist", () => {
+    const { store, agents } = open();
+    const project = agents.createProject("Garden");
+    const mail = "mail:acc/INBOX/17";
+    const ix = new domain.RelationIndex(store);
+    ix.attach();
+    // Der Server legt diese Verbindung an (mail/tasks.ts): von hier aus lässt sich eine Mail nicht verbinden.
+    store.transact("Link", (tx) => putRecord(store, tx, domain.OBJECT_LINK_TYPE, domain.objectLinkID(project.id, mail), "", { v: 1, a: { type: "project", id: project.id }, b: { type: "mail", id: mail } }));
+    expect(domain.relationsOf(ix, { type: "project", id: project.id }).outgoing.map((l) => [l.to.type, l.to.id])).toEqual([["mail", mail]]);
   });
 });

@@ -1468,7 +1468,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["This question is required"].exists, "The second tap was sent too")
         _ = scroll(to: "Submit")
         // The six shops of the example and this one.
-        XCTAssertTrue(app.staticTexts["7 responses"].waitForExistence(timeout: 5), "Two taps did not make exactly one entry")
+        XCTAssertTrue(app.staticTexts["7 pages in this database"].waitForExistence(timeout: 5), "Two taps did not make exactly one entry")
         press(any("form-submit"), "Submit")
         XCTAssertTrue(app.staticTexts["This question is required"].waitForExistence(timeout: 5), "The button is dead after the first response")
     }

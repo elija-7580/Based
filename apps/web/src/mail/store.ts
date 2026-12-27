@@ -258,6 +258,9 @@ interface Overlay { unread?: boolean; flagged?: boolean; flagColor?: MailFlagCol
 /** Farbe und Flagge gehören zusammen: ohne Flagge gibt es keine Farbe, ohne Angabe ist sie rot wie in Apple Mail. */
 const flagPatch = (o: Overlay) => (o.flagged === undefined ? {} : { flagged: o.flagged, flagColor: o.flagged ? o.flagColor ?? ("red" as const) : undefined });
 
+/** Verschobene Nachrichten sind (noch) nicht wiederzufinden. */
+class NotLocated extends Error {}
+
 export class MailStore {
   /** In „Review replies“ geänderte Vorschläge je Nachricht, bis sie gesendet oder verworfen sind. */
   readonly reviewEdits = new Map<string, string>();
@@ -1737,8 +1740,25 @@ export class MailStore {
         if (same.length === 1 && lost.filter((x) => sameMail(m.seen!, x.seen!)).length === 1) found.push({ ...m, id: same[0]!.id });
       }
     }
-    if (!found.length) throw new Error("Based can’t tell which messages were moved. Move them from their mailbox.");
+    if (!found.length) throw new NotLocated("Based can’t tell which messages were moved. Move them from their mailbox.");
     return found;
+  }
+
+  /**
+   * Gleich nach dem Verschieben gleicht der Server die Ordner noch ab: Eine Kennung kann zwischen Suchen und Verschieben
+   * neu vergeben werden (404), oder die Nachricht steht noch nicht im Zielordner. Dann kurz warten und neu suchen
+   * (Astra, 27.12.2026, M226: jede dritte schnelle Rücknahme scheiterte).
+   */
+  private async relocate(api: MailApi, step: MovedMail, from: string, to: string) {
+    for (let wait = 400; ; wait *= 2) {
+      try {
+        const mail = await this.locate(api, step, from);
+        return { mail, answer: await api.move(mail.map((m) => m.id), to) };
+      } catch (e) {
+        if (wait > 1600 || (errorStatus(e) !== 404 && !(e instanceof NotLocated))) throw e;
+        await (this.opts.sleep ?? defaultSleep)(wait, new AbortController().signal);
+      }
+    }
   }
 
   /** Genau die verschobenen Nachrichten zurücklegen. */
@@ -1746,8 +1766,7 @@ export class MailStore {
     if (!step.moved) return;
     const { t, origin } = step, all = step.mail.length;
     try {
-      const mail = await this.locate(api, step, step.to);
-      const answer = await api.move(mail.map((m) => m.id), origin);
+      const { mail, answer } = await this.relocate(api, step, step.to, origin);
       Object.assign(step, { mail: renamed(mail, answer), moved: false });
       if (t.reminder && !t.reminder.due && t.reminder.at > Date.now()) await api.mark?.([t.id], { remind: { kind: t.reminder.kind, at: t.reminder.at } }).catch(() => undefined);
       if (quiet || api !== this.api) return;
@@ -1762,8 +1781,7 @@ export class MailStore {
   /** ⇧⌘Z: dieselben Nachrichten noch einmal verschieben, nicht was inzwischen dazukam. Die Unterhaltung muss dafür nicht in der offenen Liste stehen. */
   private async moveAgain(api: MailApi, step: MovedMail) {
     if (step.moved) return;
-    const mail = await this.locate(api, step, step.origin);
-    const answer = await api.move(mail.map((m) => m.id), step.to);
+    const { mail, answer } = await this.relocate(api, step, step.origin, step.to);
     Object.assign(step, { mail: renamed(mail, answer), moved: true });
     if (api === this.api && this.state.openId === step.t.id) this.close();
   }

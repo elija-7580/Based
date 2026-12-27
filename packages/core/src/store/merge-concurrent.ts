@@ -8,6 +8,7 @@ import { isAtomic, MARK_KEYS, normalize, PLAIN, runsOf, sameMarks, toRichText, t
 import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { RichText, WireRecord } from "../model/records.js";
 import { canonicalStringify } from "../json.js";
+import { derivedID } from "../interop/importids.js";
 
 type Fields = Record<string, unknown>;
 const equal = (a: unknown, b: unknown): boolean =>
@@ -318,6 +319,29 @@ function mergeFields(base: Fields, ours: Fields, theirs: Fields, later: Fields, 
   return out;
 }
 
+/** Wann ein Termin ist: Beginn vom einen und Ende vom anderen Gerät ergäbe eine Zeit, die niemand gewählt hat. */
+const EVENT_TIME = ["startMs", "endMs", "allDay", "zone", "day", "endDay", "recurrence"] as const;
+
+/**
+ * Ein Termin steht als ein Objekt im Block. Ort hier und Notiz dort geändert: beides bleibt (Astra, 27.12.2026, M223).
+ * Die Zeit gilt als Ganzes von einer Seite, geänderte Tage einer Serie je Tag. Kommt etwas heraus, das keine Seite so
+ * hatte, bekommt es eine eigene Revision, auf jedem Gerät dieselbe: Ein offener Editor merkt, dass sein Stand alt ist.
+ */
+function mergeEvent(base: Fields, ours: Fields, theirs: Fields, later: Fields): Fields {
+  const out = mergeFields(base, ours, theirs, later, (key) => key === "exceptions");
+  const same = (x: Fields) => EVENT_TIME.every((key) => equal(own(x, key), own(base, key)));
+  const time = same(ours) ? theirs : same(theirs) ? ours : later;
+  for (const key of EVENT_TIME) {
+    const v = own(time, key);
+    if (v === undefined) delete out[key];
+    else out[key] = v;
+  }
+  delete out.revision;
+  const { revision: a, ...x } = ours, { revision: b, ...y } = theirs;
+  const revision = equal(out, x) ? a : equal(out, y) ? b : derivedID("event-merge", ...[String(a), String(b)].sort());
+  return revision === undefined ? out : { ...out, revision };
+}
+
 /**
  * Ein Block, den `ours` und `theirs` unabhängig voneinander von `base` aus geändert haben. Stempel und Zeit sind die
  * des späteren Stands; wer das Ergebnis speichert, stempelt neu.
@@ -332,6 +356,14 @@ export function mergeConcurrentBlock(base: WireRecord, ours: WireRecord, theirs:
     const text = mergeConcurrentText(base.data.text, ours.data.text, theirs.data.text);
     if (text.length > 0) out.text = text;
     else delete out.text;
+  }
+  const event = (x: Fields) => { const v = isPlainObject(x.props) ? own(x.props, "calendarEvent") : undefined; return isPlainObject(v) ? v : undefined; };
+  const [be, oe, te] = [event(b), event(o), event(t)];
+  if (own(o, "type") === "calendarEvent" && be && oe && te && !equal(oe, te) && !equal(oe, be) && !equal(te, be)) {
+    const both = mergeEvent(be, oe, te, later === o ? oe : te);
+    out.props = { ...(out.props as Fields), calendarEvent: both };
+    // Der Text ist der Titel noch einmal (Suche, Listen); zeichenweise gemischt stünden dort beide Titel
+    if (typeof both.title === "string") out.text = both.title;
   }
   const place = PLACE.every((key) => equal(o[key], b[key])) ? t : PLACE.every((key) => equal(t[key], b[key])) ? o : later;
   for (const key of OWN) {

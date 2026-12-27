@@ -123,10 +123,10 @@ test("Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorsch
   await page.goto("/#prefs-agent-work");
   const s = page.getByTestId("agent-settings");
   await expect(s).toBeVisible();
-  await s.getByRole("spinbutton", { name: "Monthly budget" }).fill("5");
-  await s.getByRole("spinbutton", { name: "Monthly budget" }).press("Tab");
-  await s.getByRole("spinbutton", { name: "Without asking, per task" }).fill("0.2");
-  await s.getByRole("spinbutton", { name: "Without asking, per task" }).press("Tab");
+  await s.getByRole("textbox", { name: "Monthly budget" }).fill("5");
+  await s.getByRole("textbox", { name: "Monthly budget" }).press("Tab");
+  await s.getByRole("textbox", { name: "Without asking, per task" }).fill("0.2");
+  await s.getByRole("textbox", { name: "Without asking, per task" }).press("Tab");
   await s.getByRole("textbox", { name: "Rules" }).fill("deny based.schedule");
   await s.getByRole("button", { name: "Save" }).click();
   await expect(s.getByTestId("agent-settings-status")).toHaveText("Saved");

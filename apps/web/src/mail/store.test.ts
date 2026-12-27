@@ -1229,6 +1229,19 @@ describe("moving, undo and redo touch exactly the chosen messages", () => {
     expect(store.getState().toast?.undo).toBeUndefined();
   });
 
+  it("M226: Undo tries again while the server is still renaming the moved message", async () => {
+    const f = fake();
+    const waited: number[] = [];
+    const store = await ready(f, { sleep: async (ms) => { waited.push(ms); if (waited.length === 2) f.failing.delete("move"); } });
+    expect(await store.archive("t2")).toBe(true);
+    waited.length = 0;
+    f.failing.set("move", new MailError("Unknown message.", 404));
+    await store.undo();
+    expect(f.folderOf("t2")).toBe("INBOX");
+    expect(store.getState().toast).toMatchObject({ text: "Moved back" });
+    expect(waited).toEqual([400, 800]);
+  });
+
   it("several at once: what cannot come back does not hold up the others", async () => {
     const f = fake();
     const store = await ready(f);

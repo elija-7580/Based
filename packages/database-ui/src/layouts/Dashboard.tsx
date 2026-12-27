@@ -5,7 +5,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ComponentT
 import {
   addDashboardWidget, moveDashboardWidget, plainText, removeDashboardWidget, setDashboardRowHeight, setDashboardWidgetWidth, WIDGET_TYPES, type DatabaseView,
 } from "@based/core";
-import { DBContext, ShellSlots, useDatabaseContext, useDB } from "../context.js";
+import { DBContext, ShellSlots, useDatabaseContext, useDB, useIncluded } from "../context.js";
 import { ViewSettings } from "../menus/ViewSettings.js";
 import { Icon, MenuItem, MenuLabel, MenuSeparator, Popover, VIEW_ICONS, type Anchor } from "../ui.js";
 import { sourceLocked } from "../logic/appRows.js";
@@ -100,7 +100,12 @@ function Widget({ viewID, height, place }: { viewID: string; height: number; pla
 function ForeignWidget({ view, height, place }: { view: DatabaseView; height: number; place: Place }) {
   const outer = useDB(), source = outer.store.databases.get(view.databaseID);
   const ctx = useDatabaseContext(outer.store, view.databaseID, { readOnly: outer.locked || !!source && sourceLocked(outer.store, source), onOpenPage: outer.onOpenPage, isAgentEdit: outer.isAgentEdit, weekStart: outer.weekStart });
-  if (!ctx) return <MissingWidget viewID={view.id} place={place} text="The database of this widget is gone." />;
+  const { state, retry } = useIncluded(outer.store, ctx ? "" : view.databaseID);
+  if (!ctx) {
+    if (state === "loading") return <section className="dbui-widget missing" aria-busy="true"><EmptyState>Loading…</EmptyState></section>;
+    if (state === "failed") return <section className="dbui-widget missing"><EmptyState>Couldn’t load the database of this widget.</EmptyState><BasedButton label="Try again" size="sm" variant="secondary" onClick={retry} /></section>;
+    return <MissingWidget viewID={view.id} place={place} text="The database of this widget is gone." />;
+  }
   return <DBContext.Provider value={ctx}><WidgetFrame view={view} height={height} place={place} /></DBContext.Provider>;
 }
 
@@ -112,12 +117,15 @@ export function DashboardLayout({ view, Body }: { view: DatabaseView; Body: Widg
   // die gewählte in den Store dieser Seite)
   const { databases } = useContext(ShellSlots);
   const [listed, setListed] = useState<{ id: string; title: string }[]>([]);
+  // Ohne die Liste fehlte die Wahl der Quelle ohne ein Wort: sagen und noch einmal versuchen lassen.
+  const [unlisted, setUnlisted] = useState(false);
+  const [tries, setTries] = useState(0);
   useEffect(() => {
     if (!add || !databases) return;
     let live = true;
-    databases.list().then((l) => { if (live) setListed(l); }, () => undefined);
+    databases.list().then((l) => { if (live) { setListed(l); setUnlisted(false); } }, () => { if (live) { setListed([]); setSource(undefined); setUnlisted(true); } });
     return () => { live = false; };
-  }, [add, databases]);
+  }, [add, databases, tries]);
   const sources = [{ id: db.id, title: plainText(db.title) || "Untitled" }, ...listed.filter((d) => d.id !== db.id)];
   const addWidget = async (t: string) => {
     const src = source && source !== db.id ? source : undefined;
@@ -144,7 +152,14 @@ export function DashboardLayout({ view, Body }: { view: DatabaseView; Body: Widg
       {problem && <p className="dbui-hint danger" role="alert">Couldn’t load that database. Check your connection and try again.</p>}
       {!locked && <button type="button" className="dbui-new-row" onClick={(e) => setAdd(e.currentTarget)}><Icon name="plus" size={14} />Add widget</button>}
       {add && (
-        <Popover anchor={add} onClose={() => { setAdd(null); setSource(undefined); }} role="menu" label="Add widget">
+        <Popover anchor={add} onClose={() => { setAdd(null); setSource(undefined); }} role="menu" label="Add widget" layoutKey={unlisted ? -1 : sources.length}>
+          {unlisted && (
+            <>
+              <p className="dbui-hint danger" role="alert">Couldn’t load your other databases.</p>
+              <MenuItem testID="widget-sources-retry" onClick={() => setTries((n) => n + 1)}>Try again</MenuItem>
+              <MenuSeparator />
+            </>
+          )}
           {sources.length > 1 && (
             <>
               <MenuLabel>Source</MenuLabel>

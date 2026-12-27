@@ -24,6 +24,7 @@ import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
 import { useColumnDrag, type ColumnDrag } from "./columnDrag.js";
+import { spotsBetween, type RowSpot } from "./rowPick.js";
 import { useItemKeys } from "./itemKeys.js";
 import { RowTools } from "./RowTools.js";
 import { GestureNote, GroupHeader, groupProperty, type NoteAction, NoRows, RowMenu, StatusMenu, useAddRow } from "./shared.js";
@@ -63,9 +64,9 @@ interface RowProps {
   onTool: ((row: Block, tool: RowTool) => void) | undefined;
   /** Zeilen der App (Runs) legt nur ein Lauf an: dort fehlt „Duplicate“. */
   canDuplicate: boolean;
-  /** BSD-213: Zeile ausgewählt (Kästchen); `onSelect(row, shift)`. Fehlt: keine Auswahl (gesperrt). */
+  /** BSD-213: Zeile ausgewählt (Kästchen); `onSelect(row, shift, group)`. Fehlt: keine Auswahl (gesperrt). */
   selected: boolean;
-  onSelect: ((row: Block, shift: boolean) => void) | undefined;
+  onSelect: ((row: Block, shift: boolean, group: string | null) => void) | undefined;
   /** Aufgaben nach Status gruppiert: der Kreis steht vor dem Namen, die Spalte „Status“ entfällt. */
   status: PropertySchema | undefined;
   onStatus: ((row: Block, el: HTMLElement) => void) | undefined;
@@ -94,7 +95,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
           <input type="checkbox" className="dbui-row-check" tabIndex={-1} checked={selected} data-tip={`Select row (${visibleKeys("Shift+Space")})`} aria-label={`Select ${rowTitle(row)}`}
             // BSD-359: kein preventDefault – sonst setzt der Browser das Häkchen nach dem Klick zurück und die gewählte Zeile
             // zeigt ein leeres Kästchen; der Zustand kommt ohnehin aus `selected`.
-            onClick={(e) => onSelect(row, e.shiftKey)} onChange={() => undefined} />
+            onClick={(e) => onSelect(row, e.shiftKey, groupOfEl(e.currentTarget))} onChange={() => undefined} />
         )}
         <button type="button" className="dbui-row-handle" aria-label="Row actions" tabIndex={-1} onClick={(e) => onMenu(row, e.currentTarget)}><Icon name="more" size={14} /></button>
       </div>
@@ -333,10 +334,13 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const markDone = (ids: string[]) => {
     const n = completeRows(store, db, ids);
     setSelected(new Set());
+    setDeleted(null);
     if (n) setNote({ text: completedNote(n), label: "Undo", run: undoThis(store) });
     gridRef.current?.focus({ preventScroll: true });
   };
-  const selectAnchor = useRef<string | null>(null);
+  /** Wo eine ⇧-Auswahl beginnt, mit Gruppe: nach Tags gruppiert steht eine Zeile mehrmals da. Ohne Auswahl gibt es keinen Anfang. */
+  const selectAnchor = useRef<RowSpot | null>(null);
+  useEffect(() => { if (!selected.size) selectAnchor.current = null; }, [selected]);
   const addRow = useAddRow(view);
   const appRows = hasAppRows(store, db);
   const wrap = view.wrapCells === true;
@@ -530,19 +534,24 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (!canEdit(store, db, p)) return;
     let el = cellEl(rowID, col, group);
     if (!el) {
-      // Spalte (noch) nicht gerendert: hinscrollen, dann im nächsten Frame öffnen.
+      // Zeile oder Spalte (noch) nicht gerendert: hinscrollen und öffnen, sobald die Zelle da ist.
+      const at = rowIndex({ rowID, group });
+      if (at >= 0) virtualizer.scrollToIndex(at, { align: "auto" });
       revealCol(col);
       coming.current = true;
-      requestAnimationFrame(() => requestAnimationFrame(() => {
+      const wait = (frames: number) => requestAnimationFrame(() => {
         el = cellEl(rowID, col, group);
-        if (!el) coming.current = false;
-        else setEditing({ rowID, group, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
-      }));
+        if (el) setEditing({ rowID, group, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
+        else if (frames > 0) wait(frames - 1);
+        // Die Zelle kommt nicht: Tasten gehören wieder der Tabelle, statt im Puffer zu verschwinden.
+        else { coming.current = false; typeAhead.current = null; }
+      });
+      wait(10);
       return;
     }
     coming.current = true;
     setEditing({ rowID, group, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
-  }, [store, db, props, locked, revealCol]);
+  }, [store, db, props, locked, revealCol, rowIndex, virtualizer]);
 
   // BSD-372: Ein Klick auf eine Zelle fokussiert die Tabelle selbst. Der Fokus-Handler darf dann nicht „erste Zelle“
   // setzen – sein `active` ist noch der alte Stand (nach Escape leer), und die Auswahl sprang an den Anfang statt auf
@@ -582,6 +591,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     }
     deleteRows(store, ids);
     setSelected(new Set());
+    setNote(null);
     setDeleted(justDeleted(store, ids.length));
   };
   const onTool = useCallback((row: Block, tool: RowTool) => rowAction.current(row.id, tool), []);
@@ -609,6 +619,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       if (at >= limit) { setLimit(at + 1); return; }
       if (!there && search && clearSearch && uncovered.current !== pendingEdit) { uncovered.current = pendingEdit; clearSearch(); return; }
       typeAhead.current = null;
+      opening.current = null;
       setPendingEdit(null);
       return;
     }
@@ -627,6 +638,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   useLayoutEffect(() => {
     if (!requestEdit) return;
     const { rowID } = requestEdit;
+    setRange(null);
     // A visible task title can accept native keystrokes immediately. Only wait for
     // the virtualizer when the new cell actually needs to scroll into the DOM.
     const col = props.findIndex(p => p.type === "title");
@@ -634,7 +646,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       setPendingEdit(null);
       setActive({ rowID, col });
       beginEdit(rowID, col);
-    } else setPendingEdit(rowID);
+    } else { typeAhead.current = ""; opening.current = rowID; setPendingEdit(rowID); }
   }, [requestEdit]);
 
   const newRow = (groupID: string | null) => {
@@ -645,6 +657,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     // verlor den ersten Buchstaben. Die Tabelle nimmt ihn und sammelt (BSD-536).
     typeAhead.current = "";
     opening.current = id;
+    setRange(null);
     focusByPointer.current = true;
     gridRef.current?.focus({ preventScroll: true });
     focusByPointer.current = false;
@@ -733,7 +746,25 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       typeAhead.current = null;
       opening.current = null;
       setActive({ rowID: fresh, col: titleCol });
+      setRange(null);
       setPendingEdit(null);
+      return;
+    }
+    // Bis das bestellte Feld offen ist, steht die aktive Zelle noch auf der alten Zeile: Keine Taste darf sie treffen
+    // (⌫ nach einem Tippfehler leerte sie). ⌫ nimmt das letzte gesammelte Zeichen zurück.
+    if ((e.key === "Backspace" || e.key === "Delete") && (fresh || coming.current || editing)) {
+      e.preventDefault();
+      if (e.key === "Backspace" && typeAhead.current && !typeAhead.current.endsWith("\n")) typeAhead.current = e.metaKey || e.ctrlKey ? "" : [...typeAhead.current].slice(0, -1).join("");
+      return;
+    }
+    if (fresh) {
+      if (e.key === "Escape") {
+        typeAhead.current = null;
+        opening.current = null;
+        setActive({ rowID: fresh, col: Math.max(0, props.findIndex((p) => p.type === "title")) });
+        setPendingEdit(null);
+      } else if ((e.metaKey || e.ctrlKey) && !["a", "d", "e"].includes(e.key.toLowerCase())) return;
+      e.preventDefault();
       return;
     }
     // Das Feld ist schon da, hat den Fokus aber noch nicht, oder es ist bestellt und noch nicht gezeichnet: Das Enter
@@ -761,6 +792,12 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       if (!e.repeat) markDone([...selected]);
       return;
     }
+    // ⌘D und ⌘⌫ gelten der Auswahl auch ohne aktive Zelle (Esc, dann ⌘A).
+    if (selected.size && !locked && (!active || rowIndex(active) < 0) && (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "Backspace" || e.key.toLowerCase() === "d")) {
+      e.preventDefault();
+      if (!e.repeat) rowAction.current("", e.key === "Backspace" ? "delete" : "duplicate", true);
+      return;
+    }
     // Eine Zeile, die der Filter oder eine zugeklappte Gruppe verbirgt, trifft keine Taste: ⌘⌫ löschte sie sonst ungesehen.
     if (!active || rowIndex(active) < 0) {
       if (["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight"].includes(e.key)) {
@@ -779,10 +816,10 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     switch (e.key) {
       case "ArrowDown": e.preventDefault(); vertical(mod ? lastRow : nextRowIndex(items, fi, 1)); break;
       case "ArrowUp": e.preventDefault(); vertical(mod ? firstRow : nextRowIndex(items, fi, -1)); break;
-      case "ArrowRight": e.preventDefault(); goTo({ rowID: from.rowID, col: mod ? props.length - 1 : Math.min(props.length - 1, from.col + 1) }, e.shiftKey); break;
-      case "ArrowLeft": e.preventDefault(); goTo({ rowID: from.rowID, col: mod ? 0 : Math.max(0, from.col - 1) }, e.shiftKey); break;
-      case "Home": e.preventDefault(); if (mod) vertical(firstRow); else goTo({ rowID: from.rowID, col: 0 }, e.shiftKey); break;
-      case "End": e.preventDefault(); if (mod) vertical(lastRow); else goTo({ rowID: from.rowID, col: props.length - 1 }, e.shiftKey); break;
+      case "ArrowRight": e.preventDefault(); goTo({ ...from, col: mod ? props.length - 1 : Math.min(props.length - 1, from.col + 1) }, e.shiftKey); break;
+      case "ArrowLeft": e.preventDefault(); goTo({ ...from, col: mod ? 0 : Math.max(0, from.col - 1) }, e.shiftKey); break;
+      case "Home": e.preventDefault(); if (mod) vertical(firstRow); else goTo({ ...from, col: 0 }, e.shiftKey); break;
+      case "End": e.preventDefault(); if (mod) vertical(lastRow); else goTo({ ...from, col: props.length - 1 }, e.shiftKey); break;
       case "PageDown": case "PageUp": {
         e.preventDefault();
         const dir = e.key === "PageDown" ? 1 : -1;
@@ -812,7 +849,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             for (const id of ids) { if (remove) next.delete(id); else next.add(id); }
             return next;
           });
-          selectAnchor.current = active.rowID;
+          selectAnchor.current = { id: active.rowID, group: active.group ?? null };
         } else if (!e.shiftKey) onOpenPage?.(active.rowID);
         break;
       case "Escape": if (isMulti(range)) setRange(null); else if (!selected.size) setActive(null); break;
@@ -826,7 +863,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       case "Backspace": case "Delete": {
         e.preventDefault();
         // ⌘⌫: die Zeile (bzw. die gewählten Zeilen) löschen, mit „Undo“ in der Leiste darüber.
-        if (mod && !locked) { rowAction.current(active.rowID, "delete", true); break; }
+        // Gehalten nur einmal: Danach ist die Auswahl leer, und die nächste Wiederholung träfe die Zeile daneben.
+        if (mod && !locked) { if (!e.repeat) rowAction.current(active.rowID, "delete", true); break; }
         if (isMulti(range)) { clearRange(range); break; }
         const p = props[active.col];
         if (p && !locked && canEdit(store, db, p)) setValue(store, active.rowID, p.id, null);
@@ -853,7 +891,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             break;
           }
           // Ohne Zellbereich bleibt ⌘D wie bisher „Zeile duplizieren“.
-          rowAction.current(active.rowID, "duplicate", true);
+          if (!e.repeat) rowAction.current(active.rowID, "duplicate", true);
           break;
         }
         const p = props[active.col];
@@ -885,8 +923,10 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       const k = cellRow(a, order, groups);
       return k < 0 ? undefined : { r0: k, r1: k, c0: a.col, c1: a.col };
     };
+    /** Ein Feld öffnet gerade: Kopieren, Ausschneiden und Einfügen dürfen nicht mehr die alte Zelle treffen. */
+    const busy = () => !!opening.current || coming.current || !!editingNow.current;
     const copy = (e: ClipboardEvent, cut: boolean) => {
-      if (doc.activeElement !== grid || !e.clipboardData) return;
+      if (doc.activeElement !== grid || !e.clipboardData || busy()) return;
       const rect = rectNow();
       if (!rect) return;
       const { visibleOrder: order, visibleGroups: groups, props: ps } = clip.current;
@@ -910,6 +950,12 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const onPaste = (e: ClipboardEvent) => {
       if (doc.activeElement !== grid || clip.current.locked) return;
       const text = e.clipboardData?.getData("text/plain");
+      if (busy()) {
+        e.preventDefault();
+        const typed = typeAhead.current;
+        if (text && typed !== null && !typed.endsWith("\n")) typeAhead.current = typed + text.trim().replace(/\s*[\r\n]+\s*/g, " ");
+        return;
+      }
       const rect = rectNow();
       if (!text || !rect) return;
       e.preventDefault();
@@ -1011,19 +1057,19 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     const live = rowOrder.filter((id) => selected.has(id));
     if (live.length !== selected.size) setSelected(new Set(live));
   }, [rowOrder, selected]);
-  const onSelect = useCallback((row: Block, shift: boolean) => {
+  const onSelect = useCallback((row: Block, shift: boolean, group: string | null) => {
+    const from = selectAnchor.current, to = { id: row.id, group };
+    // Gewählt wird, was zwischen den beiden Kästchen zu sehen ist: ohne zugeklappte Gruppen.
+    const { visibleOrder: order, visibleGroups: groups } = clip.current;
+    const between = shift && from && (from.id !== to.id || from.group !== to.group) ? spotsBetween(order.map((id, i) => ({ id, group: groups[i] ?? null })), from, to) : undefined;
+    selectAnchor.current = to;
     setSelected((prev) => {
       const next = new Set(prev);
-      const anchor = selectAnchor.current;
-      if (shift && anchor && anchor !== row.id) {
-        const a = rowOrder.indexOf(anchor), b = rowOrder.indexOf(row.id);
-        if (a >= 0 && b >= 0) for (const id of rowOrder.slice(Math.min(a, b), Math.max(a, b) + 1)) next.add(id);
-      } else if (next.has(row.id)) next.delete(row.id);
-      else next.add(row.id);
-      selectAnchor.current = row.id;
+      if (between) for (const id of between) next.add(id);
+      else if (!next.delete(row.id)) next.add(row.id);
       return next;
     });
-  }, [rowOrder]);
+  }, []);
   const allSelected = rowOrder.length > 0 && selected.size === rowOrder.length;
 
   const columnDrag = useColumnDrag({ store, view, locked: locked || touchOnly(), first: props[0]?.type === "title" ? props[0].id : undefined });

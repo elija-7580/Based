@@ -9,18 +9,20 @@
 import { useEffect, useRef } from "react";
 
 export type CreateKind = "task" | "person" | "company" | "event" | "file" | "agent" | "squad" | "routine" | "plan" | "project";
+/** Dazu, was die Hülle ohne Eintrag in „New…“ wünscht: einen leeren Chat. */
+export type CreateWish = CreateKind | "chat";
 
 const EVENT = "based:create";
-let pending: CreateKind | undefined;
+let pending: CreateWish | undefined;
 
 /** Wunsch ablegen und melden. Vorher den Bereich öffnen (navigate), damit er ihn abholen kann. */
-export function requestCreate(kind: CreateKind) {
+export function requestCreate(kind: CreateWish) {
   pending = kind;
   window.dispatchEvent(new CustomEvent(EVENT, { detail: kind }));
 }
 
 /** Für Tests: offenen Wunsch lesen und vergessen. */
-export function takePending(kind: CreateKind): boolean {
+export function takePending(kind: CreateWish): boolean {
   if (pending !== kind) return false;
   pending = undefined;
   return true;
@@ -30,7 +32,7 @@ export function takePending(kind: CreateKind): boolean {
  * Der Bereich legt `kind` an, sobald er bereit ist (`ready`, z. B. Liste geladen): offener Wunsch beim Einhängen
  * oder Ereignis, solange er offen ist.
  */
-export function useCreateIntent(kind: CreateKind, run: () => void, ready = true) {
+export function useCreateIntent(kind: CreateWish, run: () => void, ready = true) {
   const latest = useRef(run);
   latest.current = run;
   useEffect(() => {

@@ -14,7 +14,7 @@ import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
 import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageBlocks, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
 import { drawEverything } from "@based/ui";
-import { EmojiPicker, IconView, openButtonSetup, placeThreads, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden, type PagePeer } from "@based/editor";
+import { EmojiPicker, IconView, openButtonSetup, type BoardFind, placeThreads, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden, type PagePeer } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -150,6 +150,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Der Artikel kann später kommen (iOS zeichnet die Seite, bis „Edit button“ den Editor öffnet).
   const [articleNode, setArticleNode] = useState<HTMLElement | null>(null);
   const holdArticle = useCallback((el: HTMLElement | null) => { article.current = el; setArticleNode(el); }, []);
+  const [boardFind, setBoardFind] = useState<BoardFind | undefined>();
   const [find, setFind] = useState<{ focus: number; step: { n: number; delta: 1 | -1 } } | undefined>();
   useEffect(() => {
     const on = (e: Event) => {
@@ -262,6 +263,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   // Gast-Tab: verschwindet die offene Seite (der Besitzer hat sie gelöscht), bleibt ihr letzter Titel stehen.
   const liveTitle = useTitle(client, pageID);
   useEffect(() => { if (guest && page && liveTitle) noteGuestTitle(pageID, liveTitle); }, [guest, page, pageID, liveTitle]);
+  const synced = state.status.sync, [guestSettled, setGuestSettled] = useState(false);
+  useEffect(() => { if (synced === "synced" || synced === "offline" || synced === "error") setGuestSettled(true); }, [synced]);
   const goneTitle = guest && store && !page ? guestKnownTitle(pageID) : undefined;
   const title = liveTitle ?? goneTitle ?? "";
   const outline = state.outline;
@@ -416,6 +419,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   let body;
   if (failed) body = <><p className="t-desc">Couldn't open this page: {failed}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="Couldn’t open this page" text={failed} symbol="exclamationmark.triangle" action={{ label: "Try again", run: () => { setFailed(undefined); setAttempt((n) => n + 1); } }} /> : null}</>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
+  // Vor dem ersten Abgleich weiß ein Gast noch nicht, ob es die Seite gibt: nicht gleich „gelöscht“ melden (M219).
+  else if (!page && guest && !guestSettled && goneTitle === undefined) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
   else if (!page && guest) {
     // Der Besitzer hat die Seite gelöscht (oder aus dem geteilten Bereich genommen): sagen, was los ist, und den Weg
     // weiter zeigen. Kommt sie zurück, zeichnet dieselbe Ansicht sie wieder – ohne Neuladen.
@@ -429,7 +434,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
     // BSD-266: Dateien auf dem Board liegen im selben Dateispeicher wie Bilder im Editor (nur die Adresse im Record).
     const files = assets();
-    body = <BoardView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })}
+    body = <BoardView store={store} bindFind={setBoardFind} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage} keepOpen={() => client.holdPage(pageID)} notify={(text) => void showMessage(text, { title: "Board" })}
       renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
       {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />;
   } else if (dbID) {
@@ -588,7 +593,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       {trashed ? (
         <TrashedBanner key={pageID} client={client} pageID={pageID} trash={outline?.trash ?? []} onDeleted={() => onNavigate({ name: "trash" })} />
       ) : null}
-      {find && !native ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} onClose={() => setFind(undefined)} /> : null}
+      {find && !native ? <FindBar root={findRoot} focusSignal={find.focus} step={find.step} board={board ? boardFind : undefined} onClose={() => setFind(undefined)} /> : null}
       {/* Kommentare stehen neben dem Text, bei wenig Platz darüber (components/pageDiscussion.css). */}
       {discussed && talkRequest && page && !trashed ? <aside className="page-talk" aria-label="Page comments" ref={setTalkPlace} /> : null}
       {board ? <div className="page-board" data-testid="page-content">{body}</div> : native ? null : (

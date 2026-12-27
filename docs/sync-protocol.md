@@ -58,7 +58,9 @@ applies in both directions:
   The TypeScript client keeps what the block looked like before its own edit (`meta sync.base.<id>`, see
   `docs/data-format.md`). With such edits waiting it pulls before it pushes and merges both changes against that version
   (`mergeConcurrentBlock`): text keeps what both sides wrote, table values and block properties merge one by one, anything
-  that can hold only one value takes the later one. The result is a new local edit. The same happens when a push reply or
+  that can hold only one value takes the later one. A calendar event merges field by field too (27 Dec 2026): its time
+  (start, end, zone, days, repeat) comes from one side as a whole, changed days of a series merge per day, and a result
+  neither side had gets a new revision, the same on every device. The result is a new local edit. The same happens when a push reply or
   a pull brings a version the other device wrote before it could have seen this one. A change that reaches the server
   between that pull and the push is caught by `seen` (see `POST /sync/v2/push`). An older client keeps last writer
   wins on its side; if it pushes a stale edit that is older than the server's version, that edit is still lost.

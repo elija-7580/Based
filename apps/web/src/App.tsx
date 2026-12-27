@@ -250,7 +250,7 @@ export function App({ client, history }: { client: StoreClient; history: History
     if (wantsNewTab()) { history.openTab(r, { background: true }); opts?.then?.(); }
     else if (wantsSplit()) { history.openBeside(r); opts?.then?.(); }
     // „Chat“ bei offenem Chat: man ist schon da, der offene bleibt.
-    else if (r.name === "chat" && !r.id && !r.projectID && history.route.name === "chat" && !history.route.projectID) return;
+    else if (r.name === "chat" && !r.id && !r.projectID && history.route.name === "chat" && !history.route.projectID) opts?.then?.();
     // Am Telefon sind die Orte der Leiste Wurzeln und die Reiter eines Bereichs keine Schritte (phone/pageSlide.ts).
     else if (onPhone.current) history.navigate(r, r.name === "team" && history.route.name === "team" ? { ...opts, replace: true } : { ...opts, up: true });
     else history.navigate(r, opts);
@@ -592,7 +592,7 @@ export function App({ client, history }: { client: StoreClient; history: History
   // Ein Gast legt über die Hülle nichts an (shell/guestScope.ts): die Liste ist leer, „Create“ und ⌘N gibt es nicht.
   const commands: PaletteCommand[] = !guestAllowsCommand("create") ? [] : [
     { id: "page", title: "New page", hint: "Mod+Alt+N", icon: "page", keywords: "document note", run: () => void newPage() },
-    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => history.navigate({ name: "chat" }) } satisfies PaletteCommand] : []),
+    ...(ai ? [{ id: "chat", title: "New AI chat", hint: "Mod+J", icon: "chat", keywords: "ai agent ask", run: () => navigate({ name: "chat" }, { then: () => requestCreate("chat") }) } satisfies PaletteCommand] : []),
     ...(commandVisible("meeting") ? [{ id: "meeting", title: "New meeting notes", icon: "mic", keywords: "meeting record transcribe notes", run: () => void newMeeting() } satisfies PaletteCommand] : []),
     { id: "database", title: "New database", icon: "database", keywords: "table board", run: () => void newDatabase() },
     // Jede Objektart, nicht nur Seiten (Elijá, 13.12.2026): der Bereich öffnet und legt dort an (shell/createIntent.ts).

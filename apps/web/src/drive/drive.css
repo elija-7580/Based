@@ -106,9 +106,11 @@
 .drive-snippet { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .drive-snippet mark { background: var(--marker); color: inherit; border-radius: var(--radius-xs); }
 /* Codex-Review F20: Datei und „Connected“ nebeneinander; schmal untereinander */
+.drive-file { container: drive-file / inline-size; }
 .drive-file-main { flex: 1; min-height: 0; min-width: 0; display: flex; gap: var(--space-4); }
 .drive-file-side { flex: none; width: 18rem; min-height: 0; overflow-y: auto; padding: var(--space-3) var(--space-4); border-radius: var(--radius-xl); background: var(--surface-soft); }
-@media (width < 56.25rem) { .drive-file-main { flex-direction: column; } .drive-file-side { width: auto; max-height: 40%; } }
+/* Nach der Breite des Bereichs, nicht des Fensters: mit dem Chat daneben blieb sonst ein Buchstabe je Zeile (M222). */
+@container drive-file (width < 44rem) { .drive-file-main { flex-direction: column; } .drive-file-side { width: auto; max-height: 40%; } }
 
 .cloud-entries, .cloud-file { display: flex; flex-direction: column; min-width: 0; }
 .cloud-file { gap: var(--space-3); background: var(--surface-soft); border-radius: var(--radius-lg); padding: var(--space-4); overflow-wrap: anywhere; }
