@@ -1,0 +1,6 @@
+2026-12-27 11:56:32.555 F  Based[21922:fc30] [com.friedrich-ulrich.based.next:touch] Touch began at 128,365 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 11:56:37.751 F  Based[21922:fc30] [com.friedrich-ulrich.based.next:touch] Touch began at 201,337 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 11:56:44.057 F  Based[21922:fc30] [com.friedrich-ulrich.based.next:touch] Touch began at 191,499 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 11:56:50.785 F  Based[21922:fc30] [com.friedrich-ulrich.based.next:touch] Touch began at 173,824 on UIButton native-ask
+2026-12-27 11:56:50.855 F  Based[21922:fc30] [com.friedrich-ulrich.based.next:touch] Touch ended at 173,824 on UIButton native-ask
+2026-12-27 11:57:45.871 F  Based[24779:119c6] [com.friedrich-ulrich.based.next:touch] Touch began at 437,301 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>

@@ -1,34 +1,38 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-Test Case '-[BasedUITests.BasedUITests testLooks]' passed (223.088 seconds).
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (141.277 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-Test Case '-[BasedUITests.BasedUITests testTyping]' passed (140.807 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (137.796 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (262.425 seconds).
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (279.733 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (152.974 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (223.973 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (55.015 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (74.531 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (431.916 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (456.888 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (291.104 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (315.993 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (304.416 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (243.986 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (302.367 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:57: error: -[BasedUITests.BasedUITests testTalk] : Failed to not hittable: Button, {{133.0, 375.0}, {69.7, 44.0}}, label: 'Notes'
+Test Case '-[BasedUITests.BasedUITests testTalk]' failed (92.283 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 12:38:32.314.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 12:38:32.315.
+Test Suite 'Selected tests' failed at 2026-12-27 12:38:32.316.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (92.198 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (85.413 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (109.604 seconds).
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (88.900 seconds).
 ** TEST EXECUTE SUCCEEDED **
