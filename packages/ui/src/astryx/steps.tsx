@@ -26,6 +26,24 @@ export function BasedFaces({ names }: { names: readonly string[] }) {
   </span> : <span className="based-faces" />;
 }
 
+export interface BasedPresencePeer { id: string; name: string; tone: (typeof TONES)[number]; show?: () => void }
+/** So viele Personen stehen einzeln da, der Rest als „+N“. */
+const PRESENCE_MAX = 4;
+/** Wer eine Seite gerade offen hat, in der Farbe der Schreibmarke im Text; ein Klick rollt dorthin. */
+export function BasedPresence({ peers }: { peers: readonly BasedPresencePeer[] }) {
+  if (!peers.length) return null;
+  const rest = peers.slice(PRESENCE_MAX), more = rest.map((p) => p.name).join(", ");
+  return <span className="based-presence" role="group" aria-label="Also on this page" data-testid="page-presence">
+    {peers.slice(0, PRESENCE_MAX).map((p) => {
+      const face = <span className="based-presence-face" data-tone={p.tone} data-theme="light" aria-hidden="true">{[...p.name].slice(0, 1).join("").toUpperCase()}</span>;
+      return p.show
+        ? <button key={p.id} type="button" aria-label={`${p.name}: show where they are`} data-tip={p.name} onClick={p.show}>{face}</button>
+        : <span key={p.id} role="img" aria-label={p.name} data-tip={p.name}>{face}</span>;
+    })}
+    {rest.length ? <span role="img" aria-label={more} data-tip={more}><span className="based-presence-face" aria-hidden="true">+{rest.length}</span></span> : null}
+  </span>;
+}
+
 export interface BasedWorkRowProps {
   title: string;
   detail?: string | undefined;

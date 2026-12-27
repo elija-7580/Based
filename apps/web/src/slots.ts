@@ -11,7 +11,7 @@
 import type { ComponentType, ReactNode } from "react";
 import type { NativeListFrame } from "./mobile/NativeList.js";
 import type { FilterGroup, WorkspaceStore } from "@based/core";
-import type { AnchoredThread, TextAnchor } from "@based/editor";
+import type { AnchoredThread, PagePeer, TextAnchor } from "@based/editor";
 
 export interface PageEditorProps {
   /** Replik der Seite (siehe oben). */
@@ -30,6 +30,8 @@ export interface PageEditorProps {
   comments?: readonly AnchoredThread[] | undefined;
   onComment?: ((at: TextAnchor) => void) | undefined;
   onOpenComments?: ((threadIDs: string[]) => void) | undefined;
+  /** Wer die Seite sonst noch offen hat (Echtzeit-Text). */
+  onPeers?: ((peers: PagePeer[]) => void) | undefined;
 }
 
 export interface DatabaseViewProps {
