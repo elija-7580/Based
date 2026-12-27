@@ -359,6 +359,7 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
   const usage = usageLine({ ...turn.usage, costUSD: turn.usage.costUSD || turn.costUSD || 0 });
   const meta = viewing ? viewing.model ?? "" : [turn.model, usage].filter(Boolean).join(" · ");
   const plain = turn.done && !viewing && turn.parts.every(p => p.kind === "text");
+  const nothing = turn.done && !viewing && !turn.error && !turn.stopped && !interrupted && !requests && !turn.notices.length && turn.parts.every((p) => p.kind === "thinking" || (p.kind === "text" && !p.text.trim()));
   return (
     <ChatMessage sender="assistant">
       <div className="chat-answer" data-testid="assistant-message" data-done={turn.done ? "" : undefined} data-last={last ? "" : undefined}>
@@ -389,9 +390,11 @@ const AssistantTurn = memo(function AssistantTurn({ item, active, reconnecting, 
             <Banner status="error" title={turn.error === SERVER_RESTARTED ? "The answer was interrupted" : "The answer failed"} description={failureText(turn.error)} endContent={<Button label="Retry" onClick={onRetry} />} />
           ) : <p className="t-meta" data-testid="failed-earlier" title={failureText(turn.error)}>This answer failed.</p> : null}
           {interrupted ? <Banner status="info" title="This answer didn’t finish" description={cutOffText(turn)} endContent={<Button label="Retry" onClick={onRetry} />} /> : null}
+          {/* Fertig, ohne Fehler und ohne ein Wort: sagen, dass es am Modell lag (Astra, 27.12.2026, M221). */}
+          {nothing ? last ? <Banner status="info" title="The model sent an empty answer" description="Try again, or choose another model." endContent={<Button label="Retry" onClick={onRetry} />} /> : <p className="t-meta">The model sent an empty answer.</p> : null}
           {turnExtras?.(ordinal)}
           {plain && meta && <span hidden={!!actions && !expanded} className="t-meta chat-meta" data-testid="turn-usage">{meta}</span>}
-          {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) ? <AnswerActions text={viewing?.text ?? turn.text} earlier={!!viewing} ordinal={ordinal} actions={actions}
+          {actions && turn.done && ordinal > 0 && !(turn.error && !turn.stopped && !turn.text) && !(nothing && last) ? <AnswerActions text={viewing?.text ?? turn.text} earlier={!!viewing} ordinal={ordinal} actions={actions}
             details={plain && meta ? <BasedIconButton label="Model and usage" pressed={expanded} icon={<Icon name="model" size={16} />}
               onClick={() => setDetails(!expanded)} /> : null} /> : null}
         </div>

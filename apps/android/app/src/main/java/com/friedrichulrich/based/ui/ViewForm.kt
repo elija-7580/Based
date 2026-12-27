@@ -13,9 +13,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -45,9 +45,44 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** The last try was refused, and what is wrong has yet to come into sight. `after`: how often sending had been refused before it. */
-private class Refused(val after: Int)
+/** Sending a form, one try after the other. What an earlier one still says changes nothing for the next. */
+@Stable
+internal class FormSending {
+    /** On its way: a second tap would send another, empty answer, and what is changed now would not be in it. */
+    var busy by mutableStateOf(false); private set
+    /** The last try never reached the workspace. Everything written is still there. */
+    var lost by mutableStateOf(false); private set
+    /** Nobody has said for a while what became of it. */
+    var slow by mutableStateOf(false); private set
+    /** What is wrong has yet to come into sight: it belongs to the refusal with this number. */
+    var wrong by mutableStateOf<Int?>(null); private set
+    private var turn = 0
+    private var refusals = 0
+    /** The form here shows the last refusal. Until then it counts too few. */
+    private var shown = true
 
+    /** `tries`: how often sending was refused, as the form says. */
+    fun begin(tries: Int): Int {
+        busy = true; lost = false; slow = false; wrong = null
+        refusals = if (shown) tries else maxOf(refusals, tries)
+        return ++turn
+    }
+    /** True when it was not sent. Sent, it stays closed until the thanks are there. */
+    fun answer(mine: Int, text: String?): Boolean {
+        if (mine != turn || text == "true") return false
+        busy = false; slow = false
+        if (text == "false") { wrong = ++refusals; shown = false } else lost = true
+        return true
+    }
+    fun late(mine: Int) { if (mine == turn && busy) slow = true }
+    /** The workspace that took it is gone, and its thanks with it. */
+    fun free(mine: Int) { if (mine == turn) { busy = false; slow = false } }
+    fun saw() { wrong = null; shown = true }
+    /** The thanks came, or a new form after them. */
+    fun over() { turn++; busy = false; lost = false; slow = false }
+}
+
+private const val SLOW = "Based has not confirmed this yet. To see whether it was sent, go back and open this form again."
 private const val MISSED = "This was not sent. Your answers are still here, try again."
 
 /** A form of a database, to be filled in. Questions, what is required and what is wrong come from the workspace
@@ -59,45 +94,34 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
     val manager = LocalFocusManager.current
     val spots = remember { Spots() }
     val state = rememberLazyListState()
-    /** On its way: a second tap would send another, empty answer, and what is changed now would not be in it. */
-    var sending by remember { mutableStateOf(false) }
-    /** Counts them: an earlier one that ends late must not free the button of the next. */
-    var turn by remember { mutableIntStateOf(0) }
-    /** The last try never reached the workspace. Everything written is still there. */
-    var lost by remember { mutableStateOf(false) }
-    var refused by remember { mutableStateOf<Refused?>(null) }
+    val sending = remember { FormSending() }
     val sent = form.done != null
     var was by remember { mutableStateOf(sent) }
-    LaunchedEffect(sent) { if (sent == was) return@LaunchedEffect; was = sent; sending = false; if (sent) { manager.clearFocus(); store.haptics.play(Haptics.Kind.Success) }; state.scrollToItem(0) }
+    LaunchedEffect(sent) { if (sent == was) return@LaunchedEffect; was = sent; sending.over(); if (sent) { manager.clearFocus(); store.haptics.play(Haptics.Kind.Success) }; state.scrollToItem(0) }
     // Until then the errors of the try before may still stand here. The answer may arrive before the words that say what is wrong.
-    LaunchedEffect(refused) {
-        val after = refused?.after ?: return@LaunchedEffect
-        val now = withTimeoutOrNull(10_000) { snapshotFlow { store.lists[page]?.form }.first { it != null && (it.tries ?: 0) > after && (it.error != null || it.questions.any { question -> question.error != null }) } } ?: return@LaunchedEffect
+    LaunchedEffect(sending.wrong) {
+        val wrong = sending.wrong ?: return@LaunchedEffect
+        val now = withTimeoutOrNull(10_000) { snapshotFlow { store.lists[page]?.form }.first { it != null && (it.tries ?: 0) >= wrong && (it.error != null || it.questions.any { question -> question.error != null }) } } ?: return@LaunchedEffect sending.saw()
         withFrameNanos {}
         val first = now.questions.distinctBy { it.id }.indexOfFirst { it.error != null }
         state.animateScrollToItem(if (first < 0) 2 else (if (now.error != null) 3 else 2) + first)
-        refused = null
+        sending.saw()
     }
 
     /** What is wrong is said by the workspace. Without an answer it never got there. */
     fun submit() {
-        if (sending || sent) return
-        sending = true
-        val mine = ++turn
-        lost = false
-        refused = null
+        if (sending.busy || sent) return
+        val mine = sending.begin(form.tries ?: 0)
         store.haptics.play(Haptics.Kind.Light)
         manager.clearFocus()
-        val before = form.tries ?: 0
         scope.launch {
             val answer = store.ask(Part.list, "press", "submit", seat = seat).text
+            if (sending.answer(mine, answer)) store.haptics.play(Haptics.Kind.Error)
             // Sent, the thanks take its place and let go of it. Unless they were lost with a workspace that was loaded anew: then the
-            // form must not stay locked. It takes no second answer while the first one still has its thanks.
-            if (answer == "true") { delay(5000); if (mine == turn) sending = false; return@launch }
-            sending = false
-            store.haptics.play(Haptics.Kind.Error)
-            if (answer == "false") refused = Refused(before) else lost = true
+            // form must not stay locked. The one that took it takes nothing more.
+            else if (answer == "true") { snapshotFlow { store.listAt }.first { it != page }; sending.free(mine) }
         }
+        scope.launch { delay(15_000); sending.late(mine) }
     }
 
     ScreenList(shell, name, Part.list, state) {
@@ -113,11 +137,11 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
         }
         form.error?.let { error -> item("error") { Box(Modifier.padding(bottom = 18.dp)) { GroupPiece(true, true) { Wrong(error) } } } }
         // Nothing that can't be sent should be written, nor changed while it is on its way.
-        form.questions.distinctBy { it.id }.forEach { question -> item("question/" + question.id) { QuestionCard(shell, question, spots, form.submit != null && !sending) { manager.clearFocus() } } }
-        if (lost) item("lost") { Box(Modifier.padding(bottom = 18.dp)) { GroupPiece(true, true) { Wrong(MISSED) } } }
+        form.questions.distinctBy { it.id }.forEach { question -> item("question/" + question.id) { QuestionCard(shell, question, spots, form.submit != null && !sending.busy, seat) { manager.clearFocus() } } }
+        if (sending.lost || sending.slow) item("lost") { Box(Modifier.padding(bottom = 18.dp)) { GroupPiece(true, true) { Wrong(if (sending.lost) MISSED else SLOW) } } }
         item("send") {
             Column(Modifier.padding(horizontal = Margin).fillMaxWidth(), Arrangement.spacedBy(8.dp), Alignment.CenterHorizontally) {
-                MainButton(form.submit ?: "Submit", Modifier.fillMaxWidth().semantics { testTag = "form-submit" }, form.submit != null && !sending) { submit() }
+                MainButton(form.submit ?: "Submit", Modifier.fillMaxWidth().semantics { testTag = "form-submit" }, form.submit != null && !sending.busy) { submit() }
                 Words(form.responses, Modifier.fillMaxWidth(), Type.foot.digits(), palette.quiet, align = TextAlign.Center)
             }
         }
@@ -128,7 +152,7 @@ internal fun QuestionScreen(shell: Shell, name: String, page: String, form: Ques
 private fun Wrong(text: String) = Trouble(text, Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }.padding(horizontal = 16.dp, vertical = 14.dp))
 
 @Composable
-private fun QuestionCard(shell: Shell, question: QuestionsModel.Question, spots: Spots, enabled: Boolean, leave: () -> Unit) {
+private fun QuestionCard(shell: Shell, question: QuestionsModel.Question, spots: Spots, enabled: Boolean, seat: String?, leave: () -> Unit) {
     val store = shell.store
     val choices = question.options?.choices.orEmpty()
     val many = question.options?.many == true
@@ -144,12 +168,16 @@ private fun QuestionCard(shell: Shell, question: QuestionsModel.Question, spots:
                 if (on) SignView("checkmark", color = palette.accent)
             }
         }
-        if (many) choices.forEachIndexed { at, choice -> key(choice.id) { Answer(choice.on == true, { store.act(Part.list, "set", question.id, choice.id, it) }) { on, say -> Line(at, choice, on) { say(!on) } } } }
+        if (many) choices.forEachIndexed { at, choice -> key(choice.id) { Answer(choice.on == true, { store.act(Part.list, "set", question.id, choice.id, it, seat = seat) }) { on, say -> Line(at, choice, on) { say(!on) } } } }
         // One answer for all rows, so two of them never have a tick. Chosen once more, it goes away again, as in the browser.
-        else Answer(choices.firstOrNull { it.on == true }?.id ?: "", { store.act(Part.list, "set", question.id, it) }) { chosen, say ->
+        else Answer(choices.firstOrNull { it.on == true }?.id ?: "", { store.act(Part.list, "set", question.id, it, seat = seat) }) { chosen, say ->
             Column { choices.forEachIndexed { at, choice -> key(choice.id) { Line(at, choice, chosen == choice.id) { say(if (chosen == choice.id) "" else choice.id) } } } }
         }
-        question.items.forEachIndexed { index, item -> val at = choices.size + index; key(item.id) { GroupPiece(at == 0, at == count - 1) { FormRow(shell, Part.list, item, spots, enabled && item.disabled != true, false) {} } } }
+        question.items.forEachIndexed { index, given ->
+            // A number whose hint begins with "+" is one to call: the keys for amounts have no such sign.
+            val item = if (given.keys == "number" && given.placeholder?.startsWith("+") == true) given.copy(keys = "phone") else given
+            val at = choices.size + index; key(item.id) { GroupPiece(at == 0, at == count - 1) { FormRow(shell, Part.list, item, spots, enabled && item.disabled != true, false, seat) {} } }
+        }
         question.error?.let { error -> GroupPiece(count == 1, true) { Wrong(error) } }
         question.help?.let { Words(it, Modifier.padding(horizontal = Margin + 4.dp).padding(top = 8.dp), Type.foot, palette.quiet) }
     }

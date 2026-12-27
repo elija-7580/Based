@@ -7,6 +7,8 @@ import WebKit
 struct FrameModel: Decodable, Equatable {
     let id: String; let shown: Bool
     let x: Double; let y: Double; let width: Double; let height: Double
+    /// Colours and type, once they changed under the running page. Loading it anew would lose what it holds.
+    let look: String?
     var rect: CGRect { CGRect(x: x, y: y, width: width, height: height) }
 }
 
@@ -18,6 +20,7 @@ final class ArtifactFrame: NSObject, WKNavigationDelegate, WKScriptMessageHandle
     private let store: ScreenStore
     private var page: WKWebView?
     private var id: String?
+    private var look: String?
     /// Reports the workspace has not taken yet. A page that never stops talking is not listened to for a while.
     private var waiting = 0
     /// The last state of its app that found no room. It goes as soon as there is some, or it would never be kept.
@@ -47,6 +50,10 @@ final class ArtifactFrame: NSObject, WKNavigationDelegate, WKScriptMessageHandle
         guard let page else { return }
         if page.superview !== browser { browser.addSubview(page) }
         if page.frame != model.rect { page.frame = model.rect }
+        if let next = model.look, next != look {
+            look = next
+            page.callAsyncJavaScript("postMessage({ basedLook: look }, '*')", arguments: ["look": next], in: nil, in: .page)
+        }
         // Not hidden: iOS would stop its clock, and it could never say that it draws by now.
         let open = model.shown && !covered
         page.alpha = open ? 1 : 0
@@ -86,6 +93,7 @@ final class ArtifactFrame: NSObject, WKNavigationDelegate, WKScriptMessageHandle
 
     private func remove() {
         id = nil
+        look = nil
         waiting = 0
         state = nil
         guard let page else { return }

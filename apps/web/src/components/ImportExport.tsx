@@ -15,13 +15,16 @@ import { plainError } from "../worker/diskFull.js";
 import type { StoreClient } from "../worker/client.js";
 import { CopyReport, NotionImport } from "./NotionImport.js";
 import { ImportCancelledError, prepareInWorker, readFiles, type PreparingImport } from "../worker/importClient.js";
+import { useBackStep } from "../shell/backSteps.js";
 import type { ExportFile, ImportSummary, PageExportFormat, WorkspaceExportFormat } from "../worker/interop.js";
 
+/** Zurück (⌘[, Wischen) schließt den Dialog. Solange er arbeitet, bleibt er stehen, sonst liefe ein Import ungesehen weiter (Astra, 27.12.2026, M225). */
 function Dialog({ title, onClose, busy, children }: { title: string; onClose: () => void; busy?: boolean; children: ReactNode }) {
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
   useReturnFocus(); // BSD-304
   useModalFocus(box);
+  useBackStep(true, () => { if (!busy) onClose(); });
   // Vor dem ersten Bild: Nachgeladen ist der Dialog sonst schon zu sehen, bevor er auf Escape hört.
   useLayoutEffect(() => {
     const onKey = (e: globalThis.KeyboardEvent) => {

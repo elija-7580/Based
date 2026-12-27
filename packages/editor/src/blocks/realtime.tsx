@@ -239,6 +239,14 @@ export function PresenceLayer({ presence, ctrl, store, root, me, shown }: { pres
   }, [version, presence, name]);
   useEffect(() => { if (shown) name(shown.client, seen.current.get(shown.client)?.cursor ?? ""); }, [shown, name]);
   useEffect(() => { const all = seen.current; return () => { for (const { timer } of all.values()) clearTimeout(timer); all.clear(); }; }, []);
+  // Schmaler oder breiter bricht der Text anders um: Die Marken folgen ihm.
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    if (!root) return;
+    const ro = new ResizeObserver(() => setWidth(root.clientWidth));
+    ro.observe(root);
+    return () => ro.disconnect();
+  }, [root]);
   const person = me?.person, device = me?.device;
   useLayoutEffect(() => {
     if (!root) return;
@@ -280,7 +288,7 @@ export function PresenceLayer({ presence, ctrl, store, root, me, shown }: { pres
       last.current = sig;
       setMarks(out);
     }
-  }, [version, root, presence, ctrl, person, device]);
+  }, [version, width, root, presence, ctrl, person, device]);
   return (
     <>
       {/* Eigene Ebene: die Auswahl färbt den Grund wie ein Textmarker, ohne die Schrift zu verdecken. */}

@@ -1,6 +1,7 @@
 // BSD-159: der Chat – im rechten Panel (⌘J) und als Vollseite. Kopf mit Verlauf, neuem Chat, Einstellungen und
 // Größe; darunter Verlauf, Einstellungen oder Gespräch; unten Warteschlange und Composer (Agent · Compute ·
 // Permission). Zustand: ChatController (eins für Panel und Vollseite).
+import { deviceDraft } from "../shell/composerDraft.js";
 import { composing } from "../shell/composing.js";
 import { EmptyDesk } from "../screens/Desk.js";
 import { ChatSchedule, NativeSchedule, NativeScheduleWait } from "./ChatSchedule.js";
@@ -63,11 +64,13 @@ import { groupChats } from "./projectThread.js";
 import { NativeChatName, NativeChats, NativeCliChat, NativeConversation, NativeSkill } from "../mobile/NativeChat.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { useSnapshot } from "../shell/useSnapshot.js";
+import { useCreateIntent } from "../shell/createIntent.js";
 import { ArtifactDock, ArtifactMenu, ArtifactWorkspace } from "./ArtifactWorkspace.js";
 import { answerSources } from "./artifacts.js";
 import "./chat.css";
 
 const NO_SOURCES: readonly string[] = [];
+const draftKeyOf = (chatID: string | undefined) => JSON.stringify(["chat", chatID]);
 
 /**
  * „KI überall“: was der Chat von der offenen Ansicht mitbekommt – als Pille über dem Composer. Gedrückt heißt: geht
@@ -351,7 +354,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
 
   // Gesprächsführung nach Odysseus: Slash-Befehle, Bearbeiten, Umbenennen, Export.
   // Panel und Vollseite sind dasselbe Gespräch: „Open as page“ nimmt den angefangenen Text mit.
-  const draftKey = JSON.stringify(["chat", s.chatID]);
+  const draftKey = draftKeyOf(s.chatID);
   const untouched = useRef(quiet);
   if (!quiet) untouched.current = false;
   const touch = () => { untouched.current = false; };
@@ -429,6 +432,7 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     () => sent.current && sent.current.chatID === s.chatID && typed.current !== sent.current.text ? typed.current.trim() : "");
   const report = (p: Promise<unknown>) => void p.catch((e: unknown) => toast.show(e instanceof Error ? e.message : String(e)));
   const deleteChat = (id: string) => report(controller.remove(id).then(({ step, open }) => {
+    deviceDraft(draftKeyOf(id)).leaveDevice();
     if (step) chatDeleted(step, open ? () => void controller.open(id) : undefined, async () => (await controller.remove(id)).step);
   }));
   const rowActions: ChatRowActions = {
@@ -623,6 +627,8 @@ export function ChatView({ client, history, controller, chats, mode, quiet = fal
     }));
   };
   const startNew = () => { step({ name: "chat" }); controller.newChat(); setCli(undefined); setPane("chat"); };
+  // Create → „New AI chat“ fängt immer einen neuen an, statt im letzten weiterzuschreiben (Astra, 27.12.2026, M209).
+  useCreateIntent("chat", () => { if (!nothingNew) startNew(); }, ready && mode === "page");
   const resumable = !!agents && !ownedByRun && writable;
   const messageActions: MessageActions = { ...(writable ? { schedule } : {}), busy: s.running || !!s.compacting || !writable, edit: startEdit, rewrite: (n, kind, shown) => { if (held(n)) report(controller.rewrite(n, kind, shown)); },
     ...(writable ? { fork: (n: number) => { if (held(n)) report(controller.fork(n)); }, savePage: (n: number, shown?: string) => { if (held(n)) report(saveAsPage(n, shown)); }, ...(brain ? { saveSkill: (n: number, shown?: string) => { if (held(n)) report(draftSkill(n, shown)); } } : {}) } : {}) };

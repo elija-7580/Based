@@ -471,9 +471,9 @@ struct NoteCard: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 if let title = note.title { Text(title).font(.body.weight(.semibold)) }
-                ForEach(Array(note.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(note.title == nil ? Color.primary : Palette.quiet) }
+                ForEach(Array(note.lines.enumerated()), id: \.offset) { Text($1).font(.subheadline).foregroundStyle(note.title == nil ? Color.primary : Palette.quiet).fixedSize(horizontal: false, vertical: true) }
                 if let warn = note.warn {
-                    Label(warn, sign: "exclamationmark.triangle").font(.subheadline.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8)
+                    Label(warn, sign: "exclamationmark.triangle").font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 12).padding(.vertical, 8)
                         .background(Color(uiColor: Palette.grounds["orange"] ?? Palette.wellColor), in: RoundedRectangle(cornerRadius: 14, style: .continuous)).padding(.top, 4)
                 }
                 if !note.buttons.isEmpty { Flow(spacing: 8) { ForEach(note.buttons) { button($0) } }.padding(.top, 2) }
@@ -496,8 +496,11 @@ struct NoteCard: View {
 
 /// A button that floats over what scrolls: glass since iOS 26, before that the material of the bars.
 struct FloatLook: ViewModifier {
+    /// The corners of what may take several lines. In a single one of 48 points or a little more it looks like a capsule.
+    var round: CGFloat = 1000
     func body(content: Content) -> some View {
-        if #available(iOS 26, *) { content.glassEffect(.regular.interactive(), in: Capsule()) } else { content.background(.regularMaterial, in: Capsule()) }
+        let shape = RoundedRectangle(cornerRadius: round, style: .continuous)
+        if #available(iOS 26, *) { content.glassEffect(.regular.interactive(), in: shape) } else { content.background(.regularMaterial, in: shape) }
     }
 }
 

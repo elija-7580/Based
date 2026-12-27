@@ -8,7 +8,7 @@
 // Sie sitzt am <head>: dort gibt es weder Berührung noch Fläche. Kommt neben so einem Stylesheet ein weiteres dazu, vergisst
 // der Browser geladene Schriften, die gerade nichts benutzt. Darum nie vor dem ersten Bild, sondern erst in der Ruhe nach
 // dem Start (App.tsx), und nur in WebKit: In Chromium blitzt dann auch sonst die Ersatzschrift auf (font-consistency.spec.ts).
-import { createPanGesture } from "@astryxdesign/core";
+import { createPanGesture } from "@based/ui/astryx";
 
 /** Dieselbe Richtung wie am Umschalter, damit seine Regel schon dasteht. */
 export function holdTouchRule(doc: Document = document): () => void {

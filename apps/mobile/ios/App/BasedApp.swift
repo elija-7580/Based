@@ -274,7 +274,7 @@ final class BasedViewController: UIViewController, WKNavigationDelegate, WKUIDel
         if let script = ProcessInfo.processInfo.environment["BASED_UI_TEST_SCRIPT"] {
             browser.configuration.userContentController.addUserScript(
                 WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: true))
-            view.addGestureRecognizer(TouchWitness(first: 4))
+            view.addGestureRecognizer(TouchWitness(first: 400))
         }
         #endif
         browser.load(URLRequest(url: AppRoutes.origin))
@@ -468,10 +468,12 @@ extension BasedViewController: WKDownloadDelegate {
 
 #if DEBUG
 /// Says what the first touches of a UI test landed on. On a new device the very first tap got lost now and then, and a tap
-/// that no button felt leaves nothing else behind (testCalendar, 27.12.2026). It never recognizes anything itself.
+/// that no button felt leaves nothing else behind (testCalendar, 27.12.2026). A drag that moved nothing (testStart) says here
+/// how many moves the app got. It never recognizes anything itself.
 private final class TouchWitness: UIGestureRecognizer {
     private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "touch")
     private var left: Int
+    private var moves = 0
 
     init(first touches: Int) {
         left = touches
@@ -480,14 +482,15 @@ private final class TouchWitness: UIGestureRecognizer {
         delaysTouchesEnded = false
     }
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { tell("began", touches) }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) { moves = 0; tell("began", touches) }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent) { moves += 1 }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent) { tell("ended", touches); left -= 1; state = .failed }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent) { tell("cancelled", touches); left -= 1; state = .failed }
 
     private func tell(_ what: String, _ touches: Set<UITouch>) {
         guard left > 0, let touch = touches.first else { return }
         let at = touch.location(in: nil), on = touch.view.map { "\(type(of: $0)) \($0.accessibilityIdentifier ?? "")" } ?? "nothing"
-        Self.log.fault("Touch \(what, privacy: .public) at \(Int(at.x)),\(Int(at.y)) on \(on, privacy: .public)")
+        Self.log.fault("Touch \(what, privacy: .public) at \(Int(at.x)),\(Int(at.y)) after \(self.moves) moves on \(on, privacy: .public)")
     }
 }
 #endif

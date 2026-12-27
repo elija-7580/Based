@@ -756,6 +756,7 @@ pre.bx2-file-preview { font-family: var(--font-mono); font-size: var(--type-data
 .bx2-btn { display: grid; gap: var(--space-2); }
 .bx2-btn-row, .bx2-btn-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .bx2-btn-confirm { padding: var(--space-2) var(--space-3); border-radius: var(--radius-md); background: var(--surface-raised); }
+.bx2-confirm-pair { display: inline-flex; gap: var(--space-2); }
 .bx2-btn-setup { display: grid; gap: var(--space-2); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--surface-raised); font-family: var(--font-ui); font-size: var(--type-ui-size); }
 .bx2-btn-field { display: grid; gap: var(--space-1); }
 .bx2-btn-caption { color: var(--muted); font-size: var(--type-meta-size); font-weight: var(--type-meta-weight); user-select: none; -webkit-user-select: none; }

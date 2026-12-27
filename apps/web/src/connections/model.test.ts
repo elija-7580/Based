@@ -177,6 +177,11 @@ describe("Ein Konto je Anbieter (Etappe 2)", () => {
     expect(log).toEqual(["remove-mail", "remove-cal"]);
   });
 
+  it("M216: zwei Postfächer mit demselben Login bleiben zwei Zeilen", () => {
+    const box = (id: string, icon: "mail" | "calendar") => ({ id, group: "accounts" as const, account: "me@example.org", name: id, icon, state: "connected" as const, actions: [act("pause"), act("remove", true)] });
+    expect(mergeAccounts([box("mail:1", "mail"), box("mail:2", "mail"), box("caldav:1", "calendar")]).map((i) => i.id)).toEqual(["mail:1", "mail:2", "caldav:1"]);
+  });
+
   it("der schlechtere Zustand gilt für die Zeile", () => {
     const [m] = mergeAccounts([
       { id: "mail:1", group: "accounts", account: "a", name: "A", icon: "mail", state: "reconnect", stateText: "Password rejected", actions: [] },

@@ -186,7 +186,8 @@
         ['Draw the new icons', { st: st('dr'), ch: all('de'), pr: v('number', 480) }], ['Poster for the launch', { st: st('id'), ch: all('de'), pr: v('number', 120) }], ['Record the short film', { st: st('id'), ch: all('de') }],
         ['Faster first start', { st: st('dr'), ch: all('co'), ok: v('checkbox', true) }], ['Export to PDF', { st: st('pb'), ch: all('co'), pr: v('number', 900) }], ['Thank the testers', { st: st('id') }],
       ], [{ name: 'Lanes', type: 'board', groupBy: { propertyID: 'st' }, swimlanePropertyID: 'ch', properties: [{ id: 'title', visible: true }] },
-        { name: 'Unsorted', type: 'board', groupBy: { propertyID: 'gone' } }, { name: 'Sheet', type: 'table', properties: ['title', 'st', 'ch', 'pr', 'ok'].map((id) => ({ id, visible: true })), calculations: { pr: 'sum' } }]);
+        { name: 'Unsorted', type: 'board', groupBy: { propertyID: 'gone' } }, { name: 'Sheet', type: 'table', properties: ['title', 'st', 'ch', 'pr', 'ok'].map((id) => ({ id, visible: true })), calculations: { pr: 'sum' } },
+        { name: 'Teams', type: 'table', groupBy: { propertyID: 'ch' }, properties: ['title', 'ch'].map((id) => ({ id, visible: true })) }]);
       // Die Kennung der Zeile leitet sich aus Projekt, Repository und Nummer ab (githubIssueRowID).
       const { store } = await c.openPage(o.rb), db = store.blocks.get(o.rb).props.databaseID, ms = Date.now(), now = (ms - 978307200000) / 1000;
       store.transact('Seed', (tx) => {

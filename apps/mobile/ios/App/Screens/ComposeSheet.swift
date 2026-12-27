@@ -205,10 +205,20 @@ struct ComposeSheet: View {
                     withAnimation(.snappy) { reader.scrollTo(Self.weightLine, anchor: .bottom) }
                 }
             }
+        }
+        // Next comes the day. The keyboard left it only a gap below the bar (Astra F123).
+        .onChange(of: model.delivery?.value) { _, now in
+            guard now == "later", store.compose?.id == seat else { return }
+            rest()
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(400))
+                withAnimation(.snappy) { reader.scrollTo(Self.laterLine) }
+            }
         } }
     }
 
     private static let weightLine = "compose-weight"
+    private static let laterLine = "compose-later"
 
     private func lines(_ model: ComposeModel) -> some View {
         ScrollView {
@@ -242,6 +252,7 @@ struct ComposeSheet: View {
                             if let note = delivery.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet).padding(.bottom, 10) }
                         }
                     }
+                    .id(Self.laterLine)
                 }
                 if let after = model.after, after.value != "none", let task = after.choices.first(where: { $0.id == after.value }) {
                     line {

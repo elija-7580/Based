@@ -130,6 +130,27 @@ export interface ContextOptions {
   rowActions?: RowActions | undefined;
 }
 
+/**
+ * Datenbanken eines Dashboards, die der Store dieser Seite noch nicht führt, von der Shell holen. Nach dem Neuladen
+ * standen sie sonst als „gone“ da, obwohl es sie gibt (Astra, 27.12.2026, M218). `missing`: Kennungen, je Zeile eine.
+ */
+export function useIncluded(store: WorkspaceStore, missing: string): { state: "loading" | "failed" | "gone"; retry: () => void } {
+  const { databases } = useContext(ShellSlots);
+  const [done, setDone] = useState<{ missing: string; state: "failed" | "gone" }>();
+  const [attempt, setAttempt] = useState(0);
+  const include = databases?.include;
+  useEffect(() => {
+    if (!missing || !include) return;
+    let live = true;
+    void Promise.all(missing.split("\n").map(include)).then(
+      // Gefunden: Die Datenbank kommt in den Store und zeichnet neu. Sonst gibt es wenigstens eine davon nicht mehr.
+      () => { if (live) setDone({ missing, state: "gone" }); },
+      () => { if (live) setDone({ missing, state: "failed" }); });
+    return () => { live = false; };
+  }, [store, missing, include, attempt]);
+  return { state: !include ? "gone" : done?.missing === missing ? done.state : "loading", retry: () => { setDone(undefined); setAttempt((n) => n + 1); } };
+}
+
 /** Baut den Kontext für eine Datenbank; `undefined`, wenn es sie (noch) nicht gibt. */
 export function useDatabaseContext(store: WorkspaceStore, databaseID: string, opts: ContextOptions): DBContextValue | undefined {
   const version = useDatabaseVersion(store, databaseID);

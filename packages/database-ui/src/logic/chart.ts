@@ -40,6 +40,17 @@ export function chartData(engine: QueryEngine, rows: Block[], db: Database, view
   };
 }
 
+/**
+ * Skala eines Balken- oder Liniendiagramms: von der kleinsten Zahl (höchstens null) bis zur größten. `at` ist die Stelle
+ * eines Werts darauf, 0 bis 1; `zero` die der Nulllinie. Ohne negative Werte steht null am Anfang.
+ */
+export function chartScale(points: readonly ChartPoint[]): { below: boolean; zero: number; at: (v: number) => number } {
+  const all = points.map((p) => p.value).filter(Number.isFinite);
+  const min = Math.min(0, ...all), below = min < 0, max = Math.max(below ? 0 : 1, ...all);
+  const at = (v: number) => (Number.isFinite(v) ? (v - min) / (max - min) : v > 0 ? 1 : below ? -min / (max - min) : 0);
+  return { below, zero: at(0), at };
+}
+
 export const numberLabel = (d: ChartData) => (d.yProp ? `${d.config.aggregate} of ${d.yProp.name}` : "Count");
 /** Summe in der Mitte eines Donuts. Was keine Zahl ist (null durch null), zählt nicht mit. */
 export const chartTotal = (points: readonly ChartPoint[]) => points.reduce((a, p) => a + (p.value > 0 ? p.value : 0), 0);

@@ -20,13 +20,22 @@ export async function resolveKeep(storage: StorageLike | undefined, ask: boolean
   }
 }
 
+/** `synced`: ein Abgleich ist gelungen. Eine eingestellte Adresse allein hat noch nichts gesichert (Astra, 27.12.2026, M205). */
+export type KeepServer = "none" | "waiting" | "synced";
+
+const SERVER_HINT: Record<KeepServer, string> = {
+  none: "Connect a server or export an archive.",
+  waiting: "Changes are only safe on your server once it syncs again.",
+  synced: "Your server keeps a copy.",
+};
+
 /** Zeile in Einstellungen → Sync & server. `undefined`: nichts zeigen (noch unbekannt, oder der Browser kennt es nicht). */
-export function keepRow(state: KeepState, hasServer: boolean, app = false): { value: string; hint: string } | undefined {
+export function keepRow(state: KeepState, server: KeepServer, app = false): { value: string; hint: string } | undefined {
   if (state === "kept") return { value: "Protected", hint: `This ${app ? "device" : "browser"} keeps your workspace until you delete it yourself.` };
   if (state !== "notKept") return undefined;
   return {
     value: "Not protected",
-    hint: (app ? "The system may clear unused data. " : "Browsers may clear unused data. ") + (hasServer ? "Your server keeps a copy." : "Connect a server or export an archive."),
+    hint: (app ? "The system may clear unused data. " : "Browsers may clear unused data. ") + SERVER_HINT[server],
   };
 }
 

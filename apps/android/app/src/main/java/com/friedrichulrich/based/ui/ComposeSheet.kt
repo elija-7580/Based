@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -58,13 +60,14 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.net.toUri
+import com.friedrichulrich.based.CaptureQueue
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.MainActivity
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.int
 import com.friedrichulrich.based.model.Choice
 import com.friedrichulrich.based.model.ComposeModel
-import com.friedrichulrich.based.int
 import com.friedrichulrich.based.model.leftOf
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.readAtMost
@@ -72,15 +75,29 @@ import com.friedrichulrich.based.text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonObject
 
 /** The server takes 15 MiB with one mail. Something much larger isn't even read. */
 private const val MOST = 16 shl 20
 
+/** What only the sheet of a mail knows. It outlives the sheet: "Ask Based" may cover it for a while, and what the workspace has
+ *  heard of meanwhile, above all an address begun, must stand there again. Nothing goes out that nobody sees. */
+class Begun {
+    /** What stands in the lines of people and is no address yet. */
+    val typed = mutableStateMapOf<String, String>()
+    /** One address after the other, by line. */
+    val gates = listOf("to", "cc", "bcc").associateWith { Mutex() }
+    val faults = mutableStateListOf<String>()
+    var reading by mutableIntStateOf(0)
+    var pen: MailPen? = null
+}
+
 /** A mail being written. The workspace holds it, checks the addresses and sends; here are the fields. */
 @Composable
-fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean, setLeaves: (Boolean) -> Unit, setHolds: (Boolean) -> Unit) {
+fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, begun: Begun, leaves: Boolean, setLeaves: (Boolean) -> Unit, setHolds: (Boolean) -> Unit) {
     val store = shell.store
     val scope = rememberCoroutineScope()
     val manager = LocalFocusManager.current
@@ -90,8 +107,9 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
     val subject = remember(model.id) { Draft(model.subject) }
     /** The subject as the workspace heard it last. */
     val told = remember(model.id) { arrayOf(model.subject) }
-    val pen = remember(model.id) {
-        MailPen().apply {
+    val pen = remember(begun) {
+        begun.pen ?: MailPen().apply {
+            begun.pen = this
             // Not with the sheet: what was typed last still has to arrive when it goes.
             tells(shell.scope) { ask("body", it).int }
             asked = { act("at", it) }
@@ -99,27 +117,30 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
             load(model.body?.lines.orEmpty(), model.body?.rev ?: 0)
         }
     }
-    fun styled() = pen.lines.any { line -> line.kind != "text" || line.runs.any { it.m != null || it.link != null } }
+    fun styled() = pen.lines.any { it.styled }
     /** The tools for the text take the place of the others. Who opens a formatted mail finds them there. */
     var formats by remember(model.id) { mutableStateOf(styled()) }
     // The workspace has written the text itself, for example with another signature.
     LaunchedEffect(model.body?.rev) { model.body?.let { if (it.rev != pen.rev) { pen.renew(it.lines, it.rev); if (styled()) formats = true } } }
     /** Which line has the hand; the text says it itself. */
     var writes by remember(model.id) { mutableStateOf(false) }
-    /** What stands in the lines of people and is no address yet. */
-    val typed = remember(model.id) { mutableStateMapOf<String, String>() }
+    val typed = begun.typed
     var quote by remember(model.id) { mutableStateOf(false) }
     /** What went wrong here, above all files that are missing. It stays until files are chosen again, whatever else changes. */
-    val faults = remember(model.id) { mutableStateListOf<String>() }
+    val faults = begun.faults
     fun say(words: String) { if (words !in faults) faults.add(words); store.haptics.play(Haptics.Kind.Error) }
-    var reading by remember(model.id) { mutableIntStateOf(0) }
     /** The workspace doesn't know of these yet: files on their way and words that are no address. They aren't left without a question either. */
-    val loose = reading > 0 || typed.values.any { it.isNotBlank() }
+    val loose = begun.reading > 0 || typed.values.any { it.isNotBlank() }
     LaunchedEffect(loose) { setHolds(loose) }
     val spots = remember(model.id) { listOf("to", "cc", "bcc", "subject").associateWith { FocusRequester() } }
     fun go(name: String) { if (name == "text") pen.focus() else runCatching { spots.getValue(name).requestFocus() } }
     /** The keyboard goes, and with it the hand. */
     fun rest() { pen.blur(); manager.clearFocus() }
+    // "Send later" was chosen above the keyboard: the day it asks for has to be seen.
+    val day = remember { BringIntoViewRequester() }
+    val later = model.delivery?.value == "later"
+    val began = remember(model.id) { booleanArrayOf(later) }
+    LaunchedEffect(later) { if (later && !began[0]) { rest(); delay(300); day.bringIntoView() }; began[0] = later }
     /** The line that has the hand, but not the text. */
     var hand by remember(model.id) { mutableStateOf<String?>(null) }
     fun hold(name: String, on: Boolean) { if (on) hand = name else if (hand == name) hand = null }
@@ -151,6 +172,14 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
                 if (store.compose?.id != model.id) return@launch
                 // Never without the last words.
                 if (!took) { say(lost); return@launch }
+                // An address on its way becomes a mark first.
+                for (gate in begun.gates.values) gate.withLock { }
+                if (store.compose?.id != model.id) return@launch
+                // Chosen while this waited: it goes with the mail or the mail stays.
+                if (name == "send" && begun.reading > 0) { store.haptics.play(Haptics.Kind.Error); return@launch }
+                // Once more all that stands here, right before: should one of these have been missed, nothing old goes out.
+                set("subject", subject.text)
+                for (line in begun.gates.keys) set("typed", line, typed[line].orEmpty())
                 val open = typed.toMap()
                 val said = ask(name)
                 if (store.compose?.id != model.id) return@launch
@@ -168,13 +197,16 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
         rest()
         scope.launch {
             val took = pen.settled()
-            if (store.compose?.id == model.id && (!took || ask("leave").text == "false") && store.compose?.id == model.id) setLeaves(true)
+            if (store.compose?.id != model.id) return@launch
+            val said = if (took) ask("leave").text else "false"
+            if (store.compose?.id != model.id) return@launch
+            if (said == "false") setLeaves(true) else if (said == null) say("The message could not be closed. Try again.")
         }
     }
     fun attach(urls: List<Uri>) {
         if (urls.isEmpty()) return
         faults.clear()
-        reading += urls.size
+        begun.reading += urls.size
         // The workspace knows that files are on their way: until the last one is there it neither closes nor saves without them.
         act("expect", urls.size)
         // One after the other: each lies in memory as a whole, and they arrive in the order they were chosen in.
@@ -186,10 +218,12 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
                 // Without data the workspace only hears that this one is not coming. Its answer says why a file is missing.
                 val said = ask("attach", made.name, made.type, made.data).text
                 if (store.compose?.id != model.id) return@launch
-                reading = (reading - 1).coerceAtLeast(0)
+                begun.reading = (begun.reading - 1).coerceAtLeast(0)
                 if (said == "true") continue
-                if (said == null) act("expect", -1)
-                say("“${made.name}” could not be attached. ${said ?: "Try again."}")
+                // Without an answer the workspace still waits for it, perhaps to save the draft behind it. Now it hears that this one is not
+                // coming, which ends both: the next file must not save and close by itself.
+                if (said == null) ask("attach", made.name, made.type, null)
+                say("“${made.name}” could not be attached. ${if (made.unread) "It could not be read." else said ?: "Try again."}")
             }
         }
     }
@@ -213,7 +247,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
     val ready = model.problems.isEmpty() && ((model.to + model.cc + model.bcc).isNotEmpty() || typed.values.any { '@' in it })
 
     SheetHead(model.title, {
-        if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() } else TextButton(model.send, Modifier.semantics { testTag = "compose-send" }, if (ready) palette.accent else palette.quiet, Type.body.semi(), reading == 0) { store.haptics.play(Haptics.Kind.Light); finish("send") }
+        if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() } else TextButton(model.send, Modifier.semantics { testTag = "compose-send" }, if (ready) palette.accent else palette.quiet, Type.body.semi(), begun.reading == 0) { store.haptics.play(Haptics.Kind.Light); finish("send") }
     }) { if (!busy) close() }
     Column(Modifier.weight(1f).fillMaxWidth().onFocusChanged { writes = it.hasFocus }.alpha(if (busy) 0.6f else 1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         (listOfNotNull(model.error) + faults).distinct().forEach { Trouble(it, Modifier.padding(vertical = 12.dp).semantics { testTag = "compose-error" }) }
@@ -224,7 +258,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
             Line()
         }
         val people = @Composable { id: String, label: String, list: List<Choice>, modifier: Modifier ->
-            PeopleField(shell, id, label, list, { typed[id] ?: "" }, { begin(id, it) }, spots.getValue(id), { read<List<Choice>>(ask("find", it)).orEmpty() }, { address, on -> person(id, address, on) }, modifier, model.problems[id], !busy, focused = { hold(id, it) })
+            PeopleField(shell, id, label, list, { typed[id] ?: "" }, { begin(id, it) }, spots.getValue(id), { read<List<Choice>>(ask("find", it)).orEmpty() }, { address, on -> person(id, address, on) }, modifier, model.problems[id], !busy, focused = { hold(id, it) }, gate = begun.gates.getValue(id))
         }
         Row {
             people("to", "To", model.to, Modifier.weight(1f))
@@ -244,7 +278,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
         }
         Line()
         model.delivery?.takeIf { it.value == "later" }?.let { delivery ->
-            DayField(shell, "Send", delivery.day, delivery.time, enabled = !busy) { set("at", it) }
+            Box(Modifier.bringIntoViewRequester(day)) { DayField(shell, "Send", delivery.day, delivery.time, enabled = !busy) { set("at", it) } }
             delivery.note?.let { Words(it, Modifier.padding(bottom = 10.dp), Type.foot, palette.quiet) }
             Line()
         }
@@ -256,7 +290,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
             Line()
         }
         MailField(shell, pen, "Message", "compose-text", Modifier.padding(vertical = 14.dp), !busy, hint = "Write something…")
-        Attached(shell, model, reading > 0, !busy)
+        Attached(shell, model, begun.reading > 0, !busy)
         model.signature?.takeIf { it.on }?.let { Words(it.text, Modifier.padding(vertical = 8.dp), Type.sub, palette.quiet) }
         model.quoted?.let { quoted -> QuoteButton(quote) { store.haptics.play(Haptics.Kind.Selection); quote = !quote }; if (quote) Quoted { SelectionContainer { Words(quoted) } } }
         // A tap below the text writes on.
@@ -277,7 +311,7 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
         MenuBox({ listOfNotNull(if (shell.context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) Entry("Take photo", "camera") {
             rest()
             if (ContextCompat.checkSelfPermission(shell.context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) take() else allowed.launch(Manifest.permission.CAMERA)
-        } else null, Entry("Photos", "photo.on.rectangle") { choose { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, Entry("Files", "folder") { choose { files.launch(arrayOf("*/*")) } }) }) { SignButton("paperclip", "Attach", Modifier.semantics { testTag = "compose-attach" }, enabled = !busy, act = it) }
+        } else null, Entry("Photos", "photo.on.rectangle") { choose { photos.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) } }, Entry("Files", "folder") { choose { files.launch(arrayOf("*/*")) } }) }) { SignButton("paperclip", "Attach", Modifier.semantics { testTag = "compose-attach" }, enabled = !busy && !ends, act = it) }
         model.delivery?.let { delivery ->
             // When it goes out, and how long "Undo" stays, are two questions.
             val (undo, whens) = delivery.choices.partition { it.id.toIntOrNull() != null }
@@ -293,11 +327,11 @@ fun ColumnScope.ComposeSheet(shell: Shell, model: ComposeModel, leaves: Boolean,
         }
         if (writes || pen.writes) SignButton("keyboard.chevron.compact.down", "Hide keyboard", enabled = !busy) { store.haptics.play(Haptics.Kind.Soft); rest() }
     }
-    if (leaves) AlertDialog({ setLeaves(false) }, {
+    if (leaves) AlertDialog({ setLeaves(false); act("stay") }, {
         Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
             MainButton("Save draft", Modifier.fillMaxWidth()) { setLeaves(false); finish("save") }
             SoftButton("Discard", Modifier.fillMaxWidth(), danger = true) { setLeaves(false); store.haptics.play(Haptics.Kind.Medium); act("close", true) }
-            TextButton("Keep writing", Modifier.fillMaxWidth()) { setLeaves(false) }
+            TextButton("Keep writing", Modifier.fillMaxWidth()) { setLeaves(false); act("stay") }
         }
     }, title = { Words("Keep this message?", style = Type.strong) }, containerColor = palette.panel)
 }
@@ -356,13 +390,15 @@ private fun Attached(shell: Shell, model: ComposeModel, reading: Boolean, enable
 /** A photo of ours has done its part once it is read. What belongs to another app stays. */
 private fun drop(context: Context, url: Uri) { if (url.authority == context.packageName + ".files") runCatching { context.contentResolver.delete(url, null, null) } }
 
-private class Loaded(val name: String, val type: String, val data: String?)
+/** `unread`: nothing came, and not because it is too large. */
+private class Loaded(val name: String, val type: String, val data: String?, val unread: Boolean)
 
 private fun load(context: Context, url: Uri): Loaded {
     val look = context.contentResolver
     val name = runCatching { look.query(url, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { if (it.moveToFirst()) it.getString(0) else null } }.getOrNull() ?: url.lastPathSegment?.substringAfterLast('/') ?: "File"
-    val data = runCatching { look.openInputStream(url)?.use { readAtMost(it, MOST) } }.getOrNull()
+    val read = runCatching { look.openInputStream(url)?.use { readAtMost(it, MOST) } }
+    val data = read.getOrNull()
     val type = runCatching { look.getType(url) }.getOrNull() ?: "application/octet-stream"
     drop(context, url)
-    return Loaded(name, type, data?.let { Base64.encodeToString(it, Base64.NO_WRAP) })
+    return Loaded(name, type, data?.let { Base64.encodeToString(it, Base64.NO_WRAP) }, data == null && read.exceptionOrNull() !is CaptureQueue.TooLarge)
 }

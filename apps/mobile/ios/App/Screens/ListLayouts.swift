@@ -311,7 +311,7 @@ struct SpanChart: View {
             .buttonStyle(PressStyle()).modifier(Pinned())
             .accessibilityValue(section.open == false ? "Collapsed" : "Expanded")
         }
-        ForEach(store.rows(section.rows)) { line($0, seen) }
+        ForEach(store.placed(section)) { line($0.row, seen) }
     }
 
     /// An arrow at the edge behind which the bar lies, so a row without its bar doesn't look empty.

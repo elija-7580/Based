@@ -171,6 +171,17 @@ final class AskAccessory: UIView {
 
     required init?(coder: NSCoder) { nil }
 
+    /// Large type leaves no room for "Recording" beside its time. Then it goes whole: the red dot, the time and Stop say
+    /// it, and "Re…" says nothing (Astra F133).
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard !live.isHidden, bounds.width > 0, let words = status.text, let font = status.font else { return }
+        let others = [time, end].filter { !$0.isHidden }.reduce(CGFloat(0)) { $0 + ceil($1.intrinsicContentSize.width) + live.spacing }
+        let room = bounds.width - 24 - 10 - live.spacing - others
+        let hides = !time.isHidden && ceil((words as NSString).size(withAttributes: [.font: font]).width) * status.minimumScaleFactor > room
+        if status.isHidden != hides { status.isHidden = hides }
+    }
+
     /// Hold for the typed note. The tap keeps recording at once.
     private lazy var kinds = UIMenu(children: [
         UIAction(title: "Record an idea", image: Sign.image("mic")) { [weak self] _ in self?.speak?("voice") },
@@ -190,6 +201,8 @@ final class AskAccessory: UIView {
         status.text = recording.label
         time.text = recording.time
         time.isHidden = recording.time == nil
+        time.accessibilityLabel = recording.time.map { "\(recording.label), \($0)" }
+        setNeedsLayout()
         dot.backgroundColor = recording.live ? .systemRed : .tertiaryLabel
         end.isHidden = recording.action == nil
         end.configuration?.title = recording.action
@@ -269,8 +282,6 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private var state: BarsState?
     private var pinned: NSKeyValueObservation?
     private var ground: NSLayoutConstraint?
-    /// Lets the content fade below the bottom row (iOS 26).
-    private var fade: UIInteraction?
     /// A tap on the clock scrolls to the top. iOS offers it to the one scroll view that asks for it, and the workspace
     /// scrolls inside its page, so an empty one behind it takes the tap and passes it on. It lies behind the page, not
     /// inside it: UIKit takes the first scroll view of a page for its content and ties bars and safe area to it.
@@ -331,6 +342,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             browser.scrollView.topEdgeEffect.isHidden = true
             browser.scrollView.bottomEdgeEffect.isHidden = true
         }
+        // Nor does the bar lay a ground or a line of its own over the content, as it does with "Reduce Transparency" for one.
+        let clear = UINavigationBarAppearance()
+        clear.configureWithTransparentBackground()
+        navigationBar.standardAppearance = clear
+        navigationBar.scrollEdgeAppearance = clear
+        navigationBar.compactAppearance = clear
         clock.delegate = self
         clock.isAccessibilityElement = false
         clock.showsVerticalScrollIndicator = false
@@ -344,12 +361,6 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             row.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
             row.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -16), bottom
         ])
-        if #available(iOS 26, *) {
-            let edge = UIScrollEdgeElementContainerInteraction()
-            edge.edge = .bottom
-            row.addInteraction(edge)
-            fade = edge
-        }
         for direction in [UISwipeGestureRecognizer.Direction.left, .right] {
             let swipe = UISwipeGestureRecognizer(target: self, action: #selector(swiped))
             swipe.direction = direction
@@ -490,9 +501,10 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         let list = native ? stage.list : nil
         page.setContentScrollView(list ?? browser.scrollView)
         if #available(iOS 26, *) {
-            (fade as? UIScrollEdgeElementContainerInteraction)?.scrollView = list
-            // The screens bring their own upper edge (ScreenEdge).
+            // The screens bring their own upper edge (ScreenEdge). At the bottom only the three buttons float over the list: the
+            // edge of iOS is a solid strip with a line on some devices, and cuts off what lies below.
             list?.topEdgeEffect.isHidden = true
+            list?.bottomEdgeEffect.isHidden = true
         }
         stage.list?.scrollsToTop = native
         clock.scrollsToTop = !native
@@ -748,14 +760,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             choose(items, at: at, in: webView) { reply($0, nil) }
         case "confirm":
             guard let ask = BarsController.decode(BarsConfirm.self, body["ask"]) else { reply(false, nil); return }
-            let alert = UIAlertController(title: ask.title, message: ask.message, preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in reply(false, nil) })
-            alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in reply(true, nil) })
-            whenFree { top in
-                guard let top else { reply(false, nil); return }
-                if ask.danger { Haptics.shared.play(.warning) }
-                top.present(alert, animated: true)
-            }
+            confirm(ask) { reply($0, nil) }
         case "signin":
             // Without an address the workspace is done with the page. The answer to the first call comes once it is closed.
             guard let text = body["url"] as? String else { SignInWindow.shared.close(); reply(true, nil); return }
@@ -764,6 +769,20 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             guard let html = body["html"] as? String else { reply(false, nil); return }
             PrintSheet.shared.print(html, title: body["title"] as? String ?? "", ended: { reply($0, nil) })
         default: reply(nil, "Unknown request.")
+        }
+    }
+
+    private func confirm(_ ask: BarsConfirm, again: Bool = false, _ done: @escaping (Bool) -> Void) {
+        let alert = UIAlertController(title: ask.title, message: ask.message, preferredStyle: .alert)
+        alert.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done(false) })
+        alert.addAction(UIAlertAction(title: ask.action, style: ask.danger ? .destructive : .default) { _ in done(true) })
+        whenFree { [weak self] top in
+            guard let top else { done(false); return }
+            if ask.danger, !again { Haptics.shared.play(.warning) }
+            alert.returns(with: top.view.window) { _ in
+                if let self { self.confirm(ask, again: true, done) } else { done(false) }
+            }
+            top.present(alert, animated: !again)
         }
     }
 

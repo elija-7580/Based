@@ -36,7 +36,7 @@ export { setBlockEditorProbe } from "./ui/probe.js";
 export type { BlockEditorProbe, BlockEditorProbeTarget, BlockProbeSelection } from "./ui/probe.js";
 // BSD-264: Board-Fläche (Whiteboard 2)
 export { BoardView } from "./whiteboard/BoardView.js";
-export type { BoardEmbed, BoardViewProps } from "./whiteboard/BoardView.js";
+export type { BoardEmbed, BoardFind, BoardViewProps } from "./whiteboard/BoardView.js";
 export { BOARD_TOOLS, BoardController, describeObject, minimapTransform } from "./whiteboard/controller.js";
 export type { BoardScene, BoardTool } from "./whiteboard/controller.js";
 export { BoardSession } from "./whiteboard/session.js";
@@ -54,7 +54,7 @@ export {
 } from "./whiteboard/surface.js";
 
 export { liveStatus, MEETING_BREADCRUMBS, RecordingBlock, RecordingControls } from "./blocks/meeting.js";
-export { htmlPreviewDoc, htmlThemeAt } from "./blocks/htmlPreview.js";
+export { htmlLook, htmlPreviewDoc, htmlThemeAt } from "./blocks/htmlPreview.js";
 // Chat-Antworten zeichnen Diagramme und vergrößern Bilder mit denselben Teilen wie der Editor.
 export { mermaidErrorText, renderMermaid } from "./blocks/mermaid.js";
 export { watchAppearance } from "./blocks/hostAppearance.js";

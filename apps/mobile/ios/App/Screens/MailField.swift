@@ -519,17 +519,21 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
             while link(at: to) == old { to += 1 }
             at = NSRange(location: from, length: to - from)
         }
+        link(at, old, (view.textStorage.string as NSString).substring(with: at), edition, over: host)
+    }
+
+    /// `at` said `words` when the question came up. `typed`: what was written into it before the text size changed.
+    private func link(_ at: NSRange, _ old: String, _ words: String, _ text: Int, typed: String? = nil, over host: UIViewController) {
         let ask = UIAlertController(title: "Link", message: nil, preferredStyle: .alert)
         ask.addTextField { input in
             input.placeholder = "https://… or name@example.com"
-            input.text = old
+            input.text = typed ?? old
             input.keyboardType = .URL
             input.autocapitalizationType = .none
             input.autocorrectionType = .no
             input.clearButtonMode = .whileEditing
             input.accessibilityIdentifier = "mail-link"
         }
-        let words = (view.textStorage.string as NSString).substring(with: at), text = edition
         ask.addAction(UIAlertAction(title: "Cancel", style: .cancel) { [weak self] _ in self?.focus() })
         if !old.isEmpty { ask.addAction(UIAlertAction(title: "Remove link", style: .destructive) { [weak self] _ in
             guard let self, text == self.edition else { return }
@@ -545,7 +549,10 @@ final class MailPen: NSObject, UITextViewDelegate, NSTextLayoutManagerDelegate {
                 if let href { self?.connect(spot, words, href, typed, of: stand) } else { self?.refuse() }
             }
         })
-        ask.closes(with: view.window) { [weak self] in self?.focus() }
+        ask.returns(with: view?.window) { [weak self, weak host] typed in
+            guard let self, let host, self.view?.window != nil, host.presentedViewController == nil, text == self.edition else { return }
+            self.link(at, old, words, text, typed: typed, over: host)
+        }
         host.present(ask, animated: true)
     }
 

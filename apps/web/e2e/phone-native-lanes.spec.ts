@@ -88,6 +88,25 @@ async function openIssue(page: Page) {
 test.describe("in der App", () => {
   test.beforeEach(({ page }) => openShell(page));
 
+  for (const by of ["tm", "st"]) test(`Eine Tabelle nach ${by === "tm" ? "Team" : "Status"}: In eine andere Gruppe gezogen, sagt auch die Zelle die neue (F112)`, async ({ page }) => {
+    await show(page, [{ name: "Sheet", type: "table", groupBy: { propertyID: by } }], [
+      { id: "one", text: "One", values: { st: status("to"), tm: team("de") } }, { id: "two", text: "Two", values: { st: status("to"), tm: team("de") } },
+    ]);
+    await act(page, "list", "tool", "table");
+    await expect.poll(async () => (await list(page))!.layout).toBe("table");
+    /** In welcher Gruppe die Zeile steht, und was ihre Zelle dazu sagt. */
+    const said = async (id: string) => {
+      const now = (await list(page))!, column = now.columns!.findIndex((c) => c.label === (by === "tm" ? "Team" : "Stage")) - 1;
+      return now.sections.flatMap((s) => (s.rows as unknown as { id: string; cells: { text?: string }[] }[]).filter((r) => r.id === id).map((r) => [s.title, r.cells[column]!.text]));
+    };
+    const [from, to, name] = by === "tm" ? ["de", "co", "Code"] : ["to", "do", "Doing"];
+    // Erst in eine leere Gruppe, dann in eine, in der schon etwas steht.
+    await act(page, "list", "move", "one", "", "after", to, from);
+    await expect.poll(() => said("one")).toEqual([[name, name]]);
+    await act(page, "list", "move", "two", "one", "after", to, from);
+    await expect.poll(() => said("two")).toEqual([[name, name]]);
+  });
+
   test("Ein Board mit Bahnen: Köpfe der Spalten, je Bahn ihre Zellen, zuklappen, anlegen, ziehen", async ({ page }) => {
     const id = await show(page, [LANES, { name: "Rows", type: "list" }], five);
     const now = (await list(page))!;

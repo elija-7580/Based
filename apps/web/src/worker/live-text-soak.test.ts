@@ -19,7 +19,7 @@ import { StoreHost } from "./host.js";
 import { LIVE_TEXT_WAIT_MS, type Endpoint, type Event, type RequestMessage } from "./protocol.js";
 
 // Der echte Server, ohne ihn mit den Typen der App zu prüfen
-interface TestServer { share: { createLink(kind: "access", page: string, role: "edit", by: { kind: "owner" }): { secret?: string } }; sync: { store: WorkspaceStore }; listen(port: number, host: string): Promise<{ port: number }>; close(): Promise<void> }
+interface TestServer { share: { createLink(kind: "access", page: string, role: "edit", by: { kind: "owner" }): { secret?: string } }; sync: { store: WorkspaceStore; first(page?: string): unknown[] }; listen(port: number, host: string): Promise<{ port: number }>; close(): Promise<void> }
 const { createApp } = await vi.importActual<{ createApp(opts: Record<string, unknown>): TestServer }>("../../../server/src/app.ts");
 const { silentLogger } = await vi.importActual<{ silentLogger: unknown }>("../../../server/src/log.ts");
 const TOKEN = "test-token-0123456789";
@@ -35,6 +35,8 @@ const FULL = Number(process.env.BASED_SOAK_FULL ?? 0.01);
 const GUESTS = process.env.BASED_SOAK_GUESTS === undefined ? [false, true] : [process.env.BASED_SOAK_GUESTS === "1"];
 /** Mit einem zweiten Fenster (`1`), ohne (`0`); ohne Angabe ohne, und ohne Eingeladene noch einmal mit. */
 const WINDOWS = process.env.BASED_SOAK_WINDOWS === undefined ? undefined : process.env.BASED_SOAK_WINDOWS === "1";
+/** `1`: jede Runde, in der etwas fehlt, holt die offene Seite vorweg (`first`), wie sonst nur ein neues Gerät. */
+const FIRST = process.env.BASED_SOAK_FIRST === "1";
 const LINES = ["line1", "line2"];
 const pause = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
@@ -82,9 +84,12 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   // Zwei Dateien: Mal passt in die eine noch etwas, mal in die andere
   const disks: [{ full: boolean }, { full: boolean }] = [{ full: false }, { full: false }];
   const files = [openNodeDatabase(), openNodeDatabase()] as const;
+  let ahead = 0;
   const boot = async () => {
     const by = { gone: false };
     const server = createApp({ token: TOKEN, log: silentLogger, compactEvery: false, collabDebounce: 200, collabRetryMs: 500, db: onDisk(files[0], disks[0], by), collabDb: onDisk(files[1], disks[1], by) });
+    const { first } = server.sync;
+    server.sync.first = (page) => { if (page) ahead++; return first.call(server.sync, page); };
     return { server, port: (await server.listen(0, "127.0.0.1")).port, kill: async () => { by.gone = true; await server.close().catch(() => undefined); } };
   };
   let running = await boot(), { server: app, port } = running;
@@ -121,7 +126,7 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
     const host = new StoreHost({
       post: (e) => { const copy = structuredClone(e); setTimeout(() => toClient.forEach((f) => f({ data: copy }))); },
       open: async () => { const ws = openWorkspace(openNodeDatabase(), { node: name }); worker = ws.store; return { ...ws, persistent: true }; },
-      syncTiming: { intervalMs: 5000, waitTimeoutSeconds: 5, pushDelayMs: 300 },
+      syncTiming: { intervalMs: 5000, waitTimeoutSeconds: 5, pushDelayMs: 300, ...(FIRST && { firstMissing: 0 }) },
       migrateDelayMs: 600_000,
     });
     let queue = Promise.resolve();
@@ -240,7 +245,8 @@ it.each(GUESTS.flatMap((guests) => (WINDOWS === undefined ? (guests ? [false] : 
   const twice = [...typed.keys()].filter((c) => (count.get(c) ?? 0) > 1);
   // Ein anderswo gelöschtes Wort, das zwei Geräte gerade ändern, holen beide zurück (wie im Modelltest)
   const doubled = twice.filter((c) => !removed.has(c));
-  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}${two ? " with a second window" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${fulls} full disks, ${kills} restarts on one, ${opened} live opens, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
+  process.stderr.write(process.env.BASED_SOAK_SECONDS ? `live-text-soak: seed ${SEED}${guests ? " with guests" : ""}${two ? " with a second window" : ""}, ${typed.size} typed, ${removed.size} removed, ${cuts} cuts, ${fulls} full disks, ${kills} restarts on one, ${opened} live opens, ${ahead} pages ahead, ${lost.length} lost, ${doubled.length} doubled, ${twice.length - doubled.length} deleted and back twice\n` : "");
+  if (FIRST) expect(ahead).toBeGreaterThan(0);
   expect({ lost, doubled }).toEqual({ lost: [], doubled: [] });
   expect(app.sync.store.record("block:line1" as RecordKeyString)).toBeDefined();
 }, (SECONDS + 60) * 1000);

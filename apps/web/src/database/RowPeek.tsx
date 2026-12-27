@@ -3,7 +3,7 @@
 // Editor-Steckplatz. Welche Zeile offen ist und die Reihenfolge fürs Blättern kommen aus @based/database-ui.
 import { createContext, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as RPointerEvent } from "react";
 import { BasedDetailPanel, BasedDetailOverlay, BasedIconButton } from "@based/ui/astryx";
-import { plainText, WORKSPACE_RUNS_DATABASE_ID } from "@based/core";
+import { lacksRowContents, loadRowContents, plainText, type WorkspaceStore, WORKSPACE_RUNS_DATABASE_ID } from "@based/core";
 import { RowProperties, type PeekRenderProps } from "@based/database-ui";
 import { BlockView } from "../components/BlockView.js";
 import { slots } from "../slots.js";
@@ -32,14 +32,16 @@ function titleFirst(p: Props): boolean {
 function Title({ p }: { p: Props }) {
   const stored = p.row ? plainText(p.row.text) : "";
   const [value, setValue] = useState(stored);
-  const focused = useRef(false);
-  useEffect(() => { if (!focused.current) setValue(stored); }, [stored, p.rowID]);
+  // Nur eigenes Getipptes bleibt stehen. Ein unberührtes Feld zeigt auch mit Fokus den Namen von jetzt: Sonst schriebe der
+  // nächste Buchstabe den alten zurück, wenn die Seite inzwischen woanders umbenannt wurde.
+  const typed = useRef(false);
+  useEffect(() => { if (!typed.current) setValue(stored); }, [stored, p.rowID]);
   return (
     <h1 className="t-title row-peek-title">
       <input className="title-input" aria-label="Row title" placeholder="Untitled" value={value} readOnly={p.readOnly || p.locked}
         data-autofocus={titleFirst(p) ? "" : undefined}
-        onFocus={() => (focused.current = true)} onBlur={() => (focused.current = false)}
-        onChange={(e) => { setValue(e.target.value); p.store.setText(p.rowID, e.target.value); }}
+        onBlur={() => { typed.current = false; setValue(stored); }}
+        onChange={(e) => { typed.current = true; setValue(e.target.value); p.store.setText(p.rowID, e.target.value); }}
         onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
     </h1>
   );
@@ -59,8 +61,22 @@ function useSettledRow(rowID: string, delay = 180): string {
   return settled;
 }
 
+/** Die Datenbank führt ihre Zeilen ohne Inhalt: vor dem Editor holen, was in dieser steht. */
+function useRowContents(store: WorkspaceStore, rowID: string): "loading" | "ready" | "failed" {
+  const [got, setGot] = useState<{ store: WorkspaceStore; rowID: string; ok: boolean }>();
+  useEffect(() => {
+    let alive = true;
+    const done = (ok: boolean) => { if (alive) setGot({ store, rowID, ok }); };
+    void loadRowContents(store, [rowID])?.then(() => done(true), () => done(false));
+    return () => { alive = false; };
+  }, [store, rowID]);
+  if (got?.store !== store || got.rowID !== rowID) return lacksRowContents(store) ? "loading" : "ready";
+  return got.ok || !lacksRowContents(store) ? "ready" : "failed";
+}
+
 function Body({ p }: { p: Props }) {
   const settled = useSettledRow(p.rowID);
+  const contents = useRowContents(p.store, p.rowID);
   // BSD-238: per Tastatur geöffnet (Fokus noch im Raster oder nirgends): Fokus in den Peek, damit Esc und Tab dort wirken.
   const bodyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -85,11 +101,11 @@ function Body({ p }: { p: Props }) {
       <div ref={bodyRef} className="row-peek-body" data-testid="row-peek" data-row-id={p.rowID} data-mode={p.mode} tabIndex={-1} data-autofocus={titleFirst(p) ? undefined : ""}>
         <BasedDetailPanel title={<Title key={"title:" + p.rowID} p={p} />} fields={<RowProperties key={p.rowID} rowID={p.rowID} />} />
         <div className="row-peek-content" data-testid="row-peek-content">
-          {settled !== p.rowID
+          {contents === "failed" ? <p className="t-desc">This page can't be shown here.</p> : settled !== p.rowID || contents !== "ready"
             ? <p className="t-desc row-peek-loading" aria-busy="true">Opening…</p>
             : RunBody ? <RunBody rowID={p.rowID} readOnly={readOnly} onOpenPage={p.onOpenPage}>{text}</RunBody> : text}
         </div>
-        {Activity && settled === p.rowID ? <Activity key={p.rowID} rowID={p.rowID} readOnly={readOnly} /> : null}
+        {Activity && settled === p.rowID && contents === "ready" ? <Activity key={p.rowID} rowID={p.rowID} readOnly={readOnly} /> : null}
       </div>
     </InPeek.Provider>
   );
@@ -113,6 +129,10 @@ function usePeekEscape(close: () => void) {
   const closeRef = useRef(close);
   closeRef.current = close;
   useEffect(() => {
+    // Dieses Esc gehört der Ansicht dahinter. Danach gilt es als verbraucht: Die Hülle des Peeks hört am Dokument mit und
+    // schlösse ihn sonst mit demselben Druck.
+    let behind: KeyboardEvent | undefined;
+    const claim = (e: KeyboardEvent) => { if (e === behind) e.preventDefault(); };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape" || e.metaKey || e.ctrlKey || e.altKey || e.isComposing) return;
       const peek = document.querySelector(".row-peek-body");
@@ -127,6 +147,8 @@ function usePeekEscape(close: () => void) {
         if (t.closest("[data-testid=block-editor] [data-editable-id]")) return;
         if (t.closest("input, textarea, select") && !t.matches(".title-input")) return;
       } else {
+        // Was die Ansicht dahinter noch aufzuheben hat, geht vor: markierte Zellen, gewählte Zeilen, die Karte an einem Pin.
+        if (t?.closest(".dbui-scroll, .dbui-list-wrap, .dbui-board-wrap, .dbui-map-canvas, .dbui-chart")?.querySelector("[data-range], [data-testid=selection-bar], .dbui-map-card, .dbui-chart-rows")) { behind = e; return; }
         // Fokus dahinter: Felder und die Tabelle (Esc hebt dort erst Auswahl/Bearbeitung auf) haben Vorrang.
         if (e.defaultPrevented || (t && t.closest("input, textarea, select, [contenteditable=true], [role=grid] .dbui-cell.active"))) return;
       }
@@ -135,7 +157,8 @@ function usePeekEscape(close: () => void) {
       closeRef.current();
     };
     document.addEventListener("keydown", onKey, true);
-    return () => document.removeEventListener("keydown", onKey, true);
+    document.body.addEventListener("keydown", claim);
+    return () => { document.removeEventListener("keydown", onKey, true); document.body.removeEventListener("keydown", claim); };
   }, []);
 }
 

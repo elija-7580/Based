@@ -109,6 +109,15 @@ describe("Seite als Text der iPhone-App", () => {
   });
 
   // UI-Test `testTyping`, 27.12.2026: Wartende Tasten notierte iOS hinter dem letzten Umbruch, davor stand dann eine leere Zeile zu viel.
+  // Android sammelt, was während einer Antwort getippt wird, und schickt es als ein Stück.
+  it.each([["## ", "heading2:"], ["- ", "bulletedList:"], ["1. ", "numberedList:"], ["[] ", "todo:"], ["> ", "toggle:"], ["**fett**", "text:fett"]])("erkennt „%s“ auch in einem Stück", (piece, made) => {
+    const { store, pageID, field } = open([""]);
+    field.caret = 0;
+    field.put(piece);
+    field.settle();
+    expect(kinds(store, pageID)[0]).toBe(made);
+  });
+
   it("meint hinter dem letzten Umbruch die leere letzte Zeile", () => {
     const { store, pageID, field } = open([""]);
     field.caret = 0;
@@ -527,6 +536,145 @@ describe("Seite als Text der iPhone-App", () => {
     field.edit({ op: "fold", id: "f" });
     field.settle();
     expect(JSON.stringify([store.blocks.get("t"), store.blocks.get("f")])).toBe(before);
+  });
+
+  const feedOf = (field: Field) => field["feed"] as string;
+
+  it("trifft auch nach sehr vielen fremden Ständen den Absatz, der gemeint war", async () => {
+    const { store, pageID, field } = open(["A"]);
+    const rev = field.rev;
+    store.transact("Davor", (tx) => tx.put(record("vor", "text", "b:P", "a0", "B")));
+    await Promise.resolve();
+    for (let i = 0; i < 300; i++) { foreign(store, "vor", 0, plainText(store.blocks.get("vor")!.text).length, "B" + i); await Promise.resolve(); }
+    field.page.edit(feedOf(field), rev, 1, { op: "text", from: 0, to: 0, insert: "X" });
+    expect(kinds(store, pageID)).toEqual(["text:B299", "text:XA"]);
+  });
+
+  it("lehnt eine Stelle ab, die zu keinem bekannten Stand gehört, wenn das Feld es selbst nachholt", async () => {
+    const { store, pageID, field } = open(["A"]);
+    field.page.edit(feedOf(field), field.rev + 7, 1, { op: "text", from: 0, to: 0, insert: "X" }, true);
+    expect(field.inbox.at(-1)).toMatchObject({ first: true, refused: 1 });
+    // Was dahinter noch unterwegs war, zählt auf dem Abgelehnten auf.
+    field.page.edit(feedOf(field), field.rev, 2, { op: "text", from: 1, to: 1, insert: "Y" }, true);
+    expect(field.inbox.at(-1)).toMatchObject({ first: true, refused: 2 });
+    expect(kinds(store, pageID)).toEqual(["text:A"]);
+    field.page.edit(feedOf(field), field.inbox.at(-1)!.rev, 3, { op: "text", from: 0, to: 0, insert: "XY" }, true);
+    expect(field.inbox.at(-1)).toMatchObject({ ack: 3 });
+    expect(kinds(store, pageID)).toEqual(["text:XYA"]);
+  });
+
+  it("schreibt nach einem Tipp unter die Seite dort weiter, auch vor der Antwort", () => {
+    for (const last of ["CD", ""]) {
+      const { store, pageID, field } = open(["AB", last]);
+      field.caret = 1;
+      field.edit({ op: "end", at: 1 });
+      for (const c of "XY") field.put(c);
+      field.settle();
+      expect(kinds(store, pageID)).toEqual(last ? ["text:AB", "text:CD", "text:XY"] : ["text:AB", "text:XY"]);
+      expect(field.text).toBe(shown(store, pageID));
+    }
+  });
+
+  it("setzt Haken und Klappe so, wie sie dem Tipp nach stehen sollen", async () => {
+    const { store, field } = open(["Eins"]);
+    store.transact("Seed", (tx) => { tx.put(record("t", "todo", "b:P", "a1", "Tun")); tx.put(shut("f", "a2")); });
+    await Promise.resolve();
+    field.take();
+    cmd.setChecked(store, "t", true);
+    cmd.setBlockProps(store, ["f"], { isOpen: true });
+    field.edit({ op: "check", id: "t", on: true });
+    field.edit({ op: "fold", id: "f", on: true });
+    field.settle();
+    expect([store.blocks.get("t")!.props?.checked, store.blocks.get("f")!.props?.isOpen]).toEqual([true, true]);
+    field.edit({ op: "check", id: "t", on: false });
+    field.edit({ op: "fold", id: "f", on: false });
+    field.settle();
+    expect([store.blocks.get("t")!.props?.checked, store.blocks.get("f")!.props?.isOpen]).toEqual([undefined, undefined]);
+  });
+
+  it("schneidet eine Tabelle nicht aus, in der sich seit dem Kopieren etwas geändert hat", async () => {
+    const { store, field } = open(["Eins"]);
+    const table = cmd.insertTable(store, "b0", false)!.blockId;
+    const id = cmd.flatPage(store, "P").find((l) => l.block.type === "table")!.id;
+    await Promise.resolve();
+    field.take();
+    const at = field.text.indexOf(cmd.FLAT_OBJECT);
+    const old = field.page.copy(at, at + 1, field.rev, feedOf(field))!;
+    expect(old.stamp).toBeTypeOf("number");
+    const cell = store.blocks.has(table) && table !== id ? table : id;
+    store.transact("Zelle", (tx) => tx.update(cell, (b) => { b.props = { ...b.props, caption: "neuer" }; }));
+    field.edit({ op: "text", from: at, to: at + 1, insert: "", only: cmd.FLAT_OBJECT, stamp: old.stamp! });
+    field.settle();
+    expect(cmd.flatPage(store, "P").some((l) => l.id === id)).toBe(true);
+    const now = field.page.copy(at, at + 1, field.rev, feedOf(field))!;
+    field.edit({ op: "text", from: at, to: at + 1, insert: "", only: cmd.FLAT_OBJECT, stamp: now.stamp! });
+    field.settle();
+    expect(cmd.flatPage(store, "P").some((l) => l.id === id)).toBe(false);
+  });
+
+  it("kopiert nichts aus einer Seite, die inzwischen von vorn begann", () => {
+    const { field } = open(["Neu"]);
+    expect(field.page.copy(0, 3, field.rev, "alt")).toBeUndefined();
+    expect(field.page.copy(0, 3, field.rev, feedOf(field))).toEqual({ text: "Neu" });
+  });
+
+  it("findet „/he“ und „@An“ auch, wenn die Tastatur sie auf einmal liefert", async () => {
+    const one = open([""]).field, all = open([""]).field;
+    one.type("/head");
+    all.put("/head");
+    all.settle();
+    expect(all.suggest.length).toBeGreaterThan(0);
+    expect(all.suggest).toEqual(one.suggest);
+    const at = open(["Mit "]);
+    at.field.at("Mit ");
+    at.field.put("@An");
+    at.field.settle();
+    await Promise.resolve(); await Promise.resolve(); await Promise.resolve();
+    at.field.take();
+    expect(at.field.suggest.map((s) => s.title)).toEqual(["New page “An”"]);
+    at.field.edit({ op: "pick", id: at.field.suggest[0]!.id });
+    at.field.settle();
+    expect(at.field.text).not.toContain("@An\n");
+    for (const typed of ["/usr/bin", "a/b", "ann@example"]) { const { field } = open([""]); field.put(typed); field.settle(); expect(field.suggest).toEqual([]); }
+  });
+
+  it("nimmt keinen Treffer, der zu anderen Wörtern gehört", async () => {
+    const { store, pageID } = pageStore([""]), field = new Field();
+    const asks: ((title?: string) => void)[] = [];
+    field.page = new PageText({ store, pageID, send: (p) => void field.inbox.push(structuredClone(p)), page: () => ({ title: "Other", lead: { symbol: "doc.text" } }), slash: [], slashLead: () => ({ symbol: "circle" }),
+      mentions: () => new Promise((yes, no) => asks.push((title) => (title === undefined ? no(new Error("Offline")) : yes([{ kind: "new", title }])))), mentionLead: () => ({ symbol: "plus" }), open: () => undefined });
+    field.page.start(); field.take();
+    const hear = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); field.take(); };
+    field.type("@Ann");
+    asks.at(-1)!("Ann"); await hear();
+    const old = field.suggest[0]!;
+    field.type("a");
+    // Die alten bleiben zu sehen, bis neue da sind, gelten aber nicht mehr.
+    expect(field.suggest).toEqual([old]);
+    field.edit({ op: "pick", id: old.id }); field.settle();
+    expect(field.text).toBe("@Anna\n");
+    asks.at(-1)!("Anna"); await hear();
+    expect(field.suggest.map((s) => s.title)).toEqual(["New page “Anna”"]);
+    field.type("s");
+    asks.at(-1)!(); await hear();
+    expect(field.suggest).toEqual([]);
+  });
+
+  it("sagt, wenn der Anfang gar nicht ankommt, und beginnt auf Wunsch von vorn", () => {
+    vi.useFakeTimers();
+    try {
+      const { store, pageID } = pageStore(["Eins"]);
+      const stuck: boolean[] = [];
+      let sent = 0, works = false;
+      const page: PageText = new PageText({ store, pageID, send: (p) => { sent++; if (!works) page.missed(p.first === true); }, page: () => ({ title: "", lead: { symbol: "x" } }), slash: [], slashLead: () => ({ symbol: "x" }), mentions: async () => [], mentionLead: () => ({ symbol: "x" }), open: () => undefined, stuck: (on) => void stuck.push(on) });
+      page.start();
+      vi.advanceTimersByTime(60_000);
+      expect([sent, stuck]).toEqual([5, [true]]);
+      works = true;
+      page.retry();
+      vi.advanceTimersByTime(60_000);
+      expect([sent, stuck]).toEqual([6, [true, false]]);
+    } finally { vi.useRealTimers(); }
   });
 
   it("verliert keinen Buchstaben, wenn zwei Geräte zugleich schreiben", async () => {

@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +30,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -60,7 +63,10 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -76,6 +82,7 @@ import java.time.LocalTime
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -90,10 +97,15 @@ fun CalendarScreen(shell: Shell) {
     var words by rememberSaveable { mutableStateOf("") }
     val close = { searches = false; words = "" }
     SearchEnds(model.searching == true, words, close)
+    val today = @Composable { modifier: Modifier -> Pill("Today", modifier.semantics { testTag = "calendar-today" }, menu = false) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.calendar, "day", model.today) } }
+    val away = model.day != model.today && model.searching != true
+    // Beside very large text there is no room for both.
+    val large = largeText()
     val controls = @Composable {
         ScreenControls(shell, Part.calendar, model.views, model.tools, name = if (model.searching == true) "Results" else model.title, find = "Search events", searches = searches, search = { if (searches) { close(); store.act(Part.calendar, "search", "") } else searches = true }) {
-            if (model.day != model.today && model.searching != true) Pill("Today", Modifier.semantics { testTag = "calendar-today" }, menu = false) { shell.haptics.play(Haptics.Kind.Selection); store.act(Part.calendar, "day", model.today) }
+            if (away && !large) today(Modifier)
         }
+        if (away && large) today(Modifier.padding(start = Margin, bottom = 10.dp))
     }
     val room = LocalRoom.current
     // Results are a list, whatever stood there before. The field must live through that change: a second one in the list would begin
@@ -120,8 +132,20 @@ private fun Dates(shell: Shell, model: CalendarModel, symbol: String, head: @Com
             // The columns are as wide as the screen allows: beyond this size a number would only be cut. The list has room for every size.
             if (model.empty != null) EmptyScreen(shell, model.empty, symbol) { store.act(Part.calendar, "clear") } else CompositionLocalProvider(LocalDensity provides LocalDensity.current.let { Density(it.density, minOf(it.fontScale, 1.35f)) }) {
                 val one = model.layout == CalendarModel.Layout.Day
-                if (one) WeekStrip(shell, model)
-                HourGrid(shell, model, if (one) 1 else maxOf(2, model.columns))
+                val scope = rememberCoroutineScope()
+                /** The week above and the hours below go by the same wishes: the last one counts, whoever it came from. */
+                val wishes = remember { Wishes() }
+                LaunchedEffect(model.day) { wishes.hears(model.day) }
+                val go = { day: Int ->
+                    store.haptics.play(Haptics.Kind.Selection)
+                    val wish = wishes.add(day)
+                    store.act(Part.calendar, "day", day)
+                    // Two wishes answered as one leave no answer to the last. Then what the workspace shows counts.
+                    scope.launch { delay(3000); wishes.drop(wish) }
+                    Unit
+                }
+                if (one) WeekStrip(model, wishes.day(model.day), go)
+                HourGrid(shell, model, wishes, go, if (one) 1 else maxOf(2, model.columns))
             }
         }
         return
@@ -130,11 +154,11 @@ private fun Dates(shell: Shell, model: CalendarModel, symbol: String, head: @Com
         item("head") { head() }
         if (model.empty != null) { item("empty") { EmptyScreen(shell, model.empty, symbol) { store.act(Part.calendar, "clear") } }; return@ScreenList }
         if (model.layout == CalendarModel.Layout.Month) {
-            item("month") { MonthView(shell, Month(model.day, model.today, model.weekStart, model.marks), Modifier.padding(horizontal = Margin).padding(bottom = 18.dp).background(palette.card, CardShape), { store.act(Part.calendar, "month", it) }) { store.act(Part.calendar, "day", it) } }
+            item("month") { MonthView(shell, Month(model.day, model.today, model.weekStart, model.marks), Modifier.padding(horizontal = Margin).padding(bottom = 18.dp).background(palette.card, CardShape), { store.act(Part.calendar, "month", it) }, knows = model::knows) { store.act(Part.calendar, "day", it) } }
             val day = model.on(model.day)
             item("day") { DayTitle(day?.label ?: Day.long(model.day, model.today), model.day == model.today) }
             val rows = store.rows(day?.let { it.whole + it.rows }.orEmpty())
-            if (rows.isEmpty()) item("none") { GroupPiece(true, true) { Words("No events", Modifier.padding(16.dp), color = palette.quiet) } } else rows(store, Part.calendar, "day" + model.day, rows, 2)
+            if (rows.isEmpty()) item("none") { GroupPiece(true, true) { Words(if (model.knows(model.day)) "No events" else "Loading…", Modifier.padding(16.dp), color = palette.quiet) } } else rows(store, Part.calendar, "day" + model.day, rows, 2)
         } else model.days.forEach { day ->
             item("title" + day.day) { DayTitle(day.label, day.day == model.today) }
             rows(store, Part.calendar, "day" + day.day, store.rows(day.whole + day.rows), 2)
@@ -154,19 +178,33 @@ private fun CalendarNote(store: Store, note: Undo) = Row(Modifier.padding(horizo
     TextButton(note.button, style = Type.sub.semi()) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.calendar, "note") }
 }
 
+/** Days told to the workspace that it has not repeated yet, in their order. Its answer to the first must not pull the second back:
+ *  from A to B and back again must end at A. Each wish is one of its own, also for the same day. */
+internal class Wishes {
+    class Wish(val day: Int)
+    private val open = mutableStateListOf<Wish>()
+    val none: Boolean get() = open.isEmpty()
+    /** The last day wished for, or the one the workspace shows. */
+    fun day(now: Int): Int = open.lastOrNull()?.day ?: now
+    fun add(day: Int) = Wish(day).also { open.add(it) }
+    /** The workspace shows this day. One nobody wished for here was chosen elsewhere, and that is newer than what is still on its way. */
+    fun hears(day: Int) { val at = open.indexOfFirst { it.day == day }; if (at >= 0) open.removeRange(0, at + 1) else open.clear() }
+    fun drop(wish: Wish) { open.remove(wish) }
+}
+
 /** The week of the chosen day. Pushed sideways, it shows the week before or after. */
 @Composable
-private fun WeekStrip(shell: Shell, model: CalendarModel) {
-    val first = model.week(model.day)
-    val turn by rememberUpdatedState { by: Int -> shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.calendar, "day", model.day + by) }
+private fun WeekStrip(model: CalendarModel, at: Int, go: (Int) -> Unit) {
+    val first = model.week(at)
+    val turn by rememberUpdatedState { by: Int -> go(at + by) }
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 6.dp).pointerInput(Unit) {
         var way = 0f
         detectHorizontalDragGestures({ way = 0f }, { if (abs(way) > 40.dp.toPx()) turn(if (way < 0) 7 else -7) }) { change, by -> change.consume(); way += by }
     }) {
         for (day in first until first + 7) {
-            val chosen = day == model.day
+            val chosen = day == at
             val count = model.marks[day.toString()] ?: 0
-            Column(Modifier.weight(1f).press { if (!chosen) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.calendar, "day", day) } }.semantics(true) { contentDescription = Day.spoken(day) + spokenCount(count); selected = chosen },
+            Column(Modifier.weight(1f).press { if (!chosen) go(day) }.semantics(true) { contentDescription = Day.spoken(day) + if (count > 0 || model.knows(day)) spokenCount(count) else ", not loaded yet"; selected = chosen },
                 Arrangement.spacedBy(2.dp), Alignment.CenterHorizontally) {
                 Words(Day.name(day).take(1), style = Type.tiny.semi(), color = palette.quiet)
                 DayNumber(Day.number(day), chosen, day == model.today, CalendarModel.weekday(day) % 6 == 0)
@@ -175,6 +213,9 @@ private fun WeekStrip(shell: Shell, model: CalendarModel) {
         }
     }
 }
+
+/** However fast the finger goes, it leads to the day beside this one and no further. */
+private fun oneStep(steps: SnapLayoutInfoProvider) = object : SnapLayoutInfoProvider by steps { override fun calculateApproachOffset(velocity: Float, decayOffset: Float) = 0f }
 
 /** What the finger holds: an event on its way, or the place of a new one. `grip`: minutes between its start and the finger.
  *  `mark`: one hold and no other, however alike two of them are. */
@@ -185,60 +226,57 @@ private val Gutter = 50.dp
 /** The hours of one day or several beside each other. Sideways it goes on to the next days: the columns of a year are there
  *  already, the workspace brings what is in them as one gets near. */
 @Composable
-private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
+private fun HourGrid(shell: Shell, model: CalendarModel, wishes: Wishes, go: (Int) -> Unit, count: Int) {
     val store = shell.store
     val now by rememberUpdatedState(model)
+    val wished = wishes.day(model.day)
     val hour = 60.dp * model.zoom.coerceIn(0.5, 3.0).toFloat()
     /** The day the columns were laid out around. Half a year to each side, and they stay as they are while the finger goes through
      *  them: moved along with the chosen day, they would push a swipe into the next week on and on. */
-    var middle by remember { mutableIntStateOf(model.day) }
+    var middle by remember { mutableIntStateOf(wished) }
     val days = remember(middle, model.weekStart) { model.week(middle).let { it - 26 * 7 until it + 27 * 7 } }
-    val side = remember(count, middle, model.weekStart) { LazyListState(now.day.coerceIn(days) - days.first) }
+    val side = remember(count, middle, model.weekStart) { LazyListState(wishes.day(now.day).coerceIn(days) - days.first) }
     val scope = rememberCoroutineScope()
     val shown by remember(side) { derivedStateOf { (side.layoutInfo.visibleItemsInfo.firstOrNull { it.offset + it.size / 2 > 0 }?.key as? Int) } }
-    /** Days told to the workspace that it has not repeated yet. Its answer to the first must not pull the second back. */
-    val told = remember { mutableStateListOf<Int>() }
     LaunchedEffect(side) {
-        snapshotFlow { if (side.isScrollInProgress) null else shown }.collect { new ->
-            // The last wish counts, not what the workspace says meanwhile: from A to B and back again must end at A.
-            if (new == null || new == (told.lastOrNull() ?: now.day)) return@collect
-            store.haptics.play(Haptics.Kind.Selection)
-            told.add(new)
-            store.act(Part.calendar, "day", new)
-            scope.launch {
-                delay(3000)
-                told.remove(new)
-                // Two wishes answered as one leave no answer to the last. Then what the workspace shows counts.
-                if (told.isEmpty() && now.day != shown && now.day in days && !side.isScrollInProgress) side.animateScrollToItem(now.day - days.first)
-            }
+        snapshotFlow { if (side.isScrollInProgress) null else shown }.collectLatest { new ->
+            // The last wish counts, not what the workspace says meanwhile.
+            if (new == null || new == wishes.day(now.day)) return@collectLatest
+            // Only once it has come to rest: a new wish from above takes over while the columns are still on their way to the last one.
+            delay(40)
+            if (new != wishes.day(now.day)) go(new)
         }
     }
-    LaunchedEffect(model.day) {
-        val at = told.indexOf(model.day)
-        if (at >= 0) { told.removeRange(0, at + 1); return@LaunchedEffect }
-        // Chosen elsewhere, in the week above for one: that is newer than what is still on its way from here.
-        told.clear()
-        if (model.day == shown || shown == null) return@LaunchedEffect
+    LaunchedEffect(wished) {
+        if (wished == shown || shown == null) return@LaunchedEffect
         // Further away than the columns reach: they are laid out again around it.
-        if (model.day in days) side.animateScrollToItem(model.day - days.first) else middle = model.day
+        if (wished in days) side.animateScrollToItem(wished - days.first) else middle = wished
     }
     // Near the end of the columns they are laid out again, once the finger rests and the workspace has said the day itself.
     LaunchedEffect(side) {
-        snapshotFlow { !side.isScrollInProgress && told.isEmpty() && shown == now.day && (now.day - days.first < 6 * 7 || days.last - now.day < 6 * 7) }.collect { if (it) middle = now.day }
+        snapshotFlow { !side.isScrollInProgress && wishes.none && shown == now.day && (now.day - days.first < 6 * 7 || days.last - now.day < 6 * 7) }.collect { if (it) middle = now.day }
     }
     var held by remember { mutableStateOf<Held?>(null) }
     LaunchedEffect(model.days) { if (held?.landed == true) held = null }
     val first = shown ?: model.day
     val visible = (first until first + count).toList()
-    Column(Modifier.fillMaxSize().background(palette.card)) {
-        if (count > 1) Row(Modifier.height(40.dp).padding(start = Gutter), verticalAlignment = Alignment.CenterVertically) {
+    Column(Modifier.fillMaxSize().padding(top = 6.dp).background(palette.card, RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp)).clip(RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp))) {
+        if (count > 1) BoxWithConstraints(Modifier.padding(start = Gutter)) {
+          // The names of all days grow shorter together, so that no number is cut: "Mon", "M", or none.
+          val measure = rememberTextMeasurer()
+          val scale = LocalDensity.current
+          fun wide(text: String, style: TextStyle) = with(scale) { measure.measure(text, style, maxLines = 1).size.width.toDp() }
+          val rest = maxWidth / count - visible.maxOf { wide(Day.number(it), Type.sub.semi().digits()) } - 14.dp - 5.dp
+          val letters = listOf(3, 1).firstOrNull { length -> visible.all { wide(Day.name(it).take(length), Type.sub) <= rest } } ?: 0
+          Row(Modifier.heightIn(min = 40.dp), verticalAlignment = Alignment.CenterVertically) {
             visible.forEach { day ->
                 val today = day == model.today
                 Row(Modifier.weight(1f).semantics(true) { contentDescription = Day.spoken(day); heading() }, Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-                    Words(Day.name(day), style = Type.sub, color = if (today) palette.accent else palette.quiet, lines = 1)
-                    Box(if (today) Modifier.background(palette.action, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp) else Modifier) { Words(Day.number(day), style = Type.sub.semi().digits(), color = if (today) Color.White else palette.text) }
+                    if (letters > 0) Words(Day.name(day).take(letters), style = Type.sub, color = if (today) palette.accent else palette.quiet, lines = 1)
+                    Box(if (today) Modifier.background(palette.action, CircleShape).padding(horizontal = 7.dp, vertical = 2.dp) else Modifier) { Words(Day.number(day), style = Type.sub.semi().digits(), color = if (today) Color.White else palette.text, lines = 1) }
                 }
             }
+          }
         }
         WholeDay(shell, model, visible, count > 1)
         Box(Modifier.fillMaxWidth().height(0.7.dp).background(palette.raised))
@@ -268,7 +306,7 @@ private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
                                 row.spot?.takeIf { it.size == 4 }?.let { eventBox(it, hour.value, roomOf(width, count > 1).value) }?.contains(Offset(aside / density.density, start.y / density.density)) == true
                             }
                             held = if (hit != null) hit.spot!!.takeIf { hit.moves == true }?.let { Held(hit, day, day, it[0], it[1] - it[0], minute - it[0]) }
-                                else if (now.create == true) (minute / 30 * 30).coerceIn(0, 23 * 60).let { Held(null, day, day, it, 60, minute - it) } else null
+                                else if (now.create == true && now.knows(day)) (minute / 30 * 30).coerceIn(0, 23 * 60 + 30).let { Held(null, day, day, it, 60, minute - it) } else null
                             if (held != null) store.haptics.play(Haptics.Kind.Medium)
                         }, onDragEnd = {
                             val last = held?.takeIf { !it.landed }
@@ -293,11 +331,13 @@ private fun HourGrid(shell: Shell, model: CalendarModel, count: Int) {
                             val next = last.copy(day = day, minute = landing(minute - last.grip, last.row?.spot?.first()))
                             if (moved && next != last) { store.haptics.play(Haptics.Kind.Selection); held = next }
                         }
-                    }, side, flingBehavior = rememberSnapFlingBehavior(side), userScrollEnabled = held == null) {
+                    }, side, flingBehavior = rememberSnapFlingBehavior(remember(side, count) { SnapLayoutInfoProvider(side, SnapPosition.Start).let { if (count == 1) oneStep(it) else it } }), userScrollEnabled = held == null) {
                         items(days.count(), { days.first + it }) { DayColumn(shell, model, days.first + it, hour, width, count > 1, held) }
                     }
                 }
             }
+            // Nothing there yet doesn't mean free.
+            if (visible.any { !model.knows(it) }) Box(Modifier.fillMaxSize().semantics { contentDescription = "Loading" }, Alignment.Center) { Ring() }
         }
     }
 }
@@ -334,8 +374,8 @@ private fun WholeDay(shell: Shell, model: CalendarModel, visible: List<Int>, nar
 }
 
 /** Where the finger lets go, in quarters of an hour. An event moves by quarters from where it was: at 10:07 it stays 10:07 on
- *  another day. */
-internal fun landing(minute: Int, was: Int?): Int { val base = was ?: 0; return (base + ((minute - base) / 15f).roundToInt() * 15).coerceIn(0, maxOf(base, 24 * 60 - 15)) }
+ *  another day, and at the edges of the day it stops at the last quarter that still fits. */
+internal fun landing(minute: Int, was: Int?): Int { val base = was ?: 0; return base + ((minute - base) / 15f).roundToInt().coerceIn(-(base / 15), (24 * 60 - 1 - base) / 15) * 15 }
 
 /** When an event on its way ends. Past midnight it says so, as the form does that opens next. */
 internal fun endWords(minute: Int): String = if (minute > 1440) Day.clock(minute - 1440) + " next day" else Day.clock(minute)
@@ -359,7 +399,7 @@ private fun DayColumn(shell: Shell, model: CalendarModel, day: Int, hour: Dp, wi
     // A short event still holds a line of text.
     fun high(from: Int, to: Int) = maxOf(22.dp, y(to) - y(from) - 1.dp)
     val room = roomOf(width, narrow)
-    val (line, off) = palette.raised to palette.well.copy(alpha = 0.5f)
+    val (line, off) = palette.raised to palette.ground.copy(alpha = 0.7f)
     Box(Modifier.width(width).fillMaxHeight()) {
         Canvas(Modifier.fillMaxSize()) {
             val step = hour.toPx()
@@ -405,7 +445,9 @@ private fun EventBlock(row: RowModel, height: Dp, narrow: Boolean, slim: Boolean
         .semantics(true) { contentDescription = listOfNotNull(row.title, times.joinToString(" to ").ifEmpty { null }, row.detail).joinToString(", "); if (row.free == true) stateDescription = "Free" }) {
         Box(Modifier.width(3.dp).fillMaxHeight().background(if (row.clash == true) palette.danger else ink))
         Column(Modifier.padding(horizontal = if (slim) 2.dp else if (narrow) 4.dp else 8.dp, vertical = if (height < 28.dp) 1.dp else 4.dp)) {
-            Words(row.title, style = (if (narrow) Type.tiny else Type.foot).semi(), lines = if (slim) ((height.value - 8) / 13 / LocalDensity.current.fontScale).toInt().coerceAtLeast(1) else if (narrow && height > 54.dp) 3 else 1)
+            // Too narrow for a word, it ends at the edge instead of breaking into single letters.
+            if (slim) Text(row.title, style = Type.tiny.semi(), maxLines = 1, softWrap = false, overflow = TextOverflow.Clip)
+            else Words(row.title, style = (if (narrow) Type.tiny else Type.foot).semi(), lines = if (narrow && height > 54.dp) 3 else 1)
             if (height > 38.dp && !slim) Words(listOfNotNull(if (narrow) row.end else times.joinToString(" – ").ifEmpty { null }, row.detail.takeIf { !narrow }).joinToString(" · "), style = Type.tiny.digits(), color = palette.quiet, lines = if (height > 70.dp) 2 else 1)
         }
     }

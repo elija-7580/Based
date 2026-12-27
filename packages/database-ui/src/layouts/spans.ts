@@ -15,6 +15,8 @@ export interface ViewSpans {
   props: SpanProperties | undefined;
   /** Datum lässt sich schreiben (echte Datums-Property, Datenbank nicht gesperrt). */
   writable: boolean;
+  /** Ansicht und Felder, in die Ziehen schreibt; leer, solange nichts geschrieben werden darf. */
+  target: string;
   dated: RowSpan[];
   undated: Block[];
   index: SpanIndex;
@@ -29,11 +31,12 @@ export function useViewSpans(view: DatabaseView, result: QueryResult): ViewSpans
     const props = dateProp ? { dateID: dateProp.id, ...(endProp && endProp.id !== dateProp.id ? { endID: endProp.id } : {}) } : undefined;
     const { dated, undated } = dateProp ? rowSpans(engine, db, result.rows, dateProp, endProp) : { dated: [], undated: result.rows };
     const byID = new Map(dated.map((s) => [s.row.id, s]));
+    const writable = !locked && props !== undefined && !isAppProperty(store, db, props.dateID) && canWriteSpan(store, db.id, props);
     return {
-      dateProp, endProp, props, dated, undated, byID, index: new SpanIndex(dated),
-      writable: !locked && props !== undefined && !isAppProperty(store, db, props.dateID) && canWriteSpan(store, db.id, props),
+      dateProp, endProp, props, dated, undated, byID, index: new SpanIndex(dated), writable,
+      target: writable ? [view.id, props.dateID, props.endID ?? ""].join("\u001f") : "",
     };
-  }, [result, dateProp, endProp, engine, db, locked, version, store]);
+  }, [view.id, result, dateProp, endProp, engine, db, locked, version, store]);
 }
 
 /** Vorschau eines Zeitraums während des Ziehens. */

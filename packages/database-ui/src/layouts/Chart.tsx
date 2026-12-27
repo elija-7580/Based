@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChartPoint, DatabaseView, QueryResult } from "@based/core";
 import { useDB } from "../context.js";
-import { chartData, chartTotal, numberLabel, pointTone, themedPoints } from "../logic/chart.js";
+import { chartData, chartScale, chartTotal, numberLabel, pointTone, themedPoints } from "../logic/chart.js";
 import { EmptyState } from "./shared.js";
 import { BasedButton } from "@based/ui/astryx";
 import { rowTitle } from "./spans.js";
@@ -42,20 +42,22 @@ const barTone = (p: ChartPoint, calm: boolean) => (calm ? "tone-calm" : tone(p))
 const clip = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 function Bars({ pts, w, h, fmt, values, calm, onPick, picked }: { pts: ChartPoint[]; w: number; h: number; fmt: (n: number) => string; values: boolean; calm: boolean; onPick?: Pick; picked?: string | undefined }) {
-  const max = Math.max(1, ...pts.map((p) => p.value));
-  const padB = 28, padT = 18, bw = w / Math.max(1, pts.length);
+  const scale = useMemo(() => chartScale(pts), [pts]);
+  // Mit negativen Werten steht deren Zahl unter dem Balken, darunter erst der Name.
+  const padB = scale.below && values ? 44 : 28, padT = 18, bw = w / Math.max(1, pts.length);
+  const y = (v: number) => h - padB - (h - padB - padT) * scale.at(v), y0 = y(0);
   return (
     <svg width={w} height={h} role="group" aria-label="Bar chart" className="dbui-chart-svg">
-      <line x1={0} x2={w} y1={h - padB} y2={h - padB} className="axis" />
+      <line x1={0} x2={w} y1={y0} y2={y0} className="axis" />
       {pts.map((p, i) => {
-        const bh = ((h - padB - padT) * Math.max(0, p.value)) / max;
+        const end = y(p.value), top = Math.min(end, y0), bh = Math.abs(end - y0);
         const barW = Math.min(bw * 0.7, 56);
         const cx = i * bw + bw / 2, x = cx - barW / 2;
         return (
           <g key={p.key} data-testid="chart-bar" {...pickable(p, fmt, onPick, picked)}>
             <title>{`${p.label}: ${fmt(p.value)}`}</title>
-            <rect x={x} y={h - padB - bh} width={barW} height={bh} rx={4} className={"mark " + barTone(p, calm)} />
-            {values && <text x={cx} y={h - padB - bh - 4} textAnchor="middle" className="value">{fmt(p.value)}</text>}
+            <rect x={x} y={top} width={barW} height={bh} rx={4} className={"mark " + barTone(p, calm)} />
+            {values && <text x={cx} y={p.value < 0 ? top + bh + 14 : top - 4} textAnchor="middle" className="value">{fmt(p.value)}</text>}
             <text x={cx} y={h - 8} textAnchor="middle" className="label">{clip(p.label, Math.max(3, Math.floor(bw / 7)))}</text>
           </g>
         );
@@ -65,18 +67,22 @@ function Bars({ pts, w, h, fmt, values, calm, onPick, picked }: { pts: ChartPoin
 }
 
 function HBars({ pts, w, fmt, values, calm, onPick, picked }: { pts: ChartPoint[]; w: number; fmt: (n: number) => string; values: boolean; calm: boolean; onPick?: Pick; picked?: string | undefined }) {
-  const max = Math.max(1, ...pts.map((p) => p.value));
+  const scale = useMemo(() => chartScale(pts), [pts]);
   const row = 28, labelW = Math.min(160, w * 0.3), h = pts.length * row + 8;
+  // Links vom negativen Balken steht seine Zahl.
+  const left = labelW + (scale.below && values ? 52 : 0);
+  const x = (v: number) => left + (w - left - 60) * scale.at(v), x0 = x(0);
   return (
     <svg width={w} height={h} role="group" aria-label="Horizontal bar chart" className="dbui-chart-svg">
+      {scale.below && <line x1={x0} x2={x0} y1={0} y2={h} className="axis" />}
       {pts.map((p, i) => {
-        const bw = ((w - labelW - 60) * Math.max(0, p.value)) / max;
+        const end = x(p.value), from = Math.min(end, x0), bw = Math.abs(end - x0);
         return (
           <g key={p.key} data-testid="chart-bar" {...pickable(p, fmt, onPick, picked)}>
             <title>{`${p.label}: ${fmt(p.value)}`}</title>
             <text x={labelW - 8} y={i * row + 19} textAnchor="end" className="label">{clip(p.label, 22)}</text>
-            <rect x={labelW} y={i * row + 6} width={bw} height={row - 10} rx={4} className={"mark " + barTone(p, calm)} />
-            {values && <text x={labelW + bw + 6} y={i * row + 19} className="value">{fmt(p.value)}</text>}
+            <rect x={from} y={i * row + 6} width={bw} height={row - 10} rx={4} className={"mark " + barTone(p, calm)} />
+            {values && <text x={p.value < 0 ? from - 6 : from + bw + 6} y={i * row + 19} textAnchor={p.value < 0 ? "end" : undefined} className="value">{fmt(p.value)}</text>}
           </g>
         );
       })}
@@ -85,16 +91,16 @@ function HBars({ pts, w, fmt, values, calm, onPick, picked }: { pts: ChartPoint[
 }
 
 function Lines({ pts, w, h, fmt, values, area, onPick, picked }: { pts: ChartPoint[]; w: number; h: number; fmt: (n: number) => string; values: boolean; area: boolean; onPick?: Pick; picked?: string | undefined }) {
-  const max = Math.max(1, ...pts.map((p) => p.value));
+  const scale = useMemo(() => chartScale(pts), [pts]);
   const padB = 28, padT = 18, padX = 24;
   const x = (i: number) => padX + (pts.length <= 1 ? (w - 2 * padX) / 2 : (i * (w - 2 * padX)) / (pts.length - 1));
-  const y = (v: number) => h - padB - ((h - padB - padT) * Math.max(0, v)) / max;
+  const y = (v: number) => h - padB - (h - padB - padT) * scale.at(v), y0 = y(0);
   const line = pts.map((p, i) => `${x(i)},${y(p.value)}`).join(" ");
   const step = Math.max(1, Math.ceil(pts.length / Math.max(1, Math.floor(w / 80))));
   return (
     <svg width={w} height={h} role="group" aria-label={area ? "Area chart" : "Line chart"} className="dbui-chart-svg">
-      <line x1={0} x2={w} y1={h - padB} y2={h - padB} className="axis" />
-      {area && pts.length > 0 && <polygon points={`${x(0)},${h - padB} ${line} ${x(pts.length - 1)},${h - padB}`} className="area" />}
+      <line x1={0} x2={w} y1={y0} y2={y0} className="axis" />
+      {area && pts.length > 0 && <polygon points={`${x(0)},${y0} ${line} ${x(pts.length - 1)},${y0}`} className="area" />}
       <polyline points={line} className="line" />
       {pts.map((p, i) => (
         <g key={p.key} data-testid="chart-point" {...pickable(p, fmt, onPick, picked)}>
@@ -175,11 +181,13 @@ export function ChartLayout({ view, result, height }: { view: DatabaseView; resu
   };
   const rows = point ? (point.rowIDs ?? []).map((id) => byID.get(id)).filter((r): r is NonNullable<typeof r> => !!r) : [];
   return (
-    <div className="dbui-chart" data-testid="chart" data-theme={c.colorTheme ?? "auto"} data-height={c.height ?? "medium"}>
+    <div className="dbui-chart" data-testid="chart" data-theme={c.colorTheme ?? "auto"} data-height={c.height ?? "medium"}
+      // Auch von der Marke aus, auf der der Fokus nach Enter noch steht.
+      onKeyDown={(e) => { if (point && e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); } }}>
       <div ref={ref}>{body}</div>
       {c.caption && <p className="dbui-hint">{c.caption}</p>}
       {point ? (
-        <section className="dbui-chart-rows" aria-label={`Rows in ${point.label}`} data-testid="chart-rows" onKeyDown={(e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); } }}>
+        <section className="dbui-chart-rows" aria-label={`Rows in ${point.label}`} data-testid="chart-rows">
           <header className="dbui-chart-rows-head">
             <span className="dbui-field-label">{point.label} · {rows.length === 1 ? "1 row" : `${rows.length} rows`}</span>
             <BasedButton label="Close" variant="ghost" size="sm" keys="Escape" onClick={close} />

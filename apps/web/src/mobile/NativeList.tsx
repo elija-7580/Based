@@ -37,6 +37,11 @@ const COMMAND: Record<string, string> = { check: "checkmark.circle", day: "calen
 const seen = new Set<string>();
 export const nativeListPage = (page: string) => (seen.has(page) ? { "data-native-page": "list:" + page } : {});
 
+/** Jede Änderung, die sich zurücknehmen lässt, mit einer eigenen Zahl: „Completed“ steht auch da, wenn es schon die nächste ist. */
+const noteIDs = new WeakMap<object, number>();
+let noted = 0;
+const noteID = (note: object) => { let id = noteIDs.get(note); if (id === undefined) noteIDs.set(note, id = ++noted); return id; };
+
 const action = ({ id, label, kind, choices, day, danger, edge, leaves, run }: SystemCommand): NativeAction & { run: (value?: string) => void } => {
   const symbol = COMMAND[kind ?? id.split(":")[0]!] ?? systemSymbol(undefined, label);
   return { id, label, ...(symbol ? { symbol } : {}), ...(choices ? { choices: choices.map((c) => { const s = id === "more" ? systemSymbol(undefined, c.label) : undefined; return s ? { ...c, symbol: s } : c; }) } : {}), ...(day === undefined ? {} : { day }), ...(danger ? { danger } : {}), ...(edge ? { edge } : {}), ...(leaves ? { leaves } : {}), run: (value) => run(value ?? "") };
@@ -69,13 +74,13 @@ export function NativeList({ frame: around, list }: { frame: NativeListFrame; li
     ...(list.searching ? { searching: true as const } : {}), ...(list.more ? { more: true as const } : {}), ...(list.sortable ? { sortable: true as const } : {}),
     ...(list.locked || choose || drawn.closed ? {} : { create: { label: list.month && one === "page" ? `Add to ${frame.title}` : `New ${one}`, rev: list.entry } }),
     ...(list.month ? { month: { day: list.month.day, today: list.month.today, weekStart: list.month.weekStart, marks: list.month.marks } } : {}), ...(list.axis ? { axis: list.axis } : {}), ...(list.cards ? { cards: list.cards } : {}), ...drawn.model,
-    ...(note ? { note: { text: note.text, button: note.label } } : {}),
+    ...(note ? { note: { text: note.text, button: note.label, id: noteID(note) } } : {}),
     ...(list.empty ? { empty: { ...list.empty, ...(list.searching || !VIEW[list.layout] ? {} : { symbol: VIEW[list.layout]! }) } } : list.count || list.month || choose ? {} : { empty: list.searching ? { title: "No results", text: `No ${one} matches your search.` } : { title: `No ${many}`, text: list.locked ? `This view has no ${many}.` : drawn.closed ? "" : `Tap the pencil to add ${/^[aeiou]/.test(one) ? "an" : "a"} ${one}.` } }),
   }, {
     ...rows.on,
     view: list.onView, tool: (id: string, value?: string) => list.tools.find((t) => t.id === id)?.run(value ?? ""), search: list.onSearch,
     tab: (id: string) => frame.onTab?.(id), scope: (id: string) => frame.onScope?.(id), button: (note: string, pressed: string) => frame.onNote?.(note, pressed),
-    check: (id: string, done: boolean) => { const run = list.onCheck; tickRow(id, () => run(id, done)); }, cell: list.onCell, toggle: list.onToggle, more: (cell?: string) => list.onMore(cell || undefined), note: () => note?.run(),
+    check: (id: string, done: boolean) => { const run = list.onCheck; tickRow(id, () => run(id, done)); }, cell: list.onCell, toggle: list.onToggle, more: (cell?: string) => list.onMore(cell || undefined), note: (id?: number) => { if (note && (id === undefined || id === noteID(note))) note.run(); },
     // `true`: Die Zeile ist angelegt. Sonst behält die Hülle, was geschrieben wurde.
     add: (title: string, groupID: string, top?: boolean) => !list.locked && !!title.trim() && list.onAdd(title.trim(), groupID, top === true),
     // Eine Karte kann noch in der Luft sein, wenn die Datenbank gesperrt wird.

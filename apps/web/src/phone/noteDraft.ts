@@ -4,32 +4,14 @@
 // Die angefangene Notiz am Handy. Im Browser gehört sie dem Tab. In der iPhone-App endet der Tab mit der App; dort liegt
 // sie deshalb auch auf dem Gerät, samt Foto oder Datei, je Kennung des Geräts: Ein neu angelegter Workspace sieht nichts
 // vom alten. Sie wird nie synchronisiert und gilt nicht für Gäste.
-import { composerDraft } from "../shell/composerDraft.js";
+import { deviceDraft } from "../shell/composerDraft.js";
 import { isGuest } from "../shell/guest.js";
 import { indexedDBKV } from "../shell/secrets.js";
 import { deviceNode } from "../shell/storage.js";
 
 const key = () => (isGuest() ? undefined : deviceNode.get());
-const TEXT = "based:unsent-note";
 
-export function noteDraft(lasting: boolean) {
-  const tab = composerDraft("phone-inbox", { tabOnly: true });
-  const device = (next?: string): string => {
-    const own = lasting && key(), at = `${TEXT}:${own}`;
-    if (!own) return "";
-    try {
-      if (next) localStorage.setItem(at, next);
-      else if (next === "") localStorage.removeItem(at);
-      return localStorage.getItem(at) ?? "";
-    } catch { return ""; }
-  };
-  return {
-    read: () => tab.read() || device(),
-    /** `false`: Auf dem Gerät liegt noch der Stand davor (kein Platz mehr). Endet die App jetzt, fehlt, was danach kam. */
-    write(text: string): boolean { tab.write(text); return !lasting || !key() || device(text) === text; },
-    acknowledge(sent: string) { tab.acknowledge(sent); if (device() === sent) device(""); },
-  };
-}
+export const noteDraft = (lasting: boolean) => deviceDraft("phone-inbox", lasting, (device) => `based:unsent-note:${device}`);
 
 const files = indexedDBKV("based-phone-file-v1");
 /** `mark`: dieselbe Marke wie am Entwurf. So bekommt eine andere Notiz die Datei nicht. Ältere Einträge haben keine. */

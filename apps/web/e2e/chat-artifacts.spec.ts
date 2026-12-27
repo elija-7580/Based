@@ -64,6 +64,21 @@ test("only runs on request, isolated frame, source, private page and draft-safe 
   await expect(panel(page)).toHaveCount(0);
 });
 
+// Astra F131: Nach dem Wechsel stand dunkle Schrift auf dunklem Grund. Neu geladen verlöre die Seite ihren Stand.
+test("light and dark change under a running page, and it keeps what it holds", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "light" });
+  await start(page);
+  await opener(page).click();
+  const inside = panel(page).locator("iframe").contentFrame(), ink = () => inside.locator("#total").evaluate((el) => getComputedStyle(el).color);
+  await inside.locator("#stay").press("ArrowRight");
+  const light = await ink();
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
+  await expect.poll(ink).toBe(await panel(page).evaluate((el) => getComputedStyle(el).color));
+  expect(await ink()).not.toBe(light);
+  await expect(inside.locator("#total")).toHaveText("4 nights · €240");
+});
+
 test("switch between outputs, return focus, leave unclosed fences alone", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await start(page, answer + "\n~~~html\n<title>Summary</title><p>Second</p>\n~~~\n```html\n<title>Incomplete</title>");

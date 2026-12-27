@@ -4,10 +4,20 @@
 // fällt, gleichzeitig (Mikrofon + geteilter Ton); die Bytes kommen aus dem Asset-Speicher (lokal oder Sync-Server).
 import type { MeetingTrack } from "@based/core";
 import type { MeetingPlayback } from "@based/editor";
+import { safeBlobType } from "@based/sync";
 
 export interface AudioSource {
   /** Blob-URL einer Spur (wirft, wenn die Datei nicht geladen werden kann). */
   url(assetID: string): Promise<string>;
+}
+
+/**
+ * Der Ton als Blob mit seinem Typ aus den ersten Bytes. Ohne Typ spielt WebKit nur WAV: Eine Aufnahme vom iPhone (mp4)
+ * endete mit „The operation is not supported.“ (Astra F114).
+ */
+export function soundBlob(bytes: ArrayBuffer): Blob {
+  const type = safeBlobType(new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 16)));
+  return new Blob([bytes], type === "application/octet-stream" ? {} : { type: type.replace(/^video\//, "audio/") });
 }
 
 const endOf = (t: MeetingTrack) => t.offset + (t.duration ?? Infinity);
@@ -98,7 +108,8 @@ export class MeetingPlayer {
         if (token === this.token && this.state) this.set({ ...this.state, position: lead.track.offset + lead.el.currentTime });
       });
       lead.el.addEventListener("ended", () => {
-        if (token === this.token && this.state) this.set({ ...this.state, playing: false });
+        // Zu Ende heißt wieder am Anfang: Es bietet sich „Play recording“ an, nichts zum Anhalten.
+        if (token === this.token) this.stop();
       });
       await Promise.all(this.audios.map(async ({ el, track }) => {
         el.currentTime = Math.max(0, seconds - track.offset);

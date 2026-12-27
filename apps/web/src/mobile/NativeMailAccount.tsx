@@ -32,8 +32,8 @@ export function NativeMailAccount({ dialog, accounts, store }: { dialog: Account
 function Form({ account, store }: { account: MailAccount | undefined; store: MailStore }) {
   const close = () => store.showAccountDialog(undefined);
   const done = (text?: string) => { close(); if (text) store.notify(text); };
-  const f = useAccountForm({ account, onDone: done }), [removing, setRemoving] = useState(false);
-  const { step, errors, busy, email, imap, smtp } = f, second = step === 2;
+  const f = useAccountForm({ account, onDone: done }), [removing, setRemoving] = useState(false), [leaving, setLeaving] = useState(false);
+  const { step, errors, busy, email, imap, smtp } = f, second = step === 2, dirty = account ? f.changed : !!email.trim();
   const server = (id: "imap" | "smtp", label: string, value: typeof imap) => ({ id, title: label, items: [
     { kind: "text", id: id + "-host", label: label + " server", named: true, keys: "url", value: value.host, placeholder: id + ".example.com", ...problem(errors[id]) },
     { kind: "text", id: id + "-port", label: "Port", named: true, keys: "number", value: value.port },
@@ -46,7 +46,7 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
   useNativeForm(f.signIn || signature !== undefined ? undefined : {
     // Der zweite Schritt ist ein neues Blatt: Das Passwortfeld bekommt die Tastatur.
     id: account ? "account:" + account.id : "account:" + step, title: account ? "Edit " + account.name : "Add email account", close: "Cancel",
-    save: { label: f.action }, ...(busy ? { busy: true as const } : {}), ...(failed ? { error: failed } : {}), ...(!account && email.trim() ? { dirty: true as const } : {}),
+    save: { label: f.action }, ...(busy ? { busy: true as const } : {}), ...(failed ? { error: failed } : {}), ...(dirty ? { dirty: true as const } : {}),
     sections: [
       { id: "address", ...(f.target ? { note: `Mail and credentials are stored on ${serverPlace(f.target)}.` } : {}), items: [
         { kind: "text", id: "email", label: "Email address", keys: "email", fills: "username", value: email, placeholder: "you@example.com", ...(account ? { disabled: true as const } : { focus: true as const }), ...problem(errors.email) },
@@ -54,7 +54,7 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
       ] },
       ...(f.offerGoogle ? [{ id: "google", items: [{ kind: "button" as const, id: "google", label: f.googleLabel }] }] : []),
       ...(own ? [{ id: "password", note: [f.passwordHint, f.note].filter(Boolean).join(" "), items: [
-        secretField({ id: "password", label: f.secret, fills: "password", ...(account ? {} : { focus: true as const }), ...problem(errors.password) }),
+        secretField({ id: "password", label: f.secret, fills: "password", ...(f.password ? { filled: true as const } : {}), ...(account ? {} : { focus: true as const }), ...problem(errors.password) }),
         ...(link ? [{ kind: "info" as const, id: "app-password", label: "Open in browser", value: link.label, link: true as const }] : []),
       ] }] : []),
       ...(second ? [{ id: "sender", items: [
@@ -93,10 +93,12 @@ function Form({ account, store }: { account: MailAccount | undefined; store: Mai
       else if (id === "settings") f.setSettingsOpen(!f.settingsOpen);
       else if (id === "remove") setRemoving(true);
     },
-    save: f.submit, close,
+    save: f.submit, asks: true, close: () => { if (!dirty) close(); else if (!leaving) setLeaving(true); },
   });
   return <>
     {f.signIn ? <NativeGoogleMail accountID={account?.id} email={f.valid ? email.trim() : undefined} target={f.target} onBack={() => f.setSignIn(false)} onDone={done} /> : null}
+    <BasedConfirm open={leaving} onClose={() => setLeaving(false)} title={account ? "Discard your changes?" : "Discard this account?"} actionLabel="Discard"
+      description={account ? "The account stays as it was saved last." : "Nothing is connected yet."} onConfirm={close} />
     {account ? <BasedConfirm open={removing} onClose={() => setRemoving(false)} title={`Remove ${account.name}?`} actionLabel="Remove account"
       description="This deletes scheduled messages and local copies for this account. Mail at your provider stays intact."
       onConfirm={async () => {

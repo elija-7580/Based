@@ -53,6 +53,18 @@ it("eine Handlung aus dem Menü einer Zeile bleibt dieselbe, wenn sich das Menü
   expect(done).toHaveLength(2);
 });
 
+it("ein Formular, das in der Fläche aufgeht, sagt, wo es beginnt (F129)", () => {
+  const form = `<section role="form" class="based-form"><header><h2>Edit attendees</h2></header><ul><li><strong>a@b.at</strong></li></ul>
+    <label for="w">Attendee email</label><input id="w" type="email"><label for="z">Note</label><input id="z"><button>Save</button></section>`;
+  const view = read(`<h2>Details</h2><p>Started today</p>${form}<h2>Notes</h2><p>Nothing yet</p>`);
+  expect(view.sections.map((s) => [s.title, !!s.form])).toEqual([["Details", false], ["Edit attendees", true], ["Notes", false]]);
+  expect(itemsOf(view).filter((x) => "focus" in x && x.focus).map((x) => x.label)).toEqual(["Attendee email"]);
+  // Als eigenes Blatt regelt es das selbst.
+  document.body.innerHTML = form;
+  const sheet = readMirror($(".based-form"), pressed)!;
+  expect(sheet.sections.some((s) => s.form) || itemsOf(sheet).some((x) => "focus" in x)).toBe(false);
+});
+
 it("mehrere Antworten bleiben mehrere", () => {
   const view = read(`<label for="a">Tags</label><select id="a" multiple><option value="x" selected>X</option><option value="y">Y</option><option value="z" selected>Z</option></select>`);
   const tags = named(view, "Tags");

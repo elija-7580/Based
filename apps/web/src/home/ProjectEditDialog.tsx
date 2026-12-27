@@ -36,8 +36,10 @@ function ProjectEditDialogContent({ client, project, onClose: closed }: { client
   const [autoReview, setAutoReview] = useState(initial.data.autoReview === true);
   const [rules, setRules] = useState(initialRules);
   const [advanced, setAdvanced] = useState(initialRules.split("\n").some((s) => s.trim() && !PROJECT_RULES.some((r) => r.line === s)));
+  const [busy, setBusy] = useState(false);
   const rulesChanged = rules !== initialRules;
-  const ruleError = rulesChanged && (project.data.permissions ?? "") !== initialRules
+  // Nach „Save“ kommen die eigenen Regeln zurück, bevor sich das Formular schließt: kein Widerspruch (M206).
+  const ruleError = rulesChanged && !busy && (project.data.permissions ?? "") !== initialRules
     ? "The project rules changed elsewhere. Cancel and edit again to get the latest rules."
     : rulesChanged ? projectRuleError(rules) : undefined;
   const json = rules.trimStart().startsWith("{");
@@ -49,7 +51,6 @@ function ProjectEditDialogContent({ client, project, onClose: closed }: { client
   const [status, setStatus] = useState<ProjectStatus>(project.data.status);
   const initialBudget = String(initial.data.budgetEUR ?? "");
   const [budget, setBudget] = useState(initialBudget);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const budgetValue = parseBudget(budget);
   const invalid = (backgroundChanged && backgroundTasks && !background.data?.enabled) || (budget !== initialBudget && budgetValue === undefined) || ruleError !== undefined;

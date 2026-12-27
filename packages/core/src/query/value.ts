@@ -105,6 +105,8 @@ export function plainNumber(n: number): string {
   if (!Number.isFinite(n)) return n > 0 ? "inf" : "-inf";
   if (n === Math.round(n) && Math.abs(n) < 1e15) return String(Math.trunc(n) || 0);
   let s = n.toFixed(10);
+  // Ab 1e21 schreibt toFixed die Zahl mit Exponent. Dessen Nullen gehören dazu: Aus 1e+30 wurde 1e+3 (Astra F115).
+  if (s.includes("e")) return s;
   while (s.endsWith("0")) s = s.slice(0, -1);
   if (s.endsWith(".")) s = s.slice(0, -1);
   return s;

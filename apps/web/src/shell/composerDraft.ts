@@ -3,6 +3,7 @@
 
 import { DRAFT_PREFIX, keepInTab, keepOnDevice, noRoom } from "./draftsOnDevice.js";
 import { isGuest } from "./guest.js";
+import { deviceNode } from "./storage.js";
 
 // Per tab. Never put a guest's prompts in the owner's session or sync unsent text.
 // A copy on this device outlives the app (draftsOnDevice.ts). `tabOnly`: the caller keeps its own copy, or needs none.
@@ -22,6 +23,36 @@ export function composerDraft(scope: string | undefined, { tabOnly = false }: { 
     if (read() === sent) write("");
   }
   return { read, write, acknowledge };
+}
+
+// In the phone apps the tab ends with the app, so what was begun also lies on the device, by the id of that device: a new
+// workspace sees nothing of the old one. Never synced, never for guests. `at` names the place, as older versions know it.
+export function deviceDraft(scope: string, lasting = true, at = (device: string) => `based:unsent:${device}:${scope}`) {
+  const tab = composerDraft(scope, { tabOnly: true });
+  let last: string | undefined;
+  const own = () => { const device = lasting && !isGuest() ? deviceNode.get() : undefined; return device ? at(device) : undefined; };
+  const device = (next?: string): string => {
+    const key = own();
+    if (!key) return "";
+    try {
+      if (next) localStorage.setItem(key, next);
+      else if (next === "") localStorage.removeItem(key);
+      return localStorage.getItem(key) ?? "";
+    } catch { return ""; }
+  };
+  return {
+    read: () => tab.read() || device(),
+    /** `false`: the device still holds the state before (no room left). If the app ends now, what came after it is lost. */
+    write(text: string): boolean { last = text; tab.write(text); return !own() || device(text) === text; },
+    // Without room the device holds only the beginning of what was sent. That goes too, or it would come back as a second one.
+    acknowledge(sent: string) {
+      const mine = last === undefined ? tab.read() === sent : last === sent;
+      if (mine) tab.write(""); else tab.acknowledge(sent);
+      if (mine || device() === sent) device("");
+    },
+    /** What it belongs to was deleted. The tab keeps it, for "Undo". */
+    leaveDevice() { device(""); },
+  };
 }
 
 // A route can unmount while its request is in flight. Only the same workspace

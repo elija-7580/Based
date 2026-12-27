@@ -34,6 +34,10 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     private var shown = 0
     /// Typed and not sent yet: `from`–`to` of the old text is now `from`–`end`.
     private var pending: (from: Int, to: Int, end: Int)?
+    /// How often the text changed for `pending`: more than once means several keys.
+    private var strokes = 0
+    /// Keys that came together go out one after the other. One that comes in between waits for its turn.
+    private var sending = false
     /// The text as the workspace knows it from us, without `pending`.
     private var known: NSString = ""
     /// Bold and the like, switched on without a selection: they hold for what is typed next.
@@ -347,6 +351,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard mask.contains(.editedCharacters) else { return }
         peers.moved()
         guard !applying else { return }
+        strokes += 1
         let from = range.location, now = range.upperBound, before = now - delta
         guard var held = pending else { pending = (from, before, now); return }
         held.from = min(held.from, from)
@@ -359,7 +364,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// While a word is being composed (Japanese, an accent) it belongs to the keyboard alone.
     private func flush() {
-        guard !applying, pending != nil, field.markedTextRange == nil else { return }
+        guard !applying, !sending, pending != nil, field.markedTextRange == nil else { return }
         // Asked for once, before anything is taken: iOS may write down waiting keys for the answer, and they bring all of it
         // here by themselves. Asked for later, they would overtake what is on its way out.
         let caret = field.selectedRange
@@ -367,11 +372,15 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         // First the new beginning of the workspace, with this in it.
         if doc.unheard, doc.settled { apply(); return }
         pending = nil
-        let now = field.textStorage.string as NSString
-        // What goes out has to lead from the text the workspace knows to the one that stands here, or it would lose the rest.
-        if !explains(held, now) { held = Self.change(known, now) }
+        var several = strokes > 1
+        strokes = 0
+        let now = (field.textStorage.string as NSString).copy() as? NSString ?? ""
+        // What goes out has to lead from the text the workspace knows to the one that stands here, or it would lose the rest:
+        // letters iOS wrote down while a state was put in, and nobody was told.
+        if !explains(held, now) { held = missed(now, caret.location); several = true }
         trim(&held, now, caret.location)
-        known = now.copy() as? NSString ?? now
+        if several, held.from == held.to { spell(held, now, caret); return }
+        known = now
         let text = now.substring(with: NSRange(location: held.from, length: max(0, held.end - held.from)))
         guard held.from != held.to || !text.isEmpty else { return }
         var edit: [String: Any] = ["op": "text", "from": held.from, "to": held.to, "insert": text]
@@ -390,27 +399,48 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard pending == nil else { return }
         let now = (field.textStorage.string as NSString).copy() as? NSString ?? ""
         guard !now.isEqual(to: known as String) else { return }
-        var missed = Self.change(known, now)
-        // Letters that repeat fit in more than one place. They stand before the caret.
-        let count = now.length - known.length, from = caret - count
-        if missed.from == missed.to, from >= 0, now.replacingCharacters(in: NSRange(location: from, length: count), with: "") == known as String { missed = (from, from, from + count) }
+        let held = missed(now, caret)
         // Only how many: what was written stays private.
-        Self.log.fault("\(missed.end - missed.from) letters were typed while the page was drawn")
-        pending = missed
-        field.selectedRange = NSRange(location: missed.end, length: 0)
-        // iOS may have written down more with that, and then it has told us itself.
-        guard pending != nil, missed.from == missed.to, now.isEqual(to: field.textStorage.string) else { flush(); return }
-        pending = nil
+        Self.log.fault("\(held.end - held.from) letters were typed while the page was drawn")
+        if caret != held.end {
+            // The caret stands behind them. More may be written down as it is put there: `gather` takes that along.
+            applying = true
+            strokes = 0
+            _ = gather(at: held.end, in: now)
+            applying = false
+            guard now.isEqual(to: field.textStorage.string) else { catchUp(); return }
+        }
+        guard held.from == held.to else {
+            known = now
+            send(["op": "text", "from": held.from, "to": held.to, "insert": now.substring(with: NSRange(location: held.from, length: held.end - held.from))], at: NSRange(location: held.end, length: 0))
+            return
+        }
+        spell(held, now, NSRange(location: held.end, length: 0))
+    }
+
+    /// What was written since the workspace last heard from here, and nobody was told.
+    private func missed(_ now: NSString, _ caret: Int) -> (from: Int, to: Int, end: Int) {
+        let found = Self.change(known, now), count = now.length - known.length, from = caret - count
+        // Letters that repeat fit in more than one place. They stand before the caret.
+        guard found.from == found.to, count > 0, from >= 0, now.replacingCharacters(in: NSRange(location: from, length: count), with: "") == known as String else { return found }
+        return (from, from, caret)
+    }
+
+    /// One key after the other, as they were pressed: in one piece "- " and "## " would look pasted and stay what they are.
+    /// A key that is written down meanwhile must not overtake them, its place counts from all of them.
+    private func spell(_ held: (from: Int, to: Int, end: Int), _ now: NSString, _ caret: NSRange) {
         known = now
-        // One key after the other, as they were pressed: in one piece "- " and "## " would look pasted and stay what they are.
-        var at = missed.from
-        while at < missed.end {
+        sending = true
+        var at = held.from
+        while at < held.end {
             let key = now.rangeOfComposedCharacterSequence(at: at)
             var edit: [String: Any] = ["op": "text", "from": at, "to": at, "insert": now.substring(with: NSRange(location: at, length: key.upperBound - at))]
             if let marks { edit["marks"] = marks; self.marks = nil }
-            send(edit, at: NSRange(location: missed.end, length: 0))
+            send(edit, at: caret)
             at = key.upperBound
         }
+        sending = false
+        flush()
     }
 
     /// Is this the whole difference between what the workspace knows and what stands here?
@@ -579,8 +609,8 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     /// Places the caret in the new text. Asked for it or told it, iOS may write down waiting keys first, and it puts them
     /// where the caret stood in the text before: behind the end of the line, for one. They belong to this caret, so they
     /// move there, until nothing comes in between any more. Gives the place behind the last of them.
-    private func gather(at place: Int) -> Int {
-        var place = place, seen = known
+    private func gather(at place: Int, in start: NSString? = nil) -> Int {
+        var place = place, seen = start ?? known
         let text = { [field] () -> NSString in (field.textStorage.string as NSString).copy() as? NSString ?? "" }
         // Letters that end with a new line fit in front of a break and behind it. So first counts where iOS had its caret.
         let take = { (spot: (Int) -> Int) -> Bool in
@@ -844,9 +874,9 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         link(at, (field.textStorage.string as NSString).substring(with: at), touched(in: at), style()?.run.link ?? "")
     }
 
-    /// `at` said `words` in the blocks `ids` when the question came up. `typed`: what was no address.
-    private func link(_ at: NSRange, _ words: String, _ ids: [String], _ old: String, typed: String? = nil) {
-        let ask = UIAlertController(title: "Link", message: typed == nil ? nil : "Enter a web address or an email address.", preferredStyle: .alert)
+    /// `at` said `words` in the blocks `ids` when the question came up. `typed`: what was written before, `wrong`: it was no address.
+    private func link(_ at: NSRange, _ words: String, _ ids: [String], _ old: String, typed: String? = nil, wrong: Bool = false) {
+        let ask = UIAlertController(title: "Link", message: !wrong ? nil : "Enter a web address or an email address.", preferredStyle: .alert)
         ask.addTextField { input in
             input.placeholder = "https://"
             input.text = typed ?? old
@@ -874,10 +904,13 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             // The workspace knows what is meant: "example.org:8080" has a port, "ann@example.org" is a mail.
             self.store.call("page", "link", [next], seat: self.doc.id) { [weak self] value in
                 guard let self, self.view.window != nil else { return }
-                if let address = value as? String { set(address) } else { Haptics.shared.play(.warning); self.link(at, words, ids, old, typed: next) }
+                if let address = value as? String { set(address) } else { Haptics.shared.play(.warning); self.link(at, words, ids, old, typed: next, wrong: true) }
             }
         })
-        ask.closes(with: view.window) { [weak self] in self?.field.becomeFirstResponder() }
+        ask.returns(with: view.window) { [weak self] typed in
+            guard let self, self.view.window != nil, self.presentedViewController == nil else { return }
+            self.link(at, words, ids, old, typed: typed, wrong: wrong)
+        }
         present(ask, animated: true)
     }
 

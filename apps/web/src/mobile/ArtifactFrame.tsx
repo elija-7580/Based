@@ -16,7 +16,7 @@ const read = (el: HTMLElement): FramePlace => {
   return { x: round(at.x), y: round(at.y), width: round(at.width), height: round(at.height) };
 };
 
-export function ArtifactFrame({ ref, page, shown, onReady, onStopped }: { ref: Ref<HTMLDivElement>; page: ShownPage | undefined; /** Unsichtbar läuft sie weiter: Vielleicht zeichnet sie noch etwas. */ shown: boolean; onReady: () => void; onStopped: () => void }) {
+export function ArtifactFrame({ ref, page, look, shown, onReady, onStopped }: { ref: Ref<HTMLDivElement>; page: ShownPage | undefined; /** Farben und Schrift, seit sich die Darstellung unter der Seite änderte. */ look?: string | undefined; /** Unsichtbar läuft sie weiter: Vielleicht zeichnet sie noch etwas. */ shown: boolean; onReady: () => void; onStopped: () => void }) {
   const own = useRef<HTMLDivElement>(null);
   const [place, setPlace] = useState<FramePlace>();
   useImperativeHandle(ref, () => own.current!, []);
@@ -43,7 +43,7 @@ export function ArtifactFrame({ ref, page, shown, onReady, onStopped }: { ref: R
   }, []);
   // Jede Antwort nennt ihr Laden: Was von der vorigen Seite noch unterwegs ist, zählt nicht.
   const mine = (id: string) => page?.id === id;
-  useNativePart("frame", page && place && place.width > 0 && place.height > 0 ? { id: page.id, shown, ...place } : undefined, {
+  useNativePart("frame", page && place && place.width > 0 && place.height > 0 ? { id: page.id, shown, ...place, ...(look ? { look } : {}) } : undefined, {
     document: (id: string) => (mine(id) ? page!.html : null),
     ready: (id: string) => { if (mine(id)) onReady(); },
     stopped: (id: string) => { if (mine(id)) onStopped(); },

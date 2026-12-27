@@ -18,11 +18,12 @@ describe("dauerhafter Web-Speicher", () => {
   });
 
   it("Zeile: geschützt, nicht geschützt mit und ohne Server, sonst nichts", () => {
-    expect(keepRow("kept", false)?.value).toBe("Protected");
-    expect(keepRow("notKept", false)?.hint).toMatch(/Connect a server or export/);
-    expect(keepRow("notKept", true)?.hint).toMatch(/server keeps a copy/);
-    expect(keepRow("unknown", false)).toBeUndefined();
-    expect(keepRow("unsupported", true)).toBeUndefined();
+    expect(keepRow("kept", "none")?.value).toBe("Protected");
+    expect(keepRow("notKept", "none")?.hint).toMatch(/Connect a server or export/);
+    expect(keepRow("notKept", "synced")?.hint).toMatch(/server keeps a copy/);
+    expect(keepRow("notKept", "waiting")?.hint).not.toMatch(/keeps a copy/);
+    expect(keepRow("unknown", "none")).toBeUndefined();
+    expect(keepRow("unsupported", "synced")).toBeUndefined();
   });
 
   it("fragt genau einmal nach der ersten Eingabe und meldet den Stand", async () => {

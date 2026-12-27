@@ -2,25 +2,37 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based
 
+import com.friedrichulrich.based.model.CellModel
 import com.friedrichulrich.based.model.ChartModel
+import com.friedrichulrich.based.model.ColumnModel
 import com.friedrichulrich.based.model.ListModel
 import com.friedrichulrich.based.model.PlacesModel
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.model.shown
+import com.friedrichulrich.based.ui.FormSending
 import com.friedrichulrich.based.ui.MapView
 import com.friedrichulrich.based.ui.Ring
+import com.friedrichulrich.based.ui.cellWords
+import com.friedrichulrich.based.ui.chartNames
+import com.friedrichulrich.based.ui.chartPart
 import com.friedrichulrich.based.ui.chartSummary
+import com.friedrichulrich.based.ui.chartValues
+import com.friedrichulrich.based.ui.columnPlaces
 import com.friedrichulrich.based.ui.columnStep
 import com.friedrichulrich.based.ui.mapLat
 import com.friedrichulrich.based.ui.mapX
 import com.friedrichulrich.based.ui.mapY
 import com.friedrichulrich.based.ui.markAt
+import com.friedrichulrich.based.ui.moreKey
+import com.friedrichulrich.based.ui.nothingFound
 import com.friedrichulrich.based.ui.readLand
 import com.friedrichulrich.based.ui.shortCount
 import com.friedrichulrich.based.ui.sliceAt
 import java.io.File
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -50,6 +62,53 @@ class ViewsTest {
         val mark = ChartModel.Mark("a", "Museum", 4.0, "4", "blue")
         assertEquals("Museum, 4", chartSummary(listOf(mark)))
         assertEquals("2 values. Highest: Museum, 4.", chartSummary(listOf(mark, mark.copy(label = "Café", value = 1.0))))
+    }
+
+    /** B5-009, 010, 014, 015. */
+    @Test fun aFormIsSentOneTryAfterTheOther() {
+        val form = FormSending()
+        val first = form.begin(0)
+        form.late(first); assertTrue(form.busy && form.slow)
+        // Sent: closed until the thanks are there.
+        assertFalse(form.answer(first, "true")); assertTrue(form.busy)
+        form.over(); assertFalse(form.busy || form.slow)
+        val second = form.begin(0)
+        assertFalse(form.answer(first, null)); form.late(first); form.free(first)
+        assertTrue(form.busy); assertFalse(form.lost || form.slow)
+        // Refused twice before the form could say so once: the errors of the second count.
+        assertTrue(form.answer(second, "false")); assertEquals(1, form.wrong)
+        assertTrue(form.answer(form.begin(0), "false")); assertEquals(2, form.wrong)
+        // The workspace was loaded anew and counts from the beginning.
+        form.saw(); assertTrue(form.answer(form.begin(0), "false")); assertEquals(1, form.wrong)
+        assertTrue(form.answer(form.begin(1), null)); assertTrue(form.lost); assertFalse(form.busy)
+    }
+
+    /** B5-026, 027, 035, 047. */
+    @Test fun aTableAndAnEmptyMap() {
+        val places = columnPlaces(listOf("n", "a", "a", "b").map { ColumnModel(it, it, "checkbox", 1.0) })
+        assertEquals(listOf("n" to 0, "a" to 1, "b" to 3), places.map { it.value.id to it.index })
+        assertNotEquals("more/1", moreKey(1))
+        assertEquals("Done", cellWords(CellModel(state = "done"))); assertEquals("Empty", cellWords(CellModel())); assertEquals("In review", cellWords(CellModel("In review", state = "open")))
+        fun map(more: String, count: Int = 0) = list(""""layout":"map",$more"map":{"fit":{"lat":1,"lon":2,"latSpan":3,"lonSpan":4,"rev":1},"pins":[],"none":{"count":$count,"rows":[]}}""")!!
+        assertTrue(nothingFound(map(""""searching":true,"""))); assertFalse(nothingFound(map(""))); assertFalse(nothingFound(map(""""searching":true,""", 2)))
+    }
+
+    /** B5-038, 039, 042. */
+    @Test fun valuesBelowZeroAndManyNames() {
+        assertEquals(listOf(0f, 0.5f, 1f), listOf(-5.0, 0.0, 5.0).map { chartPart(it, -5.0, 5.0) }); assertEquals(0.25f, chartPart(1.0, 0.0, 4.0), 1e-6f)
+        val mark = ChartModel.Mark("a", "A", 2.0, "2", "blue")
+        assertEquals("A, 2; B, 9.", chartValues(listOf(mark, mark.copy(label = "B", text = "9"))))
+        val names = chartNames(List(1000) { mark } + mark.copy(label = "A (7)"))
+        assertEquals(1001, names.toSet().size); assertEquals("A (8)", names[6])
+    }
+
+    /** B5-033: the workspace names the middle of the picture, not of the degrees, so nothing is cut off at the top. */
+    @Test fun allPinsOfTheNorthAreInSight() {
+        val (top, bottom) = mapY(80.0) to mapY(40.0)
+        val half = (bottom - top) / 2 * 400 / (400 - 96)
+        val fit = PlacesModel.Fit(mapLat((top + bottom) / 2), 10.0, mapLat((top + bottom) / 2 - half) - mapLat((top + bottom) / 2 + half), 10.0, 1)
+        val view = MapView.of(fit, 300.0, 400.0)
+        assertTrue(view.top(top, 400.0) >= 0); assertTrue(view.top(bottom, 400.0) <= 400)
     }
 
     @Test fun columnsComeToRestAtTheEdge() {

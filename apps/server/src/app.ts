@@ -505,6 +505,13 @@ export function createApp(opts: AppOptions): App {
       const page = share.pull(principalOf(caller), sync, intParam(url, "after", 0), intParam(url, "limit", DEFAULT_PAGE), url.searchParams.has("bytes") ? intParam(url, "bytes", 0) : undefined);
       return { status: 200, jsonText: pageJSON(page, { ...sync.lineageOf(page.records), ...bootFor(url) }) };
     }), { access: "shared" });
+  // Nur für Geräte des Besitzers: Gäste und Mitglieder holen ihren Ausschnitt weiter über `pull` (Rechte je Record).
+  router.add("GET", "/sync/v2/first", ({ url, req }) =>
+    handle(() => {
+      sameProtocol(req);
+      const records = sync.first(url.searchParams.get("page") ?? undefined);
+      return json({ records, ...sync.lineageOf(records), ...bootFor(url) });
+    }));
   router.add("POST", "/sync/v2/push", ({ url, body, caller, req }) =>
     handle(() => {
       sameProtocol(req);

@@ -234,6 +234,17 @@ export function zipEntryData(input: Uint8Array | ByteSource, entry: ZipEntry): U
   return out;
 }
 
+/** Wie `zipEntryData`; ein unkomprimierter Eintrag wird in Stücken geprüft und nicht kopiert. */
+export function* zipEntryDataSteps(bytes: Uint8Array, entry: ZipEntry): Work<Uint8Array> {
+  if (entry.method !== 0 || isEncryptedEntry(entry)) return zipEntryData(bytes, entry);
+  const start = zipEntryStart(bytesSource(bytes), entry), out = bytes.subarray(start, start + entry.compressedSize);
+  if (out.length !== entry.uncompressedSize) throw new ZipError("corrupt", `size mismatch in ${entry.path}`);
+  let crc = 0;
+  for (let i = 0; i < out.length; i += ZIP_PIECE) { crc = crc32(out.subarray(i, i + ZIP_PIECE), crc); yield; }
+  if (crc !== entry.crc32) throw new ZipError("checksum", entry.path);
+  return out;
+}
+
 /** Sicherer relativer Pfad (kein absoluter Pfad, kein „..“, keine leeren Bestandteile). */
 export function sanitizedZipPath(path: string): string | undefined {
   const parts = path.split("/").filter((p) => p !== "" && p !== ".");

@@ -113,7 +113,11 @@ export function Popover({ anchor, onClose, children, label, className, matchWidt
     if (!el) return;
     if (host) try { el.showPopover(); } catch { /* schon offen oder nicht unterstützt */ }
     const r = rectOf(anchor);
+    // Gemessen wird der ganze Inhalt, nicht die Höhe, auf die es vorher begrenzt war (Astra, 27.12.2026, M217)
+    const limited = el.style.maxHeight;
+    el.style.maxHeight = "";
     const w = el.offsetWidth, h = el.offsetHeight;
+    el.style.maxHeight = limited;
     const vw = window.innerWidth, vh = window.innerHeight, m = 8;
     let top = cover ? r.top : r.bottom + 4;
     // Neuer Inhalt im offenen Popover: es bleibt, wo es ist, und rückt nur so weit hoch, dass es ins Fenster passt

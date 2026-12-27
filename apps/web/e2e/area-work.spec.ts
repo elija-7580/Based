@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { areaMore } from "./area-more.js";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { installMailFake } from "./mail-fake.js";
 
 async function open(page: Page, hash: string) {
@@ -228,12 +228,13 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
   const detail = page.getByTestId("notifications-detail");
   await expect(detail).toContainText("Saved locally");
   const row = page.locator(".inbox-row[data-kind=capture]");
-  // Only the receipt is simulated. The original and the destination are real local pages.
+  // Only the receipt is simulated. The original and the destination are real local pages. The worker does not know the
+  // simulated state and may send its own list at any time (seen in WebKit), so it is put back after every such update.
   const progress = (state: string, pageID?: string) => page.evaluate(async ({ state, pageID }) => {
     type Receipt = { id: string; updatedAt: number; data: { kind: string; target: { id: string } } };
     const client = (window as unknown as { __based: { client: {
       getState(): { agents: { notifications: Receipt[] } }; set(patch: object): void;
-      command(cmd: object): Promise<string>;
+      command(cmd: object): Promise<string>; subscribe(fn: () => void): () => void;
     } } }).__based.client;
     const destination = pageID ?? await client.command({ op: "createPage", title: "Ausarbeitung" });
     const { agents } = client.getState();
@@ -242,14 +243,28 @@ test("Ablage zeigt Fortschritt, prüft den Wiederholungsauftrag und öffnet beid
       runID: "example-run", pageID: destination, stage: state === "synced" ? state : "transcribed",
       status: state === "synced" ? "waiting" : state, reason: state === "failed" ? "Keine Verbindung. " + "a".repeat(200) : undefined,
     };
-    client.set({ agents: { ...agents, notifications: agents.notifications.map(n =>
-      n === item ? { ...n, updatedAt: n.updatedAt + 1, data: { ...n.data, captureIdea } } : n) } });
+    const shared = window as unknown as { receipt?: { captureIdea: object; updatedAt: number } };
+    const first = !shared.receipt;
+    shared.receipt = { captureIdea, updatedAt: Math.max(item.updatedAt, shared.receipt?.updatedAt ?? 0) + 1 };
+    const apply = () => {
+      const { agents: now } = client.getState();
+      const { captureIdea: idea, updatedAt } = shared.receipt!;
+      const at = now.notifications.find(n => n.id === item.id);
+      if (!at || (at.data as { captureIdea?: object }).captureIdea === idea) return;
+      client.set({ agents: { ...now, notifications: now.notifications.map(n => n === at ? { ...n, updatedAt, data: { ...n.data, captureIdea: idea } } : n) } });
+    };
+    apply();
+    if (first) client.subscribe(apply);
     return { receipt: item.id, original: item.data.target.id, destination };
   }, { state, pageID });
   const ids = await progress("synced");
-  await expect(row).toContainText("Synced");
-  await progress("failed", ids.destination);
-  await expect(detail).toContainText("Transcribed · Filing failed · Keine Verbindung.");
+  // Der Worker kennt diesen erfundenen Stand nicht: Meldet er sich dazwischen, ist er wieder weg und wird noch einmal gesetzt.
+  const shows = (state: string, where: Locator, words: string) => expect(async () => {
+    await progress(state, ids.destination);
+    await expect(where).toContainText(words, { timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
+  await shows("synced", row, "Synced");
+  await shows("failed", detail, "Transcribed · Filing failed · Keine Verbindung.");
   expect(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
   const retry = detail.getByRole("button", { name: "Retry filing" });
   await retry.click();

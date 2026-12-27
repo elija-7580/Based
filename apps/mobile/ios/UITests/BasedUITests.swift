@@ -45,6 +45,20 @@ final class BasedUITests: XCTestCase {
 
     private func pause(_ seconds: TimeInterval) { RunLoop.current.run(until: Date().addingTimeInterval(seconds)) }
 
+    /// One finger from here to there. A slow simulator hands over a drag in one piece now and then, and then nothing moves.
+    /// What the app got stands in NOTES ("Touch … after n moves"). A second try has to do; its picture says that one got lost.
+    private func drag(_ from: XCUICoordinate, to end: XCUICoordinate, _ name: String, velocity: XCUIGestureVelocity = .default, until done: () -> Bool) -> Bool {
+        for turn in 1...2 {
+            from.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0.1)
+            if done() { return true }
+            photo("LOST-\(name)-\(turn)")
+        }
+        return false
+    }
+    private func spot(_ x: CGFloat, _ y: CGFloat, of element: XCUIElement? = nil) -> XCUICoordinate {
+        (element ?? app).coordinate(withNormalizedOffset: CGVector(dx: x, dy: y))
+    }
+
     private func photo(_ name: String) {
         guard let folder = ProcessInfo.processInfo.environment["BASED_PHOTOS"],
               let data = XCUIScreen.main.screenshot().image.jpegData(compressionQuality: 0.82) else { return }
@@ -84,6 +98,18 @@ final class BasedUITests: XCTestCase {
         }
         return false
     }
+    /// From the darkest to the brightest point of an element, 0 to 1.
+    private func contrast(_ element: XCUIElement, in part: CGRect? = nil) -> CGFloat {
+        let shot = element.screenshot().image, scale = shot.scale
+        let whole = shot.cgImage
+        guard let image = part.map({ whole?.cropping(to: CGRect(x: $0.minX * scale, y: $0.minY * scale, width: $0.width * scale, height: $0.height * scale)) }) ?? whole else { return 0 }
+        let width = image.width, height = image.height
+        var points = [UInt8](repeating: 0, count: width * height)
+        guard let paper = CGContext(data: &points, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue) else { return 0 }
+        paper.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return CGFloat((points.max() ?? 0) - (points.min() ?? 0)) / 255
+    }
+
     private func bar(_ id: String, line: UInt = #line) { press(app.navigationBars.buttons[id].firstMatch, id, line: line) }
     private func row(_ words: String, line: UInt = #line) {
         var wanted = find(words)
@@ -296,6 +322,10 @@ final class BasedUITests: XCTestCase {
         list.swipeUp(velocity: .slow)
         pause(0.8)
         photo("02-home-scrolled")
+        // Behind the bars lies nothing, no strip and no line: beside the cards the ground is the same all the way.
+        for (name, top) in [("top", CGFloat(60)), ("bottom", app.frame.height - 130)] {
+            XCTAssertLessThan(contrast(app, in: CGRect(x: 2, y: top, width: 5, height: 110)), 0.03, "Something lies behind the bar at the \(name)")
+        }
         // A tap on the clock leads to the top, like in every app of iOS.
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 60, dy: 20)).tap()
         pause(1)
@@ -310,10 +340,7 @@ final class BasedUITests: XCTestCase {
         app.navigationBars.firstMatch.swipeLeft()
         pause(1.2)
         XCTAssertTrue(capsule("Inbox").isSelected, "The swipe over the capsules did not lead to the inbox")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.995, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        pause(1.2)
-        XCTAssertTrue(capsule("Tasks").isSelected, "The swipe from the edge did not lead to the next place")
+        XCTAssertTrue(drag(spot(0.995, 0.5), to: spot(0.2, 0.5), "beside") { capsule("Tasks").wait(for: \.isSelected, toEqual: true, timeout: 5) }, "The swipe from the edge did not lead to the next place")
         tab("Home")
         press(app.buttons["native-places"].firstMatch, "the sign of the workspace")
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5), "The other places are missing")
@@ -330,9 +357,7 @@ final class BasedUITests: XCTestCase {
         let read = find("Book the studio for 14 January")
         if read.waitForExistence(timeout: 5) {
             // Held halfway the actions stay open, a full swipe would finish the row.
-            read.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-                .press(forDuration: 0.05, thenDragTo: read.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-            XCTAssertTrue(app.buttons["Hide"].waitForExistence(timeout: 3), "The swipe shows no action")
+            XCTAssertTrue(drag(spot(0.9, 0.5, of: read), to: spot(0.55, 0.5, of: read), "inbox", velocity: .slow) { app.buttons["Hide"].waitForExistence(timeout: 3) }, "The swipe shows no action")
             photo("04b-inbox-swipe")
             press(app.buttons["Hide"].firstMatch, "Hide")
             photo("04c-inbox-done")
@@ -358,9 +383,7 @@ final class BasedUITests: XCTestCase {
         pause(1.5)
         photo("07-database")
         // From the edge, back to Home, which lies below.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(top.waitForExistence(timeout: 8), "The swipe from the edge did not lead home")
+        XCTAssertTrue(drag(spot(0.005, 0.5), to: spot(0.85, 0.5), "home") { top.waitForExistence(timeout: 8) }, "The swipe from the edge did not lead home")
         pause(1.2)
         photo("07b-home-after-swipe")
         press(scroll(to: "Library"), "Library")
@@ -378,9 +401,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.buttons["native-Page comments"].waitForExistence(timeout: 15), "The page did not open")
         photo("08-page")
         // From the edge, held halfway: the page follows the finger and Home lies below.
-        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-        edge.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(app.navigationBars.buttons["native-back"].waitForNonExistence(timeout: 8), "The swipe from the edge did not go back")
+        XCTAssertTrue(drag(spot(0.01, 0.5), to: spot(0.85, 0.5), "page") { app.navigationBars.buttons["native-back"].waitForNonExistence(timeout: 8) }, "The swipe from the edge did not go back")
         photo("08b-swiped-back")
         // From a page of the workspace to a screen of SwiftUI and back: once an endless layout ended the app here.
         row("Launch plan")
@@ -688,6 +709,14 @@ final class BasedUITests: XCTestCase {
         let title = any("form-title")
         XCTAssertTrue(title.waitForExistence(timeout: 8), "No form")
         photo("52-event-form")
+        // From light to dark and back while the form is open: its title stays to be read.
+        let look = XCUIDevice.shared.appearance, name = app.navigationBars.staticTexts["Edit event"].firstMatch
+        for turn in [look == .dark ? .light : .dark, look] as [XCUIDevice.Appearance] {
+            XCUIDevice.shared.appearance = turn
+            pause(1.5)
+            photo("52-event-form-\(turn == .dark ? "dark" : "light")")
+            XCTAssertGreaterThan(contrast(name), 0.5, "The title of the form kept its old colour")
+        }
         press(title, "the title")
         title.typeText(" with Ana")
         photo("52b-event-writing")
@@ -790,15 +819,7 @@ final class BasedUITests: XCTestCase {
         pause(0.8)
         photo("60-mail")
         let letter = named("Contract draft v3")
-        // This is the first swipe after a cold start, and a slow simulator hands it over in one piece now and then (27.12.2026).
-        // A second one has to do. The picture says that the first got lost.
-        for turn in 1...2 {
-            letter.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-                .press(forDuration: 0.05, thenDragTo: letter.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
-            if app.buttons["Archive"].waitForExistence(timeout: 3) { break }
-            photo("60a-mail-swipe-lost-\(turn)")
-        }
-        XCTAssertTrue(app.buttons["Archive"].exists, "The swipe shows no action")
+        XCTAssertTrue(drag(spot(0.9, 0.5, of: letter), to: spot(0.55, 0.5, of: letter), "mail", velocity: .slow) { app.buttons["Archive"].waitForExistence(timeout: 3) }, "The swipe shows no action")
         photo("60b-mail-swipe")
         press(app.buttons["Archive"].firstMatch, "Archive")
         XCTAssertTrue(letter.waitForNonExistence(timeout: 5), "The archived mail stays")
@@ -837,9 +858,7 @@ final class BasedUITests: XCTestCase {
         pause(1)
         photo("63-newsletter")
         // From the edge, over a mail that is a web view of its own.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)), withVelocity: .default, thenHoldForDuration: 0.1)
-        XCTAssertTrue(any("message-head").waitForNonExistence(timeout: 8), "The swipe from the edge did not leave the mail")
+        XCTAssertTrue(drag(spot(0.01, 0.5), to: spot(0.85, 0.5), "letter") { any("message-head").waitForNonExistence(timeout: 8) }, "The swipe from the edge did not leave the mail")
         // The list is where it was left: its head may have scrolled away, the mail just read is in sight.
         XCTAssertTrue(named("The Weekly Brief").waitForExistence(timeout: 5) && named("The Weekly Brief").isHittable, "The swipe from the edge did not lead back to the same place")
         pause(0.8)
@@ -1190,6 +1209,21 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(named("Draw the new icons").isHittable, "The names went away with the columns")
         photo("82b-table-beside")
 
+        // Dragged into another group, the cell says the new one as well, not only the heading above it.
+        show("Teams")
+        press(any("list-options"), "the options")
+        press(app.buttons["Show as table"].firstMatch, "Show as table")
+        let poster = named("Poster for the launch"), code = named("Faster first start"), group = app.buttons["Team, Poster for the launch"].firstMatch
+        XCTAssertTrue(poster.waitForExistence(timeout: 8) && code.waitForExistence(timeout: 5), "The table has no groups")
+        XCTAssertEqual(group.value as? String, "Design")
+        let middle = CGVector(dx: 0.5, dy: 0.5)
+        poster.coordinate(withNormalizedOffset: middle).press(forDuration: 1, thenDragTo: code.coordinate(withNormalizedOffset: middle), withVelocity: .slow, thenHoldForDuration: 0.6)
+        for _ in 0..<10 where group.value as? String != "Code" { pause(0.5) }
+        XCTAssertGreaterThan(poster.frame.midY, named("Draw the new icons").frame.midY, "The row did not move")
+        photo("82c-table-moved")
+        XCTAssertEqual(group.value as? String, "Code", "The cell still says the group it came from")
+        show("Sheet")
+
         press(named("#131"), "the issue")
         XCTAssertTrue(any("field-Status").waitForExistence(timeout: 15), "The row with an issue is not a page of iOS")
         let page = app.textViews["page-text"].firstMatch, issue = any("github-issue")
@@ -1219,8 +1253,7 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Undo"].firstMatch, "Undo")
         XCTAssertTrue(app.buttons["Complete Order the paper samples"].waitForExistence(timeout: 5), "Undo did nothing")
         let task = find("Pick a cover for January")
-        task.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: task.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)), withVelocity: .slow, thenHoldForDuration: 0.1)
+        XCTAssertTrue(drag(spot(0.15, 0.5, of: task), to: spot(0.5, 0.5, of: task), "task", velocity: .slow) { app.buttons["Due"].waitForExistence(timeout: 3) }, "The swipe shows no action")
         press(app.buttons["Due"].firstMatch, "Due")
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Tomorrow")).firstMatch.waitForExistence(timeout: 5), "No sheet for the day")
         photo("06d-task-day")
@@ -1435,7 +1468,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["This question is required"].exists, "The second tap was sent too")
         _ = scroll(to: "Submit")
         // The six shops of the example and this one.
-        XCTAssertTrue(app.staticTexts["7 responses"].waitForExistence(timeout: 5), "Two taps did not make exactly one entry")
+        XCTAssertTrue(app.staticTexts["7 pages in this database"].waitForExistence(timeout: 5), "Two taps did not make exactly one entry")
         press(any("form-submit"), "Submit")
         XCTAssertTrue(app.staticTexts["This question is required"].waitForExistence(timeout: 5), "The button is dead after the first response")
     }
@@ -1852,9 +1885,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.textFields["start-field-email"].firstMatch.waitForExistence(timeout: 5), "No field for the email")
         photo("91c-start-account")
         // Back with the finger from the edge.
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.3))
-            .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.3)))
-        XCTAssertTrue(begin.waitForExistence(timeout: 8), "The edge does not lead back")
+        XCTAssertTrue(drag(spot(0.01, 0.3), to: spot(0.9, 0.3), "start") { begin.waitForExistence(timeout: 8) }, "The edge does not lead back")
         pause(1)
 
         press(begin, "Start on this device")
@@ -1862,9 +1893,7 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(tour.waitForExistence(timeout: 30), "The tour is not drawn by SwiftUI")
         pause(1)
         photo("92-start-tour")
-        let left = { self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.55)).press(forDuration: 0.05, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.55))) }
-        left()
-        XCTAssertTrue(app.descendants(matching: .any)["Your data stays on this device"].firstMatch.waitForExistence(timeout: 5), "The finger does not lead on")
+        XCTAssertTrue(drag(spot(0.85, 0.55), to: spot(0.1, 0.55), "tour") { app.descendants(matching: .any)["Your data stays on this device"].firstMatch.waitForExistence(timeout: 5) }, "The finger does not lead on")
         pause(1)
         photo("92b-start-tour-data")
         press(app.buttons["start-back"].firstMatch, "Back")
@@ -2046,6 +2075,22 @@ final class BasedUITests: XCTestCase {
             press(stop, "Stop")
             XCTAssertTrue(any("native-recording-action").waitForNonExistence(timeout: 15), "The recording does not end, or was not saved")
             photo("123b-note-kept")
+            // What was recorded can be heard on its page. WebKit once refused it, because nobody told it what kind of sound it is.
+            tab("Inbox")
+            let voice = named("Voice note")
+            if voice.waitForExistence(timeout: 10) {
+                press(voice, "the voice note")
+                let page = named("Open page")
+                if page.waitForExistence(timeout: 5) { press(page, "Open page") }
+                let play = app.buttons["Play recording"].firstMatch
+                XCTAssertTrue(play.waitForExistence(timeout: 15), "The voice note has no recording to play")
+                press(play, "Play recording")
+                pause(1)
+                photo("123c-note-playing")
+                let wrong = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "play the recording")).firstMatch
+                XCTAssertFalse(wrong.exists, "The voice note can't be played: \(wrong.exists ? wrong.label : "")")
+                XCTAssertTrue(play.waitForExistence(timeout: 20), "After its end the recording can't be played again")
+            }
         }
     }
 

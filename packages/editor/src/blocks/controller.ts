@@ -19,16 +19,17 @@ export type TextDelta = readonly { insert?: unknown; delete?: number | undefined
 
 /** Eine Stelle im Text nach der Änderung `delta`. `stay`: genau an der Stelle Eingefügtes schiebt nicht mit. */
 export function shiftOffset(pos: number, delta: TextDelta, stay = false): number {
-  let at = 0, out = pos;
+  // `at` zählt im alten Text, wie `pos`; `gap` ist der Anfang der laufenden Löschung: Dort steht auch, was sie ersetzt.
+  let at = 0, gap = 0, out = pos;
   for (const op of delta) {
-    if (op.retain !== undefined) at += op.retain;
+    if (op.retain !== undefined) gap = at += op.retain;
     else if (typeof op.insert === "string") {
-      if (stay ? at < pos : at <= pos) out += op.insert.length;
-      at += op.insert.length;
+      if (stay ? gap < pos : gap <= pos) out += op.insert.length;
     } else if (op.delete !== undefined) {
       if (at < pos) out -= Math.min(op.delete, pos - at);
+      at += op.delete;
     }
-    if (at > out) break;
+    if (gap > pos) break;
   }
   return Math.max(0, out);
 }
@@ -88,6 +89,8 @@ export class EditorController {
   stored: { id: string; at: number; marks: Record<string, unknown> | null } | undefined;
   /** Block mit laufender IME-Komposition (dessen DOM wird nicht neu geschrieben). */
   composing: string | undefined;
+  /** Was die laufende Komposition ersetzt, im Text des Modells; wandert mit fremden Änderungen mit. */
+  composeStart: Caret | undefined;
   private readonly editables = new Map<string, HTMLElement>();
   private readonly listeners = new Set<Listener>();
   private version = 0;
@@ -169,6 +172,13 @@ export class EditorController {
    * darin, wird sie mitverschoben und nach dem Neuzeichnen wieder gesetzt. Zurück kommt, wo sie davor stand.
    */
   shiftCaret(id: string, delta: TextDelta, stay = false): Caret | undefined {
+    const start = this.composeStart;
+    if (start && this.composing === id) {
+      // Das Feld zeigt noch den alten Text samt Entwurf der Eingabemethode: nur die gemerkte Stelle rückt mit.
+      const from = shiftOffset(start.from, delta, stay && start.from === start.to);
+      this.composeStart = { id, from, to: start.from === start.to ? from : Math.max(from, shiftOffset(start.to, delta, true)) };
+      return undefined;
+    }
     const el = this.editables.get(id);
     const focused = el && el.ownerDocument.activeElement === el;
     const c = focused ? this.readCaret(id) : this.caret?.id === id ? this.caret : undefined;

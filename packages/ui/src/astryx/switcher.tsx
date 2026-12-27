@@ -2,6 +2,8 @@
 // (Pages · Graph · Meetings; Summary · Notes · Transcript; Ansichten einer Datenbank). Schiene `surface-raised`,
 // Pille, Höhe `md`, aktives Segment `bg` + `shadow-control` – Aussehen aus dem Theme. Mehr als fünf Einträge: Menü.
 import { SegmentedControl, SegmentedControlItem } from "@astryxdesign/core/SegmentedControl";
+/** Wischgeste des Umschalters, für apps/web/src/shell/touchRule.ts. */
+export { createPanGesture } from "@astryxdesign/core";
 import type { ReactNode } from "react";
 
 export interface BasedSwitcherItem {

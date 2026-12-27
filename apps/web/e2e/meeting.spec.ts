@@ -285,10 +285,10 @@ test("Feedback 17. 11.: ohne Transkription aufnehmen, später einrichten → „
   await expect(block(page)).toHaveAttribute("data-status", "done", { timeout: 15_000 });
   // 23. 11.: ohne Transkript gab es keinen Weg, die Aufnahme anzuhören – „Play recording“ spielt sie von vorn.
   await block(page).getByRole("button", { name: "Play recording" }).click();
-  await expect(page.getByTestId("meeting-playback")).toContainText(/Playing|Paused/);
+  await expect(page.getByTestId("meeting-playback")).toContainText("Playing");
   await expect(page.getByTestId("meeting-playback").locator(".bx-meet-error")).toHaveCount(0);
-  await block(page).getByRole("button", { name: "Stop playback" }).click();
-  await expect(page.getByTestId("meeting-playback")).toHaveCount(0);
+  // Am Ende steht von selbst wieder „Play recording“ da, nicht „Stop“ (F113).
+  await expect(page.getByTestId("meeting-playback")).toHaveCount(0, { timeout: 15_000 });
   await expect(block(page).getByRole("button", { name: "Play recording" })).toBeVisible();
   await block(page).getByRole("tab", { name: "Transcript" }).click();
   await expect(page.getByTestId("meeting-transcript-empty")).toContainText("Set it up in Settings → Meeting notes");
@@ -619,7 +619,7 @@ test("Mitschnitt mit Mikrofon und Systemton: alle Spuren kommen nach dem Start i
   await reset();
   await block(page).getByRole("button", { name: "Play recording" }).click();
   await expect.poll(starts, { timeout: 10_000 }).toEqual([0, 0, 0]);
-  await expect(block(page).getByTestId("meeting-playback")).toContainText("Paused", { timeout: 10_000 });
+  await expect(block(page).getByTestId("meeting-playback")).toHaveCount(0, { timeout: 10_000 });
   const meetingID = await page.evaluate(async (pageID) => {
     type Client = { openPage(id: string): Promise<{ store: { descendants(id: string): string[]; blocks: { get(id: string): { type: string } | undefined } } }> };
     const { store } = await (globalThis as unknown as { __based: { client: Client } }).__based.client.openPage(pageID);

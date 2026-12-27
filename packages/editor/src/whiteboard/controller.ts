@@ -481,6 +481,25 @@ export class BoardController {
     if (this.selection.size || this.focused) this.select([]);
   }
 
+  /** „Find in page“: Objekte mit `query` in ihrem Text, in Leserichtung (Astra, 27.12.2026, M214). */
+  find(query: string, titles?: ReadonlyMap<string, string>): string[] {
+    const q = query.toLowerCase();
+    if (!q) return [];
+    return readingOrder(this.session.objects).filter((id) => {
+      const o = this.session.get(id)!;
+      const text = o.kind === "connector" ? o.label : o.kind === "page" ? (titles?.get(o.ref ?? "") ?? o.text) : o.kind === "image" || o.kind === "file" ? String(o.style?.name ?? "") : o.text;
+      return !!text?.toLowerCase().includes(q);
+    });
+  }
+  /** Treffer der Suche zeigen und markieren; der Fokus bleibt im Suchfeld. */
+  showFound(id: string) {
+    const o = this.session.get(id);
+    if (!o) return;
+    this.select([id], { quiet: true });
+    const r = objectBounds(o, this.session.byID);
+    if (r) this.reveal(r);
+  }
+
   /** Tab / ⇧Tab: nächstes Objekt in Leserichtung. */
   focusNext(dir: 1 | -1): boolean {
     const order = readingOrder(this.session.objects);

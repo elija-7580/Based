@@ -224,6 +224,8 @@ export interface PageRecords {
   records: WireRecord[];
   /** BSD-30: Der Worker führt Properties als eigene Records; die Replik muss es dann auch. */
   propertyRecords?: boolean;
+  /** Die Zeilen kommen ohne ihren Inhalt (`rowContents` holt ihn). */
+  flat?: boolean;
 }
 
 /** Eine Seite für Erwähnungen, das @-Menü und Backlinks (Titel, Icon, Papierkorb). */
@@ -316,7 +318,10 @@ export type Request =
   | { type: "command"; command: Command }
   | { type: "search"; query: string; limit?: number; filters?: SearchFilters; sort?: SearchSort }
   | { type: "warmSearch" }
-  | { type: "openPage"; pageID: string }
+  /** `flat`: Zeilen einer Datenbankseite ohne ihren Inhalt (Antwort: `PageRecords.flat`). Ein älterer Store-Tab überliest es und schickt alles. */
+  | { type: "openPage"; pageID: string; flat?: boolean }
+  /** Alles in diesen Zeilen, für eine Replik, die sie ohne Inhalt führt (Antwort: WireRecord[]). */
+  | { type: "rowContents"; pageID: string; ids: string[] }
   | { type: "closePage"; pageID: string }
   /** Änderungen aus einer Seiten-Replik (Editor) übernehmen. */
   | { type: "applyLocal"; pageID: string; expected?: WireRecord[]; upserts: WireRecord[]; deletions: RecordKeyString[]; derived?: boolean; /** Blöcke, deren Text dieses Fenster selbst über Echtzeit-Text schickt */ live?: string[]; /** Dabei übernommene Änderungen aus `apartTake` */ apart?: number[]; /** BSD-416: nur übernehmen, was neuer ist (Nachholen aus dem Journal) */ lww?: boolean; /** Nur mit `lww`: wann `deletions` gelöscht wurden (Date.now()). Ohne Angabe bleiben sie liegen. */ at?: number }

@@ -51,6 +51,12 @@ test("Einstellungen: Seiten als Zeilen, eine Auswahl gilt sofort @smoke", async 
   await expect.poll(async () => (await item(page, "Calm mode")).on).toBe(true);
 });
 
+test("Design kit heißt auch in der Leiste so, nicht Settings (F130)", async ({ page }) => {
+  await go(page, "prefs-kit");
+  await expect.poll(async () => (await panel(page))?.title).toBe("Design kit");
+  expect(((await bars(page)) as { title?: string } | undefined)?.title).toBe("Design kit");
+});
+
 test("Die Suche in den Einstellungen findet, was man tippt", async ({ page }) => {
   await go(page, "settings");
   await item(page, "Appearance");

@@ -41,6 +41,15 @@ export interface BoardViewProps {
   notify?: (text: string) => void;
   /** Board mitten in einer Seite (Elija 18.11.): gesperrter Ausschnitt und Zugriff auf die Kamera zum Sperren. */
   embed?: BoardEmbed | undefined;
+  /** Die Suche „Find in page“ der App: das Board zeichnet seinen Text auf eine Fläche, im DOM steht er nicht. */
+  bindFind?: ((find: BoardFind | undefined) => void) | undefined;
+}
+
+export interface BoardFind {
+  /** Kennungen der Objekte mit `query`, in Leserichtung. */
+  find(query: string): string[];
+  show(id: string): void;
+  subscribe(fn: () => void): () => void;
 }
 
 export interface BoardEmbed {
@@ -185,7 +194,7 @@ const modKey = (key: string) => (isApple() ? `⌘${key}` : `Ctrl+${key}`);
 /** Safari meldet Pinch als eigene Gesten-Ereignisse (kein Strg+Rad). */
 interface GestureEvent extends UIEvent { scale: number; clientX: number; clientY: number }
 
-export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, keepOpen, notify, embed }: BoardViewProps) {
+export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, keepOpen, notify, embed, bindFind }: BoardViewProps) {
   const embedCamera = useRef(embed?.camera);
   embedCamera.current = embed?.camera;
   const openPage = useRef(onOpenPage);
@@ -220,6 +229,12 @@ export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl,
   const frozen = embed?.frozen === true;
   const lockedAt = embed?.camera;
   useEffect(() => { if (ctl && frozen && lockedAt) ctl.showCamera(lockedAt); }, [ctl, frozen, lockedAt?.x, lockedAt?.y, lockedAt?.zoom]);
+  useEffect(() => {
+    if (!ctl || !bindFind) return;
+    // Nur Änderungen am Inhalt, nicht jede Bewegung der Kamera
+    bindFind({ find: (q) => ctl.find(q, host.current.titles), show: (id) => ctl.showFound(id), subscribe: (fn) => ctl.session.subscribe(fn) });
+    return () => bindFind(undefined);
+  }, [ctl, bindFind]);
   const bind = embed?.bindCamera;
   useEffect(() => {
     if (!ctl || !bind) return;
@@ -820,7 +835,7 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
           onPointerMove={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) jump(e); }}>
           <canvas ref={minimap} className="wb-minimap-canvas" role="img" aria-label="Minimap of the board" />
         </div>
-        <div className="wb-pill wb-zoom" role="group" aria-label="Zoom">
+        <div className="wb-pill wb-zoom" data-slides={slideCount > 0 ? "" : undefined} role="group" aria-label="Zoom">
           <BasedIconButton label="Zoom out" tooltip={`Zoom out (${modKey("−")})`} icon={<BlockIcon name="boardZoomOut" />} testID="board-zoom-out" onClick={() => act(() => ctl.zoomOut())} />
           <span className="wb-zoom-label" data-testid="board-zoom">{zoomLabel(ctl.camera.zoom)}</span>
           <BasedIconButton label="Zoom in" tooltip={`Zoom in (${modKey("+")})`} icon={<BlockIcon name="boardZoomIn" />} testID="board-zoom-in" onClick={() => act(() => ctl.zoomIn())} />
