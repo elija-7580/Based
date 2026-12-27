@@ -1,0 +1,15 @@
+2026-12-27 12:30:28.444 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 42,824 on UIButton native-search
+2026-12-27 12:30:28.481 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch ended at 42,824 on UIButton native-search
+2026-12-27 12:30:40.125 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 201,247 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 12:30:40.173 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch ended at 201,247 on CellHostingView<ModifiedContent<_ViewList_View, CollectionViewCellModifier>>
+2026-12-27 12:30:49.965 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 149,756 on PlatformGroupContainer
+2026-12-27 12:30:53.993 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 387,696 on PlatformGroupContainer
+2026-12-27 12:30:57.231 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 80,235 on UIView
+2026-12-27 12:30:57.774 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch ended at 301,277 on UIView
+2026-12-27 12:31:01.743 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 38,138 on _UIHostingView<BoardScreen>
+2026-12-27 12:31:04.984 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 82,138 on _UIHostingView<BoardScreen>
+2026-12-27 12:31:07.916 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 197,492 on nothing
+2026-12-27 12:31:16.069 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 318,138 on _UIHostingView<BoardScreen>
+2026-12-27 12:31:19.651 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 42,756 on PlatformGroupContainer
+2026-12-27 12:31:24.677 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch began at 117,428 on UIView
+2026-12-27 12:31:24.757 F  Based[14619:4a771] [com.friedrich-ulrich.based.next:touch] Touch ended at 117,428 on UIView
