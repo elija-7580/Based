@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
-import { DRAFT_PREFIX, keepOnDevice } from "./draftsOnDevice.js";
+import { DRAFT_PREFIX, keepInTab, keepOnDevice, noRoom } from "./draftsOnDevice.js";
 import { isGuest } from "./guest.js";
 
 // Per tab. Never put a guest's prompts in the owner's session or sync unsent text.
@@ -10,16 +10,13 @@ export function composerDraft(scope: string | undefined, { tabOnly = false }: { 
   const key = DRAFT_PREFIX + scope;
   const enabled = !!scope && !isGuest();
   function read() {
-    try { return enabled ? sessionStorage.getItem(key) ?? "" : ""; }
+    try { return enabled ? noRoom.get(scope) ?? sessionStorage.getItem(key) ?? "" : ""; }
     catch { return ""; }
   }
   function write(text: string) {
     if (!enabled) return;
-    try {
-      if (text) sessionStorage.setItem(key, text);
-      else sessionStorage.removeItem(key);
-    } catch { /* The live field still works in private mode. */ }
-    if (!tabOnly) keepOnDevice(scope, text);
+    const inTab = keepInTab(scope, text); // The live field still works in private mode.
+    if (!tabOnly) keepOnDevice(scope, text, inTab);
   }
   function acknowledge(sent: string) {
     if (read() === sent) write("");

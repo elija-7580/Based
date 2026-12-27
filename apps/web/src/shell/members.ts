@@ -85,14 +85,19 @@ const leaving = new Set<string>();
  * vor der Antwort aufs Abmelden – das ist dann kein entzogener Zugang.
  */
 export const signedOutHere = (token: string): boolean => leaving.has(token);
+const signedOut = new Set<string>();
+/** Hat sich die Person hier selbst abgemeldet? Was dabei verloren geht, stand schon in der Rückfrage (MemberAccount.tsx). */
+export const agreedToSignOut = (token: string): boolean => signedOut.has(token);
 /** Abmelden am Server. Kennt er die Anmeldung schon nicht mehr (401), ist das Ziel erreicht. */
 export async function signOutMember(server: SyncConfig): Promise<void> {
   leaving.add(server.token);
+  signedOut.add(server.token);
   try {
     const r = await call(server.url, "/members/v1/me/logout", { token: server.token, body: {} });
     if (!r.ok && r.status !== 401) throw await failure(r, "Could not sign out.");
   } catch (e) {
     leaving.delete(server.token);
+    signedOut.delete(server.token);
     throw e;
   }
 }

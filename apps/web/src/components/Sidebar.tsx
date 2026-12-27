@@ -838,7 +838,7 @@ export function Sidebar({ split, client, state, route, homePage, onHome: goHome,
       ) : null}
       {/* Mitglied mit eigenem Konto (24.12.2026): Passwort, zweiter Faktor, abmelden. Gäste über einen Link sehen nichts davon.
           Eigene Zeile: neben „Open Based“ kürzten sich beide gegenseitig. */}
-      {memberServer ? <div><MemberAccount server={memberServer} onSignedOut={() => leaveGuest()} /></div> : null}
+      {memberServer ? <div><MemberAccount server={memberServer} unsent={() => (client.getState().status.unsent ? client.unsentText() : undefined)} onSignedOut={() => leaveGuest()} /></div> : null}
       {onImportStatus && !guest ? <HybridImportPill onOpen={onImportStatus} /> : null}
       <div className="sidebar-foot">
         <div className="synced-row">{syncStatus}{syncCard}</div>

@@ -53,3 +53,55 @@ it("keeps nothing of a closed or unchanged cell, and leaves an open one to the t
   expect(openCells(true)).toEqual([]);
   expect(openCells(false)).toEqual([]);
 });
+
+/** Wie im Store-Client: ein Zustand, der sich ändert, und eine Runde auf Verlangen. */
+function withServer(s: ReturnType<typeof setup>, state: string) {
+  const heard = new Set<() => void>(), status = { state };
+  const set = (next: string) => { status.state = next; for (const f of [...heard]) f(); };
+  const syncNow = vi.fn(async () => true);
+  Object.assign(s.client, { getState: () => ({ status }), subscribe: (f: () => void) => { heard.add(f); return () => heard.delete(f); }, syncNow });
+  return { set, syncNow };
+}
+
+it("with a server, waits for the first sync: a newer value from another device stays", async () => {
+  vi.useFakeTimers();
+  try {
+    const s = setup(), server = withServer(s, "offline");
+    setValue(s.store, s.row, "a", pv("text", "price 100"));
+    cellDrafts.keep(s.row, "a", "price 100", "price 100 plus tax");
+    const done = restoreCells(s.client, openCells(false), true);
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(s.value()).toBe("price 100");
+    expect(s.showNotice.mock.calls).toEqual([["“price 100 plus tax” isn’t in its table cell yet. Based adds it after the next sync."]]);
+    setValue(s.store, s.row, "a", pv("text", "price 250"));
+    server.set("synced");
+    vi.useRealTimers();
+    await done;
+    expect([s.value(), s.command.mock.calls.length]).toEqual(["price 250", 1]);
+  } finally { vi.useRealTimers(); }
+});
+
+it("a sync from before this start does not count", async () => {
+  const s = setup(), server = withServer(s, "synced");
+  server.syncNow.mockImplementation(async () => { server.set("offline"); return true; });
+  cellDrafts.keep(s.row, "a", "", "typed");
+  const done = restoreCells(s.client, openCells(false), true);
+  await new Promise((r) => setTimeout(r, 20));
+  expect(s.value()).toBeUndefined();
+  server.set("synced");
+  await done;
+  expect([s.value(), openCells(false)]).toEqual(["typed", []]);
+});
+
+it("while it waits, opening the same cell does not take the text away, also not over two starts", async () => {
+  const s = setup();
+  cellDrafts.keep(s.row, "a", "", "first");
+  openCells(false, 1);
+  cellDrafts.keep(s.row, "a", "", "second"); cellDrafts.drop(s.row, "a");
+  cellDrafts.keep(s.row, "a", "", "third");
+  const left = openCells(false, 2);
+  expect(left).toHaveLength(2);
+  await restoreCells(s.client, left);
+  expect(s.value()).toBe("first");
+  expect(s.command.mock.calls.map((c) => (c as unknown as [{ text: string }])[0].text)).toEqual(["third"]);
+});

@@ -27,6 +27,8 @@ export const TEXTS = "texts";
 export const textDocName = (rootID: string) => `text:${rootID}`;
 /** Origin für Änderungen aus dem Store (Server: Records → Y; Gerät: eigene Befehle → Y). */
 export const TEXT_STORE_ORIGIN = { source: "based-text-store" } as const;
+/** Origin für Änderungen aus einem anderen Fenster dieses Geräts (Gerät; `CollabBinder`). */
+export const WINDOW_ORIGIN = { source: "based-window" } as const;
 
 const MARK_KEYS = ["b", "i", "u", "s", "c", "color", "link"] as const;
 type Attrs = Record<string, unknown>;
@@ -285,7 +287,7 @@ export class TextSession {
       if (opts.role === "device") {
         this.guarded(() => {
           this.materialize([...changed]);
-          this.received(changed);
+          this.received(changed, tx.origin === WINDOW_ORIGIN);
         });
       }
       else this.schedule(changed);
@@ -479,13 +481,13 @@ export class TextSession {
     this.recent.set(id, all.slice(-mostTexts(all.at(-1)?.text)));
   }
 
-  /** Kam etwas vom Server und ist hier nichts unbestätigt, hat er genau diesen Text. */
-  private received(ids: Iterable<string>) {
+  /** Kam etwas vom Server und ist hier nichts unbestätigt, hat er genau diesen Text. Aus einem anderen Fenster (`local`): nicht. */
+  private received(ids: Iterable<string>, local: boolean) {
     const same: LiveText[] = [];
     for (const id of ids) {
       const yt = this.texts.get(id);
       if (!yt || this.unbound.has(id)) continue;
-      if (this.unconfirmed.has(id)) this.sent(id, richTextOf(yt));
+      if (local || this.unconfirmed.has(id)) this.sent(id, richTextOf(yt));
       else {
         same.push([id, richTextOf(yt)]);
         this.keep(id, [richTextOf(yt)]);

@@ -37,9 +37,8 @@ const addDays = (day: string, n: number) => new Date(utc(day) + n * 86_400_000).
 /** Datum um ganze Tage verschieben; die Uhrzeit bleibt (in der Zeitzone dieses Geräts), ein Bereich behält seine Länge. */
 function shiftDate(v: DateLike, days: number): DateLike | undefined {
   const move = (sec: number, day: string | undefined) => {
-    const from = v.includeTime ? localDay(sec) : day ?? localDay(sec);
-    const to = addDays(from, days), base = calendarDayStart(to), fromStart = calendarDayStart(from);
-    return base === undefined || fromStart === undefined ? undefined : { sec: base + (v.includeTime ? sec - fromStart : 0), day: to };
+    const to = addDays(day ?? localDay(sec), days), start = v.includeTime ? values.addCalendar(sec, "day", days) : calendarDayStart(to);
+    return start === undefined ? undefined : { sec: start, day: to };
   };
   const a = move(v.start, v.day);
   if (!a) return undefined;

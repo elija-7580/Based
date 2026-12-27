@@ -2,7 +2,7 @@
 // Fehlermeldungen wörtlich wie in Swift. Verifiziert über fixtures/formulas/*.json (BSD-172).
 import { graphemes } from "../graphemes.js";
 import {
-  addCalendar, asList, bool, compareValues, date, describe, EMPTY, formatMoment, fromJSDate, isEmptyValue,
+  addCalendar, asList, bool, compareValues, date, daysBetween, describe, EMPTY, formatMoment, fromJSDate, isEmptyValue,
   isoWeek, list, monthsBetween, num, parseDate, parseSwiftDouble, plainNumber, sameValue, startOfDay, str, toJSDate,
   truthy, typeName, unixMillis, type CalendarUnit, type DateValue, type FormulaRun, type Value,
 } from "./value.js";
@@ -842,8 +842,9 @@ class Evaluator {
       case "dateBetween": {
         const a = d(0).start, b = d(1).start;
         const [unit, factor] = unitOf(s(2));
-        if (unit === "second" || unit === "minute" || unit === "hour" || unit === "day") {
-          const per = { second: 1, minute: 60, hour: 3600, day: 86400 }[unit] * factor;
+        if (unit === "day") return num(Math.trunc(daysBetween(b, a, d(0).includeTime || d(1).includeTime) / factor) || 0);
+        if (unit === "second" || unit === "minute" || unit === "hour") {
+          const per = { second: 1, minute: 60, hour: 3600 }[unit] * factor;
           return num(Math.trunc((a - b) / per) || 0);
         }
         if (unit === "year") return num(Math.trunc(Math.trunc(monthsBetween(b, a) / 12) / factor) || 0);
