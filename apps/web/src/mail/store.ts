@@ -9,12 +9,12 @@
 import { offerUndo, type UndoOptions } from "../shell/pageUndo.js";
 import type { Assignee, ToolHost } from "@based/brain";
 import { deliveryDate, deliveryDraft, type DeliveryChoice } from "./delivery.js";
-import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, parseAddressList, replyDraft, type MailAccount, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
+import { type DeliveryTiming, formatAddress, httpMailApi, invalidAddresses, mailAttachmentPath, mailSourcePath, mailToolHost, MailError, parseAddressList, replyDraft, type MailAccount, type MailMoved, type MailFlagColor, type MailInvite, type MailInviteAnswer, type MailAccountInput, type MailAccountPatch, type MailAddress, type MailApi, type MailEvent, type MailFolder, type MailMarkChange, type MailMessage, type MailReminderEvent, savedIDOf, savedView, type MailSavedInput, type MailSavedSearch, type MailSender, type MailSenderPatch, type MailSendInput, type MailThread, type MailThreadQuery, type MailThreadSummary, type DeliveryEntry } from "@based/brain/mail";
 import { reopenRich } from "./richText.js";
 import { whenText, type ReminderChoice } from "./remind.js";
 import { imageDataUrl, recipientLine, remoteImageUrls } from "./body.js";
 import { attachFiles, attachmentProblem } from "./attachments.js";
-import { deviceDrafts, draftScope, DraftsSessionOnly, type DraftKeeper, type KeptDraft } from "./draftKeeper.js";
+import { deviceDrafts, draftScope, DraftsSessionOnly, type DraftKeeper, type KeptDraft, type SendOrder } from "./draftKeeper.js";
 import { localServer } from "../desktop/localServer.js";
 import { syncConfig } from "../shell/storage.js";
 
@@ -163,6 +163,8 @@ const BACKOFF_MS = [1000, 2000, 5000, 15_000, 30_000, 60_000];
 const WAIT_SECONDS = 25;
 /** Wie lange es dauert, bis ein Entwurf noch einmal geschrieben wird, der nicht auf das Gerät kam. */
 const KEEP_AGAIN_MS = [2000, 10_000, 60_000];
+/** So lange wartet das Senden höchstens darauf, dass die Kennung des Auftrags auf dem Gerät steht. */
+const KEEP_ORDER_MS = 1000;
 
 type TestHook = { __based?: { mailApi?: MailApi; mailDownload?: (messageId: string, attachmentId: string) => Promise<Blob> } };
 type Server = { url: string; token: string };
@@ -226,6 +228,8 @@ interface MailMark { id: string; seen?: MailSeen }
 const sameMail = (a: MailSeen, b: MailSeen) => a.date === b.date && a.subject === b.subject && a.from.toLowerCase() === b.from.toLowerCase();
 /** Ein Verschieben: welche Nachrichten es waren (mit ihren jetzigen Kennungen) und ob sie gerade am Ziel liegen. */
 interface MovedMail { readonly t: MailThreadSummary; readonly to: string; readonly origin: string; mail: MailMark[]; moved: boolean }
+/** Mit den neuen Kennungen, die der Server beim Verschieben genannt hat. Fehlt eine, bleibt die alte und `locate` sucht wie bisher. */
+const renamed = (mail: readonly MailMark[], answer: MailMoved | void): MailMark[] => mail.map((m) => ({ ...m, id: answer?.moved?.[m.id] ?? m.id }));
 interface DraftWrite { server: string; key: string; kept: KeptDraft | undefined }
 interface DraftPut { write: DraftWrite; files?: readonly File[] | undefined }
 type MarkFlags = Parameters<MailApi["setFlags"]>[1];
@@ -275,7 +279,10 @@ export class MailStore {
   /** Rückweg des Hinweises, der gerade steht: genau sein Schritt, der auch in der Liste für ⌘Z liegt (shell/pageUndo.ts). */
   private undoAction: (() => Promise<void>) | undefined;
   /** Kennung eines Auftrags, dessen Antwort nicht kam, je Entwurf (`uid`); gilt nur, solange der Inhalt derselbe ist. */
-  private deliveryIDs = new Map<string, { id: string; content: string }>();
+  private deliveryIDs = new Map<string, SendOrder>();
+  /** Aufträge, deren Ende hier schon bekannt ist: eine Zeile auf dem Gerät, die noch davon weiß, gilt nicht mehr. */
+  private readonly endedOrders = new Set<string>();
+  private orderOf = (key: string, draft: MailDraft | undefined) => draft && this.deliveryIDs.get(draft.uid ?? key);
   private holders = 0;
   private reviewHolders = 0;
   private loop: AbortController | undefined;
@@ -349,7 +356,7 @@ export class MailStore {
 
   /** Wohin die Entwürfe gehören; erst gesetzt, wenn die behaltenen geladen sind (vorher überschriebe ein leerer Stand sie). */
   private keptFor: string | undefined;
-  private kept: { drafts: MailState["drafts"]; composing: string | undefined } = { drafts: {}, composing: undefined };
+  private kept: { drafts: MailState["drafts"]; composing: string | undefined; orders: Readonly<Record<string, SendOrder | undefined>> } = { drafts: {}, composing: undefined, orders: {} };
   private keepTimer: ReturnType<typeof setTimeout> | undefined;
   private keeping: Promise<void> = Promise.resolve();
   private readonly keepNow = () => { void this.flushDrafts(); };
@@ -361,20 +368,32 @@ export class MailStore {
     this.keepTimer ??= setTimeout(this.keepNow, 300);
   }
 
+  /**
+   * Den Auftrag auf das Gerät schreiben, bevor er hinausgeht. Behält das Gerät nichts oder hängt es, geht die Mail
+   * trotzdem hinaus; die Kennung gilt dann nur bis zum Neuladen.
+   */
+  private async keepOrder(): Promise<void> {
+    if (!this.keptFor) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    await Promise.race([this.flushDrafts(), new Promise<void>((r) => { timer = setTimeout(r, KEEP_ORDER_MS); })]);
+    clearTimeout(timer);
+  }
+
   /** Geänderte Entwürfe jetzt schreiben. */
   flushDrafts(): Promise<void> {
     clearTimeout(this.keepTimer);
     this.keepTimer = undefined;
     const server = this.keptFor, keeper = this.keeper;
     if (!server || !keeper) return this.keeping;
-    const before = this.kept, now = { drafts: this.state.drafts, composing: this.state.composing };
+    const before = this.kept, { drafts } = this.state;
+    const now = { drafts, composing: this.state.composing, orders: Object.fromEntries(Object.entries(drafts).map(([key, d]) => [key, this.orderOf(key, d)])) };
     this.kept = now;
     const changes: DraftPut[] = [];
     for (const key of new Set([...Object.keys(before.drafts), ...Object.keys(now.drafts), ...[...this.unkept].flatMap((id) => { const w = this.writes.get(id)!; return w.server === server ? [w.key] : []; })])) {
-      const old = before.drafts[key], draft = now.drafts[key], open = now.composing === key;
-      if (old === draft && (before.composing === key) === open && !this.unkept.has(JSON.stringify([server, key]))) continue;
+      const old = before.drafts[key], draft = now.drafts[key], open = now.composing === key, order = now.orders[key];
+      if (old === draft && (before.composing === key) === open && before.orders[key] === order && !this.unkept.has(JSON.stringify([server, key]))) continue;
       const files = draft && old?.files !== draft.files ? draft.files ?? [] : undefined;
-      changes.push({ write: { server, key, kept: draft && draftHasText(draft) ? { draft, open } : undefined }, files });
+      changes.push({ write: { server, key, kept: draft && draftHasText(draft) ? { draft, open, ...(order ? { order } : {}) } : undefined }, files });
     }
     this.keepAll(keeper, changes);
     return this.keeping;
@@ -473,12 +492,13 @@ export class MailStore {
       // Entwürfe von früher bekommen ihre Kennung jetzt; `stored` hält den alten Stand, damit sie gleich mitgeschrieben wird.
       stored[key] = k.draft;
       const draft = k.draft.uid ? k.draft : { ...k.draft, uid: crypto.randomUUID() }, now = drafts[key];
+      if (k.order && !this.endedOrders.has(k.order.id) && !this.deliveryIDs.has(draft.uid!)) this.deliveryIDs.set(draft.uid!, k.order);
       if (now?.uid === draft.uid) continue;
       // Während des Ladens geöffnet: ein leeres Schreibfeld weicht dem behaltenen Text, zwei Texte bleiben beide.
       drafts[draftHasText(now) ? asideKey(key, draft) : key] = draft;
     }
     this.keptFor = scope;
-    this.kept = { drafts: stored, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined };
+    this.kept = { drafts: stored, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined, orders: Object.fromEntries(Object.entries(kept).map(([key, k]) => [key, k.order])) };
     this.set({ drafts, composing: this.state.composing ?? this.kept.composing });
     globalThis.addEventListener?.("pagehide", this.keepNow);
   }
@@ -1646,7 +1666,7 @@ export class MailStore {
     const step: MovedMail = { t, to, origin, moved: true, mail: this.marked(t, moved) };
     // Wird sie gerade erst als gelesen markiert (beim Öffnen), hat der Zähler sie schon abgezogen.
     const unread = this.overlayOf(id)?.unread ?? (this.summary(id) ?? t).unread, restore = this.stepAway(wasOpen, away ? this.state.cursor : next);
-    const ok = await this.optimistic(id, away ? {} : { removed: true }, () => api.move(moved, to), "Could not move the conversation.", unread ? { accountId: t.accountId, view: origin, delta: -1 } : undefined, {
+    const ok = await this.optimistic(id, away ? {} : { removed: true }, async () => { step.mail = renamed(step.mail, await api.move(moved, to)); }, "Could not move the conversation.", unread ? { accountId: t.accountId, view: origin, delta: -1 } : undefined, {
       ...(wasOpen ? { openId: undefined, open: undefined, openLoading: false, composing: undefined, preview: undefined } : {}),
       ...(away ? {} : { cursor: next }),
     }, moved);
@@ -1666,8 +1686,8 @@ export class MailStore {
   }
 
   /**
-   * Nach dem Verschieben haben die Nachrichten neue Kennungen. Der Server kennt zu einer alten die neue; hat er sie
-   * vergessen (Neustart), zählt nur eine Nachricht, die nach Datum, Absender und Betreff als einzige passt. Was
+   * Nach dem Verschieben haben die Nachrichten neue Kennungen; meist stehen sie schon in `mail` (`renamed`). Sonst kennt
+   * der Server zu einer alten die neue; hat er sie vergessen (Neustart), zählt nur eine Nachricht, die nach Datum, Absender und Betreff als einzige passt. Was
    * inzwischen woanders liegt oder nicht eindeutig ist, fehlt in der Antwort.
    */
   private async locate(api: MailApi, { t, mail }: MovedMail, view: string): Promise<MailMark[]> {
@@ -1696,8 +1716,8 @@ export class MailStore {
     const { t, origin } = step, all = step.mail.length;
     try {
       const mail = await this.locate(api, step, step.to);
-      await api.move(mail.map((m) => m.id), origin);
-      Object.assign(step, { mail, moved: false });
+      const answer = await api.move(mail.map((m) => m.id), origin);
+      Object.assign(step, { mail: renamed(mail, answer), moved: false });
       if (t.reminder && !t.reminder.due && t.reminder.at > Date.now()) await api.mark?.([t.id], { remind: { kind: t.reminder.kind, at: t.reminder.at } }).catch(() => undefined);
       if (quiet || api !== this.api) return;
       this.toast(mail.length === all ? "Moved back" : `Moved ${mail.length} of ${all} messages back. The others are no longer there.`, "info");
@@ -1712,8 +1732,8 @@ export class MailStore {
   private async moveAgain(api: MailApi, step: MovedMail) {
     if (step.moved) return;
     const mail = await this.locate(api, step, step.origin);
-    await api.move(mail.map((m) => m.id), step.to);
-    Object.assign(step, { mail, moved: true });
+    const answer = await api.move(mail.map((m) => m.id), step.to);
+    Object.assign(step, { mail: renamed(mail, answer), moved: true });
     if (api === this.api && this.state.openId === step.t.id) this.close();
   }
 
@@ -1993,14 +2013,16 @@ export class MailStore {
       const payload = await this.payload(job, input);
       // Reuse the operation ID after a lost HTTP response. The server verifies the complete payload.
       // Nach dem Inhalt, nicht nach dem Objekt: nach einem Serverwechsel kommt derselbe Entwurf neu vom Gerät.
-      const uid = draft.uid ?? key, content = JSON.stringify(contentOf(draft)), asked = this.deliveryIDs.get(uid);
+      const uid = draft.uid ?? key, content = standOf(draft), asked = this.deliveryIDs.get(uid);
       const id = asked?.content === content ? asked.id : crypto.randomUUID();
-      this.deliveryIDs.set(uid, { id, content });
+      if (asked?.id !== id) this.deliveryIDs.set(uid, { id, content });
+      await this.keepOrder();
       const entry = await queue.enqueue({ id, timing, input: payload });
       // Nur die eigene Kennung: Nach einem Serverwechsel kann derselbe Entwurf inzwischen einen neueren Auftrag haben.
-      const settled = () => { if (this.deliveryIDs.get(uid)?.id === id) this.deliveryIDs.delete(uid); };
+      const settled = () => { this.endedOrders.add(id); if (this.deliveryIDs.get(uid)?.id === id) this.deliveryIDs.delete(uid); };
       if (entry.state === "failed" || entry.state === "cancelled") {
         settled();
+        void this.flushDrafts();
         throw new Error(entry.reason ?? "Delivery was cancelled.");
       }
       if (entry.state === "uncertain") {
@@ -2329,6 +2351,8 @@ const sameEnvelope = (d: MailDraft, input: MailSendInput) => input.accountId ===
  * jemand etwas geändert hat. Nur ob Cc aufgeklappt ist, sagt nichts über die Mail.
  */
 const contentOf = (d: MailDraft): Record<string, unknown> => ({ ...d, showCc: undefined, files: d.files?.length ? d.files.map((f) => [f.name, f.size, f.type, f.lastModified]) : undefined, included: d.included?.length ? d.included : undefined });
+/** `contentOf` als Text, unabhängig von der Reihenfolge der Angaben: vom Gerät kommen die Anhänge zuletzt dazu. */
+const standOf = (d: MailDraft) => JSON.stringify(Object.entries(contentOf(d)).filter(([, v]) => v !== undefined).sort(([a], [b]) => (a < b ? -1 : 1)));
 function sameDraft(a: MailDraft | undefined, b: MailDraft): boolean {
   if (!a) return false;
   const x = contentOf(a), y = contentOf(b);
