@@ -22,7 +22,7 @@ vi.mock("./noteDraft.js", async (original) => ({
   dropFile: async () => { disk.slot = undefined; },
 }));
 const record = vi.hoisted(() => ({ finished: undefined as ((file: File, seconds: number, id: string) => void) | undefined }));
-vi.mock("./voiceNote.js", () => ({ recordNote: async (_: AbortSignal, finished: (file: File, seconds: number, id: string) => void) => { record.finished = finished; return { stop: () => {}, elapsed: () => 1, paused: () => false }; } }));
+vi.mock("./voiceNote.js", () => ({ recordNote: async (_: AbortSignal, finished: (file: File, seconds: number, id: string) => void) => { record.finished = finished; return { stop: () => {}, elapsed: () => 1, paused: () => false, unkept: () => false }; } }));
 const { PhoneCapture } = await import("./PhoneCapture.js");
 
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown; basedScreens: { act(part: string, name: string, ...values: unknown[]): Promise<unknown> } };

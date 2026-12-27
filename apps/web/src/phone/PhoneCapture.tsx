@@ -95,15 +95,15 @@ function Playback({ client, file }: { client: StoreClient; file: File | NonNulla
 }
 
 function RecordingBar({ session, onStop }: { session: Recording; onStop: () => void }) {
-  const [now, setNow] = useState({ seconds: 0, paused: false });
+  const [now, setNow] = useState({ seconds: 0, paused: false, unkept: false });
   useEffect(() => {
-    const timer = setInterval(() => setNow({ seconds: Math.floor(session.elapsed()), paused: session.paused() }), 250);
+    const timer = setInterval(() => setNow({ seconds: Math.floor(session.elapsed()), paused: session.paused(), unkept: session.unkept() }), 250);
     return () => clearInterval(timer);
   }, [session]);
   // On the iPhone the same three parts stand on the Lock Screen while Based is hidden; its Stop ends up here.
   const stopFromPhone = useEffectEvent(onStop);
   useEffect(() => mirrorRecording(session, () => stopFromPhone()), [session]);
-  return <BasedRecordingBar testID="phone-recording" label={now.paused ? "Paused" : "Recording"} tone={now.paused ? "quiet" : "live"}
+  return <BasedRecordingBar testID="phone-recording" label={now.unkept ? "Only in memory. Stop to save" : now.paused ? "Paused" : "Recording"} tone={now.paused ? "quiet" : "live"}
     time={Math.floor(now.seconds / 60) + ":" + String(now.seconds % 60).padStart(2, "0")}
     action={<BasedButton variant="primary" label="Stop" icon={<Icon name="stop" />} onClick={onStop} />} />;
 }

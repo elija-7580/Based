@@ -10,7 +10,7 @@
 // beim nächsten Start in den Block, `settleInterrupted` sagt, bis wohin er reicht.
 import type { CaptureFactory } from "@based/brain/meeting";
 import { addMeetingTrack, meetingInfo, meetingTranscript, recordingCutNote, setMeetingStatus, timecode, updateMeeting, type MeetingTrack, type WorkspaceStore } from "@based/core";
-import { journalRecording, type RecoveredTrack } from "../capture/recordingJournal.js";
+import { journalRecording, RECORDING_UNKEPT, type RecoveredTrack } from "../capture/recordingJournal.js";
 import { whenReleased } from "../shell/leftoverLock.js";
 import { activeMeetings } from "../shell/storage.js";
 
@@ -69,7 +69,7 @@ export function tapeCapture(capture: CaptureFactory, where: () => { device: stri
       ...opts,
       onChunk(c) {
         let tape = tapes.get(c.role);
-        if (!tape) tapes.set(c.role, tape = { journal: journalRecording(device, globalThis.crypto.randomUUID(), at, { page, meeting: meeting.id, role: c.role, offset: meeting.offset }), assets: [] });
+        if (!tape) tapes.set(c.role, tape = { journal: journalRecording(device, globalThis.crypto.randomUUID(), at, { page, meeting: meeting.id, role: c.role, offset: meeting.offset }, () => opts.onWarning?.(RECORDING_UNKEPT)), assets: [] });
         tape.journal.append(c.data as Blob, c.end, c.start);
         opts.onChunk(c);
       },
