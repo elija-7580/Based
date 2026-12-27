@@ -1,7 +1,8 @@
 // Teilen (docs/sharing.md): Rollen und Vererbung, gefilterter Pull/Push, Löschung beim Herausbewegen, gehashte
 // Geheimnisse, Widerruf, Einladungen, Publish to web (ohne Token lesbar, privater Bereich nicht).
 import { createHash } from "node:crypto";
-import { request } from "node:http";
+import { request, type IncomingHttpHeaders } from "node:http";
+import { gunzipSync } from "node:zlib";
 import { dbops, keyOf, renameWorkspace } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStore } from "@based/brain";
@@ -627,6 +628,66 @@ it("does not take changes that were still arriving when the access ended", async
   });
   expect(status).toBe(401);
   expect(app.sync.store.blocks.get(shared)?.text).not.toBe("changed");
+});
+
+describe("Veröffentlichte Seiten mit vielen Lesern", () => {
+  const raw = (url: string, headers: Record<string, string> = {}) => new Promise<{ status: number; headers: IncomingHttpHeaders; body: Buffer }>((resolve, reject) => {
+    request(url, { headers }, (r) => { const c: Buffer[] = []; r.on("data", (x: Buffer) => c.push(x)); r.on("end", () => resolve({ status: r.statusCode!, headers: r.headers, body: Buffer.concat(c) })); }).on("error", reject).end();
+  });
+
+  it("gepackt, einmal erzeugt, und jede Änderung ist sofort zu sehen", async () => {
+    let now = Date.now();
+    const app = await startApp({ nowMillis: () => now });
+    apps.push(app);
+    const id = app.pages.create({ title: "Launch", markdown: Array.from({ length: 200 }, (_, i) => `Paragraph ${i} of the announcement`).join("\n\n") });
+    const other = app.pages.create({ title: "Elsewhere", markdown: "x" });
+    const { body: link } = await createLink(app.url, id, "publish", "view");
+    const url = `${app.url}${link.path}`, zip = { "Accept-Encoding": "gzip" };
+    const renders = vi.spyOn(app.sync.store, "children");
+    const plain = await raw(url), first = renders.mock.calls.length;
+    expect(plain.headers["content-encoding"]).toBeUndefined();
+    const packed = await raw(url, zip);
+    expect(packed.headers).toMatchObject({ "content-encoding": "gzip", vary: "Accept-Encoding", "cache-control": "no-store", "content-security-policy": plain.headers["content-security-policy"] });
+    expect(packed.body.length).toBeLessThan(plain.body.length / 4);
+    expect(gunzipSync(packed.body).equals(plain.body)).toBe(true);
+    await raw(url, { ...zip, ...auth });
+    expect(first).toBeGreaterThan(0);
+    expect(renders.mock.calls.length).toBe(first);
+    // Was von der Uhr abhängt, holt nach kurzer Zeit auf.
+    now += 10_000;
+    await raw(url, zip);
+    expect(renders.mock.calls.length).toBeGreaterThan(first);
+    renders.mockRestore();
+
+    const read = async (u = url) => { const r = await raw(u, zip); return { status: r.status, text: (r.headers["content-encoding"] ? gunzipSync(r.body) : r.body).toString() }; };
+    app.sync.store.transact("Edit", (tx) => tx.update(id, (b) => { b.text = "Launch day"; }));
+    expect((await read()).text).toContain("Launch day");
+    // Zieht eine Unterseite weg, verschwindet sie samt Verweis.
+    const sub = app.pages.create({ title: "Details", parent: id, markdown: "Inside" });
+    expect((await read()).text).toContain("Details");
+    expect((await read(`${url}/${sub}`)).text).toContain("Inside");
+    app.sync.store.transact("Move", (tx) => tx.update(sub, (b) => { b.parent = "b:" + other; }));
+    expect((await read(`${url}/${sub}`)).status).toBe(404);
+    expect((await read()).text).not.toContain("Details");
+    await post(`${app.url}/share/v1/links/${link.id}/revoke`, {});
+    expect((await read()).status).toBe(404);
+  });
+
+  it("eine Datei wird nach Ablauf nur nachgefragt; nach dem Widerruf ist sie weg", async () => {
+    const { app, shared } = await setup();
+    const bytes = Buffer.from("89504e470d0a1a0a", "hex"), hash = createHash("sha256").update(bytes).digest("hex");
+    await fetch(`${app.url}/sync/v2/asset/${hash}?offset=0&total=${bytes.length}`, { method: "PUT", headers: auth, body: bytes });
+    const now = app.sync.store.now();
+    app.sync.store.transact("Image", (tx) => tx.put({ kind: "block", data: { id: "img", type: "image", parent: "b:" + shared, sk: "z0", createdAt: now, updatedAt: now, props: { asset: { id: hash, name: "a.png", mime: "image/png", size: bytes.length } } } as never }));
+    const { body: link } = await createLink(app.url, shared, "publish", "view");
+    const url = `${app.url}/p/${link.id}/asset/${hash}`;
+    const r = await raw(url), etag = r.headers.etag!;
+    expect([r.status, etag]).toEqual([200, `"${hash}"`]);
+    const again = await raw(url, { "If-None-Match": etag });
+    expect([again.status, again.body.length]).toEqual([304, 0]);
+    await post(`${app.url}/share/v1/links/${link.id}/revoke`, {});
+    expect((await raw(url, { "If-None-Match": etag })).status).toBe(404);
+  });
 });
 
 it("Einladung ohne Grenze an Plätzen: Eine Adresse nimmt sie höchstens 60-mal in der Minute an", async () => {

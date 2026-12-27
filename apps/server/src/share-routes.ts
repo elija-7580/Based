@@ -18,7 +18,7 @@ import { PerMinute } from "./per-minute.js";
 import { atomically, type AuditLog } from "./audit.js";
 import type { Logger } from "./log.js";
 import type { SyncService } from "./sync.js";
-import { htmlBlockResponse, htmlBlockSource, htmlResponse, invitePage, joinedPage, linkGone, notPublished, renderShared, renderSharedPage } from "./publish.js";
+import { htmlBlockResponse, htmlBlockSource, htmlResponse, invitePage, joinedPage, linkGone, notPublished, PublishedPages, renderSharedPage } from "./publish.js";
 import { error, json, type Caller, type RouteContext, type RouteResult, type Router } from "./router.js";
 import { isRole, linkJSON, OWNER, ShareError, type LinkKind, type SharePrincipal, type ShareService, type SharingLink } from "./share.js";
 
@@ -112,11 +112,11 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   const change = (run: () => RouteResult) => guarded(() => atomically(audit, run));
 
   // MARK: Veröffentlichte Seiten
+  const pages = new PublishedPages(share, share.nowMillis);
   const published = (id: string, target: string | undefined) => {
     const link = share.publishedLink(id);
     if (!link) return notPublished();
-    const r = renderShared(share, link, target ?? link.pageID, `/p/${encodeURIComponent(link.id)}`);
-    return r === undefined ? notPublished() : htmlResponse(r.html, 200, r.csp);
+    return pages.get(link, target ?? link.pageID) ?? notPublished();
   };
   router.add("GET", "/p/:id", ({ params }) => published(params.id!, undefined), { access: "public" });
   router.add("GET", "/p/:id/:page", ({ params }) => published(params.id!, params.page), { access: "public" });
@@ -132,6 +132,9 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     if (!found) return error("not found", 404);
     // Typ aus dem Verweis; nur Rasterbilder/Medien inline, alles andere als Download (nie als HTML/SVG).
     const mime = mimeFor(share, hash);
+    // Der Name ist der Inhalt: Nach Ablauf reicht die Nachfrage, ob die Datei hier noch zu sehen ist.
+    const etag = `"${hash}"`;
+    if (ctx.req.headers["if-none-match"] === etag) return { status: 304, headers: { ETag: etag, "Cache-Control": "private, max-age=300" } };
     const inline = mime !== undefined && /^(image\/(png|jpeg|gif|webp|avif|bmp)|video\/|audio\/)/.test(mime);
     ctx.res.writeHead(200, {
       "Content-Type": inline ? mime! : "application/octet-stream",
@@ -139,6 +142,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
       "X-Content-Type-Options": "nosniff",
       "Content-Security-Policy": "default-src 'none'; sandbox",
       "Cache-Control": "private, max-age=300",
+      ETag: etag,
       ...(inline ? {} : { "Content-Disposition": "attachment" }),
     });
     if (found.size === 0) ctx.res.end();

@@ -124,6 +124,8 @@ server stays the reference until it is switched off.
   `/p/<id>/<page>/html/<block>` with `Content-Security-Policy: sandbox allow-scripts; default-src 'none'; …`
   (opaque origin, no network). Embeds of other sites don't load on published pages (frame-src `'self'`).
   Publishing a page twice returns the same link; links to pages outside the area become plain text.
+  The server keeps a finished page for up to 10 seconds and sends it compressed. Any change in the workspace or to a
+  share drops it at once, and the link is checked before every answer. Browsers store nothing (`no-store`).
 - **Access links** (`/s/<secret>`) open a read-only rendering in the browser; commenting and editing happen in the
   web client's guest mode (below). **Invites** show a form (no JavaScript). After joining, with `--web-url` the page
   shows **Open in Based** and the personal link once (`<web-url>/#/share/<server>/s/<bdu_ token>`): the guest mode

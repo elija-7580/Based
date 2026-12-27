@@ -47,7 +47,7 @@ export function requestURL(req: Pick<IncomingMessage, "url">): URL | undefined {
 }
 
 /** Antwort eines Handlers; `undefined` = der Handler hat selbst geantwortet (MCP-Transport). */
-export type RouteResult = { status: number; json?: unknown; /** Fertiger JSON-Text statt `json`. */ jsonText?: string; text?: string; html?: string; body?: Buffer; headers?: Record<string, string>;
+export type RouteResult = { status: number; json?: unknown; /** Fertiger JSON-Text statt `json`. */ jsonText?: string; text?: string; html?: string; /** `html` schon gepackt, für Seiten, die viele holen. */ gzip?: () => Buffer | Promise<Buffer>; body?: Buffer; headers?: Record<string, string>;
   /** Für once.ts: es ist sicher nichts geschehen, dieselbe Kennung darf es noch einmal versuchen. Ohne Angabe gilt das bei 4xx. */ undone?: boolean | undefined } | undefined;
 
 /** Passt `path` auf das Muster (`/a/:name/b`)? Gibt die Parameter zurück. Ohne `:` nur exakter Vergleich. */
@@ -412,10 +412,15 @@ const unpack = (body: Buffer, maxOutputLength: number): Buffer | Promise<Buffer>
     ? gunzipSync(body, { maxOutputLength })
     : new Promise((resolve, reject) => gunzip(body, { maxOutputLength }, (e, out) => (e ? reject(e) : resolve(out))));
 
-const pack = (data: Buffer): Buffer | Promise<Buffer> =>
+export const pack = (data: Buffer): Buffer | Promise<Buffer> =>
   data.length < GZIP_THREAD_BYTES
     ? gzipSync(data, { level: 5 })
     : new Promise((resolve, reject) => gzip(data, { level: 5 }, (e, out) => (e ? reject(e) : resolve(out))));
+
+const gzipHeaders = (res: ServerResponse) => {
+  const vary = res.getHeader("Vary"); // CORS setzt schon „Origin“ – ergänzen, nicht ersetzen
+  return { "Content-Encoding": "gzip", Vary: vary ? `${String(vary)}, Accept-Encoding` : "Accept-Encoding" };
+};
 
 async function send(res: ServerResponse, r: NonNullable<RouteResult>, head = false, acceptsGzip = false): Promise<void> {
   for (const [k, v] of Object.entries(r.headers ?? {})) res.setHeader(k, v);
@@ -430,8 +435,7 @@ async function send(res: ServerResponse, r: NonNullable<RouteResult>, head = fal
     if (acceptsGzip && data.length >= GZIP_MIN_BYTES && data.length <= GZIP_MAX_BYTES && !res.hasHeader("Content-Encoding")) {
       const packed = await pack(data);
       if (res.destroyed) return; // inzwischen aufgelegt
-      const vary = res.getHeader("Vary"); // CORS setzt schon „Origin“ – ergänzen, nicht ersetzen
-      res.writeHead(r.status, { "Content-Type": "application/json", "Content-Encoding": "gzip", Vary: vary ? `${String(vary)}, Accept-Encoding` : "Accept-Encoding", "Content-Length": packed.length });
+      res.writeHead(r.status, { "Content-Type": "application/json", ...gzipHeaders(res), "Content-Length": packed.length });
       res.end(packed);
       return;
     }
@@ -447,6 +451,11 @@ async function send(res: ServerResponse, r: NonNullable<RouteResult>, head = fal
       res.req.once("end", finish);
       res.req.resume();
     } else res.end(data);
+  } else if (r.html !== undefined && acceptsGzip && r.gzip) {
+    const packed = await r.gzip();
+    if (res.destroyed) return;
+    res.writeHead(r.status, { "Content-Type": "text/html; charset=utf-8", ...gzipHeaders(res), "Content-Length": packed.length });
+    res.end(packed);
   } else if (r.html !== undefined) {
     res.writeHead(r.status, { "Content-Type": "text/html; charset=utf-8", "Content-Length": Buffer.byteLength(r.html) });
     res.end(r.html);

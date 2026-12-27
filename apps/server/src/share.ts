@@ -172,6 +172,8 @@ export class ShareService {
   onAccessChange?: () => void;
   /** Für Schritte mit eigener Transaktion, während eine Änderung samt Protokolleintrag offen ist (audit.ts `afterCommit`). */
   later: (step: () => void) => void = (step) => step();
+  /** Zählt jede Änderung an Nutzern, Freigaben und Links. */
+  revision = 0;
   /** Seit dem Laden wurde `state` geändert. */
   private touched = false;
 
@@ -336,6 +338,7 @@ export class ShareService {
   /** Nach jeder Änderung an Nutzern, Freigaben oder Links. Zuerst fällt weg, was daraus abgeleitet ist. */
   private save() {
     this.touched = true;
+    this.revision++;
     this.known = undefined;
     this.near = undefined;
     this.persistence.setMeta(META_KEY, JSON.stringify(this.state));
@@ -345,6 +348,7 @@ export class ShareService {
   /** Die Datenbank hat eine Änderung zurückgenommen: `state` gilt wieder so, wie es dort steht. */
   reload() {
     if (!this.touched) return;
+    this.revision++;
     this.known = undefined;
     this.near = undefined;
     this.state = ShareService.load(this.persistence);
