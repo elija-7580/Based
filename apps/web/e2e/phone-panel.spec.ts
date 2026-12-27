@@ -179,7 +179,7 @@ test("Projekte: je Projekt eine Karte mit Ziel, Stand und nächstem Schritt; die
   expect((await panel(page))).toMatchObject({ page: "projects", title: "Projects", search: { placeholder: "Search goals and steps" }, tools: [{ label: "Status", value: "All" }] });
   // Jede Karte ist eine Gruppe für sich: zuerst, was auf jemanden wartet.
   expect((await panel(page))!.sections.map((s) => s.items[0]!.label)).toEqual(["Website relaunch", "Newsletter"]);
-  expect(site.row).toMatchObject({ detail: "Ship the new site", end: "Needs you", tone: "needs", strong: true, lead: { part: 0 }, actions: [{ label: "Open chat" }, { label: "Edit project…" }] });
+  expect(site.row).toMatchObject({ detail: "Ship the new site", end: "Needs you", tone: "needs", strong: true, lead: { part: 0 }, actions: [{ label: "Open chat" }, { label: "Edit project…" }, { label: "Delete project…" }] });
   expect(letter.row).not.toHaveProperty("end");
   expect((await item(page, /Write the January issue/)).row).toMatchObject({ detail: "Queued" });
 
