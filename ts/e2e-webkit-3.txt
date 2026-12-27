@@ -1,61 +1,61 @@
-success d83e127efdaa73ad53fe87b6deea48e50b1ad32b
-  ✓  371 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (11.9s)
-  -  377 [webkit] › e2e/voice.spec.ts:207:1 › Voice note survives the window closing before Stop
-  -  378 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  379 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  380 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  381 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  382 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  383 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  384 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  -  385 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  386 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  387 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  388 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  389 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  390 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  391 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  392 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  393 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  394 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  395 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  396 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  397 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  398 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  399 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  400 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  401 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  402 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  403 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  404 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  405 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  406 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  407 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  408 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  409 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  410 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  411 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  412 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  413 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  414 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  415 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  416 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  417 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  418 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  419 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  420 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  421 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  422 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  423 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  424 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  425 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  376 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (4.9s)
-  ✓  426 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.4s)
-  ✓  427 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (2.0s)
-  ✓  428 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (2.5s)
-  ✓  429 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (1.7s)
-  ✓  430 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.0s)
-  ✓  431 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (2.2s)
-
-  62 skipped
-  369 passed (16.4m)
+cancelled 0270b3cd38008aca88b38e56a04718ab98598383
+  ✓  195 [webkit] › e2e/panel-still.spec.ts:56:3 › Library: Filterleiste bricht um statt überzustehen (1100 px) (2.8s)
+  ✓  194 [webkit] › e2e/page-work.spec.ts:212:1 › Section and current page are actionable, related results open directly and shortcuts wait for Mod (6.4s)
+  ✓  197 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (light) (5.1s)
+  ✓  198 [webkit] › e2e/person-history.spec.ts:25:3 › Person: private Notiz und Verlauf (dark) (4.1s)
+  ✓  196 [webkit] › e2e/persist-reload.spec.ts:25:1 › BSD-416: anlegen, tippen, sofort neu laden → Seite und Text da (dauerhaftes Profil) (11.7s)
+  ✓  200 [webkit] › e2e/persist-reload.spec.ts:59:1 › BSD-416: ohne OPFS (flüchtiges WebKit-Profil) sagt die Seitenleiste „Not saved“ (2.4s)
+  ✓  199 [webkit] › e2e/phase2.spec.ts:10:1 › Editor und Datenbank in der Shell, nach dem Neuladen noch da @smoke (10.1s)
+  ✓  202 [webkit] › e2e/phone-lists.spec.ts:25:1 › Tasks beschreibt sich als Liste: Kästchen, Frist, Ansichten, Projekte, nichts doppelt gezeichnet (1.8s)
+  ✓  203 [webkit] › e2e/phone-lists.spec.ts:38:1 › Abhaken bleibt stehen und lässt sich zurücknehmen (2.5s)
+  ✓  201 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 light (9.4s)
+  ✓  204 [webkit] › e2e/phone-lists.spec.ts:50:1 › Wer nach dem Haken sofort weitergeht, findet ihn gesetzt vor, ohne dass die alte Liste kurz dasteht (4.0s)
+  ✓  206 [webkit] › e2e/phone-lists.spec.ts:74:1 › Frist und Auswahl kommen als Wert zurück (2.3s)
+  ✓  207 [webkit] › e2e/phone-lists.spec.ts:91:1 › „New task“ im Kopf öffnet das Feld der Hülle, der Name legt die Aufgabe an (2.2s)
+  ✓  205 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 dark (9.0s)
+  ✓  208 [webkit] › e2e/phone-lists.spec.ts:110:1 › Suchen, löschen mit Undo, eine Zeile öffnet sich als Seite (2.8s)
+  ✓  210 [webkit] › e2e/phone-lists.spec.ts:128:1 › Eine Datenbankseite ist dieselbe Liste; als Tabelle bleibt sie eine der App (1.9s)
+  ✓  211 [webkit] › e2e/phone-lists.spec.ts:151:1 › Ein Board steht in Spalten; eine Karte wechselt die Spalte (2.2s)
+  ✓  212 [webkit] › e2e/phone-lists.spec.ts:169:1 › Ein Kalender zeigt einen Tag, eine Zeitleiste von wann bis wann, eine Galerie Karten (2.2s)
+  ✓  209 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 light (9.3s)
+  ✓  213 [webkit] › e2e/phone-lists.spec.ts:219:1 › Library ist dieselbe Liste: Art, Ort, Sortierung, Suche, Aktionen einer Zeile (4.0s)
+  ✓  215 [webkit] › e2e/phone-mail.spec.ts:43:1 › Die Liste beschreibt sich, nichts ist doppelt gezeichnet (1.8s)
+  ✓  216 [webkit] › e2e/phone-mail.spec.ts:63:1 › Wischen, Halten, Postfach und Suche wirken (2.1s)
+  ✓  217 [webkit] › e2e/phone-mail.spec.ts:81:1 › „Remind me“ fragt nach der Zeit (2.4s)
+  ✓  214 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 dark (9.3s)
+  ✓  218 [webkit] › e2e/phone-mail.spec.ts:98:1 › Eine Unterhaltung: Zitat getrennt, Kopf mit Zurück, Anhang als Datei (2.6s)
+  ✓  220 [webkit] › e2e/phone-mail.spec.ts:124:1 › Eine Mail mit HTML kommt ohne Skript und ohne Adressen fremder Bilder (2.2s)
+  ✓  221 [webkit] › e2e/phone-mail.spec.ts:140:1 › Eine Einladung steht mit ihren Knöpfen an der Nachricht (1.6s)
+  ✓  222 [webkit] › e2e/phone-mail.spec.ts:148:1 › Antworten: der eigene Text geht über dem Zitat hinaus (2.1s)
+  ✓  219 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 light (9.4s)
+  ✓  223 [webkit] › e2e/phone-mail.spec.ts:168:1 › Neue Mail: Empfänger als Marken, falsche Adresse bleibt stehen, Datei geht mit (2.4s)
+  ✓  225 [webkit] › e2e/phone-mail.spec.ts:195:1 › Angefangenes bleibt auf dem Gerät, bis man es verwirft (2.1s)
+  ✓  226 [webkit] › e2e/phone-mail.spec.ts:210:1 › Ohne Konto führt ein Knopf zum Blatt für das Konto, dahinter bleibt der Schirm von iOS (2.4s)
+  ✓  227 [webkit] › e2e/phone-mail.spec.ts:219:1 › Neuer Ordner über das Menü der Liste (2.0s)
+  ✓  224 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 dark (9.1s)
+  ✓  228 [webkit] › e2e/phone-mail.spec.ts:230:1 › Ein Mail-Link schreibt mit allem, was er vorgibt (2.3s)
+  ✓  230 [webkit] › e2e/phone-mail.spec.ts:238:1 › Eine Datei, die zu spät kommt, geht nicht über einer anderen Unterhaltung auf (1.5s)
+  ✓  231 [webkit] › e2e/phone-native-mail.spec.ts:77:1 › Konto verbinden: Adresse, Passwort, Fehler am Feld, und das Passwort kommt nie zurück (2.5s)
+  ✓  232 [webkit] › e2e/phone-native-mail.spec.ts:113:1 › Konto ändern und entfernen (2.1s)
+  ✓  229 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 light (9.8s)
+  ✓  233 [webkit] › e2e/phone-native-mail.spec.ts:135:1 › Mit Google: Die Hülle öffnet das Anmeldeblatt, schließen beendet den Versuch (7.1s)
+  ✓  235 [webkit] › e2e/phone-native-mail.spec.ts:166:1 › Verbindungen: Auch der allgemeine Nachbau schickt ein Geheimnis nur in eine Richtung (2.6s)
+  ✓  234 [webkit] › e2e/phone-joining.spec.ts:52:5 › Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 dark (8.2s)
+  ✓  236 [webkit] › e2e/phone-native-mail.spec.ts:186:1 › Signatur: formatiert schreiben, je Anlass eine (2.4s)
+  ✓  237 [webkit] › e2e/phone-row.spec.ts:31:1 › Eigenschaften einer Aufgabe: lesen, wählen, Datum mit Uhrzeit, nichts doppelt (2.8s)
+  ✓  238 [webkit] › e2e/phone-native-mail.spec.ts:204:1 › Eine Signatur mit Logo bleibt HTML, die Vorschau kommt ohne Skript (3.9s)
+  ✓  239 [webkit] › e2e/phone-row.spec.ts:45:1 › Person suchen, hinzufügen und wieder abwählen (2.4s)
+  ✓  241 [webkit] › e2e/phone-row.spec.ts:55:1 › Unteraufgabe anlegen und öffnen, Kommentar schreiben, ändern und löschen (2.9s)
+  ✓  240 [webkit] › e2e/phone-native-mail.spec.ts:225:1 › Endet die App mitten im Schreiben, öffnet sich die Mail beim nächsten Mal, wie sie war (5.3s)
+  ✓  242 [webkit] › e2e/phone-row.spec.ts:79:1 › Verbinden öffnet die Auswahl über der Seite (4.0s)
+  ✓  243 [webkit] › e2e/phone-native-mail.spec.ts:238:1 › Formatiert schreiben: Es geht genau das HTML hinaus, das man sieht (2.1s)
+  ✓  245 [webkit] › e2e/phone-native-mail.spec.ts:251:1 › Ohne Formatierung bleibt eine Mail reiner Text, Zeichen für Zeichen (2.4s)
+  ✓  244 [webkit] › e2e/review-calendar.spec.ts:39:1 › 28: eine andere Länge behält die gewählte Zeit, und was wegfällt, steht da (5.2s)
+  ✓  246 [webkit] › e2e/phone-native-mail.spec.ts:262:1 › Antwort mit Formatierung: Das Zitat geht unverändert mit (2.5s)
+  ✓  248 [webkit] › e2e/phone-native-mail.spec.ts:279:1 › Ein gesicherter Entwurf mit Formatierung öffnet sich wieder in SwiftUI (2.6s)
+  ✓  247 [webkit] › e2e/review-calendar.spec.ts:57:1 › 51: „Share availability“ steht bei 1280 neben den Tagen, nicht darüber (3.6s)
+  ✓  249 [webkit] › e2e/phone-native-mail.spec.ts:296:1 › Ein Entwurf mit Bild bleibt dem Web, auch wenn das Bild beim Schreiben verschwindet (3.6s)
+  ✓  250 [webkit] › e2e/review-calendar.spec.ts:68:1 › 24: eine Sprachnotiz heißt auf ihrer Seite so und führt zu den Sprachnotizen zurück, auch nach dem Neuladen (4.1s)
+  ✓  251 [webkit] › e2e/phone-native-mail.spec.ts:319:1 › „@“ schlägt vor und fügt denselben Link ein wie im Browser (3.2s)
+  ✓  252 [webkit] › e2e/review-calendar.spec.ts:89:1 › 22: ein voller Tag klappt im Monat an seinem Platz auf und wieder zu (4.4s)
+  ✓  253 [webkit] › e2e/phone-native-mail.spec.ts:343:1 › Mehrere auswählen: gelesen, verschieben, archivieren (3.7s)

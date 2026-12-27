@@ -1,61 +1,61 @@
-success d83e127efdaa73ad53fe87b6deea48e50b1ad32b
-  ✓  449 [webkit] › e2e/split.spec.ts:195:1 › Split view menu stays open while the page is still loading (3.0s)
-  ✓  448 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (8.1s)
-  ✓  450 [webkit] › e2e/split.spec.ts:216:1 › Escape returns to Split view after keyboard navigation on Home, Library and People (4.5s)
-  -  451 [webkit] › e2e/switch-parity.spec.ts:149:1 › Bildschirmfotos: Kopfzeile mit AI-Knopf, Writing-Einstellungen, Bildansicht
-  ✓  452 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (9.1s)
-  ✓  453 [webkit] › e2e/screen-review.spec.ts:26:1 › Freigaben: wer fragt und um welche Seite es geht, auf Home und unter Agents (14.2s)
-  ✓  454 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (7.8s)
-  ✓  456 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.8s)
-  ✓  457 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (2.8s)
-  ✓  455 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (9.6s)
-  ✓  458 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.9s)
-  ✓  460 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (7.3s)
-  ✓  459 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (9.0s)
-  ✓  461 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.7s)
-  ✓  462 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (6.7s)
-  ✓  463 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (5.9s)
-  ✓  464 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (5.5s)
-  ✓  465 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (5.2s)
-  ✓  466 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (8.0s)
-  ✓  467 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (5.4s)
-  ✓  468 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (4.8s)
-  ✓  469 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (8.2s)
-  ✓  470 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (5.0s)
-  ✓  471 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (4.8s)
-  ✓  472 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (5.8s)
-  ✓  473 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (7.2s)
-  ✓  474 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (4.9s)
-
-
-  1) [webkit] › e2e/idea-filing-entry.spec.ts:12:3 › Ablage für Ideen: Einstieg an der Idee im Eingang und über ⌘K (dark) 
-
-    Error: expect(locator).toHaveCount(expected) failed
-
-    Locator:  getByTestId('idea-filing')
-    Expected: 0
-    Received: 1
-    Timeout:  5000ms
-
-    Call log:
-      - Expect "toHaveCount" getByTestId('idea-filing') with timeout 5000ms
-      - waiting for getByTestId('idea-filing')
-        14 × locator resolved to 1 element
-           - unexpected value "1"
-
-
-      40 |     await expect(dialog).toBeVisible();
-      41 |     await page.keyboard.press("Escape");
-    > 42 |     await expect(dialog).toHaveCount(0);
-         |                          ^
-      43 |
-      44 |     // ⌘K findet den Dialog unter „idea“ und „filing“.
-      45 |     for (const words of ["idea filing", "filing"]) {
-        at /home/runner/work/Based/Based/apps/web/e2e/idea-filing-entry.spec.ts:42:26
-
-    Error Context: test-results/idea-filing-entry-Ablage-f-a5f3c-m-Eingang-und-über-⌘K-dark--webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/idea-filing-entry.spec.ts:12:3 › Ablage für Ideen: Einstieg an der Idee im Eingang und über ⌘K (dark) 
-  36 skipped
-  436 passed (23.0m)
+cancelled 0270b3cd38008aca88b38e56a04718ab98598383
+  ✓  292 [webkit] › e2e/phone-native-requests.spec.ts:50:1 › mehrere Seiten: erst alle zeigen, dann mit Haken entscheiden; was übrig bleibt, steht einzeln da (7.0s)
+  ✓  297 [webkit] › e2e/phone-mirror.spec.ts:133:1 › Leerer Dialog mit zwei Wegen und Filter: alle drei stehen im Blatt; nur Reiter reichen auch (1.2s)
+  ✓  299 [webkit] › e2e/phone-native-things.spec.ts:59:1 › Formel, Diagramm, Verlauf und Zeichen kommen als Bild, hell und dunkel (2.4s)
+  ✓  300 [webkit] › e2e/phone-native-things.spec.ts:91:1 › Eine Datei kommt in Stücken hinein und wieder heraus (1.4s)
+  ✓  298 [webkit] › e2e/phone-native-requests.spec.ts:85:1 › endgültiges nur einzeln, ein doppelter Tipp trifft nur eine (4.7s)
+  ✓  301 [webkit] › e2e/phone-native-things.spec.ts:131:1 › Eine Datenbank zeigt ihre ersten Zeilen; Karte und Zeile öffnen (2.1s)
+  ✓  303 [webkit] › e2e/phone-native-things.spec.ts:160:1 › „/“ setzt eine Formel ein, das Blatt nimmt sie an, ein Fehler bleibt im Blatt (1.4s)
+  ✓  304 [webkit] › e2e/phone-native-things.spec.ts:180:1 › Ein Knopf tut dasselbe wie im Browser; einer ohne Schritte führt in den Editor (1.3s)
+  ✓  305 [webkit] › e2e/phone-native-things.spec.ts:203:1 › Ein Transkript ohne seine Besprechung bleibt im Web (1.0s)
+  ✓  302 [webkit] › e2e/phone-native-requests.spec.ts:109:1 › solange der Agent arbeitet, wird nur gewartet; eine spätere Antwort übernimmt die Rückfrage (6.5s)
+  ✓  307 [webkit] › e2e/phone-native.spec.ts:31:1 › schickt Orte, Titel und Knöpfe, zeichnet sie selbst nicht mehr (1.2s)
+  ✓  308 [webkit] › e2e/phone-native.spec.ts:44:1 › Tab, Menü und Zurück gehen durch die Seite (1.5s)
+  ✓  309 [webkit] › e2e/phone-native.spec.ts:72:1 › ein Blatt nimmt die Leisten weg und gibt sie zurück (1.2s)
+  ✓  310 [webkit] › e2e/phone-native.spec.ts:80:1 › eine angetippte Zeile bleibt nicht markiert, und unter der Uhr läuft kein Text (1.3s)
+  ✓  306 [webkit] › e2e/phone-native-things.spec.ts:217:1 › Schnell getippt kommt der Titel ganz an, bis zum letzten Buchstaben (7.0s)
+  ✓  311 [webkit] › e2e/phone-native.spec.ts:95:1 › ein Projekt hat sein eigenes Eingabefeld, darunter steht kein zweites (2.1s)
+  ✓  312 [webkit] › e2e/phone-properties.spec.ts:65:1 › Zeilenseite: beim Öffnen bekommt kein Knopf kurz den Fokus, kein Tooltip geht auf (1.8s)
+  ✓  313 [webkit] › e2e/phone-sheets.spec.ts:45:1 › Filter: Feld wählen, Bedingung einstellen, wieder weg @smoke (3.4s)
+  ✓  315 [webkit] › e2e/phone-sheets.spec.ts:70:1 › Sort und Group sind Blätter, das Gewählte gilt sofort (2.2s)
+  ✓  314 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · light (5.6s)
+  ✓  316 [webkit] › e2e/phone-sheets.spec.ts:86:1 › View settings: jede Zeile führt eine Seite tiefer und der Pfeil zurück (2.9s)
+  ✓  317 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 320 · dark (4.9s)
+  ✓  318 [webkit] › e2e/phone-sheets.spec.ts:119:1 › Kommentare einer Seite: schreiben, antworten, erledigen, ohne die Seite zu verlassen (2.4s)
+  ✓  320 [webkit] › e2e/phone-sheets.spec.ts:139:1 › Versionsverlauf: erst die Versionen, dann was dastand, dann Restore (2.2s)
+  ✓  321 [webkit] › e2e/phone-sheets.spec.ts:158:1 › Agenda von Home: Tage als Reiter, Gruppen, und zurück (2.2s)
+  ✓  319 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · light (5.8s)
+  ✓  322 [webkit] › e2e/phone-sheets.spec.ts:179:1 › Home anpassen und Kalenderdateien sind Blätter, der Schirm darunter bleibt (2.5s)
+  ✓  324 [webkit] › e2e/phone-sheets.spec.ts:214:1 › Was auf die Ablage wartet, ist eine Zeile der Inbox (1.7s)
+  ✓  323 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 390 · dark (5.4s)
+  ✓  325 [webkit] › e2e/phone-sheets.spec.ts:230:1 › Workflow der Aufgaben ist ein Blatt über der Liste und speichert (2.9s)
+  ✓  327 [webkit] › e2e/phone-sheets.spec.ts:249:1 › Seiten um eine Seite herum sind ein Blatt, ein Tipp öffnet die Seite (2.1s)
+  ✓  328 [webkit] › e2e/phone-sheets.spec.ts:269:1 › Open run zeigt den Lauf mit seinen Schritten (2.1s)
+  ✓  326 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 430 · light (5.5s)
+  ✓  329 [webkit] › e2e/phone-sheets.spec.ts:284:1 › Der Chat eines Projekts hat seinen Namen in der Leiste statt der Kapseln (2.1s)
+  ✓  330 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 430 · dark (6.1s)
+  ✓  331 [webkit] › e2e/phone-shortcut.spec.ts:8:1 › Phone shortcut survives reload, opens Settings and leaves every button reachable (5.7s)
+  ✓  333 [webkit] › e2e/phone-shortcut.spec.ts:39:1 › The bar keeps its place on every screen and the microphone stands beside it, inside the screen (1.8s)
+  ✓  334 [webkit] › e2e/phone-shortcut.spec.ts:67:1 › Agenda keeps all seven dates tappable and respects customization (3.6s)
+  ✓  332 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · light (7.7s)
+  ✓  335 [webkit] › e2e/phone-shortcut.spec.ts:96:3 › A question is typed right above the keyboard and answered in the same sheet - 320 (3.0s)
+  ✓  337 [webkit] › e2e/phone-shortcut.spec.ts:96:3 › A question is typed right above the keyboard and answered in the same sheet - 390 (3.1s)
+  ✓  336 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 844 · dark (6.5s)
+  ✓  338 [webkit] › e2e/phone-shortcut.spec.ts:126:1 › A populated Home scrolls clear of the console (1.7s)
+  ✓  340 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 320 × 640 light › touch editing keeps the selection above the keyboard on a long page (4.8s)
+  ✓  339 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · light (7.0s)
+  ✓  341 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 320 × 640 dark › touch editing keeps the selection above the keyboard on a long page (4.3s)
+  ✓  342 [webkit] › e2e/phone-properties.spec.ts:87:5 › Zeilenseite, Auswahl und Relation per Touch · 932 · dark (6.1s)
+  ✓  343 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 640 × 320 light › touch editing keeps the selection above the keyboard on a long page (4.8s)
+  ✓  344 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (light) (1.7s)
+  ✓  346 [webkit] › e2e/plan-usage.spec.ts:39:3 › Abo-Verbrauch: Warnung ab 80 %, Balken in Runtimes (dark) (2.3s)
+  ✓  345 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 640 × 320 dark › touch editing keeps the selection above the keyboard on a long page (5.7s)
+  ✓  347 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 900 light (2.7s)
+  ✓  349 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 900 dark (2.9s)
+  ✓  348 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 390 × 844 light › touch editing keeps the selection above the keyboard on a long page (5.0s)
+  ✓  350 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 light (2.9s)
+  ✓  352 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1280 dark (2.9s)
+  ✓  351 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 390 × 844 dark › touch editing keeps the selection above the keyboard on a long page (5.6s)
+  ✓  353 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1728 light (2.9s)
+  ✓  355 [webkit] › e2e/private-actions.spec.ts:8:5 › Private actions 1728 dark (3.1s)
+  ✓  354 [webkit] › e2e/phone-writing.spec.ts:43:7 › Writing 430 × 932 light › touch editing keeps the selection above the keyboard on a long page (5.7s)

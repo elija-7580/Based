@@ -1,61 +1,61 @@
-success d83e127efdaa73ad53fe87b6deea48e50b1ad32b
-  ✓  393 [webkit] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.6s)
-  ✓  392 [webkit] › e2e/sidebar-multi.spec.ts:59:1 › Eingeklappt: Zeiger auf „Show sidebar“ zeigt die Leiste des Bereichs schwebend (5.4s)
-  ✓  394 [webkit] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (3.4s)
-  ✓  395 [webkit] › e2e/sidebar-multi.spec.ts:81:1 › Sammelmenü am unteren Rand (900 × 600) bleibt im Fenster (5.0s)
-  ✓  396 [webkit] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (6.8s)
-  ✓  397 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.8s)
-  ✓  398 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (4.5s)
-  ✓  399 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (4.1s)
-  ✓  400 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (2.2s)
-  ✓  402 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (2.9s)
-  -  403 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
-  ✓  401 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (8.3s)
-  ✓  404 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (light) (4.7s)
-  ✓  406 [webkit] › e2e/task-tracker.spec.ts:11:3 › Aufgaben-Tracker anlegen: Ansichten und Spalten (dark) (4.5s)
-  ✓  405 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (7.5s)
-  ✓  408 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.7s)
-(node:36493) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+cancelled 0270b3cd38008aca88b38e56a04718ab98598383
+  ✓  184 [webkit] › e2e/drive.spec.ts:326:1 › Drive: Tastatur in der Liste und ⌘K (4.8s)
+  ✓  185 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1280x820, dark) (4.6s)
+  ✓  186 [webkit] › e2e/drive.spec.ts:357:1 › Drive: eine Datei, die es nicht gibt, und ein Ordner, der weg ist (3.2s)
+  ✓  187 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (900x600, dark) (3.9s)
+  ✓  189 [webkit] › e2e/editor-menus.spec.ts:40:3 › Slash-Menü: Based-Icons als SVG, Kachel ohne Haarlinie (1728x1000, dark) (4.2s)
+  ✓  188 [webkit] › e2e/drive.spec.ts:369:1 › Drive: sehr lange Namen in Liste, Pfad und Dateiansicht (9.0s)
+  ✓  190 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (light) (4.5s)
+  ✓  191 [webkit] › e2e/drive.spec.ts:397:1 › Drive: das Rechtsklick-Menü bleibt offen, wenn man darin rollt (3.9s)
+  ✓  192 [webkit] › e2e/editor-menus.spec.ts:73:49 › Blockmenü: Aktionen mit Icons, „Turn into“ mit den Slash-Icons, Farbfelder zeigen ihre Farbe (dark) (5.2s)
+  ✓  194 [webkit] › e2e/editor-menus.spec.ts:101:1 › Blockmenü: Kürzel in der Schreibweise des Systems, keins für „Copy link to block“ (4.1s)
+  ✓  193 [webkit] › e2e/drive.spec.ts:413:1 › Drive: alles ohne Maus – Ordner anlegen, verschieben, Stern, Suche, Papierkorb, Dateiansicht (6.9s)
+  ✓  195 [webkit] › e2e/editor-menus.spec.ts:119:1 › Slash-Menü schließt bei Klick daneben, der Text bleibt (4.6s)
+  ✓  196 [webkit] › e2e/drive.spec.ts:507:1 › Agenten lesen und schreiben im Drive: Liste, Text und PDF-Seiten lesen, Ordner und Markdown anlegen, verschieben (5.4s)
+  ✓  197 [webkit] › e2e/editor-menus.spec.ts:131:1 › Griff geklickt: Entf und ⌫ löschen den Block (5.3s)
+  ✓  198 [webkit] › e2e/drive.spec.ts:548:1 › Drive: eigene Leiste mit Ansichten und Ordnern statt des Seitenbaums (4.9s)
+  ✓  200 [webkit] › e2e/drive.spec.ts:590:1 › Drive: Suche im Inhalt findet Text in PDFs mit Seite und öffnet dort (5.8s)
+  ✓  201 [webkit] › e2e/drive.spec.ts:616:1 › Drive retries an initial read failure with the keyboard (3.4s)
+  ✓  199 [webkit] › e2e/editor-mermaid.spec.ts:62:1 › Mermaid: Diagramm als Bild ohne Netz, Fehler in einem Satz, nach dem Neuladen wieder da (11.5s)
+  ✓  202 [webkit] › e2e/google-contacts.spec.ts:5:1 › Google server consent opens from Settings before Mail has loaded, with Contacts off (5.0s)
+  ✓  203 [webkit] › e2e/editor-mermaid.spec.ts:98:1 › Mermaid: beim Umschalten auf dunkel zeichnet sich die Vorschau in den dunklen Farben neu (6.7s)
+  ✓  204 [webkit] › e2e/hangs.spec.ts:67:1 › Busy-Loops von 300 ms und 1 s erscheinen mit Dauer, Aktivität, Ursache und Schritten (7.6s)
+  ✓  205 [webkit] › e2e/editor-mermaid.spec.ts:112:1 › Mermaid: Ansichten Code | Split | Preview, Standard zeigt Code und Diagramm (5.7s)
+  -  207 [webkit] › e2e/editor-mermaid.spec.ts:132:1 › Bildschirmfotos: Mermaid-Vorschau
+  ✓  208 [webkit] › e2e/home-select.spec.ts:64:1 › Home: mit Shift mehrere wählen, auf einmal erledigen, ein Undo holt alle zurück (7.3s)
+  ✓  206 [webkit] › e2e/hangs.spec.ts:136:1 › 3-s-Hänger mit Neuladen mitten drin: nach dem Start „Ended in a hang“ mit Aktivität und Schritten (12.6s)
+  ✓  209 [webkit] › e2e/home-select.spec.ts:101:1 › Home: „e“ gedrückt halten erledigt der Reihe nach, ein Undo holt alle zurück (6.4s)
+  ✓  210 [webkit] › e2e/hangs.spec.ts:174:1 › Fenster mitten im Hänger geschlossen (wie Beenden): der nächste Start zeigt, wo es hing (11.4s)
+  ✓  211 [webkit] › e2e/home-select.spec.ts:124:1 › Home: die Seite in der Vorschau lässt sich bearbeiten, und ihre Gliederung liegt nicht über der Liste (8.9s)
+  ✓  212 [webkit] › e2e/hangs.spec.ts:221:1 › Verborgener Tab: kein Hänger-Fehlalarm; wieder sichtbar: erkannt (5.9s)
+  ✓  213 [webkit] › e2e/home-select.spec.ts:156:1 › Home: „Show on Home“ im Menü einer Datenbank schaltet ihre fälligen Zeilen ab und wieder an (4.7s)
+  ✓  215 [webkit] › e2e/home-select.spec.ts:183:1 › Home: Kästchen aus Seiten und Aufgaben sind eine Liste, ältere klappen mit einer Zeile auf (6.8s)
+  ✓  216 [webkit] › e2e/interop.spec.ts:61:1 › Volltextsuche findet Text aus dem Seiteninhalt, auch frisch geschriebenen @smoke (3.3s)
+idle 5 s: 0 setTimeout, 0 setInterval, 0 ticks, 0 watchdog messages
+  ✓  214 [webkit] › e2e/hangs.spec.ts:241:1 › Leerlauf: kein Zeitgeber, kein Takt – nach einer Eingabe misst die Kette wieder (13.5s)
+  ✓  217 [webkit] › e2e/interop.spec.ts:89:1 › Import eines Notion-HTML-Exports (ZIP) legt die Seiten an (6.2s)
+  ✓  218 [webkit] › e2e/hangs.spec.ts:280:1 › Ein Stylesheet lädt, während ein Tooltip offen ist: die App bleibt bedienbar (WebKit drehte sich dort endlos) (6.8s)
+  ✓  219 [webkit] › e2e/interop.spec.ts:114:1 › Import eines Obsidian-Vaults (ZIP): Ordner, Wikilinks als Erwähnungen, Bild (BSD-260) (6.9s)
+  ✓  220 [webkit] › e2e/hangs.spec.ts:302:1 › Checkliste: Abschnitt Hangs in drei Größen, hell und dunkel – im Fenster, ohne waagrechtes Rollen (8.9s)
+  ✓  221 [webkit] › e2e/interop.spec.ts:145:1 › Import eines Logseq-Graphs (ZIP): Journale, Namensräume, Alias-Links, Block-Verweise (BSD-260 Teil 8) (5.6s)
+  ✓  222 [webkit] › e2e/hangs.spec.ts:328:1 › Block-Editor: Slash-Befehl und Blockmenü-Aktion stehen als Schritte vor einem Hänger (7.4s)
+  ✓  223 [webkit] › e2e/interop.spec.ts:172:1 › Import eines Bear-Exports (ZIP mit TextBundles): Seiten, Link, Hervorheben (BSD-260 Teil 9) (5.9s)
+  ✓  224 [webkit] › e2e/keyboard.spec.ts:13:1 › F6 / ⇧F6: Seitenleiste → Kopfzeile → Seite @smoke (3.9s)
+  ✓  225 [webkit] › e2e/interop.spec.ts:198:1 › Import von Apple-Notes-HTML (ZIP): Titel nicht doppelt, Liste und Text bleiben (BSD-260 Teil 10) (5.8s)
+  ✓  226 [webkit] › e2e/keyboard.spec.ts:28:1 › Tabelle: Fokus wählt die erste Zelle, Tab wandert, Leertaste öffnet die Zeile; Menüs mit Pfeilen (6.2s)
+  ✓  227 [webkit] › e2e/interop.spec.ts:219:1 › Import eines Google-Docs-HTML-Exports (ZIP): Fett aus Klassen-CSS, Link ohne Google-Umleitung (BSD-260 Teil 11) (5.8s)
+  ✓  228 [webkit] › e2e/library-matching.spec.ts:7:1 › Library matching: preview, save and remove a derived link without rewriting either source (6.3s)
+  ✓  229 [webkit] › e2e/interop.spec.ts:239:1 › Import eines Evernote-Notizbuchs (.enex) als Datenbank (BSD-260) (4.9s)
+(node:24343) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2026-12-27T08:44:24.555Z","level":"warning","category":"server","message":"access denied","client":"device 93e7564c-b7df-4de0-8296-8a22577229a5","path":"/two-factor/v1/start","attempts":1}
-  ✓  407 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (12.9s)
-  ✓  410 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (3.9s)
-  ✓  411 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (2.3s)
-  -  412 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (light)
-  -  413 [webkit] › e2e/tasks.spec.ts:170:3 › Screenshot Auftragsliste (dark)
-  ✓  409 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (14.3s)
-  ✓  414 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.7s)
-  ✓  416 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.0s)
-{"t":"2026-12-27T08:45:36.669Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  415 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (7.5s)
-  ✓  417 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (7.9s)
-  ✓  418 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.5s)
-  ✓  419 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (324ms)
-
-
-  1) [webkit] › e2e/phone-calendar.spec.ts:171:1 › Eine leere Liste sucht weiter ───────────────────
-
-    Error: expect(received).toMatchObject(expected)
-
-    Matcher error: received value must be a non-null object
-
-    Received has value: undefined
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      173 |   await act(page, "calendar", "day", (await cal(page))!.today);
-      174 |   await act(page, "calendar", "view", "list");
-    > 175 |   await expect.poll(async () => (await cal(page))?.empty).toMatchObject({ title: "No events", text: "Nothing planned in the next 28 days.", button: "Look further ahead" });
-          |                                                           ^
-      176 |   await act(page, "calendar", "clear");
-      177 |   await expect.poll(() => names(page, 35)).toEqual(["Far away"]);
-      178 | });
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-calendar.spec.ts:175:59
-
-    Error Context: test-results/phone-calendar-Eine-leere-Liste-sucht-weiter-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/phone-calendar.spec.ts:171:1 › Eine leere Liste sucht weiter ────────────────────
-  16 skipped
-  401 passed (16.4m)
+  ✓  231 [webkit] › e2e/interop.spec.ts:259:1 › OPML: Gliederung importieren und als OPML wieder exportieren (BSD-260) (6.6s)
+  ✓  230 [webkit] › e2e/mail-apple.spec.ts:63:1 › ältere Mails: Blättern lädt über das Fenster hinaus nach, die Suche findet sie auf dem Mailserver (7.6s)
+  ✓  232 [webkit] › e2e/interop.spec.ts:291:1 › Word-Dokument (.docx) importieren (BSD-260) (5.1s)
+  ✓  234 [webkit] › e2e/interop.spec.ts:309:1 › JSON Lines importieren: Liste von Objekten wird Datenbank (BSD-260 Teil 7) (5.0s)
+  ✓  235 [webkit] › e2e/interop.spec.ts:343:1 › Import aus Joplin (.jex): Notizbuch wird Seite, Link zwischen Notizen wird Erwähnung (BSD-563) (3.7s)
+  ✓  236 [webkit] › e2e/interop.spec.ts:368:1 › Import eines ChatGPT-Exports (ZIP): Unterhaltungen werden eine Datenbank (BSD-563) (3.2s)
+  ✓  233 [webkit] › e2e/mail-apple.spec.ts:94:1 › Sent nennt die Empfänger; gescheitertes Senden steht mit Retry und Edit da (16.4s)
+  ✓  237 [webkit] › e2e/interop.spec.ts:387:1 › Export: Markdown mit Frontmatter und JSON (BSD-260) (3.7s)
+  ✓  239 [webkit] › e2e/interop.spec.ts:406:1 › Export: Seite als Markdown, Workspace als Based-Archiv @smoke (6.0s)
+  ✓  238 [webkit] › e2e/mail-apple.spec.ts:123:1 › Verbindungs-Banner hat Retry: nach dem Ausfall verbindet ein Klick sofort wieder (9.2s)
+  ✓  240 [webkit] › e2e/interop.spec.ts:432:1 › BSD-423: Based-Archiv nach „alles löschen, Papierkorb leeren“ importieren bringt alles zurück (5.9s)

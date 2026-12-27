@@ -1,61 +1,61 @@
-success d83e127efdaa73ad53fe87b6deea48e50b1ad32b
-  ✓  449 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (1280) (4.9s)
-  ✓  450 [webkit] › e2e/text-direction.spec.ts:28:3 › Arabisch beginnt rechts, Punkt und Haken stehen davor (390) (3.8s)
-  ✓  448 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (12.6s)
-  ✓  451 [webkit] › e2e/text-direction.spec.ts:63:1 › Pfeiltasten: links führt in arabischem Text weiter, rechts zurück (2.9s)
-  ✓  453 [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar (6.4s)
-  ✓  452 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (11.8s)
-  ✓  454 [webkit] › e2e/ui-finish-tools.spec.ts:58:1 › Library und Drive zeigen nur den Filterwert und behalten den vollständigen Namen (5.0s)
-  ✓  456 [webkit] › e2e/unlinked.spec.ts:10:1 › unverlinkte Erwähnung finden und verlinken (5.9s)
-  ✓  457 [webkit] › e2e/unlinked.spec.ts:57:1 › [[Titel]] fertig getippt wird zur Erwähnung – vorhandene Seite oder neu angelegt (BSD-90 Teil 2) (4.2s)
-  ✓  455 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (11.5s)
-(node:42440) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+cancelled 0270b3cd38008aca88b38e56a04718ab98598383
+  ✓  341 [webkit] › e2e/phone-today.spec.ts:125:1 › Several requests wait behind the first and the Inbox shows the same card (4.6s)
+  ✓  345 [webkit] › e2e/phone-today.spec.ts:153:1 › The iPhone bridge declines only the reviewed revision and never replays a decision (2.3s)
+  ✓  344 [webkit] › e2e/polish.spec.ts:19:1 › Home: der Composer ist im Startfenster (1280 × 820) ohne Scrollen ganz sichtbar (4.9s)
+  ✓  347 [webkit] › e2e/polish.spec.ts:39:1 › Home in 900 × 600: Umschalter der Projekte und Modellauswahl stehen ganz da (1.5s)
+  ✓  348 [webkit] › e2e/polish.spec.ts:50:1 › Tabs tragen das Icon ihres Ziels, nicht pauschal das Haus (1.8s)
+  ✓  346 [webkit] › e2e/phone-today.spec.ts:191:1 › Home leads to the agenda and back, the plus creates and a quick note keeps its draft (5.7s)
+  ✓  350 [webkit] › e2e/phone-today.spec.ts:235:1 › Typing / or @ in Ask Based opens a list on the keyboard (3.6s)
+  ✓  349 [webkit] › e2e/polish.spec.ts:62:1 › Slash-Menü: Überfahren färbt die Zeile wie das Seitenmenü, nicht mit dem Blau der Bibliothek (3.8s)
+  ✓  352 [webkit] › e2e/polish.spec.ts:83:1 › Seitenleiste: Sync-Status in der offenen Leiste immer mit Punkt und ungekürztem Text (BSD-308) (2.6s)
+  ✓  353 [webkit] › e2e/polish.spec.ts:111:1 › Leiste des Bereichs ausgeblendet: „Show sidebar“ steht oben in der Icon-Leiste und überdeckt nichts (3.6s)
+  ✓  351 [webkit] › e2e/property-records.spec.ts:18:1 › Umstellen in Sync & server: Datenbank bleibt gleich, Spalten weiter bearbeitbar, übersteht Neuladen (7.7s)
+  ✓  354 [webkit] › e2e/polish.spec.ts:165:1 › Gliederung: die Markierung folgt dem Scrollen; am Seitenende gilt die letzte Überschrift (6.1s)
+  ✓  355 [webkit] › e2e/property-records.spec.ts:87:1 › neuer Workspace: Spalten sind von Anfang an eigene Records, Datenbank übersteht Neuladen (5.5s)
+(node:34517) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  459 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (10.7s)
-{"t":"2026-12-27T08:46:18.693Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":1}
-{"t":"2026-12-27T08:46:19.862Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":2}
-  ✓  458 [webkit] › e2e/verbindungen-abnahme.spec.ts:87:1 › Konto, Geräteliste, Kopplung per Link und Code, Widerruf und wieder anmelden (14.5s)
-  ✓  460 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (8.7s)
-  ✓  461 [webkit] › e2e/verbindungen-abnahme.spec.ts:177:1 › Teilen: Rechte ändern lässt den Link bestehen; Einladung öffnet die Seite in Based (10.6s)
-  ✓  462 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (8.8s)
-{"t":"2026-12-27T08:46:34.283Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/mcp","attempts":3}
-  ✓  463 [webkit] › e2e/verbindungen-abnahme.spec.ts:242:1 › Verbindungen: ein MCP-Server mit falschem Token sagt in einem Satz, was fehlt, und verbindet nach der Korrektur (4.9s)
-  ✓  464 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (4.6s)
-  ✓  466 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.7s)
-  ✓  465 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (4.9s)
-  -  468 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
-  ✓  467 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (2.7s)
-  ✓  469 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (4.0s)
-  ✓  470 [webkit] › e2e/mac-review.spec.ts:21:1 › 2, 47: eine offene Freigabe lässt sich im Eingang nicht wegräumen (8.9s)
-  ✓  471 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (8.7s)
-  ✓  472 [webkit] › e2e/mac-review.spec.ts:43:1 › 8: Escape fragt nach, bevor ein angefangenes Formular verschwindet (8.3s)
-  ✓  473 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (8.7s)
-  ✓  474 [webkit] › e2e/mac-review.spec.ts:65:1 › 12: was Suche oder Filter verbergen, wandert nicht ungesehen in den Papierkorb (6.6s)
-  ✓  475 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (4.7s)
-  ✓  476 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.0s)
-  ✓  477 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (5.1s)
-  ✓  478 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (6.8s)
-  ✓  479 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (7.6s)
-  ✓  480 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (7.2s)
-  ✓  481 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (7.6s)
-
-
-  1) [webkit] › e2e/phone-panel.spec.ts:346:1 › Drive führt am Telefon in den Papierkorb und zurück 
-
-    Error: page.evaluate: TypeError: undefined is not an object (evaluating 's.bars.actions.find(a => /more/i.test(a.label)).id')
-
-      347 |   await go(page, "drive");
-      348 |   await expect.poll(async () => (await bars(page))?.screen).toBe("panel:drive");
-    > 349 |   await page.evaluate(() => {
-          |              ^
-      350 |     const s = window as unknown as Shell, id = s.bars!.actions.find((a) => /more/i.test(a.label))!.id;
-      351 |     const all = s.basedBars!["menu"]!(id) as { label?: string }[];
-      352 |     s.basedBars!["pick"]!(id, all.findIndex((i) => i.label === "Trash"));
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-panel.spec.ts:349:14
-
-    Error Context: test-results/phone-panel-Drive-führt-am-86490-n-den-Papierkorb-und-zurück-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/phone-panel.spec.ts:346:1 › Drive führt am Telefon in den Papierkorb und zurück ─
-  38 skipped
-  441 passed (22.5m)
+  ✓  356 [webkit] › e2e/polish.spec.ts:242:1 › Fokusrahmen und Textauswahl neutral, unabhängig vom Marker (2.7s)
+  ✓  358 [webkit] › e2e/polish.spec.ts:273:1 › Icon-Auswahl: kein seitliches Rollen, Raster passt zur Breite (4.5s)
+  ✓  359 [webkit] › e2e/polish.spec.ts:295:1 › Icon-Auswahl: Rasterzellen überlappen sich nicht (2.1s)
+  ✓  360 [webkit] › e2e/polish.spec.ts:312:1 › Icon-Auswahl: Phosphor-Icon mit Farbe als Seiten-Icon (3.0s)
+  ✓  357 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (light) (10.3s)
+  ✓  361 [webkit] › e2e/polish.spec.ts:340:1 › Unterseite, Erwähnung und Datei ohne Icon: Linien-Icon statt Emoji (2.6s)
+  ✓  363 [webkit] › e2e/polish.spec.ts:383:1 › Luft unter der letzten Zeile nur auf langen Seiten (2.7s)
+  ✓  362 [webkit] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (light) (5.8s)
+  ✓  364 [webkit] › e2e/polish.spec.ts:430:1 › Sync-Status: Karte beim Überfahren und mit der Tastatur, Klick öffnet die Sync-Einstellungen (1.9s)
+  ✓  366 [webkit] › e2e/polish.spec.ts:474:1 › Synced Block: Griff und Plus der Kinder schneiden die Randlinie nicht (5.0s)
+  ✓  367 [webkit] › e2e/polish.spec.ts:513:1 › Datei-Block: Vorschau für Text und CSV (2.6s)
+  ✓  365 [webkit] › e2e/provider-login.spec.ts:98:1 › Claude-Abo: auf dem Server anmelden, ohne Terminal (dark) (10.2s)
+  ✓  368 [webkit] › e2e/polish.spec.ts:558:1 › Slash-Menü: Gruppenköpfe kommen je einmal vor, auch beim Filtern (2.1s)
+  ✓  369 [webkit] › e2e/provider-login.spec.ts:150:1 › OpenRouter: anmelden statt API-Key kopieren (dark) (5.9s)
+  ✓  370 [webkit] › e2e/polish.spec.ts:591:1 › Slash- und @-Menü überdecken die Eingabezeile nicht, auch unten im Fenster (6.7s)
+  ✓  371 [webkit] › e2e/quick-commands.spec.ts:20:1 › „new task“ legt eine Aufgabe an (2.5s)
+  ✓  372 [webkit] › e2e/polish.spec.ts:647:1 › Font „Based“: Komma und Punkt im Fließtext ohne Lücke, Zeiten behalten Tabellenziffern (1.7s)
+  ✓  373 [webkit] › e2e/quick-commands.spec.ts:32:1 › „routines“ öffnet den Reiter, „dark mode“ die Einstellung an ihrer Stelle (3.7s)
+  ✓  374 [webkit] › e2e/polish.spec.ts:677:1 › Font „Based“: keine Lücke vor Komma und Punkt in der Datenbank-Tabelle, Zahlen fluchten (3.3s)
+  ✓  375 [webkit] › e2e/quick-commands.spec.ts:46:1 › eine gefundene Seite bleibt vor den Funktionen, Enter öffnet sie (2.6s)
+  -  377 [webkit] › e2e/replay/record-sample.spec.ts:59:1 › Beispielbündel Block-Editor
+  ✓  376 [webkit] › e2e/polish.spec.ts:764:1 › Import-Dialog: Quellen als Liste, Knöpfe in allen Größen sichtbar (BSD-567) (5.5s)
+  ✓  378 [webkit] › e2e/report.spec.ts:37:70 › ⇧⌘B (Block-Editor): Bündel mit Foto, Aufzeichnung, Blockbaum und Layout – ohne Nutzertext (6.5s)
+  ✓  379 [webkit] › e2e/polish.spec.ts:799:1 › Home neben dem offenen Chat: nichts überlappt, nichts ragt hinaus – 900 × 600 und 1280 × 820 (BSD-599) (4.5s)
+  ✓  381 [webkit] › e2e/polish.spec.ts:853:1 › Leerzustand: Trash zeigt die Icon-Kachel, Kalender und Agents sind sofort nutzbar (3.6s)
+  ✓  380 [webkit] › e2e/report.spec.ts:79:1 › Echter Text nur per Häkchen, Foto abwählbar; ⌘K → Report a problem (5.5s)
+  ✓  382 [webkit] › e2e/polish.spec.ts:881:1 › Hauptaktion trägt ihr Tastenkürzel: „Assign task“ mit N, N öffnet dasselbe Formular (1.6s)
+  ✓  383 [webkit] › e2e/report.spec.ts:103:1 › Problem melden: mehrzeiliges Feld ist eine Fläche mit feiner Kante, ein Fokusrahmen (4.5s)
+  ✓  384 [webkit] › e2e/polish.spec.ts:892:1 › Kopf der Bereiche: Titel in Library, Notifications, Trash, Calendar, Agents, Connections und Tasks auf einer Höhe (4.8s)
+  ✓  386 [webkit] › e2e/polish.spec.ts:910:1 › Tastenleiste: Agents und Connections zeigen dieselbe Leiste, zuerst J K move, dann Enter open (3.1s)
+  ✓  385 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (light) (4.8s)
+  ✓  387 [webkit] › e2e/polish.spec.ts:928:1 › Tasks-Board: Spaltennamen ungekürzt, Tastenleiste unter der Ansicht (1.9s)
+  ✓  389 [webkit] › e2e/polish.spec.ts:945:1 › Notifications: Einstellungen mit Namen statt Sinnbild (in „More“) (2.1s)
+  ✓  388 [webkit] › e2e/report.spec.ts:132:49 › ⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app (dark) (5.3s)
+  ✓  390 [webkit] › e2e/polish.spec.ts:954:1 › Ganze Datenbank: Werkzeuge voll sichtbar, „3 pages“, Tastenleiste im Fenster (2.4s)
+  ✓  392 [webkit] › e2e/polish.spec.ts:976:1 › Agents: Aufgabe direkt mit Enter zuweisen, Shift+Enter für eine neue Zeile (2.5s)
+  ✓  391 [webkit] › e2e/report.spec.ts:180:1 › Settings → Diagnostics: Gruppen, Log mit Stufe und Suche, Entwickler-Ansicht (5.1s)
+  ✓  393 [webkit] › e2e/polish.spec.ts:990:1 › Home: Composer-Feld über die ganze Breite, ohne Ziehgriff, auch bevor der Chat je offen war (2.0s)
+  ✓  395 [webkit] › e2e/polish.spec.ts:1005:1 › ⌘K: gefundene Seiten vor „Hand to the main agent“, der nur ohne Treffer kommt (3.1s)
+  ✓  394 [webkit] › e2e/report.spec.ts:218:1 › Entwickler-Ansicht zeigt die letzten Ereignisse live (5.9s)
+  ✓  396 [webkit] › e2e/polish.spec.ts:1020:1 › Library: Phosphor-Icon als Bild, Anzahl ohne Lücke um das Komma (3.1s)
+  ✓  397 [webkit] › e2e/report.spec.ts:232:1 › Wiedergabe-Haken im Block-Editor: Zwischenstand laden, Records anwenden, Schreibmarke setzen (3.8s)
+  ✓  398 [webkit] › e2e/polish.spec.ts:1045:1 › Neue Datenbank: leer, „0 pages“, Knopf „New“ (3.4s)
+  ✓  400 [webkit] › e2e/polish.spec.ts:1073:1 › Gescheiterter Lauf sieht auf Home nicht erledigt aus; Needs you hat in Agents einen sichtbaren Punkt (3.0s)
+  ✓  399 [webkit] › e2e/report.spec.ts:255:1 › Aufzeichnung kostet beim Tippen messbar nichts (3.8s)
