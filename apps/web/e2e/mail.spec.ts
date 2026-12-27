@@ -1629,6 +1629,20 @@ test("Mail: Adresse mit Unterhaltung öffnet sie direkt; Esc führt in die Liste
   await expect.poll(() => focusedThread(page)).toBe("t-offsite");
 });
 
+test("Mail: nimmt die Zeile den Fokus nach Esc nicht gleich an, bekommt sie ihn im nächsten Bild", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 }, { hash: "#mail/t-offsite" });
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await page.evaluate(() => {
+    const focus = HTMLElement.prototype.focus;
+    let refused = 0;
+    HTMLElement.prototype.focus = function (options) { if (this.matches(".mail-row") && refused++ < 2) return; focus.call(this, options); };
+  });
+  await page.keyboard.press("Escape");
+  await expect(pane(page)).toHaveCount(0);
+  await expect.poll(() => focusedThread(page)).toBe("t-offsite");
+});
+
 test("Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 1, inboxZero: true });

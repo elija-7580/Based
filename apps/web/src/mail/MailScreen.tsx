@@ -178,7 +178,10 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       if ((now !== before && isText(now)) || (cursor && cursor !== id)) return;
       const el = document.getElementById(rowID(id));
       if (!el) { if (tries++ < 12 && cursor === id) requestAnimationFrame(run); return; }
-      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+      if (el.contains(document.activeElement)) return;
+      el.focus({ preventScroll: true });
+      // Direkt nach dem Schließen kann die Liste noch verborgen sein, dann nimmt die Zeile den Fokus nicht an.
+      if (!el.contains(document.activeElement) && tries++ < 12) requestAnimationFrame(run);
     };
     // Gleich versuchen (steht die Zeile schon da, kommt die Auffangstelle der Hülle – shell/arrowNav.ts – nicht dazwischen
     // und fokussiert eine ältere Zeile), sonst ein paar Bilder lang warten.

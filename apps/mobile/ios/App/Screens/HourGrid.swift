@@ -80,6 +80,8 @@ struct HourGrid: View {
                 told.removeAll { $0 == new }
                 // Two wishes answered as one leave no answer to the last. Then what the workspace shows counts.
                 if told.isEmpty, let day = store.calendar?.day, day != shown { withAnimation(.snappy) { shown = day } }
+                // Close to the end of the columns, and the finger rests: they are laid out again around this day.
+                if told.isEmpty, shown == new, new < days.lowerBound + 21 || new >= days.upperBound - 21 { around(new) }
             }
         }
         .onChange(of: model.day) { _, new in
@@ -89,11 +91,15 @@ struct HourGrid: View {
             guard new != shown else { return }
             if days.contains(new) { withAnimation(.snappy) { shown = new }; return }
             // Further away than the columns reach: they are laid out again around it.
-            middle = new
-            shown = nil
-            DispatchQueue.main.async { shown = new }
+            around(new)
         }
         .onChange(of: model.days) { if held?.landed == true { held = nil } }
+    }
+
+    private func around(_ day: Int) {
+        middle = day
+        shown = nil
+        DispatchQueue.main.async { shown = day }
     }
 
     // MARK: Above the hours

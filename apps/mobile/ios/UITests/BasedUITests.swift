@@ -505,6 +505,34 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(find("Interview questions for Mia").waitForExistence(timeout: 8), "The new title is not on Home")
     }
 
+    /// Typed without a pause while lists and headings are made of it: every state of the workspace comes back in the middle
+    /// of a word. A few letters were lost that way once. Whoever comes back finds every one of them.
+    func testTyping() throws {
+        try launch()
+        press(scroll(to: "Library"), "Library")
+        press(scroll(to: "Interview questions"), "Interview questions")
+        let text = app.textViews["page-text"].firstMatch
+        XCTAssertTrue(text.waitForExistence(timeout: 15), "The page is not drawn by iOS")
+        text.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8), "No keyboard for the page")
+        var said: String { (text.value as? String ?? "").replacingOccurrences(of: "\n", with: "|") }
+        var wanted = ""
+        for turn in 1...6 {
+            text.typeText("- Light\nHeating\n\n## Costs\nRent and van\n1. Keys\nBoxes\n\n")
+            wanted += "Light|Heating|Costs|Rent and van|Keys|Boxes|"
+            pause(1.5)
+            XCTAssertEqual(said, wanted + "|", "Round \(turn)")
+            if said != wanted + "|" { photo("22b-typing-\(turn)"); break }
+        }
+        photo("22c-typed")
+        let written = said
+        bar("native-back")
+        press(scroll(to: "Interview questions"), "Interview questions")
+        XCTAssertTrue(text.waitForExistence(timeout: 10))
+        pause(1)
+        XCTAssertEqual(said, written, "What was written is not what came back")
+    }
+
     /// A row of a database as a page: every kind of property, then a task with sub-tasks and comments.
     func testRow() throws {
         try launch()

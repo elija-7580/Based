@@ -241,7 +241,7 @@ export const nativeScreens = (): boolean => nativeShell() && (window.matchMedia?
 /** Kommt vor jedem Tipp: Die Fläche hält fest, wie sie aussieht (phone/pageSlide.ts), denn einen Klick gibt es hier nicht. */
 export const NATIVE_TAP = "based:native-tap";
 /** Holt nur etwas ab oder meldet Getipptes: Davon öffnet sich nichts, also braucht es auch kein Abbild. */
-const STAYS = new Set(["refresh", "query", "search", "find", "type", "typed", "text", "title", "edit", "image", "document", "lines", "body"]);
+const STAYS = new Set(["refresh", "query", "search", "find", "type", "typed", "text", "title", "edit", "image", "document", "lines", "body", "net"]);
 
 /** Haken selbst und was an einer Zeile geschieht: Der nächste Haken drängt den vorigen nicht, und ein Wischen entscheidet `tickRow`. */
 const TICKS = new Set(["check", "action"]);
