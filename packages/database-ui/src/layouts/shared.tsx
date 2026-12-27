@@ -1,6 +1,6 @@
 // BSD-155: Gemeinsames der Layouts: Zeilenmenü, neue Zeile (mit Gruppen- und Filterwerten), Gruppenkopf,
 // Agent-Strich, Kartenfelder.
-import { memo, useContext, useEffect, useState } from "react";
+import { memo, useContext, useEffect, useLayoutEffect, useState, type RefObject } from "react";
 import {
   addRow, deleteRows, duplicateRow, propertyOf, setTaskRepeat, setValue, pv, TASK_REPEATS, valueCase, valueForGroup, visiblePropertyIDs,
   type Block, type Database, type DatabaseView, type PropertySchema, type PropertyValue, type RowGroup, type TaskRepeat,
@@ -76,6 +76,33 @@ export function useAddRow(view: DatabaseView, lane?: { propertyID: string; id: s
     if (id) engine.keep(shown, id);
     return id;
   };
+}
+
+/**
+ * Nach „New“ in Board, Galerie und Liste geht der Name der neuen Zeile auf, wie in der Tabelle. Sonst bliebe der Fokus auf
+ * dem Knopf: Getipptes ginge verloren, und jedes Leerzeichen legte noch eine leere Zeile an. Liegt die Zeile nicht im
+ * sichtbaren Ausschnitt, holt `reveal` sie erst herein. Gibt den Auftrag zurück, den der Knopf erteilt.
+ */
+export function useNameNew(root: RefObject<HTMLElement | null>, reveal: (rowID: string) => void, open: (row: Block, el: HTMLElement) => void) {
+  const { store } = useDB();
+  const [rowID, setRowID] = useState<string>();
+  useLayoutEffect(() => {
+    const row = rowID === undefined ? undefined : store.blocks.get(rowID);
+    if (!row) return;
+    const el = root.current?.querySelector<HTMLElement>(`[data-row-id="${CSS.escape(row.id)}"]`);
+    if (!el) { reveal(row.id); return; }
+    setRowID(undefined);
+    el.scrollIntoView({ block: "nearest" });
+    // Am Namen verankert: Dorthin geht der Fokus beim Schließen zurück, nicht auf den Knopf.
+    open(row, el.querySelector<HTMLElement>(".dbui-card-open, .dbui-list-title") ?? el);
+  });
+  // Eine Zeile, die nirgends erscheint, soll nicht irgendwann später aufgehen.
+  useEffect(() => {
+    if (rowID === undefined) return;
+    const t = setTimeout(() => setRowID(undefined), 1000);
+    return () => clearTimeout(t);
+  }, [rowID]);
+  return setRowID;
 }
 
 /** Unterseite „Repeat“ des Zeilenmenüs (keine Kennung eines Feldes). */
