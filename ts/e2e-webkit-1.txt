@@ -1,0 +1,61 @@
+success 836e8a7d8b688f9eea860a4fe4a62940a98bc51e
+  ✓  406 [webkit] › e2e/sidebar-steady.spec.ts:191:1 › „Restore defaults“ lässt den Seitenbaum, wie er eingestellt ist (4.7s)
+  ✓  403 [webkit] › e2e/shared-accounts.spec.ts:129:3 › API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit (dark) (12.6s)
+(node:36416) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  407 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1280×820) (4.1s)
+  ✓  409 [webkit] › e2e/sidebar-steady.spec.ts:207:3 › Chat und Projects lassen die Spalte ihres Bereichs stehen (1728×1000) (5.0s)
+  ✓  410 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (2.7s)
+  ✓  408 [webkit] › e2e/shared-accounts.spec.ts:164:1 › Kalender-Link: am ersten Gerät verbunden, am zweiten in der Liste, die Adresse bleibt am Server (11.5s)
+(node:36804) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  411 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (2.6s)
+  -  413 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
+  ✓  414 [webkit] › e2e/sweep-findings.spec.ts:10:1 › Kein „to navigate“ von Astryx: Tastenhinweise zeigt Based nur beim Halten von ⌘ (2.4s)
+  ✓  415 [webkit] › e2e/sweep-findings.spec.ts:23:1 › 900 px mit Seitenleiste: Titel des Bereichs ist neben den Reitern ganz zu lesen (3.6s)
+  ✓  416 [webkit] › e2e/sweep-findings.spec.ts:47:1 › Voice notes: eigener Leerzustand statt „No meetings yet“ (2.1s)
+  ✓  412 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (light) (13.0s)
+(node:37309) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  418 [webkit] › e2e/shared-accounts.spec.ts:186:3 › Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte (dark) (10.1s)
+(node:37461) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  417 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (14.7s)
+  ✓  420 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (5.3s)
+  ✓  421 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.5s)
+  ✓  419 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (light) (12.6s)
+  ✓  422 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (2.5s)
+(node:37795) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  424 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.0s)
+  ✓  425 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.9s)
+  ✓  423 [webkit] › e2e/shared-accounts.spec.ts:224:3 › kDrive: einmal angemeldet, am zweiten Gerät da, für Agenten erst nach dem Schalter (dark) (10.7s)
+(node:38079) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  426 [webkit] › e2e/shared-accounts.spec.ts:264:1 › kDrive nur an diesem Gerät zieht erst auf Klick zum Server um (3.7s)
+
+
+  1) [webkit] › e2e/mail.spec.ts:1532:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her 
+
+    Test timeout of 30000ms exceeded.
+
+    Error: locator.click: Test timeout of 30000ms exceeded.
+    Call log:
+      - waiting for getByTestId('mail-row').filter({ hasText: 'Quarterly numbers are in' }).first()
+
+
+      1596 |   // Erste Unterhaltung: „Previous“ ist aus
+      1597 |   await list.evaluate((el) => { el.scrollTop = 0; });
+    > 1598 |   await row(page, "Quarterly numbers are in").click();
+           |                                               ^
+      1599 |   await expect(position).toHaveText("1 of 50+");
+      1600 |   await expect(page.getByTestId("mail-prev")).toBeDisabled();
+      1601 |   await expect(page.getByTestId("mail-next")).toBeEnabled();
+        at /home/runner/work/Based/Based/apps/web/e2e/mail.spec.ts:1598:47
+
+    Error Context: test-results/mail-Mail-die-Lesefläche-e-70ed0-sition-und-Zeile-wieder-her-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/mail.spec.ts:1532:1 › Mail: die Lesefläche ersetzt die Liste – Position, Blättern, Adresse; „Back“ stellt Rollposition und Zeile wieder her 
+  13 skipped
+  411 passed (17.5m)
