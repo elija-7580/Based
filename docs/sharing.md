@@ -50,7 +50,7 @@ from pages above.
 ```
 GET  /s/<secret>                      link landing: web client (access link) or join page (invite)
 GET  /p/<id>[/<pageID>]               published page
-POST /share/v1/invites/accept         {secret, name} → {token, pageID}
+POST /share/v1/invites/accept         {secret, name, attempt?} → {token, pageID}
 GET  /share/v1/me                     who am I, which pages, which role
 GET  /share/v1/snapshot               everything I can see + change-log position
 GET  /share/v1/resolve?path=/s/…      page behind a share URL (owner; the app opens it natively)
@@ -132,6 +132,12 @@ server stays the reference until it is switched off.
   takes the person's token like a link secret. Without `--web-url` it shows server URL and token and says that the
   address of the Based web app is missing. The token does not go into Settings → Sync & server (only device tokens
   are accepted there).
+- **Lost answer after Join:** the same browser may join again for 5 minutes, until the personal link is first used. It
+  stays the same person and the same seat; the new link replaces the unused one. The join page has no JavaScript, so the
+  server gives the browser a random attempt id in a cookie (`based_join`, only for this invitation's path, `HttpOnly`,
+  one day). API clients send their own as `attempt` (at least 43 base64url characters). The id is stored as SHA-256 in
+  the table `share_joins`. Another browser, another id, a revoked or expired invitation or a removed guest is refused as
+  before.
 - **Changing rights:** `POST /share/v1/links/<id>/role` changes the role of an existing link (same rules as creating
   one: needs full access, never more than the caller has, anonymous links never "full", published links stay
   read-only, a revoked link stays dead). Whoever already has the link keeps it and gets the new role on the next

@@ -2,12 +2,15 @@
 // Geheimnisse, Widerruf, Einladungen, Publish to web (ohne Token lesbar, privater Bereich nicht).
 import { createHash } from "node:crypto";
 import { request, type IncomingHttpHeaders } from "node:http";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { dbops, keyOf, renameWorkspace } from "@based/core";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AgentStore } from "@based/brain";
 import { ShareAPI } from "@based/sync";
-import { META_KEY } from "../src/share.js";
+import { JOIN_REPEAT_MS, META_KEY } from "../src/share.js";
 import { auth, get, post, protocolHeader, startApp } from "./helpers.js";
 
 let apps: { close: () => Promise<void> }[] = [];
@@ -731,4 +734,115 @@ it("Einladung ohne Grenze an Plätzen: Eine Adresse nimmt sie höchstens 60-mal 
   expect((await join("Someone else", "203.0.113.2")).status).toBe(200);
   now += 60_000;
   expect((await join("One more", "203.0.113.1")).status).toBe(200);
+});
+
+describe("Beitritt wiederholen, wenn die Antwort ausblieb", () => {
+  const mine = "a".repeat(43), other = "b".repeat(43);
+  const start = async (opts: Parameters<typeof startApp>[0] = {}) => {
+    const app = await startApp(opts);
+    apps.push(app);
+    const page = app.pages.create({ title: "Garden plan" });
+    const invite = (uses?: number) => app.share.createLink("invite", page, "view", { kind: "owner" }, { uses });
+    const accept = async (secret: string, name: string, attempt?: string) => {
+      const r = await post(`${app.url}/share/v1/invites/accept`, { secret, name, attempt }, {});
+      return { status: r.status, token: r.body?.token as string, error: r.body?.error };
+    };
+    const me = async (token: string) => (await get(`${app.url}/share/v1/me`, bearer(token))).status;
+    return { app, page, invite, accept, me };
+  };
+
+  it("dieselbe Kennung führt zu demselben Gast, bis sein Link benutzt ist; eine andere wird abgelehnt", async () => {
+    const { app, invite, accept, me } = await start();
+    const { secret } = invite(1);
+    const lost = await accept(secret!, "Ana", mine);
+    for (const attempt of [other, undefined, "a", "a".repeat(42)]) expect(await accept(secret!, "Ana", attempt)).toMatchObject({ status: 403, error: expect.stringMatching(/already used/) as string });
+    expect((await accept(secret!, "Ben", mine)).status).toBe(403);
+    const again = await accept(secret!, " Ana ", mine);
+    expect(again.status).toBe(200);
+    expect(app.share.state.users.map((u) => [u.name, u.tokenHashes.length])).toEqual([["Ana", 1]]);
+    expect(app.share.persistence.db.all("SELECT seq FROM audit_log WHERE action = 'share_invite_accepted'")).toHaveLength(1);
+    expect(await me(lost.token)).toBe(401);
+    expect(await me(again.token)).toBe(200);
+    expect((await accept(secret!, "Ana", mine)).status).toBe(403);
+    expect(await me(again.token)).toBe(200);
+  });
+
+  it("gilt wenige Minuten und nicht nach Widerruf, Ablauf oder Entfernen; Kennungen stehen nur gehasht in der Datei", async () => {
+    let now = Date.now();
+    const { app, page, invite, accept } = await start({ nowMillis: () => now });
+    for (const end of ["late", "revoked", "removed", "no access"]) {
+      const { secret, link } = invite(1);
+      const attempt = secret!.slice(4) + "0123456789a";
+      expect((await accept(secret!, end, attempt)).status).toBe(200);
+      const user = app.share.state.users.find((u) => u.name === end)!;
+      expect(JSON.stringify(app.share.persistence.db.all("SELECT * FROM share_joins"))).not.toContain(attempt);
+      if (end === "late") {
+        now += JOIN_REPEAT_MS - 1;
+        expect((await accept(secret!, end, attempt)).status).toBe(200);
+        now += 1;
+      }
+      if (end === "revoked") app.share.revokeLink(link.id, { kind: "owner" });
+      if (end === "removed") app.share.deleteUser(user.id);
+      if (end === "no access") app.share.setGrant(user.id, page, null, { kind: "owner" });
+      expect((await accept(secret!, end, attempt)).status, end).toBe(403);
+    }
+  });
+
+  it("eine Einladung für mehrere: dieselbe Kennung mit demselben Namen belegt keinen zweiten Platz, ein anderer Name schon", async () => {
+    const { app, invite, accept } = await start();
+    const { secret, link } = invite(3);
+    for (const name of ["Ana", "Ana", "Ben", "Ana"]) expect((await accept(secret!, name, mine)).status).toBe(200);
+    expect(app.share.state.users.map((u) => u.name)).toEqual(["Ana", "Ben"]);
+    expect(app.share.state.links.find((l) => l.id === link.id)!.usesLeft).toBe(1);
+  });
+
+  it("übersteht einen Neustart des Servers, und ein benutzter Link bleibt danach gültig", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "based-join-")), db = join(dir, "w.sqlite");
+    apps.push({ close: async () => rmSync(dir, { recursive: true, force: true }) });
+    let run = await start({ db });
+    const a = run.invite(1), b = run.invite(1);
+    await run.accept(a.secret!, "Ana", mine);
+    const used = await run.accept(b.secret!, "Ben", mine);
+    expect(await run.me(used.token)).toBe(200);
+    await apps.pop()!.close();
+    run = await start({ db });
+    const again = await run.accept(a.secret!, "Ana", mine);
+    expect(await run.me(again.token)).toBe(200);
+    expect((await run.accept(b.secret!, "Ben", mine)).status).toBe(403);
+    expect(await run.me(used.token)).toBe(200);
+    await apps.pop()!.close(); // vor dem Ordner
+  });
+
+  it("im Browser: noch einmal Join oder den Link noch einmal öffnen führt hinein, in einem anderen Browser nicht", async () => {
+    const { app, invite, me } = await start();
+    const { secret } = invite(1), url = `${app.url}/s/${secret}`;
+    const open = await text(url), set = open.headers.get("set-cookie")!;
+    expect(set).toMatch(new RegExp(`^based_join=[\\w-]{43}; Path=/s/${secret}; Max-Age=86400; HttpOnly; SameSite=Lax$`));
+    expect((await text(url, { "X-Forwarded-Proto": "https" })).headers.get("set-cookie")).toMatch(/; Secure$/);
+    const Cookie = set.split(";")[0]!;
+    expect(open.body).not.toContain(Cookie.split("=")[1]);
+    const join = async (headers: Record<string, string>, name = "Ana & Co") => {
+      const r = await fetch(url, { method: "POST", headers, body: new URLSearchParams({ name }) });
+      const body = await r.text();
+      return { status: r.status, body, token: /bdu_[\w-]{43}/.exec(body)?.[0] };
+    };
+    const token = async (r: ReturnType<typeof join>) => (await r).token!;
+    await token(join({ Cookie }));
+    // Der Browser wiederholt die Anfrage von selbst.
+    const second = await token(join({ Cookie }));
+    expect(second).toBeDefined();
+    for (const headers of [{}, { Cookie: "based_join=" + other }] as Record<string, string>[]) {
+      expect(await text(url, headers)).toMatchObject({ status: 404, body: expect.stringContaining("This invitation was already used.") as string });
+      expect(await join(headers)).toMatchObject({ status: 404, token: undefined });
+    }
+    const back = await text(url, { Cookie });
+    expect(back.body).toContain("You already joined as Ana &amp; Co");
+    expect(back.body).toContain(`<input type="hidden" name="name" value="Ana &amp; Co">`);
+    expect(back.headers.get("set-cookie")).toContain(Cookie);
+    expect((await join({ Cookie }, "Ben")).body).toContain("You already joined as Ana &amp; Co");
+    const last = await token(join({ Cookie }));
+    expect([await me(second), await me(last)]).toEqual([401, 200]);
+    expect((await text(url, { Cookie })).status).toBe(404);
+    expect((await join({ Cookie })).status).toBe(404);
+  });
 });

@@ -9,7 +9,7 @@
 // JSON wie Swift (Datum = Sekunden seit 2001), also austauschbar mit dem Swift-Server. Sie sind keine Workspace-
 // Records und gehen nie an Geräte. Geheimnisse (Link-Geheimnisse, Geräte-Tokens) liegen nur als SHA-256 vor.
 // Prüfung = ReBAC-Tupel (Subjekt, Rolle, Seite), den Seitenbaum hinauf ausgewertet.
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { isPageLike, isTrashed, keyOf, parseKey, withImportMarksOf, withoutImportMarks, type RecordKeyString, type WireRecord, type WorkspaceStore } from "@based/core";
 import { asText, type SqlitePersistence } from "@based/sync";
 import { SharedAssets } from "./share-assets.js";
@@ -84,6 +84,11 @@ export const OWNER: SharePrincipal = { kind: "owner" };
 
 /** Längste Laufzeit eines Links: hundert Jahre. Ohne Angabe gilt er unbegrenzt. */
 export const MAX_LINK_DAYS = 36_500;
+
+/** So lange nach dem Beitritt bekommt dasselbe Gerät für dieselbe Einladung noch einmal einen Link. */
+export const JOIN_REPEAT_MS = 5 * 60_000;
+/** Kennung eines Versuchs, vom Gerät geschickt. Kürzere gelten nicht, sie wären zu erraten. */
+export const attemptID = (value: unknown): string | undefined => (typeof value === "string" && /^[\w-]{43,128}$/.test(value) ? value : undefined);
 
 export class ShareError extends Error {
   constructor(readonly status: 400 | 403 | 404 | 429, message: string) {
@@ -163,6 +168,11 @@ export class ShareService {
    */
   private readonly trashedBy = new Map<string, { who: string; at: number }>();
   private deletedSincePrune = 0;
+  /**
+   * Gäste, deren Link noch niemand benutzt hat: Ging die Antwort auf ihren Beitritt verloren, darf dasselbe Gerät ihn
+   * wiederholen (`joined`). Steht in der Server-Datei (`share_joins`), die Kennung des Versuchs nur als SHA-256.
+   */
+  private readonly unused = new Set<string>();
   /** Welche Verweise auf Dateien für Gäste zählen (share-assets.ts). */
   readonly assets: SharedAssets;
   private readonly unobserve: () => void;
@@ -186,6 +196,8 @@ export class ShareService {
     persistence.db.exec("CREATE TABLE IF NOT EXISTS share_moves (id TEXT PRIMARY KEY, seq INTEGER NOT NULL)");
     persistence.db.exec("CREATE TABLE IF NOT EXISTS share_deleted (key TEXT PRIMARY KEY, chain TEXT NOT NULL, seq INTEGER NOT NULL)");
     persistence.db.exec("CREATE TABLE IF NOT EXISTS share_trashed (id TEXT PRIMARY KEY, who TEXT NOT NULL, at REAL NOT NULL)");
+    persistence.db.exec("CREATE TABLE IF NOT EXISTS share_joins (user TEXT PRIMARY KEY, link TEXT NOT NULL, attempt TEXT NOT NULL, at REAL NOT NULL)");
+    for (const row of persistence.db.all("SELECT user FROM share_joins")) this.unused.add(asText(row.user) ?? "");
     for (const [id, b] of store.blocks) {
       this.parents.set(id, b.parent);
       if (b.trashedAt !== undefined) this.trashed.add(id);
@@ -388,6 +400,7 @@ export class ShareService {
       const user = this.index().userByToken.get(h);
       if (!user) return undefined;
       user.lastSeen = this.now; // nur im Speicher; gespeichert mit der nächsten Änderung
+      if (this.unused.has(user.id)) this.arrived(user.id);
       return { kind: "user", user };
     }
     if (token.startsWith("bdl_")) {
@@ -698,12 +711,47 @@ export class ShareService {
     return l;
   }
 
-  /** Einladung angenommen: neuer Nutzer mit der Rolle des Links und einem Geräte-Token (nur jetzt sichtbar). */
-  acceptInvite(secret: string, name: string): { user: ShareUser; token: string; pageID: string } {
+  /** Der Link ist angekommen: ab jetzt lässt sich dieser Beitritt nicht mehr wiederholen, auch nicht nach einem Neustart. */
+  private arrived(userID: string) {
+    try {
+      this.persistence.db.run("DELETE FROM share_joins WHERE user = ?", [userID]);
+      this.unused.delete(userID);
+    } catch { /* Platte voll: beim nächsten Mal; die Anmeldung gilt trotzdem */ }
+  }
+
+  /**
+   * Der Gast, der mit dieser Kennung eben erst über diese Einladung beigetreten ist und seinen Link noch nicht benutzt
+   * hat. Widerrufen, abgelaufen oder entfernt heißt auch hier: niemand.
+   */
+  joined(l: SharingLink, attempt: string | undefined, name?: string): ShareUser | undefined {
+    if (attempt === undefined || l.kind !== "invite" || !(this.isActive(l) || this.isUsedUp(l))) return undefined;
+    const given = Buffer.from(sha256(attempt)), now = this.nowMillis();
+    for (const row of this.persistence.db.all("SELECT user, attempt, at FROM share_joins WHERE link = ? ORDER BY at DESC", [l.id])) {
+      const saved = Buffer.from(asText(row.attempt) ?? ""), age = now - Number(row.at);
+      if (age < 0 || age >= JOIN_REPEAT_MS || saved.length !== given.length || !timingSafeEqual(saved, given)) continue;
+      const user = this.user(asText(row.user) ?? "");
+      if (user?.tokenHashes.length === 1 && (name === undefined || user.name === name) && this.grantsOf(user.id).some((g) => g.pageID === l.pageID)) return user;
+    }
+    return undefined;
+  }
+
+  /**
+   * Einladung angenommen: neuer Nutzer mit der Rolle des Links und einem Geräte-Token (nur jetzt sichtbar). `attempt`:
+   * Wiederholt dasselbe Gerät denselben Beitritt (`joined`), bleibt es derselbe Nutzer, und ein neues Token löst das
+   * unbenutzte ab.
+   */
+  acceptInvite(secret: string, name: string, attempt?: string): { user: ShareUser; token: string; pageID: string; again?: true } {
     const clean = name.trim();
     if (clean === "" || clean.length > 80) throw new ShareError(400, "Enter your name.");
     const l = this.link(secret);
     if (!l || l.kind !== "invite") throw new ShareError(404, "Not found.");
+    const again = this.joined(l, attempt, clean);
+    if (again) {
+      const token = secureToken("bdu_", 32);
+      again.tokenHashes = [sha256(token)];
+      this.save();
+      return { user: again, token, pageID: l.pageID, again: true };
+    }
     if (!this.isActive(l)) throw new ShareError(403, this.isUsedUp(l) ? "This invitation was already used. If that was you, ask for a new one." : "This invite has expired or was revoked.");
     const token = secureToken("bdu_", 32);
     const user: ShareUser = { id: secureToken("", 9), name: clean, createdAt: this.now, tokenHashes: [sha256(token)], lastSeen: this.now };
@@ -712,6 +760,12 @@ export class ShareService {
     l.lastUsed = this.now;
     if (l.usesLeft !== undefined) l.usesLeft -= 1;
     this.save();
+    const at = this.nowMillis(), db = this.persistence.db;
+    db.run("DELETE FROM share_joins WHERE at <= ? OR at > ?", [at - JOIN_REPEAT_MS, at]);
+    if (attempt !== undefined) {
+      db.run("INSERT INTO share_joins(user, link, attempt, at) VALUES(?, ?, ?, ?)", [user.id, l.id, sha256(attempt), at]);
+      this.unused.add(user.id);
+    }
     return { user, token, pageID: l.pageID };
   }
 

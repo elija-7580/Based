@@ -162,14 +162,17 @@ export function htmlBlockResponse(source: string): RouteResult {
   return htmlResponse(source, 200, HTML_BLOCK_CSP);
 }
 
-/** Beitrittsseite einer Einladung (ein Formular, kein Skript). */
-export function invitePage(title: string, link: SharingLink, error?: string): RouteResult {
+/**
+ * Beitrittsseite einer Einladung (ein Formular, kein Skript). `joined`: Dieser Browser ist schon beigetreten, hat seinen
+ * Link aber noch nicht benutzt; Join gibt ihn noch einmal.
+ */
+export function invitePage(title: string, link: SharingLink, { error, joined }: { error?: string | undefined; joined?: string | undefined } = {}): RouteResult {
   const t = title === "" ? "Untitled" : title;
   return messagePage(
     `You're invited to “${t}”`,
-    `<p class="muted">${escapeText(ROLE_LABEL[link.role])}. Enter your name so others know who made changes.</p>
+    `<p class="muted">${escapeText(ROLE_LABEL[link.role])}. ${joined === undefined ? "Enter your name so others know who made changes." : `You already joined as ${escapeText(joined)}. Press Join to get your personal link.`}</p>
 <form method="post">
-<input name="name" placeholder="Your name" aria-label="Your name" maxlength="80" required autofocus>
+${joined === undefined ? `<input name="name" placeholder="Your name" aria-label="Your name" maxlength="80" required autofocus>` : `<input type="hidden" name="name" value="${escapeAttribute(joined)}">`}
 <button type="submit">Join</button>
 </form>
 ${error ? `<p class="muted" role="alert">${escapeText(error)}</p>` : ""}`,
