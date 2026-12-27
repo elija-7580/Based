@@ -34,7 +34,7 @@ import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash
 import { BlockIcon } from "./icons.js";
 import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AITurn, type EditorAI } from "../ui/ai.js";
 import { findMentions, placeMention, type MentionItem } from "./mentions.js";
-import { PresenceLayer, useRealtime } from "./realtime.js";
+import { PresenceLayer, usePeers, useRealtime } from "./realtime.js";
 import { highlightCode } from "./highlight.js";
 import { MeetingBlock } from "./meeting.js";
 import { anchorAt, CommentMark, CommentPlaces, useCommentPlaces } from "./comments.js";
@@ -1741,7 +1741,6 @@ export function BlockEditor(props: PageEditorProps) {
   const hostRenders = useMemo(() => new HostRenders(), []);
   useLayoutEffect(() => hostRenders.drawn(props), [hostRenders, props]);
   const ctx = useMemo<Ctx>(() => ({ ctrl, store, props: stableProps, editable, notify, places }), [ctrl, store, stableProps, editable, notify, places]);
-  // ADR 0016 (E7): Echtzeit-Text und Präsenz über /collab (Dokument `text:<seite>`)
   // Links im Text: ⌘-Klick öffnet sie. Ein einfacher Klick setzt beim Schreiben die Schreibmarke; auf gesperrten Seiten ist
   // es ein gewöhnlicher Link.
   const onLinkClick = (e: React.MouseEvent) => {
@@ -1750,7 +1749,13 @@ export function BlockEditor(props: PageEditorProps) {
     e.preventDefault();
     if (e.metaKey || e.ctrlKey) followLink(a.ownerDocument, a.getAttribute("href")!);
   };
-  const presence = useRealtime(store, pageID, props.collab, ctrl, props.presenceName);
+  // ADR 0016 (E7): Echtzeit-Text und Präsenz über /collab (Dokument `text:<seite>`)
+  const presence = useRealtime(store, pageID, props.collab, ctrl, props.me);
+  const [peerShown, setPeerShown] = useState<{ client: number }>();
+  usePeers(presence, props.me, (client, block) => {
+    ctrl.editable(block)?.scrollIntoView({ block: "center" });
+    setPeerShown({ client });
+  }, props.onPeers);
   const slashItems = slash ? filterSlash(slashItems_, slash.query) : [];
 
   return (
@@ -1760,7 +1765,7 @@ export function BlockEditor(props: PageEditorProps) {
         tabIndex={-1} onKeyDown={onKeyDown} onPointerDown={onPointerDown} onClick={onLinkClick} writingsuggestions="false">
         <BlockList parent={pageID} depth={0} />
         {editable ? <div className="bx2-tail" onClick={onTailClick} data-testid="block-editor-tail" data-hint={document.documentElement.hasAttribute("data-phone") ? "Write something…" : "Write something, or press / for commands"} /> : null}
-        {presence ? <PresenceLayer presence={presence} ctrl={ctrl} store={store} root={rootRef.current} /> : null}
+        {presence ? <PresenceLayer presence={presence} ctrl={ctrl} store={store} root={rootRef.current} me={props.me} shown={peerShown} /> : null}
       </div>
       {props.outline === false ? null : <PageOutline store={store} pageID={pageID} container={rootEl} />}
       {slash && (slashItems.length || slash.query) ? <SlashMenu items={slashItems} state={slash} onChoose={chooseSlash} onHover={(i) => setSlash({ ...slash, index: i })} /> : null}
