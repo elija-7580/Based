@@ -263,6 +263,8 @@ struct TabLine: View {
     var chosen: String?
     /// None of them may be open, and a second tap on the open one closes it.
     var free = false
+    /// On a card within the text of a page nothing slides: in a sliding row there, accessibility finds no place to tap (testTalk, 27.12.2026).
+    var wraps = false
     let choose: (String) -> Void
     private var on: String { chosen ?? tabs.first { $0.on == true }?.id ?? (free ? "" : tabs.first?.id ?? "") }
     private static let shut = "-"
@@ -270,28 +272,39 @@ struct TabLine: View {
     var body: some View {
         // The workspace opens and closes with the same tap, so what is told is always the tab the hand meant.
         Answer(value: on) { choose(free && $0.hasPrefix(Self.shut) ? String($0.dropFirst(Self.shut.count)) : $0) } content: { said in
-            ScrollViewReader { reader in
-                ScrollView(.horizontal) {
-                    HStack(spacing: 2) {
-                        ForEach(tabs) { tab in
-                            Button { said.wrappedValue = free && said.wrappedValue == tab.id ? Self.shut + tab.id : tab.id } label: {
-                                Text(tab.label).font(.subheadline.weight(.medium)).padding(.horizontal, 14).frame(minHeight: 34)
-                                    .foregroundStyle(said.wrappedValue == tab.id ? Color.primary : Palette.quiet)
-                                    .background { if said.wrappedValue == tab.id { Capsule().fill(Color(uiColor: Palette.chosenColor)).shadow(color: .black.opacity(0.06), radius: 6, y: 2) } }
-                                    .frame(minHeight: 44).contentShape(Rectangle())
-                            }
-                            .buttonStyle(PressStyle()).id(tab.id).accessibilityAddTraits(said.wrappedValue == tab.id ? .isSelected : [])
-                        }
-                    }
-                    // The row is cut to the round corners of its group. Without room they take a piece of the first capsule.
-                    .padding(.horizontal, 4)
-                }
-                .scrollIndicators(.hidden).scrollClipDisabled()
-                .onAppear { reader.scrollTo(on, anchor: .center) }
-                .onChange(of: said.wrappedValue) { _, new in withAnimation(.snappy) { reader.scrollTo(new, anchor: .center) } }
+            // Only what doesn't fit slides.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 2) { capsules(said) }.padding(.horizontal, 4)
+                if wraps { Flow(spacing: 2) { capsules(said) }.padding(.horizontal, 4) } else { sliding(said) }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("tabs")
+    }
+
+    private func capsules(_ said: Binding<String>) -> some View {
+        ForEach(tabs) { tab in
+            Button { said.wrappedValue = free && said.wrappedValue == tab.id ? Self.shut + tab.id : tab.id } label: {
+                Text(tab.label).font(.subheadline.weight(.medium)).lineLimit(1).padding(.horizontal, 14).frame(minHeight: 34)
+                    .foregroundStyle(said.wrappedValue == tab.id ? Color.primary : Palette.quiet)
+                    .background { if said.wrappedValue == tab.id { Capsule().fill(Color(uiColor: Palette.chosenColor)).shadow(color: .black.opacity(0.06), radius: 6, y: 2) } }
+                    .frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(PressStyle()).id(tab.id).accessibilityAddTraits(said.wrappedValue == tab.id ? .isSelected : [])
+        }
+    }
+
+    private func sliding(_ said: Binding<String>) -> some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                // The row is cut to the round corners of its group. Without room they take a piece of the first capsule.
+                HStack(spacing: 2) { capsules(said) }.padding(.horizontal, 4)
+            }
+            .scrollIndicators(.hidden).scrollClipDisabled()
+            .onAppear { reader.scrollTo(on, anchor: .center) }
+            .onChange(of: said.wrappedValue) { _, new in withAnimation(.snappy) { reader.scrollTo(new, anchor: .center) } }
+        }
     }
 }
 

@@ -1954,7 +1954,7 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Notes"].firstMatch, "Notes")
         XCTAssertTrue((text.value as? String ?? "").contains("Paper is the open question."), "The notes are not in the text")
         photo("120b-meeting-notes")
-        app.buttons["Transcript"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        press(app.buttons["Transcript"].firstMatch, "Transcript")
         pause(1.2)
         XCTAssertTrue(named("Good morning").waitForExistence(timeout: 5) || app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Good morning")).firstMatch.exists, "No transcript")
         photo("120c-meeting-transcript")
@@ -1994,7 +1994,7 @@ final class BasedUITests: XCTestCase {
         row("Printer call")
         XCTAssertTrue(any("meeting-title").waitForExistence(timeout: 15), "The meeting does not open again")
         XCTAssertTrue(any("meeting-title").label.contains("Printer call again"), "The new title did not last")
-        app.buttons["Transcript"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        press(app.buttons["Transcript"].firstMatch, "Transcript")
         XCTAssertTrue(speaker.waitForExistence(timeout: 5), "The new name of the speaker did not last")
         tab("Home")
 
