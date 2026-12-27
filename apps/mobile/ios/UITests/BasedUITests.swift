@@ -502,6 +502,7 @@ final class BasedUITests: XCTestCase {
         title.typeText(" for Mia")
         photo("22-page-title")
         bar("native-back")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "The keyboard of the title stays over Home")
         XCTAssertTrue(find("Interview questions for Mia").waitForExistence(timeout: 8), "The new title is not on Home")
     }
 
@@ -632,8 +633,9 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(find("Proofread the issue").waitForExistence(timeout: 8), "The new row is not on today")
         photo("40b-month-new")
         // The new row pulled the list up, the choice of the view stands at its top.
-        app.swipeDown(velocity: .fast)
-        pause(0.8)
+        let top = app.navigationBars.firstMatch.frame.maxY
+        for _ in 0..<4 where menu.frame.minY < top { app.swipeDown(velocity: .fast); pause(0.8) }
+        XCTAssertGreaterThanOrEqual(menu.frame.minY, top, "The list does not come back to its top")
         show("Cards")
         photo("41-cards")
         app.swipeUp(velocity: .slow)
@@ -1181,7 +1183,9 @@ final class BasedUITests: XCTestCase {
         // Beside the menu, whichever side it opened on: on it, the tap would choose something.
         let left = app.buttons[item].firstMatch.frame.midX < app.frame.midX
         app.coordinate(withNormalizedOffset: CGVector(dx: left ? 0.95 : 0.1, dy: 0.6)).tap()
-        pause(0.8)
+        // While the menu goes iOS takes every tap for itself.
+        _ = app.buttons[item].firstMatch.waitForNonExistence(timeout: 3)
+        pause(1.2)
     }
 
     /// An item of the open menu. Above the keyboard a menu is longer than its place, and the finger rolls to the rest.

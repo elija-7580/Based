@@ -173,7 +173,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard isViewLoaded, let model = doc.model else { return }
         let writes = model.readOnly != true
         // Locked or trashed while someone writes: what was typed goes out first, and the keyboard leaves.
-        if field.isEditable, !writes { view.endEditing(true) }
+        if field.isEditable, !writes { view.endWriting() }
         header.show(model, store: store)
         // Before the text has come, nothing typed could be sent, and it would be lost.
         field.isEditable = writes && !doc.feed.isEmpty
@@ -485,10 +485,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
             next.length = max(0, move(before.upperBound) - next.location)
         }
         next = NSIntersectionRange(next, NSRange(location: 0, length: length)).length > 0 ? next : NSRange(location: min(next.location, length), length: 0)
-        // Asked for the caret again, iOS may write down more keys, there where the caret stood in the text before.
-        let stands = field.selectedRange
-        if next.length == 0, lost == nil { next.location += gather(at: next.location, stands) }
-        if field.selectedRange != next { field.selectedRange = next }
+        if next.length == 0, lost == nil { next.location = gather(at: next.location) } else if field.selectedRange != next { field.selectedRange = next }
         sent = nil
         rest = next
         settle()
@@ -503,21 +500,36 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         }
     }
 
-    /// Keys written down in the middle of a new state stand where the caret was in the old text, behind the end of the line
-    /// for one. They belong to the caret of the new one. How many letters stand there now.
-    private func gather(at place: Int, _ stands: NSRange) -> Int {
-        let storage = field.textStorage, now = (storage.string as NSString).copy() as? NSString ?? "", count = now.length - known.length
-        guard count > 0, place <= known.length else { return 0 }
-        let typed = { (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == self.known as String }
-        if typed(place) { return count }
-        let missed = Self.change(known, now)
-        guard let from = [stands.location - count, missed.from].first(where: typed) else { return 0 }
-        let range = NSRange(location: from, length: count), piece = storage.attributedSubstring(from: range)
+    /// Places the caret in the new text. Asked for it or told it, iOS may write down waiting keys first, and it puts them
+    /// where the caret stood in the text before: behind the end of the line, for one. They belong to this caret, so they
+    /// move there, until nothing comes in between any more. Gives the place behind the last of them.
+    private func gather(at place: Int) -> Int {
+        var place = place, seen = known
+        for _ in 0..<20 {
+            let stands = field.selectedRange, now = (field.textStorage.string as NSString).copy() as? NSString ?? ""
+            if now.isEqual(to: seen as String) {
+                if stands.location == place, stands.length == 0 { break }
+                field.selectedRange = NSRange(location: place, length: 0)
+                continue
+            }
+            // Something else than letters that came in, at one place: what differs goes out as it is.
+            let count = now.length - seen.length
+            guard count > 0, place <= seen.length else { break }
+            let typed = { [seen] (at: Int) -> Bool in at >= 0 && at + count <= now.length && now.replacingCharacters(in: NSRange(location: at, length: count), with: "") == seen as String }
+            guard let from = [place, stands.location - count, Self.change(seen, now).from].first(where: typed) else { break }
+            if from != place { move(NSRange(location: from, length: count), to: place) }
+            place += count
+            seen = (field.textStorage.string as NSString).copy() as? NSString ?? ""
+        }
+        return min(place, field.textStorage.length)
+    }
+
+    private func move(_ range: NSRange, to place: Int) {
+        let storage = field.textStorage, piece = storage.attributedSubstring(from: range)
         storage.beginEditing()
         storage.deleteCharacters(in: range)
         storage.insert(piece, at: place)
         storage.endEditing()
-        return count
     }
 
     /// What was typed while the workspace was loaded again, as a change of the text it comes back with. It may have kept the
@@ -874,7 +886,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     }
 
     private func lead(to link: String) {
-        view.endEditing(true)
+        view.endWriting()
         if link.hasPrefix("based:") { store.act(.page, seat: doc.id, "open", link) } else if let url = URL(string: link), ["http", "https", "mailto", "tel"].contains(url.scheme?.lowercased()) { UIApplication.shared.open(url) }
     }
 

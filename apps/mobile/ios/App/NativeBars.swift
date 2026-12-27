@@ -397,7 +397,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         stage.swipes = next.swipes != false
         stage.rests = next.root != true || next.screen == "search"
         stage.show(next.screen, step: step, beside: beside)
-        if next.screen == nil || next.covered { stage.view.endEditing(true) }
+        if next.screen == nil || next.covered { stage.view.endWriting() }
         browser.gives = next.screen != nil && !next.covered
         // Enlarged on a page of its own, the workspace would lay its hints beside the places it tells.
         if browser.gives, browser.scrollView.zoomScale != 1 { browser.scrollView.setZoomScale(1, animated: false) }
@@ -427,6 +427,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
             self.showCapsules()
         }
         send("tab", [id])
+        let was = state.tab
+        guard was != id else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            // Otherwise a tap that arrived here and led nowhere looks the same as one that never came.
+            if self?.state?.tab == was, self?.heading == nil { NativeBars.log.fault("A tap on a place led nowhere") }
+        }
     }
 
     /// The place beside the open one: a swipe over the capsules, or from the edge of the screen.
@@ -795,7 +801,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         run("if (!window.basedBars) throw new Error('No bars'); return await window.basedBars[name]?.(...values) ?? null", ["name": name, "values": values], then: then)
     }
 
-    private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "bridge")
+    fileprivate static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "bridge")
 
     private func run(_ script: String, _ values: [String: Any], then: ((Any?) -> Void)?) {
         guard enabled, let webView else { then?(nil); return }
