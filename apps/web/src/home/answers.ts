@@ -18,8 +18,8 @@ export async function saveAnswer(client: StoreClient, card: AnsweredCard): Promi
   return id;
 }
 
-/** Frage und Antwort in einen neuen Chat übernehmen und ihn öffnen. */
-export async function continueAnswer(client: StoreClient, card: AnsweredCard): Promise<void> {
+/** Frage und Antwort in einen neuen Chat übernehmen und ihn öffnen, außer man ist inzwischen woanders (`still`). */
+export async function continueAnswer(client: StoreClient, card: AnsweredCard, still: () => boolean = () => true): Promise<void> {
   const chat = await client.chatCreate(card.input.slice(0, 80));
   const at = Date.now();
   await client.chatSave(chat.id, 0, [
@@ -27,6 +27,7 @@ export async function continueAnswer(client: StoreClient, card: AnsweredCard): P
     ...(card.answer !== undefined ? [{ type: "text" as const, text: card.answer }, { type: "result" as const, text: card.answer, isError: false }] : []),
   ]);
   dismissedCards.add(card.id);
+  if (!still()) return;
   await chatController(client).open(chat.id);
   openChatPanel();
 }

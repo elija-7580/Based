@@ -48,7 +48,7 @@ test("BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit 
     await expect(page.getByTestId("settings-page")).toHaveAttribute("data-page", name === "Agents" ? "agent-work" : "sync");
   };
   await open("Agents");
-  await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open in this browser or app.");
+  await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open on this device.");
   await open("Sync & server");
   await page.getByLabel("Server URL").fill(serverURL);
   await page.getByLabel("Token").fill(TOKEN);

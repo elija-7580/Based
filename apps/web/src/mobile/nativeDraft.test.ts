@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
+// @vitest-environment jsdom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { StoreClient } from "../worker/client.js";
+import { useNativeDraft } from "./nativeDraft.js";
+
+vi.mock("../components/ObjectPicker.js", () => ({ OBJECT_ICON: {}, useObjectHits: () => ({ hits: [] }) }));
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root, field: ReturnType<typeof useNativeDraft>;
+const Field = () => { field = useNativeDraft({} as StoreClient, "test"); return null; };
+beforeEach(() => { sessionStorage.clear(); root = createRoot(document.createElement("div")); act(() => root.render(createElement(Field))); });
+afterEach(() => { act(() => root.unmount()); });
+
+it("sagt beim Leeren, was im Feld stand: Was danach getippt wurde, erkennt die Hülle daran", () => {
+  act(() => { field.type("Hello", 5); });
+  act(() => { field.put(""); });
+  expect(field.given).toEqual({ text: "", rev: 1, over: ["Hello"] });
+  // Zweimal hintereinander hineingelegt: In der Hülle kann noch das eine oder schon das andere stehen.
+  act(() => { field.put("/research "); });
+  expect(field.given).toEqual({ text: "/research ", rev: 2, over: ["Hello", ""] });
+  act(() => { field.type("/research CRM", 13); });
+  act(() => { field.put(""); });
+  expect(field.given).toEqual({ text: "", rev: 3, over: ["/research CRM"] });
+});
+
+it("erkennt einen Tipp aus einem Feld, das noch zeigt, was schon gesendet ist", () => {
+  act(() => { field.type("Hello"); });
+  expect(field.stale(0)).toBe(false);
+  act(() => { field.put(""); });
+  expect(field.stale(0)).toBe(true);
+  expect(field.stale(1)).toBe(false);
+  expect(field.stale(undefined)).toBe(false);
+});

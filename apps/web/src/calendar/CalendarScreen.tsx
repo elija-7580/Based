@@ -732,7 +732,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     const none=s.loaded && count===0, allHidden=s.loaded && count>0 && !included.length;
     return <div className="content cal-planner" data-testid="calendar-screen" ref={body}>
       {actions}{editor}{quickEntry}{booking}{toast}
-      {files ? <aside className="cal-side" aria-label="Calendar details">{files}</aside> :
+      {files ? <aside aria-label="Calendar details" data-native-dialog="">{files}</aside> : null}
       <NativeCalendar {...{view,day,today,now,first,from,to,loading,conflicts,canWrite,go}} pages={pagesShown} events={visible} tasks={dayTasks} several={choices.length>1} searching={search} color={calendarColor}
         calendars={shownCalendars.map(({readOnly:_,...c})=>c)} sets={sets.length?[{id:"",label:"All calendars",on:!hidden.length},...sets.map(x=>({id:x.name,label:x.name,on:sameSet(x.hidden)}))]:[]}
         free={nextSlot && freeLabel?{label:freeLabel,...nextSlot}:undefined} canSchedule={hasLocal}
@@ -744,7 +744,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
         onNotes={notesEnabled?e=>void openNotes(e).catch((error:unknown)=>showToast(error instanceof Error?error.message:"Could not open meeting notes.")):undefined}
         onSearch={words=>{setQuery(words);setSearch(!!words.trim());}} onCalendar={toggle} onSet={name=>hiddenCalendarIDs.set([...(sets.find(x=>x.name===name)?.hidden??[])])}
         onQuick={()=>setQuick(true)} onSchedule={()=>create({scheduleTask:true})} onNote={mailbox?signIn:retry} onClear={()=>{if(none) settings(); else hiddenCalendarIDs.set([]);}}
-        onMore={()=>setPagesShown(n=>n+1)} onRefresh={()=>Promise.all([calendarStore().refresh(true),caldavStore().load(true)]).then(()=>refresh(n=>n+1))} />}
+        onMore={()=>setPagesShown(n=>n+1)} onRefresh={()=>Promise.all([calendarStore().refresh(true),caldavStore().load(true)]).then(()=>refresh(n=>n+1))} />
       {panel==="filters"?<NativeCalendarOptions calendars={shownCalendars} sources={sources} connected={external>0} meetings={commandVisible("calls")} onCalendar={toggle} onFiles={()=>setPanel("files")}
         onManage={()=>{setPanel(undefined);settings();}} onMeetings={()=>onNavigate({name:"meetings"})} onClose={()=>setPanel(undefined)} />:null}
     </div>;

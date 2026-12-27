@@ -478,7 +478,23 @@ Swift. `nativeMirror.ts` liest, was Based gezeichnet hat (Überschrift, Zeile, F
 - `data-native-first`: Was auf jemanden wartet, rückt am iPhone an den Anfang der Fläche („Needs you“ in Agents).
 - `data-native-skip`: gehört nur ins Web (Wegzeile, Hinweis auf Tasten). `data-native-web`: Der Bereich bleibt im Web.
 - Ein Dialog, der noch sucht oder lädt, ist schon das Blatt. Die Leisten dahinter dürfen beim Öffnen nicht zucken.
-- Geprüft: `e2e/phone-panel.spec.ts`, `e2e/phone-row.spec.ts`.
+- Auch ein Formular, das im Web zwischen den Zeilen aufgeht, ist über einem Schirm von iOS ein Blatt. Sonst stünde es
+  unsichtbar hinter der Liste (Astra, 26.12.2026, F011).
+- Texte nennen am iPhone weder Browser noch Neuladen, und was es dort nicht gibt (Installieren, Server auf diesem Rechner),
+  steht nicht in den Einstellungen.
+- Tage nebeneinander: am iPhone höchstens fünf, sieben erst ab 700 px Breite.
+- Ein Dialog des Webs darf in der App nie als Fenster erscheinen (Elijá, 26. 12. 2026: „passt das absolut nicht zum Design“).
+  Auch Filter, Sort, Group und „View settings“ einer Datenbank (`.dbui-popover`), Kommentare, „Assign to agent“ und was in
+  `data-native-dialog` liegt, sind Blätter; der Schirm darunter bleibt stehen, die Leisten auch.
+- Eine Seite tiefer im selben Blatt (`back` im Formular): Der Pfeil steht links oben und führt eine Seite zurück. Hat das Blatt gerade ein Sichern, schließt man es erst wieder auf der ersten Seite.
+- Zeile mit Schalter und Menü (Eigenschaft einer Ansicht): Schalter rechts, Umsortieren beim Gedrückthalten. Uhrzeit: Art `time`, das Rad von iOS.
+- Einstellungen, die aus einem anderen Schirm geöffnet werden (Chat, Modellwahl), führen mit Zurück genau dorthin. **AI models:** oben, womit
+  der Chat antwortet, darunter „Accounts“ mit den verbundenen und „Add an account“ mit den übrigen Anbietern, je eine Zeile mit Logo; alles
+  Weitere steht im Blatt der Zeile.
+- **Versionsverlauf** (`NativeHistory`): Versionen als Liste je Tag, dann was dastand, dann „Restore“ mit der Rückfrage von iOS.
+- Ein Pflichttag ohne Wert sagt „Choose a day“, eine leere Uhrzeit „Choose a time“; nie steht dort heute, als wäre es gewählt. Passt der Name nicht neben Tag und Uhrzeit, steht er darüber.
+- Unter mehreren Zeilen trägt die gewählte (`aria-checked`) ein Häkchen am Ende. Was gesperrt ist, steht in keiner Auswahl.
+- Geprüft: `e2e/phone-panel.spec.ts`, `e2e/phone-sheets.spec.ts`, `e2e/phone-row.spec.ts`.
 - **Projects:** je Projekt eine eigene Karte. Oben Ring (`PartRing`, wie `ProgressCircle`), Name fett, Ziel, rechts „3 of 7 done“ oder blau „Needs you“; darunter der nächste Schritt. Der Stand steht nur einmal auf der Karte. Der Filter liegt im Menü neben dem Titel, Chat und Ändern beim Gedrückthalten.
 - **Eigenschaften** (`BasedPropertyRow`): Name links, Wert rechts, in einer Zeile. Menüs öffnen ihr Menü, ein Text wird an seiner Stelle zum Feld, und die Tastatur ist gleich da.
 - **Eingabefeld eines Bereichs** (`Composer`): nur Feld und Senden. Diktieren kann die Tastatur von iOS.
@@ -501,7 +517,7 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 |---|---|
 | Home, Inbox, Suche | `List` in Gruppen (`insetGrouped`) auf `--phone-ground`, Gruppen auf `--phone-card` |
 | Titel | am Anfang eines Ortes in der Kapsel, eine Ebene tiefer im Inhalt; unter den Kopf gerollt steht er klein in der Mitte |
-| Home | der Tag als leise Zeile, was auf dich wartet, zuletzt Geöffnetes als Karten zum Schieben, Heute, die Orte als Kacheln zu zweit |
+| Home | der Tag als leise Zeile, was auf dich wartet, zuletzt Geöffnetes als Karten zum Schieben, Heute, die Orte als Kacheln zu zweit, mit sehr großer Schrift untereinander |
 | Agenten in „Chats“ | unter der Überschrift „Agents“ runde Gesichter (56 pt, `desk-*`) in einer Reihe zum Schieben; ein Ring in `button` heißt: arbeitet gerade |
 | Zustand | `StateDisc`: ein Kreis, der sich füllt; für Aufgabe, Lauf und Schritt derselbe |
 | Zeile wischen, halten | `swipeActions`, `contextMenu`. Settings > Appearance > Phone > „Gestures“ aus: nur das Wischen entfällt |
@@ -536,22 +552,22 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Board mit Bahnen | Bahnen untereinander, Kopf 44 pt mit Stand, Name, Zahl und Pfeil; ein Tipp klappt zu. Darin dieselben Spalten wie im Board (82 % der Breite, höchstens 340 pt), alle rollen seitlich gemeinsam unter einer stehenden Reihe von Namen. Zelle auf `phone-panel-well`, Radius 20, fünf Karten, dann „n more“; „New“ setzt Spalte und Bahn |
 | Board ohne Gruppe | Hinweis „This board has no columns yet“, darunter „Group by“ als Zeilen; ein Tipp genügt |
 | Tabelle („Show as table“) | Fläche `phone-card`, Radius 20. Der Name steht links (höchstens 56 % der Breite), die übrigen Spalten rollen; Köpfe 13 pt halbfett und leise, Zeilen 54 pt, wachsen mit der Schrift. Auswahl als Marke, weitere als „+n“; Zahlen rechts; Kästchen schalten hier, alles andere auf der Seite der Zeile. Berechnungen unter der letzten Zeile |
-| Diagramm | Swift Charts in einer Karte, Zahlen, Reihenfolge und Farben aus dem Web. Ein Tipp irgendwo über dem Wert wählt ihn, seine Zeilen stehen darunter, „Close“ schließt sie. Passen die Balken nicht (mindestens 44 pt je Wert), wird seitlich geschoben. Kreis und Ring haben die Legende mit Werten darunter. Höchstens 200 Werte, der Rest steht als Satz da |
-| Karte | MapKit, gedämpft, ohne Orte von Apple. Punkt 18 pt, gewählt 24 pt in `action`, Tippfläche 44 pt; nah beieinander eine Zahl. Erster Tipp zeigt die Zeile unten, der zweite öffnet sie. „No location“ schwebt unten und öffnet die Zeilen ohne Ort als Blatt |
-| Formular | Titel, dann je Frage ein Abschnitt; „Required“ rechts im Kopf, Hilfe darunter, Fehler in `danger` mit Zeichen. Auswahl als Zeilen mit Haken. „Submit“ gefüllt über die ganze Breite; bei Fehlern rollt die erste falsche Frage ins Bild. Danach Dank und noch eine Antwort |
+| Diagramm | Swift Charts in einer Karte, Zahlen, Reihenfolge und Farben aus dem Web. Ein Tipp irgendwo über dem Wert wählt ihn, seine Zeilen stehen darunter, „Close“ schließt sie. Passen die Balken nicht (mindestens 44 pt je Wert), wird seitlich geschoben. Kreis und Ring haben die Legende darunter, mit Werten, wenn die Ansicht sie zeigt; das Loch des Rings wählt nichts. Als Vorschau stehen fünf Werte da, darunter „N more“. Höchstens 200 Werte, der Rest steht als Satz da |
+| Karte | MapKit, gedämpft, ohne Orte von Apple. Punkt 18 pt, gewählt 24 pt in `action`, Tippfläche 44 pt; nah beieinander eine Zahl. Erster Tipp zeigt die Zeile unten, der zweite öffnet sie. Eine Aufgabe hat davor ihren Haken. „No location“ schwebt unten und öffnet die Zeilen ohne Ort als Blatt; „Show all pins“ bleibt, solange es Punkte gibt |
+| Formular | Titel, dann je Frage ein Abschnitt; „Required“ rechts im Kopf, Hilfe darunter, Fehler in `danger` mit Zeichen. Auswahl als Zeilen mit Haken. „Submit“ gefüllt über die ganze Breite; bei Fehlern rollt die erste falsche Frage ins Bild, und kam nichts an, steht das über dem Knopf und alles Geschriebene bleibt. Gesperrt steht der Grund oben und die Felder ruhen. Danach Dank und noch eine Antwort |
 | Dashboard | Widgets untereinander, je eine Karte: Name mit Pfeil, dann Diagramm, Zahl oder die ersten Zeilen, „Show all N“. Kopf und Diagramm öffnen die ganze Ansicht als eigenen Schirm |
 | Graph | Kreise und Linien auf `phone-ground`: Zeilen klein und grau, Seiten als Ring, oberste Ebene gefüllt; Namen nur, wo Platz ist. Schieben, Kneifen, Doppeltipp wie in Karten; ein Tipp wählt (Nachbarn stark, der Rest tritt zurück) und zeigt unten eine Karte, der zweite öffnet; „Fit“ zeigt alles. Suche und Filter in der einen Zeile oben |
-| Neue Zeile | Feld in der Liste (Knopf im Kopf: ganz oben; „New“ unter der Gruppe: dort). Return legt an und lässt das Feld offen, leer schließt es. Nichts Leeres bleibt zurück |
+| Neue Zeile | Feld in der Liste (Knopf im Kopf: ganz oben; „New“ unter der Gruppe: dort). Return legt an, das Feld bleibt mit der Tastatur offen (`EntryField`, auch für Unteraufgaben), leer schließt es. Nichts Leeres bleibt zurück. Was der Workspace nicht annahm, steht einzeln wieder im Feld, in seiner Gruppe oder, wenn es die nicht mehr gibt, ganz oben; nichts geht von selbst in eine andere |
 | Umsortieren | Zeile halten und ziehen (`onMove`), solange die Ansicht nicht sortiert ist |
 | Von Home in eine Liste | schiebt sich herein; Wischen vom linken Rand führt zurück, Home liegt darunter |
 | Seite | Ein Textfeld (`UITextView`, TextKit 2) für die ganze Seite auf `phone-paper`: Auswahl über Absätze, Diktat, Lupe und Autokorrektur wie überall. Jeder Block ist ein Absatz; Punkte, Zahlen, Kreise, Kästen und Bilder zeichnet `PageInk.swift` daneben |
 | Titel, Zeichen, Cover | rollen mit der Seite. Ohne Zeichen steht „Add icon“ nur da, während der Titel geschrieben wird; ein Tipp öffnet die Emoji-Tastatur |
 | Über der Tastatur | schwebende Leiste aus Glas (vor iOS 26 ein Streifen), rollt seitlich: Insert, Turn into, To-do, Zeichenformat, Link, Color, Einrücken, Verschieben, Mention, Undo, More; rechts fest „Hide keyboard“, davor läuft die Reihe weich aus: dahinter kommt noch etwas. Was an der Schreibmarke gilt, liegt auf `phone-panel-well` |
 | „Turn into“ | an Stelle der Tastatur und so hoch wie sie, kein Menü: Die Zeile bleibt im Blick. Alle Arten in zwei Spalten (bei sehr großer Schrift einer), Zeilen 48 pt, Haken an der jetzigen. Nach der Wahl, einem Tipp in den Text oder noch einmal auf den Knopf ist die Tastatur zurück |
-| „/“ und „@“ | Liste über der Leiste auf `phone-panel`, Radius 16, Rand `phone-panel-raised`, hell mit Schatten (das Papier darunter ist genauso weiß). Zeilen 48 pt, höchstens viereinhalb sichtbar; sie filtert beim Tippen |
+| „/“ und „@“ | Liste über der Leiste auf `phone-panel`, Radius 16, Rand `phone-panel-raised`, hell mit Schatten (das Papier darunter ist genauso weiß). Zeilen 48 pt, mit großer Schrift höher (`SuggestionList.row`), höchstens viereinhalb sichtbar; sie filtert beim Tippen. In „Ask Based“ und im Chat `SuggestRows`: Die Zeilen sind so hoch wie ihr Text, zusammen höchstens 260 pt; wird es eng, gibt die Liste nach und rollt, nie das Feld |
 | Backlinks | Zeilen unter dem Text |
 | Tabelle in einer Seite | liegt über ihrem Platz im Text, Radius 8, Linien 1 pt in `separator`, Zellen mindestens 44 pt hoch, 12 pt Rand, Schrift `subheadline`. Spalten so breit wie ihre Wörter (88 bis 240 pt, wächst mit der Schrift), eingestellte Breiten gelten; ist Platz übrig, teilen sie ihn. Breiter als der Schirm rollt sie in sich zur Seite. Kopfzeile und Kopfspalte halbfett auf `phone-panel-well` |
-| In eine Zelle schreiben | ein Tipp setzt die Schreibmarke in die Zelle (Rand 2 pt `accent`). Return geht eine Zeile tiefer, unter der letzten geht der Text weiter. Leiste über der Tastatur: vorige, nächste Zelle, Zeile, Spalte, Undo, Optionen, „Hide keyboard“. „Nächste“ in der letzten Zelle legt eine Zeile an |
+| In eine Zelle schreiben | ein Tipp setzt die Schreibmarke in die Zelle (Rand 2 pt `accent`). Return geht eine Zeile tiefer, unter der letzten geht der Text weiter. Leiste über der Tastatur: vorige, nächste Zelle, Zeile, Spalte, Undo, Optionen, „Hide keyboard“. „Nächste“ in der letzten Zelle legt eine Zeile an. Mit einer Tastatur führen die Pfeile am Rand des Textes in die Nachbarzelle, oben und unten in den Text ringsum. Darf man nur lesen, öffnet ein Tipp den Link unter dem Finger, einen einzigen überall in der Zelle |
 | Menü der Tabelle | Zelle halten oder „Table options“: Zeile, Spalte dazu, Color (Whole row, Whole column, dann die Farben mit ihrer Tinte als Rand), Header row, Header column, Zeile, Spalte oder Tabelle löschen. Menüs über der Tastatur behalten ihre Reihenfolge (`preferredMenuElementOrder = .fixed`), iOS drehte sie sonst um |
 | Spalten | am Telefon untereinander, von links nach rechts, ohne eigenes Zeichen. Text verlässt seine Spalte nicht durch Löschen am Rand |
 | Karte im Text | Blöcke ohne eigenen Text liegen über dem Platz, den der Text freihält (`PageThings.swift`): Grund `phone-panel-well`, Radius 12, Zeichen 28, Name `subheadline` halbfett, zweite Zeile `footnote` leise, mindestens 48 hoch. Was sie sagt und was ein Tipp tut, steht in `pageThings.ts`. Leer ist sie eine leise Zeile „Add an image“, ein Tipp wählt aus oder öffnet das Blatt |
@@ -575,7 +591,8 @@ Wer eine Seite nur liest, darf Abschnitte auf- und zuklappen; die Seite selbst �
 | Mehrfachauswahl | „Select“ im Menü der Liste; Kreis vorn, unten Titel, „Select loaded“ und „Done“, darunter die Aktionen. „Compose“ ist solange weg |
 | Mailkonto | Blatt aus `useNativeForm`; ein Fehler steht am Feld, Serverdaten zugeklappt. Ein Geheimnis geht nur von der Hand ins Web, nie zurück |
 | Blatt mit Feldern | `useNativeForm` (`apps/web/src/mobile/nativeForm.ts`) → `FormSheet.swift`: Text, Schalter, Menü, Segmente, Suche in vielen Antworten, kurze Antworten nebeneinander, Adressen, Datum, Knopf. Neue Blätter beschreiben ihre Felder, eigene Formulare in Swift gibt es nicht. Angefangenes lässt sich nicht wegwischen, es fragt nach |
-| Kommentar, Unteraufgabe | Blatt mit Feld; eine weggewischte Nachricht bleibt als Entwurf stehen. Return legt die nächste Unteraufgabe an, leer schließt es |
+| Kommentar, Unteraufgabe | Blatt mit Feld; was weggewischt wurde, steht beim nächsten Öffnen wieder da, auch in Textfeldern und beim Ändern eines Kommentars (dort mit „It’s not saved yet“; „Cancel“ verwirft es). Return legt die nächste Unteraufgabe an, leer schließt es, sobald alle beantwortet sind. Eine abgelehnte steht einzeln darunter mit „Try again“ |
+| QR-Code | `CodePicture`: iOS zeichnet ihn selbst aus seinem Inhalt (`kind: "qr"`), schwarz auf weißem Feld, auch im Dunkeln, mit Rand. Im Web merkt sich `rememberQR` (`shell/qrText.ts`), was in einem Bild steht; ohne das fehlt der Code in der App |
 | Freigabe | Karte mit „Deny“ und „Allow“; beide warten eine halbe Sekunde, nachdem sie erscheinen oder wechseln |
 | Schritt des Einstiegs | `StartScreen`: Tisch hinter der Uhr, eine Figur auf der Kante, darunter Papier; Hauptknopf 50 pt über die volle Breite unten, „Back“ und „Skip“ leise 44 pt. Felder (`StartField`) weiß, 50 pt, Radius 12, der Name darüber; leise Wege als Kapsel (`StartPill`) |
 | Vorlage im Einstieg | `StartTable`: kleiner Tisch, 112 pt hoch, Radius 14, zwei je Reihe, bei sehr großer Schrift einer |

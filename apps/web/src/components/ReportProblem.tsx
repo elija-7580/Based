@@ -10,7 +10,7 @@ import { BasedButton, BasedDialog } from "@based/ui/astryx";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { CrashReportPrompt } from "./CrashReportPrompt.js";
 import { FEEDBACK_EMAIL, reportEmail } from "@based/core";
-import { openMailto } from "../desktop.js";
+import { appShellPort, openMailto } from "../desktop.js";
 import { APP_NAME, CHANNEL } from "../shell/beta.js";
 import { bundleFile, REPORTS_DIR, reportStore } from "../shell/reportStore.js";
 import { closeReport, reportUI, saveReport, sendReport } from "../shell/reportUI.js";
@@ -86,7 +86,7 @@ export function ReportProblemDialog({ onOpenDiagnostics }: { onOpenDiagnostics: 
       ? "Couldn’t reach Based right now. The report will be sent automatically when you’re back online or next time Based starts."
       : send?.kind === "rejected" || send?.kind === "too-large" ? "Based couldn’t accept this report. Please email it to us instead." : undefined;
     return (
-      <BasedDialog open onClose={closeReport} title="Report saved" subtitle={notSent ?? (s.saved.where === "this browser" ? "Kept in this browser. Save it as a file to pass it on." : "Agents can read it with `based reports`.")}
+      <BasedDialog open onClose={closeReport} title="Report saved" subtitle={notSent ?? (s.saved.where === "this browser" ? `Kept ${appShellPort() ? "on this device" : "in this browser"}. Save it as a file to pass it on.` : "Agents can read it with `based reports`.")}
         actions={<>
           {canReveal ? <BasedButton label="Show in Finder" onClick={() => void reveal()} /> : <BasedButton label="Save as file…" onClick={() => void download()} />}
           <BasedButton label="Open Diagnostics" variant="ghost" onClick={() => { closeReport(); onOpenDiagnostics(); }} />

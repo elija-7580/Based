@@ -116,7 +116,7 @@ function Pie({ pts, h, fmt, donut, values, onPick, picked }: { pts: ChartPoint[]
   return (
     <svg width={h} height={h} role="group" aria-label={donut ? "Donut chart" : "Pie chart"} className="dbui-chart-svg">
       {pts.map((p, i) => {
-        const frac = Math.max(0, p.value) / total;
+        const frac = Math.max(0, p.value) / (total || 1);
         const a1 = a0 + frac * Math.PI * 2;
         const large = a1 - a0 > Math.PI ? 1 : 0;
         const [x0, y0] = arc(a0, r), [x1, y1] = arc(Math.min(a1, a0 + Math.PI * 2 - 1e-4), r);

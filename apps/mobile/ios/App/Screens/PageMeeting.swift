@@ -109,7 +109,7 @@ private struct MeetingHead: View {
             HStack(spacing: 8) {
                 Circle().fill(on ? Palette.danger : Palette.quiet).frame(width: 9, height: 9).accessibilityHidden(true)
                 Text(status.label).font(.subheadline.weight(.semibold)).lineLimit(1)
-                if let clock = model.clock { MeetingClock(clock: clock).font(.subheadline.monospacedDigit()).accessibilityLabel("Recording time") }
+                if let clock = model.clock { MeetingClock(clock: clock).font(.subheadline.monospacedDigit()) }
             }
             if !more.isEmpty { Text(more.joined(separator: " · ")).font(.footnote).foregroundStyle(Palette.quiet) }
         }
@@ -266,7 +266,7 @@ private struct MeetingChip: View {
             .foregroundStyle(ink)
             .padding(.horizontal, 12).frame(minHeight: 32)
             .background(Palette.raised, in: Capsule())
-            .frame(minHeight: 44).contentShape(Rectangle())
+            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
     }
 
     private var ink: Color { MeetingWords.ink(chip.color) }

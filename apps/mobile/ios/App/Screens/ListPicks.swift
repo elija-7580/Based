@@ -8,9 +8,10 @@ struct PickRow: View {
     let row: RowModel
     let on: Bool
     var letter = false
+    @Environment(\.seat) private var seat
 
     var body: some View {
-        Button { Haptics.shared.play(.selection); store.act(.list, "pick", row.id) } label: {
+        Button { Haptics.shared.play(.selection); store.act(.list, seat: seat, "pick", row.id) } label: {
             HStack(spacing: 12) {
                 Image(systemName: on ? "checkmark.circle.fill" : "circle").font(.title2)
                     .foregroundStyle(on ? Palette.action : Palette.quiet).frame(width: 28).accessibilityHidden(true)
@@ -28,6 +29,7 @@ struct PickRow: View {
 struct PickBar: View {
     let store: ScreenStore
     let picks: ListModel.Picks
+    @Environment(\.seat) private var seat
 
     var body: some View {
         VStack(spacing: 8) {
@@ -35,10 +37,10 @@ struct PickBar: View {
                 Text(picks.title).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7).accessibilityIdentifier("pick-title")
                 Spacer(minLength: 0)
                 if let all = picks.all {
-                    Button(all) { Haptics.shared.play(.selection); store.act(.list, "pickAll") }
+                    Button(all) { Haptics.shared.play(.selection); store.act(.list, seat: seat, "pickAll") }
                         .font(.subheadline.weight(.medium)).lineLimit(1).frame(minHeight: 48).contentShape(Rectangle())
                 }
-                Button(picks.done) { Haptics.shared.play(.soft); store.act(.list, "pickDone") }
+                Button(picks.done) { Haptics.shared.play(.soft); store.act(.list, seat: seat, "pickDone") }
                     .font(.subheadline.weight(.semibold)).lineLimit(1).frame(minHeight: 48).contentShape(Rectangle()).accessibilityIdentifier("pick-done")
             }
             .padding(.horizontal, 20)
@@ -74,8 +76,9 @@ struct PickBar: View {
             .frame(minWidth: 48, minHeight: 48).contentShape(Rectangle())
     }
 
+    /// The rows go along as they were counted here: if others are chosen by then, nothing happens to them.
     private func run(_ button: RowModel.Action, _ choice: String) {
         Haptics.shared.play(button.danger == true ? .medium : .light)
-        store.act(.list, "picked", button.id, choice)
+        store.act(.list, seat: seat, "picked", button.id, choice, picks.ids)
     }
 }

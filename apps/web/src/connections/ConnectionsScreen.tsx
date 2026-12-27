@@ -376,8 +376,9 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
       {available.length ? (
         <section className="conn-group" aria-label="Marketplace" data-testid="connections-available">
           <div className="conn-market-head">
-            <h2 className="t-heading conn-add-title">{mcp ? "Available MCP integrations" : visible.length ? "Add a connection" : "Connect your apps"}</h2>
-            <span className="t-meta" data-testid="connections-offer-count">{offerCount === 1 ? "1 app" : `${offerCount} apps`}</span>
+            {/* Am iPhone stünde sonst eine Überschrift gleich auf der nächsten („Google“). */}
+            <h2 className="t-heading conn-add-title" data-native-skip={visible.length ? undefined : ""}>{mcp ? "Available MCP integrations" : visible.length ? "Add a connection" : "Connect your apps"}</h2>
+            <span className="t-meta" data-testid="connections-offer-count" data-native-skip="">{offerCount === 1 ? "1 app" : `${offerCount} apps`}</span>
           </div>
           {available.map((g) => (
             <div key={g.id} className="conn-group" {...(g.provider ? { "data-provider": g.provider.id, "data-testid": "connections-provider" } : {})}>
@@ -399,7 +400,8 @@ function ConnectionsScreenContent({ client, embedded = false, setup, navigate }:
                       {/* K3: was schon besteht, steht am Angebot – niemand meldet sich aus Versehen ein zweites Mal an. */}
                       {has ? <span className="conn-state" data-state={has.broken ? "reconnect" : "connected"} data-testid="offer-state" title={has.detail}>{has.broken ? "Needs attention" : "Connected"}<span className="conn-state-detail"> · {has.detail}</span></span> : null}
                       {/* Umbruch nur zwischen den Angaben, nie mitten in „Sign in with Google“. */}
-                      {facts ? <span className="t-meta conn-how" data-testid="connection-how">{facts.split(" · ").map((part, i, all) => <span key={part} className="conn-fact">{part}{i < all.length - 1 ? " · " : ""}</span>)}</span> : null}
+                      {/* In der iPhone-App stehen die Angaben erst am geöffneten Angebot, vor der Anmeldung: In der Liste wurde jede Zeile sechs Zeilen hoch. */}
+                      {facts ? <span className="t-meta conn-how" data-testid="connection-how" {...(on ? {} : { "data-native-skip": "" })}>{facts.split(" · ").map((part, i, all) => <span key={part} className="conn-fact">{part}{i < all.length - 1 ? " · " : ""}</span>)}</span> : null}
                       {on ? addForm : null}
                     </li>
                   );

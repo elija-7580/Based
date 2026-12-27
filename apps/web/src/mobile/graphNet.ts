@@ -17,7 +17,7 @@ export interface SentNet { net: GraphNet; places: ReadonlyMap<string, number> }
 const tenth = (n: number) => Math.round(n * 10) / 10 || 0;
 
 export function netOf(s: DrawnGraph, rev: number): SentNet {
-  const net: GraphNet = { rev, ids: [], titles: [], kinds: [], sizes: [], more: [], at: [], links: [] };
+  const net: GraphNet = { rev, ids: [], titles: [], kinds: [], sizes: [], more: [], at: [], links: [], databases: [] };
   const place = new Int32Array(s.graph.nodes.length), places = new Map<string, number>();
   s.byDegree.forEach((i, rank) => {
     const node = s.graph.nodes[i]!;
@@ -26,6 +26,7 @@ export function netOf(s: DrawnGraph, rev: number): SentNet {
     net.ids.push(node.id);
     net.titles.push(node.title || "Untitled");
     net.kinds.push(node.kind === "row" ? 0 : node.top ? 2 : 1);
+    if (node.kind === "database") net.databases!.push(rank);
     net.sizes.push(tenth(s.radius[i]!));
     net.more.push(s.counts.get(node.id) ?? 0);
     net.at.push(tenth(s.layout.x[i]!), tenth(s.layout.y[i]!));
