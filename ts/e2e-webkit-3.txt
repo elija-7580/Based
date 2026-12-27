@@ -1,61 +1,61 @@
-success 4c2b507d61fa511d79d5e1f705f602c438a04e72
-    Locator: getByTestId('event-reminder')
-    Expected substring: "Review with Ben"
-    Timeout: 700ms
-    Error: element(s) not found
+success 68f8e00ea44ec7e051496bf7e271c88f4d8b9f9b
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  342 [webkit] › e2e/tasks-area.spec.ts:350:3 › Tasks: Board mit Swimlanes je Projekt, Karte wechselt Bahn und Spalte (dark) (4.8s)
+  ✓  343 [webkit] › e2e/tasks-area.spec.ts:396:1 › Tasks: n und sofort tippen – kein Zeichen geht verloren, keine leere Aufgabe (3.0s)
+  ✓  344 [webkit] › e2e/tasks-area.spec.ts:411:1 › Tasks: Abzeichen zeigt, welcher Agent an einer Aufgabe arbeitet (3.3s)
+  ✓  345 [webkit] › e2e/tasks-area.spec.ts:436:1 › Tasks: Kommentar mit @Agent startet einen Lauf, die Antwort steht im Verlauf (4.5s)
+  ✓  346 [webkit] › e2e/tasks-area.spec.ts:473:1 › Tasks: Unteraufgaben in der Aufgabe anlegen und öffnen (3.3s)
+(node:34923) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  347 [webkit] › e2e/tasks-area.spec.ts:493:1 › Tasks: Workflow – Agent je Status übernimmt und schiebt weiter (4.0s)
+  ✓  348 [webkit] › e2e/tasks-area.spec.ts:516:1 › Tasks: mehrere Aufgaben mit X markieren, Status gemeinsam setzen, löschen und zurückholen (2.9s)
+(node:35015) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:35143) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  349 [webkit] › e2e/tasks-area.spec.ts:541:1 › Tasks: nach Status gruppiert, Kreis und S ändern ihn, Gruppen lassen sich abschalten (4.9s)
+  ✓  350 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (light) (5.0s)
+  ✓  351 [webkit] › e2e/ui-finish-team.spec.ts:9:3 › Kennzahlen und Vorlagen ohne Kacheln oder Rahmen (dark) (5.1s)
+(node:35426) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  352 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 light (12.0s)
+  ✓  341 [webkit] › e2e/two-devices.spec.ts:135:1 › Zwei Geräte: alle Objektarten, Serverausfall, Absturz und zurückgespielte Sicherung (1.0m)
+  ✓  353 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 390 dark (12.7s)
+  ✓  354 [webkit] › e2e/welcome.spec.ts:48:1 › Frischer Speicher → Einstieg in Schritten → Set up connections → Start empty → Anleitungsseiten, danach Home @smoke (8.8s)
+  ✓  356 [webkit] › e2e/welcome.spec.ts:119:1 › Willkommen → Import from Notion öffnet den Import-Dialog mit „Connect Notion directly“ (3.1s)
+  ✓  357 [webkit] › e2e/welcome.spec.ts:144:1 › Automatisierter Browser ohne Haken: gewohnte Startseite (bestehende Specs) (1.8s)
+  ✓  358 [webkit] › e2e/welcome.spec.ts:156:1 › Checkliste: 900 × 600 ohne waagrechten Rollbalken, beide Wege und „Set up connections“ ohne Scrollen sichtbar, nichts gekürzt (3.4s)
+  ✓  355 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 light (12.7s)
+  ✓  359 [webkit] › e2e/welcome.spec.ts:195:1 › ohne AI: Start empty → Home ist „Welcome to Based“, keine leere Seite „Home“ (7.0s)
+  ✓  361 [webkit] › e2e/welcome.spec.ts:230:1 › Willkommen → Vorlage Tasks: Board mit Aufgaben in < 3 s, Anleitungen bereit, danach kein Willkommen (6.9s)
+  ✓  360 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 430 dark (13.1s)
+  ✓  362 [webkit] › e2e/welcome.spec.ts:269:1 › Vorlagen auch später über ⌘N: Journal (2.9s)
+  ✓  364 [webkit] › e2e/welcome.spec.ts:284:1 › Logo-Intro: läuft einmal und steht dann; mit „Bewegung reduzieren“ sofort das fertige Zeichen (4.5s)
+  ✓  363 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 light (9.0s)
+  ✓  365 [webkit] › e2e/welcome.spec.ts:306:1 › Einstieg: Skip auf jedem Schritt führt zur Wahl, nach der Wahl kein Einstieg mehr (9.2s)
+  ✓  366 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 900 dark (11.9s)
+  ✓  367 [webkit] › e2e/welcome.spec.ts:335:1 › Einstieg erneut über ⌘K: nur lesen, nichts angelegt, Done/Close/Escape schließen (5.5s)
+  ✓  369 [webkit] › e2e/welcome.spec.ts:385:1 › Einstieg: alter Merker ohne Schritt (Update von 0.2.x) → direkt die Wahl (3.3s)
+  ✓  370 [webkit] › e2e/welcome.spec.ts:403:1 › Einstieg: Schritt Meeting notes mit „Turn on meeting notes“ (3.1s)
+  ✓  368 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 light (12.2s)
+  ✓  371 [webkit] › e2e/welcome.spec.ts:434:1 › Einstieg: nach Mausklick kein Fokusrahmen, mit der Tastatur schon (5.9s)
+  ✓  373 [webkit] › e2e/welcome.spec.ts:473:1 › choosing an existing workspace starts no worker before credentials are checked (3.0s)
+  ✓  374 [webkit] › e2e/welcome.spec.ts:500:1 › First launch: Skip leads to the choice, then home with bottom navigation and project chat (6.0s)
+  ✓  372 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1280 dark (11.7s)
+  ✓  375 [webkit] › e2e/welcome.spec.ts:539:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (4.6s)
+  ✓  377 [webkit] › e2e/welcome.spec.ts:602:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.5s)
+  ✓  378 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (5.3s)
+  ✓  376 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (11.5s)
+  ✓  379 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (3.5s)
+  ✓  381 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (2.2s)
+  ✓  382 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (3.0s)
+  ✓  383 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (2.3s)
+  ✓  384 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (2.1s)
+  ✓  380 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (13.1s)
+  -  386 [webkit] › e2e/voice.spec.ts:207:1 › Voice note survives the window closing before Stop
+  -  387 [webkit] › e2e/area-column-fit.spec.ts:10:1 › Tasks and the calendar week fit beside the area column at 1280 px
+  ✓  385 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (3.5s)
+  ✓  388 [webkit] › e2e/home-scrollbar.spec.ts:9:1 › Voller Home mit sichtbarer Laufleiste: Inhalt und Eingabefeld teilen beide Kanten (5.4s)
 
-    Call log:
-      - Expect "toContainText" getByTestId('event-reminder') with timeout 700ms
-      - waiting for getByTestId('event-reminder')
-
-
-    Call Log:
-    - Test timeout of 90000ms exceeded
-
-      33 |     if (!await note.isVisible()) await page.clock.fastForward(20_000);
-      34 |     await expect(note).toContainText(text, { timeout: 700 });
-    > 35 |   }).toPass({ timeout: 100_000, intervals: [0] });
-         |      ^
-      36 |   return note;
-      37 | }
-      38 | const noSideScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
-        at untilReminder (/home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:35:6)
-        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-tasks.spec.ts:272:22
-
-    Error Context: test-results/calendar-busycal-tasks-An--ce418-he-device-s-reminder-is-off-webkit/error-context.md
-
-  2) [webkit] › e2e/phone-chat.spec.ts:101:1 › Freigabe: ein Schritt wartet, Allow führt ihn aus, Undo nimmt ihn zurück 
-
-    Error: expect(received).toMatchObject(expected)
-
-    - Expected  - 2
-    + Received  + 2
-
-      Object {
-        "body": "Flights booked",
-        "fields": Array [
-          Object {
-    -       "label": "In",
-    -       "value": "Private",
-    +       "label": "Title",
-    +       "value": "Trip plan",
-          },
-        ],
-      }
-
-      106 |   expect(title).toBe("Trip plan");
-      107 |   // Astra 11: wohin sie kommt und was in ihr steht, keine Liste von Blöcken.
-    > 108 |   expect((await chat(page))!.approval).toMatchObject({ fields: [{ label: "In", value: "Private" }], body: "Flights booked" });
-          |                                        ^
-      109 |   // Astra 25: die Karte sagt, worum es geht; derselbe Schritt steht erst da, wenn man die Schritte öffnet.
-      110 |   // Der Verlauf geht höchstens alle 80 ms hinaus, die Freigabe sofort: Die Antwort kann etwas später kommen.
-      111 |   await expect.poll(async () => !!(await answer(page))).toBe(true);
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-chat.spec.ts:108:40
-
-    Error Context: test-results/phone-chat-Freigabe-ein-Sc-fe3bd-n-aus-Undo-nimmt-ihn-zurück-webkit/error-context.md
-
-  2 flaky
-    [webkit] › e2e/calendar-busycal-tasks.spec.ts:232:1 › An event carries its own reminder: chosen in the event, it fires although the device's reminder is off 
-    [webkit] › e2e/phone-chat.spec.ts:101:1 › Freigabe: ein Schritt wartet, Allow führt ihn aus, Undo nimmt ihn zurück 
   15 skipped
-  371 passed (16.4m)
+  373 passed (16.4m)

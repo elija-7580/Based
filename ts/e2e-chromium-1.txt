@@ -1,14 +1,41 @@
-success 4c2b507d61fa511d79d5e1f705f602c438a04e72
-      133 |   expect((await permissions()).commands.every(c => !c.enabled)).toBe(true);
-      134 |   // eine zweite App bekommt ein zweites Token mit eigenem Namen
-      135 |   await dialog.getByRole("button", { name: "Edit access", exact: true }).click();
-        at /home/runner/work/Based/Based/apps/web/e2e/ai-apps.spec.ts:132:80
+success 68f8e00ea44ec7e051496bf7e271c88f4d8b9f9b
+  ✓  452 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents (6.0s)
+  ✓  453 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs (7.8s)
+  ✓  451 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project (11.0s)
+  ✓  456 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans (4.7s)
+  ✓  455 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads (6.0s)
+  ✓  454 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines (8.2s)
+  ✓  458 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory (3.3s)
+  ✓  457 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics (5.9s)
+  ✓  460 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail (5.5s)
+  ✓  461 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings (4.1s)
+  ✓  459 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar (9.9s)
+  ✓  462 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes (4.4s)
+  ✓  463 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf People (5.0s)
+  ✓  464 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive (6.3s)
+  ✓  465 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph (4.7s)
+  ✓  466 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash (4.3s)
+  ✓  468 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections (4.7s)
+  ✓  467 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat (8.9s)
+  ✓  469 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup (8.3s)
+  ✓  472 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents (5.2s)
+  ✓  470 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome (9.3s)
+  ✓  471 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync (6.1s)
+  ✓  474 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace (5.9s)
+  ✓  473 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications (6.6s)
+  ✓  475 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import (5.8s)
+  ✓  478 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings (3.4s)
+  ✓  477 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor (7.6s)
+  ✓  476 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance (10.8s)
+  ✓  480 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account (3.4s)
+  ✓  481 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps (2.6s)
+  ✓  482 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates (2.7s)
+  ✓  479 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language (10.3s)
+  ✓  484 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about (2.6s)
+  ✓  483 [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics (7.9s)
 
-    Error Context: test-results/ai-apps-BSD-581-Server-–-e-68f83-pp-gilt-für-mcp-widerrufbar-chromium/error-context.md
 
-    Error Context: test-results/ai-apps-BSD-581-Server-–-e-68f83-pp-gilt-für-mcp-widerrufbar-chromium/error-context.md
-
-  2) [chromium] › e2e/phone-fold.spec.ts:94:1 › Klappen hält auf einer langen Seite die Stelle, beim Schreiben und beim Lesen 
+  1) [chromium] › e2e/phone-fold.spec.ts:94:1 › Klappen hält auf einer langen Seite die Stelle, beim Schreiben und beim Lesen 
 
     Test timeout of 30000ms exceeded.
 
@@ -28,34 +55,7 @@ success 4c2b507d61fa511d79d5e1f705f602c438a04e72
 
     Error Context: test-results/phone-fold-Klappen-hält-au-fe08b-im-Schreiben-und-beim-Lesen-chromium/error-context.md
 
-  3) [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project ───────────────────────────────────────
-
-    Error: tote Knöpfe
-
-    expect(received).toEqual(expected) // deep equality
-
-    - Expected  - 1
-    + Received  + 3
-
-    - Array []
-    + Array [
-    +   "Project: „Write something…“ #0",
-    + ]
-
-      115 |     if (await system.isVisible()) await system.click();
-      116 |     expect.soft(found, "Überlauf oder Überlappung").toEqual([]);
-    > 117 |     expect.soft(dead, "tote Knöpfe").toEqual([]);
-          |                                      ^
-      118 |     expect.soft(errors, "Konsolenfehler").toEqual([]);
-      119 |   });
-      120 | }
-        at /home/runner/work/Based/Based/apps/web/e2e/sweep.spec.ts:117:38
-
-    Error Context: test-results/sweep-Durchlauf-Project-chromium/error-context.md
-
-  3 flaky
-    [chromium] › e2e/ai-apps.spec.ts:93:1 › BSD-581: Server – eigenes Token je App, gilt für /mcp, widerrufbar 
+  1 flaky
     [chromium] › e2e/phone-fold.spec.ts:94:1 › Klappen hält auf einer langen Seite die Stelle, beim Schreiben und beim Lesen 
-    [chromium] › e2e/sweep.spec.ts:77:3 › Durchlauf Project ────────────────────────────────────────
   8 skipped
-  472 passed (14.0m)
+  474 passed (11.5m)

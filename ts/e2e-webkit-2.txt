@@ -1,61 +1,61 @@
-success 4c2b507d61fa511d79d5e1f705f602c438a04e72
+success 68f8e00ea44ec7e051496bf7e271c88f4d8b9f9b
+  ✓  405 [webkit] › e2e/polish.spec.ts:1274:1 › Datenbank: Zeile 32 px, Duplizieren und Löschen an der Zeile und per Taste (4.2s)
+  ✓  406 [webkit] › e2e/review-library.spec.ts:42:1 › Library: die Meldung im Kopf verschwindet, wenn man den Schritt zurücknimmt (3.7s)
+  ✓  407 [webkit] › e2e/polish.spec.ts:1305:1 › Listen: Home, Inbox und Agents dicht (md), Titel ab 14 px (4.7s)
+  ✓  408 [webkit] › e2e/review-library.spec.ts:56:1 › Library: ohne Spalte „Location“ steht die Herkunft am Namen, und die Leiste braucht höchstens zwei Zeilen (2.7s)
+  ✓  409 [webkit] › e2e/polish.spec.ts:1335:1 › Gerüst: Namen in der Leiste, eine Leiste je Bereich, kein Rahmen um den Inhalt, Pfad ohne Doppelung (4.3s)
+  ✓  410 [webkit] › e2e/review-library.spec.ts:73:1 › People: der Zähler folgt dem Archiv, der Name wird nicht gekürzt, solange Platz ist (4.9s)
+  ✓  411 [webkit] › e2e/polish.spec.ts:1368:1 › Tabelle: Rechtsklick auf eine Zeile öffnet das Zeilenmenü, Status direkt setzen (4.8s)
+  ✓  412 [webkit] › e2e/review-library.spec.ts:96:1 › Neue Seite: unberührt verlassen räumt sie weg, Zurück holt sie wieder; mit Titel bleibt sie (6.3s)
+  ✓  413 [webkit] › e2e/polish.spec.ts:1392:1 › Tasks: Buchstaben sind Befehle und überschreiben den Namen nicht, F2 benennt um, ⌘K nennt die Aufgabe „Task“ (3.8s)
+  ✓  414 [webkit] › e2e/review-library.spec.ts:122:1 › Papierkorb: „Empty Trash“ sieht aus wie in den Einstellungen (3.5s)
+  ✓  416 [webkit] › e2e/review-library.spec.ts:133:1 › Neu laden gilt nicht als unerwartetes Ende (4.8s)
+  ✓  415 [webkit] › e2e/polish.spec.ts:1426:1 › Tastenleiste: in jedem Bereich fest am Fuß der Fläche, an derselben Stelle (9.3s)
+  ✓  417 [webkit] › e2e/review-library.spec.ts:143:1 › Einstellungen: „Import“ landet auf dem Knopf, „MCP“ und „Language“ führen dorthin, wo sie versprechen (2.3s)
+  ✓  418 [webkit] › e2e/polish.spec.ts:1450:1 › Aufgabe an Agent ohne Modell: die Eingabe sagt es vorher, die Tabelle in Tasks zeigt „Failed“ an der Zeile (5.2s)
+  ✓  419 [webkit] › e2e/review-library.spec.ts:158:1 › Connections: das Formular bekommt den Fokus und gibt ihn zurück; die Einrichtung übersteht das Neuladen (5.6s)
+  ✓  420 [webkit] › e2e/polish.spec.ts:1467:1 › Sidebar labels keep their descenders, and route headings show no focus ring (2.2s)
+  ✓  422 [webkit] › e2e/polish.spec.ts:1479:1 › Tasks: the switcher stays on a phone screen (2.8s)
+  ✓  421 [webkit] › e2e/review-library.spec.ts:176:1 › Drive und Projekte: die Suche steht nach Weg und Zurück noch da (4.2s)
+(node:39869) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-  ✓  438 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (7.4s)
-  ✓  441 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (3.7s)
-  ✓  442 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (5.0s)
-  ✓  440 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (22.1s)
-  ✓  443 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (14.5s)
-  ✓  444 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.7s)
-  ✓  445 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (6.6s)
-  ✓  447 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.5s)
-  ✓  446 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (12.4s)
-  ✓  448 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (3.4s)
-  ✓  450 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (4.2s)
-  ✓  449 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (9.1s)
-  ✓  451 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (7.3s)
-  ✓  452 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (7.2s)
-  ✓  453 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.4s)
-  ✓  454 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.0s)
-  ✓  455 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.9s)
-  ✓  456 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.1s)
-  ✓  457 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.6s)
-  ✓  458 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.5s)
-  ✓  459 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.3s)
-  ✓  460 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.3s)
+  ✓  423 [webkit] › e2e/polish.spec.ts:1492:1 › Ordnung der Knöpfe: im Kopf jedes Bereichs höchstens ein Textknopf mit N, „More“ ganz rechts (6.2s)
+  ✓  424 [webkit] › e2e/schedules-server.spec.ts:39:1 › BSD-243: Hinweis unter Schedules – ohne Server nur bei offener App, mit Server mit Modellzugang auch geschlossen (4.9s)
+  ✓  425 [webkit] › e2e/polish.spec.ts:1519:1 › Agents: die Auswahl der Agenten ist in jeder Fensterbreite eine senkrechte Liste (4.1s)
+  ✓  426 [webkit] › e2e/smoke.spec.ts:12:1 › Shell mit Seitenleiste und Home @smoke (3.3s)
+  ✓  428 [webkit] › e2e/smoke.spec.ts:25:1 › Composer zeigt nur Wahlen, die etwas bewirken @smoke (2.8s)
+  ✓  427 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (light) (6.2s)
+  ✓  429 [webkit] › e2e/smoke.spec.ts:30:1 › Theme-, Stil- und Calm-Umschalter ändern die Wurzel-Attribute @smoke (6.7s)
+  ✓  430 [webkit] › e2e/squad-builder.spec.ts:40:40 › Squad bauen: Vorschläge, neuer Agent und Ziehen im Editor (dark) (5.4s)
+  ✓  431 [webkit] › e2e/smoke.spec.ts:60:1 › Show agent details lässt das Eingabefeld auf Home ohne Technik-Zeile @smoke (4.6s)
+  ✓  433 [webkit] › e2e/start-cost.spec.ts:35:1 › Start: Home fragt jeden Stand einmal ab, nicht nach jeder Nachricht neu (3.2s)
+  ✓  432 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (light) (7.9s)
+  ✓  434 [webkit] › e2e/start-cost.spec.ts:49:1 › Sync-Stand und Hinweise zeichnen Home nicht neu (3.5s)
+  -  436 [webkit] › e2e/start-cost.spec.ts:66:1 › Viele Wechsel zwischen den Bereichen lassen keine Knoten und Listener liegen
+(node:40760) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  435 [webkit] › e2e/squad-builder.spec.ts:89:40 › Squads-Seite: Agenten zwischen Squads ziehen, Menü und Undo (dark) (6.8s)
+  ✓  438 [webkit] › e2e/squad-builder.spec.ts:130:1 › Fertiger Squad: mit einem Klick anlegen oder erst ansehen (3.4s)
+  ✓  439 [webkit] › e2e/squad-builder.spec.ts:147:1 › „Draft with AI“ füllt den Entwurf, gespeichert wird erst mit Create (4.5s)
+  ✓  437 [webkit] › e2e/sync-assets.spec.ts:104:1 › Bild auf Gerät A → auf Gerät B sichtbar, Bytes identisch; Platzhalter, wenn die Datei nicht ladbar ist (21.6s)
+  ✓  440 [webkit] › e2e/tasks.spec.ts:42:1 › Eingabe → Received → Plan → ausgeführt → Undo; Rückfrage; Neuladen (14.9s)
+  ✓  441 [webkit] › e2e/sync-assets.spec.ts:169:1 › komprimierter Push aus dem Browser: Preflight erlaubt Content-Encoding, Server nimmt gzip an und antwortet gepackt (2.4s)
+  ✓  442 [webkit] › e2e/tasks.spec.ts:119:1 › Budget und Regeln in den Einstellungen; Unteragent über Budget → Vorschlag (6.2s)
+  ✓  444 [webkit] › e2e/tasks.spec.ts:152:1 › Plan-Graph: Vorschlag mit Wellen, Go ahead startet je Schritt einen Lauf (3.1s)
+  ✓  445 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (light) (3.2s)
+  ✓  443 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (light) (13.0s)
+  ✓  446 [webkit] › e2e/ui-finish-navigation.spec.ts:8:3 › Mail markiert nur den Ordner mit einer Fläche, Tasks richtet die Ziele an den Symbolen aus (dark) (3.5s)
+  ✓  447 [webkit] › e2e/team.spec.ts:46:3 › Team: Agenten, Squad, Aufgaben zuweisen (dark) (8.0s)
+  ✓  448 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (light) (7.1s)
+  ✓  449 [webkit] › e2e/team.spec.ts:169:3 › Team: Routinen aus Vorlage, pausieren, ändern, entfernen; Analytics (dark) (6.9s)
+  ✓  450 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (light) (7.4s)
+  ✓  451 [webkit] › e2e/team.spec.ts:275:3 › Team: Agent bei der Arbeit sichtbar, Watch, 7-Tage-Balken (dark) (7.4s)
+  ✓  452 [webkit] › e2e/team.spec.ts:312:1 › Team: ⌘K gibt einem Agenten eine Aufgabe (2.9s)
+  ✓  453 [webkit] › e2e/team.spec.ts:326:1 › Team: Agent mit festen Skills und Verbindungen (2.0s)
+  ✓  454 [webkit] › e2e/team.spec.ts:339:1 › Team: Runtimes zeigt, wo Agenten laufen können (1.5s)
+  ✓  455 [webkit] › e2e/team.spec.ts:351:1 › Team: Auch bei großem Textfeld bleiben beide Squad-Aktionen im Seitenfluss erreichbar (2.6s)
+  ✓  456 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (light) (5.3s)
+  ✓  457 [webkit] › e2e/team.spec.ts:370:3 › Team: Agent entfernen pausiert seine Routinen, bis jemand neu wählt (dark) (5.2s)
 
-
-  1) [webkit] › e2e/mail-real.spec.ts:56:1 › Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Tasten, Entwurf übersteht Neuladen, volles Postfach steht da 
-
-    Error: expect(locator).toContainText(expected) failed
-
-    Locator: getByTestId('mail-view-inbox')
-    Expected substring: "7"
-    Received string:    "Inbox13"
-    Timeout: 5000ms
-
-    Call log:
-      - Expect "toContainText" getByTestId('mail-view-inbox') with timeout 5000ms
-      - waiting for getByTestId('mail-view-inbox')
-        2 × locator resolved to <button type="button" aria-current="page" class="tree-row nav-row" data-testid="mail-view-inbox">…</button>
-          - unexpected value "Inbox"
-        11 × locator resolved to <button type="button" aria-current="page" class="tree-row nav-row" data-testid="mail-view-inbox">…</button>
-           - unexpected value "Inbox13"
-
-
-      70 |   await expect(count).toBeVisible();
-      71 |   const unread = Number(/\d+/.exec(await count.innerText())![0]);
-    > 72 |   await expect(page.getByTestId("mail-view-inbox")).toContainText(String(unread));
-         |                                                     ^
-      73 |
-      74 |   // Klick auf den Ordner lässt den Fokus in der Leiste: j holt ihn auf die Zeile, Enter öffnet (vorher drückte Enter den Ordner).
-      75 |   await page.getByTestId("mail-view-inbox").click();
-        at /home/runner/work/Based/Based/apps/web/e2e/mail-real.spec.ts:72:53
-
-    Error Context: test-results/mail-real-Mail-mit-Tasten--6ab3a-en-volles-Postfach-steht-da-webkit/error-context.md
-
-    Error Context: test-results/mail-real-Mail-mit-Tasten--6ab3a-en-volles-Postfach-steht-da-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/mail-real.spec.ts:56:1 › Mail mit Tasten gegen echten IMAP/SMTP: Leiste und Kopf fangen keine Tasten, Entwurf übersteht Neuladen, volles Postfach steht da 
   35 skipped
-  421 passed (22.3m)
+  422 passed (21.5m)

@@ -1,61 +1,61 @@
-success 4c2b507d61fa511d79d5e1f705f602c438a04e72
-  ✓  419 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.4s)
-{"t":"2026-12-27T16:20:30.798Z","level":"warning","category":"server","message":"access denied","client":"device 647bbbac-94a1-413c-8c27-f01a6eb9f440","path":"/two-factor/v1/start","attempts":1}
-  ✓  420 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (3.2s)
-  ✓  421 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (3.4s)
-  -  422 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
-  -  423 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
-  -  424 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
-  -  425 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
-  -  426 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
-  -  427 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
-  -  428 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
-  -  429 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  430 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  431 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  435 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  436 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  437 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  438 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  439 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  440 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  441 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  442 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  443 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  444 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  445 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  446 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  447 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  448 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  449 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  450 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  417 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (16.5s)
-{"t":"2026-12-27T16:22:05.335Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  470 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.2s)
-  ✓  471 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.7s)
-  ✓  472 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (392ms)
+success 68f8e00ea44ec7e051496bf7e271c88f4d8b9f9b
+  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+{"t":"2026-12-27T17:22:05.968Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  423 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.1s)
+  ✓  472 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.7s)
+  ✓  473 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (349ms)
 
+
+  1) [webkit] › e2e/calendar-busycal-caldav.spec.ts:40:1 › An event in a connected calendar moves with the keyboard, duplicates with Mod+D, and Quick Entry creates there 
+
+    Error: expect(locator).toHaveCount(expected) failed
+
+    Locator:  getByTestId('calendar-screen').locator('.cal-event[data-selected]').filter({ hasText: 'Weekly sync' })
+    Expected: 1
+    Received: 0
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toHaveCount" getByTestId('calendar-screen').locator('.cal-event[data-selected]').filter({ hasText: 'Weekly sync' }) with timeout 5000ms
+      - waiting for getByTestId('calendar-screen').locator('.cal-event[data-selected]').filter({ hasText: 'Weekly sync' })
+        14 × locator resolved to 0 elements
+           - unexpected value "0"
+
+
+      94 |   await expect(screen.locator(".cal-event", { hasText: "Weekly sync" }).first()).toBeVisible({ timeout: 15_000 });
+      95 |   await page.keyboard.press("End");
+    > 96 |   await expect(screen.locator(".cal-event[data-selected]", { hasText: "Weekly sync" })).toHaveCount(1);
+         |                                                                                         ^
+      97 |   await page.keyboard.press("Shift+ArrowDown");
+      98 |   await expect(strip).not.toContainText("Move to");
+      99 |
+        at /home/runner/work/Based/Based/apps/web/e2e/calendar-busycal-caldav.spec.ts:96:89
+
+    Error Context: test-results/calendar-busycal-caldav-An-122da-d-Quick-Entry-creates-there-webkit/error-context.md
+
+    Error Context: test-results/calendar-busycal-caldav-An-122da-d-Quick-Entry-creates-there-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/calendar-busycal-caldav.spec.ts:40:1 › An event in a connected calendar moves with the keyboard, duplicates with Mod+D, and Quick Entry creates there 
   57 skipped
-  415 passed (18.5m)
+  414 passed (17.8m)
