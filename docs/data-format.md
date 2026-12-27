@@ -28,7 +28,7 @@ Keine Änderung an Werten, Beziehungen oder am Dateiformat. Ältere Clients igno
 |---|---|---|
 | Records (Seiten, Blöcke, Zeilen, Ansichten) | fest, nur additiv | bleiben, wie sie sind |
 | Datenbank-Spalten als eigene Records (ADR 0014) | **neue Dateien beginnen so (BSD-569)**; alte werden ausdrücklich umgestellt | wer mit der Beta anfängt, braucht keine Umstellung |
-| Workspace-Listen (Favoriten, Teamspaces) als feinere Records | offen (ADR 0014, Schritt 9) | spätere Migration, ohne Verlust |
+| Workspace-Listen (Favoriten, Teamspaces) als feinere Records | offen (ADR 0014, Schritt 9); gleichzeitige Änderungen führt der Abgleich seit 27.12.2026 auch so zusammen | spätere Migration, ohne Verlust |
 | Prozent-Zahlen | fest: gespeichert wird der Anteil (0.25 = 25 %), wie Notion (BSD-564) | – |
 | Datum ohne Uhrzeit | **fest (BSD-578): trägt den Kalendertag `day` / `endDay`**, gilt in jeder Zeitzone | neue Werte sind eindeutig; ältere ohne `day` bekommen ihn bei der nächsten Änderung |
 | Wer hat geschrieben (`createdBy`, `updatedBy`, Personen-Werte) | fest als Regel: **`"me"` heißt „der Besitzer des Workspaces“** (s. u.) | kein Record wird je umgeschrieben; das erste Konto setzt einmal `workspace.ownerID` |
@@ -430,6 +430,16 @@ gehen: Fehlt er (Datei einer älteren Version, noch nicht hinausgeschickte Ände
 der spätere Stand. Ältere Versionen lesen ihn nicht. Hat danach eine ältere Version in dieselbe Datei geschrieben, kann
 ein Eintrag veraltet sein: Es wird dann gegen einen älteren gemeinsamen Stand zusammengeführt. Kein Record und keine
 Tabelle ändert sich, keine Migration.
+
+### 27.12.2026 · Tags, Teamspaces und Favoriten von zwei Geräten bleiben beide
+
+Dieselben Ausgangsstände entstehen jetzt auch für Spalten, Datenbanken und den Workspace-Record, unter
+`sync.base.property:<ID>`, `sync.base.database:<ID>` und `sync.base.workspace:workspace` (Blöcke bleiben unter ihrer
+bloßen ID). Damit führt der Abgleich `options`, die Spalten einer Datenbank, `teamspaces` und `favorites` nach Kennung
+zusammen, statt den ganzen Record zu ersetzen (Regeln: `docs/sync-protocol.md`). Kein Record, kein Feld und keine
+Tabelle ändert sich, in keinem der beiden Datenformate; vorhandene Dateien werden nicht umgeschrieben. Eine ältere
+Version lässt die neuen Einträge ungelesen stehen, und bei ihr gilt weiter der spätere Stand. Eine Änderung von vor dem
+Update hat keinen Ausgangsstand: Auch für sie gilt der spätere Stand.
 
 ### Benannte Abo-Konten · 26.12.2026
 
