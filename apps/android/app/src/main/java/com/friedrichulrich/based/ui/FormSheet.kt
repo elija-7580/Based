@@ -2,9 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -40,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,10 +63,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -78,16 +85,19 @@ import androidx.compose.ui.unit.dp
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Shell
+import com.friedrichulrich.based.Store
 import com.friedrichulrich.based.model.Apart
 import com.friedrichulrich.based.model.Choice
 import com.friedrichulrich.based.model.Empty
 import com.friedrichulrich.based.model.FormModel
 import com.friedrichulrich.based.model.PanelModel
+import com.friedrichulrich.based.model.QrCode
 import com.friedrichulrich.based.model.RowAction
 import com.friedrichulrich.based.model.RowModel
 import com.friedrichulrich.based.model.leftOf
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.text
+import kotlin.math.floor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -100,51 +110,61 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
     val store = shell.store
     val scope = rememberCoroutineScope()
     val manager = LocalFocusManager.current
+    val seat = form.seat
     // The field to begin with, once the sheet stands. What is filled in already is to be read first.
     LaunchedEffect(form.id) {
         val first = form.sections.flatMap { it.items }.firstOrNull { it.focus == true && it.value.isNullOrEmpty() } ?: return@LaunchedEffect
+        spots.rest()
         delay(350)
-        spots.go(first.id)
+        // Whoever was quicker has chosen a field already.
+        if (spots.at == null) spots.go(first.id)
     }
     val busy = form.busy == true
     val label = form.close ?: if (form.save == null) "Done" else "Cancel"
-    val close = { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.form, "close") }
+    val close = { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.form, "close", seat = seat) }
+    /** One page deeper the left side leads back; the sheet itself closes there again. */
+    val back = form.back?.let { id -> { if (!busy) { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.form, "press", id, seat = seat) } } }
+    val leave = back ?: { if (!busy || form.save == null) close() }
+    BackHandler(onBack = leave)
     var checks by remember(form.id) { mutableStateOf(false) }
     /** An address that was typed and not finished is meant as well. If it is none, the form stays with it. */
     fun save() {
         if (checks) return
+        // The button that stood there, not one that takes its place meanwhile.
+        val told = listOfNotNull(form.save?.id).toTypedArray()
         store.haptics.play(Haptics.Kind.Light)
         val people = form.sections.flatMap { it.items }.filter { it.kind == "people" }
-        if (people.isEmpty()) { manager.clearFocus(); store.act(Part.form, "save"); return }
+        if (people.isEmpty()) { manager.clearFocus(); store.act(Part.form, "save", *told, seat = seat); return }
         checks = true
         scope.launch {
             try {
                 for (item in people) spots.gate(item.id).withLock {
                     val words = spots.typed[item.id].orEmpty().trim(*Apart)
                     if (words.isEmpty()) return@withLock
-                    val fits = store.ask(Part.form, "set", item.id, words, true).text == "true"
+                    val fits = store.ask(Part.form, "set", item.id, words, true, seat = seat).text == "true"
                     if (store.form?.id != form.id) return@launch
                     if (!fits) { store.haptics.play(Haptics.Kind.Error); spots.go(item.id); return@launch }
-                    spots.typed[item.id] = leftOf(spots.typed[item.id].orEmpty(), words)
+                    spots.type(item.id, leftOf(spots.typed[item.id].orEmpty(), words)) { store.act(Part.form, "typed", item.id, it, seat = seat) }
                 }
                 // Who has gone on writing meanwhile isn't done yet.
                 if (store.form?.id != form.id || people.any { !spots.typed[it.id].isNullOrBlank() }) return@launch
                 manager.clearFocus()
-                store.act(Part.form, "save")
+                store.act(Part.form, "save", *told, seat = seat)
             } finally { checks = false }
         }
     }
     SheetHead(form.title, {
         val save = form.save
-        if (save == null) { if (label == "Done") TextButton(label, style = Type.body.semi(), act = close) }
+        if (save == null) { if (label == "Done") TextButton(label, style = Type.body.semi(), act = close) else if (back != null) SignButton("xmark", label, act = close) }
         else if (busy) Box(Modifier.padding(horizontal = 16.dp)) { Ring() }
-        else TextButton(save.label, Modifier.semantics { testTag = "form-save" }, palette.accent, Type.body.semi(), save.disabled != true) { save() }
-    }) { if (!busy || form.save == null) close() }
+        else TextButton(shortLabel(save.label), Modifier.semantics { testTag = "form-save"; contentDescription = save.label }, palette.accent, Type.body.semi(), save.disabled != true) { save() }
+    }, back != null, back == null || !busy, leave)
     fun press(item: FormModel.Item) {
         store.haptics.play(if (item.role == "danger") Haptics.Kind.Light else Haptics.Kind.Soft)
         manager.clearFocus()
-        scope.launch {
-            val errand = store.ask(Part.form, "press", item.id)
+        // The sheet may close with this tap, and what it asked for is still to be done.
+        shell.scope.launch {
+            val errand = store.ask(Part.form, "press", item.id, seat = seat)
             errand.errand("copy")?.let { copy(shell.context, store.haptics, it) }
             errand.errand("share")?.let { share(shell.context, it) }
         }
@@ -155,17 +175,31 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
             SelectionContainer(Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 16.dp)) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Words(lead.title, Modifier.semantics { heading() }, Type.head); lead.lines.forEach { Words(it, style = Type.sub, color = palette.quiet) } } }
         } }
         form.error?.let { item("error") { Trouble(it, Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 14.dp)) } }
-        form.search?.let { item("search") { ScreenSearch(shell, Part.form, it.placeholder, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp), false) } }
-        form.tabs?.let { tabs -> item("tabs") { TabLine(shell, tabs.choices) { store.act(Part.form, "set", tabs.id, it) } } }
-        form.sections.forEach { part(shell, Part.form, it, spots, busy, false, ::press) }
+        form.search?.let { item("search") { ScreenSearch(shell, Part.form, it.placeholder, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).rests(busy), false, it.id, it.value, seat) } }
+        form.tabs?.let { tabs -> item("tabs") { TabLine(shell, tabs.choices, tabs.free == true, !busy) { store.act(Part.form, "set", tabs.id, it, seat = seat) } } }
+        form.sections.forEach { part(shell, Part.form, it, spots, busy, false, seat, ::press) }
     } }
 }
+
+/** The title says what it is about, so a long button only says what it does: "Create", not "Create database". */
+internal fun shortLabel(label: String): String {
+    val verb = label.substringBefore(' ')
+    return if (label.length <= 12 || verb in setOf("Turn", "Log", "Sign", "Set", "Try")) label else verb
+}
+
+/** Stands there and takes no finger while the sheet is at work. */
+@Composable
+private fun Modifier.rests(on: Boolean): Modifier = if (!on) this else alpha(0.45f).pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
 
 /** The fields of a screen by their id, so the workspace can say where the hand begins. */
 class Spots {
     private val all = HashMap<String, FocusRequester>()
     fun of(id: String) = all.getOrPut(id) { FocusRequester() }
     fun go(id: String) { runCatching { of(id).requestFocus() } }
+    /** The field that has the keyboard. */
+    var at: String? = null; private set
+    fun rest() { at = null }
+    fun hold(id: String, on: Boolean) { if (on) at = id else if (at == id) at = null }
     // What was written stays when its row rolls out of sight. The workspace never sends a password back.
     private val pens = HashMap<String, MailPen>()
     fun pen(id: String) = pens.getOrPut(id) { MailPen() }
@@ -173,6 +207,8 @@ class Spots {
     fun secret(id: String) = secrets.getOrPut(id) { Draft() }
     /** What stands in a line of people and is no address yet, and the order in which it becomes one. */
     val typed = mutableStateMapOf<String, String>()
+    /** The workspace knows every letter, so that "Save" leaves nothing out. A comma behind it is no news, and would take the word about it away. */
+    fun type(id: String, text: String, tell: (String) -> Unit) { val old = typed[id].orEmpty(); if (old != text) { typed[id] = text; if (old.trim(*Apart) != text.trim(*Apart)) tell(text) } }
     private val gates = HashMap<String, Mutex>()
     fun gate(id: String) = gates.getOrPut(id) { Mutex() }
 }
@@ -189,23 +225,25 @@ fun PanelScreen(shell: Shell, page: String) {
     // A name or an amount turns into a field where it stands: the hand writes on.
     val writes = panel?.sections?.firstNotNullOfOrNull { part -> part.items.firstOrNull { it.focus == true }?.id }
     LaunchedEffect(writes) { if (writes != null) { delay(60); spots.go(writes) } }
+    // A list that comes up filtered says by what.
+    LaunchedEffect(panel != null) { if (!panel?.search?.value.isNullOrEmpty()) searches = true }
     val name = "panel:$page"
     ScreenList(shell, name, null) {
         if (panel == null) { item("wait") { Box(Modifier.fillMaxWidth().padding(top = 48.dp), Alignment.Center) { Ring() } }; return@ScreenList }
         item("title") {
             ScreenTitle(panel.title, panel.detail) {
                 // Search and what changes the view, beside the title as in every list.
-                panel.search?.let { search -> SignButton(if (searches) "xmark" else "text.magnifyingglass", if (searches) "Close search" else search.placeholder, Modifier.semantics { testTag = "panel-search" }) { store.haptics.play(Haptics.Kind.Soft); searches = !searches; if (!searches) store.act(Part.panel, "search", "") } }
-                panel.tools?.takeIf { it.isNotEmpty() }?.let { tools -> MenuBox({ tools.map { tool(shell, it) } }) { SignButton("line.3.horizontal.decrease", "View options", Modifier.semantics { testTag = "panel-options" }, act = it) } }
+                panel.search?.let { search -> SignButton(if (searches) "xmark" else "text.magnifyingglass", if (searches) "Close search" else search.placeholder, Modifier.semantics { testTag = "panel-search" }) { store.haptics.play(Haptics.Kind.Soft); searches = !searches; if (!searches) store.act(Part.panel, "search", "", *listOfNotNull(search.id).toTypedArray(), seat = page) } }
+                panel.tools?.takeIf { it.isNotEmpty() }?.let { tools -> MenuBox({ tools.map { tool(shell, page, it) } }) { SignButton("line.3.horizontal.decrease", "View options", Modifier.semantics { testTag = "panel-options" }, act = it) } }
             }
         }
-        panel.tabs?.let { tabs -> item("tabs") { TabLine(shell, tabs.choices) { store.act(Part.panel, "set", tabs.id, it) } } }
-        if (searches) panel.search?.let { item("search") { ScreenSearch(shell, Part.panel, it.placeholder, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp)) } }
+        panel.tabs?.let { tabs -> item("tabs") { TabLine(shell, tabs.choices, tabs.free == true) { store.act(Part.panel, "set", tabs.id, it, seat = page) } } }
+        if (searches) panel.search?.let { item("search") { ScreenSearch(shell, Part.panel, it.placeholder, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp), it.value.isEmpty(), it.id, it.value, page) } }
         if (panel.loading == true) item("loading") { Box(Modifier.fillMaxWidth().padding(24.dp), Alignment.Center) { Ring() } }
-        panel.sections.forEach { part(shell, Part.panel, it, spots, false, page.startsWith("settings")) { item ->
+        panel.sections.forEach { part(shell, Part.panel, it, spots, false, page.startsWith("settings"), page) { item ->
             store.haptics.play(if (item.role == "danger") Haptics.Kind.Light else Haptics.Kind.Soft)
             manager.clearFocus()
-            store.act(Part.panel, "press", item.id)
+            store.act(Part.panel, "press", item.id, seat = page)
         } }
         panel.empty?.let { item("empty") { Blank(shell, page, it, searches) } }
     }
@@ -215,27 +253,28 @@ fun PanelScreen(shell: Shell, page: String) {
 private fun Blank(shell: Shell, page: String, empty: PanelModel.Blank, searches: Boolean) {
     // Nothing here yet: who stands there says what belongs here.
     val figure = when (page) { "team" -> "run" to "peach"; "connections" -> "plug" to "lilac"; "projects" -> "build" to "peach"; "customers" -> "crew" to "sky"; else -> "safe" to "mint" }
-    val second: Pair<String, () -> Unit>? = empty.other?.let { label -> empty.pressOther?.let { id -> label to { shell.store.act(Part.panel, "press", id) } } }
-    EmptyScreen(shell, Empty(empty.title, empty.text, empty.symbol, empty.button), if (searches) "magnifyingglass" else "tray", figure, second) { empty.press?.let { shell.store.act(Part.panel, "press", it) } }
+    val second: Pair<String, () -> Unit>? = empty.other?.let { label -> empty.pressOther?.let { id -> label to { shell.store.act(Part.panel, "press", id, seat = page) } } }
+    EmptyScreen(shell, Empty(empty.title, empty.text, empty.symbol, empty.button), if (searches) "magnifyingglass" else "tray", figure, second) { empty.press?.let { shell.store.act(Part.panel, "press", it, seat = page) } }
 }
 
-private fun tool(shell: Shell, item: FormModel.Item): Entry {
+private fun tool(shell: Shell, page: String, item: FormModel.Item): Entry {
     val store = shell.store
-    fun set(value: Any?) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.panel, "set", item.id, value) }
+    fun set(value: Any?) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.panel, "set", item.id, value, seat = page) }
+    val enabled = item.disabled != true
     return when (item.kind) {
-        "toggle" -> Entry(item.label, item.symbol, on = item.on == true) { set(item.on != true) }
-        "menu" -> Entry(item.label, item.symbol, item.value, choices = item.items.orEmpty().entries { store.haptics.play(Haptics.Kind.Selection); store.act(Part.panel, "pick", item.id, it, item.items?.get(it)?.label) })
-        else -> Entry(item.label, item.symbol, item.choices?.firstOrNull { it.id == item.value }?.label, choices = item.choices.orEmpty().map { choice -> Entry(choice.label, on = choice.id == item.value) { set(choice.id) } })
+        "toggle" -> Entry(item.label, item.symbol, on = item.on == true, enabled = enabled) { set(item.on != true) }
+        "menu" -> Entry(item.label, item.symbol, item.value, enabled = enabled, choices = item.items.orEmpty().entries { store.haptics.play(Haptics.Kind.Selection); store.act(Part.panel, "pick", item.id, it, item.items?.get(it)?.label, seat = page) })
+        else -> Entry(item.label, item.symbol, item.choices?.firstOrNull { it.id == item.value }?.label, enabled = enabled, choices = item.choices.orEmpty().map { choice -> Entry(choice.label, on = choice.id == item.value, enabled = choice.disabled != true) { set(choice.id) } })
     }
 }
 
 /** One group of a screen or a sheet: its name, its fields and rows, and below what there is to say about it. `leads`: rows that
  *  lead somewhere say so with an arrow, as in Settings. */
-private fun LazyListScope.part(shell: Shell, part: Part, model: FormModel.Part, spots: Spots, busy: Boolean, leads: Boolean, press: (FormModel.Item) -> Unit) {
+private fun LazyListScope.part(shell: Shell, part: Part, model: FormModel.Part, spots: Spots, busy: Boolean, leads: Boolean, seat: String?, press: (FormModel.Item) -> Unit) {
     val fold = model.fold
     if (fold != null) item(model.id + "-head") {
         val turn by animateFloatAsState(if (model.open == false) -90f else 0f, label = "fold")
-        Row(Modifier.padding(horizontal = Margin + 4.dp).fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "press", fold) }.heightIn(min = 44.dp).semantics { stateDescription = if (model.open == false) "Collapsed" else "Expanded" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = Margin + 4.dp).fillMaxWidth().alpha(if (busy) 0.45f else 1f).press(!busy) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "press", fold, seat = seat) }.heightIn(min = 44.dp).semantics { stateDescription = if (model.open == false) "Collapsed" else "Expanded" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Words(model.title ?: "", style = Type.sub.semi(), color = palette.quiet); model.count?.let { Words(it, style = Type.sub.digits(), color = palette.quiet) }
             Fill(); SignView("chevron.down", Modifier.rotate(turn), 16.dp, palette.quiet)
         }
@@ -246,7 +285,7 @@ private fun LazyListScope.part(shell: Shell, part: Part, model: FormModel.Part, 
     items(all.size, { model.id + "/" + all[it].id }, { all[it].kind }) { index ->
         val item = all[index]
         val off = item.disabled == true || busy
-        val row = @Composable { Box(Modifier.alpha(if (off) 0.45f else 1f)) { FormRow(shell, part, item, spots, !off, leads, press) } }
+        val row = @Composable { Box(Modifier.alpha(if (off) 0.45f else 1f)) { FormRow(shell, part, item, spots, !off, leads, seat, press) } }
         // Fields are well coloured cards on the white of a sheet, and white cards on the ground of a screen.
         if (bare(item)) Box(Modifier.padding(horizontal = Margin, vertical = 4.dp)) { row() }
         else GroupPiece(index == 0 || bare(all[index - 1]), index == all.lastIndex || bare(all[index + 1]), if (index == 0) 0.dp else if (item.row?.lead != null || item.symbol != null) 56.dp else 16.dp, if (part == Part.form) palette.well else palette.card) { row() }
@@ -279,43 +318,53 @@ private val Inside = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spots, enabled: Boolean, leads: Boolean, press: (FormModel.Item) -> Unit) {
+internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spots, enabled: Boolean, leads: Boolean, seat: String? = shell.store.seat(part), press: (FormModel.Item) -> Unit) {
     val store = shell.store
-    fun set(vararg values: Any?) { store.haptics.play(Haptics.Kind.Selection); store.act(part, "set", item.id, *values) }
+    fun set(vararg values: Any?) { store.haptics.play(Haptics.Kind.Selection); store.act(part, "set", item.id, *values, seat = seat) }
     val tall = Modifier.heightIn(min = 52.dp)
     when (item.kind) {
-        "text" -> FormText(shell, part, item, spots, enabled)
-        "toggle" -> Answer(item.on == true, { set(it) }) { on, say -> SwitchLine(on, say, Inside, enabled) { Box(Modifier.padding(vertical = 8.dp)) { Name(item) } } }
+        "text" -> FormText(shell, part, item, spots, enabled, seat)
+        "toggle" -> Answer(item.on == true, { set(it) }) { on, say ->
+            Row(Inside, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                SwitchLine(on, say, Modifier.weight(1f), enabled) { Box(Modifier.padding(vertical = 8.dp)) { Name(item) } }
+                item.row?.let { if (!it.actions.isNullOrEmpty()) More(store, part, it, enabled, seat) }
+            }
+        }
         "pick" -> Answer(item.value ?: "", { set(it) }) { now, say ->
-            MenuBox({ item.choices.orEmpty().map { Entry(it.label, it.symbol, it.detail, on = it.id == now) { say(it.id) } } }) { open -> ValueLine(item, item.choices?.firstOrNull { it.id == now }?.label ?: "", "chevron.up.chevron.down", enabled, open) }
+            MenuBox({ item.choices.orEmpty().map { Entry(it.label, it.symbol, it.detail, on = it.id == now, enabled = it.disabled != true) { say(it.id) } } }) { open -> ValueLine(item, item.choices?.firstOrNull { it.id == now }?.label ?: "", "chevron.up.chevron.down", enabled, open) }
         }
         "segments" -> Answer(item.value ?: "", { set(it) }) { now, say -> Segments(item.choices.orEmpty(), now, enabled, say) }
-        "find" -> { var open by remember { mutableStateOf(false) }; ValueLine(item, item.value ?: "", "chevron.right", enabled) { open = true }; if (open) FindSheet(shell, part, item) { open = false } }
+        "find" -> { var open by remember { mutableStateOf(false) }; ValueLine(item, item.value ?: "", "chevron.right", enabled) { open = true }; if (open) FindSheet(shell, part, item, seat) { open = false } }
         "chips" -> Column(Inside.padding(vertical = 10.dp), Arrangement.spacedBy(4.dp)) {
             Words(item.label)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.choices.orEmpty().forEach { choice -> key(choice.id) { Answer(choice.on == true, { set(choice.id, it) }) { on, say -> TabCapsule(choice.label, on, palette.raised) { if (enabled) say(!on) } } } } }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { item.choices.orEmpty().forEach { choice -> key(choice.id) { Answer(choice.on == true, { set(choice.id, it) }) { on, say -> TabCapsule(choice.label, on, palette.raised, enabled && choice.disabled != true) { say(!on) } } } } }
         }
-        "date" -> Box(Inside) { DayField(shell, item.label, item.value, item.time, item.min, item.none, enabled) { store.act(part, "set", item.id, it) } }
-        "people" -> PeopleField(shell, item.id, item.label, item.people.orEmpty(), { spots.typed[item.id].orEmpty() }, { spots.typed[item.id] = it }, spots.of(item.id), { read<List<Choice>>(store.ask(part, "find", item.id, it)).orEmpty() }, { text, on -> store.ask(part, "set", item.id, text, on).text == "true" }, Inside, enabled = enabled, gate = spots.gate(item.id))
+        "date" -> Box(Inside) { DayField(shell, item.label, item.value, item.time, item.min, item.none, enabled) { store.act(part, "set", item.id, it, seat = seat) } }
+        "time" -> Box(Inside) { TimeField(shell, item.label, item.value, enabled) { store.act(part, "set", item.id, it, seat = seat) } }
+        "people" -> PeopleField(shell, item.id, item.label, item.people.orEmpty(), { spots.typed[item.id].orEmpty() }, { text -> spots.type(item.id, text) { store.act(part, "typed", item.id, it, seat = seat) } }, spots.of(item.id), { read<List<Choice>>(store.ask(part, "find", item.id, it, seat = seat)).orEmpty() },
+            // Without an answer it has not arrived: the text stays.
+            { text, on -> store.ask(part, "set", item.id, text, on, seat = seat).text == "true" }, Inside, enabled = enabled, focused = { spots.hold(item.id, it) }, gate = spots.gate(item.id))
         "info" -> when {
             item.link == true -> Row(Inside.press(enabled) { press(item) }.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
                 item.symbol?.let { SignView(it, color = palette.quiet) }
-                Words(if (part == Part.panel) item.label else item.value ?: item.label, Modifier.weight(1f))
-                if (part == Part.panel) item.value?.let { Words(it, Modifier.widthIn(max = 190.dp), color = palette.quiet, lines = 1) }
-                SignView(if (part == Part.panel) "chevron.right" else "arrow.up.forward", size = 16.dp, color = palette.quiet)
+                val goes = part == Part.panel || item.more == true
+                Words(if (goes) item.label else item.value ?: item.label, Modifier.weight(1f))
+                if (goes) item.value?.let { Words(it, Modifier.widthIn(max = 190.dp), color = palette.quiet, lines = 1) }
+                SignView(if (goes) "chevron.right" else "arrow.up.forward", size = 16.dp, color = palette.quiet)
             }
             item.label.isEmpty() -> SelectionContainer(Inside.padding(vertical = 12.dp)) { Words(item.value ?: "") }
             // A sentence reads from the left, below its name. A short value stands at the end of the row.
             (item.value ?: "").length > 36 -> Column(Inside.padding(vertical = 10.dp), Arrangement.spacedBy(2.dp)) { Name(item); SelectionContainer { Words(item.value ?: "", style = Type.sub, color = palette.quiet) } }
             else -> Row(Inside.then(tall).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { Box(Modifier.weight(1f)) { Name(item) }; SelectionContainer(Modifier.widthIn(max = 220.dp)) { Words(item.value ?: "", color = palette.quiet, align = TextAlign.End) } }
         }
-        "row" -> item.row?.let { FormLine(shell, part, item, it, enabled, leads) }
+        "row" -> item.row?.let { FormLine(shell, part, item, it, enabled, leads, seat) }
         "words" -> Marked(item.label, Inside.padding(vertical = 12.dp), if (item.tone == null) Type.body else Type.sub, if (item.tone == "danger") palette.danger else if (item.tone == null) palette.text else palette.quiet)
         "blocks" -> AnswerView(item.blocks.orEmpty(), Inside.padding(vertical = 12.dp))
-        "menu" -> MenuBox({ item.items.orEmpty().entries { store.haptics.play(Haptics.Kind.Selection); store.act(part, "pick", item.id, it, item.items?.get(it)?.label) } }) { ValueLine(item, item.value ?: "", "chevron.up.chevron.down", enabled, it) }
+        "menu" -> MenuBox({ item.items.orEmpty().entries { store.haptics.play(Haptics.Kind.Selection); store.act(part, "pick", item.id, it, item.items?.get(it)?.label, seat = seat) } }) { ValueLine(item, item.value ?: "", "chevron.up.chevron.down", enabled, it) }
         "chart" -> FormChart(item)
-        "attach" -> FormAttach(shell, part, item, enabled, Inside)
-        "rich" -> FormRich(shell, part, item, spots.pen(item.id), enabled, Inside)
+        "qr" -> CodePicture(item.value ?: "", item.label)
+        "attach" -> FormAttach(shell, part, item, enabled, Inside, seat)
+        "rich" -> FormRich(shell, part, item, spots.pen(item.id), enabled, Inside, seat)
         "frame" -> FormFrame(shell, part, item)
         else -> if (item.role == "primary") MainButton(item.label, Modifier.fillMaxWidth(), enabled) { press(item) }
             else Row(Inside.press(enabled) { press(item) }.then(tall).padding(vertical = 8.dp).semantics { if (item.on == true) selected = true }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
@@ -342,7 +391,7 @@ private fun ValueLine(item: FormModel.Item, value: String, symbol: String, enabl
 
 /** The hand writes here, the workspace hears every letter. What it says back counts only when it is none of those. */
 @Composable
-private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spots, enabled: Boolean) {
+private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spots, enabled: Boolean, seat: String?) {
     val store = shell.store
     val secret = item.keys == "secret"
     val draft = remember { if (secret) spots.secret(item.id) else Draft(item.value ?: "") }
@@ -361,20 +410,25 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
     val long = item.long == true
     val quiet = palette.quiet
     // A value of an area that became a field where it stands: name left, value right, so the row keeps its height.
-    val inPlace = part == Part.panel && item.named == true && item.focus == true && !long
+    val inPlace = part == Part.panel && item.named == true && item.focus == true && !long && !largeText()
+    // What is filled in already shows as dots, as in every other app. The name stays when it stands nowhere else.
+    val filled = secret && item.filled == true
+    val prompt = if (!filled) item.placeholder ?: item.label else if (item.named == true) "••••••••" else item.label + " ••••••••"
     val field = @Composable { modifier: Modifier ->
-        BasicTextField(draft.value, { draft.type(it) { text, _ -> told.add(text); store.act(part, "set", item.id, text) } }, modifier.fills(item.fills).focusRequester(spots.of(item.id)).onFocusChanged { if (on && !it.isFocused) store.act(part, "leave", item.id); on = it.isFocused }.semantics { contentDescription = item.label; testTag = "form-" + item.id },
+        BasicTextField(draft.value, { draft.type(it) { text, _ -> told.add(text); store.act(part, "set", item.id, text, seat = seat) } }, modifier.fills(item.fills).focusRequester(spots.of(item.id)).onFocusChanged { if (on && !it.isFocused) store.act(part, "leave", item.id, seat = seat); on = it.isFocused; spots.hold(item.id, on) }.semantics { contentDescription = item.label; if (filled && draft.text.isEmpty()) stateDescription = "Filled in already"; testTag = "form-" + item.id },
             enabled, textStyle = (if (long && item.keys == "code") Type.foot.copy(fontFamily = FontFamily.Monospace) else Type.body).copy(color = palette.text, textAlign = if (inPlace) TextAlign.End else TextAlign.Start), cursorBrush = SolidColor(palette.accent), singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1,
             visualTransformation = if (item.keys == "secret") PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(if (item.keys == null) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, item.keys == null, when (item.keys) { "url" -> KeyboardType.Uri; "email" -> KeyboardType.Email; "number" -> KeyboardType.Decimal; "secret" -> KeyboardType.Password; else -> KeyboardType.Text }, if (long) ImeAction.Default else ImeAction.Done),
             // Some fields save with Return, others once the hand leaves them.
-            keyboardActions = KeyboardActions { store.act(part, "submit", item.id); manager.clearFocus() },
-            decorationBox = { inner -> Box(Modifier.fillMaxWidth(), if (inPlace) Alignment.CenterEnd else if (long) Alignment.TopStart else Alignment.CenterStart) { if (draft.text.isEmpty()) Words(item.placeholder ?: item.label, color = quiet, lines = if (long) 3 else 1); inner() } })
+            // What stands there goes along, except an empty secret: nothing typed is no answer, what is filled in already stays.
+            keyboardActions = KeyboardActions { if (secret && draft.text.isEmpty()) store.act(part, "submit", item.id, seat = seat) else store.act(part, "submit", item.id, draft.text, seat = seat); manager.clearFocus() },
+            decorationBox = { inner -> Box(Modifier.fillMaxWidth(), if (inPlace) Alignment.CenterEnd else if (long) Alignment.TopStart else Alignment.CenterStart) { if (draft.text.isEmpty()) Words(prompt, color = quiet, lines = if (long) 3 else 1); inner() } })
     }
-    Column(Inside.padding(vertical = if (inPlace) 8.dp else 13.dp), Arrangement.spacedBy(3.dp)) {
+    // The name above belongs to the field, and so does what stands below it.
+    Column(Modifier.pointerInput(enabled) { if (enabled) detectTapGestures { spots.go(item.id) } }.then(Inside).padding(vertical = if (inPlace) 8.dp else 13.dp), Arrangement.spacedBy(3.dp)) {
         if (inPlace) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { Words(item.label, lines = 1); field(Modifier.weight(1f).background(palette.well, RoundedCornerShape(10.dp)).padding(horizontal = 10.dp, vertical = 6.dp)) }
         else { if (item.named == true) Words(item.label, style = Type.foot, color = quiet); field(Modifier.fillMaxWidth()) }
-        if (item.named == true || secret) item.detail?.let { Words(it, style = Type.foot, color = quiet) }
+        item.detail?.let { Words(it, style = Type.foot, color = quiet) }
         item.problem?.let { Words(it, Modifier.semantics { testTag = "form-${item.id}-problem" }, Type.foot, palette.danger) }
     }
 }
@@ -388,33 +442,78 @@ fun DayField(shell: Shell, label: String, value: String?, time: String? = null, 
     val from = Day.of(min?.take(10)) ?: Int.MIN_VALUE
     val now = Day.of(value?.take(10))
     val say = { next: String -> shell.haptics.play(Haptics.Kind.Selection); tell(next) }
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Words(label, Modifier.weight(1f))
+    NameAbove(label) {
         QuietButton(now?.let(Day::short) ?: none ?: "Choose a day", enabled = enabled) { day = true }
         if (time != null && now != null) QuietButton(time, enabled = enabled) { clock = true }
     }
     if (day) Choose(label, { day = false }) {
         DayChoice(shell, value?.take(10), none != null, from) { next -> day = false; say(if (next.isEmpty() || time == null) next else "$next $time") }
     }
-    if (clock && time != null && now != null) {
-        val (hour, minute) = time.split(':').map { it.toIntOrNull() ?: 0 }.let { it[0] to (it.getOrNull(1) ?: 0) }
-        val state = rememberTimePickerState(hour, minute, true)
-        AlertDialog({ clock = false }, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { clock = false; say(Day.iso(now) + " " + Day.clock(state.hour * 60 + state.minute)) } }, dismissButton = { TextButton("Cancel") { clock = false } }, text = { TimePicker(state) }, containerColor = palette.panel)
+    if (clock && time != null && now != null) ClockDialog(time, { clock = false }) { say(Day.iso(now) + " " + it) }
+}
+
+/** The name on the left, what can be chosen on the right. With large text it stands above: beside the buttons it would break in the middle. */
+@Composable
+private fun NameAbove(label: String, content: @Composable () -> Unit) =
+    if (largeText()) Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) { Words(label); Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() } }
+    else Row(Modifier.fillMaxWidth().heightIn(min = 52.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { Words(label, Modifier.weight(1f)); content() }
+
+/** The minutes of a time like "09:30", nothing when it is none. */
+internal fun minuteOf(time: String?): Int? {
+    val parts = time.orEmpty().split(':').map { it.toIntOrNull() ?: return null }
+    return if (parts.size >= 2 && parts[0] in 0..23 && parts[1] in 0..59) parts[0] * 60 + parts[1] else null
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ClockDialog(time: String?, close: () -> Unit, done: (String) -> Unit) {
+    val from = minuteOf(time) ?: (9 * 60)
+    val state = rememberTimePickerState(from / 60, from % 60, true)
+    AlertDialog(close, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { close(); done(Day.clock(state.hour * 60 + state.minute)) } }, dismissButton = { TextButton("Cancel", act = close) }, text = { TimePicker(state) }, containerColor = palette.panel)
+}
+
+/** A time of day on its own ("09:00"), for what repeats. */
+@Composable
+fun TimeField(shell: Shell, label: String, value: String?, enabled: Boolean = true, tell: (String) -> Unit) {
+    var clock by remember { mutableStateOf(false) }
+    Answer(value.orEmpty(), { shell.haptics.play(Haptics.Kind.Selection); tell(it) }) { now, say ->
+        NameAbove(label) { QuietButton(now.ifEmpty { "Choose a time" }, enabled = enabled) { clock = true } }
+        if (clock) ClockDialog(now, { clock = false }, say)
+    }
+}
+
+/** A code for the camera of another device, drawn here from what it says. Black on white in the dark as well: many cameras
+ *  read nothing else. Its content goes nowhere, and no file is made of it. */
+@Composable
+private fun CodePicture(text: String, label: String) {
+    val code = remember(text) { QrCode.of(text) }
+    if (code == null) { Words(label, Inside.padding(vertical = 12.dp), color = palette.quiet); return }
+    Box(Modifier.fillMaxWidth().padding(vertical = 14.dp), Alignment.Center) {
+        Canvas(Modifier.size(240.dp).background(Color.White, RoundedCornerShape(14.dp)).padding(16.dp).semantics { contentDescription = label; role = Role.Image; testTag = "qr-code" }) {
+            // Whole points: a gap between two squares could be read as a white one.
+            val one = floor(size.minDimension / code.size).coerceAtLeast(1f)
+            val edge = (size.minDimension - one * code.size) / 2
+            for (y in 0 until code.size) for (x in 0 until code.size) if (code.dark(x, y)) drawRect(Color.Black, Offset(floor(edge) + x * one, floor(edge) + y * one), Size(one, one))
+        }
     }
 }
 
 /** Many answers: the workspace searches, a tap chooses and goes back. */
 @Composable
-private fun FindSheet(shell: Shell, part: Part, item: FormModel.Item, close: () -> Unit) {
+private fun FindSheet(shell: Shell, part: Part, item: FormModel.Item, seat: String?, close: () -> Unit) {
     var words by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<Choice>?>(null) }
-    LaunchedEffect(words) { found = read<List<Choice>>(shell.store.ask(part, "find", item.id, words)).orEmpty() }
+    /** The search itself went wrong, which is something else than no result. */
+    var failed by remember { mutableStateOf(false) }
+    var tries by remember { mutableIntStateOf(0) }
+    LaunchedEffect(words, tries) { found = read<List<Choice>>(shell.store.ask(part, "find", item.id, words, seat = seat)); failed = found == null }
     Choose(item.label, close) {
         SearchLine(words, "Search", Modifier.padding(horizontal = Margin).padding(bottom = 10.dp)) { words = it }
         LazyColumn(Modifier.heightIn(min = 320.dp).fillMaxWidth(), contentPadding = PaddingValues(horizontal = Margin + 4.dp)) {
             items(found.orEmpty().distinctBy { it.id }, { it.id }) { choice ->
-                Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "set", item.id, choice.id); close() }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Words(choice.label, Modifier.weight(1f)); if (choice.on == true) SignView("checkmark", color = palette.accent) }
+                Row(Modifier.fillMaxWidth().alpha(if (choice.disabled == true) 0.45f else 1f).press(choice.disabled != true) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "set", item.id, choice.id, seat = seat); close() }.semantics { if (choice.on == true) selected = true }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Words(choice.label, Modifier.weight(1f)); if (choice.on == true) SignView("checkmark", color = palette.accent) }
             }
+            if (failed) item("failed") { EmptyScreen(shell, Empty("Search didn’t work", "Your entry is unchanged.", button = "Try again"), "magnifyingglass") { tries++ } }
             if (found?.isEmpty() == true) item("none") { Words("No results", Modifier.padding(vertical = 24.dp), color = palette.quiet) }
         }
     }
@@ -424,39 +523,50 @@ private fun FindSheet(shell: Shell, part: Part, item: FormModel.Item, close: () 
 
 /** One that leads somewhere is a button and holds the rest in its menu; one that only says something shows what can be done at its end. */
 @Composable
-private fun FormLine(shell: Shell, part: Part, item: FormModel.Item, row: RowModel, enabled: Boolean, leads: Boolean) {
+private fun FormLine(shell: Shell, part: Part, item: FormModel.Item, row: RowModel, enabled: Boolean, leads: Boolean, seat: String?) {
     val store = shell.store
+    /** The answer that counts among several rows. */
+    val chosen = item.on == true
     when {
-        item.tap == true && !enabled -> RowLine(row, Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), 3)
-        item.tap == true && leads -> HoldBox(store, part, row) {
-            Row(Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { RowLine(row, Modifier.weight(1f), 3); SignView("chevron.right", size = 16.dp, color = palette.quiet) }
+        item.tap == true && !enabled -> RowLine(row, Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), 3, chosen = chosen)
+        item.tap == true && leads -> HoldBox(store, part, row, Modifier.semantics { if (chosen) selected = true }, seat = seat) {
+            Row(Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { RowLine(row, Modifier.weight(1f), 3, chosen = chosen); SignView("chevron.right", size = 16.dp, color = palette.quiet) }
         }
-        item.tap == true -> ListRow(store, part, row, 3, back = if (part == Part.form) palette.well else palette.card)
-        item.bold == true -> RowLine(row.copy(strong = true), Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), 3)
+        item.tap == true -> ListRow(store, part, row, 3, back = if (part == Part.form) palette.well else palette.card, chosen = chosen, seat = seat)
+        item.bold == true -> RowLine(row.copy(strong = true), Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), 3, chosen = chosen)
         else -> Row(Inside.heightIn(min = 52.dp).padding(vertical = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
             // What a connection may read and write stands at the end of its description: never cut short.
-            RowLine(row, Modifier.weight(1f), 12)
+            RowLine(row, Modifier.weight(1f), 12, chosen = chosen)
             val actions: List<RowAction> = row.actions.orEmpty()
-            if (actions.size == 1) QuietButton(actions[0].label, color = if (actions[0].danger == true) palette.danger else palette.text, enabled = enabled) { store.run(actions[0], row, part) }
-            else if (actions.isNotEmpty()) MenuBox({ holdEntries(store, part, row) }) { SignButton("ellipsis", "More for ${row.title}", color = palette.quiet, enabled = enabled, act = it) }
+            if (actions.size == 1) QuietButton(actions[0].label, color = if (actions[0].danger == true) palette.danger else palette.text, enabled = enabled) { store.run(actions[0], row, part, seat = seat) }
+            else if (actions.isNotEmpty()) More(store, part, row, enabled, seat)
         }
     }
 }
 
+@Composable
+private fun More(store: Store, part: Part, row: RowModel, enabled: Boolean, seat: String?) =
+    MenuBox({ holdEntries(store, part, row, seat = seat) }) { SignButton("ellipsis", "More for ${row.title}", color = palette.quiet, enabled = enabled, act = it) }
+
 // Tabs
 
 @Composable
-private fun TabCapsule(label: String, on: Boolean, back: Color, act: () -> Unit) = Box(Modifier.press(act = act).heightIn(min = 44.dp).semantics { selected = on }, Alignment.Center) {
+private fun TabCapsule(label: String, on: Boolean, back: Color, enabled: Boolean = true, act: () -> Unit) = Box(Modifier.alpha(if (enabled) 1f else 0.45f).press(enabled, act = act).heightIn(min = 44.dp).semantics { selected = on }, Alignment.Center) {
     Words(label, Modifier.background(if (on) palette.text else back, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp), Type.sub.medium(), if (on) palette.ground else palette.text, 1)
 }
 
-/** The parts of an area. A few short names stand side by side, more of them slide. */
+/** In front of a tab that the hand has just closed. */
+private const val SHUT = "-"
+
+/** The parts of an area. A few short names stand side by side, more of them slide. `free`: none of them may be open, and a second
+ *  tap on the open one closes it. */
 @Composable
-fun TabLine(shell: Shell, tabs: List<Choice>, choose: (String) -> Unit) {
-    val now = (tabs.firstOrNull { it.on == true } ?: tabs.firstOrNull())?.id ?: return
-    Answer(now, { shell.haptics.play(Haptics.Kind.Selection); choose(it) }) { on, say ->
-        if (tabs.size <= 4 && tabs.sumOf { it.label.length } <= 36) Box(Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).semantics { testTag = "tabs" }) { Segments(tabs, on, true, say) }
-        else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Margin).padding(bottom = 8.dp).semantics { testTag = "tabs" }, Arrangement.spacedBy(8.dp)) { tabs.forEach { tab -> TabCapsule(tab.label, tab.id == on, palette.raised) { say(tab.id) } } }
+fun TabLine(shell: Shell, tabs: List<Choice>, free: Boolean = false, enabled: Boolean = true, choose: (String) -> Unit) {
+    val now = tabs.firstOrNull { it.on == true }?.id ?: if (free) "" else tabs.firstOrNull()?.id ?: return
+    // The workspace opens and closes with the same tap, so what is told is always the tab the hand meant.
+    Answer(now, { shell.haptics.play(Haptics.Kind.Selection); choose(if (free) it.removePrefix(SHUT) else it) }) { on, say ->
+        if (!free && tabs.size <= 4 && tabs.sumOf { it.label.length } <= 36) Box(Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).semantics { testTag = "tabs" }) { Segments(tabs, on, enabled, say) }
+        else Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = Margin).padding(bottom = 8.dp).semantics { testTag = "tabs" }, Arrangement.spacedBy(8.dp)) { tabs.forEach { tab -> TabCapsule(tab.label, tab.id == on, palette.raised, enabled && tab.disabled != true) { say(if (free && tab.id == on) SHUT + tab.id else tab.id) } } }
     }
 }
 
@@ -465,7 +575,7 @@ private fun Segments(choices: List<Choice>, on: String, enabled: Boolean, say: (
     Row(Modifier.fillMaxWidth().background(palette.raised, CircleShape).padding(3.dp)) {
         choices.forEach { choice ->
             val chosen = choice.id == on
-            Box(Modifier.weight(1f).clip(CircleShape).background(if (chosen) (if (palette.dark) palette.quiet.copy(alpha = 0.45f) else palette.card) else Color.Transparent).press(enabled, role = Role.Tab) { say(choice.id) }.heightIn(min = 38.dp).semantics { selected = chosen }, Alignment.Center) {
+            Box(Modifier.weight(1f).clip(CircleShape).background(if (chosen) (if (palette.dark) palette.quiet.copy(alpha = 0.45f) else palette.card) else Color.Transparent).alpha(if (choice.disabled == true) 0.45f else 1f).press(enabled && choice.disabled != true, role = Role.Tab) { say(choice.id) }.heightIn(min = 38.dp).semantics { selected = chosen }, Alignment.Center) {
                 Words(choice.label, style = if (chosen) Type.sub.semi() else Type.sub.medium(), color = if (chosen) palette.text else palette.quiet, lines = 1)
             }
         }

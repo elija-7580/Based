@@ -25,7 +25,8 @@ import kotlin.math.sqrt
 internal class GraphInk(val ground: Int, val ink: Int, val quiet: Int, val letter: Float, val density: Float) {
     /** A new one each time: a paint must not be used by two threads. */
     fun font(strong: Boolean) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-        textSize = letter * density
+        // A TextPaint has a density of its own, which is always 1.
+        textSize = letter * this@GraphInk.density
         typeface = Typeface.create(Typeface.DEFAULT, if (strong) 600 else 500, false)
         textAlign = Paint.Align.CENTER
     }

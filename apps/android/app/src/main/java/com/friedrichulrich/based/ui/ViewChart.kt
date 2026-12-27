@@ -24,7 +24,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -39,12 +42,18 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.TextMeasurer
@@ -63,6 +72,7 @@ import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The chart in its card and, once a value is chosen, its rows below. */
@@ -76,7 +86,8 @@ internal fun LazyListScope.chart(store: Store, title: String, chart: ChartModel)
     val picked = chart.picked ?: return
     item("chart-picked") {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = Margin + 4.dp, end = Margin), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-            Words(picked.title, Modifier.weight(1f).semantics { heading() }, Type.sub.semi())
+            // The rows appear below, out of earshot: their name is said.
+            Words(picked.title, Modifier.weight(1f).semantics { heading(); liveRegion = LiveRegionMode.Polite }, Type.sub.semi())
             TextButton("Close", Modifier.heightIn(min = 48.dp).semantics { testTag = "chart-close" }, palette.accent, Type.sub.medium()) { pick(picked.id) }
         }
     }
@@ -86,6 +97,10 @@ internal fun LazyListScope.chart(store: Store, title: String, chart: ChartModel)
 
 /** How wide the ring of a donut is, of its radius. */
 private const val RING = 0.42f
+/** So many values are named where a chart only shows. */
+private const val FEW = 5
+/** So many values can each have an action of their own for TalkBack. */
+private const val MOST = 24
 
 /** One chart of any kind. Without `pick` it only shows, and what lies around it takes the tap. */
 @Composable
@@ -106,18 +121,49 @@ internal fun ChartPlot(title: String, chart: ChartModel, picked: String? = null,
     }
 }
 
-/** What TalkBack reads of a chart, and a way to every value without aiming at it. */
-private fun Modifier.chartWords(title: String, chart: ChartModel, pick: ((String) -> Unit)?): Modifier = clearAndSetSemantics {
-    contentDescription = "Chart of $title"
-    stateDescription = chartSummary(chart.marks)
-    testTag = "chart-plot"
-    if (pick != null) customActions = chart.marks.map { mark -> CustomAccessibilityAction("Show ${mark.label}, ${mark.text}") { pick(mark.id); true } }
+/** What TalkBack reads of a chart, and a way to every value without aiming at it. Too many for a list of actions are gone through
+ *  by swiping up and down, like the steps of a slider. */
+@Composable
+private fun Modifier.chartWords(title: String, chart: ChartModel, pick: ((String) -> Unit)?): Modifier {
+    /** The value TalkBack stands on. A filter may have moved it or taken it away. */
+    var at by remember { mutableStateOf<String?>(null) }
+    val marks = chart.marks
+    val names = chartNames(marks)
+    val place = marks.indexOfFirst { it.id == at }
+    return clearAndSetSemantics {
+        contentDescription = "Chart of $title"
+        testTag = "chart-plot"
+        val steps = pick != null && marks.size > MOST
+        stateDescription = if (steps && place >= 0) names[place] + ", " + marks[place].text else chartSummary(marks)
+        if (pick == null) return@clearAndSetSemantics
+        if (!steps) { customActions = marks.mapIndexed { index, mark -> CustomAccessibilityAction("Show ${names[index]}, ${mark.text}") { pick(mark.id); true } }; return@clearAndSetSemantics }
+        progressBarRangeInfo = ProgressBarRangeInfo(maxOf(0, place).toFloat(), 0f..marks.lastIndex.toFloat(), marks.size - 2)
+        setProgress { to -> at = marks[to.roundToInt().coerceIn(0, marks.lastIndex)].id; true }
+        if (place >= 0) onClick("show the rows") { pick(marks[place].id); true }
+    }
+}
+
+/** Two groups may have the same name. TalkBack tells them apart by nothing else, so here each one has its own. */
+internal fun chartNames(marks: List<ChartModel.Mark>): List<String> {
+    val taken = marks.mapTo(HashSet()) { it.label }
+    val seen = HashSet<String>()
+    return marks.map { mark ->
+        if (seen.add(mark.label)) return@map mark.label
+        var n = 2
+        while (!taken.add("${mark.label} ($n)")) n++
+        "${mark.label} ($n)"
+    }
 }
 
 internal fun chartSummary(marks: List<ChartModel.Mark>): String {
-    val most = marks.maxByOrNull { it.value } ?: return ""
-    return if (marks.size == 1) "${most.label}, ${most.text}" else "${marks.size} values. Highest: ${most.label}, ${most.text}."
+    val most = marks.indices.maxByOrNull { marks[it].value } ?: return ""
+    val words = chartNames(marks)[most] + ", " + marks[most].text
+    return if (marks.size == 1) words else "${marks.size} values. Highest: $words."
 }
+
+/** What a chart that only shows leaves out. */
+@Composable
+private fun Others(chart: ChartModel, pick: ((String) -> Unit)?) { if (pick == null && chart.marks.size > FEW) Words("${chart.marks.size - FEW} more", style = Type.foot, color = palette.quiet) }
 
 /** Values share the plot evenly, so the place of the finger says which one it is. Nobody has to hit a small bar. */
 internal fun markAt(part: Float, count: Int): Int? = if (count == 0 || !part.isFinite()) null else (part * count).toInt().coerceIn(0, count - 1)
@@ -129,8 +175,9 @@ internal fun sliceAt(x: Double, y: Double, radius: Double, values: List<Double>,
     var turn = atan2(x, -y) / (2 * PI)
     if (turn < 0) turn += 1
     var seen = 0.0
-    values.forEachIndexed { at, value -> seen += maxOf(0.0, value) / sum; if (value > 0 && turn <= seen) return at }
-    return null
+    values.forEachIndexed { at, value -> seen += maxOf(0.0, value) / sum; if (value > 0 && turn < seen) return at }
+    // The parts rarely add up to exactly one.
+    return values.indexOfLast { it > 0 }
 }
 
 /** `at`: which value lies there, in a plot of this size. */
@@ -171,7 +218,7 @@ private fun Standing(title: String, chart: ChartModel, picked: String?, pick: ((
     val colors = palette
     val measure = rememberTextMeasurer()
     val letters = if (chart.values) chart.marks.maxOf { it.text.length } else 0
-    val need = (letters * 7 + 12).coerceIn(44, 120).dp * LocalDensity.current.fontScale
+    val need = (letters * 7 + 12).coerceIn(44, 180).dp * LocalDensity.current.fontScale
     val runs = chart.kind == "line" || chart.kind == "area"
     val marks = chart.marks
     BoxWithConstraints(Modifier.fillMaxWidth().height(plotHeight(chart)).chartWords(title, chart, pick)) {
@@ -222,11 +269,11 @@ private fun Standing(title: String, chart: ChartModel, picked: String?, pick: ((
 
 /** Bars below each other, their names on the left. A widget shows the first five. */
 @Composable
-private fun Lying(title: String, chart: ChartModel, picked: String?, pick: ((String) -> Unit)?) {
+private fun Lying(title: String, chart: ChartModel, picked: String?, pick: ((String) -> Unit)?) = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
     val colors = palette
     val measure = rememberTextMeasurer()
     val scale = LocalDensity.current.fontScale
-    val marks = if (pick == null) chart.marks.take(5) else chart.marks
+    val marks = if (pick == null) chart.marks.take(FEW) else chart.marks
     Canvas(Modifier.fillMaxWidth().height(48.dp * marks.size * maxOf(1f, scale)).chartWords(title, chart, pick).picks(chart, pick) { at, size -> markAt(at.y / size.height, marks.size) }) {
         val slot = size.height / marks.size
         val from = minOf(104.dp.toPx() * scale, size.width * 0.45f)
@@ -243,6 +290,7 @@ private fun Lying(title: String, chart: ChartModel, picked: String?, pick: ((Str
             texts[at]?.let { drawText(it, topLeft = Offset(from + 14.dp.toPx() + length, middle - it.size.height / 2)) }
         }
     }
+    Others(chart, pick)
 }
 
 @Composable
@@ -278,14 +326,15 @@ private fun Round(title: String, chart: ChartModel, picked: String?, pick: ((Str
             chart.total?.let { Words(it, Modifier.padding(horizontal = 60.dp), Type.head.semi().digits(), lines = 1) }
         }
         if (chart.legend) Column(Modifier.fillMaxWidth()) {
-            marks.take(if (pick == null) 5 else 200).forEach { mark ->
+            (if (pick == null) marks.take(FEW) else marks).forEach { mark ->
                 val on = mark.id == picked
                 Row(Modifier.fillMaxWidth().then(if (pick == null) Modifier else Modifier.press { pick(mark.id) }.semantics { selected = on }).heightIn(min = if (pick == null) 30.dp else 48.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                     Box(Modifier.size(12.dp).background(toneOf(colors, chart, mark), RoundedCornerShape(3.dp)))
                     Words(mark.label, Modifier.weight(1f), if (on) Type.sub.semi() else Type.sub)
-                    Words(mark.text, style = Type.sub.digits(), color = palette.quiet)
+                    if (chart.values) Words(mark.text, style = Type.sub.digits(), color = palette.quiet)
                 }
             }
+            Others(chart, pick)
         }
     }
 }

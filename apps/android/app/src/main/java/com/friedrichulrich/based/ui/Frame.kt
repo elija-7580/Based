@@ -243,7 +243,7 @@ private fun Actions(shell: Shell, bars: BarsState) {
     bars.actions.filter { it.create != true || Shell.isChat(bars.screen) }.forEach { action ->
         key(action.id) {
             val button = @Composable { act: () -> Unit ->
-                if (action.symbol != null) SignButton(action.symbol, action.label, size = 24.dp, enabled = action.disabled != true, act = act)
+                if (action.symbol != null) SignButton(action.symbol, action.label, if (action.on == true) Modifier.semantics { selected = true } else Modifier, size = 24.dp, enabled = action.disabled != true, act = act)
                 else TextButton(action.label, enabled = action.disabled != true, act = act)
             }
             if (action.menu == true) AskedMenu(shell, action.id) { button(it) } else button { shell.press(action.id) }
@@ -363,7 +363,7 @@ private fun AskLine(shell: Shell, bars: BarsState) {
         bars.speak?.let { label ->
             var menu by remember { mutableStateOf(false) }
             // Hold for the typed note. The tap keeps recording at once.
-            Box(Modifier.width(54.dp).fillMaxHeight().combinedClickable(role = Role.Button, onLongClick = { shell.haptics.play(Haptics.Kind.Medium); menu = true }) { shell.send("speak", "voice") }
+            Box(Modifier.width(54.dp).fillMaxHeight().combinedClickable(role = Role.Button, onLongClick = if (bars.types == true) { { shell.haptics.play(Haptics.Kind.Medium); menu = true } } else null) { shell.send("speak", "voice") }
                 .semantics { contentDescription = label; testTag = "native-speak" }, Alignment.Center) {
                 SignView("mic", size = 24.dp)
                 EntryMenu(menu, listOf(Entry("Record an idea", "mic") { shell.send("speak", "voice") }, Entry("Type an idea", "square.and.pencil") { shell.send("speak", "text") })) { menu = false }
@@ -376,9 +376,11 @@ private fun AskLine(shell: Shell, bars: BarsState) {
 private fun Recording(shell: Shell, now: BarsState.Recording) {
     Row(Modifier.fillMaxSize().padding(start = 18.dp, end = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).background(if (now.live) palette.danger else palette.quiet, CircleShape))
-        Words(now.label, Modifier.weight(1f, false), lines = 1)
-        now.time?.let { Words(it, style = Type.body.semi().digits(), lines = 1) }
-        Fill()
+        // One weight for both: a gap with a weight of its own would take half the room from the words.
+        Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Words(now.label, Modifier.weight(1f, false), lines = 1)
+            now.time?.let { Words(it, style = Type.body.semi().digits(), lines = 1) }
+        }
         now.action?.let { TextButton(it, color = if (now.live) palette.danger else palette.text, style = Type.body.semi()) { shell.haptics.play(Haptics.Kind.Soft); shell.send("recording") } }
     }
 }
