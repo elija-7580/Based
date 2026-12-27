@@ -1,61 +1,61 @@
-success bbab52a4ae04e3f3f4043941e736dadd834dc0ed
-  ✓  351 [webkit] › e2e/welcome.spec.ts:612:1 › Einstieg am Telefon: Knopf unten am selben Platz, wischen statt tippen (3.6s)
-  ✓  352 [webkit] › e2e/welcome.spec.ts:675:1 › Einstieg: Tisch in Dunkel lesbar, Titel ohne das Durchgestrichene, nichts springt (3.2s)
-  ✓  350 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 light (11.3s)
-  ✓  353 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · compact (3.1s)
-  ✓  355 [webkit] › e2e/work-pieces.spec.ts:31:3 › Arbeitsfläche, Dichte und Zeilendetail · comfortable (2.2s)
-  ✓  356 [webkit] › e2e/work-pieces.spec.ts:74:1 › Geschützte Felder bleiben auf der ganzen Seite geschützt (2.0s)
-  ✓  357 [webkit] › e2e/work-pieces.spec.ts:84:1 › Design-Kit · Aktionen im Fokus, eine Leeraktion und Dialogfuß (3.3s)
-  ✓  354 [webkit] › e2e/voice.spec.ts:21:5 › Voice note from another area, offline, replay after reload · 1728 dark (12.5s)
-  -  359 [webkit] › e2e/voice.spec.ts:207:1 › Voice note survives the window closing before Stop
-  -  360 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  361 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  362 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  363 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  364 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  365 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  366 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  367 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  368 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  369 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  370 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  371 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  372 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  373 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  374 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  375 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  376 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  377 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  378 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  379 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  380 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  381 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  382 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  383 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  384 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  385 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  386 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  387 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  388 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  389 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  390 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  391 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  392 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  393 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  394 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  395 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  396 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  397 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  398 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  399 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  400 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  358 [webkit] › e2e/workspace-overview.spec.ts:13:1 › Shortcuts and work sections persist independently across reload (4.9s)
-  ✓  401 [webkit] › e2e/workspace-overview.spec.ts:44:1 › Home and Chat both expose model search and setup (2.2s)
-  ✓  402 [webkit] › e2e/workspace-overview.spec.ts:61:1 › Personal Home and agent overview remain separate (1.9s)
-  ✓  403 [webkit] › e2e/workspace-overview.spec.ts:79:1 › People opens from More, and calls and meetings share the calendar header (2.6s)
-  ✓  404 [webkit] › e2e/workspace-overview.spec.ts:98:1 › The overview header fits a small laptop without a separate menu row (1.6s)
-  ✓  405 [webkit] › e2e/workspace-overview.spec.ts:110:1 › Memory matching is opt-in and an unavailable model keeps text search usable (1.8s)
-  ✓  406 [webkit] › e2e/workspace-overview.spec.ts:151:1 › A phone keeps the squad lead readable and the run accessible without hover (1.9s)
+success d6c5cdabc21500a4ec5b77c15af844aa3eab966e
 
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first()
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first() with timeout 5000ms
+      - waiting for getByTestId('calendar').locator('.dbui-cal-entry').filter({ hasText: 'Plan' }).first()
+        14 × locator resolved to <div tabindex="0" role="button" class="dbui-cal-entry movable" data-tip="Plan · Dec 27 – Dec 30, 2026" aria-label="Plan, Dec 27 – Dec 30, 2026" aria-description="Plan · Dec 27 – Dec 30, 2026" data-row-id="9280aa3e-191a-42b3-b05e-b3641c27ed48">…</div>
+           - unexpected value "inactive"
+
+
+      374 |     await page.getByRole("tab", { name: "Calendar" }).focus();
+      375 |     await page.keyboard.press("ArrowDown");
+    > 376 |     await expect(calendar.locator(".dbui-cal-entry").filter({ hasText: "Plan" }).first()).toBeFocused();
+          |                                                                                           ^
+      377 |     const month = await calendar.locator(".dbui-cal-title").textContent();
+      378 |     await page.keyboard.press("Shift+ArrowRight");
+      379 |     await expect(calendar.locator(".dbui-cal-title")).not.toHaveText(month!);
+        at /home/runner/work/Based/Based/apps/web/e2e/screen-keys.spec.ts:376:91
+
+    Error Context: test-results/screen-keys-Datenbank-ohne-Maus-Zeitachse-und-Kalender-dark--webkit/error-context.md
+
+  2) [webkit] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 430 ──
+
+    Error: expect(locator).toBeInViewport() failed
+
+    Locator:  getByTestId('tailnet-pairing').getByRole('img')
+    Expected: in viewport
+    Received: viewport ratio 0.8896484375
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeInViewport" getByTestId('tailnet-pairing').getByRole('img') with timeout 5000ms
+      - waiting for getByTestId('tailnet-pairing').getByRole('img')
+        13 × locator resolved to <img width="224" height="224" class="tailnet-qr" alt="QR code for the new device" src="data:image/svg+xml;charset=utf-8,%3Csvg%20version%3D%221.1%22%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20196%20196%22%20%20preserveAspectRatio%3D%22xMinYMin%20meet%22%3E%3Crect%20width%3D%22100%25%22%20height%3D%22100%25%22%20fill%3D%22white%22%20cx%3D%220%22%20cy%3D%220%22%2F%3E%3Cpath%20d%3D%22M16%2C16l4%2C0%200%2C4%20-4%2C0%200%2C-4z%20M20%2C16l4%2C0%200%2C4%20-4%2C0%200%2C-4z%…/>
+           - unexpected value "viewport ratio 0.8896484375"
+
+
+      170 |       await page.keyboard.press("Enter");
+      171 |       const invite = page.getByTestId("tailnet-pairing");
+    > 172 |       await expect(invite.getByRole("img")).toBeInViewport({ ratio: 1 });
+          |                                             ^
+      173 |       await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: {
+      174 |         writeText: async (value: string) => { (window as unknown as { invitation: string }).invitation = value; },
+      175 |       } }));
+        at /home/runner/work/Based/Based/apps/web/e2e/tailnet.spec.ts:172:45
+
+    Error Context: test-results/tailnet-Pair-from-workspac-cff65-o-typing-on-the-phone-·-430-webkit/error-context.md
+
+    Error Context: test-results/tailnet-Pair-from-workspac-cff65-o-typing-on-the-phone-·-430-webkit/error-context.md
+
+  2 flaky
+    [webkit] › e2e/screen-keys.spec.ts:317:3 › Datenbank ohne Maus: Zeitachse und Kalender (dark) ──
+    [webkit] › e2e/tailnet.spec.ts:145:3 › Pair from workspace with no typing on the phone · 430 ───
   55 skipped
-  351 passed (15.3m)
+  349 passed (16.6m)
