@@ -4,15 +4,15 @@
 import { TODAY_NAME } from "../shell/names";
 import { PageAssignment } from "../components/PageAssignment.js";
 import { HistoryButtons } from "../shell/AreaTopbar.js";
-import { BasedButton, BasedKeys, BasedPageHeader, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
+import { BasedButton, BasedKeys, BasedPageHeader, BasedPresence, BasedDetailPanel, SystemMenuSource } from "@based/ui/astryx";
 import { systemUI, type MenuEntry } from "@based/ui/native";
 import { VoiceStatus, voiceReceipt } from "../inbox/VoiceStatus.js";
 import { WorkspaceAction } from "../components/WorkspaceAction.js";
 import { jobs, type Job } from "../shell/workspaceJobs.js";
 import { guarded } from "../shell/ViewBoundary.js";
 import { BasedIconButton } from "@based/ui/astryx";
-import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
-import { EmojiPicker, IconView, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden } from "@based/editor";
+import { BOARD_BACKGROUNDS, boardBackground, setBoardBackground, importPendingSource, WORKSPACE_RUNS_DATABASE_ID, isBoardPage, pageBlocks, pageFormat, pageTextStats, rowsOf, sectionKey, setPageFormat, setPageIcon, subtree, type Outline, type PageFont, type BoardBackground, type PageFormatPatch, type WorkspaceStore } from "@based/core";
+import { EmojiPicker, IconView, openButtonSetup, placeThreads, isDrawableIcon, isEmojiIcon, isOutlineHidden, setOutlineHidden, type PagePeer } from "@based/editor";
 import { dueRule } from "@based/brain/home";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { flushSync } from "react-dom";
@@ -39,7 +39,9 @@ import { NativeFieldsWaiting } from "../mobile/NativeFields.js";
 import { NativeGone } from "../mobile/NativeGone.js";
 import { NativePage, pageDrawnNatively } from "../mobile/NativePage.js";
 import { NativeBoard } from "../mobile/NativeBoard.js";
+import { useNativePicks } from "../mobile/nativeForm.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
+import { hasPagesAround, pagesAround } from "../shell/sidebarModel.js";
 import { IMPORTING, noteDeed, pageNotes, restoredText, type PageStanding } from "../mobile/pageNotes.js";
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
@@ -169,6 +171,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const onComment = useCallback((anchor: { blockID: string; quote: string; start: number }) => setTalkRequest({ anchor }), []);
   const onOpenComments = useCallback((threads: string[]) => setTalkRequest({ threads }), []);
   const talks = useRef(false);
+  /** Steht der Wortlaut noch auf der Seite? Wo iOS sie zeichnet, sagt es der Speicher: Dort gibt es keinen Text zum Nachsehen. */
+  const quoteGone = (anchor: { blockID: string; quote: string; start: number }) => !!store && !placeThreads(store, [{ ...anchor, id: "", count: 1 }], () => pageBlocks(store, pageID).map((b) => b.id)).length;
   const revealThread = (id: string) => {
     const block = article.current?.querySelector(`[data-comments~="${CSS.escape(id)}"]`)?.closest<HTMLElement>("[data-block-id]");
     return block ? () => {
@@ -225,6 +229,8 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     return () => el.removeEventListener("bx:leave-top", on);
   }, []);
 
+  // Wer diese Seite gerade auch offen hat (Echtzeit-Text)
+  const [peers, setPeers] = useState<PagePeer[]>([]);
   const store = replica?.store;
   const page = store?.blocks.get(pageID);
   // Bei einem direkten Treffer enthält die Replik mitunter nur die Zeile.
@@ -346,16 +352,25 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     {board ? <BasedIconButton label="Assign to agent…" tooltip="Assign a task from this board" icon={<Icon name="tasks" size={18} />} onClick={() => setAssignment(pageID)} />
       : <BasedButton label="Assign to agent…" variant="ghost" onClick={() => setAssignment(pageID)} />}
   </span> : null;
-  // iPhone-App: Seiten zeichnet iOS. Was dort noch kein eigenes Fenster hat (Kommentare, Auftrag, Verlauf), öffnet sich über der Seite aus dem Web.
+  // iPhone-App: Seiten zeichnet iOS. Kommentare und Auftrag liegen als Blatt darüber (mobile/NativePanel.tsx).
   // Was es nur im Editor des Webs gibt (einen Knopf einrichten), öffnet diese eine Seite dort, bis man sie verlässt.
-  const [plain, setPlain] = useState<string>();
-  useEffect(() => () => setPlain(undefined), [pageID]);
-  const native = nativeScreens() && !!store && !!page && phone && !assigning && !job && !talkRequest && plain !== pageID && pageDrawnNatively(store, page, readOnly);
+  const [plain, setPlain] = useState<string>(), [aim, setAim] = useState<string>(), [around, setAround] = useState(false);
+  useEffect(() => () => { setPlain(undefined); setAround(false); openButtonSetup(undefined); }, [pageID]);
+  // Ein neues Ziel auf derselben Seite (Suche, Erwähnung) geht dem Knopf vor, zu dem „Edit button“ geführt hat.
+  useEffect(() => () => setAim(undefined), [pageID, focusBlock]);
+  const native = nativeScreens() && !!store && !!page && phone && plain !== pageID && pageDrawnNatively(store, page, readOnly);
   // Der Stand von jetzt, nicht der beim Zeichnen: Danach entscheidet sich, ob ein Tipp in der iPhone-App noch gilt.
   const standing = (): PageStanding => {
     const now = store?.blocks.get(pageID);
     return { trashed: now?.trashedAt !== undefined, forever: mayDeleteForever(), locked: !!now && !!store && pageFormat(store, pageID).locked, mayUnlock: state.status.state !== "readonly" && !guestReadOnly,
       importing: importPendingSource(now) !== undefined, shared: sharedNotice, ...(native && restored ? { restored: { copied: restored.copied } } : {}) };
+  };
+  // Genau die Wiederherstellung, nicht das Letzte, was seither irgendwo geschah.
+  const undoRestore = () => {
+    const step = restored?.step;
+    setRestored(undefined);
+    void (step ? client.command<boolean>({ op: "undoStep", step }) : Promise.resolve(false)).catch(() => false)
+      .then((ok) => { if (!ok) client.showNotice("This page has changed since, so the restore stays. Version history still has the earlier version."); });
   };
   const onNote = async (note: string, pressed: string) => {
     const deed = noteDeed(standing(), note, pressed);
@@ -366,11 +381,15 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       void client.command({ op: "deleteForever", ids: [pageID] });
       onNavigate({ name: "trash" });
     } else if (deed === "unlock" && store) setPageFormat(store, pageID, { locked: false });
-    else if (deed === "undo") { setRestored(undefined); void client.command({ op: "undo" }); }
+    else if (deed === "undo") undoRestore();
     else if (deed === "dismiss") setRestored(undefined);
   };
   // Ein gesperrtes Board zeigt iOS auch, dort lässt es sich nur ansehen. Was nur das Web zeigen kann, meldet NativeBoard selbst.
-  const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !assigning && !job && !restored && !talkRequest && plain !== pageID;
+  // „Pages around this one“ ist in der iPhone-App ein Blatt: Die Seitenleiste des Webs läge über dem Schirm und bekäme keinen Tipp.
+  const hasNear = nativeScreens() && hasPagesAround(state.outline, pageID);
+  const near = hasNear && around ? pagesAround(state.outline, pageID).map((s) => ({ title: s.title, choices: s.ids.map((id) => ({ id, label: state.titles.get(id) || "Untitled", symbol: state.outline?.nodes[id]?.kind === "database" ? "tablecells" : "doc.text", run: () => onOpenPage(id) })) })) : [];
+  useNativePicks(around && near.length ? { id: "around", title: "Pages around this one", sections: near } : undefined, () => setAround(false));
+  const nativeBoard = nativeScreens() && phone && !!store && !!page && page.type === "page" && isBoardPage(page) && !trashed && !guest && !pendingImport && !restored && plain !== pageID;
   const discussed = featureVisible("sharing") && page?.type === "page" && !trashed && !board && !parentID;
   talks.current = discussed;
   const loading = !store && !failed;
@@ -399,7 +418,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const files = assets();
     body = <BoardView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={(id) => onOpenPage(id)} pageTitles={state.titles} pickPage={pickPage}
       renderPage={(id, editable) => <EmbeddedPage client={client} pageID={id} editable={editable} onOpenPage={onOpenPage} />}
-      {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string) => files.resolveFileUrl(u) } : {})} />;
+      {...(files ? { uploadFile: (f: File) => files.uploadFile(f), resolveFileUrl: (u: string, wanted?: () => boolean) => files.resolveFileUrl(u, wanted) } : {})} />;
   } else if (dbID) {
     const View = slots.DatabaseView;
     body = View
@@ -411,7 +430,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const Activity = page?.parent.startsWith("d:") ? slots.RowActivity : undefined;
     const RunBody = page?.parent === "d:" + WORKSPACE_RUNS_DATABASE_ID ? slots.RunBody : undefined;
     const text = Editor
-          ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={focusBlock}
+          ? <Editor store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} focusBlock={aim ?? focusBlock} onPeers={setPeers}
             {...(discussed ? { comments: talk?.threads, onOpenComments, ...(talk?.canComment ? { onComment } : {}) } : {})} />
           : <BlockView store={store} pageID={pageID} readOnly={readOnly} onOpenPage={onOpenPage} />;
     body = (
@@ -440,7 +459,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       favorite: guest ? undefined : { on: favorite, toggle: () => void client.command({ op: "favorite", ids: [pageID], on: !favorite }) },
       home: guest ? undefined : { on: isHome, dashboard: ai, toggle: () => startPage.set(isHome ? undefined : pageID) },
       share: phone && !guest && featureVisible("sharing") ? () => setSharing(true) : undefined,
-      tree: phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
+      tree: nativeScreens() ? (hasNear ? () => setAround(true) : undefined) : phone ? () => document.querySelector<HTMLElement>("[data-testid=sidebar-show]")?.click() : undefined,
       exportPage: () => setExporting(true),
       find: () => setFind((f) => ({ focus: (f?.focus ?? 0) + 1, step: f?.step ?? { n: 0, delta: 1 } })),
       stats: store && !dbID && !board ? pageTextStats(store, pageID) : undefined,
@@ -451,7 +470,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   });
   return (
     <>
-      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} detail={"Created " + longDate(fromSwift(page.createdAt))} readOnly={readOnly} notes={pageNotes(standing())} onNote={(note, pressed) => void onNote(note, pressed)} find={find?.focus} onOpenPage={onOpenPage} onWeb={() => setPlain(pageID)} /> : null}
+      {native ? <NativePage key={pageID} client={client} store={store} page={page} title={title} detail={"Created " + longDate(fromSwift(page.createdAt))} readOnly={readOnly} notes={pageNotes(standing())} onNote={(note, pressed) => void onNote(note, pressed)} find={find?.focus} onOpenPage={onOpenPage} onWeb={(id) => { openButtonSetup(id); setAim(id); setPlain(pageID); }} /> : null}
       {native && parentID && Properties ? parentDB
         ? <Properties key={"native-" + pageID} drawn rowID={pageID} databaseID={parentDB.id} blockID={parentDB.blockID} store={store} readOnly={readOnly} onOpenPage={onOpenPage} />
         : <NativeFieldsWaiting rowID={pageID} failed={schemaError} onRetry={() => setSchemaAttempt((n) => n + 1)} /> : null}
@@ -488,11 +507,13 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
         </>}>
         <span className="spacer" data-testid="page-edited" title={state.status.state === "synced" || state.status.state === "local" ? "Saved" : sharedNotice && state.status.state === "memory" ? "Edits go directly to the owner’s server. Nothing is stored on this device." : undefined}>{state.status.state === "synced" || state.status.state === "local" ? (edited ?? "Saved") : sharedNotice && state.status.state === "memory" ? <span className="guest-notice" data-testid="guest-notice">{sharedNotice.may ? <><span className="guest-from">{sharedNotice.from} · </span>{sharedNotice.may}</> : sharedNotice.from}</span> : SYNC_LABEL[state.status.state]}</span>
         {/* Eigene Gruppe: am Telefon eine Kapsel rechts oben (phone/console.css), am Rechner einfach die Knöpfe. */}
+        {/* Am Telefon ist im Kopf kein Platz dafür; die Schreibmarken im Text zeigen es auch dort. */}
+        {phone ? null : <BasedPresence peers={peers} />}
         <span className="page-tools">
         {board ? assign : null}
         {page && !trashed ? (
           <>
-            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread, placed }} />}
+            {discussed && <PageDiscussion key={pageID} pageID={pageID} client={client} place={talkPlace} text={{ ...(native || nativeBoard ? { gone: quoteGone } : {}), request: talkRequest, onRequest: setTalkRequest, onTalk, reveal: revealThread, placed }} />}
             {/* BSD-402: Gäste teilen nicht weiter und haben keine Favoriten. */}
             {guest ? null : (
               <>
@@ -545,10 +566,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       {restored && !native ? (
         <div className="vh-toast" role="status" data-testid="restored-banner">
           <span>{restoredText(restored.copied)}</span>
-          <button type="button" className="btn" onClick={() => {
-            setRestored(undefined);
-            void client.command({ op: "undo" });
-          }}>Undo</button>
+          <button type="button" className="btn" onClick={undoRestore}>Undo</button>
           <button type="button" className="btn ghost" onClick={() => setRestored(undefined)}>Dismiss</button>
         </div>
       ) : null}

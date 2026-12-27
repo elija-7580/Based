@@ -26,8 +26,10 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
@@ -107,7 +109,8 @@ private fun Piece(group: List<Block>, store: Store?, part: Part) {
         }
         "code" -> Text(text, well, style = Type.sub.copy(fontFamily = FontFamily.Monospace), softWrap = false)
         "item" -> Row(Modifier.padding(start = (18 * (block.depth ?: 0)).dp), Arrangement.spacedBy(8.dp)) {
-            Words(block.mark ?: "•", color = palette.quiet)
+            // It goes on after a picture: as far in as before, without a second mark.
+            Words(block.mark ?: "•", if (block.rest == true) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier, color = palette.quiet)
             Marked(text)
         }
         "image" -> if (store != null && block.src != null) key(block.src) { AnswerPicture(block.src, text, block.host, store, part) } else Marked(text.ifEmpty { "Image" })

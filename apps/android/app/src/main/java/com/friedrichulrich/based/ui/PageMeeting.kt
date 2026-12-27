@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -157,7 +158,7 @@ private fun MeetingNotes(notes: List<MeetingModel.Note>, modifier: Modifier, act
 @Composable
 private fun MeetingChip(chip: MeetingModel.Chip, what: String, act: Say) {
     val face = @Composable { modifier: Modifier ->
-        Box(modifier.heightIn(min = 48.dp), Alignment.Center) {
+        Box(modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp), Alignment.Center) {
             Box(Modifier.background(palette.raised, CircleShape).heightIn(min = 34.dp).padding(horizontal = 12.dp), Alignment.Center) { Words(chip.label, style = Type.sub.digits(), color = palette.inks[chip.color] ?: palette.text, lines = 1) }
         }
     }

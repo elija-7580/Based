@@ -16,10 +16,10 @@ import { TableHistoryContext } from "../tableVisit.js";
 import { CellEditor } from "../cells/CellEditor.js";
 import { canEdit, checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { CellView } from "../cells/CellView.js";
-import { InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
+import { ClearSearch, InlineView, RowNoun, ShellSlots, TypeToEdit, useDB } from "../context.js";
 import { visibleKeys, BasedTableGrid, BasedTableRow, BasedTableCell, BasedButton, BasedIconButton, BasedKeys, BasedMenu, BasedRowEntry, type BasedMenuItem } from "@based/ui/astryx";
 import { StatusCircle } from "@based/ui";
-import { columnWidth, fillWidths, flatten, hasStoredWidths, lazyIndex, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
+import { columnWidth, fillWidths, fitColumns, flatten, hasStoredWidths, lazyIndex, limitRows, MIN_COLUMN_WIDTH, nextRowIndex, taskWidths, type FlatItem } from "../logic/layout.js";
 import { AddPropertyMenu, PropertyMenu } from "../menus/PropertyMenu.js";
 import { AutofillDialog } from "../menus/AutofillDialog.js";
 import { circleOfOption, Icon, isDoneOption, MenuItem, Popover, type Anchor } from "../ui.js";
@@ -99,7 +99,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
       {(from ? [props[0]!, ...props.slice(from, to)] : props.slice(0, to)).map((p, i) => {
         const col = from && i ? from + i - 1 : i;
         return (
-        <BasedTableCell key={p.id} className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "") + (p.type === "title" && isDoneOption(status, stage?.id) ? " done" : "")} style={{ width: widths[col], marginInlineStart: i === 1 && from ? lead : undefined }}
+        <BasedTableCell key={p.id} className={"dbui-cell" + (col === activeCol ? " active" : "") + (col >= c0 && col <= c1 ? " in-range" : "") + (p.type === "title" ? " title" : "") + (p.type === "title" && isDoneOption(status, stage?.id) ? " done" : "")} style={{ width: widths[col], paddingInline: p.type === "date" && widths[col]! < 96 ? "var(--space-1)" : undefined, marginInlineStart: i === 1 && from ? lead : undefined }}
           data-cell={`${row.id}:${col}`} id={col === activeCol ? activeCellID(row.id, col) : undefined} selected={col === activeCol || (col >= c0 && col <= c1)}
           // Touch (kein schwebender Zeiger, also auch kein „Open“ beim Überfahren): ein Tipp auf den Titel öffnet die Zeile.
           onClick={(e) => { if (p.type === "title" && onOpen && touchOnly()) onOpen(row.id); else onCell(row, col, e.currentTarget); }}>
@@ -112,7 +112,7 @@ const TableRow = memo(function TableRow({ row, from, to, lead, props, widths, ac
           <CellView row={row} prop={p} wrap={wrap} blankEmptyTitle onToggleCheckbox={() => onToggle(row, p)} />
           {p.type === "title" && onOpen && (
             // Der Name endet vor dem Knopf (styles.css), statt unter ihm zu verschwinden; in einer schmalen Spalte bleibt nur das Zeichen.
-            <button type="button" className="dbui-open-btn" data-tip="Open" data-wide={widths[col]! < OPEN_LABEL_WIDTH ? undefined : ""} tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen(row.id); }} aria-label={`Open ${rowTitle(row)}`}>
+            <button type="button" className="dbui-open-btn" style={widths[col]! >= OPEN_LABEL_WIDTH ? { paddingInline: "var(--space-1)" } : undefined} data-tip="Open" data-wide={widths[col]! < OPEN_LABEL_WIDTH ? undefined : ""} tabIndex={-1} onClick={(e) => { e.stopPropagation(); onOpen(row.id); }} aria-label={`Open ${rowTitle(row)}`}>
               <Icon name="open" size={12} />{widths[col]! < OPEN_LABEL_WIDTH ? null : "Open"}
             </button>
           )}
@@ -199,6 +199,10 @@ function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; wid
   const [autofill, setAutofill] = useState(false);
   const { store, db, locked } = useDB();
   const { ai } = useContext(ShellSlots);
+  const task = useContext(RowNoun)?.[0] === "task";
+  // In der schmalsten Aufgabenansicht den freien Platz um die Überschrift verteilen.
+  // So bleiben benachbarte Namen getrennt, ohne die Titelspalte zu verkürzen.
+  const compact = width <= MIN_COLUMN_WIDTH && !touchOnly();
   const start = useRef<{ x: number; w: number } | null>(null);
   const original = useRef<number | null>(null);
   const resizeKey = (e: KeyboardEvent<HTMLSpanElement>) => {
@@ -225,7 +229,8 @@ function HeaderCell({ p, width, view, onResize, drag }: { p: PropertySchema; wid
   return (
     <div role="columnheader" className="dbui-th" style={{ width }} data-column={p.id} data-drop={drag.marker(p.id)}
       {...drag.column(p.id, p.type !== "title", () => start.current !== null)}>
-      <button type="button" className="dbui-th-btn" onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
+      <button type="button" className="dbui-th-btn" style={compact ? { paddingInline: "var(--space-1)", justifyContent: task ? "center" : undefined } : undefined}
+        onClick={(e) => setAnchor(e.currentTarget)} title={p.description}>
         <span className="dbui-clip">{p.name}</span>
         {p.autofill?.auto ? <span className="dbui-th-auto" title="AI fills new rows" data-testid="column-autofill">Auto</span> : null}
       </button>
@@ -340,7 +345,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const status = noun?.[0] === "task" && gp?.type === "status" ? gp : undefined;
   const props = useMemo(() => propIDs.split("\u0001").flatMap((id) => (id === status?.id ? [] : propertyOf(db, id) ?? [])), [propIDs, db, status?.id]);
   // Platz für die Spalten (ohne Rand, Kästchen-Spalte und „+“): die Tabelle füllt die Seite, solange niemand eine Breite
-  // festgelegt hat (logic/layout.ts fillWidths). 0 = noch nicht gemessen.
+  // festgelegt hat (logic/layout.ts fitColumns). 0 = noch nicht gemessen.
   const [rowHeight, setRowHeight] = useState(ROW_HEIGHT);
   const [room, setRoom] = useState(0);
   useLayoutEffect(() => {
@@ -361,14 +366,16 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     return () => ro.disconnect();
   }, []);
   const stored = hasStoredWidths(view);
-  const saved = props.map((p) => columnWidth(view, db, p.id));
+  const saved = useMemo(() => props.map((p) => columnWidth(view, db, p.id)), [view, db, props]);
   // Aufgaben: der Name bekommt den Platz, den die übrigen Spalten nicht brauchen. Ganz schmal bleibt neben ihm der
   // Zuständige sichtbar; sein Kreis nimmt den Platz der entfallenen Spalte „Status“ nur zum Teil ein.
   const unused = useMemo(() => props.slice(-4).map((p) => !result.rows.some((r) => r.values?.[p.id] !== undefined)), [props, result.rows]);
-  const defaults = (noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person"
-    ? taskWidths(saved, room - GUTTER - TAIL, status ? 200 : Math.min(260, Math.max(160, room - GUTTER - 280)), unused) : undefined) ?? saved;
-  const baseKey = defaults.join(",");
-  const filledWidths = useMemo(() => fillWidths(baseKey.split(",").map(Number), room - GUTTER - TAIL, stored), [baseKey, room, stored]);
+  const available = room - GUTTER - TAIL;
+  const tasks = noun?.[0] === "task" && !touchOnly() && room && props[status ? 1 : 2]?.type === "person"
+    ? taskWidths(saved, available, status ? 192 : Math.min(260, Math.max(160, room - GUTTER - 280)), unused, true) : undefined;
+  const defaults = useMemo(() => touchOnly() ? fillWidths(saved, available, stored)
+    : fitColumns(saved, props.map(p => p.type), available, stored), [saved, available, stored, props]);
+  const filledWidths = tasks ?? defaults;
   const widthKey = props.map((p, i) => liveWidths[p.id] ?? filledWidths[i]).join(",");
   const widths = useMemo(() => widthKey.split(",").map(Number), [widthKey]);
   const shown = useRef<Record<string, number>>({});
@@ -493,12 +500,15 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const typeAhead = useRef<string | null>(null);
   /** Neue Zeile, deren Namensfeld noch nicht offen ist (sofort gesetzt, nicht erst nach dem Zeichnen). */
   const opening = useRef<string | null>(null);
-  useEffect(() => { if (!editing) typeAhead.current = null; }, [editing]);
+  /** Das Feld ist bestellt, aber noch nicht gezeichnet: `editing` aus dem letzten Bild weiß davon nichts. */
+  const coming = useRef(false);
+  useEffect(() => { coming.current = false; if (!editing) typeAhead.current = null; }, [editing]);
   const beginEdit = useCallback((rowID: string, col: number, initialText?: string) => {
     const row = store.blocks.get(rowID);
     const p = props[col];
     typeAhead.current = null;
     opening.current = null;
+    coming.current = false;
     if (!row || !p || locked || isAppProperty(store, db, p.id)) return;
     if (initialText !== undefined && p.type !== "place") typeAhead.current = initialText;
     if (p.type === "checkbox") {
@@ -511,13 +521,16 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     if (!el) {
       // Spalte (noch) nicht gerendert: hinscrollen, dann im nächsten Frame öffnen.
       revealCol(col);
+      coming.current = true;
       requestAnimationFrame(() => requestAnimationFrame(() => {
         el = cellEl(rowID, col);
-        if (el) setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
+        if (!el) coming.current = false;
+        else setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
       }));
       return;
     }
-    if (el) setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
+    coming.current = true;
+    setEditing({ rowID, propID: p.id, anchor: el, ...(initialText !== undefined ? { initialText } : {}) });
   }, [store, db, props, locked, revealCol]);
 
   // BSD-372: Ein Klick auf eine Zelle fokussiert die Tabelle selbst. Der Fokus-Handler darf dann nicht „erste Zelle“
@@ -542,10 +555,11 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const onMenu = useCallback((row: Block, el: HTMLElement) => setMenu({ row, anchor: el }), []);
   const onStatus = useCallback((row: Block, el: HTMLElement) => { setActive({ rowID: row.id, col: 0 }); setStage({ row, anchor: el }); }, []);
   /** Zeile duplizieren oder löschen – aus den Werkzeugen der Zeile und per ⌘D / ⌘⌫. Gewählte Zeilen zählen mit. */
-  const rowAction = useRef<(rowID: string, tool: "duplicate" | "delete") => void>(() => undefined);
-  rowAction.current = (rowID, tool) => {
+  const rowAction = useRef<(rowID: string, tool: "duplicate" | "delete", byKey?: boolean) => void>(() => undefined);
+  rowAction.current = (rowID, tool, byKey) => {
     if (locked) return;
-    const ids = selected.has(rowID) ? [...selected] : [rowID];
+    // Tasten gelten der Auswahl, auch wenn die aktive Zelle daneben steht; das Werkzeug einer Zeile gilt dieser Zeile.
+    const ids = selected.has(rowID) || (byKey && selected.size) ? [...selected] : [rowID];
     if (tool === "duplicate") { if (appRows) return; dbops.duplicateRows(store, ids); return; }
     // Nach dem Löschen steht die aktive Zelle auf der nächsten Zeile (sonst auf der vorigen).
     if (active && ids.includes(active.rowID)) {
@@ -568,11 +582,24 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
   const activeRow = active?.rowID;
   useEffect(() => (activeRow ? () => { dropDraft(store, activeRow); } : undefined), [activeRow, store]);
 
+  const clearSearch = useContext(ClearSearch);
+  const uncovered = useRef<string | null>(null);
   // Neue Zeile: hinscrollen und den Titel bearbeiten, sobald sie gerendert ist.
   useEffect(() => {
     if (!pendingEdit) return;
     const i = rowIndex(pendingEdit);
-    if (i < 0) { typeAhead.current = null; setPendingEdit(null); return; }
+    if (i < 0) {
+      // Die neue Zeile gibt es, sie steht nur nicht da: Gruppe eingeklappt, hinter „Load more“ oder nicht in der Suche.
+      const groups = result.groups?.filter((g) => g.rows.some((r) => r.id === pendingEdit)) ?? [];
+      const there = groups.length > 0 || result.rows.some((r) => r.id === pendingEdit);
+      if (groups.length && groups.every((g) => collapsed.has(g.id))) { setCollapsed((s) => { const n = new Set(s); n.delete(groups[0]!.id); return n; }); return; }
+      const at = there && inline ? all.filter((it) => it.kind === "row").findIndex((it) => it.kind === "row" && it.row.id === pendingEdit) : -1;
+      if (at >= limit) { setLimit(at + 1); return; }
+      if (!there && search && clearSearch && uncovered.current !== pendingEdit) { uncovered.current = pendingEdit; clearSearch(); return; }
+      typeAhead.current = null;
+      setPendingEdit(null);
+      return;
+    }
     virtualizer.scrollToIndex(i, { align: "auto" });
     const id = requestAnimationFrame(() => {
       const titleCol = props.findIndex((p) => p.type === "title");
@@ -583,7 +610,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       setPendingEdit(null);
     });
     return () => cancelAnimationFrame(id);
-  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit, store]);
+  }, [pendingEdit, rowIndex, virtualizer, props, beginEdit, store, result, collapsed, inline, all, limit, search, clearSearch]);
 
   useLayoutEffect(() => {
     if (!requestEdit) return;
@@ -694,8 +721,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       setPendingEdit(null);
       return;
     }
-    // Das Feld ist schon da, hat den Fokus aber noch nicht: Das Enter wartet mit dem Getippten auf es, sonst bliebe der Name liegen.
-    if (editing && typeAhead.current && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    // Das Feld ist schon da, hat den Fokus aber noch nicht, oder es ist bestellt und noch nicht gezeichnet: Das Enter
+    // wartet mit dem Getippten auf es. Sonst ginge es verloren, und der Name bliebe im offenen Feld liegen.
+    if ((editing || coming.current) && typeAhead.current && e.key === "Enter" && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
       e.preventDefault();
       if (!typeAhead.current.endsWith("\n")) typeAhead.current += "\n";
       return;
@@ -783,7 +811,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       case "Backspace": case "Delete": {
         e.preventDefault();
         // ⌘⌫: die Zeile (bzw. die gewählten Zeilen) löschen, mit „Undo“ in der Leiste darüber.
-        if (mod && !locked) { rowAction.current(active.rowID, "delete"); break; }
+        if (mod && !locked) { rowAction.current(active.rowID, "delete", true); break; }
         if (isMulti(range)) { clearRange(range); break; }
         const p = props[active.col];
         if (p && !locked && canEdit(store, db, p)) setValue(store, active.rowID, p.id, null);
@@ -810,7 +838,7 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
             break;
           }
           // Ohne Zellbereich bleibt ⌘D wie bisher „Zeile duplizieren“.
-          rowAction.current(active.rowID, "duplicate");
+          rowAction.current(active.rowID, "duplicate", true);
           break;
         }
         const p = props[active.col];
@@ -959,7 +987,9 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
     } else setLiveWidths((m) => ({ ...(stored ? m : shown.current), ...m, [id]: w }));
   }, [store, view.id, stored, locked]);
 
-  const rowOrder = useMemo(() => result.rows.map((r) => r.id), [result.rows]);
+  // In der Reihenfolge, in der die Zeilen dastehen: gruppiert also Gruppe für Gruppe. Sonst wählte ⇧-Klick andere Zeilen
+  // als die dazwischen.
+  const rowOrder = useMemo(() => (result.groups ? [...new Set(result.groups.flatMap((g) => g.rows.map((r) => r.id)))] : result.rows.map((r) => r.id)), [result]);
   // Gelöschte oder herausgefilterte Zeilen fallen aus der Auswahl.
   useEffect(() => {
     if (!selected.size) return;

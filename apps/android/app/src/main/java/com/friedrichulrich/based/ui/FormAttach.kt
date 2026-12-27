@@ -59,62 +59,58 @@ internal class Fault(message: String) : Exception(message)
 /** A photo from the library, one just taken, or a file, for a form (apps/web/src/mobile/nativeForm.ts, `attach`). It goes to
  *  the workspace piece by piece. How large it may be and what becomes of it is decided there. */
 @Composable
-fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean, modifier: Modifier = Modifier) {
+fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean, modifier: Modifier = Modifier, seat: String? = shell.store.seat(part)) {
     val context = shell.context
     /** On its way: how much has arrived. */
     var arrived by remember { mutableStateOf<Double?>(null) }
     var fault by remember { mutableStateOf<String?>(null) }
-    /** The sheet the file was chosen for. */
-    var sheet by remember { mutableStateOf<String?>(null) }
     // The camera may cost the app its place in memory. Where the picture goes is still known then.
     var shot by rememberSaveable { mutableStateOf<String?>(null) }
 
     /** `false` when one is on its way already. */
-    fun run(name: () -> String, work: suspend () -> Unit): Boolean {
+    fun run(name: () -> String, work: suspend (Upload) -> Unit): Boolean {
         if (arrived != null) return false
         fault = null
         arrived = 0.0
-        sheet = shell.store.form?.id
+        val way = Upload(shell, part, item.id, seat)
         shell.scope.launch {
-            try { work(); shell.haptics.play(Haptics.Kind.Success) }
+            try { work(way); shell.haptics.play(Haptics.Kind.Success) }
             catch (stop: CancellationException) { throw stop }
-            catch (wrong: Exception) { fault = (wrong as? Fault)?.message ?: "“${name()}” could not be read."; shell.haptics.play(Haptics.Kind.Error) }
+            // Whoever has closed the form has given up the file too.
+            catch (wrong: Exception) { if (!way.stands) return@launch; fault = (wrong as? Fault)?.message ?: "“${name()}” could not be read."; shell.haptics.play(Haptics.Kind.Error) }
             finally { arrived = null }
         }
         return true
     }
-    suspend fun tell(name: String, type: String, size: Long, at: Long, data: String) {
-        // Another sheet may have a field of the same name. What was meant for this one ends with it.
-        if (shell.store.form?.id != sheet) throw CancellationException()
-        val said = shell.store.ask(part, "take", item.id, name, type, size, at, data) as? JsonObject ?: throw Fault("“$name” couldn’t be added. Try again.")
-        said["say"].text?.let { throw Fault(it) }
-    }
-    suspend fun hand(name: String, type: String, file: File) {
+    suspend fun hand(way: Upload, name: String, type: String, file: File) {
         val size = file.length()
-        tell(name, type, size, 0, "")
+        way.tell(name, type, size, 0, "")
+        var kept = false
         withContext(Dispatchers.IO) { file.inputStream() }.use { from ->
             val piece = ByteArray(PIECE)
             var at = 0L
             while (at < size) {
                 val (count, data) = withContext(Dispatchers.IO) { val count = from.fill(piece); count to Base64.encodeToString(piece, 0, count, Base64.NO_WRAP) }
                 if (count == 0) throw Fault("“$name” could not be read.")
-                tell(name, type, size, at, data)
+                kept = way.tell(name, type, size, at, data)
                 at += count
                 arrived = at.toDouble() / size
             }
         }
+        // Only the workspace knows whether the file is in its place.
+        if (!kept) throw Fault("“$name” couldn’t be added. Try again.")
     }
     fun chosen(uri: Uri) {
         // Another app must not make Based read its own files for it.
         if (uri.scheme != "content" || uri.authority?.startsWith(context.packageName) == true) return
         var given = "File"
-        run({ given }) {
+        run({ given }) { way ->
             // The app behind it may be slow, or ask a server first.
             val (facts, type) = withContext(Dispatchers.IO) { facts(context, uri) to (context.contentResolver.getType(uri) ?: "application/octet-stream") }
             val size = facts.second
             given = facts.first
             // Too large is said before anything is read.
-            if (size > 0) tell(given, type, size, 0, "")
+            if (size > 0) way.tell(given, type, size, 0, "")
             val copy = withContext(Dispatchers.IO) { MainActivity.keep(context, given, ByteArray(0)) }
             try {
                 // The web view can't show the photos of an iPhone or of some cameras (HEIC).
@@ -123,7 +119,7 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
                     if (plain) jpeg(context, uri, copy, given)
                     else (context.contentResolver.openInputStream(uri) ?: throw Fault("“$given” could not be read.")).use { from -> copy.outputStream().use { copied(from, it, given) } }
                 }
-                if (plain) hand(given.substringBeforeLast('.') + ".jpg", "image/jpeg", copy) else hand(given, type, copy)
+                if (plain) hand(way, given.substringBeforeLast('.') + ".jpg", "image/jpeg", copy) else hand(way, given, type, copy)
             } finally { copy.delete() }
         }
     }
@@ -133,7 +129,7 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
     val camera = rememberLauncherForActivityResult(TakePicture()) { taken ->
         val file = shot?.let(::File)
         shot = null
-        if (file != null && !(taken && run({ "Photo.jpg" }) { try { hand("Photo.jpg", "image/jpeg", file) } finally { file.delete() } })) file.delete()
+        if (file != null && !(taken && run({ "Photo.jpg" }) { way -> try { hand(way, "Photo.jpg", "image/jpeg", file) } finally { file.delete() } })) file.delete()
     }
     fun take() {
         val file = runCatching { MainActivity.keep(context, "Photo.jpg", ByteArray(0)) }.getOrElse { fault = "There is no room for a photo."; return }
@@ -158,6 +154,22 @@ fun FormAttach(shell: Shell, part: Part, item: FormModel.Item, enabled: Boolean,
             }
         }
         fault?.let { Words(it, Modifier.padding(bottom = 12.dp), Type.foot, palette.danger) }
+    }
+}
+
+/** The way into the form a file was chosen in. Once another one stands there, nothing arrives any more, also when it has a field
+ *  of the same name: whoever has closed the form has given up the file too. */
+private class Upload(private val shell: Shell, private val part: Part, private val item: String, private val seat: String?) {
+    private val form = shell.store.form?.id
+    val stands get() = part != Part.form || shell.store.form?.id == form
+    /** True once the file is whole and in its place. */
+    suspend fun tell(name: String, type: String, size: Long, at: Long, data: String): Boolean {
+        if (!stands) throw CancellationException()
+        val said = shell.store.ask(part, "take", item, name, type, size, at, data, seat = seat) as? JsonObject
+        if (!stands) throw CancellationException()
+        if (said == null) throw Fault("“$name” couldn’t be added. Try again.")
+        said["say"].text?.let { throw Fault(it) }
+        return said["done"].text == "true"
     }
 }
 

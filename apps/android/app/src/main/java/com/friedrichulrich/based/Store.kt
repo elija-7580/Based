@@ -29,6 +29,7 @@ import com.friedrichulrich.based.model.ListModel
 import com.friedrichulrich.based.model.PageModel
 import com.friedrichulrich.based.model.PagePatch
 import com.friedrichulrich.based.model.PanelModel
+import com.friedrichulrich.based.model.PeersModel
 import com.friedrichulrich.based.model.RowAction
 import com.friedrichulrich.based.model.RowModel
 import com.friedrichulrich.based.model.RunLinkModel
@@ -55,7 +56,7 @@ import kotlinx.serialization.json.JsonObject
 
 /** A part of the workspace that Compose draws. The names are those of NativeParts (apps/web/src/mobile/nativeScreens.ts). */
 @Suppress("EnumEntryName")
-enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, fields, run, subtasks, github, talk, graph, net, board, objects, frame, start }
+enum class Part { home, approval, waiting, inbox, request, ask, search, list, connected, calendar, form, thread, compose, chat, turns, asked, panel, page, text, peers, fields, run, subtasks, github, talk, graph, net, board, objects, frame, start }
 
 /** One message, observed alone: while an answer grows, only its own view is drawn again. */
 @Stable
@@ -93,27 +94,30 @@ class Turns {
     fun clear() { held.clear(); all = emptyList(); chat = "" }
 }
 
-/** Ticks the hand has just set. Each is seen for a moment before the workspace hears of it and its row goes. Whatever the hand
- *  does next waits behind it: the screen that takes the tick may be gone by then. */
-class Ticks(private val scope: CoroutineScope, private val seen: Long = 350) {
-    private class Tick(val tell: () -> Unit)
-    private val waiting = ArrayList<Tick>()
-    /** What a tick says itself must not hurry the ones behind it. */
-    private var telling = false
-
-    fun add(tell: () -> Unit) { val tick = Tick(tell); waiting += tick; scope.launch { delay(seen); if (waiting.remove(tick)) say(tick) } }
-    fun flush() { while (!telling && waiting.isNotEmpty()) say(waiting.removeAt(0)) }
-    private fun say(tick: Tick) { telling = true; try { tick.tell() } finally { telling = false } }
-}
+/** Something written for a new row that has not arrived: where it was to go, in which view of the list, and when. */
+class UnsentRow(val title: String, val place: String, val seat: String?, val at: Long)
 
 /** The screens Compose draws, always as the workspace last described them. The same rules as ScreenStore.swift. */
 @Stable
-class Store(private val scope: CoroutineScope, val haptics: Haptics, private val send: (values: List<Any?>, done: ((JsonElement?) -> Unit)?) -> Unit) {
-    val ticks = Ticks(scope)
-    private fun call(values: List<Any?>, done: ((JsonElement?) -> Unit)?) { ticks.flush(); send(values, done) }
+class Store(private val scope: CoroutineScope, val haptics: Haptics, private val send: (target: String, values: List<Any?>, done: ((JsonElement?) -> Unit)?) -> Unit) {
+    /** Whose place a part takes right now. A tap takes it along (`from` in nativeScreens.ts): if something else stands there by
+     *  the time it arrives, nothing happens, and the answer is null. Whatever is told later than it was meant (a coroutine, a
+     *  sheet on its way down) or has several of a kind (areas, conversations, pages) names its seat itself. */
+    fun seat(part: Part): String? = when (part) {
+        Part.list -> listAt?.let { lists[it]?.seat }
+        Part.form -> form?.seat
+        Part.compose -> compose?.seat
+        Part.chat -> chat?.seat
+        Part.graph -> graph?.seat
+        Part.start -> start?.seat
+        else -> null
+    }
+    private fun call(part: Part, seat: String?, name: String, values: List<Any?>, done: ((JsonElement?) -> Unit)?) {
+        if (seat != null) send("seated", listOf(part.name, seat, name) + values, done) else send("screens", listOf(part.name, name) + values, done)
+    }
 
     /** A row waiting for its day. */
-    class Dating(val row: RowModel, val action: RowAction)
+    class Dating(val row: RowModel, val action: RowAction, val seat: String?)
 
     var home by mutableStateOf<HomeModel?>(null); private set
     var approval by mutableStateOf<ApprovalModel?>(null); private set
@@ -144,29 +148,20 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     val lists = mutableStateMapOf<String, ListModel>()
     /** The list the workspace shows right now: only this one can take a new row. */
     var listAt by mutableStateOf<String?>(null); private set
-    /** New rows no list could take, by page. They wait there for a hand to send them. */
-    val unsent = mutableStateMapOf<String, List<String>>()
-    fun keepRow(page: String, title: String) { unsent[page] = unsent[page].orEmpty() + title }
-    fun nextRow(page: String): String {
-        val all = unsent[page] ?: return ""
-        if (all.size > 1) unsent[page] = all.drop(1) else unsent.remove(page)
-        return all[0]
-    }
-    /** A new row for a group, or with `top` above all of them. It is never lost, and never lands where it wasn't meant. */
-    fun addRow(page: String, title: String, group: String, top: Boolean) {
-        val now = lists[page]
-        if (now == null || listAt != page || !now.takes(group.takeIf { !top })) { keepRow(page, title); return }
-        haptics.play(Haptics.Kind.Light)
-        call(listOf(Part.list.name, "add", title, if (top) now.sections.firstOrNull { it.title != null }?.id ?: "" else group, top)) {
-            // Answers come behind what the workspace sent before them: a list that is gone by now was gone before it could take the row.
-            if (it.text == "false" || it.text == null && listAt != page) keepRow(page, title)
-        }
-    }
+    /** New rows no list could take, by page, in the order they were written. They wait there for a hand to send them. */
+    val unsent = mutableStateMapOf<String, List<UnsentRow>>()
+    fun keepRow(page: String, row: UnsentRow) { unsent[page] = (unsent[page].orEmpty() + row).sortedBy { it.at } }
+    fun dropRow(page: String, row: UnsentRow) { val rest = unsent[page].orEmpty().filter { it !== row }; if (rest.isEmpty()) unsent.remove(page) else unsent[page] = rest }
+    /** A new row for the list and the view it was written in. `done` hears whether it is there: only `true` says so, another list
+     *  may have stood in its place by then. */
+    fun addRow(row: UnsentRow, group: String, top: Boolean, done: (Boolean) -> Unit) = call(Part.list, row.seat, "add", listOf(row.title, group, top)) { done(it.text == "true") }
     /** Areas without a screen of their own, by address. */
     val panels = mutableStateMapOf<String, PanelModel>()
     /** Pages with text, also before their first words have arrived. */
     private val docs = HashMap<String, PageDoc>()
     fun doc(page: String): PageDoc = docs.getOrPut(page) { PageDoc(page) }
+    /** The page others can write on at the same time. */
+    private var live: PageDoc? = null
     /** Whiteboards, by page. Their surface asks them itself, only the bars belong to Compose. */
     private val boards = HashMap<String, BoardDoc>()
     fun board(page: String): BoardDoc = boards.getOrPut(page) { BoardDoc(page) }
@@ -174,7 +169,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     /** Screens at the start of a place. Its capsule says the name already, so they begin with their content. */
     var roots by mutableStateOf(setOf("home", "inbox")); private set
     /** A row on its way out of a part. Each time is one of its own, so the clock of an earlier one can't end a later one. */
-    private class Away(val part: Part)
+    private class Away(val list: String)
     /** Rows swiped or ticked away, by id. The workspace takes a moment to agree, and until then they must not come back. */
     private var gone by mutableStateOf(emptyMap<String, Away>())
 
@@ -184,19 +179,26 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
         val empty = value == null || value is JsonNull
         when (part) {
             // A page that slides away uncovers the screen it came from, so these keep their last state.
-            Part.home -> home = (read<HomeModel>(value) ?: return empty).also { settle(part, it.sections) }
-            Part.inbox -> inbox = (read<InboxModel>(value) ?: return empty).also { settle(part, it.sections) }
+            Part.home -> home = (read<HomeModel>(value) ?: return empty).also { settle(name, it.sections) }
+            Part.inbox -> inbox = (read<InboxModel>(value) ?: return empty).also { settle(name, it.sections) }
             Part.search -> search = read(value) ?: return empty
-            Part.list -> (read<ListModel>(value) ?: run { if (empty) listAt = null; return empty }).let { listAt = it.page; lists[it.page] = it; settleRows(part, it.shown) }
-            Part.calendar -> calendar = (read<CalendarModel>(value) ?: return empty).also { next -> settleRows(part, next.days.flatMap { it.whole + it.rows }) }
+            Part.list -> (read<ListModel>(value) ?: run { if (empty) listAt = null; return empty }).let { listAt = it.page; lists[it.page] = it; settleRows("list:" + it.page, it.shown) }
+            Part.calendar -> calendar = (read<CalendarModel>(value) ?: return empty).also { next -> settleRows(name, next.days.flatMap { it.whole + it.rows }) }
             Part.thread -> (read<ThreadModel>(value) ?: return empty).let { threads[it.page] = it }
             Part.connected -> (read<ConnectedModel>(value) ?: return empty).let { links[it.page] = it }
             Part.chat -> chat = read(value) ?: return empty
             Part.turns -> return turns.take(read(value) ?: return empty)
-            Part.asked -> { val next = read<AskedPart>(value); asked = next?.turns.orEmpty().associateBy { it.id }; return empty || next != null }
+            Part.asked -> asked = (read<AskedPart>(value) ?: if (empty) null else return false)?.turns.orEmpty().associateBy { it.id }
             Part.panel -> (read<PanelModel>(value) ?: return empty).let { panels[it.page] = it }
             Part.page -> (read<PageModel>(value) ?: return empty).let { doc(it.page).model = it }
             Part.text -> return (read<PagePatch>(value) ?: return empty).let { doc(it.page).take(it) }
+            Part.peers -> {
+                val next = read<PeersModel>(value) ?: if (empty) null else return false
+                // Gone together with the connection. What stays drawn would point to where nobody writes.
+                if (live?.id != next?.page) live?.peers = null
+                live = next?.let { doc(it.page) }
+                live?.peers = next?.peers
+            }
             Part.fields -> (read<FieldsModel>(value) ?: return empty).let { doc(it.page).fields = it }
             Part.run -> (read<RunLinkModel>(value) ?: return empty).let { doc(it.page).run = it }
             Part.subtasks -> (read<SubtasksModel>(value) ?: return empty).let { doc(it.page).subtasks = it }
@@ -207,25 +209,29 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             Part.board -> (read<BoardModel>(value) ?: return empty).let { board(it.page).model = it }
             // By hand: a stroke has thousands of numbers, and none of them needs a type of its own.
             Part.objects -> return (value as? JsonObject)?.let { patch -> patch["page"].text?.let { board(it).take(patch) } } ?: empty
-            Part.form -> { form = read(value); return empty || form != null }
-            Part.compose -> { compose = read(value); return empty || compose != null }
-            Part.approval -> { approval = read(value); return empty || approval != null }
-            Part.waiting -> { waiting = read(value); return empty || waiting != null }
-            Part.request -> { request = read(value); return empty || request != null }
-            Part.ask -> { ask = read(value); return empty || ask != null }
-            Part.frame -> { frame = read(value); return empty || frame != null }
+            // What can't be read changes nothing: a sheet keeps what it shows until the workspace takes it away.
+            Part.form -> form = read(value) ?: if (empty) null else return false
+            Part.compose -> compose = read(value) ?: if (empty) null else return false
+            Part.approval -> approval = read(value) ?: if (empty) null else return false
+            Part.waiting -> waiting = read(value) ?: if (empty) null else return false
+            Part.request -> request = read(value) ?: if (empty) null else return false
+            Part.ask -> ask = read(value) ?: if (empty) null else return false
+            Part.frame -> frame = read(value) ?: if (empty) null else return false
             Part.start -> {
                 val next = read<StartModel>(value)?.takeIf { model -> model.steps.any { it.id == model.at } }
+                if (next == null && !empty) return false
                 next?.steps?.forEach { startSteps[it.id] = it }
                 start = next
-                return empty || next != null
             }
         }
         return true
     }
 
     /** A page that loads again starts from nothing: no sheet may stay that nobody answers. */
-    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; frame = null; dating = null; asked = emptyMap(); gone = emptyMap(); listAt = null; unsent.clear() }
+    fun reset() { approval = null; waiting = null; request = null; ask = null; form = null; compose = null; frame = null; dating = null; gone = emptyMap(); listAt = null; live?.peers = null; live = null }
+    /** The workspace itself was loaded again and doesn't know what it said before: a question of an agent would stay for good, and the
+     *  numbers of the graph begin again. */
+    fun restart() { reset(); asked = emptyMap(); graph = null; net = null }
 
     /** The first start needs no bars and outlives them. Only a page that loads anew ends it. */
     fun endStart() { start = null }
@@ -257,38 +263,37 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
         else -> null
     }
 
-    fun act(part: Part, name: String, vararg values: Any?) = call(listOf(part.name, name, *values), null)
+    fun act(part: Part, name: String, vararg values: Any?, seat: String? = seat(part)) = call(part, seat, name, values.toList(), null)
     /** The same, with an answer. */
-    suspend fun ask(part: Part, name: String, vararg values: Any?): JsonElement? =
-        suspendCancellableCoroutine { wait -> call(listOf(part.name, name, *values)) { if (wait.isActive) wait.resume(it) } }
+    suspend fun ask(part: Part, name: String, vararg values: Any?, seat: String? = seat(part)): JsonElement? =
+        suspendCancellableCoroutine { wait -> call(part, seat, name, values.toList()) { if (wait.isActive) wait.resume(it) } }
 
-    fun tap(part: Part, row: RowModel) {
+    fun tap(part: Part, row: RowModel, seat: String? = seat(part)) {
         haptics.play(Haptics.Kind.Soft)
-        act(part, "tap", row.id)
+        act(part, "tap", row.id, seat = seat)
     }
 
-    fun run(action: RowAction, row: RowModel, part: Part, choice: String? = null) {
+    fun run(action: RowAction, row: RowModel, part: Part, choice: String? = null, seat: String? = seat(part)) {
         if (action.day != null) {
             haptics.play(Haptics.Kind.Soft)
-            dating = Dating(row, action)
+            dating = Dating(row, action, seat)
             return
         }
-        // A tick may still wait to be told. If it took the row, nothing else may happen to it: ticked and swiped at once is one of the two.
-        ticks.flush()
+        // On its way out nothing else may happen to it.
         if (row.id in gone) return
         haptics.play(if (action.leaves == true) Haptics.Kind.Medium else Haptics.Kind.Soft)
         if (action.leaves == true) {
-            val away = Away(part)
+            val away = Away(if (part == Part.list) "list:$listAt" else part.name)
             gone = gone + (row.id to away)
             scope.launch { delay(3000); if (gone[row.id] === away) gone = gone - row.id }
         }
-        if (choice != null) act(part, "action", row.id, action.id, choice) else act(part, "action", row.id, action.id)
+        if (choice != null) act(part, "action", row.id, action.id, choice, seat = seat) else act(part, "action", row.id, action.id, seat = seat)
     }
 
     /** Takes the last change of a list back. What was swiped away may return at once. */
     fun undo() {
         haptics.play(Haptics.Kind.Light)
-        gone = emptyMap()
+        gone = gone.filterValues { it.list != "list:$listAt" }
         act(Part.list, "note")
     }
 
@@ -297,11 +302,11 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
 
     fun rows(rows: List<RowModel>): List<RowModel> = if (gone.isEmpty()) rows else rows.filter { it.id !in gone }
 
-    private fun settle(part: Part, sections: List<Section>) = settleRows(part, sections.flatMap { it.rows })
-    /** Only the part a row left can say that it is really gone. */
-    private fun settleRows(part: Part, rows: List<RowModel>) {
+    private fun settle(list: String, sections: List<Section>) = settleRows(list, sections.flatMap { it.rows })
+    /** Only the list a row left can say that it is really gone. */
+    private fun settleRows(list: String, rows: List<RowModel>) {
         if (gone.isEmpty()) return
         val here = rows.mapTo(HashSet()) { it.id }
-        gone = gone.filter { (id, away) -> away.part != part || id in here }
+        gone = gone.filter { (id, away) -> away.list != list || id in here }
     }
 }

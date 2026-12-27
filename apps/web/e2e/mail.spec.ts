@@ -1629,6 +1629,20 @@ test("Mail: Adresse mit Unterhaltung öffnet sie direkt; Esc führt in die Liste
   await expect.poll(() => focusedThread(page)).toBe("t-offsite");
 });
 
+test("Mail: nimmt die Zeile den Fokus nach Esc nicht gleich an, bekommt sie ihn im nächsten Bild", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await start(page, { accounts: 2 }, { hash: "#mail/t-offsite" });
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await page.evaluate(() => {
+    const focus = HTMLElement.prototype.focus;
+    let refused = 0;
+    HTMLElement.prototype.focus = function (options) { if (this.matches(".mail-row") && refused++ < 2) return; focus.call(this, options); };
+  });
+  await page.keyboard.press("Escape");
+  await expect(pane(page)).toHaveCount(0);
+  await expect.poll(() => focusedThread(page)).toBe("t-offsite");
+});
+
 test("Mail: leere und wartende Zustände – alles gelesen, keine Treffer, Platzhalter in Zeilenform", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 820 });
   await start(page, { accounts: 1, inboxZero: true });
@@ -2061,4 +2075,22 @@ test("Mail ohne Fenster: Compose, Ordnername, Signatur und Konto stehen auf der 
   await expect(fill.getByLabel("Name")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(fill).toBeHidden();
+});
+
+test("Eine Antwort als Entwurf: steht nicht in der Unterhaltung und lässt sich aus Drafts fortsetzen", async ({ page }) => {
+  await start(page, { accounts: 1 });
+  await row(page, "Offsite planning").click();
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await page.keyboard.press("r");
+  const composer = page.getByTestId("mail-composer");
+  await expect(composer.getByLabel("Message")).toBeFocused();
+  await page.keyboard.insertText("Half an answer");
+  await composer.getByRole("button", { name: "Save draft" }).click();
+  await expect(composer).toHaveCount(0);
+  await expect(page.getByTestId("mail-message")).toHaveCount(6);
+  await back(page);
+  await openView(page, "Drafts");
+  await row(page, "Offsite planning").click();
+  await page.getByRole("button", { name: "Continue draft" }).first().click();
+  await expect(page.getByTestId("mail-composer").getByLabel("Message")).toContainText("Half an answer");
 });

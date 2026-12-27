@@ -9,6 +9,7 @@ import kotlin.math.atan
 import kotlin.math.ln
 import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.math.roundToInt
 import kotlin.math.sinh
 import kotlin.math.tan
 
@@ -67,7 +68,7 @@ internal data class MapView(val x: Double, val y: Double, val zoom: Double) {
     companion object {
         /** All of the wanted region is in sight. Numbers outside of the world are brought back into it. */
         fun of(fit: PlacesModel.Fit, width: Double, height: Double): MapView {
-            val lat = fit.lat.coerceIn(-84.0, 84.0)
+            val lat = fit.lat.coerceIn(-85.0, 85.0)
             val high = fit.latSpan.coerceIn(0.0005, 150.0) / 2
             val tall = mapY(lat - high) - mapY(lat + high)
             val zoom = minOf(log2(width * 360 / fit.lonSpan.coerceIn(0.0005, 340.0) / TILE), log2(height / tall / TILE))
@@ -129,5 +130,10 @@ internal fun readLand(text: String): List<Ring> = text.lineSequence().filter { i
 /** Degrees between two lines of the net, about two to four of them in sight. */
 internal fun netStep(world: Double): Double = listOf(30.0, 15.0, 10.0, 5.0, 2.0, 1.0, 0.5, 0.25, 0.1).firstOrNull { it <= 512 / world * 360 / 2 } ?: 0.1
 
-/** "1.2k" for many pages at one place. */
-internal fun shortCount(count: Int): String = if (count > 999) String.format(Locale.US, "%.1fk", count / 1000.0) else count.toString()
+/** "1.2K", "12K" or "1M" for many pages at one place. */
+internal fun shortCount(count: Int): String {
+    var some = count.toDouble()
+    var unit = 0
+    while (unit < 3 && some.roundToInt() > 999) { some /= 1000; unit++ }
+    return (if (unit > 0 && some < 9.95) String.format(Locale.US, "%.1f", some).removeSuffix(".0") else some.roundToInt().toString()) + listOf("", "K", "M", "B")[unit]
+}

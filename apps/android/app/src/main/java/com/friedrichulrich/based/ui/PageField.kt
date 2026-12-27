@@ -17,6 +17,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.text.Editable
 import android.text.InputType
+import android.text.Layout
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextWatcher
@@ -25,6 +26,7 @@ import android.view.MotionEvent
 import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import android.view.accessibility.AccessibilityNodeInfo
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
@@ -36,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
+import com.friedrichulrich.based.Again
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.PageDoc
 import com.friedrichulrich.based.Part
@@ -44,7 +47,10 @@ import com.friedrichulrich.based.Store
 import com.friedrichulrich.based.Typed
 import com.friedrichulrich.based.apart
 import com.friedrichulrich.based.lineAt
+import com.friedrichulrich.based.missing
 import com.friedrichulrich.based.model.PageLine
+import com.friedrichulrich.based.model.PeerModel
+import com.friedrichulrich.based.reaches
 import com.friedrichulrich.based.text
 import kotlin.math.abs
 import kotlin.math.max
@@ -59,6 +65,10 @@ private const val WORDS = EDITABLE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or 
 private const val CODE = EDITABLE or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
 private const val BLOCKS = "application/x-based-blocks"
 private const val SOFT = '\u2028'
+/** So long nobody types before the keyboard is told that other words are written here. */
+private const val QUIET = 300L
+/** Actions for TalkBack begin here: above everything Android and the resources of the app use. */
+private const val DEED = 0x7E000000
 
 /** Where a card or a table belongs: its block, and the room the text keeps for it, in pixels of the field. `chosen`: the selection holds it. */
 data class ThingPlace(val id: String, val thing: PageLine.Thing, val look: BlockLook, val x: Int, val y: Int, val width: Int, val chosen: Boolean)
@@ -80,6 +90,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     var hidden: () -> Unit = {}
     /** A block that was just made asks for its file or its address. */
     var begins: (String) -> Unit = {}
+    /** The text shows what the workspace said last. */
+    var caughtUp: () -> Unit = {}
 
     // For the bar above the keyboard.
     var writing by mutableStateOf(false); private set
@@ -95,9 +107,12 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     var hit by mutableStateOf(0); private set
     /** The cards and tables of the page. They are drawn over this field. */
     var places by mutableStateOf<List<ThingPlace>>(emptyList()); private set
+    /** Where others write in what stands here now. */
+    var peers by mutableStateOf<List<PeerSpot>>(emptyList()); private set
 
     var readOnly = false
-        set(next) { if (field != next) { if (next && ready && hasFocus()) leave(); field = next; isCursorVisible = !next; showSoftInputOnFocus = !next } }
+        // What was typed goes out first: from a page that is only read nothing does.
+        set(next) { if (field != next) { if (next && ready) { flush(); if (hasFocus()) leave() }; field = next; isCursorVisible = !next; showSoftInputOnFocus = !next } }
 
     /** False while the parent is made: it calls some of the functions below before the fields of this class exist. */
     private var ready = false
@@ -108,6 +123,14 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     private var pending: Typed? = null
     /** The text as the workspace knows it from us, without `pending`. */
     private var known = ""
+    /** The text as the last state of the workspace put it here, and the feed that was from. */
+    private var base = ""
+    private var feed = ""
+    /** Everything has to be drawn again, but an answer was still missing. */
+    private var redress = false
+    /** "/" or "@" was typed: a list may still be on its way. `rest` is where the caret was left then. */
+    private var calling = false
+    private var rest: Pair<Int, Int>? = null
     /** Bold and the like, switched on without a selection: they hold for what is typed next. */
     private var marks: String? = null
     /** The selection right after the last edit went out. If it has moved since, the answer must not pull it back. */
@@ -126,7 +149,19 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     private val keyboard get() = context.getSystemService(InputMethodManager::class.java)
     // A keyboard may write the same word once more: then nothing goes out, no answer comes, and what arrived meanwhile would wait for the next one.
     private val send = Runnable { flush(); apply() }
-    private val taken: () -> Unit = { apply() }
+    private val taken: () -> Unit = { apply(); caughtUp() }
+    /** The keyboard asks anew what is written here. Everything it has on its way at that moment is lost, so never in the middle of typing. */
+    private val renew = Runnable { renews = false; if (hasFocus()) keyboard.restartInput(this) }
+    private var renews = false
+    /** The own caret as others were told last: its block, from and to. Several changes of one moment go out as one. */
+    private var told: Triple<String?, Int, Int>? = null
+    private val tellCaret = Runnable {
+        if (doc.peers == null) return@Runnable
+        val now = caretHere()
+        if (now == told || told == null && now.first == null) return@Runnable
+        told = now
+        store.act(Part.peers, "caret", now.first, now.second, now.third, seat = doc.id)
+    }
     private val drawn = ViewTreeObserver.OnPreDrawListener { place(); true }
 
     init {
@@ -152,9 +187,10 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         }
         addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence, start: Int, count: Int, after: Int) {
-                // "## " becomes a heading where the edit ends. Whoever types on faster than it goes out would lose that.
+                // "## " becomes a heading where the edit ends, and only a "/" or "@" by itself opens a list. Whoever types on
+                // faster than it goes out would lose that.
                 val held = pending ?: return
-                if (!applying && held.end in held.from + 1..s.length && s[held.end - 1] in " -`*~_") flush()
+                if (!applying && held.end in held.from + 1..s.length && s[held.end - 1] in " -`*~_\n(/@") flush()
             }
             override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
                 if (applying || before == 0 && count == 0) return
@@ -162,7 +198,10 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
             }
             override fun afterTextChanged(s: Editable) {
                 // A keyboard changes a word in several steps. Together they are one edit.
-                if (!applying) { removeCallbacks(send); post(send) }
+                if (applying) return
+                removeCallbacks(send)
+                post(send)
+                if (renews) later()
             }
         })
         ready = true
@@ -171,13 +210,26 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     }
 
     /** A new field may stand there already, for example in other colours. */
-    fun close() { flush(); removeCallbacks(send); if (doc.textChanged === taken) doc.textChanged = null }
+    fun close() { flush(); removeCallbacks(send); removeCallbacks(renew); removeCallbacks(tellCaret); if (doc.textChanged === taken) doc.textChanged = null }
+
+    private fun later() { renews = true; removeCallbacks(renew); postDelayed(renew, QUIET) }
 
     // From the keyboard to the workspace
 
+    /** What stands here and was never told, whichever way it came: a letter that arrived while the text was changed from here would count as ours. */
+    private fun catchUp() {
+        if (pending != null) return
+        val now = text
+        val (head, tail) = apart(known, now)
+        if (head + tail < max(known.length, now.length)) pending = Typed(head, known.length - tail, now.length - tail)
+    }
+
     private fun flush() {
-        val held = pending ?: return
         if (applying) return
+        catchUp()
+        val held = pending ?: return
+        // First the new beginning of the workspace, with this in it.
+        if (feed.isNotEmpty() && doc.feed != feed && doc.settled) { apply(); return }
         pending = null
         val now = text
         val out = held.trim(known, now, selectionStart)
@@ -210,23 +262,51 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         // The workspace answers no edit of a locked page, and the field would wait for it.
         if (doc.feed.isEmpty() || readOnly) return
         sent = low to high
-        store.act(Part.page, "edit", doc.feed, shown, doc.next(), edit)
+        rest = sent
+        when (edit["op"]) {
+            "text" -> if (edit["insert"] == "/" || edit["insert"] == "@") calling = true
+            "pick", "close" -> calling = false
+        }
+        store.act(Part.page, "edit", doc.feed, shown, doc.next(), edit, seat = doc.id)
         blank = false
     }
 
     // From the workspace into the text
 
-    private fun apply(all: Boolean = false) {
+    private fun apply(wanted: Boolean = false) {
         if (applying) return
+        val all = wanted || redress
+        // The workspace began anew. What was typed since its last state may never have reached it.
+        val anew = feed.isNotEmpty() && doc.feed != feed
+        if (!anew && pending == null) { catchUp(); if (pending != null) post(send) }
         val changed = (if (all) 0 until doc.lines.size else doc.changed) ?: return
-        if (!doc.settled || pending != null) return
+        if (!doc.settled || pending != null && !anew) { redress = all; return }
+        redress = false
         applying = true
+        val lost = try { take(changed, anew) } finally { applying = false }
+        settle()
+        fed = doc.feed.isNotEmpty()
+        blank = fed && doc.lines.isEmpty() || doc.lines.size == 1 && doc.lines[0].kind == "text" && doc.lines[0].text.isEmpty()
+        invalidate()
+        if (lost != null && !readOnly) {
+            // Once more, as if it were typed now.
+            text.replace(lost.from, lost.to, lost.text)
+            setSelection(lost.from + lost.text.length)
+            flush()
+        }
+        doc.begin?.let { id -> doc.begin = null; post { if (doc.lines.any { it.id == id }) begins(id) } }
+    }
+
+    /** The text becomes that of the workspace. What comes back is missing in it. */
+    private fun take(changed: IntRange, anew: Boolean): Again? {
         val lines = doc.lines
         val starts = IntArray(lines.size + 1)
         val whole = StringBuilder()
         lines.forEachIndexed { at, line -> starts[at] = whole.length; whole.append(line.text).append('\n') }
         starts[lines.size] = whole.length
         val seen = whole.toString().replace(SOFT, '\n')
+        val lost = if (anew) missing(base, text, seen) else null
+        pending = null
         val (head, tail) = apart(text, seen)
         val outEnd = text.length - tail
         val inEnd = seen.length - tail
@@ -238,15 +318,19 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         if (differs) { first = min(first, lineAt(head, starts)); last = max(last, lineAt(inEnd, starts)) }
         first = max(0, first - 1)
         last = min(lines.size - 1, last + 1)
+        // The word the keyboard is writing moves along with its letters. Only if it changes itself, the keyboard has to begin again.
+        val word = differs && hasFocus() && reaches(head, outEnd, BaseInputConnection.getComposingSpanStart(text), BaseInputConnection.getComposingSpanEnd(text))
         beginBatchEdit()
         if (differs) text.replace(head, outEnd, seen, head, inEnd)
         var top = -1
         for (at in first..last) { top = BlockLook.top(lines, at, top); dress(lines, at, top, starts[at], starts[at + 1]) }
         if (pictures.isNotEmpty()) pictures.keys.retainAll(lines.mapNotNullTo(HashSet()) { it.thing?.image })
+        val caret = doc.caret
         doc.shown()
         shown = doc.rev
+        feed = doc.feed
         known = seen
-        val caret = doc.caret
+        base = seen
         val next = if (caret != null && (sent == null || sent == before)) caret.from to max(caret.from, caret.to) else {
             fun move(at: Int) = if (at <= head) at else if (at >= outEnd) at + inEnd - outEnd else min(at, inEnd)
             move(before.first) to max(move(before.first), move(before.second))
@@ -255,20 +339,13 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         val to = next.second.coerceIn(from, text.length)
         if (low != from || high != to) setSelection(from, to)
         endBatchEdit()
-        if (differs && hasFocus()) {
-            // The keyboard still holds the word it was writing. It has to look at the text again.
-            BaseInputConnection.removeComposingSpans(text)
-            keyboard.restartInput(this)
-        }
-        applying = false
+        // Otherwise it would write its old word once more.
+        if (word) { BaseInputConnection.removeComposingSpans(text); keyboard.restartInput(this) }
         sent = null
-        settle()
-        fed = doc.feed.isNotEmpty()
-        blank = fed && lines.isEmpty() || lines.size == 1 && lines[0].kind == "text" && lines[0].text.isEmpty()
+        rest = from to to
         if (sought.isNotEmpty() && differs) seek()
         if (hasFocus() && (from to to) != before) reveal()
-        invalidate()
-        doc.begin?.let { id -> doc.begin = null; post { begins(id) } }
+        return lost
     }
 
     /** Everything about how a line looks lies in its spans. They are only touched where they differ: a line laid out again costs time. */
@@ -346,11 +423,13 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         val now = text.getSpans(0, length(), ThingSpan::class.java).filter { it.thing.card != null || it.thing.table == true }.mapNotNull { span ->
             val at = text.getSpanStart(span)
             if (at < 0 || at >= length()) return@mapNotNull null
-            val indent = ink.dp(span.look.indent).roundToInt()
+            val indent = ink.indent(span.look).roundToInt()
             val side = if (span.look.boxed) ink.dp(BlockLook.PAD - BlockLook.OVER).roundToInt() else 0
             ThingPlace(span.look.id, span.thing, span.look, totalPaddingLeft + indent, totalPaddingTop + layout.getLineBaseline(layout.getLineForOffset(at)) - span.height.roundToInt(), max(ink.dp(40).roundToInt(), room - indent - side), hasFocus() && low <= at && high > at)
         }.distinctBy { it.id }
         if (now != places) places = now
+        val others = doc.peers.orEmpty().mapNotNull { spot(it, layout) }
+        if (others != peers) peers = others
         // Android keeps a picture of the words. When a card above them grows, it goes on showing them as they were, or cuts them off.
         // Only another colour makes it draw them anew. Every letter has a colour of its own, so nobody sees this one.
         val high = layout.height
@@ -361,7 +440,50 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     override fun onAttachedToWindow() { super.onAttachedToWindow(); viewTreeObserver.addOnPreDrawListener(drawn) }
     override fun onDetachedFromWindow() { viewTreeObserver.removeOnPreDrawListener(drawn); super.onDetachedFromWindow() }
 
+    // Others on this page (PagePeers.kt)
+
+    /** Others have moved, came or left. Whoever comes has to hear where the caret here stands. */
+    fun peersMoved() { if (doc.peers == null) told = null else callOut(); invalidate() }
+    private fun callOut() { removeCallbacks(tellCaret); post(tellCaret) }
+
+    /** A selection over several blocks stands where it began. */
+    private fun caretHere(): Triple<String?, Int, Int> {
+        val nowhere = Triple<String?, Int, Int>(null, 0, 0)
+        if (!hasFocus() || readOnly) return nowhere
+        val at = low
+        val span = text.getSpans(at, min(at + 1, length()), BlockSpan::class.java).firstOrNull { at >= text.getSpanStart(it) && at < text.getSpanEnd(it) } ?: return nowhere
+        val start = text.getSpanStart(span)
+        return Triple(span.look.id, at - start, max(at, min(high, text.getSpanEnd(span) - 1)) - start)
+    }
+
+    private fun spot(peer: PeerModel, layout: Layout): PeerSpot? {
+        val span = block(peer.block) ?: return null
+        val start = text.getSpanStart(span)
+        val stop = text.getSpanEnd(span)
+        if (start < 0 || stop > layout.text.length) return null
+        val range = peerRange(peer, start, if (stop > start && text[stop - 1] == '\n') stop - 1 else stop)
+        // As high as the words, like the caret here.
+        fun high(line: Int): Pair<Float, Float> {
+            val top = layout.getLineTop(line) + if (line == layout.getLineForOffset(start)) span.before else 0
+            val bottom = layout.getLineBottom(line) - if (line == layout.getLineForOffset(max(start, stop - 1))) span.after else 0
+            return (top + totalPaddingTop).toFloat() to (bottom + totalPaddingTop).toFloat()
+        }
+        val chosen = if (range.first == range.last) emptyList() else (layout.getLineForOffset(range.first)..layout.getLineForOffset(range.last)).mapNotNull { line ->
+            val from = max(range.first, layout.getLineStart(line))
+            val to = min(range.last, layout.getLineVisibleEnd(line))
+            if (to <= from) return@mapNotNull null
+            val left = layout.getPrimaryHorizontal(from)
+            val right = if (to == layout.getLineVisibleEnd(line)) layout.getLineRight(line) else layout.getPrimaryHorizontal(to)
+            val (top, bottom) = high(line)
+            androidx.compose.ui.geometry.Rect(min(left, right) + totalPaddingLeft, top, max(left, right) + totalPaddingLeft, bottom)
+        }
+        val (top, bottom) = high(layout.getLineForOffset(range.last))
+        return PeerSpot(peer, layout.getPrimaryHorizontal(range.last) + totalPaddingLeft, top, bottom, chosen)
+    }
+
     private fun block(id: String) = text.getSpans(0, length(), BlockSpan::class.java).firstOrNull { it.look.id == id }
+    /** The end of the line above a block. */
+    fun front(id: String): Int? = block(id)?.let { text.getSpanStart(it) - 1 }?.takeIf { it >= 0 }
     /** The first letter behind a block. */
     fun behind(id: String): Int? = block(id)?.let { min(text.getSpanEnd(it), length()) }
     /** Where a block begins and ends in this view. */
@@ -371,11 +493,15 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
 
     override fun onSelectionChanged(start: Int, end: Int) {
         super.onSelectionChanged(start, end)
+        if (ready && doc.peers != null) callOut()
         if (!ready || applying || pending != null) return
         // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
         if (start == end && start == length() && start > 0 && text[start - 1] == '\n' && (start == 1 || text[start - 2] == '\n')) { setSelection(start - 1); return }
         marks = null
-        if (doc.suggest.isNotEmpty() && (low to high) != sent) edit("op" to "close")
+        val now = low to high
+        // Letters that are not told yet moved the caret, not the hand: the list goes on with them.
+        if (calling || doc.suggest.isNotEmpty()) { catchUp(); if (pending != null) { removeCallbacks(send); post(send); return } }
+        if (doc.suggest.isNotEmpty() && now != sent || calling && now != rest) edit("op" to "close")
         settle()
         if (hasFocus()) reveal()
     }
@@ -396,7 +522,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         kind = now?.first?.kind ?: "text"
         marksOn = marks ?: now?.second?.marks.orEmpty()
         val type = if (kind == "code") CODE else WORDS
-        if (inputType != type) { setRawInputType(type); if (hasFocus()) keyboard.restartInput(this) }
+        if (inputType != type) { setRawInputType(type); if (hasFocus()) later() }
     }
 
     fun reveal() {
@@ -410,7 +536,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         super.onFocusChanged(on, direction, from)
         if (!ready) return
         writing = on && !readOnly
-        if (on) settle() else { flush(); if (doc.suggest.isNotEmpty()) edit("op" to "close") }
+        if (doc.peers != null) callOut()
+        if (on) settle() else { flush(); if (calling || doc.suggest.isNotEmpty()) edit("op" to "close") }
     }
 
     /** Into the text, with the keyboard. */
@@ -465,10 +592,10 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
 
     /** Backspace before the first letter: a heading becomes text first, then the caret goes up to the title. */
     private fun backspaceAtStart() {
-        val first = doc.lines.firstOrNull()
-        if (first != null && first.kind != "text" && first.kind != "thing") { here("turn", "type" to "text"); return }
-        // Empty also here: the workspace may not know yet what was just typed into it.
-        if (first?.kind == "text" && first.text.isEmpty() && doc.lines.size > 1 && text.startsWith("\n")) here("delete")
+        // What stands in the field counts, not what the workspace said last: a letter may have been typed since.
+        val first = style()?.first?.kind
+        if (first != null && first != "text" && first != "thing") { here("turn", "type" to "text"); return }
+        if (first == "text" && length() > 1 && plain(0, 1) == "\n") here("delete", "empty" to true)
         up()
     }
     private val atStart get() = !readOnly && selectionStart == 0 && selectionEnd == 0
@@ -540,24 +667,29 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         if (from == to) return
         flush()
         val held = piece(from, to)
-        val plain = plain(from, to).replace(SOFT, '\n').replace("\uFFFC", "")
+        val said = plain(from, to)
+        val plain = said.replace(SOFT, '\n').replace("\uFFFC", "")
         setSelection(to)
         val state = shown
+        val mine = ++copies
+        val board = context.getSystemService(ClipboardManager::class.java)
+        val stamp = board.primaryClipDescription?.timestamp
         scope.launch {
-            val copy = store.ask(Part.page, "copy", from, to, state) as? JsonObject
+            val copy = store.ask(Part.page, "copy", from, to, state, seat = doc.id) as? JsonObject
+            // Something else was copied in the meantime.
+            if (mine != copies || board.primaryClipDescription?.timestamp != stamp) return@launch
             val words = copy?.get("text").text ?: plain
             // Nothing but pictures or cards, and nobody said what they are: the clipboard keeps what it has.
             if (copy == null && words.isEmpty()) { store.haptics.play(Haptics.Kind.Warning); return@launch }
             val clip = ClipData("Based", arrayOf("text/plain", BLOCKS), ClipData.Item(words))
             copy?.get("based").text?.let { clip.addItem(ClipData.Item(android.content.Intent().putExtra(BLOCKS, it))) }
-            val board = context.getSystemService(ClipboardManager::class.java)
             // Android takes about a megabyte. A page longer than that goes without its blocks, and nothing is cut that isn't kept:
             // without them a picture or a table would not come back.
             val kept = runCatching { board.setPrimaryClip(clip) }.isSuccess || runCatching { board.setPrimaryClip(ClipData.newPlainText("Based", words)) }.isSuccess && held.things.isEmpty()
             if (!cut || readOnly) return@launch
-            // Only what was copied goes, wherever it stands by now.
+            // Only what was copied goes, wherever it stands by now. `only`: the workspace looks once more whether exactly this still stands there.
             val now = if (kept && copy != null) again(held) else null
-            if (now != null) edit("op" to "text", "from" to now.first, "to" to now.second, "insert" to "") else store.haptics.play(Haptics.Kind.Warning)
+            if (now != null) edit("op" to "text", "from" to now.first, "to" to now.second, "insert" to "", "only" to said) else store.haptics.play(Haptics.Kind.Warning)
         }
     }
 
@@ -571,7 +703,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
             if (clip.itemCount > 1) clip.getItemAt(1).intent?.getStringExtra(BLOCKS)?.let { more += "based" to it }
         }
         // A picture alone has no words, but its block.
-        if (words.isEmpty() && more.isEmpty()) return
+        if (words.isEmpty() && more.isEmpty()) { store.haptics.play(Haptics.Kind.Warning); return }
         if (plain) more += "plain" to true
         here("paste", "text" to words, *more.toTypedArray())
     }
@@ -621,8 +753,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         val look = span.look
         val (top, bottom) = words(span) ?: return null
         if (y < top - ink.dp(8) || y > bottom + ink.dp(8)) return null
-        val indent = ink.dp(look.indent)
-        if (x < indent && x > indent - ink.dp(look.lead + 16)) {
+        val indent = ink.indent(look)
+        if (x < indent && x > indent - max(ink.dp(48), ink.lead(look) + ink.dp(16))) {
             if (look.kind == "todo") return Target.Check(look.id, look.on)
             if (look.kind == "toggle" || look.folds) return Target.Fold(look.id)
         }
@@ -653,9 +785,31 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         when (it) {
             is Target.Check -> if (!readOnly) { store.haptics.play(if (it.on) Haptics.Kind.Light else Haptics.Kind.Medium); edit("op" to "check", "id" to it.id) }
             // Folding changes nothing in the page: who may only read it still looks inside.
-            is Target.Fold -> { store.haptics.play(Haptics.Kind.Soft); if (readOnly) store.act(Part.page, "fold", it.id) else edit("op" to "fold", "id" to it.id) }
+            is Target.Fold -> { store.haptics.play(Haptics.Kind.Soft); if (readOnly) store.act(Part.page, "fold", it.id, seat = doc.id) else edit("op" to "fold", "id" to it.id) }
             is Target.Open -> { store.haptics.play(Haptics.Kind.Soft); if (writing) leave(); follow(it.link) }
         }
+    }
+
+    /** The text is one element for TalkBack, so what is drawn beside it is offered by name: what a tap on it would do now. */
+    private var deeds = emptyList<Target>()
+    override fun onInitializeAccessibilityNodeInfo(info: AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info)
+        val layout = layout
+        val seen = Rect()
+        if (!ready || layout == null || !getLocalVisibleRect(seen)) return
+        val from = layout.getLineStart(layout.getLineForVertical(seen.top - totalPaddingTop))
+        val to = layout.getLineEnd(layout.getLineForVertical(seen.bottom - totalPaddingTop))
+        deeds = text.getSpans(from, to, BlockSpan::class.java).sortedBy(text::getSpanStart).mapNotNull { span ->
+            val look = span.look
+            val words = text.subSequence(text.getSpanStart(span), text.getSpanEnd(span)).trim().take(60)
+            val (target, name) = if (look.kind == "todo" && !readOnly) Target.Check(look.id, look.on) to if (look.on) "Mark as not done: " else "Mark as done: "
+                else if (look.kind == "toggle" || look.folds) Target.Fold(look.id) to if (look.on) "Close: " else "Open: " else return@mapNotNull null
+            target to name + words
+        }.mapIndexed { at, (target, name) -> info.addAction(AccessibilityNodeInfo.AccessibilityAction(DEED + at, name)); target }
+    }
+    override fun performAccessibilityAction(action: Int, arguments: android.os.Bundle?): Boolean {
+        deeds.getOrNull(action - DEED)?.let { meet(it); return true }
+        return super.performAccessibilityAction(action, arguments)
     }
 
     // Drawing
@@ -710,7 +864,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         }
         ink.ground(look.color)?.let { color ->
             brush.color = color
-            canvas.drawRoundRect(RectF(ink.dp(look.indent - look.lead) - over, top - ink.dp(3), room + over, bottom + ink.dp(3)), over, over, brush)
+            canvas.drawRoundRect(RectF(ink.indent(look) - ink.lead(look) - over, top - ink.dp(3), room + over, bottom + ink.dp(3)), over, over, brush)
         }
     }
 
@@ -737,7 +891,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         val from = text.getSpanStart(span)
         if (from < 0 || from >= length()) return
         val base = layout.getLineBaseline(layout.getLineForOffset(from)).toFloat()
-        val x = ink.dp(look.indent - look.lead)
+        val x = ink.indent(look) - ink.lead(look)
         // Capitals are about seven tenths as high as the size of their font.
         val middle = base - ink.size(look.kind) * 0.355f
         when (look.kind) {
@@ -785,6 +939,9 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
         override fun getIntrinsicWidth() = ink.dp(2).roundToInt()
     }
+
+    /** Counts what was copied. An answer that comes late must not replace something newer. */
+    private companion object { var copies = 0 }
 }
 
 /** Where a stretch of `old` lies in `now`: untouched in front of or behind what changed. Null when the change reaches into it. */

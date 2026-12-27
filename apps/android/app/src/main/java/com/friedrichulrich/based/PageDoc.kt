@@ -13,6 +13,7 @@ import com.friedrichulrich.based.model.PageLine
 import com.friedrichulrich.based.model.PageModel
 import com.friedrichulrich.based.model.PagePatch
 import com.friedrichulrich.based.model.PageSuggestion
+import com.friedrichulrich.based.model.PeerModel
 import com.friedrichulrich.based.model.RunLinkModel
 import com.friedrichulrich.based.model.SubtasksModel
 import com.friedrichulrich.based.model.TalkModel
@@ -27,11 +28,15 @@ class PageDoc(val id: String) {
     var subtasks by mutableStateOf<SubtasksModel?>(null)
     var github by mutableStateOf<GithubModel?>(null)
     var talk by mutableStateOf<TalkModel?>(null)
+    /** The carets of others, null while the page is not live. */
+    var peers by mutableStateOf<List<PeerModel>?>(null)
     var suggest by mutableStateOf<List<PageSuggestion>>(emptyList()); private set
     /** What was written into a sheet of this page and not sent, by what it is for. Whoever wipes the sheet away finds it there again. */
     val drafts = HashMap<String, String>()
     /** `start` stood there before anybody wrote. */
     fun keep(what: String, text: String, start: String = "") { if (text.isBlank() || text == start) drafts.remove(what) else drafts[what] = text }
+    /** Only what was sent goes. Meanwhile something else may have been written there. */
+    fun arrived(what: String, text: String) { if (drafts[what] == text) drafts.remove(what) }
     /** Sub-tasks that could not be added, each with the reason. They come back into the field one after the other. */
     val refused = ArrayDeque<Pair<String, String>>()
     var allFields by mutableStateOf(false)
@@ -60,21 +65,29 @@ class PageDoc(val id: String) {
     private var seq = 0
     /** The last edit since the last beginning. 0: none, and nothing is to be waited for. */
     private var due = 0
+    /** The workspace was loaded again before it had answered everything. What it never heard still stands in the field. */
+    var unheard = false; private set
+    /** The number of our last edit. */
+    val last: Int get() = seq
 
     /** Everything we sent is in what the workspace says now. */
     val settled: Boolean get() = ack >= due
 
     fun take(patch: PagePatch): Boolean {
-        if (patch.first == true) {
+        val first = patch.first == true
+        val count = if (first) 0 else lines.size
+        // Each state follows the one before. If one is missing, the lines no longer say what the workspace means. Nothing has changed then, and it begins anew.
+        if (!first && (patch.feed != feed || patch.rev != rev + 1) || patch.at < 0 || patch.gone < 0 || patch.at > count || patch.gone > count - patch.at) return false
+        val sheets = patch.tables.orEmpty()
+        if (!sheets.all { TableSheet.fits(it, tables[it.id]?.rows?.size ?: 0) }) return false
+        if (first) {
+            if (feed.isNotEmpty() && patch.feed != feed && !settled) unheard = true
             feed = patch.feed
             due = 0
             lines = emptyList()
             suggest = emptyList()
             changed = null
         }
-        if (patch.feed != feed || patch.at < 0 || patch.gone < 0 || patch.at + patch.gone > lines.size) return false
-        val sheets = patch.tables.orEmpty()
-        if (!sheets.all { TableSheet.fits(it, tables[it.id]?.rows?.size ?: 0) }) return false
         lines = lines.subList(0, patch.at) + patch.lines + lines.subList(patch.at + patch.gone, lines.size)
         rev = patch.rev
         ack = patch.ack
@@ -94,13 +107,15 @@ class PageDoc(val id: String) {
             }
         }
         sheets.forEach { tables.getOrPut(it.id) { TableSheet(it.id) }.take(it) }
-        if (tables.isNotEmpty()) tablesChanged?.invoke(sheets.map { it.id }, patch.cell)
+        val touched = sheets.mapTo(LinkedHashSet()) { it.id }
+        for ((id, sheet) in tables) if (sheet.heard(ack)) touched += id
+        if (tables.isNotEmpty()) tablesChanged?.invoke(touched.toList(), patch.cell)
         textChanged?.invoke()
         return true
     }
 
-    /** The field shows `lines` now. */
-    fun shown() { changed = null }
+    /** The field shows `lines` now. Where the caret goes is said once: drawn again later, it stays where the hand has put it. */
+    fun shown() { changed = null; caret = null; unheard = false }
     fun next(): Int { due = ++seq; return due }
 }
 
@@ -140,6 +155,26 @@ fun apart(old: CharSequence, new: CharSequence): Pair<Int, Int> {
     if (tail > 0 && new[new.length - tail].isLowSurrogate()) tail--
     return head to tail
 }
+
+/** `from`–`to` of a text becomes `text`. */
+data class Again(val from: Int, val to: Int, val text: String)
+
+/**
+ * What was written into `was`, so that it says `mine`, as a change of `now`, which came without it. `now` may have kept the first
+ * letters. Null when nothing is missing, or when something else stands there by now.
+ */
+fun missing(was: CharSequence, mine: CharSequence, now: CharSequence): Again? {
+    val (head, tail) = apart(was, mine)
+    val end = now.length - tail
+    if (end < head || !now.startsWith(was.subSequence(0, head)) || !now.endsWith(was.subSequence(was.length - tail, was.length))) return null
+    val there = now.substring(head, end)
+    val typed = mine.substring(head, mine.length - tail)
+    return if (there != typed && (there == was.substring(head, was.length - tail) || typed.startsWith(there))) Again(head, end, typed) else null
+}
+
+/** Whether a change of `from`–`to` reaches into the word the keyboard is still writing (`start`–`end`, below 0 without one). Only then
+ *  the keyboard has to look at the text again. Asked to for no reason, it drops the letters that are on their way at that moment. */
+fun reaches(from: Int, to: Int, start: Int, end: Int): Boolean = start in 0..<end && from < end && to > start
 
 /** The line at a place of the text. `starts` holds where each begins, and at its end the length of all. */
 fun lineAt(place: Int, starts: IntArray): Int {

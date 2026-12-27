@@ -180,6 +180,7 @@ struct StartLogo: View {
                 try? await Task.sleep(for: .milliseconds(Int(StartPaths.walk.duration) + 100))
                 if !Task.isCancelled { began = nil }
             }
+            .onChange(of: still) { _, now in if now { began = nil } }
     }
 
     @ViewBuilder private var drawing: some View {
@@ -271,13 +272,14 @@ struct StartButton: View {
     let store: ScreenStore
     let model: ButtonModel
     var busy = false
+    @Environment(\.seat) private var seat
 
     private var main: Bool { model.primary == true }
 
     var body: some View {
         Button {
             Haptics.shared.play(main ? .medium : .soft)
-            store.act(.start, "press", model.id)
+            store.act(.start, seat: seat, "press", model.id)
         } label: {
             Text(model.label)
                 .font(model.quiet == true ? .body : .body.weight(.semibold))
@@ -324,7 +326,9 @@ struct StartField: View {
     /// The step is about to change its fields.
     var leaves = false
     let done: () -> Void
+    @Environment(\.seat) private var seat
     @State private var text = ""
+    /// What went out and has not come back yet, in its order.
     @State private var told: [String] = []
     /// Whether the field is covered while the finger is in it: as it was when it was touched. A short code is typed in the
     /// open and may turn into a token on the way.
@@ -345,13 +349,19 @@ struct StartField: View {
         .opacity(field.disabled == true ? 0.6 : 1)
         .onAppear { if told.isEmpty { text = field.value } }
         .onChange(of: focus.wrappedValue == field.id, initial: true) { _, inside in held = inside ? field.keys == "secret" : nil }
+        // Words the workspace took two at a time get no answer of their own. Once both sides agree, nothing is on its way.
+        .task(id: [text, field.value]) {
+            try? await Task.sleep(for: .seconds(1))
+            if !Task.isCancelled, field.value == text { told = [] }
+        }
         .onChange(of: text) { _, new in
             guard new != told.last ?? field.value else { return }
             told.append(new)
-            store.act(.start, "set", field.id, new)
+            store.act(.start, seat: seat, "set", field.id, new)
         }
         .onChange(of: field.value) { _, new in
-            if let at = told.lastIndex(of: new) { told.removeFirst(at + 1) } else if new != text { told = [new]; text = new }
+            // The first of its kind: the same may have been typed again since, and that answer is still to come.
+            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1) } else if new != text { told = []; text = new }
         }
     }
 

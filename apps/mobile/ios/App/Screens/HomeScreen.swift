@@ -6,6 +6,7 @@ import SwiftUI
 /// Its name stands in the capsule above, so it begins with the day.
 struct HomeScreen: View {
     let store: ScreenStore
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         List {
@@ -38,10 +39,11 @@ struct HomeScreen: View {
         .refreshable { await store.refresh(.home) }
     }
 
-    /// Places in two columns: a whole list of them would push everything else away.
+    /// Places in two columns: a whole list of them would push everything else away. With very large text a name needs the
+    /// whole width.
     private func tiles(_ section: SectionModel) -> some View {
         Section {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
+            LazyVGrid(columns: type.isAccessibilitySize ? [GridItem(.flexible())] : [GridItem(.flexible(), spacing: 10), GridItem(.flexible())], spacing: 10) {
                 ForEach(section.rows) { PlaceTile(row: $0) { row in store.tap(.home, row) } }
             }
             .listRowInsets(EdgeInsets()).listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -53,6 +55,8 @@ struct HomeScreen: View {
         Section {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 10) { ForEach(section.rows) { JumpCard(row: $0) { row in store.tap(.home, row) } } }
+                    // All as high as the highest.
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .contentMargins(.horizontal, EdgeToEdge.margin, for: .scrollContent)
             .scrollClipDisabled()
@@ -75,7 +79,7 @@ private struct JumpCard: View {
             VStack(alignment: .leading, spacing: 0) {
                 Palette.desk(row.cover?.color).frame(height: 58)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(row.title).font(.body.weight(.medium)).foregroundStyle(.primary).lineLimit(1)
+                    Text(row.title).font(.body.weight(.medium)).foregroundStyle(.primary).multilineTextAlignment(.leading).lineLimit(2)
                     Text(row.end ?? " ").font(.footnote).foregroundStyle(Palette.quiet).lineLimit(1)
                 }
                 .padding(.horizontal, 14).padding(.top, 26).padding(.bottom, 13)
@@ -84,7 +88,7 @@ private struct JumpCard: View {
                 LeadView(lead: row.lead).frame(width: 40, height: 40).background(Palette.card, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
                     .padding(.leading, 11).padding(.top, 36)
             }
-            .frame(width: width, alignment: .leading)
+            .frame(width: width, alignment: .leading).frame(maxHeight: .infinity, alignment: .top)
             .background(Palette.card).clipShape(Self.shape).contentShape(Self.shape)
             .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
         }
@@ -96,11 +100,12 @@ private struct JumpCard: View {
 private struct PlaceTile: View {
     let row: RowModel
     let open: (RowModel) -> Void
+    @Environment(\.dynamicTypeSize) private var type
     var body: some View {
         Button { open(row) } label: {
             HStack(spacing: 10) {
                 LeadView(lead: row.lead)
-                Text(row.title).font(.body).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.85)
+                Text(row.title).font(.body).foregroundStyle(.primary).multilineTextAlignment(.leading).lineLimit(type.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.85)
                 Spacer(minLength: 0)
                 if let end = row.end { Text(end).font(.subheadline).monospacedDigit().foregroundStyle(Palette.quiet) }
             }

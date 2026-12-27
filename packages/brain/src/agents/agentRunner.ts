@@ -75,6 +75,7 @@ export interface AgentRunBackend {
 
 export interface AgentEngineRequest {
   model?: string | undefined;
+  account?: string | undefined;
   policy: ToolPolicy;
   /** BSD-250: Projekt des Laufs – sein Connection-Scope gilt zusätzlich zu dem des Agenten. */
   project?: ProjectData | undefined;
@@ -145,7 +146,7 @@ export interface AgentRunnerOptions {
 export const SUBAGENT_SYSTEM = "You are a sub-agent of Based's main agent. Answer the request directly in the requested format. Use workspace tools only when needed, then report the result and affected pages. Stay within the task. The user reads only your last message: make it the complete result, never an announcement of what you are about to do.";
 
 export class AgentRunner {
-  private readonly owner: string;
+  private owner: string;
   private stopped = false;
   private running = new Map<string, AbortController>();
   /** Läufe, deren Übernahme gerade läuft: sie zählen schon als belegter Platz. */
@@ -158,6 +159,11 @@ export class AgentRunner {
 
   constructor(private readonly o: AgentRunnerOptions) {
     this.owner = o.owner ?? "agents-" + Math.random().toString(36).slice(2, 10);
+  }
+
+  /** Neue Kennung, solange noch nichts läuft (ein duplizierter Tab hat die Kennung des ersten geerbt). */
+  rename(owner: string) {
+    if (!this.running.size && !this.claiming.size) this.owner = owner;
   }
 
   private now = () => (this.o.now ?? Date.now)();
@@ -560,7 +566,7 @@ export class AgentRunner {
       const low = !agentLow.forceLow && planBudget?.level === "low" ? { forceLow: true, reason: `plan budget at ${Math.round((planBudget.spentEUR / planBudget.budgetEUR!) * 100)} %` } : agentLow;
       selected = run.data.modelRef ?? run.data.model;
       const engine = await this.o.engine({
-        runID, model: selected, policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
+        runID, model: selected, ...(run.data.account && { account: run.data.account }), policy, ...(project ? { project: project.data } : {}), task: run.data.instructions ?? run.name, agentID,
         ...(low.forceLow ? { forceLow: true, ...(low.reason ? { forceLowReason: low.reason } : {}) } : {}),
       });
       if (expired) return;

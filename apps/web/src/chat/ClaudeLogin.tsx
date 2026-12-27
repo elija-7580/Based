@@ -6,11 +6,11 @@
 import type { CodingClient } from "@based/brain";
 import { CodeSignIn, type CodeFlow } from "./CodeSignIn.js";
 
-type Target = CodingClient["opts"];
+type Target = CodingClient["opts"] & { account?: string };
 type Reply = { url?: string; ticket?: string; state?: string };
 
 async function request(target: Target, body: Record<string, unknown>, signal?: AbortSignal): Promise<Reply> {
-  const response = await (target.fetch ?? fetch)(target.url.replace(/\/+$/, "") + "/coding/claude/login", {
+  const response = await (target.fetch ?? fetch)(target.url.replace(/\/+$/, "") + (target.account ? "/coding/accounts/" + encodeURIComponent(target.account) + "/login" : "/coding/claude/login"), {
     method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
     headers: { Authorization: "Bearer " + target.token, "Content-Type": "application/json" },
     body: JSON.stringify(body), signal: signal ?? null,
@@ -67,5 +67,5 @@ export function ClaudeLogin({ target, local, onReady }: { target: Target; local:
     flow={() => claudeFlow(target)}
     startLabel={local ? "Sign in with Claude" : "Sign in on server"}
     intro={local ? "Sign in to your Claude subscription on this Mac." :
-      "This connects your Claude subscription to the shared Based server. Server agents can use it too."} />;
+      "Your Claude program on the server handles sign-in for your own use."} />;
 }

@@ -83,5 +83,5 @@ test("Ein angemeldeter lokaler Coding-Server übernimmt keine Läufe eines nicht
   const id = await queue(page, "none");
   await expect.poll(() => status(page, id), { timeout: 10_000 }).toBe("done");
   await page.goto("/#prefs-agent-work");
-  await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open in this browser or app.");
+  await expect(page.getByTestId("schedules-where")).toHaveText("Scheduled runs start while Based is open on this device.");
 });

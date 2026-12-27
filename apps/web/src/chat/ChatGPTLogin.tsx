@@ -8,9 +8,9 @@ import { openExternal } from "../desktop.js";
 import { copyText } from "../shell/copyText.js";
 import { CHATGPT_DEVICE_URL } from "../shell/support.js";
 
-type Target = CodingClient["opts"];
+type Target = CodingClient["opts"] & { account?: string };
 async function request(target: Target, action: "start" | "poll" | "cancel", ticket?: string, signal?: AbortSignal) {
-  const response = await (target.fetch ?? fetch)(target.url.replace(/\/+$/, "") + "/coding/chatgpt/login", {
+  const response = await (target.fetch ?? fetch)(target.url.replace(/\/+$/, "") + (target.account ? "/coding/accounts/" + encodeURIComponent(target.account) + "/login" : "/coding/chatgpt/login"), {
     method: "POST", credentials: "omit", redirect: "error", cache: "no-store",
     headers: { Authorization: "Bearer " + target.token, "Content-Type": "application/json" },
     body: JSON.stringify({ action, ticket }), signal: signal ?? null,
@@ -78,7 +78,7 @@ export function ChatGPTLogin({ target, local, onReady }: { target: Target; local
   }
   return <>
     <p className="t-desc">{code ? "Enter this one-time code only at auth.openai.com. This window updates automatically."
-      : local ? "Sign in to ChatGPT on this Mac." : "This connects your ChatGPT subscription to the shared Based server. Server agents can use it too."}</p>
+      : local ? "Sign in to ChatGPT on this Mac." : "Your ChatGPT program on the server handles sign-in for your own use."}</p>
     {code && <code className="ai-command">{code}</code>}
     <div className="ai-actions">
       {code ? <BasedButton variant="primary" label="Copy code and open OpenAI" onClick={() => {

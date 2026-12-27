@@ -59,6 +59,7 @@ import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { NativeCompose } from "../mobile/NativeCompose.js";
 import { NativeMailAccount } from "../mobile/NativeMailAccount.js";
 import { NativeSignature } from "../mobile/NativeMailSignature.js";
+import { appShellPort } from "../desktop.js";
 import { NativeSavedSearch } from "../mobile/NativeSavedSearch.js";
 import { NativeMailBlank, NativeMailbox, NativeMailList, NativeThread } from "../mobile/NativeMail.js";
 import { useWebDraft } from "../mobile/mailText.js";
@@ -176,7 +177,10 @@ export function MailScreen({ client, onNavigate, threadId, store = mailStore() }
       if ((now !== before && isText(now)) || (cursor && cursor !== id)) return;
       const el = document.getElementById(rowID(id));
       if (!el) { if (tries++ < 12 && cursor === id) requestAnimationFrame(run); return; }
-      if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
+      if (el.contains(document.activeElement)) return;
+      el.focus({ preventScroll: true });
+      // Direkt nach dem Schließen kann die Liste noch verborgen sein, dann nimmt die Zeile den Fokus nicht an.
+      if (!el.contains(document.activeElement) && tries++ < 12) requestAnimationFrame(run);
     };
     // Gleich versuchen (steht die Zeile schon da, kommt die Auffangstelle der Hülle – shell/arrowNav.ts – nicht dazwischen
     // und fokussiert eine ältere Zeile), sonst ein paar Bilder lang warten.
@@ -823,7 +827,7 @@ const ThreadList = memo(function ThreadList({ client, s, store, act, compact, ta
     ...(!desktopAlerts.supported() || desktopAlerts.blocked() ? [] : notifying ? [
       { label: "Turn off notifications", description: alertMode === "vip" ? "On for VIPs" : "On for all new mail", onSelect: () => mailAlerts.set("off") },
       alertMode === "vip" ? { label: "Notify me about all new mail", onSelect: () => mailAlerts.set("all") } : { label: "Notify me about VIPs only", onSelect: () => mailAlerts.set("vip") },
-    ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify("Notifications are blocked for Based in this browser.", "error"); }); } }]),
+    ] : [{ label: "Turn on notifications", description: "New mail while Based is in the background", onSelect: () => { mailAlerts.set("all"); void desktopAlerts.set(true).then((on) => { if (!on) store.notify(appShellPort() ? "Notifications are blocked for Based. Allow them in Settings." : "Notifications are blocked for Based in this browser.", "error"); }); } }]),
     ...(following.length ? [{ label: suggesting ? "Turn off follow-up suggestions" : "Suggest follow-ups", description: suggesting ? "On for questions without a reply" : "When no one answers a question in 3 days", onSelect: () => void store.suggestFollowUps(following.map((a) => a.id), !suggesting) }] : []),
     ...(store.canFetchImages() ? [s.imageMode === "auto"
       ? { label: "Ask before loading images", description: "Now: images load through your Based server", onSelect: () => store.setImageMode("ask") }
@@ -1068,7 +1072,8 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
   if (!id) return null;
   const subject = summary?.subject.trim() || "(no subject)";
   const at = s.threads.findIndex((t) => t.id === id);
-  const last = thread?.messages[thread.messages.length - 1];
+  const last = thread && store.answerable(thread.messages);
+  const saved = thread?.messages.filter((m) => store.canReview(m)).at(-1);
   const many = !!last && new Set([...last.to, ...last.cc, last.from].map((a) => a.address.toLowerCase()).filter((a) => !self.has(a))).size > 1;
   const draft = s.drafts[id];
   // Eine angefangene Antwort an alle braucht ihren Knopf, auch wenn die letzte Nachricht nur einen Absender hat.
@@ -1086,10 +1091,10 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
     return <>
       <NativeThread key={id} s={s} store={store} client={client} thread={thread} title={subject} frame={frame} acts={{ ...act, remind: act.remindAt }} menu={menu}
         buttons={[
-          ...(last && store.canReview(last) ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
+          ...(saved ? [{ id: "review", label: "Continue draft", primary: true as const }] : []),
           { id: "reply", label: continues("reply", "reply", "Reply"), symbol: "arrowshape.turn.up.left" }, ...(toAll ? [{ id: "replyAll", label: continues("replyAll", "reply", "Reply all"), symbol: "arrowshape.turn.up.left.2" }] : []),
           { id: "forward", label: continues("forward", "forward", "Forward"), symbol: "arrowshape.turn.up.right" },
-        ]} onButton={(b) => { if (b === "review") { if (last) store.reviewCopy(last); } else act.compose(b as ComposeMode); }} />
+        ]} onButton={(b) => { if (b === "review") { if (saved) store.reviewCopy(saved); } else act.compose(b as ComposeMode); }} />
       {canLink && client && via && thread ? <Connected key={thread.id} client={client} id={mailSourceID(thread.accountId, thread.id)} title={subject} via={via} drawn /> : null}
       {client && thread && assigning === id ? <BasedDialog open onClose={() => setAssigning(undefined)} title="Assign to agent">
         <AssignForm client={client} source={{ type: "mail", accountID: thread.accountId, id: thread.id, store }} close={() => setAssigning(undefined)} />
@@ -1146,7 +1151,7 @@ function Reader({ client, s, quiet, store, act, covered, native = false }: { /**
                 <Composer key={draft?.uid} client={client} draftKey={id} store={store} onClose={() => undefined} />
               ) : (
                 <div className="mail-reply" data-testid="mail-reply">
-                  {last && store.canReview(last) ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(last)} /> : null}
+                  {saved ? <BasedButton label="Continue draft" onClick={() => store.reviewCopy(saved)} /> : null}
                   <span data-mail-compose="reply"><BasedButton label={store.unfinished(id, "reply") ? "Continue reply" : "Reply"} keys="R" icon={<Icon name="reply" size={16} />} onClick={() => act.compose("reply")} /></span>
                   {toAll ? <span data-mail-compose="replyAll"><BasedButton label={store.unfinished(id, "replyAll") ? "Continue reply" : "Reply all"} keys="Shift+R" icon={<Icon name="replyAll" size={16} />} onClick={() => act.compose("replyAll")} /></span> : null}
                   <span data-mail-compose="forward"><BasedButton label={store.unfinished(id, "forward") ? "Continue forward" : "Forward"} variant="ghost" keys="F" icon={<Icon name="forwardMail" size={16} />} onClick={() => act.compose("forward")} /></span>

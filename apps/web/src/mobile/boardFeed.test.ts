@@ -3,7 +3,7 @@
 import { boardObjectToBlock, createBoardPage, encodeInk, MemoryPersistence, parseWBObject, WorkspaceStore, type WBObject } from "@based/core";
 import { BoardSession, boardInks, boardTaskAt, namedTheme, type BoardOp, type BoardTheme } from "@based/editor";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { BoardFeed, boardFits, BoardHand, type BoardCam, type BoardItem, type BoardPatch, type BoardStroke } from "./boardFeed.js";
+import { BoardFeed, boardFits, BoardHand, type BoardCam, type BoardDraft, type BoardItem, type BoardPatch, type BoardStroke } from "./boardFeed.js";
 
 const FILLS = { gray: "#eee", blue: "#def" }, PENS = { ink: "#111", red: "#d00" }, MARKS = { sky: "#cde", rose: "#fcd" };
 const THEME: BoardTheme = {
@@ -68,6 +68,16 @@ describe("Board für die Hülle: Stücke", () => {
     feed.start();
     expect(shell.sent.map((p) => [p.rev, p.set.length, p.first ?? false, p.more ?? false])).toEqual([[1, 400, true, true], [2, 400, false, true], [3, 200, false, false]]);
     expect(shell.items.size).toBe(1000);
+  });
+
+  it("ein abgelehntes Stück eines alten Anfangs zählt nicht noch einmal", () => {
+    const shell = new Shell(), { feed } = open(Array.from({ length: 900 }, (_, i) => note("n" + i, i * 10, 0)), shell);
+    feed.start();
+    const old = [...shell.sent];
+    expect(old.map((p) => feed.runs(p))).toEqual([true, true, true]);
+    feed.start();
+    expect(old.map((p) => feed.runs(p))).toEqual([false, false, false]);
+    expect(feed.runs(shell.sent.at(-1)!)).toBe(true);
   });
 
   it("eine Änderung schickt nur dieses Objekt; Verschobenes kommt ohne seine Schritte, seine Verbindung mit", () => {
@@ -169,6 +179,17 @@ describe("Board für die Hülle: Finger", () => {
     expect(session.get(one)).toMatchObject({ kind: "ink" });
   });
 
+  it("ein nachgereichter Strich beendet keine Präsentation: Er wartet und kommt danach (Astra Pro P7-014)", () => {
+    const { hand, ctl, session } = open([made({ id: "f", kind: "frame", w: 900, h: 600 }), made({ id: "g", kind: "frame", z: "a1", x: 1000, w: 900, h: 600 })]), one = id();
+    ctl.present(1);
+    expect(hand.stroke(line(one))).toBeNull();
+    expect(ctl.presenting).toBe(1);
+    expect(session.get(one)).toBeUndefined();
+    ctl.present(undefined);
+    expect(hand.stroke(line(one))).toBe(true);
+    expect(session.get(one)).toMatchObject({ kind: "ink" });
+  });
+
   it("ein nur lesbares Board nimmt keinen Strich an und sagt es", () => {
     const { hand, session } = open();
     session.setLocked(true);
@@ -218,6 +239,107 @@ describe("Board für die Hülle: Finger", () => {
     expect(session.get(one)).toBeDefined();
     hand.touch("up", [30, 60], CAM, false);
     expect(session.get(one)).toBeUndefined();
+  });
+
+  it("VoiceOver wählt genau das genannte Objekt, auch unter einem anderen", () => {
+    const { hand, ctl } = open([note("low", 100, 100, "a0"), note("top", 100, 100, "a1")]);
+    expect(hand.tap(150, 140, CAM, false)).toBe("chosen");
+    expect([...ctl.selection]).toEqual(["top"]);
+    expect(hand.pick("low")).toBe("chosen");
+    expect([...ctl.selection]).toEqual(["low"]);
+    expect(hand.pick("gone")).toBe("empty");
+    expect([...ctl.selection]).toEqual(["low"]);
+  });
+
+  it("getippter Text überlebt, dass sein Feld ohne ihn zugeht", () => {
+    const { hand, ctl, session } = open([note("a", 100, 100), note("b", 300, 100, "a1"), made({ id: "f", kind: "frame", z: "Zz", w: 900, h: 600 })]);
+    ctl.startEdit("a");
+    hand.type("Half a thought", 40);
+    ctl.present(0);
+    expect(session.get("a")).toMatchObject({ text: "Half a thought" });
+    ctl.present(undefined);
+    // Eine Sperre nimmt gerade nichts an: Er kommt nach, wenn sie fällt.
+    ctl.startEdit("b");
+    hand.type("Later", 40);
+    session.setLocked(true);
+    expect(ctl.editing).toBeUndefined();
+    expect(session.get("b")!.kind === "note" && session.get("b")).not.toHaveProperty("text", "Later");
+    session.setLocked(false);
+    expect(session.get("b")).toMatchObject({ text: "Later" });
+    expect(ctl.editing).toBeUndefined();
+    // Ist das Objekt weg, bleibt es weg.
+    ctl.startEdit("a");
+    hand.type("Too late", 40);
+    session.remove(["a"]);
+    expect(session.get("a")).toBeUndefined();
+  });
+
+  it("ein gesperrt verlassenes Board gibt den Text beim nächsten Öffnen zurück (Astra Pro P7-002)", () => {
+    const { store, page, session, hand, ctl } = open([note("a", 100, 100, "a0", { text: "Old" }), note("b", 300, 100, "a1", { text: "Mine" })]);
+    let kept: BoardDraft[] = [];
+    // Wie im Speicher des Geräts: Nichts darin ist noch dasselbe Objekt.
+    const drafts = { read: () => JSON.parse(JSON.stringify(kept)) as BoardDraft[], write: (d: BoardDraft[]) => { kept = d; } };
+    const again = (locked: boolean) => { const s = new BoardSession(store, page); s.setLocked(locked); const h = new BoardHand(s, { drafts, taskAt: boardTaskAt, onOpenPage: () => undefined, onOpenFile: () => undefined }); stop.push(() => { h.ctl.destroy(); s.destroy(); }); return { s, h }; };
+    const first = again(false);
+    first.h.ctl.startEdit("a");
+    first.h.type("Draft 17", 40);
+    first.s.setLocked(true);
+    first.h.leave();
+    expect(kept.map((d) => d.text)).toEqual(["Draft 17"]);
+    // Noch gesperrt: Er wartet weiter.
+    again(true).h.leave();
+    expect(kept).toHaveLength(1);
+    const { s } = again(false);
+    expect(s.get("a")).toMatchObject({ text: "Draft 17" });
+    expect(kept).toEqual([]);
+    // Schrieb dort inzwischen jemand anderes, bleibt beides.
+    const third = again(false);
+    third.h.ctl.startEdit("b");
+    third.h.type("Mine and more", 40);
+    third.s.setLocked(true);
+    third.h.leave();
+    ctl.startEdit("b");
+    hand.write("Theirs", 40);
+    const last = again(false).s;
+    expect(last.get("b")).toMatchObject({ text: "Theirs" });
+    expect(last.objects.filter((o) => o.kind === "text")).toMatchObject([{ text: "Mine and more" }]);
+    expect(session.objects).toHaveLength(3);
+  });
+
+  it("was nach „Done“ noch getippt wurde, kommt nach, auch neben einem offenen Feld (Astra Pro P7-003)", () => {
+    const { hand, ctl, session } = open([note("a", 100, 100), note("b", 300, 100, "a1")]);
+    ctl.startEdit("a");
+    const a = ctl.editing!;
+    hand.write("A", 40);
+    ctl.startEdit("b");
+    hand.type("Other", 40);
+    const b = ctl.editing;
+    hand.rest(a, "AB", 40);
+    expect(session.get("a")).toMatchObject({ text: "AB" });
+    expect(ctl.editing).toBe(b);
+    hand.leave();
+    expect(session.get("b")).toMatchObject({ text: "Other" });
+    // Dasselbe noch einmal ist nichts Neues.
+    ctl.undo();
+    ctl.undo();
+    hand.rest(a, "AB ", 40);
+    expect(session.get("a")).not.toHaveProperty("text", "AB");
+    // Gesperrt wartet es; ein neuer Text entsteht nur einmal.
+    ctl.startText({ x: 0, y: 500 });
+    const c = ctl.editing!;
+    hand.write("New", 24);
+    session.setLocked(true);
+    hand.rest(c, "New words", 24);
+    session.setLocked(false);
+    expect(session.objects.filter((o) => o.kind === "text")).toMatchObject([{ text: "New words" }]);
+  });
+
+  it("gesperrt liegt wieder die Auswahl in der Hand: Eine Leiste, um sie zu wechseln, gibt es dann nicht", () => {
+    const { hand, ctl, session } = open([note("a", 100, 100)]);
+    ctl.setTool("lasso");
+    session.setLocked(true);
+    expect(ctl.tool).toBe("select");
+    expect(hand.tap(150, 140, CAM, false)).toBe("chosen");
   });
 
   it("eine Seite als kleine Karte öffnet sich mit dem zweiten Tipp", () => {

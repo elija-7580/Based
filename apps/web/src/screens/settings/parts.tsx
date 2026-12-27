@@ -16,7 +16,7 @@ export function Group({ children }: { children: ReactNode }) {
   return <VStack gap={0} className="settings-group">{children}</VStack>;
 }
 
-export interface SettingsLink { id: string; label: string; hint?: ReactNode; icon?: IconName; value?: ReactNode; onOpen: () => void }
+export interface SettingsLink { id: string; label: string; hint?: ReactNode; icon?: IconName; /** Ein eigenes Zeichen statt `icon` (Logo eines Anbieters). */ sign?: ReactNode; value?: ReactNode; onOpen: () => void }
 
 /** Wegzeilen: führen auf eine andere Seite der Einstellungen. Rechts der Stand (falls es einen gibt) und ein Pfeil. */
 export function LinkRows({ label, links }: { label: string; links: readonly SettingsLink[] }) {
@@ -24,7 +24,7 @@ export function LinkRows({ label, links }: { label: string; links: readonly Sett
     <List aria-label={label} className="settings-links">
       {links.map((l) => (
         <ListItem key={l.id} data-testid={"settings-open-" + l.id} onClick={l.onOpen}
-          {...(l.icon ? { startContent: <span className="settings-nav-icon" aria-hidden><Icon name={l.icon} size={16} /></span> } : {})}
+          {...(l.sign || l.icon ? { startContent: <span className="settings-nav-icon" aria-hidden>{l.sign ?? <Icon name={l.icon!} size={16} />}</span> } : {})}
           label={<Text type="label" weight="semibold">{l.label}</Text>}
           description={l.hint}
           endContent={<HStack gap={2} vAlign="center">

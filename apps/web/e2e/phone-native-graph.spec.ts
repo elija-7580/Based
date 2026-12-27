@@ -11,7 +11,7 @@ test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "E
 
 interface Choice { id: string; label: string; on?: boolean; choices?: Choice[] }
 interface Model {
-  visit: number; title: string; detail?: string; tabs?: Choice[]; tab?: string; views: Choice[]; tools: Choice[]; waits?: string; hint?: string; around?: { text: string; button: string };
+  visit: number; title: string; detail?: string; tabs?: Choice[]; tab?: string; views: Choice[]; tools: Choice[]; waits?: string; hint?: string; around?: { id: string; text: string; button: string };
   selected?: { id: string; title: string; detail: string; facts: string; links: Row[]; more?: string; buttons: { id: string; label: string; primary?: true; disabled?: true }[] };
   search?: { words: string; text: string; rows: Row[]; marks: { rev: number; at: number[] } }; fit: number; focus?: { id: string; rev: number }; empty?: { title: string; text: string; button?: string };
 }
@@ -136,7 +136,7 @@ test("Umgebung einer Seite, Filter und der Weg zurück zu allem", async ({ page 
   const { root, one, two, alone } = await trip(page);
   const all = (await net(page)).ids.length;
   await act(page, "graph", "action", one, "around");
-  await expect.poll(async () => (await model(page)).around).toEqual({ text: "Around “Packing list”", button: "Show whole graph" });
+  await expect.poll(async () => (await model(page)).around).toEqual({ id: one, text: "Around “Packing list”", button: "Show whole graph" });
   await expect.poll(async () => [...(await net(page)).ids].sort()).toEqual([root, one].sort());
   const depth = (await model(page)).tools.find((t) => t.id === "depth")!;
   expect(depth.choices!.map((c) => c.label)).toEqual(["1 step", "2 steps", "3 steps"]);

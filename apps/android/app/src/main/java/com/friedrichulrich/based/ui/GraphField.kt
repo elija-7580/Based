@@ -118,6 +118,8 @@ internal class GraphField(
     private var touched = false
     private var way: Job? = null
     private var flies = false
+    /** The page it flies to, and how close. */
+    private var aim: Pair<String, Float>? = null
     private var rolls = false
     /** The card came while the graph was on its way: look again at the end. */
     private var looksAgain = false
@@ -135,10 +137,12 @@ internal class GraphField(
         if (ink !== this.ink) { this.ink = ink; plain = ink.font(false); strong = ink.font(true); look++ }
         val uncovers = covered != this.covered
         this.covered = covered
+        // Less room for all of it: then it has to become smaller than before.
+        if (uncovers && net != null && width > 0) least = min(least, all().k * 0.7f)
         // Arranged anew, nothing lies where a finger put it.
         val again = model.fit > fitted && moved.isNotEmpty()
         if (again) moved.clear()
-        if (again || next !== base && next !== waiting) { if (touched || rolls) waiting = next else take(next) }
+        if (again || next !== base && next !== waiting) { if (touched || rolls) waiting = next else take(next) } else if (next === base) waiting = null
         if (model.fit > fitted) { fitted = model.fit; whole() }
         if (asked != this.asked) { this.asked = asked; whole() }
         model.focus?.let { if (it.rev > beat) { beat = it.rev; goal = it.id } }
@@ -154,7 +158,18 @@ internal class GraphField(
         look++
         measure()
         if (width <= 0) return
-        if (fits || first) move(all())
+        if (fits || first) { move(all()); return }
+        // On its way to a page that lies somewhere else now.
+        val to = aim?.takeIf { flies } ?: return
+        center(to.first, to.second)
+    }
+
+    /** True when the net holds the page. It goes to the middle of what the card leaves free. */
+    private fun center(id: String, k: Float): Boolean {
+        val net = net ?: return false
+        val node = net.places[id] ?: return false
+        move(GraphView.at(k, net.x[node], net.y[node], width / 2, max(60f, (height - covered) / 2)), id)
+        return true
     }
 
     /** What a finger moved stays there, as long as the workspace has its page where it was. */
@@ -176,14 +191,11 @@ internal class GraphField(
 
     /** True when a page moves to the middle. */
     private fun reach(): Boolean {
-        val net = net ?: return false
-        val node = net.places[goal ?: return false] ?: return false
-        if (width <= 0) return false
+        val to = goal ?: return false
+        if (width <= 0 || net?.places?.containsKey(to) != true) return false
         goal = null
         fits = false
-        // The middle of what the card leaves free.
-        move(GraphView.at(max(view.k, 1.1f), net.x[node], net.y[node], width / 2, max(60f, (height - covered) / 2)))
-        return true
+        return center(to, max(view.k, 1.1f))
     }
 
     /** The card must not lie on the page it speaks about. */
@@ -231,21 +243,24 @@ internal class GraphField(
         way?.cancel()
         way = null
         flies = false
+        aim = null
         rolls = false
     }
 
     // On its way
 
-    private fun move(to: GraphView) {
+    private fun move(to: GraphView, page: String? = null) {
         halt()
         looksAgain = false
         if (shown == null) { jump(to); return }
         val from = view
         moves = true
         flies = true
+        aim = page?.let { it to to.k }
         way = scope.launch {
             animate(0f, 1f, animationSpec = tween(380, easing = Slows)) { part, _ -> jump(from.toward(to, part, width / 2, height / 2)) }
             flies = false
+            aim = null
             moves = false
             jump(to)
             if (looksAgain) { looksAgain = false; keep() }
@@ -267,6 +282,7 @@ internal class GraphField(
         halt()
         fits = false
         goal = null
+        last = null
         looksAgain = false
         moves = true
     }
@@ -309,28 +325,31 @@ internal class GraphField(
         pulled = -1
         if (flies || rolls) return
         moves = false
-        // It may hold the page that was asked for in the meantime.
-        waiting?.let { take(it); reach() }
+        // It may hold the page that was asked for or chosen in the meantime.
+        waiting?.let { take(it); if (!reach()) keep() }
         sync()
     }
 
-    /** The page at a point, or -1. */
-    private fun page(at: Offset): Int {
-        val net = net ?: return -1
-        val tags = if (shown?.shot?.net === net) names.map { it.tag.node to box(it, net) } else emptyList()
-        return graphHit(net, view, tags, at.x / density, at.y / density)
+    /** The page at a point, or nothing. It is looked for in the picture: a new net counts only once it can be seen.
+     *  `seen`: how the graph stood when the finger aimed. */
+    fun hit(at: Offset, seen: GraphView = view): String {
+        val net = shown?.shot?.net ?: net ?: return ""
+        val tags = if (shown == null) emptyList() else names.map { it.tag.node to box(it, net, seen) }
+        return net.ids.getOrNull(graphHit(net, seen, tags, at.x / density, at.y / density)) ?: ""
     }
-
-    /** The page under a finger, before a net that waited takes the place of the one that was touched. */
-    fun hit(at: Offset): String = net?.ids?.getOrNull(page(at)) ?: ""
 
     fun tap(id: String, at: Offset, time: Long) {
         val old = last
         last = null
         val near = old != null && (old.at - at).getDistance() < 30 * density
-        // The first tap may have moved the page out from under the finger. Where nothing moved, another page under it is another tap.
-        val same = old != null && (id.isEmpty() || id == old.id || view != old.view)
-        if (old != null && near && same && old.id.isNotEmpty() && time - old.time < 450) { choose(old.id); return }
+        // The first tap may have moved the page out from under the finger, so the second one counts where the page stood then. If
+        // another one stood there, that one is meant.
+        if (old != null && near && old.id.isNotEmpty() && time - old.time < 450) {
+            val meant = hit(at, old.view).ifEmpty { old.id }
+            if (meant != old.id) last = Tap(meant, at, time, view)
+            choose(meant)
+            return
+        }
         // Twice on a page opens it, twice beside one comes closer.
         if (id.isEmpty() && old != null && near && time - old.time < 300) { zoom(2.2f, at); return }
         last = Tap(id, at, time, view)
@@ -347,6 +366,7 @@ internal class GraphField(
         if (net == null) return
         fits = false
         goal = null
+        last = null
         val x = at.x / density
         val y = at.y / density
         move(GraphView.at((view.k * by).coerceIn(min(least, view.k), 5f), view.sourceX(x), view.sourceY(y), x, y))
@@ -355,7 +375,7 @@ internal class GraphField(
     /** A page held: its menu opens. True when there is one. */
     fun lift(at: Offset): Boolean {
         val net = net ?: return false
-        pulled = page(at)
+        pulled = net.places[hit(at)] ?: -1
         if (pulled < 0) return false
         halt()
         feel(Haptics.Kind.Medium)
@@ -406,9 +426,10 @@ internal class GraphField(
         if (width <= 0 || painting || !needs(net)) return
         painting = true
         val area = area()
-        // On the way a little coarser: that is not seen, and the next picture comes sooner.
+        // On the way a little coarser: that is not seen, and the next picture comes sooner. What was found in another net says
+        // nothing about this one: nothing steps back until both fit.
         val shot = GraphShot(net, view, area, if (moves) null else GraphBox(0f, 0f, width, height), if (moves) min(2f, fine(area)) else fine(area), look,
-            pickedID?.let { net.places[it] }, marks?.let { if (it.rev == net.rev) it.at else emptyList() }, ink)
+            pickedID?.let { net.places[it] }, marks?.takeIf { it.rev == net.rev }?.at, ink)
         val free = spare
         spare = null
         scope.launch {
@@ -469,7 +490,7 @@ internal class GraphField(
         }
     }
 
-    private fun box(name: Name, net: GraphNet): GraphBox {
+    private fun box(name: Name, net: GraphNet, view: GraphView = this.view): GraphBox {
         val tag = name.tag
         // On whole pixels, or the letters blur.
         val left = ((view.placeX(net.x[tag.node]) + tag.dx - tag.width / 2) * density).roundToInt() / density

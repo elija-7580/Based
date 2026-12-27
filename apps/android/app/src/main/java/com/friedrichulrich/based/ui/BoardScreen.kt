@@ -79,6 +79,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.zIndex
 import com.friedrichulrich.based.BoardDoc
+import com.friedrichulrich.based.BoardOutbox
 import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.MainActivity
 import com.friedrichulrich.based.Part
@@ -93,6 +94,7 @@ import java.io.File
 import java.io.InputStream
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -110,43 +112,47 @@ private val BoardCard = RoundedCornerShape(20.dp)
 @Composable
 fun BoardScreen(shell: Shell, page: String) {
     val store = shell.store
-    val doc = remember(page) { store.board(page) }
+    val doc = remember(page) { store.board(page).also { it.waitsIn(BoardOutbox.of(shell.context)) } }
     val room = LocalRoom.current
     val model = doc.model
     Column(Modifier.fillMaxSize().background(palette.ground).padding(top = room.top).semantics { testTag = "screen-board" }) {
         if (model == null) Box(Modifier.fillMaxSize(), Alignment.Center) { Ring() } else {
-            BoardHead(store, model)
+            BoardHead(store, doc, model)
             BoardBody(shell, doc, model, room.bottom)
         }
     }
 }
 
+/** Only to this board: if another one lies there by now, nothing happens. */
+private fun Store.tell(doc: BoardDoc, name: String, vararg values: Any?) = act(Part.board, name, *values, seat = doc.id)
+
 // Head
 
 @Composable
-private fun BoardHead(store: Store, model: BoardModel) {
+private fun BoardHead(store: Store, doc: BoardDoc, model: BoardModel) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 4.dp).heightIn(min = Key), verticalAlignment = Alignment.CenterVertically) {
         val slide = model.present
         if (slide != null) {
             Words("${slide.at} of ${slide.of}", Modifier.padding(start = 4.dp), Type.body.semi().digits(), lines = 1)
             Words(slide.title, Modifier.weight(1f).padding(horizontal = 8.dp), color = palette.quiet, lines = 1)
-            BoardSign(store, "xmark", "Stop presenting", "present-end") { store.act(Part.board, "present", false) }
+            BoardSign(store, "xmark", "Stop presenting", "present-end") { store.tell(doc, "present", false) }
             return@Row
         }
         if (model.readOnly == true) Words("View only", Modifier.padding(start = 4.dp), Type.sub, palette.quiet) else {
-            BoardSign(store, "arrow.uturn.left", "Undo", "undo", model.undo == true) { store.act(Part.board, "undo") }
-            BoardSign(store, "arrow.uturn.right", "Redo", "redo", model.redo == true) { store.act(Part.board, "redo") }
+            BoardSign(store, "arrow.uturn.left", "Undo", "undo", model.undo == true) { store.tell(doc, "undo") }
+            BoardSign(store, "arrow.uturn.right", "Redo", "redo", model.redo == true) { store.tell(doc, "redo") }
         }
         Fill()
-        val fits = model.count > 0
-        Box(Modifier.heightIn(min = Key).clip(CircleShape).clickable(fits, "Show the whole board", Role.Button) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.board, "fit") }.semantics { contentDescription = "Show the whole board"; testTag = "board-fit" }, Alignment.Center) {
+        // While someone writes the board stays with the text.
+        val fits = model.count > 0 && model.edit == null
+        Box(Modifier.heightIn(min = Key).clip(CircleShape).clickable(fits, "Show the whole board", Role.Button) { store.haptics.play(Haptics.Kind.Selection); store.tell(doc, "fit") }.semantics { contentDescription = "Show the whole board"; testTag = "board-fit" }, Alignment.Center) {
             Box(Modifier.heightIn(min = 36.dp).background(palette.raised.copy(alpha = if (fits) 1f else 0.4f), CircleShape).padding(horizontal = 14.dp), Alignment.Center) {
                 Words("Fit", style = Type.sub.semi(), color = palette.text.copy(alpha = if (fits) 1f else 0.4f), lines = 1)
             }
         }
-        if (fits) MenuBox({ listOfNotNull(
-            Entry("Select all", "checkmark") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.board, "all") },
-            if (model.slides != null) Entry("Present frames", "rectangle.on.rectangle") { store.haptics.play(Haptics.Kind.Soft); store.act(Part.board, "present", true) } else null,
+        if (model.count > 0) MenuBox({ listOfNotNull(
+            Entry("Select all", "checkmark") { store.haptics.play(Haptics.Kind.Soft); store.tell(doc, "all") },
+            if (model.slides != null) Entry("Present frames", "rectangle.on.rectangle") { store.haptics.play(Haptics.Kind.Soft); store.tell(doc, "present", true) } else null,
         ) }) { open -> SignButton("ellipsis", "Board options", Modifier.size(Key).semantics { testTag = "board-more" }, act = open) }
     }
 }
@@ -167,9 +173,9 @@ private fun BoardBody(shell: Shell, doc: BoardDoc, model: BoardModel, below: Dp)
     var foot by remember { mutableIntStateOf(0) }
     val high = with(density) { foot.toDp() }
     val covered = below + if (foot > 0) high + 12.dp else 0.dp
-    val field = remember(doc, density.density, ground) { BoardField(shell.context, store, doc, scope, density.density, ground) }
+    val field = remember(doc, density.density) { BoardField(shell.context, store, doc, scope, density.density, ground) }
     DisposableEffect(field) { onDispose { field.close() } }
-    SideEffect { field.show(model, covered.value.toDouble()) }
+    SideEffect { field.ground = ground; field.show(model, covered.value.toDouble()) }
     val adding = remember(doc) { BoardFiles(shell, doc.id, scope) }
 
     Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true }) {
@@ -208,7 +214,7 @@ private fun BoardBody(shell: Shell, doc: BoardDoc, model: BoardModel, below: Dp)
             if (model.present == null && model.edit == null) {
                 model.pen?.let { BoardPens(store, doc, it) }
                 model.chosen?.let { BoardChosen(store, doc, it) }
-                model.tools?.let { BoardTools(store, it, model, adding) }
+                model.tools?.let { BoardTools(store, doc, it, model, adding) }
             }
         }
     }
@@ -232,6 +238,9 @@ private fun BoxScope.BoardBar(store: Store, field: BoardField, edit: BoardModel.
     // The back gesture puts the keyboard away, and with it the writing.
     var typed by remember(field) { mutableStateOf(false) }
     LaunchedEffect(keys > 0.dp) { if (keys > 0.dp) typed = true else if (typed) { typed = false; field.hand(false) } }
+    // Once it has come to rest, and with this bar above it.
+    val covers = maxOf(keys, below) + 4.dp + Key + 8.dp
+    LaunchedEffect(field, covers) { delay(60); field.typing(covers.value.toDouble()) }
     Row(Modifier.align(Alignment.BottomEnd).padding(horizontal = 12.dp).padding(bottom = maxOf(keys, below) + 4.dp).floats().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (edit.next == true) TextButton("Next note", Modifier.heightIn(min = Key).semantics { testTag = "board-next" }) { store.haptics.play(Haptics.Kind.Soft); field.hand(true) }
         TextButton("Done", Modifier.heightIn(min = Key).semantics { testTag = "board-done" }, palette.accent, Type.body.semi()) { store.haptics.play(Haptics.Kind.Soft); field.hand(false) }
@@ -267,14 +276,14 @@ private fun BoardKey(store: Store, label: String, id: String, on: Boolean, state
 }
 
 @Composable
-private fun BoardTools(store: Store, tools: List<BoardModel.Tool>, model: BoardModel, adding: BoardFiles) {
+private fun BoardTools(store: Store, doc: BoardDoc, tools: List<BoardModel.Tool>, model: BoardModel, adding: BoardFiles) {
     val photos = rememberLauncherForActivityResult(PickMultipleVisualMedia(10)) { adding.add(it) }
     val files = rememberLauncherForActivityResult(GetMultipleContents()) { adding.add(it) }
     BoardPlate(Modifier.semantics { testTag = "board-tools" }) {
         BoardShelf {
             for (tool in tools) key(tool.id) {
                 if (tool.group == true) BoardLine()
-                BoardKey(store, tool.label, "tool-" + tool.id, tool.id == model.tool, act = { store.act(Part.board, "tool", tool.id) }) { SignView(tool.symbol, size = 23.dp) }
+                BoardKey(store, tool.label, "tool-" + tool.id, tool.id == model.tool, act = { store.tell(doc, "tool", tool.id) }) { SignView(tool.symbol, size = 23.dp) }
             }
             val adds = model.adds.orEmpty()
             if (adds.isNotEmpty()) BoardLine()
@@ -283,7 +292,7 @@ private fun BoardTools(store: Store, tools: List<BoardModel.Tool>, model: BoardM
                     Entry("Photos", "photo") { adding.fault = null; runCatching { photos.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly)) }.onFailure { adding.say("No app can choose photos.") } },
                     Entry("Files", "folder") { adding.fault = null; runCatching { files.launch("*/*") }.onFailure { adding.say("No app can choose files.") } },
                 ) }) { open -> SignButton(add.symbol, add.label, Modifier.size(Key).semantics { testTag = "board-add-file" }, act = open) }
-                else BoardSign(store, add.symbol, add.label, "add-" + add.id) { store.act(Part.board, add.id) }
+                else BoardSign(store, add.symbol, add.label, "add-" + add.id) { store.tell(doc, add.id) }
             }
         }
     }
@@ -306,22 +315,22 @@ private fun BoardSwatch(store: Store, doc: BoardDoc, choice: BoardModel.Ink, id:
 private fun BoardPens(store: Store, doc: BoardDoc, pen: BoardModel.Pen) {
     BoardPlate(Modifier.semantics { testTag = "board-pens" }) {
         BoardShelf {
-            for (color in pen.colors) key("ink-" + color.id) { BoardSwatch(store, doc, color, "ink-" + color.id) { store.act(Part.board, "ink", mapOf("color" to color.id)) } }
+            for (color in pen.colors) key("ink-" + color.id) { BoardSwatch(store, doc, color, "ink-" + color.id) { store.tell(doc, "ink", mapOf("color" to color.id)) } }
             BoardLine()
             for (width in pen.widths) key("width-${width.id}") {
-                BoardKey(store, width.label, "width-${width.id}", width.id == pen.width, act = { store.act(Part.board, "ink", mapOf("width" to width.id)) }) {
+                BoardKey(store, width.label, "width-${width.id}", width.id == pen.width, act = { store.tell(doc, "ink", mapOf("width" to width.id)) }) {
                     Box(Modifier.size(22.dp, width.size.coerceIn(2.0, 20.0).dp).background(inkOf(doc, pen.ink), CircleShape))
                 }
             }
             BoardLine()
             // A pen kept for later. Tapped while it is in use, it is forgotten.
             for (kept in pen.saved) key("saved-${kept.id}") {
-                BoardKey(store, kept.label, "saved-${kept.id}", kept.on == true, if (kept.on == true) "In use. Tap to remove this pen" else null, act = { store.act(Part.board, "saved", kept.id) }) {
+                BoardKey(store, kept.label, "saved-${kept.id}", kept.on == true, if (kept.on == true) "In use. Tap to remove this pen" else null, act = { store.tell(doc, "saved", kept.id, kept.on == true) }) {
                     SignView(if (kept.marker == true) "highlighter" else "pencil.tip", size = 22.dp, color = inkOf(doc, kept.ink))
                 }
             }
-            if (pen.saves == true) BoardSign(store, "plus", "Remember this pen", "save") { store.act(Part.board, "save") }
-            pen.snap?.let { on -> BoardKey(store, "Hold for a clean shape", "snap", on, if (on) "On" else "Off", act = { store.act(Part.board, "snap") }) { SignView("square.on.circle", size = 23.dp) } }
+            if (pen.saves == true) BoardSign(store, "plus", "Remember this pen", "save") { store.tell(doc, "save") }
+            pen.snap?.let { on -> BoardKey(store, "Hold for a clean shape", "snap", on, if (on) "On" else "Off", act = { store.tell(doc, "snap") }) { SignView("square.on.circle", size = 23.dp) } }
         }
     }
 }
@@ -337,25 +346,27 @@ private fun BoardChosen(store: Store, doc: BoardDoc, chosen: BoardModel.Chosen) 
         Column(Modifier.padding(vertical = 4.dp)) {
             Row(Modifier.padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Words(chosen.title, Modifier.weight(1f).padding(end = 8.dp), Type.sub.semi(), lines = 1)
-                for (action in quick) BoardSign(store, action.symbol ?: "ellipsis", action.label, "do-" + action.id) { store.act(Part.board, "action", action.id) }
-                if (chosen.actions.size > quick.size) MenuBox({ chosen.actions.map { boardEntry(store, it) } }) { open ->
+                for (action in quick) BoardSign(store, action.symbol ?: "ellipsis", action.label, "do-" + action.id) { store.tell(doc, "action", action.id, "", chosen.key) }
+                // The rest: what stands there itself is not said twice.
+                if (chosen.actions.size > quick.size) MenuBox({ (chosen.actions - quick.toSet()).map { boardEntry(store, doc, it, chosen.key) } }) { open ->
                     SignButton("ellipsis", "More for the selection", Modifier.size(Key).semantics { testTag = "board-actions" }, act = open)
                 }
-                BoardSign(store, "xmark", "Clear selection", "clear") { store.act(Part.board, "clear") }
+                BoardSign(store, "xmark", "Clear selection", "clear") { store.tell(doc, "clear", chosen.key) }
             }
             for (row in chosen.rows) key(row.id) {
                 BoardShelf(16.dp) {
                     Words(row.label, Modifier.padding(end = 8.dp), Type.foot, palette.quiet, 1)
-                    for (color in row.colors) key(color.id) { BoardSwatch(store, doc, color, row.id + "-" + color.id) { store.act(Part.board, "color", row.id, color.id) } }
+                    for (color in row.colors) key(color.id) { BoardSwatch(store, doc, color, row.id + "-" + color.id) { store.tell(doc, "color", row.id, color.id, chosen.key) } }
                 }
             }
         }
     }
 }
 
-private fun boardEntry(store: Store, action: RowAction): Entry = Entry(action.label, action.symbol ?: "ellipsis", danger = action.danger == true, choices = action.choices?.map { choice ->
-    Entry(choice.label, choice.symbol, on = choice.on) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.board, "action", action.id, choice.id) }
-}) { store.haptics.play(if (action.danger == true) Haptics.Kind.Light else Haptics.Kind.Soft); store.act(Part.board, "action", action.id) }
+/** `key` says for which selection it was drawn: by the time a tap arrives there may be another one. */
+private fun boardEntry(store: Store, doc: BoardDoc, action: RowAction, key: Int): Entry = Entry(action.label, action.symbol ?: "ellipsis", danger = action.danger == true, choices = action.choices?.map { choice ->
+    Entry(choice.label, choice.symbol, on = choice.on) { store.haptics.play(Haptics.Kind.Selection); store.tell(doc, "action", action.id, choice.id, key) }
+}) { store.haptics.play(if (action.danger == true) Haptics.Kind.Light else Haptics.Kind.Soft); store.tell(doc, "action", action.id, "", key) }
 
 // Files
 
@@ -389,7 +400,7 @@ private class BoardFiles(private val shell: Shell, private val page: String, pri
         try {
             val (given, size) = withContext(Dispatchers.IO) { boardFacts(context, uri) }
             name = given
-            if (size > BOARD_MOST) throw BoardFault(unread(name))
+            if (size > BOARD_MOST) throw BoardFault(large(name))
             val type = withContext(Dispatchers.IO) { context.contentResolver.getType(uri) } ?: "application/octet-stream"
             // The web view can't show the photos of an iPhone or of some cameras (HEIC).
             val plain = type == "image/heic" || type == "image/heif"
@@ -432,12 +443,14 @@ private class BoardFiles(private val shell: Shell, private val page: String, pri
     }
 
     private suspend fun tell(name: String, type: String, size: Long, at: Long, data: String) {
-        val said = shell.store.ask(Part.board, "take", name, type, size, at, data, page) as? JsonObject ?: throw BoardFault("“$name” couldn’t be added. Try again.")
+        val said = shell.store.ask(Part.board, "take", name, type, size, at, data, page, seat = page) as? JsonObject ?: throw BoardFault("“$name” couldn’t be added. Try again.")
         said["say"].text?.let { throw BoardFault(it) }
     }
 }
 
-private fun unread(name: String) = "“$name” couldn’t be read, or it is larger than 100 MB."
+private fun unread(name: String) = "“$name” couldn’t be read."
+/** In the words of the workspace, which would refuse it anyway. */
+private fun large(name: String) = "“$name” is larger than 100 MB. Files of that size can’t be stored."
 
 /** Not every app says how large its file is. */
 private fun boardCopy(from: InputStream, to: java.io.OutputStream, name: String) {
@@ -447,7 +460,7 @@ private fun boardCopy(from: InputStream, to: java.io.OutputStream, name: String)
         val count = from.read(piece)
         if (count < 0) return
         all += count
-        if (all > BOARD_MOST) throw BoardFault(unread(name))
+        if (all > BOARD_MOST) throw BoardFault(large(name))
         to.write(piece, 0, count)
     }
 }

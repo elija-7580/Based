@@ -360,6 +360,7 @@ export class MailStore {
   private keepTimer: ReturnType<typeof setTimeout> | undefined;
   private keeping: Promise<void> = Promise.resolve();
   private readonly keepNow = () => { void this.flushDrafts(); };
+  private readonly keepHidden = () => { if (globalThis.document.hidden) this.keepNow(); };
 
   private keepSoon() {
     if (!this.keptFor) return;
@@ -501,6 +502,8 @@ export class MailStore {
     this.kept = { drafts: stored, composing: kept[NEW_DRAFT]?.open ? NEW_DRAFT : undefined, orders: Object.fromEntries(Object.entries(kept).map(([key, k]) => [key, k.order])) };
     this.set({ drafts, composing: this.state.composing ?? this.kept.composing });
     globalThis.addEventListener?.("pagehide", this.keepNow);
+    // Am Telefon kommt vor dem Beenden kein `pagehide`: Die App geht in den Hintergrund und wird dort irgendwann beendet.
+    globalThis.document?.addEventListener("visibilitychange", this.keepHidden);
   }
 
   // MARK: Server finden
@@ -814,7 +817,7 @@ export class MailStore {
     if (!this.api || !id || this.state.openLoading) return;
     const run = this.openRun;
     try {
-      const thread = await this.api.thread(id);
+      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
       if (run === this.openRun && this.state.openId === id) { this.openRaw = thread; this.set({ open: this.withOverlay(thread) }); }
     } catch { /* die offene Unterhaltung bleibt, wie sie ist */ }
   }
@@ -957,6 +960,12 @@ export class MailStore {
   // MARK: Unterhaltung
 
   /** Unterhaltung öffnen; sie gilt damit als gelesen. */
+  /** Liegt die Liste gerade im Ordner Drafts? Dann gehören die Entwürfe zur geöffneten Unterhaltung. */
+  private inDrafts(): boolean {
+    const { view, accountId } = this.state.selection;
+    return view === "drafts" || this.state.folders.some((f) => f.role === "drafts" && f.path === view && f.accountId === accountId);
+  }
+
   async open(id: string): Promise<void> {
     if (!this.api) return;
     const run = ++this.openRun;
@@ -967,9 +976,9 @@ export class MailStore {
     // Eine unberührte Antwort von vorhin zielt auf die damals letzte Nachricht: nicht wieder zeigen, „Reply“ beginnt neu.
     const stale = !keep && !sendingAt(this.state, id) && this.state.drafts[id] && !draftHasText(this.state.drafts[id]);
     const drafts = stale ? this.dropDraft(id) : this.state.drafts;
-    this.set({ openId: id, cursor: id, preview: undefined, open: keep, openLoading: !keep, openError: undefined, drafts, composing: drafts[id] ? id : undefined, sendError: undefined });
+    this.set({ openId: id, cursor: id, picked: undefined, preview: undefined, open: keep, openLoading: !keep, openError: undefined, drafts, composing: drafts[id] ? id : undefined, sendError: undefined });
     try {
-      const thread = await this.api.thread(id);
+      const thread = await this.api.thread(id, { drafts: this.inDrafts() });
       if (run !== this.openRun) return;
       this.openRaw = thread;
       this.set({ open: this.withOverlay(thread), openLoading: false });
@@ -1761,6 +1770,12 @@ export class MailStore {
 
   // MARK: Schreiben
 
+  /** Die Nachricht, auf die „Reply“ antwortet: die letzte, die kein eigener Entwurf ist. */
+  answerable(messages: readonly MailMessage[]): MailMessage | undefined {
+    const draft = (m: MailMessage) => this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder);
+    return messages.filter((m) => !draft(m)).at(-1) ?? messages.at(-1);
+  }
+
   /** Entwurf des eigenen Kontos aus dem Ordner Drafts, auch auf einem anderen Gerät angefangen. */
   canReview(m: MailMessage): boolean {
     return this.state.folders.some((f) => f.accountId === m.accountId && f.role === "drafts" && f.path === m.folder)
@@ -1803,7 +1818,7 @@ export class MailStore {
       return;
     }
     if (!thread) return;
-    const msg = messageId === undefined ? thread.messages.at(-1) : thread.messages.find((m) => m.id === messageId);
+    const msg = messageId === undefined ? this.answerable(thread.messages) : thread.messages.find((m) => m.id === messageId);
     if (!msg) {
       // Nie still auf eine andere Nachricht antworten als die gewählte.
       if (messageId !== undefined) this.toast("That message has moved or is gone. Choose the message to answer again.", "error");
@@ -1846,15 +1861,15 @@ export class MailStore {
     return [drafts[threadId], ...asideOf(drafts, threadId).map(([, d]) => d)].some((d) => d?.mode === mode && draftHasText(d));
   }
 
-  /** Neue Mail an diese Adressen, aus einem anderen Bereich. `false`: kein Mailkonto in Based. Angefangenes bleibt. */
-  async writeTo(addresses: readonly string[]): Promise<boolean> {
+  /** Neue Mail an diese Adressen, aus einem anderen Bereich; `more`: was ein Mail-Link sonst vorgibt. `false`: kein Mailkonto in Based. Angefangenes bleibt. */
+  async writeTo(addresses: readonly string[], more: Partial<Pick<MailDraft, "cc" | "bcc" | "subject" | "text">> = {}): Promise<boolean> {
     await this.ready();
     if (this.state.availability !== "ready" || !this.state.accounts.length) return false;
     // Eine früher gelesene Unterhaltung ist noch offen: `#mail` schlösse sie beim Anzeigen, und das Schreibfeld gleich mit.
     if (this.state.openId) this.close();
     this.compose("new");
     if (draftHasText(this.state.drafts[NEW_DRAFT])) this.notify("Finish the current message first.");
-    else this.updateDraft(NEW_DRAFT, { to: addresses.join(", ") });
+    else this.updateDraft(NEW_DRAFT, { ...more, to: addresses.join(", "), ...(more.cc || more.bcc ? { showCc: true } : {}) });
     return true;
   }
 
@@ -2312,6 +2327,7 @@ export class MailStore {
     this.keepNow();
     this.keptFor = undefined;
     globalThis.removeEventListener?.("pagehide", this.keepNow);
+    globalThis.document?.removeEventListener("visibilitychange", this.keepHidden);
     clearTimeout(this.searchTimer);
     clearTimeout(this.retryTimer);
     this.retryTimer = undefined;

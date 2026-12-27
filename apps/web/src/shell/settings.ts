@@ -60,7 +60,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
   // „This computer“ bleibt auf der Seite: das Koppeln eines Geräts (#prefs-pair) und die Sicherungen führen dorthin.
   { id: "sync", group: "workspace", title: "Sync & server", summary: "Connect a device, manage server access and check sync.", missing: [] },
   { id: "activity", under: "sync", group: "workspace", title: "Activity log", summary: "Who signed in, was invited, shared pages or allowed an agent to act.", server: true, missing: [] },
-  { id: "account", under: "sync", group: "workspace", title: "This device", summary: "Local storage, installation and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
+  { id: "account", under: "sync", group: "workspace", title: "This device", summary: "Local storage and offline access.", missing: ["Preferred name and initials", "Based server account (email, password)", "Delete account"] },
   { id: "sync-advanced", under: "sync", group: "workspace", title: "Advanced", summary: "Beta features and how this workspace is stored. You rarely need these.", missing: [] },
   { id: "connections", group: "workspace", title: "Connections", summary: "Connect mail, calendars and tools to this workspace.", ai: "missing", missing: ["MCP connections", "Connected accounts", "Tool permissions"] },
   { id: "people", group: "workspace", title: "People", summary: "Members and guests of this workspace.", missing: ["Members", "Invitations", "Guests"] },

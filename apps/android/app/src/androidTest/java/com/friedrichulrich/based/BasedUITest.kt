@@ -37,8 +37,8 @@ class BasedUITest {
     private val misses = mutableListOf<String>()
     @get:Rule val test = TestName()
 
-    private fun launch(seed: Boolean = true, mail: Boolean = false, asks: Boolean = false) {
-        context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).putExtra("asks", asks).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+    private fun launch(seed: Boolean = true, mail: Boolean = false, asks: Boolean = false, peers: Boolean = false) {
+        context.startActivity(Intent(context, MainActivity::class.java).putExtra("seed", seed).putExtra("mail", mail).putExtra("asks", asks).putExtra("peers", peers).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
         if (!seed) return
         // The workspace lies behind the screens and is hidden from the test, so it says in its log that it is filled.
         val end = SystemClock.uptimeMillis() + 180_000
@@ -479,6 +479,28 @@ class BasedUITest {
     private fun said() = runCatching { seen(id("page_text"))?.text }.getOrNull().orEmpty().replace("\n", "|")
     private fun says(words: String) { for (i in 0..20) { if (said() == words) return; pause(0.25) }; miss("The page says “${said()}” instead of “$words”") }
 
+    /** Others on the page: their carets and names stay at their lines, and one can write among them. */
+    @Test fun peers() {
+        launch(peers = true)
+        search("Studio move")
+        check(wait(id("page_text"), 15) != null, "The page is not drawn by Android")
+        fun named(name: String) = wait(By.desc("$name is here"), 10)
+        val before = try { named("Grace Hopper")?.visibleBounds?.top } catch (_: StaleObjectException) { null }
+        check(before != null, "Nobody else is on the page")
+        check(named("Mac") != null, "Only one of the others is on the page")
+        photo("23-peers")
+        up()
+        photo("23b-peers-rolled")
+        down(); down()
+        pause(0.5)
+        val after = try { named("Grace Hopper")?.visibleBounds?.top } catch (_: StaleObjectException) { null }
+        check(before != null && after != null && kotlin.math.abs(after - before) < 8, "The name does not stay at its line: $before, $after")
+        // Nobody's caret is in the way of one's own.
+        named("Mac")?.let { tap(it, "the name of another") }
+        check(until(8) { if (keyboard()) true else null } == true, "No keyboard after a tap on the name of another")
+        photo("23c-peers-writing")
+    }
+
     @Test fun page() {
         launch()
         search("Studio move")
@@ -527,6 +549,20 @@ class BasedUITest {
         check(wait(id("page_text"), 15) != null, "The page did not open again")
         pause(1.0)
         check(said() == written, "What was written is not what came back: “${said()}”")
+
+        // A version is one page deeper in the sheet. The way back of Android leads up there, and only then out of it.
+        tap(wait(By.desc("Page menu")), "the menu of the page")
+        photo("22-page-menu")
+        row("Version history")
+        if (tap(wait(By.text("Latest"), 15), "the latest version")) {
+            photo("22b-page-version")
+            check(seen(id("form-save")) != null, "The version does not open")
+            back()
+            check(wait(By.text("Version history")) != null && seen(id("form-save")) == null, "The way back does not lead to the versions")
+            back()
+        }
+        check(gone(id("form")), "The versions stay open")
+        check(said() == written, "The page is another one after a look at its versions")
         press("native-back", "back")
     }
 
@@ -760,6 +796,8 @@ class BasedUITest {
         type(" with Ana")
         photo("52b-event-writing")
         press("form-save", "Save")
+        // The form shows the new title too, until it has been saved.
+        check(gone(id("form-title"), 12), "The form stays open")
         check(find("Layout review with Ana", 10) != null || hour("Layout review with Ana") != null, "The new title did not arrive")
         photo("53-changed")
         drag(at(0.85, 0.6), at(0.15, 0.6), 10)
@@ -1049,6 +1087,23 @@ class BasedUITest {
         press("form-save", "Save")
         check(find("Saved on this device", 15) != null, "The note was not saved")
         photo("90e-note-saved")
+
+        tap(wait(By.text("Done")), "Done")
+        // An emulator may have no microphone: then the app has to say so. Nothing at all is a fault.
+        press("native-speak", "the microphone")
+        // Android asks once whether the app may listen, and whether it may show the sign of a recording.
+        tap(wait(By.res(Pattern.compile(".*:id/permission_allow_foreground_only_button")), 12), "the permission to record")
+        wait(By.res(Pattern.compile(".*:id/permission_allow_button")), 6)?.let { tap(it, "the permission to notify") }
+        val stop = By.text("Stop")
+        val fault = By.text(Pattern.compile("(?s).*(Microphone unavailable|No audio recorded).*"))
+        check(until(15) { fresh(); device.findObject(stop) ?: device.findObject(fault) } != null, "The voice note neither records nor says why not")
+        photo("90f-voice-note")
+        pause(1.5)
+        seen(stop)?.let {
+            tap(it, "Stop")
+            check(gone(stop, 15), "The recording does not end, or was not saved")
+            photo("90g-voice-note-kept")
+        }
     }
 
     /** The graph: it moves, says what is linked, finds and filters pages, and leads to them. */

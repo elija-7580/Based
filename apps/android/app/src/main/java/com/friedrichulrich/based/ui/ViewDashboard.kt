@@ -29,7 +29,7 @@ internal fun LazyListScope.widgets(store: Store, dashboard: DashboardModel) = da
         add(Piece("head") { Column { WidgetHead(widget, enter); widget.chart?.let { chart ->
             Column((if (widget.open == true) Modifier.press(act = enter) else Modifier).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 14.dp), Arrangement.spacedBy(8.dp)) {
                 ChartPlot(widget.title, chart)
-                chart.caption?.let { Words(it, style = Type.foot, color = palette.quiet) }
+                listOfNotNull(chart.caption, chart.note).forEach { Words(it, style = Type.foot, color = palette.quiet) }
             }
         } } })
         widget.note?.let { note -> add(Piece("note") { Words(note, Modifier.padding(horizontal = 16.dp, vertical = 14.dp), Type.sub, palette.quiet) }) }

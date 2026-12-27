@@ -49,7 +49,13 @@ interface Live {
   conn: McpConnection;
   status: ConnectionStatus;
   ready: Promise<void>;
+  /** Gescheiterte Versuche in Folge und ab wann der nächste lohnt. */
+  tries: number;
+  again: number;
 }
+
+/** Pause nach dem n-ten gescheiterten Aufbau: 5 s, 15 s, 45 s … höchstens fünf Minuten. */
+const retryAfter = (tries: number) => Math.min(300_000, 5000 * 3 ** Math.max(0, tries - 1));
 
 export class McpRuntime {
   private state: McpState = { connections: [], status: {} };
@@ -163,12 +169,12 @@ export class McpRuntime {
       const key = JSON.stringify([c.name, c.data.url, c.data.headerName ?? "", token ? token.length + ":" + hash(token) : "", signIn ? hash(signIn) : "", ...(remote ? [this.shared!.url() ?? "", remote.at] : [])]);
       keep.add(c.id);
       const cur = this.live.get(c.id);
-      if (cur && cur.key === key) continue;
+      if (cur && cur.key === key && !this.worthRetrying(c.id, cur)) continue;
       if (cur) void cur.conn.close();
       const relay = remote ? this.shared!.fetchFor(c) : workspaceFetch(c, signIn);
       const provider = !relay && c.data.auth === "oauth" ? await this.provider(c) : undefined;
       const conn = new McpConnection(c.name, () => httpTransport(c.data.url!, { token, headerName: c.data.headerName, fetch: relay ?? this.fetchImpl, authProvider: provider }), { timeoutMs: 30_000 });
-      const live: Live = { instance: crypto.randomUUID(), key, conn, ready: Promise.resolve(), status: { status: "connecting", tools: 0 } };
+      const live: Live = { instance: crypto.randomUUID(), key, conn, ready: Promise.resolve(), status: { status: "connecting", tools: 0 }, tries: cur?.key === key ? cur.tries : 0, again: 0 };
       // Mit Anmeldung: vorher das Token erneuern (über den Fetch ohne CORS), dann verbinden. Fehlt eine gültige
       // Anmeldung, heißt der Zustand „neu anmelden“.
       const before = provider ? this.renew(c, provider) : Promise.resolve();
@@ -180,6 +186,8 @@ export class McpRuntime {
       }).finally(() => {
         if (this.live.get(c.id) !== live) return;
         live.status = this.statusOf(conn, c.id);
+        live.tries = conn.status === "failed" ? live.tries + 1 : 0;
+        live.again = Date.now() + retryAfter(live.tries);
         this.setStatus(c.id, live.status);
       });
       this.live.set(c.id, live);
@@ -196,6 +204,17 @@ export class McpRuntime {
     }
     this.set({ connections: list, status });
     this.set({ status: Object.fromEntries(Object.entries(this.state.status).map(([id, s]) => [id, { ...s, ...this.placeOf(id) }])) });
+  }
+
+  /** Ohne Netz oder bei einem kurz abwesenden Dienst gescheitert: neu versuchen. Eine abgelaufene Anmeldung hilft das nicht. */
+  private worthRetrying(id: string, l: Live): boolean {
+    return l.conn.status === "failed" && !this.needsSignIn.has(id) && Date.now() >= l.again;
+  }
+
+  /** Das Netz ist wieder da: Gescheitertes gleich noch einmal, ohne die Pause abzuwarten. */
+  retryNow(): Promise<void> {
+    for (const l of this.live.values()) l.again = 0;
+    return this.refresh();
   }
 
   private placeOf(id: string): Pick<ConnectionStatus, "place"> {
@@ -249,6 +268,7 @@ export class McpRuntime {
 
   /** Wartet höchstens `ms`, bis laufende Verbindungsaufbauten fertig sind (vor einem Turn). */
   async ready(ms = 4000): Promise<void> {
+    if ([...this.live].some(([id, l]) => this.worthRetrying(id, l))) void this.refresh().catch(() => undefined);
     if (this.refreshing) await this.refreshing.catch(() => undefined);
     const all = Promise.all([...this.live.values()].map((l) => l.ready));
     await Promise.race([all, new Promise((r) => setTimeout(r, ms))]);
@@ -540,6 +560,7 @@ export function mcpRuntime(client: ConnectionsBackend & { subscribe(fn: () => vo
         void rt.refresh().catch(() => undefined);
       }
     });
+    globalThis.addEventListener?.("online", () => void rt.retryNow().catch(() => undefined));
     void rt.refresh().catch(() => undefined);
   }
   return shared;

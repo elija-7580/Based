@@ -10,7 +10,7 @@ import { StrictMode, useEffect, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App.js";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange } from "./appearance.js";
-import { desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
+import { appShellPort, desktopClipboard, desktopSpelling, isMobileShell, isPageWindow, isTauri, startDesktop } from "./desktop.js";
 import { browserTabsStorage, History, routeToHash } from "./shell/router.js";
 import { installShareLinks, resolveShare } from "./shell/shareLinks.js";
 import { aiSetting } from "./shell/ai.js";
@@ -77,7 +77,8 @@ import { bootMark, diagnosticsLog, installDiagnostics, noteActivity } from "./sh
 import { armHangWatch, installHangMonitor, noteStoreBusy, noteStoreRequest } from "./shell/hangs.js";
 import { installUnloadGuard } from "./shell/unloadGuard.js";
 import { installChunkReload } from "./shell/chunkReload.js";
-import { anyDirtyDraft, confirmLeave, dirtyDraft } from "./shell/draftGuard.js";
+import { FormDrafts } from "@based/ui/astryx";
+import { anyDirtyDraft, confirmLeave, dirtyDraft, useDraftOwner } from "./shell/draftGuard.js";
 import { exposeReplayHooks, installBugRecorder } from "./shell/bugReport.js";
 import { installReportOutbox } from "./shell/reportSend.js";
 
@@ -203,7 +204,7 @@ async function startOwner() {
     addEventListener("popstate", receive, true);
     addEventListener("hashchange", receive, true);
   }
-  if (import.meta.env.PROD && !isTauri() && !nativePort()) {
+  if (import.meta.env.PROD && !isTauri() && !nativePort() && !appShellPort()) {
     registerSettingsSection({ id: "web-app", page: "account", title: "Web app", order: 20, component: WebAppSection,
       keywords: ["Offline access", "Install Based", "Home Screen", "Add to Dock", "PWA"] });
     installWebApp();
@@ -421,7 +422,17 @@ function start(guest: GuestBoot | undefined) {
   // BSD-164: in der Tauri-Hülle Titelleiste, Updates und ⌘W aus dem Menü (im Browser ohne Wirkung).
   void startDesktop({ close: () => history.close(), count: () => history.tabs.length }).catch(() => undefined);
   // BSD-456: Sicherung vor App-Updates = Based-Archiv des ganzen Workspaces (nicht im Gast-Tab).
-  if (isTauri() && !guest) void import("./desktop/preUpdate.js").then((m) => m.setPreUpdateArchive(async () => (await client.exportWorkspace("pre-update")).data));
+  if (isTauri() && !guest) void import("./desktop/preUpdate.js").then((m) => {
+    m.setPreUpdateArchive(async () => (await client.exportWorkspace("pre-update")).data);
+    m.setUpdateNotice((text) => client.showNotice(text));
+    m.setRestartCheck(async () => {
+      if (meetingHost()?.getState().recording) return "A meeting is being recorded. Stop the recording first.";
+      // Jede Ansicht, auch die in der anderen Hälfte und in Tabs im Hintergrund.
+      if (anyDirtyDraft() && !(await confirmLeave(undefined, undefined, history.tabs.map((t) => t.id)))) return "";
+      await Promise.race([client.settled(), new Promise((r) => setTimeout(r, 10_000))]);
+      return unsaved() ? "Some changes aren't saved yet. Try again in a moment." : true;
+    });
+  });
 
   // Startwerte holt der Store-Tab selbst (initParams); `init` verbindet nur.
   void client
@@ -472,7 +483,7 @@ function start(guest: GuestBoot | undefined) {
     useEffect(() => (appearance.theme === "system" ? onSystemThemeChange(() => bump((n) => n + 1)) : undefined), [appearance.theme]);
     return (
       <Theme theme={astryxThemes[appearance.density]} mode={effectiveTheme(appearance)}>
-        <App client={client} history={history} />
+        <FormDrafts.Provider value={useDraftOwner}><App client={client} history={history} /></FormDrafts.Provider>
         <ObjectActions client={client} />
       </Theme>
     );

@@ -12,7 +12,7 @@ import {
 } from "@based/core";
 import { useDB } from "../context.js";
 import { rowStatus } from "../logic/values.js";
-import { circleOfOption, Icon, Popover, type Anchor } from "../ui.js";
+import { circleOfOption, dismissedPopover, Icon, Popover, type Anchor } from "../ui.js";
 import { StatusCircle } from "@based/ui";
 import { useDateViewKeys, type DateViewAction } from "./dateViewKeys.js";
 import { useDateDrag, dayFromPoint, type DateDrag } from "./dateDrag.js";
@@ -111,7 +111,7 @@ const DayCell = memo(function DayCell({ day, out, isToday, writable, onCreate, h
   return (
     <div className={"dbui-cal-day" + (out ? " out" : "") + (isToday ? " today" : "") + (writable ? " creatable" : "")} data-day={day} role="gridcell" aria-label={label}
       style={height ? { height } : undefined}
-      onClick={(e) => { if (writable && !(e.target as HTMLElement).closest("button")) onCreate(day); }}>
+      onClick={(e) => { const closing = dismissedPopover(); if (writable && !closing && !(e.target as HTMLElement).closest("button")) onCreate(day); }}>
       <div className="dbui-cal-day-head" style={{ height: WEEK_HEAD }}>
         {writable && <button type="button" className="dbui-cal-add" aria-label={`New page on ${formatDay(day, { month: "short", day: "numeric" })}`} onClick={() => onCreate(day)}><Icon name="plus" size={12} /></button>}
         <span className="dbui-cal-num" aria-current={isToday ? "date" : undefined}>{n === 1 ? formatDay(day, { month: "short", day: "numeric" }) : n}</span>
@@ -149,11 +149,13 @@ const WeekRow = memo(function WeekRow({ first, top, height, lanes, focusMonth, t
   );
 });
 
-/** ↓/↑ vom Kalender selbst aus geht zum ersten Eintrag im Bild; danach wandern die Pfeile von Eintrag zu Eintrag. */
+/** ↓/↑ vom Kalender selbst aus geht zum ersten Eintrag im Bild, sonst zum nächsten darunter (am Monatsende liegt heute oft unter dem Rand); danach wandern die Pfeile von Eintrag zu Eintrag. */
 function enterGrid(grid: HTMLElement) {
   const r = grid.getBoundingClientRect();
-  const first = [...grid.querySelectorAll<HTMLElement>(".dbui-cal-entry")].find((x) => { const b = x.getBoundingClientRect(); return b.top >= r.top && b.bottom <= r.bottom; });
-  (first ?? grid).focus({ preventScroll: true });
+  const entries = [...grid.querySelectorAll<HTMLElement>(".dbui-cal-entry")].map((el) => ({ el, box: el.getBoundingClientRect() }));
+  const next = entries.find(({ box }) => box.top >= r.top && box.bottom <= r.bottom) ?? entries.find(({ box }) => box.bottom > r.top) ?? entries.at(-1);
+  (next?.el ?? grid).focus({ preventScroll: true });
+  next?.el.scrollIntoView({ block: "nearest", inline: "nearest" });
 }
 
 function onGridKey(e: KeyboardEvent<HTMLDivElement>) {

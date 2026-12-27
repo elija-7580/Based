@@ -2,7 +2,11 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 package com.friedrichulrich.based.ui
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import android.webkit.MimeTypeMap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -40,6 +44,8 @@ import com.friedrichulrich.based.Haptics
 import com.friedrichulrich.based.MainActivity
 import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Store
+import com.friedrichulrich.based.text
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +62,8 @@ fun AnswerPicture(source: String, name: String, host: String?, store: Store, par
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     var large by remember { mutableStateOf(false) }
+    /** The file is on its way to be shared. */
+    var sharing by remember { mutableStateOf(false) }
     LaunchedEffect(asked) {
         if (asked == 0 || image != null) return@LaunchedEffect
         loading = true
@@ -77,9 +85,15 @@ fun AnswerPicture(source: String, name: String, host: String?, store: Store, par
             Image(seen, null, Modifier.widthIn(max = minOf(seen.width.toFloat(), 360 * ratio).dp).fillMaxWidth().aspectRatio(ratio).clip(shape))
         }
         if (large) PictureView(title, seen, {
-            scope.launch {
-                val file = withContext(Dispatchers.IO) { runCatching { MainActivity.keep(context, "$title.png", ByteArray(0)).apply { outputStream().use { check(seen.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) } } }.getOrNull() }
-                if (file != null) MainActivity.send(context, file, "image/png")
+            if (!sharing) scope.launch {
+                sharing = true
+                // What stands in the answer may have been made smaller (`small` halves until it fits). What goes out is the file
+                // itself, but one that is whole here is not asked for at a stranger's address again.
+                val data = if (host == null || maxOf(seen.width, seen.height) >= 800) original(store, part, source) else null
+                val made = withContext(Dispatchers.IO) { runCatching { keep(context, title, data, seen) }.getOrNull() }
+                sharing = false
+                // Closed meanwhile, nobody waits for it any more.
+                if (large && made != null) MainActivity.send(context, made.first, made.second)
             }
         }) { large = false }
     } else Row(Modifier.fillMaxWidth().background(palette.well, shape).padding(start = 14.dp, end = 8.dp).padding(vertical = 8.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
@@ -95,4 +109,23 @@ fun AnswerPicture(source: String, name: String, host: String?, store: Store, par
             host != null -> Box(Modifier.semantics { testTag = "answer-picture-load" }) { TextButton("Load", color = palette.accent, style = Type.sub.semi()) { load() } }
         }
     }
+}
+
+/** The file as it is, as large as it is. */
+private suspend fun original(store: Store, part: Part, source: String): ByteArray? =
+    if (source.startsWith("https:") || source.startsWith("http:")) withContext(Dispatchers.IO) { runCatching { fetched(source) }.getOrNull() }
+    else {
+        val text = if (source.startsWith("data:")) source.substringAfter(',') else store.ask(part, "image", source).text
+        withContext(Dispatchers.Default) { runCatching { Base64.decode(text, Base64.DEFAULT) }.getOrNull() }
+    }
+
+/** The picture as it came, or else as it stands here, and its kind. */
+private fun keep(context: Context, name: String, data: ByteArray?, seen: ImageBitmap): Pair<File, String> {
+    val kind = data?.let { BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { size -> BitmapFactory.decodeByteArray(data, 0, data.size, size) }.outMimeType }
+    val types = MimeTypeMap.getSingleton()
+    val type = kind ?: "image/png"
+    // "photo.jpg" keeps its name.
+    val whole = if (types.getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) == type) name else name + "." + (types.getExtensionFromMimeType(type) ?: "png")
+    if (kind != null) return MainActivity.keep(context, whole, data) to type
+    return MainActivity.keep(context, whole, ByteArray(0)).apply { outputStream().use { check(seen.asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)) } } to type
 }

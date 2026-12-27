@@ -14,13 +14,13 @@ export function NativeGuest({ route, home, title, onNavigate, onSearch }: { rout
   const label = title || "Shared page";
   const given = useEffectEvent(() => ({
     tabs: [{ id: "home", label, symbol: "doc.text" }], tab: "home", workspace: guestWorkspaceName() ?? "Shared with you",
-    // Ganz oben ist die geteilte Seite, oder der Hinweis, dass es keine gibt.
-    ...(home === undefined || (route.name === "page" && route.id === home) ? { root: true as const } : {}),
+    // Ganz oben ist die geteilte Seite, oder der Hinweis, dass es keine gibt. Vom Papierkorb führt auch dorthin ein Weg zurück.
+    ...((home === undefined ? route.name !== "trash" : route.name === "page" && route.id === home) ? { root: true as const } : {}),
   }));
   const tab = useEffectEvent((id: string) => {
     if (id === "search") { onSearch(); return; }
     closeNativeSearch();
-    if (home !== undefined) onNavigate({ name: "page", id: home });
+    onNavigate(home === undefined ? { name: "home" } : { name: "page", id: home });
   });
   const places = useEffectEvent(() => [
     ...(home === undefined ? [] : [{ label, icon: "page" as const, run: () => tab("home") }]),

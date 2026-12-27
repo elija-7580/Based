@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { installMailFake, type MailFakeControl, type MailFakeOptions } from "./mail-fake.js";
-import { act, back, bars, edit, installShell, openShell, part, text, type Shell } from "./native-shell.js";
+import { act, ask, back, bars, edit, installShell, openShell, part, text, type Shell } from "./native-shell.js";
 
 test.use({ viewport: { width: 402, height: 874 }, hasTouch: true, timezoneId: "Europe/Vienna" });
 
@@ -210,12 +210,12 @@ test("Projekt-Chat: ohne Projekt und mit ruhendem Projekt", async ({ page }) => 
   await expect(page).toHaveURL(new RegExp("#project"));
 });
 
-test("Artefakt: Leiste von iOS, das Artefakt in seinem abgeschirmten Rahmen", async ({ page }) => {
+test("Artefakt: Leiste von iOS, das Artefakt in seiner eigenen Ansicht", async ({ page }) => {
   await openShell(page);
   await go(page, "chat");
   await expect.poll(async () => (await part(page, "list"))?.["page"], { timeout: 20000 }).toBe("chats");
   await page.waitForFunction(() => "__basedChat" in globalThis);
-  await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number): void } }).__basedChat.useScript([{ text: "Here.\n\n```html\n<!doctype html><title>Budget</title><p>Rent</p>\n```" }], 0));
+  await page.evaluate(() => (globalThis as unknown as { __basedChat: { useScript(s: unknown, d: number): void } }).__basedChat.useScript([{ text: "Here.\n\n```html\n<!doctype html><title>Budget</title><p>Rent</p><input id=rent>\n```" }], 0));
   await act(page, "list", "clear");
   await expect.poll(() => screen(page)).toBe("chat:main");
   await act(page, "chat", "send", "/artifact a budget");
@@ -227,10 +227,38 @@ test("Artefakt: Leiste von iOS, das Artefakt in seinem abgeschirmten Rahmen", as
   await expect.poll(async () => ((await bars(page)) as { title?: string } | undefined)?.title).toBe("Budget");
   const labels = async () => (await bars(page))!.actions.map((a) => a.label);
   await expect.poll(labels).toEqual(["View source", "More"]);
-  // Derselbe Rahmen wie im Browser: nur Skripte, keine Herkunft; darum herum zeichnet das Web keinen Kopf mehr.
-  const frame = page.locator(".artifact-panel iframe").first();
+  // Ein Rahmen im Web bliebe leer (BasedApp.swift, BundleHost.swift): Hier ist nur Platz, die Seite holt sich die Hülle.
+  const frame = page.getByTestId("artifact-place");
   await expect(frame).toBeVisible();
-  expect(await frame.getAttribute("sandbox")).toBe("allow-scripts");
+  await expect(page.locator(".artifact-panel iframe")).toHaveCount(0);
+  type Frame = { id: string; shown: boolean; x: number; y: number; width: number; height: number };
+  const shown = async () => (await part(page, "frame")) as unknown as Frame | null;
+  await expect.poll(async () => { const at = await shown(), box = (await frame.boundingBox())!; return !!at && Math.abs(at.y - box.y) < 1 && Math.abs(at.height - box.height) < 1; }).toBe(true);
+  const first = (await shown())!;
+  expect(first.shown).toBe(false);
+  await expect(page.getByText("Loading preview…")).toBeVisible();
+  const html = (await ask(page, "frame", "document", first.id)) as string;
+  expect(html).toContain("<p>Rent</p>");
+  expect(html).toContain("default-src 'none'");
+  expect(await ask(page, "frame", "document", "another")).toBeNull();
+  await act(page, "frame", "ready", first.id);
+  await expect.poll(async () => (await shown())?.shown).toBe(true);
+  await expect(page.getByText("Loading preview…")).toHaveCount(0);
+  // Der Gerätespeicher steht im Menü und nimmt der Seite keinen Platz.
+  await expect(page.getByText("Remember app state")).toHaveCount(0);
+  await act(page, "frame", "said", first.id, JSON.stringify({ basedPreview: { kind: "blank", on: true } }));
+  await expect(page.getByTestId("artifact-problem")).toContainText("This page is empty");
+  await expect.poll(async () => (await shown())?.shown).toBe(false);
+  await act(page, "frame", "said", first.id, JSON.stringify({ basedPreview: { kind: "blank", on: false } }));
+  await expect.poll(async () => (await shown())?.shown).toBe(true);
+  // Stehen geblieben: ein Satz und ein neuer Versuch, der wieder eine eigene Seite ist.
+  await act(page, "frame", "stopped", first.id);
+  await expect(page.getByTestId("artifact-problem")).toContainText("This preview stopped working");
+  await expect.poll(shown).toBeNull();
+  await page.getByTestId("artifact-problem").getByText("Try again").click();
+  await expect.poll(async () => (await shown())?.id).toBeTruthy();
+  expect((await shown())!.id).not.toBe(first.id);
+  await act(page, "frame", "ready", (await shown())!.id);
   await expect(page.locator(".artifact-panel > header")).toHaveCount(0);
   await expect(page.locator(".artifact-panel > footer")).toHaveCount(0);
   await expect(page.locator(".artifact-panel .area-actions")).toBeHidden();
@@ -239,7 +267,7 @@ test("Artefakt: Leiste von iOS, das Artefakt in seinem abgeschirmten Rahmen", as
   expect(box.height).toBeGreaterThan(500);
   await press(page, "View source");
   await expect(page.locator(".artifact-panel pre")).toContainText("<title>Budget</title>");
-  await expect(page.locator(".artifact-panel iframe")).toHaveCount(0);
+  await expect.poll(shown).toBeNull();
   await expect.poll(labels).toEqual(["View preview", "More"]);
   await pick(page, "Edit source");
   await expect.poll(labels).toEqual(["Save version", "More"]);
@@ -248,8 +276,11 @@ test("Artefakt: Leiste von iOS, das Artefakt in seinem abgeschirmten Rahmen", as
   await pick(page, "Version history…");
   await expect.poll(async () => (await part(page, "form"))?.title).toBe("Version history");
   await act(page, "form", "close");
+  await pick(page, "Remember app state");
+  await expect(page.getByText("Inputs are kept on this device from now on.")).toBeVisible();
   await back(page);
   await expect.poll(() => screen(page)).toBe("chat:main");
+  await expect.poll(shown).toBeNull();
 });
 
 // MARK: Mail

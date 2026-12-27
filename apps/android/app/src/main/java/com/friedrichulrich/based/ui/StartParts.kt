@@ -23,6 +23,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,6 +79,7 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 /** The room a step has. */
 class StartRoom(val width: Dp, val height: Dp, val top: Dp, val bottom: Dp, val keys: Dp) {
@@ -216,14 +218,18 @@ fun StartDots(at: Int, of: Int, modifier: Modifier = Modifier) = Row(modifier.cl
     repeat(of.coerceIn(0, 12)) { Box(Modifier.size(8.dp).background(palette.ink.copy(alpha = if (it + 1 == at) 1f else 0.25f), CircleShape)) }
 }
 
+/** The step that is drawn. A tap belongs to the one it was made on: a second one on "Continue" must not skip the next. */
+val LocalStep = staticCompositionLocalOf<String?> { null }
+
 /** The blue one, the one beside it on a table, and the quiet ones below. */
 @Composable
 fun StartButton(shell: Shell, model: Press, modifier: Modifier = Modifier, busy: Boolean = false) {
     val main = model.primary == true
     val quiet = model.quiet == true && !main
     val on = !busy && model.disabled != true
+    val seat = LocalStep.current
     val front = if (main) Color.White else if (quiet) palette.text else palette.ink
-    Box(modifier.press(on) { shell.haptics.play(if (main) Haptics.Kind.Medium else Haptics.Kind.Soft); shell.store.act(Part.start, "press", model.id) }.fillMaxWidth().heightIn(min = if (quiet) 48.dp else 50.dp)
+    Box(modifier.press(on) { shell.haptics.play(if (main) Haptics.Kind.Medium else Haptics.Kind.Soft); shell.store.act(Part.start, "press", model.id, seat = seat) }.fillMaxWidth().heightIn(min = if (quiet) 48.dp else 50.dp)
         .alpha(if (on || busy && main) 1f else 0.4f).clip(CircleShape).background(if (main) palette.action else if (quiet) Color.Transparent else palette.card).padding(horizontal = 20.dp, vertical = 8.dp)
         .semantics { testTag = "start-" + model.id; if (busy && main) stateDescription = "In progress" }, Alignment.Center) {
         Words(model.label, Modifier.alpha(if (busy && main) 0f else 1f), if (quiet) Type.body else Type.body.semi(), front, align = TextAlign.Center)
@@ -244,6 +250,8 @@ fun StartPill(shell: Shell, label: String, id: String, enabled: Boolean = true, 
 fun StartField(shell: Shell, field: StartModel.Field, spot: FocusRequester, last: Boolean, focused: (Boolean) -> Unit, done: () -> Unit) {
     val draft = remember { Draft(field.value) }
     val told = remember { Told() }
+    val seat = LocalStep.current
+    LaunchedEffect(draft.text, field.value) { delay(1000); if (field.value == draft.text) told.rest() }
     LaunchedEffect(field.value) { if (told.isNews(field.value, draft.text)) draft.put(field.value) }
     /** Whether the field was covered when it was touched. It stays so, and its keyboard with it: one that changes under the hand drops letters. */
     var held by remember { mutableStateOf<Boolean?>(null) }
@@ -254,7 +262,7 @@ fun StartField(shell: Shell, field: StartModel.Field, spot: FocusRequester, last
     val soft = StartInk.soft
     Column(Modifier.alpha(if (on) 1f else 0.6f), Arrangement.spacedBy(6.dp)) {
         Words(field.label, Modifier.clearAndSetSemantics {}, Type.sub.medium(), palette.ink)
-        BasicTextField(draft.value, { draft.type(it) { text, _ -> told.add(text); shell.store.act(Part.start, "set", field.id, text) } },
+        BasicTextField(draft.value, { draft.type(it) { text, _ -> told.add(text); shell.store.act(Part.start, "set", field.id, text, seat = seat) } },
             Modifier.fillMaxWidth().fills(field.fill).focusRequester(spot).onFocusChanged { held = if (it.isFocused) held ?: (field.keys == "secret") else null; focused(it.isFocused) }.semantics { contentDescription = field.label; testTag = "start-field-" + field.id },
             on, textStyle = Type.body.copy(color = palette.ink), cursorBrush = SolidColor(palette.accent), singleLine = true, visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(KeyboardCapitalization.None, false, keys, if (last) ImeAction.Go else ImeAction.Next), keyboardActions = KeyboardActions { done() },

@@ -25,6 +25,7 @@ struct WidgetSections: View {
 private struct WidgetCard: View {
     let store: ScreenStore
     let widget: DashboardModel.Widget
+    @Environment(\.seat) private var seat
 
     var body: some View {
         Section {
@@ -38,7 +39,7 @@ private struct WidgetCard: View {
 
     private func enter() {
         Haptics.shared.play(.soft)
-        store.act(.list, "widget", widget.id)
+        store.act(.list, seat: seat, "widget", widget.id)
     }
 
     @ViewBuilder private var head: some View {
@@ -67,6 +68,7 @@ private struct WidgetCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 ChartPlot(title: widget.title, chart: chart)
                 if let caption = chart.caption { Text(caption).font(.footnote).foregroundStyle(Palette.quiet).multilineTextAlignment(.leading) }
+                if let note = chart.note { Text(note).font(.footnote).foregroundStyle(Palette.quiet).multilineTextAlignment(.leading) }
             }
             .padding(.bottom, 4).contentShape(Rectangle())
         }

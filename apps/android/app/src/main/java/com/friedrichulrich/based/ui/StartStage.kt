@@ -80,8 +80,10 @@ private class Stage(val store: Store, val scope: CoroutineScope) {
     val travel = Animatable(0f)
     /** The steps as they were told last. It says which way one slides. */
     private var order: List<String> = emptyList()
-    /** The finger has gone there already, the workspace only follows. */
+    /** The step the finger has left already, until the workspace has followed. */
     private var ahead: String? = null
+    /** Counts these ways, so the end of an older wait doesn't end a newer one. */
+    private var trips = 0
     private var pulling = false
     /** The finger is gone, the steps are on their way to where they stay. */
     private var landing = false
@@ -91,8 +93,26 @@ private class Stage(val store: Store, val scope: CoroutineScope) {
     fun show(model: StartModel) {
         val ids = model.steps.map { it.id }
         // A finger that is just pulling decides first.
-        if (ahead == null || ahead == model.at) { ahead = null; if (!pulling) go(model.at, ids) }
+        // Still the step the finger came from: that was said before the workspace heard of it. Busy it won't follow, and any other
+        // step is its answer.
+        if (ahead == null || model.at != ahead || store.startSteps[model.at]?.busy == true) { ahead = null; if (!pulling) go(model.at, ids) }
         order = ids
+        if (slide == null) forget()
+    }
+
+    /** Nothing moves, and the workspace is where we are. */
+    val rests: Boolean get() = slide == null && !pulling && ahead == null
+
+    /** The step beside the open one, while one may go there: the workspace is at the open one too, and it isn't busy. */
+    fun beside(by: Int): String? {
+        val step = at?.takeIf { store.start?.at == it }?.let { store.startSteps[it] }?.takeIf { it.busy != true } ?: return null
+        return if (by < 0) step.back else step.next
+    }
+
+    /** What is told no longer and seen no longer goes. While the start is fading, all of it is still needed. */
+    private fun forget() {
+        val told = store.start?.steps?.map { it.id } ?: return
+        store.startSteps.keys.filter { it != at && it !in told }.forEach { store.startSteps.remove(it) }
     }
 
     private fun go(next: String, ids: List<String>) {
@@ -101,7 +121,7 @@ private class Stage(val store: Store, val scope: CoroutineScope) {
         moving?.cancel()
         at = next
         slide = if (old == null) null else Slide(old, next, StartModel.way(old, next, ids, order))
-        if (old != null) moving = scope.launch { travel.snapTo(0f); travel.animateTo(1f, tween(380)); slide = null }
+        if (old != null) moving = scope.launch { travel.snapTo(0f); travel.animateTo(1f, tween(380)); slide = null; forget() }
     }
 
     /** To where the workspace is, in case it went on while the finger was busy. */
@@ -116,10 +136,9 @@ private class Stage(val store: Store, val scope: CoroutineScope) {
     fun pull(by: Float, width: Float) {
         if (landing) return
         if (!pulling) {
-            val from = at
-            val step = from?.let { store.startSteps[it] } ?: return
-            if (slide != null || ahead != null || by == 0f) return
-            val to = (if (by > 0) step.back else step.next)?.takeIf { it in store.startSteps } ?: return
+            val from = at ?: return
+            if (!rests || by == 0f) return
+            val to = beside(if (by > 0) -1 else 1)?.takeIf { it in store.startSteps } ?: return
             pulling = true
             way = 0f
             slide = Slide(from, to, if (by > 0) -1 else 1)
@@ -136,18 +155,23 @@ private class Stage(val store: Store, val scope: CoroutineScope) {
         if (!pulling || landing || now == null) return
         landing = true
         val part = travel.value
-        val on = StartModel.goes(part, speed * -now.by)
+        // Meanwhile the workspace may have gone on, or be busy with this step.
+        val on = StartModel.goes(part, speed * -now.by) && beside(now.by) == now.to
         if (on) goes()
         moving = scope.launch {
             travel.animateTo(if (on) 1f else 0f, tween((380 * if (on) 1 - part else part).toInt().coerceAtLeast(150)))
             pulling = false
             landing = false
-            if (on) { at = now.to; ahead = now.to }
+            // While the step slid home the workspace may have gone on, to this very step or another, or become busy.
+            val goes = on && beside(now.by) == now.to
+            if (goes || on && store.start?.at == now.to) at = now.to
             slide = null
-            if (!on) { follow(); return@launch }
-            store.act(Part.start, "go", now.to)
+            if (!goes) { follow(); if (slide == null) forget(); return@launch }
+            ahead = now.from
+            val trip = ++trips
+            store.act(Part.start, "go", now.to, seat = now.from)
             // The workspace may have stayed. Then its step comes back.
-            scope.launch { delay(800); if (ahead == now.to) { ahead = null; follow() } }
+            scope.launch { delay(800); if (ahead != null && trips == trip) { ahead = null; follow() } }
         }
     }
 }
@@ -183,7 +207,7 @@ fun StartLayer(shell: Shell) {
     LaunchedEffect(aside) { if (aside) stage.drop() }
     if (aside) return
     BackHandler(model != null && (open.back != null || open.busy == true)) {
-        open.back?.takeIf { open.busy != true }?.let { shell.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.start, "go", it) }
+        if (stage.rests) stage.beside(-1)?.let { shell.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.start, "go", it, seat = open.id) }
     }
     val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { alpha = look.value }.clipToBounds().semantics { testTag = "start" }
@@ -194,7 +218,7 @@ fun StartLayer(shell: Shell) {
         val slide = stage.slide
         // In the tour, where nothing else moves sideways, the finger leads back and on from anywhere.
         Box(Modifier.fillMaxSize().draggable(rememberDraggableState { stage.pull(it, width) }, Orientation.Horizontal, model != null && open.place != null && open.busy != true,
-            onDragStopped = { speed -> stage.release(speed / density.density) { shell.haptics.play(Haptics.Kind.Soft) } })) {
+            onDragStopped = { speed -> stage.release(speed / density.density) { shell.haptics.play(Haptics.Kind.Soft); manager.clearFocus() } })) {
             for (id in if (slide != null) listOf(slide.from, slide.to) else listOf(open.id)) key(id) {
                 // The step further on always lies above. The one below moves a little.
                 val above = slide == null || (id == slide.to) == (slide.by > 0)

@@ -2,7 +2,7 @@
 // BSD-400: renderRich ändert beim Tippen nur den Text der vorhandenen Knoten (gleicher Aufbau), sonst baut es neu.
 import { describe, expect, it } from "vitest";
 import type { RichText } from "@based/core";
-import { offsetOf, pointAt, renderRich, selectionIn, setSelectionIn } from "../src/blocks/dom.js";
+import { offsetOf, pointAt, renderRich, selectionIn, setSelectionIn, typedLink } from "../src/blocks/dom.js";
 
 const fresh = (text: RichText) => {
   const el = document.createElement("div");
@@ -63,5 +63,22 @@ describe("Stellen neben einer Erwähnung", () => {
     renderRich(el, [{ t: "see " }, mention] as RichText);
     expect(offsetOf(el, el, 1)).toBe(4);
     expect(offsetOf(el, el, 2)).toBe(8);
+  });
+});
+
+describe("Links im Text", () => {
+  const link = (href: string) => {
+    const el = document.createElement("div");
+    renderRich(el, [{ t: "x", m: { link: href } }]);
+    return el.querySelector("a")!;
+  };
+  it("nach außen in ein neues Fenster, in die App ohne; nur bekannte Adressarten", () => {
+    expect(link("https://example.com/a").target).toBe("_blank");
+    expect(link("#page-1").target).toBe("");
+    expect(link("vbscript:x").getAttribute("href")).toBe("#");
+  });
+  it("getippte Adressen bekommen ihr Schema", () => {
+    expect(["example.com", "ada@example.com", "https://a.b", "mailto:x@y.z", "#page-1", "localhost:3000", " "].map(typedLink))
+      .toEqual(["https://example.com", "mailto:ada@example.com", "https://a.b", "mailto:x@y.z", "#page-1", "https://localhost:3000", ""]);
   });
 });

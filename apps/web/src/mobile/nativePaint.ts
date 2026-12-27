@@ -30,17 +30,23 @@ export const iconSource = (icon: string) => (parsePhosphorIcon(icon) ? `${PAINT}
 
 // Behalten werden nur die letzten Bilder, die Größe aber von jedem: Sonst fehlte auf einer Seite mit mehr als `KEPT` Formeln
 // immer eine, sie würde neu gemalt, verdrängte die nächste, und die Seite zeichnete sich ohne Ende neu.
+/** Ein Fehler kann vorübergehen (die Schrift oder ein Teil der App lud nicht): So lange gilt er, dann wird es noch einmal versucht. */
+const AGAIN = 30_000;
+const failed = new Map<string, number>(), tryAgain = (source: string) => Date.now() - (failed.get(source) ?? Infinity) >= AGAIN;
 const done = new Map<string, Painted>(), known = new Map<string, Drawn>(), busy = new Map<string, Promise<Painted>>();
 
 export function paint(source: string): Promise<Painted> {
   const held = done.get(source);
-  if (held) return Promise.resolve(held);
+  if (held && !tryAgain(source)) return Promise.resolve(held);
   const running = busy.get(source);
   if (running) return running;
-  const [, kind, , ...rest] = source.split(":"), what = rest.join(":");
+  const [, kind, asked, ...rest] = source.split(":"), what = rest.join(":");
   const draw = kind === "math" ? math(what) : kind === "mermaid" ? diagram(what) : kind === "cover" ? cover(what) : kind === "icon" ? icon(what) : Promise.reject(new Error("Unknown picture"));
   const made = draw.catch((e): Painted => ({ error: kind === "mermaid" ? mermaidErrorText(e) : e instanceof Error ? e.message : String(e) })).then((out) => {
     busy.delete(source);
+    // Hell und dunkel wechselten, während gemalt wurde: Unter dieser Quelle stünden die Farben der anderen.
+    if ("size" in out && look() !== asked) return { error: "The appearance changed." };
+    if ("error" in out) failed.set(source, Date.now()); else failed.delete(source);
     if (done.size >= KEPT) done.delete(done.keys().next().value!);
     done.set(source, out);
     known.set(source, "size" in out ? { size: out.size } : out);
@@ -52,7 +58,7 @@ export function paint(source: string): Promise<Painted> {
 /** Was schon da ist; sonst beginnt die Arbeit, und `then` läuft, wenn sie fertig ist. */
 export function painted(source: string, then: () => void): Drawn | undefined {
   const held = known.get(source);
-  if (!held) void paint(source).then(then);
+  if (!held || tryAgain(source)) void paint(source).then(then);
   return held;
 }
 
@@ -159,7 +165,8 @@ async function math(tex: string): Promise<Painted> {
       if (el instanceof SVGSVGElement) { svg(pen, el); continue; }
       if (el.closest("svg")) continue;
       const c = getComputedStyle(el), r = el.getBoundingClientRect();
-      if (!/^transparent$|, 0\)$/.test(c.backgroundColor)) { pen.fillStyle = c.backgroundColor; pen.fillRect(r.left, r.top, r.width, r.height); }
+      pen.fillStyle = c.backgroundColor;
+      pen.fillRect(r.left, r.top, r.width, r.height);
       const side = (name: "Top" | "Right" | "Bottom" | "Left") => (c[`border${name}Style`] === "none" ? 0 : parseFloat(c[`border${name}Width`]) || 0);
       const [t, e, b, s] = [side("Top"), side("Right"), side("Bottom"), side("Left")];
       if (t) { pen.fillStyle = c.borderTopColor; pen.fillRect(r.left, r.top, r.width, t); }

@@ -23,9 +23,12 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +57,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -84,6 +88,7 @@ import com.friedrichulrich.based.model.RowAction
 import com.friedrichulrich.based.model.RowModel
 import com.friedrichulrich.based.model.read
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val Sheet = RoundedCornerShape(20.dp)
 
@@ -107,11 +112,16 @@ fun GraphScreen(shell: Shell) {
     Column(Modifier.fillMaxSize().padding(top = room.top + 6.dp)) {
         ScreenControls(shell, Part.graph, model.views, model.tools, tabs = model.tabs.orEmpty(), tab = model.tab, find = "Find a page", searches = searches,
             search = { searches = !searches; lists = true; if (!searches) store.act(Part.graph, "search", "") }) { Amount(model) }
-        if (searches) ScreenSearch(shell, Part.graph, "Page title", Modifier.padding(horizontal = Margin).padding(bottom = 8.dp)) { lists = false; focus.clearFocus(); store.act(Part.graph, "next") }
+        if (searches) ScreenSearch(shell, Part.graph, "Page title", Modifier.padding(horizontal = Margin).padding(bottom = 8.dp)) {
+            // Nothing found: the words that say so stay, and there is no page to go to.
+            if (model.search?.rows?.isEmpty() != true) { lists = false; focus.clearFocus(); store.act(Part.graph, "next") }
+        }
         // The keyboard lies over the graph instead of pushing it together.
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val high = maxHeight
             val net = store.net
+            // The pages come by themselves. Only what got lost on the way is asked for.
+            if (net == null && model.empty == null) LaunchedEffect(Unit) { while (true) { delay(2000); store.act(Part.graph, "net") } }
             when {
                 model.empty != null -> Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = room.bottom)) {
                     EmptyScreen(shell, model.empty, model.empty.symbol ?: "point.3.connected.trianglepath.dotted", if (model.empty.symbol == null) "build" to "lilac" else null) { store.act(Part.graph, "clear") }
@@ -134,16 +144,12 @@ fun GraphScreen(shell: Shell) {
                         }
                     }
                     val search = model.search
-                    if (searches && lists && search != null) Found(search) { lists = false; focus.clearFocus(); show(it) } else model.waits?.let { Waits(it) }
+                    if (searches && lists && search != null) Found(search, high) { lists = false; focus.clearFocus(); show(it) } else model.waits?.let { Waits(it) }
                 }
             }
         }
     }
 }
-
-/** From here on a second line beside or below the graph would take its place. */
-@Composable
-private fun largeText() = LocalDensity.current.fontScale > 1.5f
 
 /** How much there is, as far as there is room for it. */
 @Composable
@@ -207,9 +213,17 @@ private fun PageCard(store: Store, node: GraphModel.Node, most: Dp, modifier: Mo
                     }
                 }
             }
+            if (largeText() && node.links.isNotEmpty()) Linked(node, show)
         }
     }
 }
+
+/** With very large text the row of links would push the graph from the screen: there they stand in a menu. */
+@Composable
+private fun Linked(node: GraphModel.Node, show: (RowModel) -> Unit) =
+    MenuBox({ node.links.map { row -> Entry(row.title) { show(row) } } + listOfNotNull(node.more?.let { Entry(it, enabled = false) }) }) { open ->
+        Pill("Links", Modifier.heightIn(min = 48.dp).semantics { testTag = "graph-linked" }, act = open)
+    }
 
 /** The pages beside it. A tap goes over there. The row runs to the edge of the card, as every shelf. */
 @Composable
@@ -236,9 +250,15 @@ private fun Links(store: Store, node: GraphModel.Node, show: (RowModel) -> Unit)
 
 /** Four and a half rows: half a one says that there are more, and all of them stand above the keyboard. */
 @Composable
-private fun BoxScope.Found(search: GraphModel.Search, pick: (RowModel) -> Unit) {
+private fun BoxScope.Found(search: GraphModel.Search, high: Dp, pick: (RowModel) -> Unit) {
     val empty = search.rows.isEmpty()
-    Column(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp).fillMaxWidth().heightIn(max = 260.dp).sheet().verticalScroll(rememberScrollState()).padding(bottom = if (empty) 0.dp else 8.dp)) {
+    // The keyboard lies over the graph: the last row must not stay below it.
+    val free = high - WindowInsets.ime.asPaddingValues().calculateBottomPadding() - 8.dp
+    val scroll = rememberScrollState()
+    val keyboard = LocalSoftwareKeyboardController.current
+    // Where hardly a row is left, looking further down takes the keyboard away.
+    LaunchedEffect(scroll.isScrollInProgress) { if (scroll.isScrollInProgress && free < 150.dp) keyboard?.hide() }
+    Column(Modifier.align(Alignment.TopCenter).padding(horizontal = 16.dp).fillMaxWidth().heightIn(max = free.coerceIn(72.dp, 260.dp)).sheet().verticalScroll(scroll).padding(bottom = if (empty) 0.dp else 8.dp)) {
         Words(search.text, Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = if (empty) 12.dp else 2.dp), Type.foot, palette.quiet)
         search.rows.distinctBy { it.id }.forEach { row ->
             key(row.id) { RowLine(row, Modifier.fillMaxWidth().press { pick(row) }.semantics { testTag = "graph-found" }.heightIn(min = 48.dp).padding(horizontal = 16.dp, vertical = 4.dp)) }
@@ -286,7 +306,7 @@ private fun Spots(store: Store, field: GraphField, model: GraphModel) {
     // `near` is another one with every net of the workspace, also when only a link has changed, but not while a page is pulled.
     val nodes = remember(net.near, picked, marks) {
         when {
-            picked != null -> listOf(picked) + net.near[picked].distinct().filter { it != picked }.sorted().take(SPOKEN)
+            picked != null -> listOf(picked) + net.near[picked].distinct().filter { it != picked }.sorted().take(SPOKEN - 1)
             marks != null -> marks.at.filter { it in net.ids.indices }.distinct().sorted().take(SPOKEN)
             else -> net.ids.indices.take(SPOKEN)
         }
@@ -297,9 +317,11 @@ private fun Spots(store: Store, field: GraphField, model: GraphModel) {
             key(id) {
                 val chosen = node == picked
                 val links = net.near[node].size
+                val kind = if (node in net.databases) "Database" else if (net.kinds[node] == 0) "Row" else if (net.kinds[node] == 2) "Top-level page" else "Page"
+                val more = net.more[node]
                 Box(Modifier.semantics {
                     contentDescription = net.titles[node]
-                    stateDescription = (if (net.kinds[node] == 0) "Row" else if (net.kinds[node] == 2) "Top-level page" else "Page") + ", " + if (links == 1) "1 link" else "$links links"
+                    stateDescription = kind + ", " + (if (links == 1) "1 link" else "$links links") + if (more == 0) "" else if (more == 1) ", 1 sub-page grouped" else ", $more sub-pages grouped"
                     role = Role.Button
                     selected = chosen
                     testTag = "graph-page"
@@ -307,7 +329,7 @@ private fun Spots(store: Store, field: GraphField, model: GraphModel) {
                     onClick(if (chosen) "Opens the page" else "Shows its links") { field.choose(id); true }
                     customActions = listOf(
                         CustomAccessibilityAction("Open") { store.act(Part.graph, "action", id, "open"); true },
-                        CustomAccessibilityAction("Show neighbourhood") { store.act(Part.graph, "action", id, "around"); true },
+                        CustomAccessibilityAction(if (id == model.around?.id) "Show whole graph" else "Show neighbourhood") { store.act(Part.graph, "action", id, "around"); true },
                     )
                 })
             }

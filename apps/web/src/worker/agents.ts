@@ -40,6 +40,7 @@ export type AgentAction =
   | { op: "addTaskUsage"; id: string; usage: { inputTokens: number; outputTokens: number; costUSD: number }; model?: string }
   | { op: "execute"; id: string; confirmed?: boolean }
   | { op: "undo"; id: string }
+  | { op: "stopRun"; id: string }
   | { op: "fileNote"; id: string; reason: string; dismiss?: boolean }
   | { op: "deleteTask"; id: string }
   | { op: "planningContext" }
@@ -53,7 +54,7 @@ export type AgentAction =
   | { op: "unassignTask"; rowID: string }
   /** ⌘Z nach „Assign“: nur zurück, was diese Zuweisung geändert hat. */
   | { op: "undoAssign"; rowID: string; back: AssignBack }
-  | { op: "delegate"; deviceID?: string; to: Assignee; text: string; rowID?: string; projectID?: string; source?: { type: "page" | "person"; id: string } }
+  | ({ op: "delegate" } & Parameters<typeof delegateTask>[2])
   /** Offene Aufgaben aller Tracker nach Titel (für „bestehende Aufgabe wählen“). */
   | { op: "assignIssue"; id: string; to: Assignee }
   | { op: "searchTasks"; q: string; limit?: number }
@@ -318,6 +319,7 @@ export class AgentHost {
       case "addTaskUsage": return s.addTaskUsage(a.id, a.usage, a.model);
       case "execute": return this.checked(() => s.execute(a.id, a.confirmed));
       case "undo": return this.checked(() => s.undo(a.id));
+      case "stopRun": return this.checked(() => s.stopRun(a.id));
       case "fileNote": return this.checked(() => s.fileNote(a.id, a.reason, a.dismiss));
       case "deleteTask": return s.deleteTask(a.id);
       case "planningContext": return s.planningContext();
@@ -325,7 +327,7 @@ export class AgentHost {
       case "clearExamples": return s.clearExamples();
       case "runs": return s.runs();
       case "run": return s.run(a.id);
-      case "delegate": return this.checked(() => delegateTask(this.store, s, { to: a.to, text: a.text, ...(a.deviceID !== undefined ? { deviceID: a.deviceID } : {}), ...(a.source ? { source: a.source } : {}), ...(a.rowID ? { rowID: a.rowID } : {}), ...(a.projectID ? { projectID: a.projectID } : {}) }));
+      case "delegate": return this.checked(() => delegateTask(this.store, s, a));
       case "taskAssignees": return taskAssignees(this.store, a.rowID);
       case "unassignTask": return this.checked(() => unassignTask(this.store, a.rowID));
       case "undoAssign": return this.checked(() => undoAssign(this.store, a.rowID, a.back));

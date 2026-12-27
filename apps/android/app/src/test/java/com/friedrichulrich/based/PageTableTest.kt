@@ -104,4 +104,13 @@ class PageTableTest {
         val table = Reader.decodeFromString<PageTablePatch>("""{"id":"t","first":true,"cols":2,"colors":[null,"redBackground"],"at":0,"gone":0,"rows":[{"cells":[[{"t":"a","m":"b"}],[]],"colors":[null,"blue"]}]}""")
         assertEquals("blue", TableSheet("t").apply { take(table) }.color(0, 1))
     }
+
+    @Test fun aCellLeftBeforeANewBeginningIsSaidAgain() {
+        val sheet = sheet()
+        sheet.keep("9", 1, 1, 1); sheet.keep("10", 1, 1, 2); sheet.keep("5", 2, 1, 3)
+        // The same rows come again, one more in front, and nobody heard of the ten.
+        assertTrue(sheet.take(patch(0, 0, row("n", "New", ""), row("a", "Room", "Size"), row("b", "Hall", "8"), row("c", "Bath", "5"), first = true)))
+        assertEquals(listOf(2 to "10"), sheet.owed().map { it.first.row to it.second })
+        assertTrue(sheet.owed().isEmpty())
+    }
 }

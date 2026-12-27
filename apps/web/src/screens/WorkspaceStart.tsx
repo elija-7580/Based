@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { BasedButton, BasedField } from "@based/ui/astryx";
-import { isInvitation, parsePairingLink } from "../shell/pairing.js";
+import { isInvitation, linkLike, parsePairingLink, typingLink } from "../shell/pairing.js";
 import { deviceNode, syncConfig } from "../shell/storage.js";
 import { askableAddress, assertEmptyDevice, inspectWorkspace, joinTarget, PairingUnreachable } from "../shell/join.js";
 import { accountConfigured, passwordHint, recoverAccount, signIn } from "../shell/account.js";
@@ -30,7 +30,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   const [url, setUrl] = useState("");
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [{ error, tries }, setProblem] = useState({ error: "", tries: 0 });
+  const setError = (text: string) => setProblem((p) => ({ error: text, tries: p.tries + (text ? 1 : 0) }));
   const pairing = usePairing();
   const ticket = token.startsWith("bdp_");
   // Based-Konto (21.12.2026): hat der Server eines, ist die Anmeldung mit E-Mail und Passwort der erste Weg; das
@@ -52,7 +53,10 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     const timer = setTimeout(() => void accountConfigured(url).then((has) => { if (live && has) setMode("account"); }), 400);
     return () => { live = false; clearTimeout(timer); };
   }, [join, ticket, chosen, busy, typedToken, url]);
-  const byAccount = !ticket && mode !== "token";
+  // Ein getippter Link steht noch als Text da: Erst wenn er gelesen ist, steht die Adresse fest, und so lange fragt hier
+  // nichts nach Zugangsdaten (sie gingen beim Lesen wieder verloren).
+  const typed = linkLike(url);
+  const byAccount = !ticket && !typed && mode !== "token";
   // „invite“ (24.12.2026): Einmal-Code eines Mitglieds (Einladung oder Zurücksetzen); die Adresse steckt im Code.
   const companyName = useCompanyLabel(url, join && byAccount && (mode === "account" || mode === "invite"));
   const ready = byAccount ? !second.missing && !!password && (mode === "invite" ? !!code.trim() : !!login.trim() && (mode === "account" || !!code.trim())) : !!token.trim();
@@ -67,9 +71,13 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     setUrl("config" in incoming ? incoming.config.url : "");
     setToken("config" in incoming ? incoming.config.token : "");
   });
+  const typeAddress = (input: string) => {
+    if (!typingLink(url, input)) return changeAddress(input);
+    forget(); setUrl(input); setToken(""); setError("");
+  };
   const changeAddress = (input: string) => {
     const pair = parsePairingLink(input);
-    const badLink = !pair && /^(based:\/\/|#pair\?)|#pair\?/i.test(input.trim());
+    const badLink = !pair && linkLike(input);
     forget();
     setUrl(pair?.url ?? (badLink ? "" : input));
     setToken(pair?.token ?? "");
@@ -98,6 +106,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   };
   const connect = async () => {
     if (busy) return;
+    // Den getippten Link jetzt lesen, die Adresse zeigen und noch einmal bestätigen lassen.
+    if (typed) return changeAddress(url);
     setBusy(true);
     setError("");
     try {
@@ -151,8 +161,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
   // Dieselben Felder und Wege für die iPhone-App (mobile/nativeStart.ts).
   const off = waiting ? { disabled: true as const } : {};
   const fields: (NativeStartField & { set: (value: string) => void })[] = !join ? [] : [
-    { id: "url", label: "Server address or pairing link", value: url, keys: "url", ...off, set: changeAddress },
-    ...(ticket ? [] : company.waiting ? (company.code?.field ? [{ id: "company", label: company.code.field.label, value: company.code.field.value, placeholder: company.code.field.placeholder, keys: "code" as const, focus: true as const, ...(company.busy ? off : {}), set: company.code.field.set }] : [])
+    { id: "url", label: "Server address or pairing link", value: url, keys: "url", ...off, set: typeAddress },
+    ...(ticket || typed ? [] : company.waiting ? (company.code?.field ? [{ id: "company", label: company.code.field.label, value: company.code.field.value, placeholder: company.code.field.placeholder, keys: "code" as const, focus: true as const, ...(company.busy ? off : {}), set: company.code.field.set }] : [])
       : byAccount ? [
         ...(mode === "invite" ? [] : [{ id: "email", label: "Email", value: login, keys: "email" as const, fill: "username" as const, ...off, set: setLogin }]),
         ...(mode === "account" ? [] : [{ id: "code-" + mode, label: mode === "invite" ? "Invite or reset code" : "Recovery code", value: code, placeholder: mode === "invite" ? "bdi_…" : "xxxx-xxxx-xxxx", keys: "code" as const, ...off, set: setCode }]),
@@ -161,7 +171,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       ] : [{ id: "token", label: CODE_LABEL, value: token, placeholder: "XXXX-XXXX", keys: secretToken ? "secret" as const : "code" as const, ...off, set: setToken }]),
   ];
   const tool = (id: string, label: string, run: () => void, disabled = waiting) => ({ id, label, run, ...(disabled ? { disabled: true as const } : {}) });
-  const tools = !join || ticket || company.waiting || pairing.code ? [] : byAccount ? [
+  const tools = !join || ticket || typed || company.waiting || pairing.code ? [] : byAccount ? [
     ...(companyLabel ? [tool("company", companyLabel, () => withCompany(), waiting || (mode === "invite" && !code.trim()))] : []),
     ...(mode === "account" ? [tool("recover", "Forgot password?", () => choose("recover")), tool("invite", "Have a code?", () => { setCode(""); choose("invite"); })]
       : [tool("account", "Back to sign in", () => { setCode(""); choose("account"); })]),
@@ -171,11 +181,11 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     id: "question", tone: "sun", figure: "run", logo: true, whole: true, ...QUESTION,
     buttons: [{ id: "begin", label: "Start on this device", primary: true }, { id: "join", label: "Open an existing workspace" }],
   };
-  const canSend = company.waiting ? !!company.code?.field?.value.trim() && !company.busy : !waiting && !!url.trim() && ready;
+  const canSend = company.waiting ? !!company.code?.field?.value.trim() && !company.busy : !waiting && !!url.trim() && (typed || ready);
   const opened: NativeStartStep = {
     id: "join", tone: "sun", figure: "plug", title: OPEN_TITLE, lead, ...(waiting || company.waiting ? {} : { back: "question" }), foot,
     fields: fields.map(({ set: _, ...field }) => field), tools: tools.map(({ run: _, ...t }) => t), ...(scannable && !waiting ? { link: true as const } : {}),
-    ...(company.code ? { status: company.code.text } : {}), ...(pairing.code ? { code: { value: pairing.code, text: PAIRING_CODE_TEXT } } : {}), ...(problem ? { error: problem } : {}), ...(waiting ? { busy: true as const } : {}),
+    ...(company.code ? { status: company.code.text } : {}), ...(pairing.code ? { code: { value: pairing.code, text: PAIRING_CODE_TEXT } } : {}), ...(problem ? { error: problem, tries } : {}), ...(waiting ? { busy: true as const } : {}),
     buttons: pairing.code ? [{ id: "cancel", label: "Cancel pairing" }] : [
       ...(company.waiting && !company.code?.field ? [] : [{ id: "send", label: company.waiting ? "Continue" : submitLabel, primary: true as const, ...(canSend || waiting ? {} : { disabled: true as const }) }]),
       ...(company.waiting ? [{ id: "leave", label: "Cancel", quiet: true as const }] : []),
@@ -187,7 +197,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
     go: (to: string) => { if (to === "question" && !waiting) leave(); },
     set: (id: string, value: string) => { fields.find((f) => f.id === id)?.set(value); },
     submit: send,
-    link: (text: string) => { if (!read(text)) setError("Copy a single-use pairing link from your other device first."); },
+    // `null`: iOS hat gefragt und durfte die Zwischenablage nicht hergeben.
+    link: (text: string | null) => { if (text === null) setError("Paste the link into the address field."); else if (!read(text)) setError("Copy a single-use pairing link from your other device first."); },
     scan: (text: string) => read(text),
     press: (id: string) => {
       const run = { begin, join: () => setJoin(true), send, cancel: pairing.cancel, leave }[id];
@@ -203,8 +214,8 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
       </header>
       {join ? <form className="welcome-tour" onSubmit={(e) => { e.preventDefault(); void connect(); }}>
         {scannable ? <ScanPairing disabled={waiting} onLink={changeAddress} /> : null}
-        <BasedField label="Server address or pairing link" autoFocus={!ticket && !native && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={changeAddress} />
-        {ticket ? null : company.waiting ? company.panel() : byAccount ? <>
+        <BasedField label="Server address or pairing link" autoFocus={!ticket && !native && !globalThis.matchMedia?.("(pointer: coarse)").matches} autoComplete="off" disabled={waiting} value={url} onChange={typeAddress} />
+        {ticket || typed ? null : company.waiting ? company.panel() : byAccount ? <>
           {mode === "invite" ? <BasedField label="Invite or reset code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="bdi_…" />
             : <BasedField label="Email" type="email" inputMode="email" autoComplete="username" disabled={waiting} value={login} onChange={setLogin} />}
           {mode === "recover" ? <BasedField label="Recovery code" autoComplete="off" disabled={waiting} value={code} onChange={setCode} placeholder="xxxx-xxxx-xxxx" /> : null}
@@ -229,7 +240,7 @@ export function WorkspaceStart({ begin }: { begin: () => void }) {
         {problem ? <p role="alert" className="t-desc dialog-error">{problem}</p> : null}
         {!pairing.code ? <footer className="tour-actions">
           <BasedButton label="Back" type="button" variant="ghost" disabled={waiting} onClick={leave} />
-          {company.waiting ? null : <BasedButton label={submitLabel} type="submit" variant="primary" busy={busy} disabled={waiting || !url.trim() || !ready} />}
+          {company.waiting ? null : <BasedButton label={submitLabel} type="submit" variant="primary" busy={busy} disabled={waiting || !url.trim() || !(typed || ready)} />}
         </footer> : null}
       </form> : <div className="welcome-choices">
         <BasedButton label="Start on this device" variant="primary" onClick={begin} />

@@ -18,6 +18,8 @@ import kotlinx.serialization.Serializable
 /** What the workspace wants done after a tap. */
 @Serializable data class ThingErrand(
     val say: String? = null, val open: String? = null, val show: String? = null, val name: String? = null, val url: String? = null,
+    /** Which file that is. */
+    val source: String? = null,
     val html: String? = null, val image: String? = null, val pick: String? = null, val to: String? = null,
 )
 
@@ -52,6 +54,10 @@ import kotlinx.serialization.Serializable
 
 /** The cell where writing goes on. */
 @Serializable data class PageCell(val id: String, val row: Int, val col: Int)
+
+/** Where somebody else is writing on this page. Places count in UTF-16 within the text of the block. */
+@Serializable data class PeerModel(val id: String, val name: String, val tone: String, val block: String, val from: Int, val to: Int)
+@Serializable data class PeersModel(val page: String, val peers: List<PeerModel>)
 
 /** The issue on GitHub a row stands for, with its pull requests (apps/web/src/tasks/TaskGithub.tsx). `hints` are quiet
  *  sentences, `note` says what has just happened. */

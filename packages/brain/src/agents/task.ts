@@ -173,6 +173,8 @@ export type TaskEvent =
   | { type: "confirm" }
   /** Vorschlag/Rückfrage abgelehnt → als Notiz ablegen (nichts geht verloren). */
   | { type: "dismiss"; noteID: string }
+  /** „Stop“ am Lauf: nichts wird mehr ausgeführt, die Eingabe bleibt als Notiz. */
+  | { type: "stop"; noteID: string }
   /** „Keep project“: das Löschen abgelehnt. Es bleibt alles, wie es ist, auch keine Notiz. */
   | { type: "decline"; result: string }
   /** Ausgeführt (Ergebnis, Undo-Daten). */
@@ -203,6 +205,7 @@ const ALLOWED: Record<TaskEvent["type"], readonly TaskState[]> = {
   answer: ["question"],
   confirm: ["proposal"],
   dismiss: ["question", "proposal"],
+  stop: ["received", "understanding", "question", "proposal", "executing", "delegated"],
   decline: ["proposal"],
   executed: ["executing"],
   returned: ["delegated", "question"],
@@ -288,6 +291,17 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       t.result = "Filed as a note in Inbox";
       delete t.question;
       log(t, at, "Dismissed, filed as a note");
+      break;
+    case "stop":
+      t.state = "filed";
+      t.noteID = event.noteID;
+      t.result = "Stopped. Your request is a note in Inbox";
+      delete t.question;
+      delete t.proposal;
+      delete t.waiting;
+      delete t.lease;
+      delete t.goalReview;
+      log(t, at, "Stopped, filed as a note");
       break;
     case "decline":
       t.state = "done";

@@ -38,7 +38,8 @@ export function assetsLabel(a: AssetsInfo | undefined): string {
 
 export interface AssetBridge {
   uploadFile(file: File): Promise<string>;
-  resolveFileUrl(url: string): Promise<string>;
+  /** `wanted`: wer die Datei ohne eigenes Element zeigt (Zeichenfläche des Boards), sagt hierüber, ob er noch wartet. */
+  resolveFileUrl(url: string, wanted?: () => boolean): Promise<string>;
 }
 
 export interface AssetBridgeOptions {
@@ -87,6 +88,9 @@ export function createAssetBridge(client: StoreClient, opts: AssetBridgeOptions 
     }
   };
 
+  /** Wer eine Datei zeigen will, ohne ein Element dafür zu haben (Board: eine Zeichenfläche). */
+  const askers = new Map<string, Set<() => boolean>>();
+
   async function load(url: string, id: string): Promise<string> {
     let delay = retry.minMs;
     for (let attempt = 0; ; attempt++) {
@@ -104,8 +108,10 @@ export function createAssetBridge(client: StoreClient, opts: AssetBridgeOptions 
       delay = Math.min(delay * 2, retry.maxMs);
       // Niemand zeigt die Datei mehr (Seite geschlossen): aufhören, ohne abzulehnen – wer sie später zeigt,
       // beginnt neu. (Ablehnen würde einen Block treffen, der genau jetzt erscheint.)
-      if (elements(url).length === 0) {
+      const still = [...(askers.get(id) ?? [])].some((wanted) => wanted());
+      if (elements(url).length === 0 && !still) {
         pending.delete(id);
+        askers.delete(id);
         return new Promise<string>(() => undefined);
       }
     }
@@ -118,14 +124,19 @@ export function createAssetBridge(client: StoreClient, opts: AssetBridgeOptions 
       if (!urls.has(info.id)) urls.set(info.id, blobURL(bytes));
       return ASSET_URL_PREFIX + info.id;
     },
-    resolveFileUrl(url) {
+    resolveFileUrl(url, wanted) {
       if (!url.startsWith(ASSET_URL_PREFIX)) return Promise.resolve(url);
       const id = url.slice(ASSET_URL_PREFIX.length);
       const known = urls.get(id);
       if (known) return Promise.resolve(known);
+      if (wanted) {
+        let set = askers.get(id);
+        if (!set) askers.set(id, (set = new Set()));
+        set.add(wanted);
+      }
       let p = pending.get(id);
       if (!p) {
-        p = load(url, id).finally(() => pending.get(id) === p && pending.delete(id));
+        p = load(url, id).finally(() => { if (pending.get(id) === p) { pending.delete(id); askers.delete(id); } });
         pending.set(id, p);
       }
       return p;

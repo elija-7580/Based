@@ -43,7 +43,7 @@ class BoardTest {
         assertEquals(5.0, stroke.length, 1e-9)
         stroke.held = true
         assertEquals(
-            mapOf("id" to "s", "page" to "p", "tool" to "pen", "color" to "red", "width" to 1, "zoom" to 1.5, "points" to listOf(1.0, 2.0, 0.4, 4.0, 6.0, 0.6, 1.0, 2.0, 0.5), "pen" to true, "held" to true),
+            mapOf("id" to "s", "page" to "p", "tool" to "pen", "color" to "red", "width" to 1, "zoom" to 1.5, "points" to listOf(1.0, 2.0, 0.9, 4.0, 6.0, 0.6, 1.0, 2.0, 0.5), "pen" to true, "held" to true),
             stroke.word("p"),
         )
     }
