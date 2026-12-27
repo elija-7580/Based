@@ -207,6 +207,13 @@ async function refuseTrash(page: Page) {
 test("trashing the Agent Brain shows why it stays", async ({ page }) => {
   await fresh(page);
   const notice = await refuseTrash(page);
+  // Er passt in jede Fenstergröße.
+  const before = page.viewportSize()!;
+  for (const [width, height] of [[900, 600], [1728, 1000], [1280, 820]] as const) {
+    await page.setViewportSize({ width, height });
+    await expect(notice).toBeInViewport({ ratio: 1 });
+  }
+  await page.setViewportSize(before);
   // Der Hinweis überdeckt nichts dauerhaft: Dismiss schließt ihn.
   await notice.getByRole("button", { name: "Dismiss" }).click();
   await expect(notice).toHaveCount(0);
