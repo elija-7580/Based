@@ -67,6 +67,9 @@ docker compose exec based claude                       # sign in once: /login, t
 docker compose exec based codex login --device-auth
 ```
 
+For Claude you sign in to Claude Code yourself, as above. Based does not offer a Claude sign-in and does not take a Claude
+token, because Anthropic does not allow that in other apps. Without Claude Code, set `BASED_ANTHROPIC_API_KEY` in `.env`.
+
 A plan is meant for one person's own use. For a server that several people use, set API keys in `.env` instead.
 
 ## Moving here from a build of your own

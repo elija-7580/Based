@@ -265,7 +265,7 @@ gesetzt ist **oder** Coding-Sitzungen eingeschaltet sind (`--coding-root`, im Do
 
 | Anbieter (Präfix im Modell) | Einrichten |
 | --- | --- |
-| `claude` – Claude-Abo über Claude Code | in Based: Settings → Models → „Claude subscription“ → „Sign in on server“ (Claude Code meldet sich selbst an, Based reicht nur den Code von claude.ai weiter); von Hand: auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN` |
+| `claude` – Claude-Abo über Claude Code | in Based: Settings → Models → „Claude subscription“ → „Sign in on server“ (Claude Code meldet sich selbst an, Based reicht nur den Code von claude.ai weiter); von Hand: auf dem Server `claude` starten und `/login`; oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` plus `BASED_CODING_ENV=claude=CLAUDE_CODE_OAUTH_TOKEN`. **Based Notes** (`BASED_CHANNEL=stable`, App und fertiges Image): nur von Hand mit `claude` und `/login` |
 | `chatgpt` – ChatGPT-Abo über Codex | in Based: „ChatGPT“ → „Sign in on server“ (Einmal-Code für auth.openai.com); von Hand: auf dem Server `codex login --device-auth` |
 | `gemini`, `opencode`, `copilot`, `cursor`, `grok`, `amp`, `goose`, `auggie`, `cline`, `droid`, `kilo`, `kimi`, `kiro`, `vibe`, `qwen`, `devin`, `hermes`, `pi-acp` – weitere CLIs über ACP (`CLI_AGENTS` in `@based/brain`) | CLI auf dem Server installieren und dort anmelden; angeboten wird sie, sobald ihr Befehl im PATH liegt. Based sieht die Anmeldung nicht. Im Image: Gemini CLI, OpenCode, Copilot (`BASED_EXTRA_CLIS`) |
 | `anthropic` | `BASED_ANTHROPIC_API_KEY` |
