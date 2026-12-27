@@ -171,3 +171,16 @@ it.each([["occurrence", "Occurrence updated"], ["series", "Series updated"]] as 
   store.undoStep(Number((step.undo as { step: string }).step.split(":")[1]));
   expect(workspaceEvents(store, range)).toEqual(before);
 });
+
+it("says before saving that the usual calendar is not reachable, and takes it when it is back", async () => {
+  const work = { id: "https://dav.example/work/", name: "Work", readOnly: false };
+  const missing = { names: ["Work"], usual: "Work", why: "is not reachable" };
+  const note = () => document.querySelector("[data-testid=event-saved-instead]")?.textContent;
+  flushSync(() => root.render(<EventDialog {...props} defaultTitle="Lunch" preferred={LOCAL_CALENDAR.id} missing={missing} />));
+  expect(note()).toBe("Work is not reachable. This event is saved in Based only.");
+  flushSync(() => root.render(<EventDialog {...props} defaultTitle="Lunch" calendars={[work, LOCAL_CALENDAR]} />));
+  expect(note()).toBeUndefined();
+  await vi.waitFor(() => expect(document.body.textContent).toContain("Calendar: Work"));
+  flushSync(() => root.render(<EventDialog key="t" {...props} defaultTask={{ id: "t", label: "Draft" }} missing={missing} />));
+  expect(note()).toBeUndefined();
+});

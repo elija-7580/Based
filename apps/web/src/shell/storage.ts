@@ -452,6 +452,10 @@ export const devViewPref = {
 export const hiddenCalendarIDs = devicePref<string[]>("based.calendar.hidden", [],
   (v): v is string[] => Array.isArray(v) && v.every((id) => typeof id === "string"));
 
+/** Verbundene Kalender mit Schreibrecht, wie sie zuletzt da waren: fehlt einer, sagt „New event“ es, statt still einen anderen zu nehmen. */
+export const knownCalendars = devicePref<{ id: string; name: string }[]>("based.calendar.known", [],
+  (v): v is { id: string; name: string }[] => Array.isArray(v) && v.every((c) => typeof (c as { id?: unknown } | null)?.id === "string" && typeof (c as { name?: unknown }).name === "string"));
+
 export const calendarViewPref = devicePref<string>("based.calendar.view", "", (v): v is string =>
   typeof v === "string" && ["day","week","month","year","list"].includes(v));
 export const calendarRolling = devicePref<boolean>("based.calendar.rolling", true, isBool);

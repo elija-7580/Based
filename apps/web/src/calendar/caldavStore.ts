@@ -15,7 +15,9 @@
 import { agendaWindow, CALENDAR_UNSURE, httpCalDavTools, markUnanswered, noReply, OpenOperations, withOperation, type CalDavAccountInfo, type CalDavProblem, type CalendarEvent } from "@based/brain/calendar";
 import type { ToolHost } from "@based/brain";
 import { mailStore, serverAccess } from "../mail/store.js";
+import { knownCalendars } from "../shell/storage.js";
 import { calendarStore, type CalendarState } from "./store.js";
+import { rememberCalendars } from "./known.js";
 
 type Server = { url: string; token: string };
 interface State {
@@ -101,6 +103,8 @@ class CalDavStore {
       if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, problems: NONE }); return; }
       if (server.url !== this.state.server?.url || server.token !== this.state.server?.token) {
         calendarStore().setWritable([], []);
+        // Ein anderer Server hat andere Kalender; beim Start ist es derselbe wie beim letzten Mal.
+        if (this.state.server && server.url !== this.state.server.url) knownCalendars.set([]);
         this.set({ server, accounts: [], loaded: false, failed: false, problems: NONE });
       }
       try {
@@ -118,14 +122,16 @@ class CalDavStore {
 
   /** Termine der nächsten Tage in die Kalender-Ansicht und auf Home legen (über calendarStore). */
   async loadEvents(): Promise<void> {
-    if (!this.state.accounts.length) { calendarStore().setWritable([], []); if (this.state.problems.length) this.set({ problems: NONE }); return; }
+    if (!this.state.accounts.length) { if (!this.state.failed) knownCalendars.set([]); calendarStore().setWritable([], []); if (this.state.problems.length) this.set({ problems: NONE }); return; }
     const generation = this.generation;
     const { fromMs, toMs } = agendaWindow(Date.now());
     try {
       const r = await this.events<{ calendars: CalendarState["writable"]; events: CalendarEvent[]; problems?: CalDavProblem[] }>(fromMs, toMs, true);
       if (generation !== this.generation) return;
       this.set({ failed: false, problems: problemsOf(r) });
-      calendarStore().setWritable([...r.calendars].sort((a, b) => Number(a.readOnly) - Number(b.readOnly)), r.events);
+      const calendars = [...r.calendars].sort((a, b) => Number(a.readOnly) - Number(b.readOnly));
+      knownCalendars.set(rememberCalendars(knownCalendars.get(), calendars, this.state.problems.length > 0));
+      calendarStore().setWritable(calendars, r.events);
     } catch (e) {
       if (generation !== this.generation) return;
       // Antwortet kein Konto, nennt der Server trotzdem je Konto den Grund. Termine eines Kontos, dessen Anmeldung

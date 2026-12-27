@@ -21,6 +21,7 @@ import { useNativeForm, type NativeForm } from "../mobile/nativeForm.js";
 import { nativeScreens } from "../mobile/nativeScreens.js";
 import { eventDetails, eventForm, eventTimes, matching, zones } from "../mobile/nativeEvent.js";
 import { useDraftOwner } from "../shell/draftGuard.js";
+import { savedInstead, type MissingCalendars } from "./known.js";
 import "./eventEditor.css";
 
 export { localISO } from "./eventTime.js";
@@ -31,6 +32,8 @@ interface Props {
   /** `created`: der eben angelegte Termin, damit der Kalender ihn zeigt. */
   onClose: (message?: string, created?: { title: string; startMs: number }) => void;
   preferred?: string;
+  /** Verbundene Kalender, die gerade fehlen (known.ts). */
+  missing?: MissingCalendars | undefined;
   event?: CalendarEvent;
   scheduleTask?: boolean;
   readOnly?: boolean;
@@ -138,8 +141,8 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const writable = calendars.filter((c) => !c.readOnly);
   const schedule = !!props.scheduleTask || !!props.defaultTask;
   const [fields] = useState(() => initialFields(props, scope));
-  const [calendar, setCalendar] = useState(event?.calendarID ?? (schedule ? LOCAL_CALENDAR.id :
-    writable.find((c) => c.id === preferred)?.id ?? writable[0]?.id ?? ""));
+  const usual = event?.calendarID ?? (schedule ? LOCAL_CALENDAR.id : writable.find((c) => c.id === preferred)?.id ?? writable[0]?.id ?? "");
+  const [calendar, setCalendar] = useState(usual);
   const [title, setTitle] = useState(fields.title);
   const [time, setTime] = useState(() => readTime(fields));
   const [editingDuration, setEditingDuration] = useState(false);
@@ -161,6 +164,9 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
   const [changed, markChanged] = useState(false);
   const dirty = props.dirty;
   useEffect(() => { if (!dirty) return; dirty.current = changed; return () => { dirty.current = false; }; }, [dirty, changed]);
+
+  // Kommt der übliche Kalender doch noch, solange niemand etwas eingetragen hat, gilt er.
+  useEffect(() => { if (!changed) setCalendar(usual); }, [changed, usual]);
 
   const local = calendar === LOCAL_CALENDAR.id;
   const series = local && !!event?.seriesID;
@@ -267,7 +273,11 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     ...(tasks ?? [])];
   const taskLabel = schedule && !tasks?.length && !task ? tasks ? "Create a task first." : "Loading tasks…" :
     task ? (already ? `Already on your calendar: ${already}. ` : "") + "Task due date unchanged." : "";
-  const canChangeCalendar = !event && !schedule && writable.length > 1;
+  const missing = event || schedule ? undefined : props.missing;
+  const instead = savedInstead(missing, target, local);
+  const canChangeCalendar = !event && !schedule && writable.length + (missing?.names.length ?? 0) > 1;
+  const calendarOptions = [...writable.map((c) => ({ id: c.id, label: c.name })),
+    ...(missing?.names ?? []).map((name, i) => ({ id: "missing:" + i, label: name, description: missing!.why === "is not reachable" ? "Not reachable" : "Not answered yet", disabled: true }))];
   const modal = confirm === "delete"
     ? { title: removeLabel + "?", action: removeLabel, body: (series && !instance ? "All occurrences will be deleted, including edited ones." :
       instance ? "Other occurrences stay on the calendar." : "This removes the event from " + target?.name + ".") + (local ? " You can undo this." : " This can’t be undone."), accept: remove }
@@ -310,11 +320,11 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
     title, time, repeat, location, url, notes, disabled: disabled || !title.trim() || typeof wrong === "string", busy, dirty: changed, canRepeat,
     error: target ? error || (local ? loadError : "") : "Choose an available calendar.", ...(typeof wrong === "string" ? { wrongTime: wrong } : {}), localTime: localTimeText(time),
     ...(series ? { scope: { value: scope, note: scopeNote || undefined } } : {}),
-    picks: [...(canChangeCalendar ? [{ id: "calendar", label: "Calendar", symbol: "calendar", value: calendar, choices: writable.map((c) => ({ id: c.id, label: c.name })) }] : []),
+    picks: [...(canChangeCalendar && writable.length > 1 ? [{ id: "calendar", label: "Calendar", symbol: "calendar", value: calendar, choices: writable.map((c) => ({ id: c.id, label: c.name })) }] : []),
       { id: "free", label: "Show as", symbol: "circle.lefthalf.filled", value: free ? "free" : "busy", choices: showAs },
       ...(local && !time.allDay ? [{ id: "remind", label: "Reminder", symbol: "bell", value: remind, choices: remindChoices }] : [])],
     ...(canPickTask ? { task: { label: taskChoices.find((it) => it.id === task)?.label ?? "No linked task", ...(taskLabel ? { note: taskLabel } : {}) } } : {}),
-    where: !target || canChangeCalendar ? "" : local ? "In the Based calendar." : "Syncs to " + target.name + ".", remove: event?.ref ? removeLabel : undefined,
+    where: instead ? instead : !target || canChangeCalendar ? "" : local ? "In the Based calendar." : "Syncs to " + target.name + ".", remove: event?.ref ? removeLabel : undefined,
   });
   useNativeForm(native ? sheet() : undefined, {
     close, save: () => (reads ? props.edit() : save()),
@@ -363,7 +373,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
       </> : null}
       <BasedField label="Title" value={title} onChange={(v) => modify(setTitle, v)} onEnter={() => save()} autoFocus required />
       <div className="event-strip">
-        {canChangeCalendar ? <BasedPicker label="Calendar" value={calendar} options={writable.map((c) => ({ id: c.id, label: c.name }))}
+        {canChangeCalendar ? <BasedPicker label="Calendar" value={calendar} options={calendarOptions}
           onChange={pickCalendar} /> : <span className="t-desc">{target?.name ?? "Calendar unavailable"}</span>}
         <BasedPicker label="Show as" value={free ? "free" : "busy"} options={showAs}
           onChange={(v) => modify(setFree, v === "free")} />
@@ -374,6 +384,7 @@ function EventForm(props: Props & { scope: Scope; switchScope: (next: Scope) => 
         {local && event && fields.taskID && task === fields.taskID ? <BasedButton label="Open task" variant="ghost" disabled={changed || busy}
           onClick={() => { window.location.hash = routeToHash({ name: "page", id: task }); }} /> : null}
       </div>
+      {instead ? <span className="t-desc" role="status" data-testid="event-saved-instead">{instead}</span> : null}
       {local && taskLabel && !loadError ? <span className="t-desc">{taskLabel}</span> : null}
       <EventTiming time={time} change={(next) => modify(setTime, next)} onEditing={setEditingDuration} />
       {!time.allDay && !free && typeof wanted !== "string" ? props.clash?.(wanted, (startMs, endMs) => modify(setTime, readTime({ startMs, endMs, allDay: false, zone: time.zone }))) : null}

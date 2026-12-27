@@ -31,13 +31,14 @@ export function BasedPicker({ label, options, value, onChange, defaultValue, emp
   return (
     <span className="based-picker" data-active={active ? "" : undefined} data-testid={testID}>
       {systemUI() ? <SystemMenuButton label={text} variant="secondary"
-        entries={() => options.map((o) => ({ label: o.label, checked: o.id === value, run: () => onChange(o.id), ...(o.description ? { hint: o.description } : {}) }))}>{shown}</SystemMenuButton>
+        entries={() => options.map((o) => ({ label: o.label, checked: o.id === value, run: () => onChange(o.id), ...(o.description ? { hint: o.description } : {}), ...(o.disabled ? { disabled: true } : {}) }))}>{shown}</SystemMenuButton>
       : <DropdownMenu
         button={{ label: text, variant: "secondary", ...(options.find((o) => o.id === value)?.icon ? { icon: options.find((o) => o.id === value)!.icon } : {}), ...(shown ? { children: shown } : {}) }}
         items={options.map((o) => ({
           label: o.label,
           ...(o.icon ? { icon: o.icon } : {}),
           ...(o.description ? { description: o.description } : {}),
+          ...(o.disabled ? { isDisabled: true } : {}),
           onClick: () => onChange(o.id),
           ...(o.id === value ? { endContent: <Glyph d={CHECK} size={16} /> } : {}),
         }))}
