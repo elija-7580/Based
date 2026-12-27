@@ -1,0 +1,38 @@
+    t =      nans Interface orientation changed to Portrait
+    t =     0.00s Start Test at 2026-12-27 21:03:48.308
+    t =     1.19s Set Up
+    t =     1.24s Open com.friedrich-ulrich.based.next
+    t =     1.24s     Launch com.friedrich-ulrich.based.next
+    t =    11.21s         Setting up automation session
+    t =    12.72s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    31.28s Waiting 120.0s for "Examples ready" Image to exist
+    t =    32.31s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    32.31s         Checking existence of `"Examples ready" Image`
+    t =    34.74s         Capturing element debug description
+    t =    35.32s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    35.32s         Checking existence of `"Examples ready" Image`
+    t =    37.73s         Capturing element debug description
+    t =    38.34s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    38.34s         Checking existence of `"Examples ready" Image`
+    t =    42.05s         Capturing element debug description
+    t =    42.37s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    42.37s         Checking existence of `"Examples ready" Image`
+    t =    44.61s         Capturing element debug description
+    t =    45.36s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    45.36s         Checking existence of `"Examples ready" Image`
+    t =    50.26s         Capturing element debug description
+    t =    50.36s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    50.36s         Checking existence of `"Examples ready" Image`
+    t =    50.76s         Capturing element debug description
+    t =    51.35s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    51.35s         Checking existence of `"Examples ready" Image`
+    t =    52.46s Waiting 8.0s for "tab-home" Button to exist
+    t =    53.50s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    53.50s         Checking existence of `"tab-home" Button`
+    t =    55.22s Waiting 10.0s for "home-date" StaticText to exist
+    t =    56.27s     Checking `Expect predicate `existsNoRetry == 1` for object "home-date" StaticText`
+    t =    56.28s         Checking existence of `"home-date" StaticText`
+    t =    92.03s Requesting snapshot of accessibility hierarchy for app with pid 18235
+    t =    93.46s Requesting snapshot of accessibility hierarchy for app with pid 18235
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:64: error: -[BasedUITests.BasedUITests testLooks] : Failed to get screenshot: Timed out while requesting screenshot.
+    t =    95.18s Tear Down

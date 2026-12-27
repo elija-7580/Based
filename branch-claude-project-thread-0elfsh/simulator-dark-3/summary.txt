@@ -1,34 +1,45 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-Test Case '-[BasedUITests.BasedUITests testLooks]' passed (96.763 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:64: error: -[BasedUITests.BasedUITests testLooks] : Failed to get screenshot: Timed out while requesting screenshot.
+Test Case '-[BasedUITests.BasedUITests testLooks]' failed (95.571 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 21:05:23.880.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 21:05:23.883.
+Test Suite 'Selected tests' failed at 2026-12-27 21:05:23.884.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-Test Case '-[BasedUITests.BasedUITests testTyping]' passed (138.030 seconds).
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (136.388 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (254.756 seconds).
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (238.691 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (180.739 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (161.831 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (64.676 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (59.238 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (451.835 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (446.670 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (297.855 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (317.855 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (388.845 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1799: error: -[BasedUITests.BasedUITests testMailWriting] : failed - Missing: the draft
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1800: error: -[BasedUITests.BasedUITests testMailWriting] : failed - Missing: Continue draft
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1801: error: -[BasedUITests.BasedUITests testMailWriting] : XCTAssertTrue failed - The draft does not open
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1802: error: -[BasedUITests.BasedUITests testMailWriting] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Any` -> `Elements matching predicate '"compose-subject" IN identifiers'`, given input App element pid: 98555
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' failed (183.198 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 21:39:25.758.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 21:39:25.760.
+Test Suite 'Selected tests' failed at 2026-12-27 21:39:25.762.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (318.840 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (596.240 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (135.068 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (153.717 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (94.989 seconds).
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (109.829 seconds).
 ** TEST EXECUTE SUCCEEDED **
