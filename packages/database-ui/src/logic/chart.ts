@@ -41,8 +41,8 @@ export function chartData(engine: QueryEngine, rows: Block[], db: Database, view
 }
 
 export const numberLabel = (d: ChartData) => (d.yProp ? `${d.config.aggregate} of ${d.yProp.name}` : "Count");
-/** Summe in der Mitte eines Donuts. */
-export const chartTotal = (points: readonly ChartPoint[]) => points.reduce((a, p) => a + Math.max(0, p.value), 0) || 1;
+/** Summe in der Mitte eines Donuts. Was keine Zahl ist (null durch null), zählt nicht mit. */
+export const chartTotal = (points: readonly ChartPoint[]) => points.reduce((a, p) => a + (p.value > 0 ? p.value : 0), 0);
 export const pointTone = (p: ChartPoint) => (p.color ? optionTone(p.color) : "ink");
 
 /** Farben der Kreisstücke ohne eigene Farbe, in der Reihenfolge von `.tone-cycle-…` (styles.css). */
@@ -54,23 +54,28 @@ export interface SystemChart {
   /** Werte stehen an den Marken; Legende neben Kreis und Donut. */
   values: boolean; legend: boolean; /** Kreisstücke gedämpft. */ soft?: true;
   marks: SystemMark[]; total?: string; number?: { text: string; label: string }; caption?: string;
-  /** Es gibt mehr Werte, als hier stehen. */ note?: string;
+  /** Es gibt mehr Werte, als hier stehen, oder nichts, was sich zeichnen lässt. */ note?: string;
 }
 
 /** Mehr Marken kann auf einem Telefon niemand lesen, und die Hülle bekommt nie eine je Zeile. */
 export const MARKS = 200;
+/** So groß darf ein Wert höchstens werden, damit auch die Summe aller Marken endlich bleibt. */
+const LARGEST = 1e300;
 const KINDS = new Set(["bar", "horizontalBar", "line", "area", "pie", "donut", "number"]);
 
 export function describeChart(d: ChartData): SystemChart {
   const kind = (KINDS.has(d.config.kind) ? d.config.kind : "bar") as SystemChart["kind"], round = kind === "pie" || kind === "donut";
   const tone = (p: ChartPoint, i: number) => (round ? (p.color ? pointTone(p) : SLICES[i % SLICES.length]!) : d.calm ? "calm" : pointTone(p));
+  // Ist ein Wert größer, schrumpfen alle im selben Maß: Abgeschnitten wären 1e300 und 1e301 gleich groß.
+  const shown = d.points.slice(0, MARKS), finite = (n: number) => (Number.isFinite(n) ? n : 0);
+  const most = shown.reduce((m, p) => Math.max(m, Math.abs(finite(p.value))), 0), scale = most > LARGEST ? LARGEST / most : 1;
   return {
     kind, height: d.height, values: d.config.showValues, legend: round && d.config.showLegend, ...(round && d.calm ? { soft: true as const } : {}),
     // Unendlich (Formel geteilt durch null) gibt es in JSON nicht; die Beschriftung sagt es weiter.
-    marks: d.points.slice(0, MARKS).map((p, i) => ({ id: p.key, label: p.label, value: Number.isFinite(p.value) ? p.value : 0, text: d.fmt(p.value), tone: tone(p, i) })),
+    marks: shown.map((p, i) => ({ id: p.key, label: p.label, value: finite(p.value) * scale, text: d.fmt(p.value), tone: tone(p, i) })),
     ...(kind === "donut" && d.config.showValues && d.points.length ? { total: d.fmt(chartTotal(d.points)) } : {}),
     ...(d.number === undefined ? {} : { number: { text: d.fmt(d.number), label: numberLabel(d) } }),
     ...(d.config.caption ? { caption: d.config.caption } : {}),
-    ...(d.points.length > MARKS ? { note: `Showing ${MARKS} of ${d.points.length.toLocaleString("en-US")} values` } : {}),
+    ...(round && d.points.length && !chartTotal(d.points) ? { note: "No value is above zero, so there is nothing to draw." } : d.points.length > MARKS ? { note: `Showing ${MARKS} of ${d.points.length.toLocaleString("en-US")} values` } : {}),
   };
 }

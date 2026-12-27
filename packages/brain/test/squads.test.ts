@@ -236,3 +236,19 @@ describe("AgentRunner: Rolle des Agenten geht als System-Text in den Lauf", () =
     void store;
   });
 });
+
+it("keeps the subscription separate when assigning and editing an agent", async () => {
+  const { agents } = await setup();
+  const account = "11111111-2222-4333-8444-555555555555";
+  const model = "claude/opus@high";
+  const a = agents.createAgent({ name: "Writer", account, model });
+  const first = agents.assign({ agentID: a.id }, "First");
+  expect(first.data).toMatchObject({ account, model });
+  agents.updateAgent(a.id, { instructions: "Changed by an older client" });
+  expect(agents.agents()[0]?.data).toMatchObject({ account, model });
+  agents.updateAgent(a.id, { account: null });
+  expect(agents.assign({ agentID: a.id }, "Next").data.account).toBeUndefined();
+  expect(agents.run(first.id)?.data.account).toBe(account);
+  agents.updateAgent(a.id, { account });
+  expect(agents.updateAgent(a.id, { model: "chatgpt/auto" }).data.account).toBeUndefined();
+});

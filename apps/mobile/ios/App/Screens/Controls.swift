@@ -49,6 +49,7 @@ struct ShowMenu: View {
     let views: [ChoiceModel]
     /// Only the sign, where a name stands beside it already.
     var small = false
+    @Environment(\.seat) private var seat
 
     private var view: ChoiceModel? { views.first { $0.on == true } }
     private var open: ChoiceModel? { tabs.first { $0.id == tab } ?? tabs.first }
@@ -61,12 +62,12 @@ struct ShowMenu: View {
         if tabs.count > 1 || views.count > 1 {
             Menu {
                 if tabs.count > 1 {
-                    Picker("Show", selection: Binding(get: { open?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, "tab", $0) })) {
+                    Picker("Show", selection: Binding(get: { open?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, seat: seat, "tab", $0) })) {
                         ForEach(tabs) { entry($0) }
                     }
                 }
                 if !views.isEmpty {
-                    Picker("View", selection: Binding(get: { view?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, "view", $0) })) {
+                    Picker("View", selection: Binding(get: { view?.id ?? "" }, set: { Haptics.shared.play(.selection); store.act(part, seat: seat, "view", $0) })) {
                         ForEach(views) { entry($0) }
                     }
                 }
@@ -115,18 +116,19 @@ private struct ToolEntry: View {
     let store: ScreenStore
     let part: ScreenStore.Part
     let tool: ChoiceModel
+    @Environment(\.seat) private var seat
 
     var body: some View {
         if let choices = tool.choices, tool.many == true {
             Menu {
                 ForEach(choices) { choice in
-                    Toggle(choice.label, isOn: Binding(get: { choice.on == true }, set: { _ in Haptics.shared.play(.selection); store.act(part, "tool", tool.id, choice.id) }))
+                    Toggle(choice.label, isOn: Binding(get: { choice.on == true }, set: { _ in Haptics.shared.play(.selection); store.act(part, seat: seat, "tool", tool.id, choice.id) }))
                 }
             } label: { Label(tool.label, sign: tool.symbol ?? "circle") }
             .menuActionDismissBehavior(.disabled)
         } else if let choices = tool.choices {
             let chosen = choices.first { $0.on == true }
-            Picker(selection: Binding(get: { chosen?.id ?? "\u{0}" }, set: { Haptics.shared.play(.selection); store.act(part, "tool", tool.id, $0) })) {
+            Picker(selection: Binding(get: { chosen?.id ?? "\u{0}" }, set: { Haptics.shared.play(.selection); store.act(part, seat: seat, "tool", tool.id, $0) })) {
                 ForEach(choices) { Text($0.label).tag($0.id) }
             } label: {
                 Label(tool.label, sign: tool.symbol ?? "circle")
@@ -134,7 +136,7 @@ private struct ToolEntry: View {
             }
             .pickerStyle(.menu)
         } else {
-            Button { Haptics.shared.play(.soft); store.act(part, "tool", tool.id) } label: {
+            Button { Haptics.shared.play(.soft); store.act(part, seat: seat, "tool", tool.id) } label: {
                 Label(tool.label, sign: tool.symbol ?? "circle")
                 if tool.on == true { Text("On") }
             }
@@ -147,9 +149,17 @@ struct ScreenSearch: View {
     let store: ScreenStore
     let part: ScreenStore.Part
     let prompt: String
+    /// Which search field of the workspace this one stands for, where there may be several.
+    var field: String?
+    /// What the workspace searches for right now. Without it the field begins empty and hears nothing back.
+    var value: String?
     /// Takes the keyboard as soon as it stands there.
     var starts = true
+    var typed: (String) -> Void = { _ in }
+    @Environment(\.seat) private var seat
     @State private var words = ""
+    /// What went out and has not come back yet.
+    @State private var told: [String] = []
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -159,7 +169,28 @@ struct ScreenSearch: View {
                 .accessibilityIdentifier("\(part.rawValue)-words")
         }
         .padding(.horizontal, 12).frame(minHeight: 44).background(Palette.raised, in: Capsule())
-        .onAppear { focused = starts }
-        .onChange(of: words) { store.act(part, "search", words) }
+        .onAppear {
+            if words.isEmpty, told.isEmpty, let value { words = value }
+            focused = starts
+        }
+        .onChange(of: value) { _, new in
+            guard let new else { return }
+            // An answer to a letter of the hand, or news: the list was filtered or cleared elsewhere.
+            if let at = told.firstIndex(of: new) { told.removeFirst(at + 1) } else if new != words { told = []; words = new }
+        }
+        // Answers may come together as one. Whoever has paused has heard them all.
+        .task(id: told) {
+            guard !told.isEmpty else { return }
+            try? await Task.sleep(for: .seconds(4))
+            if !Task.isCancelled, value == words { told = [] }
+        }
+        .onChange(of: words) {
+            if let value {
+                guard words != told.last ?? value else { return }
+                told.append(words)
+            }
+            typed(words)
+            if let field { store.act(part, seat: seat, "search", words, field) } else { store.act(part, seat: seat, "search", words) }
+        }
     }
 }

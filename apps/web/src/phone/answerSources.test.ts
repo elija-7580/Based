@@ -15,3 +15,8 @@ it("nimmt keine Beispiele aus Code, auch nicht aus einem offenen Block, und verl
   const answer = "So: `[a](based://page/p1)`\n```md\n[b](based://page/p2)\n```\n[Echt](based://page/p3)\n```\n[c](based://page/p4)";
   expect(answerSources(answer, "About: [Studio](based://person/c1)").map((s) => s.title)).toEqual(["Echt", "Studio"]);
 });
+
+it("liest Code wie die Anzeige daneben und nimmt auch eine bloße Adresse", () => {
+  const answer = "````md\n```\n[a](based://page/p1)\n```\n[b](based://page/p2)\n````\nSee based://page/p3 and `based://page/p4`.";
+  expect(answerSources(answer, "", (ref) => (ref.id === "p3" ? "Budget" : "?")).map((s) => [s.key, s.title])).toEqual([["pagep3", "Budget"]]);
+});

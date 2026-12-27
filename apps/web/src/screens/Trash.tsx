@@ -8,18 +8,32 @@ import { Icon } from "../icons.js";
 import { fromSwift, relative } from "../shell/format.js";
 import { guestKeepsTrash, guestTrashHint, mayDeleteForever } from "../shell/guest.js";
 import { restoreTargets } from "../shell/guestTrash.js";
+import { useSnapshot } from "../shell/useSnapshot.js";
+import type { TrashedProject } from "@based/brain";
 import type { ShellState, StoreClient } from "../worker/client.js";
 
 const PAGE = 100;
+const NONE: readonly TrashedProject[] = [];
 
 export const Trash = guarded("Trash", TrashContent);
 function TrashContent({ client, state, onOpenPage }: { client: StoreClient; state: ShellState; onOpenPage: (id: string) => void }) {
-  const items = state.outline?.trash ?? [];
+  // Projekte liegen neben den Seiten (26.12.2026). Die Projektseite, die mit ihrem Projekt hierher kam, steht nicht noch
+  // einmal da: sie kommt mit dem Projekt zurück und geht mit ihm endgültig weg.
+  useSnapshot(client, "agents", state.ready && !state.agents);
+  const projects = state.agents?.trashedProjects ?? NONE;
+  const own = new Set(projects.map((p) => p.pageID));
+  const names = new Map(projects.map((p) => [p.id, p.name]));
+  const nameOf = (id: string) => names.get(id) ?? state.titles.get(id) ?? "Untitled";
+  const items: { id: string; trashedAt: number; from?: string | undefined }[] = [...projects, ...(state.outline?.trash ?? []).filter((e) => !own.has(e.id))].sort((a, b) => b.trashedAt - a.trashedAt);
+  const isProject = (id: string) => names.has(id);
+  const kind = (n: number) => projects.length ? (n === 1 ? "item" : "items") : n === 1 ? "page" : "pages";
+  const what = projects.length ? "Pages and projects" : "Pages";
   const [query, setQuery] = useState("");
   const [sort, setSort] = useListPreference("trash.sort", "recent");
-  const entries = items.filter(e => (state.titles.get(e.id) ?? "Untitled").toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
-  if (sort === "name") entries.sort((a,b) => (state.titles.get(a.id) ?? "").localeCompare(state.titles.get(b.id) ?? ""));
+  const entries = items.filter(e => nameOf(e.id).toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()));
+  if (sort === "name") entries.sort((a,b) => nameOf(a.id).localeCompare(nameOf(b.id)));
   const [restored, setRestored] = useState<string[]>([]);
+  const restoredProjects = useRef<ReadonlySet<string>>(new Set());
   const [error, setError] = useState(false);
   // Die Frage gilt für genau diese Seiten; was währenddessen in den Papierkorb kommt, bleibt liegen.
   const [confirm, setConfirm] = useState<string[]>();
@@ -40,23 +54,33 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
     setError(false);
     try {
       // Gast: eine Seite kommt nur an ihre alte Stelle zurück – liegt die Seite darüber auch hier, kommt sie mit.
-      const ids = undo ? picked : await restoreTargets(client, picked, items);
-      await client.command({ op: undo ? "trash" : "restore", ids });
-      setRestored(undo ? [] : ids);
+      const pages = picked.filter((id) => !(undo ? restoredProjects.current.has(id) : isProject(id)));
+      const back = picked.filter((id) => !pages.includes(id));
+      const ids = undo ? pages : await restoreTargets(client, pages, state.outline?.trash ?? []);
+      if (ids.length) await client.command({ op: undo ? "trash" : "restore", ids });
+      for (const id of back) await client.agents({ op: undo ? "trashProject" : "restoreProject", id });
+      restoredProjects.current = new Set(undo ? [] : back);
+      setRestored(undo ? [] : [...back, ...ids]);
       batch.clear();
     } catch { setError(true); }
+  };
+  const removeAll = async (ids: string[]) => {
+    for (const id of ids.filter(isProject)) await client.agents({ op: "deleteProjectForever", id });
+    const pages = ids.filter((id) => !isProject(id));
+    if (pages.length) await client.command({ op: "emptyTrash", ids: pages });
   };
   const empty = (ids: string[]) => {
     setConfirm(undefined);
     setEmptying(ids.length);
-    void client.command({ op: "emptyTrash", ids }).finally(() => setEmptying(undefined));
+    setError(false);
+    void removeAll(ids).catch(() => setError(true)).finally(() => setEmptying(undefined));
   };
   return (
     <div className="content">
       <div className="column">
-        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="trash-count">{items.length.toLocaleString("en-US")} {items.length === 1 ? "page" : "pages"}</p>}>
+        <AreaActions count={<p className="t-meta area-count" data-head-count="" data-testid="trash-count">{items.length.toLocaleString("en-US")} {kind(items.length)}</p>}>
           {emptying !== undefined ? (
-            <span className="t-desc" role="status" data-testid="trash-emptying">Deleting {emptying} {emptying === 1 ? "page" : "pages"} forever…</span>
+            <span className="t-desc" role="status" data-testid="trash-emptying">Deleting {emptying} {kind(emptying)} forever…</span>
           ) : items.length && forever && !query ? (
             confirm ? (
               <span className="actions">
@@ -68,7 +92,7 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
             )
           ) : null}
         </AreaActions>
-        <p className="t-desc trash-hint" data-testid="trash-hint">{guestKeepsTrash() ? guestTrashHint(forever) : forever ? "Pages stay here until you delete them forever." : "Pages stay here until the owner deletes them."}</p>
+        <p className="t-desc trash-hint" data-testid="trash-hint">{guestKeepsTrash() ? guestTrashHint(forever) : forever ? `${what} stay here until you delete them forever.` : `${what} stay here until the owner deletes them.`}</p>
         {error && <p role="alert">Couldn’t update Trash. Try again.</p>}
         {!!restored.length && <section role="status">Restored {restored.length} <BasedButton label="Undo" onClick={() => void restore(restored, true)} /></section>}
         {!!items.length && <section className="trash-head" aria-label="Trash filters">
@@ -80,20 +104,23 @@ function TrashContent({ client, state, onOpenPage }: { client: StoreClient; stat
         {!entries.length && items.length ? <BasedButton label="Clear search" onClick={() => setQuery("")} /> : entries.length === 0 ? (
           <BasedEmpty icon={<Icon name="trash" />} title="The Trash is empty" description="Deleted pages wait here, so nothing is lost by accident." testID="trash-empty" />
         ) : (
-          <ul data-batch-list="" ref={list} className="group" aria-label="Pages in Trash" onKeyDown={(e) => { if (e.key === "Escape" && asking) { e.stopPropagation(); setAsking(undefined); } }}>
+          <ul data-batch-list="" ref={list} className="group" aria-label={projects.length ? "Pages and projects in Trash" : "Pages in Trash"} onKeyDown={(e) => { if (e.key === "Escape" && asking) { e.stopPropagation(); setAsking(undefined); } }}>
             {entries.slice(0, shown).map((e) => {
-              const title = state.titles.get(e.id) ?? "Untitled";
+              const title = nameOf(e.id), project = isProject(e.id);
               return (
-                <li {...(!asking && batch.row(e.id))} data-object={"page:" + e.id} key={e.id} className="row" aria-label={title}>
+                <li {...(!asking && batch.row(e.id))} data-object={(project ? "project:" : "page:") + e.id} key={e.id} className="row" aria-label={title}>
                   {batch.check(e.id, title)}
-                  <span className="tile"><Icon name="page" /></span>
-                  <button type="button" className="grow link-button" onClick={() => onOpenPage(e.id)}>
+                  <span className="tile"><Icon name={project ? "folder" : "page"} /></span>
+                  {project ? <span className="grow">
+                    <strong>{title}</strong>
+                    <span className="t-desc" style={{ display: "block" }}>Project · deleted {relative(fromSwift(e.trashedAt))}</span>
+                  </span> : <button type="button" className="grow link-button" onClick={() => onOpenPage(e.id)}>
                     <strong>{title}</strong>
                     <span className="t-desc" style={{ display: "block" }}>{e.from ? `in ${e.from} · ` : ""}deleted {relative(fromSwift(e.trashedAt))}</span>
-                  </button>
+                  </button>}
                   {asking === e.id ? (
                     <span className="actions" data-asking={e.id}>
-                      <BasedButton label="Delete forever" variant="danger" ariaLabel={`Delete “${title}” forever`} onClick={() => { setAsking(undefined); void client.command({ op: "deleteForever", ids: [e.id], trashedOnly: true }); }} />
+                      <BasedButton label="Delete forever" variant="danger" ariaLabel={`Delete “${title}” forever`} onClick={() => { setAsking(undefined); void (project ? client.agents({ op: "deleteProjectForever", id: e.id }) : client.command({ op: "deleteForever", ids: [e.id], trashedOnly: true })).catch(() => setError(true)); }} />
                       <BasedButton label="Cancel" variant="ghost" onClick={() => setAsking(undefined)} />
                     </span>
                   ) : (

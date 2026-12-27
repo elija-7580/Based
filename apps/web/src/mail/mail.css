@@ -4,6 +4,9 @@
    dahinter stehen bleibt (Rollposition, Zeile). Spaltenraster der Zeile: Punktspalte · Absender · Betreff mit
    Vorschau · Zeit bzw. Werkzeuge – der Titel im Kopf steht auf der Kante des Absenders. Nur Tokens (ADR 0009),
    keine eigenen Animationen. */
+/* Das Konto bestimmt, wessen Ordner man sieht. Wie bei People und Drive ist nur der offene Ordner gefüllt. */
+.mail-accounts .nav-row[aria-current="page"] { background: transparent; }
+.mail-accounts .nav-row[aria-current="page"]:hover { background: var(--surface-soft); }
 .mail {
   --mail-gutter: var(--space-5);
   --mail-sender: 12rem;

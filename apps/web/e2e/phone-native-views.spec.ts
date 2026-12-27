@@ -37,6 +37,8 @@ async function seed(page: Page, spec: Seed): Promise<string> {
 const pv = (t: string, v: unknown) => ({ [t]: { _0: v } });
 const title = { id: "title", name: "Name", type: "title" };
 const status = { id: "st", name: "Status", type: "status", options: [{ id: "todo", name: "To-do", color: "gray", group: "To-do" }, { id: "doing", name: "Doing", color: "blue", group: "In progress" }, { id: "done", name: "Done", color: "green", group: "Complete" }] };
+/** Mit Gruppen weiß die Datenbank, was erledigt heißt, und die Zeilen bekommen ein Kästchen. */
+const grouped = { ...status, statusGroups: [{ id: "g1", name: "To-do", color: "gray", optionIDs: ["todo"] }, { id: "g2", name: "In progress", color: "blue", optionIDs: ["doing"] }, { id: "g3", name: "Complete", color: "green", optionIDs: ["done"] }] };
 const place = { id: "loc", name: "Place", type: "place" }, points = { id: "n", name: "Points", type: "number" };
 const chart = (kind: string, more: Record<string, unknown> = {}) => ({ chart: { kind, xPropertyID: "st", aggregate: "count", dateBucket: "month", showLegend: true, showValues: true, sortByValue: false, ...more } });
 const at = (lat: number, lon: number, name?: string) => pv("place", JSON.stringify({ lat, lon, ...(name ? { name } : {}) }));
@@ -99,12 +101,14 @@ test("Karte: Pins aus Koordinaten, ein Tipp zeigt die Zeile, der zweite öffnet 
   await expect.poll(async () => (await list(page))?.map?.pins.map((p) => p.title).sort()).toEqual(["Alpha", "Bravo"]);
   const map = (await list(page))!.map!;
   expect(map.none).toMatchObject({ count: 1, rows: [{ title: "Charlie", detail: "Somewhere", actions: [{ label: "Add location" }] }] });
-  expect(map.fit.rev).toBe(1);
   // Die Hülle meldet, wo sie steht: weit draußen fallen beide zusammen, ein Tipp darauf führt hinein.
   await act(page, "list", "region", 45, 14, 120, 200, 380, 600);
   await expect.poll(async () => (await list(page))?.map?.pins).toMatchObject([{ count: 2 }]);
   await act(page, "list", "pin", (await list(page))!.map!.pins[0]!.id);
-  await expect.poll(async () => (await list(page))?.map?.fit.rev).toBe(2);
+  await expect.poll(async () => (await list(page))?.map?.fit.rev).toBeGreaterThan(map.fit.rev);
+  const rev = (await list(page))!.map!.fit.rev;
+  // Kotlin liest sie als `Int`.
+  expect(rev).toBeLessThan(2 ** 31);
   await expect.poll(async () => (await list(page))?.map?.pins.length).toBe(2);
   await act(page, "list", "pin", "row-b");
   await expect.poll(async () => (await list(page))?.map?.picked).toMatchObject({ index: 0, count: 1, row: { title: "Bravo" } });
@@ -113,12 +117,12 @@ test("Karte: Pins aus Koordinaten, ein Tipp zeigt die Zeile, der zweite öffnet 
   await expect.poll(() => screen(page)).toBe("page:row-b");
   await page.goBack();
   await expect.poll(async () => (await list(page))?.map?.picked?.row.title).toBe("Bravo");
-  expect((await list(page))!.map!.fit.rev).toBe(2);
+  expect((await list(page))!.map!.fit.rev).toBe(rev);
   await act(page, "list", "close");
   await expect.poll(async () => (await list(page))?.map?.picked).toBeUndefined();
-  // Der Ort wird im selben Fenster eingetragen wie im Browser.
+  // Der Ort wird mit denselben Feldern eingetragen wie im Browser, in einem Blatt von iOS.
   await act(page, "list", "action", "row-c", "locate");
-  await expect(page.getByRole("dialog", { name: /Place/ })).toBeAttached();
+  await expect.poll(async () => (await part(page, "form"))?.title).toMatch(/Place/);
   expect(asked).toEqual([]);
   expect(id).toBeTruthy();
 });
@@ -182,8 +186,9 @@ test("Dashboard: Karten mit Diagramm, Zahl und Zeilen, jede öffnet ihre ganze A
   await expect.poll(() => screen(page)).toBe(`list:${id}/v-bar`);
   await expect.poll(async () => await list(page)).toMatchObject({ page: `${id}/v-bar`, layout: "chart", title: "By status", views: [{ label: "Chart" }] });
   await act(page, "list", "tool", "filter");
-  await expect(page.getByRole("dialog", { name: /Filter/ })).toBeAttached();
-  await page.keyboard.press("Escape");
+  await expect.poll(async () => (await part(page, "form"))?.title).toBe("Filter");
+  await act(page, "form", "close");
+  await expect.poll(async () => (await part(page, "form")) ?? null).toBeNull();
   await back(page);
   await expect.poll(() => screen(page)).toBe("list:" + id);
 
@@ -215,8 +220,7 @@ test("5000 Zeilen: Zur Hülle geht nur, was zu sehen ist", async ({ page }) => {
 
 test("Was man nur lesen darf, zeigt den Stand ohne Kästchen, und kein Tipp ändert ihn", async ({ page }) => {
   const widget = { widgetOf: "v-dash" };
-  const steps = { ...status, statusGroups: [{ id: "g1", name: "To-do", color: "gray", optionIDs: ["todo"] }, { id: "g2", name: "In progress", color: "blue", optionIDs: ["doing"] }, { id: "g3", name: "Complete", color: "green", optionIDs: ["done"] }] };
-  const id = await seed(page, { title: "Work", properties: [title, steps], rows: [rows[0]!, { id: "row-d", title: "Delta", values: { st: pv("status", "done") } }], views: [
+  const id = await seed(page, { title: "Work", properties: [title, grouped], rows: [rows[0]!, { id: "row-d", title: "Delta", values: { st: pv("status", "done") } }], views: [
     { id: "v-dash", name: "Overview", type: "dashboard", extra: { dashboard: { rows: [{ id: "r1", widgets: [{ id: "w1", viewID: "v-rows", width: 12 }] }] } } },
     { id: "v-rows", name: "All work", type: "table", extra: widget }, { id: "v-list", name: "List", type: "list" }, { id: "v-table", name: "Sheet", type: "table" }] });
   const leads = async () => { const l = await list(page); return ((l?.dashboard?.widgets[0]?.rows ?? l?.sections.flatMap((s) => s.rows) ?? []) as { lead?: unknown }[]).map((r) => r.lead); };
@@ -228,6 +232,8 @@ test("Was man nur lesen darf, zeigt den Stand ohne Kästchen, und kein Tipp änd
     await expect.poll(async () => (await list(page))?.views.find((v) => v.on)?.id).toBe(view);
     await expect.poll(leads, view).toEqual([{ state: "open" }, { state: "done", on: true }]);
     await act(page, "list", "check", "row-a", true);
+    // Ein Haken gilt erst nach einem Augenblick (`afterTick`).
+    await page.waitForTimeout(500);
     expect(await stored(), view).toEqual(rows[0]!.values);
   }
 });

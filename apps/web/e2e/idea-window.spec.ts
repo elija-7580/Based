@@ -35,7 +35,7 @@ async function mcp(name: string, args: Record<string, unknown> = {}, token = TOK
 
 for (const interrupted of [false, true]) test("Offline-Ideen überstehen den Neustart mit einer Ablage pro Original · " + (interrupted ? "Abbruch" : "Bestätigung"), async ({ playwright, browserName, baseURL }) => {
   test.setTimeout(100_000);
-  const port = webPort + (interrupted ? 26_300 : 26_000) + (browserName === "webkit" ? 100 : 0);
+  const port = webPort + (interrupted ? 26_300 : 26_000) + (browserName === "webkit" ? 100 : 0) + test.info().parallelIndex;
   serverURL = "http://127.0.0.1:" + port;
   const dir = mkdtempSync(join(tmpdir(), "based-ideas-"));
   const profile = join(dir, "profile");

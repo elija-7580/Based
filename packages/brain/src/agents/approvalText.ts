@@ -27,6 +27,7 @@ const PHRASES: Record<string, string> = {
   "create database": "create a database", "update database": "change a database", "add row": "add a row", "add rows": "add rows", "update row": "change a row", "update rows": "change rows",
   "create view": "create a view", "update view": "change a view", "delete view": "delete a view",
   "create project": "create a project", "update project": "change a project", "update project status": "post a project update",
+  "trash project": "delete a project with its page and stop its runs", "restore project": "restore a project",
   "create teamspace": "create a teamspace", "update teamspace": "change a teamspace", "delete teamspace": "delete a teamspace", "update workspace": "change the workspace settings",
   "create schedule": "create a routine", "update schedule": "change a routine", "create plan": "create a plan", "update plan": "change a plan", "start plan": "start a plan", "cancel plan": "cancel a plan",
   "assign task": "assign a task", "delegate task": "hand on a task", "create issue": "create an issue", "save skill": "save a skill", "update meeting": "change a meeting",

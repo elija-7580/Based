@@ -60,6 +60,11 @@ export const planAction = z.discriminatedUnion("type", [
   /** Größerer Auftrag: Graph aus Schritten (parallel, wo unabhängig), läuft erst nach Freigabe an der Karte. */
   z.object({ type: z.literal("plan_graph"), ...base, title: text(200), goal: z.string().trim().max(2000).optional(), nodes: z.array(graphStep).min(2).max(GRAPH_STEPS_MAX), estimateEUR: z.number().min(0).max(1000).optional(), projectID: z.string().optional() })
     .superRefine((a, ctx) => { for (const message of validatePlan(graphNodes(a.nodes))) ctx.addIssue({ code: "custom", path: ["nodes"], message }); }),
+  /** Bestehendes Projekt ändern (26.12.2026): Name, Stand oder Ziel. */
+  z.object({ type: z.literal("update_project"), ...base, projectID: z.string().min(1), name: text(120).optional(), status: z.enum(["active", "paused", "done"]).optional(), goal: z.string().trim().max(2000).optional() })
+    .refine((a) => a.name !== undefined || a.status !== undefined || a.goal !== undefined, { message: "update_project needs name, status or goal" }),
+  /** Projekt in den Papierkorb (26.12.2026): läuft nie ohne den Knopf an der Karte. Heißt wie das Werkzeug, damit Regeln für beide gelten. */
+  z.object({ type: z.literal("trash_project"), ...base, projectID: z.string().min(1) }),
   /** Rückfrage an der Karte mit 2–3 Knöpfen. */
   z.object({ type: z.literal("ask"), ...base, question: text(300), options: z.array(text(60)).min(2).max(3) }),
 ]);
@@ -79,7 +84,7 @@ export interface ValidPlan extends Plan {
   actions: PlannedAction[];
 }
 
-export const ACTION_TYPES: readonly ActionType[] = ["answer", "create_page", "create_task", "file_to_project", "spawn_agent", "plan_graph", "schedule", "ask"];
+export const ACTION_TYPES: readonly ActionType[] = ["answer", "create_page", "create_task", "file_to_project", "spawn_agent", "plan_graph", "schedule", "update_project", "trash_project", "ask"];
 
 /** Kurzbeschreibung für das System-Prompt des Planers (eine Zeile je Baustein). */
 export const ACTION_CATALOG = `- answer {text}: answer a pure question directly on the card.
@@ -89,6 +94,8 @@ export const ACTION_CATALOG = `- answer {text}: answer a pure question directly 
 - spawn_agent {title, instructions, model?, estimateEUR?, projectID?}: start a sub-agent for research or longer work.
 - plan_graph {title, goal?, nodes: [{id, title, instructions?, role? (orchestrator|advisor|implementer|reviewer|researcher), agent? (name from AGENTS), depends_on? [ids]}], estimateEUR?, projectID?}: a bigger order as a graph of 2-12 steps; independent steps run in parallel, depends_on waits for results. Starts only after the user's OK.
 - schedule {title, when, prompt?}: a reminder or recurring run. when: "YYYY-MM-DD HH:MM", "daily HH:MM", "weekdays HH:MM", "weekly mon HH:MM", "every 2h".
+- update_project {projectID, name?, status? (active|paused|done), goal?}: rename a project, change its goal, or pause, finish or reopen it.
+- trash_project {projectID}: delete a project (it moves to the Trash). Based shows the user one confirmation with a delete button and explains what happens, so never ask first.
 - ask {question, options (2-3 short labels)}: ask back when unsure (which project? which date?).`;
 
 /** Die Antwort war Text ohne Plan. */
@@ -130,7 +137,7 @@ function describe(error: z.ZodError): string {
  * Modellausgabe → gültiger Plan. Prüft das Schema, vergibt fehlende/doppelte IDs (a1, a2 …) und kennt optional die
  * gültigen Projekt-IDs (eine erfundene ID ist ein Fehler, damit der Ausführer nie ins Leere schreibt).
  */
-export function parsePlan(raw: string, ctx: { projectIDs?: ReadonlySet<string> } = {}): PlanParse {
+export function parsePlan(raw: string, ctx: { projectIDs?: ReadonlySet<string>; inactiveIDs?: ReadonlySet<string> } = {}): PlanParse {
   const json = extractJSON(raw);
   if (!json) return { ok: false, error: NO_PLAN };
   let value: unknown;
@@ -151,7 +158,8 @@ export function parsePlan(raw: string, ctx: { projectIDs?: ReadonlySet<string> }
   if (ctx.projectIDs) {
     for (const a of actions) {
       const pid = "projectID" in a ? a.projectID : undefined;
-      if (pid !== undefined && !ctx.projectIDs.has(pid)) return { ok: false, error: `unknown projectID ${pid} (use one from the list or projectName)` };
+      const existing = (a.type === "update_project" || a.type === "trash_project") && ctx.inactiveIDs?.has(pid!);
+      if (pid !== undefined && !ctx.projectIDs.has(pid) && !existing) return { ok: false, error: `unknown projectID ${pid} (use one from the list or projectName)` };
     }
   }
   const out: ValidPlan = { actions };
@@ -173,9 +181,26 @@ export function actionLabel(a: PlanAction, projectName?: (id: string) => string 
       return `Plan “${a.title}” · ${a.nodes.length} steps in ${waves} ${waves === 1 ? "wave" : "waves"}` + (a.estimateEUR !== undefined ? ` · up to ${a.estimateEUR.toFixed(2)} €` : "");
     }
     case "schedule": return `Schedule “${a.title}” · ${a.when}`;
+    case "update_project": {
+      const name = `“${proj(a.projectID)}”`;
+      const state = a.status === "paused" ? "Pause" : a.status === "done" ? "Finish" : "Reopen";
+      if (a.name !== undefined && a.status === undefined && a.goal === undefined) return `Rename ${name} to “${a.name}”`;
+      if (a.status !== undefined && a.name === undefined && a.goal === undefined) return `${state} ${name}`;
+      return `Change ${name}: ${[a.name !== undefined ? "name" : "", a.status !== undefined ? "status" : "", a.goal !== undefined ? "goal" : ""].filter(Boolean).join(", ")}`;
+    }
+    case "trash_project": return `Delete the project “${proj(a.projectID)}”?`;
     case "ask": return a.question;
   }
 }
+
+export type TrashProjectAction = Extract<PlannedAction, { type: "trash_project" }>;
+
+/** Projekte, die dieser Plan löscht. */
+export const trashedByPlan = (p: Pick<ValidPlan, "actions"> | undefined): TrashProjectAction[] =>
+  (p?.actions ?? []).filter((a): a is TrashProjectAction => a.type === "trash_project");
+
+/** Der Plan ist nur diese eine Frage: Karte und Knöpfe heißen dann „Delete project“ und „Keep project“. */
+export const isTrashPlan = (p: Pick<ValidPlan, "actions"> | undefined): boolean => p?.actions.length === 1 && trashedByPlan(p).length === 1;
 
 export type PlanGraphAction = Extract<PlanAction, { type: "plan_graph" }>;
 

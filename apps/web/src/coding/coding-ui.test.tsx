@@ -130,3 +130,22 @@ it("Freigabe: widerspricht der Name der Art, nennt der Knopf die Art", () => {
   for (const [kind, name] of [["allow_once", "Allow"], ["allow_once", "Yes, proceed"], ["allow_always", "Always Allow"], ["allow_always", "Yes, and don't ask again for npm"],
     ["reject_once", "Reject"], ["reject_once", "No, and tell Claude what to do differently"], ["reject_always", "Never allow"]] as const) expect(optionLabel({ kind, name })).toBe(name);
 });
+
+it("refreshes the session list once after the server resumes a scheduled session", async () => {
+  vi.useFakeTimers();
+  const state = { agents: [], sessions: [], selected: undefined, events: [], items: [], inbox: [], loading: false };
+  let queued = true;
+  const refreshSessions = vi.fn();
+  const fetch = async (url: string) => Response.json(url.endsWith("/resets")
+    ? queued ? [{ id: "original", at: Date.now() + 5000, agentId: "codex" }] : [] : { accounts: [] });
+  now.connection = { url: "http://a", token: "t" };
+  now.models = { "http://a": { subscribe: () => () => undefined, getState: () => state, start: async () => {},
+    refreshSessions, client: { opts: { ...now.connection, fetch } } } };
+  await act(async () => root.render(<CodingScreen />));
+  expect(host.textContent).toContain("Waiting for a reset");
+  expect(refreshSessions).not.toHaveBeenCalled();
+  queued = false;
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(refreshSessions).toHaveBeenCalledOnce();
+  expect(host.textContent).not.toContain("Waiting for a reset");
+});

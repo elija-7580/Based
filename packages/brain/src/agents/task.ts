@@ -175,6 +175,8 @@ export type TaskEvent =
   | { type: "dismiss"; noteID: string }
   /** „Stop“ am Lauf: nichts wird mehr ausgeführt, die Eingabe bleibt als Notiz. */
   | { type: "stop"; noteID: string }
+  /** „Keep project“: das Löschen abgelehnt. Es bleibt alles, wie es ist, auch keine Notiz. */
+  | { type: "decline"; result: string }
   /** Ausgeführt (Ergebnis, Undo-Daten). */
   | { type: "executed"; applied: string[]; undo: UndoEntry[]; result: string; answer?: string; projectID?: string; delegatedRunIDs?: string[] }
   /** Eine Rückgabe oder ein wieder eingereihter Schritt ändert die Beurteilung des Auftrags. */
@@ -204,6 +206,7 @@ const ALLOWED: Record<TaskEvent["type"], readonly TaskState[]> = {
   confirm: ["proposal"],
   dismiss: ["question", "proposal"],
   stop: ["received", "understanding", "question", "proposal", "executing", "delegated"],
+  decline: ["proposal"],
   executed: ["executing"],
   returned: ["delegated", "question"],
   fail: ["received", "understanding", "executing", "question", "proposal"],
@@ -299,6 +302,13 @@ export function transition(task: TaskData, event: TaskEvent, at: number): TaskDa
       delete t.lease;
       delete t.goalReview;
       log(t, at, "Stopped, filed as a note");
+      break;
+    case "decline":
+      t.state = "done";
+      t.applied = [];
+      t.result = event.result;
+      delete t.proposal;
+      log(t, at, event.result);
       break;
     case "executed":
       t.state = event.delegatedRunIDs?.length ? "delegated" : "done";

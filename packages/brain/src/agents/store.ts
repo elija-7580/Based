@@ -19,6 +19,8 @@ import { assignTargets, executePlan, fileAsNote, planStepRunID, undoChanges } fr
 import { delegationReturn, RETRY_STEPS, sameReturn } from "./delegation.js";
 import { reviewedReturn } from "./goalReview.js";
 import type { PlannerExample } from "./planner.js";
+import { deleteTrashedProject, moveProjectToTrash, projectContents, restoreTrashedProject, trashedProjects, trashLines, unfinishedRuns, type ProjectContents, type TrashedProject } from "./projectTrash.js";
+import { trashedByPlan } from "./plan.js";
 import {
   AGENT_TYPE, DEVICE_TYPE, isAgentDeviceID, onAgentDevice, type AgentDeviceData, defaultMainAgent, isRunFinished, isServerOwner, getRecord, listRecords, MAIN_AGENT_ID, PROJECT_TYPE, putRecord, removeRecord, RUN_TYPE, SCHEDULE_TYPE, SQUAD_TYPE, toMs, fromMs, updateRecord,
   type AgentData, type ProjectData, type ProjectStatus, type Rec, type RunData, type ScheduleData, type SquadData,
@@ -60,6 +62,8 @@ export interface AgentSnapshot {
   plans?: Rec<AgentPlanData>[];
   /** Regeln des Besitzers für alle Agenten (companyPolicy.ts); fehlt ohne gesetzte Regeln und bei älteren Ständen. */
   company?: CompanyPolicyData;
+  /** Projekte im Papierkorb (26.12.2026), zuletzt gelöschtes zuerst; fehlt ohne solche und bei älteren Ständen. */
+  trashedProjects?: TrashedProject[];
   /** Eingang (11.12.2026, inbox/store.ts): offene und zuletzt erledigte Benachrichtigungen, Vorschläge für „For you“, Einstellungen. Setzt der Host dazu. */
   notifications?: Rec<NotificationData>[];
   suggestions?: Rec<SuggestionData>[];
@@ -74,6 +78,7 @@ export interface AgentInput {
   instructions?: string;
   /** Modell für die Läufe dieses Agenten; leer = wie der Hauptagent. */
   model?: string;
+  account?: string | null;
   /** Skills (Kennungen aus dem Agent Brain); leer = keine festen. */
   skills?: string[];
   /** Erlaubte MCP-Connections; `null` = alle, die für Agenten freigegeben sind. */
@@ -98,6 +103,8 @@ export interface TeamResult { squadIDs: string[]; agentIDs: string[] }
 export interface AssignOptions {
   /** `RunData.foreign`: der Auftrag stammt von einem Lauf, der fremden Text gelesen hat. */
   foreign?: boolean;
+  /** An explicit choice for just this assignment. Never change the agent or its routines. */
+  selection?: { model: string; account?: string };
   deviceID?: string;
   projectID?: string;
   parentID?: string;
@@ -192,6 +199,8 @@ export type RoutineTargetInput = { pageID: string } | { newPage: string };
 
 export interface PlanningContext {
   projects: { id: string; name: string; goal?: string; permissions?: string; budgetEUR?: number; spentEUR?: number }[];
+  /** Pausierte und fertige Projekte: der Planer darf sie ändern und löschen, aber nichts Neues hineinlegen. */
+  inactive?: { id: string; name: string; permissions?: string }[];
   examples: PlannerExample[];
   main: AgentData;
   spentEUR: number;
@@ -368,6 +377,18 @@ export class AgentStore {
     if (t.data.githubIssue && event.type === "planned" && event.next === "executing"
       && event.plan.actions.some((a) => a.type !== "answer" && a.type !== "ask")) {
       event = { ...event, next: "proposal", proposal: ["Review the actions suggested for this GitHub issue."] };
+    }
+    // Die Rückfrage vor dem Löschen sagt, was mit Aufgaben, Seiten und Läufen geschieht. Die Zahlen kennt nur der Store.
+    if (event.type === "planned" && event.next === "proposal") {
+      const { decisions, plan } = event;
+      const gone = trashedByPlan(plan).filter((a) => decisions[a.id] !== "deny" && getRecord(this.store, PROJECT_TYPE, a.projectID));
+      if (gone.length) {
+        const alone = plan.actions.length === 1;
+        event = { ...event, proposal: [...(alone ? [] : event.proposal ?? []), ...gone.flatMap((a) => {
+          const c = projectContents(this.store, a.projectID, id);
+          return gone.length > 1 ? trashLines(c).map((l) => `${c.name}: ${l}`) : trashLines(c);
+        })] };
+      }
     }
     if (t.data.question?.actionID === "github-triage" && event.type === "answer"
       && !t.data.question.options.includes(event.option)) throw new Error("Review the updated GitHub issue.");
@@ -580,6 +601,7 @@ export class AgentStore {
     return {
       projects: this.projects().filter((p) => p.data.status === "active").map((p) => ({ id: p.id, name: p.name, ...(p.data.goal ? { goal: p.data.goal } : {}), ...(p.data.permissions ? { permissions: p.data.permissions } : {}),
         ...(p.data.budgetEUR !== undefined ? { budgetEUR: p.data.budgetEUR, spentEUR: projectSpentThisMonth(runs, p.id, now) } : {}) })),
+      inactive: this.projects().filter((p) => p.data.status !== "active").map((p) => ({ id: p.id, name: p.name, ...(p.data.permissions ? { permissions: p.data.permissions } : {}) })),
       examples: (main as { examples?: PlannerExample[] }).examples ?? [],
       main,
       spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, now),
@@ -617,7 +639,13 @@ export class AgentStore {
     else if (input.writeScope !== undefined) d.writeScope = cleanScope(input.writeScope);
     set("role", input.role, AGENT_ROLE_MAX);
     set("instructions", input.instructions, AGENT_INSTRUCTIONS_MAX);
+    const previous = d.model?.split("/")[0];
     set("model", input.model, 200);
+    if (!d.model || previous !== d.model.split("/")[0] || input.account === null) delete d.account;
+    if (input.account) {
+      if (!/^(chatgpt|claude)\//.test(d.model ?? "") || !/^[a-f0-9-]{36}$/.test(input.account)) throw new Error("Choose an account for this subscription.");
+      d.account = input.account;
+    }
     const ids = (v: readonly string[]) => [...new Set(v.filter((x) => typeof x === "string" && x))].slice(0, 50);
     if (input.skills !== undefined) { if (input.skills.length) d.skills = ids(input.skills); else delete d.skills; }
     if (input.connections !== undefined) { if (input.connections === null) delete d.connections; else d.connections = ids(input.connections); }
@@ -753,6 +781,18 @@ export class AgentStore {
     const agents = this.agents();
     const graph = { ...graphFields(opts), ...(opts.deviceID !== undefined ? { deviceID: opts.deviceID } : {}) };
     const base = { kind: "subagent" as const, status: "queued" as const, title: opts.title?.trim() || assignmentTitle(text), instructions: text, ...(opts.projectID ? { projectID: opts.projectID } : {}), ...(opts.parentID ? { parentID: opts.parentID } : {}), ...(opts.taskRowID ? { taskRowID: opts.taskRowID } : {}), ...(opts.orderSource ? { orderSource: opts.orderSource } : {}), ...(opts.assignee ? { assignee: opts.assignee } : {}), ...(opts.fromPersonField ? { fromPersonField: true } : {}), ...(opts.foreign ? { foreign: true } : {}), ...graph };
+    const modelFor = (data?: AgentData) => {
+      const choice = opts.selection ?? data;
+      if (!choice?.model) return {};
+      const { model, account } = choice;
+      if (opts.selection) {
+        if (typeof model !== "string" || model.length > 200 || !model.includes("/") || /[\p{C}]/u.test(model) || model.includes("#account="))
+          throw new Error("Choose a model for this task.");
+        if (account !== undefined && (!/^(chatgpt|claude)\//.test(model) || typeof account !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(account)))
+          throw new Error("Choose an account for this subscription.");
+      }
+      return { model, ...(account && { account }) };
+    };
     const profile = (id: string) => {
       if (id === MAIN_AGENT_ID) return { name: "Main agent", data: undefined as AgentData | undefined };
       const a = agents.find((x) => x.id === id);
@@ -762,7 +802,7 @@ export class AgentStore {
     if ("agentID" in to) {
       const a = profile(to.agentID);
       const system = this.withSkills(agentSystem(a.name, a.data), a.data?.skills);
-      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...(a.data?.model ? { model: a.data.model } : {}), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
+      return this.createRun({ ...base, agentID: to.agentID, ...(system ? { system } : {}), ...modelFor(a.data), ...(opts.squadID ? { squadID: opts.squadID } : {}) }, opts.id);
     }
     const squad = getRecord<SquadData>(this.store, SQUAD_TYPE, to.squadID);
     if (!squad) throw new Error("This squad no longer exists.");
@@ -770,7 +810,7 @@ export class AgentStore {
     const lead = profile(leaderID);
     const id = opts.id ?? makeRecordID();
     const system = squadLeadSystem({ squad: squad.name, instructions: squad.data.instructions, lead: this.withSkills(agentSystem(lead.name, lead.data), lead.data?.skills), members: squadMembers({ ...squad.data, leaderID }, agents), runID: id });
-    return this.createRun({ ...base, agentID: leaderID, system, squadID: squad.id, ...(lead.data?.model ? { model: lead.data.model } : {}) }, id);
+    return this.createRun({ ...base, agentID: leaderID, system, squadID: squad.id, ...modelFor(lead.data) }, id);
   }
 
   /** Name eines Agenten für die Anzeige („Main agent“, eigener Name, „Removed agent“). */
@@ -802,7 +842,7 @@ export class AgentStore {
     if (data.kind === "schedule" && data.agentID !== MAIN_AGENT_ID && data.system === undefined) {
       const a = this.agents().find((x) => x.id === data.agentID);
       const system = a ? this.withSkills(agentSystem(a.name, a.data), a.data.skills) : "";
-      data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model } : {}) };
+      data = { ...data, ...(system ? { system } : {}), ...(a?.data.model && !data.model ? { model: a.data.model, ...(a.data.account && { account: a.data.account }) } : {}) };
     }
     const run = { ...data, v: 1, startedAt: this.store.now(), usage, costEUR: (data.costEUR as number | undefined) ?? usdToEUR(usage.costUSD, this.main()) } as RunData;
     if ((run.status === "done" || run.status === "failed" || run.status === "cancelled") && run.endedAt === undefined) run.endedAt = run.startedAt;
@@ -1193,6 +1233,41 @@ export class AgentStore {
       if (patch.budgetEUR === null) delete d.budgetEUR;
       else if (patch.budgetEUR !== undefined) d.budgetEUR = patch.budgetEUR;
     }, patch.name), { undoable: false });
+  }
+
+  /** Was am Projekt hängt und was beim Löschen damit geschieht, für die Rückfrage. */
+  projectTrashPreview(id: string): ProjectContents & { lines: string[] } {
+    const c = projectContents(this.store, id);
+    return { ...c, lines: trashLines(c) };
+  }
+
+  /**
+   * Läufe und Pläne des Projekts anhalten. Eigener Schritt ohne Undo: ein abgebrochener Lauf lässt sich nicht
+   * weiterführen, „Undo“ darf ihn deshalb nicht wieder als laufend zeigen.
+   */
+  stopProjectWork(id: string): void {
+    for (const p of this.plans()) if (p.data.projectID === id && p.data.status === "started") this.cancelPlan(p.id);
+    for (const r of unfinishedRuns(this.store, id)) this.updateRun(r.id, { status: "cancelled", result: RUN_PROJECT_TRASHED, lease: null, approval: null });
+  }
+
+  /** Projekt in den Papierkorb (projectTrash.ts). `except`: die Anfrage, die es gerade ausführt. */
+  trashProject(id: string, except?: string): void {
+    if (!getRecord<ProjectData>(this.store, PROJECT_TYPE, id)) throw new Error("This project no longer exists.");
+    this.stopProjectWork(id);
+    moveProjectToTrash(this.store, id, except);
+  }
+
+  trashedProjects(): TrashedProject[] {
+    return trashedProjects(this.store);
+  }
+
+  restoreProject(id: string): TrashedProject {
+    return restoreTrashedProject(this.store, id);
+  }
+
+  /** Endgültig: Projekt, seine Seite und die Anfragen, die mit ihm in den Papierkorb gingen. */
+  deleteProjectForever(id: string): void {
+    deleteTrashedProject(this.store, id);
   }
 
   /**
@@ -1604,12 +1679,14 @@ export class AgentStore {
       data.state === "delegated" || data.state === "question" ? [data.runID, ...(data.delegatedRunIDs ?? [])] : [],
     ));
     const company = companyPolicyRecord(this.store);
+    const gone = this.trashedProjects();
     const visible = runs.filter((r, i) => i < TASK_LIMIT || r.data.status === "needsYou" || linked.has(r.id));
-    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}) };
+    return { tasks, runs: visible, devices: this.devices(), projects: this.projects(), schedules: this.schedules(), main: this.main(), spentEUR: spentThisMonth(runs, MAIN_AGENT_ID, this.nowMs()), agents: this.agents(), squads: this.squads(), plans: this.plans(), ...(company ? { company } : {}), ...(gone.length ? { trashedProjects: gone } : {}) };
   }
 }
 
 const RUN_AGENT_GONE = "Skipped: the agent of this task was removed.";
+const RUN_PROJECT_TRASHED = "Stopped: the project was moved to the Trash.";
 const ROUTINE_AGENT_GONE = "Skipped: the agent of this routine was removed.";
 const ROUTINE_PAUSED = "Skipped: the routine was paused before this run started.";
 const ROUTINE_DELETED = "Skipped: the routine was deleted before this run started.";

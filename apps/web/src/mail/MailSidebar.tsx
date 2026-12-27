@@ -103,12 +103,14 @@ export const MailSidebar = memo(function MailSidebar({ s, store }: { s: MailStat
   return (
     <AreaSidebar label="Mail">
       {several ? (
-        <AreaSection label="Accounts">
-          <BasedNavRow label="All inboxes" icon={icon("mail")} count={s.accounts.reduce((n, a) => n + a.unread, 0)} current={!sel.accountId} onClick={() => store.select({ accountId: undefined, view: "inbox" })} testID="mail-account-all" />
-          {s.accounts.map((a) => (
-            <BasedNavRow key={a.id} label={a.name} icon={icon("agent")} count={a.unread} current={sel.accountId === a.id} onClick={() => store.select({ accountId: a.id, view: "inbox" })} testID="mail-account" />
-          ))}
-        </AreaSection>
+        <div className="mail-accounts">
+          <AreaSection label="Accounts">
+            <BasedNavRow label="All inboxes" icon={icon("mail")} count={s.accounts.reduce((n, a) => n + a.unread, 0)} current={!sel.accountId} onClick={() => store.select({ accountId: undefined, view: "inbox" })} testID="mail-account-all" />
+            {s.accounts.map((a) => (
+              <BasedNavRow key={a.id} label={a.name} icon={icon("agent")} count={a.unread} current={sel.accountId === a.id} onClick={() => store.select({ accountId: a.id, view: "inbox" })} testID="mail-account" />
+            ))}
+          </AreaSection>
+        </div>
       ) : null}
       <AreaSection label={several ? s.accounts.find((a) => a.id === sel.accountId)?.name ?? "All accounts" : "Mailboxes"}>
         {MAIL_VIEWS.map((v) => (

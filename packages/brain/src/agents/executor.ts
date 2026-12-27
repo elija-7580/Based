@@ -17,7 +17,8 @@ import {
 import { putMarkdownBlocks } from "../tools/base.js";
 import { AGENT_TYPE, fromMs, INBOX_PAGE_ID, listRecords, PROJECT_TYPE, putRecord, RUN_TYPE, SCHEDULE_TYPE, getRecord, updateRecord, MAIN_AGENT_ID, type AgentData, type ProjectData, type RunData, type ScheduleData } from "./records.js";
 import { PLAN_TYPE, type PlanNode } from "./graph.js";
-import { graphNodes, graphWaves, type PlannedAction, type ValidPlan } from "./plan.js";
+import { graphNodes, graphWaves, trashedByPlan, type PlannedAction, type ValidPlan } from "./plan.js";
+import { ALWAYS_ASKS } from "./safety.js";
 import { deviceTimeZone, nextFire, parseSchedule } from "./schedule.js";
 import type { Decision, UndoEntry } from "./task.js";
 import { createTask, writableTracker } from "./taskCreate.js";
@@ -33,7 +34,8 @@ export class ExecutionError extends Error {
 export function assignTargets(plan: ValidPlan, existing: Record<string, string> = {}): Record<string, string> {
   const out = { ...existing };
   for (const a of plan.actions) {
-    if (a.type === "answer" || a.type === "ask") continue;
+    // Ändern und Löschen treffen ein vorhandenes Projekt: keine neue Kennung
+    if (a.type === "answer" || a.type === "ask" || a.type === "update_project" || a.type === "trash_project") continue;
     out[a.id] ??= makeRecordID();
     // file_to_project mit neuem Namen legt zusätzlich Projekt + Seite an
     if (a.type === "file_to_project" && !a.projectID) {
@@ -49,6 +51,10 @@ export function assignTargets(plan: ValidPlan, existing: Record<string, string> 
 export interface PlanHost {
   createPlan(input: { name: string; goal?: string; projectID?: string; nodes: PlanNode[]; budgetEUR?: number; taskID?: string; runID?: string }, id: string): unknown;
   startPlan(id: string): unknown;
+  /** Projekte ändern und löschen (26.12.2026). `except`: die ausführende Anfrage bleibt, wo sie ist. */
+  updateProject?(id: string, patch: { name?: string; status?: ProjectData["status"]; goal?: string }): unknown;
+  stopProjectWork?(id: string): void;
+  trashProject?(id: string, except?: string): void;
 }
 
 export interface ExecuteInput {
@@ -136,8 +142,8 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
   let answer: string | undefined, projectID: string | undefined;
   const runs = (a: PlannedAction) => {
     const d = x.decisions[a.id] ?? (a.type === "answer" ? "auto" : "propose");
-    // Ein Graph startet viele Läufe: ohne Bestätigung nie, egal was gespeichert ist (wie safety.ts).
-    return (d === "auto" && a.type !== "plan_graph") || ((d === "auto" || d === "propose") && x.confirmed);
+    // Ein Graph startet viele Läufe, Löschen nimmt ein Projekt weg: ohne Bestätigung nie, egal was gespeichert ist (wie safety.ts).
+    return (d === "auto" && !ALWAYS_ASKS.has(a.type)) || ((d === "auto" || d === "propose") && x.confirmed);
   };
   let captured: Tx | undefined;
   const preexisting: string[] = [], changed: string[] = [];
@@ -148,6 +154,8 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
     const tracker = writableTracker(store);
     if ("message" in tracker) throw new ExecutionError(tracker.message);
   }
+  // Laufende Arbeit hält vor dem Plan an, aus demselben Grund: „Undo“ holt das Projekt zurück, startet aber keinen Lauf neu.
+  for (const a of trashedByPlan(x.plan)) if (runs(a) && getRecord(store, PROJECT_TYPE, a.projectID)) x.plans?.stopProjectWork?.(a.projectID);
   store.atomic(name, () => store.transact(name, (tx) => {
     captured = tx;
     for (const a of x.plan.actions) {
@@ -155,6 +163,28 @@ export function executePlan(store: WorkspaceStore, x: ExecuteInput): ExecuteResu
       if (!runs(a)) { skipped.push(a.id); continue; }
       if (a.type === "answer") {
         answer = answer ? answer + "\n\n" + a.text : a.text;
+        applied.push(a.id);
+        continue;
+      }
+      if (a.type === "update_project" || a.type === "trash_project") {
+        const p = getRecord<ProjectData>(store, PROJECT_TYPE, a.projectID);
+        projectID ??= a.projectID;
+        if (a.type === "trash_project") {
+          // Schon im Papierkorb (von Hand gelöscht oder Neustart mitten im Ausführen): es ist, wie es sein soll
+          if (p) {
+            if (!x.plans?.trashProject) throw new ExecutionError("Projects can't be deleted here.");
+            x.plans.trashProject(a.projectID, x.taskID);
+          }
+          lines.push(p ? `Moved “${p.name}” to the Trash` : "The project is already in the Trash");
+        } else {
+          if (!p) throw new ExecutionError("This project no longer exists.");
+          if (!x.plans?.updateProject) throw new ExecutionError("Projects can't be changed here.");
+          x.plans.updateProject(a.projectID, {
+            ...(a.name !== undefined ? { name: a.name } : {}), ...(a.status !== undefined ? { status: a.status } : {}), ...(a.goal !== undefined ? { goal: a.goal } : {}),
+          });
+          lines.push(a.name !== undefined ? `Renamed “${p.name}” to “${a.name}”`
+            : a.status !== undefined ? `“${p.name}” is ${a.status === "active" ? "active again" : a.status}` : `New goal for “${p.name}”`);
+        }
         applied.push(a.id);
         continue;
       }

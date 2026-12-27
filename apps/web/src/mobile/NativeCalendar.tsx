@@ -5,11 +5,11 @@
 // was sich ziehen lässt und was ein Tipp bewirkt, entscheidet weiter calendar/CalendarScreen.tsx.
 import type { CalendarEvent } from "@based/brain/calendar";
 import type { DatedSource } from "@based/brain/home";
-import { useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { openExternal } from "../desktop.js";
 import { dueDate, type DayTask } from "../calendar/dayTasks.js";
 import { meetingLink } from "../calendar/eventTime.js";
-import { atMinutes, clock, dayEntries, eventKey, firstVisibleMinute, nextDay, place, startOfDay, weekDates, type View } from "../calendar/planner.js";
+import { atMinutes, clock, dayEntries, eventKey, firstVisibleMinute, minutes, nextDay, place, startOfDay, weekDates, type View } from "../calendar/planner.js";
 import { calendarDays, calendarDueTasks, calendarPageSources, calendarRemind, calendarWorkHours, calendarZoom, type WorkHours } from "../shell/storage.js";
 import { useNativeForm } from "./nativeForm.js";
 import { NATIVE_TINTS, nativeRows, useNativePart, type NativeChoice, type NativeEmpty, type NativeRow } from "./nativeScreens.js";
@@ -19,8 +19,11 @@ export const dayNumber = (ms: number) => { const d = new Date(ms); return Date.U
 export const dayStart = (n: number) => { const d = new Date(n * 86_400_000); return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime(); };
 
 const LIST_DAYS = 28;
-/** So viele Tage stehen am iPhone nebeneinander, wenn die Einstellung nichts anderes sagt; sieben wären zu schmal. */
-export const nativeColumns = (days: number) => (days >= 2 && days <= 7 ? days : 3);
+/**
+ * So viele Tage stehen nebeneinander, wenn die Einstellung nichts anderes sagt. Sieben gehen nur am iPad: Am iPhone blieben
+ * für zwei Termine zur gleichen Zeit je 22 Punkte, und der Titel zerfiel in Buchstaben (Astra, 26.12.2026, F008).
+ */
+export const nativeColumns = (days: number, wide = innerWidth >= 700) => (days >= 2 && days <= 7 ? Math.min(days, wide ? 7 : 5) : 3);
 /** Was geladen wird. Tag und mehrere Tage: drei Wochen, damit der nächste Tag beim Wischen schon da ist. */
 export function nativeRange(day: number, view: View, first: number, month: { from: number; to: number }, pages: number, searching: boolean) {
   if (searching) return { from: nextDay(day, -30), to: nextDay(day, 180) };
@@ -28,6 +31,15 @@ export function nativeRange(day: number, view: View, first: number, month: { fro
   if (view === "list") return { from: startOfDay(day), to: nextDay(day, LIST_DAYS * pages) };
   const week = nextDay(startOfDay(day), -((new Date(day).getDay() - first + 7) % 7));
   return { from: nextDay(week, -7), to: nextDay(week, 14) };
+}
+
+/**
+ * Neuer Beginn, wenn ein Termin von Tag `held` an Minute `minute` von Tag `n` gezogen wurde. Geht er über Mitternacht, hält der
+ * Finger am zweiten Tag nur ein Stück davon, das um 0 Uhr anfängt: Verschoben wird der Termin um den Weg dieses Stücks.
+ */
+export function movedStart(e: Pick<CalendarEvent, "startMs">, held: number, n: number, minute: number) {
+  const day = dayStart(held);
+  return e.startMs >= day ? atMinutes(dayStart(n), minute) : atMinutes(nextDay(startOfDay(e.startMs), n - held), minutes(e.startMs) + minute);
 }
 
 const heading = new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short" });
@@ -69,7 +81,7 @@ export function NativeCalendar(p: NativeCalendarProps) {
     ]);
   };
   const taskRow = (t: DayTask) => rows.row({
-    id: "task:" + t.rowID, title: t.title || "Untitled", detail: t.list, lead: { check: true },
+    id: "task:" + t.rowID, title: t.title || "Untitled", detail: t.list, lead: p.onFinish ? { check: true } : { state: "open" },
     ...(t.overdue ? { end: dueDate(t), tone: "danger" as const } : t.allDay ? {} : { end: clock(t.dueMs) }),
   }, () => p.onTask(t), p.onFinish ? [{ id: "done", label: "Complete", symbol: "checkmark.circle", edge: "leading", leaves: true, run: () => p.onFinish!(t) }] : []);
 
@@ -98,17 +110,18 @@ export function NativeCalendar(p: NativeCalendarProps) {
       ...(p.sets.length ? [{ id: "sets", label: "Sets", symbol: "square.stack", choices: p.sets }] : []),
     ],
     day: dayNumber(day), today: dayNumber(today), weekStart: p.first, columns, zoom, ...(work ? { work: [work.from, work.to] as [number, number] } : {}),
-    open: Math.floor(firstVisibleMinute(now, day === today, dayEntries(p.events, day), 480) / 60) * 60,
+    open: openingHour(now, day === today, dayEntries(p.events, day), day),
     days, marks, ...(p.searching ? { searching: true as const } : {}), ...(p.canWrite ? { create: true as const } : {}), ...(p.note ? { note: p.note } : {}),
     ...(listed && !p.searching && p.pages < 13 ? { more: true as const } : {}),
-    ...(p.empty ? { empty: p.empty } : listed && !days.length ? { empty: p.searching ? { title: "No matches", text: "Searched the last month and the next six.", symbol: "magnifyingglass" } : { title: "No events", text: `Nothing planned in the next ${LIST_DAYS * p.pages} days.`, symbol: "calendar" } } : {}),
+    // Steht so bald nichts an, sucht der Knopf weiter: Nachgeladen wird sonst beim Scrollen, und hier gibt es keine Liste.
+    ...(p.empty ? { empty: p.empty } : listed && !days.length ? { empty: p.searching ? { title: "No matches", text: "Searched the last month and the next six.", symbol: "magnifyingglass" } : { title: "No events", text: `Nothing planned in the next ${LIST_DAYS * p.pages} days.`, symbol: "calendar", ...(p.pages < 13 ? { button: "Look further ahead" } : {}) } } : {}),
   }, {
-    ...rows.on, search: p.onSearch, note: p.onNote, clear: p.onClear, more: p.onMore, refresh: p.onRefresh,
+    ...rows.on, search: p.onSearch, note: p.onNote, clear: () => { if (listed && !p.searching && !p.empty) p.onMore(); else p.onClear(); }, more: p.onMore, refresh: p.onRefresh,
     view: (id: string) => p.go(day, id as View), day: (n: number) => p.go(dayStart(n), p.view),
     // Ein anderer Monat: Heute, wenn es darin liegt, sonst sein erster Tag.
     month: (n: number) => { const at = new Date(dayStart(n)), same = (ms: number) => { const d = new Date(ms); return d.getMonth() === at.getMonth() && d.getFullYear() === at.getFullYear(); }; if (!same(day)) p.go(same(today) ? today : new Date(at.getFullYear(), at.getMonth(), 1).getTime(), p.view); },
     create: (n: number, minute: number) => { const start = atMinutes(dayStart(n), minute); p.onCreate({ defaultStart: start, defaultEnd: start + 3_600_000 }); },
-    move: (id: string, n: number, minute: number) => { const e = byID.get(id); if (e) p.onMove(e, atMinutes(dayStart(n), minute)); },
+    move: (id: string, n: number, minute: number) => { const e = byID.get(id); if (e) p.onMove(e, movedStart(e, parseInt(id, 10), n, minute)); },
     tool: (id: string, value?: string) => {
       if (id === "quick") p.onQuick();
       else if (id === "schedule") p.onSchedule();
@@ -120,7 +133,16 @@ export function NativeCalendar(p: NativeCalendarProps) {
   return <div hidden data-native-page="calendar" />;
 }
 
+/** Volle Stunde, mit der der Tag beginnt. Ein kurzer Termin, der dort schon läuft, steht ganz da: Sein Name läge sonst über dem Rand. */
+export function openingHour(now: number, isToday: boolean, entries: readonly CalendarEvent[], day: number) {
+  const at = Math.floor(firstVisibleMinute(now, isToday, entries, 480) / 60) * 60;
+  const cut = entries.filter((e) => !e.allDay).map((e) => [Math.floor((e.startMs - day) / 60_000), Math.floor((e.endMs - day) / 60_000)] as const).filter(([from, to]) => from < at && to > at && at - from <= 90);
+  return Math.max(0, Math.floor(Math.min(at, ...cut.map(([from]) => from)) / 60) * 60);
+}
+
 const hour = (h: number) => String(h).padStart(2, "0") + ":00";
+/** So viele Datenbanken merkt sich `calendarPageSources`. */
+const MOST_PAGES = 50;
 const ZOOMS = [0.75, 1, 1.25, 1.5, 2];
 
 /** „Calendars and display“: was zu sehen ist, Arbeitszeit, Erinnerungen. */
@@ -131,15 +153,16 @@ export function NativeCalendarOptions(p: {
   const days = useSyncExternalStore(calendarDays.subscribe, calendarDays.get), work = useSyncExternalStore(calendarWorkHours.subscribe, calendarWorkHours.get);
   const zoom = useSyncExternalStore(calendarZoom.subscribe, calendarZoom.get), due = useSyncExternalStore(calendarDueTasks.subscribe, calendarDueTasks.get);
   const pages = useSyncExternalStore(calendarPageSources.subscribe, calendarPageSources.get), remind = useSyncExternalStore(calendarRemind.subscribe, calendarRemind.get);
+  const [full, setFull] = useState(false);
   const setWork = (next: WorkHours | null) => calendarWorkHours.set(next);
   useNativeForm({
     id: "calendar-options", title: "Calendars and display", close: "Done", sections: [
       ...(p.calendars.length ? [{ id: "calendars", title: "Calendars", note: "Hidden calendars still count toward availability.", items: p.calendars.map((c) => ({ kind: "toggle" as const, id: "calendar:" + c.id, label: c.label, on: c.on, ...(c.readOnly ? { detail: "Read only" } : {}) })) }] : []),
-      { id: "show", title: "Also show", ...(p.sources.length ? { note: "Pages from databases stand on their date. A tap opens the page." } : {}), items: [
+      { id: "show", title: "Also show", ...(full ? { note: `Up to ${MOST_PAGES} databases fit. Turn one off first.` } : p.sources.length ? { note: "Pages from databases stand on their date. A tap opens the page." } : {}), items: [
         { kind: "toggle", id: "due", label: "Tasks on their due date", detail: "Overdue tasks move to today until they are done.", on: due },
         ...p.sources.map((s) => ({ kind: "toggle" as const, id: "source:" + s.databaseID, label: s.title, detail: "By “" + s.property + "”", on: pages.includes(s.databaseID) }))] },
       { id: "display", title: "Display", items: [
-        { kind: "pick", id: "days", label: "Several days", value: String(nativeColumns(days)), choices: [2, 3, 4, 5, 7].map((n) => ({ id: String(n), label: n + " days" })) },
+        { kind: "pick", id: "days", label: "Several days", value: String(nativeColumns(days)), choices: [2, 3, 4, 5, ...(innerWidth >= 700 ? [7] : [])].map((n) => ({ id: String(n), label: n + " days" })) },
         { kind: "pick", id: "zoom", label: "Height of an hour", value: String(zoom), choices: [...new Set([...ZOOMS, zoom])].sort((a, b) => a - b).map((z) => ({ id: String(z), label: z === 1 ? "Normal" : Math.round(z * 100) + " %" })) },
         { kind: "pick", id: "from", label: "Working day starts", value: work ? String(work.from) : "off", choices: [{ id: "off", label: "Off" }, ...Array.from({ length: 24 }, (_, h) => ({ id: String(h), label: hour(h) }))] },
         ...(work ? [{ kind: "pick" as const, id: "to", label: "Working day ends", value: String(work.to), choices: Array.from({ length: 24 - work.from }, (_, i) => work.from + 1 + i).map((h) => ({ id: String(h), label: hour(h) })) }] : []),
@@ -154,7 +177,12 @@ export function NativeCalendarOptions(p: {
     set: (id, value) => {
       const text = String(value), source = id.startsWith("source:") ? id.slice(7) : undefined;
       if (id.startsWith("calendar:")) p.onCalendar(id.slice(9));
-      else if (source) calendarPageSources.set(value ? [...pages.filter((x) => x !== source), source].slice(-50) : pages.filter((x) => x !== source));
+      else if (source) {
+        const rest = pages.filter((x) => x !== source), next = rest.length < MOST_PAGES ? rest : rest.filter((x) => p.sources.some((s) => s.databaseID === x));
+        // Lieber eine nicht dazu als still eine andere weg.
+        setFull(!!value && next.length >= MOST_PAGES);
+        if (!value || next.length < MOST_PAGES) calendarPageSources.set(value ? [...next, source] : rest);
+      }
       else if (id === "due") calendarDueTasks.set(!!value);
       else if (id === "days") calendarDays.set(+text === 3 ? 0 : +text);
       else if (id === "zoom") calendarZoom.set(+text);

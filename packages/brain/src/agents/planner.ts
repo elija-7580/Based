@@ -34,6 +34,10 @@ export interface PlannerContext {
   today: string;
   /** Eigene Agenten (für `plan_graph`, Feld `agent`). */
   agents?: readonly { name: string; role?: string | undefined }[] | undefined;
+  /** Projekt, in dem die Nachricht geschrieben wurde: „the project“ meint dieses. */
+  currentProjectID?: string | undefined;
+  /** Pausierte und fertige Projekte: nur ändern und löschen. */
+  inactive?: readonly PlannerProject[] | undefined;
 }
 
 export const PLANNER_SYSTEM = `You are the planner of Based's main agent. Turn the user's input into a plan made ONLY of these actions:
@@ -47,6 +51,9 @@ Rules:
 - Pure questions get one "answer" action with the answer text.
 - When two targets fit equally well or something essential is missing, use "ask" with 2-3 short options.
 - Use "plan_graph" only for a bigger order with several steps where some parts are independent and can run in parallel (e.g. research three topics, then one step combines them, then a reviewer checks). Steps without depends_on run at once; a step with depends_on gets the results of those steps. Give each step a role; name an agent only from AGENTS. Never use plan_graph for a single step (use "spawn_agent") or for a simple page, task or answer.
+- CURRENT PROJECT is where the user is writing. "the project", "this project" or "it" means that one: use its id and never ask which project is meant.
+- Never answer that you can't do something in Based. Renaming, moving, editing or deleting existing pages, databases and tasks is not in the list above, so hand it to an agent with "spawn_agent": agents have Based's tools and ask the user where an approval is needed. Put the exact names and the project into the instructions.
+- With "ask", put the most likely answer first. Never offer "Cancel".
 - Keep the input's language for titles and notes.`;
 
 export interface PlanAttempt {
@@ -61,6 +68,10 @@ export interface PlanAttempt {
 /** Die Eingabe als Prompt (strukturiert, damit auch die Regel-Engine sie lesen kann). */
 export function plannerPrompt(input: string, ctx: PlannerContext): string {
   const parts = [`TODAY: ${ctx.today}`, `PROJECTS: ${JSON.stringify(ctx.projects.map((p) => ({ id: p.id, name: p.name, ...(p.goal ? { goal: p.goal } : {}) })))}`];
+  const known = (p: PlannerProject) => ({ id: p.id, name: p.name });
+  const current = ctx.projects.find((p) => p.id === ctx.currentProjectID);
+  if (current) parts.push(`CURRENT PROJECT: ${JSON.stringify(known(current))}`);
+  if (ctx.inactive?.length) parts.push(`PAUSED OR FINISHED PROJECTS (only for update_project and trash_project): ${JSON.stringify(ctx.inactive.map(known))}`);
   if (ctx.agents?.length) parts.push(`AGENTS: ${JSON.stringify(ctx.agents.map((a) => ({ name: a.name, ...(a.role ? { role: a.role } : {}) })))}`);
   if (ctx.examples?.length) parts.push("CORRECTIONS (the user corrected earlier plans like this):\n" + ctx.examples.slice(0, 8).map((e) => `- "${e.input}" → ${e.correction}`).join("\n"));
   if (ctx.answers?.length) parts.push(`ANSWERS TO YOUR QUESTIONS: ${JSON.stringify(ctx.answers)}`);
@@ -87,7 +98,7 @@ export async function planOnce(engine: ChatEngine, input: string, ctx: PlannerCo
       throw new Error(e.message);
     }
   }
-  let parse = parsePlan(text, { projectIDs: new Set(ctx.projects.map((p) => p.id)) });
+  let parse = parsePlan(text, { projectIDs: new Set(ctx.projects.map((p) => p.id)), inactiveIDs: new Set(ctx.inactive?.map((p) => p.id)) });
   if (parse.ok) {
     const bad = parse.plan.actions.find((a) => a.type === "schedule" && !parseSchedule(a.when));
     if (bad && bad.type === "schedule") parse = { ok: false, error: `can't read when "${bad.when}" (use "YYYY-MM-DD HH:MM", "daily HH:MM", "weekly mon HH:MM" or "every 2h")` };
@@ -173,6 +184,22 @@ export function handOver(input: string): ValidPlan {
   const p = parsePlan(JSON.stringify({ summary: "Hands this to an agent", actions: [{ type: "spawn_agent", reason: "the model gave no plan, so an agent works on it directly", confidence: 1, title: clean(input), instructions: input }] }), { projectIDs: new Set() });
   if (!p.ok) throw new Error(p.error);
   return p.plan;
+}
+
+const DELETE_CURRENT = [
+  /^(?:please\s+|can you\s+|could you\s+)?(?:delete|remove|trash)\s+(?:the|this)(?:\s+(?:whole|entire))?\s+project(?:\s+please)?$/i,
+  /^(?:bitte\s+|kannst du\s+)?(?:lösche?|entferne?)\s+(?:bitte\s+)?(?:das|dieses)(?:\s+(?:ganze|gesamte))?\s+projekt(?:\s+bitte)?$/i,
+  /^(?:das|dieses)\s+projekt\s+(?:bitte\s+)?(?:löschen|entfernen)$/i,
+];
+
+/**
+ * „Delete the project“ in einem Projekt hat genau eine Bedeutung. Der Plan steht damit fest, ohne ein Modell, das
+ * nachfragen könnte, welches Projekt gemeint ist (Elijá, 26.12.2026: zwei gleiche Rückfragen statt eines gelöschten
+ * Projekts). Die eine Rückfrage mit dem Knopf stellt danach die Karte.
+ */
+export function directPlan(input: string, currentProjectID: string | undefined): ValidPlan | undefined {
+  if (!currentProjectID || !DELETE_CURRENT.some((re) => re.test(input.trim().replace(/[\s.!?]+$/, "")))) return undefined;
+  return { actions: [{ id: "a1", type: "trash_project", reason: "the user asked for it", confidence: 1, projectID: currentProjectID }] };
 }
 
 /** Regeln → Plan (als Objekt). Exportiert für Tests. */
