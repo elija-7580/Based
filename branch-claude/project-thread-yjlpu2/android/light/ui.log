@@ -81,9 +81,9 @@ Daemon will be stopped at the end of the build
 > Task :app:packageDebugAndroidTest UP-TO-DATE
 > Task :app:createDebugAndroidTestApkListingFileRedirect UP-TO-DATE
 > Task :app:assembleDebugAndroidTest UP-TO-DATE
-gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798342905295.json
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1798345944352.json
 
-BUILD SUCCESSFUL in 17s
+BUILD SUCCESSFUL in 21s
 68 actionable tasks: 1 executed, 67 up-to-date
 Performing Streamed Install
 Success
@@ -97,30 +97,6 @@ Night mode: no
 == lanes (light)
 == drawnViews (light)
 == page (light)
-FAILED: page (light)
-
-com.friedrichulrich.based.BasedUITest:
-Error in page(com.friedrichulrich.based.BasedUITest):
-java.lang.AssertionError: 
-Missing: the first block offered
-The page says “Ask about the studio|Light|Heating|Costs|Rent and van|/to-doCall the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-
-Time: 120.617
-There was 1 failure:
-1) page(com.friedrichulrich.based.BasedUITest)
-java.lang.AssertionError: 
-Missing: the first block offered
-The page says “Ask about the studio|Light|Heating|Costs|Rent and van|/to-doCall the owner today|See Launch plan |” instead of “Ask about the studio|Light|Heating|Costs|Rent and van|Call the owner today|See Launch plan |”
-	at org.junit.Assert.fail(Assert.java:89)
-	at org.junit.Assert.assertTrue(Assert.java:42)
-	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
-
-FAILURES!!!
-Tests run: 1,  Failures: 1
 == things (light)
 == row (light)
 == calendar (light)
@@ -135,18 +111,16 @@ FAILED: note (light)
 com.friedrichulrich.based.BasedUITest:
 Error in note(com.friedrichulrich.based.BasedUITest):
 java.lang.AssertionError: 
-Missing: the microphone
 The voice note neither records nor says why not
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
 	at com.friedrichulrich.based.BasedUITest.verdict(BasedUITest.kt:155)
 
 
-Time: 96.806
+Time: 102.952
 There was 1 failure:
 1) note(com.friedrichulrich.based.BasedUITest)
 java.lang.AssertionError: 
-Missing: the microphone
 The voice note neither records nor says why not
 	at org.junit.Assert.fail(Assert.java:89)
 	at org.junit.Assert.assertTrue(Assert.java:42)
