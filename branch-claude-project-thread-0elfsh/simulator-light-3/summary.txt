@@ -1,36 +1,36 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:236: error: -[BasedUITests.BasedUITests testLooks] : XCTAssertFalse failed - Home does not scroll with large text
-Test Case '-[BasedUITests.BasedUITests testLooks]' failed (149.641 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 23:13:32.137.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 23:13:32.138.
-Test Suite 'Selected tests' failed at 2026-12-26 23:13:32.139.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:242: error: -[BasedUITests.BasedUITests testLooks] : XCTAssertFalse failed - Home does not scroll with large text, the finger on the title
+Test Case '-[BasedUITests.BasedUITests testLooks]' failed (178.559 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 00:17:57.413.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 00:17:57.413.
+Test Suite 'Selected tests' failed at 2026-12-27 00:17:57.414.
 ** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (235.123 seconds).
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (190.403 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMail]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:817: error: -[BasedUITests.BasedUITests testMail] : Failed to synthesize event: Neither element nor any descendant has keyboard focus. Event dispatch snapshot: TextView, {{20.0, 284.0}, {362.0, 132.0}}, identifier: 'compose-text', label: 'Message', value: 
-Test Case '-[BasedUITests.BasedUITests testMail]' failed (275.515 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-26 23:24:35.752.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-26 23:24:35.752.
-Test Suite 'Selected tests' failed at 2026-12-26 23:24:35.753.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:725: error: -[BasedUITests.BasedUITests testMail] : XCTAssertTrue failed - The search does not open
+Test Case '-[BasedUITests.BasedUITests testMail]' failed (303.721 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 00:28:24.464.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 00:28:24.467.
+Test Suite 'Selected tests' failed at 2026-12-27 00:28:24.469.
 ** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testRequests]' started.
-Test Case '-[BasedUITests.BasedUITests testRequests]' passed (169.600 seconds).
+Test Case '-[BasedUITests.BasedUITests testRequests]' passed (177.709 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (141.238 seconds).
+Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (158.382 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testDrawnViews]' started.
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (239.947 seconds).
+Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (255.359 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStart]' started.
-Test Case '-[BasedUITests.BasedUITests testStart]' passed (90.794 seconds).
+Test Case '-[BasedUITests.BasedUITests testStart]' passed (94.737 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testBoard]' started.
-Test Case '-[BasedUITests.BasedUITests testBoard]' passed (198.834 seconds).
+Test Case '-[BasedUITests.BasedUITests testBoard]' passed (243.262 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testSheets]' started.
-Test Case '-[BasedUITests.BasedUITests testSheets]' passed (187.785 seconds).
+Test Case '-[BasedUITests.BasedUITests testSheets]' passed (226.014 seconds).
 ** TEST EXECUTE SUCCEEDED **
