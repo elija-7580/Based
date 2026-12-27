@@ -280,6 +280,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
 
     /// Every change of the text passes here with its exact place, autocorrection and dictation included.
     func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
+        if mask.contains(.editedCharacters) { Self.trace("\(applying ? "IN" : "key") \(range.location)+\(range.length) d\(delta) of \(storage.length) «\((storage.string as NSString).substring(with: NSRange(location: range.location, length: min(range.length, 30))))»") }
         guard !applying, mask.contains(.editedCharacters) else { return }
         let from = range.location, now = range.upperBound, before = now - delta
         guard var held = pending else { pending = (from, before, now); return }
@@ -289,7 +290,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         pending = held
     }
 
-    func textViewDidChange(_ view: UITextView) { flush(); field.follow() }
+    func textViewDidChange(_ view: UITextView) { Self.trace("did change"); flush(); field.follow() }
 
     /// While a word is being composed (Japanese, an accent) it belongs to the keyboard alone.
     private func flush() {
@@ -314,6 +315,22 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     }
 
     private static let log = Logger(subsystem: "com.friedrich-ulrich.based.next", category: "page")
+
+    // TRACE-BEGIN (only for the simulator, never merged)
+    private static var steps: [String] = []
+    private static var due: DispatchWorkItem?
+    private static func trace(_ step: String) {
+        steps.append("\(Int(CACurrentMediaTime() * 1000) % 1_000_000) " + step.replacingOccurrences(of: "\n", with: "|"))
+        due?.cancel()
+        let work = DispatchWorkItem {
+            for (at, line) in steps.suffix(330).enumerated() { log.fault("TRACE \(at, privacy: .public) \(line, privacy: .public)") }
+            steps = []
+        }
+        due = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: work)
+    }
+    private var end: String { String(field.textStorage.string.suffix(26)) }
+    // TRACE-END
 
     /// Keys pressed while a state of the workspace was being put in. iOS writes them down in the middle of it, where they
     /// look like our own change: nobody was told, and the next state would take them away again.
@@ -400,6 +417,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         guard !doc.feed.isEmpty, field.isEditable else { return }
         sent = caret ?? field.selectedRange
         rest = sent
+        Self.trace("out #\(doc.last + 1) \(edit["op"] ?? "") \(edit["from"] ?? "")-\(edit["to"] ?? "") «\(edit["insert"] ?? "")» caret \(sent?.location ?? -1) end «\(end)»")
         switch edit["op"] as? String {
         case "text": if let text = edit["insert"] as? String, text == "/" || text == "@" { calling = true }
         case "pick", "close": calling = false
@@ -482,6 +500,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         for at in span { if let source = lines[at].thing?.image { load(source) } }
         anyThings = lines.contains { $0.thing?.card != nil }
         let caret = doc.caret
+        Self.trace("apply rev \(doc.rev) ack \(doc.ack) before \(before.location) sent \(sent?.location ?? -1) caret \(caret?.from ?? -1) out \(out) into \(into) end «\(end)»")
         doc.shown()
         shown = doc.rev
         var next = before
@@ -495,6 +514,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
         sent = nil
         rest = next
         settle()
+        Self.trace("stands \(field.selectedRange.location) wanted \(next.location) of \(field.textStorage.length) end «\(end)»")
         if field.isFirstResponder, next != before { field.scrollRangeToVisible(next); field.follow() }
         laidOut()
         if let id = doc.begin {
@@ -604,6 +624,7 @@ final class PageScreen: UIViewController, UITextViewDelegate, NSTextStorageDeleg
     // MARK: Caret
 
     func textViewDidChangeSelection(_ view: UITextView) {
+        Self.trace(applying ? "caret IN" : "caret \(field.selectedRange.location)")
         tables.mark()
         guard !applying, pending == nil else { return }
         let at = field.selectedRange, text = field.textStorage.string as NSString
