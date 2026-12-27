@@ -48,7 +48,7 @@ import { IMPORTING, noteDeed, pageNotes, restoredText, type PageStanding } from 
 import { useIsPhone } from "../phone/usePhoneLayout.js";
 import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
-import { guestHome, guestKnownTitle, guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever, noteGuestTitle } from "../shell/guest.js";
+import { guestHome, guestKnownTitle, guestStillComing, guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever, noteGuestTitle } from "../shell/guest.js";
 import { GuestGone } from "../shell/GuestEmpty.js";
 import { MissingPage } from "../shell/MissingPage.js";
 import { restoreTargets } from "../shell/guestTrash.js";
@@ -262,7 +262,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const guest = isGuest();
   // Gast-Tab: verschwindet die offene Seite (der Besitzer hat sie gelöscht), bleibt ihr letzter Titel stehen.
   const liveTitle = useTitle(client, pageID);
-  useEffect(() => { if (guest && page && liveTitle) noteGuestTitle(pageID, liveTitle); }, [guest, page, pageID, liveTitle]);
+  useEffect(() => { if (guest && page) noteGuestTitle(pageID, liveTitle ?? ""); }, [guest, page, pageID, liveTitle]);
   const goneTitle = guest && store && !page ? guestKnownTitle(pageID) : undefined;
   const title = liveTitle ?? goneTitle ?? "";
   const outline = state.outline;
@@ -417,7 +417,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   let body;
   if (failed) body = <><p className="t-desc">Couldn't open this page: {failed}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="Couldn’t open this page" text={failed} symbol="exclamationmark.triangle" action={{ label: "Try again", run: () => { setFailed(undefined); setAttempt((n) => n + 1); } }} /> : null}</>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
-  else if (!page && guest && goneTitle === undefined && (state.status.sync ?? state.status.state) === "syncing") body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
+  else if (!page && guest && guestStillComing(pageID, state.status.sync ?? state.status.state)) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
   else if (!page && guest) {
     // Der Besitzer hat die Seite gelöscht (oder aus dem geteilten Bereich genommen): sagen, was los ist, und den Weg
     // weiter zeigen. Kommt sie zurück, zeichnet dieselbe Ansicht sie wieder – ohne Neuladen.

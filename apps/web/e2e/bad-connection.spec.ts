@@ -110,6 +110,21 @@ test("Teilen-Link, während der Server weg ist: Das steht da, und die Seite öff
   await expect(text(page)).toContainText("alpha", { timeout: 20_000 });
 });
 
+test("Gast lädt neu: Bis der Server geantwortet hat, heißt die Seite nicht gelöscht", async ({ page }) => {
+  const { secret } = await invite();
+  await openLink(page, secret);
+  await expect(text(page)).toContainText("alpha", { timeout: 20_000 });
+  await page.addInitScript(() => {
+    const seen = ((globalThis as unknown as { __gone: string[] }).__gone = []) as string[];
+    new MutationObserver(() => { const e = document.querySelector("[data-testid=guest-gone]"); if (e) seen.push(e.textContent ?? ""); }).observe(document, { childList: true, subtree: true });
+  });
+  for (let i = 0; i < 3; i++) {
+    await page.reload();
+    await expect(text(page)).toContainText("alpha", { timeout: 20_000 });
+    expect(await page.evaluate(() => (globalThis as unknown as { __gone: string[] }).__gone)).toEqual([]);
+  }
+});
+
 test("Gast: Was der Server nicht speichert, steht nicht als gespeichert da, das Schließen fragt, und danach kommt es an", async ({ page }) => {
   const { secret } = await invite();
   await openLink(page, secret);
