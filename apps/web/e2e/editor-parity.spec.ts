@@ -801,57 +801,6 @@ test("Seiten-Optionen: Icon, Schrift, Small text, Full width, Sperre", async ({ 
   await expectEditable(page);
 });
 
-// BSD-407 Teil 4 Checkliste: Synced-Block-Kopie mit Leiste und Papierkorb-Hinweis, Hinweis-Leiste des Editors
-// (nur mit BASED_SCREENSHOTS=1, Chromium) in 1280 × 820, 900 × 600 und 1728 × 1000, hell und dunkel.
-test("Fotos: Synced-Block-Kopie, Hinweis am Editor", async ({ page, browserName }) => {
-  test.skip(!SHOTS || browserName !== "chromium");
-  test.setTimeout(240_000);
-  const source = await createPage(page, "Source page");
-  await createPage(page, "Mirror page");
-  await openBlockPage(page, "Source page");
-  await focusEditorEnd(page);
-  await page.keyboard.type("Shared launch checklist");
-  await settled(page);
-  await blockMenu(page, "Shared launch checklist");
-  await page.getByTestId("block-menu").getByRole("menuitem", { name: "Copy and sync" }).click();
-  const originalID = (await editor(page).locator('.bx2-block[data-type="syncedBlock"]').getAttribute("data-block-id"))!;
-  await settled(page);
-  await openBlockPage(page, "Mirror page");
-  await focusEditorEnd(page);
-  await paste(page, { "text/plain": "based-sync:" + originalID });
-  await settled(page);
-  const copy = editor(page).locator(".bx2-synced[data-synced-copy]");
-  const shoot = async (name: string, prepare: () => Promise<void>) => {
-    for (const theme of ["light", "dark"] as const) {
-      await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-      for (const [w, h] of [[1280, 820], [900, 600], [1728, 1000]] as const) {
-        await page.setViewportSize({ width: w, height: h });
-        await page.reload();
-        await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-        await openBlockPage(page, "Mirror page");
-        await prepare();
-        await page.waitForTimeout(300);
-        await page.screenshot({ path: `test-results/screens/web-block-editor-${name}-${theme}-${w}x${h}.png` });
-      }
-    }
-    await page.evaluate(() => localStorage.removeItem("based.appearance"));
-  };
-  await shoot("synced-copy", async () => {
-    // BSD-429: über dem Kind, damit „+“ und Griff neben der Randlinie im Foto stehen
-    await copy.locator(".bx2-block > .bx2-row").first().hover();
-    await expect(copy.getByRole("button", { name: "Unsync" })).toBeVisible();
-  });
-  await shoot("notice", async () => {
-    await editor(page).locator("[data-editable-id]").first().click();
-    await paste(page, { "text/plain": "based-sync:" + originalID });
-    await expect(page.getByTestId("editor-notice")).toBeVisible();
-  });
-  await command(page, { op: "trash", ids: [source] });
-  await shoot("synced-trashed", async () => {
-    await expect(copy.locator(".bx2-synced-note")).toBeVisible();
-  });
-});
-
 // BSD-358: „Paste“ im Based-Kontextmenü fügt mit Formatierung ein (HTML aus der Zwischenablage) – wie ⌘V. In der
 // Mac-App liest der Befehl clipboard_html (NSPasteboard) das HTML; hier der Browser-Weg (nur Chromium darf lesen).
 test("Rechtsklick → Paste behält die Formatierung", async ({ page, browserName }) => {

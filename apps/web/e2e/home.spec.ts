@@ -515,76 +515,58 @@ for (const theme of ["light", "dark"] as const) {
   });
 }
 
-for (const theme of ["light", "dark"] as const) {
-  test(`Screenshots Startseite (${theme})`, async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "Screenshots nur einmal");
-    test.setTimeout(120_000);
-    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await page.setViewportSize({ width: 1440, height: 960 });
-    await open(page);
-    await photo(page, page, `web-home-empty-${theme}`);
-    await seed(page);
-    await call(page, "useRules", 60_000);
-    await send(page, "Plan the Lisbon trip in December");
-    await expect(card(page)).toHaveAttribute("data-phase", "understanding");
-    await photo(page, page, `web-home-${theme}`);
+test("Startseite: Zustände der Auftragskarte, Agent-Einstellungen, Projekt-Detail", async ({ page, browserName }) => {
+  test.skip(browserName !== "chromium", "langer Ablauf, einmal reicht");
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 960 });
+  await open(page);
+  await seed(page);
+  await call(page, "useRules", 60_000);
+  await send(page, "Plan the Lisbon trip in December");
+  await expect(card(page)).toHaveAttribute("data-phase", "understanding");
 
-    // Kartenzustände
-    const shot = (name: string) => photo(page, card(page), `web-home-card-states-${name}-${theme}`);
-    await shot("understanding");
+  // Agent-Detail (vor dem Neuladen: danach gelten unterbrochene Unteragenten als gescheitert)
+  await row(page, "competitors").click();
+  await page.getByTestId("home-preview").getByRole("button", { name: "Details" }).click();
+  await page.getByTestId("run-row").getByRole("button", { name: "Open the full log of this run" }).click();
+  await expect(page.getByTestId("agent-detail")).toBeVisible();
+  await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
+  await page.reload();
+  await open(page);
+  await call(page, "useRules", 0);
+  await call(page, "setOnline", false);
+  await send(page, "Call the landlord about the heating");
+  await expect(card(page)).toHaveAttribute("data-phase", "received");
+  await call(page, "setOnline", true);
+  await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
+  await send(page, "Add this to the project");
+  await expect(card(page)).toHaveAttribute("data-phase", "question", { timeout: 10_000 });
+  await card(page).getByRole("button", { name: "File as note" }).click();
+  await page.goto("/#prefs-agent-work");
+  const s = page.getByTestId("agent-settings");
+  await s.getByRole("spinbutton", { name: "Without asking, per task" }).fill("0.2");
+  await s.getByRole("spinbutton", { name: "Without asking, per task" }).press("Tab");
+  await s.getByRole("button", { name: "Save" }).click();
+  await expect(s.getByTestId("agent-settings-status")).toHaveText("Saved");
+  await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
+  await expect(page.getByTestId("home")).toBeVisible();
+  await send(page, "Research open-source sync engines");
+  await expect(card(page)).toHaveAttribute("data-phase", "proposal", { timeout: 10_000 });
+  await card(page).getByRole("button", { name: "File as note" }).click();
+  await send(page, "What is the capital of Portugal?");
+  await expect(card(page)).toHaveAttribute("data-phase", "answered", { timeout: 10_000 });
+  await card(page).getByRole("button", { name: "Put card away" }).click();
+  await send(page, "Some thought #invalid");
+  await expect(card(page)).toHaveAttribute("data-phase", "fallback", { timeout: 10_000 });
 
-    // Agent-Detail (vor dem Neuladen: danach gelten unterbrochene Unteragenten als gescheitert)
-    await row(page, "competitors").click();
-    await photo(page, page, `web-home-preview-agent-${theme}`);
-    await page.getByTestId("home-preview").getByRole("button", { name: "Details" }).click();
-    await page.getByTestId("run-row").getByRole("button", { name: "Open the full log of this run" }).click();
-    await expect(page.getByTestId("agent-detail")).toBeVisible();
-    await photo(page, page, `web-agent-detail-${theme}`);
-    await page.getByRole("navigation", { name: "Workspace" }).getByRole("button", { name: "Home" }).click();
-    await page.reload();
-    await open(page);
-    await call(page, "useRules", 0);
-    await call(page, "setOnline", false);
-    await send(page, "Call the landlord about the heating");
-    await expect(card(page)).toHaveAttribute("data-phase", "received");
-    await shot("received");
-    await call(page, "setOnline", true);
-    await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
-    await shot("done");
-    await send(page, "Add this to the project");
-    await expect(card(page)).toHaveAttribute("data-phase", "question", { timeout: 10_000 });
-    await shot("question");
-    await card(page).getByRole("button", { name: "File as note" }).click();
-    await page.goto("/#prefs-agent-work");
-    const s = page.getByTestId("agent-settings");
-    await s.getByRole("spinbutton", { name: "Without asking, per task" }).fill("0.2");
-    await s.getByRole("spinbutton", { name: "Without asking, per task" }).press("Tab");
-    await s.getByRole("button", { name: "Save" }).click();
-    await expect(s.getByTestId("agent-settings-status")).toHaveText("Saved");
-    await page.getByRole("navigation", { name: "Settings pages" }).getByRole("button", { name: "Back" }).click();
-    await expect(page.getByTestId("home")).toBeVisible();
-    await send(page, "Research open-source sync engines");
-    await expect(card(page)).toHaveAttribute("data-phase", "proposal", { timeout: 10_000 });
-    await shot("proposal");
-    await card(page).getByRole("button", { name: "File as note" }).click();
-    await send(page, "What is the capital of Portugal?");
-    await expect(card(page)).toHaveAttribute("data-phase", "answered", { timeout: 10_000 });
-    await shot("answered");
-    await card(page).getByRole("button", { name: "Put card away" }).click();
-    await send(page, "Some thought #invalid");
-    await expect(card(page)).toHaveAttribute("data-phase", "fallback", { timeout: 10_000 });
-    await shot("fallback");
-
-    // Projekt-Detail
-    await send(page, "Publit: idea — offline timetable cache");
-    await expect(card(page)).toHaveAttribute("data-phase", /done|proposal/, { timeout: 10_000 });
-    if ((await card(page).getAttribute("data-phase")) === "proposal") await card(page).getByRole("button", { name: "Go ahead" }).click();
-    await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
-    await card(page).getByRole("button", { name: /^Open Publit/ }).click();
-    await expect(page.getByTestId("project-detail")).toBeVisible();
-    await photo(page, page, `web-project-detail-${theme}`);
-  });
-}
+  // Projekt-Detail
+  await send(page, "Publit: idea — offline timetable cache");
+  await expect(card(page)).toHaveAttribute("data-phase", /done|proposal/, { timeout: 10_000 });
+  if ((await card(page).getAttribute("data-phase")) === "proposal") await card(page).getByRole("button", { name: "Go ahead" }).click();
+  await expect(card(page)).toHaveAttribute("data-phase", "done", { timeout: 10_000 });
+  await card(page).getByRole("button", { name: /^Open Publit/ }).click();
+  await expect(page.getByTestId("project-detail")).toBeVisible();
+});
 
 // Elija 22.11.2026 (Vergleich App ↔ Website, Runde 2): Home zeigt zuerst die Notizen – neu anlegen, importieren,
 // zuletzt geöffnet. Die Notizen gehören zur Hauptspalte, der Composer steht daneben.

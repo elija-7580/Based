@@ -187,49 +187,6 @@ test("Tab-Durchlauf: Namen, Fokusrahmen, Klickflächen auf allen Hauptscreens", 
   expect(found).toEqual([]);
 });
 
-// Fotos der in BSD-304 geänderten Stellen (Gliederung 24 px, Quick Find, Tabelle mit Fokus), hell und dunkel in
-// drei Größen: nur mit BASED_SCREENSHOTS=1 in Chromium.
-test("Fotos: Gliederung, Quick Find, Tabelle mit Fokus", async ({ page, browserName }) => {
-  test.skip(process.env.BASED_SCREENSHOTS !== "1" || browserName !== "chromium", "nur für Fotos");
-  await page.goto("/");
-  await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-  await command(page, { op: "createPage", title: "Outline" });
-  await page.getByRole("treeitem", { name: "Outline" }).click();
-  await focusEditorEnd(page);
-  await page.evaluate((md) => {
-    const dt = new DataTransfer();
-    dt.setData("text/plain", md);
-    document.activeElement!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-  }, "# One\n\nText\n\n## Two\n\nText\n\n## Three\n\nText");
-  await command(page, { op: "createDatabase", rows: 3, title: "Table focus" });
-  await page.waitForTimeout(600);
-  const pageHash = await page.evaluate(() => location.hash);
-  for (const theme of ["light", "dark"] as const) {
-    await page.evaluate((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await page.reload();
-    await expect(page.getByTestId("based-root")).toHaveAttribute("data-ready", "");
-    for (const [w, h, suffix] of [[1280, 820, ""], [900, 600, "-900"], [1728, 1000, "-1728"]] as const) {
-      await page.setViewportSize({ width: w, height: h });
-      await page.evaluate((x) => { location.hash = x; }, pageHash);
-      await page.waitForTimeout(500);
-      // BSD-524: in schmalen Fenstern ist die Gliederung ausgeblendet – nicht bis zum Zeitlimit auf sie warten
-      await page.getByTestId("page-outline").hover({ timeout: 2000 }).catch(() => undefined);
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: `test-results/screens/web-a11y-outline-${theme}${suffix}.png` });
-      await page.keyboard.press("ControlOrMeta+k");
-      await page.waitForTimeout(400);
-      await page.screenshot({ path: `test-results/screens/web-a11y-quickfind-${theme}${suffix}.png` });
-      await page.keyboard.press("Escape");
-      await page.getByRole("treeitem", { name: "Table focus" }).click();
-      await page.locator(".dbui-table").first().focus();
-      await page.keyboard.press("Shift+Tab");
-      await page.keyboard.press("Tab");
-      await page.waitForTimeout(300);
-      await page.screenshot({ path: `test-results/screens/web-a11y-table-focus-${theme}${suffix}.png` });
-    }
-  }
-});
-
 // BSD-304 Teil 2: Fokus kehrt nach dem Schließen des Quick Find dorthin zurück, wo er vorher war.
 test("Quick Find: Esc gibt den Fokus zurück", async ({ page }) => {
   await page.goto("/");
