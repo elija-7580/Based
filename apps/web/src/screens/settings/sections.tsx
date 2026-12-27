@@ -222,6 +222,8 @@ function SyncSection({ client, state, navigate }: SettingsSectionProps) {
     if (pair || sameAddress(next) !== sameAddress(url)) forgetCredentials();
     setToken(pair?.token ?? "");
     setByHand(false);
+    // Ein älterer Link bringt ein Gerätetoken mit: Es gilt statt der Anmeldung, die hier vielleicht gerade steht.
+    if (pair && !isInvitation(pair.token)) { setByAccount(false); setChosen(true); }
     setURL(next);
     setError(invalid ? "Invalid link. Create a fresh link on your other device." : undefined);
   };
@@ -569,7 +571,8 @@ function WorkspaceName({ name, onRename, onLost }: { name: string; onRename: (na
   }
   const commit = () => {
     setFailed(false);
-    if (!value.trim() || value.trim() === name) return setValue(name);
+    // Ist noch ein anderer Name unterwegs, muss auch der alte wieder hinaus.
+    if (!value.trim() || (value.trim() === name && (!sending.current || sending.current.text === value))) return setValue(name);
     // Enter und gleich darauf das Verlassen des Feldes: Der Name ist schon unterwegs.
     if (sending.current?.text === value) return;
     const mine = { text: value, saved: false };

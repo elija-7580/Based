@@ -145,6 +145,9 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
 
   // BSD-206: Suchen in der Seite (⌘F, ⌘G / ⇧⌘G).
   const article = useRef<HTMLElement>(null);
+  // Der Artikel kann später kommen (iOS zeichnet die Seite, bis „Edit button“ den Editor öffnet).
+  const [articleNode, setArticleNode] = useState<HTMLElement | null>(null);
+  const holdArticle = useCallback((el: HTMLElement | null) => { article.current = el; setArticleNode(el); }, []);
   const [find, setFind] = useState<{ focus: number; step: { n: number; delta: 1 | -1 } } | undefined>();
   useEffect(() => {
     const on = (e: Event) => {
@@ -219,7 +222,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   const findRoot = useRef(() => article.current).current;
   // Wie Notion: ↑ in der ersten Textzeile (oder Rücktaste in einer leeren ersten Zeile) geht in den Titel.
   useEffect(() => {
-    const el = article.current;
+    const el = articleNode;
     if (!el) return;
     const on = (e: Event) => {
       const field = el.querySelector<HTMLTextAreaElement>(".title-input");
@@ -230,7 +233,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     };
     el.addEventListener("bx:leave-top", on);
     return () => el.removeEventListener("bx:leave-top", on);
-  }, []);
+  }, [articleNode]);
 
   // Wer diese Seite gerade auch offen hat (Echtzeit-Text)
   const [peers, setPeers] = useState<PagePeer[]>([]);
@@ -581,7 +584,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
       {/* Kommentare stehen neben dem Text, bei wenig Platz darüber (components/pageDiscussion.css). */}
       {discussed && talkRequest && page && !trashed ? <aside className="page-talk" aria-label="Page comments" ref={setTalkPlace} /> : null}
       {board ? <div className="page-board" data-testid="page-content">{body}</div> : native ? null : (
-      <article ref={article} className={dbID ? "page page-database" : "page"} onMouseDown={(e) => {
+      <article ref={holdArticle} className={dbID ? "page page-database" : "page"} onMouseDown={(e) => {
         // Wie Notion: Klick in die leere Fläche unter dem Inhalt setzt die Schreibmarke ans Ende (neue Zeile, wenn
         // die letzte nicht leer ist).
         if (e.button !== 0 || readOnly || dbID) return;
@@ -990,7 +993,8 @@ function TitleField({ id, title, readOnly, onRename, loading }: { loading: boole
   const selectFresh = useRef(false);
   const field = useRef<HTMLTextAreaElement>(null);
   useLayoutEffect(() => {
-    if (!focused.current && !conflict) setValue(title === "Untitled" ? "" : title);
+    // Steht hier nur die Schreibmarke, gilt der neue Titel auch jetzt: Enter schriebe sonst den alten zurück.
+    if (!(focused.current && typed.current) && !conflict) setValue(title === "Untitled" ? "" : title);
   }, [title, id]);
   // BSD-482: eben angelegte Seite → Schreibmarke in den Titel (sobald das Feld bearbeitbar ist)
   // – außer man ist schon im Text der Seite (Klick in die Seite, bevor der Titel bearbeitbar wurde)
