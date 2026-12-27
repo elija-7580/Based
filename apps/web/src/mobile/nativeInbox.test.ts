@@ -91,3 +91,28 @@ it("asks for one pairing link at a time, so an older answer never replaces a new
     expect(answers).toHaveLength(2);
   } finally { stop(); }
 });
+
+it("goes on with the next item when the shell never answers for one, and asks for that one last", async () => {
+  vi.useFakeTimers();
+  const big = { source: "share", id: "big", at: 10, name: "Big.jpg", mime: "image/jpeg" };
+  const note = (n: number) => ({ source: "share", id: "note-" + n, at: 20 + n, name: "Shared.txt", mime: "text/plain" });
+  let queue = [big, note(1)];
+  const reads: string[] = [], saved: string[] = [];
+  const port: CapturePort = { postMessage(req) {
+    if (req.op === "pending") return Promise.resolve([...queue]);
+    if (req.op === "read") { reads.push(req.id); return req.id === "big" ? new Promise(() => undefined) : Promise.resolve(btoa("Buy milk")); }
+    if (req.op === "done") queue = queue.filter((x) => x.id !== req.id);
+    return Promise.resolve(true);
+  } };
+  const stop = startNativeInbox(async (c) => { saved.push(c.id); }, port);
+  try {
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(saved).toEqual(["note-1"]);
+    queue.push(note(2));
+    window.dispatchEvent(new Event("based:capture-inbox"));
+    await vi.advanceTimersByTimeAsync(10);
+    expect(saved).toEqual(["note-1", "note-2"]);
+    expect(reads).toEqual(["big", "note-1", "note-2", "big"]);
+    expect(queue).toEqual([big]);
+  } finally { stop(); vi.useRealTimers(); }
+});
