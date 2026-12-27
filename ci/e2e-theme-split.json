@@ -108,9 +108,6 @@
   "Draft through setup · 430 · {theme}",
   "Draft through setup · 900 · {theme}"
  ],
- "claude-plan.spec.ts": [
-  "Claude-Abo über Claude Code: Anbieter wählen, Status, Chat-Turn ({theme})"
- ],
  "computer-access.spec.ts": [
   "Computer folders · scoped AI access · {theme}"
  ],
@@ -190,10 +187,6 @@
   "Notifications: Liste, lesen, erledigen mit Undo, Clear, Einstellungen ({theme})",
   "Notifications: X wählt mehrere, E erledigt alle auf einmal, ein Undo holt alle zurück (Review 3, {theme})"
  ],
- "mail-apple.spec.ts": [
-  "Feinschliff: Hinweis, Sent und verbundene Unterhaltung passen in drei Größen ({theme})",
-  "Ordner verwalten: anlegen, umbenennen, doppelter Name, löschen mit Rückfrage ({theme})"
- ],
  "mail-approval-everywhere.spec.ts": [
   "Home: eine Mail wird in der Vorschau freigegeben, mit Empfängern (1280, {theme})",
   "Home: eine Mail wird in der Vorschau freigegeben, mit Empfängern (1728, {theme})",
@@ -204,15 +197,6 @@
  ],
  "model-picker.spec.ts": [
   "One task can use a different account without changing chat · {theme}"
- ],
- "morning.spec.ts": [
-  "Home 1280 reopens an answer and keeps fast typing · {theme}",
-  "Home 1728 reopens an answer and keeps fast typing · {theme}",
-  "Home 390 reopens an answer and keeps fast typing · {theme}",
-  "Home 430 reopens an answer and keeps fast typing · {theme}",
-  "Home 900 reopens an answer and keeps fast typing · {theme}",
-  "Touch 390 keeps Send and a draft reachable when the viewport shrinks · {theme}",
-  "Touch 430 keeps Send and a draft reachable when the viewport shrinks · {theme}"
  ],
  "native-free.spec.ts": [
   "Rechtsklick auf falsch geschriebenes Wort: Vorschläge, ersetzen, Rückgängig ({theme})"
@@ -226,30 +210,12 @@
  "person-history.spec.ts": [
   "Person: private Notiz und Verlauf ({theme})"
  ],
- "phone-contacts.spec.ts": [
-  "Kontakte auf dem Telefon Suche per Tipp öffnen und zur Kontaktliste zurückkehren - {theme}",
-  "Kontakte aufs iPhone: QR-Code und Zugangsdaten ({theme})",
-  "Kontakte-Abgleich: Konto an, Stand und Zurückhalten von Löschungen ({theme})"
- ],
- "phone-joining.spec.ts": [
-  "Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 320 {theme}",
-  "Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 390 {theme}",
-  "Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 430 {theme}",
-  "Telefon verbindet sich, öffnet die letzte Seite offline und gleicht selbst ab · 844 {theme}"
- ],
  "phone-lookup.spec.ts": [
   "Handy · Nachschlagen und zurück zur Lesestelle · 320×640 {theme}",
   "Handy · Nachschlagen und zurück zur Lesestelle · 390×844 {theme}",
   "Handy · Nachschlagen und zurück zur Lesestelle · 430×932 {theme}",
   "Handy · Nachschlagen und zurück zur Lesestelle · 844×390 {theme}",
   "Handy · Nachschlagen und zurück zur Lesestelle · 932×430 {theme}"
- ],
- "phone-properties.spec.ts": [
-  "Zeilenseite, Auswahl und Relation per Touch · 320 · {theme}",
-  "Zeilenseite, Auswahl und Relation per Touch · 390 · {theme}",
-  "Zeilenseite, Auswahl und Relation per Touch · 430 · {theme}",
-  "Zeilenseite, Auswahl und Relation per Touch · 844 · {theme}",
-  "Zeilenseite, Auswahl und Relation per Touch · 932 · {theme}"
  ],
  "phone-writing.spec.ts": [
   "Writing 320 × 640 {theme} touch editing keeps the selection above the keyboard on a long page",
@@ -283,10 +249,6 @@
   "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1280 × 820, {theme})",
   "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (1728 × 1000, {theme})",
   "Projektseite: eine Spalte, Eingabefeld unten, nichts läuft heraus (900 × 600, {theme})"
- ],
- "provider-login.spec.ts": [
-  "Claude-Abo: auf dem Server anmelden, ohne Terminal ({theme})",
-  "OpenRouter: anmelden statt API-Key kopieren ({theme})"
  ],
  "report.spec.ts": [
   "⇧⌘B → Report saved → Email report öffnet eine Mail an hello@basednotes.app ({theme})",
@@ -327,9 +289,6 @@
   "Liste der Einstellungen: 1728×1000 {theme} – kein „Not yet“, nichts gekürzt",
   "Liste der Einstellungen: 900×600 {theme} – kein „Not yet“, nichts gekürzt"
  ],
- "share-gate.spec.ts": [
-  "Share-Panel: Links über das öffentliche Tor ({theme})"
- ],
  "shared-accounts.spec.ts": [
   "API-Schlüssel: am ersten Gerät eingetragen, der Chat am zweiten antwortet damit ({theme})",
   "Google Drive am Server: Dateien ohne Anmeldung am Gerät, Zugriff der Agenten für alle Geräte ({theme})",
@@ -367,12 +326,5 @@
  ],
  "ui-finish-list.spec.ts": [
   "Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig ({theme})"
- ],
- "voice.spec.ts": [
-  "Voice note from another area, offline, replay after reload · 1280 {theme}",
-  "Voice note from another area, offline, replay after reload · 1728 {theme}",
-  "Voice note from another area, offline, replay after reload · 390 {theme}",
-  "Voice note from another area, offline, replay after reload · 430 {theme}",
-  "Voice note from another area, offline, replay after reload · 900 {theme}"
  ]
 }
