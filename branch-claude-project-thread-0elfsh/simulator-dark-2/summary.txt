@@ -1,34 +1,40 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPanel]' started.
-Test Case '-[BasedUITests.BasedUITests testPanel]' passed (243.410 seconds).
+Test Case '-[BasedUITests.BasedUITests testPanel]' passed (276.430 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPage]' started.
-Test Case '-[BasedUITests.BasedUITests testPage]' passed (190.474 seconds).
+Test Case '-[BasedUITests.BasedUITests testPage]' passed (202.285 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testViews]' started.
-Test Case '-[BasedUITests.BasedUITests testViews]' passed (133.990 seconds).
+Test Case '-[BasedUITests.BasedUITests testViews]' passed (144.056 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMail]' started.
-Test Case '-[BasedUITests.BasedUITests testMail]' passed (246.370 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:795: error: -[BasedUITests.BasedUITests testMail] : XCTAssertTrue failed - The swipe shows no action
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:797: error: -[BasedUITests.BasedUITests testMail] : failed - Missing: Archive
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:798: error: -[BasedUITests.BasedUITests testMail] : XCTAssertTrue failed - The archived mail stays
+Test Case '-[BasedUITests.BasedUITests testMail]' failed (333.573 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 13:35:13.198.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 13:35:13.199.
+Test Suite 'Selected tests' failed at 2026-12-27 13:35:13.199.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testTapToWrite]' started.
-Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (75.845 seconds).
+Test Case '-[BasedUITests.BasedUITests testTapToWrite]' passed (84.545 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLanes]' started.
-Test Case '-[BasedUITests.BasedUITests testLanes]' passed (153.511 seconds).
+Test Case '-[BasedUITests.BasedUITests testLanes]' passed (158.257 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (162.638 seconds).
+Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (173.320 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testGraph]' started.
-Test Case '-[BasedUITests.BasedUITests testGraph]' passed (173.853 seconds).
+Test Case '-[BasedUITests.BasedUITests testGraph]' passed (182.792 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStill]' started.
-Test Case '-[BasedUITests.BasedUITests testStill]' passed (172.616 seconds).
+Test Case '-[BasedUITests.BasedUITests testStill]' passed (188.443 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (107.355 seconds).
+Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (97.478 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (102.862 seconds).
+Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (88.042 seconds).
 ** TEST EXECUTE SUCCEEDED **
