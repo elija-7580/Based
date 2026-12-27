@@ -17,6 +17,7 @@ import android.graphics.drawable.Drawable
 import android.os.Build
 import android.text.Editable
 import android.text.InputType
+import android.text.Layout
 import android.text.Spanned
 import android.text.TextPaint
 import android.text.TextWatcher
@@ -48,6 +49,7 @@ import com.friedrichulrich.based.apart
 import com.friedrichulrich.based.lineAt
 import com.friedrichulrich.based.missing
 import com.friedrichulrich.based.model.PageLine
+import com.friedrichulrich.based.model.PeerModel
 import com.friedrichulrich.based.reaches
 import com.friedrichulrich.based.text
 import kotlin.math.abs
@@ -105,6 +107,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     var hit by mutableStateOf(0); private set
     /** The cards and tables of the page. They are drawn over this field. */
     var places by mutableStateOf<List<ThingPlace>>(emptyList()); private set
+    /** Where others write in what stands here now. */
+    var peers by mutableStateOf<List<PeerSpot>>(emptyList()); private set
 
     var readOnly = false
         // What was typed goes out first: from a page that is only read nothing does.
@@ -149,6 +153,15 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     /** The keyboard asks anew what is written here. Everything it has on its way at that moment is lost, so never in the middle of typing. */
     private val renew = Runnable { renews = false; if (hasFocus()) keyboard.restartInput(this) }
     private var renews = false
+    /** The own caret as others were told last: its block, from and to. Several changes of one moment go out as one. */
+    private var told: Triple<String?, Int, Int>? = null
+    private val tellCaret = Runnable {
+        if (doc.peers == null) return@Runnable
+        val now = caretHere()
+        if (now == told || told == null && now.first == null) return@Runnable
+        told = now
+        store.act(Part.peers, "caret", now.first, now.second, now.third, seat = doc.id)
+    }
     private val drawn = ViewTreeObserver.OnPreDrawListener { place(); true }
 
     init {
@@ -197,7 +210,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     }
 
     /** A new field may stand there already, for example in other colours. */
-    fun close() { flush(); removeCallbacks(send); removeCallbacks(renew); if (doc.textChanged === taken) doc.textChanged = null }
+    fun close() { flush(); removeCallbacks(send); removeCallbacks(renew); removeCallbacks(tellCaret); if (doc.textChanged === taken) doc.textChanged = null }
 
     private fun later() { renews = true; removeCallbacks(renew); postDelayed(renew, QUIET) }
 
@@ -415,6 +428,8 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
             ThingPlace(span.look.id, span.thing, span.look, totalPaddingLeft + indent, totalPaddingTop + layout.getLineBaseline(layout.getLineForOffset(at)) - span.height.roundToInt(), max(ink.dp(40).roundToInt(), room - indent - side), hasFocus() && low <= at && high > at)
         }.distinctBy { it.id }
         if (now != places) places = now
+        val others = doc.peers.orEmpty().mapNotNull { spot(it, layout) }
+        if (others != peers) peers = others
         // Android keeps a picture of the words. When a card above them grows, it goes on showing them as they were, or cuts them off.
         // Only another colour makes it draw them anew. Every letter has a colour of its own, so nobody sees this one.
         val high = layout.height
@@ -424,6 +439,47 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
     override fun onWindowVisibilityChanged(next: Int) { super.onWindowVisibilityChanged(next); if (ready && next != VISIBLE) hidden() }
     override fun onAttachedToWindow() { super.onAttachedToWindow(); viewTreeObserver.addOnPreDrawListener(drawn) }
     override fun onDetachedFromWindow() { viewTreeObserver.removeOnPreDrawListener(drawn); super.onDetachedFromWindow() }
+
+    // Others on this page (PagePeers.kt)
+
+    /** Others have moved, came or left. Whoever comes has to hear where the caret here stands. */
+    fun peersMoved() { if (doc.peers == null) told = null else callOut(); invalidate() }
+    private fun callOut() { removeCallbacks(tellCaret); post(tellCaret) }
+
+    /** A selection over several blocks stands where it began. */
+    private fun caretHere(): Triple<String?, Int, Int> {
+        val nowhere = Triple<String?, Int, Int>(null, 0, 0)
+        if (!hasFocus() || readOnly) return nowhere
+        val at = low
+        val span = text.getSpans(at, min(at + 1, length()), BlockSpan::class.java).firstOrNull { at >= text.getSpanStart(it) && at < text.getSpanEnd(it) } ?: return nowhere
+        val start = text.getSpanStart(span)
+        return Triple(span.look.id, at - start, max(at, min(high, text.getSpanEnd(span) - 1)) - start)
+    }
+
+    private fun spot(peer: PeerModel, layout: Layout): PeerSpot? {
+        val span = block(peer.block) ?: return null
+        val start = text.getSpanStart(span)
+        val stop = text.getSpanEnd(span)
+        if (start < 0 || stop > layout.text.length) return null
+        val range = peerRange(peer, start, if (stop > start && text[stop - 1] == '\n') stop - 1 else stop)
+        // As high as the words, like the caret here.
+        fun high(line: Int): Pair<Float, Float> {
+            val top = layout.getLineTop(line) + if (line == layout.getLineForOffset(start)) span.before else 0
+            val bottom = layout.getLineBottom(line) - if (line == layout.getLineForOffset(max(start, stop - 1))) span.after else 0
+            return (top + totalPaddingTop).toFloat() to (bottom + totalPaddingTop).toFloat()
+        }
+        val chosen = if (range.first == range.last) emptyList() else (layout.getLineForOffset(range.first)..layout.getLineForOffset(range.last)).mapNotNull { line ->
+            val from = max(range.first, layout.getLineStart(line))
+            val to = min(range.last, layout.getLineVisibleEnd(line))
+            if (to <= from) return@mapNotNull null
+            val left = layout.getPrimaryHorizontal(from)
+            val right = if (to == layout.getLineVisibleEnd(line)) layout.getLineRight(line) else layout.getPrimaryHorizontal(to)
+            val (top, bottom) = high(line)
+            androidx.compose.ui.geometry.Rect(min(left, right) + totalPaddingLeft, top, max(left, right) + totalPaddingLeft, bottom)
+        }
+        val (top, bottom) = high(layout.getLineForOffset(range.last))
+        return PeerSpot(peer, layout.getPrimaryHorizontal(range.last) + totalPaddingLeft, top, bottom, chosen)
+    }
 
     private fun block(id: String) = text.getSpans(0, length(), BlockSpan::class.java).firstOrNull { it.look.id == id }
     /** The end of the line above a block. */
@@ -437,6 +493,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
 
     override fun onSelectionChanged(start: Int, end: Int) {
         super.onSelectionChanged(start, end)
+        if (ready && doc.peers != null) callOut()
         if (!ready || applying || pending != null) return
         // Behind the last break nothing is written yet. If the last line is empty, it is the one that is meant.
         if (start == end && start == length() && start > 0 && text[start - 1] == '\n' && (start == 1 || text[start - 2] == '\n')) { setSelection(start - 1); return }
@@ -479,6 +536,7 @@ class PageField(context: Context, private val store: Store, private val doc: Pag
         super.onFocusChanged(on, direction, from)
         if (!ready) return
         writing = on && !readOnly
+        if (doc.peers != null) callOut()
         if (on) settle() else { flush(); if (calling || doc.suggest.isNotEmpty()) edit("op" to "close") }
     }
 

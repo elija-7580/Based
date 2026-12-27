@@ -73,7 +73,7 @@ it("nur wovon sich etwas öffnen kann, braucht ein Abbild (P1-037)", async () =>
   window.addEventListener(NATIVE_TAP, tap);
   show("a");
   await gone();
-  for (const name of ["refresh", "query", "type"]) screens().act("start", name);
+  for (const name of ["refresh", "query", "type", "caret"]) screens().act("start", name);
   expect(tap).not.toHaveBeenCalled();
   screens().act("start", "tap");
   expect(tap).toHaveBeenCalledTimes(1);

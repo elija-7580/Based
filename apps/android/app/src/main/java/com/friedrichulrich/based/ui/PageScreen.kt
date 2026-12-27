@@ -195,6 +195,7 @@ fun PageScreen(shell: Shell, page: String) {
                 key(field) { AndroidView({ field }, Modifier.fillMaxWidth().bringIntoViewRequester(reach)) }
                 if (field.blank && model?.readOnly != true) Words("Write something…", Modifier.padding(start = margin, top = 3.dp), color = colors.quiet)
                 key(field) { ThingsLayer(shell, things, tables, field, doc, scroll, screen, high) { textTop } }
+                key(field) { PeersLayer(field, doc) }
             }
             PageBelow(shell, doc, model, Modifier.padding(horizontal = margin), follow) { asked = it }
             // The rest of the page belongs to the text: a tap below the last line goes on writing.
