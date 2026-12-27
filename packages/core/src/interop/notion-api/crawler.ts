@@ -222,6 +222,12 @@ export class NotionCrawler {
     return this.options.strict === true && !(e instanceof NotionAPIError && (e.kind === "notFound" || e.kind === "restricted"));
   }
 
+  /** Antwortet Notion selbst? Dann fehlt nur der Server einer Datei (gesperrt, weg), und das hält den Import nicht auf. */
+  private async online(): Promise<boolean> {
+    try { await this.client.get("users/me"); return true; }
+    catch (e) { if (this.fatal(e)) return false; return true; }
+  }
+
   /** BSD-317: nur den Inhalt dieser Seiten holen (Blöcke mit Kindern, Dateien) – ohne Unterseiten. */
   async crawlContent(pages: readonly string[]): Promise<NotionSnapshot> {
     for (const id of pages) this.enqueue({ k: "children", id });
@@ -377,7 +383,11 @@ export class NotionCrawler {
           break;
         }
         case "download": {
-          const f = await c.download(job.url, job.name);
+          const f = await c.download(job.url, job.name).catch(async (e: unknown) => {
+            if (e instanceof NotionAPIError || !(await this.online())) throw e;
+            return c.download(job.url, job.name).catch((again: unknown) => { if (again instanceof NotionAPIError) throw again; return undefined; });
+          });
+          if (!f) { o.warnings.push(`${describeJob(job)}: Its server couldn't be reached.`); break; }
           o.files.push([notionFileKey(job.url), this.options.spill ? { name: f.name, lazy: this.options.spill(f.data) } : f]);
           break;
         }

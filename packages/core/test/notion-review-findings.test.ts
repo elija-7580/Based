@@ -711,6 +711,22 @@ describe("Erneuter Import, bei dem etwas nicht ankommt", () => {
     expect(store.blocks.get(IDS.TASKS)!.props?.databaseID).toBe(IDS.TASKS_DS);
   });
 
+  it("ist nur der Server einer Datei nicht erreichbar, fehlt die Datei mit einem Hinweis, der Rest kommt an", async () => {
+    const w = smallWorld(), inner = w.transport();
+    const image = { object: "block", id: "99999999-0000-4000-8000-000000000009", type: "image", has_children: false, image: { type: "file", file: { url: "https://files.example.com/a/plan.png?X-Amz-Signature=x" }, caption: [] } };
+    const run = (alive: boolean) => { const store = newStore(); return { store, done: new NotionWorkspaceImport("secret_x", { send: async (method, url, headers, body) => {
+      if (url.includes("files.example.com") || (!alive && url.endsWith("/users/me"))) throw new TypeError("Failed to fetch");
+      const r = await inner.send(method, url, headers, body);
+      if (!url.includes(`/blocks/${IDS.HOME}/children`)) return r;
+      const list = JSON.parse(new TextDecoder().decode(r.body)) as { results: unknown[] };
+      return { ...r, body: enc.encode(JSON.stringify({ ...list, results: [...list.results, image] })) };
+    } }, { client: nap }).run([IDS.HOME], store, undefined) }; };
+    const ok = run(true), report = await ok.done;
+    expect(report.warnings.join("\n")).toContain("couldn't be reached");
+    expect(rowTitles(ok.store)).toHaveLength(2);
+    await expect(run(false).done).rejects.toThrow("Failed to fetch");
+  });
+
   it("ist eine Datenbank nicht mehr geteilt, bleibt sie mit ihren Zeilen stehen", async () => {
     const { w, store } = await good();
     w.databases.get(IDS.TASKS)!.shared = false;
