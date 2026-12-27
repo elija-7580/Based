@@ -75,27 +75,28 @@ Nicht schneller: eine Seite mit 2 000 Blöcken öffnen (rund 1 250 ms), eine Dat
 (der Browser rechnet beim Sperren des Hintergrunds die ganze Seite neu), Enter in WebKit bleibt spürbar. Die erste
 Änderung in 100 000 Zeilen rechnet mehr als vorher (267 → 354 ms), steht aber früher da (175 → 67 ms).
 
-WebKitGTK, zweite Runde (26.12.2026; ms bis zum nächsten Bild, vorher → nachher): lange Seite öffnen, erstes Bild 2 616 → 432
-(alle 2 000 Blöcke 2 616 → 1 714), Chat mit 200 Nachrichten 3 592 → 136 (alle 3 592 → 3 160), Enter 264 → 109, Löschtaste
-222 → 122, Dialog auf langer Seite schließen 2 874 → 541. Tippen blieb gleich (Seite rund 40, Chat rund 85). Lange Listen
-zeichnen zuerst den sichtbaren Teil (`packages/ui/src/drawing.ts`); wer das ganze DOM braucht, ruft `drawEverything()`.
+WebKitGTK, zweite Runde (gegen main 08c147680 gemessen, 27.12.2026; Median, ms bis zum nächsten Bild, vorher → nachher):
+lange Seite öffnen, erstes Bild 1 894 → 270 (alle 2 000 Blöcke 1 894 → 1 247), Chat mit 200 Nachrichten 2 025 → 128, Enter
+209 → 78, Löschtaste 181 → 73. Bis der Chat ganz dasteht, dauert es länger (2 025 → 2 576), dafür ist er währenddessen
+bedienbar (längste Lücke 2 025 → 220). Tippen blieb gleich (Seite und Chat rund 40). Lange Listen zeichnen zuerst den
+sichtbaren Teil (`packages/ui/src/drawing.ts`); wer das ganze DOM braucht, ruft `drawEverything()`.
 
-Bereiche wechseln und durch Listen gehen, WebKitGTK, rund 5 400 Seiten (26.12.2026, vorher → nachher; Ziel 100 ms je Wechsel,
-50 ms je Taste). Die Wechsel sind gegen main d2a5a5da gemessen (mit PR 428 und 431), Median aus fünf, zwei Läufe:
+Bereiche wechseln und durch Listen gehen, WebKitGTK, rund 5 400 Seiten (gegen main 08c147680, 27.12.2026; Ziel 100 ms je
+Wechsel, 50 ms je Taste). Median aus fünf Wechseln, bei den Tasten die erste nach dem Öffnen:
 
 | Handlung | vorher | nachher |
 | --- | --- | --- |
-| Einstellungen öffnen / von dort nach Home | 98–103 / 183–188 | 65–69 / 95–101 |
-| Bibliothek öffnen / von dort nach Home | 256–259 / 184–185 | 107–130 / 95–101 |
-| Inbox / Kalender | 183–254 / 166–176 | 96–103 / 95–123 |
-| Chat / Aufgaben / Agents / Mail | 118–124 / 96–103 / 115–123 / 91–93 | 72–74 / 48–66 / 78 / 42–45 |
-| Home: Pfeiltaste, E (vor PR 428 gemessen) | 240–282, 169 | 24–34, 33 |
-| Inbox: erste Pfeiltaste (vor PR 428 gemessen) | 104 | 31–38 |
+| Einstellungen öffnen / von dort nach Home | 100 / 164 | 59 / 86 |
+| Bibliothek öffnen / von dort nach Home | 240 / 172 | 100 / 92 |
+| Inbox / Kalender | 169 / 166 | 86 / 84 |
+| Chat / Aufgaben / Agents / Mail | 118 / 86 / 111 / 81 | 60 / 44 / 56 / 39 |
+| Home: Pfeiltaste, E | 181, 141 | 28, 23 |
+| Inbox: Pfeiltaste, E | 78, 44 | 28, 22 |
 
-Knapp über dem Ziel bleiben die Bibliothek und zeitweise der Kalender; Home und Inbox liegen am Ziel. Ändert der Sync einen fremden Titel, zeichnet nur noch neu, wer
-ihn zeigt (`apps/web/src/shell/shellState.tsx`; Inbox 354 → 1 Komponenten). „Langsame Eingaben“ in der Diagnose sind in
-WebKit nicht immer echt: Eine Taste ohne sichtbare Wirkung (gehaltenes ⌘) galt bis zum nächsten Bild als laufend. Seitdem
-fordert `shell/hangs.ts` nach jeder Eingabe ein Bild an.
+Die Bibliothek liegt genau am Ziel, einzelne Wechsel zur Inbox brauchten bis 145 ms. Ändert der Sync einen fremden
+Titel, zeichnet nur noch neu, wer ihn zeigt (`apps/web/src/shell/shellState.tsx`; Inbox 354 → 1 Komponenten).
+„Langsame Eingaben“ in der Diagnose sind in WebKit nicht immer echt: Eine Taste ohne sichtbare Wirkung (gehaltenes ⌘)
+galt bis zum nächsten Bild als laufend. Seitdem fordert `shell/hangs.ts` nach jeder Eingabe ein Bild an.
 
 Der größte Teil kam von einzelnen CSS-Regeln, die bei jeder Eingabe die ganze App neu rechnen ließen. Regeln dazu:
 `docs/design/elements.md`, „Schnelle Selektoren“, Wächter `ci/css-speed.test.mjs`.
