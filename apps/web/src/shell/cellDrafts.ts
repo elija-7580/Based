@@ -40,7 +40,12 @@ export async function restoreCells(client: StoreClient, scopes: readonly string[
     const { restoreCell } = await import("@based/database-ui");
     const page = await client.openPage(rowID).catch(() => undefined);
     let done = false;
-    if (page) try { done = restoreCell(page.store, rowID, propID, opened, text); } finally { page.close(); }
+    if (page) try {
+      // Eine Zeile bringt ihre Datenbank nicht mit.
+      const parent = page.store.blocks.get(rowID)?.parent;
+      if (parent?.startsWith("d:")) await client.relationTarget(rowID, parent.slice(2));
+      done = restoreCell(page.store, rowID, propID, opened, text);
+    } catch { /* nicht erreichbar: wie nicht mehr da */ } finally { page.close(); }
     if (!done && text.trim()) {
       if (!await client.command<string | undefined>({ op: "createCapture", at: Date.now(), text })) continue;
       asides.push(text);

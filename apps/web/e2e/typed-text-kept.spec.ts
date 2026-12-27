@@ -62,6 +62,8 @@ test("An open table cell keeps its text over a reload and a closed tab", async (
   await page.evaluate(() => (globalThis as unknown as App).__based.client.settled());
   page = await reopened(app, page);
   await expect(page.locator(".dbui-cell.title").filter({ hasText: "planted in spring again" })).toHaveCount(1);
+  // Nichts davon liegt zusätzlich als Notiz herum
+  await expect(page.getByRole("treeitem", { name: /planted in spring/ })).toHaveCount(0);
 });
 
 test("An idea and a page comment come back in a new tab until they are saved or closed, and never in a second open tab", async ({ app }) => {

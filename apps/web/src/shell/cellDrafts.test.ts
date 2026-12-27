@@ -13,9 +13,13 @@ function setup() {
   db.properties = [...db.properties.filter((p) => p.type === "title"), { id: "a", name: "Alpha", type: "text" }];
   store.transact("schema", (tx) => tx.put({ kind: "database", data: db }), { undoable: false });
   const row = store.children("d:" + db.id)[0]!;
+  // Wie im Worker: Die Seite einer Zeile kennt ihre Datenbank erst, wenn man sie holt.
+  const known = store.databases.get(db.id)!, databases = store.databases as Map<string, typeof known>;
+  databases.delete(db.id);
   const command = vi.fn(async () => "page"), showNotice = vi.fn(), close = vi.fn();
   const client = {
     openPage: async (id: string) => { if (!store.blocks.has(id)) throw new Error("gone"); return { store, close }; },
+    relationTarget: async (_page: string, id: string) => { databases.set(id, known); return true; },
     command, showNotice, settled: async () => undefined,
   } as unknown as StoreClient;
   return { store, row, client, command, showNotice, close, value: () => { const v = valueCase(store.blocks.get(row)?.values?.a)?.[1]; return v === undefined ? undefined : plainText(v as never); } };
