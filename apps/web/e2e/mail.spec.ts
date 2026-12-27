@@ -1796,7 +1796,7 @@ test("adding a local attachment waits for Save draft, then .eml exports an origi
   expect(await calls(page, "saveDraft")).toEqual([]);
   await dialog.getByRole("button", { name: "Save draft" }).click();
   await expect(dialog).toBeHidden();
-  expect((await calls(page, "saveDraft"))[0]).toMatchObject([{ attachments: [{ filename: "minutes.txt", base64: Buffer.from("Minutes").toString("base64") }] }]);
+  expect((await calls(page, "saveDraft"))[0]?.[0]).toMatchObject({ attachments: [{ filename: "minutes.txt", base64: Buffer.from("Minutes").toString("base64") }] });
   expect(await calls(page, "send")).toEqual([]);
   await row(page, "Quarterly numbers").click();
   await page.getByRole("button", { name: "Details", exact: true }).last().click();
