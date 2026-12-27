@@ -1,35 +1,38 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-Test Case '-[BasedUITests.BasedUITests testLooks]' passed (180.846 seconds).
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (190.233 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:524: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("Light|H|eating||Costs|Rent and van|Keys|Boxes||") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 1
-Test Case '-[BasedUITests.BasedUITests testTyping]' failed (107.046 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 04:21:08.238.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 04:21:08.239.
-Test Suite 'Selected tests' failed at 2026-12-27 04:21:08.239.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testTyping]' passed (133.342 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (228.616 seconds).
-** TEST EXECUTE SUCCEEDED **
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:672: error: -[BasedUITests.BasedUITests testCalendar] : XCTAssertTrue failed - The search does not open
+Test Case '-[BasedUITests.BasedUITests testCalendar]' failed (332.372 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 07:48:25.793.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 07:48:25.795.
+Test Suite 'Selected tests' failed at 2026-12-27 07:48:25.795.
+** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (153.122 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (167.615 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testLanes]' started.
-Test Case '-[BasedUITests.BasedUITests testLanes]' passed (169.164 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' started.
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (58.089 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' started.
-Test Case '-[BasedUITests.BasedUITests testFormTwice]' passed (145.710 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' started.
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (447.532 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testGraph]' started.
-Test Case '-[BasedUITests.BasedUITests testGraph]' passed (152.999 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' started.
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (300.623 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testStill]' started.
-Test Case '-[BasedUITests.BasedUITests testStill]' passed (141.111 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (272.613 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' started.
-Test Case '-[BasedUITests.BasedUITests testTickAndLeave]' passed (84.746 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' started.
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (308.606 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' started.
-Test Case '-[BasedUITests.BasedUITests testAnswerInChat]' passed (90.104 seconds).
+Test Case '-[BasedUITests.BasedUITests testModels]' started.
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (110.768 seconds).
+** TEST EXECUTE SUCCEEDED **
+Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (116.876 seconds).
 ** TEST EXECUTE SUCCEEDED **
