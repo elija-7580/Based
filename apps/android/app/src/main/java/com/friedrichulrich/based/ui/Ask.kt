@@ -255,14 +255,13 @@ fun ColumnScope.AskSheet(shell: Shell, model: AskModel) {
             Field(draft, model.placeholder, Modifier.padding(top = 9.dp, bottom = 5.dp).semantics { testTag = "native-ask-field" }, model.writable, focus = focus, typed = typed)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 SignButton("at", "Mention", size = 21.dp, modifier = Modifier.padding(end = 2.dp), enabled = model.writable) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
-                model.about?.let { about ->
-                    Box(Modifier.weight(1f, false).press(role = Role.Switch) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.ask, "about") }.heightIn(min = 44.dp).clearAndSetSemantics { contentDescription = "About this page"; stateDescription = if (about.on) "On" else "Off"; role = Role.Switch; onClick { store.act(Part.ask, "about"); true } }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (about.on) palette.raised else Color.Transparent).padding(horizontal = 12.dp),
+                Box(Modifier.weight(1f)) { model.about?.let { about ->
+                    Box(Modifier.press(role = Role.Switch) { store.haptics.play(Haptics.Kind.Selection); store.act(Part.ask, "about") }.heightIn(min = 44.dp).clearAndSetSemantics { contentDescription = "About this page"; stateDescription = if (about.on) "On" else "Off"; role = Role.Switch; onClick { store.act(Part.ask, "about"); true } }, Alignment.Center) { Row(Modifier.heightIn(min = 36.dp).clip(CircleShape).background(if (about.on) palette.raised else Color.Transparent).padding(horizontal = 12.dp),
                         Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
                         val color = if (about.on) palette.text else palette.quiet
                         SignView(if (about.on) "doc.text.fill" else "doc.text", size = 17.dp, color = color); Words(about.title, style = Type.sub, color = color, lines = 1)
                     } }
-                }
-                Fill()
+                } }
                 SendButton(!draft.empty && model.writable, model.sending) { if (draft.send()) store.act(Part.ask, "send", draft.text, rev[0]) }
             }
         }

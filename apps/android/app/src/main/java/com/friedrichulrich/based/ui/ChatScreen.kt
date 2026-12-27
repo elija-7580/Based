@@ -431,12 +431,12 @@ private fun Composer(shell: Shell, field: ChatModel.Field, sent: () -> Unit) {
                     field.menu.map { it.tool { id, choice -> store.haptics.play(if (choice == null) Haptics.Kind.Soft else Haptics.Kind.Selection); if (choice == null) store.act(Part.chat, "menu", id) else store.act(Part.chat, "menu", id, choice) } }
                 }) { SignButton("plus", "Add and options", Modifier.semantics { testTag = "chat-menu" }, act = it) }
                 SignButton("at", "Mention", size = 21.dp, enabled = field.write) { store.haptics.play(Haptics.Kind.Soft); draft.insert("@", typed); focus.requestFocus() }
-                field.model?.let { model ->
-                    Row(Modifier.weight(1f, false).press(label = "Model") { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.chat, "model") }.heightIn(min = 44.dp).padding(horizontal = 4.dp).semantics { testTag = "chat-model" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+                // The box takes the free room, so that a long name may use all of it.
+                Box(Modifier.weight(1f)) { field.model?.let { model ->
+                    Row(Modifier.press(label = "Model") { store.haptics.play(Haptics.Kind.Soft); manager.clearFocus(); store.act(Part.chat, "model") }.heightIn(min = 44.dp).padding(horizontal = 4.dp).semantics { testTag = "chat-model" }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
                         field.logo?.let { SignView(it, size = 18.dp) }; Words(model, Modifier.weight(1f, false), Type.sub, palette.quiet, 1); SignView("chevron.down", size = 13.dp, color = palette.quiet)
                     }
-                }
-                Fill()
+                } }
                 // While Based answers and nothing is written, it stops the answer.
                 if (field.running == true && draft.empty) Box(Modifier.size(44.dp).press { if (!draft.justSent()) { store.haptics.play(Haptics.Kind.Medium); store.act(Part.chat, "stop", seat = field.draft.id) } }.semantics { contentDescription = "Stop"; testTag = "chat-send" }, Alignment.Center) {
                     Box(Modifier.size(36.dp).background(palette.text, CircleShape), Alignment.Center) { SignView("stop.fill", size = 17.dp, color = palette.ground) }

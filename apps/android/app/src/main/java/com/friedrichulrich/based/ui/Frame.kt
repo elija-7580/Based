@@ -376,9 +376,11 @@ private fun AskLine(shell: Shell, bars: BarsState) {
 private fun Recording(shell: Shell, now: BarsState.Recording) {
     Row(Modifier.fillMaxSize().padding(start = 18.dp, end = 8.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         Box(Modifier.size(10.dp).background(if (now.live) palette.danger else palette.quiet, CircleShape))
-        Words(now.label, Modifier.weight(1f, false), lines = 1)
-        now.time?.let { Words(it, style = Type.body.semi().digits(), lines = 1) }
-        Fill()
+        // One weight for both: a gap with a weight of its own would take half the room from the words.
+        Row(Modifier.weight(1f), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
+            Words(now.label, Modifier.weight(1f, false), lines = 1)
+            now.time?.let { Words(it, style = Type.body.semi().digits(), lines = 1) }
+        }
         now.action?.let { TextButton(it, color = if (now.live) palette.danger else palette.text, style = Type.body.semi()) { shell.haptics.play(Haptics.Kind.Soft); shell.send("recording") } }
     }
 }
