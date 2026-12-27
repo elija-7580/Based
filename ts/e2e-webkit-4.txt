@@ -1,61 +1,61 @@
-success 836e8a7d8b688f9eea860a4fe4a62940a98bc51e
-  ✓  454 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (1.9s)
-  ✓  456 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (5.1s)
-  ✓  455 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (6.6s)
-  ✓  457 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (3.8s)
-  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
-  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
-  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
-  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
-  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
-  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
-  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
-  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
-  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
-  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
-  -  469 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
-  -  470 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
-  -  471 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
-  -  472 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
-  -  473 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
-  -  474 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
-  -  475 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
-  -  476 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
-  -  477 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
-  -  478 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
-  -  479 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
-  -  480 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
-  -  481 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
-  -  482 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
-  -  483 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
-  -  484 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
-  -  485 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
-  -  486 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
-  -  487 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
-  -  488 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
-  -  489 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
-  -  490 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
-  -  491 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
-  -  492 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
-  -  493 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
-  -  494 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
-  -  495 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
-  -  496 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
-  -  497 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
-  -  498 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
-  -  499 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
-  ✓  458 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (5.8s)
-  ✓  500 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (3.9s)
-  ✓  501 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (3.7s)
-  ✓  502 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (5.4s)
-  ✓  503 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (4.0s)
-  ✓  504 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (3.3s)
-  ✓  505 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (5.6s)
-  ✓  506 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (3.5s)
-  ✓  507 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (3.5s)
-  ✓  508 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (4.0s)
-  ✓  509 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (4.9s)
-  ✓  510 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (3.5s)
+success c56cd43894076a6ca3a96cab3d1dd72964378ff5
+  ✓  429 [webkit] › e2e/mac-review.spec.ts:80:1 › 44: schmaler Kalender zeigt drei lesbare Tage, breit die Woche; die eigene Wahl bleibt (5.8s)
+  ✓  430 [webkit] › e2e/screen-review.spec.ts:47:1 › Tasks: Suche ohne Treffer nennt den Suchtext, der Hinweis am Feld bleibt weg (6.8s)
+  ✓  431 [webkit] › e2e/mac-review.spec.ts:89:1 › 4, 11: „Assign task“ im Kopf meint den gewählten Agenten, ein Entwurf bleibt bei seinem Empfänger (3.1s)
+  ✓  432 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · light (6.3s)
+  ✓  433 [webkit] › e2e/mac-review.spec.ts:115:1 › 3: Zurück fragt bei einem angefangenen Termin nach (6.0s)
+  ✓  434 [webkit] › e2e/screen-review.spec.ts:61:49 › Analytics: Balken auf einer Linie, Kacheln in vollen Reihen, Reiter ohne Laufleiste · dark (6.1s)
+  ✓  435 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (900×600) (8.2s)
+  ✓  436 [webkit] › e2e/screen-review.spec.ts:83:1 › Graph: alle Linkarten aus sagt, was zu tun ist (6.1s)
+  ✓  437 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1280×820) (8.7s)
+  ✓  438 [webkit] › e2e/screen-review.spec.ts:91:1 › Seite: Elternseite behält ihren Namen im Kopf, Erwähnungen beginnen an der Textkante (6.2s)
+  ✓  440 [webkit] › e2e/screen-review.spec.ts:112:1 › Home: die Vorschau einer Aufgabe hat höchstens eine Laufleiste (6.5s)
+  ✓  439 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1512×940) (8.3s)
+  ✓  441 [webkit] › e2e/screen-review.spec.ts:123:1 › 1, 3, 10: Freigabe zeigt Seite, Ort und Anfang; Home und Eingang zählen gleich (8.4s)
+  ✓  442 [webkit] › e2e/mac-review.spec.ts:129:3 › Agenda: nichts abgeschnitten, nichts rollt seitlich, „Needs you“ endet bei „Projects“ (1728×1000) (8.7s)
+  ✓  444 [webkit] › e2e/scrollbars.spec.ts:43:1 › Rollbalken: Standard-Eigenschaften nur ohne ::-webkit-scrollbar (2.0s)
+  ✓  445 [webkit] › e2e/scrollbars.spec.ts:48:1 › Rollbalken: schmale feste Spalte (8 px) in Chromium und WebKit, ohne Eckkasten (1.9s)
+  ✓  443 [webkit] › e2e/screen-review.spec.ts:143:1 › 4, 13: leere Suche lässt sich leeren, was nicht passt, steht unter „More views“ (6.3s)
+  ✓  446 [webkit] › e2e/scrollbars.spec.ts:54:1 › Rollbalken: scrollbar-color von Astryx (ScrollableArea) schaltet den Based-Balken nicht ab (2.1s)
+  ✓  447 [webkit] › e2e/screen-review.spec.ts:168:1 › 6, 7: Sprachnotiz ist die Hauptaktion, Benachrichtigungen haben eine eigene Seite (5.5s)
+  ✓  448 [webkit] › e2e/scrollbars.spec.ts:60:1 › Rollbalken: Seite mit Inline-Tabelle rollt, Balken sichtbar; Bildschirmfotos hell/dunkel in drei Größen (5.4s)
+  ✓  450 [webkit] › e2e/scrollbars.spec.ts:95:1 › Rollbalken: Menü „New property“ rollt nicht waagrecht (4.4s)
+  ✓  449 [webkit] › e2e/screen-review.spec.ts:179:1 › 8, 9: das ruhige Eingabefeld verdeckt keine Entscheidung, Knöpfe stehen bei ihrer Bitte (7.3s)
+  ✓  451 [webkit] › e2e/screen-review.spec.ts:196:1 › 11, 12: Woche schneidet keinen Tag ab, Runs rollt im schmalen Fenster nur nach unten (3.2s)
+  ✓  452 [webkit] › e2e/screen-review.spec.ts:214:1 › 14, 17, 18: nächste Schritte ganz, Prozent mit Nenner, ein Umschalter bei People (3.2s)
+  ✓  453 [webkit] › e2e/screen-review.spec.ts:228:1 › 15: Eingang ohne Auswahl breit, mit Auswahl teilbar und gemerkt (3.6s)
+  ✓  454 [webkit] › e2e/screen-review.spec.ts:252:1 › 15: Doppelklick öffnet die Meldung, auch wenn die Vorschau unter dem Zeiger aufgeht (4.6s)
+  ✓  455 [webkit] › e2e/screen-review.spec.ts:264:1 › 19: ohne Modell steht die Einrichtung einmal, am Eingabefeld (3.0s)
 
-  64 skipped
-  446 passed (16.6m)
+
+  1) [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar 
+
+    Error: expect(locator).toBeFocused() failed
+
+    Locator:  getByRole('searchbox', { name: /^Search / })
+    Expected: focused
+    Received: inactive
+    Timeout:  5000ms
+
+    Call log:
+      - Expect "toBeFocused" getByRole('searchbox', { name: /^Search / }) with timeout 5000ms
+      - waiting for getByRole('searchbox', { name: /^Search / })
+        14 × locator resolved to <input value="" id="_r_34_" type="search" placeholder="Search the library" class="x1lliihq x98rzlu xeuugli xc342km xng3xce x1717udv x9ynric xjm74w1 xf9zqsd xw6l6zx x1tgivj0 xjbqb8w x1a2a7pz xeyghm5"/>
+           - unexpected value "inactive"
+
+
+      30 |       await page.keyboard.press("Shift+Tab");
+      31 |       await page.keyboard.press("Tab");
+    > 32 |       await expect(search).toBeFocused();
+         |                            ^
+      33 |     }
+      34 |     if (hash === "library") {
+      35 |       const star = tools.getByRole("button", { name: "Favorites", exact: true });
+        at /home/runner/work/Based/Based/apps/web/e2e/ui-finish-tools.spec.ts:32:28
+
+    Error Context: test-results/ui-finish-tools-Die-Suche--8d0fc-d-bleibt-mit-Tab-erreichbar-webkit/error-context.md
+
+  1 flaky
+    [webkit] › e2e/ui-finish-tools.spec.ts:6:1 › Die Suche sitzt rechts neben den Filtern und bleibt mit Tab erreichbar 
+  18 skipped
+  435 passed (16.4m)

@@ -1,61 +1,61 @@
-success 836e8a7d8b688f9eea860a4fe4a62940a98bc51e
-  ✓  399 [webkit] › e2e/shortcuts.spec.ts:91:1 › Kopfzeile: „Edited …“ und •••-Menü mit allen Seitenaktionen (2.0s)
-  ✓  396 [webkit] › e2e/shell.spec.ts:317:1 › Move to Trash: Hinweis mit Undo, ⌘Z holt die Seite zurück (11.0s)
-  ✓  400 [webkit] › e2e/shortcuts.spec.ts:125:1 › •••-Menü bei 900 × 600: bleibt im Fenster und rollt (2.7s)
-  ✓  401 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (light) (3.8s)
-  ✓  402 [webkit] › e2e/shortcuts.spec.ts:147:1 › Neue Seite: Schreibmarke steht im Titel, Enter geht in den Text; Öffnen einer Seite fokussiert nichts (4.0s)
-  ✓  403 [webkit] › e2e/squad-map.spec.ts:7:40 › Squad handoffs follow live work (dark) (4.0s)
-  ✓  404 [webkit] › e2e/shortcuts.spec.ts:195:1 › Neue Datenbank: Titel hat den Fokus, Tippen ersetzt „Untitled database“ (3.3s)
-  ✓  406 [webkit] › e2e/shortcuts.spec.ts:225:1 › Neue Seite: ⌘K gleich danach – Quick Find behält den Fokus, Esc schließt (2.9s)
-  ✓  405 [webkit] › e2e/switch-parity.spec.ts:42:1 › AI-Knopf in der Kopfzeile öffnet und schließt das Chat-Panel (wie ⌘J) (3.8s)
-  ✓  408 [webkit] › e2e/switch-parity.spec.ts:55:1 › ⇧⌘U öffnet die Elternseite; oben angekommen passiert nichts (3.8s)
-  ✓  407 [webkit] › e2e/shortcuts.spec.ts:245:1 › Neue Seite: sofort Getipptes geht nicht verloren (⌥⌘N, ⌘N, „+“), Enter und Weitertippen auch (4.8s)
-  ✓  409 [webkit] › e2e/switch-parity.spec.ts:67:1 › Datenbank-Zeile: Breadcrumb zeigt Datenbank und Seiten darüber, ⇧⌘U springt zur Datenbank (3.3s)
-  ✓  410 [webkit] › e2e/shortcuts.spec.ts:286:1 › Neue Seite: 20 Zeichen gleich nach ⌥⌘N kommen alle an (2.6s)
-  ✓  412 [webkit] › e2e/shortcuts.spec.ts:295:1 › Neue Seite: é ohne Tastendruck geht nie in die vorige Seite; zweimal ⌥⌘N – Text in der angezeigten Seite (4.0s)
-  ✓  411 [webkit] › e2e/switch-parity.spec.ts:90:1 › Einstellungen → Pages: neue Seiten mit Serif und voller Breite, Rechtschreibprüfung aus (5.1s)
-  ✓  413 [webkit] › e2e/shortcuts.spec.ts:323:1 › Customize Create reorders by drag, assigns a direct action and resets (5.7s)
-  ✓  414 [webkit] › e2e/switch-parity.spec.ts:109:1 › Bild: Doppelklick zeigt es groß, Esc schließt; Breite bleibt nach dem Neuladen (5.6s)
-  ✓  415 [webkit] › e2e/shortcuts.spec.ts:352:1 › Customize Create supports keyboard movement, free digits, cancellation and touch (3.5s)
-  ✓  417 [webkit] › e2e/team-links.spec.ts:12:1 › Links auf Agent, Squad und Routine wählen genau dieses Ding (3.1s)
-  ✓  416 [webkit] › e2e/tabs.spec.ts:32:1 › zwei Browser-Tabs: Änderungen sofort im anderen, Store-Tab schließen, der andere speichert weiter (6.8s)
-(node:37900) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-{"t":"2026-12-27T15:15:53.116Z","level":"warning","category":"server","message":"access denied","client":"device 4c3fa98c-d081-47ab-96c3-fecbe9a5ba15","path":"/two-factor/v1/start","attempts":1}
-  ✓  419 [webkit] › e2e/tabs.spec.ts:77:1 › Tabs in der Shell: öffnen, wechseln, eigener Verlauf, umsortieren, schließen, nach dem Neuladen noch da @smoke (6.3s)
-  ✓  420 [webkit] › e2e/tabs.spec.ts:158:1 › Sync-Token nicht im Klartext: alter localStorage-Eintrag wird verschlüsselt übernommen (3.2s)
-  ✓  421 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (light) (5.2s)
-  ✓  418 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (15.0s)
-  ✓  422 [webkit] › e2e/ui-finish-list.spec.ts:9:3 › Laufliste zeigt die Entscheidung unter dem Titel und hält die Agenten bündig (dark) (5.8s)
-{"t":"2026-12-27T15:17:06.529Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
-  ✓  423 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (6.5s)
-  ✓  424 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (6.3s)
-  ✓  425 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (283ms)
+success c56cd43894076a6ca3a96cab3d1dd72964378ff5
+  ✓  417 [webkit] › e2e/ui-finish-widths.spec.ts:8:1 › Vier Standardspalten und der Aufgabenplan passen ins kleine Fenster (4.7s)
+  ✓  418 [webkit] › e2e/ui-finish-widths.spec.ts:26:1 › Assignee und Priority bleiben in der Aufgabenliste deutlich getrennt (4.5s)
+  ✓  413 [webkit] › e2e/two-factor-company.spec.ts:105:1 › Besitzer: zweiten Faktor einschalten und Firmen-Login einrichten (20.2s)
+  ✓  419 [webkit] › e2e/web-app.spec.ts:7:1 › installed shell can reopen the same workspace offline (5.0s)
+  -  421 [webkit] › e2e/phone-native-talk.spec.ts:36:1 › Notizen einer Besprechung schreibt man wie jeden Absatz, und nichts Aufgenommenes geht mit einer Auswahl verloren
+  -  422 [webkit] › e2e/phone-native-talk.spec.ts:64:1 › Aufnehmen läuft weiter, wenn man die Seite verlässt; danach stehen Transkript und Wiedergabe da
+  -  423 [webkit] › e2e/phone-native-talk.spec.ts:93:1 › Das Transkript steht mit Sprechern da, und ein Name gilt überall
+  -  424 [webkit] › e2e/phone-native-talk.spec.ts:109:1 › Wird die Seite gesperrt, während ein Blatt offen ist, schließt es, und nichts davon kommt noch an
+  -  425 [webkit] › e2e/phone-native-talk.spec.ts:124:1 › Ein Transkript ohne Besprechung zeigt weiter das Web
+  -  426 [webkit] › e2e/phone-native-talk.spec.ts:130:1 › Eine schnelle Notiz: Entwurf bleibt über das Schließen und das Ende der App, mit Datei gespeichert
+  -  427 [webkit] › e2e/phone-native-talk.spec.ts:159:1 › Eine Aufnahme, die nicht gesichert wurde, bleibt auch nach dem Wegwischen erreichbar
+  -  428 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Home
+  -  429 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Inbox
+  -  430 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Library
+  -  431 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Page
+  -  432 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Database
+  -  433 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Tasks
+  -  434 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Projects
+  -  435 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Project
+  -  436 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Agents
+  -  437 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Runs
+  -  438 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Routines
+  -  439 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Squads
+  -  440 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Plans
+  -  441 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Analytics
+  -  442 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Memory
+  -  443 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Calendar
+  -  444 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Mail
+  -  445 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Meetings
+  -  446 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Voice notes
+  -  447 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf People
+  -  448 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Drive
+  -  449 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Graph
+  -  450 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Trash
+  -  451 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Chat
+  -  452 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections
+  -  453 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections setup
+  -  454 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Connections welcome
+  -  455 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings sync
+  -  456 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings agents
+  -  457 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings notifications
+  -  458 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings workspace
+  -  459 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings import
+  -  460 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings appearance
+  -  461 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings editor
+  -  462 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings meetings
+  -  463 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings language
+  -  464 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings account
+  -  465 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings ai-apps
+  -  466 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings updates
+  -  467 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings diagnostics
+  -  468 [webkit] › e2e/sweep.spec.ts:77:3 › Durchlauf Settings about
+{"t":"2026-12-27T15:50:07.439Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/account/v1/login","attempts":1}
+  ✓  420 [webkit] › e2e/two-factor-company.spec.ts:187:1 › Frisches Gerät: Besitzer braucht den Code (7.4s)
+{"t":"2026-12-27T15:50:38.620Z","level":"warning","category":"server","message":"access denied","client":"127.0.0.1","path":"/sync/v2/info","attempts":2}
+  ✓  469 [webkit] › e2e/two-factor-company.spec.ts:221:1 › Frisches Gerät: Kollegin tritt über die Firma bei und sieht nur Freigegebenes (7.7s)
+  ✓  470 [webkit] › e2e/two-factor-company.spec.ts:280:1 › Seite des Servers mit dem Code zum Abtippen (Mac- und iPhone-App) (390ms)
 
-
-  1) [webkit] › e2e/phone-mirror.spec.ts:94:1 › Kommentare: Ist der Wortlaut gelöscht, sagt es das Blatt 
-
-    Error: expect(received).toContain(expected) // indexOf
-
-    Matcher error: received value must not be null nor undefined
-
-    Received has value: undefined
-
-    Call Log:
-    - Timeout 5000ms exceeded while waiting on the predicate
-
-      105 |   await expect.poll(comments).toBeTruthy();
-      106 |   await page.evaluate((id) => { (window as unknown as Shell).basedBars!["press"]!(id!); }, await comments());
-    > 107 |   await expect.poll(async () => JSON.stringify(await sheet(page))).toContain("April is safer");
-          |                                                                    ^
-      108 |   const all = JSON.stringify(await sheet(page));
-      109 |   expect(all).toContain("Who is we?");
-      110 |   expect(all.split("No longer in the text")).toHaveLength(2);
-        at /home/runner/work/Based/Based/apps/web/e2e/phone-mirror.spec.ts:107:68
-
-    Error Context: test-results/phone-mirror-Kommentare-Is-23ac1--gelöscht-sagt-es-das-Blatt-webkit/error-context.md
-
-  1 flaky
-    [webkit] › e2e/phone-mirror.spec.ts:94:1 › Kommentare: Ist der Wortlaut gelöscht, sagt es das Blatt 
-  16 skipped
-  407 passed (16.6m)
+  57 skipped
+  413 passed (21.6m)
