@@ -10,7 +10,7 @@
 // angelegter Workspace sieht also nichts vom alten. Gäste haben hier nichts, und nichts davon wird synchronisiert.
 import { isGuest } from "./guest.js";
 import { idbMissing } from "./idbMissing.js";
-import { whenReleased } from "./leftoverLock.js";
+import { LEFTOVER_MS, whenReleased } from "./leftoverLock.js";
 import { deviceNode } from "./storage.js";
 
 /** So heißen die Entwürfe in `sessionStorage`. */
@@ -68,20 +68,41 @@ let mine: { tab: string; rows: DraftTable } | undefined;
 const pending = new Map<string, DraftRow>();
 let writing: Promise<void> | undefined;
 
-/** Der Entwurf `scope` dieses Tabs ist jetzt `text`; leer heißt gesendet oder verworfen. Kehrt sofort zurück. */
-export function keepOnDevice(scope: string, text: string): void {
+/** Entwürfe, für die im Tab kein Platz mehr ist: Sie gelten vor dem älteren Stand, der dort noch liegt. */
+export const noRoom = new Map<string, string>();
+
+/** Im Tab ablegen. `false`: kein Platz, der Text gilt nur, bis die Seite neu lädt (dann nimmt sie die Kopie vom Gerät). */
+export function keepInTab(scope: string, text: string): boolean {
+  noRoom.delete(scope);
+  try {
+    if (text) sessionStorage.setItem(DRAFT_PREFIX + scope, text);
+    else sessionStorage.removeItem(DRAFT_PREFIX + scope);
+    return true;
+  } catch { noRoom.set(scope, text); return false; }
+}
+
+/**
+ * Der Entwurf `scope` dieses Tabs ist jetzt `text`; leer heißt gesendet oder verworfen. Kehrt sofort zurück. `inTab`:
+ * Er steht auch in `sessionStorage`; fehlt dort einer, ist beim nächsten Laden die Kopie hier die neuere.
+ */
+export function keepOnDevice(scope: string, text: string, inTab = true): void {
   const device = deviceNode.get(), at = Date.now();
   if (isGuest()) return;
-  try { sessionStorage.setItem(CHANGED, String(at)); } catch { /* wie der Entwurf selbst: nur für diese Sitzung */ }
-  if (!mine || !device) return;
-  pending.set(scope, { device, tab: mine.tab, scope, text, at });
-  writing ??= flush(mine.rows).finally(() => { writing = undefined; });
+  if (inTab && noRoom.size === 0) try { sessionStorage.setItem(CHANGED, String(at)); } catch { /* wie der Entwurf selbst: nur für diese Sitzung */ }
+  if (!device) return;
+  pending.set(scope, { device, tab: mine?.tab ?? "", scope, text, at });
+  writeSoon();
+}
+
+function writeSoon() {
+  if (mine && pending.size) writing ??= flush(mine).finally(() => { writing = undefined; });
 }
 
 /** Beim schnellen Tippen geht immer nur der letzte Stand auf die Platte. */
-async function flush(rows: DraftTable): Promise<void> {
+async function flush({ tab, rows }: NonNullable<typeof mine>): Promise<void> {
   while (pending.size) {
-    const batch = [...pending.values()];
+    // Was vor der eigenen Kennung kam (langsamer Start), gehört jetzt auch dazu
+    const batch = [...pending.values()].map((r) => ({ ...r, tab }));
     pending.clear();
     try { await rows.change(batch, []); } catch {
       // Kein Platz oder gesperrt: mit der nächsten Eingabe noch einmal.
@@ -94,11 +115,34 @@ async function flush(rows: DraftTable): Promise<void> {
 /** Erfüllt, sobald alles bis hierher auf dem Gerät liegt (Tests). */
 export const draftsKept = async (): Promise<void> => { while (writing) await writing; };
 
-/** Diese Kennung so lange halten, wie der Tab lebt. Gleich nach dem Neuladen hält sie der Vorgänger noch einen Augenblick. */
+/**
+ * Diese Kennung so lange halten, wie der Tab lebt. Gleich nach dem Neuladen hält sie der Vorgänger noch einen Augenblick.
+ * `false`: Ein anderer Tab hält sie. Ist sie nach `wait` frei und trotzdem nicht hier, ist nur der Start langsam.
+ */
 async function hold(locks: Locks, tab: string, wait: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    whenReleased(locks, lockOf(tab), () => { resolve(true); return new Promise<void>(() => undefined); }, wait).then(() => resolve(false), () => resolve(false));
+  const once = (ms: number) => new Promise<boolean>((resolve) => {
+    whenReleased(locks, lockOf(tab), () => { resolve(true); return new Promise<void>(() => undefined); }, ms).then(() => resolve(false), () => resolve(false));
   });
+  if (await once(wait)) return true;
+  const taken = (await locks.query()).held?.some((l) => l.name === lockOf(tab));
+  return !taken && once(LEFTOVER_MS);
+}
+
+/** Eine neue Kennung, die niemand sonst kennt. Kommt ihre Sperre sehr spät, zählt sie ab dann, und der Start wartet nicht länger. */
+async function holdNew(locks: Locks, tab: string, rows: DraftTable): Promise<boolean> {
+  let late = false, timer: ReturnType<typeof setTimeout> | undefined;
+  const got = new Promise<boolean>((resolve) => {
+    void locks.request(lockOf(tab), () => { resolve(true); if (late) begin(tab, rows); return new Promise<void>(() => undefined); }).catch(() => resolve(false));
+  });
+  const over = new Promise<boolean>((resolve) => { timer = setTimeout(() => { late = true; resolve(false); }, LEFTOVER_MS); });
+  try { return await Promise.race([got, over]); } finally { clearTimeout(timer); }
+}
+
+/** Ab jetzt hat der Tab seine Kennung: Was schon getippt ist, geht auch auf die Platte. */
+function begin(tab: string, rows: DraftTable) {
+  try { sessionStorage.setItem(TAB, tab); } catch { return; }
+  mine = { tab, rows };
+  writeSoon();
 }
 
 const read = (key: string) => { try { return sessionStorage.getItem(key); } catch { return null; } };
@@ -125,7 +169,7 @@ export async function takeDrafts(o: { locks?: Locks | undefined; rows?: DraftTab
   if (!tab || !(await hold(locks, tab, again ? 2000 : 300))) {
     copied = !!before;
     tab = crypto.randomUUID();
-    if (!(await hold(locks, tab, 300))) return none;
+    if (!(await holdNew(locks, tab, rows))) return { copied };
   }
   try { sessionStorage.setItem(TAB, tab); } catch { return none; }
   const own = tab;
@@ -153,10 +197,10 @@ export async function takeDrafts(o: { locks?: Locks | undefined; rows?: DraftTab
     }
     if (late()) return;
     if (put.length || drop.length) await rows.change(put, drop);
-    for (const r of taken) if (r.text) sessionStorage.setItem(DRAFT_PREFIX + r.scope, r.text); else sessionStorage.removeItem(DRAFT_PREFIX + r.scope);
-    if (taken.length) sessionStorage.setItem(CHANGED, String(Math.max(changed, ...taken.map((r) => r.at))));
+    const stored = taken.map((r) => keepInTab(r.scope, r.text));
+    if (taken.length && stored.every(Boolean)) sessionStorage.setItem(CHANGED, String(Math.max(changed, ...taken.map((r) => r.at))));
   }).catch(() => undefined));
-  mine = { tab: own, rows };
+  begin(own, rows);
   return { copied };
 }
 

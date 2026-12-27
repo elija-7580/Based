@@ -7,7 +7,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import type { DraftRow, DraftTable } from "./draftsOnDevice.js";
 
-let rows: Map<string, DraftRow>, held: Set<string>;
+let rows: Map<string, DraftRow>, held: Set<string>, slow: number, slowOnes: number;
 const id = (r: Pick<DraftRow, "device" | "tab" | "scope">) => JSON.stringify([r.device, r.tab, r.scope]);
 const table: DraftTable = {
   all: async () => [...rows.values()].map((r) => ({ ...r })),
@@ -16,6 +16,8 @@ const table: DraftTable = {
 const locks = {
   request: async (name: string, a: unknown, b?: unknown) => {
     const body = (b ?? a) as (l: unknown) => Promise<unknown>, signal = b ? (a as { signal?: AbortSignal }).signal : undefined;
+    if (slow && slowOnes-- > 0) await new Promise((r) => setTimeout(r, slow));
+    if (signal?.aborted) throw new DOMException("", "AbortError");
     while (held.has(name)) { if (signal?.aborted) throw new DOMException("", "AbortError"); await new Promise((r) => setTimeout(r, 5)); }
     held.add(name);
     try { return await body({}); } finally { held.delete(name); }
@@ -48,7 +50,7 @@ async function open(from: Record<string, string> = {}, now?: number, guest = fal
   return { copied, read: (s: string) => at((d) => d(s).read()), write: (s: string, t: string) => at((d) => d(s).write(t)), session: () => saved, kill: () => { held.delete(lock); return saved; } };
 }
 
-beforeEach(() => { rows = new Map(); held = new Set(); localStorage.clear(); device("one"); });
+beforeEach(() => { slow = 0; slowOnes = Infinity; rows = new Map(); held = new Set(); localStorage.clear(); device("one"); });
 
 it("brings an unsent text back after the app was killed, once", async () => {
   const a = await open();
@@ -150,4 +152,59 @@ it("a guest keeps nothing on the device and takes nothing", async () => {
   await g.write("home", "guest");
   expect(await g.read("home")).toBe("");
   expect([...rows.values()].map((r) => r.text)).toEqual(["owner"]);
+});
+
+it("a slow start still brings the text back, and keeps what is typed in it", async () => {
+  const a = await open();
+  await a.write("idea", "Roof 0");
+  a.kill();
+  slow = 450;
+  const b = await open();
+  expect(await b.read("idea")).toBe("Roof 0");
+  await b.write("idea", "Roof 1");
+  b.kill();
+  slow = 0;
+  expect(await (await open()).read("idea")).toBe("Roof 1");
+});
+
+it("a reload that is slow is no copy of another tab", async () => {
+  const a = await open();
+  await a.write("home", "typed");
+  const left = a.kill();
+  slow = 450;
+  slowOnes = 1;
+  const b = await open(left);
+  expect([b.copied, await b.read("home"), b.session()["based:draft-tab"]]).toEqual([false, "typed", left["based:draft-tab"]]);
+});
+
+it("even a start that does not wait any longer keeps what was typed since", async () => {
+  slow = 5400;
+  const a = await open();
+  await a.write("idea", "typed early");
+  expect(rows.size).toBe(0);
+  await vi.waitFor(() => expect([...rows.values()].map((r) => r.text)).toEqual(["typed early"]), 3000);
+  held.clear();
+  slow = 0;
+  expect(await (await open()).read("idea")).toBe("typed early");
+}, 15_000);
+
+it("no room left in the tab: the newest text is still there after a reload, also when something else was typed later", async () => {
+  const real = Storage.prototype.setItem;
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (this: Storage, k: string, v: string) {
+    if (k.startsWith("based:unsent:") && v.length > 1000) throw new DOMException("", "QuotaExceededError");
+    real.call(this, k, v);
+  });
+  let time = 1000;
+  const now = vi.spyOn(Date, "now").mockImplementation(() => time++);
+  const a = await open(), long = "first words, and " + "x".repeat(5000);
+  await a.write("home", "first words");
+  await a.write("home", long);
+  expect(await a.read("home")).toBe(long);
+  await a.write("idea", "short");
+  const b = await open(a.kill());
+  expect([await b.read("home"), await b.read("idea")]).toEqual([long, "short"]);
+  await b.write("home", "");
+  expect(await (await open(b.kill())).read("home")).toBe("");
+  full.mockRestore();
+  now.mockRestore();
 });
