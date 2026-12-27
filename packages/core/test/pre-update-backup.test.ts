@@ -107,4 +107,34 @@ describe("Sicherung vor dem Update (BSD-456)", () => {
     expect(await go(memoryTarget({ async list() { throw new Error("EPERM"); } }))).toMatchObject({ ok: true, pruned: [] });
     expect(preUpdateFailureText("The copy couldn't be saved: ENOSPC.")).toBe("The update wasn't installed, because Based couldn't save a copy of your workspace first (The copy couldn't be saved: ENOSPC). Your data is unchanged — try again, or export a Based archive first.");
   });
+
+  it("prüft in Stücken: das Fenster kommt dazwischen dran, das Ergebnis bleibt dasselbe", async () => {
+    const s = workspace();
+    s.transact("viele", (tx) => { for (let i = 0; i < 3_000; i++) tx.put({ kind: "block", data: { id: `t${i}`, type: "text", parent: "w", sk: "c" + i, text: `Zeile ${i} mit Umlaut ä und 😀`, createdAt: 0, updatedAt: 0 } } as WireRecord); });
+    const zip = await archiveOf(s)();
+    let pauses = 0;
+    const t = memoryTarget();
+    const r = await writePreUpdateBackup(t, { archive: async () => zip, from: "1", to: "2", steps: { sliceMs: 0, pause: async () => { pauses++; } } });
+    expect(r).toMatchObject({ ok: true, records: loadArchive(zip).read.records.length });
+    expect(pauses).toBeGreaterThan(100);
+  });
+
+  it("jede Abweichung der gelesenen Datei zählt: abgeschnitten, länger, ein Bit vorn, in der Mitte oder am Ende", async () => {
+    const zip = await archiveOf(workspace())();
+    const flip = (at: number) => { const d = zip.slice(); d[at]! ^= 1; return d; };
+    const moved = (d: Uint8Array) => { const b = new Uint8Array(d.length + 1); b.set(d, 1); return b.subarray(1); };
+    const go = (back: Uint8Array) => writePreUpdateBackup(memoryTarget({ async read() { return back; } }), { archive: async () => zip, from: "1", to: "2" });
+    const bad = [zip.slice(0, -1), new Uint8Array(0), Uint8Array.from([...zip, 0]), flip(0), flip(zip.length >> 1), ...[1, 2, 3, 4, 5].map((k) => flip(zip.length - k))];
+    for (const back of [...bad, ...bad.map(moved)]) expect(await go(back)).toMatchObject({ ok: false, message: "The saved copy didn't match your workspace" });
+    expect(await go(moved(zip))).toMatchObject({ ok: true });
+  });
+
+  it("ein beschädigtes Archiv wird gar nicht erst geschrieben", async () => {
+    const zip = await archiveOf(workspace())();
+    const broken = zip.slice();
+    broken[new TextDecoder("latin1").decode(zip).indexOf("Alpha")]! ^= 1; // Prüfsumme stimmt nicht mehr
+    const t = memoryTarget();
+    expect(await writePreUpdateBackup(t, { archive: async () => broken, from: "1", to: "2" })).toMatchObject({ ok: false, message: expect.stringContaining("The copy of your workspace was incomplete") });
+    expect(t.files.size).toBe(0);
+  });
 });
