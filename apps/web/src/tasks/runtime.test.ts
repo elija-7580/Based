@@ -4,7 +4,6 @@
 import { AgentStore, fromMs, MAIN_AGENT_ID, type AgentRunnerOptions, type RoutineTrigger, type RunData } from "@based/brain";
 import { MemoryPersistence, WorkspaceStore } from "@based/core";
 import { afterEach, expect, it, vi } from "vitest";
-import { startApp, TOKEN } from "../../../server/test/helpers.js";
 import type { AiConfig } from "../chat/aiConfig.js";
 import { syncConfig } from "../shell/storage.js";
 import type { StoreClient } from "../worker/client.js";
@@ -34,12 +33,15 @@ function device(claim: AgentRunnerOptions["reserve"] & {}, o: { model?: boolean;
 
 for (const executes of [true, false]) {
   it(`Termin eines fremden Kalenders: Der Lauf entsteht einmal, auch ohne Modell hier, Server führt ${executes ? "" : "nicht "}selbst aus`, async () => {
+    // Ohne Typen eingebunden: Der Server wird mit seinen eigenen geprüft (wie in collab.test.ts).
+    const { startApp, TOKEN } = await vi.importActual<{ startApp(o: object): Promise<{ url: string; close(): Promise<void> }>; TOKEN: string }>("../../../server/test/helpers.ts");
     const app = await startApp({ scheduleEvery: false, ...(executes ? { agentEngine: () => ({ label: "x", async *run() { yield { type: "text" as const, text: "ok" }; } }) } : {}) });
     const claim = claimOnServer(() => ({ url: app.url, token: TOKEN }));
     const devices = [device(claim), device(claim)];
     // Zwei Geräte haben verschiedene Kennungen; hier teilen sie den Speicher des Tabs.
     devices[1]!.runtime.agents.rename("other");
-    for (const d of devices) d.agents.createSchedule("Prepare", "", "prepare", { trigger: { kind: "event", event: "calendar.event", leadMinutes: 15 } as RoutineTrigger });
+    const routine = devices[0]!.agents.createSchedule("Prepare", "", "prepare", { trigger: { kind: "event", event: "calendar.event", leadMinutes: 15 } as RoutineTrigger });
+    devices[1]!.agents.store.applyRemote([{ kind: "block", data: structuredClone(devices[0]!.agents.store.blocks.get(routine.id)!) }], []);
     for (const d of devices) await d.runtime.routinesTick(now);
     for (const d of devices) await d.runtime.routinesTick(now + 30_000);
     await app.close();
