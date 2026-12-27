@@ -209,4 +209,46 @@ describe("Besprechung auf einer Seite der App", () => {
     expect(a.card("ns")!.meeting!.notes).toEqual([{ text: "No notes." }]);
     expect(open({ readOnly: true }).card("ns")!.meeting!.notes).toEqual([{ text: "No notes." }]);
   });
+
+  it("löscht keine Besprechung, deren Aufnahme gerade beginnt", async () => {
+    const a = open();
+    let go = () => {};
+    a.tape!.host.start = () => new Promise<void>((done) => { go = done; });
+    const first = a.act("m", "start");
+    expect((await a.act("m", "delete")).say).toContain("Stop the recording first");
+    expect(a.store.blocks.get("m")!.trashedAt).toBeUndefined();
+    go();
+    await first;
+    expect(await a.act("m", "delete")).toEqual({});
+    expect(a.shape()).toEqual(["Before"]);
+  });
+
+  it("bestellt ein Transkript nur einmal und bietet es nur an einer Stelle an", async () => {
+    const a = open({ meeting: { ...DONE!, error: "Transcription failed: offline" } as never }), tape = a.tape!;
+    await a.act("m", "tab", "transcript");
+    const actions = () => [...a.head().notes ?? [], ...a.head().under ?? []].flatMap((n) => (n.action ? [n.action.label] : []));
+    expect(actions()).toEqual(["Try again"]);
+    expect(a.head().under).toEqual([{ text: "This recording has no transcript yet." }]);
+    let go = () => {};
+    tape.host.transcribeNow = async () => { tape.calls.push("transcribe"); await new Promise<void>((done) => { go = done; }); };
+    await a.act("m", "transcribe");
+    await a.act("m", "transcribe");
+    expect(tape.calls).toEqual(["transcribe"]);
+    go();
+    await a.settle();
+    await a.settle();
+    await a.act("m", "transcribe");
+    expect(tape.calls).toEqual(["transcribe", "transcribe"]);
+  });
+
+  it("zeigt während der ersten Zusammenfassung nur, dass sie entsteht", async () => {
+    const a = open({ meeting: DONE, more: TALK });
+    a.store.transact("Drop", (tx) => tx.remove("block:ss"));
+    await a.act("m", "tab", "summary");
+    expect(a.head().under).toMatchObject([{ action: { id: "summarize" } }]);
+    a.tape!.set({ summarizing: ["m"] });
+    await a.settle();
+    expect(a.head().under).toBeUndefined();
+    expect(a.head().notes).toEqual([{ text: "Writing summary…" }]);
+  });
 });

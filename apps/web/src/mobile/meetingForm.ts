@@ -15,6 +15,9 @@ export const isMeetingForm = <T extends ThingForm>(ask: T): ask is T & MeetingFo
 
 export const CHANGED = "This was changed somewhere else in the meantime. Tap Done again to replace it with yours.";
 
+/** Der Block steht nicht mehr hier: Ein anderes Gerät hat ihn verschoben oder gelöscht. */
+export const MOVED = "This block is no longer on this page. Copy your text if you still need it.";
+
 /** Die Suche ist gescheitert: noch einmal, mit denselben Wörtern. */
 export const AGAIN = "search:again";
 export const searchLost = (): NativeForm["sections"][number] => ({ id: "lost", items: [
@@ -26,15 +29,17 @@ export function meetingText(store: WorkspaceStore, ask: MeetingForm): string {
   return ask.kind === "speaker" ? meetingInfo(store, ask.id)?.speakers?.find((s) => s.id === ask.speaker)?.name ?? "" : "";
 }
 
-export function useMeetingForm(store: WorkspaceStore, readOnly: boolean, asked: (MeetingForm & { text: string; was: string }) | undefined, write: (change: { text?: string; was?: string }) => void, close: () => void) {
-  const [found, setFound] = useState<PageRef[]>([]);
+export function useMeetingForm(store: WorkspaceStore, readOnly: boolean, holds: (ask: MeetingForm) => boolean, asked: (MeetingForm & { text: string; was: string }) | undefined, write: (change: { text?: string; was?: string }) => void, close: () => void) {
+  /** `undefined`: Es kam noch keine Antwort. */
+  const [found, setFound] = useState<PageRef[]>();
   const [lost, setLost] = useState(false), [tries, setTries] = useState(0);
   const [fault, setFault] = useState<string>();
   useEffect(() => { setFault(undefined); }, [asked?.kind, asked?.id]);
   const words = asked?.kind === "contextPage" ? asked.text : undefined;
   useEffect(() => {
     const pages = pageDirectory();
-    if (words === undefined || !pages) return;
+    // Das nächste Blatt beginnt nicht mit den Treffern des vorigen.
+    if (words === undefined || !pages) { setFound(words === undefined ? undefined : []); setLost(false); return; }
     let live = true;
     // Was zu anderen Wörtern gehörte, bleibt nach einem Fehler nicht stehen.
     void pages.search(words).then((r) => { if (live) { setFound(r.filter((p) => p.kind !== "row").slice(0, 8)); setLost(false); } }, () => { if (live) { setFound([]); setLost(true); } });
@@ -49,8 +54,10 @@ export function useMeetingForm(store: WorkspaceStore, readOnly: boolean, asked: 
     press: (id) => {
       if (still.current) { close(); return; }
       if (id === AGAIN) { setTries((n) => n + 1); return; }
-      if (asked?.kind === "speaker") mergeSpeakers(store, asked.id, asked.speaker || undefined, id);
-      else if (asked) { const page = found.find((p) => p.id === id); if (page) addMeetingContext(store, asked.id, { kind: "page", pageID: page.id, title: page.title }); }
+      if (!asked) return;
+      if (!holds(asked)) { setFault(MOVED); return; }
+      if (asked.kind === "speaker") mergeSpeakers(store, asked.id, asked.speaker || undefined, id);
+      else { const page = found?.find((p) => p.id === id); if (!page) return; addMeetingContext(store, asked.id, { kind: "page", pageID: page.id, title: page.title }); }
       close();
     },
     save: () => {
@@ -58,6 +65,7 @@ export function useMeetingForm(store: WorkspaceStore, readOnly: boolean, asked: 
       if (still.current) { close(); return; }
       const text = asked.text.trim(), now = meetingText(store, asked);
       if (asked.kind !== "contextNote" && asked.text === asked.was) { close(); return; }
+      if (!holds(asked)) { setFault(MOVED); return; }
       if (asked.kind !== "contextNote" && now !== asked.was && now !== text) { write({ was: now }); setFault(CHANGED); return; }
       if (asked.kind === "meeting") { if (text !== now) setMeetingTitle(store, asked.id, text); }
       else if (text && asked.kind === "contextNote") addMeetingContext(store, asked.id, { kind: "text", text });
@@ -67,10 +75,10 @@ export function useMeetingForm(store: WorkspaceStore, readOnly: boolean, asked: 
   });
 }
 
-function describe(store: WorkspaceStore, asked: MeetingForm & { text: string }, found: readonly PageRef[], lost: boolean, fault: string | undefined): NativeForm {
+function describe(store: WorkspaceStore, asked: MeetingForm & { text: string }, found: readonly PageRef[] | undefined, lost: boolean, fault: string | undefined): NativeForm {
   if (asked.kind === "contextPage") {
-    return { id: "meeting-page", title: "Link a page", close: "Cancel", search: { placeholder: "Search pages…", value: asked.text },
-      sections: [{ id: "found", items: found.map((p) => ({ kind: "button" as const, id: p.id, label: p.title || "Untitled", symbol: "doc.text", ...(p.path ? { detail: p.path } : {}) })), ...(found.length || lost ? {} : { note: "No page found." }) }, ...(lost ? [searchLost()] : [])] };
+    return { id: "meeting-page", title: "Link a page", close: "Cancel", ...(fault ? { error: fault } : {}), search: { placeholder: "Search pages…", value: asked.text },
+      sections: [{ id: "found", items: (found ?? []).map((p) => ({ kind: "button" as const, id: p.id, label: p.title || "Untitled", symbol: "doc.text", ...(p.path ? { detail: p.path } : {}) })), ...(!found || found.length || lost ? {} : { note: "No page found." }) }, ...(lost ? [searchLost()] : [])] };
   }
   if (asked.kind === "contextText") {
     const words = meetingInfo(store, asked.id)?.context?.find((c) => c.id === asked.item)?.text ?? "";

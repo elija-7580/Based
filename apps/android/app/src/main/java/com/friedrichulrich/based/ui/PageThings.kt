@@ -99,11 +99,11 @@ private val Gap = 10.dp
 
 /** Does what the workspace answers to a tap on a card (PageThings.swift). */
 @Stable
-class PageThings(private val shell: Shell, private val doc: PageDoc, private val field: PageField, private val tables: PageTables) {
+class PageThings(private val shell: Shell, private val doc: PageDoc, internal var field: PageField, internal var tables: PageTables) {
     private val store = shell.store
     /** Files on their way, by block: how much has arrived. */
     val parts = mutableStateMapOf<String, Double>()
-    val player = ThingPlayer(shell.context, shell.scope) { say(UNPLAYABLE) }
+    val player = ThingPlayer(shell.context, shell.scope, { say("The sound is in use right now, for example by a call. Try again in a moment.") }) { say(UNPLAYABLE) }
     /** What is open over the page. */
     sealed interface Open {
         class Film(val name: String, val address: Uri, val file: File?) : Open
@@ -120,9 +120,15 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
     var files: (type: String) -> Boolean = { false }
     /** Rolls the page to a place of the text. */
     var roll: suspend (IntRange, always: Boolean) -> Unit = { _, _ -> }
-    private var picking: String? = null
+    private var picking: Pair<String, String>? = null
     /** Taps nobody has answered yet: the same one again would start the same thing twice. */
     private val asking = HashSet<Triple<String, String, String?>>()
+    /** One tap: which one it was, on which visit, and how often the sound had been silenced by then. */
+    private inner class Tap { val order = ++taps; val visit = this@PageThings.visit; val hush = hushes }
+    private var taps = 0
+    private var hushes = 0
+    /** The tap whose answer came over the page last. An earlier one that is slower no longer takes its place. */
+    private var front = 0
     /** The answer may come when somebody has already gone on: then nothing opens or plays any more. */
     private val here get() = shell.screen == "page:" + doc.id
     /** Which sound, file and picture was wanted last. A slower one that comes later is no longer meant. */
@@ -132,7 +138,9 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
     private var visit = 0
 
     /** Nothing plays or opens where nobody sees it. */
-    fun leave() { player.stop(); close(); asks = null; visit++; turns.keys.toList().forEach(::turn) }
+    fun leave() { player.stop(); close(); asks = null; visit++; front = ++taps; turns.keys.toList().forEach(::turn) }
+    /** Nobody looks any more: what plays stops, and what still loads doesn't begin. */
+    fun hush() { hushes++; player.pause() }
     fun close() {
         (open as? Open.Film)?.file?.parentFile?.deleteRecursively()
         // Another app may still read what was shared. That copy goes later, with the next file (MainActivity.keep).
@@ -145,49 +153,54 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
     // Taps
 
     fun act(id: String, what: String, value: String? = null, stays: Boolean = false) {
-        val tap = Triple(id, what, value)
-        if (id in parts || tap in asking) return
+        val asked = Triple(id, what, value)
+        if (id in parts || asked in asking) return
         shell.haptics.play(if (what == "delete") Haptics.Kind.Medium else Haptics.Kind.Soft)
         if (what == "tap" && player.id == id && player.playing) { player.pause(); return }
         if (!stays) { if (field.writing) field.leave() else if (tables.at != null) tables.end() }
-        asking += tap
-        val now = visit
+        asking += asked
+        val tap = Tap()
         shell.scope.launch {
-            val answer = try { if (value != null) store.ask(Part.page, "thing", id, what, value, seat = doc.id) else store.ask(Part.page, "thing", id, what, seat = doc.id) } finally { asking -= tap }
+            val answer = try { if (value != null) store.ask(Part.page, "thing", id, what, value, seat = doc.id) else store.ask(Part.page, "thing", id, what, seat = doc.id) } finally { asking -= asked }
             val errand = read<ThingErrand>(answer)
-            if (errand == null) shell.haptics.play(Haptics.Kind.Error) else run(errand, id, what == "row", now)
+            if (errand == null) shell.haptics.play(Haptics.Kind.Error) else run(errand, id, what == "row", tap)
         }
     }
 
     /** A tap on a meeting. Who writes notes while it records keeps the keyboard. */
     fun talk(id: String, what: String, value: String?) {
-        if (what == "write") { shell.haptics.play(Haptics.Kind.Soft); field.enter(); field.edit("op" to "write", "id" to id); return }
+        if (what == "write") { shell.haptics.play(Haptics.Kind.Soft); field.go("write", "id" to id); return }
         if (what == "start" || what == "play") { turn("sound"); player.pause() }
         act(id, what, value, what in STAYS)
     }
 
-    private suspend fun run(errand: ThingErrand, id: String, far: Boolean, then: Int) {
+    private suspend fun run(errand: ThingErrand, id: String, far: Boolean, tap: Tap) {
+        // Worth reading on another screen too.
         errand.say?.let(::say)
-        errand.open?.let(field.follow)
+        val stays = here && tap.visit == visit
+        // A button may lead to another page and to an address in one: then it was the button that went on.
+        if (stays || doc.lines.any { it.id == id && it.thing?.card?.look == "button" }) errand.open?.let(field.follow)
         // The answer took its time, and somebody went on.
-        if (!here || then != visit) return
+        if (!stays) return
         errand.pick?.let { pick(it, id) }
-        errand.image?.let { enlarge(it, errand.name ?: "Picture") }
+        if (errand.image != null || errand.html != null || errand.show != null && errand.show != "audio") { if (tap.order < front) return; front = tap.order }
+        errand.image?.let { enlarge(it, errand.name ?: "Picture", tap) }
         errand.html?.let { close(); open = Open.Html(errand.name ?: "HTML", it) }
-        errand.show?.let { show(it, errand.url, id, errand.name, errand.source) }
+        errand.show?.let { show(it, errand.url, id, errand.name, errand.source, tap) }
         errand.to?.let { line ->
             // What a button just made arrives a moment after its answer.
-            for (n in 1..20) { if (field.height(line) != null) break; delay(100) }
-            if (here) field.height(line)?.let { roll(it, far) }
+            for (n in 1..20) { if (field.height(line) != null || tap.visit != visit) break; delay(100) }
+            if (here && tap.visit == visit) field.height(line)?.let { roll(it, far) }
         }
     }
 
     // Show and play
 
-    private suspend fun show(kind: String, address: String?, id: String, name: String?, source: String?) {
+    private suspend fun show(kind: String, address: String?, id: String, name: String?, source: String?, tap: Tap) {
         val lane = if (kind == "file") "file" else "sound"
         val mine = turn(lane)
-        val wanted = { here && turns[lane] == mine }
+        val wanted = { here && turns[lane] == mine && if (kind == "audio") hushes == tap.hush else front == tap.order }
+        if (!wanted()) return
         if (kind == "audio" && player.id == id && player.source == source) { player.resume(); return }
         if (address != null) {
             val url = address.toUri()
@@ -196,7 +209,7 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
             return
         }
         try {
-            val (file, type) = fetch(id, wanted)
+            val (file, type) = fetch(id, source, wanted)
             // A recording may have begun while it was loading. It must not hear this.
             val may = if (lane == "sound") store.ask(Part.page, "sounds", seat = doc.id).text else "true"
             if (may != "true" || !wanted()) {
@@ -229,7 +242,7 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
     }.asImageBitmap()
 
     /** Piece by piece into a file, so not even a long film has to fit into the memory as one text. What is not whole counts as nothing. */
-    private suspend fun fetch(id: String, wanted: () -> Boolean): Pair<File, String> {
+    private suspend fun fetch(id: String, source: String?, wanted: () -> Boolean): Pair<File, String> {
         parts[id] = 0.0
         var place: File? = null
         var done = false
@@ -237,7 +250,7 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
             var at = 0
             var first: Pair<String, Int?>? = null
             while (true) {
-                val answer = store.ask(Part.page, "file", id, at, seat = doc.id)
+                val answer = store.ask(Part.page, "file", id, at, source, seat = doc.id)
                 // Somebody went on in the meantime.
                 if (!wanted()) throw CancellationException()
                 val said = answer as? JsonObject ?: throw Fault(UNLOADED)
@@ -273,8 +286,7 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
     }
 
     /** A diagram as large as it is, on the paper of the page: its colours are made for that. */
-    private suspend fun enlarge(source: String, name: String) {
-        val mine = turn("picture")
+    private suspend fun enlarge(source: String, name: String, tap: Tap) {
         val text = store.ask(Part.page, "image", source, seat = doc.id).text
         val paper = Palette(shell.look ?: (shell.context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK == android.content.res.Configuration.UI_MODE_NIGHT_YES)).paper.toArgb()
         val made = if (text == null) null else withContext(Dispatchers.IO) { runCatching {
@@ -286,7 +298,7 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
             if (!file.outputStream().use { sheet.compress(Bitmap.CompressFormat.PNG, 100, it) }) { file.parentFile?.deleteRecursively(); return@runCatching null }
             sheet to file
         }.getOrNull() }
-        if (!here || turns["picture"] != mine) { made?.second?.parentFile?.deleteRecursively(); return }
+        if (!here || front != tap.order) { made?.second?.parentFile?.deleteRecursively(); return }
         if (made == null) { say("This picture could not be opened."); return }
         close()
         open = Open.Picture(name, made.first.asImageBitmap(), made.second)
@@ -294,39 +306,45 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, private val
 
     // Choose
 
-    private fun pick(kind: String, id: String) {
-        picking = id
-        if (kind == "image" || kind == "video") asks = id to kind else choose(when (kind) { "audio" -> "audio/*"; "pdf" -> "application/pdf"; else -> "*/*" })
+    private fun pick(kind: String, id: String) { if (kind == "image" || kind == "video") asks = id to kind else choose(id, kind) }
+    fun choose(id: String, kind: String) = ask(id, kind, "No app can choose files.") { files(when (kind) { "image", "video", "audio" -> "$kind/*"; "pdf" -> "application/pdf"; else -> "*/*" }) }
+    fun library(id: String, kind: String) = ask(id, kind, "No app can choose photos.") { photos(kind == "video") }
+    private fun ask(id: String, kind: String, none: String, opens: () -> Boolean) {
+        asks = null
+        // One choice at a time: Android doesn't say which one an answer belongs to.
+        if (picking != null) return
+        picking = id to kind
+        if (!opens()) { picking = null; say(none) }
     }
-    fun choose(type: String) { asks = null; if (!files(type)) { picking = null; say("No app can choose files.") } }
-    fun library(film: Boolean) { asks = null; if (!photos(film)) { picking = null; say("No app can choose photos.") } }
 
     fun chosen(uri: Uri?, photo: Boolean) {
-        val id = picking ?: return
+        val (id, kind) = picking ?: return
         picking = null
         // Another app must not make Based read its own files for it.
         if (uri == null || uri.scheme != "content" || uri.authority?.startsWith(shell.context.packageName) == true || id in parts) return
         parts[id] = 0.0
         shell.scope.launch {
             var copy: File? = null
+            var done = false
             try {
-                send(uri, id, photo) { copy = it }
+                send(uri, id, kind, photo) { copy = it }
+                done = true
                 shell.haptics.play(Haptics.Kind.Success)
                 parts.remove(id)
             } catch (stop: CancellationException) { throw stop } catch (wrong: Exception) {
                 parts.remove(id)
                 say((wrong as? Fault)?.message ?: if (copy == null) UNREAD else "This file could not be added.")
-            } finally { parts.remove(id); copy?.parentFile?.deleteRecursively() }
+            } finally { parts.remove(id); if (!done) store.act(Part.page, "release", id, seat = doc.id); copy?.parentFile?.deleteRecursively() }
         }
     }
 
-    /** The first question goes without content: does it fit at all? */
-    private suspend fun send(uri: Uri, id: String, photo: Boolean, held: (File) -> Unit) {
+    /** The first question goes without content: does it fit at all? `wants` is what the block was when somebody chose. */
+    private suspend fun send(uri: Uri, id: String, wants: String, photo: Boolean, held: (File) -> Unit) {
         val context = shell.context
         val (facts, kind) = withContext(Dispatchers.IO) { facts(context, uri) to (context.contentResolver.getType(uri) ?: "application/octet-stream") }
         val (given, told) = facts
         suspend fun tell(name: String, type: String, size: Long, at: Long, data: String) {
-            val said = store.ask(Part.page, "take", id, name, type, size, at, data, seat = doc.id) as? JsonObject ?: throw Fault("“$name” couldn’t be added. Try again.")
+            val said = store.ask(Part.page, "take", id, name, type, size, at, data, wants, seat = doc.id) as? JsonObject ?: throw Fault("“$name” couldn’t be added. Try again.")
             said["say"].text?.let { throw Fault(it) }
         }
         if (told > 0) tell(given, kind, told, 0, "")
@@ -425,7 +443,7 @@ private fun ThingCardView(shell: Shell, things: PageThings, field: PageField, pl
         .semantics { testTag = "thing-" + card.look; if (hold != null) onLongClick("Options") { hold(); true } }) {
         val tap: (() -> Unit)? = if (card.taps == true) ({ things.act(id, "tap") }) else null
         when (card.look) {
-            "audio" -> ThingAudio(things, id, thing, hold)
+            "audio" -> ThingAudio(things, id, thing, card.source, hold)
             "video" -> ThingVideo(thing, things.parts[id], wide, Modifier.touch(tap, hold))
             "picture" -> ThingPicture(shell, thing, card, wide, Modifier.touch(tap, hold))
             "words" -> Column(Modifier.fillMaxWidth().clip(ThingShape).background(palette.well).touch(tap, hold).heightIn(min = 48.dp).padding(ThingPad), Arrangement.spacedBy(6.dp)) {
@@ -440,7 +458,7 @@ private fun ThingCardView(shell: Shell, things: PageThings, field: PageField, pl
         }
         EntryMenu(menu, card.menu.orEmpty().map { action -> Entry(action.label, action.symbol ?: "ellipsis", danger = action.danger == true, enabled = id !in things.parts) { things.act(id, action.id) } }) { menu = false }
         val asks = things.asks?.takeIf { it.first == id }
-        EntryMenu(asks != null, listOf(Entry("Photo Library", "photo.on.rectangle") { things.library(asks?.second == "video") }, Entry("Choose File", "folder") { things.choose(asks?.second + "/*") })) { things.asks = null }
+        EntryMenu(asks != null, listOf(Entry("Photo Library", "photo.on.rectangle") { asks?.let { things.library(it.first, it.second) } }, Entry("Choose File", "folder") { asks?.let { things.choose(it.first, it.second) } })) { things.asks = null }
     }
 }
 
@@ -475,9 +493,12 @@ private fun ThingPart(part: Double) = Box(Modifier.size(SignRoom).semantics { co
 
 /** A recording or a song, played where it stands. */
 @Composable
-private fun ThingAudio(things: PageThings, id: String, thing: PageLine.Thing, hold: (() -> Unit)?) {
+private fun ThingAudio(things: PageThings, id: String, thing: PageLine.Thing, source: String?, hold: (() -> Unit)?) {
     val player = things.player
-    val mine = player.id == id
+    // Another file stands here by now: the old sound must not go on under the new name.
+    val other = player.id == id && source != null && player.source != source
+    LaunchedEffect(other) { if (other) player.stop() }
+    val mine = player.id == id && !other
     val plays = mine && player.playing
     Row(Modifier.fillMaxWidth().background(palette.well, ThingShape).heightIn(min = 72.dp).padding(horizontal = ThingPad, vertical = 8.dp), Arrangement.spacedBy(Gap), Alignment.CenterVertically) {
         val part = things.parts[id]
@@ -552,7 +573,7 @@ fun ThingsHost(shell: Shell, things: PageThings, field: PageField, seen: Boolean
         things.photos = { film -> runCatching { photos.launch(PickVisualMediaRequest(if (film) PickVisualMedia.VideoOnly else PickVisualMedia.ImageOnly)) }.isSuccess }
         things.files = { type -> runCatching { files.launch(type) }.isSuccess }
         field.begins = { if (seen) things.act(it, "tap") }
-        field.hidden = { things.player.pause() }
+        field.hidden = { things.hush() }
     }
     DisposableEffect(things) { onDispose { things.leave() } }
     LaunchedEffect(seen) { if (!seen) things.leave() }

@@ -353,7 +353,7 @@ class MainActivity : ComponentActivity() {
             "open" -> { body["url"].text?.let { visit(this, it.toUri()) }; reply(true, null) }
             "part" -> {
                 val part = body["part"].text ?: ""
-                if (shell.store.take(part, body["model"])) reply(true, null) else reply(null, "Unreadable part.")
+                if (shell.store.take(part, body["model"], body["page"].text)) reply(true, null) else reply(null, "Unreadable part.")
                 if (part == "start") shell.changed() else if (part == "frame") settle()
             }
             "menu" -> {

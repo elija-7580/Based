@@ -215,6 +215,8 @@ object TickReader : KSerializer<Tick> {
     val readOnly: Boolean? = null, val links: List<RowModel>, val linksTitle: String? = null, val focus: Focus? = null, val find: Int? = null,
     /** Why the page can only be read, and the way out. */
     val notes: List<Note>? = null,
+    /** Its text did not arrive, also when it was sent again. */
+    val stuck: Boolean? = null,
 ) {
     @Serializable data class Focus(val at: String, val rev: Double)
 }
@@ -236,6 +238,8 @@ object TickReader : KSerializer<Tick> {
     val lines: List<PageLine>, val caret: Caret? = null, val suggest: List<PageSuggestion>? = null, val begin: String? = null,
     /** Tables that changed, and the cell where writing goes on. */
     val tables: List<PageTablePatch>? = null, val cell: PageCell? = null,
+    /** With `first`: our edit of this number was not taken. What it said stands only here. */
+    val refused: Int? = null,
 ) {
     @Serializable data class Caret(val from: Int, val to: Int)
 }
@@ -259,6 +263,8 @@ object TickReader : KSerializer<Tick> {
 @Serializable data class SubtasksModel(val page: String, val rows: List<RowModel>, val done: Int, val create: Boolean? = null)
 @Serializable data class TalkModel(
     val page: String, val items: List<Post>, val quick: List<Choice>, val writable: Boolean? = null, val assign: Boolean? = null, val busy: Boolean? = null, val error: String? = null,
+    /** The post somebody came here for. */
+    val focus: String? = null,
 ) {
     @Serializable data class Post(
         val id: String, val who: String, val `when`: String, val text: List<Block>? = null, val source: String? = null, val state: String? = null, val line: String? = null,

@@ -161,7 +161,7 @@ export interface NativeParts {
     page: string; title: string; icon?: string; /** Bild als Zeichen und als Cover: die Hülle holt es über `image`. */ iconImage?: string; detail?: string; cover?: string; readOnly?: true; links: NativeRow[]; linksTitle?: string;
     /** Wechselt `rev`, geht die Schreibmarke dorthin. */
     focus?: { at: "title" | "end"; rev: number }; /** Wechselt es, öffnet sich die Suche von iOS in der Seite. */ find?: number;
-    /** Zwischen Titel und Text: Papierkorb, Sperre, Import, geteilt. Ein Knopf meldet `note`. */ notes?: NativeNote[];
+    /** Zwischen Titel und Text: Papierkorb, Sperre, Import, geteilt. Ein Knopf meldet `note`. */ notes?: NativeNote[]; /** Der Text kam nicht an; `again` versucht es noch einmal. */ stuck?: true;
   };
   /** Schreibmarken der anderen auf dieser Seite, nur solange sie live ist (NativePage.tsx). Die Hülle meldet die eigene mit `caret`. */
   peers: { page: string; peers: PeerCaret[] };
@@ -265,8 +265,8 @@ export function nativeSeat(part: NativePart, model: unknown): string | undefined
 }
 
 const parts = new Map<NativePart, { sent: string; on: NativeHandlers; owner: object; seat: string | undefined; /** Der Platz, dem `on` in diesem Augenblick gilt: `seat` folgt erst nach dem Zeichnen. */ at: () => string | undefined; failed?: () => void; /** Die Hülle konnte diesen Stand nicht lesen. */ refused?: true }>();
-/** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. */
-export const sendPart = (part: NativePart | "text" | "turns" | "net" | "objects", model: unknown, failed?: () => void) => { void barsPort()?.postMessage({ op: "part", part, model }).catch(() => failed?.()); };
+/** Schickt einen Teil. Der Text einer Seite geht so an React vorbei: jede Änderung einmal, in ihrer Reihenfolge. `page` steht nur neben `null`: Diese Seite ist noch offen, hat den Teil aber nicht mehr. */
+export const sendPart = (part: NativePart | "text" | "turns" | "net" | "objects", model: unknown, failed?: () => void, page?: string) => { void barsPort()?.postMessage({ op: "part", part, model, ...(page === undefined ? {} : { page }) }).catch(() => failed?.()); };
 
 function install() {
   const shell = window as Shell;
@@ -313,9 +313,11 @@ export function useNativePart<K extends NativePart>(part: K, model: NativeParts[
   const shown = !!next;
   // Folgt im selben Augenblick ein anderer Besitzer, geht der Teil nur über: Ein Blatt schlösse sich sonst und käme neu.
   useEffect(() => () => {
-    if (parts.get(part)?.owner !== owner) return;
+    const held = parts.get(part);
+    if (held?.owner !== owner) return;
     parts.delete(part);
-    queueMicrotask(() => { if (!parts.has(part)) sendPart(part, null); });
+    // Geht die ganze Seite, bleibt sie in der Hülle, wie sie war: Sie liegt unter der nächsten. Geht nur ein Abschnitt, muss er dort weg.
+    queueMicrotask(() => { if (!parts.has(part)) sendPart(part, null, undefined, part !== "page" && held.seat !== undefined && parts.get("page")?.seat === held.seat ? held.seat : undefined); });
   }, [part, owner, shown]);
 }
 

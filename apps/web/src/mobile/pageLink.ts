@@ -5,7 +5,9 @@
 export function pageLink(raw: string): string | undefined {
   const text = raw.trim();
   if (!text || /\s/.test(text)) return undefined;
-  if (/^(mailto|tel):./i.test(text) || /^based:\/\/./i.test(text)) return text;
+  if (/^(mailto|tel):./i.test(text)) return text;
+  // Ein einzelnes „%“ ist keine Kennung, die sich öffnen lässt.
+  if (/^based:\/\/./i.test(text)) try { decodeURIComponent(text); return text; } catch { return undefined; }
   const web = /^https?:\/\//i.test(text);
   // Hinter einem Namen und „:“ steht ein Port oder es ist ein Schema, das hier nichts öffnet.
   if (!web && /^[a-z][a-z0-9+.-]*:(?!\d+(?:[/?#]|$))/i.test(text)) return undefined;

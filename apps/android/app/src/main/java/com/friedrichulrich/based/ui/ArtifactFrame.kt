@@ -45,8 +45,8 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
 
     private var page: Page? = null
     private var id: String? = null
-    /** Reports the workspace has not taken yet. A page that never stops talking is not listened to for a while. */
-    private var waiting = 0
+    /** The page that stopped working. Its place may still come and go; only another page begins again. */
+    private var dead: String? = null
 
     fun owns(view: View): Boolean = view === page
 
@@ -54,7 +54,7 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
     fun update(browser: View, covered: Boolean) {
         val model = store.frame
         val root = browser.parent as? FrameLayout
-        if (model == null || root == null) { remove(); return }
+        if (model == null || root == null || model.id == dead) { remove(); return }
         if (model.id != id) begin(model.id, root, root.indexOfChild(browser) + 1)
         val page = page ?: return
         val density = page.resources.displayMetrics.density
@@ -78,7 +78,9 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
     @SuppressLint("SetJavaScriptEnabled", "RequiresFeature")
     private fun begin(next: String, root: FrameLayout, at: Int) {
         remove()
+        dead = null
         id = next
+        val words = FrameWords(MOST) { text, taken -> scope.launch(start = CoroutineStart.UNDISPATCHED) { store.ask(Part.frame, "said", next, text); taken() } }
         val made = Page(root.context)
         page = made
         // Before anything else. With a profile of its own it also gets a process of its own: an endless loop in it doesn't hold up Based.
@@ -102,19 +104,22 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
         ViewCompat.setOnApplyWindowInsetsListener(made) { _, _ -> WindowInsetsCompat.CONSUMED }
         made.webViewClient = Client(next)
         // A document without an address has no origin that could be named here. Nothing else ever loads in this view.
-        WebViewCompat.addWebMessageListener(made, NAME, setOf("*")) { view, message, _, isMain, _ -> if (view === page && isMain) hear(next, message.data ?: "") }
+        WebViewCompat.addWebMessageListener(made, NAME, setOf("*")) { view, message, _, isMain, _ -> if (view === page && isMain) hear(words, message.data ?: "") }
         WebViewCompat.addDocumentStartJavaScript(made, EARS, setOf("*"))
         root.addView(made, at, FrameLayout.LayoutParams(0, 0))
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            // Without a document another page has come by now, and it tells itself.
-            val html = store.ask(Part.frame, "document", next).text ?: return@launch
-            if (page === made) made.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+            val html = store.ask(Part.frame, "document", next).text
+            if (page !== made) return@launch
+            // Without a document another page has come by now, and it tells itself. If not, the workspace offers another try.
+            if (html == null) stop(next) else made.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
         }
     }
 
+    /** Not again by itself: what used up the memory once would do it a second time. */
+    private fun stop(own: String) { remove(); dead = own; store.act(Part.frame, "stopped", own) }
+
     fun remove() {
         id = null
-        waiting = 0
         val old = page ?: return
         page = null
         (old.parent as? ViewGroup)?.removeView(old)
@@ -122,14 +127,7 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
     }
 
     /** Foreign words. They go on as text, and the workspace takes only what it knows. */
-    private fun hear(from: String, text: String) {
-        if (text.isEmpty() || text.length > LONGEST || waiting >= MOST) return
-        waiting++
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            store.ask(Part.frame, "said", from, text)
-            if (id == from) waiting--
-        }
-    }
+    private fun hear(words: FrameWords, text: String) { if (text.isNotEmpty() && text.length <= LONGEST) words.take(text) }
 
     private inner class Client(private val own: String) : WebViewClient() {
         override fun onPageFinished(view: WebView, url: String) { if (view === page) store.act(Part.frame, "ready", own) }
@@ -137,10 +135,9 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = true
         override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
             if (request.url.scheme in setOf("data", "about", "blob")) null else WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
-        /** Not again by itself: what used up the memory once would do it a second time. */
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            // It goes at once: until the workspace takes the place away, any `update` would show the dead view again. The id stays, so none begins anew.
-            if (view === page) { remove(); id = own; store.act(Part.frame, "stopped", own) }
+            // It goes at once: until the workspace takes the place away, any `update` would show the dead view again.
+            if (view === page) stop(own)
             return true
         }
     }
@@ -160,5 +157,18 @@ class ArtifactFrame(private val store: Store, private val scope: CoroutineScope)
     if (text && text.length <= $LONGEST) send(text);
   });
 })();"""
+    }
+}
+
+/** What a page reports, on its way to the workspace: at most `most` at a time. A page that never stops talking is not listened to
+ *  for a while. Only the last state of its app (artifactStorage.ts) waits until there is room, or it would never be kept. */
+internal class FrameWords(private val most: Int, private val send: (text: String, taken: () -> Unit) -> Unit) {
+    private var waiting = 0
+    private var state: String? = null
+
+    fun take(text: String) {
+        if (waiting >= most) { if (text.startsWith("{\"ticket\"")) state = text; return }
+        waiting++
+        send(text) { waiting--; state?.let { state = null; take(it) } }
     }
 }

@@ -3,6 +3,8 @@
 @file:OptIn(ExperimentalFoundationApi::class)
 package com.friedrichulrich.based.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.res.Configuration
 import android.view.ContextThemeWrapper
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -64,6 +66,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -138,7 +141,9 @@ fun PageScreen(shell: Shell, page: String) {
         // What stands between the lines (PageThings.kt, PageTable.kt).
         val tables = remember(field) { PageTables(shell, doc, field) }
         DisposableEffect(tables) { onDispose { tables.close() } }
-        val things = remember(field) { PageThings(shell, doc, field, tables) }
+        // Other colours make another field. What is chosen, loaded or played at that moment goes on.
+        val things = remember(doc) { PageThings(shell, doc, field, tables) }
+        SideEffect { things.field = field; things.tables = tables }
         val focuses = LocalFocusManager.current
         var textTop by remember(page) { mutableIntStateOf(0) }
         val (screen, high) = with(density) { maxWidth.roundToPx() to maxHeight.roundToPx() }
@@ -150,6 +155,7 @@ fun PageScreen(shell: Shell, page: String) {
         SideEffect {
             if (field.paddingLeft != side) field.setPadding(side, 0, side, 0)
             field.follow = follow
+            field.enlarge = { things.act(it, "tap") }
             tables.release = { focuses.clearFocus(true) }
             field.readOnly = still
             field.up = { titleFocus.requestFocus() }
@@ -159,7 +165,10 @@ fun PageScreen(shell: Shell, page: String) {
         val keys = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
         val writing = field.writing && open
         val cell = tables.at != null && open
-        val foot = when { writing || finding || cell -> maxOf(keys, room.bottom) + BarTall + 8.dp; else -> keys }
+        // With a list or a menu open the bar is higher. The line one writes in stays above all of it.
+        var bar by remember(page) { mutableIntStateOf(0) }
+        val foot = when { finding -> maxOf(keys, room.bottom) + BarTall + 8.dp; writing || cell -> maxOf(keys, room.bottom) + maxOf(BarTall, with(density) { bar.toDp() }) + 8.dp; else -> keys }
+        val most = (maxHeight - maxOf(keys, room.bottom) - room.top - BarTall - 64.dp).coerceIn(48.dp, 260.dp)
         // The keyboard has just taken half of the screen: once it stands, the line one writes in must still be seen.
         LaunchedEffect(foot, writing) { if (writing) { delay(60); field.reveal() } }
         LaunchedEffect(writing) { if (!writing) panel = Panel.None }
@@ -175,7 +184,9 @@ fun PageScreen(shell: Shell, page: String) {
             // The screen is still sliding in.
             delay(360)
             doc.focused = focus.rev
-            if (focus.at == "title") titleFocus.requestFocus() else { field.enter(); field.edit("op" to "end") }
+            // A finger was faster.
+            if (field.writing || tables.at != null) return@LaunchedEffect
+            if (focus.at == "title") titleFocus.requestFocus() else field.go("end")
         }
         SideEffect {
             things.roll = { place, always ->
@@ -193,21 +204,25 @@ fun PageScreen(shell: Shell, page: String) {
             doc.fields?.let { fields -> if (fields.fields.isNotEmpty() || fields.failed != null) FieldsView(shell, doc, fields, Modifier.padding(horizontal = margin).padding(bottom = 16.dp), follow) { asked = it } }
             Box(Modifier.onPlaced { textTop = it.positionInParent().y.toInt() }) {
                 key(field) { AndroidView({ field }, Modifier.fillMaxWidth().bringIntoViewRequester(reach)) }
+                if (model?.stuck == true && !field.fed) Row(Modifier.padding(horizontal = margin), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
+                    Words("This page could not be loaded.", Modifier.weight(1f, false), Type.sub, colors.quiet)
+                    TextButton("Try again", color = colors.accent) { store.act(Part.page, "again", seat = page) }
+                }
                 if (field.blank && model?.readOnly != true) Words("Write something…", Modifier.padding(start = margin, top = 3.dp), color = colors.quiet)
                 key(field) { ThingsLayer(shell, things, tables, field, doc, scroll, screen, high) { textTop } }
                 key(field) { PeersLayer(field, doc) }
             }
             PageBelow(shell, doc, model, Modifier.padding(horizontal = margin), follow) { asked = it }
             // The rest of the page belongs to the text: a tap below the last line goes on writing.
-            Box(Modifier.fillMaxWidth().height(room.bottom + if (writing || cell || doc.talk != null) 24.dp else 160.dp).clickable(null, null, !still && doc.talk == null) { field.enter(); field.edit("op" to "end") })
+            Box(Modifier.fillMaxWidth().height(room.bottom + if (writing || cell || doc.talk != null) 24.dp else 160.dp).clickable(null, null, !still && doc.talk == null) { field.go("end") })
         }
 
-        if (writing && !finding) Column(Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp)) {
+        if (writing && !finding) Column(Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp).onSizeChanged { bar = it.height }) {
             val close = { panel = Panel.None }
             when {
-                doc.suggest.isNotEmpty() -> Suggestions(shell, doc.suggest) { field.edit("op" to "pick", "id" to it) }
-                panel == Panel.Turn -> TurnPanel(shell, field.kind) { field.here("turn", "type" to it); close() }
-                panel == Panel.Color -> ColorPanel(shell) { field.color(it); close() }
+                doc.suggest.isNotEmpty() -> Suggestions(shell, doc.suggest, minOf(most, 216.dp)) { field.edit("op" to "pick", "id" to it) }
+                panel == Panel.Turn -> TurnPanel(shell, field.kind, most) { field.here("turn", "type" to it); close() }
+                panel == Panel.Color -> ColorPanel(shell, most) { field.color(it); close() }
                 panel == Panel.More -> Plate { Row(Modifier.padding(6.dp)) {
                     PanelLine("Duplicate", "plus.square.on.square", Modifier.weight(1f)) { shell.haptics.play(Haptics.Kind.Soft); field.here("duplicate"); close() }
                     PanelLine("Delete block", "trash", Modifier.weight(1f), palette.danger) { shell.haptics.play(Haptics.Kind.Medium); field.here("delete"); close() }
@@ -215,11 +230,12 @@ fun PageScreen(shell: Shell, page: String) {
             }
             WriteBar(shell, field, panel, { panel = if (panel == it) Panel.None else it }) { linking = field.linked(); if (linking == null) shell.haptics.play(Haptics.Kind.Warning) }
         }
-        if (cell && !finding) TableBar(shell, tables, doc, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp))
-        key(field) { ThingsHost(shell, things, field, open) }
+        if (cell && !finding) TableBar(shell, tables, doc, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).onSizeChanged { bar = it.height })
+        ThingsHost(shell, things, field, open)
         if (finding) FindBar(field, Modifier.align(Alignment.BottomCenter).padding(bottom = maxOf(keys, room.bottom) + 4.dp).padding(horizontal = 8.dp)) { finding = false; field.look("") }
-        linking?.let { on -> LinkAsk(shell, on.link, { linking = null; field.enter() }, { store.ask(Part.page, "link", it, seat = page).text }) { address -> linking = null; field.link(on, address) } }
+        linking?.let { on -> LinkAsk(shell, on.link, { linking = null; field.enter() }, { store.ask(Part.page, "link", it, seat = page).text }) { address -> field.link(on, address).also { if (it) linking = null } } }
     }
+    if (open) doc.unsaved?.let { words -> Unsaved(shell, words, doc::letGo) }
     asked?.let { RowSheet(shell, doc, it) { asked = null } }
     // The bar names the page once its title has gone under it.
     Follow(shell, name, scroll) { titleEnd }
@@ -232,20 +248,22 @@ fun PageScreen(shell: Shell, page: String) {
 private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boolean, ready: () -> Boolean, focus: FocusRequester, margin: Dp, ends: (Int) -> Unit, left: (String) -> Unit) {
     val store = shell.store
     val room = LocalRoom.current
-    var title by remember(doc) { mutableStateOf(TextFieldValue(model.title, TextRange(model.title.length))) }
+    var title by remember(doc) { mutableStateOf((doc.names.last ?: model.title).let { TextFieldValue(it, TextRange(it.length)) }) }
     var writing by remember { mutableStateOf(false) }
     // Who is writing sees what they write; the answers come later than the next key.
-    /** The title written here that the workspace has not confirmed yet, and the one it said last. */
-    var said by remember(doc) { mutableStateOf<String?>(null) }
+    /** The one the workspace said last. */
     var heard by remember(doc) { mutableStateOf(model.title) }
     LaunchedEffect(model.title, writing) {
-        val news = heard != model.title
+        val settled = if (heard != model.title) doc.names.heard(model.title) else doc.names.last == null
         heard = model.title
-        if (model.title == said) said = null
         // Somebody else may have renamed the page meanwhile. Who only looked in here sees that now.
-        if (!writing && title.text != model.title && (news || said == null || title.text.isEmpty())) { said = null; title = TextFieldValue(model.title, TextRange(model.title.length)) }
+        if (!writing && title.text != model.title && !doc.names.failed && (settled || title.text.isEmpty())) { title = TextFieldValue(model.title, TextRange(model.title.length)) }
     }
-    fun wrote() { said = title.text; store.act(Part.page, "title", title.text, seat = doc.id) }
+    fun wrote() {
+        val words = title.text
+        val turn = doc.names.say(words)
+        shell.scope.launch { doc.names.answer(turn, store.ask(Part.page, "title", words, seat = doc.id).text == "true") }
+    }
     var choosing by remember { mutableStateOf(false) }
     // With keys pressed in a sheet, Android looks for a place for them on the page below: it must not be the title.
     val window = LocalWindowInfo.current
@@ -276,11 +294,15 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boo
             val picked = title.selection
             if (next.text.length == old.length - picked.length + 1 && next.text.getOrNull(picked.min) == '\n') { leave(); return@BasicTextField }
             // Pasted lines become one title.
-            title = if ('\n' in next.text) next.copy(next.text.replace(Regex("\\s*\\n\\s*"), " ")) else next
+            title = oneLine(next)
             if (title.text != old) wrote()
         }, Modifier.fillMaxWidth().focusRequester(focus).focusProperties { canFocus = writing || window.isWindowFocused }.onFocusChanged { writing = it.isFocused }.onGloballyPositioned { ends((it.positionInParent().y + (it.parentLayoutCoordinates?.positionInParent()?.y ?: 0f)).toInt() + it.size.height) }.semantics { contentDescription = "Title"; testTag = "page-title" },
             editable, textStyle = TitleType.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next), keyboardActions = KeyboardActions { leave() },
             decorationBox = { inner -> Box { if (title.text.isEmpty()) Words("Untitled", style = TitleType, color = quiet); inner() } })
+        if (doc.names.failed) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Words("This title was not saved.", Modifier.weight(1f, false).semantics { liveRegion = LiveRegionMode.Polite }, Type.sub, palette.quiet)
+            TextButton("Try again", color = palette.accent) { wrote() }
+        }
         model.detail?.takeIf { it.isNotEmpty() }?.let { Words(it, Modifier.padding(top = 4.dp), Type.sub, palette.quiet, 1) }
         Spacer(Modifier.height(14.dp))
     }
@@ -296,7 +318,7 @@ private fun PageHead(shell: Shell, doc: PageDoc, model: PageModel, editable: Boo
 private val TitleType = Type.huge
 
 @Composable
-internal fun pictureOf(shell: Shell, source: String?): ImageBitmap? = produceState<ImageBitmap?>(null, source) { value = source?.let { picture(shell.store, Part.page, it) } }.value
+internal fun pictureOf(shell: Shell, source: String?): ImageBitmap? = key(source) { produceState(source?.let(::heldPicture), source) { value = source?.let { picture(shell.store, Part.page, it) } }.value }
 
 // Above the keyboard
 
@@ -308,8 +330,8 @@ private val PlateShape = RoundedCornerShape(18.dp)
 
 /** What "/" and "@" offer. */
 @Composable
-private fun Suggestions(shell: Shell, rows: List<PageSuggestion>, pick: (String) -> Unit) = Plate {
-    Column(Modifier.heightIn(max = 216.dp).verticalScroll(rememberScrollState())) {
+private fun Suggestions(shell: Shell, rows: List<PageSuggestion>, most: Dp, pick: (String) -> Unit) = Plate {
+    Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState())) {
         rows.forEach { row ->
             Row(Modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Soft); pick(row.id) }.heightIn(min = 48.dp).padding(horizontal = 12.dp).semantics { testTag = "page-suggestion" }, Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
                 LeadView(row.lead)
@@ -335,8 +357,8 @@ private val Kinds = listOf(
 
 /** What a line can become, in two columns. The keyboard stays, so the line stays in sight. */
 @Composable
-private fun TurnPanel(shell: Shell, kind: String, turn: (String) -> Unit) = Plate {
-    Column(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(6.dp).semantics { testTag = "page-turn" }) {
+private fun TurnPanel(shell: Shell, kind: String, most: Dp, turn: (String) -> Unit) = Plate {
+    Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(6.dp).semantics { testTag = "page-turn" }) {
         Kinds.chunked(2).forEach { pair ->
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 pair.forEach { (it, own) -> PanelLine(it.second, it.third, Modifier.weight(1f), on = own == kind) { shell.haptics.play(Haptics.Kind.Selection); turn(it.first) } }
@@ -349,9 +371,9 @@ private fun TurnPanel(shell: Shell, kind: String, turn: (String) -> Unit) = Plat
 internal val Colors = listOf("gray", "brown", "orange", "yellow", "green", "blue", "purple", "pink", "red")
 
 @Composable
-private fun ColorPanel(shell: Shell, choose: (String) -> Unit) = Plate {
+private fun ColorPanel(shell: Shell, most: Dp, choose: (String) -> Unit) = Plate {
     val say = { name: String -> shell.haptics.play(Haptics.Kind.Selection); choose(name) }
-    Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.heightIn(max = most).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) { Words("Text", Modifier.weight(1f), Type.foot.semi(), palette.quiet); TextButton("Default", style = Type.sub.medium()) { say("") } }
         Row(Modifier.horizontalScroll(rememberScrollState()), Arrangement.spacedBy(4.dp)) { Colors.forEach { name -> Swatch(name, "text", { say(name) }) { Words("A", style = Type.strong, color = palette.inks[name] ?: palette.text) } } }
         Words("Background", style = Type.foot.semi(), color = palette.quiet)
@@ -368,7 +390,7 @@ private fun WriteBar(shell: Shell, field: PageField, panel: Panel, show: (Panel)
     Row(Modifier.fillMaxWidth().height(BarTall).floats().semantics { testTag = "page-bar" }, verticalAlignment = Alignment.CenterVertically) {
         Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 6.dp)) {
             @Composable fun tool(symbol: String, label: String, on: Boolean = false, act: () -> Unit) =
-                Box(Modifier.size(46.dp, BarTall).clickable(role = Role.Button) { shell.haptics.play(Haptics.Kind.Soft); act() }.semantics { contentDescription = label; testTag = "page-$label"; selected = on }, Alignment.Center) {
+                Box(Modifier.size(48.dp, BarTall).clickable(role = Role.Button) { shell.haptics.play(Haptics.Kind.Soft); act() }.semantics { contentDescription = label; testTag = "page-$label"; selected = on }, Alignment.Center) {
                     Box(Modifier.size(38.dp, 36.dp).background(if (on) palette.raised else Color.Transparent, RoundedCornerShape(11.dp)), Alignment.Center) { SignView(symbol, size = 21.dp) }
                 }
             tool("plus", "Insert") { show(Panel.None); field.sign("/") }
@@ -401,6 +423,8 @@ private fun FindBar(field: PageField, modifier: Modifier, close: () -> Unit) {
     var words by remember { mutableStateOf("") }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    // Other colours make another field, which has not looked for anything yet.
+    LaunchedEffect(field) { if (words.isNotEmpty()) field.look(words) }
     val quiet = palette.quiet
     Row(modifier.fillMaxWidth().height(BarTall).floats().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         BasicTextField(words, { words = it; field.look(it) }, Modifier.weight(1f).focusRequester(focus).semantics { testTag = "page-find" }, singleLine = true, textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent),
@@ -413,29 +437,49 @@ private fun FindBar(field: PageField, modifier: Modifier, close: () -> Unit) {
 }
 
 @Composable
-private fun LinkAsk(shell: Shell, old: String, close: () -> Unit, whole: suspend (String) -> String?, set: (String) -> Unit) {
+private fun LinkAsk(shell: Shell, old: String, close: () -> Unit, whole: suspend (String) -> String?, set: (String) -> Boolean) {
     var address by remember { mutableStateOf(TextFieldValue(old, TextRange(0, old.length))) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val quiet = palette.quiet
     val scope = rememberCoroutineScope()
     var asking by remember { mutableStateOf(false) }
-    var wrong by remember { mutableStateOf(false) }
+    var wrong by remember { mutableStateOf<String?>(null) }
+    fun put(link: String) { if (!set(link)) wrong = "This text has changed. Close this and select it again." }
     fun go() {
         val typed = address.text.trim()
         if (asking) return
         if (typed == old) { close(); return }
-        if (typed.isEmpty()) { set(""); return }
+        if (typed.isEmpty()) { put(""); return }
         asking = true
         // The workspace knows what is meant: "example.org:8080" has a port, "ann@example.org" is a mail. Without an answer what was typed stays.
-        scope.launch { val link = whole(typed); asking = false; if (link != null) set(link) else { shell.haptics.play(Haptics.Kind.Warning); wrong = true } }
+        scope.launch { val link = whole(typed); asking = false; if (address.text.trim() != typed) return@launch /* Written on meanwhile: this is not the one any more. */; if (link != null) put(link) else { shell.haptics.play(Haptics.Kind.Warning); wrong = "Enter a web address or an email address." } }
     }
     AlertDialog(close, { TextButton("Done", color = palette.accent, style = Type.body.semi()) { go() } }, title = { Words("Link", style = Type.strong) }, containerColor = palette.panel,
-        dismissButton = { Row { if (old.isNotEmpty()) TextButton("Remove link", color = palette.danger) { set("") }; TextButton("Cancel", act = close) } },
+        dismissButton = { Row { if (old.isNotEmpty()) TextButton("Remove link", color = palette.danger) { put("") }; TextButton("Cancel", act = close) } },
         text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            BasicTextField(address, { if (it.text != address.text) wrong = false; address = it }, Modifier.fillMaxWidth().background(palette.well, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 13.dp).focusRequester(focus).semantics { testTag = "page-link" }, singleLine = true, textStyle = Type.body.copy(color = palette.text),
+            BasicTextField(address, { if (it.text != address.text) wrong = null; address = it }, Modifier.fillMaxWidth().background(palette.well, RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 13.dp).focusRequester(focus).semantics { testTag = "page-link" }, singleLine = true, textStyle = Type.body.copy(color = palette.text),
                 cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), keyboardActions = KeyboardActions { go() },
                 decorationBox = { inner -> Box { if (address.text.isEmpty()) Words("https://", color = quiet, lines = 1); inner() } })
-            if (wrong) Words("Enter a web address or an email address.", Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Type.sub, quiet)
+            wrong?.let { Words(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, Type.sub, quiet) }
         } })
 }
+
+/** Text the page did not take: it was locked, or changed elsewhere at the same time. Only a button lets go of it. */
+@Composable
+private fun Unsaved(shell: Shell, words: String, done: () -> Unit) = AlertDialog({}, { TextButton("Copy", color = palette.accent, style = Type.body.semi()) {
+    // Android refuses what is too long for it. Then it stays here.
+    if (runCatching { shell.context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Based", words)) }.isSuccess) { shell.haptics.play(Haptics.Kind.Success); done() } else shell.haptics.play(Haptics.Kind.Error)
+} }, title = { Words("This text was not saved", style = Type.strong) }, containerColor = palette.panel,
+    dismissButton = { TextButton("Discard", color = palette.danger, act = done) },
+    text = { Column(Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()).semantics { testTag = "page-unsaved" }, Arrangement.spacedBy(8.dp)) { Words("The page was locked or changed in the same place.", style = Type.sub, color = palette.quiet); Words(words) } })
+
+/** Pasted lines become one title. What stands behind them moves along, also the caret and the word the keyboard is writing. */
+internal fun oneLine(value: TextFieldValue): TextFieldValue {
+    if ('\n' !in value.text) return value
+    val breaks = Breaks.findAll(value.text).map { it.range }.toList()
+    fun move(at: Int) = breaks.fold(at) { to, gap -> if (at > gap.last) to - (gap.last - gap.first) else if (at > gap.first) to - (at - gap.first - 1) else to }
+    fun move(at: TextRange) = TextRange(move(at.start), move(at.end))
+    return TextFieldValue(value.text.replace(Breaks, " "), move(value.selection), value.composition?.let(::move))
+}
+private val Breaks = Regex("\\s*\\n\\s*")

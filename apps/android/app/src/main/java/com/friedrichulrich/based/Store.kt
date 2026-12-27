@@ -99,7 +99,7 @@ class UnsentRow(val title: String, val place: String, val seat: String?, val at:
 
 /** The screens Compose draws, always as the workspace last described them. The same rules as ScreenStore.swift. */
 @Stable
-class Store(private val scope: CoroutineScope, val haptics: Haptics, private val send: (target: String, values: List<Any?>, done: ((JsonElement?) -> Unit)?) -> Unit) {
+class Store(private val scope: CoroutineScope, val haptics: Haptics, private val drafts: DraftFiles? = null, private val send: (target: String, values: List<Any?>, done: ((JsonElement?) -> Unit)?) -> Unit) {
     /** Whose place a part takes right now. A tap takes it along (`from` in nativeScreens.ts): if something else stands there by
      *  the time it arrives, nothing happens, and the answer is null. Whatever is told later than it was meant (a coroutine, a
      *  sheet on its way down) or has several of a kind (areas, conversations, pages) names its seat itself. */
@@ -159,7 +159,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     val panels = mutableStateMapOf<String, PanelModel>()
     /** Pages with text, also before their first words have arrived. */
     private val docs = HashMap<String, PageDoc>()
-    fun doc(page: String): PageDoc = docs.getOrPut(page) { PageDoc(page) }
+    fun doc(page: String): PageDoc = docs.getOrPut(page) { PageDoc(page, PageDrafts(page, drafts)) }
     /** The page others can write on at the same time. */
     private var live: PageDoc? = null
     /** Whiteboards, by page. Their surface asks them itself, only the bars belong to Compose. */
@@ -173,10 +173,20 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
     /** Rows swiped or ticked away, by id. The workspace takes a moment to agree, and until then they must not come back. */
     private var gone by mutableStateOf(emptyMap<String, Away>())
 
-    /** False when the message can't be read, so the workspace learns that this shell is older than it is. */
-    fun take(name: String, value: JsonElement?): Boolean {
+    /** False when the message can't be read, so the workspace learns that this shell is older than it is. `page`: that page is still open
+     *  and no longer has this part. Without it a part that ends only means that its page has gone, and that one stays as it was. */
+    fun take(name: String, value: JsonElement?, page: String? = null): Boolean {
         val part = Part.entries.firstOrNull { it.name == name } ?: return false
         val empty = value == null || value is JsonNull
+        if (empty && page != null) when (part) {
+            Part.fields -> docs[page]?.fields = null
+            Part.run -> docs[page]?.run = null
+            Part.subtasks -> docs[page]?.subtasks = null
+            Part.github -> docs[page]?.github = null
+            Part.talk -> docs[page]?.talk = null
+            Part.connected -> links.remove(page)
+            else -> Unit
+        }
         when (part) {
             // A page that slides away uncovers the screen it came from, so these keep their last state.
             Part.home -> home = (read<HomeModel>(value) ?: return empty).also { settle(name, it.sections) }
@@ -250,7 +260,7 @@ class Store(private val scope: CoroutineScope, val haptics: Haptics, private val
             // A stroke nobody has answered yet waits here for its board.
             "board" -> if (boards[id]?.strokes?.isEmpty() == true) boards.remove(id)
             // Nor is anything lost that was written and not sent.
-            "page" -> { if (docs[id]?.let { it.drafts.isEmpty() && it.refused.isEmpty() } != false) docs.remove(id); links.remove(id) }
+            "page" -> { if (docs[id]?.drafts?.isEmpty != false) docs.remove(id); links.remove(id) }
         }
     }
 

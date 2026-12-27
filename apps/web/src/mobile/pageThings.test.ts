@@ -287,4 +287,54 @@ describe("Blöcke ohne Text", () => {
     expect((await a.things.take("m", "A.txt", "text/plain", 1, 0, btoa("a"))).say).toBe("This block is gone.");
     expect(a.store.blocks.get("m")!.props?.asset).toBeUndefined();
   });
+
+  it("legt eine Datei nur in einen Block der Art, für die sie gewählt wurde", async () => {
+    const a = open([block("p", "pdf", "a0"), block("q", "pdf", "a1")]), turn = (id: string) => a.store.transact("Turn", (tx) => tx.update(id, (b) => { b.type = "audio"; }));
+    // Vor dem ersten Stück: Die Hülle nennt, wofür gewählt wurde.
+    turn("p");
+    expect((await a.things.take("p", "A.pdf", "application/pdf", 2, 0, "", "pdf")).say).toBe("This block is gone.");
+    // Zwischen zwei Stücken, auch ohne diese Angabe.
+    expect(await a.things.take("q", "A.pdf", "application/pdf", 2, 0, "")).toEqual({});
+    turn("q");
+    expect((await a.things.take("q", "A.pdf", "application/pdf", 2, 0, btoa("ab"))).say).toBe("This block is gone.");
+    for (const id of ["p", "q"]) expect(a.store.blocks.get(id)!.props?.asset).toBeUndefined();
+    // Eine neue Auswahl gilt der neuen Art.
+    expect(await a.things.take("q", "A.m4a", "audio/mp4", 2, 0, "")).toEqual({});
+  });
+
+  it("lässt die Stücke eines abgebrochenen Hochladens los", async () => {
+    const a = open([block("e", "file", "a0")]);
+    await a.things.take("e", "A", "", 4, 0, "");
+    await a.things.take("e", "A", "", 4, 0, btoa("ab"));
+    a.things.release("e");
+    expect((await a.things.take("e", "A", "", 4, 2, btoa("cd"))).say).toContain("couldn’t be added");
+  });
+
+  it("lädt die Datei, die angetippt wurde, und keine, die sie inzwischen ersetzt hat", async () => {
+    const a = open([block("s", "audio", "a0", { asset: { id: "1", name: "A.m4a" } }), block("u", "file", "a1", { url: "based-asset:7" })], { asset: async () => ({ bytes: new Uint8Array(3).buffer }) });
+    expect(a.thing("s")!.card!.source).toBe("1");
+    const { source } = await a.things.act("s", "tap");
+    expect(await a.things.file("s", 0, source)).toMatchObject({ name: "A.m4a" });
+    cmd.setBlockProps(a.store, ["s"], { asset: { id: "2", name: "B.m4a" } });
+    expect(a.thing("s")!.card!.source).toBe("2");
+    expect(await a.things.file("s", 0, source)).toEqual({ error: "This file was replaced while it loaded. Open it again." });
+    expect(await a.things.file("s", 0)).toMatchObject({ name: "B.m4a" });
+    expect(await a.things.file("u", 0, (await a.things.act("u", "tap")).source)).toMatchObject({ size: 3 });
+  });
+
+  it("nennt jede Karte bei ihrem Namen, auch wenn zwei dieselbe Datei zeigen", async () => {
+    const a = open([block("f", "file", "a0", { asset: { id: "1", name: "A.bin", mime: "a/a" } }), block("g", "file", "a1", { asset: { id: "1", name: "B.txt", mime: "b/b" } })], { asset: async () => ({ bytes: new Uint8Array(6 * 1024 * 1024).buffer }) });
+    const first = await a.things.file("f", 0);
+    expect(first).toMatchObject({ name: "A.bin", type: "a/a" });
+    expect(await a.things.file("g", 0)).toMatchObject({ name: "B.txt", type: "b/b" });
+    expect(await a.things.file("f", (first as { next: number }).next)).toMatchObject({ name: "A.bin", type: "a/a" });
+  });
+
+  it("bietet auf einer gesperrten Seite kein Diagramm an, das sich nicht zeigen lässt", () => {
+    const a = open([block("m", "code", "a0", { language: "mermaid" }, "graph")], { readOnly: () => true });
+    drawn.out = { error: "Parse error" };
+    expect(a.thing("m")!.card).toEqual({ look: "words" });
+    drawn.out = { size: [10, 10] };
+    expect(a.thing("m")!.card).toMatchObject({ look: "picture", taps: true });
+  });
 });

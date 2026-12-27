@@ -8,6 +8,8 @@ import com.friedrichulrich.based.model.PageTablePatch
 import com.friedrichulrich.based.model.PageTableRow
 import com.friedrichulrich.based.model.Reader
 import com.friedrichulrich.based.model.ThingErrand
+import com.friedrichulrich.based.ui.FrameWords
+import com.friedrichulrich.based.ui.atEnd
 import com.friedrichulrich.based.ui.clockWords
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -46,6 +48,29 @@ class PageTableTest {
         assertTrue(doc.take(PagePatch("p", "f", 1, 0, true, 0, 0, listOf(line), tables = listOf(patch(0, 0, row("a", "Room"), first = true)))))
         assertFalse(doc.take(PagePatch("p", "f", 2, 0, null, 0, 1, emptyList(), tables = listOf(patch(5, 0, row("b", "Hall"))))))
         assertEquals(1, doc.lines.size)
+    }
+
+    @Test fun theLastStateOfAnAppWaitsForRoom() {
+        val sent = ArrayList<String>()
+        val taken = ArrayDeque<() -> Unit>()
+        val words = FrameWords(2) { text, done -> sent += text; taken += done }
+        val state = { n: Int -> """{"ticket":"t","raw":"$n"}""" }
+        words.take("{\"basedPreview\":1}"); words.take(state(1))
+        // Full: reports are dropped, of the states only the last one counts.
+        words.take(state(2)); words.take("{\"basedPreview\":2}"); words.take(state(3))
+        assertEquals(2, sent.size)
+        taken.removeFirst()()
+        assertEquals(listOf("{\"basedPreview\":1}", state(1), state(3)), sent)
+        taken.removeFirst()(); taken.removeFirst()()
+        assertEquals(3, sent.size)
+        words.take(state(4))
+        assertEquals(state(4), sent.last())
+    }
+
+    @Test fun aShortFilmGoesOnWhereItStands() {
+        assertFalse(atEnd(0.2, 0.4)); assertTrue(atEnd(0.4, 0.4)); assertTrue(atEnd(59.99, 60.0)); assertFalse(atEnd(59.0, 60.0))
+        // One that doesn't say how long it is never seems to be over.
+        assertFalse(atEnd(3.0, 0.0))
     }
 
     @Test fun aCellIsFoundAgain() {

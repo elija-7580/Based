@@ -75,9 +75,9 @@ class FormTest {
     }
 
     @Test fun onlyWhatArrivedLeavesTheDrafts() {
-        val doc = PageDoc("p")
-        doc.keep("comment", "One"); doc.arrived("comment", "On"); assertEquals("One", doc.drafts["comment"])
-        doc.arrived("comment", "One"); assertTrue(doc.drafts.isEmpty())
+        val drafts = PageDoc("p").drafts
+        drafts.keep("comment", "One"); drafts.end("comment", "On", null); assertEquals("One", drafts["comment"]?.text)
+        drafts.end("comment", "One", null); assertTrue(drafts.isEmpty)
     }
 
     /** The numbers come from the encoder of the web app (qrcode-generator), with the mask it had chosen. */

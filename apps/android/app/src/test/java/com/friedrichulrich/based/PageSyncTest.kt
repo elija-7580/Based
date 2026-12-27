@@ -13,6 +13,7 @@ import com.friedrichulrich.based.model.Reader
 import com.friedrichulrich.based.model.ThingErrand
 import com.friedrichulrich.based.ui.carried
 import com.friedrichulrich.based.ui.moved
+import com.friedrichulrich.based.ui.oneLine
 import com.friedrichulrich.based.ui.way
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -24,8 +25,8 @@ import org.junit.Test
 /** Nothing typed is lost while the workspace changes the same page. */
 class PageSyncTest {
     private fun line(id: String, text: String) = PageLine(id, "text", 0, listOf(PageLine.Run(text)))
-    private fun patch(rev: Int, at: Int, gone: Int, vararg lines: PageLine, ack: Int = 0, first: Boolean? = null, feed: String = "a", tables: List<PageTablePatch>? = null, caret: PagePatch.Caret? = null) =
-        PagePatch("p", feed, rev, ack, first, at, gone, lines.toList(), caret, tables = tables)
+    private fun patch(rev: Int, at: Int, gone: Int, vararg lines: PageLine, ack: Int = 0, first: Boolean? = null, feed: String = "a", tables: List<PageTablePatch>? = null, caret: PagePatch.Caret? = null, refused: Int? = null) =
+        PagePatch("p", feed, rev, ack, first, at, gone, lines.toList(), caret, tables = tables, refused = refused)
     private fun row(id: String?, vararg words: String) = PageTableRow(id, words.map { listOf(PageLine.Run(it)) })
     private fun table(at: Int, gone: Int, vararg rows: PageTableRow, first: Boolean? = null, cols: Int = 2) = PageTablePatch("t", first, cols, at = at, gone = gone, rows = rows.toList())
 
@@ -36,13 +37,131 @@ class PageSyncTest {
         assertEquals(Again(3, 5, " more"), missing("One\n", "One more\n", "One m\n"))
         // Taken away.
         assertEquals(Again(3, 8, ""), missing("One more\n", "One\n", "One more\n"))
-        // Nothing is missing, nothing was typed, or something else stands there by now.
+        // Nothing is missing, or nothing was typed.
         assertNull(missing("One\n", "One more\n", "One more\n"))
         assertNull(missing("One\n", "One\n", "One\nTwo\n"))
-        assertNull(missing("One\n", "One more\n", "One less\n"))
-        assertNull(missing("One\nTwo\n", "One\nTwo!\n", "\n"))
+        // Something else stands there by now: a hand has to say what becomes of it.
+        assertEquals(Again(0, 0, "more", true), missing("One \n", "One more\n", "One less\n"))
+        assertEquals(Again(0, 0, "!", true), missing("One\nTwo\n", "One\nTwo!\n", "\n"))
+        // The signs in front became a list.
+        assertNull(missing("\n", "- Milk\n", "Milk\n"))
         // An emoji stays whole.
         assertEquals(Again(0, 2, "\uD83D\uDE01"), missing("\uD83D\uDE00\n", "\uD83D\uDE01\n", "\uD83D\uDE00\n"))
+    }
+
+    private fun told(vararg lines: Pair<String, String>): Told {
+        val starts = IntArray(lines.size + 1)
+        lines.forEachIndexed { at, (_, text) -> starts[at + 1] = starts[at] + text.length + 1 }
+        return Told(lines.joinToString("") { it.second + "\n" }, lines.map { it.first }, starts)
+    }
+    /** The new text with what was missing in it. */
+    private fun with(now: Told, missing: Again?) = missing?.let { if (it.loose) null else now.text.replaceRange(it.from, it.to, it.text) } ?: now.text
+
+    @Test fun whatWasTypedSurvivesAChangeInAnotherBlock() {
+        val was = told("a" to "A", "b" to "B")
+        fun check(mine: String, now: Told, then: String) = assertEquals(then, with(now, missing(was, mine, now)))
+        check("A!\nB\n", told("a" to "A", "b" to "C"), "A!\nC\n")
+        check("A\nB!\n", told("a" to "Z", "b" to "B"), "Z\nB!\n")
+        // A change on both sides of it, and blocks that came and went.
+        check("A\nB!\n", told("n" to "New", "b" to "B", "c" to "C"), "New\nB!\nC\n")
+        // Already there: nothing twice.
+        check("A!\nB\n", told("a" to "A!", "b" to "C"), "A!\nC\n")
+        check("A\nX\nB\n", told("a" to "A", "x" to "X", "b" to "C"), "A\nX\nC\n")
+        check("A\nX\nB\n", told("a" to "A", "b" to "C"), "A\nX\nC\n")
+        // In the same block.
+        check("A\nB!\n", told("a" to "A", "b" to "More B"), "A\nMore B!\n")
+        // Its block is gone.
+        assertEquals(true, missing(was, "A\nB!\n", told("a" to "A"))?.loose)
+        assertEquals("B!", touched(was.text, "A\nB!\n"))
+        assertNull(missing(was, was.text, told("a" to "Z")))
+    }
+
+    @Test fun whatIsRefusedIsTakenBackOnce() {
+        val doc = PageDoc("p")
+        assertTrue(doc.take(patch(1, 0, 0, line("1", "One"), first = true)))
+        doc.shown()
+        val lost = doc.next()
+        val behind = doc.next()
+        assertTrue(doc.take(patch(2, 0, 0, line("1", "One"), first = true, refused = lost)))
+        assertTrue(doc.unheard)
+        assertTrue(doc.settled)
+        doc.shown()
+        // It is sent once more. The second refusal is about what the field has taken back with the first.
+        val again = doc.next()
+        assertTrue(doc.take(patch(3, 0, 0, line("1", "One"), first = true, refused = behind)))
+        assertFalse(doc.unheard)
+        assertFalse(doc.settled)
+        assertTrue(doc.take(patch(4, 0, 1, line("1", "One!"), ack = again)))
+        assertTrue(doc.settled)
+        // Without the word nothing is new: everything counts as answered.
+        doc.next()
+        assertTrue(doc.take(patch(5, 0, 0, line("1", "One"), first = true)))
+        assertFalse(doc.unheard)
+        assertTrue(doc.settled)
+    }
+
+    @Test fun theSecondHalfOfATitleIsNotLost() {
+        val doc = PageDoc("p")
+        assertTrue(doc.take(patch(1, 0, 0, line("1", "One"), first = true)))
+        doc.shown()
+        val first = doc.next()
+        doc.carries("South")
+        assertTrue(doc.take(patch(2, 0, 0, line("2", "South"), ack = first)))
+        doc.shown()
+        assertNull(doc.unsaved)
+        // The page was locked before it arrived.
+        val second = doc.next()
+        doc.carries("South")
+        assertTrue(doc.take(patch(3, 0, 0, line("1", "One"), first = true, refused = second)))
+        assertEquals("South", doc.unsaved)
+        doc.lose("East")
+        assertEquals("South\nEast", doc.unsaved)
+        doc.letGo()
+        assertNull(doc.unsaved)
+        doc.shown()
+        // Loaded anew: it arrived, or it did not.
+        doc.next(); doc.carries("South")
+        assertTrue(doc.take(patch(1, 0, 0, line("3", "South"), first = true, feed = "b")))
+        assertNull(doc.unsaved)
+        doc.next(); doc.carries("South")
+        assertTrue(doc.take(patch(1, 0, 0, line("1", "One"), first = true, feed = "c")))
+        assertEquals("South", doc.unsaved)
+    }
+
+    @Test fun anEarlierTitleOfOursIsNoNews() {
+        val names = PageNames()
+        names.say("AB")
+        val last = names.say("ABC")
+        assertFalse(names.heard("AB"))
+        assertEquals("ABC", names.last)
+        assertTrue(names.heard("ABC"))
+        assertNull(names.last)
+        // Somebody else wrote it, or the workspace put it another way.
+        names.say("X ")
+        assertTrue(names.heard("X"))
+        assertNull(names.last)
+        // Only the last one says whether something is missing.
+        val then = names.say("Y")
+        names.answer(last, false)
+        assertFalse(names.failed)
+        names.answer(then, false)
+        assertTrue(names.failed)
+        names.answer(names.say("Y"), true)
+        assertFalse(names.failed)
+    }
+
+    @Test fun aSoftBreakIsAnotherBreak() {
+        assertEquals(Typed(1, 2, 2), Typed(1, 2, 2).trim("A\nB\n", "A${SOFT}B\n", 2))
+        // A keyboard that writes the words anew loses the mark, the workspace does not.
+        val same = Typed(0, 3, 3).trim("A${SOFT}B\n", "A\nC\n", 3)
+        assertEquals(Typed(2, 3, 3), same)
+        assertEquals(1 to 2, apart("A\nB\n", "A${SOFT}B\n"))
+        assertEquals(4 to 0, apart("A${SOFT}B\n", "A\nB\n"))
+    }
+
+    @Test fun aListIsCalledBySignAndWordAtOnce() {
+        for (typed in listOf("/", "@", "/he", "@An", "a /he", "(@")) assertTrue(typed, calls(typed))
+        for (typed in listOf("he", "a/b", "/usr/bin", "ann@example", "/he ", "")) assertFalse(typed, calls(typed))
     }
 
     @Test fun theKeyboardGoesOnUnlessItsWordChanges() {
@@ -138,6 +257,13 @@ class PageSyncTest {
         assertEquals("right", way(Key.DirectionRight, words.copy(selection = TextRange(2)), null))
         assertNull(way(Key.DirectionLeft, words.copy(selection = TextRange(0, 1)), null))
         assertNull(way(Key.DirectionDown, words, null))
+    }
+
+    @Test fun pastedLinesBecomeOneTitle() {
+        val made = oneLine(TextFieldValue("1A \n B23456", TextRange(6), TextRange(5, 9)))
+        assertEquals(TextFieldValue("1A B23456", TextRange(4), TextRange(3, 7)), made)
+        assertEquals(TextFieldValue("a b c", TextRange(5)), oneLine(TextFieldValue("a\nb\n\nc", TextRange(6))))
+        assertEquals(TextFieldValue("ab", TextRange(1)), oneLine(TextFieldValue("ab", TextRange(1))))
     }
 
     @Test fun anErrandNamesItsFile() = assertEquals("asset1", Reader.decodeFromString<ThingErrand>("""{"show":"audio","source":"asset1"}""").source)
