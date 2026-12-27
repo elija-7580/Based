@@ -2,8 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 //
 // Ein offenes Artefakt in der iPhone-App: Name, Zurück und alle Knöpfe stehen in der Leiste von iOS (nativeBars.ts), ihre
-// Auswahlen in Menüs und Blättern. Das Artefakt selbst bleibt, wo es war: in seinem abgeschirmten Rahmen im Web
-// (chat/ArtifactPreview.tsx). Es läuft in keiner anderen Ansicht, und die Hülle sieht seinen Inhalt nicht.
+// Auswahlen in Menüs und Blättern. Das Artefakt selbst läuft in einer eigenen, abgeschotteten Ansicht
+// (ArtifactFrame.tsx).
 import { BasedIconButton, type BasedMenuItem } from "@based/ui/astryx";
 import { useState } from "react";
 import { Icon, type IconName } from "../icons.js";
