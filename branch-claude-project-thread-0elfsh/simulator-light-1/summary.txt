@@ -1,38 +1,34 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (104.918 seconds).
+Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (101.531 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:71: error: -[BasedUITests.BasedUITests testWalk] : Failed to get matching snapshot: No matches found for first query match sequence: `Descendants matching type Button` -> `Elements matching predicate '"Undo" IN identifiers'`, given input App element pid: 21897
-Test Case '-[BasedUITests.BasedUITests testWalk]' failed (186.474 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 21:10:45.247.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 21:10:45.247.
-Test Suite 'Selected tests' failed at 2026-12-27 21:10:45.248.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (426.129 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (181.464 seconds).
+Test Case '-[BasedUITests.BasedUITests testRow]' passed (193.439 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testSearchAgain]' started.
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (89.588 seconds).
+Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (99.701 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChatRolls]' started.
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (108.577 seconds).
+Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (115.560 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testRequests]' started.
-Test Case '-[BasedUITests.BasedUITests testRequests]' passed (178.185 seconds).
+Test Case '-[BasedUITests.BasedUITests testRequests]' passed (174.165 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (158.301 seconds).
+Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (160.091 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testDrawnViews]' started.
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (346.140 seconds).
+Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (352.568 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testStart]' started.
-Test Case '-[BasedUITests.BasedUITests testStart]' passed (99.094 seconds).
+Test Case '-[BasedUITests.BasedUITests testStart]' passed (154.113 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testBoard]' started.
-Test Case '-[BasedUITests.BasedUITests testBoard]' passed (207.691 seconds).
+Test Case '-[BasedUITests.BasedUITests testBoard]' passed (206.978 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testSheets]' started.
-Test Case '-[BasedUITests.BasedUITests testSheets]' passed (233.675 seconds).
+Test Case '-[BasedUITests.BasedUITests testSheets]' passed (230.892 seconds).
 ** TEST EXECUTE SUCCEEDED **
