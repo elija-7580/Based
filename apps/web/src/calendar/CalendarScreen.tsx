@@ -265,6 +265,8 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const only = included.length === 1 ? included[0] : undefined;
   const toggle = (id: string) => {
     const key = derivedID("visible-calendar", id);
+    // Der Stand von jetzt, nicht der gezeichnete: Zwei Tipps am iPhone können vor dem nächsten Bild kommen.
+    const hidden = hiddenCalendarIDs.get();
     hiddenCalendarIDs.set(hidden.includes(key) ? hidden.filter((x) => x !== key) : [...hidden, key]);
   };
   // Kalender-Sets (BusyCal: Smart Filter): die Auswahl der Kalender unter einem Namen, umschalten mit Alt+1–9.
