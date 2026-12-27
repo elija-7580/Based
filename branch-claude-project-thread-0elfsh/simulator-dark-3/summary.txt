@@ -1,46 +1,38 @@
 ** TEST BUILD SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testLooks]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:259: error: -[BasedUITests.BasedUITests testLooks] : XCTAssertFalse failed - Home does not scroll with large text, the finger on the title
-Test Case '-[BasedUITests.BasedUITests testLooks]' failed (134.303 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 13:16:50.952.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 13:16:50.952.
-Test Suite 'Selected tests' failed at 2026-12-27 13:16:50.952.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testLooks]' passed (145.292 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTyping]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:533: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("Light|Heating|Costs||Rent and van|Keys|Boxes||") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 1
-Test Case '-[BasedUITests.BasedUITests testTyping]' failed (111.223 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 13:20:16.558.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 13:20:16.559.
-Test Suite 'Selected tests' failed at 2026-12-27 13:20:16.560.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:554: error: -[BasedUITests.BasedUITests testTyping] : XCTAssertEqual failed: ("Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|KeysB|oxes||") is not equal to ("Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|Keys|Boxes|Light|Heating|Costs|Rent and van|Keys|Boxes||") - Round 4
+Test Case '-[BasedUITests.BasedUITests testTyping]' failed (113.218 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 17:43:48.748.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 17:43:48.749.
+Test Suite 'Selected tests' failed at 2026-12-27 17:43:48.750.
 ** TEST EXECUTE FAILED **
 Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
-Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (229.625 seconds).
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (243.696 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testChat]' started.
-Test Case '-[BasedUITests.BasedUITests testChat]' passed (162.391 seconds).
+Test Case '-[BasedUITests.BasedUITests testChat]' passed (167.216 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testPeers]' started.
-Test Case '-[BasedUITests.BasedUITests testPeers]' passed (70.236 seconds).
+Test Case '-[BasedUITests.BasedUITests testPeers]' passed (51.223 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTable]' started.
-Test Case '-[BasedUITests.BasedUITests testTable]' passed (464.308 seconds).
+Test Case '-[BasedUITests.BasedUITests testTable]' passed (441.613 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testThings]' started.
-Test Case '-[BasedUITests.BasedUITests testThings]' passed (323.514 seconds).
+Test Case '-[BasedUITests.BasedUITests testThings]' passed (298.086 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (308.029 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (283.010 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testTalk]' started.
-Test Case '-[BasedUITests.BasedUITests testTalk]' passed (320.134 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (360.979 seconds).
 ** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testModels]' started.
-/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:2198: error: -[BasedUITests.BasedUITests testModels] : XCTAssertTrue failed - Back does not lead into the conversation
-Test Case '-[BasedUITests.BasedUITests testModels]' failed (161.632 seconds).
-Test Suite 'BasedUITests' failed at 2026-12-27 14:03:52.545.
-Test Suite 'BasedUITests.xctest' failed at 2026-12-27 14:03:52.546.
-Test Suite 'Selected tests' failed at 2026-12-27 14:03:52.547.
-** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (150.345 seconds).
+** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (122.951 seconds).
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (99.001 seconds).
 ** TEST EXECUTE SUCCEEDED **
