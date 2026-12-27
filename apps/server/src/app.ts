@@ -332,6 +332,7 @@ export function createApp(opts: AppOptions): App {
     guestWrote: ({ who, token }, blocks) => share.assets.beforePush(who, blocks.map((data) => ({ kind: "block", data })), [], (hash) => { const p = share.principal(token); return p !== undefined && share.canReadAsset(p, hash); }),
     ...(opts.collabDebounce !== undefined ? { debounce: opts.collabDebounce } : {}) });
   sync.beforePush = (records) => collab.settle(records);
+  sync.beforeReply = () => collab.flush();
   sync.isLive = (id, node) => collab.isLive(id, node);
   share.onAccessChange = () => { collab.recheck(true); };
 

@@ -237,6 +237,14 @@ export class Collab {
     if (blocks.length > 0) for (const s of this.sessions.values()) s.settle(blocks);
   }
 
+  /**
+   * Vor jeder Antwort mit Records: Was der Server über Yjs schon bestätigt hat, steht darin. Sonst hielte ein Gerät
+   * seinen eigenen, eben bestätigten Text für anderswo gelöscht (`TextSession.flush` schreibt ihn erst nach 120 ms).
+   */
+  flush() {
+    for (const s of this.sessions.values()) s.flushSafely();
+  }
+
   /** Hängt dieses Gerät (dessen, der gerade pusht) am Echtzeit-Dokument, in dem der Block steht? */
   isLive(blockID: string, node: string): boolean {
     for (const s of this.sessions.values()) if (s.isLive(blockID, node)) return true;
