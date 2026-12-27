@@ -20,6 +20,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -44,6 +45,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 
 /** Names of days. They are counted from 1970, as the workspace counts them: a day is no moment, no time zone may move it. */
 object Day {
@@ -99,12 +101,12 @@ fun MonthView(shell: Shell, model: Month, modifier: Modifier = Modifier, turn: (
     }
 }
 
-fun spokenCount(count: Int) = if (count == 0) ", no events" else if (count == 1) ", 1 event" else ", $count events"
+fun spokenCount(count: Int) = if (count == 0) ", nothing planned" else if (count == 1) ", 1 item" else ", $count items"
 
 @Composable
 fun DayNumber(text: String, chosen: Boolean, today: Boolean, weekend: Boolean) {
     Box(Modifier.size(38.dp).background(if (!chosen) Color.Transparent else if (today) palette.action else palette.text, CircleShape), Alignment.Center) {
-        Words(text, style = (if (chosen || today) Type.body.semi() else Type.body).digits(), color = if (chosen) (if (today) Color.White else palette.ground) else if (today) palette.accent else if (weekend) palette.quiet else palette.text)
+        Words(text, lines = 1, style = (if (chosen || today) Type.body.semi() else Type.body).digits(), color = if (chosen) (if (today) Color.White else palette.ground) else if (today) palette.accent else if (weekend) palette.quiet else palette.text)
     }
 }
 
@@ -114,7 +116,7 @@ fun DaySheet(shell: Shell, asked: Store.Dating) {
     val store = shell.store
     fun choose(day: String) {
         store.haptics.play(Haptics.Kind.Selection)
-        store.act(Part.list, "action", asked.row.id, asked.action.id, day)
+        store.act(Part.list, "action", asked.row.id, asked.action.id, day, seat = asked.seat)
         store.dating = null
     }
     Choose(asked.action.label, { store.dating = null }) {
@@ -125,11 +127,13 @@ fun DaySheet(shell: Shell, asked: Store.Dating) {
 /** Hands back "2026-12-25", or "" for no day. */
 @Composable
 fun DayChoice(shell: Shell, now: String?, none: Boolean = true, from: Int = Int.MIN_VALUE, choose: (String) -> Unit) {
-    val today = Day.now
+    // Moves on at midnight, for the days beside the names. A sheet may stay open past it, so what counts is the day of the tap.
+    val today by produceState(Day.now) { while (true) { delay(60_000L - System.currentTimeMillis() % 60_000); value = Day.now } }
+    val days = listOf<Triple<String, String, (Int) -> Int>>(Triple("Today", "star") { it }, Triple("Tomorrow", "sunrise") { it + 1 }, Triple("Next week", "calendar.badge.clock") { it + Day.toMonday(it) })
     Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 16.dp)) {
-        listOf(Triple("Today", "star", 0), Triple("Tomorrow", "sunrise", 1), Triple("Next week", "calendar.badge.clock", Day.toMonday(today))).filter { today + it.third >= from }.forEach { (label, symbol, by) ->
-            Row(Modifier.fillMaxWidth().height(48.dp).press { choose(Day.iso(today + by)) }.padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                SignView(symbol, color = palette.quiet); Words(label, Modifier.weight(1f)); Words(Day.short(today + by), style = Type.sub, color = palette.quiet)
+        days.filter { it.third(today) >= from }.forEach { (label, symbol, on) ->
+            Row(Modifier.fillMaxWidth().height(48.dp).press { choose(Day.iso(on(Day.now))) }.padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+                SignView(symbol, color = palette.quiet); Words(label, Modifier.weight(1f)); Words(Day.short(on(today)), style = Type.sub, color = palette.quiet)
             }
         }
         if (none && !now.isNullOrEmpty()) Row(Modifier.fillMaxWidth().height(48.dp).press { choose("") }.padding(horizontal = 12.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("xmark.circle", color = palette.quiet); Words("No date") }

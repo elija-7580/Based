@@ -88,7 +88,7 @@ internal fun TableView(shell: Shell, name: String, list: ListModel, entry: Strin
                             val row = rows[at]
                             Column(Modifier.animateItem()) {
                                 Row(Modifier.height(high)) {
-                                    Still(state, first) { TableName(store, row) { orders(store, list, rows, at, section.id) } }
+                                    Still(state, first) { TableName(store, row) { orders(store, list, rows, at, section.id) + others(store, list, section, row) } }
                                     rest.zip(row.cells.orEmpty()).forEach { (place, cell) -> key(place.first.id) { TableCell(store, row, place.first, cell, Modifier.width(place.second).fillMaxHeight()) } }
                                 }
                                 Line()
@@ -155,7 +155,7 @@ private fun TableCell(store: Store, row: RowModel, column: ColumnModel, cell: Ce
         return
     }
     val said = cell.on?.let { if (it) "On" else "Off" } ?: cell.text?.takeIf { it.isNotEmpty() } ?: cell.pills?.joinToString { it.label }?.takeIf { it.isNotEmpty() } ?: "Empty"
-    Box(modifier.press { store.tap(Part.list, row) }.semantics { contentDescription = column.label + ", " + said }.padding(horizontal = 12.dp), side(column)) {
+    Box(modifier.press { store.tap(Part.list, row) }.semantics { contentDescription = column.label + ", " + row.title; stateDescription = said }.padding(horizontal = 12.dp), side(column)) {
         val pills = cell.pills.orEmpty()
         when {
             cell.on != null -> SignView(if (cell.on) "checkmark" else "minus", size = 17.dp, color = palette.quiet)
