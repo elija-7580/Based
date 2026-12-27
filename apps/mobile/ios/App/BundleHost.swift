@@ -14,6 +14,11 @@ final class BundleHost {
     private var policy = ""
     /// Counts the starts, so one that was stopped while it was still reading doesn't come up.
     private var turn = 0
+    /// It has answered once. From then on only its socket can go, never what it serves.
+    private var alive = false
+    private var open = false
+    private var tries = 0
+    private var waiting: [(Bool) -> Void] = []
 
     /// Reads hundreds of files, and the first picture of the app must not wait for that. `ready` and `failed` come on the main queue.
     func start(ready: @escaping () -> Void, failed: @escaping () -> Void) {
@@ -66,11 +71,22 @@ final class BundleHost {
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: AppRoutes.port)!)
             let server = try NWListener(using: parameters)
-            server.stateUpdateHandler = { state in
-                switch state {
-                case .ready: DispatchQueue.main.async(execute: ready)
-                case .failed: DispatchQueue.main.async(execute: failed)
-                default: break
+            server.stateUpdateHandler = { [weak self, weak server] state in
+                DispatchQueue.main.async {
+                    guard let self, let server, self.listener === server else { return }
+                    switch state {
+                    case .ready:
+                        self.open = true
+                        self.tries = 0
+                        if !self.alive { self.alive = true; ready() }
+                        self.answer(true)
+                    case .failed, .cancelled:
+                        server.cancel()
+                        self.listener = nil
+                        self.open = false
+                        if self.alive { self.reopen() } else { failed() }
+                    default: break
+                    }
                 }
             }
             server.newConnectionHandler = { [weak self] connection in
@@ -81,16 +97,55 @@ final class BundleHost {
             }
             listener = server
             server.start(queue: queue)
-        } catch { failed() }
+        } catch {
+            if alive { reopen() } else { failed() }
+        }
     }
+
+    /// iOS takes the socket of an app that slept for long. What the workspace holds stays, only the door opens anew.
+    private func reopen() {
+        guard alive, listener == nil else { return }
+        tries += 1
+        // Until the app comes to the front again, or the workspace asks for something.
+        guard tries <= 10 else { answer(false); return }
+        let mine = turn
+        DispatchQueue.main.asyncAfter(deadline: .now() + (tries == 1 ? 0 : 0.3)) { [weak self] in
+            guard let self, self.turn == mine, self.alive, self.listener == nil else { return }
+            self.listen(ready: {}, failed: {})
+        }
+    }
+
+    private func answer(_ opened: Bool) {
+        let all = waiting
+        waiting = []
+        all.forEach { $0(opened) }
+    }
+
+    /// Says when the workspace can be reached, and opens it again if need be. On the main queue.
+    func whenOpen(_ then: @escaping (Bool) -> Void) {
+        guard alive, !open else { then(open); return }
+        waiting.append(then)
+        tries = 0
+        reopen()
+    }
+
+    #if !os(iOS)
+    /// For the test: what iOS does to an app that slept.
+    func loseSocket() { listener?.cancel() }
+    #endif
 
     func stop() {
         turn += 1
-        listener?.cancel()
+        alive = false
+        open = false
+        tries = 0
+        let old = listener
         listener = nil
+        old?.cancel()
+        answer(false)
     }
 
-    deinit { stop() }
+    deinit { listener?.cancel() }
 
     private func readRequest(_ connection: NWConnection, data: Data) {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 8192) { [weak self] bytes, _, ended, error in

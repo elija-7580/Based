@@ -62,9 +62,12 @@ export function newUnseen(known: Set<string> | undefined, list: readonly Rec<Not
 /** Text des Hinweises: „Main agent finished“ / „Draft the launch plan“. */
 export const alertText = (n: NotificationData): { title: string; body: string } => ({ title: n.title, body: [n.subject, n.body].filter(Boolean).join(" · ") });
 
+/** Im Hintergrund heißt wie in Mail: verdeckt, oder ein anderes Programm hat den Fokus. */
+const inBackground = () => { const doc = globalThis.document; return !doc || doc.hidden || !doc.hasFocus(); };
+
 /** Hinweis zeigen, wenn eingeschaltet, erlaubt und Based im Hintergrund ist. Höchstens drei auf einmal. */
 export function showDesktopAlerts(fresh: readonly Rec<NotificationData>[], onOpen: () => void) {
-  if (!enabled || !fresh.length || typeof Notification === "undefined" || Notification.permission !== "granted" || !globalThis.document?.hidden) return;
+  if (!enabled || !fresh.length || typeof Notification === "undefined" || Notification.permission !== "granted" || !inBackground()) return;
   for (const n of fresh.slice(0, 3)) {
     const t = alertText(n.data);
     try {

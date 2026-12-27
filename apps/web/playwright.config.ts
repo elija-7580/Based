@@ -1,7 +1,11 @@
 import { defineConfig, devices } from "@playwright/test";
+import { otherTheme } from "./e2e/theme-split";
 
 // Port über BASED_E2E_PORT einstellbar (parallele Arbeitsordner auf derselben Maschine).
 const port = Number(process.env.BASED_E2E_PORT ?? 4173);
+
+// BASED_THEME_SPLIT=1 (Pull Requests in der CI): gleiche Abläufe hell nur in Chromium, dunkel nur in WebKit, siehe e2e/theme-split.ts.
+const split = process.env.BASED_THEME_SPLIT === "1";
 
 // ADR 0011: Der Editor muss auf WebKit (iOS, Mac, Linux) und Chromium (Android, Windows) laufen.
 export default defineConfig({
@@ -14,8 +18,8 @@ export default defineConfig({
     baseURL: `http://localhost:${port}`,
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
-    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, ...(split ? { grepInvert: otherTheme("chromium") } : {}) },
+    { name: "webkit", use: { ...devices["Desktop Safari"] }, ...(split ? { grepInvert: otherTheme("webkit") } : {}) },
   ],
   webServer: {
     // BASED_E2E_DIST=1: dist/ liegt schon fertig da (die CI baut einmal je Lauf und reicht den Build an alle Browser-Jobs).

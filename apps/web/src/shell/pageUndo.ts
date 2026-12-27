@@ -51,6 +51,9 @@ let steps: readonly PageStep[] = [];
 let undone: readonly PageStep[] = [];
 let seq = 0;
 const listeners = new Set<() => void>();
+const failListeners = new Set<() => void>();
+/** Ein „Undo“ im Hinweis eines Bereichs ging nicht: PageUndo sagt es (der Bereich selbst erfährt es nicht). */
+export const onUndoFailed = (l: () => void): (() => void) => { failListeners.add(l); return () => { failListeners.delete(l); }; };
 const set = (next: readonly PageStep[]) => { steps = next; listeners.forEach((l) => l()); };
 const dialogOpen = () => typeof document !== "undefined" && document.querySelector("dialog[open]") !== null;
 const push = (s: Omit<PageStep, "seq" | "at" | "inDialog">) => set([...steps, { ...s, inDialog: dialogOpen(), at: Date.now(), seq: ++seq }].slice(-MAX_STEPS));
@@ -102,7 +105,7 @@ export function offerUndo(text: string | undefined, undo: () => Promise<unknown>
     const step = steps.find((s) => s.seq === mine);
     if (!step) return;
     set(steps.filter((s) => s.seq !== mine));
-    const job = undo().then(() => tookBack(step), () => { putBack(step); });
+    const job = undo().then(() => tookBack(step), () => { putBack(step); failListeners.forEach((l) => l()); });
     // Ein ⇧⌘Z gleich danach wartet, bis der Schritt zurückgenommen ist.
     void inLine(() => job);
     await job;

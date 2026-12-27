@@ -24,3 +24,14 @@ it("never acknowledges a capture or appointment to an outdated leader tab", asyn
   await expect(client.agents({ op: "calendarImport", fields: [] })).resolves.toBe(0);
   client.dispose();
 });
+
+it("C18-7: jede Änderung zählt, bis der Worker sie hat; Lesen nicht", () => {
+  const client = new StoreClient({ addEventListener: () => {}, removeEventListener: () => {}, postMessage: () => {} });
+  const counts = (run: () => unknown) => { const before = client.unsavedWrites; void run(); return client.unsavedWrites - before; };
+  const ask = (req: unknown) => counts(() => (client as unknown as { request(r: unknown): Promise<unknown> }).request(req));
+  for (const req of [{ type: "completeDue", rowID: "r" }, { type: "completeTodo", blockID: "b" }, { type: "todoToTask", blockID: "b" }, { type: "history", action: { op: "restore", pageID: "p", versionID: 1 } },
+    { type: "agents", action: { op: "taskComment", rowID: "r", body: "Hi" } }, { type: "agents", action: { op: "createTask", input: "x" } }, { type: "agents", action: { op: "pageDiscussion", pageID: "p", message: { body: "Hi" } } },
+    { type: "drive", action: { op: "rename", id: "f", name: "n" } }, { type: "chat", action: { op: "rename", id: "c", title: "t" } }, { type: "brain", action: { op: "saveStyle", body: "b" } }]) expect(ask(req), JSON.stringify(req)).toBe(1);
+  for (const req of [{ type: "history", action: { op: "list", pageID: "p" } }, { type: "agents", action: { op: "snapshot" } }, { type: "agents", action: { op: "inboxSync" } }, { type: "agents", action: { op: "pageDiscussion", pageID: "p" } },
+    { type: "drive", action: { op: "snapshot" } }, { type: "chat", action: { op: "load", id: "c" } }, { type: "brain", action: { op: "memories" } }, { type: "openPage", pageID: "p" }]) expect(ask(req), JSON.stringify(req)).toBe(0);
+});

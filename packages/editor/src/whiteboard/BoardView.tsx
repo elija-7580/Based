@@ -4,9 +4,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import { registerContextItems } from "@based/ui/native";
 import { BasedButton, BasedIconButton } from "@based/ui/astryx";
-import { boardPagesWithoutCard, continueList, insertBoardPageCards, isShape, screenToWorld, zoomLabel, type Camera, type WBShape, type WorkspaceStore } from "@based/core";
+import { boardPagesWithoutCard, continueList, insertBoardPageCards, isShape, screenToWorld, zoomLabel, type Camera, type Point, type WBShape, type WorkspaceStore } from "@based/core";
 import { BlockIcon, type BlockIconName } from "../blocks/icons.js";
-import { BOARD_TOOLS, BoardController, FILL_COLORS, isEditTool, minimapTransform, PEN_COLORS, SNAP_HOLD_MS, STROKE_COLORS, type BoardTool, type ColorRow } from "./controller.js";
+import { BOARD_TOOLS, BoardController, FILL_COLORS, isEditTool, minimapTransform, PEN_COLORS, SNAP_HOLD_MS, STROKE_COLORS, type BoardFile, type BoardTool, type ColorRow } from "./controller.js";
 import { BoardImageCache } from "./images.js";
 import { BoardPdfCache } from "./pdf.js";
 import { BoardTextCache } from "./texts.js";
@@ -35,6 +35,10 @@ export interface BoardViewProps {
   pickPage?: () => Promise<string | undefined>;
   /** Eine Seite als ganze, bearbeitbare Seite auf dem Board zeigen (Editor der App). `editable`: die Karte ist gewählt. */
   renderPage?: (pageID: string, editable: boolean) => ReactNode;
+  /** Die Replik der Seite offen halten, solange eine Datei unterwegs ist (wie im Editor). */
+  keepOpen?: () => () => void;
+  /** Meldung, wenn das Board schon nicht mehr zu sehen ist. */
+  notify?: (text: string) => void;
   /** Board mitten in einer Seite (Elija 18.11.): gesperrter Ausschnitt und Zugriff auf die Kamera zum Sperren. */
   embed?: BoardEmbed | undefined;
 }
@@ -52,6 +56,9 @@ interface FileHost {
   upload: ((file: File) => Promise<string>) | undefined; resolve: ((url: string, wanted?: () => boolean) => Promise<string>) | undefined; titles?: ReadonlyMap<string, string> | undefined;
   pickPage?: (() => Promise<string | undefined>) | undefined; renderPage?: ((pageID: string, editable: boolean) => ReactNode) | undefined;
   openPage?: ((pageID: string) => void) | undefined;
+  keepOpen?: (() => () => void) | undefined; notify?: ((text: string) => void) | undefined;
+  /** Dateien auf ein Board legen, das gerade nicht mehr offen ist. */
+  late?: (files: BoardFile[], at: Point) => void | Promise<void>;
 }
 
 /** Höchstens so viel HTML wird für die Vorschau gelesen, und so viele eingebettete Vorschauen laufen gleichzeitig. */
@@ -178,14 +185,18 @@ const modKey = (key: string) => (isApple() ? `⌘${key}` : `Ctrl+${key}`);
 /** Safari meldet Pinch als eigene Gesten-Ereignisse (kein Strg+Rad). */
 interface GestureEvent extends UIEvent { scale: number; clientX: number; clientY: number }
 
-export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, embed }: BoardViewProps) {
+export function BoardView({ store, pageID, readOnly, uploadFile, resolveFileUrl, onOpenPage, pageTitles, pickPage, renderPage, keepOpen, notify, embed }: BoardViewProps) {
   const embedCamera = useRef(embed?.camera);
   embedCamera.current = embed?.camera;
   const openPage = useRef(onOpenPage);
   openPage.current = onOpenPage;
   const [ctl, setCtl] = useState<BoardController>();
+  const late = (files: BoardFile[], at: Point) => {
+    const session = new BoardSession(store, pageID), controller = new BoardController(session);
+    try { controller.addFiles(files, at); } finally { controller.destroy(); session.destroy(); }
+  };
   const host = useRef<FileHost>({ upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage });
-  host.current = { upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage, openPage: onOpenPage };
+  host.current = { upload: uploadFile, resolve: resolveFileUrl, titles: pageTitles, pickPage, renderPage, openPage: onOpenPage, keepOpen, notify, late };
   useEffect(() => {
     const session = new BoardSession(store, pageID);
     const controller = new BoardController(session, {
@@ -244,15 +255,34 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
   // Gleichbleibende Funktion für die eingebetteten Vorschauen (die App reicht bei jedem Zeichnen eine neue herein).
   const resolveFile = useRef((url: string) => host.current.resolve?.(url, () => !!root.current?.isConnected) ?? Promise.reject(new Error("no file store"))).current;
   const [busyFiles, setBusyFiles] = useState(0);
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const [notice, setNotice] = useState<string>();
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(undefined), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
+  /** Ist das Board schon zu, sagt es die App. */
+  const notify = (text: string) => { if (alive.current) setNotice(text); else host.current.notify?.(text); };
   /** Dateien in den Speicher legen und als Objekte ablegen (`at`: Stelle auf der Fläche in CSS-px, sonst Mitte). */
   const addFiles = async (list: readonly File[], at?: { x: number; y: number }) => {
     const upload = host.current.upload;
     if (!upload || ctl.readOnly || list.length === 0) return;
     setBusyFiles((n) => n + list.length);
+    // Die Stelle gilt so, wie das Board beim Ablegen stand: bis die Datei da ist, kann man es verschoben haben.
+    const place = at ? screenToWorld(ctl.camera, at) : undefined;
+    const middle = screenToWorld(ctl.camera, { x: ctl.viewport.w / 2, y: ctl.viewport.h / 2 });
+    const release = host.current.keepOpen?.();
+    const failed: string[] = [];
     try {
-      const done = await readBoardFiles(list, upload);
-      ctl.addFiles(done, at ? screenToWorld(ctl.camera, at) : undefined);
+      const done = await readBoardFiles(list, upload, failed);
+      if (alive.current) ctl.addFiles(done, place);
+      // Inzwischen eine andere Seite offen: die Dateien kommen trotzdem auf dieses Board.
+      else await host.current.late?.(done, place ?? middle);
+      if (failed.length) notify(failed.length === 1 ? `“${failed[0]}” couldn’t be added. Try again.` : `${failed.length} files couldn’t be added: ${failed.join(", ")}. Try again.`);
     } finally {
+      release?.();
       setBusyFiles((n) => n - list.length);
     }
   };
@@ -267,7 +297,12 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
   const visibleEmbeds = (): WBShape[] => {
     if (embedCount.current.version !== session.version) embedCount.current = { version: session.version, any: session.objects.some(isEmbed) };
     if (!embedCount.current.any || ctl.viewport.w <= 0) return [];
-    return ctl.scene().objects.filter((o): o is WBShape => isShape(o) && isEmbed(o) && o.w * ctl.camera.zoom >= 180).slice(-EMBEDS_MAX);
+    const all = ctl.scene().objects.filter((o): o is WBShape => isShape(o) && isEmbed(o) && o.w * ctl.camera.zoom >= 180);
+    if (all.length <= EMBEDS_MAX) return all;
+    // Die gewählte Karte ist immer dabei, sonst käme man an die fünfte nie heran.
+    const first = all.filter((o) => ctl.selection.has(o.id)), rest = all.filter((o) => !ctl.selection.has(o.id));
+    const keep = new Set([...first, ...rest.reverse()].slice(0, EMBEDS_MAX));
+    return all.filter((o) => keep.has(o));
   };
   const embedKey = () => {
     const list = visibleEmbeds();
@@ -735,7 +770,8 @@ function BoardSurface({ ctl, host, pageID, titles }: { ctl: BoardController; hos
           ) : null}
         </div>
       ) : null}
-      {hint ? <div className="wb-hint" aria-hidden="true" data-testid="board-hint">{hint}</div> : null}
+      {notice ? <div className="wb-hint" role="alert" data-testid="board-notice">{notice}</div> : null}
+      {hint && !notice ? <div className="wb-hint" aria-hidden="true" data-testid="board-hint">{hint}</div> : null}
       {selBar ? (
         <div className="wb-pill wb-selbar" role="toolbar" aria-label="Selection colour" data-testid="board-selbar" style={{ left: selBar.x, top: selBar.y }}>
           {selBar.rows.flatMap((row, ri) => [

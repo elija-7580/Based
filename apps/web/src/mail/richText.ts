@@ -87,6 +87,16 @@ export function sanitizeRich(html: string): string {
   return box.innerHTML;
 }
 
+/**
+ * Eigener Teil und Zitat eines Entwurfs. Mit Formatierung steht das Zitat fest (`quoted`), seit sie eingeschaltet ist:
+ * Wer danach selbst eine weitergeleitete Nachricht einfügt, hat damit nichts zitiert.
+ */
+export function draftParts(d: { text: string; html?: string | undefined; quoted?: string | undefined }): { text: string; quoted: string } {
+  if (d.html === undefined || d.quoted === undefined) return splitDraftText(d.text);
+  const end = d.quoted && "\n\n" + d.quoted;
+  return end && !d.text.endsWith(end) ? splitDraftText(d.text) : { text: d.text.slice(0, d.text.length - end.length), quoted: d.quoted };
+}
+
 /** Trägt das HTML überhaupt Formatierung (sonst reicht der Text)? */
 export function hasFormatting(html: string): boolean {
   const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");

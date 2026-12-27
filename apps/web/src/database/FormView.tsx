@@ -153,7 +153,7 @@ export function FormView(p: FormRenderProps) {
         <BasedSwitcher label="Form mode" value={shown} onChange={(v) => setMode(v === "fill" ? "fill" : "edit")}
           items={[{ id: "edit", label: "Edit form" }, { id: "fill", label: "Fill out" }]} />
       )}
-      {shown === "edit" ? <Editor p={p} /> : <Filler p={p} />}
+      {shown === "edit" ? <Editor p={p} /> : <Filler key={p.view.id} p={p} />}
     </div>
     </div>
   );

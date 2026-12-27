@@ -11,7 +11,7 @@ const projectFolder = "/Users/example/Based Projects";
 const state = { agents: [{ id: "codex", name: "Codex" }], sessions: [], events: [], items: [], inbox: [] };
 const fetch = vi.fn<(url: string) => Promise<Response>>();
 const model = {
-  client: { opts: { ...connection, fetch } }, start: async () => {}, create: vi.fn(),
+  client: { opts: { ...connection, fetch } }, watch: () => () => undefined, create: vi.fn(),
   getState: () => state, subscribe: () => () => {},
 };
 vi.mock("./connection.js", () => ({

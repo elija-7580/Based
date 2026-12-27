@@ -92,9 +92,9 @@ export const PROPERTY_TYPE_LABELS: Record<string, string> = {
   relation: "Relation", rollup: "Rollup", createdTime: "Created time", createdBy: "Created by", lastEditedTime: "Last edited time",
   lastEditedBy: "Last edited by", button: "Button", uniqueID: "ID", place: "Place", verification: "Verification",
 };
-/** Typen, die man im Menü „Property hinzufügen“ / „Typ ändern“ anbietet (Reihenfolge wie Notion). */
+/** Typen, die man im Menü „Property hinzufügen“ / „Typ ändern“ anbietet (Reihenfolge wie Notion). „Button“ fehlt, bis ein Knopf etwas tut. */
 export const ADDABLE_PROPERTY_TYPES = ["text", "number", "select", "multiSelect", "status", "date", "person", "files", "checkbox", "url", "email",
-  "phone", "formula", "relation", "rollup", "createdTime", "createdBy", "lastEditedTime", "lastEditedBy", "button", "uniqueID", "place"];
+  "phone", "formula", "relation", "rollup", "createdTime", "createdBy", "lastEditedTime", "lastEditedBy", "uniqueID", "place"];
 /** Vom System berechnet oder gesetzt: nicht in der Zelle bearbeitbar. */
 export const READ_ONLY_TYPES = new Set(["formula", "rollup", "createdTime", "createdBy", "lastEditedTime", "lastEditedBy", "uniqueID", "button", "verification"]);
 

@@ -5,6 +5,8 @@
 # Vorher `pnpm --filter @based/web build`. Nur einzelne Tests: BASED_TESTS="testChat testMail".
 # Nur hell oder dunkel: BASED_LOOKS=dark. Auf mehrere Rechner verteilt: BASED_PART=1/2 nimmt jeden zweiten Test ab dem ersten.
 set -eu
+# Ein roter Test bleibt rot, auch wenn `tee` seine Ausgabe mitschreibt.
+set -o pipefail
 cd "$(dirname "$0")"
 photos=${BASED_PHOTOS:-$PWD/.build/photos}
 bundle=$(sed -n "s/^ *BASED_BUNDLE_ID: *//p" project.yml)
@@ -55,14 +57,17 @@ xcrun simctl terminate "$device" "$bundle" 2>/dev/null || true
 tests=$(printf '%s\n' ${BASED_TESTS:-$(sed -n 's/^ *func \(test[A-Za-z]*\)().*/\1/p' UITests/BasedUITests.swift)} \
   | awk -v part="${BASED_PART:-1/1}" 'BEGIN { split(part, p, "/") } (NR - 1) % p[2] == p[1] - 1')
 status=0
+steps=${TMPDIR:-/tmp}/based-ui-steps.txt
 for look in ${BASED_LOOKS:-light dark}; do
   xcrun simctl ui "$device" appearance "$look"
   # Jeder Test beginnt mit einer frischen App: Was der vorige geöffnet, abgehakt oder gefragt hat, ließ sonst den nächsten scheitern.
   for test in $tests; do
     xcrun simctl uninstall "$device" "$bundle" 2>/dev/null || true
-    TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building "-only-testing:BasedUITests/BasedUITests/$test" || {
+    TEST_RUNNER_BASED_LOOK=$look TEST_RUNNER_BASED_PHOTOS=$photos run test-without-building "-only-testing:BasedUITests/BasedUITests/$test" 2>&1 | tee "$steps" || {
       echo "FAILED: $test ($look)" >&2
       status=1
+      # Jeder Griff des Tests mit seiner Zeit, sonst sieht man nicht, wann der verlorene Tipp kam.
+      grep -E "^ *t = |error:" "$steps" | cut -c1-220 | head -n 1500 > "$photos/$look-STEPS-$test.txt" || true
       # Stürzte sie ab, steht hier, womit („Terminating app“, „Fatal error“). Mit dem Simulator verschwindet das.
       xcrun simctl spawn "$device" log show --style compact --last 8m --predicate 'process == "Based" AND (messageType == fault OR eventMessage CONTAINS "Terminating app" OR eventMessage CONTAINS "Fatal error")' 2>/dev/null | tail -n 80 | cut -c1-3000 > "$photos/$look-FAULTS-$test.txt" || true
     }

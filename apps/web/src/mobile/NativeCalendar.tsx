@@ -5,7 +5,7 @@
 // was sich ziehen lässt und was ein Tipp bewirkt, entscheidet weiter calendar/CalendarScreen.tsx.
 import type { CalendarEvent } from "@based/brain/calendar";
 import type { DatedSource } from "@based/brain/home";
-import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { openExternal } from "../desktop.js";
 import { dueDate, type DayTask } from "../calendar/dayTasks.js";
 import { meetingLink } from "../calendar/eventTime.js";
@@ -77,6 +77,10 @@ export function NativeCalendar(p: NativeCalendarProps) {
   const wantedDays = useSyncExternalStore(calendarDays.subscribe, calendarDays.get), columns = nativeColumns(wantedDays);
   const work = useSyncExternalStore(calendarWorkHours.subscribe, calendarWorkHours.get);
   const zoom = useSyncExternalStore(calendarZoom.subscribe, calendarZoom.get);
+  // iOS kann Tag und Ansicht nacheinander wechseln, bevor hier neu gezeichnet ist: Es gilt, was zuletzt verlangt war.
+  const wanted = useRef({ day, view: p.view });
+  useLayoutEffect(() => { wanted.current = { day, view: p.view }; }, [day, p.view]);
+  const go = (next: { day?: number; view?: View }) => { wanted.current = { ...wanted.current, ...next }; p.go(wanted.current.day, wanted.current.view); };
 
   const eventRow = (e: CalendarEvent, d: number, spot?: NativeRow["spot"]) => {
     const id = dayNumber(d) + ":" + eventKey(e), end = nextDay(d), meeting = meetingLink(e.url, e.location, e.notes), clash = p.conflicts.has(eventKey(e));
@@ -133,9 +137,9 @@ export function NativeCalendar(p: NativeCalendarProps) {
   useLayoutEffect(() => { if (model) kept.last = model; });
   const on = {
     ...rows.on, search: p.onSearch, note: p.onNote, clear: () => { if (listed && !p.searching && !p.empty) p.onMore(); else p.onClear(); }, more: p.onMore, refresh: p.onRefresh,
-    view: (id: string) => p.go(day, id as View), day: (n: number) => p.go(dayStart(n), p.view),
+    view: (id: string) => go({ view: id as View }), day: (n: number) => go({ day: dayStart(n) }),
     // Ein anderer Monat: Heute, wenn es darin liegt, sonst sein erster Tag.
-    month: (n: number) => { const at = new Date(dayStart(n)), same = (ms: number) => { const d = new Date(ms); return d.getMonth() === at.getMonth() && d.getFullYear() === at.getFullYear(); }; if (!same(day)) p.go(same(today) ? today : new Date(at.getFullYear(), at.getMonth(), 1).getTime(), p.view); },
+    month: (n: number) => { const at = new Date(dayStart(n)), same = (ms: number) => { const d = new Date(ms); return d.getMonth() === at.getMonth() && d.getFullYear() === at.getFullYear(); }; if (!same(wanted.current.day)) go({ day: same(today) ? today : new Date(at.getFullYear(), at.getMonth(), 1).getTime() }); },
     create: (n: number, minute: number) => { const start = atMinutes(dayStart(n), minute); p.onCreate({ defaultStart: start, defaultEnd: start + 3_600_000 }); },
     move: (id: string, n: number, minute: number) => { const e = byID.get(id); if (e) p.onMove(e, movedStart(e, parseInt(id, 10), n, minute)); },
     tool: (id: string, value?: string) => {

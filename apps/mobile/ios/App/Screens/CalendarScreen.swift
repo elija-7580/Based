@@ -13,12 +13,15 @@ struct CalendarModel: Decodable, Equatable {
     }
     enum Layout: String, Decodable { case day, days, month, list }
     let title: String; let layout: Layout; let views: [ChoiceModel]; let tools: [ChoiceModel]
+    /// Days that are loaded: the first, and the one after the last. Outside of them nothing there does not mean free.
+    let range: [Int]?
     let day: Int; let today: Int; let weekStart: Int; let columns: Int; let zoom: Double; let work: [Int]?; let open: Int
     /// Only days that hold something.
     let days: [Day]; let marks: [String: Int]
     let searching: Bool?; let more: Bool?; let create: Bool?; let note: ListModel.Note?; let empty: EmptyModel?
 
     func on(_ day: Int) -> Day? { days.first { $0.day == day } }
+    func knows(_ day: Int) -> Bool { range.map { $0.count == 2 && day >= $0[0] && day < $0[1] } ?? true }
     /// 0 is Sunday; the first of January 1970 was a Thursday.
     static func weekday(_ day: Int) -> Int { ((day + 4) % 7 + 7) % 7 }
     func week(of day: Int) -> Int { day - (Self.weekday(day) - weekStart + 7) % 7 }
@@ -27,6 +30,7 @@ struct CalendarModel: Decodable, Equatable {
 /// A day or several beside each other, a month, a list. A tap opens an event as a sheet, a held one can be dragged, and
 /// holding a free place begins a new one there.
 struct CalendarScreen: View {
+    @Environment(\.dynamicTypeSize) private var type
     let store: ScreenStore
     @State private var searches = false
     @State private var typed = ""
@@ -60,9 +64,9 @@ struct CalendarScreen: View {
         }
         .background(Palette.ground.ignoresSafeArea())
         // Coming back, the workspace shows everything again: the field must not claim otherwise. Emptied by hand it stays,
-        // and the answer to that may arrive while the next word is already begun.
+        // and the answer to that may arrive while the next word is already begun. Whoever is still typing keeps the field.
         .onChange(of: store.calendar, initial: true) { _, new in if let new { last = new } }
-        .task(id: "\(store.calendar == nil) \(store.calendar?.searching == true) \(typed.isEmpty)") {
+        .task(id: "\(store.calendar == nil) \(store.calendar?.searching == true) \(typed)") {
             guard searches, !typed.isEmpty, let now = store.calendar, now.searching != true else { return }
             try? await Task.sleep(for: .seconds(1))
             if !Task.isCancelled { searches = false }
@@ -72,15 +76,26 @@ struct CalendarScreen: View {
 
     // MARK: Head
 
-    private func controls(_ model: CalendarModel) -> some View {
+    @ViewBuilder private func controls(_ model: CalendarModel) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            head(model)
+            if type.isAccessibilitySize { today(model) }
+        }
+    }
+
+    private func head(_ model: CalendarModel) -> some View {
         ScreenControls(store: store, part: .calendar, name: model.searching == true ? "Results" : model.title, views: model.views, tools: model.tools, find: "Search events", searches: searches) {
             searches.toggle()
             if !searches { store.act(.calendar, "search", "") }
-        } extra: {
-            if model.day != model.today, model.searching != true {
-                Button { Haptics.shared.play(.selection); store.act(.calendar, "day", model.today) } label: { Text("Today").modifier(PillLook()) }
-                    .accessibilityIdentifier("calendar-today")
-            }
+        } extra: { if !type.isAccessibilitySize { today(model) } }
+    }
+
+    /// With very large text it stands on a line of its own, or the month beside it would be cut off.
+    @ViewBuilder private func today(_ model: CalendarModel) -> some View {
+        if model.day != model.today, model.searching != true {
+            Button { Haptics.shared.play(.selection); store.act(.calendar, "day", model.today) } label: { Text("Today").modifier(PillLook()) }
+                .buttonStyle(.borderless).tint(.primary)
+                .accessibilityIdentifier("calendar-today")
         }
     }
 
@@ -144,7 +159,7 @@ struct CalendarScreen: View {
         }
         let day = model.on(model.day)
         Section {
-            if let day { entries(day) } else { Text("No events").foregroundStyle(Palette.quiet).listRowBackground(Palette.card) }
+            if let day { entries(day) } else { Text(model.knows(model.day) ? "No events" : "Loading…").foregroundStyle(Palette.quiet).listRowBackground(Palette.card) }
         } header: { header(day?.label ?? DayName.long(model.day, today: model.today), today: model.day == model.today) }
     }
 
@@ -220,7 +235,7 @@ private struct WeekStrip: View {
         }
         .buttonStyle(PressStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(DayName.spoken(day)).accessibilityValue(count == 0 ? "Nothing planned" : count == 1 ? "1 item" : "\(count) items")
+        .accessibilityLabel(DayName.spoken(day)).accessibilityValue(count == 0 ? (model.knows(day) ? "Nothing planned" : "Not loaded yet") : count == 1 ? "1 item" : "\(count) items")
         .accessibilityAddTraits(chosen ? AccessibilityTraits([.isButton, .isSelected]) : .isButton)
     }
 }

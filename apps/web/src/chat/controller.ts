@@ -215,6 +215,8 @@ const COMPACT_CHARS = 60_000;
 
 /** So lange darf die Vorschau einer Freigabe laden, bevor sie als nicht verfügbar gilt (ms). */
 const PREVIEW_MS = 5000;
+/** So lange darf ein Nebenaufruf (Titel, Memory-Vorschläge) dauern. */
+const COMPLETE_MS = 60_000;
 let approvalCount = 0;
 
 /** BSD-245: Regeln (global, Pfade) für Werkzeugaufrufe im Chat; je Turn neu geholt. */
@@ -822,6 +824,7 @@ export class ChatController {
   }
 
   stop() {
+    this.slot.side?.abort();
     this.queue.stopCurrent();
   }
 
@@ -1073,7 +1076,7 @@ export class ChatController {
   }
 
   /** Ein einzelner Modellaufruf ohne Werkzeuge (Memory-Vorschläge). Ohne Modell: Fehler. */
-  private async complete(system: string, prompt: string, choice: ModelChoice | undefined, prep?: TurnPrep): Promise<string> {
+  private async complete(system: string, prompt: string, choice: ModelChoice | undefined, prep?: TurnPrep, stopped?: AbortSignal): Promise<string> {
     const cfg = this.o.config;
     if (!cfg || !choice) throw new Error(this.modelHint());
     if (cfg.needsApproval()) throw new Error("Review the server API before sending.");
@@ -1081,8 +1084,22 @@ export class ChatController {
     if (viaSession(choice.kind)) throw new Error("Memory suggestions need an API model.");
     let provider = await cfg.provider(choice, { fetch: this.o.fetch, ownMask: !!prep?.wrapProvider });
     if (prep?.wrapProvider) provider = prep.wrapProvider(provider);
-    const r = await provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 1024 });
-    return r.message.content;
+    // Der Chat bleibt belegt, bis dieser Aufruf fertig ist: „Stop“ und ein Zeitlimit beenden ihn, auch wenn der Anbieter hängt.
+    const ctl = new AbortController(), end = () => ctl.abort();
+    const timer = setTimeout(end, COMPLETE_MS);
+    stopped?.addEventListener("abort", end, { once: true });
+    if (stopped?.aborted) end();
+    try {
+      return await new Promise<string>((done, fail) => {
+        const ended = () => fail(new Error("The request was stopped."));
+        if (ctl.signal.aborted) return ended();
+        ctl.signal.addEventListener("abort", ended, { once: true });
+        provider.stream([{ role: "system", content: system }, { role: "user", content: prompt }], { model: choice.model, tools: [], maxTokens: 1024, signal: ctl.signal }).then((r) => done(r.message.content), fail);
+      });
+    } finally {
+      clearTimeout(timer);
+      stopped?.removeEventListener("abort", end);
+    }
   }
 
   /** Keep only the selected turn. The other models never enter the transcript. `redaction`: what the models saw as placeholders, so follow-ups hide it too. */
@@ -1472,7 +1489,7 @@ export class ChatController {
     if (slot.unsaved || slot.gone) return;
     if (engine && !signal.aborted && !prior.some((e) => e.type === "userMessage")) void this.nameChat(id, text, turn, choice, prep).catch(() => undefined);
     if (engine && !signal.aborted && this.hooks.after) {
-      const more = await this.hooks.after(turn, { chatID: id, complete: (sys, p) => this.complete(sys, p, choice, prep) }).catch(() => undefined);
+      const more = await this.hooks.after(turn, { chatID: id, complete: (sys, p) => this.complete(sys, p, choice, prep, signal) }).catch(() => undefined);
       if (more?.length && live()) await this.appendEvents(more, slot).catch(() => undefined);
     }
   }

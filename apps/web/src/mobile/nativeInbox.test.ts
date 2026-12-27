@@ -91,3 +91,16 @@ it("asks for one pairing link at a time, so an older answer never replaces a new
     expect(answers).toHaveLength(2);
   } finally { stop(); }
 });
+
+it("wer nicht mehr zuhört, meldet den nicht ab, der jetzt zuhört (R7-013)", async () => {
+  let link: string | undefined;
+  vi.stubGlobal("webkit", { messageHandlers: { basedCapture: { postMessage: async () => { const is = link; link = undefined; return is; } } } });
+  const first = vi.fn(), second = vi.fn(), offFirst = subscribeNativePairing(first), offSecond = subscribeNativePairing(second);
+  offFirst();
+  await Promise.resolve();
+  link = "based://pair?url=https%3A%2F%2Fexample.com&token=bdp_code";
+  window.dispatchEvent(new Event("based:pair"));
+  await vi.waitFor(() => expect(second).toHaveBeenCalledOnce());
+  expect(first).not.toHaveBeenCalled();
+  offSecond();
+});

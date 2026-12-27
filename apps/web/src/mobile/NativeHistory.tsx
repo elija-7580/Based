@@ -4,19 +4,27 @@
 // Versionsverlauf einer Seite in der iPhone-App: erst die Versionen nach Tagen, ein Tipp zeigt, was damals dastand, und
 // oben rechts steht „Restore“. Am Rechner liegen beide nebeneinander (components/VersionHistory.tsx), dafür ist ein
 // Telefon zu schmal. Laden, Vergleichen und Wiederherstellen sind dieselben.
-import { useMemo, useState } from "react";
-import { MarkdownExporter, plainText, type Block, type HistoryVersion, type WorkspaceStore } from "@based/core";
+import { useEffect, useMemo, useReducer, useState } from "react";
+import { blocksToMarkdown, plainText, type Block, type HistoryVersion, type WorkspaceStore } from "@based/core";
 import { systemUI } from "@based/ui/native";
+import { pageDirectory } from "../editorSlot.js";
 import { answerBlocks } from "../phone/answerBlocks.js";
 import { useNativeForm, type NativeForm } from "./nativeForm.js";
 import type { NativeBlock } from "./nativeScreens.js";
 
 export interface HistoryLine { version: HistoryVersion; day: string; time: string; /** „120 words · +5“ */ detail: string }
 
-/** Inhalt der Version. Sie kennt nur ihre eigene Seite: Erwähnte Seiten heißen so, wie es damals im Text stand. */
-function markdownOf(store: WorkspaceStore, page: string): string {
-  const pageLink = (id: string) => { const to = store.blocks.get(id); return to && { title: plainText(to.text) || "Untitled", url: "based://page/" + id }; };
-  return new MarkdownExporter(store, { pageLink }).exportBlocks(store.children("b:" + page).map((id) => store.blocks.get(id)).filter((b): b is Block => !!b && b.trashedAt === undefined), 0);
+/** Aufklappzeile und Kasten stehen im Export als HTML. Zum Wiedererkennen zählt, was darin steht. In Code bleibt alles. */
+export function versionBlocks(markdown: string): NativeBlock[] {
+  let code = false;
+  const lines = markdown.split("\n").flatMap((line) => {
+    if (/^\s*(```|~~~)/.test(line)) code = !code;
+    if (code) return [line];
+    if (/^\s*<\/?(details|aside)>\s*$/.test(line)) return [""];
+    return [line.replace(/^(\s*)<summary>(.*)<\/summary>\s*$/, "$1$2")];
+  });
+  // Bilder der Version bleiben beim Namen: Zum Wiedererkennen reicht er.
+  return answerBlocks(lines.join("\n")).map((b): NativeBlock => (b.kind === "image" ? { kind: "text", text: b.text || "Image" } : b));
 }
 
 export function NativeHistory({ lines, loading, failed, unsaved, selected, latest, preview, page, missing, changed, busy, onSelect, onRestore, onClose }: {
@@ -28,8 +36,11 @@ export function NativeHistory({ lines, loading, failed, unsaved, selected, lates
   // Am Rechner ist von Anfang an eine Version gewählt; hier ist sie es erst mit dem Tipp.
   const [open, setOpen] = useState<number>();
   const line = lines.find((l) => l.version.id === open), shown = line && selected === open ? preview : undefined;
-  // Bilder der Version bleiben beim Namen: Zum Wiedererkennen reicht er.
-  const text = useMemo(() => (shown && page ? answerBlocks(markdownOf(shown, page.id)).map((b): NativeBlock => (b.kind === "image" ? { kind: "text", text: b.text || "Image" } : b)) : []), [shown, page]);
+  // Die Version kennt nur sich selbst: Wie verlinkte Seiten heißen, weiß das Verzeichnis, und das manchmal erst einen Moment später.
+  const pages = pageDirectory(), [named, rename] = useReducer((n: number) => n + 1, 0);
+  useEffect(() => pages?.subscribe(rename), [pages]);
+  // `named`: ein Name kam nach.
+  const text = useMemo(() => (shown && page ? versionBlocks(blocksToMarkdown(shown, shown.children("b:" + page.id), (id) => pages?.get(id)?.title)) : []), [shown, page, pages, named]);
   const words = (id: string, label: string, tone?: "quiet" | "danger") => ({ kind: "words" as const, id, label, ...(tone ? { tone } : {}) });
   const days = [...new Set(lines.map((l) => l.day))];
   const form: NativeForm = line ? {

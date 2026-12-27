@@ -36,6 +36,14 @@ export const CHAT_COMMANDS: readonly ChatCommand[] = [
   { name: "chats", description: "Show all chats" },
 ];
 
+/** Diese brauchen ein Modell; alle anderen gehen auch ohne. */
+const MODEL_COMMANDS = new Set(["artifact", "research", "retry", "shorter", "simpler", "compact"]);
+
+export function worksWithoutModel(text: string): boolean {
+  const cmd = parseChatCommand(text);
+  return !!cmd && !MODEL_COMMANDS.has(cmd.name);
+}
+
 /** „/abc“ ohne Leerzeichen (Menü offen): Suchtext; sonst `undefined`. */
 export function slashQuery(text: string): string | undefined {
   const m = /^\/(\S*)$/.exec(text);

@@ -115,7 +115,7 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
   const picturedIcon = typeof icon === "object" ? sourceOf(icon) : typeof icon === "string" ? iconSource(icon) : undefined;
   useNativePart("page", {
     page: pageID, title: saved, ...(typeof icon === "string" && isEmojiIcon(icon) ? { icon } : {}), ...(picturedIcon ? { iconImage: picturedIcon } : {}), ...(detail ? { detail } : {}), ...(cover ? { cover } : {}), ...(readOnly ? { readOnly: true as const } : {}),
-    links: showLinks ? links.map((p) => rows.row({ id: p.id, title: p.title || "Untitled", lead: pageLead(p.icon, p.kind === "database") }, () => onOpenPage(p.id))) : [],
+    links: showLinks ? links.map((p) => rows.row({ id: p.id, title: p.title || "Untitled", lead: pageLead(p.icon, p.kind === "database", p.id) }, () => onOpenPage(p.id))) : [],
     ...(showLinks && links.length ? { linksTitle: `${links.length} ${links.length === 1 ? "backlink" : "backlinks"}` } : {}),
     ...(focus && !readOnly ? { focus } : {}), ...(find ? { find } : {}), ...(notes.length ? { notes } : {}), ...(stuck ? { stuck: true as const } : {}),
   }, {

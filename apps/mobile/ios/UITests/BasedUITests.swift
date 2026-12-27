@@ -1784,6 +1784,20 @@ final class BasedUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Signature"].waitForExistence(timeout: 8), "No sheet for the signature")
         pause(0.6)
         photo("69c-signature")
+
+        // What is added in one version goes along into the others (Astra F109).
+        let version = { (name: String) in self.press(self.app.segmentedControls.buttons[name].firstMatch, name) }
+        version("Plain text")
+        press(any("form-text:signature"), "the plain signature")
+        any("form-text:signature").typeText("Best")
+        version("Formatted")
+        press(any("form-rich:signature"), "the formatted signature")
+        any("form-rich:signature").typeText(" Wednesday")
+        version("Plain text")
+        XCTAssertTrue((any("form-text:signature").value as? String ?? "").contains("Wednesday"), "What was added under Formatted is gone in Plain text")
+        version("HTML")
+        XCTAssertTrue((any("form-html:signature").value as? String ?? "").contains("Wednesday"), "What was added under Formatted is gone in HTML")
+        photo("69d-signature-html")
     }
 
     /// The first start beyond its straight way: a workspace that exists already, what the finger does in the tour, and the
@@ -1940,7 +1954,7 @@ final class BasedUITests: XCTestCase {
         press(app.buttons["Notes"].firstMatch, "Notes")
         XCTAssertTrue((text.value as? String ?? "").contains("Paper is the open question."), "The notes are not in the text")
         photo("120b-meeting-notes")
-        app.buttons["Transcript"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        press(app.buttons["Transcript"].firstMatch, "Transcript")
         pause(1.2)
         XCTAssertTrue(named("Good morning").waitForExistence(timeout: 5) || app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Good morning")).firstMatch.exists, "No transcript")
         photo("120c-meeting-transcript")
@@ -1980,7 +1994,7 @@ final class BasedUITests: XCTestCase {
         row("Printer call")
         XCTAssertTrue(any("meeting-title").waitForExistence(timeout: 15), "The meeting does not open again")
         XCTAssertTrue(any("meeting-title").label.contains("Printer call again"), "The new title did not last")
-        app.buttons["Transcript"].firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        press(app.buttons["Transcript"].firstMatch, "Transcript")
         XCTAssertTrue(speaker.waitForExistence(timeout: 5), "The new name of the speaker did not last")
         tab("Home")
 
@@ -2172,6 +2186,14 @@ final class BasedUITests: XCTestCase {
         app.swipeUp(velocity: .slow)
         pause(0.8)
         photo("C0b-models-below")
+        // A field far down takes the keyboard with the first tap (Astra F034).
+        for _ in 0..<6 where !(item("Privacy").exists && item("Privacy").isHittable) { app.swipeDown(); pause(0.4) }
+        press(item("Privacy"), "Privacy")
+        let sample = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@ AND identifier BEGINSWITH %@", "Try it", "form-")).firstMatch
+        free(sample)
+        sample.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "One tap into the field does not open the keyboard")
+        photo("C3-try-it")
         bar("native-back")
         XCTAssertTrue(any("chat-field").waitForExistence(timeout: 10), "Back does not lead into the conversation")
     }

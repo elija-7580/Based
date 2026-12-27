@@ -14,6 +14,9 @@ import { modelText } from "./modelChoices.js";
 type Column = { model: string; answer?: Comparison; error?: string; redaction?: { count: number; kinds: Record<string, number> } };
 const message = (e: unknown) => e instanceof Error ? e.message : String(e);
 
+/** Die getippte Frage je Chat-Fenster, damit Escape sie nicht löscht. */
+const typed = new WeakMap<ChatController, string>();
+
 export const CompareDialog = guarded("CompareDialog", CompareDialogContent);
 function CompareDialogContent({ config, controller, close, settings }: {
   config: AiConfig; controller: ChatController; close(): void; settings(): void;
@@ -22,7 +25,8 @@ function CompareDialogContent({ config, controller, close, settings }: {
   // Was je Aufruf kostet, ist nie vorausgewählt: Der Haken daran ist die Zustimmung.
   const billed = (m: ModelChoice) => modelText(config, m).api;
   const [picked, setPicked] = useState(() => models.filter(m => !billed(m)).slice(0, 2).map(m => m.ref));
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState(() => typed.get(controller) ?? "");
+  const setDraft = (text: string) => { typed.set(controller, text); setDraftState(text); };
   const [question, setQuestion] = useState("");
   const [columns, setColumns] = useState<Column[]>([]);
   const [error, setError] = useState("");
@@ -66,10 +70,11 @@ function CompareDialogContent({ config, controller, close, settings }: {
       const id = await controller.acceptComparison(original.current, question, answer, redaction);
       config.resetSessions(id);
       config.setModel(answer.model);
+      typed.delete(controller);
       close();
     } catch (e) { setSaving(false); setError(message(e)); }
   }
-  return <BasedDialog open title="Compare models" width={880} onClose={close} busy={saving} testID="compare-models">
+  return <BasedDialog open title="Compare models" width={880} form onClose={close} busy={saving} testID="compare-models">
     {models.length < 2 && !columns.length ? <>
       <p>{models.length ? "Only one model is available. Add another model to compare answers." : "Set up at least two models to compare answers."}</p>
       <BasedButton label="Chat settings" onClick={settings} />

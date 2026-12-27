@@ -31,12 +31,13 @@ let root: Root | undefined, sent: NativeForm | undefined;
 const items = () => sent?.sections.flatMap((s) => s.items) ?? [], text = () => (items().find((i) => i.id === "text") as { value?: string } | undefined)?.value, file = () => items().find((i) => i.id === "file")?.label;
 const settle = () => new Promise((r) => setTimeout(r, 0));
 /** Wie nach einem Neustart der App: Der Tab ist weg, was auf dem Gerät liegt, bleibt. */
+const draw = (writable = true) => flushSync(() => root!.render(<PhoneCapture inbox={false} openRecording={false} writable={writable} notifications={[]} openPage={() => {}} openInbox={() => {}} />));
 async function start() {
   if (root) flushSync(() => root!.unmount());
   sessionStorage.clear();
   sent = undefined;
   root = createRoot(document.createElement("div"));
-  flushSync(() => root!.render(<PhoneCapture inbox={false} openRecording={false} writable notifications={[]} openPage={() => {}} openInbox={() => {}} />));
+  draw();
   await settle();
   window.dispatchEvent(new CustomEvent(QUICK_NOTE, { detail: "text" }));
   await vi.waitFor(() => expect(sent?.id).toBe("quick-note"));
@@ -149,4 +150,26 @@ it("bietet zu einer nicht gesicherten Notiz mit Datei auch ihren Text an", async
   click.mockRestore();
   expect(names).toEqual(["a.txt", "Note.txt"]);
   expect(made[1]!.size).toBe(8);
+});
+
+it("darf der Workspace inzwischen nur gelesen werden, bleibt die Notiz liegen und sagt es (R4-010)", async () => {
+  await start();
+  await say("set", "text", "Beleg 17");
+  draw(false);
+  await say("save");
+  await vi.waitFor(() => expect(sent).toMatchObject({ id: "quick-note-retry", error: "This workspace is read-only right now. Your note stays on this device." }));
+  expect(saveCapture).not.toHaveBeenCalled();
+  draw();
+  await say("press", "retry");
+  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-saved"));
+  expect(saveCapture.mock.calls[0]![1]).toMatchObject({ text: "Beleg 17" });
+});
+
+it("eine gesicherte Datei heißt danach nicht Sprachnotiz (R4-014)", async () => {
+  await start();
+  await attach("a.txt");
+  await vi.waitFor(() => expect(file()).toBe("a.txt"));
+  await say("save");
+  await vi.waitFor(() => expect(sent?.id).toBe("quick-note-saved"));
+  expect(JSON.stringify(sent)).not.toMatch(/recording|voice/i);
 });

@@ -117,9 +117,12 @@ struct AskSheet: View {
     /// `key` is what was read here when this button was drawn.
     @ViewBuilder private func button(_ choice: AskModel.Choice, of key: String) -> some View {
         let press = { Haptics.shared.play(.soft); store.act(.ask, "press", choice.id, key) }
-        if choice.primary == true { Button(choice.label, action: press).buttonStyle(.borderedProminent).controlSize(.large).tint(Palette.action) }
-        else if choice.quiet == true { Button(choice.label, action: press).buttonStyle(.borderless).controlSize(.large).tint(Palette.quiet).frame(minHeight: 44).padding(.horizontal, 8) }
-        else { Button(choice.label, action: press).buttonStyle(SoftStyle()) }
+        Group {
+            if choice.primary == true { Button(choice.label, action: press).buttonStyle(.borderedProminent).controlSize(.large).tint(Palette.action) }
+            else if choice.quiet == true { Button(choice.label, action: press).buttonStyle(.borderless).controlSize(.large).tint(Palette.quiet).frame(minHeight: 44).padding(.horizontal, 8) }
+            else { Button(choice.label, action: press).buttonStyle(SoftStyle()) }
+        }
+        .disabled(choice.disabled == true)
     }
 
     private func composer(_ model: AskModel) -> some View {

@@ -7,7 +7,7 @@
 // weder wer eine Mail bekommt noch was eine Suche findet. Im Browser am Handy bleibt alles gezeichnet wie bisher.
 // Regeln: docs/design/elements.md, „In SwiftUI“.
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
-import { PAGE_TONES, pageTone } from "../home/pageTone.js";
+import { PAGE_TONES, pageTone, type PageTone } from "../home/pageTone.js";
 import { useEffect, useEffectEvent, useMemo } from "react";
 import { isEmojiIcon, type PeerCaret } from "@based/editor";
 import type { SystemCell, SystemColumn, SystemField, SystemListProps } from "@based/database-ui";
@@ -25,7 +25,7 @@ import { afterTick, settleTicks, TICK_MS } from "./nativeTicks.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was vor einer Zeile steht: Zeichen von iOS, Emoji der Seite, Anfangsbuchstabe, Stand oder ein Kreis zum Abhaken. */
-export type NativeLead = { symbol: string } | { emoji: string } | { letter: string; /** Arbeitet gerade. */ state?: CircleState } | { state: CircleState; /** Erledigt: durchgestrichen. */ on?: true } | { /** Wie weit ein Projekt ist, 0 bis 1. */ part: number } | { check: true; on?: true };
+export type NativeLead = { symbol: string; /** Farbe der Kachel dahinter: die der Seite auf Home oder ihrer Gruppe. */ tone?: PageTone } | { emoji: string; tone?: PageTone } | { letter: string; /** Arbeitet gerade. */ state?: CircleState } | { state: CircleState; /** Erledigt: durchgestrichen. */ on?: true } | { /** Wie weit ein Projekt ist, 0 bis 1. */ part: number } | { check: true; on?: true };
 /** Aktion einer Zeile. Mit `edge` liegt sie auch auf der Wischgeste, `leaves`: die Zeile verschwindet danach. */
 export interface NativeAction {
   id: string; label: string; symbol?: string; danger?: true; edge?: "leading" | "trailing"; leaves?: true;
@@ -369,6 +369,6 @@ export function nativeRows() {
 }
 
 export const symbolLead = (icon: IconName, label = ""): NativeLead => ({ symbol: systemSymbol(icon, label) ?? "circle" });
-/** Zeichen einer Seite. Gezeichnete Sätze (Phosphor) kennt iOS nicht, dort steht das Zeichen ihrer Art. */
-export const pageLead = (icon: string | undefined, database: boolean): NativeLead =>
-  isEmojiIcon(icon) ? { emoji: icon! } : symbolLead(database ? "database" : "page");
+/** Zeichen einer Seite. Gezeichnete Sätze (Phosphor) kennt iOS nicht, dort steht das Zeichen ihrer Art. Mit `id` steht es auf der Farbe, die ihre Karte auf Home hat. */
+export const pageLead = (icon: string | undefined, database: boolean, id?: string): NativeLead =>
+  ({ ...(isEmojiIcon(icon) ? { emoji: icon! } : symbolLead(database ? "database" : "page")), ...(id === undefined ? {} : { tone: nativeTone(id) }) });

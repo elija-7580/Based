@@ -29,7 +29,7 @@ import { blockSubs } from "./blockSubs.js";
 import { HostRenders } from "./hostRenders.js";
 import { blockDirection } from "./direction.js";
 import { EditorController, isEmptyLine, ownsInput, rebaseRange, scrollParent, typedAt, type Caret } from "./controller.js";
-import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, followLink, objectMenuIcon, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
+import { caretOnEdgeLine, caretX, fillMention, fillObjectMention, followLink, objectMenuIcon, offsetAt, offsetOf, renderRich, selectionIn, typedLink, type MentionInfo } from "./dom.js";
 import { SLASH_ITEMS, filterSlash, slashItemsFor, type SlashItem } from "./slash.js";
 import { BlockIcon } from "./icons.js";
 import { SELECTION_ACTIONS, WRITE_ACTIONS, readableDiff, type AIAction, type AITurn, type EditorAI } from "../ui/ai.js";
@@ -147,6 +147,9 @@ function selectedText(field: HTMLElement, editable: boolean): { from: number; to
 // MARK: Editor
 
 // ref 72035782249b
+/** Warum eine Datei nicht kam: ist sie zu groß, hilft kein zweiter Versuch, dann steht der Grund da. */
+const notAdded = (file: File, e: unknown) => e instanceof Error && e.message.includes("is larger than") ? e.message : `“${file.name}” couldn’t be added. Try again.`;
+
 export function BlockEditor(props: PageEditorProps) {
   const { store, pageID } = props;
   const editable = props.editable ?? true;
@@ -546,11 +549,33 @@ export function BlockEditor(props: PageEditorProps) {
         const release = props.keepOpen?.();
         void props.uploadFile?.(file, f.blockId)
           .then((url) => cmd.setBlockProps(store, [f.blockId], uploadedProps(url, file), type === "image" ? "Add image" : "Upload"))
-          .catch(() => notify(`“${file.name}” couldn’t be added. Try again.`))
+          .catch((e: unknown) => notify(notAdded(file, e)))
           .finally(release);
       }
     };
+    // Markierten Text ziehen: der Browser würde an der neuen Stelle einfügen, ohne ihn an der alten wegzunehmen (jede
+    // seiner Änderungen hält der Editor an). Also macht der Editor beides selbst, in einem Schritt.
+    let dragged: Caret | undefined;
+    const onDragStart = (e: DragEvent) => {
+      const id = idOf(e.target instanceof Element ? e.target : (e.target as Node | null)?.parentElement ?? null);
+      const c = id && editable && !e.dataTransfer?.files.length ? ctrl.readCaret(id) : undefined;
+      dragged = c && c.from !== c.to ? c : undefined;
+    };
+    const onDragEnd = () => { dragged = undefined; };
+    const dropText = (e: DragEvent): boolean => {
+      const from = dragged;
+      dragged = undefined;
+      const id = idOf(e.target), el = id ? ctrl.editable(id) : undefined;
+      // Mit ⌥ (Strg) wird kopiert: das kann der Browser.
+      if (!from || !id || !el || e.altKey || e.ctrlKey) return false;
+      const offset = offsetAt(el, e.clientX, e.clientY);
+      if (offset === undefined) return false;
+      e.preventDefault();
+      run(cmd.moveText(store, { blockId: from.id, from: from.from, to: from.to }, { blockId: id, offset }));
+      return true;
+    };
     const onDrop = (e: DragEvent) => {
+      if (dropText(e)) return;
       // BSD-535: eine HTML-Datei (z. B. ein exportiertes Artefakt) wird ein HTML-Block mit dem Ergebnis
       const html = Array.from(e.dataTransfer?.files ?? []).find((f) => f.type === "text/html" || /\.html?$/i.test(f.name));
       if (html && editable) {
@@ -608,6 +633,8 @@ export function BlockEditor(props: PageEditorProps) {
     root.addEventListener("based:select-all-blocks", onSelectAll);
     root.addEventListener("copy", onCopy);
     root.addEventListener("cut", onCopy);
+    root.addEventListener("dragstart", onDragStart);
+    root.addEventListener("dragend", onDragEnd);
     root.addEventListener("drop", onDrop);
     root.addEventListener("dragover", onDragOver);
     return () => {
@@ -619,6 +646,8 @@ export function BlockEditor(props: PageEditorProps) {
       root.removeEventListener("keydown", onPlainKey, true);
       root.removeEventListener("copy", onCopy);
       root.removeEventListener("cut", onCopy);
+      root.removeEventListener("dragstart", onDragStart);
+      root.removeEventListener("dragend", onDragEnd);
       root.removeEventListener("drop", onDrop);
       root.removeEventListener("dragover", onDragOver);
     };
@@ -765,12 +794,11 @@ export function BlockEditor(props: PageEditorProps) {
     setMention(st);
     void searchMention(st);
   };
+  const mentionsFor = (st: MentionState) => findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
   const searchMention = async (st: MentionState) => {
-    const items = await findMentions(store, pageID, st.query, { pages: props.pages, objects: props.objects, wiki: st.trigger === "[[", mayCreate: editable });
+    const items = await mentionsFor(st);
     const cur = mentionRef.current;
     if (!cur || cur.id !== st.id || cur.at !== st.at || cur.query !== st.query) return;
-    // Enter kam vor den Treffern: jetzt den ersten nehmen.
-    if (cur.enter) { if (items[0]) chooseMention(items[0]); else setMention(undefined); return; }
     setMention({ ...cur, items, found: st.query, index: 0 });
   };
   const updateMention = (id: string) => {
@@ -781,7 +809,7 @@ export function BlockEditor(props: PageEditorProps) {
     if (!c || c.from < s.at + s.trigger.length || text.slice(s.at, s.at + s.trigger.length) !== s.trigger) { setMention(undefined); return; }
     const query = text.slice(s.at + s.trigger.length, c.from).replace(/\]\]$/, "");
     if (/\s\s/.test(query) || query.length > 40) { setMention(undefined); return; }
-    const next = { ...s, query, enter: false };
+    const next = { ...s, query };
     mentionRef.current = next;
     setMention(next);
     void searchMention(next);
@@ -811,18 +839,40 @@ export function BlockEditor(props: PageEditorProps) {
     ctrl.shiftCaret(id, [{ retain: pos }, { insert: "x".repeat(len) }]);
     cmd.replaceText(store, { blockId: id, from: pos, to: pos }, runs, { coalesce: null });
   };
+  /**
+   * Enter kam vor den Treffern: Die Wahl gilt dem, was dasteht. Das Menü geht sofort zu, damit alles Weitere (die nächste
+   * Zeile, „/File“) dort landet, wo die Hand schreibt, und nicht in der Suche. Die Erwähnung kommt nach, an ihre Stelle.
+   */
+  const settleMention = async (st: MentionState) => {
+    mentionRef.current = undefined;
+    setMention(undefined);
+    const release = props.keepOpen?.();
+    try {
+      const [first] = await mentionsFor(st);
+      const b = store.blocks.get(st.id);
+      if (first && b && b.trashedAt === undefined) insertChosen(st, first);
+    } finally { release?.(); }
+  };
   const chooseMention = (item: MentionItem) => {
     const s = mentionRef.current;
     setMention(undefined);
-    if (!s) return;
+    if (s) insertChosen(s, item);
+  };
+  const insertChosen = (s: MentionState, item: MentionItem) => {
     const text = plainText(store.blocks.get(s.id)?.text);
     const typed = s.trigger + s.query;
     const from = typedAt(text, s.at, typed, ctrl.caret?.id === s.id ? ctrl.caret.from : undefined);
     if (from === undefined) return;
     let to = from + typed.length;
     if (s.trigger === "[[" && text.slice(to, to + 2) === "]]") to += 2; // automatisch geschlossene Klammern mitnehmen
-    const range = { blockId: s.id, from, to };
-    run(placeMention(store, pageID, range, item));
+    // Wer schon weiterschreibt, behält seine Schreibmarke: im selben Block rückt sie mit, in einem anderen bleibt sie.
+    const mine = ctrl.caret, onward = mine !== undefined && (mine.id !== s.id || mine.from !== to || mine.to !== to);
+    const placed = placeMention(store, pageID, { blockId: s.id, from, to }, item);
+    if (!onward) run(placed);
+    else if (mine.id === s.id) {
+      const by = mine.from >= to ? textLen(store, s.id) - text.length : 0;
+      ctrl.setCaret({ id: s.id, from: mine.from + by, to: mine.to + by });
+    }
   };
 
   // MARK: Datums-Erwähnung bearbeiten (BSD-407 Teil 6.4: Tag, Ende, Uhrzeit, Erinnerung – wie im alten Editor)
@@ -889,9 +939,7 @@ export function BlockEditor(props: PageEditorProps) {
     // Die gezeigten Treffer gehören noch zur vorigen Eingabe: auf die neuen warten, statt jemand anderen einzusetzen.
     if (m && m.query && m.found !== m.query && (e.key === "Enter" || e.key === "Tab")) {
       e.preventDefault();
-      const next = { ...m, enter: true };
-      mentionRef.current = next;
-      setMention(next);
+      void settleMention(m);
       return;
     }
     if (m && m.items.length) {
@@ -2319,7 +2367,7 @@ function ImageBlock({ block: b }: { block: Block }) {
       const url = await props.uploadFile(f, b.id);
       // Ersetzen: die neue Datei gilt, ein älterer Verweis fällt weg (ein Undo-Schritt)
       cmd.setBlockProps(store, [b.id], uploadedProps(url, f), label);
-    } catch { notify(`“${f.name}” couldn’t be added. Try again.`);
+    } catch (e) { notify(notAdded(f, e));
     } finally { setBusy(false); release?.(); }
   };
   // Breite am Rand ziehen (wie Notion); gespeichert in Pixeln, ein Undo-Schritt beim Loslassen. Mittig wächst das Bild
@@ -2467,7 +2515,7 @@ function FileBlock({ block: b }: { block: Block }) {
       setBusy(true);
       const release = props.keepOpen?.();
       try { cmd.setBlockProps(store, [b.id], uploadedProps(await props.uploadFile(f, b.id), f), "Upload"); }
-      catch { notify(`“${f.name}” couldn’t be added. Try again.`); }
+      catch (e) { notify(notAdded(f, e)); }
       finally { setBusy(false); release?.(); }
     };
     return (
@@ -2836,6 +2884,7 @@ const freshButtons = new Set<string>();
 function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
   const { store, props, editable, ctrl } = useLiveCtx();
   const [editing, setEditing] = useState(() => editable && freshButtons.delete(b.id));
+  const [led, setLed] = useState(false);
   const [pause, setPause] = useState<ButtonPause | undefined>();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | undefined>();
@@ -2888,7 +2937,7 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
       if (r.pause) setPause(r.pause);
     } finally { running.current = false; setBusy(false); }
   };
-  useEffect(() => { if (editable && wanted === b.id) { wanted = undefined; setEditing(true); } }, [b.id, editable]);
+  useEffect(() => { if (editable && wanted === b.id) { wanted = undefined; setLed(true); setEditing(true); } }, [b.id, editable]);
   return (
     <div className="bx2-embed bx2-btn" data-embed="" contentEditable={false} data-editing={editing ? "" : undefined}>
       <span className="bx2-btn-row">
@@ -2903,7 +2952,7 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
           <BasedButton label="Continue" variant="primary" onClick={() => void run(pause.next, pause.added)} />
         </span>
       ) : null}
-      {editing ? <ButtonSetup block={b} depth={depth} onDone={() => setEditing(false)} /> : null}
+      {editing ? <ButtonSetup block={b} depth={depth} led={led} onDone={() => { setLed(false); setEditing(false); }} /> : null}
     </div>
   );
 }
@@ -2913,8 +2962,16 @@ function ButtonBlock({ block: b, depth }: { block: Block; depth: number }) {
 let wanted: string | undefined;
 export function openButtonSetup(id: string | undefined) { wanted = id; }
 
-function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number; onDone: () => void }) {
+function ButtonSetup({ block: b, depth, led, onDone }: { block: Block; depth: number; /** Aus der iPhone-App hierher geführt. */ led: boolean; onDone: () => void }) {
   const { store, props, ctrl } = useLiveCtx();
+  const name = useRef<HTMLInputElement>(null);
+  // WebKit rollt zu einem Feld, das ohne Tipp den Fokus bekommt, nicht von selbst hin. Es stand unter dem Rand. Die Seite schiebt sich noch herein, deshalb danach noch einmal.
+  useEffect(() => {
+    if (!led) return;
+    const show = () => name.current?.scrollIntoView({ block: "center" }), later = setTimeout(show, 400);
+    show();
+    return () => clearTimeout(later);
+  }, [led]);
   const [label, setLabel] = useState(b.props?.buttonLabel ?? "");
   const steps = effectiveButtonActions(b.props);
   const [picking, setPicking] = useState<{ step: number; kind: "database" | "page" } | undefined>();
@@ -2938,7 +2995,7 @@ function ButtonSetup({ block: b, depth, onDone }: { block: Block; depth: number;
     <div className="bx2-btn-setup" role="group" aria-label="Button settings" onKeyDown={(e) => { if (e.key !== "Escape") e.stopPropagation(); }}>
       <label className="bx2-btn-field">
         <span className="bx2-btn-caption">Button name</span>
-        <input className="bx2-link-input" value={label} placeholder="Button" aria-label="Button name" autoFocus
+        <input className="bx2-link-input" value={label} placeholder="Button" aria-label="Button name" ref={name} autoFocus
           onChange={(e) => { setLabel(e.target.value); setButton(store, b.id, { label: e.target.value }, "button-label:" + b.id); }}
           onKeyDown={(e) => { if (e.key === "Enter") onDone(); }} />
       </label>
@@ -3878,7 +3935,7 @@ function DatePopover({ state, onChange, onClose }: { state: { id: string; from: 
   );
 }
 // `trigger`: „@“ (Seiten und Daten) oder „[[“ (nur Seiten, wie im alten Editor).
-interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[]; /** Suche, zu der `items` gehört. */ found?: string; /** Enter gedrückt, bevor die Treffer da waren. */ enter?: boolean }
+interface MentionState { id: string; at: number; trigger: "@" | "[["; query: string; index: number; x: number; y: number; above?: number; items: MentionItem[]; /** Suche, zu der `items` gehört. */ found?: string; }
 
 function MentionMenu({ state, onChoose, onHover }: { state: MentionState; onChoose: (r: MentionItem) => void; onHover: (i: number) => void }) {
   const firstDate = state.items.findIndex((x) => x.kind === "date");

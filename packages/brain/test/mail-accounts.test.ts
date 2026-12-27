@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 import { describe, expect, it } from "vitest";
-import { accountPlan, linkAccounts } from "../src/mail/index.js";
+import { accountPlan, calendarOfMail, linkAccounts } from "../src/mail/index.js";
 
 describe("Ein Konto je Anbieter (Etappe 2)", () => {
   it("iCloud: ein Login öffnet Mail und Kalender", () => {
@@ -27,6 +27,17 @@ describe("Ein Konto je Anbieter (Etappe 2)", () => {
   it("ohne gültige Adresse kein Plan", () => {
     expect(accountPlan("nope")).toBeUndefined();
     expect(accountPlan("a@")).toBeUndefined();
+  });
+
+  it("ein Kalender gehört nur zum Mailserver desselben Anbieters", () => {
+    expect(calendarOfMail("imap.mail.me.com", "https://caldav.icloud.com/")).toBe(true);
+    expect(calendarOfMail("imap.mail.me.com", "https://p42-caldav.icloud.com/1/calendars/")).toBe(true);
+    expect(calendarOfMail("IMAP.fastmail.com", "https://caldav.fastmail.com/dav/")).toBe(true);
+    for (const [mail, calendar] of [
+      ["imap.mail.me.com", "https://caldav.fastmail.com/dav/"], ["imap.mail.me.com", "https://caldav.icloud.com.example.org/"],
+      ["imap.mail.me.com", "http://caldav.icloud.com/"], ["imap.mail.me.com", "https://caldav.icloud.com:8443/"], ["imap.mail.me.com", "caldav.icloud.com"],
+      ["mail.example.org", "https://dav.example.org/"], ["imap.gmail.com", "https://caldav.icloud.com/"],
+    ] as const) expect(calendarOfMail(mail, calendar), `${mail} ${calendar}`).toBe(false);
   });
 
   it("Mail- und Kalenderkonto mit demselben Login sind eine Zeile", () => {

@@ -7,9 +7,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useNotePlayer } from "./notePlayer.js";
 
 /** Ein Ton, dessen Anlaufen der Test entscheidet. */
-class Sound { src = ""; paused = true; onplaying?: () => void; onpause?: () => void; onended?: () => void; answers: { yes(): void; no(): void }[] = [];
+class Sound { src = ""; paused = true; onplaying?: () => void; onpause?: () => void; onended?: () => void; answers: { yes(): void; no(why?: unknown): void }[] = [];
   constructor() { sounds.push(this); }
-  play() { return new Promise<void>((yes, no) => this.answers.push({ yes: () => { this.paused = false; this.onplaying?.(); yes(); }, no: () => no(new Error("no")) })); }
+  play() { return new Promise<void>((yes, no) => this.answers.push({ yes: () => { this.paused = false; this.onplaying?.(); yes(); }, no: (why = new Error("no")) => no(why) })); }
   pause() { if (!this.paused) { this.paused = true; this.onpause?.(); } } }
 let sounds: Sound[], root: Root, player: ReturnType<typeof useNotePlayer>, urls: Set<string>, made = 0;
 const file = (name: string) => new File(["x"], name), soon = () => new Promise((done) => setTimeout(done));
@@ -55,4 +55,15 @@ it("gibt auch nach einem Fehlstart die Daten frei (P1-046)", async () => {
   for (let i = 0; i < 3; i++) { void player.toggle("a", file("a")); sounds[i]!.answers[0]!.no(); await soon(); }
   expect(player.now).toEqual({ id: "a", playing: false, failed: true });
   expect(urls.size).toBe(0);
+});
+
+it("angehalten, bevor der erste Ton kommt, ist kein Fehler (R1-018)", async () => {
+  void player.toggle("a", file("a"));
+  sounds[0]!.answers[0]!.no(new DOMException("paused", "AbortError"));
+  await soon();
+  expect(player.now).toBeUndefined();
+  void player.toggle("a", file("a"));
+  sounds[0]!.answers[1]!.yes();
+  await soon();
+  expect(player.now).toEqual({ id: "a", playing: true });
 });

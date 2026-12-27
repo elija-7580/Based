@@ -171,7 +171,7 @@ struct GraphScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Button {
                     Haptics.shared.play(.soft)
-                    store.act(.graph, seat: store.graph?.seat, "tap", "")
+                    store.act(.graph, seat: store.graph?.seat, "close", node.id)
                 } label: { ControlSymbol(name: "xmark") }
                     .buttonStyle(PressStyle()).padding(.top, -10).padding(.trailing, -8)
                     .accessibilityLabel("Close").accessibilityIdentifier("graph-close")

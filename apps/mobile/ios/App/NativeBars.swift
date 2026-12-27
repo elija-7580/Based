@@ -22,6 +22,8 @@ struct BarsState: Decodable, Equatable {
     let back: String?
     let actions: [Action]
     let covered: Bool
+    /// Something lies above the screen already, but it isn't clear yet who draws it. Until then no tap counts.
+    let settles: Bool?
     let ask: String?
     let speak: String?
     /// A typed note goes to the inbox too: the microphone offers it when held.
@@ -258,6 +260,8 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private let page = BarsPage()
     private let capsules = CapsuleRow()
     private let row = BottomRow()
+    /// The row stands below the screen that is open, or was open when the search came up.
+    private var stands = false
     private let field = SearchField()
     private lazy var place = SearchPlace(field)
     /// The title as a view of its own: after the wide search, iOS 26 sets a plain title beside the way back, not in the middle.
@@ -289,7 +293,15 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         stage.beside = { [weak self] in self?.step($0) }
         capsules.choose = { [weak self] in self?.choose($0) }
         capsules.workspace.menu = menu("places")
-        row.search.addAction(UIAction { [weak self] _ in Haptics.shared.play(.soft); self?.send("tab", ["search"]) }, for: .touchUpInside)
+        row.search.addAction(UIAction { [weak self] _ in
+            Haptics.shared.play(.soft)
+            self?.send("tab", ["search"])
+            // As in `choose`: a tap that arrived here and led nowhere must not look like one that never came.
+            let was = self?.state?.screen
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+                if let state = self?.state, state.screen == was, was != "search" { NativeBars.log.fault("A tap on the search led nowhere") }
+            }
+        }, for: .touchUpInside)
         row.create.menu = menu("create")
         row.create.addAction(UIAction { [weak self] _ in
             guard let id = self?.row.makes else { return }
@@ -364,7 +376,12 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
     private func settle() {
         let safe = view.safeAreaInsets.bottom, lift = max(safe - 10, 10)
         if ground?.constant != -lift { ground?.constant = -lift }
-        let room = row.isHidden ? 0 : lift + BottomRow.height + 8 - safe
+        // The search takes the row away for a moment only. The list below keeps its room, or it would lose its place at the
+        // end; the search itself uses the whole height.
+        let searches = state?.screen == "search"
+        if !searches { stands = !row.isHidden }
+        let room = stands ? lift + BottomRow.height + 8 - safe : 0
+        stage.free(searches && row.isHidden ? room : 0)
         if page.additionalSafeAreaInsets.bottom != room { page.additionalSafeAreaInsets.bottom = room }
     }
 
@@ -399,6 +416,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         stage.show(next.screen, step: step, beside: beside)
         if next.screen == nil || next.covered { stage.view.endWriting() }
         browser.gives = next.screen != nil && !next.covered
+        browser.settles = next.settles == true
         // Enlarged on a page of its own, the workspace would lay its hints beside the places it tells.
         if browser.gives, browser.scrollView.zoomScale != 1 { browser.scrollView.setZoomScale(1, animated: false) }
         browser.islands = (next.islands ?? []).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).insetBy(dx: -4, dy: -4) }
@@ -673,6 +691,7 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
     /// The page starts anew: what it said before no longer has anyone who answers. Its bars go too, and with them what was
     /// searched and who gets the taps, until the new page asks for its own. It may be one without any.
     func pageReset() {
+        pages += 1
         remove()
         store.reset(anew: true)
         store.endStart()
@@ -712,6 +731,8 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
             reply(true, nil)
         case "part":
             guard let part = body["part"] as? String, store.take(part, body["model"]) else { reply(nil, "Unreadable part."); return }
+            // Only a section of a page that is still open: gone for good, not covered by the next screen.
+            if body["model"] is NSNull, let page = body["page"] as? String { store.drop(part, of: page) }
             sheets.update()
             if part == ScreenStore.Part.frame.rawValue { lay() }
             self.controller?.redrawn()
@@ -759,12 +780,17 @@ final class NativeBars: NSObject, WKScriptMessageHandlerWithReply {
         return at.presentedViewController == nil && !at.isBeingPresented && at.viewIfLoaded?.window != nil ? at : nil
     }
 
+    /// Counts the pages the web view has loaded.
+    private var pages = 0
+
     /// Waits a moment for that. Nil if nobody could, so that whoever asked gets an answer in any case.
     private func whenFree(_ tries: Int = 30, _ run: @escaping (UIViewController?) -> Void) {
         if let at = free() { run(at); return }
         guard tries > 0 else { run(nil); return }
+        let page = pages
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-            guard let self else { run(nil); return }
+            // Whoever asked is gone with the page: its question doesn't belong above the next one.
+            guard let self, self.pages == page else { run(nil); return }
             self.whenFree(tries - 1, run)
         }
     }

@@ -12,7 +12,7 @@ import { MentionText } from "../components/MentionText.js";
 import { BasedButton, BasedCheck, BasedConfirm, BasedInlineForm, BasedField, BasedIconButton, BasedPicker, BasedTextArea } from "@based/ui/astryx";
 import { Icon } from "../icons.js";
 import { RichBody } from "./RichBody.js";
-import { reopenRich, textToRich } from "./richText.js";
+import { draftParts, reopenRich, textToRich } from "./richText.js";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import { RecipientField } from "./RecipientField.js";
 import { deliveryChoice, deliveryPreset, deliveryTime, deliveryZone, type DeliveryChoice } from "./delivery.js";
@@ -46,7 +46,7 @@ export function draftProblems(d: MailDraft): Problems {
  */
 export function draftInput(d: MailDraft, signature?: MailSignature | undefined): MailSendInput {
   const cc = parseAddressList(d.cc), bcc = parseAddressList(d.bcc);
-  const parts = splitDraftText(d.text);
+  const parts = draftParts(d);
   // Mit Formatierung gibt es immer eine HTML-Fassung, auch ohne Signatur.
   const signed = d.html ? withSignature({ ...parts, html: d.html }, d.signature !== false ? signature : undefined)
     : d.signature !== false && hasSignature(signature) ? withSignature(parts, signature) : undefined;
@@ -54,6 +54,14 @@ export function draftInput(d: MailDraft, signature?: MailSignature | undefined):
     accountId: d.accountId, to: parseAddressList(d.to), ...(cc.length ? { cc } : {}), ...(bcc.length ? { bcc } : {}), subject: d.subject.trim(),
     text: signed ? signed.text : d.text, ...(signed?.html ? { html: signed.html } : d.restoredHTML ? { html: d.restoredHTML } : {}), ...(d.replyTo ? { replyTo: d.replyTo } : {}),
   };
+}
+
+/** „Format“ ein- oder ausschalten. Aus und gleich wieder ein bringt Fett, Links und Bilder zurück, solange der Text derselbe ist (C07-10). */
+export function toggleRich(d: MailDraft): Partial<MailDraft> {
+  if (d.html !== undefined) return { html: undefined, quoted: undefined, wasRich: { html: d.html, text: d.text, quoted: draftParts(d).quoted } };
+  if (d.wasRich?.text === d.text) return { html: d.wasRich.html, quoted: d.wasRich.quoted, wasRich: undefined };
+  const again = reopenRich(d.restoredHTML, d.text), own = splitDraftText(d.text);
+  return { ...(again ?? { html: textToRich(own.text) }), quoted: own.quoted, wasRich: undefined };
 }
 
 /** Stand und Handgriffe eines Entwurfs. Der Browser und die iPhone-App (mobile/NativeCompose.tsx) prüfen und senden damit gleich. */
@@ -133,7 +141,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
   const mention = useComposeMention(client, text => form?.set({ text }), "mail");
   if (!form) return null;
   const { s, d, account, known, set, send, save, problems, choices, selected, select, options, slot, signature, signing, choice, later, deliveryError, setDeliveryError } = form;
-  const quotedPart = d.html !== undefined ? splitDraftText(d.text).quoted : "";
+  const quotedPart = d.html !== undefined ? draftParts(d).quoted : "";
   // In der Einfangphase: steht der Fokus auf dem Knopf „Delivery“, öffnete ⌘Enter sonst zugleich dessen Menü.
   const onKey = (e: KeyboardEvent) => {
     // Nur genau ⌘/Strg+Enter sendet. Mitten in einer IME-Eingabe schließt Enter das Wort ab, im Link-Feld den Link.
@@ -170,7 +178,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
           {d.html !== undefined ? (
             // Mit Formatierung: bearbeitet wird der eigene Teil; das Zitat der Antwort steht darunter und geht unverändert mit.
             <div className="mail-body" data-rich="">
-              <RichBody html={d.html} disabled={s.sending} autoFocus onChange={({ html, text }) => set({ html, text: quotedPart ? `${text}\n\n${quotedPart}` : text })} />
+              <RichBody html={d.html} disabled={s.sending} autoFocus onChange={({ html, text }) => set({ html, quoted: quotedPart, text: quotedPart ? `${text}\n\n${quotedPart}` : text })} />
               {quotedPart ? <p className="mail-rich-quoted" data-testid="mail-rich-quoted">{quotedPart}</p> : null}
             </div>
           ) : (
@@ -216,7 +224,7 @@ export function Composer({ draftKey, store = mailStore(), onClose, client }: { c
         <span className="mail-form-extra">
           <BasedButton label="Discard" variant="ghost" disabled={s.sending} onClick={() => { store.closeComposer(true); onClose(); }} />
           <BasedIconButton label="Format" tooltip={d.html !== undefined ? "Back to plain text" : "Format text: bold, colour, lists, images"} icon={<Icon name="textSize" size={16} />} pressed={d.html !== undefined} disabled={s.sending}
-            onClick={() => set(d.html !== undefined ? { html: undefined } : reopenRich(d.restoredHTML, d.text) ?? { html: textToRich(splitDraftText(d.text).text) })} testID="mail-format-toggle" />
+            onClick={() => set(toggleRich(d))} testID="mail-format-toggle" />
         </span>
         <BasedButton label="Save draft" variant="ghost" disabled={s.sending} onClick={save} />
         <span className="mail-composer-send">

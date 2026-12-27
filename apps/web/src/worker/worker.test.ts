@@ -141,6 +141,55 @@ describe("Store-Worker-Schnittstelle", () => {
     expect(page.lastError).toBeUndefined();
   });
 
+  it("C18-3: nach einer Ablehnung wird auch der neue Block gespeichert, sobald man in ihm weiterschreibt", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const page = await client.openPage(homePageID!);
+    const id = page.store.children("b:" + homePageID!)[0]!;
+    const stored = () => (host as unknown as { store: WorkspaceStore }).store;
+    page.store.setText(id, "mitte");
+    await settle();
+    stored().transact("Edit", (tx) => tx.update(id, (b) => { b.text = "links"; }));
+    const first = page.store.blocks.get(id)!;
+    page.store.transact("Enter", (tx) => {
+      tx.update(id, (b) => { b.text = "rechts"; });
+      tx.put({ kind: "block", data: { ...structuredClone(first), id: "NEW", text: "", order: first.order + "V" } });
+    });
+    await vi.waitFor(() => expect(page.lastError).toContain("another window"));
+    expect(stored().blocks.has("NEW")).toBe(false);
+    page.store.setText("NEW", "kept");
+    await vi.waitFor(() => expect(stored().blocks.get("NEW")?.text).toBe("kept"));
+    expect(page.lastError).toBeUndefined();
+    // Zwei abgelehnte Änderungen hintereinander: ausgegangen wird danach vom letzten Stand, den der Worker wirklich hatte.
+    expect(stored().blocks.get(id)?.text).toBe("links");
+    page.store.setText(id, "rechts 1");
+    page.store.setText(id, "rechts 2");
+    await vi.waitFor(() => expect(page.lastError).toContain("another window"));
+    await settle();
+    await settle();
+    page.store.setText(id, "mitte");
+    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("links"));
+  });
+
+  it("C18-2: A, B, wieder A – die offene Seite bekommt weiter Änderungen", async () => {
+    const { client, host } = setup();
+    const { homePageID } = await client.init({});
+    const first = client.openPage(homePageID!), second = client.openPage(homePageID!);
+    void first.then((r) => r.close());
+    const page = await second;
+    await settle();
+    await settle();
+    const stored = (host as unknown as { store: WorkspaceStore }).store;
+    const id = page.store.children("b:" + homePageID!)[0]!;
+    stored.transact("Agent", (tx) => tx.update(id, (b) => { b.text = "von einem Agenten"; }));
+    await vi.waitFor(() => expect(page.store.blocks.get(id)?.text).toBe("von einem Agenten"));
+    page.close();
+    await settle();
+    const again = await client.openPage(homePageID!);
+    expect(again).not.toBe(page);
+    expect(again.refs).toBe(1);
+  });
+
   it("Erststart: Willkommensseite, Struktur, Titel, Status, Gerätekennung", async () => {
     const { client, devices } = setup();
     const r = await client.init({});

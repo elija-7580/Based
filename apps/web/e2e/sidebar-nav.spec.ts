@@ -112,17 +112,6 @@ test("Rechtsklick: oben anpinnen, ausblenden, wieder zeigen – bleibt nach Neul
   await expect(tools.getByRole("button", { name: /^Trash/ })).toBeVisible();
 });
 
-for (const theme of ["light", "dark"] as const) {
-  test(`Screenshot Seitenleiste (${theme})`, async ({ page, browserName }) => {
-    test.skip(browserName !== "chromium", "Screenshots nur einmal");
-    await page.addInitScript((t) => localStorage.setItem("based.appearance", JSON.stringify({ theme: t })), theme);
-    await ready(page);
-    await page.mouse.move(700, 450);
-    await page.waitForTimeout(200);
-    await page.screenshot({ path: `test-results/screens/web-sidebar-nav-${theme}.png`, clip: { x: 0, y: 0, width: 320, height: 900 } });
-  });
-}
-
 // Checkliste (docs/quality/checklist.md): die neue Hülle (Icon-Leiste + Bereichsleiste) und der Bereich Calendar in
 // drei Größen, hell und dunkel. Nichts ragt aus dem Fenster, jeder Knopf der Leiste ist mindestens 32 × 32 und überlappt keinen anderen.
 for (const theme of ["light", "dark"] as const) {

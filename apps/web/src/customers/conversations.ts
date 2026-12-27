@@ -8,6 +8,7 @@
 // (WhatsApp, LinkedIn, Meta, Telegram) über eigene Adapter, nie über inoffizielle Clients.
 import { objectLink } from "@based/core";
 import type { CalendarEvent } from "@based/brain/calendar";
+import type { MailThreadSummary } from "@based/brain/mail";
 import { caldavStore } from "../calendar/caldavStore.js";
 import { eventKey } from "../calendar/planner.js";
 import { calendarStore } from "../calendar/store.js";
@@ -96,12 +97,22 @@ export const mailAdapter: ConversationAdapter = {
     const addresses = lower(who);
     if (!addresses.size) return [];
     const { mailStore } = await import("../mail/store.js");
-    const api = await Promise.race([mailStore().mailApi(), new Promise<undefined>((r) => setTimeout(() => r(undefined), 2000))]);
+    const api = await Promise.race([mailStore().mailApi(), new Promise<"late">((r) => setTimeout(() => r("late"), 2000))]);
+    if (api === "late") throw new Error("The mail server did not answer.");
     if (!api) return [];
     const seen = new Set<string>();
     const out: Conversation[] = [];
     // Eingang, Gesendet und Archiv: auch Gespräche, die nur von dir ausgingen oder schon abgelegt sind
-    const pages = await Promise.all([...addresses].slice(0, 5).flatMap((address) => (["inbox", "sent", "archive"] as const).map(async (folder) => ({ address, folder, threads: (await api.threads({ q: address, folder, limit: 20 }).catch(() => ({ threads: [] }))).threads }))));
+    const all = [...addresses], pages: { address: string; folder: "inbox" | "sent" | "archive"; threads: MailThreadSummary[] }[] = [];
+    let asked = 0;
+    // Fünf Adressen auf einmal, damit eine große Firma den Server nicht mit Anfragen überhäuft.
+    for (let i = 0; i < all.length; i += 5) {
+      const part = await Promise.allSettled(all.slice(i, i + 5).flatMap((address) => (["inbox", "sent", "archive"] as const).map(async (folder) => ({ address, folder, threads: (await api.threads({ q: address, folder, limit: 20 })).threads }))));
+      asked += part.length;
+      pages.push(...part.flatMap((p) => (p.status === "fulfilled" ? [p.value] : [])));
+      if (!pages.length) break;
+    }
+    if (asked && !pages.length) throw new Error("Mail could not be reached.");
     for (const { address, folder, threads } of pages) {
       for (const t of threads) {
         // Absender stehen in `participants`; in „Gesendet“ ist das man selbst, dort reicht der Treffer der Suche

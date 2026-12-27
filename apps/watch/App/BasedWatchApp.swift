@@ -88,7 +88,7 @@ struct WatchRecordView: View {
 }
 
 @MainActor
-final class WatchCaptureModel: ObservableObject {
+final class WatchCaptureModel: NSObject, ObservableObject, AVAudioRecorderDelegate {
     static let shared = WatchCaptureModel()
     private static let countKey = "watch.dayCount"
 
@@ -105,10 +105,11 @@ final class WatchCaptureModel: ObservableObject {
 
     var statusLine: String { watchStatusLine(today: dayCount.today(), waiting: waiting) }
 
-    init() {
+    override init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
         outbox = WatchOutbox(directory: docs.appendingPathComponent("outbox"))
         link = WatchLink(outbox: outbox)
+        super.init()
         waiting = outbox.pending.count
         if let data = UserDefaults.standard.data(forKey: Self.countKey), let saved = try? JSONDecoder().decode(WatchDayCount.self, from: data) {
             dayCount = saved
@@ -117,9 +118,45 @@ final class WatchCaptureModel: ObservableObject {
             guard let self else { return }
             self.waiting = self.outbox.pending.count
         }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
+            guard note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue else { return }
+            MainActor.assumeIsolated { self?.cut("Something else needed the microphone.") }
+        }
     }
 
     func toggle() { isRecording ? stop() : start() }
+
+    /// Ended by something else than the button. What was said until then is kept, and the watch says so.
+    private func cut(_ reason: String) {
+        guard isRecording else { return }
+        stop()
+        // Otherwise it says already that nothing could be kept.
+        if error == nil { error = reason + " The recording until then is saved." }
+        WKInterfaceDevice.current().play(.failure)
+    }
+
+    /// Also called after `stop`, when the recorder is no longer ours.
+    nonisolated func audioRecorderDidFinishRecording(_ ended: AVAudioRecorder, successfully done: Bool) {
+        let which = ObjectIdentifier(ended)
+        Task { @MainActor in
+            guard let recorder = self.recorder, ObjectIdentifier(recorder) == which else { return }
+            // Long enough for one note. It goes on in the next one.
+            guard done, let start = self.startedAt, Date().timeIntervalSince(start) >= WatchOutbox.longest - 5 else {
+                return self.cut("The recording stopped.")
+            }
+            self.stop(goesOn: true)
+            if self.error == nil { self.beginRecording() }
+            if !self.isRecording { WKInterfaceDevice.current().play(.failure) }
+        }
+    }
+
+    nonisolated func audioRecorderEncodeErrorDidOccur(_ failing: AVAudioRecorder, error: Error?) {
+        let which = ObjectIdentifier(failing)
+        Task { @MainActor in
+            guard let recorder = self.recorder, ObjectIdentifier(recorder) == which else { return }
+            self.cut("The recording stopped.")
+        }
+    }
 
     /// A dictated or typed note.
     func keep(text: String) {
@@ -159,7 +196,8 @@ final class WatchCaptureModel: ObservableObject {
             let settings: [String: Any] = [AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 32_000, AVNumberOfChannelsKey: 1,
                                            AVEncoderBitRateKey: 48_000]
             let r = try AVAudioRecorder(url: url, settings: settings)
-            guard r.record() else { error = "Recording didn't start."; return }
+            r.delegate = self
+            guard r.record(forDuration: WatchOutbox.longest) else { error = "Recording didn't start."; return }
             recorder = r
             fileURL = url
             startedAt = Date()
@@ -170,13 +208,16 @@ final class WatchCaptureModel: ObservableObject {
         }
     }
 
-    private func stop() {
+    /// `goesOn`: the next part follows at once. With the wrist down the microphone would not come back once it was let go.
+    private func stop(goesOn: Bool = false) {
         guard let r = recorder, let url = fileURL, let start = startedAt else { return }
-        let duration = r.currentTime
+        let heard = r.currentTime
         r.stop()
+        let file = (try? AVAudioFile(forReading: url)).map { Double($0.length) / $0.fileFormat.sampleRate } ?? 0
+        let duration = WatchOutbox.length(recorder: heard, file: file, since: Date().timeIntervalSince(start))
         recorder = nil; fileURL = nil; startedAt = nil
         isRecording = false
-        try? AVAudioSession.sharedInstance().setActive(false)
+        if !goesOn { try? AVAudioSession.sharedInstance().setActive(false) }
         do {
             if try outbox.enqueue(recording: url, meta: WatchCaptureMeta(capturedAt: start, duration: duration)) != nil {
                 counted()

@@ -16,7 +16,7 @@ import { TITLE, useComposer } from "../mail/Composer.js";
 import type { DeliveryChoice } from "../mail/delivery.js";
 import { begunAddress, changeRecipients, recipientChoices, suggestRecipients } from "../mail/RecipientField.js";
 import { deliveryNote, DELIVERY_OPTIONS } from "../mail/ScheduledMail.js";
-import { richToText } from "../mail/richText.js";
+import { draftParts, richToText } from "../mail/richText.js";
 import { draftHasText, type MailStore } from "../mail/store.js";
 import { mentionAt } from "../phone/askCard.js";
 import { insertMention } from "../shell/composeMention.js";
@@ -61,8 +61,8 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
   // Gezählt in derselben Einheit wie die Grenze, sonst stünde bei genau 15 MiB „16 MB“ da.
   const kept = d?.original?.files.filter((f) => d.included?.includes(f.id)) ?? [];
   // Was das Blatt gerade zeigt. Weicht der Entwurf davon ab, hat ihn jemand anderes geändert, dann übernimmt das Blatt ihn.
-  const [held, setHeld] = useState(() => ({ html: d?.html, text: d?.text, quoted: splitDraftText(d?.text ?? "").quoted, rev: 0 }));
-  if (d && (held.html !== d.html || held.text !== d.text)) setHeld({ html: d.html, text: d.text, quoted: splitDraftText(d.text).quoted, rev: held.rev + 1 });
+  const [held, setHeld] = useState(() => ({ html: d?.html, text: d?.text, quoted: d ? draftParts(d).quoted : "", rev: 0 }));
+  if (d && (held.html !== d.html || held.text !== d.text)) setHeld({ html: d.html, text: d.text, quoted: draftParts(d).quoted, rev: held.rev + 1 });
   // Das Zitat steht fest, seit das Blatt offen ist: Wer selbst „On … wrote:“ tippt, hat damit nichts zitiert.
   const { quoted } = held, own = d && ownText(d.text, quoted);
   // `restoredHTML` zählt nur, solange niemand geschrieben hat.
@@ -125,7 +125,7 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
       if (!form || !d) return null;
       form.setDeliveryError("");
       const next = tidyLines(given), html = styled(next) ? mailHtml(next) : undefined, words = html === undefined ? plainText(next) : richToText(html), text = quoted ? words + "\n\n" + quoted : words;
-      form.set({ html, text });
+      form.set({ html, text, quoted: html === undefined ? undefined : quoted });
       // Während die Mail hinausgeht, nimmt der Speicher nichts an.
       const now = store.getState().drafts[draftKey];
       if (!now || now.html !== html || now.text !== text) return null;
@@ -152,10 +152,10 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     find: (words: string) => (form ? suggestRecipients(words, form.known, client) : []),
     /** So viele Dateien liest das Blatt noch (negativ: so viele kommen doch nicht). Bis dahin geht nichts zu und nichts hinaus. */
     expect: (count: number) => flushSync(() => setReading((now) => Math.max(0, now + count))),
-    /** Eine gelesene Datei, ohne `data` eine, die sich nicht lesen ließ. Zurück kommt `true` oder der Grund, warum sie fehlt. */
+    /** Eine gelesene Datei, ohne `data` eine zu große oder (`type` „unread“) eine, die sich nicht lesen ließ. Zurück kommt `true` oder der Grund, warum sie fehlt. */
     attach: (name: string, type: string, data: string | null) => {
       let said: string | true = true;
-      if (data === null) said = "One mail takes up to 15 MiB.";
+      if (data === null) said = type === "unread" ? "It could not be read. Open it once in its own app, then try again." : "One mail takes up to 15 MiB.";
       else {
         const file = new File([Uint8Array.from(atob(data), (c) => c.charCodeAt(0))], name, { type }), next = [...store.getState().drafts[draftKey]?.files ?? [], file];
         said = attachmentProblem([...next, ...kept.map((f) => ({ name: f.filename, size: f.size }))]) ?? true;
@@ -170,8 +170,10 @@ export function NativeCompose({ draftKey, store, client }: { draftKey: string; s
     },
     detach: (id: string) => form?.set({ files: (store.getState().drafts[draftKey]?.files ?? []).filter((f) => fileID(f) !== id) }),
     /** `{ wrong }`: In dieser Zeile steht Angefangenes, das keine Adresse ist. Dann geschieht nichts. */
-    send: () => { const line = settle(); if (line) return { wrong: line }; live.current?.send(); return true; },
+    send: () => { if (reading) return null; const line = settle(); if (line) return { wrong: line }; live.current?.send(); return true; },
     save: () => { if (!reading) return save(); const line = settle(); if (line) return { wrong: line }; flushSync(() => setSaves(true)); return true; },
+    /** „Keep writing“: Was auf die Dateien wartete, gilt nicht mehr. */
+    stay: () => flushSync(() => setSaves(false)),
     /** Schließt, wenn dabei nichts verloren geht. `false`: Es steht etwas darin, das Blatt fragt erst. Was es selbst weiß, ist dafür zu alt: Der letzte Buchstabe kommt mit demselben Tipp. */
     leave: () => { if (begun || reading || draftHasText(store.getState().drafts[draftKey])) return false; store.closeComposer(true); return true; },
     /** Verwerfen, oder schließen und den Text auf diesem Gerät behalten. */

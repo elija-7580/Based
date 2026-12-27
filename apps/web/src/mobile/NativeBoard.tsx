@@ -122,7 +122,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
 
   useEffect(() => {
     const files = (ref: string) => assets()?.resolveFileUrl(ref);
-    let theme: BoardTheme | undefined, raw: BoardTheme | undefined, failed = 0, due = false, alive = true, checked = session.version;
+    let theme: BoardTheme | undefined, raw: BoardTheme | undefined, failed = 0, failedAt = 0, due = false, alive = true, checked = session.version;
     // Am Ort des Boards gelesen: Am Telefon haben die Tokens dort andere Werte als an der ganzen Seite.
     const read = () => { raw = readBoardTheme(place.current ?? document.body); theme = namedTheme(raw); shellFonts(); };
     // Gefragt wird nach jeder Datei des Boards, nicht nur nach sichtbaren: Keine darf eine andere verdrängen.
@@ -131,7 +131,7 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       page: pageID, theme: () => { if (!theme) read(); return theme!; }, inks: () => { if (!raw) read(); return { colors: hexes(boardInks(raw!)), dark: raw!.dark }; },
       words: { text: texts.get, title: (id) => nameOf(id) },
       // Die Hülle hat den Anschluss verloren (neu geladen, weggeräumt): noch einmal von vorn. Kennt sie Boards gar nicht, zeigt es das Web.
-      send: (patch: BoardPatch) => sendPart("objects", patch, () => { if (!alive || feed.current !== made || !made.runs(patch)) return; if (++failed > 2) web(); else if (patch.first) window.setTimeout(() => alive && made.start(), 200); else made.start(); }),
+      send: (patch: BoardPatch) => sendPart("objects", patch, () => { if (!alive || feed.current !== made || !made.runs(patch)) return; /* Ging es dazwischen gut, zählt es von vorn. */ if (Date.now() - failedAt > 10_000) failed = 0; failedAt = Date.now(); if (++failed > 2) web(); else if (patch.first) window.setTimeout(() => alive && made.start(), 200); else made.start(); }),
     });
     feed.current = made;
     pdf.current = new BoardPdfCache(files, () => undefined);
@@ -267,6 +267,8 @@ function Surface({ store, pageID, title, titles, onWeb, hand, place }: Props & {
       const t = taking.current;
       if (!t || t.name !== name || t.at !== from) return again;
       const part = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      // Mehr als angekündigt: Die Datei hat sich beim Lesen geändert.
+      if (t.at + part.length > t.size) { taking.current = undefined; return again; }
       t.parts.push(part);
       t.at += part.length;
       if (t.at < t.size) return {};
