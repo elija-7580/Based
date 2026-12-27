@@ -49,6 +49,8 @@ export interface BlockBase {
   record: WireRecord;
   /** Eigener Push, auf den noch keine Antwort kam: Ob der Server diesen Stand hatte, ist offen. */
   open?: boolean;
+  /** Von vor dem Zurückspielen des Servers: Was er heute hat, beruht nicht von selbst darauf. */
+  before?: boolean;
 }
 
 /** Arten, deren Änderungen zusammengeführt werden (`mergeConcurrentRecord`). */
@@ -59,7 +61,7 @@ const baseIDOfKey = (key: string): string | undefined => baseID(key.slice(0, key
 /** Zurück zum Record-Schlüssel. */
 export const baseKey = (id: string): RecordKeyString => (/^(property|database|workspace):/.test(id) ? (id as RecordKeyString) : keyOf("block", id));
 
-const encodeBases = (list: readonly BlockBase[]) => list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data, ...(b.open ? { open: true } : {}) }))) : undefined;
+const encodeBases = (list: readonly BlockBase[]) => list.length > 0 ? JSON.stringify(list.map((b) => ({ at: b.at, data: b.record.data, ...(b.open ? { open: true } : {}), ...(b.before ? { before: true } : {}) }))) : undefined;
 
 /** Text eines Blocks, wie er über Yjs hinausging. */
 export type LiveText = readonly [blockID: string, text: RichText | undefined];
@@ -603,7 +605,7 @@ export class SqlitePersistence implements Persistence {
         const list = JSON.parse(this.meta(BASE_PREFIX + id) ?? "[]") as { at?: unknown; data?: unknown }[];
         return (Array.isArray(list) ? list : []).flatMap((b) => {
           const parsed = safeParseRecord({ kind, data: b?.data });
-          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}) }] : [];
+          return parsed.ok && typeof b.at === "number" ? [{ at: b.at, record: parsed.record, ...((b as { open?: unknown }).open === true ? { open: true } : {}), ...((b as { before?: unknown }).before === true ? { before: true } : {}) }] : [];
         });
       } catch {
         return [];
@@ -713,6 +715,17 @@ export class SqlitePersistence implements Persistence {
     const none = new Map([...this.editedBlocks()].map((id): [string, BlockBase[]] => [id, []]));
     this.setMetas({ ...Object.fromEntries([...none.keys()].map((id) => [BASE_PREFIX + id, undefined])), ...and });
     this.trackBases(none);
+  }
+
+  /** Derselbe Server, aus einer Sicherung zurückgespielt: Die Stände bleiben, gekennzeichnet; mit `and` in einer Transaktion. */
+  keepRestored(and: Record<string, string | undefined>): void {
+    // Hier neu Angelegtes (leere Liste) bleibt, wie es ist
+    const all = new Map([...this.editedBlocks()].flatMap((id): [string, BlockBase[]][] => {
+      const list = this.bases(id);
+      return list.length > 0 ? [[id, list.map((b) => ({ ...b, before: true }))]] : [];
+    }));
+    this.duringRequest.clear();
+    this.setMetas({ ...Object.fromEntries([...all].map(([id, list]) => [BASE_PREFIX + id, encodeBases(list)])), ...and });
   }
 
   /**

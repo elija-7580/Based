@@ -12,7 +12,7 @@ export { AUTHOR_KINDS, PAGE_ORIGINS, ProvenanceError, authorID, authorKindOf, ch
 export { AGENT_PERSON, SQUAD_PERSON, agentPerson, personLabel, personRef, setPersonDirectory, squadPerson, type PersonRef } from "./model/people.js";
 export { mergeBlockEdit, mergeText } from "./store/merge-edit.js";
 export { arrivedText, mergeConcurrentBlock, mergeConcurrentText, textDistance } from "./store/merge-concurrent.js";
-export { listedIDs, mergeConcurrentRecord } from "./store/merge-records.js";
+export { listedIDs, mergeConcurrentRecord, sharedBase } from "./store/merge-records.js";
 export { applyProvenance, setPageOrigin } from "./store/provenance-ops.js";
 export * as propertyRecords from "./model/property-records.js";
 export type { DatabaseCore, MigrationReport, PropertyDiff, SchemaIssue } from "./model/property-records.js";

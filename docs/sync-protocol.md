@@ -217,7 +217,7 @@ server versions it knows. The reply then may carry `unseen`:
 - **Which servers:** `GET /sync/v2/info` says `sync.seen: true`. The client sends `seen` only then, and remembers it in
   `meta sync.v2.server-seen` for rounds in which `info` fails.
 - **What a version contains:** push and pull replies may carry `had` and `blind`, each `{ "<blockID>": [stamp, …] }` for
-  blocks in that reply. `had` lists versions contained in the returned one, `blind` versions that a push without `seen`
+  blocks in that reply. `had` lists versions contained in the returned one (including those the push named in `seen`), `blind` versions that a push without `seen`
   replaced. The client merges against its last own version listed in `had`. Without one (the server restarted, or the
   text came through the real-time document) it takes the last confirmed version, a later one whose reply got lost, or for
   real-time text one from the 15 seconds before (the server confirms typing before it is on disk), whichever text is
@@ -387,6 +387,13 @@ ignore them.
   e.g. a mistyped address). A confirmed observation of a server rollback is stored in
   `sync.v2.restorePending` until a valid sequence proves the server caught up or the reset is approved and applied.
   An unavailable info endpoint does not release a pending rollback decision.
+  Until everything has been pushed again, no new `sync.base.*` entry is made: the server may not have that version yet.
+- **After the same server was restored** (`behind`, not `address`) the kept versions (`sync.base.*`) stay, marked `before`.
+  What the restored server holds is not automatically based on them, so for blocks one counts only when `had` names it
+  (devices send theirs in `seen`; the server adds those stamps to `had`), or once the server has confirmed a new one.
+  For columns, databases and the workspace record, entries the server's version lacks count as never known there, not as
+  removed. An entry one device removed can therefore come back. If neither can be told, the later version wins whole.
+  While marked versions go out, a push holds at most 200 records, because the server does not track larger ones.
 - **Stopping.** After `stop()` (also: switching the server) a reply that is still on its way is dropped before it
   reaches the clock, the store, the cursors or the status.
 

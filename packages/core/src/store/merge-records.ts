@@ -8,7 +8,7 @@
 import { compareStamps, ZERO_STAMP, type Stamp } from "../hlc.js";
 import type { WireRecord } from "../model/records.js";
 import { mergeConcurrentBlock } from "./merge-concurrent.js";
-import { entries, fields, isFields, later, list, type Fields, type Merge } from "./merge-lists.js";
+import { entries, fields, isFields, later, list, own, type Fields, type Merge } from "./merge-lists.js";
 
 /** Nach dem Zusammenführen steht jede Option in genau einer Statusgruppe (vorher eigens entfernte in keiner). */
 function tidyGroups(schema: Fields, sides: readonly Fields[]): Fields {
@@ -59,6 +59,21 @@ export function mergeConcurrentRecord(base: WireRecord | undefined, ours: WireRe
   const data = how(base?.data, ours.data, theirs.data, mine) as Fields, last = (mine ? ours : theirs).data as unknown as Fields;
   for (const key of ["stamp", "updatedAt"]) if (last[key] !== undefined) data[key] = last[key];
   return { kind: ours.kind, data } as unknown as WireRecord;
+}
+
+/**
+ * Der gemeinsame Stand, wenn offen ist, ob `theirs` auf `base` beruht (Server aus einer Sicherung zurückgespielt): ohne die
+ * Einträge, die `theirs` nicht hat. Vielleicht kannte es sie nie; als dort entfernt gelten sie deshalb nicht.
+ */
+export function sharedBase(base: WireRecord, theirs: WireRecord): WireRecord {
+  const shared = (b: unknown, t: unknown): unknown => {
+    if (Array.isArray(b)) {
+      const x = entries(b), y = entries(t ?? []);
+      return x && y ? [...x].filter(([id]) => y.has(id)).map(([id, v]) => shared(v, y.get(id))) : b;
+    }
+    return isFields(b) && isFields(t) ? Object.fromEntries(Object.entries(b).map(([k, v]) => [k, shared(v, own(t, k))])) : b;
+  };
+  return { ...base, data: shared(base.data, theirs.data) } as WireRecord;
 }
 
 /** IDs der Einträge, die irgendwo eigens angelegt wurden (Optionen, Spalten, Teamspaces): Wer eine davon hat, hat den Stand gesehen. */

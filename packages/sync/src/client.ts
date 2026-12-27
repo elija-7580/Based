@@ -18,6 +18,7 @@ import {
   recordKey,
   relationsBetween,
   safeParseRecord,
+  sharedBase,
   singleRelations,
   StoreReadOnlyError,
   type RecordKeyString,
@@ -352,6 +353,8 @@ function baseOfRecord(theirs: WireRecord, bases: readonly BlockBase[]): BlockBas
   return undefined;
 }
 
+/** Höchstens so viele Records je Push, wenn Stände von vor dem Zurückspielen des Servers dabei sind (`LINEAGE_PUSH` am Server). */
+const RESTORED_PUSH = 200;
 /** So oft sieht ein Push höchstens nach, was ein anderes Gerät inzwischen geschickt hat. */
 const MERGE_LOOKS = 3;
 /** So oft hintereinander gibt der Server einen Block zurück, bevor der neuere Stempel entscheidet (niemand hängt fest). */
@@ -807,7 +810,8 @@ export class SyncClient {
         return false;
       });
       let records = free(parentsFirst(all));
-      let refused = 0, size = Infinity;
+      // Aus großen Paketen merkt sich der Server nicht, worauf ein Stand beruht (`had`)
+      let refused = 0, size = records.some((r) => r.kind === "block" && this.persistence.editedBlocks().has(r.data.id) && this.persistence.bases(r.data.id).some((b) => b.before)) ? RESTORED_PUSH : Infinity;
       while (records.length > 0 || deletions.length > 0) {
         // Löschungen erst mit dem letzten Paket: was aus einem gelöschten Block herausgezogen wurde, ist dann schon da.
         const part = records.slice(0, size), rest = records.slice(part.length), gone = rest.length > 0 ? [] : deletions;
@@ -1386,6 +1390,8 @@ export class SyncClient {
   private readonly unseen = new Map<string, number>();
   /** Stände des Servers, die hier schon enthalten sind, ohne dass ein Ausgangsstand sie nennt. */
   private readonly known = new Map<string, Stamp>();
+  /** Blöcke, deren Stand am zurückgespielten Server hier unbekannt ist und nicht zusammengeführt werden konnte. */
+  private readonly unsure = new Set<string>();
   /** Der Server dieser Runde versteht `seen`: Was er annahm, beruht auf dem Stand, den er davor hatte. */
   private namesSeen = false;
   private basesTidied = 0;
@@ -1395,7 +1401,7 @@ export class SyncClient {
     if (!this.namesSeen) return undefined;
     const edited = this.persistence.editedBlocks(), out: [string, Stamp[]][] = [];
     for (const r of records) {
-      if (r.kind !== "block" || !edited.has(r.data.id) || (this.unseen.get(r.data.id) ?? 0) >= UNSEEN_TRIES) continue;
+      if (r.kind !== "block" || !edited.has(r.data.id) || this.unsure.has(r.data.id) || (this.unseen.get(r.data.id) ?? 0) >= UNSEEN_TRIES) continue;
       const bases = this.persistence.bases(r.data.id), known = this.known.get(r.data.id);
       if (bases.length > 0) out.push([r.data.id, [...bases.flatMap((b) => (b.record.data.stamp as Stamp | undefined) ?? []), ...(known ? [known] : [])]]);
     }
@@ -1411,12 +1417,19 @@ export class SyncClient {
     // Hält der Server den Block, weil dieses Gerät dort noch als verbunden gilt, endet das von selbst: zählt nicht
     const live = new Set((Array.isArray(raw) ? raw as { id?: unknown; live?: unknown }[] : []).flatMap((u) => (u?.live === true ? [u.id] : [])));
     if (this.unseen.size > 0) for (const key of sent.keys()) if (!back.has(key)) this.unseen.delete(key.slice("block:".length));
-    for (const key of sent.keys()) if (!back.has(key)) this.known.delete(key.slice("block:".length));
+    for (const key of sent.keys()) if (!back.has(key)) {
+      this.known.delete(key.slice("block:".length));
+      this.unsure.delete(key.slice("block:".length));
+    }
     for (const key of keys) {
       const id = key.slice("block:".length), then = sent.get(key), now = this.store.record(key)?.data.stamp as Stamp | undefined;
       if (!key.startsWith("block:") || !then || !now) continue;
       const server = held.get(key);
-      if (server) this.known.set(id, server);
+      // Nach dem Zurückspielen: Ist sein Stand jünger als alles, was hier je von ihm bestätigt war, steckt er nicht im
+      // eigenen. Dann geht der Block ohne `seen` hinaus, und andere Geräte halten ihn nicht für darauf beruhend
+      const restored = this.persistence.bases(id).filter((b) => b.before);
+      if (server && restored.length > 0 && !restored.some((b) => b.record.data.stamp && !b.open && compareStamps(b.record.data.stamp as Stamp, server) >= 0)) this.unsure.add(id);
+      else if (server) this.known.set(id, server);
       if (!live.has(id)) this.unseen.set(id, (this.unseen.get(id) ?? 0) + 1);
       if (compareStamps(now, then) === 0) again.push(key);
     }
@@ -1427,16 +1440,20 @@ export class SyncClient {
    * Worauf die fremde Änderung beruht. Der Server nennt die Stände, die in seinem enthalten sind (`had`). Fehlt das
    * (neu gestartet, Text über Yjs), nimmt ein Server mit `seen` trotzdem nur an, was auf seinem Stand beruht: Es ist der
    * letzte, den er von hier bestätigt hat, oder einer danach, dessen Bestätigung ausblieb. Uhren spielen keine Rolle.
+   * Wurde er aus einer Sicherung zurückgespielt, zählt ein Stand von davor nur, wenn `had` ihn nennt. `undefined`: Es ist
+   * nicht zu sagen, und der spätere Stand gilt ganz.
    */
-  private basedOn(theirs: WireRecord, bases: readonly BlockBase[], had: readonly Stamp[], blind: readonly Stamp[]): BlockBase {
-    const stamp = theirs.data.stamp as Stamp, sure = Math.max(0, bases.findLastIndex((b) => !b.open)), last = bases[sure]!;
+  private basedOn(theirs: WireRecord, all: readonly BlockBase[], had: readonly Stamp[], blind: readonly Stamp[]): BlockBase | undefined {
+    const stamp = theirs.data.stamp as Stamp;
     const among = (list: readonly Stamp[], b: BlockBase) => {
       const own = b.record.data.stamp as Stamp | undefined;
       return own !== undefined && list.some((s) => compareStamps(s, own) === 0);
     };
     // Danach kann noch etwas über Yjs angekommen sein; das nennt `had` nicht, nur der Inhalt zeigt es.
-    const contained = bases.findLastIndex((b) => among(had, b));
-    if (contained >= 0) return nearest(theirs, bases[contained]!, bases.slice(contained + 1).filter((b) => !b.record.data.stamp), bases[contained]!);
+    const contained = all.findLastIndex((b) => among(had, b));
+    if (contained >= 0) return nearest(theirs, all[contained]!, all.slice(contained + 1).filter((b) => !b.record.data.stamp && !b.before), all[contained]!);
+    const bases = all.filter((b) => !b.before), sure = Math.max(0, bases.findLastIndex((b) => !b.open)), last = bases[sure];
+    if (!last || (bases.length < all.length && last.open)) return undefined;
     if (this.namesSeen && !among(blind, last)) return nearest(theirs, last, bases.slice(sure + 1), last);
     // Ein älterer Server oder ein älteres Gerät: der letzte Stand, den es damals haben konnte. Im Zweifel hat es ihn
     // gesehen, sonst führten zwei Geräte ihre Ergebnisse immer wieder zusammen. Gehen die Uhren auseinander, zeigt der
@@ -1476,7 +1493,8 @@ export class SyncClient {
       if (!stamp || (isBlock && !bases[0]) || (first && !from?.open && compareStamps(stamp, first) <= 0)) return true;
       // Der eigene, schon hinausgeschickte Stand kommt zurück
       if (bases.some((b) => compareStamps((b.record.data.stamp as Stamp | undefined) ?? ZERO_STAMP, stamp) === 0)) return true;
-      const base = isBlock ? this.basedOn(theirs, bases, stampsOf(reply?.had, theirs), stampsOf(reply?.blind, theirs)) : baseOfRecord(theirs, bases);
+      const found = isBlock ? this.basedOn(theirs, bases, stampsOf(reply?.had, theirs), stampsOf(reply?.blind, theirs)) : baseOfRecord(theirs, bases);
+      const base = found?.before && !isBlock ? { ...found, record: sharedBase(found.record, theirs) } : found;
       const result = mergeConcurrentRecord(base?.record, ours, theirs, isBlock ? singleRelations(this.store, id) : undefined);
       if (!result) return true;
       link([base?.record, ours, theirs]);
@@ -1607,7 +1625,7 @@ export class SyncClient {
       if (!waiting && consent !== this.baseURL) this.persistence.setMeta(RESTORE_PENDING_KEY, this.baseURL);
       if (consent !== this.baseURL) throw this.pause({ ...(bound === undefined ? {} : { from: bound }), to: this.baseURL, reason: "behind" });
       this.opts.log?.("warning", `Sync: the server ${restored ? "was restored from a backup" : "is behind this device"} (server at ${top}, this device at ${pulled}); confirmed, syncing everything again`);
-      this.startOver();
+      this.startOver(bound === this.baseURL);
     } else if (consent !== undefined) {
       // Eine Zustimmung, die nicht gebraucht wurde, erlaubt keinen späteren Wechsel.
       this.persistence.setMeta(SERVER_CONSENT_KEY, undefined);
@@ -1630,17 +1648,21 @@ export class SyncClient {
   }
 
   /** Nach der Zustimmung: Cursor zurück auf Anfang, und der ganze Stand dieses Geräts geht einmal hinaus. */
-  private startOver() {
+  private startOver(restored = false) {
     this.unseen.clear();
     this.known.clear();
+    this.unsure.clear();
     // Alles oder nichts, samt Adresse: Mit Cursorn auf 0, aber noch der alten Adresse sähe die Datei nach einem Abbruch
     // wie eine erste Verbindung aus, und die Vormerkung ginge verloren.
-    this.persistence.clearBases({
+    const start = {
       ...Object.fromEntries(SERVER_CURSOR_KEYS.map((key) => [key, undefined])),
       [PUSH_ALL_KEY]: String(this.persistence.maxSeq()),
       [FILES_OWED_KEY]: "1",
       [SERVER_KEY]: this.baseURL,
-    });
+    };
+    // Derselbe Server mit einem älteren Stand: Was zuletzt gemeinsam war, wissen die Geräte noch
+    if (restored) this.persistence.keepRestored(start);
+    else this.persistence.clearBases(start);
   }
 
   /** Kennung des Serverstarts, die `info` in dieser Runde genannt hat. */

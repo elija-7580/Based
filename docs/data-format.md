@@ -452,6 +452,13 @@ deren zweite Relationsseite noch verglichen wird. Er gehört dem Gerät, geht ni
 ältere Versionen lesen ihn nicht. Vorhandene Zellen werden nicht umgeschrieben, auch keine, deren beide Seiten schon
 vorher nicht übereinstimmten; erst wenn zwei Geräte eine davon zugleich ändern.
 
+### 27.12.2026 · Ausgangsstände nach dem Zurückspielen des Servers
+
+Ein Eintrag in `sync.base.*` der lokalen Datei kann zusätzlich `before: true` tragen: Er stammt aus der Zeit, bevor
+derselbe Server aus einer Sicherung zurückkam. Bisher wurden alle Ausgangsstände dabei vergessen. Das Feld gehört dem
+Gerät und geht nicht in den Sync. Eine ältere Version liest es nicht und behandelt den Eintrag wie einen gewöhnlichen
+Ausgangsstand. Kein Record und keine Tabelle ändert sich, keine Migration.
+
 ### Benannte Abo-Konten · 26.12.2026
 
 Die optionale Kennung `account` in der Coding-Sitzung bezeichnet ein lokales Konto. Ohne Kennung gelten die bisherigen Ordner. Namen und Verbindungszustand stehen nur in der privaten Datei `~/.based-agent-accounts/accounts.json` (v1), die erst bei Änderungen entsteht. Die Anmeldung bleibt im jeweiligen Programm. Weder Workspace-Datei noch Exportformat ändern sich.
