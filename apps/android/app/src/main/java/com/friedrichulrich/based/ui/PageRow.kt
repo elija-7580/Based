@@ -472,7 +472,7 @@ private fun FieldDays(shell: Shell, doc: PageDoc, field: PropertyModel, close: (
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 20.dp)) {
             // The calendar always marks a day, and choosing that one would look like no change to it.
             if (!has) Row(Modifier.fillMaxWidth().press { start = Day.iso(today); save() }.heightIn(min = 48.dp).semantics { testTag = "date-today" }, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) { SignView("star", color = palette.quiet); Words("Today", Modifier.weight(1f)); Words("No date yet", style = Type.sub, color = palette.quiet) }
-            MonthView(shell, com.friedrichulrich.based.model.Month(Day.of(start) ?: today, today, 1, emptyMap()), Modifier.background(palette.well, CardShape)) { start = Day.iso(it); save() }
+            MonthView(shell, com.friedrichulrich.based.model.Month(Day.of(start) ?: today, today, 1, emptyMap()), Modifier.background(palette.well, CardShape), knows = { false }) { start = Day.iso(it); save() }
             SwitchLine(timed, { timed = it; save() }, Modifier.padding(top = 8.dp)) { Words("Time") }
             if (timed) DayField(shell, "Starts", start, clock) { next -> start = next.take(10); clock = next.drop(11); save() }
             SwitchLine(end != null, { on -> end = if (on) start else null; save() }) { Words("End date") }

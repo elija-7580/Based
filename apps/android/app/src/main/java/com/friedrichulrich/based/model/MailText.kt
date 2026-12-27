@@ -10,6 +10,9 @@ import kotlinx.serialization.Serializable
     /** `m` holds letters out of "bius", `size` and `color` what the browser can set and this field only shows. */
     @Serializable data class Run(val t: String, val m: String? = null, val link: String? = null, val size: String? = null, val color: String? = null)
 
+    /** Looks like more than plain words, as `styled` in mailText.ts sees it. */
+    val styled: Boolean get() = kind != "text" || runs.any { it.m != null || it.link != null || it.size != null || it.color != null }
+
     /** What goes back to the workspace: what a line does not have is left out. The same shape as on the iPhone. */
     val plain: Map<String, Any> get() = buildMap {
         put("kind", kind)
@@ -36,7 +39,8 @@ fun leftOf(now: String, done: String): String {
     val said = done.trimStart(*Apart)
     if (!text.startsWith(said)) return now
     val more = text.substring(said.length)
-    return if (more.isEmpty() || more[0] in Apart) more.trimStart(*Apart) else now
+    // "Anna " brings what parts it from the next word itself.
+    return if (more.isEmpty() || more[0] in Apart || said.isNotEmpty() && said.last() in Apart) more.trimStart(*Apart) else now
 }
 
 /** What a letter of a mail looks like. */

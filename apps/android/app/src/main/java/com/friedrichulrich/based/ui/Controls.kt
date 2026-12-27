@@ -38,22 +38,22 @@ fun ControlRow(content: @Composable RowScope.() -> Unit) =
 @Composable
 fun ScreenControls(
     shell: Shell, part: Part, views: List<Choice>, tools: List<Choice>, name: String? = null, note: String? = null, tabs: List<Choice> = emptyList(), tab: String? = null,
-    find: String? = null, searches: Boolean = false, search: () -> Unit = {}, extra: @Composable RowScope.() -> Unit = {},
+    find: String? = null, searches: Boolean = false, search: () -> Unit = {}, seat: String? = shell.store.seat(part), extra: @Composable RowScope.() -> Unit = {},
 ) = ControlRow {
     when {
         name != null -> Words(name, Modifier.weight(1f).padding(start = 4.dp).semantics { heading() }, Type.head, lines = 1)
         note != null -> Words(note, Modifier.weight(1f).padding(start = 4.dp), Type.sub, palette.quiet, 1)
-        else -> Box(Modifier.weight(1f)) { ShowMenu(shell, part, tabs, tab, views) }
+        else -> Box(Modifier.weight(1f)) { ShowMenu(shell, part, tabs, tab, views, seat = seat) }
     }
     extra()
-    if (name != null) ShowMenu(shell, part, tabs, tab, views, small = true)
+    if (name != null) ShowMenu(shell, part, tabs, tab, views, small = true, seat = seat)
     if (find != null) SignButton(if (searches) "xmark" else "text.magnifyingglass", if (searches) "Close search" else find, Modifier.semantics { testTag = part.name + "-search" }) { shell.haptics.play(Haptics.Kind.Soft); search() }
-    if (tools.isNotEmpty()) ToolMenu(shell, part, tools, "line.3.horizontal.decrease", "View options", tools.any { it.on == true })
+    if (tools.isNotEmpty()) ToolMenu(shell, part, tools, "line.3.horizontal.decrease", "View options", tools.any { it.on == true }, seat)
 }
 
 @Composable
-fun ToolMenu(shell: Shell, part: Part, tools: List<Choice>, symbol: String, label: String, on: Boolean = false) =
-    MenuBox({ tools.map { it.tool { id, choice -> if (choice == null) { shell.haptics.play(Haptics.Kind.Soft); shell.store.act(part, "tool", id) } else { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "tool", id, choice) } } } }) {
+fun ToolMenu(shell: Shell, part: Part, tools: List<Choice>, symbol: String, label: String, on: Boolean = false, seat: String? = shell.store.seat(part)) =
+    MenuBox({ tools.map { it.tool { id, choice -> if (choice == null) { shell.haptics.play(Haptics.Kind.Soft); shell.store.act(part, "tool", id, seat = seat) } else { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "tool", id, choice, seat = seat) } } } }) {
         SignButton(symbol, label, Modifier.semantics { testTag = part.name + "-options" }, on = on, act = it)
     }
 
@@ -63,7 +63,7 @@ fun Choice.tool(pick: (String, String?) -> Unit): Entry = Entry(label, symbol, e
 
 /** What the screen shows: its tabs and its views in one menu. The name on it is the more special one of the two. */
 @Composable
-fun ShowMenu(shell: Shell, part: Part, tabs: List<Choice> = emptyList(), tab: String? = null, views: List<Choice>, small: Boolean = false, modifier: Modifier = Modifier) {
+fun ShowMenu(shell: Shell, part: Part, tabs: List<Choice> = emptyList(), tab: String? = null, views: List<Choice>, small: Boolean = false, modifier: Modifier = Modifier, seat: String? = shell.store.seat(part)) {
     val view = views.firstOrNull { it.on == true }
     val open = tabs.firstOrNull { it.id == tab } ?: tabs.firstOrNull()
     val label = if (open == null || tabs.size < 2) view?.label ?: open?.label ?: "View" else if (open.id == tabs[0].id) view?.label ?: open.label else open.label
@@ -71,7 +71,7 @@ fun ShowMenu(shell: Shell, part: Part, tabs: List<Choice> = emptyList(), tab: St
         if (!small) (view ?: open)?.let { Words(it.label, modifier.padding(start = 4.dp).semantics { heading() }, Type.head, lines = 1) }
         return
     }
-    fun entries(all: List<Choice>, name: String, on: String?) = all.map { choice -> Entry(choice.label, choice.symbol, on = choice.id == on, enabled = choice.disabled != true) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, name, choice.id) } }
+    fun entries(all: List<Choice>, name: String, on: String?) = all.map { choice -> Entry(choice.label, choice.symbol, on = choice.id == on, enabled = choice.disabled != true) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, name, choice.id, seat = seat) } }
     MenuBox({ (if (tabs.size > 1) entries(tabs, "tab", open?.id) + Entry() else emptyList()) + entries(views, "view", view?.id) }, modifier.semantics { testTag = part.name + "-view" }) {
         val act = { shell.haptics.play(Haptics.Kind.Soft); it() }
         if (small) SignButton(view?.symbol ?: "list.bullet", "View", act = act)

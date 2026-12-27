@@ -152,7 +152,8 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, internal va
 
     // Taps
 
-    fun act(id: String, what: String, value: String? = null, stays: Boolean = false) {
+    /** `plan`: what the button in sight says it runs. If it is another one by then, it doesn't. */
+    fun act(id: String, what: String, value: String? = null, stays: Boolean = false, plan: String? = null) {
         val asked = Triple(id, what, value)
         if (id in parts || asked in asking) return
         shell.haptics.play(if (what == "delete") Haptics.Kind.Medium else Haptics.Kind.Soft)
@@ -161,7 +162,7 @@ class PageThings(private val shell: Shell, private val doc: PageDoc, internal va
         asking += asked
         val tap = Tap()
         shell.scope.launch {
-            val answer = try { if (value != null) store.ask(Part.page, "thing", id, what, value, seat = doc.id) else store.ask(Part.page, "thing", id, what, seat = doc.id) } finally { asking -= asked }
+            val answer = try { if (plan != null) store.ask(Part.page, "thing", id, what, value, plan, seat = doc.id) else if (value != null) store.ask(Part.page, "thing", id, what, value, seat = doc.id) else store.ask(Part.page, "thing", id, what, seat = doc.id) } finally { asking -= asked }
             val errand = read<ThingErrand>(answer)
             if (errand == null) shell.haptics.play(Haptics.Kind.Error) else run(errand, id, what == "row", tap)
         }
@@ -441,7 +442,7 @@ private fun ThingCardView(shell: Shell, things: PageThings, field: PageField, pl
         // What answers no tap must not hand it to the text below.
         .pointerInput(id) { detectTapGestures(onLongPress = { held?.invoke() }) { } }
         .semantics { testTag = "thing-" + card.look; if (hold != null) onLongClick("Options") { hold(); true } }) {
-        val tap: (() -> Unit)? = if (card.taps == true) ({ things.act(id, "tap") }) else null
+        val tap: (() -> Unit)? = if (card.taps == true) ({ things.act(id, "tap", plan = card.plan) }) else null
         when (card.look) {
             "audio" -> ThingAudio(things, id, thing, card.source, hold)
             "video" -> ThingVideo(thing, things.parts[id], wide, Modifier.touch(tap, hold))

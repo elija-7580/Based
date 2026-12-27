@@ -88,12 +88,14 @@ import com.friedrichulrich.based.model.MailBody
 import com.friedrichulrich.based.model.MailLine
 import com.friedrichulrich.based.model.MailLook
 import com.friedrichulrich.based.model.MailText
+import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Writes in a `MailField`. The text belongs to it, not to the view, which may be made anew when a list scrolls or the look
@@ -132,6 +134,8 @@ class MailPen {
     internal var typing = MailLook.Plain; private set
     internal var from = 0; private set
     internal var to = 0; private set
+    /** The hand chose from the end to the start. `from` is always the smaller one, only the view keeps the direction. */
+    internal var turned = false; private set
     internal var view: MailEdit? = null
     /** The line up to the caret, as the workspace was last told. */
     internal var question = ""; private set
@@ -170,6 +174,7 @@ class MailPen {
         asking = null
         from = 0
         to = 0
+        turned = false
         view?.show(true)
         settle()
     }
@@ -209,11 +214,12 @@ class MailPen {
         done.forEach { it.complete(rev != null) }
     }
 
-    /** Waits until the workspace has answered to the last lines: true if it has them all. */
-    suspend fun settled(): Boolean {
+    /** Waits until the workspace has answered to the last lines: true if it has them all. An answer that never comes is a no. */
+    suspend fun settled(most: Long = 10_000): Boolean {
         tell()
         if (sent == heard) return !due
-        return CompletableDeferred<Boolean>().also { eager.add(it) }.await()
+        val wait = CompletableDeferred<Boolean>().also { eager.add(it) }
+        return withTimeoutOrNull(most) { wait.await() } ?: false
     }
 
     fun focus() { view?.enter() }
@@ -225,7 +231,9 @@ class MailPen {
     }
 
     /** The caret has another place. */
-    internal fun move(from: Int, to: Int) {
+    internal fun move(start: Int, end: Int) {
+        turned = start > end
+        val (from, to) = min(start, end) to max(start, end)
         if (from == this.from && to == this.to) return
         this.from = from
         this.to = to
@@ -390,7 +398,8 @@ class MailEdit(context: Context, private val pen: MailPen, private val ink: Page
         if (place || differs) {
             val from = pen.from.coerceIn(0, text.length)
             val to = pen.to.coerceIn(from, text.length)
-            if (selectionStart != from || selectionEnd != to) setSelection(from, to)
+            val (start, end) = if (pen.turned) to to from else from to to
+            if (selectionStart != start || selectionEnd != end) setSelection(start, end)
         }
         endBatchEdit()
         applying = false
@@ -630,8 +639,8 @@ private fun MailLinkAsk(shell: Shell, pen: MailPen, ask: MailPen.Asking) {
         scope.launch {
             val href = pen.address(words)
             checks = false
-            // Cancelled meanwhile, or the text is another one.
-            if (pen.asking !== ask) return@launch
+            // Cancelled meanwhile, the text is another one, or the address was written on: then this answer is about none that stands here.
+            if (pen.asking !== ask || typed.text.trim() != words) return@launch
             if (href == null) { shell.haptics.play(Haptics.Kind.Error); refused = true } else connect(href, words)
         }
     }

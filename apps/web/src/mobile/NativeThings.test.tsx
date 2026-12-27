@@ -50,6 +50,20 @@ function mount(client: Partial<StoreClient> = {}) {
   return { store, show, act, tap, linkDatabase: (after: string) => out.linkDatabase(after, true), text: (id: string) => plainText(store.blocks.get(id)!.text), tex: () => store.blocks.get("q")!.props?.expression, value: () => (form?.sections[0]?.items[0] as { value?: string } | undefined)?.value };
 }
 
+it("sagt, dass ein Sprecher einen Namen braucht, statt still den alten zu behalten", async () => {
+  const t = mount();
+  cmd.setBlockProps(t.store, ["m"], { meeting: { status: "ready", speakers: [{ id: "s1", name: "Ada" }] } } as never);
+  await t.tap("m", "voice", "s1");
+  await t.act("set", "text", " ");
+  await t.act("save");
+  expect(form).toMatchObject({ error: "Enter a name." });
+  await t.act("set", "text", "Bo");
+  expect(form!.error).toBeUndefined();
+  await t.act("save");
+  expect(form).toBeNull();
+  expect(meetingInfo(t.store, "m")!.speakers).toMatchObject([{ id: "s1", name: "Bo" }]);
+});
+
 it("speichert Quelltext Zeichen für Zeichen", async () => {
   const t = mount(), code = "<p title=\"Sie sagt „Ja“\">A—B ’s</p>";
   await t.tap("h");

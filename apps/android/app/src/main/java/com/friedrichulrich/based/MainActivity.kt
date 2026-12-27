@@ -15,6 +15,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.OpenableColumns
 import android.util.Base64
 import android.view.KeyEvent
@@ -127,7 +128,8 @@ class MainActivity : ComponentActivity() {
     /** Chosen and not read yet. Read from other threads by the web view. */
     private val picked = java.util.concurrent.ConcurrentHashMap<String, Uri>()
     private val picks = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        val reply = picking ?: return@registerForActivityResult
+        // Android ended Based while the file was being chosen, and the page that asked is gone.
+        val reply = picking ?: run { if (result.resultCode == RESULT_OK) Toast.makeText(this, "Based was restarted. Choose the file again.", Toast.LENGTH_LONG).show(); return@registerForActivityResult }
         picking = null
         // Another app must not make Based read its own files for it.
         val all = WebChromeClient.FileChooserParams.parseResult(result.resultCode, result.data).orEmpty().filter { it.scheme == "content" && it.authority?.startsWith(packageName) != true }
@@ -273,6 +275,14 @@ class MainActivity : ComponentActivity() {
         val mail = if (intent.getBooleanExtra("mail", false)) script("mail.js") else ""
         val asks = (if (intent.getBooleanExtra("asks", false)) "window.basedAsks = true;" else "") + if (intent.getBooleanExtra("peers", false)) "window.basedPeers = true;" else ""
         return "\n;$asks window.addEventListener('DOMContentLoaded', () => {$mail\n${script("seed.js")}\n});"
+    }
+
+    private val crashes = Crashes()
+    /** It ends again and again: loading it once more would only go round in circles. The way back begins at Home. */
+    private fun stop() {
+        browser?.let { root.removeView(it); it.destroy() }
+        browser = null
+        shell.failed = "Based closed several times in a row, maybe because this device is short of memory. Close other apps and try again. Your data is still on this device."
     }
 
     private fun fail() {
@@ -447,7 +457,7 @@ class MainActivity : ComponentActivity() {
         override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, answer: WebResourceResponse) { if (request.isForMainFrame) fail() }
 
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
-            if (view === browser) { bridge.reset(); shell.show(null); RecordingService.report(this@MainActivity, null, "ended", 0); open() }
+            if (view === browser) { bridge.reset(); shell.show(null); RecordingService.report(this@MainActivity, null, "ended", 0); if (crashes.again(SystemClock.elapsedRealtime())) open() else stop() }
             return true
         }
     }

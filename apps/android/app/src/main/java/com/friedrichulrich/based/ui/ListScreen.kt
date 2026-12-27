@@ -90,6 +90,7 @@ import com.friedrichulrich.based.Shell
 import com.friedrichulrich.based.Store
 import com.friedrichulrich.based.model.Axis
 import com.friedrichulrich.based.model.Cover
+import com.friedrichulrich.based.model.Empty
 import com.friedrichulrich.based.model.ListModel
 import com.friedrichulrich.based.model.Month
 import com.friedrichulrich.based.model.Note
@@ -99,6 +100,7 @@ import com.friedrichulrich.based.model.Undo
 import com.friedrichulrich.based.text
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
 internal val Tile = RoundedCornerShape(16.dp)
@@ -129,7 +131,7 @@ fun ListScreen(shell: Shell, page: String) {
     val findable = list != null && list.views.isNotEmpty() && list.form == null && list.dashboard == null
     // A field nobody has written in yet doesn't wait behind a form for the next view.
     LaunchedEffect(findable) { if (list != null && !findable && words.isEmpty()) searches = false }
-    LaunchedEffect(list?.seat) { entry.moved() }
+    LaunchedEffect(list?.seat, entry.spot) { entry.moved() }
     // Its group was folded or is gone, or the list was locked: the field goes, the words don't.
     val stands = entry.stands
     LaunchedEffect(stands) { if (!stands) entry.close() }
@@ -143,14 +145,14 @@ fun ListScreen(shell: Shell, page: String) {
             if (!root) ScreenTitle(now.title, now.detail, now.icon)
             val nameless = now.views.isEmpty() && (now.tabs?.size ?: 0) < 2
             if (root || !nameless || !now.scopes.isNullOrEmpty()) ScreenControls(shell, Part.list, now.views, now.tools, note = if (nameless) now.detail?.takeIf { root } ?: "" else null, tabs = now.tabs.orEmpty(), tab = now.tab,
-                find = if (findable) "Search this list" else null, searches = searches, search = { if (searches) { close(); store.act(Part.list, "search", "") } else searches = true }) { Scope(shell, now) }
-            if (searches && findable) ScreenSearch(shell, Part.list, "Search this list", Modifier.padding(horizontal = Margin).padding(bottom = 12.dp), starts = words.isEmpty(), value = words, typed = { words = it })
+                find = if (findable) "Search this list" else null, searches = searches, search = { if (searches) { close(); store.act(Part.list, "search", "", seat = now.seat) } else searches = true }, seat = now.seat) { Scope(shell, now) }
+            if (searches && findable) ScreenSearch(shell, Part.list, "Search this list", Modifier.padding(horizontal = Margin).padding(bottom = 12.dp), starts = words.isEmpty(), value = words, seat = now.seat, typed = { words = it })
         }
     }
     /** Why this can only be read, and the way out of it. */
-    val reason = @Composable { note: Note -> NoteCard(store, note, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).background(palette.card, CardShape).padding(16.dp)) { store.act(Part.list, "button", note.id, it.id) } }
+    val reason = @Composable { note: Note -> NoteCard(store, note, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).background(palette.card, CardShape).padding(16.dp)) { store.act(Part.list, "button", note.id, it.id, seat = list?.seat) } }
     val head = @Composable { now: ListModel -> Column { top(now); now.notes?.forEach { reason(it) } } }
-    val clear = { close(); store.act(Part.list, "clear") }
+    val clear = { close(); store.act(Part.list, "clear", seat = list?.seat) }
     Box(Modifier.fillMaxSize()) {
         when {
             list == null -> Box(Modifier.fillMaxSize(), Alignment.Center) { Ring() }
@@ -162,6 +164,8 @@ fun ListScreen(shell: Shell, page: String) {
                 list.create?.takeIf { entry.at == TOP }?.let { field(it, TOP, Modifier.padding(horizontal = Margin).padding(bottom = 10.dp).background(palette.card, Tile)) }
                 val plain = when (list.layout) { ListModel.Layout.Board -> "rectangle.split.3x1"; ListModel.Layout.Table -> "tablecells"; else -> "chart.bar.xaxis" }
                 when {
+                    // A search that finds nothing at all leaves nothing to look at: the workspace sends the bare map.
+                    list.layout == ListModel.Layout.Map && nothingFound(list) -> EmptyScreen(shell, Empty("No results", "Nothing here matches your search.", button = "Clear search"), "magnifyingglass") { close(); store.act(Part.list, "search", "", seat = list.seat) }
                     list.layout == ListModel.Layout.Map -> list.map?.let { key(list.seat) { PlaceMap(shell, it, list.seat, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 8.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp))) } }
                     list.empty != null && (entry.at == null || list.layout == ListModel.Layout.Timeline) -> EmptyScreen(shell, list.empty, if (searches) "magnifyingglass" else plain) { clear() }
                     list.layout == ListModel.Layout.Board -> LaneBoard(shell, name, list, list.lanes.orEmpty(), entry.at, write, field)
@@ -179,21 +183,21 @@ fun ListScreen(shell: Shell, page: String) {
                 list.notes?.forEach { note ->
                     item("note/" + note.id) { reason(note) }
                 }
-                list.month?.let { month -> item("month") { MonthView(shell, month, Modifier.padding(horizontal = Margin).padding(bottom = 16.dp).background(palette.card, CardShape), { store.act(Part.list, "month", it) }) { store.act(Part.list, "day", it) } } }
+                list.month?.let { month -> item("month") { MonthView(shell, month, Modifier.padding(horizontal = Margin).padding(bottom = 16.dp).background(palette.card, CardShape), { store.act(Part.list, "month", it, seat = list.seat) }) { store.act(Part.list, "day", it, seat = list.seat) } } }
                 list.create?.takeIf { entry.at == TOP }?.let { item("entry") { field(it, TOP, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).background(palette.card, CardShape)) } }
                 if (list.empty != null && entry.at == null) item("empty") { EmptyScreen(shell, list.empty, if (searches) "magnifyingglass" else "checkmark.circle", figure(page)) { clear() } }
-                list.chart?.let { chart(store, list.title, it) }
-                list.dashboard?.let { widgets(store, it) }
+                list.chart?.let { chart(store, list.title, it, list.seat) }
+                list.dashboard?.let { widgets(store, it, list.seat) }
                 list.sections.forEachIndexed { index, section ->
                     val picks = list.picks
-                    if (picks != null) picking(store, section, picks, page == "mail")
+                    if (picks != null) picking(store, section, picks, page == "mail", "list:$page", list.seat)
                     else if (list.layout == ListModel.Layout.Gallery) cards(shell, list, section) else group(shell, list, section, page == "mail", list.month.takeIf { index == 0 }, entry.at, write, field)
                 }
-                if (list.more == true) item("more/" + list.sections.sumOf { it.rows.size }) { More(store, Part.list) }
+                if (list.more == true) item(moreKey(list.sections.sumOf { it.rows.size })) { More(store, Part.list, list.seat) }
             } }
         }
-        list?.picks?.let { PickBar(store, it, Modifier.align(Alignment.BottomCenter)) }
-        UndoNote(list?.note) { store.undo() }
+        list?.picks?.let { PickBar(store, it, list.seat, Modifier.align(Alignment.BottomCenter)) }
+        UndoNote(list?.note) { store.undo(it, list?.seat) }
     }
 }
 
@@ -203,7 +207,8 @@ fun ListScreen(shell: Shell, page: String) {
 internal fun SearchEnds(searching: Boolean, words: String, close: () -> Unit) {
     val end by rememberUpdatedState(close)
     var searched by remember { mutableStateOf(false) }
-    LaunchedEffect(searching, words.isEmpty()) {
+    // Every letter begins the two seconds anew.
+    LaunchedEffect(searching, words) {
         if (words.isEmpty()) searched = false else if (searching) searched = true else if (searched) { delay(2000); searched = false; end() }
     }
 }
@@ -228,10 +233,16 @@ private fun PickedInSight(store: Store, list: ListModel, state: LazyListState, b
     }
 }
 
-/** At the end of what is there it asks for more. */
+/** A search on a map without any page, also none without a place. */
+internal fun nothingFound(list: ListModel) = list.searching == true && list.map?.let { it.placed != true && it.pins.isEmpty() && it.picked == null && it.none.count == 0 } == true
+
+/** The place at the end of a list. No group and no row has a name like that. */
+internal fun moreKey(vararg count: Any?) = "\u0000more/" + count.joinToString("/")
+
+/** At the end of what is there it asks for more, once in each view. `first`: nobody else has asked for the same yet. */
 @Composable
-fun More(store: Store, part: Part) {
-    LaunchedEffect(Unit) { store.act(part, "more") }
+fun More(store: Store, part: Part, seat: String? = store.seat(part), first: () -> Boolean = { true }) {
+    LaunchedEffect(seat) { if (first()) store.act(part, "more", seat = seat) }
     Box(Modifier.fillMaxWidth().height(56.dp), Alignment.Center) { Ring() }
 }
 
@@ -239,25 +250,26 @@ fun More(store: Store, part: Part) {
 private fun Scope(shell: Shell, list: ListModel) {
     val scopes = list.scopes?.takeIf { it.isNotEmpty() } ?: return
     val chosen = list.scope ?: scopes[0].id
-    MenuBox({ scopes.map { choice -> Entry(choice.label, on = choice.id == chosen) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "scope", choice.id) } } }) {
+    MenuBox({ scopes.map { choice -> Entry(choice.label, on = choice.id == chosen, enabled = choice.disabled != true) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "scope", choice.id, seat = list.seat) } } }) {
         SignButton(list.scopeSymbol ?: "folder", list.scopeLabel ?: "Project", on = chosen != scopes[0].id, act = it)
     }
 }
 
 private fun LazyListScope.group(shell: Shell, list: ListModel, section: Section, letter: Boolean, month: Month?, entry: String?, write: (String) -> Unit, field: @Composable (ListModel.Create, String, Modifier) -> Unit) {
     val store = shell.store
-    val rows = store.rows(section.rows)
-    if (section.faces == true) { faces(section.id, section.title, rows) { store.tap(Part.list, it) }; return }
-    if (section.title == null && rows.isEmpty()) return
+    val rows = store.rows(section.rows, "list:" + list.page)
+    if (section.faces == true) { faces(section.id, section.title, rows) { store.tap(Part.list, it, list.seat) }; return }
+    // Its last row may go while the next one is being written.
+    if (section.title == null && rows.isEmpty() && (entry != section.id || list.create == null)) return
     val title = section.title
     if (title != null) {
         // Dates of a mailbox only divide it: nothing to count, nothing to fold.
-        if (month != null) item(section.id + "-head") { DayHead(shell, title, section, month) }
+        if (month != null) item(section.id + "-head") { DayHead(shell, title, section, month, list.seat) }
         else if (section.open == null && section.count == null) title(section.id, title)
-        else item(section.id + "-head") { GroupHead(shell, title, section, Modifier.padding(horizontal = Margin + 4.dp)) }
+        else item(section.id + "-head") { GroupHead(shell, title, section, list.seat, Modifier.padding(horizontal = Margin + 4.dp)) }
     }
     val create = list.create.takeIf { section.open != false && entry != TOP }
-    rows(store, Part.list, section.id, rows, letter = letter, last = create == null) { all, at -> orders(store, list, all, at, section.id) }
+    rows(store, Part.list, section.id, rows, letter = letter, last = create == null, seat = list.seat) { all, at -> orders(store, list, all, at, section.id) }
     if (create != null) item(section.id + "-new") {
         GroupPiece(rows.isEmpty(), true, if (rows.isEmpty()) 0.dp else 56.dp) {
             if (entry == section.id) field(create, section.id, Modifier) else NewLine(create.label) { write(section.id) }
@@ -268,19 +280,19 @@ private fun LazyListScope.group(shell: Shell, list: ListModel, section: Section,
 
 /** Its place in an order one can change. */
 internal fun orders(store: Store, list: ListModel, all: List<RowModel>, at: Int, group: String): List<Entry> = if (list.sortable != true) emptyList() else listOfNotNull(
-    all.getOrNull(at - 1)?.let { Entry("Move up", "arrow.up") { move(store, all[at], it.id, "before", group, group) } },
-    all.getOrNull(at + 1)?.let { Entry("Move down", "arrow.down") { move(store, all[at], it.id, "after", group, group) } },
+    all.getOrNull(at - 1)?.let { Entry("Move up", "arrow.up") { move(store, list.seat, all[at], it.id, "before", group, group) } },
+    all.getOrNull(at + 1)?.let { Entry("Move down", "arrow.down") { move(store, list.seat, all[at], it.id, "after", group, group) } },
 )
 
 /** The groups it can go to, at their end: an empty one takes it too. A locked list moves nothing. */
 internal fun others(store: Store, list: ListModel, section: Section, row: RowModel): List<Entry> = if (list.create == null) emptyList() else list.sections.filter { it.id != section.id && it.title != null }.map { other ->
-    Entry("Move to " + other.title.orEmpty(), "arrow.right") { move(store, row, other.rows.lastOrNull { it.id != row.id }?.id ?: "", "after", other.id, section.id) }
+    Entry("Move to " + other.title.orEmpty(), "arrow.right") { move(store, list.seat, row, other.rows.lastOrNull { it.id != row.id }?.id ?: "", "after", other.id, section.id) }
 }
 
 /** `from`: with several options a row stands in several groups, so the workspace also hears which one it leaves. */
-private fun move(store: Store, row: RowModel, next: String, side: String, group: String, from: String) {
+private fun move(store: Store, seat: String?, row: RowModel, next: String, side: String, group: String, from: String) {
     store.haptics.play(Haptics.Kind.Medium)
-    store.act(Part.list, "move", row.id, next, side, group, from)
+    store.act(Part.list, "move", row.id, next, side, group, from, seat = seat)
 }
 
 @Composable
@@ -300,27 +312,30 @@ private fun EntryField(store: Store, entry: RowEntry, label: String, place: Stri
     // Another group may have the field by the time this one has lost the keyboard.
     val mine = entry.at == place
     val text = if (mine) entry.words else ""
-    Row(modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-        Box(Modifier.size(28.dp), Alignment.Center) { StateDisc("open", 21.dp) }
-        BasicTextField(text, { if (entry.at == place) entry.words = it }, Modifier.weight(1f).semantics { testTag = "list-entry" }.focusRequester(focus).onFocusChanged { if (it.isFocused) seen = true else if (seen) { seen = false; if (entry.at == place) entry.close() } }, singleLine = true,
-            textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
-            keyboardActions = KeyboardActions { if (entry.at == place) { if (entry.words.isNotBlank()) store.haptics.play(Haptics.Kind.Light); entry.add() } }, decorationBox = { field -> Box { if (text.isEmpty()) Words(label, color = palette.quiet, lines = 1); field() } })
+    Column(modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 16.dp), Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            Box(Modifier.size(28.dp), Alignment.Center) { StateDisc("open", 21.dp) }
+            BasicTextField(text, { if (entry.at == place) entry.words = it }, Modifier.weight(1f).semantics { testTag = "list-entry" }.focusRequester(focus).onFocusChanged { if (it.isFocused) seen = true else if (seen) { seen = false; if (entry.at == place) entry.close() } }, singleLine = true,
+                textStyle = Type.body.copy(color = palette.text), cursorBrush = SolidColor(palette.accent), keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions { if (entry.at == place) { if (entry.words.isNotBlank()) store.haptics.play(Haptics.Kind.Light); entry.add() } }, decorationBox = { field -> Box { if (text.isEmpty()) Words(label, color = palette.quiet, lines = 1); field() } })
+        }
+        if (mine) entry.said.forEach { Words(it, Modifier.padding(start = 56.dp, end = 16.dp, bottom = 10.dp).semantics { testTag = "list-entry-said" }, Type.foot, palette.quiet) }
     }
 }
 
 /** The chosen day of a calendar. It doesn't fold, it leads back to today. */
 @Composable
-private fun DayHead(shell: Shell, title: String, section: Section, month: Month) =
+private fun DayHead(shell: Shell, title: String, section: Section, month: Month, seat: String?) =
     Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = Margin + 4.dp), Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         Words(title, style = Type.sub.semi()); Words((section.count ?: section.rows.size).toString(), style = Type.sub.digits(), color = palette.quiet)
         Fill()
-        if (month.day != month.today) TextButton("Today", color = palette.accent, style = Type.sub.medium()) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "day", month.today) }
+        if (month.day != month.today) TextButton("Today", color = palette.accent, style = Type.sub.medium()) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "day", month.today, seat = seat) }
     }
 
 @Composable
-internal fun GroupHead(shell: Shell, title: String, section: Section, modifier: Modifier) {
+internal fun GroupHead(shell: Shell, title: String, section: Section, seat: String?, modifier: Modifier) {
     val turn by animateFloatAsState(if (section.open == false) -90f else 0f, label = "fold")
-    Row(modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "toggle", section.id) }.heightIn(min = 44.dp).semantics { stateDescription = if (section.open == false) "Collapsed" else "Expanded" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().press { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(Part.list, "toggle", section.id, seat = seat) }.heightIn(min = 48.dp).semantics { stateDescription = if (section.open == false) "Collapsed" else "Expanded" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
         section.state?.let { StateDisc(it, 15.dp) }
         Row(Modifier.weight(1f), Arrangement.spacedBy(6.dp)) {
             Words(title, Modifier.weight(1f, false), Type.sub.semi(), lines = 1)
@@ -332,11 +347,11 @@ internal fun GroupHead(shell: Shell, title: String, section: Section, modifier: 
 
 /** The last change with its way back. It floats over the list, above the row at the bottom. */
 @Composable
-fun BoxScope.UndoNote(note: Undo?, undo: () -> Unit) {
+fun BoxScope.UndoNote(note: Undo?, undo: (Undo) -> Unit) {
     var last by remember { mutableStateOf(note) }
     if (note != null) last = note
     AnimatedVisibility(note != null, Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp).padding(bottom = LocalRoom.current.bottom + 6.dp), slideInVertically { it / 2 } + fadeIn(), slideOutVertically { it / 2 } + fadeOut()) {
-        last?.let { Row(Modifier.floats().padding(start = 20.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) { Words(it.text, Modifier.weight(1f, false), Type.sub.medium(), lines = 2); TextButton(it.button, style = Type.sub.semi(), act = undo) } }
+        last?.let { Row(Modifier.floats().padding(start = 20.dp, end = 10.dp), verticalAlignment = Alignment.CenterVertically) { Words(it.text, Modifier.weight(1f, false), Type.sub.medium(), lines = 2); TextButton(it.button, style = Type.sub.semi()) { note?.let(undo) } } }
     }
 }
 
@@ -355,6 +370,9 @@ private fun Board(shell: Shell, name: String, list: ListModel, entry: String?, s
         // Empty columns are places to write and to put down. Only a search that found nothing says so instead.
         if (list.empty != null && entry == null && (list.searching == true || list.sections.isEmpty())) { EmptyScreen(shell, list.empty, if (searches) "magnifyingglass" else "rectangle.split.3x1") { clear() }; return@Column }
         val state = rememberLazyListState()
+        // More of one column is more of all: two that end in sight ask only once.
+        val asked = remember { arrayOfNulls<Any>(1) }
+        val all = list.seat to list.sections.sumOf { it.rows.size }
         BoxWithConstraints(Modifier.weight(1f)) {
             val width = minOf(340.dp, maxWidth * 0.82f)
             LazyRow(Modifier.fillMaxSize(), state, PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), flingBehavior = rememberSnapFlingBehavior(state)) {
@@ -371,10 +389,10 @@ private fun Board(shell: Shell, name: String, list: ListModel, entry: String?, s
                         // Not among the cards: the column may have been pushed up.
                         list.create?.takeIf { entry == section.id }?.let { field(it, section.id, Modifier.padding(horizontal = 8.dp).padding(bottom = 8.dp).background(palette.card, Tile)) }
                         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = room.bottom + 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            items(store.rows(section.rows).distinctBy { it.id }, { it.id }) { row ->
-                                BoardCard(store, row, Modifier.animateItem()) { others(store, list, section, row) }
+                            items(store.rows(section.rows, "list:" + list.page).distinctBy { it.id }, { it.id }) { row ->
+                                BoardCard(store, row, list.seat, Modifier.animateItem()) { others(store, list, section, row) }
                             }
-                            if ((section.count ?: 0) > section.rows.size) item("more/" + section.rows.size) { More(store, Part.list) }
+                            if ((section.count ?: 0) > section.rows.size) item(moreKey(section.rows.size)) { More(store, Part.list, list.seat) { (asked[0] != all).also { asked[0] = all } } }
                         }
                     }
                 }
@@ -387,12 +405,12 @@ private fun Board(shell: Shell, name: String, list: ListModel, entry: String?, s
 
 private fun LazyListScope.cards(shell: Shell, list: ListModel, section: Section) {
     val store = shell.store
-    section.title?.let { title -> item(section.id + "-head") { GroupHead(shell, title, section, Modifier.padding(horizontal = Margin + 4.dp)) } }
+    section.title?.let { title -> item(section.id + "-head") { GroupHead(shell, title, section, list.seat, Modifier.padding(horizontal = Margin + 4.dp)) } }
     val across = if (list.cards == "large") 1 else 2
-    val rows = store.rows(section.rows)
+    val rows = store.rows(section.rows, "list:" + list.page)
     items(rows.chunked(across), { section.id + "/" + it[0].id }) { line ->
         Row(Modifier.padding(horizontal = Margin).padding(bottom = 12.dp), Arrangement.spacedBy(12.dp)) {
-            line.forEach { row -> GalleryCard(store, row, list.cards ?: "medium", Modifier.weight(1f)) { orders(store, list, rows, rows.indexOf(row), section.id) + others(store, list, section, row) } }
+            line.forEach { row -> GalleryCard(store, row, list.cards ?: "medium", list.seat, Modifier.weight(1f)) { orders(store, list, rows, rows.indexOf(row), section.id) + others(store, list, section, row) } }
             repeat(across - line.size) { Spacer(Modifier.weight(1f)) }
         }
     }
@@ -400,8 +418,8 @@ private fun LazyListScope.cards(shell: Shell, list: ListModel, section: Section)
 
 /** A card with its picture, the start of its text or its sign, and the name below. */
 @Composable
-private fun GalleryCard(store: Store, row: RowModel, size: String, modifier: Modifier, extra: () -> List<Entry>) {
-    HoldBox(store, Part.list, row, modifier.clip(Tile).background(palette.card), extra) {
+private fun GalleryCard(store: Store, row: RowModel, size: String, seat: String?, modifier: Modifier, extra: () -> List<Entry>) {
+    HoldBox(store, Part.list, row, modifier.clip(Tile).background(palette.card), extra, seat) {
         Column(Modifier.fillMaxWidth().heightIn(min = 72.dp)) {
             row.cover?.let { CoverView(store, it, Modifier.fillMaxWidth().height(if (size == "small") 88.dp else if (size == "large") 200.dp else 120.dp)) }
             Column(Modifier.padding(12.dp), Arrangement.spacedBy(3.dp)) {
@@ -440,20 +458,24 @@ fun heldPicture(source: String): ImageBitmap? = pictures.get(source)
 suspend fun picture(store: Store, part: Part, source: String): ImageBitmap? {
     pictures.get(source)?.let { return it }
     // Files of the workspace come through it, anything else from its address.
-    val image = if (source.startsWith("https:") || source.startsWith("http:")) withContext(Dispatchers.IO) { runCatching { fetched(source) }.getOrNull()?.let { small(it, 1600) } }
+    val image = if (source.startsWith("https:") || source.startsWith("http:")) withContext(Dispatchers.IO) { runCatching { fetched(source) { isActive } }.getOrNull()?.let { small(it, 1600) } }
     else if (source.startsWith("data:")) withContext(Dispatchers.Default) { small(source, 1600) }
     else store.ask(part, "image", source).text?.let { withContext(Dispatchers.Default) { small(it, 1600) } }
     return image?.also { pictures.put(source, it) }
 }
 
-/** Any address can stand in a cover: one that never answers or never ends must not hold a thread or fill the memory. */
-internal fun fetched(source: String): ByteArray? = java.net.URL(source).openConnection().run {
+/** Any address can stand in a cover: one that never answers or never ends must not hold a thread or fill the memory. `live`: somebody still wants it. */
+internal fun fetched(source: String, live: () -> Boolean = { true }): ByteArray? = java.net.URL(source).openConnection().run {
     connectTimeout = 10_000; readTimeout = 20_000
-    getInputStream().use { from ->
-        val (all, piece) = java.io.ByteArrayOutputStream() to ByteArray(1 shl 16)
-        while (true) { val count = from.read(piece); if (count < 0) return@use all.toByteArray(); if (all.size() + count > 32 shl 20) return@use null; all.write(piece, 0, count) }
-        null
-    }
+    val end = System.nanoTime() + 60_000_000_000
+    try { getInputStream().use { from -> taken(from) { live() && System.nanoTime() < end } } } finally { (this as? java.net.HttpURLConnection)?.disconnect() }
+}
+
+/** All of it, or nothing once it is too much or `live` ends. A read that brings little also comes back here. */
+internal fun taken(from: java.io.InputStream, live: () -> Boolean): ByteArray? {
+    val (all, piece) = java.io.ByteArrayOutputStream() to ByteArray(1 shl 16)
+    while (live()) { val count = from.read(piece); if (count < 0) return all.toByteArray(); if (all.size() + count > 32 shl 20) return null; all.write(piece, 0, count) }
+    return null
 }
 
 // Timeline
@@ -483,7 +505,7 @@ private fun SpanChart(shell: Shell, list: ListModel, axis: Axis) {
     Box(Modifier.fillMaxSize().padding(horizontal = 8.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp)).background(colors.card).scrollable(push, Orientation.Horizontal).drawBehind {
         wide = size.width
         axis.major.filter { it.day > axis.from }.forEach { drawRect(colors.raised, Offset(x(it.day), 0f), Size(1.dp.toPx(), size.height)) }
-        drawRect(colors.action, Offset(x(axis.today) + day / 2, 52.dp.toPx()), Size(2.dp.toPx(), size.height))
+        if (axis.today in axis.from..axis.to) drawRect(colors.action, Offset(x(axis.today) + day / 2, 52.dp.toPx()), Size(2.dp.toPx(), size.height))
     }) {
         Column {
             Box(Modifier.fillMaxWidth().height(54.dp).drawBehind {
@@ -506,8 +528,8 @@ private fun SpanChart(shell: Shell, list: ListModel, axis: Axis) {
             })
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = LocalRoom.current.bottom + 56.dp)) {
                 list.sections.forEach { section ->
-                    section.title?.let { item(section.id + "-head") { GroupHead(shell, it, section, Modifier.padding(horizontal = 14.dp)) } }
-                    items(store.rows(section.rows).distinctBy { it.id }, { section.id + "/" + it.id }) { row ->
+                    section.title?.let { item(section.id + "-head") { GroupHead(shell, it, section, list.seat, Modifier.padding(horizontal = 14.dp)) } }
+                    items(store.rows(section.rows, "list:" + list.page).distinctBy { it.id }, { section.id + "/" + it.id }) { row ->
                         val done = row.lead?.on == true
                         HoldBox(store, Part.list, row, Modifier.fillMaxWidth().height(bar + 24.dp).drawBehind {
                             val span = row.span?.takeIf { it.size == 2 && it[1] >= axis.from && it[0] <= axis.to } ?: return@drawBehind
@@ -517,7 +539,7 @@ private fun SpanChart(shell: Shell, list: ListModel, axis: Axis) {
                             drawRoundRect(if (done) colors.quiet.copy(alpha = 0.5f) else colors.action, Offset(from, bar.toPx()), Size(length, high), CornerRadius(high / 2))
                             // A mark at the edge behind which the bar lies, so a row without its bar doesn't look empty.
                             if (from + length < 0) drawCircle(colors.quiet, 3.dp.toPx(), Offset(10.dp.toPx(), (bar + 7.dp).toPx())) else if (from > size.width) drawCircle(colors.quiet, 3.dp.toPx(), Offset(size.width - 10.dp.toPx(), (bar + 7.dp).toPx()))
-                        }) {
+                        }, seat = list.seat) {
                             val ends = @Composable { Words(row.end ?: "No date", style = Type.sub.digits(), color = colors.quiet, lines = 1) }
                             Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp).background(colors.card).padding(horizontal = 4.dp)) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -530,7 +552,7 @@ private fun SpanChart(shell: Shell, list: ListModel, axis: Axis) {
                         }
                     }
                 }
-                if (list.more == true) item("more/" + list.sections.sumOf { it.rows.size }) { More(store, Part.list) }
+                if (list.more == true) item(moreKey(list.sections.sumOf { it.rows.size })) { More(store, Part.list, list.seat) }
             }
         }
         Pill("Today", Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = LocalRoom.current.bottom), menu = false) { shell.haptics.play(Haptics.Kind.Selection); at = now() }

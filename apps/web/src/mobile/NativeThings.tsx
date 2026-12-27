@@ -79,7 +79,7 @@ export function useNativeThings({ client, store, pageID, readOnly, later, open, 
   useMeetingForm(store, readOnly, holds, asked && isMeetingForm(asked) ? asked : undefined, (change) => ask((now) => now && { ...now, ...change }), () => show(undefined));
   const linkDatabase = useCallback((after: string, replace: boolean) => ask({ kind: "database", after, replace, text: "", was: "", turn: ++turns }), []);
   return { things, linkDatabase, on: {
-    thing: (id: string, what: string, value?: string) => things.act(id, what, value),
+    thing: (id: string, what: string, value?: string | null, plan?: string) => things.act(id, what, value, plan),
     file: (id: string, at: number, source?: string) => things.file(id, at, source), release: (id: string) => things.release(id), sounds: () => things.sounds(),
     take: (id: string, name: string, type: string, size: number, at: number, data: string, kind?: string) => things.take(id, name, type, size, at, data, kind),
   } };

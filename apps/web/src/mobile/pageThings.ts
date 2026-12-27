@@ -25,6 +25,7 @@ export interface NativeCard {
   /** `audio`: welche Datei hier steht. Spielt noch eine andere, ist es nicht mehr diese Karte. */ source?: string;
   /** `picture`: Größe des Bildes in Punkten; die Quelle holt die Hülle über `image`. */ image?: string; size?: [width: number, height: number];
   rows?: NativeCardRow[]; /** Unter den Zeilen: „3 more“. */ more?: string;
+  /** `button`: was ein Tipp ausführt. Kommt mit ihm zurück, damit er nicht startet, was inzwischen anders ist. */ plan?: string;
   menu?: NativeAction[]; meeting?: NativeMeeting;
 }
 /** Was die Hülle nach einem Tipp tun soll. */
@@ -86,6 +87,9 @@ type Media = keyof typeof MEDIA;
 const mediaOf = (b: Block): Media | undefined => (b.type in MEDIA ? b.type as Media : undefined);
 const sourced = (b: Block) => !!b.props?.asset || (typeof b.props?.url === "string" && b.props.url !== "");
 const HEADING = /^heading([1-4])$/;
+/** Was ein Knopf ausführt. */
+const planOf = (b: Block | undefined) => JSON.stringify(effectiveButtonActions(b?.props));
+const OTHER = "This button was changed. Tap it again to run it.";
 const placeOf = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, ""); } catch { return url; } };
 const web = (url: string) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : "https://" + url);
 
@@ -169,7 +173,7 @@ export class PageThings {
         const rows = lines.flatMap(({ id, block: h }): NativeCardRow[] => { const level = HEADING.exec(h.type)?.[1]; return level ? [{ id, title: plainText(h.text) || "Untitled", depth: Number(level) - 1 }] : []; });
         return rows.length ? { title: "Table of contents", card: { look: "list", rows } } : { title: "Table of contents", detail: "Add headings to fill it.", lead: { symbol: "list.bullet.indent" }, card: { look: "row", quiet: true } };
       }
-      case "button": return { title: buttonLabel(b), card: { look: "button", ...(still ? { quiet: true as const } : { taps: true as const }) } };
+      case "button": return { title: buttonLabel(b), card: { look: "button", ...(still ? { quiet: true as const } : { taps: true as const, plan: planOf(b) }) } };
       case "syncedBlock": return this.synced(b, lines);
     }
     return { title: blockTypeLabel(b), detail: "This version of Based can’t show it. Nothing is lost.", lead: { symbol: "square.dashed" }, card: { look: "row", quiet: true } };
@@ -265,19 +269,21 @@ export class PageThings {
     return (b.type === "equation" && !b.props?.expression) || (b.type === "code" && !cmd.isFlatText(b) && !plainText(b.text).trim());
   }
 
-  async act(id: string, what: string, value?: string): Promise<NativeThingErrand> {
+  /** `plan`: was die Karte zeigte (`NativeCard.plan`). Ohne ihn gilt, was jetzt dasteht. */
+  async act(id: string, what: string, value?: string | null, plan?: string): Promise<NativeThingErrand> {
     const { host } = this, { store } = host, b = store.blocks.get(id);
     if (!b || b.trashedAt !== undefined) return {};
     const still = host.readOnly();
     // Ein später Tipp: Der Block steht inzwischen auf einer anderen Seite. Dort ändert von hier aus niemand etwas.
     if (!still && !this.here(id)) return {};
     if (b.type === "meeting" && what === "delete" && this.meetings.busy(id)) return { say: this.meetings.recordingHere(id) || this.meetings.starting === id ? "Stop the recording first. Then you can delete this meeting." : "This recording is still being transcribed. You can delete the meeting once that is done." };
-    if (cmd.isMeetingPart(b) || (b.type === "meeting" && what !== "delete" && what !== "duplicate")) return this.meetings.act(b, what, value);
+    if (cmd.isMeetingPart(b) || (b.type === "meeting" && what !== "delete" && what !== "duplicate")) return this.meetings.act(b, what, value ?? undefined);
     if (what === "row") {
       if (b.type === "tableOfContents") return value ? { to: value } : {};
       if (value) host.open(value);
       return {};
     }
+    if (what === "tap" && b.type === "button" && !still && plan && plan !== planOf(b)) return { say: OTHER };
     if (what === "tap") return this.tap(b, still);
     if (still) return {};
     if (what === "delete") cmd.deleteBlocks(store, [id]);
@@ -338,8 +344,8 @@ export class PageThings {
     const out: NativeThingErrand = {};
     try {
       // Bestätigt ist, was beim Tippen dastand. Hat jemand den Knopf inzwischen geändert oder die Seite gesperrt, läuft nichts weiter.
-      const plan = () => JSON.stringify(effectiveButtonActions(store.blocks.get(id)?.props)), meant = plan();
-      const stale = (): NativeThingErrand | undefined => (this.host.readOnly() ? out : plan() !== meant || !this.here(id) ? { ...out, say: "This button was changed. Tap it again to run it." } : undefined);
+      const plan = () => planOf(store.blocks.get(id)), meant = plan();
+      const stale = (): NativeThingErrand | undefined => (this.host.readOnly() ? out : plan() !== meant || !this.here(id) ? { ...out, say: OTHER } : undefined);
       for (let from = 0, added: Record<number, string> = {}; ;) {
         for (const a of effectiveButtonActions(store.blocks.get(id)?.props).slice(from)) if (a.kind === "addPage" && a.targetID && !store.databases.has(a.targetID)) await this.host.include(a.targetID).catch(() => false);
         const late = stale();

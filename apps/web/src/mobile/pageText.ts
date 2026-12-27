@@ -111,7 +111,7 @@ export interface PageTextHost {
   stuck?(on: boolean): void;
 }
 
-interface Asking { trigger: "/" | "@"; id: string; at: number; query: string; /** Der Block, als zuletzt darin geschrieben wurde. */ text: string; items: (SlashItem | MentionItem)[] }
+interface Asking { trigger: "/" | "@"; id: string; at: number; query: string; /** Der Block, als zuletzt darin geschrieben wurde. */ text: string; items: (SlashItem | MentionItem)[]; /** Die Suche, auf die sie antworten. */ found: string }
 /** Was ein Stand geändert hat, rückwärts: Ab `at` wurden aus den Zeilen `was` so viele wie `count`. */
 interface Step { rev: number; at: number; count: number; was: readonly NativeLine[] }
 interface Held { block: Block; depth: number; mark: string; box: string; boxColor: string; title: string; line: NativeLine }
@@ -471,15 +471,17 @@ export class PageText {
     // Manche Tastaturen liefern „/he“ auf einmal.
     const word = /(?:^|[\s(])([/@])([^\s/@]*)$/.exec(text.slice(0, focus.offset)), at = word ? focus.offset - word[2]!.length - 1 : -1;
     if (word && at >= focus.offset - insert.length && word[2]!.length <= 24) {
-      this.asking = { trigger: word[1] as "/" | "@", id: b.id, at, query: word[2]!, text, items: [] };
+      this.asking = { trigger: word[1] as "/" | "@", id: b.id, at, query: word[2]!, text, items: [], found: word[2]! };
     } else if (old) {
       const at = old.id === b.id ? follow(old.text, text, old.at, "from") : -1, query = text.slice(at + 1, focus.offset);
       const over = at < 0 || focus.offset <= at || text[at] !== old.trigger || /\s\s/.test(query) || query.length > (old.trigger === "/" ? 24 : 40);
       this.asking = over ? undefined : { ...old, at, query, text }; // die Treffer davor bleiben stehen, bis neue da sind
     }
     const now = this.asking;
-    if (now?.trigger === "/") now.items = filterSlash(this.host.slash, now.query);
-    else if (now) void this.host.mentions(now.query).then((items) => { if (this.asking === now) { now.items = items; this.later(); } }, () => undefined);
+    if (now?.trigger === "/") { now.items = filterSlash(this.host.slash, now.query); now.found = now.query; }
+    else if (now) void this.host.mentions(now.query).then((items) => { if (this.asking === now) { now.items = items; now.found = now.query; this.later(); } },
+      // Gescheitert: Was zu anderen Wörtern gehörte, bleibt nicht stehen, denn wählen lässt es sich nicht mehr.
+      () => { if (this.asking === now && now.found !== now.query) { now.items = []; this.later(); } });
   }
 
   /** Die Liste über der Tastatur, nur wenn sie sich geändert hat. */
@@ -500,7 +502,8 @@ export class PageText {
   private pick(row: string): EditorFocus | undefined {
     // Der Tipp gilt der Zeile, die dastand. Gibt es sie in der neuesten Liste nicht mehr, geschieht nichts.
     const now = this.asking, item = now?.items.find((_, i, all) => suggestionID(all, i) === row);
-    if (!now || !item) return undefined;
+    // Noch steht die Antwort auf andere Wörter da („New page “Ann”“ bei „@Anna“): Sie gilt diesen nicht, die richtige kommt gleich.
+    if (!now || !item || now.found !== now.query) return undefined;
     this.asking = undefined;
     const { store, pageID } = this.host;
     // Ein anderes Gerät kann davor geschrieben haben. Ersetzt wird nur, was hier getippt wurde.

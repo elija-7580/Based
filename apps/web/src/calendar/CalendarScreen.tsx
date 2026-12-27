@@ -66,7 +66,7 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
   const remote=useSyncExternalStore(dav.subscribe,dav.getState);
   const revision=useSyncExternalStore(client.subscribe,()=>client.getState().agents?.workspaceCalendarRevision);
   const zone=deviceZone();
-  const [result,setResult]=useState<{key:string; events:CalendarEvent[]; failed:boolean; problems:readonly CalDavProblem[]; done:boolean}>();
+  const [result,setResult]=useState<{key:string; events:CalendarEvent[]; failed:boolean; problems:readonly CalDavProblem[]; done:boolean; /** Dieser Zeitraum hat schon einmal ganz geantwortet. */ full:boolean}>();
   const range=JSON.stringify([fromMs,toMs,zone]);
   const key=JSON.stringify([range,revision,reload]);
   /** Was jede Quelle für diesen Zeitraum zuletzt sagte: steht weiter da, bis sie neu geantwortet hat. */
@@ -90,7 +90,7 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
       const map=new Map<string,CalendarEvent>();
       for(const id of parts.keys()) for(const e of now.get(id)??(open?before.get(id):undefined)??[]) map.set(eventKey(e),e);
       const events=Array.from(map.values()).sort((a,b)=>a.startMs-b.startMs||a.title.localeCompare(b.title));
-      setResult({key,events,failed,problems:[...missing],done:open===0});
+      setResult({key,events,failed,problems:[...missing],done:open===0,full:open===0||before.size>0});
     };
     const held=new Set(["based","links"]);
     for(const [id,part] of parts) void part.then(rows=>{if(Array.isArray(rows)) now.set(id,rows); else failed=true;},()=>{failed=true;}).then(()=>{
@@ -109,7 +109,9 @@ function useCalendarRange(client:StoreClient, fromMs:number, toMs:number, reload
   const problem=remote.problems[0]??current?.problems[0];
   const mailbox=problem?.signIn?remote.accounts.find(a=>a.id===problem.account)?.mailbox:undefined;
   const shown=current??(keep?result:undefined);
-  return {s,events:shown?.events??EMPTY,// Solange noch jemand antworten kann, heißt „nichts da“ nicht „keine Termine“.
+  // Beim Blättern gehören die Termine noch zum Zeitraum davor: Außerhalb davon heißt „nichts da“ nicht „frei“.
+  const known=useMemo(()=>{ if(!shown?.full) return undefined; const [a,b]=JSON.parse((JSON.parse(shown.key) as [string])[0]) as [number,number]; return {from:a,to:b}; },[shown]);
+  return {s,known,events:shown?.events??EMPTY,// Solange noch jemand antworten kann, heißt „nichts da“ nicht „keine Termine“.
     loading:!shown||!s.loaded||(!!current && !current.done && !current.events.length),checking:!current?.done,incomplete,problem,mailbox};
 }
 
@@ -171,7 +173,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
   const {from,to}=native?nativeRange(day,view,first,drawn,pagesShown,search):drawn;
   const cells=view==="day"?1:view==="month"?7*(weeksShown||6):view==="week"?daysShown||7:7;
   const offerStart=view==="week"||view==="list"?from:day;
-  const {s,events,loading,checking,incomplete,problem,mailbox}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload,native);
+  const {s,known:answered,events,loading,checking,incomplete,problem,mailbox}=useCalendarRange(client,from,Math.max(to,nextDay(offerStart,7)),reload,native);
   const [signInError,setSignInError]=useState<string>();
   const [panel,setPanel]=useState<"filters"|"booking"|"files">();
   const [tasks,setTasks]=useState<Task[]>();
@@ -744,7 +746,7 @@ export function CalendarScreen({ client, onNavigate, eventID, onSettle }: { clie
     return <div className="content cal-planner" data-testid="calendar-screen" ref={body}>
       {actions}{editor}{quickEntry}{booking}{toast}
       {files ? <aside aria-label="Calendar details" data-native-dialog="">{files}</aside> : null}
-      <NativeCalendar {...{view,day,today,now,first,from,to,loading,conflicts,canWrite,go}} pages={pagesShown} events={visible} tasks={dayTasks} several={choices.length>1} searching={search} color={calendarColor}
+      <NativeCalendar {...{view,day,today,now,first,from,to,loading,known:answered,conflicts,canWrite,go}} pages={pagesShown} events={visible} tasks={dayTasks} several={choices.length>1} searching={search} color={calendarColor}
         calendars={shownCalendars.map(({readOnly:_,...c})=>c)} sets={sets.length?[{id:"",label:"All calendars",on:!hidden.length},...sets.map(x=>({id:x.name,label:x.name,on:sameSet(x.hidden)}))]:[]}
         free={nextSlot && freeLabel?{label:freeLabel,...nextSlot}:undefined} canSchedule={hasLocal}
         note={!loading && !checking && incomplete && !s.loading && !none?{text:signInError??problem?.message??"Some calendars could not be checked.",button:mailbox?"Sign in":"Retry"}:undefined}

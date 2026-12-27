@@ -64,7 +64,8 @@ internal fun TableView(shell: Shell, name: String, list: ListModel, entry: Strin
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 8.dp).padding(bottom = 8.dp).clip(RoundedCornerShape(20.dp)).background(palette.card)) {
         val seen = maxWidth
         val scale = LocalDensity.current.fontScale.coerceIn(1f, 1.8f)
-        val columns = list.columns.orEmpty().distinctBy { it.id }
+        val places = columnPlaces(list.columns.orEmpty())
+        val columns = places.map { it.value }
         // Larger text needs wider columns, but at least one of them has to stay in sight.
         val widths = columns.map { (it.width.toFloat() * scale).dp }
         val first = minOf(seen * 0.56f, maxOf(168.dp, widths.firstOrNull() ?: 0.dp))
@@ -82,14 +83,14 @@ internal fun TableView(shell: Shell, name: String, list: ListModel, entry: Strin
                 Line()
                 LazyColumn(Modifier.fillMaxWidth().weight(1f).semantics { testTag = "list-table" }, contentPadding = endRoom(56.dp)) {
                     list.sections.distinctBy { it.id }.forEach { section ->
-                        section.title?.let { title -> item(section.id + "-head", "head") { GroupHead(shell, title, section, Modifier.pinned(state).width(seen).padding(horizontal = Margin + 4.dp)) } }
-                        val rows = store.rows(section.rows).distinctBy { it.id }
+                        section.title?.let { title -> item(section.id + "-head", "head") { GroupHead(shell, title, section, list.seat, Modifier.pinned(state).width(seen).padding(horizontal = Margin + 4.dp)) } }
+                        val rows = store.rows(section.rows, "list:" + list.page).distinctBy { it.id }
                         items(rows.size, { section.id + "/" + rows[it].id }, { "row" }) { at ->
                             val row = rows[at]
                             Column(Modifier.animateItem()) {
                                 Row(Modifier.height(high)) {
-                                    Still(state, first) { TableName(store, row) { orders(store, list, rows, at, section.id) + others(store, list, section, row) } }
-                                    rest.zip(row.cells.orEmpty()).forEach { (place, cell) -> key(place.first.id) { TableCell(store, row, place.first, cell, Modifier.width(place.second).fillMaxHeight()) } }
+                                    Still(state, first) { TableName(store, row, list.seat) { orders(store, list, rows, at, section.id) + others(store, list, section, row) } }
+                                    rest.forEachIndexed { index, (column, width) -> row.cells?.getOrNull(places[index + 1].index - 1)?.let { cell -> key(column.id) { TableCell(store, row, column, cell, list.seat, Modifier.width(width).fillMaxHeight()) } } }
                                 }
                                 Line()
                             }
@@ -99,7 +100,7 @@ internal fun TableView(shell: Shell, name: String, list: ListModel, entry: Strin
                             item(section.id + "-new") { Box(Modifier.pinned(state).width(seen)) { if (entry == section.id) field(create, section.id, Modifier) else NewLine(create.label) { write(section.id) } } }
                         }
                     }
-                    if (list.more == true) item("more/" + list.sections.sumOf { it.rows.size }) { Box(Modifier.pinned(state).width(seen)) { More(store, Part.list) } }
+                    if (list.more == true) item(moreKey(list.sections.sumOf { it.rows.size })) { Box(Modifier.pinned(state).width(seen)) { More(store, Part.list, list.seat) } }
                     else if (columns.any { it.foot != null }) item("foot") {
                         Row(Modifier.height(high)) {
                             Still(state, first) { TableSum(columns.first(), Modifier.padding(start = 16.dp, end = 8.dp)) }
@@ -111,6 +112,9 @@ internal fun TableView(shell: Shell, name: String, list: ListModel, entry: Strin
         }
     }
 }
+
+/** Each column once, with its place among all: the cells of a row are counted by that. */
+internal fun columnPlaces(columns: List<ColumnModel>) = columns.withIndex().distinctBy { it.value.id }
 
 private fun side(column: ColumnModel) = if (column.end == true) Alignment.CenterEnd else Alignment.CenterStart
 
@@ -129,12 +133,12 @@ private fun Still(state: ScrollState, width: Dp, content: @Composable BoxScope.(
 private fun ColumnName(text: String, modifier: Modifier = Modifier) = Words(text, modifier.semantics { heading() }, Type.foot.semi(), palette.quiet, 1)
 
 @Composable
-private fun TableName(store: Store, row: RowModel, extra: () -> List<Entry>) {
+private fun TableName(store: Store, row: RowModel, seat: String?, extra: () -> List<Entry>) {
     val checks = row.lead?.check == true
     val done = row.lead?.on == true
     Row(Modifier.fillMaxSize().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (checks) CheckButton(store, row.title, done) { store.act(Part.list, "check", row.id, it) }
-        HoldBox(store, Part.list, row, Modifier.weight(1f).fillMaxHeight().semantics { testTag = "row" }, extra) {
+        if (checks) CheckButton(store, row.title, done) { store.act(Part.list, "check", row.id, it, seat = seat) }
+        HoldBox(store, Part.list, row, Modifier.weight(1f).fillMaxHeight().semantics { testTag = "row" }, extra, seat) {
             Row(Modifier.fillMaxSize().padding(end = 8.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 row.lead?.emoji?.let { Words(it) }
                 // Locked: how it stands, nothing to tap.
@@ -146,16 +150,16 @@ private fun TableName(store: Store, row: RowModel, extra: () -> List<Entry>) {
 }
 
 @Composable
-private fun TableCell(store: Store, row: RowModel, column: ColumnModel, cell: CellModel, modifier: Modifier) {
+private fun TableCell(store: Store, row: RowModel, column: ColumnModel, cell: CellModel, seat: String?, modifier: Modifier) {
     if (cell.check == true) {
-        Answer(cell.on == true, { store.act(Part.list, "cell", row.id, column.id, it) }) { on, say ->
+        Answer(cell.on == true, { store.act(Part.list, "cell", row.id, column.id, it, seat = seat) }) { on, say ->
             Box(modifier.press(role = Role.Checkbox) { store.haptics.play(Haptics.Kind.Selection); say(!on) }
                 .semantics { contentDescription = column.label + ", " + row.title; stateDescription = if (on) "On" else "Off"; toggleableState = ToggleableState(on) }.padding(horizontal = 12.dp), side(column)) { TickBox(on) }
         }
         return
     }
-    val said = cell.on?.let { if (it) "On" else "Off" } ?: cell.text?.takeIf { it.isNotEmpty() } ?: cell.pills?.joinToString { it.label }?.takeIf { it.isNotEmpty() } ?: "Empty"
-    Box(modifier.press { store.tap(Part.list, row) }.semantics { contentDescription = column.label + ", " + row.title; stateDescription = said }.padding(horizontal = 12.dp), side(column)) {
+    val said = cellWords(cell)
+    Box(modifier.press { store.tap(Part.list, row, seat) }.semantics { contentDescription = column.label + ", " + row.title; stateDescription = said }.padding(horizontal = 12.dp), side(column)) {
         val pills = cell.pills.orEmpty()
         when {
             cell.on != null -> SignView(if (cell.on) "checkmark" else "minus", size = 17.dp, color = palette.quiet)
@@ -168,6 +172,10 @@ private fun TableCell(store: Store, row: RowModel, column: ColumnModel, cell: Ce
         }
     }
 }
+
+/** What a cell says, for TalkBack. */
+internal fun cellWords(cell: CellModel): String = cell.on?.let { if (it) "On" else "Off" } ?: cell.text?.takeIf { it.isNotEmpty() } ?: cell.pills?.joinToString { it.label }?.takeIf { it.isNotEmpty() }
+    ?: when (cell.state) { null -> "Empty"; "needs" -> "Needs you"; else -> cell.state.replaceFirstChar(Char::uppercase) }
 
 /** The box and the pill of a property, as on its page (PageRow.kt). */
 @Composable

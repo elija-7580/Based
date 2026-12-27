@@ -18,6 +18,9 @@ export const CHANGED = "This was changed somewhere else in the meantime. Tap Don
 /** Der Block steht nicht mehr hier: Ein anderes Gerät hat ihn verschoben oder gelöscht. */
 export const MOVED = "This block is no longer on this page. Copy your text if you still need it.";
 
+/** Ein Sprecher ohne Namen. */
+export const NAMELESS = "Enter a name.";
+
 /** Die Suche ist gescheitert: noch einmal, mit denselben Wörtern. */
 export const AGAIN = "search:again";
 export const searchLost = (): NativeForm["sections"][number] => ({ id: "lost", items: [
@@ -65,6 +68,8 @@ export function useMeetingForm(store: WorkspaceStore, readOnly: boolean, holds: 
       if (still.current) { close(); return; }
       const text = asked.text.trim(), now = meetingText(store, asked);
       if (asked.kind !== "contextNote" && asked.text === asked.was) { close(); return; }
+      // Ein leerer Name wäre keiner: Das Blatt bleibt, statt still den alten zu behalten.
+      if (asked.kind === "speaker" && !text) { setFault(NAMELESS); return; }
       if (!holds(asked)) { setFault(MOVED); return; }
       if (asked.kind !== "contextNote" && now !== asked.was && now !== text) { write({ was: now }); setFault(CHANGED); return; }
       if (asked.kind === "meeting") { if (text !== now) setMeetingTitle(store, asked.id, text); }

@@ -173,6 +173,14 @@ describe("Blöcke ohne Text", () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it("startet nicht, was der Knopf beim Tippen noch nicht zeigte", async () => {
+    const go = (url: string) => ({ buttonActions: [{ kind: "openURL", url }] }) as unknown as BlockProps;
+    const a = open([block("b", "button", "a0", go("one.example"))]), shown = a.thing("b")!.card!.plan;
+    a.store.transact("Edit", (tx) => tx.update("b", (b) => { b.props = go("two.example"); }));
+    expect(await a.things.act("b", "tap", null, shown)).toEqual({ say: "This button was changed. Tap it again to run it." });
+    expect(await a.things.act("b", "tap", null, a.thing("b")!.card!.plan)).toEqual({ open: "https://two.example" });
+  });
+
   it("führt nach der Rückfrage nichts aus, was nicht bestätigt wurde", async () => {
     const steps = (text: string) => ({ buttonLabel: "Go", buttonActions: [{ kind: "confirm", message: text }, { kind: "openURL", url: "example.org" }] }) as unknown as BlockProps;
     let still = false, during = () => undefined as void;

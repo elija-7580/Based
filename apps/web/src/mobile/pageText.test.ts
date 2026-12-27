@@ -609,6 +609,28 @@ describe("Seite als Text der iPhone-App", () => {
     for (const typed of ["/usr/bin", "a/b", "ann@example"]) { const { field } = open([""]); field.put(typed); field.settle(); expect(field.suggest).toEqual([]); }
   });
 
+  it("nimmt keinen Treffer, der zu anderen Wörtern gehört", async () => {
+    const { store, pageID } = pageStore([""]), field = new Field();
+    const asks: ((title?: string) => void)[] = [];
+    field.page = new PageText({ store, pageID, send: (p) => void field.inbox.push(structuredClone(p)), page: () => ({ title: "Other", lead: { symbol: "doc.text" } }), slash: [], slashLead: () => ({ symbol: "circle" }),
+      mentions: () => new Promise((yes, no) => asks.push((title) => (title === undefined ? no(new Error("Offline")) : yes([{ kind: "new", title }])))), mentionLead: () => ({ symbol: "plus" }), open: () => undefined });
+    field.page.start(); field.take();
+    const hear = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); field.take(); };
+    field.type("@Ann");
+    asks.at(-1)!("Ann"); await hear();
+    const old = field.suggest[0]!;
+    field.type("a");
+    // Die alten bleiben zu sehen, bis neue da sind, gelten aber nicht mehr.
+    expect(field.suggest).toEqual([old]);
+    field.edit({ op: "pick", id: old.id }); field.settle();
+    expect(field.text).toBe("@Anna\n");
+    asks.at(-1)!("Anna"); await hear();
+    expect(field.suggest.map((s) => s.title)).toEqual(["New page “Anna”"]);
+    field.type("s");
+    asks.at(-1)!(); await hear();
+    expect(field.suggest).toEqual([]);
+  });
+
   it("sagt, wenn der Anfang gar nicht ankommt, und beginnt auf Wunsch von vorn", () => {
     vi.useFakeTimers();
     try {

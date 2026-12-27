@@ -57,9 +57,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -136,7 +138,7 @@ fun ThreadScreen(shell: Shell, page: String) {
                 else if (model.loading == true) Box(Modifier.fillMaxWidth().padding(top = 48.dp), Alignment.Center) { Ring() }
                 val above = with(LocalDensity.current) { (room.top + 4.dp).roundToPx() }
                 model.messages.forEach { message ->
-                    key(message.id) { Box(if (message.id == first) Modifier.onGloballyPositioned { goal = it.positionInParent().y.toInt() - above } else Modifier) { MessageCard(shell, message) } }
+                    key(message.id) { Box(if (message.id == first) Modifier.onGloballyPositioned { goal = it.positionInParent().y.toInt() - above } else Modifier) { MessageCard(shell, model.page, message) } }
                 }
                 model.links?.let { store.links[it] }?.let { ThreadLinks(store, it) }
             }
@@ -150,10 +152,10 @@ private fun Answers(store: Store, page: String, buttons: List<Press>, modifier: 
     Row(modifier.fillMaxWidth().padding(horizontal = 16.dp), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
         buttons.forEachIndexed { index, button ->
             if (index == 1) Fill()
-            val front = if (button.primary == true) Color.White else palette.text
+            val front = (if (button.primary == true) Color.White else palette.text).copy(alpha = if (button.disabled == true) 0.4f else 1f)
             // The first says what it does, the others are the signs known from every mail app.
             val named = index == 0 || button.symbol == null
-            Row(Modifier.floats().then(if (button.primary == true) Modifier.background(palette.action, CircleShape) else Modifier).clickable { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "press", button.id, seat = page) }
+            Row(Modifier.floats().then(if (button.primary == true) Modifier.background(palette.action, CircleShape) else Modifier).clickable(button.disabled != true) { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "press", button.id, seat = page) }
                 .semantics { contentDescription = button.label; testTag = "thread-" + button.id }.height(50.dp).padding(horizontal = if (named) 20.dp else 14.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
                 button.symbol?.let { SignView(it, color = front) }
                 if (named) Words(button.label, style = Type.body.semi(), color = front, lines = 1)
@@ -164,7 +166,7 @@ private fun Answers(store: Store, page: String, buttons: List<Press>, modifier: 
 
 /** One message: who, when, to whom, then what was written, with its files. */
 @Composable
-private fun MessageCard(shell: Shell, message: ThreadModel.Message) {
+private fun MessageCard(shell: Shell, page: String, message: ThreadModel.Message) {
     val store = shell.store
     val scope = rememberCoroutineScope()
     val open = LocalOpen.current
@@ -177,7 +179,8 @@ private fun MessageCard(shell: Shell, message: ThreadModel.Message) {
         store.haptics.play(Haptics.Kind.Soft)
         fetching = file
         scope.launch {
-            val said = store.ask(Part.thread, "file", message.id, file, true)
+            // Without an end to it, a download that hangs would keep every other file of this message shut.
+            val said = withTimeoutOrNull(180_000) { store.ask(Part.thread, "file", message.id, file, true) }
             val name = said.errand("name")
             val data = said.errand("data")
             // The sender chose the name. `keep` leaves only its last part, and never a hidden one.
@@ -219,7 +222,7 @@ private fun MessageCard(shell: Shell, message: ThreadModel.Message) {
                 if (large) Column { Words(it.label, style = style, color = palette.quiet); Words(it.value, style = style) }
                 else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Words(it.label, Modifier.width(first), style, palette.quiet, 1); Words(it.value, Modifier.weight(1f), style) }
             } } }
-            Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "write", message.address) }.heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { SignView("square.and.pencil", size = 19.dp); Words("Write to ${message.address}", style = Type.sub.medium()) }
+            Row(Modifier.press { store.haptics.play(Haptics.Kind.Soft); store.act(Part.thread, "write", message.address, seat = page) }.heightIn(min = 44.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically) { SignView("square.and.pencil", size = 19.dp); Words("Write to ${message.address}", style = Type.sub.medium()) }
         }
         message.notes.orEmpty().forEach { note ->
             NoteCard(store, note, Modifier.padding(horizontal = 12.dp).padding(bottom = 10.dp).background(palette.well, Inner).padding(12.dp)) { button ->
@@ -256,20 +259,31 @@ fun QuoteButton(open: Boolean, act: () -> Unit) = Box(Modifier.press(act = act).
 /** Each comes as a whole and is large in memory until it is made smaller: never many at once. */
 private val Pictures = Semaphore(2)
 
+/** Whether a picture is held in memory. `top`: where it begins, `room`: how tall the window is. A few windows around count as
+ *  near. One further up is still fetched once, so that its height is `known`: it would push away what is being read otherwise. */
+internal fun holdsPicture(top: Float, room: Int, known: Boolean) = top < room * 3f && (!known || top > room * -2f)
+
 /** A picture that came with a mail, right where it is attached. */
 @Composable
 private fun MailPicture(store: Store, message: String, file: MailFile) {
     var missing by remember { mutableStateOf(false) }
-    val image by produceState<ImageBitmap?>(null, file.id) {
+    var held by remember { mutableStateOf(false) }
+    /** How tall it stood here. It keeps this room while it is not held. */
+    var tall by remember { mutableIntStateOf(0) }
+    val image by produceState<ImageBitmap?>(null, file.id, held) {
+        if (!held) { value = null; return@produceState }
         value = Pictures.withPermit {
-            val data = store.ask(Part.thread, "file", message, file.id).errand("data")
+            val data = withTimeoutOrNull(60_000) { store.ask(Part.thread, "file", message, file.id) }.errand("data")
             withContext(Dispatchers.Default) { data?.let { small(it, 1400) } }
         }
         missing = value == null
     }
     if (missing) return
     val seen = image
-    if (seen != null) Image(seen, null, Modifier.fillMaxWidth().heightIn(max = 320.dp), contentScale = ContentScale.Fit) else Box(Modifier.fillMaxWidth().height(120.dp), Alignment.Center) { Ring() }
+    Box(Modifier.fillMaxWidth().onGloballyPositioned { held = holdsPicture(it.positionInRoot().y, it.findRootCoordinates().size.height, tall > 0) }) {
+        if (seen != null) Image(seen, null, Modifier.fillMaxWidth().heightIn(max = 320.dp).onSizeChanged { tall = it.height }, contentScale = ContentScale.Fit)
+        else Box(Modifier.fillMaxWidth().height(if (tall > 0) with(LocalDensity.current) { tall.toDp() } else 120.dp), Alignment.Center) { Ring() }
+    }
 }
 
 /** A picture from Base64, no larger than asked: the longer side is at most twice `most`. */

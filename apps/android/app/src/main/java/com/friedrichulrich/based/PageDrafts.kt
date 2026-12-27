@@ -24,7 +24,7 @@ data class Draft(val text: String, val base: String = "", val sent: Boolean = fa
 class Handed(val text: String, val why: String? = null)
 
 @Serializable
-class KeptDrafts(val texts: Map<String, Draft> = emptyMap(), val tasks: List<Handed> = emptyList()) { val isEmpty get() = texts.isEmpty() && tasks.isEmpty() }
+class KeptDrafts(val texts: Map<String, Draft> = emptyMap(), val tasks: List<Handed> = emptyList(), /** New rows of a list (Store.kt). */ val rows: List<UnsentRow> = emptyList()) { val isEmpty get() = texts.isEmpty() && tasks.isEmpty() && rows.isEmpty() }
 
 /**
  * What was written into the sheets of a page and has not arrived, by what it is for. It outlasts the sheet, the page and the app:

@@ -553,11 +553,11 @@ fun GroupPiece(first: Boolean, last: Boolean, inset: Dp = 16.dp, color: Color = 
 fun insetOf(row: RowModel, letter: Boolean = false): Dp = if (letter) 25.dp else if (row.lead != null) 56.dp else 16.dp
 
 /** A group of rows, one item each, so a long one costs nothing. */
-fun LazyListScope.rows(store: Store, part: Part, id: String, rows: List<RowModel>, lines: Int = 1, letter: Boolean = false, last: Boolean = true, extra: (List<RowModel>, Int) -> List<Entry> = { _, _ -> emptyList() }) {
+fun LazyListScope.rows(store: Store, part: Part, id: String, rows: List<RowModel>, lines: Int = 1, letter: Boolean = false, last: Boolean = true, seat: String? = store.seat(part), extra: (List<RowModel>, Int) -> List<Entry> = { _, _ -> emptyList() }) {
     val all = rows.distinctBy { it.id }
     items(all.size, { "$id/${all[it].id}" }, { "row" }) { index ->
         val row = all[index]
-        GroupPiece(index == 0, last && index == all.lastIndex, if (index == 0) 0.dp else insetOf(row, letter), modifier = Modifier.animateItem()) { ListRow(store, part, row, lines, letter) { extra(all, index) } }
+        GroupPiece(index == 0, last && index == all.lastIndex, if (index == 0) 0.dp else insetOf(row, letter), modifier = Modifier.animateItem()) { ListRow(store, part, row, lines, letter, seat = seat) { extra(all, index) } }
     }
 }
 fun LazyListScope.section(store: Store, part: Part, section: Section, lines: Int = 1) {

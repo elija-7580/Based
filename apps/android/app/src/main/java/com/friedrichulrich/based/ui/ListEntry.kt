@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.friedrichulrich.based.PageDrafts
 import com.friedrichulrich.based.Store
 import com.friedrichulrich.based.UnsentRow
 import com.friedrichulrich.based.model.ListModel
@@ -20,29 +21,55 @@ internal const val TOP = "\u0000"
 internal class RowEntry(private val store: Store, private val page: String) {
     /** The group the field stands in, or `TOP` above all of them. Null while there is none. */
     var at by mutableStateOf<String?>(null); private set
-    var words by mutableStateOf("")
+    private var text by mutableStateOf("")
+    var words: String
+        get() = text
+        set(next) { text = next; store.writeRow(page, made(false)?.takeIf { it !== returned }, returned) }
     /** Calls the keyboard back to the field that is open already. */
     var calls by mutableIntStateOf(0); private set
     /** What stands in the field came back, because the workspace did not take it. It waits without calling the keyboard, and in
      *  the store until it is on its way again. */
     var returned by mutableStateOf<UnsentRow?>(null); private set
-    /** The view of the list the field was opened in. By the time it closes, another one may stand here. */
+    /** The view of the list the field was opened in, its project and day, and its first group. By the time it closes, others may stand here. */
     private var opened: String? = null
+    private var there: String? = null
+    private var first: String? = null
+    /** Written for another view and put aside here. They are not offered again until something else stands here. */
+    private val aside = ArrayList<UnsentRow>()
     private var gone = false
+
+    init { store.recallRows(page) }
 
     private val list get() = store.lists[page]
     private val seat get() = list?.seat
+    /** Which project and which day a new row would belong to. */
+    val spot: String? get() = list?.let { listOf(it.scope, it.month?.day).joinToString("\n") }
+    private val top get() = list?.sections?.firstOrNull { it.title != null }?.id
 
     /** The open field has its place on the screen. */
     val stands: Boolean get() = at?.let { list?.create != null && (it == TOP || shows(it)) } ?: true
 
+    /** What has to be known about the words in the field, and which other ones wait. */
+    val said: List<String> get() {
+        val held = returned
+        val rest = store.unsent[page].orEmpty().filter { it !== held }
+        return listOfNotNull(
+            held?.let { if (it.unsure) PageDrafts.UNSURE else if (home(it)) "Not added yet. Next tries again." else "Written for another view, day or project. Next adds it here." },
+            rest.firstOrNull()?.let { "Not added yet: “" + it.title + "”" + if (rest.size > 1) " and ${rest.size - 1} more" else "" },
+        )
+    }
+
+    private fun here() { opened = seat; there = spot; first = top }
+    private fun home(note: UnsentRow) = note.seat == seat && note.spot == spot
+
     fun write(group: String) {
         if (at == group) { calls++; return }
         // What stands in the other group still belongs there.
+        val held = returned
         val note = take()
-        opened = seat
+        here()
         at = group
-        note?.let(::hand)
+        note?.let { settle(it, held) }
     }
 
     /** Return keeps the field open for the next one; empty, it closes it. */
@@ -51,54 +78,70 @@ internal class RowEntry(private val store: Store, private val page: String) {
     /** Whoever taps elsewhere has not thrown away what was written. */
     fun close() {
         if (at == null) return
+        val held = returned
         val note = take()
         at = null
-        note?.let(::hand)
+        if (note != null) { if (!home(note)) aside += note; settle(note, held) }
         offer()
     }
 
     /** The screen goes. */
     fun leave() { gone = true; close() }
 
-    /** Another view of the list stands here now. What was written for the one before must not land in this one by itself. */
+    /** Another view of the list stands here now, or another day or project. What was written for the one before must not land in this one by itself. */
     fun moved() {
-        val group = at ?: return
-        if (opened == seat) return
+        val group = at
+        if (group != null && opened == seat && there == spot) return
+        aside.clear()
+        if (group == null) return offer()
         val note = take()
-        if (note == null && (group == TOP || shows(group))) { opened = seat; return }
+        if (note == null && (group == TOP || shows(group))) { here(); return }
         at = null
         if (note != null) park(note) else offer()
     }
 
-    /** The first one that waits goes back into the field: in its group, or above the list if that is gone. */
+    /** One that waits goes back into the field: first those of this view, in their group, or above the list if that is gone. */
     fun offer() {
         if (gone || at != null || list?.create == null) return
-        val note = store.unsent[page]?.firstOrNull() ?: return
-        words = note.title
+        val all = store.unsent[page].orEmpty().filter { it !in aside }
+        val note = all.firstOrNull(::home) ?: all.firstOrNull() ?: return
+        text = note.title
         returned = note
-        opened = seat
-        at = if (note.seat == seat && shows(note.place)) note.place else TOP
+        here()
+        at = if (home(note) && shows(note.place)) note.place else TOP
+    }
+
+    /** What stands in the field. Only Return sends something that came back to where the field stands now: until then it belongs
+     *  where it was written, even if the field had to stand somewhere else. */
+    private fun made(sent: Boolean): UnsentRow? {
+        val title = text.trim()
+        val place = at
+        val held = returned
+        if (place == null || title.isEmpty()) return null
+        if (held == null || sent) return UnsentRow(title, place, opened, held?.at ?: System.currentTimeMillis(), there, first)
+        return if (held.title == title) held else UnsentRow(title, held.place, held.seat, held.at, held.spot, held.first)
     }
 
     /** Empties the field. */
     private fun take(sent: Boolean = false): UnsentRow? {
-        val title = words.trim()
+        val note = made(sent)
         val held = returned
-        words = ""
+        text = ""
         returned = null
+        store.writeRow(page, null, null)
         held?.let { store.dropRow(page, it) }
-        val place = at
-        if (place == null || title.isEmpty()) return null
-        // Untouched it still belongs where it was written, even if the field had to stand somewhere else.
-        if (!sent && held?.title == title) return held
-        return UnsentRow(title, place, opened, held?.at ?: System.currentTimeMillis())
+        return note
     }
+
+    /** Untouched, what came back goes on waiting: it may have arrived after all, so only a hand sends it once more. */
+    private fun settle(note: UnsentRow, held: UnsentRow?) = if (note === held) park(note) else hand(note)
 
     /** On its way to the group it was written in, never to another one. What does not arrive waits for a second try. */
     private fun hand(note: UnsentRow) {
-        val top = note.place == TOP
-        if (store.listAt != page || note.seat != seat || list?.takes(note.place.takeIf { !top }) != true) return park(note)
-        store.addRow(note, if (top) list?.sections?.firstOrNull { it.title != null }?.id ?: "" else note.place, top) { if (!it) park(note) }
+        val above = note.place == TOP
+        val group = if (above) note.first ?: top ?: "" else note.place
+        if (store.listAt != page || !home(note) || list?.takes(group.takeIf { !above || it.isNotEmpty() }) != true) return park(note)
+        store.addRow(page, note, group, above) { if (!it) park(note) }
     }
 
     /** Each one waits for itself: two titles never become one. */

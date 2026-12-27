@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -68,6 +70,7 @@ import com.friedrichulrich.based.Part
 import com.friedrichulrich.based.Store
 import com.friedrichulrich.based.model.ChartModel
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -76,8 +79,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /** The chart in its card and, once a value is chosen, its rows below. */
-internal fun LazyListScope.chart(store: Store, title: String, chart: ChartModel) {
-    val pick = { id: String -> store.haptics.play(Haptics.Kind.Selection); store.act(Part.list, "pick", id) }
+internal fun LazyListScope.chart(store: Store, title: String, chart: ChartModel, seat: String?) {
+    val pick = { id: String -> store.haptics.play(Haptics.Kind.Selection); store.act(Part.list, "pick", id, seat = seat) }
     item("chart") { Box(Modifier.padding(horizontal = Margin).fillMaxWidth().background(palette.card, CardShape).padding(16.dp)) { ChartPlot(title, chart, chart.picked?.id, pick) } }
     if (chart.caption != null || chart.note != null) item("chart-foot") {
         Column(Modifier.padding(horizontal = Margin + 4.dp).padding(top = 8.dp), Arrangement.spacedBy(4.dp)) { listOfNotNull(chart.caption, chart.note).forEach { Words(it, style = Type.foot, color = palette.quiet) } }
@@ -91,7 +94,7 @@ internal fun LazyListScope.chart(store: Store, title: String, chart: ChartModel)
             TextButton("Close", Modifier.heightIn(min = 48.dp).semantics { testTag = "chart-close" }, palette.accent, Type.sub.medium()) { pick(picked.id) }
         }
     }
-    rows(store, Part.list, "picked", store.rows(picked.rows))
+    rows(store, Part.list, "picked", store.rows(picked.rows), seat = seat)
     gap("picked", 18.dp)
 }
 
@@ -129,17 +132,22 @@ private fun Modifier.chartWords(title: String, chart: ChartModel, pick: ((String
     var at by remember { mutableStateOf<String?>(null) }
     val marks = chart.marks
     val names = chartNames(marks)
-    val place = marks.indexOfFirst { it.id == at }
+    // It stands on the first one until somebody goes on.
+    val place = maxOf(0, marks.indexOfFirst { it.id == at })
     return clearAndSetSemantics {
         contentDescription = "Chart of $title"
         testTag = "chart-plot"
         val steps = pick != null && marks.size > MOST
-        stateDescription = if (steps && place >= 0) names[place] + ", " + marks[place].text else chartSummary(marks)
+        stateDescription = when {
+            steps -> (if (at == null) chartSummary(marks, names) + " " else "") + names[place] + ", " + marks[place].text
+            pick == null && marks.size in 2..MOST -> chartSummary(marks, names) + " " + chartValues(marks, names)
+            else -> chartSummary(marks, names)
+        }
         if (pick == null) return@clearAndSetSemantics
         if (!steps) { customActions = marks.mapIndexed { index, mark -> CustomAccessibilityAction("Show ${names[index]}, ${mark.text}") { pick(mark.id); true } }; return@clearAndSetSemantics }
-        progressBarRangeInfo = ProgressBarRangeInfo(maxOf(0, place).toFloat(), 0f..marks.lastIndex.toFloat(), marks.size - 2)
+        progressBarRangeInfo = ProgressBarRangeInfo(place.toFloat(), 0f..marks.lastIndex.toFloat(), marks.size - 2)
         setProgress { to -> at = marks[to.roundToInt().coerceIn(0, marks.lastIndex)].id; true }
-        if (place >= 0) onClick("show the rows") { pick(marks[place].id); true }
+        onClick("show the rows") { pick(marks[place].id); true }
     }
 }
 
@@ -147,19 +155,25 @@ private fun Modifier.chartWords(title: String, chart: ChartModel, pick: ((String
 internal fun chartNames(marks: List<ChartModel.Mark>): List<String> {
     val taken = marks.mapTo(HashSet()) { it.label }
     val seen = HashSet<String>()
+    /** The next number to try for a name. */
+    val next = HashMap<String, Int>()
     return marks.map { mark ->
         if (seen.add(mark.label)) return@map mark.label
-        var n = 2
+        var n = next[mark.label] ?: 2
         while (!taken.add("${mark.label} ($n)")) n++
+        next[mark.label] = n + 1
         "${mark.label} ($n)"
     }
 }
 
-internal fun chartSummary(marks: List<ChartModel.Mark>): String {
+internal fun chartSummary(marks: List<ChartModel.Mark>, names: List<String> = chartNames(marks)): String {
     val most = marks.indices.maxByOrNull { marks[it].value } ?: return ""
-    val words = chartNames(marks)[most] + ", " + marks[most].text
+    val words = names[most] + ", " + marks[most].text
     return if (marks.size == 1) words else "${marks.size} values. Highest: $words."
 }
+
+/** Every value with its name, where none of them can be gone to. */
+internal fun chartValues(marks: List<ChartModel.Mark>, names: List<String> = chartNames(marks)) = marks.indices.joinToString("; ", postfix = ".") { names[it] + ", " + marks[it].text }
 
 /** What a chart that only shows leaves out. */
 @Composable
@@ -187,7 +201,8 @@ private fun Modifier.picks(chart: ChartModel, pick: ((String) -> Unit)?, at: (Of
     val marks by rememberUpdatedState(chart.marks)
     val find by rememberUpdatedState(at)
     if (pick == null) return this
-    return pointerInput(Unit) { detectTapGestures { place -> find(place, Size(size.width.toFloat(), size.height.toFloat()))?.let { marks.getOrNull(it) }?.let { now?.invoke(it.id) } } }
+    // Other values move what lies under the finger: a tap that began before them counts for nothing.
+    return pointerInput(chart.marks) { detectTapGestures { place -> find(place, Size(size.width.toFloat(), size.height.toFloat()))?.let { marks.getOrNull(it) }?.let { now?.invoke(it.id) } } }
 }
 
 private fun toneOf(colors: Palette, chart: ChartModel, mark: ChartModel.Mark): Color {
@@ -206,6 +221,9 @@ private fun toneOf(colors: Palette, chart: ChartModel, mark: ChartModel.Mark): C
 }
 
 private fun highest(chart: ChartModel) = maxOf(1.0, chart.marks.maxOfOrNull { it.value } ?: 1.0)
+private fun lowest(chart: ChartModel) = minOf(0.0, chart.marks.minOfOrNull { it.value } ?: 0.0)
+/** How far up a value stands between the lowest and the highest one. Zero is always among them. */
+internal fun chartPart(value: Double, low: Double, most: Double): Float = ((value / 2 - low / 2) / (most / 2 - low / 2)).toFloat()
 private fun plotHeight(chart: ChartModel) = chart.height.toFloat().coerceIn(160f, 420f).dp
 
 private fun DrawScope.words(measure: TextMeasurer, text: String, style: TextStyle, wide: Float = Float.MAX_VALUE, lines: Int = 1) =
@@ -232,13 +250,14 @@ private fun Standing(title: String, chart: ChartModel, picked: String?, pick: ((
                 val every = maxOf(1, ceil(need.toPx() / slot).toInt())
                 val line = words(measure, "0", names).size.height
                 val floor = size.height - line - 6.dp.toPx()
-                val most = highest(chart)
+                val (low, most) = lowest(chart) to highest(chart)
                 val room = floor - line - 6.dp.toPx()
                 fun x(at: Int) = slot * (at + 0.5f)
-                fun y(at: Int) = floor - (maxOf(0.0, marks[at].value) / most).toFloat() * room
+                fun y(at: Int) = floor - chartPart(marks[at].value, low, most) * room
+                val zero = floor - chartPart(0.0, low, most) * room
                 if (runs) {
                     val way = Path().apply { marks.indices.forEach { if (it == 0) moveTo(x(it), y(it)) else lineTo(x(it), y(it)) } }
-                    if (chart.kind == "area") drawPath(Path().apply { addPath(way); lineTo(x(marks.lastIndex), floor); lineTo(x(0), floor); close() }, colors.raised)
+                    if (chart.kind == "area") drawPath(Path().apply { addPath(way); lineTo(x(marks.lastIndex), zero); lineTo(x(0), zero); close() }, colors.raised)
                     val ink = colors.text.copy(alpha = 0.78f)
                     drawPath(way, ink, style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     // With many points the line says it all; only the chosen one keeps its dot.
@@ -248,14 +267,14 @@ private fun Standing(title: String, chart: ChartModel, picked: String?, pick: ((
                 } else {
                     val wide = minOf(56.dp.toPx(), slot * 0.7f).coerceAtLeast(2f)
                     marks.forEachIndexed { at, mark ->
-                        drawRoundRect(toneOf(colors, chart, mark), Offset(x(at) - wide / 2, y(at)), Size(wide, floor - y(at)), CornerRadius(minOf(4.dp.toPx(), wide / 2)), alpha = if (picked == null || picked == mark.id) 1f else 0.4f)
+                        drawRoundRect(toneOf(colors, chart, mark), Offset(x(at) - wide / 2, minOf(y(at), zero)), Size(wide, abs(zero - y(at))), CornerRadius(minOf(4.dp.toPx(), wide / 2)), alpha = if (picked == null || picked == mark.id) 1f else 0.4f)
                     }
-                    drawRect(colors.raised, Offset(0f, floor), Size(size.width, 1.dp.toPx()))
+                    drawRect(colors.raised, Offset(0f, zero), Size(size.width, 1.dp.toPx()))
                 }
                 marks.forEachIndexed { at, mark ->
                     if (mark.id == picked || chart.values && slot >= need.toPx() * 0.9f) {
                         val text = words(measure, mark.text, values)
-                        drawText(text, topLeft = Offset((x(at) - text.size.width / 2).coerceIn(0f, maxOf(0f, size.width - text.size.width)), y(at) - text.size.height - (if (runs) 7.dp else 3.dp).toPx()))
+                        drawText(text, topLeft = Offset((x(at) - text.size.width / 2).coerceIn(0f, maxOf(0f, size.width - text.size.width)), (if (runs) y(at) else minOf(y(at), zero)) - text.size.height - (if (runs) 7.dp else 3.dp).toPx()))
                     }
                     if (at % every == 0) {
                         val text = words(measure, mark.label, names, maxOf(20.dp.toPx(), slot * every - 6.dp.toPx()))
@@ -280,14 +299,16 @@ private fun Lying(title: String, chart: ChartModel, picked: String?, pick: ((Str
         val high = 20.dp.toPx()
         val texts = marks.map { if (chart.values || it.id == picked) words(measure, it.text, Type.tiny.medium().digits().copy(color = colors.text)) else null }
         val room = maxOf(0f, size.width - from - 8.dp.toPx() - (texts.maxOf { it?.size?.width ?: 0 } + 6.dp.toPx()))
-        val most = highest(chart)
+        val (low, most) = lowest(chart) to highest(chart)
+        val zero = from + 8.dp.toPx() + chartPart(0.0, low, most) * room
         marks.forEachIndexed { at, mark ->
             val middle = slot * (at + 0.5f)
             val name = words(measure, mark.label, Type.foot.copy(color = colors.text), from, 2)
             drawText(name, topLeft = Offset(0f, middle - name.size.height / 2))
-            val length = (maxOf(0.0, mark.value) / most).toFloat() * room
-            drawRoundRect(toneOf(colors, chart, mark), Offset(from + 8.dp.toPx(), middle - high / 2), Size(length, high), CornerRadius(minOf(4.dp.toPx(), length / 2)), alpha = if (picked == null || picked == mark.id) 1f else 0.4f)
-            texts[at]?.let { drawText(it, topLeft = Offset(from + 14.dp.toPx() + length, middle - it.size.height / 2)) }
+            val end = from + 8.dp.toPx() + chartPart(mark.value, low, most) * room
+            val length = abs(end - zero)
+            drawRoundRect(toneOf(colors, chart, mark), Offset(minOf(end, zero), middle - high / 2), Size(length, high), CornerRadius(minOf(4.dp.toPx(), length / 2)), alpha = if (picked == null || picked == mark.id) 1f else 0.4f)
+            texts[at]?.let { drawText(it, topLeft = Offset(maxOf(end, zero) + 6.dp.toPx(), middle - it.size.height / 2)) }
         }
     }
     Others(chart, pick)
@@ -298,7 +319,8 @@ private fun Round(title: String, chart: ChartModel, picked: String?, pick: ((Str
     val colors = palette
     val marks = chart.marks
     Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
-        Box(Modifier.size(minOf(260.dp, plotHeight(chart))).chartWords(title, chart, pick).picks(chart, pick) { at, size ->
+        // As wide as high, also where there is less room.
+        Box(Modifier.widthIn(max = minOf(260.dp, plotHeight(chart))).aspectRatio(1f).chartWords(title, chart, pick).picks(chart, pick) { at, size ->
             sliceAt((at.x - size.width / 2).toDouble(), (at.y - size.height / 2).toDouble(), size.width / 2.0, marks.map { it.value }, if (chart.kind == "donut") size.width / 2.0 * (1 - RING) else 0.0)
         }, Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {

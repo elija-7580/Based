@@ -5,14 +5,14 @@
 // was sich ziehen lässt und was ein Tipp bewirkt, entscheidet weiter calendar/CalendarScreen.tsx.
 import type { CalendarEvent } from "@based/brain/calendar";
 import type { DatedSource } from "@based/brain/home";
-import { useState, useSyncExternalStore } from "react";
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { openExternal } from "../desktop.js";
 import { dueDate, type DayTask } from "../calendar/dayTasks.js";
 import { meetingLink } from "../calendar/eventTime.js";
 import { atMinutes, clock, dayEntries, eventKey, firstVisibleMinute, minutes, nextDay, place, startOfDay, weekDates, type View } from "../calendar/planner.js";
 import { calendarDays, calendarDueTasks, calendarPageSources, calendarRemind, calendarWorkHours, calendarZoom, type WorkHours } from "../shell/storage.js";
 import { useNativeForm } from "./nativeForm.js";
-import { NATIVE_TINTS, nativeRows, useNativePart, type NativeChoice, type NativeEmpty, type NativeRow } from "./nativeScreens.js";
+import { NATIVE_TINTS, nativeRows, useNativePart, type NativeChoice, type NativeEmpty, type NativeParts, type NativeRow } from "./nativeScreens.js";
 
 /** Tage zählen seit 1970, ohne Zeitzone: dieselbe Zahl hier und in der Hülle (`DayNumber`). */
 export const dayNumber = (ms: number) => { const d = new Date(ms); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000; };
@@ -47,7 +47,7 @@ const monthName = (ms: number, now: number) => new Date(ms).toLocaleDateString("
 
 export interface NativeCalendarProps {
   view: View; day: number; today: number; now: number; first: number; from: number; to: number; pages: number;
-  loading: boolean; events: readonly CalendarEvent[]; tasks: ReadonlyMap<number, DayTask[]>; conflicts: ReadonlySet<string>;
+  loading: boolean; /** Für diesen Zeitraum sind die Termine da. Beim Blättern ist es noch der von davor. */ known: { from: number; to: number } | undefined; events: readonly CalendarEvent[]; tasks: ReadonlyMap<number, DayTask[]>; conflicts: ReadonlySet<string>;
   color: (calendarID: string | undefined) => number; several: boolean; searching: boolean;
   calendars: { id: string; label: string; on: boolean }[]; /** Auswahlen unter einem Namen; leer: alle Kalender. */ sets: NativeChoice[]; free?: { label: string; startMs: number; endMs: number } | undefined;
   canWrite: boolean; canSchedule: boolean; note?: { text: string; button: string } | undefined; empty?: NativeEmpty | undefined;
@@ -56,6 +56,19 @@ export interface NativeCalendarProps {
   onCreate: (at?: { defaultStart: number; defaultEnd: number }) => void; onMove: (e: CalendarEvent, startMs: number) => void; onCopy: (e: CalendarEvent) => void; onRemove: (e: CalendarEvent) => void;
   onNotes?: ((e: CalendarEvent) => void) | undefined; onSearch: (words: string) => void; onCalendar: (id: string) => void; onSet: (name: string) => void; onQuick: () => void; onSchedule: () => void;
   onNote: () => void; onClear: () => void; onMore: () => void; onRefresh: () => unknown;
+}
+
+/** Tage, für die „nichts da“ auch „frei“ heißt: der erste und der nach dem letzten. */
+export function knownDays(day: number, from: number, to: number, known: { from: number; to: number } | undefined): [number, number] {
+  const a = known ? Math.max(from, known.from) : day, b = known ? Math.min(to, known.to) : day;
+  return b > a ? [dayNumber(a), dayNumber(b)] : [dayNumber(day), dayNumber(day)];
+}
+
+/** Der Kalender, während er nachlädt: was zuletzt dastand, am gewählten Tag. Blättern geht weiter; was etwas ändert, wartet, bis alles da ist. */
+export function waitingCalendar(last: NativeParts["calendar"], day: number): NativeParts["calendar"] {
+  const still = ({ moves: _, actions: __, ...row }: NativeRow): NativeRow => row;
+  const { create: _, ...rest } = last;
+  return { ...rest, day, range: [day, day], days: last.days.map((d) => ({ ...d, whole: d.whole.map(still), rows: d.rows.map(still) })) };
 }
 
 export function NativeCalendar(p: NativeCalendarProps) {
@@ -89,7 +102,7 @@ export function NativeCalendar(p: NativeCalendarProps) {
   const count = Math.round((startOfDay(p.to) - p.from) / 86_400_000);
   const days = (listed || grid ? weekDates(p.from, count) : [day]).flatMap((d) => {
     const items = dayEntries(p.events, d), whole = [...(p.searching ? [] : p.tasks.get(d) ?? []).map(taskRow), ...items.filter((e) => e.allDay).map((e) => eventRow(e, d))];
-    const timed = grid ? place(items, d).map((s) => eventRow(s.item, d, [s.from, s.to, s.column, s.columns])) : items.filter((e) => !e.allDay).map((e) => eventRow(e, d));
+    const timed = grid ? place(items, d, 24 / Math.min(1, zoom)).map((s) => eventRow(s.item, d, [s.from, s.to, s.column, s.columns])) : items.filter((e) => !e.allDay).map((e) => eventRow(e, d));
     // Im Raster und in der Liste zählt nur, wo etwas steht.
     if (!whole.length && !timed.length) return [];
     const name = d === today ? "Today" : d === nextDay(today) ? "Tomorrow" : d === nextDay(today, -1) ? "Yesterday" : "";
@@ -100,7 +113,8 @@ export function NativeCalendar(p: NativeCalendarProps) {
 
   const views: NativeChoice[] = [{ id: "day", label: "Day", symbol: "calendar.day.timeline.left" }, { id: "week", label: columns + " days", symbol: "rectangle.split.3x1" }, { id: "month", label: "Month", symbol: "calendar" }, { id: "list", label: "List", symbol: "list.bullet" }]
     .map((v) => ({ ...v, on: v.id === p.view }));
-  useNativePart("calendar", p.loading ? undefined : {
+  const [kept] = useState<{ last?: NativeParts["calendar"] }>({});
+  const model: NativeParts["calendar"] | undefined = p.loading ? undefined : {
     title: monthName(day, now), layout: listed ? "list" : p.view === "week" ? "days" : p.view === "month" ? "month" : "day", views,
     tools: [
       ...(p.canWrite ? [{ id: "quick", label: "Quick entry", symbol: "text.cursor" }] : []),
@@ -109,13 +123,15 @@ export function NativeCalendar(p: NativeCalendarProps) {
       ...(p.calendars.length > 1 ? [{ id: "calendars", label: "Calendars", symbol: "calendar", many: true as const, on: p.calendars.some((c) => !c.on), choices: p.calendars }] : []),
       ...(p.sets.length ? [{ id: "sets", label: "Sets", symbol: "square.stack", choices: p.sets }] : []),
     ],
-    day: dayNumber(day), today: dayNumber(today), weekStart: p.first, columns, zoom, ...(work ? { work: [work.from, work.to] as [number, number] } : {}),
+    day: dayNumber(day), range: knownDays(day, p.from, p.to, p.known), today: dayNumber(today), weekStart: p.first, columns, zoom, ...(work ? { work: [work.from, work.to] as [number, number] } : {}),
     open: openingHour(now, day === today, dayEntries(p.events, day), day),
     days, marks, ...(p.searching ? { searching: true as const } : {}), ...(p.canWrite ? { create: true as const } : {}), ...(p.note ? { note: p.note } : {}),
     ...(listed && !p.searching && p.pages < 13 ? { more: true as const } : {}),
     // Steht so bald nichts an, sucht der Knopf weiter: Nachgeladen wird sonst beim Scrollen, und hier gibt es keine Liste.
     ...(p.empty ? { empty: p.empty } : listed && !days.length ? { empty: p.searching ? { title: "No matches", text: "Searched the last month and the next six.", symbol: "magnifyingglass" } : { title: "No events", text: `Nothing planned in the next ${LIST_DAYS * p.pages} days.`, symbol: "calendar", ...(p.pages < 13 ? { button: "Look further ahead" } : {}) } } : {}),
-  }, {
+  };
+  useLayoutEffect(() => { if (model) kept.last = model; });
+  const on = {
     ...rows.on, search: p.onSearch, note: p.onNote, clear: () => { if (listed && !p.searching && !p.empty) p.onMore(); else p.onClear(); }, more: p.onMore, refresh: p.onRefresh,
     view: (id: string) => p.go(day, id as View), day: (n: number) => p.go(dayStart(n), p.view),
     // Ein anderer Monat: Heute, wenn es darin liegt, sonst sein erster Tag.
@@ -129,7 +145,10 @@ export function NativeCalendar(p: NativeCalendarProps) {
       else if (id === "calendars" && value) p.onCalendar(value);
       else if (id === "sets") p.onSet(value ?? "");
     },
-  });
+  };
+  // Solange nachgeladen wird, bleibt stehen, was da war, und man kann weiterblättern: Ohne Empfänger ginge der nächste Tipp verloren.
+  const { search, view, day: turn, month, refresh } = on;
+  useNativePart("calendar", model ?? (kept.last && waitingCalendar(kept.last, dayNumber(day))), model ? on : { search, view, day: turn, month, refresh });
   return <div hidden data-native-page="calendar" />;
 }
 

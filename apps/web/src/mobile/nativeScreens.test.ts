@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { PHONE_LAYOUT_QUERY } from "../phone/usePhoneLayout.js";
-import { nativeScreens } from "./nativeScreens.js";
+import { nativeScreens, nativeSeat } from "./nativeScreens.js";
 
 const shell = window as unknown as { basedShell?: unknown; webkit?: unknown };
 afterEach(() => { delete shell.basedShell; delete shell.webkit; });
@@ -24,4 +24,11 @@ describe("Was eine Hülle zeichnet", () => {
     expect(bridge).toContain(`matchMedia("${PHONE_LAYOUT_QUERY}")`);
     expect(bridge).toContain("window.basedShell = { get screens() { return small.matches; } };");
   });
+});
+
+it("dasselbe Postfach eines anderen Kontos ist ein anderer Platz", () => {
+  const inbox = { page: "mail", views: [{ id: "inbox", on: true }] };
+  expect(nativeSeat("list", { ...inbox, scope: "a" })).not.toBe(nativeSeat("list", { ...inbox, scope: "b" }));
+  // Mit nur einem Konto bleibt er, wie er war.
+  expect(nativeSeat("list", inbox)).toBe("mail\ninbox");
 });

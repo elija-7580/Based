@@ -21,7 +21,7 @@ import type { CircleState } from "@based/ui";
 import type { IconName } from "../icons.js";
 import { phoneGestures } from "../phone/phonePrefs.js";
 import { barsPort } from "./nativeBars.js";
-import { afterTick, settleTicks } from "./nativeTicks.js";
+import { afterTick, settleTicks, TICK_MS } from "./nativeTicks.js";
 import { systemSymbol } from "./systemSymbols.js";
 
 /** Was vor einer Zeile steht: Zeichen von iOS, Emoji der Seite, Anfangsbuchstabe, Stand oder ein Kreis zum Abhaken. */
@@ -145,7 +145,7 @@ export interface NativeParts {
     page: string; /** Was die Auswahl neben dem Titel wählt, sonst das Projekt. */ scopeLabel?: string; scopeSymbol?: string; notes?: NativeNote[]; /** Fehlt sie, stehen die Zeilen untereinander. */ layout?: "board" | "gallery" | "calendar" | "timeline" | "chart" | "map" | "form" | "dashboard" | "table"; title: string; detail?: string; icon?: string; tabs?: NativeChoice[]; tab?: string; scopes?: NativeChoice[]; scope?: string;
     views: NativeChoice[]; tools: NativeChoice[]; sections: NativeSection[]; /** Die Zeilen folgen dem Suchfeld. */ searching?: true; more?: true; sortable?: true;
     /** Wechselt `rev`, öffnet sich das Feld für eine neue Zeile. */
-    create?: { label: string; rev: number }; note?: { text: string; button: string }; empty?: NativeEmpty;
+    create?: { label: string; rev: number }; note?: { text: string; button: string; /** Welche Änderung sie zurücknimmt; Android schickt sie mit dem Tipp zurück. */ id?: number }; empty?: NativeEmpty;
     /** Kalender: Die erste Gruppe gehört zu `day`; `marks` zählt je Tag. Tage zählen seit 1970, der Monat meldet sich mit `month`. */
     month?: { day: number; today: number; weekStart: number; marks: Record<number, number> };
     /** Board mit Bahnen (`sections` sind dann nur die Köpfe der Spalten) und Tabelle (die erste Spalte ist der Name, `cell` schaltet ein Kästchen). */
@@ -176,7 +176,7 @@ export interface NativeParts {
   /** Kalender (NativeCalendar.tsx). Tage zählen seit 1970, Uhrzeiten in Minuten. */
   calendar: {
     title: string; layout: "day" | "days" | "month" | "list"; views: NativeChoice[]; tools: NativeChoice[];
-    day: number; today: number; weekStart: number; /** So viele Tage stehen nebeneinander. */ columns: number;
+    day: number; /** Tage, die geladen sind: der erste und der nach dem letzten. Außerhalb heißt „nichts da“ nicht „frei“. */ range?: [from: number, to: number]; today: number; weekStart: number; /** So viele Tage stehen nebeneinander. */ columns: number;
     /** Höhe einer Stunde (1 = normal), Arbeitszeit in Stunden, und die Minute, bei der sich der Tag öffnet. */
     zoom: number; work?: [from: number, to: number]; open: number;
     /** `whole`: ganztägig und fällig. Tage ohne Eintrag sind leer. */
@@ -253,9 +253,10 @@ const TICKS = new Set(["check", "action"]);
  * mit dem Tipp zurück, denn ein Tipp braucht seine Zeit: Steht bis dahin eine andere Liste da, gilt er nicht ihr.
  */
 export function nativeSeat(part: NativePart, model: unknown): string | undefined {
-  const m = model as { page?: string; id?: string; at?: string; visit?: number; views?: { id: string; on?: boolean }[]; field?: { draft: { id: string } } };
+  const m = model as { page?: string; id?: string; at?: string; visit?: number; scope?: string; views?: { id: string; on?: boolean }[]; field?: { draft: { id: string } } };
   switch (part) {
-    case "list": return `${m.page}\n${m.views?.find((v) => v.on)?.id ?? ""}`;
+    // Dasselbe Postfach gibt es in jedem Konto.
+    case "list": return `${m.page}\n${m.views?.find((v) => v.on)?.id ?? ""}${m.page === "mail" && m.scope ? "\n" + m.scope : ""}`;
     case "form": case "compose": return m.id;
     case "start": return m.at;
     case "graph": return String(m.visit);
@@ -273,7 +274,7 @@ function install() {
   shell.basedScreens ??= {
     act(part, name, ...values) {
       if (!STAYS.has(name)) window.dispatchEvent(new Event(NATIVE_TAP));
-      if (!STAYS.has(name) && !TICKS.has(name)) settleTicks();
+      if (!STAYS.has(name) && !TICKS.has(name) || name === "action" && waits(values[0], values[1])) settleTicks();
       return (parts.get(part as NativePart)?.on[name] as ((...v: unknown[]) => unknown) | undefined)?.(...values) ?? null;
     },
     from(part, seat, name, ...values) { const held = parts.get(part as NativePart); return held?.seat === seat && held.at() === seat ? this.act(part, name, ...values) : null; },
@@ -341,6 +342,15 @@ export function tickRow(id: string, run: () => unknown) {
 }
 /** Erledigt eine Zeile, wie der Haken davor: So heißt die Handlung bei Aufgaben (`done`) und in Datenbanken (`check`). */
 const finishes = (action: string) => action === "done" || action === "check";
+/** Etwas anderes geschieht mit einer Zeile, deren Haken noch nicht gilt: Er kommt zuerst. */
+const waits = (id: unknown, action: unknown) => ticking.has(String(id)) && !finishes(String(action));
+/** Umgekehrt ebenso: Erledigt ein Wischen die Zeile, kommt ihr Haken einen Augenblick lang zu spät. */
+const finish = (id: string, run: () => unknown) => {
+  if (ticking.has(id)) return;
+  ticking.add(id);
+  setTimeout(() => ticking.delete(id), TICK_MS);
+  run();
+};
 
 /** Zeilen und was sie tun, an einer Stelle geschrieben: `row` merkt sich die Handlung zur Kennung. */
 export function nativeRows() {
@@ -353,7 +363,7 @@ export function nativeRows() {
       if (done) checks.set(row.id, () => done.run());
       return { ...row, ...(actions.length ? { actions: actions.map(({ run: _, edge, ...a }) => ({ ...a, ...(edge && phoneGestures.get() !== "off" ? { edge } : {}) })) } : {}) };
     },
-    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string, value?: string) => { if (!(ticking.has(id) && finishes(action))) acts.get(id + "\n" + action)?.(value); },
+    on: { tap: (id: string) => { taps.get(id)?.(); }, action: (id: string, action: string, value?: string) => { const run = acts.get(id + "\n" + action); if (!run) return; if (finishes(action)) finish(id, () => run(value)); else run(value); },
       /** Das Kästchen vor der Zeile. */ check: (id: string) => { const run = checks.get(id); if (run) tickRow(id, run); } },
   };
 }

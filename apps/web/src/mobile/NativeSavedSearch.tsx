@@ -32,9 +32,9 @@ export function NativeSavedSearch({ input, s, store }: { input: MailSavedInput; 
       if (f.busy) return;
       if (field === "name") f.setName(String(value));
       else if (field === "q") f.setQ(String(value));
-      else if (field === "to") f.setApply({ ...apply, to: String(value) || undefined });
-      else if (field === "read") f.setApply({ ...apply, read: value === true });
-      else if (field === "flag") f.setApply({ ...apply, flag: value === true });
+      else if (field === "to") f.setApply((now) => ({ ...now, to: String(value) || undefined }));
+      else if (field === "read") f.setApply((now) => ({ ...now, read: value === true }));
+      else if (field === "flag") f.setApply((now) => ({ ...now, flag: value === true }));
     },
     press: (what) => { if (what !== "delete" || !id || f.busy) return; store.showSavedForm(undefined); void store.deleteSearch(id); },
     save: f.save, close: () => { if (!f.busy) store.showSavedForm(undefined); },

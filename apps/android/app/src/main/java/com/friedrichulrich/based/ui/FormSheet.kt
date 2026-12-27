@@ -98,6 +98,7 @@ import com.friedrichulrich.based.model.leftOf
 import com.friedrichulrich.based.model.read
 import com.friedrichulrich.based.text
 import kotlin.math.floor
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -134,10 +135,13 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
         val told = listOfNotNull(form.save?.id).toTypedArray()
         store.haptics.play(Haptics.Kind.Light)
         val people = form.sections.flatMap { it.items }.filter { it.kind == "people" }
-        if (people.isEmpty()) { manager.clearFocus(); store.act(Part.form, "save", *told, seat = seat); return }
+        if (people.isEmpty() && !spots.writes) { manager.clearFocus(); store.act(Part.form, "save", *told, seat = seat); return }
         checks = true
         scope.launch {
             try {
+                // Never without the last words of a formatted text.
+                if (!spots.settled()) { store.haptics.play(Haptics.Kind.Error); return@launch }
+                if (store.form?.id != form.id) return@launch
                 for (item in people) spots.gate(item.id).withLock {
                     val words = spots.typed[item.id].orEmpty().trim(*Apart)
                     if (words.isEmpty()) return@withLock
@@ -172,7 +176,7 @@ fun ColumnScope.FormSheet(shell: Shell, form: FormModel, spots: Spots) {
     // The next step of a form begins at its top, with fields of its own.
     key(form.id) { LazyColumn(Modifier.weight(1f, form.half != true).fillMaxWidth().semantics { testTag = "form" }, contentPadding = PaddingValues(top = 8.dp, bottom = 20.dp)) {
         form.lead?.let { lead -> item("lead") {
-            SelectionContainer(Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 16.dp)) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { Words(lead.title, Modifier.semantics { heading() }, Type.head); lead.lines.forEach { Words(it, style = Type.sub, color = palette.quiet) } } }
+            SelectionContainer(Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 16.dp)) { Column(verticalArrangement = Arrangement.spacedBy(4.dp)) { if (lead.title != form.title) Words(lead.title, Modifier.semantics { heading() }, Type.head); lead.lines.forEach { Words(it, style = Type.sub, color = palette.quiet) } } }
         } }
         form.error?.let { item("error") { Trouble(it, Modifier.padding(horizontal = Margin + 4.dp).padding(bottom = 14.dp)) } }
         form.search?.let { item("search") { ScreenSearch(shell, Part.form, it.placeholder, Modifier.padding(horizontal = Margin).padding(bottom = 14.dp).rests(busy), false, it.id, it.value, seat) } }
@@ -203,6 +207,12 @@ class Spots {
     // What was written stays when its row rolls out of sight. The workspace never sends a password back.
     private val pens = HashMap<String, MailPen>()
     fun pen(id: String) = pens.getOrPut(id) { MailPen() }
+    val writes: Boolean get() = pens.isNotEmpty()
+    /** The workspace has all that was written with formatting. */
+    suspend fun settled() = pens.values.toList().all { it.settled() }
+    /** A file on its way into a field. */
+    private val files = HashMap<String, Carried>()
+    fun carried(id: String) = files.getOrPut(id) { Carried() }
     private val secrets = HashMap<String, Draft>()
     fun secret(id: String) = secrets.getOrPut(id) { Draft() }
     /** What stands in a line of people and is no address yet, and the order in which it becomes one. */
@@ -274,7 +284,7 @@ private fun LazyListScope.part(shell: Shell, part: Part, model: FormModel.Part, 
     val fold = model.fold
     if (fold != null) item(model.id + "-head") {
         val turn by animateFloatAsState(if (model.open == false) -90f else 0f, label = "fold")
-        Row(Modifier.padding(horizontal = Margin + 4.dp).fillMaxWidth().alpha(if (busy) 0.45f else 1f).press(!busy) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "press", fold, seat = seat) }.heightIn(min = 44.dp).semantics { stateDescription = if (model.open == false) "Collapsed" else "Expanded" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = Margin + 4.dp).fillMaxWidth().alpha(if (busy) 0.45f else 1f).press(!busy) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "press", fold, seat = seat) }.heightIn(min = 48.dp).semantics { stateDescription = if (model.open == false) "Collapsed" else "Expanded" }, Arrangement.spacedBy(6.dp), Alignment.CenterVertically) {
             Words(model.title ?: "", style = Type.sub.semi(), color = palette.quiet); model.count?.let { Words(it, style = Type.sub.digits(), color = palette.quiet) }
             Fill(); SignView("chevron.down", Modifier.rotate(turn), 16.dp, palette.quiet)
         }
@@ -297,10 +307,10 @@ private fun LazyListScope.part(shell: Shell, part: Part, model: FormModel.Part, 
 /** What the hand has just said, until the workspace says the same. Otherwise a switch would jump back for a moment, also when the
  *  answer to the choice before arrives after the next one. */
 @Composable
-fun <T> Answer(value: T, tell: (T) -> Unit, content: @Composable (T, (T) -> Unit) -> Unit) {
+fun <T> Answer(value: T, tell: (T) -> Unit, wait: Long = 2000, content: @Composable (T, (T) -> Unit) -> Unit) {
     var said by remember { mutableStateOf<Said<T>?>(null) }
     LaunchedEffect(value) { if (said?.value == value) said = null }
-    LaunchedEffect(said) { if (said != null) { delay(2000); said = null } }
+    LaunchedEffect(said) { if (said != null) { delay(wait); said = null } }
     val now = said?.value ?: value
     content(now) { next -> if (next != now) { said = Said(next); tell(next) } }
 }
@@ -349,7 +359,7 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
                 item.symbol?.let { SignView(it, color = palette.quiet) }
                 val goes = part == Part.panel || item.more == true
                 Words(if (goes) item.label else item.value ?: item.label, Modifier.weight(1f))
-                if (goes) item.value?.let { Words(it, Modifier.widthIn(max = 190.dp), color = palette.quiet, lines = 1) }
+                if (goes) item.value?.let { Words(it, Modifier.widthIn(max = 190.dp), color = palette.quiet, lines = if (largeText()) 3 else 1) }
                 SignView(if (goes) "chevron.right" else "arrow.up.forward", size = 16.dp, color = palette.quiet)
             }
             item.label.isEmpty() -> SelectionContainer(Inside.padding(vertical = 12.dp)) { Words(item.value ?: "") }
@@ -363,7 +373,7 @@ internal fun FormRow(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
         "menu" -> MenuBox({ item.items.orEmpty().entries { store.haptics.play(Haptics.Kind.Selection); store.act(part, "pick", item.id, it, item.items?.get(it)?.label, seat = seat) } }) { ValueLine(item, item.value ?: "", "chevron.up.chevron.down", enabled, it) }
         "chart" -> FormChart(item)
         "qr" -> CodePicture(item.value ?: "", item.label)
-        "attach" -> FormAttach(shell, part, item, enabled, Inside, seat)
+        "attach" -> FormAttach(shell, part, item, enabled, spots.carried(item.id), Inside, seat)
         "rich" -> FormRich(shell, part, item, spots.pen(item.id), enabled, Inside, seat)
         "frame" -> FormFrame(shell, part, item)
         else -> if (item.role == "primary") MainButton(item.label, Modifier.fillMaxWidth(), enabled) { press(item) }
@@ -384,10 +394,22 @@ private fun Name(item: FormModel.Item, danger: Boolean = false) = Row(horizontal
 @Composable
 private fun ValueLine(item: FormModel.Item, value: String, symbol: String, enabled: Boolean, act: () -> Unit) =
     Row(Inside.press(enabled, item.label, act = act).heightIn(min = 52.dp).padding(vertical = 8.dp).semantics { testTag = "form-" + item.id }, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { Name(item) }
-        Words(value, Modifier.widthIn(max = 200.dp), color = palette.quiet, lines = 1)
+        // Large letters leave no room beside each other.
+        if (largeText()) Column(Modifier.weight(1f), Arrangement.spacedBy(2.dp)) { Name(item); if (value.isNotEmpty()) Words(value, color = palette.quiet, lines = 3) }
+        else { Box(Modifier.weight(1f)) { Name(item) }; Words(value, Modifier.widthIn(max = 200.dp), color = palette.quiet, lines = 1) }
         SignView(symbol, size = 15.dp, color = palette.quiet)
     }
+
+/** What was written into a field and may still come back from the workspace. */
+internal class Told {
+    class Word(val text: String)
+    private val words = ArrayList<Word>()
+    fun add(text: String) = Word(text).also { words.add(it) }
+    /** True for something written here. The oldest one: "a", "ab", "a" come back one after the other. */
+    fun hears(text: String): Boolean { val at = words.indexOfFirst { it.text == text }; if (at >= 0) words.subList(0, at + 1).clear(); return at >= 0 }
+    fun forget(word: Word) { val at = words.indexOf(word); if (at >= 0) words.subList(0, at + 1).clear() }
+    fun clear() = words.clear()
+}
 
 /** The hand writes here, the workspace hears every letter. What it says back counts only when it is none of those. */
 @Composable
@@ -395,17 +417,24 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
     val store = shell.store
     val secret = item.keys == "secret"
     val draft = remember { if (secret) spots.secret(item.id) else Draft(item.value ?: "") }
-    val told = remember { ArrayList<String>() }
+    val told = remember { Told() }
+    val scope = rememberCoroutineScope()
     val manager = LocalFocusManager.current
     LaunchedEffect(item.value) {
         if (secret) return@LaunchedEffect
         val new = item.value ?: ""
-        // The oldest one: "a", "ab", "a" come back one after the other.
-        val at = told.indexOf(new)
-        if (at >= 0) told.subList(0, at + 1).clear() else if (new != draft.text) { told.clear(); draft.put(new) }
+        if (!told.hears(new) && new != draft.text) { told.clear(); draft.put(new) }
     }
-    // Some fields never repeat what they hear. Long after the last letter nothing is on its way any more.
-    LaunchedEffect(draft.text) { delay(5000); told.clear() }
+    /** At once, so nothing told after it arrives before it. */
+    fun tell(text: String) {
+        val word = told.add(text)
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            store.ask(part, "set", item.id, text, seat = seat)
+            // Some fields never repeat what they hear. Long after it has arrived nothing of it is on its way any more.
+            delay(5000)
+            told.forget(word)
+        }
+    }
     var on by remember { mutableStateOf(false) }
     val long = item.long == true
     val quiet = palette.quiet
@@ -415,10 +444,10 @@ private fun FormText(shell: Shell, part: Part, item: FormModel.Item, spots: Spot
     val filled = secret && item.filled == true
     val prompt = if (!filled) item.placeholder ?: item.label else if (item.named == true) "••••••••" else item.label + " ••••••••"
     val field = @Composable { modifier: Modifier ->
-        BasicTextField(draft.value, { draft.type(it) { text, _ -> told.add(text); store.act(part, "set", item.id, text, seat = seat) } }, modifier.fills(item.fills).focusRequester(spots.of(item.id)).onFocusChanged { if (on && !it.isFocused) store.act(part, "leave", item.id, seat = seat); on = it.isFocused; spots.hold(item.id, on) }.semantics { contentDescription = item.label; if (filled && draft.text.isEmpty()) stateDescription = "Filled in already"; testTag = "form-" + item.id },
+        BasicTextField(draft.value, { draft.type(it) { text, _ -> tell(text) } }, modifier.fills(item.fills).focusRequester(spots.of(item.id)).onFocusChanged { if (on && !it.isFocused) store.act(part, "leave", item.id, seat = seat); on = it.isFocused; spots.hold(item.id, on) }.semantics { contentDescription = item.label; if (filled && draft.text.isEmpty()) stateDescription = "Filled in already"; testTag = "form-" + item.id },
             enabled, textStyle = (if (long && item.keys == "code") Type.foot.copy(fontFamily = FontFamily.Monospace) else Type.body).copy(color = palette.text, textAlign = if (inPlace) TextAlign.End else TextAlign.Start), cursorBrush = SolidColor(palette.accent), singleLine = !long, minLines = if (long) 3 else 1, maxLines = if (long) 12 else 1,
             visualTransformation = if (item.keys == "secret") PasswordVisualTransformation() else VisualTransformation.None,
-            keyboardOptions = KeyboardOptions(if (item.keys == null) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, item.keys == null, when (item.keys) { "url" -> KeyboardType.Uri; "email" -> KeyboardType.Email; "number" -> KeyboardType.Decimal; "secret" -> KeyboardType.Password; else -> KeyboardType.Text }, if (long) ImeAction.Default else ImeAction.Done),
+            keyboardOptions = KeyboardOptions(if (item.keys == null) KeyboardCapitalization.Sentences else KeyboardCapitalization.None, item.keys == null, when (item.keys) { "url" -> KeyboardType.Uri; "email" -> KeyboardType.Email; "number" -> KeyboardType.Decimal; "phone" -> KeyboardType.Phone; "secret" -> KeyboardType.Password; else -> KeyboardType.Text }, if (long) ImeAction.Default else ImeAction.Done),
             // Some fields save with Return, others once the hand leaves them.
             // What stands there goes along, except an empty secret: nothing typed is no answer, what is filled in already stays.
             keyboardActions = KeyboardActions { if (secret && draft.text.isEmpty()) store.act(part, "submit", item.id, seat = seat) else store.act(part, "submit", item.id, draft.text, seat = seat); manager.clearFocus() },
@@ -440,17 +469,21 @@ fun DayField(shell: Shell, label: String, value: String?, time: String? = null, 
     var day by remember { mutableStateOf(false) }
     var clock by remember { mutableStateOf(false) }
     val from = Day.of(min?.take(10)) ?: Int.MIN_VALUE
-    val now = Day.of(value?.take(10))
-    val say = { next: String -> shell.haptics.play(Haptics.Kind.Selection); tell(next) }
-    NameAbove(label) {
-        QuietButton(now?.let(Day::short) ?: none ?: "Choose a day", enabled = enabled) { day = true }
-        if (time != null && now != null) QuietButton(time, enabled = enabled) { clock = true }
+    // Day and time are one answer: who changes the one right after the other must not send its old half along.
+    Answer(dayTime(value?.take(10).orEmpty(), time), { shell.haptics.play(Haptics.Kind.Selection); tell(it) }, 5000) { shown, say ->
+        val now = Day.of(shown.take(10))
+        val at = time?.let { shown.drop(11).ifEmpty { it } }
+        NameAbove(label) {
+            QuietButton(now?.let(Day::short) ?: none ?: "Choose a day", enabled = enabled) { day = true }
+            if (at != null && now != null) QuietButton(at, enabled = enabled) { clock = true }
+        }
+        if (day) Choose(label, { day = false }) { DayChoice(shell, shown.take(10), none != null, from) { next -> day = false; say(dayTime(next, at)) } }
+        if (clock && at != null && now != null) ClockDialog(at, { clock = false }) { say(dayTime(Day.iso(now), it)) }
     }
-    if (day) Choose(label, { day = false }) {
-        DayChoice(shell, value?.take(10), none != null, from) { next -> day = false; say(if (next.isEmpty() || time == null) next else "$next $time") }
-    }
-    if (clock && time != null && now != null) ClockDialog(time, { clock = false }) { say(Day.iso(now) + " " + it) }
 }
+
+/** "2026-12-25 14:30", without a time only the day, and nothing without a day. */
+internal fun dayTime(day: String, time: String?): String = if (day.isEmpty() || time == null) day else "$day $time"
 
 /** The name on the left, what can be chosen on the right. With large text it stands above: beside the buttons it would break in the middle. */
 @Composable
@@ -503,15 +536,19 @@ private fun CodePicture(text: String, label: String) {
 private fun FindSheet(shell: Shell, part: Part, item: FormModel.Item, seat: String?, close: () -> Unit) {
     var words by remember { mutableStateOf("") }
     var found by remember { mutableStateOf<List<Choice>?>(null) }
+    /** What they were found for. Those of other words stay in sight until the next ones come, but can't be chosen. */
+    var asked by remember { mutableStateOf("") }
+    val fresh = asked == words
+    val dim by animateFloatAsState(if (fresh) 1f else 0.45f, label = "found")
     /** The search itself went wrong, which is something else than no result. */
     var failed by remember { mutableStateOf(false) }
     var tries by remember { mutableIntStateOf(0) }
-    LaunchedEffect(words, tries) { found = read<List<Choice>>(shell.store.ask(part, "find", item.id, words, seat = seat)); failed = found == null }
+    LaunchedEffect(words, tries) { found = read<List<Choice>>(shell.store.ask(part, "find", item.id, words, seat = seat)); asked = words; failed = found == null }
     Choose(item.label, close) {
         SearchLine(words, "Search", Modifier.padding(horizontal = Margin).padding(bottom = 10.dp)) { words = it }
         LazyColumn(Modifier.heightIn(min = 320.dp).fillMaxWidth(), contentPadding = PaddingValues(horizontal = Margin + 4.dp)) {
             items(found.orEmpty().distinctBy { it.id }, { it.id }) { choice ->
-                Row(Modifier.fillMaxWidth().alpha(if (choice.disabled == true) 0.45f else 1f).press(choice.disabled != true) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "set", item.id, choice.id, seat = seat); close() }.semantics { if (choice.on == true) selected = true }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Words(choice.label, Modifier.weight(1f)); if (choice.on == true) SignView("checkmark", color = palette.accent) }
+                Row(Modifier.fillMaxWidth().alpha(if (choice.disabled == true) 0.45f else dim).press(choice.disabled != true && fresh) { shell.haptics.play(Haptics.Kind.Selection); shell.store.act(part, "set", item.id, choice.id, seat = seat); close() }.semantics { if (choice.on == true) selected = true }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) { Words(choice.label, Modifier.weight(1f)); if (choice.on == true) SignView("checkmark", color = palette.accent) }
             }
             if (failed) item("failed") { EmptyScreen(shell, Empty("Search didn’t work", "Your entry is unchanged.", button = "Try again"), "magnifyingglass") { tries++ } }
             if (found?.isEmpty() == true) item("none") { Words("No results", Modifier.padding(vertical = 24.dp), color = palette.quiet) }
@@ -551,7 +588,7 @@ private fun More(store: Store, part: Part, row: RowModel, enabled: Boolean, seat
 // Tabs
 
 @Composable
-private fun TabCapsule(label: String, on: Boolean, back: Color, enabled: Boolean = true, act: () -> Unit) = Box(Modifier.alpha(if (enabled) 1f else 0.45f).press(enabled, act = act).heightIn(min = 44.dp).semantics { selected = on }, Alignment.Center) {
+private fun TabCapsule(label: String, on: Boolean, back: Color, enabled: Boolean = true, act: () -> Unit) = Box(Modifier.alpha(if (enabled) 1f else 0.45f).press(enabled, act = act).heightIn(min = 48.dp).semantics { selected = on }, Alignment.Center) {
     Words(label, Modifier.background(if (on) palette.text else back, CircleShape).padding(horizontal = 14.dp, vertical = 7.dp), Type.sub.medium(), if (on) palette.ground else palette.text, 1)
 }
 
@@ -572,10 +609,12 @@ fun TabLine(shell: Shell, tabs: List<Choice>, free: Boolean = false, enabled: Bo
 
 @Composable
 private fun Segments(choices: List<Choice>, on: String, enabled: Boolean, say: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(palette.raised, CircleShape).padding(3.dp)) {
+    // With large text they slide, each as wide as its word.
+    val large = largeText()
+    Row(Modifier.fillMaxWidth().background(palette.raised, CircleShape).padding(horizontal = 3.dp).then(if (large) Modifier.horizontalScroll(rememberScrollState()) else Modifier)) {
         choices.forEach { choice ->
             val chosen = choice.id == on
-            Box(Modifier.weight(1f).clip(CircleShape).background(if (chosen) (if (palette.dark) palette.quiet.copy(alpha = 0.45f) else palette.card) else Color.Transparent).alpha(if (choice.disabled == true) 0.45f else 1f).press(enabled && choice.disabled != true, role = Role.Tab) { say(choice.id) }.heightIn(min = 38.dp).semantics { selected = chosen }, Alignment.Center) {
+            Box((if (large) Modifier else Modifier.weight(1f)).press(enabled && choice.disabled != true, role = Role.Tab) { say(choice.id) }.padding(vertical = 3.dp).clip(CircleShape).background(if (chosen) (if (palette.dark) palette.quiet.copy(alpha = 0.45f) else palette.card) else Color.Transparent).alpha(if (choice.disabled == true) 0.45f else 1f).heightIn(min = 42.dp).padding(horizontal = if (large) 14.dp else 0.dp).semantics { selected = chosen }, Alignment.Center) {
                 Words(choice.label, style = if (chosen) Type.sub.semi() else Type.sub.medium(), color = if (chosen) palette.text else palette.quiet, lines = 1)
             }
         }

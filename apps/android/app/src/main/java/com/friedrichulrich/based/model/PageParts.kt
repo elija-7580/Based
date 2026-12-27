@@ -10,6 +10,8 @@ import kotlinx.serialization.Serializable
     val rows: List<Row>? = null, val more: String? = null, val menu: List<RowAction>? = null, val meeting: MeetingModel? = null,
     /** A sound: which file stands here now. */
     val source: String? = null,
+    /** A button: what a tap runs. It goes back with the tap. */
+    val plan: String? = null,
 ) {
     @Serializable data class Row(
         val id: String, val title: String, val detail: String? = null, val depth: Int? = null, val lead: Lead? = null, val end: String? = null,

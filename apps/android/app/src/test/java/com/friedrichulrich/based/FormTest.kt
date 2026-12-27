@@ -10,6 +10,8 @@ import com.friedrichulrich.based.model.QrCode
 import com.friedrichulrich.based.model.Reader
 import com.friedrichulrich.based.ui.Draft
 import com.friedrichulrich.based.ui.Spots
+import com.friedrichulrich.based.ui.Told
+import com.friedrichulrich.based.ui.dayTime
 import com.friedrichulrich.based.ui.isLong
 import com.friedrichulrich.based.ui.merged
 import com.friedrichulrich.based.ui.minuteOf
@@ -32,6 +34,20 @@ class FormTest {
     @Test fun aTimeIsReadOrNot() {
         assertEquals(570, minuteOf("09:30")); assertEquals(0, minuteOf("00:00")); assertEquals(1439, minuteOf("23:59:10"))
         listOf(null, "", "9", "24:00", "10:75", "ab:cd").forEach { assertNull(it, minuteOf(it)) }
+    }
+
+    @Test fun aDayAndItsTimeAreOneAnswer() {
+        assertEquals("2026-12-29 09:00", dayTime("2026-12-29", "09:00")); assertEquals("2026-12-29", dayTime("2026-12-29", null)); assertEquals("", dayTime("", "09:00"))
+    }
+
+    @Test fun aLateEchoIsNoNews() {
+        val told = Told()
+        val a = told.add("a"); val ab = told.add("ab")
+        // However late: nobody has said yet that it arrived.
+        assertTrue(told.hears("a")); assertTrue(told.hears("ab")); assertFalse(told.hears("ab"))
+        // One that has arrived long ago is not on its way any more, a later one still is.
+        val b = told.add("b"); told.add("bc"); told.forget(b)
+        assertFalse(told.hears("b")); told.forget(a); told.forget(ab); assertTrue(told.hears("bc"))
     }
 
     @Test fun aLongButtonSaysWhatItDoes() {

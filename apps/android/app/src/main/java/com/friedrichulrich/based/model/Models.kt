@@ -162,7 +162,8 @@ object TickReader : KSerializer<Tick> {
     override fun serialize(encoder: Encoder, value: Tick) = encoder.encodeSerializableValue(String.serializer(), value.label)
 }
 
-@Serializable data class Undo(val text: String, val button: String)
+/** `id`: which change it takes back. It goes back with the tap, as the next one may stand there by then. */
+@Serializable data class Undo(val text: String, val button: String, val id: Int? = null)
 
 /** The list of a database, tasks among them. `page` says which one. */
 @Serializable data class ListModel(
@@ -194,8 +195,10 @@ object TickReader : KSerializer<Tick> {
     val title: String, val layout: Layout, val views: List<Choice>, val tools: List<Choice>, val day: Int, val today: Int,
     val weekStart: Int, val columns: Int, val zoom: Double, val work: List<Int>? = null, val open: Int,
     val days: List<Day>, val marks: Map<String, Int>, val searching: Boolean? = null, val more: Boolean? = null,
-    val create: Boolean? = null, val note: Undo? = null, val empty: Empty? = null,
+    val create: Boolean? = null, val note: Undo? = null, val empty: Empty? = null, /** The first day that is loaded, and the one after the last. */ val range: List<Int>? = null,
 ) {
+    /** Whether a day without anything is a free one. */
+    fun knows(day: Int) = range == null || range.size != 2 || day in range[0] until range[1]
     @Serializable enum class Layout { @SerialName("day") Day, @SerialName("days") Days, @SerialName("month") Month, @SerialName("list") List }
     /** `whole`: all day and due. */
     @Serializable data class Day(val day: Int, val label: String, val whole: List<RowModel>, val rows: List<RowModel>)
