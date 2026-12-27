@@ -77,7 +77,7 @@ jobs:
         timeout-minutes: 10
         run: |
           set -o pipefail
-          { pnpm -r --no-sort --workspace-concurrency=4 typecheck && pnpm lint && node --test ci/ci-template.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs ci/release.test.mjs; } 2>&1 | tee static.log
+          { pnpm -r --no-sort --workspace-concurrency=4 typecheck && pnpm lint && node --test ci/ci-template.test.mjs ci/css-speed.test.mjs ci/e2e-shard.test.mjs ci/e2e-theme-split.test.mjs ci/release.test.mjs; } 2>&1 | tee static.log
       - name: Log sichern
         if: always()
         run: mkdir -p out && { echo "--- typen und lint"; grep -E "error|not ok|^# (pass|fail)" static.log | head -n 100; } > out/ts-static.txt || true
@@ -188,6 +188,11 @@ jobs:
         run: |
           set -o pipefail
           CI=1 pnpm --filter @based/web exec playwright test --project=chromium --grep @smoke 2>&1 | tee smoke.log
+      # Was fest ins Startskript gerät, lädt vor dem ersten Bild. Die Grenzen stehen im Skript; vor dem Beta-Build, der
+      # denselben Ordner überschreibt.
+      - name: Größe des Startskripts
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: node apps/web/scripts/bundle-budget.mjs
       # BSD-612: Durchgang im echten Beta-Build (erster Start, Einstellungen, Problem melden, Rückfragen von KI-Apps).
       # Ohne BASED_CHANNEL=beta überspringen sich diese Specs – hier eigener Build auf eigenem Port.
       - name: Beta-Build-Durchgang (BASED_CHANNEL=beta, Chromium)

@@ -31,7 +31,6 @@
 button.bx-meet-chip { cursor: pointer; }
 button.bx-meet-chip:disabled { cursor: default; }
 .bx-meet-picker { display: grid; gap: var(--space-1); min-width: 16em; padding: var(--space-2); border-radius: var(--radius-md); background: var(--bg); box-shadow: var(--shadow-menu); }
-.bx-meet-name { width: 10em; }
 .bx-meet-body { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-1); }
 .bx-meet-doc { border-radius: var(--radius-md); background: var(--bg); padding: var(--space-1) 0; cursor: text; }
 .bx-meet-stamped { display: grid; gap: var(--space-1); }

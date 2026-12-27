@@ -48,3 +48,10 @@ test("Keine CSS-Regel bremst die ganze App", () => {
   }));
   assert.deepEqual(found, [], "Statt dessen: Ziel mit Klasse, Attribut am Vorfahren (shell/markAncestors.ts) oder je Fall ein eigener Selektor.");
 });
+
+// Mac-App, 27.12.2026: Der Teiler zwischen zwei Hälften ließ sich ziehen, aber nichts bewegte sich.
+test("Kein `--name: inherit` für Werte, die mit `inherits: false` angemeldet sind: WebKit zieht die Kinder nicht nach", () => {
+  const css = files.map((file) => readFileSync(root + file, "utf8")).join("\n");
+  const own = [...css.matchAll(/@property\s+(--[\w-]+)\s*\{[^}]*inherits:\s*false/g)].map((m) => m[1]);
+  assert.deepEqual(own.filter((name) => new RegExp(`${name}\\s*:\\s*inherit\\b`).test(css)), []);
+});

@@ -78,13 +78,9 @@ html:not([data-phone]) .home {
   html:not([data-phone]) .home .home-notes-row > button svg { display: none; }
 }
 
-.home .brief-full { display: inline-flex; }
-.home .brief-compact { display: none; }
 .home .home-greet { container: greeting / inline-size; }
 .home .home-date { text-wrap: balance; }
 @container greeting (max-width: 23rem) {
-  .home .brief-full { display: none; }
-  .home .brief-compact { display: inline-flex; }
   html:not([data-phone]) .home .home-title .t-greeting { font-size: var(--type-section-size); }
   .home .home-title { gap: 0; }
 }
