@@ -96,15 +96,10 @@ export function NativePage({ client, store, page, title, detail, readOnly, notes
 
   // „Untitled“ steht auch für „kein Titel“. Wer eine Seite so nennt, findet das Wort in ihr wieder.
   const saved = title === "Untitled" && !plainText(page.text).trim() ? "" : title;
-  // Der Titel, von dem die Hülle gerade ausgeht: Antworten auf schnelles Tippen kommen später an als die nächste Taste.
-  const written = useRef(saved);
-  useEffect(() => { written.current = saved; }, [saved]);
   const rename = (next: string) => {
-    if (readOnly) return;
-    const expected = written.current;
-    written.current = next;
-    // Wurde der Titel inzwischen woanders geändert, gilt, was hier geschrieben wird: Wer tippt, sieht seinen Text.
-    void client.command<boolean>({ op: "rename", id: pageID, title: next, expectedTitle: expected }).then((ok) => { if (!ok && written.current === next) void client.command({ op: "rename", id: pageID, title: next }); }, () => undefined);
+    // Ohne den erwarteten alten Titel: Wer tippt, sieht seinen Text, auch wenn der Titel woanders geändert wurde. Mit ihm
+    // lehnte der Worker die nächste Taste ab, wenn die Antwort auf eine frühere dazwischenkam, und der letzte Buchstabe fehlte.
+    if (!readOnly) void client.command({ op: "rename", id: pageID, title: next }).catch(() => undefined);
   };
 
   const links = useBacklinks(client, pageID);
