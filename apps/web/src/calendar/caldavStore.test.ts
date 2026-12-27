@@ -136,3 +136,23 @@ it("kam keine Antwort, ist dasselbe noch einmal dieselbe Handlung, und die Meldu
   expect(ops.slice(0, 4)).toEqual([ops[0], ops[0], ops[0], ops[0]]);
   expect(ops[4]).not.toBe(ops[0]);
 });
+
+it("sind die Konten nicht zu lesen, steht der Grund da, und nach dem nächsten Laden nicht mehr", async () => {
+  const store = caldavStore(), real = globalThis.fetch;
+  let status = 0;
+  const { caldavConnectionSource } = await import("./caldav.js");
+  const source = caldavConnectionSource();
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input).endsWith("/accounts")) return real(input as string, init);
+    if (!status) throw new TypeError("Failed to fetch");
+    return Response.json({ accounts: [] , ...(status === 200 ? {} : { error: "No." }) }, { status });
+  }));
+  (store as unknown as { state: object }).state = { accounts: [], loaded: false, problems: [] };
+  await store.load(true);
+  expect(source.problem!()).toBe("Your Based server could not be reached.");
+  for (const [s, reason] of [[503, "No."], [403, undefined], [404, undefined], [200, undefined]] as const) {
+    status = s;
+    await store.load(true);
+    expect(source.problem!(), String(s)).toBe(reason);
+  }
+});

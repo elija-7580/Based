@@ -94,6 +94,8 @@ export interface MailState {
   serverStarting: boolean;
   /** Konten oder Liste ließen sich nicht laden (Server nicht erreichbar). */
   error?: string | undefined;
+  /** Warum die Liste der Konten fehlt: sie ist dann unbekannt, nicht leer. */
+  unread?: string | undefined;
   accounts: MailAccount[];
   folders: MailFolder[];
   selection: MailSelection;
@@ -555,7 +557,7 @@ export class MailStore {
       // Außerhalb der Mac-App meldet der lokale Server „unavailable“; dort hilft nur ein eingestellter Server.
       const local = localServer().getState();
       this.starting = undefined; // beim nächsten Aufruf neu suchen (Server inzwischen eingestellt?)
-      this.set({ availability: "no-server", localOff: local.status !== "unavailable", serverStarting: local.status === "starting", error: local.status === "failed" ? local.error : undefined });
+      this.set({ availability: "no-server", localOff: local.status !== "unavailable", serverStarting: local.status === "starting", unread: undefined, error: local.status === "failed" ? local.error : undefined });
       return;
     }
     const listed = this.listRun;
@@ -563,14 +565,14 @@ export class MailStore {
     try {
       const accounts = await this.api.accounts();
       if (generation !== this.generation) return;
-      this.set({ availability: "ready", accounts });
+      this.set({ availability: "ready", accounts, unread: undefined });
       // Was seit dem letzten Mal nicht hinausging, steht gleich beim Öffnen da, nicht erst nach der nächsten Änderung.
       void this.loadDeliveryIssues(accounts);
     } catch (e) {
       if (generation !== this.generation) return;
       this.starting = undefined;
       if (errorStatus(e) === 404) this.set({ availability: "server-too-old", error: undefined });
-      else this.set({ availability: "ready", error: message(e) });
+      else this.set({ availability: "ready", error: message(e), unread: errorStatus(e) === 403 ? undefined : message(e) });
       return;
     }
     if (this.state.accounts.length) {
@@ -601,7 +603,7 @@ export class MailStore {
         selection: { view: "inbox", q: "", unreadOnly: false }, picked: undefined, cursor: undefined,
         open: undefined, openId: undefined, openLoading: false, accountDialog: undefined, signatureDialog: undefined, mailboxDialog: undefined,
         composing: undefined, drafts: {}, sending: false, sendingKey: undefined, listLoading: false, loadingMore: false, more: false, openError: undefined, sendError: undefined, toast: undefined, offline: false, error: undefined,
-        deliveryIssues: undefined, retrying: undefined, searching: undefined, pending: 0 });
+        unread: undefined, deliveryIssues: undefined, retrying: undefined, searching: undefined, pending: 0 });
       void this.init(true);
     });
     let last = localServer().getState().status;

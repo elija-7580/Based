@@ -150,18 +150,19 @@ function ContactForm({ provider, onDone, onCancel }: {
 export function contactsConnectionSource(): ConnectionSource & { withSharedContacts(item: ConnectionItem): ConnectionItem } {
   let version = 0, outstanding = 0;
   let accounts: Account[] = [];
-  let from: string | undefined, offline = false;
+  let from: string | undefined, offline = false, unread = false;
   const listeners = new Set<() => void>();
   const refresh = async () => {
     const revision = ++outstanding;
     const server = await serverAccess();
     // Nur „kennt der Server nicht“ heißt: nichts da. Ist er gerade nicht zu erreichen, bleibt der letzte Stand stehen.
     let failed = false;
-    const data = server && await request<{ accounts: Account[] }>(server, sync).catch((e: { status?: number }) => { failed = e?.status !== 404; return undefined; });
+    const data = server && await request<{ accounts: Account[] }>(server, sync).catch((e: { status?: number }) => { failed = !e?.status || e.status >= 500; return undefined; });
     if (revision !== outstanding) return;
     const same = server?.url === from;
     from = server?.url;
     offline = failed && same;
+    unread = failed && !accounts.length;
     if (!offline) accounts = data?.accounts ?? [];
     version++;
     for (const fn of listeners) fn();
@@ -175,6 +176,7 @@ export function contactsConnectionSource(): ConnectionSource & { withSharedConta
   return {
     id: "contacts", subscribe: (fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     getVersion: () => version, refresh: () => { void refresh(); },
+    problem: () => (unread ? "Your Based server could not be reached." : undefined),
     offers: () => (Object.keys(providers) as Provider[]).map((provider): ConnectionOffer => ({
       id: "contacts:" + provider, group: "accounts", name: providers[provider], icon: "person",
       purpose: "Sync one address book with People in both directions. Review deletions before applying them.",

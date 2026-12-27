@@ -21,7 +21,7 @@ import { rememberCalendars } from "./known.js";
 
 type Server = { url: string; token: string };
 interface State {
-  failed?: boolean; server?: Server | undefined; accounts: CalDavAccountInfo[]; loaded: boolean;
+  failed?: boolean; /** Warum die Liste der Konten fehlt: sie ist dann unbekannt, nicht leer. */ unread?: string | undefined; server?: Server | undefined; accounts: CalDavAccountInfo[]; loaded: boolean;
   /** Konten, deren Kalender der Server gerade nicht lesen kann, mit dem Grund (die anderen Konten zeigen ihre Termine). */
   problems: readonly CalDavProblem[];
 }
@@ -65,7 +65,7 @@ class CalDavStore {
     const res = await fetch(server.url.replace(/\/+$/, "") + path, { method, ...(method === "GET" ? { signal: AbortSignal.timeout(READ_MS) } : {}), headers: { Authorization: `Bearer ${server.token}`, ...(body !== undefined ? { "Content-Type": "application/json" } : {}) }, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) }).catch(() => { throw lost(); });
     const data = (await res.json().catch(() => ({}))) as { error?: string; problems?: unknown } & T;
     if (method !== "GET" && noReply(res.status, data)) throw lost();
-    if (!res.ok) throw Object.assign(new Error(res.status === 404 && !data.error ? "Your Based server is too old for this. Update it and try again." : (data.error ?? `HTTP ${res.status}`)), { problems: data.problems });
+    if (!res.ok) throw Object.assign(new Error(res.status === 404 && !data.error ? "Your Based server is too old for this. Update it and try again." : (data.error ?? `HTTP ${res.status}`)), { problems: data.problems, status: res.status });
     return data;
   }
 
@@ -100,7 +100,7 @@ class CalDavStore {
     this.loading = (async () => {
       const server = await serverAccess().catch(() => undefined);
       if (generation !== this.generation) return;
-      if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, problems: NONE }); return; }
+      if (!server) { calendarStore().setWritable([], []); this.set({ server: undefined, accounts: [], loaded: true, unread: undefined, problems: NONE }); return; }
       if (server.url !== this.state.server?.url || server.token !== this.state.server?.token) {
         calendarStore().setWritable([], []);
         // Ein anderer Server hat andere Kalender; beim Start ist es derselbe wie beim letzten Mal.
@@ -110,9 +110,11 @@ class CalDavStore {
       try {
         const { accounts } = await this.call<{ accounts: CalDavAccountInfo[] }>("GET", "/calendar/v1/accounts");
         if (generation !== this.generation) return;
-        this.set({ accounts, loaded: true, failed: false });
-      } catch {
-        if (generation === this.generation) this.set({ loaded: true, failed: true });
+        this.set({ accounts, loaded: true, failed: false, unread: undefined });
+      } catch (e) {
+        // Ein älterer Server oder ein Zugang ohne Konten antwortet mit 4xx: dann gibt es hier keine.
+        const { status = 0 } = e as { status?: number };
+        if (generation === this.generation) this.set({ loaded: true, failed: true, unread: status >= 400 && status < 500 ? undefined : e instanceof Error ? e.message : String(e) });
         return;
       }
       await this.loadEvents();

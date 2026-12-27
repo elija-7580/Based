@@ -127,12 +127,12 @@ export function grouped<T extends { group: ConnectionGroup }>(list: readonly T[]
     .filter((g) => g.items.length > 0);
 }
 
-/** Zeile neben dem Titel: „4 connections · 1 needs attention“. */
-export function summary(items: readonly ConnectionItem[]): string {
-  if (!items.length) return "No connections yet";
+/** Zeile neben dem Titel: „4 connections · 1 needs attention“. `unread`: ein Teil der Liste ließ sich nicht laden. */
+export function summary(items: readonly ConnectionItem[], unread = false): string {
+  if (!items.length) return unread ? "Could not be loaded" : "No connections yet";
   const broken = items.filter((i) => i.state === "reconnect").length;
   const paused = items.filter((i) => i.state === "paused").length;
-  return [plural(items.length, "connection"), broken ? `${broken} ${broken === 1 ? "needs" : "need"} attention` : "", paused ? `${paused} paused` : ""].filter(Boolean).join(" · ");
+  return [plural(items.length, "connection"), broken ? `${broken} ${broken === 1 ? "needs" : "need"} attention` : "", paused ? `${paused} paused` : "", unread ? "some could not be loaded" : ""].filter(Boolean).join(" · ");
 }
 
 /** Was eine Verbindung braucht, zuerst: neu verbinden, dann laufende, angehaltene zuletzt; darin nach Name. */

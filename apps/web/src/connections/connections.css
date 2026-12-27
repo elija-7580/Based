@@ -19,6 +19,8 @@
 .conn-text strong, .conn-text .t-desc { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .conn-text strong { user-select: none; }
 .conn-empty { margin: 0; padding-inline: 0; }
+.conn-unread { display: flex; align-items: center; gap: var(--space-3); flex-wrap: wrap; }
+.conn-unread p { margin: 0; }
 /* Zustand: Punkt und Wort. Farbe trägt nie allein – das Wort steht immer daneben. */
 .conn-state { flex: none; display: inline-flex; align-items: center; gap: var(--space-2); font-size: var(--type-description-size); font-weight: var(--type-description-weight); line-height: var(--type-description-leading); color: var(--muted); white-space: nowrap; user-select: none; }
 .conn-state::before { content: ""; width: var(--space-2); height: var(--space-2); border-radius: var(--radius-pill); background: var(--muted); }

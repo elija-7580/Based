@@ -68,6 +68,8 @@ describe("Verbindungen: Suche, Gruppen, Zusammenfassung", () => {
 
   it("fasst zusammen und stellt nach vorn, was einen Blick braucht", () => {
     expect(summary([])).toBe("No connections yet");
+    expect(summary([], true)).toBe("Could not be loaded");
+    expect(summary(items.slice(0, 1), true)).toBe("1 connection · some could not be loaded");
     expect(summary(items)).toBe("3 connections · 1 needs attention · 1 paused");
     expect(summary(items.slice(0, 1))).toBe("1 connection");
     expect(sortConnections(items).map((i) => i.name)).toEqual(["GitHub", "Work", "Anthropic"]);
