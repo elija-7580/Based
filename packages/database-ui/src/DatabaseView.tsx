@@ -394,7 +394,7 @@ function Toolbar({ createRowRef, view, search, setSearch, onNew, settingsRequest
       <button type="button" className="dbui-icon-btn" aria-label="View settings" onClick={(e) => setSettings(e.currentTarget)}><Icon name="settings" size={14} /></button>
       {!locked && showsRows && !isForm && !hasAppRows(store, db) && (
         <span className="dbui-split">
-          <button type="button" className="dbui-chip primary" {...toolKey("N", "New")} onClick={() => onNew()}>New</button>
+          <button type="button" className="dbui-chip primary" {...toolKey("N", "New")} onClick={(e) => { if (e.detail < 2) onNew(); /* der zweite Klick eines Doppelklicks legt keine zweite Zeile an */ }}>New</button>
           <button type="button" className="dbui-chip primary dbui-split-more" aria-label="New page templates" aria-haspopup="menu" onClick={(e) => setTemplates(e.currentTarget)}><Icon name="chevronDown" size={14} /></button>
         </span>
       )}

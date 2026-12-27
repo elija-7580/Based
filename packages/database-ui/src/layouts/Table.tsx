@@ -826,7 +826,8 @@ export function TableLayout({ view, result, search, requestEdit }: { view: Datab
       case "Backspace": case "Delete": {
         e.preventDefault();
         // ⌘⌫: die Zeile (bzw. die gewählten Zeilen) löschen, mit „Undo“ in der Leiste darüber.
-        if (mod && !locked) { rowAction.current(active.rowID, "delete", true); break; }
+        // Mit gewählten Zeilen gilt auch die Taste allein der Auswahl: sonst verlor nur die aktive Zelle still ihren Wert.
+        if (!locked && (mod || (selected.size && !isMulti(range)))) { rowAction.current(active.rowID, "delete", true); break; }
         if (isMulti(range)) { clearRange(range); break; }
         const p = props[active.col];
         if (p && !locked && canEdit(store, db, p)) setValue(store, active.rowID, p.id, null);

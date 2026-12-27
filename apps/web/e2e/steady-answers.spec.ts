@@ -70,3 +70,27 @@ test.describe("am Telefon", () => {
     await expect(list).toHaveCount(2);
   });
 });
+
+test("Tabelle: Delete löscht die gewählten Zeilen, ein doppelter Klick auf New legt eine an", async ({ page }) => {
+  await page.goto("/");
+  await ready(page);
+  const id = await command<string>(page, { op: "createDatabase", rows: 3, title: "Plants" });
+  await page.goto("/#page-" + id);
+  const rows = page.locator("[data-row-id]");
+  await expect(rows.first()).toBeVisible();
+  const total = await rows.count();
+  await page.getByRole("button", { name: "New", exact: true }).first().dblclick();
+  await expect(rows).toHaveCount(total + 1);
+  await page.waitForTimeout(400);
+  await expect(rows).toHaveCount(total + 1);
+  // Zeilen wählen, dann Delete: Die Zeilen gehen, nicht nur der Text in der Zelle.
+  await page.keyboard.press("Escape");
+  await page.locator(".dbui-cell.title").first().click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+a");
+  await expect(page.getByTestId("selection-bar")).toContainText(`${total + 1} selected`);
+  await page.keyboard.press("Delete");
+  await expect(rows).toHaveCount(0);
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(rows).toHaveCount(total + 1);
+});
