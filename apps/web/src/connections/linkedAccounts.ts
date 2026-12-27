@@ -5,7 +5,7 @@
 // ein Konto mit allem anzulegen, was derselbe Login öffnet (`POST /accounts/v1`, apps/server/src/accounts-routes.ts).
 // Connections („iCloud“, „Fastmail“) und Mail („Add account“ mit einer iCloud- oder Fastmail-Adresse) nehmen beide
 // diesen Weg; ohne UI-Abhängigkeiten, damit Mail ihn ohne Kreis über die Connections-Formulare nutzen kann.
-import type { AccountProvider, LinkedAccount } from "@based/brain/mail";
+import { calendarOfMail, type AccountProvider, type LinkedAccount } from "@based/brain/mail";
 import { caldavStore } from "../calendar/caldav.js";
 import { mailStore, serverAccess } from "../mail/store.js";
 import { connectionSources } from "./sources.js";
@@ -40,14 +40,15 @@ export function addedMessage(r: AddAccountResult): string {
 }
 
 /**
- * Neues Passwort der Mail auch im Kalender mit derselben Anmeldung speichern. Nur wenn er gerade gestört ist: ein
- * Kalender, der läuft, kann ein eigenes Passwort haben. `false`: er nimmt dieses Passwort nicht.
+ * Neues Passwort der Mail auch im Kalender desselben Anbieters speichern (`calendarOfMail`, `imapHost` ist der Server,
+ * der es gerade angenommen hat). Nur wenn genau dieser Kalender gestört ist: einer, der läuft, kann ein eigenes Passwort
+ * haben. `false`: er nimmt dieses Passwort nicht.
  */
-export async function renewCalendar(logins: readonly string[], password: string): Promise<boolean> {
-  const store = caldavStore(), { accounts, problems, failed } = store.getState();
+export async function renewCalendar(imapHost: string, logins: readonly string[], password: string): Promise<boolean> {
+  const store = caldavStore(), { accounts, problems } = store.getState();
   const same = new Set(logins.map((l) => l.toLowerCase()).filter(Boolean));
-  const broken = accounts.filter((a) => a.auth !== "google" && same.has(a.user.toLowerCase())
-    && (problems.some((p) => p.account === a.id && !p.pending) || (failed === true && !problems.length)));
+  const broken = accounts.filter((a) => a.auth !== "google" && same.has(a.user.toLowerCase()) && calendarOfMail(imapHost, a.server)
+    && problems.some((p) => p.account === a.id && !p.pending));
   const done = await Promise.all(broken.map((a) => store.add({ server: a.server, user: a.user, password, name: a.name }).then(() => true, () => false)));
   return done.every(Boolean);
 }

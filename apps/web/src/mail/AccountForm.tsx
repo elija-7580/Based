@@ -120,7 +120,7 @@ export function useAccountForm({ account, onDone, provider: given }: Pick<Accoun
       if (account) {
         const patch: MailAccountPatch = google ? { senderName: senderName.trim() } : { senderName: senderName.trim(), user: user.trim() || account.email, imap: i.value, smtp: s.value, ...(password ? { password } : {}) };
         await mailStore().updateAccount(account.id, patch);
-        const calendar = !google && password ? await renewCalendar([account.email, user.trim()], password) : true;
+        const calendar = !google && password ? await renewCalendar(i.value.host, [account.email, user.trim()], password) : true;
         onDone(`Saved ${account.name}.${calendar ? "" : " The calendar did not accept this password."}`);
       } else {
         // iCloud, Fastmail: derselbe Login öffnet auch den Kalender. Mit den vorgeschlagenen Serverdaten geht das Konto
