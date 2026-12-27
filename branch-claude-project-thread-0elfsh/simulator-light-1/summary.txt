@@ -1,34 +1,25 @@
 ** TEST BUILD SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' started.
-Test Case '-[BasedUITests.BasedUITests testAFirstStart]' passed (157.156 seconds).
-** TEST EXECUTE SUCCEEDED **
 Test Case '-[BasedUITests.BasedUITests testWalk]' started.
-Test Case '-[BasedUITests.BasedUITests testWalk]' passed (504.017 seconds).
+Test Case '-[BasedUITests.BasedUITests testWalk]' passed (369.597 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testRow]' started.
-Test Case '-[BasedUITests.BasedUITests testRow]' passed (186.805 seconds).
+Test Case '-[BasedUITests.BasedUITests testLanes]' started.
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1224: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertEqual failed: ("Optional("Design")") is not equal to ("Optional("Code")") - The cell still says the group it came from
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1228: error: -[BasedUITests.BasedUITests testLanes] : XCTAssertTrue failed - The row with an issue is not a page of iOS
+/Users/runner/work/Based/Based/apps/mobile/ios/UITests/BasedUITests.swift:1230: error: -[BasedUITests.BasedUITests testLanes] : Failed to swipe up "page-text" TextView: No matches found for first query match sequence: `Descendants matching type TextView` -> `Elements matching predicate '"page-text" IN identifiers'`, given input App element pid: 32782
+Test Case '-[BasedUITests.BasedUITests testLanes]' failed (246.153 seconds).
+Test Suite 'BasedUITests' failed at 2026-12-27 16:20:56.085.
+Test Suite 'BasedUITests.xctest' failed at 2026-12-27 16:20:56.086.
+Test Suite 'Selected tests' failed at 2026-12-27 16:20:56.086.
+** TEST EXECUTE FAILED **
+Test Case '-[BasedUITests.BasedUITests testCalendar]' started.
+Test Case '-[BasedUITests.BasedUITests testCalendar]' passed (212.386 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' started.
-Test Case '-[BasedUITests.BasedUITests testSearchAgain]' passed (83.957 seconds).
+Test Case '-[BasedUITests.BasedUITests testTalk]' started.
+Test Case '-[BasedUITests.BasedUITests testTalk]' passed (285.298 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' started.
-Test Case '-[BasedUITests.BasedUITests testChatRolls]' passed (103.748 seconds).
+Test Case '-[BasedUITests.BasedUITests testMail]' started.
+Test Case '-[BasedUITests.BasedUITests testMail]' passed (245.707 seconds).
 ** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testRequests]' started.
-Test Case '-[BasedUITests.BasedUITests testRequests]' passed (151.843 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' started.
-Test Case '-[BasedUITests.BasedUITests testTableWhileWriting]' passed (149.956 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' started.
-Test Case '-[BasedUITests.BasedUITests testDrawnViews]' passed (253.311 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testStart]' started.
-Test Case '-[BasedUITests.BasedUITests testStart]' passed (81.633 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testBoard]' started.
-Test Case '-[BasedUITests.BasedUITests testBoard]' passed (205.827 seconds).
-** TEST EXECUTE SUCCEEDED **
-Test Case '-[BasedUITests.BasedUITests testSheets]' started.
-Test Case '-[BasedUITests.BasedUITests testSheets]' passed (214.839 seconds).
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' started.
+Test Case '-[BasedUITests.BasedUITests testMailWriting]' passed (236.720 seconds).
 ** TEST EXECUTE SUCCEEDED **
