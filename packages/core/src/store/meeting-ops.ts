@@ -227,6 +227,23 @@ export function transcriptChunks(store: WorkspaceStore, meeting: string): Block[
   return visibleChildren(store, meeting).filter((b) => b.type === "transcript");
 }
 
+/**
+ * Haben App und Server dieselbe Aufnahme gleichzeitig umgewandelt, steht ihr Text zweimal da. Entfernt die zweite
+ * Fassung, aber nur, wenn sie Wort für Wort und an denselben Stellen dasselbe sagt; Bearbeitetes bleibt stehen.
+ */
+export function dropRepeatedTranscript(store: WorkspaceStore, meeting: string): boolean {
+  const same = (a: readonly TranscriptSegment[], b: readonly TranscriptSegment[]) =>
+    a.length === b.length && a.every((s, i) => s.t.trim() === b[i]!.t.trim() && s.sp === b[i]!.sp && !s.p && !b[i]!.p && Math.abs(s.s - b[i]!.s) < 0.5);
+  const kept: TranscriptSegment[][] = [], extra: string[] = [];
+  for (const c of transcriptChunks(store, meeting)) {
+    const segments = c.props?.segments ?? [];
+    if (segments.length && kept.some((k) => same(k, segments))) extra.push(c.id); else kept.push(segments);
+  }
+  if (!extra.length || store.isReadOnly) return false;
+  store.transact("Transcript", (tx) => { for (const id of extra) tx.remove(keyOf("block", id)); }, { undoable: false });
+  return true;
+}
+
 /** Das ganze Transkript, nach Zeit. */
 export function meetingTranscript(store: WorkspaceStore, meeting: string, includePartial = true): TranscriptSegment[] {
   return transcriptChunks(store, meeting).flatMap((c) => c.props?.segments ?? [])

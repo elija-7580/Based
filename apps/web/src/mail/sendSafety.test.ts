@@ -145,6 +145,75 @@ it("a delivery without an answer keeps its operation when the draft comes back f
   expect(ids[2]).not.toBe(ids[0]);
 });
 
+/** Neu geladen: nur was auf dem Gerät steht, ist noch da. */
+async function reload() { store.dispose(); store = new MailStore({ drafts }); await store.init(); await settled(); }
+const orders = () => sent(A, "POST delivery").map((b) => (b as { id: string }).id);
+const keptOrder = () => [...rows.values()].map((r) => r.order?.id);
+
+it("an order is on the device before it goes out, and the same draft does not go out twice after a reload", async () => {
+  await start();
+  let before: (string | undefined)[] = [];
+  servers[A]!.answers["POST delivery"] = () => { before = keptOrder(); return new Refused(502, "No answer."); };
+  // Anhänge liegen getrennt und kommen beim Laden als letzte Angabe dazu; verglichen wird der Inhalt, nicht die Reihenfolge.
+  const file = new File(["x"], "a.txt", { lastModified: 1 }), load = drafts.load;
+  drafts.put = async (scope, key, kept) => { const id = JSON.stringify([scope, key]); if (!kept) { rows.delete(id); return; } const { files: _, ...rest } = kept.draft; rows.set(id, { ...structuredClone({ ...kept, draft: rest }) }); };
+  drafts.load = async (scope) => Object.fromEntries(Object.entries(await load(scope)).map(([k, v]) => [k, { ...v, draft: { ...v.draft, files: [file] } }]));
+  write({ files: [file] });
+  store.updateDraft(NEW_DRAFT, { signature: false });
+  expect(await plan()).toBe(false);
+  expect(before).toEqual(orders());
+  await reload();
+  delete servers[A]!.answers["POST delivery"];
+  expect(await plan()).toBe(true);
+  expect(orders()).toHaveLength(2);
+  expect(orders()[1]).toBe(orders()[0]);
+  await settled();
+  expect(rows.size).toBe(0);
+});
+
+it("after a reload a changed draft is a new order, and a finished one leaves nothing behind", async () => {
+  await start();
+  servers[A]!.answers["POST delivery"] = () => new Refused(502, "No answer.");
+  write();
+  await plan();
+  await reload();
+  store.updateDraft(NEW_DRAFT, { text: "Edited" });
+  servers[A]!.answers["POST delivery"] = (b) => entry({ id: (b as { id: string }).id, state: "failed", reason: "Refused." });
+  expect(await plan()).toBe(false);
+  await settled();
+  expect(orders()[1]).not.toBe(orders()[0]);
+  // Sicher nicht gesendet: der Entwurf bleibt, der Auftrag nicht; der nächste Versuch ist ein neuer.
+  expect(keptOrder()).toEqual([undefined]);
+  await reload();
+  await plan();
+  expect(orders()[2]).not.toBe(orders()[1]);
+});
+
+it("an order that ended while another server was shown is not taken up again", async () => {
+  await start();
+  const release = hold(A, "POST delivery", (b) => entry({ id: (b as { id: string }).id, state: "cancelled" }));
+  write();
+  const going = plan();
+  await settled();
+  await move(B);
+  await release();
+  expect(await going).toBe(false);
+  await move(A);
+  delete servers[A]!.answers["POST delivery"];
+  expect(await plan()).toBe(true);
+  expect(orders()[1]).not.toBe(orders()[0]);
+});
+
+it("a device that keeps nothing or hangs does not hold up sending", async () => {
+  await start();
+  write();
+  drafts.put = async () => { throw new Error("Quota"); };
+  expect(await plan()).toBe(true);
+  write();
+  drafts.put = () => new Promise(() => undefined);
+  expect(await plan()).toBe(true);
+});
+
 it("Retry pressed twice sends again once (34)", async () => {
   await start();
   const release = hold(A, "POST delivery/d1/retry", () => entry());
