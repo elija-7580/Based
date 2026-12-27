@@ -138,6 +138,25 @@ test("Der Store-Worker lädt beim ersten Mal nicht: ein zweiter startet, die Dat
   expect(asked).toBeGreaterThan(1);
 });
 
+test("Allererster Start, und das Netz ist mehrere Sekunden weg: die Seite nennt die Verbindung, danach öffnet Based von selbst", async ({ browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright fängt Worker-Skripte nur in Chromium ab");
+  const page = await tab();
+  await page.setViewportSize({ width: 390, height: 844 });
+  let gone = false;
+  await ctx.route("**/*", (route) => {
+    if (/store\.worker-/.test(route.request().url())) gone = true;
+    return gone ? route.abort("internetdisconnected") : route.continue();
+  });
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page.getByText("Check your connection.")).toBeVisible({ timeout: 15_000 });
+  // Ohne Verbindung führt der Knopf nicht auf die Fehlerseite des Browsers.
+  await page.getByTestId("open-again").click();
+  await expect(page.getByTestId("open-again")).toBeVisible();
+  await ctx.unroute("**/*");
+  await ready(page, 20_000);
+  await expect(page.getByTestId("open-again")).toHaveCount(0);
+});
+
 test("Dateien noch von einem endenden Fenster gehalten: warten statt leer im Speicher beginnen", async () => {
   const page = await tab();
   await seed(page);

@@ -3,6 +3,8 @@
 // Projekt-Detail (BSD-133).
 import { RunRoute } from "./team/RunRoute.js";
 import { ViewBoundary } from "./shell/ViewBoundary.js";
+import { tryAgain } from "./shell/chunkReload.js";
+import { BasedButton } from "@based/ui/astryx";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { appearanceStore, applyAppearance, effectiveTheme, onSystemThemeChange, type AppFont } from "./appearance.js";
@@ -660,6 +662,7 @@ export function App({ client, history }: { client: StoreClient; history: History
       <div className="content"><div className="column">
         <h1 className="t-title">Based couldn't open your workspace</h1>
         <p className="t-desc">{failure}</p>
+        <p><RetryOpen /></p>
       </div></div>
     );
   } else if (tourOpen && main) {
@@ -866,6 +869,12 @@ export function App({ client, history }: { client: StoreClient; history: History
 
 /** Die Inhaltsfläche rollt nur senkrecht: ein seitlicher Versatz (Trackpad, scrollIntoView, Code) wird sofort,
  *  noch vor dem Zeichnen, zurückgesetzt. */
+/** Der Workspace ging nicht auf: noch einmal öffnen. Bleibt der Knopf stehen, ist noch keine Verbindung da. */
+function RetryOpen() {
+  const [busy, setBusy] = useState(false);
+  return <BasedButton label="Try again" variant="primary" busy={busy} testID="open-again" onClick={() => { setBusy(true); void tryAgain().finally(() => setBusy(false)); }} />;
+}
+
 function keepPanelStill(e: { currentTarget: HTMLElement }) {
   if (e.currentTarget.scrollLeft !== 0) e.currentTarget.scrollLeft = 0;
 }
