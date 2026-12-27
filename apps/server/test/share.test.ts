@@ -262,6 +262,35 @@ describe("Geheimnisse, Widerruf, Einladungen, Zugriff auf Owner-Routen", () => {
     expect((list.body!.people as { name: string; role: string }[])[0]).toMatchObject({ name: "Grace", role: "comment" });
   });
 
+  it("dieselbe Einladung noch einmal geschickt: ein Link, nicht zwei; ohne Kennung (ältere App) legt jede einen an", async () => {
+    const { app, shared } = await setup();
+    const ask = (op?: string, label = "Mia") => post(`${app.url}/share/v1/links${op ? "?op=" + op : ""}`, { pageID: shared, kind: "invite", role: "view", label, uses: 1 }, auth) as Promise<{ status: number; body: Record<string, string> }>;
+    const invites = async () => ((await get(`${app.url}/share/v1/pages/${shared}`)).body!.links as unknown[]).length;
+    const op = "4f0c1c1e-0000-4000-8000-000000000001";
+    const [first, second] = await Promise.all([ask(op), ask(op)]);
+    expect(first).toMatchObject({ status: 200, body: { label: "Mia" } });
+    expect(second.body).toEqual(first.body);
+    expect(await invites()).toBe(1);
+    await ask(); await ask();
+    expect(await invites()).toBe(3);
+  });
+
+  it("eine angenommene Einladung sagt, dass sie benutzt ist, eine widerrufene, dass sie nicht mehr gilt", async () => {
+    const { app, shared } = await setup();
+    const make = async () => (await post(`${app.url}/share/v1/links`, { pageID: shared, kind: "invite", role: "view", label: "Mia", uses: 1 }, auth)).body as { id: string; secret: string };
+    const form = (secret: string) => fetch(`${app.url}/s/${secret}`, { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: "name=Mia" });
+    const used = await make(), revoked = await make();
+    expect((await form(used.secret)).status).toBe(200);
+    await post(`${app.url}/share/v1/links/${revoked.id}/revoke`, {}, auth);
+    for (const [secret, says] of [[used.secret, "This invitation was already used."], [revoked.secret, "This link has expired or was revoked."]] as const) {
+      expect(await text(`${app.url}/s/${secret}`)).toMatchObject({ status: 404, body: expect.stringContaining(says) as string });
+      expect(await (await form(secret)).text()).toContain(says);
+    }
+    const accept = async (secret: string) => (await post(`${app.url}/share/v1/invites/accept`, { secret, name: "Mia" }, {})).body!.error;
+    expect(await accept(used.secret)).toMatch(/^This invitation was already used/);
+    expect(await accept(revoked.secret)).toBe("This invite has expired or was revoked.");
+  });
+
   it("/share/v1/me nennt dem Gast den Namen des Workspace – den selbst gewählten, nicht den Standardnamen", async () => {
     const { app, shared } = await setup();
     const { body } = await createLink(app.url, shared, "access", "view");

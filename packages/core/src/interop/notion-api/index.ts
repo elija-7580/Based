@@ -19,7 +19,8 @@ export class NotionWorkspaceImport {
 
   constructor(token: string, transport: NotionTransport, opts: { options?: Partial<NotionImportOptions>; client?: NotionClientOptions } = {}) {
     this.client = new NotionClient(token, transport, opts.client);
-    this.options = { ...defaultNotionImportOptions(), ...opts.options };
+    // Bricht die Leitung ab, wird nichts geschrieben: Eine Lücke sähe beim erneuten Import wie „in Notion gelöscht“ aus.
+    this.options = { ...defaultNotionImportOptions(), strict: true, ...opts.options };
   }
 
   /** Holt die Ziele (leer = alles Freigegebene) und übersetzt sie. */

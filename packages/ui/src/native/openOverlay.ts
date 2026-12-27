@@ -7,6 +7,8 @@
 type Queryable = Pick<ParentNode, "querySelector" | "querySelectorAll">;
 
 const CLOSED_POPOVER = ":not([popover]:not(:popover-open) *)";
+/** Rückfragen und Dialoge bleiben geschlossen im DOM (`<dialog role="alertdialog">` ohne `open`), samt Inhalt. */
+const CLOSED_DIALOG = ":not(dialog:not([open]), dialog:not([open]) *)";
 
 /** Ohne `:popover-open`: ein Popover gilt als offen, solange es gezeichnet wird (geschlossen = display: none). */
 const shown = (el: Element): boolean => {
@@ -16,13 +18,13 @@ const shown = (el: Element): boolean => {
 
 /**
  * Erstes offenes Element zu `roles` (z. B. "[role=menu], [role=dialog]"), Elemente in geschlossenen Popovers
- * ausgenommen; `extra` sind weitere Selektoren ohne diesen Filter.
+ * und Dialogen ausgenommen; `extra` sind weitere Selektoren ohne diesen Filter.
  */
 export function openOverlay(root: Queryable, roles: string, extra?: string): Element | null {
   try {
-    return root.querySelector(`:is(${roles})${CLOSED_POPOVER}${extra ? `, ${extra}` : ""}`);
+    return root.querySelector(`:is(${roles})${CLOSED_DIALOG}${CLOSED_POPOVER}${extra ? `, ${extra}` : ""}`);
   } catch {
-    for (const el of Array.from(root.querySelectorAll(roles))) if (shown(el)) return el;
+    for (const el of Array.from(root.querySelectorAll(`:is(${roles})${CLOSED_DIALOG}`))) if (shown(el)) return el;
     return extra ? root.querySelector(extra) : null;
   }
 }

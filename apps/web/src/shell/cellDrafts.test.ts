@@ -33,7 +33,7 @@ it("writes the text of a cell that was open at the end into its cell, once", asy
   expect([s.value(), openCells(false), s.close.mock.calls.length, s.command.mock.calls.length]).toEqual(["a long text", [], 1, 0]);
 });
 
-it("overwrites nothing newer: the text goes to the Inbox, also when the row is gone", async () => {
+it("overwrites nothing newer: the text goes to a new page and the notice says where, also when the row is gone", async () => {
   const s = setup();
   cellDrafts.keep(s.row, "a", "", "typed before the end");
   cellDrafts.keep("no-row", "a", "", "another one");
@@ -41,7 +41,7 @@ it("overwrites nothing newer: the text goes to the Inbox, also when the row is g
   await restoreCells(s.client, openCells(false));
   expect(s.value()).toBe("newer");
   expect(s.command.mock.calls.map((c) => (c as unknown as [{ text: string }])[0].text).sort()).toEqual(["another one", "typed before the end"]);
-  expect(s.showNotice).toHaveBeenCalledTimes(1);
+  expect(s.showNotice.mock.calls).toEqual([["A table cell changed before your text was saved. Your texts are in 2 new pages in Private."]]);
   expect(openCells(false)).toEqual([]);
 });
 

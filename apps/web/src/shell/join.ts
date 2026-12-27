@@ -52,7 +52,7 @@ export async function redeemPairing(input: SyncConfig, showCode: (code: string) 
     }).catch(() => { throw new PairingUnreachable("Could not reach the server. Check the address and network, then try again."); });
     if (response.status === 404) throw new Error("This server does not support pairing. Update the server first.");
     if (response.status === 429) throw new Error("Too many attempts. Wait 15 minutes and try again.");
-    if (!response.ok) throw new Error(path === "claim" ? "This code is wrong, expired or already used. Get a new one on your other device." : "Pairing stopped. Get a new code on your other device.");
+    if (!response.ok) throw new Error(path === "claim" ? "This code is wrong, expired or already used. A dropped connection can use it up too. Get a new one on your other device." : "Pairing stopped. Get a new code on your other device.");
     return response;
   };
   const claim = await (await post("claim", { ...(ticket ? { ticket: token } : { code: token.trim() }), ...(name ? { name } : {}) })).json().catch(() => undefined);

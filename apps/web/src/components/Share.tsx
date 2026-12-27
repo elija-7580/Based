@@ -15,6 +15,7 @@ import { HStack, VStack } from "@astryxdesign/core/Layout";
 import { Link } from "@astryxdesign/core/Link";
 import { List, ListItem } from "@astryxdesign/core/List";
 import { Text } from "@astryxdesign/core/Text";
+import { markUnanswered, noReply, OpenOperations } from "@based/brain/calendar";
 import { LINK_ROLES, SHARE_ROLE_LABEL, ShareAPI, ShareAPIError, publishedLink, shareErrorMessage, shareURL, type PageAccess, type ShareLinkInfo, type ShareRole } from "@based/sync";
 import { BasedButton, BasedCheck, BasedConfirm, BasedDialog, BasedField, BasedHints, BasedMenu, BasedSwitcher } from "@based/ui/astryx";
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
@@ -148,6 +149,8 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
     return () => { live = false; };
   }, [api, url, token]);
 
+  /** Kam auf „Invite“ keine Antwort, meint der nächste Klick dieselbe Einladung und nicht noch eine. */
+  const links = useRef(new OpenOperations());
   const act = async (f: () => Promise<void>) => {
     setBusy(true);
     setError(undefined);
@@ -195,17 +198,21 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
   const full = (path: string) => shareURL(publicURL ?? server, path);
   /** Neuer Link: Geheimnis merken (der Server zeigt es nur jetzt), die volle URL und die Kennung zurück. */
   const make = async (kind: "access" | "invite", role: ShareRole, opts: { label?: string; uses?: number } = {}): Promise<{ id: string; url: string }> => {
-    const l = await api.createLink(pageID, kind, role, opts);
+    const l = await links.current.run([pageID, kind, role, opts], (op) => api.createLink(pageID, kind, role, { ...opts, op }).catch((e: unknown) => {
+      throw e instanceof TypeError || (e instanceof ShareAPIError && noReply(e.status, { error: e.message })) ? markUnanswered(e) : e;
+    }));
     if (!l.path) throw new Error("The server didn't return a link.");
     await secretVault().setSecret(linkSecretName(l.id), l.path).catch(() => undefined);
     return { id: l.id, url: full(l.path) };
   };
+  /** Danach ist eine neue Einladung eine andere, auch wenn auf die vorige keine Antwort kam. */
+  const revoke = (id: string) => { links.current = new OpenOperations(); return api.revoke(id); };
   const create = async (...a: Parameters<typeof make>) => (await make(...a)).url;
 
   /** Alle widerrufen, auch wenn einer scheitert: so wenig wie möglich bleibt offen. Ein unbekannter Link (404) ist schon weg. */
   const revokeAll = async (links: readonly ShareLinkInfo[]) => {
     const failed: unknown[] = [];
-    for (const l of links) await api.revoke(l.id).catch((e: unknown) => { if (!(e instanceof ShareAPIError && e.status === 404)) failed.push(e); });
+    for (const l of links) await revoke(l.id).catch((e: unknown) => { if (!(e instanceof ShareAPIError && e.status === 404)) failed.push(e); });
     if (failed.length) throw failed[0];
   };
 
@@ -260,7 +267,7 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
     }
     const made = role ? await make("access", role) : undefined;
     try { await revokeAll(own); } catch (e) {
-      if (made) await api.revoke(made.id).catch(() => undefined);
+      if (made) await revoke(made.id).catch(() => undefined);
       throw e;
     }
     if (role && made) {
@@ -362,7 +369,7 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
                 ...(paths[l.id] ? [{ label: "Copy invite link", onSelect: () => void copy(full(paths[l.id]!)).then((ok) => setStatus(ok ? "Invite link copied." : undefined)) }] : []),
                 ...(paths[l.id] && l.label && looksLikeEmail(l.label) ? [{ label: "Email invite again", onSelect: () => window.open(inviteMailto(l.label!, title, full(paths[l.id]!)), "_blank") }] : []),
                 {},
-                { label: "Cancel invite", danger: true, onSelect: () => void act(() => api.revoke(l.id)) },
+                { label: "Cancel invite", danger: true, onSelect: () => void act(() => revoke(l.id)) },
               ]} />
             )} />
         ))}
@@ -401,7 +408,7 @@ function PageSharePanel({ pageID, title, onNavigate, onClose }: Props & { onClos
             <Text type="code" display="block" data-testid="share-published-url" className="share-url">{publishedURL}</Text>
             <HStack gap={2} wrap="wrap" vAlign="center">
               <Link href={publishedURL} target="_blank">Open</Link>
-              <BasedButton label="Unpublish" variant="danger" disabled={busy} onClick={() => void act(() => api.revoke(published.id))} />
+              <BasedButton label="Unpublish" variant="danger" disabled={busy} onClick={() => void act(() => revoke(published.id))} />
             </HStack>
             <BasedCheck label="Allow embeds on this published page" description="Shows embedded videos, maps and other sites in a sandboxed frame. Off: they appear as links, and the page loads nothing from other sites."
               checked={published.allowEmbeds === true} disabled={busy}

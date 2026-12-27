@@ -20,7 +20,7 @@
 /* Blätter von unten: große Rundung oben, kräftiger Titel, Knöpfe als volle runde Flächen in Daumenhöhe. */
 .shell[data-phone] ~ * dialog.astryx-dialog, html[data-phone] dialog.astryx-dialog, html[data-phone] .create-palette { border-radius: 1.5rem; box-shadow: var(--shadow-menu); }
 html[data-phone] dialog.astryx-dialog .astryx-heading { font-size: var(--type-heading-size); font-weight: var(--type-title-weight); }
-html[data-phone] dialog.astryx-dialog .based-dialog-footer .astryx-button { flex: 1; min-height: calc(var(--phone-hit) + var(--space-1)); border-radius: .75rem; font-size: 1rem; font-weight: var(--type-label-weight); }
+html[data-phone] dialog.astryx-dialog .based-dialog-footer .astryx-button { flex: 1; min-width: fit-content; min-height: calc(var(--phone-hit) + var(--space-1)); border-radius: .75rem; font-size: 1rem; font-weight: var(--type-label-weight); }
 html[data-phone] dialog.astryx-dialog .astryx-dialog-header-end-content .astryx-button { border-radius: var(--radius-pill); background: color-mix(in srgb, var(--ink) 8%, transparent); }
 html[data-phone] dialog.astryx-dialog :is(.astryx-text-area, .astryx-text-input) { border-radius: var(--radius-xl); }
 html[data-phone] dialog.astryx-dialog .astryx-text-area-control { font-size: 1.0625rem; line-height: 1.45; min-height: 7rem; }

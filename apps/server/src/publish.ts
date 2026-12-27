@@ -203,6 +203,9 @@ export function joinedPage(title: string, token: string, serverURL: string, open
   );
 }
 
-export const linkGone = () => messagePage("Link unavailable", `<p class="muted">This link has expired or was revoked.</p>`, 404);
+/** `used`: Die Einladung galt noch, war aber schon angenommen, vielleicht von demselben Gast, dessen Antwort verloren ging. */
+export const linkGone = (used?: boolean) => used
+  ? messagePage("Invitation already used", `<p class="muted">This invitation was already used. If that was you and the page didn't open, ask the person who invited you for a new one.</p>`, 404)
+  : messagePage("Link unavailable", `<p class="muted">This link has expired or was revoked.</p>`, 404);
 
 export { escapeAttribute };

@@ -9,7 +9,7 @@ import { CellEditor } from "../cells/CellEditor.js";
 import { InlineView, PhoneRows, useDB } from "../context.js";
 import { Icon, OptionPill, type Anchor } from "../ui.js";
 import { cardKeys } from "../cardKeys.js";
-import { CardBody, cardProperties, EmptyState, GestureNote, type NoteAction, groupProperty, RowMenu, useAddRow } from "./shared.js";
+import { CardBody, cardProperties, EmptyState, GestureNote, type NoteAction, groupProperty, RowMenu, useAddRow, useNameNew } from "./shared.js";
 import { checkable, hasAppRows, isAppProperty } from "../logic/appRows.js";
 import { completedNote, completeRows, DeletedBar, SelectionBar } from "./Table.js";
 import { useRowPick } from "./rowPick.js";
@@ -89,6 +89,11 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, touch }: {
     gap: CARD_GAP,
     overscan: 6,
   });
+  const name = useNameNew(scrollRef, (id) => {
+    const i = group.rows.findIndex((r) => r.id === id);
+    if (i >= limit) setLimit(i + 1); else if (i >= 0) virtualizer.scrollToIndex(i);
+  }, onEditTitle);
+  const addNamed = () => name(addRow(group.id));
   const sorted = (view.sorts?.length ?? 0) > 0;
   const isOption = ["select", "status", "multiSelect"].includes(gp.type) && group.id !== "";
 
@@ -129,7 +134,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, touch }: {
         {isOption ? <OptionPill name={group.title} color={group.color} of={gp} /> : <span className="dbui-group-title" title={group.title}>{group.title}</span>}
         <span className="dbui-count">{group.rows.length}</span>
         {!locked && <button type="button" className="dbui-icon-btn" aria-label={`Hide ${group.title}`} onClick={() => setGroupHidden(store, view.id, group.id, true)}><Icon name="eyeOff" size={14} /></button>}
-        {!locked && !appRows && settable && <button type="button" className="dbui-icon-btn" aria-label={`New in ${group.title}`} onClick={() => addRow(group.id)}><Icon name="plus" size={14} /></button>}
+        {!locked && !appRows && settable && <button type="button" className="dbui-icon-btn" aria-label={`New in ${group.title}`} onClick={addNamed}><Icon name="plus" size={14} /></button>}
       </header>
       <div className="dbui-board-scroll" ref={scrollRef} role="list" aria-label={`${group.title} cards`}>
         {inline ? (
@@ -160,7 +165,7 @@ function Column({ group, gp, view, props, onMenu, onEditTitle, lane, touch }: {
           Load more <span className="dbui-count">{Math.min(hiddenCards, inline?.pageSize ?? 25)} of {hiddenCards}</span>
         </button>
       ) : null}
-      {!locked && !appRows && <button type="button" className="dbui-new-row" onClick={() => addRow(group.id)}><Icon name="plus" size={14} />New</button>}
+      {!locked && !appRows && <button type="button" className="dbui-new-row" onClick={addNamed}><Icon name="plus" size={14} />New</button>}
     </section>
   );
 }

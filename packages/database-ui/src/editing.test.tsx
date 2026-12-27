@@ -212,6 +212,18 @@ describe("Feld verschwindet, ohne geschlossen zu werden", () => {
     expect([text(m, row, "a"), text(m, row, "b"), text(m, row, "n")]).toEqual(["a long text", undefined, undefined]);
   });
 
+  it("was beim Schließen der App schon als Wert gespeichert ist, gilt als eingetragen, auch wenn es anders getippt war", async () => {
+    for (const [prop, typed, stored] of [["n", "1,5", 1.5], ["n", "1.50", 1.5], ["n", "007", 7], ["w", " https://based.example ", "https://based.example"]] as const) {
+      const m = make(), row = m.rows[0]!;
+      m.store.transact("schema", (tx) => tx.put({ kind: "database", data: { ...structuredClone(m.store.databases.get(m.dbID)!), properties: [...m.store.databases.get(m.dbID)!.properties, { id: "w", name: "Web", type: "url" }] } }), { undoable: false });
+      expect(restoreCell(m.store, row, prop, "", typed)).toBe(true);
+      expect(text(m, row, prop)).toBe(stored);
+      expect(restoreCell(m.store, row, prop, "", typed), typed).toBe(true);
+      expect(restoreCell(m.store, row, prop, "", prop === "n" ? "2,5" : "https://other.example")).toBe(false);
+      expect(text(m, row, prop)).toBe(stored);
+    }
+  });
+
   it("neue Aufgabe: der getippte Name bleibt, wenn die ganze Ansicht verschwindet", async () => {
     const { store, fresh } = await task();
     const id = fresh();
@@ -524,4 +536,21 @@ it("Runs: die Zeilen bieten in Tabelle und Liste kein „Duplicate“ an, „Del
     await vi.waitFor(() => expect(host.querySelector("[aria-label^='Delete Daily check']")).toBeTruthy());
     expect(host.querySelector("[aria-label^='Duplicate']")).toBeNull();
   }
+});
+
+it.each(["board", "gallery", "list"] as const)("%s: „New“ öffnet den Namen der neuen Zeile, danach steht der Fokus auf ihr und nicht auf dem Knopf", async (kind) => {
+  const m = make(), before = [...m.rows];
+  m.store.transact("view", (tx) => tx.put({ kind: "view", data: { ...structuredClone(m.store.views.get(m.viewID)!), type: kind } }), { undoable: false });
+  if (kind === "board") setGroupBy(m.store, m.viewID, { propertyID: "s" });
+  show(m);
+  const button = () => host.querySelector<HTMLElement>(".dbui-new-row")!;
+  await vi.waitFor(() => expect(button()).toBeTruthy());
+  act(() => { button().focus(); button().click(); });
+  await vi.waitFor(() => expect(field()).toBeTruthy());
+  const made = m.store.children("d:" + m.dbID).filter((id) => !before.includes(id));
+  expect(made).toHaveLength(1);
+  type(field()!, "Water the red roses");
+  press(field()!, "Enter");
+  expect(titleOf(m.store, made[0]!)).toBe("Water the red roses");
+  await vi.waitFor(() => expect(document.activeElement?.closest("[data-row-id]")?.getAttribute("data-row-id")).toBe(made[0]));
 });

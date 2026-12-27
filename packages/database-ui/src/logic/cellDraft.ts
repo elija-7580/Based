@@ -14,9 +14,11 @@ export function restoreCell(store: WorkspaceStore, rowID: string, propID: string
   if (!prop) return false;
   const now = editText(row, prop);
   if (now === text) return true;
-  if (now !== opened || sourceLocked(store, db) || !canEdit(store, db, prop)) return false;
   const value = parseTextInput(prop.type, text, prop.numberFormat);
   if (value === undefined) return false;
+  // Schon beim Schließen geschrieben: „1,5“ steht als 1.5 da, eine Adresse ohne ihr Leerzeichen.
+  if (prop.type !== "title" && value !== null && JSON.stringify(value) === JSON.stringify(row.values?.[prop.id])) return true;
+  if (now !== opened || sourceLocked(store, db) || !canEdit(store, db, prop)) return false;
   if (prop.type === "title") store.setText(rowID, text);
   else setValue(store, rowID, propID, value);
   return true;

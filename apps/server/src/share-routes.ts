@@ -154,7 +154,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   // MARK: Link-Landeseiten (/s/<secret>)
   const landing = (ctx: RouteContext, secret: string, target: string | undefined) => {
     const link = share.link(secret);
-    if (!link || !share.isActive(link)) return linkGone();
+    if (!link || !share.isActive(link)) return linkGone(link && share.isUsedUp(link));
     switch (link.kind) {
       case "publish": return { status: 302, headers: { Location: `/p/${encodeURIComponent(link.id)}` } };
       case "invite": return invitePage(titleOf(store, link.pageID), link);
@@ -182,7 +182,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   router.add("POST", "/s/:secret", (ctx) => {
     const secret = ctx.params.secret!;
     const link = share.link(secret);
-    if (!link || link.kind !== "invite" || !share.isActive(link)) return linkGone();
+    if (!link || link.kind !== "invite" || !share.isActive(link)) return linkGone(link && share.isUsedUp(link));
     const name = new URLSearchParams(ctx.body.toString("utf8")).get("name") ?? "";
     try {
       const r = accept(ctx, secret, name);
@@ -307,7 +307,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     // Das Geheimnis gibt es nur in dieser Antwort; gespeichert ist allein sein Hash.
     const path = kind === "publish" ? `/p/${created.link.id}` : created.secret ? `/s/${created.secret}` : undefined;
     return json({ ...linkJSON(created.link, true), ...(path ? { path } : {}), ...(created.secret && kind !== "publish" ? { secret: created.secret } : {}) });
-  }), { access: "shared", bodyLimit: 4096 });
+  }), { access: "shared", bodyLimit: 4096, once: { unsure: "The link may already have been made. Check who has access before you try again." } });
   // BSD-236: fremde Embeds auf der veröffentlichten Seite erlauben / verbieten.
   router.add("POST", "/share/v1/links/:id/embeds", (ctx) => change(() => {
     const b = body(ctx);

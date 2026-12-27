@@ -83,3 +83,42 @@ test("Schmales Telefon: Namen in „For you“ stehen ganz da, Leerzustände hal
   });
   expect(line).toBeGreaterThanOrEqual(label! - 2);
 });
+
+test("Doppelt so große Schrift: Reiter und Knöpfe im Kopf passen zu ihrem Text", async ({ page }) => {
+  await page.addInitScript(() => { const s = new CSSStyleSheet(); s.replaceSync("html { font-size: 32px !important; }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; });
+  await page.goto("/#calendar");
+  await ready(page);
+  const tab = page.locator(".time-navigation [role=radio][aria-checked=true]");
+  // Die weiße Fläche hinter dem gewählten Reiter ist mindestens so hoch wie seine Zeile.
+  const [pill, line] = await tab.evaluate((el) => {
+    const s = getComputedStyle(el, "::before");
+    return [parseFloat(s.height), parseFloat(getComputedStyle(el).fontSize)];
+  });
+  expect(pill).toBeGreaterThan(line! * 1.2);
+  expect((await page.locator(".area-topbar .area-actions .astryx-button").first().boundingBox())!.height).toBeLessThanOrEqual(48);
+});
+
+test("Ohne Mikrofon: Das Blatt nennt den Grund und führt zur getippten Notiz", async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(navigator, "mediaDevices", { value: { getUserMedia: async () => { throw new DOMException("denied", "NotAllowedError"); } } }));
+  await page.goto("/#home");
+  await ready(page);
+  await page.getByTestId("phone-speak").tap();
+  const sheet = page.getByTestId("phone-note");
+  await expect(sheet.getByRole("alert")).toContainText("Microphone unavailable");
+  await expect(sheet.getByRole("heading", { name: "No recording" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Write a note" }).tap();
+  await expect(sheet.getByLabel("Note")).toBeFocused();
+});
+
+test("Drei Knöpfe in einem Blatt: Jeder ist ganz zu lesen", async ({ page }) => {
+  await page.goto("/#calendar");
+  await ready(page);
+  await page.evaluate(() => {
+    const footer = document.createElement("dialog");
+    footer.className = "astryx-dialog";
+    footer.innerHTML = `<div class="based-dialog-footer" style="display:flex;flex-wrap:wrap;gap:8px;width:300px">${["Keep editing", "Discard", "Save"].map((t) => `<button class="astryx-button" style="padding-inline:12px;overflow:hidden;white-space:nowrap">${t}</button>`).join("")}</div>`;
+    document.body.append(footer);
+    footer.showModal();
+  });
+  for (const b of await page.locator(".based-dialog-footer button").all()) expect(await b.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});

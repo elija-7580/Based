@@ -3,7 +3,7 @@
 //
 // Text einer offenen Tabellenzelle, falls die App endet, bevor sie zugeht (27.12.2026). Er wartet wie jeder Entwurf dieses
 // Tabs (composerDraft.ts) und kommt beim nächsten Start in seine Zelle. Steht dort inzwischen etwas anderes, wird nichts
-// überschrieben: Der Text liegt dann als Notiz in der Inbox.
+// überschrieben: Der Text wird dann eine eigene Seite in Private.
 import type { CellDrafts } from "@based/database-ui";
 import type { StoreClient } from "../worker/client.js";
 import { composerDraft } from "./composerDraft.js";
@@ -54,5 +54,5 @@ export async function restoreCells(client: StoreClient, scopes: readonly string[
     // Hat jemand die Zelle inzwischen wieder offen, gehört der Entwurf schon ihr.
     draft.acknowledge(kept);
   }
-  if (asides.length) client.showNotice(`A table cell changed before your text was saved. ${asides.length === 1 ? "Your text is" : "Your texts are"} in the Inbox.`);
+  if (asides.length) client.showNotice(`A table cell changed before your text was saved. ${asides.length === 1 ? "Your text is in a new page" : `Your texts are in ${asides.length} new pages`} in Private.`);
 }

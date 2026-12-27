@@ -854,6 +854,9 @@ html:not([data-phone]) {
 .shell-alert { flex: none; display: flex; align-items: center; gap: var(--space-2); min-width: 0; padding: var(--space-1) var(--space-3); }
 .shell-alert .based-inline-status { flex: 1; min-width: 0; }
 .shell-alert .based-inline-status > [role="status"] { color: var(--ink); }
+/* Schmal rutschen die Knöpfe unter den Satz: der Punkt bleibt neben dessen erster Zeile. */
+.shell[data-phone] .shell-alert { align-items: flex-start; }
+.shell[data-phone] .shell-alert > .dot { margin-block-start: calc((var(--type-description-leading) * var(--type-description-size) - var(--space-2)) / 2); }
 /* Gast-Tab mit eingeklappter Leiste (es gibt keine Icon-Leiste): „Show sidebar“ steht in der Kopfzeile vor den Pfeilen,
    mittig auf deren Höhe, und die Kopfzeile rückt um seine Breite ein – sonst liegt er auf den Pfeilen. */
 html:not([data-shell="desktop"]) .shell:not([data-phone]) .sidebar-show { top: calc((var(--topbar-height) - var(--control-md)) / 2); }
