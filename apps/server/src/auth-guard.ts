@@ -57,6 +57,9 @@ export function clientAddress(req: Pick<IncomingMessage, "headers" | "socket">):
   return peer ? network(peer) : "unknown";
 }
 
+/** Steht die Adresse vielleicht für viele? Ein Proxy im eigenen Netz, der die echte nicht nennt, sieht so aus. */
+export const isSharedAddress = (address: string): boolean => address === "unknown" || isLocalPeer(address);
+
 /** Wer durchkam, fürs Log: Art und Geräte-Kennung, keine Namen. */
 export interface AccessInfo { kind: string; device?: string | undefined }
 

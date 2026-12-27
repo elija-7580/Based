@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Elija Samuel Friedrich-Ulrich
 
+import { clientAddress, isSharedAddress } from "./auth-guard.js";
+import { PerMinute } from "./per-minute.js";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { BOOKING_CREATE_TOOL, BOOKING_DELETE_TOOL, BOOKING_LIST_TOOL, BOOKING_TOOL_SPECS, bookingToolWrites, changeWorkspaceEvent, deviceZone, fromWall, wallAt, workspaceEvents, zoneKnown } from "@based/brain/calendar";
 import { companyCall, companyVerdict, type JSONValue, type ToolHost, type ToolResult } from "@based/brain";
@@ -173,7 +175,8 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
 
   router.add("GET", page, () => bookingPage(), { access: "public" });
   const publicPost = { access: "public" as const, bodyLimit: 2048 };
-  const attempts = new Map<string, { since: number; count: number }>();
+  // Je Besucher wenig, je Link viel: Eine Runde bucht gleichzeitig, und einer allein sperrt die anderen nicht aus.
+  const perVisitor = new PerMinute(12, now), perLink = new PerMinute(120, now);
   function publicLink(body: Buffer) {
     const values = parse(body);
     if (typeof values.secret !== "string" || !/^[\w-]{43}$/.test(values.secret)) return;
@@ -193,7 +196,7 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     return reply({ title: link.offer.title, slots });
   }, publicPost);
 
-  router.add("POST", page + "/reserve", async ({ body, signal }) => {
+  router.add("POST", page + "/reserve", async ({ body, signal, req }) => {
     const link = publicLink(body);
     if (!link) return gone();
     const { offer, values, hash, id } = link;
@@ -210,10 +213,8 @@ export function registerBookingRoutes(router: Router, { db, store, providers, sh
     }
     const existing = prior(link.used);
     if (existing) return existing;
-    for (const [handle, bucket] of attempts) if (bucket.since + 60000 <= now()) attempts.delete(handle);
-    const bucket = attempts.get(id) ?? { since: now(), count: 0 };
-    attempts.set(id, bucket);
-    if (++bucket.count > 12) return fail("Too many requests. Try again in one minute.", 429);
+    const visitor = clientAddress(req);
+    if ((!isSharedAddress(visitor) && !perVisitor.take(`${id} ${visitor}`)) || !perLink.take(id)) return fail("Too many requests. Try again in one minute.", 429);
     let remote: Slot[];
     try { remote = await external(offer, slot); } catch { return unavailable(); }
     // No await below this point. Re-read the link and workspace AFTER provider I/O to prevent two clients

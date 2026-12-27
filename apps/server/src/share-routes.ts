@@ -13,6 +13,8 @@ import { isTrashed, titleOf } from "@based/core";
 import { changePageComment, commentOwner, pageDiscussion, postPageComment, type CommentViewer } from "@based/brain";
 import type { AssetStore } from "./assets.js";
 import { ASSET_HASH, sendFile } from "./assets.js";
+import { clientAddress } from "./auth-guard.js";
+import { PerMinute } from "./per-minute.js";
 import { atomically, type AuditLog } from "./audit.js";
 import type { Logger } from "./log.js";
 import type { SyncService } from "./sync.js";
@@ -95,11 +97,16 @@ const escapeAttr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;
 export function registerShareRoutes(router: Router, { share, sync, assets, log, serverURL: publicURL, webURL, account, audit }: ShareRouteOptions) {
   const store = share.store;
 
-  const accept = (secret: string, name: string) => atomically(audit, () => {
-    const r = share.acceptInvite(secret, name), link = share.link(secret);
-    audit?.add("share_invite_accepted", { actor: { kind: "guest", id: r.user.id, label: r.user.name }, target: { kind: "page", id: r.pageID }, detail: { role: link?.role, link: link?.id } });
-    return r;
-  });
+  // Jede Annahme schreibt die Liste aller Gäste neu. Eine Klasse hinter einer Adresse kommt durch, ein Skript nicht.
+  const joins = new PerMinute(60, share.nowMillis);
+  const accept = (ctx: RouteContext, secret: string, name: string) => {
+    if (!joins.take(clientAddress(ctx.req))) throw new ShareError(429, "Too many requests. Try again in one minute.");
+    return atomically(audit, () => {
+      const r = share.acceptInvite(secret, name), link = share.link(secret);
+      audit?.add("share_invite_accepted", { actor: { kind: "guest", id: r.user.id, label: r.user.name }, target: { kind: "page", id: r.pageID }, detail: { role: link?.role, link: link?.id } });
+      return r;
+    });
+  };
 
   /** Freigabe ändern: gilt nur zusammen mit ihrem Protokolleintrag. */
   const change = (run: () => RouteResult) => guarded(() => atomically(audit, run));
@@ -174,7 +181,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
     if (!link || link.kind !== "invite" || !share.isActive(link)) return linkGone();
     const name = new URLSearchParams(ctx.body.toString("utf8")).get("name") ?? "";
     try {
-      const r = accept(secret, name);
+      const r = accept(ctx, secret, name);
       log.info("share: invite accepted", { role: link.role });
       const base = serverURL(ctx, publicURL);
       // Der Gast-Modus des Web-Clients nimmt auch den Personen-Token: `<web>/#/share/<Server>/s/<Token>`.
@@ -186,7 +193,7 @@ export function registerShareRoutes(router: Router, { share, sync, assets, log, 
   }, { access: "public", bodyLimit: 4096 });
   router.add("POST", "/share/v1/invites/accept", (ctx) => guarded(() => {
     const b = body(ctx);
-    const r = accept(String(b.secret ?? ""), String(b.name ?? ""));
+    const r = accept(ctx, String(b.secret ?? ""), String(b.name ?? ""));
     return json({ token: r.token, user: r.user.name, pageID: r.pageID });
   }), { access: "public", bodyLimit: 4096 });
 

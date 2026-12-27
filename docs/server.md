@@ -730,8 +730,8 @@ Befehle ausführen, und MCP-Server aus seiner eigenen Konfiguration lassen sich 
 ## Betrieb und Härtung (BSD-75)
 
 - Long-Poll (`/sync/v2/wait`, `/coding/…`) ist ereignisgesteuert: jede gespeicherte Änderung weckt die Wartenden,
-  kein Abfragen, kein blockierter Thread. Grenzen: höchstens 16 offene waits je Client (Owner bzw. geteilter
-  Principal) und 1024 insgesamt (`maxWaitsPerClient`, `maxWaits`); darüber `429` mit `Retry-After: 5` (der
+  kein Abfragen, kein blockierter Thread. Grenzen: höchstens 64 offene waits je Client (Gerät, Owner,
+  Gast; bei einem Link je Adresse) und 4096 insgesamt, davon drei Viertel für Gäste (`maxWaitsPerClient`, `maxWaits`); darüber `429` mit `Retry-After: 5` (der
   Sync-Client wartet dann mit Backoff).
 - Logs: JSONL auf stderr, nur Methode, Pfad ohne Query, Status, Dauer, Zähler – keine Titel, Texte, Tokens, Bodies.
 - Falsche Tokens (`auth-guard.ts`, 21.12.2026): zehn *verschiedene* falsche Tokens in 10 Minuten sperren die Adresse

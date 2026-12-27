@@ -628,3 +628,17 @@ it("does not take changes that were still arriving when the access ended", async
   expect(status).toBe(401);
   expect(app.sync.store.blocks.get(shared)?.text).not.toBe("changed");
 });
+
+it("Einladung ohne Grenze an Plätzen: Eine Adresse nimmt sie höchstens 60-mal in der Minute an", async () => {
+  let now = Date.now();
+  const app = await startApp({ nowMillis: () => now });
+  apps.push(app);
+  const page = app.pages.create({ title: "Class" });
+  const { body } = await createLink(app.url, page, "invite", "view");
+  const join = (name: string, from: string) => post(`${app.url}/share/v1/invites/accept`, { secret: body.secret, name }, { "X-Forwarded-For": from });
+  for (let i = 0; i < 60; i++) expect((await join("Guest " + i, "203.0.113.1")).status).toBe(200);
+  expect(await join("One more", "203.0.113.1")).toMatchObject({ status: 429, body: { error: "Too many requests. Try again in one minute." } });
+  expect((await join("Someone else", "203.0.113.2")).status).toBe(200);
+  now += 60_000;
+  expect((await join("One more", "203.0.113.1")).status).toBe(200);
+});

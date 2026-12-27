@@ -86,7 +86,7 @@ export const OWNER: SharePrincipal = { kind: "owner" };
 export const MAX_LINK_DAYS = 36_500;
 
 export class ShareError extends Error {
-  constructor(readonly status: 400 | 403 | 404, message: string) {
+  constructor(readonly status: 400 | 403 | 404 | 429, message: string) {
     super(message);
     this.name = "ShareError";
   }

@@ -199,7 +199,7 @@ export interface SyncServiceOptions {
 
 /** BSD-75: zu viele offene Long-Polls (je Client oder gesamt). */
 export class WaitLimit extends Error {
-  constructor(readonly scope: "client" | "server") {
+  constructor(readonly scope: "client" | "guests" | "server") {
     super(scope === "client" ? "too many open waits for this client" : "too many open waits");
     this.name = "WaitLimit";
   }
@@ -218,6 +218,7 @@ export class SyncService {
   private readonly lineage = new Map<string, { had: Stamp[]; blind: Stamp[] }>();
   private readonly waiters = new Set<(seq?: number) => void>();
   private readonly perClient = new Map<string, number>();
+  private guestWaits = 0;
   private readonly maxWaitsPerClient: number;
   private readonly maxWaits: number;
   private readonly unobserve: () => void;
@@ -264,7 +265,7 @@ export class SyncService {
     this.agentPolicy = new AgentPolicy(db, this.store, this.nowMillis);
     this.boot = this.recordBoot();
     this.maxWaitsPerClient = opts.maxWaitsPerClient ?? 64;
-    this.maxWaits = opts.maxWaits ?? 1024;
+    this.maxWaits = opts.maxWaits ?? 4096;
     // Jede gespeicherte Änderung (Push, MCP, …) weckt wartende Long-Polls – ohne Abfrageschleife.
     this.unobserve = this.store.observe(() => this.wake());
   }
@@ -623,7 +624,7 @@ export class SyncService {
    * Long-Poll: antwortet, sobald es eine Änderung nach `after` gibt, spätestens nach `timeoutSeconds` (1…55).
    * Ereignisgesteuert (Store-Beobachter), kein Abfragen. `signal` bricht ab (Verbindung geschlossen).
    */
-  wait(after: number, timeoutSeconds = 25, signal?: AbortSignal, client = "anonymous"): Promise<number> {
+  wait(after: number, timeoutSeconds = 25, signal?: AbortSignal, client = "anonymous", guest = false): Promise<number> {
     const timeout = Math.min(Math.max(timeoutSeconds, 1), MAX_WAIT_SECONDS) * 1000;
     return new Promise((resolve, reject) => {
       if (this.seq > after || signal?.aborted || this.closed) return resolve(this.seq);
@@ -631,10 +632,14 @@ export class SyncService {
       const mine = this.perClient.get(client) ?? 0;
       if (mine >= this.maxWaitsPerClient) return reject(new WaitLimit("client"));
       if (this.waiters.size >= this.maxWaits) return reject(new WaitLimit("server"));
+      // Gäste lassen immer ein Viertel frei: Die eigenen Geräte des Besitzers warten auch dann, wenn ein Link gerade viele hat.
+      if (guest && this.guestWaits >= this.maxWaits * 0.75) return reject(new WaitLimit("guests"));
+      if (guest) this.guestWaits++;
       this.perClient.set(client, mine + 1);
       const done = (seq = this.seq) => {
         if (seq <= after && !signal?.aborted && !timedOut && !this.closed) return; // noch nichts Neues: weiter warten
         this.waiters.delete(done);
+        if (guest) this.guestWaits--;
         const n = (this.perClient.get(client) ?? 1) - 1;
         if (n <= 0) this.perClient.delete(client); else this.perClient.set(client, n);
         clearTimeout(timer);

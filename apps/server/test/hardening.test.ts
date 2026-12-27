@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { WireRecord } from "@based/core";
 import { createLogger } from "../src/log.js";
-import { auth, post, startApp } from "./helpers.js";
+import { auth, post, protocolHeader, startApp } from "./helpers.js";
 import { WorkspaceStore as PinnedStore } from "@based/core";
 
 // Diese Datei prüft das alte Format (Properties im Datenbank-Record, Protokoll 2) – auch wenn die Suite sonst mit
@@ -82,5 +82,35 @@ describe("Long-Poll (BSD-75)", () => {
     expect((await fetch(`${app.url}/sync/v2/wait?after=0&timeout=30`, { headers: auth })).status).toBe(429);
     await post(`${app.url}/sync/v2/push`, { records: [page("p2", "x")], deletions: [] });
     expect(await a).toBe(200);
+  });
+});
+
+describe("Long-Poll über geteilte Links", () => {
+  it("Besucher eines Links zählen je Adresse, und Gäste lassen dem Besitzer Platz", async () => {
+    const app = await startApp({ maxWaitsPerClient: 2, maxWaits: 8 });
+    apps.push(app);
+    await post(`${app.url}/sync/v2/push`, { records: [page("p1", "Shared")], deletions: [] });
+    const secret = ((await post(`${app.url}/share/v1/links`, { pageID: "p1", kind: "access", role: "view" })).body as { secret: string }).secret;
+    const after = app.sync.seq, ctl = new AbortController(), status: number[] = [];
+    const wait = (from: string | undefined) => void fetch(`${app.url}/sync/v2/wait?after=${after}&timeout=30`, { signal: ctl.signal, headers: { ...protocolHeader(), ...(from ? { Authorization: `Bearer ${secret}`, "X-Forwarded-For": from } : auth) } })
+      .then((r) => status.push(r.status)).catch(() => undefined);
+    for (const from of ["203.0.113.1", "203.0.113.1", "203.0.113.2", "203.0.113.2"]) wait(from);
+    await expect.poll(() => app.sync.waiting).toBe(4);
+    wait("203.0.113.1"); // dritte desselben Besuchers
+    await expect.poll(() => status).toEqual([429]);
+    for (const from of ["203.0.113.3", "203.0.113.3", "203.0.113.4", "203.0.113.4"]) wait(from);
+    await expect.poll(() => status).toEqual([429, 429, 429]);
+    expect(app.sync.waiting).toBe(6);
+    wait(undefined);
+    wait(undefined);
+    await expect.poll(() => app.sync.waiting).toBe(8);
+    ctl.abort();
+    await expect.poll(() => app.sync.waiting).toBe(0);
+    // Abgebrochene geben ihren Platz zurück.
+    const again = new AbortController();
+    const back = fetch(`${app.url}/sync/v2/wait?after=${after}&timeout=30`, { signal: again.signal, headers: { ...protocolHeader(), Authorization: `Bearer ${secret}`, "X-Forwarded-For": "203.0.113.1" } }).catch(() => undefined);
+    await expect.poll(() => app.sync.waiting).toBe(1);
+    again.abort();
+    await back;
   });
 });
