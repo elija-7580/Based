@@ -22,6 +22,8 @@ struct BarsState: Decodable, Equatable {
     let back: String?
     let actions: [Action]
     let covered: Bool
+    /// Something lies above the screen already, but it isn't clear yet who draws it. Until then no tap counts.
+    let settles: Bool?
     let ask: String?
     let speak: String?
     /// A typed note goes to the inbox too: the microphone offers it when held.
@@ -407,6 +409,7 @@ final class BarsController: UINavigationController, UIScrollViewDelegate {
         stage.show(next.screen, step: step, beside: beside)
         if next.screen == nil || next.covered { stage.view.endWriting() }
         browser.gives = next.screen != nil && !next.covered
+        browser.settles = next.settles == true
         // Enlarged on a page of its own, the workspace would lay its hints beside the places it tells.
         if browser.gives, browser.scrollView.zoomScale != 1 { browser.scrollView.setZoomScale(1, animated: false) }
         browser.islands = (next.islands ?? []).map { CGRect(x: $0.x, y: $0.y, width: $0.width, height: $0.height).insetBy(dx: -4, dy: -4) }

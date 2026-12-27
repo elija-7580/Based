@@ -147,3 +147,16 @@ it("weggezogen schließt das Blatt nur für die Frage, die dastand (R1-001)", as
   await say("close", sent!.key);
   expect(onClose).toHaveBeenCalledOnce();
 });
+
+it("solange eine Seite entsteht, sind die Knöpfe sichtbar gesperrt, nach einem Fehler wieder frei (Astra R4-013)", async () => {
+  put(answered("t1", "Yes."));
+  show("t1");
+  await vi.waitFor(() => expect(sent?.buttons.map((b) => b.id)).toContain("save"));
+  let fail = (_: Error) => {};
+  chatTool.mockReturnValueOnce(new Promise((_, no) => { fail = no; }));
+  void say("press", "save", sent!.key);
+  await vi.waitFor(() => expect(sent!.buttons.every((b) => b.disabled)).toBe(true));
+  fail(new Error("Offline"));
+  await vi.waitFor(() => expect(sent!.buttons.some((b) => b.disabled)).toBe(false));
+  expect(sent!.error).toBe("Offline");
+});

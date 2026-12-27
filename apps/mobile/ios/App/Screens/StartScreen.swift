@@ -141,11 +141,16 @@ private struct StartForm: View {
     @State private var telling: [String: Task<Void, Never>] = [:]
 
     private var fields: [StartModel.Field] { step.fields ?? [] }
-    private var wanting: [String] { fields.filter { $0.focus == true }.map(\.id) }
+    /// The workspace stands at this step. While a finger only pulls it in from the side it is a picture: it takes no
+    /// keyboard and says nothing.
+    private var open: Bool { store.start?.at == step.id }
+    private var wanting: [String] { open ? fields.filter { $0.focus == true }.map(\.id) : [] }
     private var busy: Bool { step.busy == true }
     /// The same sentence once more is a new failure (`tries`).
-    private var trouble: Trouble { Trouble(text: step.error, tries: step.tries) }
-    private struct Trouble: Equatable { let text: String?; let tries: Int? }
+    private var trouble: Trouble { Trouble(text: open ? step.error : nil, tries: step.tries, open: open) }
+    private struct Trouble: Equatable { let text: String?; let tries: Int?; let open: Bool }
+    private var told: Told { Told(code: open ? step.code : nil, open: open) }
+    private struct Told: Equatable { let code: StartModel.Code?; let open: Bool }
 
     var body: some View {
         ScrollViewReader { reader in
@@ -157,15 +162,16 @@ private struct StartForm: View {
                     guard let error = now.text else { telling["error"]?.cancel(); return }
                     Haptics.shared.play(.error)
                     // A link that can't be read opens this step with its error. Then the step slides in first.
-                    show("error", saying: error, in: reader, late: old == now)
+                    show("error", saying: error, in: reader, late: old == now || !old.open)
                 }
-                .onChange(of: step.code, initial: true) { old, code in
-                    guard let code else { telling["code"]?.cancel(); return }
-                    show("code", saying: spoken(code.value) + ". " + code.text, in: reader, late: old == code)
+                .onChange(of: told, initial: true) { old, now in
+                    guard let code = now.code else { telling["code"]?.cancel(); return }
+                    show("code", saying: spoken(code.value) + ". " + code.text, in: reader, late: old == now || !old.open)
                 }
         }
         // The first tap leads away. A second one in that moment would send what is being left.
-        .allowsHitTesting(!parts)
+        // A veiled field would show what is typed and forget it.
+        .allowsHitTesting(!parts && !leaves)
         .onDisappear {
             parting?.cancel()
             telling.values.forEach { $0.cancel() }

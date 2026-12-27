@@ -173,7 +173,7 @@ export function NativeAsk(props: PhoneAskProps) {
   // Ändert sich irgendetwas an dem, was zu lesen war, ist es ein neuer Stand, und ein Tipp auf den alten zählt nicht.
   const read = card ? JSON.stringify(card) : "", state = useRef({ read: "", key: "" });
   if (state.current.read !== read) state.current = { read, key: card ? `${card.id}:${++states}` : "" };
-  const key = state.current.key, pressed = useRef("");
+  const key = state.current.key, pressed = useRef(""), [pressing, setPressing] = useState("");
   const press: Record<string, () => unknown> = !card ? {} : {
     file: () => act(() => rt.runner.dismiss(card.id)), confirm: () => act(() => rt.runner.confirm(card.id)), undo: () => act(() => rt.runner.undo(card.id)), retry: () => act(() => rt.runner.retry(card.id)),
     save, chat, budget: () => leave({ name: "settings", page: "agents" }), run: () => { if (card.runID) leave({ name: "agent", id: card.runID }); },
@@ -193,7 +193,9 @@ export function NativeAsk(props: PhoneAskProps) {
       ...card.plan.map((a) => ({ id: "plan:" + a.id, plain: true as const, title: a.label, lead: { state: a.applied ? "done" as const : "open" as const }, ...(a.blocked ? { detail: "Blocked" } : a.needsOK && !a.applied ? { detail: "Needs your OK" } : {}) })),
       ...(card.phase === "question" ? card.reviewSteps ?? [] : []).map((s) => rows.row({ id: "step:" + s.id, title: s.title, detail: s.status, lead: { state: "needs" } }, () => leave({ name: "agent", id: s.id }))),
     ],
-    lines: card ? askLines(card) : [], answer: said, buttons,
+    lines: card ? askLines(card) : [], answer: said,
+    // Solange ein Tipp unterwegs ist, sehen auch die anderen Knöpfe so aus, wie sie sind: gesperrt.
+    buttons: pressing === key ? buttons.map((b) => ({ ...b, disabled: true as const })) : buttons,
     sources: sources.map((s) => rows.row({ id: s.key, title: s.title, lead: symbolLead(SOURCE_ICON[s.type] ?? "page") }, () => leave(s.route))),
     ...(missing ? { notice: config.serverModel() !== undefined ? { text: model.fix ?? "Model unavailable. Check your connection or sign-in." } : { text: "New requests will wait.", button: "Set up a model" } } : {}),
     ...(error ? { error } : {}),
@@ -207,7 +209,8 @@ export function NativeAsk(props: PhoneAskProps) {
       const run = id.startsWith("option:") ? () => act(() => rt.runner.answer(card!.id, id.slice(7))) : press[id];
       if (!card || !run || of !== key || pressed.current === key || !writable && WRITES.test(id)) return;
       pressed.current = key;
-      if (await run() === false && pressed.current === key) pressed.current = "";
+      setPressing(key);
+      if (await run() === false && pressed.current === key) { pressed.current = ""; setPressing(""); }
     },
     link: (href: string) => {
       const cited = href.startsWith("based-cite:") ? citationTarget(href) : undefined;

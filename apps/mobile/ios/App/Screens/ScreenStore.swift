@@ -74,7 +74,7 @@ struct AskModel: Decodable, Equatable {
     /// `over`: what the workspace knew to stand in the field when it put this there (`AskSheet.merged`).
     struct Draft: Decodable, Equatable { let text: String; let rev: Int; let over: [String]? }
     struct Status: Decodable, Equatable { let state: String; let text: String }
-    struct Choice: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool? }
+    struct Choice: Decodable, Equatable, Identifiable { let id: String; let label: String; let primary: Bool?; let quiet: Bool?; let disabled: Bool? }
     struct Notice: Decodable, Equatable { let text: String; let button: String? }
     struct Block: Decodable, Equatable {
         let kind: String; let text: String?; let level: Int?; let mark: String?; let depth: Int?; let cells: [String]?; let head: Bool?

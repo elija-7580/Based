@@ -58,10 +58,12 @@ final class BasedWebView: WKWebView {
 
     /// Over a screen of SwiftUI the workspace is transparent and lets taps through, except where it shows something.
     var gives = false
+    /// For a tenth of a second it isn't clear whose a tap is. Then it stops here and reaches neither side.
+    var settles = false
     var islands: [CGRect] = []
 
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        givesWay(at: point) ? nil : super.hitTest(point, with: event)
+        givesWay(at: point) ? (settles && bounds.contains(point) ? self : nil) : super.hitTest(point, with: event)
     }
 
     /// VoiceOver asks on its own way. Without this it finds the empty workspace instead of the row below the finger.
