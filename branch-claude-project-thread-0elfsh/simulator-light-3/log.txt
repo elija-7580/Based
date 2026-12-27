@@ -1,33 +1,33 @@
-    t =    86.46s         Checking existence of `"native-back" Button`
-    t =    86.65s Tap "native-back" Button
-    t =    86.65s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    86.66s     Find the "native-back" Button
-    t =    86.76s     Check for interrupting elements affecting "native-back" Button
-    t =    86.85s     Synthesize event
-    t =    87.18s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    89.21s Waiting 10.0s for "chat-field" Any to exist
-    t =    90.22s     Checking `Expect predicate `existsNoRetry == 1` for object "chat-field" Any`
-    t =    90.22s         Checking existence of `"chat-field" Any`
-    t =    90.56s Tear Down
-Test Case '-[BasedUITests.BasedUITests testModels]' passed (91.069 seconds).
-Test Suite 'BasedUITests' passed at 2026-12-27 12:24:28.020.
-	 Executed 1 test, with 0 failures (0 unexpected) in 91.069 (91.071) seconds
-Test Suite 'BasedUITests.xctest' passed at 2026-12-27 12:24:28.021.
-	 Executed 1 test, with 0 failures (0 unexpected) in 91.069 (91.072) seconds
-Test Suite 'Selected tests' passed at 2026-12-27 12:24:28.021.
-	 Executed 1 test, with 0 failures (0 unexpected) in 91.069 (91.073) seconds
-2026-12-27 12:24:59.498 xcodebuild[27413:336974] [MT] IDETestOperationsObserverDebug: 132.203 elapsed -- Testing started completed.
-2026-12-27 12:24:59.499 xcodebuild[27413:336974] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
-2026-12-27 12:24:59.499 xcodebuild[27413:336974] [MT] IDETestOperationsObserverDebug: 132.203 sec, +132.203 sec -- end
+    t =   138.77s         Checking existence of `"native-back" Button`
+    t =   138.81s Tap "native-back" Button
+    t =   138.81s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   138.81s     Find the "native-back" Button
+    t =   138.84s     Check for interrupting elements affecting "native-back" Button
+    t =   138.96s     Synthesize event
+    t =   139.45s     Wait for com.friedrich-ulrich.based.next to idle
+    t =   141.36s Waiting 10.0s for "chat-field" Any to exist
+    t =   142.38s     Checking `Expect predicate `existsNoRetry == 1` for object "chat-field" Any`
+    t =   142.38s         Checking existence of `"chat-field" Any`
+    t =   142.63s Tear Down
+Test Case '-[BasedUITests.BasedUITests testModels]' passed (143.125 seconds).
+Test Suite 'BasedUITests' passed at 2026-12-27 18:43:13.932.
+	 Executed 1 test, with 0 failures (0 unexpected) in 143.125 (143.127) seconds
+Test Suite 'BasedUITests.xctest' passed at 2026-12-27 18:43:13.933.
+	 Executed 1 test, with 0 failures (0 unexpected) in 143.125 (143.128) seconds
+Test Suite 'Selected tests' passed at 2026-12-27 18:43:13.934.
+	 Executed 1 test, with 0 failures (0 unexpected) in 143.125 (143.129) seconds
+2026-12-27 18:43:44.085 xcodebuild[43234:374600] [MT] IDETestOperationsObserverDebug: 180.464 elapsed -- Testing started completed.
+2026-12-27 18:43:44.085 xcodebuild[43234:374600] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-27 18:43:44.086 xcodebuild[43234:374600] [MT] IDETestOperationsObserverDebug: 180.464 sec, +180.464 sec -- end
 
 Test session results, code coverage, and logs:
-	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.27_12-22-40-+0000.xcresult
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.27_18-40-39-+0000.xcresult
 
 ** TEST EXECUTE SUCCEEDED **
 
 Testing started
 Command line invocation:
-    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building "-only-testing:BasedUITests/BasedUITests/testArtifact" -project Based.xcodeproj -scheme BasedUITests -destination id=5396FFFE-2A21-4494-B9D5-A3E7B14C5A4D -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
+    /Applications/Xcode_26.6.app/Contents/Developer/usr/bin/xcodebuild test-without-building "-only-testing:BasedUITests/BasedUITests/testArtifact" -project Based.xcodeproj -scheme BasedUITests -destination id=05B84757-35E2-44AF-9BC3-786BFAA64DBA -derivedDataPath /Users/runner/work/Based/Based/apps/mobile/ios/.build/ui -parallel-testing-enabled NO CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO COMPILER_INDEX_STORE_ENABLE=NO
 
 Build settings from command line:
     CODE_SIGN_IDENTITY = -
@@ -35,265 +35,265 @@ Build settings from command line:
     COMPILER_INDEX_STORE_ENABLE = NO
 
 --- xcodebuild: WARNING: Using the first of multiple matching destinations:
-{ platform:iOS Simulator, arch:arm64, id:5396FFFE-2A21-4494-B9D5-A3E7B14C5A4D, OS:26.5, name:Based UI }
-{ platform:iOS Simulator, arch:x86_64, id:5396FFFE-2A21-4494-B9D5-A3E7B14C5A4D, OS:26.5, name:Based UI }
-2026-12-27 12:25:26.641703+0000 BasedUITests-Runner[34643:355944] [Default] Running tests...
+{ platform:iOS Simulator, arch:arm64, id:05B84757-35E2-44AF-9BC3-786BFAA64DBA, OS:26.5, name:Based UI }
+{ platform:iOS Simulator, arch:x86_64, id:05B84757-35E2-44AF-9BC3-786BFAA64DBA, OS:26.5, name:Based UI }
+2026-12-27 18:44:07.155294+0000 BasedUITests-Runner[52417:398682] [Default] Running tests...
     t =      nans Interface orientation changed to Portrait
-Test Suite 'Selected tests' started at 2026-12-27 12:25:29.076.
-Test Suite 'BasedUITests.xctest' started at 2026-12-27 12:25:29.077.
-Test Suite 'BasedUITests' started at 2026-12-27 12:25:29.078.
+Test Suite 'Selected tests' started at 2026-12-27 18:44:10.726.
+Test Suite 'BasedUITests.xctest' started at 2026-12-27 18:44:10.727.
+Test Suite 'BasedUITests' started at 2026-12-27 18:44:10.728.
 Test Case '-[BasedUITests.BasedUITests testArtifact]' started.
-    t =     0.00s Start Test at 2026-12-27 12:25:29.080
+    t =     0.00s Start Test at 2026-12-27 18:44:10.732
     t =     0.11s Set Up
-    t =     0.13s Open com.friedrich-ulrich.based.next
-    t =     0.13s     Launch com.friedrich-ulrich.based.next
-2026-12-27 12:25:30.819 xcodebuild[34034:354386] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
-2026-12-27 12:25:30.819 xcodebuild[34034:354386] [MT] IDELaunchParametersSnapshot: no debugger version
-objc[34643]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x10b408310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x10a790398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
-    t =     8.31s         Setting up automation session
-    t =    11.20s         Wait for com.friedrich-ulrich.based.next to idle
-    t =    15.32s Waiting 120.0s for "Examples ready" Image to exist
-    t =    16.36s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    16.37s         Checking existence of `"Examples ready" Image`
-    t =    17.02s         Capturing element debug description
-    t =    17.37s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    17.38s         Checking existence of `"Examples ready" Image`
-    t =    17.79s         Capturing element debug description
-    t =    18.35s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    18.35s         Checking existence of `"Examples ready" Image`
-    t =    21.89s         Capturing element debug description
-    t =    23.03s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    23.03s         Checking existence of `"Examples ready" Image`
-    t =    26.56s         Capturing element debug description
-    t =    27.40s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    27.40s         Checking existence of `"Examples ready" Image`
-    t =    27.48s         Capturing element debug description
-    t =    28.43s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
-    t =    28.43s         Checking existence of `"Examples ready" Image`
-    t =    29.33s Waiting 8.0s for "tab-home" Button to exist
-    t =    30.37s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
-    t =    30.37s         Checking existence of `"tab-home" Button`
-    t =    32.11s Checking existence of `"tab-chat" Button`
-    t =    32.20s Checking existence of `"tab-chat" Button`
-    t =    32.36s Checking existence of `"tab-chat" Button`
-    t =    32.48s Checking existence of `"tab-chat" Button`
-    t =    32.65s Checking existence of `"tab-chat" Button`
-    t =    32.79s Waiting 8.0s for "tab-chat" Button to exist
-    t =    33.82s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-chat" Button`
-    t =    33.82s         Checking existence of `"tab-chat" Button`
-    t =    33.98s Tap "tab-chat" Button
-    t =    33.98s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    33.98s     Find the "tab-chat" Button
-    t =    34.11s     Check for interrupting elements affecting "tab-chat" Button
-    t =    34.31s     Synthesize event
-    t =    34.69s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    36.15s Waiting 4.0s for Button (First Match) to exist
-    t =    37.20s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
-    t =    37.21s         Checking existence of `Button (First Match)`
-    t =    37.46s Checking existence of `Button (First Match)`
-    t =    37.66s Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =    37.71s Checking existence of `Button (First Match)`
-    t =    37.91s Find the Button (First Match)
-    t =    38.18s Waiting 8.0s for "Build me a city, Here it is.
+    t =     0.12s Open com.friedrich-ulrich.based.next
+    t =     0.12s     Launch com.friedrich-ulrich.based.next
+2026-12-27 18:44:12.658 xcodebuild[51664:396832] [MT] IDELaunchParametersSnapshot: The operation couldn’t be completed. (DebuggerLLDB.DebuggerVersionStore.StoreError error 0.)
+2026-12-27 18:44:12.658 xcodebuild[51664:396832] [MT] IDELaunchParametersSnapshot: no debugger version
+objc[52417]: Class UIAccessibilityLoaderWebShared is implemented in both /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebCore.axbundle/WebCore (0x106f78310) and /Library/Developer/CoreSimulator/Volumes/iOS_23F77/Library/Developer/CoreSimulator/Profiles/Runtimes/iOS 26.5.simruntime/Contents/Resources/RuntimeRoot/System/Library/AccessibilityBundles/WebKit.axbundle/WebKit (0x109ddc398). This may cause spurious casting failures and mysterious crashes. One of the duplicates must be removed or renamed.
+    t =     6.24s         Setting up automation session
+    t =     8.54s         Wait for com.friedrich-ulrich.based.next to idle
+    t =    13.53s Waiting 120.0s for "Examples ready" Image to exist
+    t =    14.54s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    14.54s         Checking existence of `"Examples ready" Image`
+    t =    15.40s         Capturing element debug description
+    t =    15.60s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    15.60s         Checking existence of `"Examples ready" Image`
+    t =    15.84s         Capturing element debug description
+    t =    16.59s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    16.59s         Checking existence of `"Examples ready" Image`
+    t =    19.46s         Capturing element debug description
+    t =    19.54s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    19.54s         Checking existence of `"Examples ready" Image`
+    t =    24.52s         Capturing element debug description
+    t =    25.61s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    25.62s         Checking existence of `"Examples ready" Image`
+    t =    27.87s         Capturing element debug description
+    t =    28.61s     Checking `Expect predicate `existsNoRetry == 1` for object "Examples ready" Image`
+    t =    28.61s         Checking existence of `"Examples ready" Image`
+    t =    29.60s Waiting 8.0s for "tab-home" Button to exist
+    t =    30.64s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-home" Button`
+    t =    30.64s         Checking existence of `"tab-home" Button`
+    t =    32.35s Checking existence of `"tab-chat" Button`
+    t =    32.46s Checking existence of `"tab-chat" Button`
+    t =    32.58s Checking existence of `"tab-chat" Button`
+    t =    32.68s Checking existence of `"tab-chat" Button`
+    t =    32.78s Checking existence of `"tab-chat" Button`
+    t =    32.89s Waiting 8.0s for "tab-chat" Button to exist
+    t =    33.93s     Checking `Expect predicate `existsNoRetry == 1` for object "tab-chat" Button`
+    t =    33.94s         Checking existence of `"tab-chat" Button`
+    t =    34.04s Tap "tab-chat" Button
+    t =    34.04s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    34.04s     Find the "tab-chat" Button
+    t =    34.12s     Check for interrupting elements affecting "tab-chat" Button
+    t =    34.29s     Synthesize event
+    t =    34.71s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    36.06s Waiting 4.0s for Button (First Match) to exist
+    t =    37.11s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    37.11s         Checking existence of `Button (First Match)`
+    t =    37.34s Checking existence of `Button (First Match)`
+    t =    37.56s Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    37.64s Checking existence of `Button (First Match)`
+    t =    37.83s Find the Button (First Match)
+    t =    38.02s Waiting 8.0s for "Build me a city, Here it is.
 
 ```html
 <!doctype html><title>Small city</title><style>html,body{margin:0;height:100%}canvas{width:100%;height:60%;display:block}</style><canvas id=c width=780 height=900></canvas><button id=b>Add a house</button><p id=n>5 houses</p><script>let n=5;const x=document.…, just now" Button to exist
-    t =    39.23s     Checking `Expect predicate `existsNoRetry == 1` for object "Build me a city, Here it is.
+    t =    39.07s     Checking `Expect predicate `existsNoRetry == 1` for object "Build me a city, Here it is.
 
 ```html
 <!doctype html><title>Small city</title><style>html,body{margin:0;height:100%}canvas{width:100%;height:60%;display:block}</style><canvas id=c width=780 height=900></canvas><button id=b>Add a house</button><p id=n>5 houses</p><script>let n=5;const x=document.…, just now" Button`
-    t =    39.23s         Checking existence of `"Build me a city, Here it is.
+    t =    39.08s         Checking existence of `"Build me a city, Here it is.
 
 ```html
 <!doctype html><title>Small city</title><style>html,body{margin:0;height:100%}canvas{width:100%;height:60%;display:block}</style><canvas id=c width=780 height=900></canvas><button id=b>Add a house</button><p id=n>5 houses</p><script>let n=5;const x=document.…, just now" Button`
-    t =    39.46s Tap "Build me a city, Here it is.
+    t =    39.24s Tap "Build me a city, Here it is.
 
 ```html
 <!doctype html><title>Small city</title><style>html,body{margin:0;height:100%}canvas{width:100%;height:60%;display:block}</style><canvas id=c width=780 height=900></canvas><button id=b>Add a house</button><p id=n>5 houses</p><script>let n=5;const x=document.…, just now" Button
-    t =    39.46s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    39.46s     Find the "Build me a city, Here it is.
+    t =    39.24s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    39.25s     Find the "Build me a city, Here it is.
 
 ```html
 <!doctype html><title>Small city</title><style>html,body{margin:0;height:100%}canvas{width:100%;height:60%;display:block}</style><canvas id=c width=780 height=900></canvas><button id=b>Add a house</button><p id=n>5 houses</p><script>let n=5;const x=document.…, just now" Button
-    t =    39.70s     Check for interrupting elements affecting "Build me a city, Here it is.
+    t =    39.44s     Check for interrupting elements affecting "Build me a city, Here it is.
 
 ```html
 <!doctype html><title>Small city</title><style>html,body{margin:0;height:100%}canvas{width:100%;height:60%;display:block}</style><canvas id=c width=780 height=900></canvas><button id=b>Add a house</button><p id=n>5 houses</p><script>let n=5;const x=document.…, just now" Button
-    t =    39.77s     Synthesize event
-    t =    40.10s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    41.74s Waiting 10.0s for "chat-field" Any to exist
-    t =    42.78s     Checking `Expect predicate `existsNoRetry == 1` for object "chat-field" Any`
-    t =    42.78s         Checking existence of `"chat-field" Any`
-    t =    42.97s Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =    43.03s Checking existence of `Button (First Match)`
-    t =    43.17s Find the Button (First Match)
-    t =    43.31s Checking existence of `"chat-artifact" Button`
-    t =    43.45s Find the "chat-artifact" Button
-    t =    43.59s Checking existence of `"chat-artifact" Button`
-    t =    43.73s Find the "chat-artifact" Button
-    t =    43.90s Checking existence of `"chat-artifact" Button`
-    t =    44.03s Find the "chat-artifact" Button
-    t =    44.15s Checking existence of `"chat-artifact" Button`
-    t =    44.27s Find the "chat-artifact" Button
-    t =    44.39s Checking existence of `"chat-artifact" Button`
-    t =    44.51s Find the "chat-artifact" Button
-    t =    44.66s Checking existence of `"chat-artifact" Button`
-    t =    44.81s Find the "chat-artifact" Button
-    t =    44.99s Checking existence of `"chat-artifact" Button`
-    t =    45.15s Find the "chat-artifact" Button
-    t =    45.29s Waiting 8.0s for "chat-artifact" Button to exist
-    t =    46.34s     Checking `Expect predicate `existsNoRetry == 1` for object "chat-artifact" Button`
-    t =    46.34s         Checking existence of `"chat-artifact" Button`
-    t =    46.51s Tap "chat-artifact" Button
-    t =    46.51s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    46.51s     Find the "chat-artifact" Button
-    t =    46.70s     Check for interrupting elements affecting "chat-artifact" Button
-    t =    46.78s     Synthesize event
-    t =    47.10s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    48.35s Waiting 10.0s for "artifact-page" Any to exist
-    t =    49.40s     Checking `Expect predicate `existsNoRetry == 1` for object "artifact-page" Any`
-    t =    49.40s         Checking existence of `"artifact-page" Any`
-    t =    50.10s Waiting 10.0s for "5 houses" StaticText to exist
-    t =    51.15s     Checking `Expect predicate `existsNoRetry == 1` for object "5 houses" StaticText`
-    t =    51.15s         Checking existence of `"5 houses" StaticText`
-    t =    51.38s Find the "artifact-page" Any
-    t =    51.58s Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =    52.00s Waiting 8.0s for "Add a house" Button to exist
-    t =    53.00s     Checking `Expect predicate `existsNoRetry == 1` for object "Add a house" Button`
-    t =    53.00s         Checking existence of `"Add a house" Button`
-    t =    53.34s Tap "Add a house" Button
-    t =    53.34s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    53.34s     Find the "Add a house" Button
-    t =    53.50s     Check for interrupting elements affecting "Add a house" Button
-    t =    53.64s     Synthesize event
-    t =    53.98s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    55.51s Waiting 5.0s for "6 houses" StaticText to exist
-    t =    56.57s     Checking `Expect predicate `existsNoRetry == 1` for object "6 houses" StaticText`
-    t =    56.57s         Checking existence of `"6 houses" StaticText`
-    t =    56.85s Waiting 8.0s for "native-search" Button to exist
-    t =    57.89s     Checking `Expect predicate `existsNoRetry == 1` for object "native-search" Button`
-    t =    57.89s         Checking existence of `"native-search" Button`
-    t =    58.00s Tap "native-search" Button
-    t =    58.00s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    58.00s     Find the "native-search" Button
-    t =    58.09s     Check for interrupting elements affecting "native-search" Button
-    t =    58.22s     Synthesize event
-    t =    58.87s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    61.11s Type 'Renew' into SearchField (First Match)
-    t =    61.12s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    61.12s     Find the SearchField (First Match)
-    t =    61.31s     Check for interrupting elements affecting "Search" SearchField
-    t =    61.49s     Synthesize event
-    t =    61.79s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    62.16s Waiting 10.0s for Any (First Match) to exist
-    t =    63.19s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
-    t =    63.19s         Checking existence of `Any (First Match)`
-    t =    63.56s Checking existence of `"artifact-page" WebView`
-    t =    64.42s Waiting 8.0s for "Cancel" Button to exist
-    t =    65.47s     Checking `Expect predicate `existsNoRetry == 1` for object "Cancel" Button`
-    t =    65.47s         Checking existence of `"Cancel" Button`
-    t =    65.53s Tap "Cancel" Button
-    t =    65.53s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    65.53s     Find the "Cancel" Button
-    t =    65.60s     Check for interrupting elements affecting "search-cancel" Button
-    t =    65.67s     Synthesize event
-    t =    65.99s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    68.33s Waiting 5.0s for "6 houses" StaticText to exist
-    t =    69.38s     Checking `Expect predicate `existsNoRetry == 1` for object "6 houses" StaticText`
-    t =    69.38s         Checking existence of `"6 houses" StaticText`
-    t =    69.57s Waiting 8.0s for "More" Button to exist
-    t =    70.57s     Checking `Expect predicate `existsNoRetry == 1` for object "More" Button`
-    t =    70.57s         Checking existence of `"More" Button`
-    t =    70.62s Tap "More" Button
-    t =    70.62s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    70.65s     Find the "More" Button
-    t =    70.72s     Check for interrupting elements affecting "native-More" Button
-    t =    70.80s     Synthesize event
-    t =    71.18s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    74.03s Waiting 8.0s for Any (First Match) to exist
-    t =    75.07s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
-    t =    75.07s         Checking existence of `Any (First Match)`
-    t =    75.21s Tap Any (First Match)
-    t =    75.21s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    75.22s     Find the Any (First Match)
-    t =    75.34s     Check for interrupting elements affecting "Remember app state, Trusted apps only" Button
-    t =    75.43s     Synthesize event
-    t =    75.80s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    78.22s Waiting 10.0s for "5 houses" StaticText to exist
-    t =    79.27s     Checking `Expect predicate `existsNoRetry == 1` for object "5 houses" StaticText`
-    t =    79.27s         Checking existence of `"5 houses" StaticText`
-    t =    79.60s Waiting 8.0s for "View source" Button to exist
-    t =    80.67s     Checking `Expect predicate `existsNoRetry == 1` for object "View source" Button`
-    t =    80.67s         Checking existence of `"View source" Button`
-    t =    80.70s Tap "View source" Button
-    t =    80.70s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    80.70s     Find the "View source" Button
-    t =    80.74s     Check for interrupting elements affecting "native-View source" Button
-    t =    80.81s     Synthesize event
-    t =    81.14s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    83.04s Checking existence of `"artifact-page" WebView`
-    t =    94.97s Waiting 8.0s for "native-back" Button to exist
-    t =    95.97s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =    95.97s         Checking existence of `"native-back" Button`
-    t =    96.02s Tap "native-back" Button
-    t =    96.02s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    96.03s     Find the "native-back" Button
-    t =    96.07s     Check for interrupting elements affecting "native-back" Button
-    t =    96.17s     Synthesize event
-    t =    96.49s     Wait for com.friedrich-ulrich.based.next to idle
-    t =    98.52s Checking existence of `"artifact-page" WebView`
-    t =    98.83s Find the Target Application 'com.friedrich-ulrich.based.next'
-    t =    98.88s Checking existence of `Button (First Match)`
-    t =    99.02s Find the Button (First Match)
-    t =    99.16s Checking existence of `"chat-artifact" Button`
-    t =    99.29s Find the "chat-artifact" Button
-    t =    99.42s Checking existence of `"chat-artifact" Button`
-    t =    99.54s Find the "chat-artifact" Button
-    t =    99.69s Checking existence of `"chat-artifact" Button`
-    t =    99.82s Find the "chat-artifact" Button
-    t =    99.95s Checking existence of `"chat-artifact" Button`
-    t =   100.08s Find the "chat-artifact" Button
-    t =   100.22s Checking existence of `"chat-artifact" Button`
-    t =   100.33s Find the "chat-artifact" Button
-    t =   100.48s Checking existence of `"chat-artifact" Button`
-    t =   100.62s Find the "chat-artifact" Button
-    t =   100.88s Checking existence of `"chat-artifact" Button`
-    t =   101.11s Find the "chat-artifact" Button
-    t =   101.26s Waiting 8.0s for "chat-artifact" Button to exist
-    t =   102.27s     Checking `Expect predicate `existsNoRetry == 1` for object "chat-artifact" Button`
-    t =   102.27s         Checking existence of `"chat-artifact" Button`
-    t =   102.40s Tap "chat-artifact" Button
-    t =   102.40s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   102.40s     Find the "chat-artifact" Button
-    t =   102.51s     Check for interrupting elements affecting "chat-artifact" Button
-    t =   102.56s     Synthesize event
-    t =   102.89s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   104.80s Waiting 10.0s for Any (First Match) to exist
-    t =   105.83s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
-    t =   105.83s         Checking existence of `Any (First Match)`
-    t =   106.19s Waiting 8.0s for "native-back" Button to exist
-    t =   107.27s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
-    t =   107.27s         Checking existence of `"native-back" Button`
-    t =   107.30s Tap "native-back" Button
-    t =   107.30s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   107.30s     Find the "native-back" Button
-    t =   107.33s     Check for interrupting elements affecting "native-back" Button
-    t =   107.40s     Synthesize event
-    t =   107.74s     Wait for com.friedrich-ulrich.based.next to idle
-    t =   109.79s Tear Down
-Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (110.200 seconds).
-Test Suite 'BasedUITests' passed at 2026-12-27 12:27:19.281.
-	 Executed 1 test, with 0 failures (0 unexpected) in 110.200 (110.203) seconds
-Test Suite 'BasedUITests.xctest' passed at 2026-12-27 12:27:19.281.
-	 Executed 1 test, with 0 failures (0 unexpected) in 110.200 (110.204) seconds
-Test Suite 'Selected tests' passed at 2026-12-27 12:27:19.282.
-	 Executed 1 test, with 0 failures (0 unexpected) in 110.200 (110.205) seconds
-2026-12-27 12:27:46.657 xcodebuild[34034:354386] [MT] IDETestOperationsObserverDebug: 145.224 elapsed -- Testing started completed.
-2026-12-27 12:27:46.658 xcodebuild[34034:354386] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
-2026-12-27 12:27:46.658 xcodebuild[34034:354386] [MT] IDETestOperationsObserverDebug: 145.224 sec, +145.224 sec -- end
+    t =    39.51s     Synthesize event
+    t =    39.82s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    41.42s Waiting 10.0s for "chat-field" Any to exist
+    t =    42.47s     Checking `Expect predicate `existsNoRetry == 1` for object "chat-field" Any`
+    t =    42.47s         Checking existence of `"chat-field" Any`
+    t =    42.65s Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    42.70s Checking existence of `Button (First Match)`
+    t =    42.80s Find the Button (First Match)
+    t =    42.93s Checking existence of `"chat-artifact" Button`
+    t =    43.05s Find the "chat-artifact" Button
+    t =    43.18s Checking existence of `"chat-artifact" Button`
+    t =    43.29s Find the "chat-artifact" Button
+    t =    43.43s Checking existence of `"chat-artifact" Button`
+    t =    43.55s Find the "chat-artifact" Button
+    t =    43.70s Checking existence of `"chat-artifact" Button`
+    t =    43.83s Find the "chat-artifact" Button
+    t =    43.97s Checking existence of `"chat-artifact" Button`
+    t =    44.11s Find the "chat-artifact" Button
+    t =    44.24s Checking existence of `"chat-artifact" Button`
+    t =    44.38s Find the "chat-artifact" Button
+    t =    44.65s Checking existence of `"chat-artifact" Button`
+    t =    44.86s Find the "chat-artifact" Button
+    t =    45.08s Waiting 8.0s for "chat-artifact" Button to exist
+    t =    46.13s     Checking `Expect predicate `existsNoRetry == 1` for object "chat-artifact" Button`
+    t =    46.13s         Checking existence of `"chat-artifact" Button`
+    t =    46.33s Tap "chat-artifact" Button
+    t =    46.33s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    46.33s     Find the "chat-artifact" Button
+    t =    46.53s     Check for interrupting elements affecting "chat-artifact" Button
+    t =    46.59s     Synthesize event
+    t =    46.92s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    48.14s Waiting 10.0s for "artifact-page" Any to exist
+    t =    49.21s     Checking `Expect predicate `existsNoRetry == 1` for object "artifact-page" Any`
+    t =    49.21s         Checking existence of `"artifact-page" Any`
+    t =    50.32s Waiting 10.0s for "5 houses" StaticText to exist
+    t =    51.36s     Checking `Expect predicate `existsNoRetry == 1` for object "5 houses" StaticText`
+    t =    51.37s         Checking existence of `"5 houses" StaticText`
+    t =    51.64s Find the "artifact-page" Any
+    t =    52.08s Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    52.53s Waiting 8.0s for "Add a house" Button to exist
+    t =    53.53s     Checking `Expect predicate `existsNoRetry == 1` for object "Add a house" Button`
+    t =    53.53s         Checking existence of `"Add a house" Button`
+    t =    53.81s Tap "Add a house" Button
+    t =    53.81s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    53.81s     Find the "Add a house" Button
+    t =    54.10s     Check for interrupting elements affecting "Add a house" Button
+    t =    54.30s     Synthesize event
+    t =    54.63s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    56.27s Waiting 5.0s for "6 houses" StaticText to exist
+    t =    57.33s     Checking `Expect predicate `existsNoRetry == 1` for object "6 houses" StaticText`
+    t =    57.33s         Checking existence of `"6 houses" StaticText`
+    t =    57.57s Waiting 8.0s for "native-search" Button to exist
+    t =    58.61s     Checking `Expect predicate `existsNoRetry == 1` for object "native-search" Button`
+    t =    58.61s         Checking existence of `"native-search" Button`
+    t =    58.70s Tap "native-search" Button
+    t =    58.70s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    58.71s     Find the "native-search" Button
+    t =    58.80s     Check for interrupting elements affecting "native-search" Button
+    t =    58.89s     Synthesize event
+    t =    59.20s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    61.48s Type 'Renew' into SearchField (First Match)
+    t =    61.48s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    61.49s     Find the SearchField (First Match)
+    t =    61.57s     Check for interrupting elements affecting "Search" SearchField
+    t =    61.70s     Synthesize event
+    t =    62.05s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    62.11s Waiting 10.0s for Any (First Match) to exist
+    t =    63.13s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    63.13s         Checking existence of `Any (First Match)`
+    t =    63.37s Checking existence of `"artifact-page" WebView`
+    t =    64.10s Waiting 8.0s for "Cancel" Button to exist
+    t =    65.13s     Checking `Expect predicate `existsNoRetry == 1` for object "Cancel" Button`
+    t =    65.13s         Checking existence of `"Cancel" Button`
+    t =    65.20s Tap "Cancel" Button
+    t =    65.20s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    65.20s     Find the "Cancel" Button
+    t =    65.26s     Check for interrupting elements affecting "search-cancel" Button
+    t =    65.33s     Synthesize event
+    t =    65.65s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    68.16s Waiting 5.0s for "6 houses" StaticText to exist
+    t =    69.20s     Checking `Expect predicate `existsNoRetry == 1` for object "6 houses" StaticText`
+    t =    69.20s         Checking existence of `"6 houses" StaticText`
+    t =    69.38s Waiting 8.0s for "More" Button to exist
+    t =    70.41s     Checking `Expect predicate `existsNoRetry == 1` for object "More" Button`
+    t =    70.41s         Checking existence of `"More" Button`
+    t =    70.46s Tap "More" Button
+    t =    70.46s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    70.47s     Find the "More" Button
+    t =    70.50s     Check for interrupting elements affecting "native-More" Button
+    t =    70.59s     Synthesize event
+    t =    70.93s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    73.77s Waiting 8.0s for Any (First Match) to exist
+    t =    74.79s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    74.79s         Checking existence of `Any (First Match)`
+    t =    74.88s Tap Any (First Match)
+    t =    74.88s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    74.89s     Find the Any (First Match)
+    t =    75.01s     Check for interrupting elements affecting "Remember app state, Trusted apps only" Button
+    t =    75.12s     Synthesize event
+    t =    75.45s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    77.98s Waiting 10.0s for "5 houses" StaticText to exist
+    t =    79.03s     Checking `Expect predicate `existsNoRetry == 1` for object "5 houses" StaticText`
+    t =    79.04s         Checking existence of `"5 houses" StaticText`
+    t =    79.46s Waiting 8.0s for "View source" Button to exist
+    t =    80.51s     Checking `Expect predicate `existsNoRetry == 1` for object "View source" Button`
+    t =    80.51s         Checking existence of `"View source" Button`
+    t =    80.55s Tap "View source" Button
+    t =    80.55s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    80.55s     Find the "View source" Button
+    t =    80.59s     Check for interrupting elements affecting "native-View source" Button
+    t =    80.67s     Synthesize event
+    t =    80.99s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    82.91s Checking existence of `"artifact-page" WebView`
+    t =    83.49s Waiting 8.0s for "native-back" Button to exist
+    t =    84.52s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =    84.53s         Checking existence of `"native-back" Button`
+    t =    84.57s Tap "native-back" Button
+    t =    84.57s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    84.57s     Find the "native-back" Button
+    t =    84.64s     Check for interrupting elements affecting "native-back" Button
+    t =    84.73s     Synthesize event
+    t =    85.05s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    87.09s Checking existence of `"artifact-page" WebView`
+    t =    87.47s Find the Target Application 'com.friedrich-ulrich.based.next'
+    t =    87.54s Checking existence of `Button (First Match)`
+    t =    87.69s Find the Button (First Match)
+    t =    87.85s Checking existence of `"chat-artifact" Button`
+    t =    88.02s Find the "chat-artifact" Button
+    t =    88.19s Checking existence of `"chat-artifact" Button`
+    t =    88.41s Find the "chat-artifact" Button
+    t =    88.58s Checking existence of `"chat-artifact" Button`
+    t =    88.71s Find the "chat-artifact" Button
+    t =    88.85s Checking existence of `"chat-artifact" Button`
+    t =    88.99s Find the "chat-artifact" Button
+    t =    89.23s Checking existence of `"chat-artifact" Button`
+    t =    89.40s Find the "chat-artifact" Button
+    t =    89.57s Checking existence of `"chat-artifact" Button`
+    t =    89.70s Find the "chat-artifact" Button
+    t =    89.87s Checking existence of `"chat-artifact" Button`
+    t =    90.01s Find the "chat-artifact" Button
+    t =    90.20s Waiting 8.0s for "chat-artifact" Button to exist
+    t =    91.26s     Checking `Expect predicate `existsNoRetry == 1` for object "chat-artifact" Button`
+    t =    91.26s         Checking existence of `"chat-artifact" Button`
+    t =    91.40s Tap "chat-artifact" Button
+    t =    91.40s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    91.41s     Find the "chat-artifact" Button
+    t =    91.53s     Check for interrupting elements affecting "chat-artifact" Button
+    t =    91.60s     Synthesize event
+    t =    91.99s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    93.94s Waiting 10.0s for Any (First Match) to exist
+    t =    94.98s     Checking `Expect predicate `existsNoRetry == 1` for object Any (First Match)`
+    t =    94.98s         Checking existence of `Any (First Match)`
+    t =    95.48s Waiting 8.0s for "native-back" Button to exist
+    t =    96.51s     Checking `Expect predicate `existsNoRetry == 1` for object "native-back" Button`
+    t =    96.51s         Checking existence of `"native-back" Button`
+    t =    96.57s Tap "native-back" Button
+    t =    96.57s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    96.57s     Find the "native-back" Button
+    t =    96.62s     Check for interrupting elements affecting "native-back" Button
+    t =    96.73s     Synthesize event
+    t =    97.10s     Wait for com.friedrich-ulrich.based.next to idle
+    t =    99.14s Tear Down
+Test Case '-[BasedUITests.BasedUITests testArtifact]' passed (99.589 seconds).
+Test Suite 'BasedUITests' passed at 2026-12-27 18:45:50.322.
+	 Executed 1 test, with 0 failures (0 unexpected) in 99.589 (99.594) seconds
+Test Suite 'BasedUITests.xctest' passed at 2026-12-27 18:45:50.323.
+	 Executed 1 test, with 0 failures (0 unexpected) in 99.589 (99.596) seconds
+Test Suite 'Selected tests' passed at 2026-12-27 18:45:50.323.
+	 Executed 1 test, with 0 failures (0 unexpected) in 99.589 (99.598) seconds
+2026-12-27 18:46:26.000 xcodebuild[51664:396832] [MT] IDETestOperationsObserverDebug: 144.191 elapsed -- Testing started completed.
+2026-12-27 18:46:26.000 xcodebuild[51664:396832] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-27 18:46:26.001 xcodebuild[51664:396832] [MT] IDETestOperationsObserverDebug: 144.191 sec, +144.191 sec -- end
 
 Test session results, code coverage, and logs:
-	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.27_12-25-15-+0000.xcresult
+	/Users/runner/work/Based/Based/apps/mobile/ios/.build/ui/Logs/Test/Test-BasedUITests-2026.12.27_18-43-57-+0000.xcresult
 
 ** TEST EXECUTE SUCCEEDED **
 
