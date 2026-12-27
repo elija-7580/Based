@@ -7,6 +7,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
+import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -210,6 +212,9 @@ private fun WeekStrip(model: CalendarModel, at: Int, go: (Int) -> Unit) {
     }
 }
 
+/** However fast the finger goes, it leads to the day beside this one and no further. */
+private fun oneStep(steps: SnapLayoutInfoProvider) = object : SnapLayoutInfoProvider by steps { override fun calculateApproachOffset(velocity: Float, decayOffset: Float) = 0f }
+
 /** What the finger holds: an event on its way, or the place of a new one. `grip`: minutes between its start and the finger.
  *  `mark`: one hold and no other, however alike two of them are. */
 private data class Held(val row: RowModel?, val from: Int, val day: Int, val minute: Int, val length: Int, val grip: Int, val landed: Boolean = false, val mark: Any = Any())
@@ -316,7 +321,7 @@ private fun HourGrid(shell: Shell, model: CalendarModel, wishes: Wishes, go: (In
                             val next = last.copy(day = day, minute = landing(minute - last.grip, last.row?.spot?.first()))
                             if (moved && next != last) { store.haptics.play(Haptics.Kind.Selection); held = next }
                         }
-                    }, side, flingBehavior = rememberSnapFlingBehavior(side), userScrollEnabled = held == null) {
+                    }, side, flingBehavior = rememberSnapFlingBehavior(remember(side, count) { SnapLayoutInfoProvider(side, SnapPosition.Start).let { if (count == 1) oneStep(it) else it } }), userScrollEnabled = held == null) {
                         items(days.count(), { days.first + it }) { DayColumn(shell, model, days.first + it, hour, width, count > 1, held) }
                     }
                 }
