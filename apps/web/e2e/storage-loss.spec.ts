@@ -57,7 +57,7 @@ test("Workspace weg beim Start: Based sagt es; erster Besuch und geleerter Works
   })).toBe("gone");
   await ready(page, "/#page-" + id);
   await expect(notice(page)).toHaveAttribute("data-kind", "missing");
-  await expect(page.getByText("This page isn't on this device any more.")).toBeVisible();
+  await expect(page.getByText("This page isn’t on this device any more.")).toBeVisible();
   await expect(page.getByText("This page was deleted.")).toHaveCount(0);
   await page.goto("/manifest.webmanifest");
   await ready(page, "/#home");

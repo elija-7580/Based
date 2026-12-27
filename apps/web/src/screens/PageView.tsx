@@ -23,8 +23,7 @@ import { assets } from "../assetBridge.js";
 import { EmbeddedPage } from "../components/Embedded.js";
 import { pickPage } from "../shell/pagePick.js";
 import { aiSetting } from "../shell/ai.js";
-import { startPage, syncConfig } from "../shell/storage.js";
-import { workspaceMark } from "../shell/storageLoss.js";
+import { startPage } from "../shell/storage.js";
 import { hasAddressBar, openPageWindow } from "../desktop.js";
 import { FindBar } from "../components/FindBar.js";
 import { BoardView, ExportDialog, MoveDialog, VersionHistory } from "../components/viewParts.js";
@@ -50,6 +49,7 @@ import { hybridImport } from "../worker/notionHybridClient.js";
 import { fromSwift, longDate, relative } from "../shell/format.js";
 import { guestHome, guestKnownTitle, guestMayEdit, guestNoticeParts, guestRole, isGuest, mayDeleteForever, noteGuestTitle } from "../shell/guest.js";
 import { GuestGone } from "../shell/GuestEmpty.js";
+import { MissingPage } from "../shell/MissingPage.js";
 import { restoreTargets } from "../shell/guestTrash.js";
 import { linkOf } from "../shell/objects.js";
 import { copyWithNote } from "../components/CopyNote.js";
@@ -334,8 +334,6 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     field.scrollIntoView({ block: "center" });
   };
 
-  // Der ganze Workspace war beim Start weg (shell/storageLoss.ts): niemand hat diese Seite gelöscht.
-  const lost = !!useSyncExternalStore(workspaceMark.subscribe, workspaceMark.get).lost && !syncConfig.get()?.url;
   const favorite = outline?.favorites.includes(pageID) ?? false;
   const phone = useIsPhone();
   const chatOpen = useSyncExternalStore(subscribeChatPanel, isChatPanelOpen);
@@ -412,6 +410,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
   let body;
   if (failed) body = <><p className="t-desc">Couldn't open this page: {failed}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title="Couldn’t open this page" text={failed} symbol="exclamationmark.triangle" action={{ label: "Try again", run: () => { setFailed(undefined); setAttempt((n) => n + 1); } }} /> : null}</>;
   else if (!store) body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
+  else if (!page && guest && goneTitle === undefined && (state.status.sync ?? state.status.state) === "syncing") body = <p className="t-desc page-opening" aria-busy="true">Opening…</p>;
   else if (!page && guest) {
     // Der Besitzer hat die Seite gelöscht (oder aus dem geteilten Bereich genommen): sagen, was los ist, und den Weg
     // weiter zeigen. Kommt sie zurück, zeichnet dieselbe Ansicht sie wieder – ohne Neuladen.
@@ -419,7 +418,7 @@ function PageViewContent({ splitMenu, client, state, pageID, history, onOpenPage
     const homeThere = home !== undefined && home !== pageID && !!outline?.nodes[home];
     body = <GuestGone pageID={pageID} known={goneTitle !== undefined} home={homeThere ? { title: state.titles.get(home) ?? "", open: () => onOpenPage(home) } : undefined} />;
   }
-  else if (!page) body = <><p className="t-desc">{lost ? "This page isn't on this device any more." : "This page was deleted."}</p>{phone && nativeScreens() ? <NativeGone pageID={pageID} title={lost ? "This page isn't here any more" : "This page was deleted"} text={lost ? "The workspace it was in is no longer on this device." : "The link leads to a page that is no longer in this workspace."} /> : null}</>;
+  else if (!page) body = <MissingPage client={client} pageID={pageID} native={phone && nativeScreens()} />;
   else if (nativeBoard) body = <NativeBoard key={pageID} store={store} pageID={pageID} title={title || "Untitled"} readOnly={readOnly} titles={state.titles} onOpenPage={(id) => onOpenPage(id)} onWeb={() => setPlain(pageID)} />;
   else if (board) {
     // BSD-264: Board-Seite – die Fläche füllt das Panel (kein Seitenkopf; umbenennen über die Seitenleiste).
