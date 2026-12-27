@@ -132,7 +132,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
   // Nur die Zeilen im Fenster stehen im DOM (shell/rowWindow.ts); die benutzte Zeile bleibt, wenn sie herausrollt.
   const [held, setHeld] = useState<string>();
   const kept = editing?.kind === "rename" ? editing.item.id : held;
-  const { height: rowHeight, total, parts } = useRowWindow("drive", list, rows.length, useMemo(() => (kept ? order.indexOf(kept) : -1), [order, kept]));
+  const { height: rowHeight, style: listStyle, parts } = useRowWindow("drive", list, rows.length, useMemo(() => (kept ? order.indexOf(kept) : -1), [order, kept]), newFolder ? 1 : 0);
   /** Zeile nach Nummer anwählen, auch eine, die noch nicht im DOM steht. */
   const focusRow = (i: number) => {
     const id = order[i];
@@ -483,7 +483,7 @@ function DriveList({ client, snap, route, onNavigate, google, onLibrary }: { cli
               <span className="drive-c-actions" role="columnheader" aria-label="Actions" />
             </div>
             <ul ref={list} className="drive-rows" role="rowgroup" data-list-keys="open select" data-arrow-nav="off" data-testid="drive-rows"
-              style={total === undefined ? undefined : { height: total + (newFolder ? rowHeight : 0) }}
+              style={listStyle}
               onFocus={(e) => { const id = e.target.closest<HTMLElement>("[data-drive-row]")?.dataset.driveRow; if (id) setHeld(id); }}>
               {newFolder ? (
                 <li className="drive-row" role="row" data-naming="">

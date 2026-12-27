@@ -41,10 +41,10 @@ const heights = new Map<string, number>();
 
 /**
  * `list` ist das Element um die Zeilen; jede Zeile trägt `data-row-at` mit ihrer Nummer. Alle Zeilen sind gleich hoch.
- * `total` gehört als feste Höhe an `list`: Hängt sie an Zeilen und Platzhaltern, springt WebKit beim Rollen zurück,
- * sobald sie wechseln.
+ * `style` gehört an `list` (feste Höhe, kein Festhalten an einer Zeile): Sonst verschiebt WebKit die Stelle beim Rollen,
+ * sobald Zeilen und Platzhalter wechseln. `more`: so viele Zeilen stehen darüber, die nicht mitzählen.
  */
-export function useRowWindow(name: string, list: RefObject<HTMLElement | null>, count: number, pinned: number) {
+export function useRowWindow(name: string, list: RefObject<HTMLElement | null>, count: number, pinned: number, more = 0) {
   const whole = count <= WHOLE_ROWS;
   const [height, setHeight] = useState(() => heights.get(name) ?? 44);
   const [range, setRange] = useState<WindowRange>(() => windowRange(count, height, 0, 900, OVERSCAN));
@@ -67,5 +67,5 @@ export function useRowWindow(name: string, list: RefObject<HTMLElement | null>, 
     window.addEventListener("resize", update);
     return () => { window.removeEventListener("scroll", update, true); window.removeEventListener("resize", update); };
   }, [whole, update]);
-  return { height, total: whole ? undefined : count * height, parts: whole ? rowParts(count, { start: 0, end: count }) : rowParts(count, range, pinned) };
+  return { height, style: whole ? undefined : { height: (count + more) * height, overflowAnchor: "none" as const }, parts: whole ? rowParts(count, { start: 0, end: count }) : rowParts(count, range, pinned) };
 }
