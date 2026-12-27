@@ -107,6 +107,17 @@ html[data-phone] .qf .qf-item .tile { background: none; color: var(--muted); }
 .shell[data-phone] .topbar .history-buttons .astryx-button { width: var(--phone-hit); height: var(--phone-hit); margin-inline-end: var(--space-2); border: 0; border-radius: var(--radius-pill); background: var(--phone-card); color: var(--ink); box-shadow: var(--phone-shadow); }
 .shell[data-phone] .topbar .history-buttons [aria-label="Forward"] { display: none; }
 .shell[data-phone] .area-topbar .breadcrumb { flex: 1 1 auto; }
+/* Sehr große Schrift (rem folgt ihr): Der Titel nimmt die Zeile, die Knöpfe bleiben darunter zusammen. Die Zahl am Eingang bleibt auf ihrem Zeichen. */
+@media (max-width: 17rem) {
+  .shell[data-phone] .area-topbar .breadcrumb { flex-basis: calc(100% - var(--phone-hit) - var(--space-2)); }
+  .shell[data-phone] .area-topbar:not(:has(.area-action-main)) .area-more { margin-inline-start: auto; }
+  .phone-home-head { flex-wrap: wrap; justify-content: flex-end; }
+  .phone-home-head h1 { flex-basis: calc(100% - 4rem); }
+  .shell[data-phone] .phone-tabs .nav-row-count { inset-inline: auto 0; }
+}
+/* Papierkorb: Die Knöpfe stehen unter dem Namen, statt ihn zu verdecken. */
+.shell[data-phone][data-route="trash"] [data-batch-list] > .row { flex-wrap: wrap; justify-content: flex-end; }
+.shell[data-phone][data-route="trash"] [data-batch-list] > .row > .grow { flex-basis: calc(100% - 9rem); }
 .shell[data-phone] .area-topbar .area-actions { flex: none; flex-wrap: nowrap; margin-inline-start: auto; }
 .shell[data-phone] .area-topbar .area-split { display: none; }
 .shell[data-phone] .area-topbar :is(.area-actions, .area-more) .astryx-button { min-width: 3rem; height: 2.75rem; border: 0; border-radius: var(--radius-pill); background: none; color: var(--ink); box-shadow: none; }
